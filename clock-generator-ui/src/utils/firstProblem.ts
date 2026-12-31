@@ -52,6 +52,8 @@ export const ELEMENT_IDS = {
     blockReason: 'workflow-block-reason',
     /** The settings of the selected entity in the Layout view */
     layoutSettings: 'layout-settings',
+    /** Open questions, problems and notes in the Layout view */
+    layoutIssues: 'layout-issues',
 } as const;
 
 export function machineRecipeElementId(machine_id: number): string {
@@ -82,7 +84,9 @@ export type FocusTarget =
     | { kind: 'validation-error' }
     /** In the Layout view: an entity of the blueprint, or the one that a row of the build stands for */
     | { kind: 'layout-entity'; entity_number: number }
-    | { kind: 'layout-row'; type: string; id: number };
+    | { kind: 'layout-row'; type: string; id: number }
+    /** In the Layout view: the questions and problems panel, optionally naming its entity */
+    | { kind: 'layout-issues'; entity_number?: number };
 
 /** Something that keeps the build from being clocked, or the reason the last check failed; and where to go for it */
 export interface Problem {
@@ -217,6 +221,8 @@ export function focusIdOf(target: FocusTarget): string {
         case 'layout-entity':
         case 'layout-row':
             return ELEMENT_IDS.layoutSettings;
+        case 'layout-issues':
+            return ELEMENT_IDS.layoutIssues;
     }
 }
 

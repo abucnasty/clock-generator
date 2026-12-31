@@ -146,6 +146,17 @@ describe("a paste with what the user added", () => {
         const chosen = storedBuildOfPaste(encode(EVERYTHING), inputs, paste, DATA, { name: "Mine", items_per_second: 10, advanced: { terminal_swing_count: 2 }, machines: { 1: { crafting_speed: 9 } } });
         expect(chosen).toMatchObject({ format: "3.0", name: "Mine", advanced: { setpoint_swing_count: 2 }, entities: expect.arrayContaining([expect.objectContaining({ entity_number: 1, overrides: { crafting_speed: 9 } })]) });
         expect(chosen).not.toHaveProperty("advanced.terminal_swing_count");
+
+        const with_item = { ...inputs, setpoint: { item: GEAR, copies: 1 } };
+        const filtered_overrides = storedBuildOfPaste(encode(EVERYTHING), with_item, paste, DATA, { items_per_second: 10, advanced: { check_start_dependence: true, kick_start_items: 10, search_for_fewer_wake_ups: true } });
+        expect(filtered_overrides).toMatchObject({ format: "3.0", advanced: { search_for_fewer_wake_ups: true } });
+        expect(filtered_overrides).not.toHaveProperty("advanced.check_start_dependence");
+        expect(filtered_overrides).not.toHaveProperty("advanced.kick_start_items");
+        expect(readJson(filtered_overrides).config?.overrides).toEqual({ search_for_fewer_wake_ups: true });
+
+        const only_dropped = storedBuildOfPaste(encode(EVERYTHING), with_item, paste, DATA, { items_per_second: 10, advanced: { check_start_dependence: true } });
+        expect(only_dropped).not.toHaveProperty("advanced");
+        expect(readJson(only_dropped).config?.overrides).toBeUndefined();
     });
 
     it("keeps the numbers that it was saved with, and names each statement that nothing uses", () => {

@@ -1,0 +1,659 @@
+// @vitest-environment happy-dom
+import { deflateSync } from 'node:zlib';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import * as engine from 'clock-generator/browser';
+import type { LayoutBuild } from 'clock-generator/browser';
+import { itemRef, placeEntities, removeEntities, setBeltAdditions, setValues } from 'clock-generator/light';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import App from './App';
+import { MessageProvider } from '@/components/Messages';
+import type * as Configuration from '@/features/configuration';
+import { EDITOR_PARTS, useEditor, type Editor, type EditorPart } from '@/features/layout-editor';
+import cableFastBlueprint from 'clock-generator/resources/config-samples/intermediates/copper-cable/copper-cable-fast-build.blueprint?raw';
+import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
+import { pageWidth } from '@/test/fixtures';
+import { cableLayout, withCircuits, withRecord } from '@/test/layoutBuild';
+import { planAdmission } from '@/test/planAdmission';
+import { pointerHits } from '@/test/pointerHits';
+import { startWorker } from '@/test/simulationWorker';
+import { ANNOUNCER_ATTRIBUTE } from '@/utils/announcer';
+import { buildKey, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
+import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
+
+vi.setConfig({ testTimeout: 30_000 });
+const { build: cableBuild, edit_data, factorio_data } = cableLayout(engine);
+const SLOW = { timeout: 10_000 };
+
+let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
+let beforeRead: () => Promise<void>;
+let overrideRead: ((query: Extract<EngineQuery, { kind: 'layout-read' }>) => Promise<unknown> | null) | null;
+let skip_feasible_rate = false;
+type Form = ReturnType<typeof Configuration.useConfigForm>;
+const page = vi.hoisted((): { layout: Form['layout'] } => ({ layout: null }));
+
+vi.mock('@/features/configuration', async importOriginal => {
+    const original = await importOriginal<typeof Configuration>();
+    return { ...original, useConfigForm: (...args: Parameters<typeof original.useConfigForm>) => {
+        const form = original.useConfigForm(...args);
+        page.layout = form.layout;
+        return form;
+    } };
+});
+vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
+vi.mock('@/worker/engineClient', () => ({
+    askEngine: async (query: EngineQuery) => {
+        if (skip_feasible_rate && query.kind === 'target-rate-max') return null;
+        if (query.kind === 'layout-read') {
+            await beforeRead();
+            if (overrideRead !== null) {
+                const custom = await overrideRead(query);
+                if (custom !== null) return custom;
+            }
+        }
+        const response = await worker({ type: 'query', requestId: 1, query: structuredClone(query) });
+        if (response.type !== 'answer') throw new Error((response as { message: string }).message);
+        return structuredClone(response.answer);
+    },
+    createSimulationWorker: () => {
+        const port = {
+            onmessage: null as null | ((event: { data: WorkerResponse }) => void), onerror: null, terminate() {},
+            postMessage(message: WorkerRequest) {
+                const send = (data: WorkerResponse) => {
+                    if ('ticket' in message && 'runId' in data) Object.assign(data, { ticket: message.ticket });
+                    queueMicrotask(() => port.onmessage?.({ data }));
+                };
+                if (message.type === 'initialize') send({ type: 'initialized' });
+                else if (message.type === 'plan') {
+                    send({ type: 'planned', runId: message.runId, primarySignature: 'primary', admission: planAdmission(message),
+                        context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 }, assumptions: { startDependenceRequested: false }, tasks: [] });
+                    send({ type: 'primary-completed', runId: message.runId, primary: { signature: 'primary', alternatives: [clock()] } });
+                } else if (message.type === 'validate') void worker(message).then(send);
+            },
+        };
+        return port;
+    },
+    loadFactorioData: async () => '{}',
+}));
+vi.mock('./pageResults', () => ({ page_results: {
+    open: async () => ({ entries: () => [], put: () => {}, setPick: async () => {} }), readShownMarker: () => null, writeShownMarker: () => {},
+} }));
+
+function clock(): ClockAlternativeView {
+    const history = { total_duration_ticks: 60, entities: [] };
+    return { ...viewsOf(AUTOMATION_240)[AUTOMATION_240.selected_index], blueprintString: '0eNoBAAAA', install: { book: false, wiring: [], drills: [], lines: {} },
+        transferHistory: history, stateTransitionHistory: history, clockWindows: { 'inserter:1': [{ start: 0, end: 5 }] } } as unknown as ClockAlternativeView;
+}
+
+const own_parts = EDITOR_PARTS.length;
+const withPart = (part: EditorPart) => (EDITOR_PARTS as EditorPart[]).push(part);
+
+beforeAll(async () => {
+    const start = await startWorker([]);
+    vi.unstubAllGlobals();
+    let last: Promise<unknown> = Promise.resolve();
+    worker = request => {
+        const answer = last.then(() => start(request));
+        last = answer.catch(() => {});
+        return answer;
+    };
+});
+beforeEach(() => {
+    pointerHits();
+    vi.stubGlobal('fetch', () => new Promise(() => {}));
+    localStorage.clear();
+    sessionStorage.clear();
+    beforeRead = async () => {};
+    overrideRead = null;
+    skip_feasible_rate = false;
+});
+afterEach(() => {
+    (EDITOR_PARTS as EditorPart[]).length = own_parts;
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    pageWidth(1280);
+});
+
+const header = () => within(document.querySelector('header')!);
+const click = (element: Element) => act(async () => { fireEvent.click(element); });
+const saved = () => JSON.parse(localStorage.getItem(buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!)) ?? '{}') as LayoutBuild;
+const generateButton = () => header().getByText('Generate', { selector: 'button' }) as HTMLButtonElement;
+const issuesBox = () => document.querySelector<HTMLElement>('[data-layout-issues]');
+const questionEl = (prefix: string) => document.querySelector<HTMLElement>(`[data-layout-question^="${prefix}"]`);
+const announcerText = () => [...document.querySelectorAll(`[${ANNOUNCER_ATTRIBUTE}]`)].map(el => el.textContent).join(' ');
+
+async function openPage() {
+    render(<MessageProvider><App /></MessageProvider>);
+    await waitFor(() => header().getByText('Paste from Factorio'), SLOW);
+}
+async function openFile(text: string) {
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await act(async () => { fireEvent.change(input, { target: { files: [new File([text], 'build.json')] } }); });
+}
+
+/** Makes a format-3.0 LayoutBuild directly from a plain list of Factorio blueprint entities */
+function buildFromEntities(
+    entities: Record<string, unknown>[],
+    setpoint_item: ReturnType<typeof itemRef> | null,
+    copies = 1,
+    choices: Partial<engine.PasteChoices> = {},
+): LayoutBuild {
+    const text = `0${deflateSync(Buffer.from(JSON.stringify({ blueprint: { item: 'blueprint', version: 562949958139904, entities } }))).toString('base64')}`;
+    const research = cableBuild().research;
+    const inputs = { research, answers: {}, setpoint: { ...(setpoint_item && { item: setpoint_item }), copies } };
+    const imported = engine.importBlueprint(text, inputs, factorio_data);
+    if (imported.kind === 'problem') throw new Error(imported.problem);
+    const built = engine.layoutBuildOfPaste(text, inputs, imported, factorio_data, { items_per_second: 1, ...choices });
+    if ('kind' in built) throw new Error(built.problem);
+    return built;
+}
+
+const at = (entity_number: number, name: string, x: number, y: number, extra: Record<string, unknown> = {}) =>
+    ({ entity_number, name, position: { x, y }, ...extra });
+const belts = (start: number, count: number, x0: number, y: number, direction = 4) =>
+    Array.from({ length: count }, (_, i) => at(start + i, 'turbo-transport-belt', x0 + i, y, { direction }));
+
+async function openBuild(build: LayoutBuild) {
+    let now!: Editor;
+    const Spy = () => { now = useEditor(); return null; };
+    withPart({ notices: [{ key: 'spy', content: Spy }] });
+    await openPage();
+    await openFile(JSON.stringify(build));
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    return () => now;
+}
+
+it('answers lane-item, keeps the answer through edits elsewhere, reload and file save/open, removes on delete and restores on Undo', async () => {
+    // Electronic circuit assembler taking from an unfed belt -> raises lane-item on both lanes; drops onto output belt
+    const build = buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'electronic-circuit' }),
+        ...belts(10, 4, -0.5, -1.5),
+        at(20, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+        at(21, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+        ...belts(30, 4, -0.5, 4.5),
+    ], itemRef('electronic-circuit'));
+
+    const editor = await openBuild(build);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    await waitFor(() => expect(questionEl('lane-item:')).not.toBeNull(), SLOW);
+    expect(generateButton().disabled).toBe(true);
+
+    // Answer lane 1 with Copper cable -> engine infers lane 2 is Iron plate, so all lane-item questions clear
+    await click(within(document.querySelector<HTMLElement>('[data-layout-question="lane-item:10:1"]')!).getByRole('button', { name: /Copper cable/i }));
+    await waitFor(() => expect(questionEl('lane-item:')).toBeNull(), SLOW);
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+
+    // Edit elsewhere (place a beacon far away): answers stay!
+    await act(async () => { editor().edit(placeEntities([{ name: 'beacon', position: { x: 20.5, y: 20.5 } }])); });
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    expect(questionEl('lane-item:')).toBeNull();
+
+    // Reload: answers stay!
+    const stored_before_reload = saved();
+    cleanup();
+    await openPage();
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    expect(questionEl('lane-item:')).toBeNull();
+
+    // Open from a file: answers stay!
+    await openFile(JSON.stringify({ ...stored_before_reload, name: 'Saved circuit' }));
+    await waitFor(() => expect(header().getByText('Saved circuit')).toBeTruthy(), SLOW);
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    expect(questionEl('lane-item:')).toBeNull();
+
+    // Remove the belt -> removes the answers; Undo brings the belt and its answers back
+    await act(async () => { page.layout!.edit(b => removeEntities([10, 11, 12, 13])(b, edit_data)); });
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    expect(saved().entities.find(e => e.entity_number === 10)).toBeUndefined();
+    await act(async () => { page.layout!.undo(); });
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    expect(saved().entities.find(e => e.entity_number === 10)).toBeDefined();
+    expect(questionEl('lane-item:')).toBeNull();
+});
+
+it('answers drill-ore, lane-export, lane-sharing, output-end (non-blocking), and circuit-recipe through the panel', async () => {
+    // 1. Build with drill-ore + lane-sharing + lane-export (throttle inserter)
+    const build = buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'iron-gear-wheel' }),
+        ...belts(31, 4, -0.5, -1.5),
+        at(12, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+        at(13, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+        ...belts(41, 4, -0.5, 4.5),
+        // Throttle inserter taking from belt 31..34 into infinity chest -> triggers lane-export
+        at(90, 'bulk-inserter', 2.5, -2.5, { direction: 8 }),
+        at(91, 'infinity-chest', 2.5, -3.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
+        // Drill into steel chest -> triggers drill-ore
+        at(20, 'electric-mining-drill', 15.5, 1.5, { direction: 8 }),
+        at(24, 'steel-chest', 15.5, 3.5),
+    ], itemRef('iron-gear-wheel'), 2); // copies: 2 triggers lane-sharing
+
+    await openBuild(build);
+    await waitFor(() => expect(questionEl('drill-ore:')).not.toBeNull(), SLOW);
+    expect(questionEl('lane-sharing:')).not.toBeNull();
+    expect(generateButton().disabled).toBe(true);
+
+    // Answer drill-ore (open ItemPickerField popover, pick Iron ore, click Apply)
+    const drill_card = questionEl('drill-ore:')!;
+    await click(within(drill_card).getByRole('button', { name: /Drill 1 mines/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /^Iron ore/i }), SLOW));
+    await click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(questionEl('drill-ore:')).toBeNull(), SLOW);
+
+    // Answer every lane-sharing question (both input and output belts ask when copies = 2)
+    while (questionEl('lane-sharing:') !== null) {
+        const sharing_card = questionEl('lane-sharing:')!;
+        const key = sharing_card.dataset.layoutQuestion!;
+        await click(within(sharing_card).getByLabelText('Yes, one belt for all copies'));
+        await waitFor(() => expect(document.querySelector(`[data-layout-question="${key}"]`)).toBeNull(), SLOW);
+    }
+
+    // Answer lane-item if asked (for the belt with the throttle) then lane-export
+    if (questionEl('lane-item:') !== null) {
+        const lane_card = questionEl('lane-item:')!;
+        const btn = within(lane_card).queryByRole('button', { name: /Iron plate/i });
+        if (btn) await click(btn);
+        await waitFor(() => expect(questionEl('lane-item:')).toBeNull(), SLOW);
+    }
+    await waitFor(() => expect(questionEl('lane-export:')).not.toBeNull(), SLOW);
+    const export_input = within(questionEl('lane-export:')!).getByLabelText(/How many/i);
+    await act(async () => {
+        fireEvent.change(export_input, { target: { value: '12' } });
+        fireEvent.keyDown(export_input, { key: 'Enter' });
+        fireEvent.blur(export_input);
+    });
+    await waitFor(() => expect(questionEl('lane-export:')).toBeNull(), SLOW);
+
+    // 2. output-end (non-blocking, with default_answer 'drain')
+    const output_build = buildFromEntities([
+        at(1, 'assembling-machine-3', 3.5, 0.5, { recipe: 'iron-gear-wheel' }),
+        ...belts(20, 4, 1.5, -2.5),
+        at(2, 'stack-inserter', 3.5, -1.5, { direction: 0 }),
+        at(3, 'stack-inserter', 5.5, 0.5, { direction: 12 }),
+        at(4, 'turbo-transport-belt', 6.5, 0.5, { direction: 8 }),
+        at(5, 'turbo-transport-belt', 5.5, 1.5, { direction: 4 }),
+        at(6, 'turbo-transport-belt', 6.5, 1.5, { direction: 4 }),
+        at(7, 'turbo-underground-belt', 7.5, 1.5, { direction: 4, type: 'input' }),
+    ], itemRef('iron-gear-wheel'));
+    await openFile(JSON.stringify(output_build));
+    await waitFor(() => expect(questionEl('output-end:')).not.toBeNull(), SLOW);
+    expect(questionEl('output-end:')!.dataset.blocking).toBe('false');
+    expect(questionEl('output-end:')!.textContent).toContain('Does not stop Generate');
+    // Output-end alone does NOT block Generate!
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+
+    // Answer output-end with 'shut', verify one Undo brings it back
+    await click(within(questionEl('output-end:')!).getByLabelText(/Stops here/i));
+    await waitFor(() => expect(questionEl('output-end:')).toBeNull(), SLOW);
+    await act(async () => { page.layout!.undo(); });
+    await waitFor(() => expect(questionEl('output-end:')).not.toBeNull(), SLOW);
+
+    // 3. circuit-recipe: open cableBuild with circuit-set recipe on Machine 1
+    const machine = cableBuild().entities.find(e => e.kind === 'machine')!;
+    const wired = withRecord(withCircuits(cableBuild(), machine.entity_number, ['recipe']), machine.entity_number, { recipe: undefined });
+    await openFile(JSON.stringify(wired));
+    await waitFor(() => expect(questionEl('circuit-recipe:')).not.toBeNull(), SLOW);
+    expect(generateButton().disabled).toBe(true);
+    await click(within(questionEl('circuit-recipe:')!).getByRole('button', { name: /Machine 1 recipe/i }));
+    const search = await waitFor(() => screen.getByLabelText('Search recipes'), SLOW);
+    await act(async () => {
+        fireEvent.change(search, { target: { value: 'copper-cable' } });
+        fireEvent.keyDown(search, { key: 'Enter' });
+    });
+    await waitFor(() => expect(questionEl('circuit-recipe:')).toBeNull(), SLOW);
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+});
+
+it('raises belt-conflict when two joined belts disagree, announces it, and holds the chosen answer for the joined belt', async () => {
+    const build = buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'iron-gear-wheel' }),
+        at(10, 'turbo-transport-belt', -0.5, -1.5, { direction: 4 }),
+        at(12, 'turbo-transport-belt', 1.5, -1.5, { direction: 4 }),
+        at(20, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+        at(21, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+        ...belts(30, 4, -0.5, 4.5),
+    ], itemRef('iron-gear-wheel'));
+
+    const editor = await openBuild(build);
+    // State different items on the two disconnected belts, then place tile 11 between them to join them
+    await act(async () => {
+        editor().edit(setBeltAdditions(10, { lane_1: { item: itemRef('iron-plate') } }));
+        editor().edit(setBeltAdditions(12, { lane_1: { item: itemRef('copper-plate') } }));
+    });
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    expect(questionEl('belt-addition:')).toBeNull();
+
+    await act(async () => {
+        editor().edit(placeEntities([{ name: 'turbo-transport-belt', position: { x: 0.5, y: -1.5 }, direction: 4 }]));
+    });
+    await waitFor(() => expect(questionEl('belt-addition:')).not.toBeNull(), SLOW);
+    expect(generateButton().disabled).toBe(true);
+    expect(announcerText()).toContain('New question:');
+
+    // Choose Iron plate -> resolves for the whole joined belt in one Undo step
+    await click(within(questionEl('belt-addition:')!).getByRole('button', { name: 'Iron plate' }));
+    await waitFor(() => expect(questionEl('belt-addition:')).toBeNull(), SLOW);
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+
+    // One Undo brings the conflict back
+    await act(async () => { page.layout!.undo(); });
+    await waitFor(() => expect(questionEl('belt-addition:')).not.toBeNull(), SLOW);
+});
+
+it('hides answered questions with Updating while reading, and clears Updating if the read fails or is refused', async () => {
+    const build = buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'electronic-circuit' }),
+        ...belts(10, 4, -0.5, -1.5),
+        at(20, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+        at(21, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+        at(30, 'steel-chest', 1.5, 4.5),
+    ], itemRef('electronic-circuit'));
+
+    await openBuild(build);
+    await waitFor(() => expect(document.querySelector('[data-layout-question="lane-item:10:1"]')).not.toBeNull(), SLOW);
+
+    // Hold the next read while answering lane 1
+    let release!: () => void;
+    beforeRead = () => new Promise(resolve => { release = resolve; });
+    await click(within(document.querySelector<HTMLElement>('[data-layout-question="lane-item:10:1"]')!).getByRole('button', { name: /Copper cable/i }));
+    // Answered question is gone from open immediately and Updating… shows
+    expect(document.querySelector('[data-layout-question="lane-item:10:1"]')).toBeNull();
+    expect(document.querySelector('[data-layout-updating]')).not.toBeNull();
+
+    // If the held read comes back refused, Updating… must NOT stay standing
+    overrideRead = async () => ({ kind: 'refused', reason: 'Simulated read refusal.' });
+    beforeRead = async () => {};
+    await act(async () => { release(); });
+    await waitFor(() => expect(document.querySelector('[data-layout-updating]')).toBeNull(), SLOW);
+    expect(issuesBox()?.textContent).toContain('Simulated read refusal.');
+});
+
+it('keeps two rapid answers out of the open list while reading, shows a feed conflict when the final read returns one, and shows an edit refusal reason', async () => {
+    // Two open questions: drill-ore (20) + lane-item (10:1, 10:2)
+    const build = buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'electronic-circuit' }),
+        ...belts(10, 4, -0.5, -1.5),
+        at(20, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+        at(21, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+        ...belts(30, 4, -0.5, 4.5),
+        at(40, 'electric-mining-drill', 15.5, 1.5, { direction: 8 }),
+        at(41, 'steel-chest', 15.5, 3.5),
+    ], itemRef('electronic-circuit'));
+
+    await openBuild(build);
+    await waitFor(() => expect(questionEl('drill-ore:')).not.toBeNull(), SLOW);
+    await waitFor(() => expect(document.querySelector('[data-layout-question="lane-item:10:1"]')).not.toBeNull(), SLOW);
+
+    // Hold reads while answering both drill-ore and lane-item:10:1 in rapid succession
+    const releases: (() => void)[] = [];
+    beforeRead = () => new Promise<void>(resolve => { releases.push(resolve); });
+
+    await click(within(questionEl('drill-ore:')!).getByRole('button', { name: /Drill 1 mines/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /^Iron ore/i }), SLOW));
+    await click(screen.getByRole('button', { name: 'Apply' }));
+    expect(questionEl('drill-ore:')).toBeNull();
+    expect(document.querySelector('[data-layout-updating]')).not.toBeNull();
+
+    // Answer second question before the first read finishes: neither may reappear as open
+    await click(within(document.querySelector<HTMLElement>('[data-layout-question="lane-item:10:1"]')!).getByRole('button', { name: /Copper cable/i }));
+    expect(questionEl('drill-ore:')).toBeNull();
+    expect(document.querySelector('[data-layout-question="lane-item:10:1"]')).toBeNull();
+    expect(document.querySelector('[data-layout-updating]')).not.toBeNull();
+
+    // Simulate the final read returning a feed_conflict on lane-item:10:1 while drill-ore is settled
+    const realFinal = async (query: Extract<EngineQuery, { kind: 'layout-read' }>) => {
+        const res = await worker({ type: 'query', requestId: 1, query: structuredClone(query) });
+        if (res.type !== 'answer') return null;
+        const ans = structuredClone(res.answer) as engine.LayoutBuildOutcome;
+        if (ans.kind !== 'read') return ans;
+        return {
+            ...ans,
+            questions: [
+                ...ans.questions,
+                {
+                    key: 'lane-item:10:1', kind: 'lane-item',
+                    subject: { label: 'Belt 1', entity_number: 10, lane: 1 },
+                    candidates: [itemRef('copper-cable'), itemRef('iron-plate')],
+                    feed_conflict: { entity_number: 20, item: itemRef('iron-plate'), source: 'inserter' as const },
+                },
+            ],
+        };
+    };
+    overrideRead = realFinal;
+    beforeRead = async () => {};
+    await act(async () => { for (const done of releases) done(); });
+
+    // Final read completes: Updating… clears, drill-ore stays gone, lane-item:10:1 reopens with its conflict reason!
+    await waitFor(() => expect(document.querySelector('[data-layout-updating]')).toBeNull(), SLOW);
+    expect(questionEl('drill-ore:')).toBeNull();
+    await waitFor(() => expect(document.querySelector('[data-layout-question="lane-item:10:1"]')).not.toBeNull(), SLOW);
+    expect(document.querySelector('[data-layout-question="lane-item:10:1"]')!.textContent).toContain('conflicts with that feed');
+
+    // A refused edit shows its refusal reason and leaves the question open
+    overrideRead = null;
+    withPart({ editStep: () => () => ({ kind: 'refused', code: 'wrong-value', entities: [], reason: 'That answer is not allowed here.' }) });
+    // Re-open with the refusing part active
+    cleanup();
+    await openBuild(build);
+    await waitFor(() => expect(document.querySelector('[data-layout-question="lane-item:10:1"]')).not.toBeNull(), SLOW);
+    await click(within(document.querySelector<HTMLElement>('[data-layout-question="lane-item:10:1"]')!).getByRole('button', { name: /Copper cable/i }));
+    await waitFor(() => expect(document.querySelector('[data-message]')?.textContent).toContain('That answer is not allowed here.'), SLOW);
+    expect(document.querySelector('[data-layout-question="lane-item:10:1"]')).not.toBeNull();
+});
+
+it('shows ground pickup note and mark, and allows generating a clock', async () => {
+    const editor = await openBuild(cableBuild());
+    // Place an inserter picking up from empty ground at (15.5, 15.5)
+    await act(async () => {
+        editor().edit(placeEntities([{ name: 'bulk-inserter', position: { x: 15.5, y: 15.5 }, direction: 0 }]));
+    });
+    await waitFor(() => expect(document.querySelector('[data-ground-notes]')).not.toBeNull(), SLOW);
+    expect(document.querySelector('[data-ground-notes]')!.textContent).toContain('Left out of the clock.');
+    expect(document.querySelector('[data-ground-mark]')).not.toBeNull();
+    // Ground pickup does NOT stop Generate
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+    await click(generateButton());
+    await waitFor(() => expect(document.querySelector('[data-clock-name]')).not.toBeNull(), SLOW);
+});
+
+it('leads from a problem link to its entity in the picture, works in List Issues tab only, and keeps Diagram read-only', async () => {
+    const machine = cableBuild().entities.find(e => e.kind === 'machine')!;
+    const editor = await openBuild(cableBuild());
+    // Remove recipe -> problem "Choose a recipe for Machine 1."
+    await act(async () => { editor().edit(setValues([machine.entity_number], { recipe: undefined })); });
+    await waitFor(() => expect(issuesBox()?.textContent).toContain('Choose a recipe for Machine 1.'), SLOW);
+
+    // Click Machine 1 link in the problem -> selects Machine 1 and opens its settings
+    await click(within(issuesBox()!).getByRole('button', { name: 'Machine 1' }));
+    await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Machine 1/ })).toBeTruthy(), SLOW);
+
+    // Switch to List view: problems stand ONLY in the Issues tab (with count), NOT below the picture
+    await click(header().getByRole('button', { name: 'List' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+    expect(issuesBox()).toBeNull(); // Machines tab is open; nothing duplicated below the picture
+    const issues_tab = screen.getByRole('button', { name: /Issues \(\d+\)/ });
+    expect(issues_tab).toBeTruthy();
+
+    // Clicking the header's problem button and choosing the open-questions entry opens the Issues tab in List
+    await click(issues_tab);
+    await waitFor(() => expect(issuesBox()?.textContent).toContain('Choose a recipe for Machine 1.'), SLOW);
+
+    // Switch to Diagram view with an open question -> controls are read-only (LookOnly), while entity link still selects
+    const q_build = buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'electronic-circuit' }),
+        ...belts(10, 4, -0.5, -1.5),
+        at(20, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+        at(21, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+        ...belts(30, 4, -0.5, 4.5),
+    ], itemRef('electronic-circuit'));
+    await openFile(JSON.stringify(q_build));
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    // In List view, clicking "1 problem" -> "The build has 2 open questions." leads straight to the Issues tab!
+    await click(header().getByRole('button', { name: 'List' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+    await click(header().getByRole('button', { name: /problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /open question/i }), SLOW));
+    await waitFor(() => expect(questionEl('lane-item:')).not.toBeNull(), SLOW);
+
+    await click(header().getByRole('button', { name: 'Diagram' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="diagram"]')).not.toBeNull(), SLOW);
+    await waitFor(() => expect(questionEl('lane-item:')).not.toBeNull(), SLOW);
+    const before_diagram_click = saved();
+    expect(questionEl('lane-item:')!.textContent).toContain('The Diagram only shows these.');
+    // Attempting to click a suggestion inside LookOnly does not mutate the build
+    const suggestion = within(questionEl('lane-item:')!).getByRole('button', { name: /Copper cable/i });
+    await click(suggestion);
+    expect(saved()).toEqual(before_diagram_click);
+    // Entity link in the question heading still selects in Diagram
+    await click(within(questionEl('lane-item:')!).getByRole('button', { name: 'Belt 1' }));
+    await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Belt 1/ })).toBeTruthy(), SLOW);
+});
+
+it('links lowercase entity names in a real 61 gears/s refusal so each selects and centres its own entity, and links missing setpoint rate', async () => {
+    // 61 gears/s needs 122 iron plates/s; lane 1 of turbo belt 1 brings at most 120/s -> C2 refusal names "belt 1" and "machine 1"
+    skip_feasible_rate = true;
+    const build = buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'iron-gear-wheel' }),
+        ...belts(10, 4, -0.5, -1.5),
+        at(20, 'stack-inserter', 0.5, -0.5, { direction: 0 }),
+        at(21, 'stack-inserter', 1.5, -0.5, { direction: 0 }),
+        at(22, 'stack-inserter', 0.5, 3.5, { direction: 0 }),
+        at(23, 'stack-inserter', 1.5, 3.5, { direction: 0 }),
+        at(30, 'infinity-chest', 1.5, 4.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
+        at(31, 'infinity-chest', 0.5, 4.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
+    ], itemRef('iron-gear-wheel'), 1, { items_per_second: 61, machines: { 1: { crafting_speed: 1000 } } });
+
+    const editor = await openBuild(build);
+    // Answer lane 1 as iron-plate and lane 2 as nothing, then run Generate so the real worker validates and returns the C2 refusal
+    await act(async () => {
+        editor().edit(setBeltAdditions(10, { lane_1: { item: itemRef('iron-plate'), lane_end: 'infinite' }, lane_2: { item: null } }));
+    });
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+    await click(generateButton());
+    await waitFor(() => expect(issuesBox()?.textContent).toContain('lane 1 of belt 1'), SLOW);
+    expect(issuesBox()!.textContent).toContain('machine 1');
+
+    // Click "belt 1" -> selects Belt 1 and centres the camera on it
+    await click(within(issuesBox()!).getByRole('button', { name: 'Belt 1' }));
+    await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Belt 1/ })).toBeTruthy(), SLOW);
+    const belt_camera = editor().picture()!.camera();
+
+    // Return to the register/issues column, then click "machine 1" -> selects Machine 1 and centres the camera on it
+    await act(async () => { editor().select([]); });
+    await waitFor(() => expect(issuesBox()).not.toBeNull(), SLOW);
+    await click(within(issuesBox()!).getByRole('button', { name: 'Machine 1' }));
+    await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Machine 1/ })).toBeTruthy(), SLOW);
+    const machine_camera = editor().picture()!.camera();
+    expect(machine_camera.y).not.toBe(belt_camera.y);
+
+    // Setting rate to 0 shows a clickable link to the setpoint rate field even though entities exist in the build
+    await act(async () => { editor().select([]); });
+    await waitFor(() => expect(issuesBox()).not.toBeNull(), SLOW);
+    const rate_input = screen.getByLabelText('Items per Second');
+    await act(async () => {
+        fireEvent.change(rate_input, { target: { value: '0' } });
+        fireEvent.blur(rate_input);
+    });
+    await waitFor(() => expect(within(issuesBox()!).getByRole('button', { name: /Items per Second/i })).toBeTruthy(), SLOW);
+});
+
+it('shows the copy-spacing warning for differing copies and ignored names for unknown mod entities', async () => {
+    // 1. Two copies with differing tank requests -> unread:copy-offset warning
+    const requests = (quality: string) => ({
+        request_filters: { sections: [{ index: 1, filters: [{ index: 1, name: 'iron-plate', quality, comparator: '=', count: 5 }] }] },
+    });
+    const differing_copies = buildFromEntities([
+        ...belts(1, 20, 0.5, 0.5),
+        at(31, 'bulk-inserter', 3.5, 1.5, { direction: 0 }),
+        at(32, 'tank', 3.5, 3.5, requests('rare')),
+        at(41, 'bulk-inserter', 13.5, 1.5, { direction: 0 }),
+        at(42, 'tank', 13.5, 3.5, requests('normal')),
+    ], null, 2);
+
+    await openBuild(differing_copies);
+    await waitFor(() => expect(within(issuesBox()!).getByRole('button', { name: /Show .*note/i })).toBeTruthy(), SLOW);
+    await click(within(issuesBox()!).getByRole('button', { name: /Show .*note/i }));
+    await waitFor(() => expect(issuesBox()!.textContent).toContain('The next copy stands 10 tiles east. Check Next copy stands in Configure.'), SLOW);
+
+    // 2. Paste containing unknown mod entities -> Not read line names them
+    const with_mod = buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'iron-gear-wheel' }),
+        ...belts(10, 4, -0.5, -1.5),
+        at(20, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+        at(21, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+        ...belts(30, 4, -0.5, 4.5),
+        at(60, 'a-mod-machine', 31.5, 1.5),
+        at(61, 'a-mod-inserter', 35.5, 1.5),
+    ], itemRef('iron-gear-wheel'));
+    await openFile(JSON.stringify(with_mod));
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    const show_notes = await waitFor(() => within(issuesBox()!).queryByRole('button', { name: /Show .*note/i }), SLOW);
+    if (show_notes !== null) await click(show_notes);
+    await waitFor(() => expect(issuesBox()?.textContent).toContain('Not read:'), SLOW);
+    expect(issuesBox()!.textContent).toContain('a-mod-machine');
+    expect(issuesBox()!.textContent).toContain('a-mod-inserter');
+});
+
+it('distinguishes fine belt-conflict rates (1.001 vs 1.002) and keeps the chosen rate after rereading', async () => {
+    const build = buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'iron-gear-wheel' }),
+        at(10, 'turbo-transport-belt', -0.5, -1.5, { direction: 4 }),
+        at(12, 'turbo-transport-belt', 1.5, -1.5, { direction: 4 }),
+        at(20, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+        at(21, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+        ...belts(30, 4, -0.5, 4.5),
+    ], itemRef('iron-gear-wheel'));
+
+    const editor = await openBuild(build);
+    await act(async () => {
+        editor().edit(setBeltAdditions(10, { lane_1: { item: itemRef('iron-plate'), supply_rate: 1.001 } }));
+        editor().edit(setBeltAdditions(12, { lane_1: { item: itemRef('iron-plate'), supply_rate: 1.002 } }));
+    });
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+
+    // Join the two belts -> supply_rate conflict with two distinct buttons
+    await act(async () => {
+        editor().edit(placeEntities([{ name: 'turbo-transport-belt', position: { x: 0.5, y: -1.5 }, direction: 4 }]));
+    });
+    await waitFor(() => expect(questionEl('belt-addition:')).not.toBeNull(), SLOW);
+    const conflict_card = questionEl('belt-addition:')!;
+    expect(within(conflict_card).getByRole('button', { name: '1.001 a second' })).toBeTruthy();
+    const pick_1002 = within(conflict_card).getByRole('button', { name: '1.002 a second' });
+    await click(pick_1002);
+
+    await waitFor(() => expect(questionEl('belt-addition:')).toBeNull(), SLOW);
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    const belt_entity = editor().entityOf(10)!;
+    const lane_1_rates = editor().facts.beltOf(belt_entity)?.lanes[0].stated.supply_rate;
+    expect(lane_1_rates?.map(entry => entry.value)).toEqual([1.002]);
+});
+
+it('shows a stated stack-size contradiction on copper-cable-fast belt 18 lane 2, stops Generate, and links to its belt', async () => {
+    const text = cableFastBlueprint.trim();
+    const research = cableBuild().research;
+    const inputs = { research, answers: {}, setpoint: { item: itemRef('copper-cable'), copies: 1 } };
+    const imported = engine.importBlueprint(text, inputs, factorio_data);
+    if (imported.kind === 'problem') throw new Error(imported.problem);
+    const build = engine.layoutBuildOfPaste(text, inputs, imported, factorio_data, { items_per_second: 1 });
+    if ('kind' in build) throw new Error(build.problem);
+
+    const editor = await openBuild(build);
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+
+    // State stacks of 4 on belt 18 lane 2 (fed only by fast-inserter) -> stated_contradictions stops Generate with a belt link
+    await act(async () => {
+        editor().edit(setBeltAdditions(18, { lane_2: { stack_size: 4 } }));
+    });
+    await waitFor(() => expect(issuesBox()?.textContent).toContain('Belt 2, lane 2 is stated with stacks of 4'), SLOW);
+    expect(generateButton().disabled).toBe(true);
+
+    // Clicking "Belt 2" in the problem selects Belt 2 and opens its settings
+    await click(within(issuesBox()!).getByRole('button', { name: 'Belt 2' }));
+    await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Belt 2/ })).toBeTruthy(), SLOW);
+
+    // Clearing the contradiction re-enables Generate
+    await act(async () => {
+        editor().edit(setBeltAdditions(18, { lane_2: { stack_size: undefined } }));
+    });
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+});

@@ -15,7 +15,7 @@ const BAR_BUTTON = { py: 0.5, px: 1.25, fontSize: 13.5, minHeight: 32, textTrans
 export const ListTables = memo(function ListTables({ chosen, onChoose, register }: { /** The key of the open table */ chosen: string | null; onChoose: (key: string) => void; register: ReactNode }) {
     const { entities, tool, undo, redo, can_undo, can_redo } = useBuildEditor();
     const parts = useEditorParts();
-    const tables = entriesOf(parts, part => part.tables);
+    const tables = entriesOf(parts, part => part.tables).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     const added = entriesOf(parts, part => part.tools).filter(({ adds }) => adds);
     const [adding, setAdding] = useState(false);
     // an empty build has nothing to list: the register says how to begin
@@ -24,7 +24,9 @@ export const ListTables = memo(function ListTables({ chosen, onChoose, register 
     return <>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75, px: 1, py: 0.75, minHeight: 46, bgcolor: 'var(--studio-bar)', borderBottom: '1px solid var(--studio-frame)' }}>
             {open && <ToggleButtonGroup size="small" exclusive value={open.key} onChange={(_, key: string | null) => { if (key !== null) onChoose(key); }} aria-label="What the list shows">
-                {tables.map(({ key, label, kinds }) => <ToggleButton key={key} value={key} sx={BAR_BUTTON}>{kinds ? `${label} (${listedOf(entities, kinds).length})` : label}</ToggleButton>)}
+                {tables.map(table => <ToggleButton key={table.key} value={table.key} sx={BAR_BUTTON}>
+                    {table.kinds ? `${table.label} (${listedOf(entities, table.kinds).length})` : <>{table.label}{table.badge && <table.badge />}</>}
+                </ToggleButton>)}
             </ToggleButtonGroup>}
             <Box sx={{ flex: 1 }} />
             {/* what is chosen here is only in hand: a click in the picture beside the table places it */}

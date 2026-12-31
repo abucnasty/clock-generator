@@ -126,7 +126,7 @@ export function useFactsOfMachines(machines: readonly MachineSettings[]): Readon
 /**
  * The most the machines making the target `recipe` can make together in one copy of the build (or, for a target that
  * counts the item destroyed, the most they destroy), from their Machine Facts (see `machinesMaxOf`). Null when none
- * makes it, and while the facts of a machine are still being worked out.
+ * makes it, or when a machine has no facts (still being worked out or could not be worked out).
  */
 export function useMachinesMax(item: ItemRef | null, machines: MachineSettings[], counts: TargetCounts = 'made'): MachinesMax | null {
     const facts = useFactsOfMachines(item !== null ? machines : []);
