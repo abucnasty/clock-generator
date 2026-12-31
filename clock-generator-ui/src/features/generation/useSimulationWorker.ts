@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Config, LogMessage, FindPreviewEntry, FindWithdrawal } from 'clock-generator/browser';
-import { CHECK_SELECTED_MAKER, isKnownRankingModel, NEIGHBOUR_CLOCKS_MAKER, ORDINARY_MODEL_VERSION, RANKING_MODEL, fillsAreObserved, inLastStep, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, outputSwingLimitInsights, qualifiesAtOutputWait, type RankingModelId, type RatedClockLoss, type SelectedClockCheck } from 'clock-generator/light';
+import { CHECK_SELECTED_MAKER, isKnownRankingModel, NEIGHBOUR_CLOCKS_MAKER, ORDINARY_MODEL_VERSION, RANKING_MODEL, fillsAreObserved, inLastStep, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, outputSwingLimitInsights, qualifiesAtOutputWait, type RankingModelId } from 'clock-generator/light';
 import type { CraftingMachineData, FactorioLookups, ProofIdentity, RecipeLookup, WorkerRequest, WorkerResponse, RepeatedUnitsRecovery } from '@/worker/types';
-import type { ClockAlternativeView, LongerCheckOutcome } from '@/worker/resultTypes';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { askEngine, createSimulationWorker, loadFactorioData } from '@/worker/engineClient';
 import { generationCore } from '@/worker/coreClient';
 import { newCoreTally } from '@/worker/coreTally';
 import { runStatsOf } from '@/utils/nerdStats';
 import { CHECK_TEXT, PendingChecks, type CheckOutcome } from '@/utils/checkThenGenerate';
 import { ordinaryListing, pickOf, selectionAfterRun, type KeptPick } from '@/features/results/selection';
-import { defaultSelectionIndexOf, displayedRecommendedIndexOf, pickRuleOf, recommendedIndexOf, restoredRecommendation, setListingOutputWait, type OrdinaryRow } from '@/features/results';
+import { defaultSelectionIndexOf, displayedRecommendedIndexOf, pickRuleOf, recommendedIndexOf, restoredRecommendation, type OrdinaryRow } from '@/features/results';
 import { planGenerationRun } from '@/utils/deeperSearch';
 import { NO_NAMES, pickerIds, type GameNames } from '@/utils/gameNames';
 import { NO_CRAFTING_MACHINES } from '@/utils/machinePrototype';
@@ -18,32 +18,11 @@ import { afterCancel, keyToShow, ordinaryResults, type ResultsStorage, type Resu
 import { pendingStartupStep, startupFailureText } from '@/utils/startupSteps';
 import { busyWorkersOf, crashOutcome, replaceWorkers } from '@/worker/pool';
 import { withOtherClocksOf } from '@/utils/checkedLanes';
-import { recordCrash, NOT_STARTED, emptyResults, endCore, generationRequest, rankedGeneration, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
+import { axiomDefaultOf, longerCheckOf, recordCrash, NOT_STARTED, emptyResults, endCore, generationRequest, rankedGeneration, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
 import type { DeeperSearchSource, FinishedProof, Generation, ResultsView, SimulatorStartup, UseSimulationWorkerResult, ValidationState } from './simulationWorkerState';
 import { continueGeneration } from './simulationWorkerDispatch';
 import { handleWorkerResponse, type ResponseDeps } from './replies/workerReplies';
 import { createProgressStore } from './progress/generationProgress';
-
-/** Resolve the explicit automatic longer-check outcome without mutating assessment or ranking. */
-function longerCheckOf(
-    clock: ClockAlternativeView,
-    checks: readonly { clock: string; check: SelectedClockCheck<RatedClockLoss> }[] | undefined,
-): LongerCheckOutcome {
-    if (clock.assessment?.longer_run !== undefined) return clock.assessment.longer_run;
-    if (clock.finished !== undefined && checks !== undefined && checks.length > 0) {
-        const key = JSON.stringify(clock.finished);
-        const match = checks.find(entry => entry.clock === key);
-        if (match !== undefined) return match.check;
-    }
-    return { answer: 'unchecked' };
-}
-
-/** Reuse the engine-published Axiom default for the current listing, falling back safely if unset or out of range. */
-function axiomDefaultOf(view: ResultsView): number | null {
-    const index = view.axiom_default_index;
-    if (index !== null && index >= 0 && index < view.alternatives.length) return index;
-    return recommendedIndexOf(view.alternatives);
-}
 
 /** `without_last_step` leaves out the strategy that runs after all the others */
 export function useSimulationWorker(storage: ResultsStorage, find = false, without_last_step = false): UseSimulationWorkerResult {
@@ -180,13 +159,18 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         const combined = rankedGeneration(generation, use_merged_windows || others_are_complete);
         const insight = generation.output_swing_report === undefined ? [] : outputSwingLimitInsights(generation.output_swing_report);
         const wait = generation.output_swing_report?.wait;
-        const active_wait = generation.output_swing_report === undefined ? generation.context?.output_swing_pass?.wait : wait;
+        // Apply effective output wait (report if present, else active pass wait before report) directly to display rows so it travels through cloned and reduced saves.
+        const effective_wait = generation.output_swing_report === undefined ? generation.context?.output_swing_pass?.wait : wait;
         const run_stats = runStatsOf(generation.core, performance.now());
-        const alternatives = combined.alternatives.map((clock, index) => ({
-            ...clock,
-            ...(typeof wait === "number" && { outputSwingQualified: qualifiesAtOutputWait(clock, wait) }),
-            ...(index === combined.selected_index && insight.length > 0 && { insights: [...clock.insights, ...insight] }),
-        }));
+        const alternatives = combined.alternatives.map((clock, index) => {
+            const { outputSwingQualified: _stale_qualified, ...base_clock } = clock;
+            void _stale_qualified;
+            return {
+                ...base_clock,
+                ...(typeof effective_wait === 'number' && { outputSwingQualified: qualifiesAtOutputWait(clock, effective_wait) }),
+                ...(index === combined.selected_index && insight.length > 0 && { insights: [...clock.insights, ...insight] }),
+            };
+        });
         const raw = withOtherClocksOf(alternatives, combined.selected_index);
         const preferred = combined.preferred;
         const listed = raw.map((clock, index) => {
@@ -198,7 +182,6 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             // Preserve the worker's output_binding and never relabel a foreign row.
             return { ...(ordinaryListing(clock) && { planner: 'ordinary' as const }), ...clock, occurrence, ordinary, longer_check: longerCheckOf(clock, generation.search?.checks) };
         });
-        setListingOutputWait(listed, active_wait);
         generation.find_confirmed_listed ||= listed.some(clock => generation.find_confirmed.has(clock.id));
         setFindPreviews(visibleFindPreviews(generation));
         const axiom_default = combined.display ?? preferred;
@@ -319,10 +302,15 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             case 'previous':
                 showResults(outcome.shown);
                 break;
-            case 'partial':
+            case 'partial': {
                 updateResults({ stopped_early: true });
-                keepShown({ results: keptResultsOf(generation, true), pick: user_selection_ref.current });
+                const view = results_view_ref.current;
+                const visible = view.has_explicit_selection ? view.alternatives[view.selected_alternative_index] : undefined;
+                const kept_pick = visible ? pickOf(visible, fullClockName(visible)) : null;
+                user_selection_ref.current = kept_pick;
+                keepShown({ results: keptResultsOf(generation, true), pick: kept_pick });
                 break;
+            }
             case 'none':
                 showNothing();
                 break;
