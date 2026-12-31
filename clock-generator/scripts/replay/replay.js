@@ -184,7 +184,8 @@ function figuresOf(run) {
         recipe_lcm: run.recipe_lcm,
         computed_lcm: run.computed_lcm,
         serializable_transfer_plan: run.serializable_transfer_plan,
-        swing_counts: run.swing_counts,
+        // the ids and counts alone: the entity itself is the engine's own object, whose fields may change
+        swing_counts: new Map([...run.swing_counts].map(([id, { entity, ...counts }]) => [id, { entity_id: entity.entity_id.id, ...counts }])),
         crafting_shares: run.crafting_shares,
         always_enabled_by_config: run.always_enabled_by_config,
         inserter_clocks: run.inserter_clocks,

@@ -4,6 +4,7 @@ import { Config } from "../../config";
 import { config_paths } from "../../config/config-paths";
 import { test_config_paths } from "../../../tests/configs/paths";
 import { loadConfigFromFile } from "../../config/loader";
+import { Duration } from "../../data-types";
 import { withEveryLaneEnd } from "../../entities/traits/lane-ends";
 import { generateClockAlternatives } from "../alternatives/alternatives";
 import { generateClockForConfig } from "../generate/generate-clock";
@@ -258,7 +259,7 @@ describe("the memo of the backpressure loss verdicts of a generation", () => {
     it("tries a clock again when its windows, its period or the build differ", () => {
         const key = disturbanceTrialKey(config, clock);
         const other_windows = { ...clock, clock_windows: { ...clock.clock_windows, "inserter:1": [{ start: 0, end: 1 }] } };
-        const other_window_cycle = { ...clock, simulation_duration: clock.simulation_duration.add(clock.simulation_duration) };
+        const other_window_cycle = { ...clock, simulation_duration: Duration.ofTicks(clock.simulation_duration.ticks * 2) };
         const other_output = { ...clock, stability_check: { ...clock.stability_check, expected_output_items: clock.stability_check.expected_output_items + 1 } };
         const keys = [other_windows, other_window_cycle, other_output].map(it => disturbanceTrialKey(config, it));
         keys.push(disturbanceTrialKey(withEveryLaneEnd(config, "infinite"), clock));

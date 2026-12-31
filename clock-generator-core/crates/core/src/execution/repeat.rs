@@ -3,6 +3,7 @@
 use crate::config::{self, Config};
 use crate::{keys, planning};
 use crate::world::{Control, ControlKind, World};
+use crate::fraction::{gcd_ticks, lcm};
 use crate::hash::FxHashMap;
 use super::run::SIMULATION_BUDGET_TICKS;
 
@@ -31,9 +32,6 @@ pub(crate) fn subtick_period(w: f64, exact: Option<crate::fraction::Fraction>) -
 /// `warmUpRepeatOf` (warm-up-repeat.ts 53-95) over the run's controls: the bin and the ticks keyed from, where armed. A
 /// clock's whole-tick repeat is its p (its `window_cycle_ticks`, scale 1 or q).
 pub(super) fn warm_up_bin<'a>(controls: impl Iterator<Item = &'a Control>, whole_period: Option<i64>, warm_up_ticks: f64) -> Res<Option<(i64, i64)>> {
-    fn gcd(a: i64, b: i64) -> i64 {
-        if b == 0 { a } else { gcd(b, a % b) }
-    }
     let Some(mut bin) = whole_period else { return Ok(None) };
     let mut keyed_from = 0;
     for control in controls {
@@ -42,7 +40,7 @@ pub(super) fn warm_up_bin<'a>(controls: impl Iterator<Item = &'a Control>, whole
             ControlKind::FloatClock(_) => return Ok(None),
             ControlKind::Clock { window_cycle_ticks: w, dark_until, .. } => {
                 // TypeScript merges in doubles: a product past i64 is past the warm-up too
-                bin = match (bin / gcd(bin, *w)).checked_mul(*w) {
+                bin = match (bin / gcd_ticks(bin, *w)).checked_mul(*w) {
                     Some(b) => b,
                     None => return Ok(None),
                 };
@@ -58,7 +56,7 @@ pub(super) fn warm_up_bin<'a>(controls: impl Iterator<Item = &'a Control>, whole
                 planning::repeats_of(nodes, 0, &mut clocks, &mut periods);
                 for whole in clocks {
                     let Some(w) = whole else { return Ok(None) };
-                    bin = match (bin / gcd(bin, w)).checked_mul(w) {
+                    bin = match (bin / gcd_ticks(bin, w)).checked_mul(w) {
                         Some(b) => b,
                         None => return Ok(None),
                     };
@@ -72,7 +70,7 @@ pub(super) fn warm_up_bin<'a>(controls: impl Iterator<Item = &'a Control>, whole
                         return Ok(None);
                     }
                     let p = period as i64;
-                    bin = match (bin / gcd(bin, p)).checked_mul(p) {
+                    bin = match (bin / gcd_ticks(bin, p)).checked_mul(p) {
                         Some(b) => b,
                         None => return Ok(None),
                     };
@@ -280,12 +278,9 @@ pub(crate) fn repeat_bin_on_period(config: &Config, window_cycle_ticks: f64, exa
     if base.0.fract() != 0.0 || own_moduli.iter().any(|&m| m.fract() != 0.0 || m < 1.0) {
         return Ok(None);
     }
-    fn gcd(a: f64, b: f64) -> f64 {
-        if b == 0.0 { a } else { gcd(b, a % b) }
-    }
     let mut merged = base.0;
     for m in own_moduli {
-        merged = merged / gcd(merged, m) * m;
+        merged = lcm(merged, m);
         if merged > 2f64.powi(31) - 1.0 {
             return Ok(None);
         }

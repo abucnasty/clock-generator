@@ -21,31 +21,4 @@ function assert(condition: unknown, message?: string): asserts condition {
     }
 }
 
-/**
- * Assert strict equality using ===
- */
-assert.strictEqual = <T>(actual: T, expected: T, message?: string): void => {
-    if (actual !== expected) {
-        throw new AssertionError(
-            message ?? `Expected ${JSON.stringify(expected)} but got ${JSON.stringify(actual)}`
-        );
-    }
-};
-
-/**
- * Assert that a value is truthy
- */
-assert.ok = (value: unknown, message?: string): void => {
-    if (!value) {
-        throw new AssertionError(message ?? `Expected truthy value but got ${value}`);
-    }
-};
-
-/**
- * Always fail with a message
- */
-assert.fail = (message?: string): never => {
-    throw new AssertionError(message ?? 'Assertion failed');
-};
-
 export default assert;

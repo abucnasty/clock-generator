@@ -11,6 +11,7 @@ import { fraction } from "../../data-types/fraction";
 import { Entity, type ReadableEntityRegistry } from "../../entities";
 import { mainProductRateOf, neverRefuses, traitsOf } from "../../entities/traits/traits-of";
 import { TargetProductionRate } from "../generate/target-production-rate";
+import { loopMembership } from "../graph/components";
 import { OutputCyclePlan, plannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
 import { EntityTransferCountMap, outputPartsOf, outputPathOf, type SerializableTransferPlan } from "../sequence/cycle/swing-counts";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
@@ -46,21 +47,11 @@ export interface PrimitiveRoundRobinPollingConstruction {
 
 /** Reject cycles before transfer planning, including direct edges which do not have synthetic inserters. */
 export function assertAcyclicGroupedDependencies(registry: Pick<ReadableEntityRegistry, "getAll">): void {
-    const graph = new Map<string, string[]>();
-    const edge = (source: string, target: string) => graph.set(source, [...(graph.get(source) ?? []), target]);
-    for (const entity of registry.getAll()) {
-        if (Entity.isInserter(entity)) edge(entity.source.entity_id.id, entity.sink.entity_id.id);
-        if (Entity.isMachine(entity) && entity.result_target !== undefined) edge(entity.entity_id.id, entity.result_target.id);
-    }
-    const active = new Set<string>(), done = new Set<string>();
-    const visit = (id: string): void => {
-        if (active.has(id)) throw new RoundRobinPollingNotApplicable("the chain of machines loops");
-        if (done.has(id)) return;
-        active.add(id);
-        for (const target of graph.get(id) ?? []) visit(target);
-        active.delete(id); done.add(id);
-    };
-    for (const id of graph.keys()) visit(id);
+    const arcs = registry.getAll().flatMap(entity => {
+        if (Entity.isInserter(entity)) return [{ from: entity.source.entity_id.id, to: entity.sink.entity_id.id }];
+        return Entity.isMachine(entity) && entity.result_target !== undefined ? [{ from: entity.entity_id.id, to: entity.result_target.id }] : [];
+    });
+    if (loopMembership(arcs).size > 0) throw new RoundRobinPollingNotApplicable("the chain of machines loops");
 }
 
 /**

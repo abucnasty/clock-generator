@@ -246,7 +246,6 @@ export {
     ConsoleLogger,
     CollectingLogger,
     StreamingLogger,
-    CompositeLogger,
     LogMessage,
     default_logger as defaultLogger,
 } from '../common/logger';

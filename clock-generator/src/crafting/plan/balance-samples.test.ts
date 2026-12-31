@@ -27,7 +27,7 @@ const MADE_SWINGS = [fraction(1), fraction(2), fraction(3), fraction(7, 3), frac
 
 /** A transfer map as lines, in its order: what the records hold */
 function linesOf(map: EntityTransferCountMap): string[] {
-    return map.entriesArray().map(([id, it]) => [
+    return [...map].map(([id, it]) => [
         id.id,
         it.item_transfers.map(transfer => `${itemLabel(transfer.item_name)} ${transfer.transfer_count}`).join(", "),
         `total ${it.total_transfer_count}`,
