@@ -1,4 +1,5 @@
 import type { Config } from "../../config/schema";
+import { endGiverOf, secondarySetpointOf, statedEndOf } from "../../config/stated-lane";
 import type { LaneFactsOfBuild } from "./lane-facts";
 
 /**
@@ -28,7 +29,7 @@ export function withEveryLaneEnd<C extends Pick<Config, "belts">>(config: C, kin
         ...config,
         belts: config.belts.map(belt => kept(belt) ? belt : ({
             ...belt,
-            lanes: (belt.lanes as readonly LaneOfBelt[]).map(lane => lane.consumption_per_second !== undefined ? lane : { ...lane, lane_end: { kind } }),
+            lanes: belt.lanes.map(lane => secondarySetpointOf(lane) !== undefined ? lane : { ...lane, lane_end: { kind } }),
         })),
     };
 }
@@ -44,15 +45,8 @@ export function withUnstatedLaneEnds<C extends Pick<Config, "belts">>(config: C,
         ...config,
         belts: config.belts.map(belt => ({
             ...belt,
-            lanes: (belt.lanes as readonly LaneOfBelt[]).map((lane, index, lanes) => {
-                const other = lanes[1 - index];
-                const inherits_end = lane.ingredient === null && other !== undefined && other.ingredient !== null;
-                return lane.consumption_per_second !== undefined || lane.lane_end !== undefined || inherits_end
-                    ? lane : { ...lane, lane_end: { kind } };
-            }),
+            lanes: belt.lanes.map((lane, index) =>
+                statedEndOf(lane) !== "not_stated" || endGiverOf(belt.lanes, index) !== index ? lane : { ...lane, lane_end: { kind } }),
         })),
     };
 }
-
-/** A lane of a belt as the config lists it, read by withEveryLaneEnd and withUnstatedLaneEnds */
-type LaneOfBelt = Config["belts"][number]["lanes"][number] & { consumption_per_second?: number };

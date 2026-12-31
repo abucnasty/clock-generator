@@ -12,6 +12,7 @@ import type { BeltConfig, Config } from "./schema";
 import type { MachineConfiguration } from "./schema-entities";
 import { machineFuelOf } from "./supplied-fuel";
 import { splitterFeedCounts } from "./splitter-feeds";
+import { secondarySetpointOf } from "./stated-lane";
 
 type BuildEntities = Pick<Config, "machines" | "inserters" | "belts" | "chests" | "drills">;
 
@@ -100,7 +101,7 @@ export function byProductRuleOf(build: BuildEntities, setpoint_item: ItemRef): (
     };
 }
 
-const statesRate = (lane: BeltConfig["lanes"][number]): boolean => "consumption_per_second" in lane && lane.consumption_per_second !== undefined;
+const statesRate = (lane: BeltConfig["lanes"][number]): boolean => secondarySetpointOf(lane) !== undefined;
 const hasRate = (config: Pick<Config, "belts">): boolean => config.belts.some(belt => belt.lanes.some(statesRate));
 
 /**

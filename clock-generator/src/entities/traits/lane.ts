@@ -1,7 +1,8 @@
 import { type ItemRef } from "../../data/item-ref";
 import { BeltConfig } from "../../config/schema";
 import { lanesOf } from "../belt/belt";
-import { beltSpeedOf, laneItemsPerSecond, laneStackFor, tilesPerTickOf } from "../belt/belt-speed";
+import type { BeltStackSize } from "../belt/belt-stack-size";
+import { beltSpeedOf, laneItemsPerSecond, tilesPerTickOf } from "../belt/belt-speed";
 import { EntityId } from "../entity-id";
 import { LaneEnd, LaneFactsOfBuild } from "./lane-facts";
 import { Ratio, ratioOf } from "./ratio";
@@ -16,7 +17,7 @@ export interface LaneTrait {
      */
     readonly listed: boolean;
     readonly item: ItemRef | null;
-    readonly stack: number;
+    readonly stack: BeltStackSize;
     readonly belt_prototype: string;
     /** The belt prototype's speed in tiles a tick, as its `speed` in the game data (belt-speed.ts) */
     readonly tiles_per_tick: number;
@@ -53,7 +54,7 @@ function lanesOfBelt(config: BeltConfig, supplyOf: (lane: 1 | 2) => LaneTrait["s
     const lanes = lanesOf(config);
     return ([1, 2] as const).map(lane => {
         const listed = lanes[lane - 1];
-        const stack = laneStackFor(config, lane);
+        const stack = listed.stack_size;
         return {
             key: laneKey(config.id, lane),
             belt: EntityId.forBelt(config.id).id,

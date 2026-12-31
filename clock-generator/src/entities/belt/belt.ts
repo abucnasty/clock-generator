@@ -1,7 +1,8 @@
 import { BeltConfig } from "../../config";
+import { secondarySetpointOf } from "../../config/stated-lane";
 import type { ItemName } from "../../data";
 import assert from "../../common/assert";
-import { BeltStackSize, isValidBeltStackSize } from "./belt-stack-size";
+import { BeltStackSize, beltStackSizeOf } from "./belt-stack-size";
 import { EntityId } from "../entity-id";
 import { Entity } from "../entity";
 import { Duration } from "../../data-types";
@@ -83,11 +84,9 @@ function fromConfig(config: BeltConfig): Belt {
 /** The lanes of a belt of the config, each with its item, belt stack size and, on an export belt, what is taken off it */
 export function lanesOf(config: BeltConfig): Lane[] {
     return config.lanes.map(lane => {
-        assert(isValidBeltStackSize(lane.stack_size), `Invalid stack size: ${lane.stack_size}`);
-        const consumption_per_second = "consumption_per_second" in lane ? lane.consumption_per_second : undefined;
-        return consumption_per_second === undefined
-            ? { ingredient_name: lane.ingredient, stack_size: lane.stack_size as BeltStackSize }
-            : { ingredient_name: lane.ingredient, stack_size: lane.stack_size as BeltStackSize, consumption_per_second };
+        const stack_size = beltStackSizeOf(lane.stack_size);
+        const consumption_per_second = secondarySetpointOf(lane);
+        return { ingredient_name: lane.ingredient, stack_size, ...(consumption_per_second !== undefined && { consumption_per_second }) };
     });
 }
 
