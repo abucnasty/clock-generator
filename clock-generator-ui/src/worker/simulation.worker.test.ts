@@ -2368,6 +2368,21 @@ if (part === 'main') describe('a pasted blueprint', () => {
         expect(engine.plannedOutputLinesOf(config)?.evidence).toBe('preflight');
     });
 
+    it('plans the output lines for a config file round-tripped through the form with undefined members', async () => {
+        const engine = await import('clock-generator/browser');
+        const without = JSON.parse(ironSample);
+        delete without.output_belt;
+        const file_config = await openFile({ ...without, output_lines: JSON.parse(ironLines) });
+        const from_form = formDataToConfig(configToFormData(file_config));
+        // Confirm the form path produces undefined object members that triggered the refusal.
+        expect(Object.hasOwn(from_form.machines[0], 'energy_consumption_bonus')).toBe(true);
+        expect(from_form.machines[0].energy_consumption_bonus).toBeUndefined();
+        const through_json = engine.outputLinesEligibilityOf(JSON.parse(JSON.stringify(from_form)));
+        expect(engine.outputLinesEligibilityOf(from_form)).toEqual(through_json);
+        expect(through_json?.map(row => row.eligible)).toEqual(['graph', 'graph']);
+        expect(engine.plannedOutputLinesOf(from_form)?.evidence).toBe('preflight');
+    });
+
     it('gives the units, the parts, the selection and the whole paste of a selection, its lists checked as the cut\'s are', async () => {
         const research = JSON.parse(allResearchJson) as ImportInputs['research'];
         const answers = {};

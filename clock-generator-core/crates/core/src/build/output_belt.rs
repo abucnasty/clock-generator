@@ -1389,13 +1389,11 @@ pub fn preflight(config: &Config) -> Res<Vec<DropStatus>> {
     Ok(found)
 }
 
-/// The preflight of a config's JSON text, as the add-on and the WASM session give it to the worker:
-/// `{"ok":true,"preflight":[{inserter, copy, eligible, rule?, reason?, entity?}, ...]}`, or `{"ok":false,"refused":...}`
+/// The preflight of a config's text as a run reads it (`parse_config`), as the add-on and the WASM session give it to
+/// the worker: `{"ok":true,"preflight":[{inserter, copy, eligible, rule?, reason?, entity?}, ...]}`, or
+/// `{"ok":false,"refused":...}`
 pub fn preflight_text(config: &str) -> String {
-    let made = serde_json::from_str::<crate::serialization::OrderedJsonValue>(config)
-        .map_err(|e| format!("config: {e}"))
-        .and_then(|input| crate::contracts::config::config_of_input(&input))
-        .and_then(|config| preflight(&config));
+    let made = crate::contracts::config::parse_config(config).and_then(|config| preflight(&config));
     match made {
         Ok(statuses) => serde_json::json!({"ok": true, "preflight": statuses.iter().map(|s| s.value("eligible")).collect::<Vec<_>>()}).to_string(),
         Err(why) => serde_json::json!({"ok": false, "refused": why, "panic": false}).to_string(),

@@ -142,3 +142,30 @@ fn lines_of_other_copies_than_the_setpoint_are_refused_with_words() {
     let text: Value = serde_json::from_str(&preflight_text(&serde_json::to_string(&sample(3, Some(lines_with_a_splitter("left", "right")))).unwrap())).unwrap();
     assert_eq!(text["ok"], json!(false));
 }
+
+#[test]
+fn preflight_text_ignores_undefined_object_members_and_still_refuses_invalid_inputs() {
+    let plain = sample(2, Some(lines_with_a_splitter("left", "right")));
+    let expected: Value = serde_json::from_str(&preflight_text(&serde_json::to_string(&plain).unwrap())).unwrap();
+    assert_eq!(expected["ok"], json!(true));
+
+    let mut with_undefined = plain.clone();
+    let object = with_undefined.as_object_mut().unwrap();
+    object.insert("drills".into(), json!({ "~": "u" }));
+    object.insert("overrides".into(), json!({ "~": "u" }));
+    object["machines"][0].as_object_mut().unwrap().insert("energy_consumption_bonus".into(), json!({ "~": "u" }));
+    let actual: Value = serde_json::from_str(&preflight_text(&serde_json::to_string(&with_undefined).unwrap())).unwrap();
+    assert_eq!(actual, expected);
+
+    let mut nan_member = plain.clone();
+    nan_member["machines"][0].as_object_mut().unwrap().insert("energy_consumption_bonus".into(), json!({ "~": "NaN" }));
+    let nan_answer: Value = serde_json::from_str(&preflight_text(&serde_json::to_string(&nan_member).unwrap())).unwrap();
+    assert_eq!(nan_answer["ok"], json!(false));
+    assert!(nan_answer["refused"].as_str().unwrap().contains("codec marker"), "{nan_answer}");
+
+    let mut array_undefined = plain.clone();
+    array_undefined["belts"].as_array_mut().unwrap().push(json!({ "~": "u" }));
+    let array_answer: Value = serde_json::from_str(&preflight_text(&serde_json::to_string(&array_undefined).unwrap())).unwrap();
+    assert_eq!(array_answer["ok"], json!(false));
+    assert!(array_answer["refused"].as_str().unwrap().contains("codec marker"), "{array_answer}");
+}
