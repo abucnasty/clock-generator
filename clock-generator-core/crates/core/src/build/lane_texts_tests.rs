@@ -91,17 +91,54 @@ fn a_shared_lane_needs_a_stated_end() {
 
 /// No configuration file and no draft of the page gets here with such a lane (lane-values-before-the-core.test.ts)
 #[test]
-fn a_shared_lane_with_a_rate_or_a_stack_that_no_belt_has() {
+fn a_shared_lane_with_a_rate_or_a_stack_that_no_belt_has_says_what_the_build_says() {
     let of = |lane: Value, drop_items| {
         let mut lane = lane;
         lane["lane_end"] = json!({"kind": "dead_end"});
         refused_as_a_shared_lane(lane, drop_items)
     };
     for rate in [json!(0), json!(-1), json!("5")] {
-        assert_eq!(of(json!({"supply_rate": rate}), Some(4.0)), None, "{rate}: the build of the copies refuses it");
+        assert_eq!(of(json!({"supply_rate": rate}), Some(4.0)), says("belt:1: a lane's supply_rate must be a positive number"), "{rate}");
     }
-    for stack in [json!(0), json!(-1)] {
-        assert_eq!(of(json!({"stack_size": stack}), Some(4.0)), None, "{stack}: the build of the copies refuses it");
-        assert_eq!(of(json!({"stack_size": stack}), None), says("belt 1 lane 1: A feeder carries a hand and turns forwards"), "{stack}");
+    for stack in [json!(0), json!(-1), json!(2.5), json!(5)] {
+        for drop_items in [Some(4.0), None] {
+            assert_eq!(of(json!({"stack_size": stack}), drop_items), Some(format!("Invalid stack size: {stack}")));
+        }
     }
+}
+
+/// The end that a pickup on lane 1 is judged by, with lane 1 and lane 2 as given: the cases of stated-lane.test.ts
+#[test]
+fn the_end_a_pickup_is_judged_by_comes_from_the_lane_that_gives_it() {
+    let (dead_end, infinite, unknown) = (Some(true), Some(false), None);
+    let plates = |stated: Value| {
+        let mut lane = json!({"ingredient": {"name": "iron-plate", "quality": "normal"}, "stack_size": 4});
+        lane.as_object_mut().unwrap().extend(stated.as_object().unwrap().clone());
+        lane
+    };
+    let empty = |stated: Value| {
+        let mut lane = plates(stated);
+        lane["ingredient"] = Value::Null;
+        lane
+    };
+    let judged = |first: Value, second: Value| {
+        let mut config = belt_of_plates(json!({}));
+        config["belts"][0]["lanes"] = json!([first, second]);
+        super::judged_lane_ends(&config_of_value(config).unwrap().belts[0].lanes)[0]
+    };
+    let other = || plates(json!({"lane_end": {"kind": "unknown"}}));
+    for (stated, end) in [
+        (json!({}), dead_end),
+        (json!({"lane_end": {"kind": "dead_end"}}), dead_end),
+        (json!({"lane_end": {"kind": "infinite"}}), infinite),
+        (json!({"lane_end": {"kind": "unknown"}}), unknown),
+        (json!({"consumption_per_second": 5}), infinite),
+        (json!({"consumption_per_second": 0}), infinite),
+        (json!({"lane_end": {"kind": "dead_end"}, "consumption_per_second": 5}), dead_end),
+    ] {
+        assert_eq!(judged(plates(stated.clone()), other()), end, "{stated}");
+        assert_eq!(judged(empty(json!({})), plates(stated.clone())), end, "an empty lane beside {stated}");
+    }
+    assert_eq!(judged(empty(json!({"consumption_per_second": 5})), plates(json!({"lane_end": {"kind": "dead_end"}}))), infinite);
+    assert_eq!(judged(empty(json!({})), empty(json!({"lane_end": {"kind": "unknown"}}))), dead_end);
 }

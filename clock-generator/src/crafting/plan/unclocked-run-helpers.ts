@@ -26,6 +26,7 @@ import type { InventoryTransferHistory } from '../sequence/inventory-transfer-hi
 import { OutputCyclePlan, usesEqualOutputShares } from '../sequence/cycle/output-cycle';
 import type { Logger } from '../../common/logger';
 import { withByProductLanes } from '../../config/by-product-lanes';
+import { secondarySetpointOf } from '../../config/stated-lane';
 import { laneFactsOfConfig } from '../../entities/traits/build-traits';
 import { everyInputLaneIsDeadEnd, withEveryLaneEnd } from '../../entities/traits/lane-ends';
 import { beltPickupCalibrationOf } from '../../entities/inserter/metadata/inserter-spec';
@@ -429,7 +430,7 @@ function craftsWithBackpressure(given: Config, fractional_swings: boolean): Map<
     const taken_by_other_kinds = new Set(config.inserters.filter(inserter => inserter.source.type === "belt" && beltPickupCalibrationOf(inserter) === null)
         .map(inserter => inserter.source.id));
     const dead_end = withEveryLaneEnd(config, "dead_end", belt => taken_by_other_kinds.has(belt.id)
-        && (belt.lanes as readonly { consumption_per_second?: number }[]).some(lane => lane.consumption_per_second !== undefined));
+        && belt.lanes.some(lane => secondarySetpointOf(lane) !== undefined));
     return new Map(corePrepare(dead_end, true).crafts);
 }
 

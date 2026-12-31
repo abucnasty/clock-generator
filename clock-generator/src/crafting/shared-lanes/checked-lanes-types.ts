@@ -9,6 +9,7 @@ import { dropLoadOnLane, heaviestLoad, laneLoads } from '../../config/lane-capac
 import { isEitherLaneBelt } from '../../entities/inserter/inserter';
 import { carriedItemsOf, laneFactsOfConfig } from '../../entities/traits/build-traits';
 import { withByProductLanes } from '../../config/by-product-lanes';
+import { endGiverOf, laneOf } from '../../config/stated-lane';
 import { beltLaneFactsOf, LaneEnd, LaneSharing } from '../../entities/traits/lane-facts';
 import type { LaneRole } from '../../entities/traits/lane-role';
 import { fractionOf, Ratio } from '../../entities/traits/ratio';
@@ -356,14 +357,9 @@ export const ratio = (value: Ratio) => rounded(fractionOf(value).toDecimal());
 
 /** Where the end of lane `index` of `belt` comes from */
 function endGivenBy(config: Config, belt: Config["belts"][number], index: number): LaneEndGivenBy {
-    const listed: readonly { ingredient: ItemRef | null; lane_end?: unknown; consumption_per_second?: unknown }[] = belt.lanes;
-    const stated = listed[index];
-    if (stated.lane_end !== undefined) return "lane";
-    if (stated.consumption_per_second !== undefined) return "export";
-    // a lane with no item has the end of the other lane of its belt
-    const other = listed[1 - index];
-    if (stated.ingredient === null && other !== undefined && other.ingredient !== null) return other.lane_end !== undefined ? "lane" : other.consumption_per_second !== undefined ? "export" : "role";
-    return "role";
+    const stated = belt.lanes.map(laneOf);
+    const { end } = stated[endGiverOf(stated, index)];
+    return end === "not_stated" ? "role" : end === "secondary_setpoint" ? "export" : "lane";
 }
 
 
