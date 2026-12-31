@@ -1,12 +1,15 @@
 import Fraction, { fraction } from "./fraction";
 
-/** A productivity bonus in percent: finite and not negative; over 100 is allowed */
+/**
+ * A productivity bonus in percent: a finite number, and nothing more. That it is not negative is a rule of the schema for
+ * a checked config (`productivity` in config/schema-entities.ts): a draft on the page can still hold a negative one.
+ */
 export class ProductivityPercent {
     private constructor(private readonly percent: number) {}
 
-    /** Throws on a value the config schema refuses too: only a config that was not checked can hold one */
+    /** Throws on NaN and the infinities */
     static of(percent: number): ProductivityPercent {
-        if (!Number.isFinite(percent) || percent < 0) throw new Error(`Invalid productivity percent: ${percent}`);
+        if (!Number.isFinite(percent)) throw new Error(`Invalid productivity percent: ${percent}`);
         return new ProductivityPercent(percent);
     }
 

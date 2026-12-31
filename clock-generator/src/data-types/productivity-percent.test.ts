@@ -9,6 +9,7 @@ describe("ProductivityPercent", () => {
         { percent: 82.7, ratio: 0.8270000000000001, factor: "1827/1000" },
         { percent: 300, ratio: 3, factor: "4" },
         { percent: 79990, ratio: 799.9, factor: "8009/10" },
+        { percent: -10, ratio: -0.1, factor: "9/10" },
     ])("$percent has the ratio $ratio and the factor $factor", ({ percent, ratio, factor }) => {
         expect(ProductivityPercent.of(percent).ratio).toBe(ratio);
         expect(ProductivityPercent.of(percent).factor.toString()).toBe(factor);
@@ -21,7 +22,7 @@ describe("ProductivityPercent", () => {
         expect(productivity.factor.toDecimal()).toBeCloseTo(801.10000000011, 11);
     });
 
-    it.each([-1, -5e-7, NaN, Infinity, -Infinity])("refuses %s", percent => {
+    it.each([NaN, Infinity, -Infinity])("refuses %s", percent => {
         expect(() => ProductivityPercent.of(percent)).toThrow(`Invalid productivity percent: ${percent}`);
     });
 
