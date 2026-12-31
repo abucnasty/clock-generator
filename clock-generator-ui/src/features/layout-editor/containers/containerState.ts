@@ -6,6 +6,7 @@ import { entityKindOf } from '@/utils/layoutSizes';
 import type { BlockingRequestRow, CountedSlotFilterRow } from '../model/chestFilters';
 import { rowsOf, type EditorEntity, type EntityOf, type RowRef } from '../model/entities';
 import type { BuildFacts } from '../model/facts';
+import { entityRowOf, resolvedFieldOf } from '../model/resolved';
 
 export type ChestEntity = EntityOf<'chest'>;
 export type VehicleContentRow = { slot: number; item: ItemRef; count: number };
@@ -57,8 +58,11 @@ export function prototypeSlotCountOf(prototype: string, quality: string | undefi
 }
 
 /** Active row in the chosen section, falling back to whole-build rows when excluded by a chosen section. */
-export function chestRowOf(entity: ChestEntity, facts: Pick<BuildFacts, 'whole_rows'>): ChestFormData | null {
+export function chestRowOf(entity: ChestEntity, facts: Pick<BuildFacts, 'whole_rows' | 'whole_row_index' | 'held_back_rows'>): ChestFormData | null {
     if (entity.row !== null) return entity.row;
+    if (facts.whole_row_index !== undefined || facts.held_back_rows !== undefined) {
+        return entityRowOf(entity, facts);
+    }
     if (entity.id === null || facts.whole_rows === null) return null;
     return facts.whole_rows.chests.find(row => row.id === entity.id) ?? null;
 }
@@ -269,7 +273,6 @@ export function unusedChestFieldsOf(entity: ChestEntity, facts: BuildFacts): {
     crafting_speed: boolean;
     productivity: boolean;
 } {
-    const flagged = new Set(facts.unused.filter(entry => entry.entity_number === entity.entity_number).map(entry => entry.field));
     const category = containerCategoryOf(entity.prototype);
     const row = chestRowOf(entity, facts);
     const is_supplying_requester = category === 'requester' && row?.type === 'infinity-chest';
@@ -277,10 +280,10 @@ export function unusedChestFieldsOf(entity: ChestEntity, facts: BuildFacts): {
         slot_limit: entity.stated.slot_limit !== undefined && (category === 'car' || category === 'tank' || category === 'infinity' || is_supplying_requester),
         requests: entity.stated.requests !== undefined && category !== 'requester',
         infinity: entity.stated.infinity !== undefined && category !== 'infinity',
-        contents: entity.stated.contents !== undefined && flagged.has('contents'),
-        remove_cargo: entity.stated.remove_cargo !== undefined && flagged.has('remove_cargo'),
-        crafting_speed: entity.stated.crafting_speed !== undefined && flagged.has('crafting_speed'),
-        productivity: entity.stated.productivity !== undefined && flagged.has('productivity'),
+        contents: entity.stated.contents !== undefined && resolvedFieldOf(entity, facts, 'contents').state === 'unused',
+        remove_cargo: entity.stated.remove_cargo !== undefined && resolvedFieldOf(entity, facts, 'remove_cargo').state === 'unused',
+        crafting_speed: entity.stated.crafting_speed !== undefined && resolvedFieldOf(entity, facts, 'crafting_speed').state === 'unused',
+        productivity: entity.stated.productivity !== undefined && resolvedFieldOf(entity, facts, 'productivity').state === 'unused',
     };
 }
 

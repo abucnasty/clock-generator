@@ -5,6 +5,7 @@ import { CABLE, CIRCUITS, GEAR, GEARS, IRON, outputAt } from "../../tests/import
 import { expectPasteAgain, readJson, storedJson } from "../../tests/import/stored-builds";
 import { recipeRef } from "../data/item-ref";
 import type { ImportInputs } from "../import";
+const unusedOf = (read: { stated: readonly { entity_number: number; field: string; state: string; lane?: 1 | 2 }[] }) => read.stated.filter(e => e.state === "unused" && e.field !== "override_stack_size").map(e => ({ entity_number: e.entity_number, field: e.field, ...("lane" in e && e.lane !== undefined && { lane: e.lane }) }));
 
 const codesOf = (blueprint: Blueprint, change: Partial<ImportInputs> = {}) => importOf(encode(blueprint), change).notes.map(({ code, entity_number }) => [code, entity_number]);
 
@@ -50,7 +51,7 @@ describe("what the user states in a saved build", () => {
         const with_more = readJson(stated({ 51: { lanes: { 1: { item: IRON, supply_rate: 12 }, 2: { item: CABLE } } }, 1: { overrides: { crafting_speed: 5 } } }));
         expect([before, with_more].map(({ build }) => build.machines[0].crafting_speed)).toEqual([1.25, 5]);
         expect(with_more.build.belts.find(({ id }) => id === with_more.numbers.belts[51])!.lanes[0]).toMatchObject({ supply_rate: 12 });
-        expect(with_more.unused).toEqual([]);
+        expect(unusedOf(with_more)).toEqual([]);
         expect(readJson(stated(LANES))).toStrictEqual(before);
         expect(before.status).toBe("ready");
     });

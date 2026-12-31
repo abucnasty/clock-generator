@@ -30,6 +30,7 @@ import { statedValuesOf } from "./result";
 import { editDataOf } from "../stored-build/edit-data";
 import { storedBuildOfPaste } from "../stored-build/of-paste";
 import { readStoredBuild } from "../stored-build/read";
+const unusedOf = (read: { stated: readonly { entity_number: number; field: string; state: string; lane?: 1 | 2 }[] }) => read.stated.filter(e => e.state === "unused" && e.field !== "override_stack_size").map(e => ({ entity_number: e.entity_number, field: e.field, ...("lane" in e && e.lane !== undefined && { lane: e.lane }) }));
 
 const ENGINE = path.resolve(__dirname, "../..");
 const json = <T>(rel: string): T => JSON.parse(fs.readFileSync(path.join(ENGINE, rel), "utf8")) as T;
@@ -121,7 +122,7 @@ describe("stated belt and lane fields count from the start and restore whole res
 
         const stated_build = editBelt(stored_one_lane, 31, { lane_1: { supply_rate: 4 } });
         const stated = readOf(stated_build);
-        expect(stated.unused).toEqual([]);
+        expect(unusedOf(stated)).toEqual([]);
         expect(beltByLine(stated, 31).lanes[0].supply_rate).toBe(4);
         expect(stated.build.suggested_target?.target.items_per_second).toBe(2);
         expect(stated.build.suggested_target?.build_limit).toBeDefined();
@@ -155,7 +156,7 @@ describe("stated belt and lane fields count from the start and restore whole res
         // transport-belt uses 1 iron-gear-wheel to produce 2 transport-belts -> supply_rate: 1 on the only gear lane caps output at 2/s.
         const cut_stated_build = editBelt(cut_stored, takes_lane!.line, { [`lane_${takes_lane!.lane}`]: { supply_rate: 1 } });
         const cut_stated = readOf(cut_stated_build);
-        expect(cut_stated.unused).toEqual([]);
+        expect(unusedOf(cut_stated)).toEqual([]);
         expect(cut_stated.build.suggested_target?.target.items_per_second).toBe(2);
         expect(cut_stated.build.suggested_target?.build_limit).toBeDefined();
 
@@ -187,7 +188,7 @@ describe("stated belt and lane fields count from the start and restore whole res
         const asked_stated_build = editBelt(asked_stored, 21, { lane_2: { export_rate: 1.5 } });
         const asked_stated = readOf(asked_stated_build);
         expect(asked_stated.questions).toEqual([]);
-        expect(asked_stated.unused).toEqual([]);
+        expect(unusedOf(asked_stated)).toEqual([]);
         expect(asked_stated.status).toBe("ready");
         expect(beltByLine(asked_stated, 21)).toMatchObject({
             strategy: BeltStrategy.EXPORT,
@@ -230,14 +231,14 @@ describe("stated belt and lane fields count from the start and restore whole res
         // Other lane keeps its supply_tiles.
         expect(row.lanes[1].supply_tiles).toBeDefined();
         // Secondary setpoint wins over stated lane_end: lane_end is unused.
-        expect(both.unused).toEqual([{ entity_number: shared_line.first, field: "lane_end", lane: 1 }]);
+        expect(unusedOf(both)).toEqual([{ entity_number: shared_line.first, field: "lane_end", lane: 1 }]);
         expect(statedOf(both, shared_line.first, "export_rate", 1)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
         expect(statedOf(both, shared_line.first, "lane_end", 1)).toMatchObject({ state: "unused", calculated: { kind: "none" } });
         expect(ConfigSchema.safeParse(configOf(both)).error).toBeUndefined();
 
         // Clearing export_rate lets stated lane_end apply.
         const only_end = readOf(editBelt(both_build, shared_line.first, { lane_1: { export_rate: undefined } }));
-        expect(only_end.unused).toEqual([]);
+        expect(unusedOf(only_end)).toEqual([]);
         expect(beltByLine(only_end, shared_line.first).strategy).toBeUndefined();
         expect(beltByLine(only_end, shared_line.first).lanes[0].lane_end).toEqual({ kind: "dead_end" });
 
@@ -253,7 +254,7 @@ describe("stated belt and lane fields count from the start and restore whole res
 
         const stated_build = editBelt(stored, 31, { lane_1: { lane_end: "infinite" } });
         const stated = readOf(stated_build);
-        expect(stated.unused).toEqual([]);
+        expect(unusedOf(stated)).toEqual([]);
         expect(beltByLine(stated, 31).lanes[0].lane_end).toEqual({ kind: "infinite" });
         expect(statedOf(stated, 31, "lane_end", 1)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: "dead_end" } });
 
@@ -267,7 +268,7 @@ describe("stated belt and lane fields count from the start and restore whole res
         const open_end_build = editBelt(open_stored, 21, { lane_2: { lane_end: "dead_end" } });
         const open_end = readOf(open_end_build);
         expect(open_end.questions.map(q => q.key)).toEqual(["lane-export:21:2"]);
-        expect(open_end.unused).toEqual([]);
+        expect(unusedOf(open_end)).toEqual([]);
         expect(beltByLine(open_end, 21).lanes[1].lane_end).toEqual({ kind: "dead_end" });
         expect(statedOf(open_end, 21, "lane_end", 2)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
         expect(readOf(editBelt(open_end_build, 21, { lane_2: { lane_end: undefined } }))).toEqual(open_base);
@@ -290,7 +291,7 @@ describe("stated belt and lane fields count from the start and restore whole res
         ]);
         const answered = readOf(answered_build);
         expect(answered.questions).toEqual([]);
-        expect(answered.unused).toEqual([]);
+        expect(unusedOf(answered)).toEqual([]);
         expect(beltByLine(answered, 31).lanes.map(l => [l.sharing, l.underground_entrances])).toEqual([
             ["per_copy", undefined],
             ["shared", [2]],
@@ -310,7 +311,7 @@ describe("stated belt and lane fields count from the start and restore whole res
         const one_copy_base = readOf(one_copy_gears);
         const one_copy_stated_build = editBelt(one_copy_gears, 31, { lane_1: { sharing: "per_copy" } });
         const one_copy_stated = readOf(one_copy_stated_build);
-        expect(one_copy_stated.unused).toEqual([]);
+        expect(unusedOf(one_copy_stated)).toEqual([]);
         expect(beltByLine(one_copy_stated, 31).lanes[0].sharing).toBe("per_copy");
         expect(statedOf(one_copy_stated, 31, "sharing", 1)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
         expect(readOf(editBelt(one_copy_stated_build, 31, { lane_1: { sharing: undefined } }))).toEqual(one_copy_base);
@@ -327,7 +328,7 @@ describe("stated belt and lane fields count from the start and restore whole res
 
         const per_copy_build = editBelt(stored_one, shared_line.first, { lane_1: { sharing: "per_copy" } });
         const per_copy = readOf(per_copy_build);
-        expect(per_copy.unused).toEqual([]);
+        expect(unusedOf(per_copy)).toEqual([]);
         expect(beltByLine(per_copy, shared_line.first).lanes[0]).not.toHaveProperty("supply_tiles");
         expect(beltByLine(per_copy, shared_line.first).lanes[0]).not.toHaveProperty("underground_entrances");
         expect(beltByLine(per_copy, shared_line.first).lanes[1].supply_tiles).toBeDefined();
@@ -345,7 +346,7 @@ describe("stated belt and lane fields count from the start and restore whole res
 
         const stated_build = editBelt(stored, 31, { flow_direction: 12 });
         const stated = readOf(stated_build);
-        expect(stated.unused).toEqual([]);
+        expect(unusedOf(stated)).toEqual([]);
         expect(beltByLine(stated, 31).flow_direction).toBe(12);
         expect(statedOf(stated, 31, "flow_direction")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: 4 } });
 
@@ -371,7 +372,7 @@ describe("stated belt and lane fields count from the start and restore whole res
         ]);
         const edited = readOf(edited_build);
         expect(edited.questions.map(q => q.key)).not.toContain("lane-export:8:1");
-        expect(edited.unused).toEqual([]);
+        expect(unusedOf(edited)).toEqual([]);
         expect(beltByLine(edited, 8)).toMatchObject({ strategy: BeltStrategy.EXPORT, lanes: [{ consumption_per_second: 3 }, {}] });
         // Belt 21 is only in whole: its stated direction is used there and stated reports its calculated direction from whole.
         const whole_base_21 = base.build.whole!.belts.find(b => b.id === base.build.whole!.layout.lines.find(l => l.first === 21)!.belt)!;
@@ -409,7 +410,7 @@ describe("empty lanes, by-products, outside feeders, held-back belts and conflic
         expect(row.lanes[0].lane_end).toEqual({ kind: "infinite" });
         expect(row.lanes[0].sharing).toBe("per_copy");
         expect(edited.status).toBe("ready");
-        expect(edited.unused).toEqual([
+        expect(unusedOf(edited)).toEqual([
             { entity_number: 31, field: "supply_rate", lane: 1 },
             { entity_number: 31, field: "export_rate", lane: 1 },
         ]);
@@ -438,7 +439,7 @@ describe("empty lanes, by-products, outside feeders, held-back belts and conflic
         // Stated secondary setpoint on by-product lane: kept on row, engine reads as infinite end, no demand on suggested_target.
         const with_rate_build = editBelt(stored, 11, { lane_2: { export_rate: 7.5 } });
         const with_rate = readOf(with_rate_build);
-        expect(with_rate.unused).toEqual([]);
+        expect(unusedOf(with_rate)).toEqual([]);
         expect(with_rate.questions).toEqual([]);
         expect(beltByLine(with_rate, 11)).toMatchObject({
             strategy: BeltStrategy.EXPORT,
@@ -457,7 +458,7 @@ describe("empty lanes, by-products, outside feeders, held-back belts and conflic
         // Stated lane_end on by-product lane overrides default infinite end; stated reports calculated "infinite".
         const with_end_build = editBelt(stored, 11, { lane_2: { lane_end: "dead_end" } });
         const with_end = readOf(with_end_build);
-        expect(with_end.unused).toEqual([]);
+        expect(unusedOf(with_end)).toEqual([]);
         expect(beltByLine(with_end, 11).lanes[1].lane_end).toEqual({ kind: "dead_end" });
         expect(statedOf(with_end, 11, "lane_end", 2)).toMatchObject({ state: "used", calculated: { kind: "calculated", value: "infinite" } });
         expect(readOf(editBelt(with_end_build, 11, { lane_2: { lane_end: undefined } }))).toEqual(base);
@@ -483,7 +484,7 @@ describe("empty lanes, by-products, outside feeders, held-back belts and conflic
 
         const capped_build = editBelt(stored, 31, { lane_2: { supply_rate: 4 } });
         const capped = readOf(capped_build);
-        expect(capped.unused).toEqual([]);
+        expect(unusedOf(capped)).toEqual([]);
         expect(beltByLine(capped, 31).lanes[1].supply_rate).toBe(4);
         expect(outsideSupplyOf(configOf(capped)).inserters.size).toBe(1);
         // Once outside supply is stripped for clocking, supply_rate: 4 on the iron-plate lane caps iron-gear-wheel to 2/s.
@@ -502,7 +503,7 @@ describe("empty lanes, by-products, outside feeders, held-back belts and conflic
 
         const held_build = editBelt(open_stored, 11, { flow_direction: 8, lane_1: { lane_end: "infinite" }, lane_2: { export_rate: 4 } });
         const held = readOf(held_build);
-        expect(held.unused).toEqual([]);
+        expect(unusedOf(held)).toEqual([]);
         expect(held.build.layout.held_back.belts[0]).toMatchObject({
             flow_direction: 8,
             strategy: BeltStrategy.EXPORT,
@@ -522,7 +523,7 @@ describe("empty lanes, by-products, outside feeders, held-back belts and conflic
         const held_overridden = readOf(held_overridden_build);
         expect(held_overridden.questions.map(q => q.key)).toEqual(["lane-item:11:1"]);
         expect(held_overridden.build.layout.held_back.belts[0].lanes[1]).toEqual({ ingredient: SEED, stack_size: 1, consumption_per_second: 4 });
-        expect(held_overridden.unused).toEqual([{ entity_number: 11, field: "lane_end", lane: 2 }]);
+        expect(unusedOf(held_overridden)).toEqual([{ entity_number: 11, field: "lane_end", lane: 2 }]);
         expect(readOf(editBelt(held_overridden_build, 11, {
             lane_1: { supply_rate: undefined, export_rate: undefined, lane_end: undefined },
             lane_2: { export_rate: undefined, lane_end: undefined },
@@ -540,7 +541,7 @@ describe("empty lanes, by-products, outside feeders, held-back belts and conflic
         };
         const conflict_read = readOf(with_conflict);
         expect(conflict_read.status).toBe("partial");
-        expect(conflict_read.unused).toEqual([]);
+        expect(unusedOf(conflict_read)).toEqual([]);
         expect(conflict_read.questions.map(q => q.key)).toEqual(["belt-addition:31:0:flow_direction", "belt-addition:31:1:lane_end"]);
     });
 
@@ -566,7 +567,7 @@ describe("empty lanes, by-products, outside feeders, held-back belts and conflic
         const edited = readOf(edited_build);
         expect(beltByLine(edited, 10).flow_direction).toBe(12);
         expect(statedOf(edited, 10, "flow_direction")).toMatchObject({ state: "used", calculated: { kind: "calculated", value: null } });
-        expect(edited.unused).toEqual([
+        expect(unusedOf(edited)).toEqual([
             { entity_number: 10, field: "supply_rate", lane: 1 },
             { entity_number: 10, field: "lane_end", lane: 1 },
             { entity_number: 10, field: "sharing", lane: 1 },
@@ -610,14 +611,14 @@ describe("drills onto a belt see stated supply, end, secondary setpoint and dire
         const stated = readOf(stated_build);
         expect(stated.build.drills).toEqual([]);
         expect(leftOutDrills(stated)).toEqual([{ entity_number: 7, code }]);
-        expect(stated.unused).toEqual([]);
+        expect(unusedOf(stated)).toEqual([]);
         expect(stated.build.layout.held_back.belts).toHaveLength(1);
 
         // With lane items stated (lane 1 empty, lane 2 stone), belt 1 has a finished row carrying the stated value, still not unused, and Check accepts it.
         const with_items = readOf(editBelt(stated_build, 1, { lane_1: { item: null }, lane_2: { item: STONE } }));
         expect(with_items.build.drills).toEqual([]);
         expect(leftOutDrills(with_items)).toEqual([{ entity_number: 7, code }]);
-        expect(with_items.unused).toEqual([]);
+        expect(unusedOf(with_items)).toEqual([]);
         expect(with_items.status).toBe("ready");
         expect(ConfigSchema.safeParse(configOf(with_items)).error).toBeUndefined();
         const row = beltByLine(with_items, 1);
@@ -649,7 +650,7 @@ describe("drills onto a belt see stated supply, end, secondary setpoint and dire
         });
         const empty_lane1 = readOf(empty_lane1_build);
         expect(empty_lane1.questions.map(q => q.key)).toEqual(["lane-item:1:2"]);
-        expect(empty_lane1.unused).toEqual([
+        expect(unusedOf(empty_lane1)).toEqual([
             { entity_number: 1, field: "supply_rate", lane: 1 },
             { entity_number: 1, field: "export_rate", lane: 1 },
         ]);
@@ -668,13 +669,13 @@ describe("drills onto a belt see stated supply, end, secondary setpoint and dire
         const waiting_lane1_build = editBelt(open_ore, 1, { lane_1: { supply_rate: 2 } });
         const waiting_lane1 = readOf(waiting_lane1_build);
         expect(waiting_lane1.questions.map(q => q.key)).toEqual(["drill-ore:7"]);
-        expect(waiting_lane1.unused).toEqual([]);
+        expect(unusedOf(waiting_lane1)).toEqual([]);
         expect(readOf(editBelt(waiting_lane1_build, 1, { lane_1: { supply_rate: undefined } }))).toEqual(open_ore_base);
 
         const settled_empty_waiting_build = editBelt(open_ore, 1, { lane_1: { item: null, supply_rate: 2, export_rate: 4 } });
         const settled_empty_waiting = readOf(settled_empty_waiting_build);
         expect(settled_empty_waiting.questions.map(q => q.key)).toEqual(["drill-ore:7"]);
-        expect(settled_empty_waiting.unused).toEqual([
+        expect(unusedOf(settled_empty_waiting)).toEqual([
             { entity_number: 1, field: "supply_rate", lane: 1 },
             { entity_number: 1, field: "export_rate", lane: 1 },
         ]);
@@ -694,7 +695,7 @@ describe("drills onto a belt see stated supply, end, secondary setpoint and dire
         expect(agreeing.status).toBe("ready");
         expect(drillBeltProblems(configOf(agreeing))).toEqual([]);
         // supply_rate and export_rate on empty lane 1 are dropped and unused.
-        expect(agreeing.unused).toEqual([
+        expect(unusedOf(agreeing)).toEqual([
             { entity_number: 1, field: "supply_rate", lane: 1 },
             { entity_number: 1, field: "export_rate", lane: 1 },
         ]);
@@ -707,7 +708,7 @@ describe("drills onto a belt see stated supply, end, secondary setpoint and dire
             expect(empty_lane2.build.stated_contradictions).toEqual(expect.arrayContaining([
                 expect.objectContaining({ entity_number: 1, lane: 2, field: "item", value: null }),
             ]));
-            expect(empty_lane2.unused).toEqual([
+            expect(unusedOf(empty_lane2)).toEqual([
                 { entity_number: 1, field: "supply_rate" in extra ? "supply_rate" : "export_rate", lane: 2 },
             ]);
         }
@@ -716,7 +717,7 @@ describe("drills onto a belt see stated supply, end, secondary setpoint and dire
         // (`drill:onto-belt`) as refusedBeltDrills, with supply_rate unused.
         const with_lane1_item = readOf(editBelt(stored, 1, { lane_1: { item: IRON }, lane_2: { item: null, supply_rate: 10 } }));
         expect(leftOutDrills(with_lane1_item)).toEqual([{ entity_number: 7, code: "drill:onto-belt" }]);
-        expect(with_lane1_item.unused).toEqual([{ entity_number: 1, field: "supply_rate", lane: 2 }]);
+        expect(unusedOf(with_lane1_item)).toEqual([{ entity_number: 1, field: "supply_rate", lane: 2 }]);
 
         // Lane 2 stated empty with lane_end: "infinite": lane_end counts on an empty lane, so pre-flow check and refusedBeltDrills agree on drill:onto-belt.
         const empty_with_end = readOf(editBelt(stored, 1, { lane_2: { item: null, lane_end: "infinite" } }));

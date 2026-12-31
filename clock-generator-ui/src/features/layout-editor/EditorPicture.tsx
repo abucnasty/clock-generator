@@ -7,7 +7,7 @@ import { FactorioIcon } from '@/controls/FactorioIcon';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { countOf } from '@/utils/undoSnapshot';
 import type { SceneItem } from '@/utils/layoutRouteScene';
-import { entriesOf, useEditor, useEditorParts } from './editorPart';
+import { entriesOf, useBuildEditor, useEditor, useEditorParts } from './editorPart';
 import { EntityIcon } from './EntityIcon';
 import { selectionInserterSummary } from './inserters/inserterState';
 import type { EditorEntity } from './model/entities';
@@ -73,6 +73,18 @@ export function PictureFoot() {
     </Box>;
 }
 
+/** Status line shown in List and picture while a read is behind or after a failed read. */
+export function ReadStatusNotice({ sx }: { sx?: object }) {
+    const { facts } = useBuildEditor();
+    if (facts.read_state === 'reading') {
+        return <Typography role="status" data-read-status="reading" variant="caption" sx={{ display: 'block', px: 1.25, py: 0.5, bgcolor: 'var(--studio-bar)', color: 'text.secondary', borderBottom: '1px solid var(--studio-frame)', ...sx }}>Updating…</Typography>;
+    }
+    if ((facts.read_state === 'failed' || facts.read_state === 'refused' || facts.read_state === 'problem') && facts.read_error !== null) {
+        return <Typography role="alert" data-read-status={facts.read_state} variant="caption" sx={{ display: 'block', px: 1.25, py: 0.5, bgcolor: 'error.dark', color: 'error.contrastText', borderBottom: '1px solid var(--studio-frame)', ...sx }}>{facts.read_error}</Typography>;
+    }
+    return null;
+}
+
 /** The picture of the build with what the parts lay over it. */
 export function EditorPicture({ state: { picture_ref, held, selected_keys, selectKeys, setPictureSize, setFitted, removal, clearRemoval } }: { state: LayoutEditorState }) {
     const editor = useEditor();
@@ -94,6 +106,7 @@ export function EditorPicture({ state: { picture_ref, held, selected_keys, selec
     }, [entities, nameOf]);
     const buttons = entriesOf(parts, part => part.picture_buttons);
     return <>
+        <ReadStatusNotice />
         {/* the picture goes to the edges of its place, without the frame that it has elsewhere */}
         <Box ref={setFrame} data-layout-picture=""
             onDoubleClick={({ target }) => { if (tool === null && target instanceof Element && target.closest('[data-route-surface]') !== null) focusSelection(); }}

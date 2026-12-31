@@ -7,7 +7,7 @@
  */
 import type { BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, MiningDrillConfig } from "../config";
 import type { ResearchBase } from "../config/research-block";
-import { laneStack } from "../config/research-values";
+import { countsInserterHandOverride, laneStack, researchedHand } from "../config/research-values";
 import type { FactorioData } from "../data/factorio-data-types";
 import type { ItemRef } from "../data/item-ref";
 import { applyResearch } from "./apply-research";
@@ -203,7 +203,7 @@ export function researchRows<Ore extends ItemRef | null>(input: ResearchRowsInpu
         }),
         inserters: inserter_ids.map((i) => {
             const override = ofKind(entity_of.get(i.entity_number), "inserter")?.override_stack_size;
-            return { id: i.id, ...(override !== undefined && override > 0 && { stack_size: override }) };
+            return { id: i.id, ...(countsInserterHandOverride(override) && { stack_size: override }) };
         }),
         belts: beltBaseOf(belt_ids, singleItemFeeders),
     };
@@ -221,6 +221,16 @@ export function researchRows<Ore extends ItemRef | null>(input: ResearchRowsInpu
             : { ...applied_raw.drills, configs: applied_raw.drills.configs.map((d, i) => ({ ...d, mined_item_name: drills[i].mined_item_name })) },
     };
     return { base, researched, applied, calculated };
+}
+
+/** Researched hand size of one inserter prototype under the given research bonuses (same calculation as `applyResearch`). */
+export function inserterResearchedHandOf(
+    prototype: string,
+    bonuses: ImportInputs["research"]["bonuses"],
+    data: FactorioData,
+): number | undefined {
+    const spec = own(data.inserter, prototype);
+    return spec === undefined ? undefined : researchedHand(spec.stack_size_bonus ?? 0, !!spec.bulk, bonuses);
 }
 
 /** Collects every stated-value mark and calculated override value from the decisions made in one `assemble(...)` run. */
@@ -306,14 +316,21 @@ export function collectAssemblyMarks(ctx: CollectMarksInputs): AssemblyMarks {
     for (const n of flows.used_drill_ores) setEntity(n, "ore", "used", NO_CALCULATED);
 
     // ------------------------------------------------ inserters
+    const inserterCalcHand = (n: number): CalculatedValue<number> => {
+        const prototype = entity_of.get(n)?.prototype;
+        const hand = prototype === undefined ? undefined : inserterResearchedHandOf(prototype, bonuses, data);
+        return hand !== undefined ? calculatedOf(hand) : NO_CALCULATED;
+    };
     for (const i of kept_inserters) {
         const n = i.entity_number;
         setEntity(n, "enable_control", "used", calculatedOf(null));
+        setEntity(n, "override_stack_size", "used", inserterCalcHand(n));
         const front = front_end_marks.get(n);
         if (front?.front_straight_end) setEntity(n, "front_end_supply", "used", calculatedOf(front.calculated));
     }
     for (const n of held_inserters) {
         setEntity(n, "enable_control", "waiting", calculatedOf(null));
+        setEntity(n, "override_stack_size", "waiting", inserterCalcHand(n));
         const front = front_end_marks.get(n);
         setEntity(n, "front_end_supply", "waiting", front?.front_straight_end ? calculatedOf(front.calculated) : NO_CALCULATED);
     }

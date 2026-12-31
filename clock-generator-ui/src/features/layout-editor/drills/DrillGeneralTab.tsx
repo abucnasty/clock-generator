@@ -21,9 +21,9 @@ import { useFieldDraft } from '../inserters/inserterDrafts';
 import { rawRecordDisplayOf } from '../model/chestFilters';
 import type { EditorEntity } from '../model/entities';
 import { overrideFieldId, overridesOf } from '../model/overrides';
+import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
 import { stateEdit } from '../model/statements';
 import { UsedForTheClock } from '../OverrideField';
-import { useCalculatedRow } from '../useCalculatedRow';
 import { useEntityWords } from '../useEntityWords';
 import { useTypedStep } from '../useTypedStep';
 import { DrillModuleSettingsSlot } from './DrillModuleSettingsSlot';
@@ -243,11 +243,12 @@ function DrillRuleDialog({ entity, onClose }: { entity: DrillEntity; onClose: ()
 
 /** Enabled override field for a mining drill, reading "Auto" when unset and opening EnableControlModal. */
 function DrillEnabledOverrideField({ entity, unused }: { entity: DrillEntity; unused: boolean }) {
-    const { edit, view } = useBuildEditor();
+    const { edit, facts, view } = useBuildEditor();
     const [open, setOpen] = useState(false);
     const status_id = useId();
     const rule = effectiveDrillRuleOf(entity);
     const is_set = hasDrillRuleOverride(entity);
+    const has_calculated_auto = resolvedFieldOf(entity, facts, 'enable_control').calculated.kind === 'calculated';
     const display_text = describeEnableRule(rule).summary;
 
     return <Box id={overrideFieldId('enable_control')} data-override={is_set ? '' : undefined} sx={{ minWidth: 0 }}>
@@ -276,11 +277,11 @@ function DrillEnabledOverrideField({ entity, unused }: { entity: DrillEntity; un
         </ButtonBase>
         {is_set && <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 1, alignItems: 'baseline', mt: 0.25 }}>
             <Typography id={status_id} variant="caption" sx={{ color: 'info.main', fontWeight: 700 }}>
-                Override<Box component="span" sx={VISUALLY_HIDDEN}>, calculated Auto</Box>
+                Override{has_calculated_auto && <Box component="span" sx={VISUALLY_HIDDEN}>, calculated Auto</Box>}
             </Typography>
             <Link component="button" type="button" variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }}
                 onClick={() => edit(stateEdit([entity.entity_number], { enable_control: undefined }))}>
-                Reset to Auto
+                {has_calculated_auto ? 'Reset to Auto' : 'Reset'}
             </Link>
         </Box>}
         {unused && <Typography data-unused-field="enable_control" variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.25 }}>
@@ -299,7 +300,8 @@ function DrillGeneralBody({ entity }: { entity: DrillEntity }) {
     const { build, edit, facts, view } = useBuildEditor();
     const { mined_item_names } = useConfigurationState();
     const { itemLabel } = useGameNames();
-    const calculated = useCalculatedRow(entity);
+    const calc_speed_bonus = calculatedValueOf(resolvedFieldOf(entity, facts, 'speed_bonus'));
+    const calc_productivity = calculatedValueOf(resolvedFieldOf(entity, facts, 'productivity'));
     const disabled = view === 'diagram';
     const row = drillRowOf(entity, facts);
     const unused = unusedDrillFieldsOf(entity, facts);
@@ -371,8 +373,8 @@ function DrillGeneralBody({ entity }: { entity: DrillEntity }) {
         </Box>
 
         {show_clock_values && <UsedForTheClock>
-            <DrillSpeedOverrideField entity={entity} calculated={calculated?.speed_bonus ?? null} />
-            <DrillProductivityOverrideField entity={entity} calculated={calculated?.productivity ?? null} />
+            <DrillSpeedOverrideField entity={entity} calculated={calc_speed_bonus} />
+            <DrillProductivityOverrideField entity={entity} calculated={calc_productivity} />
             <DrillEnabledOverrideField entity={entity} unused={unused.enable_control} />
         </UsedForTheClock>}
 

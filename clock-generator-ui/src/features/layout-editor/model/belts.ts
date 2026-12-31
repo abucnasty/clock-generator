@@ -28,17 +28,6 @@ export interface StatedLane {
     stated: { readonly [Name in LaneField]?: readonly Stated<LaneStatements[Name]>[] };
 }
 
-/** Calculated values behind stated belt and lane fields, keyed by belt line (`first` piece entity number). */
-export interface CalculatedBelt {
-    flow_direction?: 0 | 4 | 8 | 12 | null;
-    output_end?: 'drain' | 'shut' | null;
-    stack_size?: Readonly<Partial<Record<LaneNumber, number | null>>>;
-    supply_rate?: Readonly<Partial<Record<LaneNumber, number | null>>>;
-    lane_end?: Readonly<Partial<Record<LaneNumber, 'dead_end' | 'infinite' | 'unknown' | null>>>;
-    sharing?: Readonly<Partial<Record<LaneNumber, 'shared' | 'per_copy' | null>>>;
-    secondary_setpoint?: Readonly<Partial<Record<LaneNumber, number | null>>>;
-}
-
 /** A whole belt, as the last read joins its tiles, with what the open build states on them */
 export interface StatedBelt {
     /** First piece of the belt line */
@@ -114,64 +103,6 @@ export function statedBeltsOf(statements: BeltStatements, read: LayoutBuildRead 
         for (const tile of tiles) belts.set(tile, belt);
     }
     return belts;
-}
-
-/**
- * Single reader for calculated belt and lane values beside stated ones.
- * Reads strictly from `read.stated` (`calculated.kind === 'calculated'`), keyed by belt line.
- */
-export function calculatedBeltsOf(read: LayoutBuildRead | null): ReadonlyMap<number, CalculatedBelt> {
-    const result = new Map<number, {
-        flow_direction?: 0 | 4 | 8 | 12 | null;
-        stack_size?: Partial<Record<LaneNumber, number | null>>;
-        supply_rate?: Partial<Record<LaneNumber, number | null>>;
-        lane_end?: Partial<Record<LaneNumber, 'dead_end' | 'infinite' | 'unknown' | null>>;
-        sharing?: Partial<Record<LaneNumber, 'shared' | 'per_copy' | null>>;
-        secondary_setpoint?: Partial<Record<LaneNumber, number | null>>;
-    }>();
-    if (read === null) return result;
-    const ensure = (line: number) => {
-        let entry = result.get(line);
-        if (entry === undefined) {
-            entry = {};
-            result.set(line, entry);
-        }
-        return entry;
-    };
-    const line_of_tile = new Map(read.belt_tiles.map(({ entity_number, line }) => [entity_number, line]));
-    for (const item of read.stated) {
-        if (item.calculated.kind !== 'calculated') continue;
-        if (item.field === 'flow_direction') {
-            const line = item.line ?? line_of_tile.get(item.entity_number);
-            if (line === undefined) continue;
-            ensure(line).flow_direction = item.calculated.value ?? null;
-            continue;
-        }
-        if (item.field === 'stack_size' || item.field === 'supply_rate' || item.field === 'lane_end' || item.field === 'sharing' || item.field === 'export_rate') {
-            const line = item.line ?? line_of_tile.get(item.entity_number);
-            if (line === undefined) continue;
-            const entry = ensure(line);
-            const lane = item.lane;
-            if (item.field === 'stack_size') entry.stack_size = { ...entry.stack_size, [lane]: item.calculated.value ?? null };
-            else if (item.field === 'supply_rate') entry.supply_rate = { ...entry.supply_rate, [lane]: item.calculated.value ?? null };
-            else if (item.field === 'lane_end') entry.lane_end = { ...entry.lane_end, [lane]: item.calculated.value ?? null };
-            else if (item.field === 'sharing') entry.sharing = { ...entry.sharing, [lane]: item.calculated.value ?? null };
-            else entry.secondary_setpoint = { ...entry.secondary_setpoint, [lane]: item.calculated.value ?? null };
-        }
-    }
-    return result;
-}
-
-/** Calculated `output_end` values behind stated underground entrances, read strictly from `read.stated` and keyed by entity number. */
-export function calculatedOutputEndsOf(read: LayoutBuildRead | null): ReadonlyMap<number, 'drain' | 'shut' | null> {
-    const result = new Map<number, 'drain' | 'shut' | null>();
-    if (read === null) return result;
-    for (const item of read.stated) {
-        if (item.field === 'output_end' && item.calculated.kind === 'calculated') {
-            result.set(item.entity_number, item.calculated.value ?? null);
-        }
-    }
-    return result;
 }
 
 export const beltStatementsIn = (build: LayoutBuild): BeltStatements => Object.fromEntries(build.entities

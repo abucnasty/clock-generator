@@ -14,6 +14,7 @@ import { decimalInputToken, formatNumberText } from '@/utils/numberText';
 import { stateBeltFieldEdit, type LaneField, type LaneNumber, type Stated, type StatedBelt } from '../model/belts';
 import { rowsOf, type EditorEntity, type EntityOf, type RowRef } from '../model/entities';
 import type { BeltConflict, BuildFacts, BuildQuestion } from '../model/facts';
+import { entityRowOf } from '../model/resolved';
 
 export type BeltEntity = EntityOf<'belt'>;
 export type BeltPieceKind = 'belt' | 'underground' | 'splitter' | 'loader';
@@ -25,15 +26,12 @@ export function beltPieceKindOf(prototype: string): BeltPieceKind {
     return 'belt';
 }
 
-/** Belt row from the chosen section, falling back to `whole_rows` (outside section) and then `held_back_belts` (waiting on a question, keyed by belt line). */
-export function beltRowOf(entity: BeltEntity, facts: Pick<BuildFacts, 'whole_rows' | 'held_back_belts' | 'beltOf'>): BeltFormData | null {
-    if (entity.row !== null) return entity.row;
-    if (entity.id !== null && facts.whole_rows !== null) {
-        const whole = facts.whole_rows.belts.find(row => row.id === entity.id);
-        if (whole !== undefined) return whole;
-    }
-    const line = facts.beltOf(entity)?.line;
-    return line === undefined ? null : facts.held_back_belts.get(line) ?? null;
+/** Belt row from the chosen section, falling back to held-back (keyed by belt line) and whole-build rows through the model. */
+export function beltRowOf(
+    entity: BeltEntity,
+    facts: Pick<BuildFacts, 'whole_row_index' | 'held_back_rows' | 'held_back_belts' | 'belt_line_of' | 'read_entity_type_of'>,
+): BeltFormData | null {
+    return entityRowOf(entity, facts);
 }
 
 /** Builds a single-field belt or lane edit that resolves the live holder inside the edit from the open build. */

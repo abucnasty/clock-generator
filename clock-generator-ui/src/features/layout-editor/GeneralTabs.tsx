@@ -15,8 +15,8 @@ import { chestRequestRowsOf, editRequestRow } from './model/chestFilters';
 import type { EditorEntity, EntityOf } from './model/entities';
 import { overridesOf } from './model/overrides';
 import { recipeEdit, stateEdit } from './model/statements';
+import { calculatedValueOf, resolvedFieldOf } from './model/resolved';
 import { OverrideField, UsedForTheClock } from './OverrideField';
-import { useCalculatedRow } from './useCalculatedRow';
 
 type Quality = MachineFormData['quality'];
 
@@ -32,10 +32,12 @@ function KindAndQuality({ entity, label = 'Quality' }: { entity: EditorEntity; l
 }
 
 function MachineGeneral({ entity }: { entity: EntityOf<'machine'> }) {
-    const { edit } = useEditor();
+    const { edit, facts } = useEditor();
     const { recipe_names, getRecipeInfo } = useConfigurationState();
-    const { machines } = useCraftingMachines();
-    const calculated = useCalculatedRow(entity);
+    const crafting_machines = useCraftingMachines();
+    const { machines } = crafting_machines;
+    const calc_productivity = calculatedValueOf(resolvedFieldOf(entity, facts, 'productivity'));
+    const calc_speed = calculatedValueOf(resolvedFieldOf(entity, facts, 'crafting_speed'));
     const { prototype, quality } = entity;
     const recipe = entity.row?.recipe ?? entity.stated.recipe ?? null;
     const is_furnace = machines.find(machine => machine.name === prototype)?.type === 'furnace';
@@ -48,11 +50,11 @@ function MachineGeneral({ entity }: { entity: EntityOf<'machine'> }) {
             : <MachineRecipeField machine={{ id: entity.id ?? 0, _uuid: entity.key, prototype, quality: quality as Quality, recipe, productivity: 0, crafting_speed: 1 }} recipe_names={recipe_names}
                 input_id={entity.id === null ? undefined : machineRecipeElementId(entity.id)} input_aria_label="Recipe" onPatch={patch => { if (patch.recipe !== undefined) chooseRecipe(patch.recipe); }} />}
         <KindAndQuality entity={entity} label="Machine quality" />
-        {(entity.row !== null || overridesOf(entity).length > 0) && <UsedForTheClock>
-            <OverrideField entity={entity} name="productivity" calculated={calculated?.productivity ?? null} textOf={value => `${formatNumberText(value)}%`} accepts={value => value >= 0}>
+        {(entity.row !== null || overridesOf(entity, crafting_machines).length > 0) && <UsedForTheClock>
+            <OverrideField entity={entity} name="productivity" calculated={calc_productivity} textOf={value => `${formatNumberText(value)}%`} accepts={value => value >= 0}>
                 {input => <ProductivityField {...input} />}
             </OverrideField>
-            <OverrideField entity={entity} name="crafting_speed" calculated={calculated?.crafting_speed ?? null} textOf={value => `${formatNumberText(value)}×`} accepts={value => value > 0}>
+            <OverrideField entity={entity} name="crafting_speed" calculated={calc_speed} textOf={value => `${formatNumberText(value)}×`} accepts={value => value > 0}>
                 {input => <CraftingSpeedField label="Crafting speed" imported {...input} />}
             </OverrideField>
         </UsedForTheClock>}

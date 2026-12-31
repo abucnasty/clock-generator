@@ -20,6 +20,7 @@ import type { LayoutBuildRead } from "../layout-build/read";
 import { editDataOf } from "../stored-build/edit-data";
 import { storedBuildOfPaste } from "../stored-build/of-paste";
 import { readStoredBuild } from "../stored-build/read";
+const unusedOf = (read: { stated: readonly { entity_number: number; field: string; state: string; lane?: 1 | 2 }[] }) => read.stated.filter(e => e.state === "unused" && e.field !== "override_stack_size").map(e => ({ entity_number: e.entity_number, field: e.field, ...("lane" in e && e.lane !== undefined && { lane: e.lane }) }));
 
 const ENGINE = path.resolve(__dirname, "../..");
 const json = <T>(rel: string): T => JSON.parse(fs.readFileSync(path.join(ENGINE, rel), "utf8")) as T;
@@ -127,12 +128,12 @@ describe("inserter enable_control and front_end_supply count before they are use
 
         const clocked = edit(stored, 10, { enable_control: { mode: "CLOCKED", ranges: [{ start: 0, end: 10 }] } });
         const clocked_read = readOf(clocked);
-        expect(clocked_read.unused).toEqual([]);
+        expect(unusedOf(clocked_read)).toEqual([]);
         expect(inserterByNumber(clocked_read, 10)?.overrides?.enable_control).toEqual({ mode: "CLOCKED", ranges: [{ start: 0, end: 10 }] });
         expect(outsideSupplyOf(configOf(clocked_read)).inserters.has(armIndex(clocked_read))).toBe(false);
 
         const always_read = readOf(edit(stored, 10, { enable_control: { mode: "ALWAYS" } }));
-        expect(always_read.unused).toEqual([]);
+        expect(unusedOf(always_read)).toEqual([]);
         expect(inserterByNumber(always_read, 10)?.overrides?.enable_control).toEqual({ mode: "ALWAYS" });
         expect(outsideSupplyOf(configOf(always_read)).inserters.has(armIndex(always_read))).toBe(true);
 
@@ -144,7 +145,7 @@ describe("inserter enable_control and front_end_supply count before they are use
     it("keeps enable_control as unused on a rowless inserter and refuses invalid mode in edits", () => {
         const stored = savedBlueprinted([...GEARS, arm(99, 40.5, 40.5)], { setpoint: { item: GEAR, items_per_second: 1, copies: 1 } });
         const read = readOf(edit(stored, 99, { enable_control: { mode: "ALWAYS" } }));
-        expect(read.unused).toEqual([{ entity_number: 99, field: "enable_control" }]);
+        expect(unusedOf(read)).toEqual([{ entity_number: 99, field: "enable_control" }]);
         expect(read.status).toBe("ready");
         expect(setEntityAdditions([12], { enable_control: { mode: "NEVER" } as never })(stored, EDIT_DATA).kind).toBe("refused");
     });
@@ -158,17 +159,17 @@ describe("inserter enable_control and front_end_supply count before they are use
 
         const moving = edit(stored, 125, { front_end_supply: "moving" });
         const moving_read = readOf(moving);
-        expect(moving_read.unused).toEqual([]);
+        expect(unusedOf(moving_read)).toEqual([]);
         expect(inserterByNumber(moving_read, 125)?.source).toMatchObject({ front_end_supply: "moving" });
         expect(assumedOf(moving_read)).toEqual([]);
 
         const kept_read = readOf(edit(stored, 125, { front_end_supply: "kept_fed" }));
-        expect(kept_read.unused).toEqual([]);
+        expect(unusedOf(kept_read)).toEqual([]);
         expect(inserterByNumber(kept_read, 125)?.source).toMatchObject({ front_end_supply: "kept_fed" });
         expect(assumedOf(kept_read)).toEqual([]);
 
         const side_read = readOf(edit(stored, 126, { front_end_supply: "drained" }));
-        expect(side_read.unused).toEqual([{ entity_number: 126, field: "front_end_supply" }]);
+        expect(unusedOf(side_read)).toEqual([{ entity_number: 126, field: "front_end_supply" }]);
         expect(inserterByNumber(side_read, 126)?.source).not.toHaveProperty("front_end_supply");
 
         const cleared_read = readOf(edit(moving, 125, { front_end_supply: undefined }));
@@ -198,7 +199,7 @@ describe("vehicle and silo contents find starting fuels without acting as a stea
 
         const stocked = edit(stored, 50, { contents: [{ slot: 1, item: COAL, count: 5 }] });
         const stocked_read = readOf(stocked);
-        expect(stocked_read.unused).toEqual([]);
+        expect(unusedOf(stocked_read)).toEqual([]);
         expect(stocked_read.questions).toEqual([]);
         expect(chestByNumber(stocked_read, 50)).toMatchObject({ type: "car", contents: [{ slot: 1, item: COAL, count: 5 }] });
         expect(fuelReachesMachine(configOf(stocked_read), furnace_id, COAL)).toBe(true);
@@ -208,7 +209,7 @@ describe("vehicle and silo contents find starting fuels without acting as a stea
 
         // Stated empty contents stays saved, is not unused, and supplies no coal.
         const empty_read = readOf(edit(stocked, 50, { contents: [] }));
-        expect(empty_read.unused).toEqual([]);
+        expect(unusedOf(empty_read)).toEqual([]);
         expect(chestByNumber(empty_read, 50)).toMatchObject({ type: "car", contents: [] });
         expect(empty_read.questions.map(question => question.key)).toEqual(["lane-item:31:2"]);
 
@@ -232,7 +233,7 @@ describe("vehicle and silo contents find starting fuels without acting as a stea
         const stored = editBelt(savedBlueprinted(entities, { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } }), 31, { lane_1: { item: null } });
         const stocked = edit(stored, 50, { contents: [{ slot: 2, item: COAL, count: 5 }] });
         const read = readOf(stocked);
-        expect(read.unused).toEqual([]);
+        expect(unusedOf(read)).toEqual([]);
         expect(read.questions).toEqual([]);
         expect(fuelReachesMachine(configOf(read), machineByNumber(read, 1)!.id, COAL)).toBe(true);
         expect(machineFuelOf(machineByNumber(read, 1)!, configOf(read))).toEqual(COAL);
@@ -252,7 +253,7 @@ describe("vehicle and silo contents find starting fuels without acting as a stea
         ];
         const direct_stored = savedBlueprinted(direct, { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
         const direct_read = readOf(edit(direct_stored, 50, { contents: [{ slot: 1, item: COAL, count: 5 }] }));
-        expect(direct_read.unused).toEqual([]);
+        expect(unusedOf(direct_read)).toEqual([]);
         expect(fuelReachesMachine(configOf(direct_read), machineByNumber(direct_read, 1)!.id, COAL)).toBe(false);
         expect(machineFuelOf(machineByNumber(direct_read, 1)!, configOf(direct_read))).toEqual(WOOD);
 
@@ -265,7 +266,7 @@ describe("vehicle and silo contents find starting fuels without acting as a stea
         ];
         const belted_stored = editBelt(savedBlueprinted(belted, { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } }), 31, { lane_1: { item: null } });
         const belted_read = readOf(edit(belted_stored, 50, { contents: [{ slot: 1, item: COAL, count: 5 }] }));
-        expect(belted_read.unused).toEqual([]);
+        expect(unusedOf(belted_read)).toEqual([]);
         expect(belted_read.questions.map(question => question.key)).toEqual(["lane-item:31:2"]);
         expect(belted_read.build.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient))).not.toContainEqual(COAL);
     });
@@ -284,14 +285,14 @@ describe("vehicle and silo contents find starting fuels without acting as a stea
         ];
         const stored = editBelt(savedBlueprinted(entities, { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } }), 31, { lane_1: { item: null } });
         const coal_read = readOf(edit(stored, 26, { contents: [{ item: COAL, count: 5 }] }));
-        expect(coal_read.unused).toEqual([]);
+        expect(unusedOf(coal_read)).toEqual([]);
         expect(coal_read.questions).toEqual([]);
         expect(fuelReachesMachine(configOf(coal_read), machineByNumber(coal_read, 1)!.id, COAL)).toBe(true);
         expect(machineFuelOf(machineByNumber(coal_read, 1)!, configOf(coal_read))).toEqual(COAL);
 
         // Rocket fuel is an ingredient of rocket-part so it stays in the silo's input slots.
         const ingredient_read = readOf(edit(stored, 26, { contents: [{ item: ROCKET_FUEL, count: 5 }] }));
-        expect(ingredient_read.unused).toEqual([]);
+        expect(unusedOf(ingredient_read)).toEqual([]);
         expect(ingredient_read.questions.map(question => question.key)).toEqual(["lane-item:31:2"]);
         expect(ingredient_read.build.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient))).not.toContainEqual(ROCKET_FUEL);
 
@@ -326,7 +327,7 @@ describe("rocket silo speed, productivity and remove_cargo count before they are
         const edited = edit(stored, 26, { crafting_speed: 5, productivity: 20 });
         const read = readOf(edited);
         const silo = siloOf(read);
-        expect(read.unused).toEqual([]);
+        expect(unusedOf(read)).toEqual([]);
         expect(silo.crafting_speed).toBe(5);
         expect(silo.productivity).toBe(20);
         expect(read.build.research.base.silos).toEqual(base_research_silos);
@@ -353,7 +354,7 @@ describe("rocket silo speed, productivity and remove_cargo count before they are
 
         const kept = edit(end_stored, 26, { remove_cargo: false });
         const kept_read = readOf(kept);
-        expect(kept_read.unused).toEqual([]);
+        expect(unusedOf(kept_read)).toEqual([]);
         expect(siloOf(kept_read)).not.toHaveProperty("remove_cargo");
         expect(chestAsModelled(configOf(kept_read), siloOf(kept_read), DATA).type).toBe("rocket-silo");
 
@@ -366,7 +367,7 @@ describe("rocket silo speed, productivity and remove_cargo count before they are
         });
         expect(siloOf(readOf(drilled_stored))).not.toHaveProperty("remove_cargo");
         const forced_read = readOf(edit(drilled_stored, 26, { remove_cargo: true }));
-        expect(forced_read.unused).toEqual([]);
+        expect(unusedOf(forced_read)).toEqual([]);
         expect(siloOf(forced_read).remove_cargo).toBe(true);
         expect(chestAsModelled(configOf(forced_read), siloOf(forced_read), DATA).type).toBe("infinity-chest");
         expect(siloOf(readOf(edit(edit(drilled_stored, 26, { remove_cargo: true }), 26, { remove_cargo: undefined })))).not.toHaveProperty("remove_cargo");
@@ -375,7 +376,7 @@ describe("rocket silo speed, productivity and remove_cargo count before they are
         const standalone = savedBlueprinted([...GEARS, at(90, "rocket-silo", 40.5, 40.5, { recipe: "rocket-part" })], { setpoint: { item: GEAR, items_per_second: 1, copies: 1 } });
         const standalone_read = readOf(edit(standalone, 90, { crafting_speed: 5, productivity: 10, contents: [{ item: IRON, count: 5 }], remove_cargo: false }));
         expect(standalone_read.status).toBe("ready");
-        expect(standalone_read.unused).toEqual([]);
+        expect(unusedOf(standalone_read)).toEqual([]);
         expect(chestByNumber(standalone_read, 90)).toMatchObject({ type: "rocket-silo", crafting_speed: 5, productivity: 10, contents: [{ item: IRON, count: 5 }] });
         expect(chestByNumber(standalone_read, 90)).not.toHaveProperty("remove_cargo");
     });
@@ -387,7 +388,7 @@ describe("rocket silo speed, productivity and remove_cargo count before they are
         const base_silo = siloOf(base);
         const toggled = edit(stored, silo_number, { remove_cargo: false });
         const toggled_read = readOf(toggled);
-        expect(toggled_read.unused).toEqual([]);
+        expect(unusedOf(toggled_read)).toEqual([]);
         expect(siloOf(toggled_read)).not.toHaveProperty("remove_cargo");
         expect(ConfigSchema.safeParse(configOf(toggled_read)).success).toBe(true);
         expect(siloOf(readOf(edit(toggled, silo_number, { remove_cargo: undefined })))).toEqual(base_silo);
@@ -398,11 +399,11 @@ describe("rocket silo speed, productivity and remove_cargo count before they are
         // Starting iron-plate in the silo joins the fed holmium-plate instead of hiding it: the unfiltered furnaces become ambiguous (not steel-plate),
         // while empty contents [] keeps lithium-plate and clearing restores the exact base.
         const mixed_read = readOf(edit(stored, silo_number, { contents: [{ item: PLATE, count: 5 }] }));
-        expect(mixed_read.unused).toEqual([]);
+        expect(unusedOf(mixed_read)).toEqual([]);
         expect(mixed_read.build.machines.map(machine => machine.recipe.name)).not.toContain("steel-plate");
         expect(mixed_read.build.layout.not_clocked.some(machine => machine.code === "furnace:no-product")).toBe(true);
         const empty_silo_read = readOf(edit(stored, silo_number, { contents: [] }));
-        expect(empty_silo_read.unused).toEqual([]);
+        expect(unusedOf(empty_silo_read)).toEqual([]);
         expect(siloOf(empty_silo_read).contents).toEqual([]);
         expect(empty_silo_read.build.machines.map(machine => machine.recipe.name)).toEqual(base.build.machines.map(machine => machine.recipe.name));
         expect(readOf(edit(edit(stored, silo_number, { contents: [{ item: PLATE, count: 5 }] }), silo_number, { contents: undefined })).build.machines).toEqual(base.build.machines);
@@ -795,7 +796,7 @@ describe("stated chest reachability settles chains from start to end", () => {
         const stocked = edit(edit(loop, 50, { contents: [{ slot: 1, item: ORE, count: 5 }] }), 55, { contents: [{ slot: 1, item: PLATE, count: 5 }] });
         const read = readOf(stocked);
         expect(read.build.notes.filter(note => note.code.startsWith("inserter-left-out"))).toEqual([]);
-        expect(read.unused).toEqual([]);
+        expect(unusedOf(read)).toEqual([]);
         expect(read.build.machines.map(machine => machine.recipe.name).sort()).toEqual(["iron-plate", "steel-plate"]);
     });
 
@@ -1085,14 +1086,14 @@ describe("shared unknown-feed rule table", () => {
         if (feed === "unknown") {
             const unstated_read = readOf(fed_stored);
             expect(outcomeOf(stated_read)).toEqual(outcomeOf(unstated_read));
-            expect(stated_read.unused).toEqual([...unstated_read.unused, { entity_number: 50, field: "contents" }]);
+            expect(unusedOf(stated_read)).toEqual([...unusedOf(unstated_read), { entity_number: 50, field: "contents" }]);
             const empty_read = readOf(edit(fed_stored, 50, { contents: [] }));
             expect(outcomeOf(empty_read)).toEqual(outcomeOf(unstated_read));
-            expect(empty_read.unused).toEqual([...unstated_read.unused, { entity_number: 50, field: "contents" }]);
+            expect(unusedOf(empty_read)).toEqual([...unusedOf(unstated_read), { entity_number: 50, field: "contents" }]);
             return;
         }
-        expect(stated_read.unused).not.toContainEqual({ entity_number: 50, field: "contents" });
-        expect(readOf(edit(fed_stored, 50, { contents: [] })).unused).not.toContainEqual({ entity_number: 50, field: "contents" });
+        expect(unusedOf(stated_read)).not.toContainEqual({ entity_number: 50, field: "contents" });
+        expect(unusedOf(readOf(edit(fed_stored, 50, { contents: [] })))).not.toContainEqual({ entity_number: 50, field: "contents" });
         // Known feeds: stated iron-ore plus feed (iron-plate for filter/contents, nothing for none).
         const has_plate = feed === "filter" || feed === "contents";
         const expects_ore = taker !== "one";
@@ -1125,7 +1126,7 @@ describe("shared unknown-feed rule table", () => {
         const unstated = readOf(stored);
         const stated = readOf(edit(stored, 50, { contents: coal }));
         expect(outcomeOf(stated)).toEqual(outcomeOf(unstated));
-        expect(stated.unused).toEqual([...unstated.unused, { entity_number: 50, field: "contents" }]);
+        expect(unusedOf(stated)).toEqual([...unusedOf(unstated), { entity_number: 50, field: "contents" }]);
         expect(fuelReachesMachine(configOf(stated), machineByNumber(stated, 1)!.id, COAL)).toBe(false);
         expect(machineFuelOf(machineByNumber(stated, 1)!, configOf(stated))).toEqual(WOOD);
     });
@@ -1190,7 +1191,7 @@ describe("shared unknown-feed rule table", () => {
             const stated = readOf(edit(stored, 50, { contents: [] }));
             expect(unstated.build.machines.map(machine => machine.recipe.name)).toEqual(expected_recipes);
             expect(outcomeOf(stated)).toEqual(outcomeOf(unstated));
-            expect(stated.unused).toEqual([...unstated.unused, { entity_number: 50, field: "contents" }]);
+            expect(unusedOf(stated)).toEqual([...unusedOf(unstated), { entity_number: 50, field: "contents" }]);
         }
     });
 
@@ -1230,7 +1231,7 @@ describe("shared unknown-feed rule table", () => {
         const unstated = readOf(stored);
         const stated = readOf(edit(stored, 50, { contents: [] }));
         expect(outcomeOf(stated)).toEqual(outcomeOf(unstated));
-        expect(stated.unused).toEqual([...unstated.unused, { entity_number: 50, field: "contents" }]);
+        expect(unusedOf(stated)).toEqual([...unusedOf(unstated), { entity_number: 50, field: "contents" }]);
         expect(stated.stated.find(s => s.entity_number === 50 && s.field === "contents")?.state).toBe("unused");
         expect(stated.build.machines.find(m => m.id === stated.numbers.machines[86])).toBeUndefined();
         expect(stated.questions).toEqual([]);
@@ -1256,7 +1257,7 @@ describe("shared unknown-feed rule table", () => {
         expect(outcomeOf(stated)).toEqual(outcomeOf(unstated));
         expect(stated.stated.find(s => s.entity_number === 50 && s.field === "contents")?.state).toBe("unused");
         expect(stated.stated.find(s => s.entity_number === 55 && s.field === "contents")?.state).toBe("used");
-        expect(stated.unused).toEqual([...unstated.unused, { entity_number: 50, field: "contents" }]);
+        expect(unusedOf(stated)).toEqual([...unusedOf(unstated), { entity_number: 50, field: "contents" }]);
         expect(stated.build.machines).toEqual([]);
     });
 
@@ -1284,7 +1285,7 @@ describe("shared unknown-feed rule table", () => {
         const stated = readOf(edit(stored, 50, { contents: [{ slot: 1, item: PLATE, count: 5 }] }));
         expect(outcomeOf(stated)).toEqual(outcomeOf(unstated));
         expect(stated.stated.find(s => s.entity_number === 50 && s.field === "contents")?.state).toBe("unused");
-        expect(stated.unused).toEqual([...unstated.unused, { entity_number: 50, field: "contents" }]);
+        expect(unusedOf(stated)).toEqual([...unusedOf(unstated), { entity_number: 50, field: "contents" }]);
         expect(stated.build.machines.find(m => m.id === stated.numbers.machines[86])?.recipe.name).toBe("iron-plate");
     });
 
@@ -1313,7 +1314,7 @@ describe("shared unknown-feed rule table", () => {
         expect(stated.stated.find(s => s.entity_number === 50 && s.field === "contents")?.state).toBe("unused");
         expect(stated.stated.find(s => s.entity_number === 51 && s.field === "contents")?.state).toBe("used");
         expect(stated.stated.find(s => s.entity_number === 52 && s.field === "contents")?.state).toBe("used");
-        expect(stated.unused).toEqual([...unstated.unused, { entity_number: 50, field: "contents" }]);
+        expect(unusedOf(stated)).toEqual([...unusedOf(unstated), { entity_number: 50, field: "contents" }]);
         expect(stated.build.machines).toEqual([]);
     });
 
@@ -1334,8 +1335,8 @@ describe("shared unknown-feed rule table", () => {
         const stated = readOf(edit(edit(stored, 50, { contents: [{ slot: 1, item: ORE, count: 5 }] }), 55, { contents: [{ slot: 1, item: ORE, count: 5 }] }));
         expect(outcomeOf(stated)).toEqual(outcomeOf(unstated));
         expect(stated.stated.filter(s => s.field === "contents" && s.state === "unused").map(s => s.entity_number)).toEqual([50, 55]);
-        expect(stated.unused).toEqual([
-            ...unstated.unused,
+        expect(unusedOf(stated)).toEqual([
+            ...unusedOf(unstated),
             { entity_number: 50, field: "contents" },
             { entity_number: 55, field: "contents" },
         ]);

@@ -6,7 +6,7 @@ import { CHEST_TYPE_LABELS, isBufferChest, isContainerChest, isInfinityChest, is
 import { useBuildEditor } from '../editorPart';
 import { inserterCountsOf, listedOf, type EntityOf } from '../model/entities';
 import { overridesOf } from '../model/overrides';
-import { useCalculatedRows } from '../useCalculatedRow';
+import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
 import { useEntityWords } from '../useEntityWords';
 import { EntityTile, Facts, Items, ItemWith, Quiet } from './cells';
 import { EntityTable, type EntityColumn } from './EntityTable';
@@ -65,28 +65,27 @@ function ChestLead({ chest }: { chest: Chest }) {
 const lead = { header: 'Chest', cell: (chest: Chest) => <ChestLead chest={chest} /> };
 
 export function ChestsTable() {
-    const { entities } = useBuildEditor();
+    const { entities, facts } = useBuildEditor();
     const { iconLabel } = useGameNames();
     const chests = useMemo(() => listedOf(entities, ['chest']) as Chest[], [entities]);
     const countOf = useMemo(() => inserterCountsOf(entities), [entities]);
-    const calculatedOf = useCalculatedRows(chests);
     const columns = useMemo((): EntityColumn<Chest>[] => [
         { key: 'type', header: 'Type', cell: ({ prototype }) => iconLabel(prototype) },
         { key: 'items', header: 'Items', cell: chest => <ChestItems chest={chest} /> },
         { key: 'settings', header: 'Settings', cell: chest => {
             const { row } = chest;
             if (row === null) return '—';
-            const calculated = calculatedOf(chest);
-            const silo = calculated !== null && isRocketSilo(calculated) ? calculated : null;
+            const resolved_speed = resolvedFieldOf(chest, facts, 'crafting_speed');
+            const resolved_prod = resolvedFieldOf(chest, facts, 'productivity');
             return <>
                 <ChestSettings row={row} />
                 {isRocketSilo(row) && overridesOf(chest).map(({ name, label }) => <Box key={name} component="span" sx={{ display: 'block' }}>
-                    {name === 'crafting_speed' ? <OverrideValue entity={chest} name={name} label={label} value={timesText(row.crafting_speed ?? 1)} calculated={silo && textOr(silo.crafting_speed ?? 1, timesText)} />
-                        : <OverrideValue entity={chest} name={name} label={label} value={percentText(row.productivity ?? 0)} calculated={silo && textOr(silo.productivity ?? 0, percentText)} />}
+                    {name === 'crafting_speed' ? <OverrideValue entity={chest} name={name} label={label} value={timesText(row.crafting_speed ?? 1)} calculated={textOr(calculatedValueOf(resolved_speed) ?? undefined, timesText)} />
+                        : <OverrideValue entity={chest} name={name} label={label} value={percentText(row.productivity ?? 0)} calculated={textOr(calculatedValueOf(resolved_prod) ?? undefined, percentText)} />}
                 </Box>)}
             </>;
         } },
         { key: 'inserters', header: 'Inserters', title: 'How many take from it or fill it', align: 'right', cell: chest => countOf(chest) },
-    ], [countOf, calculatedOf, iconLabel]);
+    ], [countOf, facts, iconLabel]);
     return <EntityTable label="Chests" entities={chests} lead={lead} columns={columns} details={ChestDetails} min_width={620} />;
 }
