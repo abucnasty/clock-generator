@@ -1124,7 +1124,7 @@ it('keeps picture scene, List, settings, and Reset controls in agreement with ov
     await clickView('Layout');
 
     // 3. Hand size: capped override (20) shows effective cap on picture & List and "Counts as <cap>" in settings;
-    //    deferred edit from settled 2 to 8 (or calc_hand) shows new value across picture, List, and settings (never stale "Counts as 2")
+    //    deferred edit from settled 2 to 8 (or calc_hand) shows new value in settings at once while picture & List keep 2 until the read returns, then all agree
     await act(async () => { now().select([inserter.entity_number]); });
     await act(async () => { now().edit(setValues([inserter.entity_number], { override_stack_size: 20 })); });
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
@@ -1145,22 +1145,29 @@ it('keeps picture scene, List, settings, and Reset controls in agreement with ov
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
     beforeRead = async () => { await gate; };
+    const next_hand = Math.min(8, calc_hand);
     try {
-        const next_hand = Math.min(8, calc_hand);
         await act(async () => {
             fireEvent.change(inSettings().getByLabelText(/^Hand size/), { target: { value: String(next_hand) } });
         });
-        expect(sceneItemOf(inserter.entity_number)?.hand).toBe(next_hand);
+        expect((inSettings().getByLabelText(/^Hand size/) as HTMLInputElement).value).toBe(String(next_hand));
         expect(document.getElementById('layout-settings')?.querySelector('[data-capped-hand-size]')).toBeNull();
+        // Last complete read stays whole on picture and List until the next read returns.
+        expect(sceneItemOf(inserter.entity_number)?.hand).toBe(2);
         await clickView('List');
         await click(screen.getByRole('button', { name: /^Inserters \(/ }));
-        expect(within(screen.getByRole('table', { name: 'Inserters' })).getByLabelText(new RegExp(`^Hand size · Calculated ${calc_hand} · Override ${next_hand}$`))).toBeTruthy();
+        expect(within(screen.getByRole('table', { name: 'Inserters' })).getByLabelText(new RegExp(`^Hand size · Calculated ${calc_hand} · Override 2$`))).toBeTruthy();
         await clickView('Layout');
     } finally {
         release();
         beforeRead = prev;
     }
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(sceneItemOf(inserter.entity_number)?.hand).toBe(next_hand);
+    await clickView('List');
+    await click(screen.getByRole('button', { name: /^Inserters \(/ }));
+    expect(within(screen.getByRole('table', { name: 'Inserters' })).getByLabelText(new RegExp(`^Hand size · Calculated ${calc_hand} · Override ${next_hand}$`))).toBeTruthy();
+    await clickView('Layout');
 
     // 4. Clearing machine recipe leaves saved 9.5 unused: Reset stays visible (plain Reset) and picture still marks it overridden
     await act(async () => { now().select([machine.entity_number]); });
@@ -1368,12 +1375,14 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
     const settled_belt_row = live_belt.row!;
     const orig_phys = now().facts.beltOf(live_belt)!.lanes.find(l => l.at !== null && settled_belt_row.lanes[l.at]?.ingredient !== null)!.lane;
     const orig_at = now().facts.beltOf(live_belt)!.lanes[orig_phys - 1].at!;
+    const orig_item = settled_belt_row.lanes[orig_at].ingredient!;
     const calc_stack = settled_belt_row.lanes[orig_at].stack_size;
     await act(async () => {
         now().edit(setValues([live_ins.entity_number], { override_stack_size: 2 }));
         setBeltLane(belt_line.first, orig_phys, { stack_size: 2, supply_rate: 12 });
     });
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    const settled_item_label = orig_item.name === 'iron-plate' ? 'Iron plate' : orig_item.name === 'copper-plate' ? 'Copper plate' : orig_item.name;
 
     const prevBefore = beforeRead;
     let release!: () => void;
@@ -1381,39 +1390,35 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
     beforeRead = async () => { await gate; };
     try {
         // 2a. Change stack 2 -> 3, item -> copper-plate, clear supply_rate 12/s, hand 2 -> 4, enable ALWAYS
+        //     While read is held back, Picture & List keep the last complete read whole and unchanged;
+        //     Settings shows the live stated edit with the last read's calculated value.
         await act(async () => {
             now().edit(setValues([live_ins.entity_number], { override_stack_size: 4 }));
             now().edit(setEntityAdditions([live_ins.entity_number], { enable_control: { mode: EnableControlMode.ALWAYS } }));
             setBeltLane(belt_line.first, orig_phys, { stack_size: 3, supply_rate: undefined, item: itemRef('copper-plate') });
         });
-        expect(now().scene.lines.get(belt_line.first)?.stacks?.[orig_phys - 1]).toBe(3);
-        const belt_scene_item = now().scene.items.find(it => it.key === `entity:${belt_line.first}`);
-        expect(belt_scene_item?.kind === 'piece' ? belt_scene_item.piece.lanes?.[orig_phys - 1].items : []).toEqual([itemRef('copper-plate')]);
+        expect(now().scene.lines.get(belt_line.first)?.stacks?.[orig_phys - 1]).toBe(2);
 
         await clickView('List');
         await click(screen.getByRole('button', { name: /^Inserters \(/ }));
         const ins_table = screen.getByRole('table', { name: 'Inserters' });
         await click(within(ins_table).getAllByRole('button', { name: /^Details of Inserter/ })[0]);
-        expect(ins_table.textContent).toContain('4, explicit');
-        expect(ins_table.textContent).toContain('Always');
+        expect(ins_table.textContent).toContain('2, explicit');
 
         await click(screen.getByRole('button', { name: /^Belts \(/ }));
         const belt_table = screen.getByRole('table', { name: 'Belts' });
-        expect(belt_table.textContent).toContain('Copper plate');
-        expect(belt_table.textContent).toContain('×3');
-        expect(within(belt_table).getByRole('img', { name: new RegExp(`Lane ${orig_at + 1}: Copper plate, stack 3`) })).toBeTruthy();
+        expect(belt_table.textContent).toContain('×2');
+        expect(within(belt_table).getByRole('img', { name: new RegExp(`Lane ${orig_at + 1}: ${settled_item_label}, stack 2`) })).toBeTruthy();
         await click(within(belt_table).getAllByRole('button', { name: /^Details of Belt/ })[0]);
         const expanded_lane = within(belt_table).getByRole('region', { name: `Lane ${orig_at + 1}` });
-        expect(expanded_lane.textContent).toContain('Copper plate');
-        expect(expanded_lane.textContent).toContain('3');
-        expect(expanded_lane.textContent).not.toContain('12/s');
+        expect(expanded_lane.textContent).toContain('12/s');
 
-        // 2b. Reset stack_size (3 -> undefined, calculated calc_stack) while read is still held back
+        // 2b. Reset stack_size (3 -> undefined, calculated calc_stack) while read is still held back:
+        //     Settings shows calc_stack at once; List keeps stack 2 until the read returns.
         await act(async () => {
             setBeltLane(belt_line.first, orig_phys, { stack_size: undefined });
         });
-        expect(now().scene.lines.get(belt_line.first)?.stacks?.[orig_phys - 1]).toBe(calc_stack);
-        expect(within(belt_table).getByRole('img', { name: new RegExp(`Lane ${orig_at + 1}: Copper plate, stack ${calc_stack}`) })).toBeTruthy();
+        expect(within(belt_table).getByRole('img', { name: new RegExp(`Lane ${orig_at + 1}: ${settled_item_label}, stack 2`) })).toBeTruthy();
         await clickView('Layout');
         await act(async () => { now().select([belt_line.first]); });
         await click(inSettings().getByRole('tab', { name: 'Lanes' }));
@@ -1423,9 +1428,22 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
         beforeRead = prevBefore;
     }
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    // Once the read settles, Picture, List cell, BeltLanePreview, expanded row, and Settings all change together.
+    expect(now().scene.lines.get(belt_line.first)?.stacks?.[orig_phys - 1]).toBe(calc_stack);
+    await clickView('List');
+    await click(screen.getByRole('button', { name: /^Belts \(/ }));
+    const settled_belt_table = screen.getByRole('table', { name: 'Belts' });
+    expect(settled_belt_table.textContent).toContain('Copper plate');
+    expect(within(settled_belt_table).getByRole('img', { name: new RegExp(`Lane ${orig_at + 1}: Copper plate, stack ${calc_stack}`) })).toBeTruthy();
+    await click(screen.getByRole('button', { name: /^Inserters \(/ }));
+    const settled_ins_table = screen.getByRole('table', { name: 'Inserters' });
+    await click(within(settled_ins_table).getAllByRole('button', { name: /^Details of Inserter/ })[0]);
+    expect(settled_ins_table.textContent).toContain('4, explicit');
+    expect(settled_ins_table.textContent).toContain('Always');
+    await clickView('Layout');
 
-    // 3. Changing tier-3 gear assembler to tier-2 keeps live recipe icon on Picture;
-    //    replacing highest-numbered assembler with electric furnace (no recipe) drops stale corner icon.
+    // 3. Changing prototype drops stale corner icon until the next read returns;
+    //    once settled, tier-2 assembler gets its recipe icon back and electric furnace has none.
     await act(async () => {
         now().edit(placeEntities([{ name: 'assembling-machine-3', position: { x: 65.5, y: 1.5 }, recipe: 'iron-gear-wheel' }]));
     });
@@ -1439,7 +1457,19 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
     beforeRead = async () => { await gate2; };
     try {
         await act(async () => { now().edit(setValues([high_asm], { name: 'assembling-machine-2' })); });
-        expect(boxItemOf(high_asm)?.corner).toMatchObject({ name: 'iron-gear-wheel', recipe: true });
+        expect(boxItemOf(high_asm)?.corner).toBeUndefined();
+    } finally {
+        release2();
+        beforeRead = prevBefore2;
+    }
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(boxItemOf(high_asm)?.corner).toMatchObject({ name: 'iron-gear-wheel', recipe: true });
+
+    const prevBefore3 = beforeRead;
+    let release3!: () => void;
+    const gate3 = new Promise<void>(resolve => { release3 = resolve; });
+    beforeRead = async () => { await gate3; };
+    try {
         await act(async () => {
             now().edit(editInOneStep([
                 removeEntities([high_asm]),
@@ -1448,8 +1478,9 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
         });
         expect(boxItemOf(high_asm)?.corner).toBeUndefined();
     } finally {
-        release2();
-        beforeRead = prevBefore2;
+        release3();
+        beforeRead = prevBefore3;
     }
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(boxItemOf(high_asm)?.corner).toBeUndefined();
 });

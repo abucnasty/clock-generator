@@ -1,11 +1,10 @@
-import { isRocketSilo, type BeltFormData, type ChestFormData, type DrillFormData, type EnableControlOverride, type InserterFormData, type MachineFormData } from '@/utils/configForm/formData';
+import { isRocketSilo, type BeltFormData, type ChestFormData, type DrillFormData, type InserterFormData, type MachineFormData } from '@/utils/configForm/formData';
 import type { EnableControlOverrideConfig } from 'clock-generator/browser';
-import { countsInserterHandOverride, sameItem, sameRecipe, type ItemRef, type RecipeRef, type StatedOfEntity } from 'clock-generator/light';
+import { countsInserterHandOverride, type ItemRef, type RecipeRef, type StatedOfEntity } from 'clock-generator/light';
 import { contractFieldOf, type LaneField, type LaneNumber } from './belts';
 import type { EditorEntity } from './entities';
 import type { BuildFacts } from './facts';
 import { isAutoEnableRule } from './overrides';
-import { sortedJson } from '@/utils/sortedJson';
 
 /** Whether a stated value was used, ignored as unused, waiting on an open question/conflict, or not yet read. */
 export type FieldState = 'used' | 'unused' | 'waiting' | null;
@@ -108,15 +107,11 @@ function heldBackRowOf<Entity extends EditorEntity>(entity: Entity, facts: RowFa
     }
 }
 
-/** O(1) row lookup: chosen section row, then held-back row, then whole-build row, with open edits applied once. Returns null if the last read had a different type at this number. */
-export function entityRowOf<Entity extends EditorEntity>(entity: Entity, facts: RowFacts & Partial<Pick<ResolvedFacts, 'stated_map' | 'beltOf'>>): Entity['row'] {
+/** O(1) row lookup: chosen section row, then held-back row, then whole-build row. Returns null if the last read had a different type at this number. */
+export function entityRowOf<Entity extends EditorEntity>(entity: Entity, facts: RowFacts): Entity['row'] {
     if (hasStaleReadType(entity, facts)) return null;
-    const raw = entity.row !== null ? rawOf(entity.row) : (heldBackRowOf(entity, facts) ?? wholeRowOf(entity, facts.whole_row_index));
-    if (raw === null) return null;
-    if (facts.stated_map !== undefined && facts.belt_line_of !== undefined && facts.beltOf !== undefined) {
-        return applyOpenEditsToRow(entity, raw, facts as ResolvedFacts) as Entity['row'];
-    }
-    return raw as Entity['row'];
+    if (entity.row !== null) return entity.row;
+    return (heldBackRowOf(entity, facts) ?? wholeRowOf(entity, facts.whole_row_index)) as Entity['row'];
 }
 
 /** Stated-entry map key matching `buildStatedMap` in `model/facts.ts`. */
@@ -130,21 +125,9 @@ const NONE_CALCULATED: ResolvedCalculated<never> = { kind: 'none' };
 
 type RowLookupResult<Value> = { found: false } | { found: true; value: Value | null };
 
-/** Maps any edited row created by `withOpenEdits` back to its underlying raw read row (kept private to `model/`). */
-const raw_row_of = new WeakMap<object, object>();
-
-const rawOf = <Row>(row: Row): Row =>
-    row !== null && typeof row === 'object' ? ((raw_row_of.get(row) as Row | undefined) ?? row) : row;
-
-function rawEntityRowOf<Entity extends EditorEntity>(entity: Entity, facts: RowFacts): Entity['row'] {
-    if (hasStaleReadType(entity, facts)) return null;
-    if (entity.row !== null) return rawOf(entity.row);
-    return (heldBackRowOf(entity, facts) ?? wholeRowOf(entity, facts.whole_row_index)) as Entity['row'];
-}
-
 function entityRowValueOf(entity: EditorEntity, facts: RowFacts, field: ResolvedEntityField): RowLookupResult<unknown> {
     if (hasStaleReadType(entity, facts)) return { found: false };
-    const row = rawEntityRowOf(entity, facts);
+    const row = entityRowOf(entity, facts);
     if (row === null) {
         if (entity.kind === 'inserter' && field === 'override_stack_size') {
             const hand = facts.inserter_hands?.get(entity.prototype);
@@ -207,7 +190,7 @@ function entityRowValueOf(entity: EditorEntity, facts: RowFacts, field: Resolved
 
 function laneRowValueOf(entity: EditorEntity, facts: ResolvedFacts, field: ResolvedLaneField, lane: LaneNumber): RowLookupResult<unknown> {
     if (entity.kind !== 'belt') return { found: false };
-    const belt_row = rawEntityRowOf(entity, facts) as BeltFormData | null;
+    const belt_row = entityRowOf(entity, facts) as BeltFormData | null;
     if (belt_row === null) return { found: false };
     const stated_belt = facts.beltOf(entity);
     const from_held_back = entity.row === null && heldBackRowOf(entity, facts) !== null;
@@ -298,7 +281,7 @@ export function resolvedFieldOf(
         const stale_type = hasStaleReadType(entity, facts);
         const line = facts.belt_line_of.get(entity.entity_number);
         const entry = stale_type ? undefined : facts.stated_map.get(beltStatedKey(line, entity.entity_number));
-        const belt_row = !stale_type && entity.kind === 'belt' ? rawEntityRowOf(entity, facts) as BeltFormData | null : null;
+        const belt_row = !stale_type && entity.kind === 'belt' ? entityRowOf(entity, facts) as BeltFormData | null : null;
         const row_result: RowLookupResult<unknown> = belt_row === null ? { found: false } : { found: true, value: belt_row.flow_direction ?? null };
         if (values.length > 1) {
             return { value: null, calculated: NONE_CALCULATED, is_stated: true, state: 'waiting' };
@@ -338,173 +321,3 @@ export const calculatedValueOf = <Value>(resolved: ResolvedFieldValue<Value>): V
 /** Convenience helper extracting a calculated value with a field-specific fallback when `calculated` is `{ kind: 'calculated', value: null }`. */
 export const calculatedValueOr = <Value>(resolved: ResolvedFieldValue<Value>, when_null: Value): Value | null =>
     resolved.calculated.kind === 'calculated' ? (resolved.calculated.value ?? when_null) : null;
-
-const sameOptionalItem = (a: ItemRef | null | undefined, b: ItemRef | null | undefined): boolean =>
-    (a == null && b == null) || (a != null && b != null && sameItem(a, b));
-
-const sameOptionalRecipe = (a: RecipeRef | null | undefined, b: RecipeRef | null | undefined): boolean =>
-    (a == null && b == null) || (a != null && b != null && sameRecipe(a, b));
-
-const sameJson = (a: unknown, b: unknown): boolean => a === b || sortedJson(a) === sortedJson(b);
-
-function optionalOf<Value>(resolved: ResolvedFieldValue<Value>): Value | undefined {
-    if (resolved.is_stated) return resolved.value ?? undefined;
-    if (resolved.calculated.kind === 'calculated') return resolved.calculated.value ?? undefined;
-    return undefined;
-}
-
-function withEnableOverride<Row extends { overrides?: { enable_control?: EnableControlOverride } }>(
-    row: Row,
-    resolved: ResolvedFieldValue<EnableControlOverrideConfig>,
-): Row {
-    const next_rule = optionalOf(resolved) as EnableControlOverride | undefined;
-    const prev_rule = row.overrides?.enable_control;
-    if (sameJson(next_rule, prev_rule)) return row;
-    if (next_rule !== undefined) {
-        return { ...row, overrides: { ...row.overrides, enable_control: next_rule } };
-    }
-    if (row.overrides === undefined) return row;
-    const { enable_control: _removed, ...rest } = row.overrides;
-    void _removed;
-    return { ...row, overrides: Object.keys(rest).length === 0 ? undefined : rest };
-}
-
-/**
- * Returns `row` unchanged (same object reference) when every editable field already matches the live open build
- * against the last read. Otherwise returns a shallow clone with the open edits applied.
- */
-function applyOpenEditsToRow<Entity extends EditorEntity>(entity: Entity, row: NonNullable<Entity['row']>, facts: ResolvedFacts): NonNullable<Entity['row']> {
-    switch (entity.kind) {
-        case 'machine': {
-            const m = row as MachineFormData;
-            const speed = resolvedFieldOf(entity, facts, 'crafting_speed').value ?? m.crafting_speed;
-            const prod = resolvedFieldOf(entity, facts, 'productivity').value ?? m.productivity;
-            const energy = optionalOf(resolvedFieldOf(entity, facts, 'energy_consumption_bonus'));
-            const fuel = optionalOf(resolvedFieldOf(entity, facts, 'fuel'));
-            const r_recipe = resolvedFieldOf(entity, facts, 'recipe');
-            const recipe = r_recipe.is_stated ? (r_recipe.value ?? null) : (r_recipe.calculated.kind === 'calculated' ? (r_recipe.calculated.value ?? null) : m.recipe);
-            if (Object.is(speed, m.crafting_speed) && Object.is(prod, m.productivity) && Object.is(energy, m.energy_consumption_bonus)
-                && sameOptionalItem(fuel, m.fuel) && sameOptionalRecipe(recipe, m.recipe)) {
-                return row;
-            }
-            return { ...m, crafting_speed: speed, productivity: prod, energy_consumption_bonus: energy, fuel, recipe } as NonNullable<Entity['row']>;
-        }
-        case 'drill': {
-            const d = row as DrillFormData;
-            const speed_bonus = resolvedFieldOf(entity, facts, 'speed_bonus').value ?? d.speed_bonus;
-            const prod = resolvedFieldOf(entity, facts, 'productivity').value ?? d.productivity;
-            const r_ore = resolvedFieldOf(entity, facts, 'ore');
-            const mined = r_ore.is_stated ? r_ore.value : (r_ore.calculated.kind === 'calculated' ? r_ore.calculated.value : d.mined_item_name);
-            const next_with_enable = withEnableOverride(d, resolvedFieldOf(entity, facts, 'enable_control'));
-            if (next_with_enable === d && Object.is(speed_bonus, d.speed_bonus) && Object.is(prod, d.productivity) && sameOptionalItem(mined, d.mined_item_name)) {
-                return row;
-            }
-            return { ...next_with_enable, speed_bonus, productivity: prod, mined_item_name: mined } as unknown as NonNullable<Entity['row']>;
-        }
-        case 'inserter': {
-            const ins = row as InserterFormData;
-            const r_hand = resolvedFieldOf(entity, facts, 'override_stack_size');
-            const stack_size = r_hand.value ?? ins.stack_size;
-            const r_filters = resolvedFieldOf(entity, facts, 'filters');
-            const filters = r_filters.is_stated ? (r_filters.value ? [...r_filters.value] : undefined) : ins.filters;
-            const r_front = resolvedFieldOf(entity, facts, 'front_end_supply');
-            const next_front = optionalOf(r_front);
-            const source_changed = ins.source.type === 'belt' && !Object.is(next_front, ins.source.front_end_supply);
-            const next_with_enable = withEnableOverride(ins, resolvedFieldOf(entity, facts, 'enable_control'));
-            if (next_with_enable === ins && Object.is(stack_size, ins.stack_size) && !source_changed && sameJson(filters, ins.filters)) {
-                return row;
-            }
-            return {
-                ...next_with_enable,
-                stack_size,
-                filters,
-                ...(source_changed && ins.source.type === 'belt' && { source: { ...ins.source, front_end_supply: next_front } }),
-            } as unknown as NonNullable<Entity['row']>;
-        }
-        case 'chest': {
-            const c = row as ChestFormData;
-            if (!isRocketSilo(c)) return row;
-            const r_speed = resolvedFieldOf(entity, facts, 'crafting_speed');
-            const speed = r_speed.is_stated ? (r_speed.value ?? c.crafting_speed) : (r_speed.calculated.kind === 'calculated' ? (r_speed.calculated.value ?? c.crafting_speed) : c.crafting_speed);
-            const r_prod = resolvedFieldOf(entity, facts, 'productivity');
-            const prod = r_prod.is_stated ? (r_prod.value ?? c.productivity) : (r_prod.calculated.kind === 'calculated' ? (r_prod.calculated.value ?? c.productivity) : c.productivity);
-            const r_cargo = resolvedFieldOf(entity, facts, 'remove_cargo');
-            const raw_cargo = optionalOf(r_cargo);
-            const speed_same = Object.is(speed, c.crafting_speed) || (!r_speed.is_stated && c.crafting_speed === undefined && speed === 1);
-            const prod_same = Object.is(prod, c.productivity) || (!r_prod.is_stated && c.productivity === undefined && prod === 0);
-            const cargo_same = Object.is(raw_cargo, c.remove_cargo) || (!r_cargo.is_stated && c.remove_cargo === undefined && raw_cargo === false);
-            if (speed_same && prod_same && cargo_same) return row;
-            return {
-                ...c,
-                crafting_speed: speed_same ? c.crafting_speed : speed,
-                productivity: prod_same ? c.productivity : prod,
-                remove_cargo: cargo_same ? c.remove_cargo : raw_cargo,
-            } as NonNullable<Entity['row']>;
-        }
-        case 'belt': {
-            const b = row as BeltFormData;
-            const flow_direction = optionalOf(resolvedFieldOf(entity, facts, 'flow_direction'));
-            const stated_belt = facts.beltOf(entity);
-            let lanes_changed = false;
-            const next_lanes = b.lanes.map((lane_row, at) => {
-                const physical = stated_belt?.lanes.find(l => l.at === at)?.lane ?? ((at + 1) as LaneNumber);
-                const r_item = resolvedFieldOf(entity, facts, 'item', physical);
-                const ingredient = r_item.is_stated ? r_item.value : (r_item.calculated.kind === 'calculated' ? r_item.calculated.value : lane_row.ingredient);
-                const stack_size = resolvedFieldOf(entity, facts, 'stack_size', physical).value ?? lane_row.stack_size;
-                const supply_rate = optionalOf(resolvedFieldOf(entity, facts, 'supply_rate', physical));
-                const end_kind = optionalOf(resolvedFieldOf(entity, facts, 'lane_end', physical));
-                const lane_end = end_kind !== undefined ? { kind: end_kind } : undefined;
-                const sharing = optionalOf(resolvedFieldOf(entity, facts, 'sharing', physical));
-                const consumption_per_second = optionalOf(resolvedFieldOf(entity, facts, 'secondary_setpoint', physical));
-                if (sameOptionalItem(ingredient, lane_row.ingredient)
-                    && Object.is(stack_size, lane_row.stack_size)
-                    && Object.is(supply_rate, lane_row.supply_rate)
-                    && lane_end?.kind === lane_row.lane_end?.kind
-                    && Object.is(sharing, lane_row.sharing)
-                    && Object.is(consumption_per_second, lane_row.consumption_per_second)) {
-                    return lane_row;
-                }
-                lanes_changed = true;
-                return { ...lane_row, ingredient, stack_size, supply_rate, lane_end, sharing, consumption_per_second };
-            });
-            if (!lanes_changed && Object.is(flow_direction, b.flow_direction)) return row;
-            return { ...b, flow_direction, ...(lanes_changed ? { lanes: next_lanes } : {}) } as unknown as NonNullable<Entity['row']>;
-        }
-        default:
-            return row;
-    }
-}
-
-function withRow(entity: EditorEntity, row: EditorEntity['row']): EditorEntity {
-    switch (entity.kind) {
-        case 'machine': return { ...entity, row: row as MachineFormData | null };
-        case 'drill': return { ...entity, row: row as DrillFormData | null };
-        case 'inserter': return { ...entity, row: row as InserterFormData | null };
-        case 'belt': return { ...entity, row: row as BeltFormData | null };
-        case 'chest': return { ...entity, row: row as ChestFormData | null };
-        default: return entity;
-    }
-}
-
-/**
- * Gives every entity a single `row` that already includes open edits relative to the last read.
- * Entities whose statements match the last read keep the exact same object and row reference.
- */
-export function withOpenEdits(entities: readonly EditorEntity[], facts: ResolvedFacts): readonly EditorEntity[] {
-    let changed = false;
-    const next = entities.map(entity => {
-        if (hasStaleReadType(entity, facts)) {
-            if (entity.row === null) return entity;
-            changed = true;
-            return withRow(entity, null);
-        }
-        if (entity.row === null) return entity;
-        const raw_row = rawOf(entity.row);
-        const next_row = applyOpenEditsToRow(entity, raw_row, facts);
-        if (next_row === raw_row) return entity;
-        raw_row_of.set(next_row, raw_row);
-        changed = true;
-        return withRow(entity, next_row);
-    });
-    return changed ? next : entities;
-}

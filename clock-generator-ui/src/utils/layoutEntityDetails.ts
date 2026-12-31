@@ -50,7 +50,7 @@ export function modulesOf({ prototype, modules = [] }: Pick<PicturedRecord, 'pro
 }
 
 /** What a record says of its entity, before anything is read of the build. The filters that are chosen for a circuit stand in place of its own items: whether they are let through or kept out stays the blueprint's */
-export function ownDetailsOf(entity: PicturedRecord): EntityDetails {
+function ownDetailsOf(entity: PicturedRecord): EntityDetails {
     const { prototype, quality, recipe, recipe_quality, use_filters, filter_mode, override_stack_size } = entity;
     const kind = entityKindOf(prototype);
     if (kind === 'inserter') {
@@ -103,8 +103,9 @@ export function entitySceneInputOf({ build, read, rates, crafting_machines }: Bu
             const made = machine?.recipe;
             if (machine !== undefined) add(entity_number, { speed: machine.crafting_speed, productivity: machine.productivity, ...(made && { corner: { ...(isItemRef(made) ? made : { name: String(made) }), recipe: true } }) });
         } else if (row?.list === 'drills') {
-            const ore = drills.get(row.id)?.mined_item_name;
-            if (ore) add(entity_number, { corner: { ...ore, recipe: false } });
+            const drill = drills.get(row.id);
+            const ore = drill?.mined_item_name;
+            if (drill !== undefined) add(entity_number, { productivity: drill.productivity, ...(ore && { corner: { ...ore, recipe: false } }) });
         } else if (row?.list === 'inserters') {
             const hand = inserters.get(row.id)?.stack_size;
             if (hand !== undefined) add(entity_number, { hand });
