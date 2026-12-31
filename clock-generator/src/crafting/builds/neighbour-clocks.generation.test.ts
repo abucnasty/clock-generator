@@ -42,12 +42,12 @@ it.each([
 async function stepOn(sample: keyof typeof config_paths, set: (config: Config) => void = () => {}) {
     const config = await loadConfigFromFile(config_paths[sample]);
     set(config);
-    const pre_shortenings = vi.spyOn(tasks, "preTightenSelectedOnBuild");
+    const preShortenings = vi.spyOn(tasks, "preTightenSelectedOnBuild");
     const shortenings = vi.spyOn(tasks, "tightenSelectedOnBuild");
     const events: MakerLogEvent[] = [];
     const { alternatives, selected_index } = withMakerLog(event => { events.push(event); }, () => generateClockAlternatives(config, { logger: quiet }));
     const ticks = events.find(it => it.event === "ticks")!.rows as { maker: string }[];
-    return { selected: alternatives[selected_index], pre_shortenings: pre_shortenings.mock.calls.length,
+    return { selected: alternatives[selected_index], pre_shortenings: preShortenings.mock.calls.length,
         shortenings: shortenings.mock.calls.length,
         steps: shortenings.mock.calls.flatMap(([, { fewer_wake_ups_than }], i) => fewer_wake_ups_than === undefined ? []
             : [{ fewer_wake_ups_than, shortened: shortenings.mock.results[i].value !== null }]),
