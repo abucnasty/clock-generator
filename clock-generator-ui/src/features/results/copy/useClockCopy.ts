@@ -49,8 +49,9 @@ export function useClockCopy({
     const rate_warning = rateWarningOf(selected_clock);
     const best_index = recommended_index ?? -1;
     const best_clock = alternatives[best_index];
-    const copy_best_separately = is_running && best_index !== selected_alternative_index;
-    const copy_selected_while_running = is_running && !copy_best_separately;
+    const has_best = is_running && best_clock !== undefined;
+    const copy_best_separately = has_best && best_index !== selected_alternative_index;
+    const copy_selected_while_running = has_best && !copy_best_separately;
     const copy_label = copyBlueprintLabelOf(selected_clock, results_are_stale, copy_selected_while_running);
     const best_blueprint = copyBytes(best_clock, best_clock?.blueprintString ?? null, best_variant);
     const best_output = useMemo(() => best_clock && outputIdentity(best_clock), [best_clock]);

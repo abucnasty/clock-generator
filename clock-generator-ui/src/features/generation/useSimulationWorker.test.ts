@@ -2101,6 +2101,87 @@ describe('the check of the selected clock', () => {
             prism_estimate: byId('unanswered').prism_estimate,
         }).toEqual(unanswered_prism_data);
     });
+
+    it('switches display_ranking_model live, finished and after reopen with zero worker messages while preserving Axiom attribution and explicit selection', async () => {
+        const countsFor = (priced_overrides: Partial<Record<PrismPartId, number>> = {}): PrismClockCounts => ({
+            priced: Object.fromEntries(PRISM_1_0_PRICES.map(rule => [rule.id, priced_overrides[rule.id] ?? 0])) as Record<PrismPartId, number>,
+            unpriced: Object.fromEntries(PRISM_1_0_UNPRICED_ITEMS.map(rule => [rule.id, 0])) as Record<PrismUnpricedItemId, number>,
+            borrowed: [],
+            start_count: 1,
+        });
+        const withPrism = (id: string, wake_ups: number, counts: PrismClockCounts | null): ClockAlternativeView => ({
+            ...selectionClock(id, wake_ups),
+            finished: finished(wake_ups),
+            blueprintString: `bp-${id}`,
+            prism_counts: counts,
+            prism_estimate: counts === null ? null : estimatePrismClock(counts),
+        });
+
+        const store = createMemoryResultsStore();
+        vi.spyOn(storage, 'open').mockResolvedValue(store);
+        await initialize();
+        generate();
+
+        const axiom_first = withPrism('axiom-first', 10, countsFor({ deciders: 6, counters: 1 }));
+        const prism_first = withPrism('prism-first', 30, countsFor({ deciders: 1, counters: 1 }));
+        const missing = withPrism('missing', 20, null);
+        const run_id = planSelection([axiom_first, missing, prism_first]);
+
+        // Live before check settles: opens on Axiom, switching sends zero messages and suppresses Prism recommendation while running.
+        expect(latest().display_ranking_model).toBe(ORDINARY_MODEL_VERSION);
+        expect(latest().ranking_model).toBe(ORDINARY_MODEL_VERSION);
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('axiom-first');
+        const messageCount = () => workers.reduce((sum, worker) => sum + worker.messages.length, 0);
+        const before_live_switch = messageCount();
+        call(hook => hook.selectDisplayRankingModel('prism-1-0'));
+        expect(messageCount()).toBe(before_live_switch);
+        expect(latest().display_ranking_model).toBe('prism-1-0');
+        expect(latest().ranking_model).toBe(ORDINARY_MODEL_VERSION);
+        expect(latest().recommended_index).toBeNull();
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('prism-first');
+        expect(latest().blueprint_string).toBe('bp-prism-first');
+
+        // Finish automatic check on Axiom's winner: Axiom's winner passed, Prism's first is still unchecked -> Prism recommended_index stays null.
+        const sent = new Map<object, number>();
+        expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(10);
+        expect(latest().is_running).toBe(false);
+        expect(latest().display_ranking_model).toBe('prism-1-0');
+        expect(latest().ranking_model).toBe(ORDINARY_MODEL_VERSION);
+        expect(latest().recommended_index).toBeNull();
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('prism-first');
+
+        // Switch back to Axiom without an explicit choice -> follows Axiom's first clock; switch back to Prism -> follows Prism's first.
+        const before_finished_switch = messageCount();
+        call(hook => hook.selectDisplayRankingModel('axiom-1-0'));
+        expect(messageCount()).toBe(before_finished_switch);
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('axiom-first');
+        expect(latest().recommended_index).toBe(latest().alternatives.findIndex(clock => clock.id === 'axiom-first'));
+        expect(latest().blueprint_string).toBe('bp-axiom-first');
+
+        // Deliberate choice of 'missing' survives switching both ways with zero worker messages.
+        const missing_index = latest().alternatives.findIndex(clock => clock.id === 'missing');
+        call(hook => hook.selectAlternative(missing_index));
+        call(hook => hook.selectDisplayRankingModel('prism-1-0'));
+        expect(messageCount()).toBe(before_finished_switch);
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('missing');
+        expect(latest().blueprint_string).toBe('bp-missing');
+
+        // Reopen from storage: opens on Axiom every time, keeps Axiom attribution, preserves saved pick across switch with zero worker work.
+        const key = latest().generated_for!.key;
+        await flush();
+        expect(store.entries()[0].ranking_model).toBe(ORDINARY_MODEL_VERSION);
+        call(hook => hook.clearResults());
+        expect(latest().display_ranking_model).toBe(ORDINARY_MODEL_VERSION);
+        expect(await act(() => latest().restoreResultsFor(key, 'replace'))).toBe(true);
+        expect(latest().display_ranking_model).toBe(ORDINARY_MODEL_VERSION);
+        expect(latest().ranking_model).toBe(ORDINARY_MODEL_VERSION);
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('missing');
+        const before_reopen_switch = messageCount();
+        call(hook => hook.selectDisplayRankingModel('prism-1-0'));
+        expect(messageCount()).toBe(before_reopen_switch);
+        expect(latest().alternatives[latest().selected_alternative_index].id).toBe('missing');
+        expect(latest().blueprint_string).toBe('bp-missing');
+    });
 });
 
 describe('the selected clock tightening task', () => {

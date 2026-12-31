@@ -5,7 +5,7 @@ import { BrowserAttempt } from './browserAttempt';
 import type { InternalError } from '@/utils/internalError';
 import type { ValidationDiagnostic } from '@/utils/buildValidation';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
-import { followChange, withLongerRun, canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, TAKT_WITNESS_MAKER } from 'clock-generator/light';
+import { followChange, withLongerRun, canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, type RankingModelId, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, TAKT_WITNESS_MAKER } from 'clock-generator/light';
 import type { FindPreviewTracker } from 'clock-generator/light';
 import type { CraftingMachineData, DispatchTicket, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, WorkerRequest, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, TaskCompletedResponse } from '@/worker/types';
 import type { ClockAlternativeRunView, ClockAlternativeView, FuelViewData, ShiftOptionsView, GenerationAssumptions } from '@/worker/resultTypes';
@@ -67,8 +67,11 @@ export interface UseSimulationWorkerResult {
     simulation_duration_ticks: number | null;
     swing_backoff_report: SwingBackoffReport | null;
     alternatives: ClockAlternativeView[];
-    /** Ranking model identifier that ordered the clocks and chose the recommendation; null before any result */
+    /** Ranking model identifier that led the generation and search; null before any result */
     ranking_model: string | null;
+    /** Ranking model currently ordering the displayed list; always opens on Axiom and is never persisted */
+    display_ranking_model: RankingModelId;
+    selectDisplayRankingModel: (model: RankingModelId) => void;
     recommendation?: number | null;
     deferred_find?: string[];
     find_note?: { slot: { id: string; index: number }; clock: string; pass: number | null; labels: string[] } | null;

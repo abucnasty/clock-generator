@@ -10,6 +10,7 @@ export function ResultsProvider({ children, ...props }: ResultsProviderProps & {
     const review = !!props.onReviewInserter;
     const commands = useMemo<ResultsActions>(() => ({
         selectAlternative: index => current().simulation.selectAlternative(index),
+        selectDisplayRankingModel: model => current().simulation.selectDisplayRankingModel(model),
         clearLogs: () => current().simulation.clearLogs(),
         onInstall: () => current().install.onOpen(), onInstallClose: () => current().install.onClose(),
         onCopy: () => current().copy.onCopy(), onSearchDeeper: keep => current().search.onSearchDeeper(keep),

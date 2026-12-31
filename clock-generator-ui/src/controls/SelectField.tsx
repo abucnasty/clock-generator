@@ -55,6 +55,7 @@ export function SelectField<T extends string | number>({ label, options, render 
     const id = useId();
     const label_id = label ? `${id}-label` : undefined;
     const help_id = helper_text ? `${id}-help` : undefined;
+    const described = [described_by, help_id].filter(Boolean).join(' ') || undefined;
     const action = value === undefined;
     return <FormControl {...root_props} data-row-first={first ? '' : undefined} size="small" disabled={field_disabled}>
         {label && <InputLabel id={label_id} shrink={shrink || undefined}>{label}</InputLabel>}
@@ -63,8 +64,8 @@ export function SelectField<T extends string | number>({ label, options, render 
                 const selected = options.find(option => String(option) === String(event.target.value));
                 if (selected !== undefined) onChange(selected);
             }}
-            SelectDisplayProps={{ ...(input_aria_label && { 'aria-labelledby': undefined, 'aria-label': input_aria_label }), onKeyDownCapture: keepOnLetter }}
-            inputProps={{ 'aria-describedby': [described_by, help_id].filter(Boolean).join(' ') || undefined }} startAdornment={start_adornment}
+            SelectDisplayProps={{ ...(input_aria_label && { 'aria-labelledby': undefined, 'aria-label': input_aria_label }), ...(described && { 'aria-describedby': described }), onKeyDownCapture: keepOnLetter }}
+            inputProps={{ 'aria-describedby': described }} startAdornment={start_adornment}
             displayEmpty={action} renderValue={selected => selected === ''
                 ? action ? <Typography variant="body2" color="textSecondary">{placeholder}</Typography> : null
                 : render(selected)}>

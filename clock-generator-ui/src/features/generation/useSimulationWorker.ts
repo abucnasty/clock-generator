@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Config, LogMessage, FindPreviewEntry, FindWithdrawal } from 'clock-generator/browser';
-import { CHECK_SELECTED_MAKER, isKnownRankingModel, NEIGHBOUR_CLOCKS_MAKER, ORDINARY_MODEL_VERSION, fillsAreObserved, inLastStep, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, outputSwingLimitInsights, qualifiesAtOutputWait, type RatedClockLoss, type SelectedClockCheck } from 'clock-generator/light';
+import { CHECK_SELECTED_MAKER, isKnownRankingModel, NEIGHBOUR_CLOCKS_MAKER, ORDINARY_MODEL_VERSION, RANKING_MODEL, fillsAreObserved, inLastStep, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, outputSwingLimitInsights, qualifiesAtOutputWait, type RankingModelId, type RatedClockLoss, type SelectedClockCheck } from 'clock-generator/light';
 import type { CraftingMachineData, FactorioLookups, ProofIdentity, RecipeLookup, WorkerRequest, WorkerResponse, RepeatedUnitsRecovery } from '@/worker/types';
 import type { ClockAlternativeView, LongerCheckOutcome } from '@/worker/resultTypes';
 import { askEngine, createSimulationWorker, loadFactorioData } from '@/worker/engineClient';
@@ -9,7 +9,7 @@ import { newCoreTally } from '@/worker/coreTally';
 import { runStatsOf } from '@/utils/nerdStats';
 import { CHECK_TEXT, PendingChecks, type CheckOutcome } from '@/utils/checkThenGenerate';
 import { ordinaryListing, pickOf, selectionAfterRun, type KeptPick } from '@/features/results/selection';
-import { pickRuleOf, recommendedIndexOf, restoredRecommendation, type OrdinaryRow } from '@/features/results';
+import { defaultSelectionIndexOf, displayedRecommendedIndexOf, pickRuleOf, recommendedIndexOf, restoredRecommendation, type OrdinaryRow } from '@/features/results';
 import { planGenerationRun } from '@/utils/deeperSearch';
 import { NO_NAMES, pickerIds, type GameNames } from '@/utils/gameNames';
 import { NO_CRAFTING_MACHINES } from '@/utils/machinePrototype';
@@ -56,6 +56,13 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
     const [recipe_variants, setRecipeVariants] = useState<FactorioLookups['recipeVariants'] | null>(null);
     const [logs, setLogs] = useState<LogMessage[]>([]);
     const [results_view, setResultsView] = useState(emptyResults);
+    // Displayed ranking model is always Axiom on open/reopen and never persisted or passed to search.
+    const [display_ranking_model, setDisplayRankingModel] = useState<RankingModelId>(RANKING_MODEL.short_name);
+    const display_model_ref = useRef<RankingModelId>(RANKING_MODEL.short_name);
+    const resetDisplayModel = useCallback(() => {
+        display_model_ref.current = RANKING_MODEL.short_name;
+        setDisplayRankingModel(RANKING_MODEL.short_name);
+    }, []);
     // Worker messages and selection clicks can arrive before React renders the last publication.
     const results_view_ref = useRef(results_view);
     const updateResults = useCallback((patch: Partial<ResultsView>) => {
@@ -185,9 +192,10 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         });
         generation.find_confirmed_listed ||= listed.some(clock => generation.find_confirmed.has(clock.id));
         setFindPreviews(visibleFindPreviews(generation));
-        const recommended = combined.display ?? preferred;
+        const axiom_default = combined.display ?? preferred;
+        const default_index = defaultSelectionIndexOf(listed, display_model_ref.current, axiom_default);
         const pick = user_selection_ref.current;
-        const selection = selectionAfterRun(listed, pick, recommended);
+        const selection = selectionAfterRun(listed, pick, default_index);
         if (selection.pick_gone) user_selection_ref.current = null;
         // Merging or tightening its windows changes a clock's output and occurrence, but the clock stays in the list.
         const lost = selection.pick_gone && pick && !listed.some(clock => clock.id === pick.id) ? pick : null;
@@ -244,6 +252,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
 
     /** Puts results on screen as a run would leave them, the pick selected when they have it */
     const showResults = useCallback((shown: ShownResults) => {
+        resetDisplayModel();
         setFindPreviews([]);
         const { results } = shown;
         const { index, pick_gone: lost } = selectionAfterRun(results.alternatives, shown.pick, recommendedIndexOf(results.alternatives));
@@ -271,13 +280,14 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         setLogs([]);
         clearError();
         setErrorRecovery(null);
-    }, [clearError, setShown, updateResults]);
+    }, [clearError, resetDisplayModel, setShown, updateResults]);
 
     /** Empties Results */
     const showNothing = useCallback(() => {
+        resetDisplayModel();
         setShown(null);
         updateResults(emptyResults());
-    }, [setShown, updateResults]);
+    }, [resetDisplayModel, setShown, updateResults]);
 
     /** Ends the generation where it stands: its workers are replaced, and the screen is what `afterCancel` says */
     const stopGeneration = useCallback((generation: Generation, reason: 'cancel' | 'edit' = 'cancel'): RunStop['kept'] => {
@@ -331,7 +341,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
     // Dispatch and replies share one set of run refs and publishers; replies also read the check and log setters.
     const generation_deps = useMemo<ResponseDeps>(() => ({
         endRunWithError,
-        results_view_ref, generation_ref, deeper_source_ref, user_selection_ref, proof_owners_ref,
+        results_view_ref, display_model_ref, generation_ref, deeper_source_ref, user_selection_ref, proof_owners_ref,
         workers_ref, finished_proof_ref, progress_store, publishAlternatives,
         setFindPreviews, setIsRunning, updateResults, keepShown, keptResultsOf,
         run_id_ref, shown_ref, pending_checks, setValidation, setError, setErrorRecovery, setLogs,
@@ -515,6 +525,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         restore_token_ref.current = null;
         // the build is accepted: an Undo of a replace is not offered any more, so what it set aside goes
         dropped_ref.current = null;
+        resetDisplayModel();
         updateResults({ ...emptyResults(), generated_for: run.generated_for, searched_deeper: run.searched_deeper, pick_rule: rule });
         setIsRunning(true);
         progress_store.set(null);
@@ -545,7 +556,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             generation.planner = worker;
             worker.postMessage({ type: 'plan', ...generationRequest(generation, worker, true), findPreviewPass: generation.find_pass } satisfies WorkerRequest);
         }
-    }, [find, without_last_step, replace, generation_deps, prepareWorkers, progress_store, updateResults]);
+    }, [find, without_last_step, replace, generation_deps, prepareWorkers, progress_store, resetDisplayModel, updateResults]);
 
     const validate = useCallback((config: Config): Promise<CheckOutcome> => {
         setErrorRecovery(null);
@@ -636,13 +647,29 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         updateResults({ selected_alternative_index: current.index, pick_gone: null });
     }, [alternatives, keepPick, updateResults]);
 
-    const recommended_index = useMemo(() => recommendedIndexOf(alternatives), [alternatives]);
+    const selectDisplayRankingModel = useCallback((model: RankingModelId) => {
+        if (!isKnownRankingModel(model) || model === display_model_ref.current) return;
+        display_model_ref.current = model;
+        setDisplayRankingModel(model);
+        // Without a deliberate choice follow the new model's first clock; otherwise keep the chosen clock and Copy intact.
+        if (user_selection_ref.current === null) {
+            const offered = results_view_ref.current.alternatives;
+            const next_default = defaultSelectionIndexOf(offered, model, recommendedIndexOf(offered));
+            updateResults({ selected_alternative_index: selectionAfterRun(offered, null, next_default).index });
+        }
+    }, [updateResults]);
+
+    const recommended_index = useMemo(
+        () => displayedRecommendedIndexOf(alternatives, display_ranking_model, { is_running }),
+        [alternatives, display_ranking_model, is_running],
+    );
 
     const selectRecommended = useCallback(() => {
         keepPick(null);
         // from the latest list, not the rendered one: a clock that arrived just before the click can move the pick
         const offered = results_view_ref.current.alternatives;
-        updateResults({ selected_alternative_index: selectionAfterRun(offered, null, recommendedIndexOf(offered)).index, pick_gone: null });
+        const next_default = defaultSelectionIndexOf(offered, display_model_ref.current, recommendedIndexOf(offered));
+        updateResults({ selected_alternative_index: selectionAfterRun(offered, null, next_default).index, pick_gone: null });
     }, [keepPick, updateResults]);
 
     const restoreResultsFor = useCallback<UseSimulationWorkerResult['restoreResultsFor']>(async (key, mode, options) => {
@@ -716,6 +743,8 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         swing_backoff_report: selected?.swingBackoffReport ?? null,
         alternatives,
         ranking_model: results_view.ranking_model,
+        display_ranking_model,
+        selectDisplayRankingModel,
         selected_alternative_index,
         recommendation: results_view.recommendation,
         find_note: results_view.find_note,
