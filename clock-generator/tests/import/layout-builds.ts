@@ -10,7 +10,7 @@ import { encodeBlueprintFileBrowser } from "../../src/blueprints/serde-browser";
 import type { FactorioData } from "../../src/data/factorio-data-types";
 import { followRowNumbers } from "../../src/config/row-numbers";
 import { importBlueprint, type ImportBuild, type ImportInputs, type ImportList } from "../../src/import";
-import { readBlueprint, writtenBlueprint } from "../../src/blueprint-io/blueprint";
+import { readBlueprint, writtenHead } from "../../src/blueprint-io/blueprint";
 import { entityOfRecord, recordOfEntity } from "../../src/blueprint-io/entity";
 import type { StoredBuild } from "../../src/build/build";
 import { LIST_OF } from "../../src/build/edits/places";
@@ -97,7 +97,7 @@ export function inCaseTerms({ format: _format, entities, name, setpoint, researc
     }));
     return withoutUndefined({
         name, setpoint, research, section, advanced: advanced && renamed(advanced, "setpoint_swing_count", "terminal_swing_count"),
-        blueprint: writtenBlueprint(of_blueprint, entities.map(record => entityOfRecord(recordKindOf(record.kind), record))),
+        blueprint: { ...writtenHead(of_blueprint), entities: entities.map(record => entityOfRecord(recordKindOf(record.kind), record)) },
         additions: orNone({ entities: orNone(additions), belts: orNone(Object.fromEntries(belts)) }), numbers: orNone(numbers), circuit_set: orNone(circuit_set),
     }) as CaseBuild;
 }

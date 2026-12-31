@@ -195,7 +195,8 @@ function readInventoryKey(entity: Json, key: string): InventoryRead | undefined 
     return value === undefined || value === null ? undefined : readInventory(requireRecord(value));
 }
 
-function readEntity(raw: unknown): BlueprintEntityRead {
+/** An entity with the defaults that the game leaves out. It throws where a value is not what the game writes. */
+export function readEntity(raw: unknown): BlueprintEntityRead {
     const entity = requireRecord(raw);
     const position = requireRecord(field(entity, "position"));
     const entity_number = field(entity, "entity_number");
@@ -297,39 +298,27 @@ function wiredOf(wires: unknown): Set<number> {
 export const isCircuitWire = (row: readonly unknown[]): boolean =>
     [row[1], row[3]].some(connector => typeof connector === "number" && connector >= 1 && connector <= 4);
 
-/** What the calculation takes of a blueprint, each part as the game writes it, or as a saved build gives it back */
-export interface BlueprintParts { version: unknown; entities: unknown; tiles: unknown }
-
-function readParts({ version: raw_version, entities: raw_entities, tiles: raw_tiles }: BlueprintParts): DecodeOutcome {
+/** What the calculation takes of a blueprint beside its entities. It throws where the version is not one. */
+export function readVersionAndTiles({ version: raw_version, tiles: raw_tiles }: { version?: unknown; tiles?: unknown }): Pick<DecodedBlueprint, "version" | "tiles"> | Extract<DecodeOutcome, { kind: "problem" }> {
     const version = raw_version === undefined ? null : readVersion(raw_version);
     if (version !== null && version.major < 2) return { kind: "problem", problem: "game-version" };
-    const raw = raw_entities === undefined ? [] : requireList(raw_entities);
-    const entities = raw.map(readEntity).sort((a, b) => compareNumbers(a.entity_number, b.entity_number));
-    if (entities.length === 0) return { kind: "problem", problem: "no-entities" };
     const tiles = Array.isArray(raw_tiles) ? raw_tiles.filter((tile: unknown): tile is BlueprintTile =>
         isRecord(tile) && typeof tile.name === "string" && isRecord(tile.position)
         && Number.isInteger(tile.position.x) && Number.isInteger(tile.position.y)) : [];
-    return { kind: "blueprint", version, entities, ...(tiles.length > 0 && { tiles }) };
-}
-
-/** Each entity with the defaults that the game leaves out, or the reason why these parts are no blueprint. It never throws. */
-export function decodeParts(parts: BlueprintParts): DecodeOutcome {
-    try {
-        return readParts(parts);
-    } catch {
-        // a part that the import does not read
-        return { kind: "problem", problem: "not-a-blueprint" };
-    }
+    return { version, ...(tiles.length > 0 && { tiles }) };
 }
 
 function readBlueprint(blueprint: Json): DecodeOutcome {
+    const head = readVersionAndTiles({ version: field(blueprint, "version"), tiles: field(blueprint, "tiles") });
+    if ("problem" in head) return head;
+    const raw = optional(blueprint, "entities", requireList) ?? [];
     const wires = field(blueprint, "wires");
-    const outcome = readParts({ version: field(blueprint, "version"), entities: field(blueprint, "entities"), tiles: field(blueprint, "tiles") });
-    if (outcome.kind === "problem") return outcome;
     const wired = wiredOf(wires);
+    const entities = raw.map(readEntity).sort((a, b) => compareNumbers(a.entity_number, b.entity_number))
+        .map(entity => wired.has(entity.entity_number) ? { ...entity, wired: true as const } : entity);
+    if (entities.length === 0) return { kind: "problem", problem: "no-entities" };
     const circuit_wires = Array.isArray(wires) && wires.some(row => Array.isArray(row) && isCircuitWire(row));
-    return { ...outcome, entities: outcome.entities.map(entity => wired.has(entity.entity_number) ? { ...entity, wired: true as const } : entity),
-        ...(circuit_wires && { circuit_wires }) };
+    return { kind: "blueprint", ...head, entities, ...(circuit_wires && { circuit_wires }) };
 }
 
 /** The entities of a blueprint as plain JSON, the object that a blueprint string holds under `blueprint`, or the reason it has none. It never throws. */
