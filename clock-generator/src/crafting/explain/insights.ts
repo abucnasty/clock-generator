@@ -539,3 +539,35 @@ export function chestDrillInsights(result: Pick<BlueprintGenerationResult, "ches
         explanation: others.length === drills.length ? `Each ${planned}` : others.length === 0 ? own : `${own} For the other drills, each ${planned}`,
     }];
 }
+
+/**
+ * Why a drill into a machine stays always enabled on a clock: its enable windows would cover the whole period, or the
+ * clock did not hold with them (nor with them a tick longer). Emits nothing when every machine drill has windows or is
+ * set to Always on in the configuration.
+ */
+export function machineDrillInsights(
+    result: Pick<BlueprintGenerationResult, "always_on_reasons" | "simulation_duration">,
+    build: BuildToName = NO_BUILD,
+): ClockInsight[] {
+    const entries = Object.entries(result.always_on_reasons ?? {}).flatMap(([id, reason]) => {
+        if (!id.startsWith("drill:") || (reason.kind !== "full-duty-cycle" && reason.kind !== "machine-drill")) return [];
+        return [{ drill_id: Number(id.slice("drill:".length)), reason }];
+    }).sort((a, b) => a.drill_id - b.drill_id);
+    if (entries.length === 0) return [];
+    const window_cycle_ticks = Number(result.simulation_duration.ticks.toFixed(2));
+    return [{
+        id: "machine-drill-windows",
+        scope: "clock",
+        title: entries.length === 1 ? "A drill into a machine is always enabled" : "Drills into machines are always enabled",
+        what: entries.map(({ drill_id, reason }) => {
+            const named = build.drills.some(it => it.id === drill_id);
+            const drill = named ? capitalized(theName(drillNameInText(drill_id, build))) : `Drill ${drill_id}`;
+            return reason.kind === "full-duty-cycle"
+                ? `${drill} is always enabled: its enable windows would cover the whole ${window_cycle_ticks}-tick period.`
+                : `${drill} is always enabled: the clock is not stable with its enable windows, nor with them a tick longer.`;
+        }).join(" "),
+        why: "No combinator is exported for a drill that stays always enabled, so no always-on decider sits on the clock.",
+        explanation: "A drill into a machine receives evenly spaced enable windows unless they would cover the whole period, "
+            + "the clock is not stable with them (nor with them a tick longer), or the configuration sets it to Always on.",
+    }];
+}

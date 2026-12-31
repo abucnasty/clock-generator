@@ -6,6 +6,7 @@ import { drillWindowTicks } from "../candidates/round-robin-polling-plan";
 import type { AlwaysOnReason } from "../clock/enable-control-router";
 import { DRILL_PLAN_UNIT } from "../plan";
 import type { OutputCyclePlan } from "../sequence/cycle/output-cycle";
+import { clockWindowsOverWindowCycle, joinedOwnWindows, ownWindowClocks, windowsOfClock } from "../sequence/unplanned-inserter-clock";
 
 /** What the clock adds for drills that fill machines directly */
 export interface MachineDrillWindows {
@@ -15,6 +16,8 @@ export interface MachineDrillWindows {
     readonly planned_ids: readonly string[];
     /** Drills that stay always enabled because their windows would cover the whole period or because of a fallback */
     readonly left_open: ReadonlyMap<string, AlwaysOnReason>;
+    /** Drills set to `CLOCKED` whose own windows cover the whole period, so no redundant decider is exported */
+    readonly suppressed_own_ids: readonly string[];
 }
 
 const WHOLE_PERIOD_TOLERANCE = 1e-9;
@@ -26,8 +29,8 @@ function enabledTickCount(ranges: readonly OpenRange[]): number {
 /**
  * Evenly spaced enable windows for a drill that feeds a machine directly. The window count keeps the machine's worst-case
  * consumption between openings within its direct-insert stop (`miningDrillMaxInsertion`), and each window uses
- * `drillWindowTicks` (at least two ticks, since a single tick drops nothing from an empty hold) plus any extra ticks.
- * Returns null when the windows would cover the whole period.
+ * `drillWindowTicks` (at least two ticks, since a single tick drops nothing from an empty hold) and one tick beyond the
+ * mining ticks to drop what an empty hold mines. Returns null when the windows would cover the whole period.
  */
 function drillWindowsForMachine(
     drill: MiningDrill,
@@ -52,9 +55,27 @@ function drillWindowsForMachine(
     return enabledTickCount(ranges) >= whole_ticks ? null : ranges;
 }
 
+/** Clears `enable_control` on the listed machine drills so full-period `CLOCKED` overrides stay enabled without a decider */
+export function withoutOwnControl(config: Config, drill_ids: readonly string[]): Config {
+    if (drill_ids.length === 0 || config.drills === undefined) return config;
+    const suppressed = new Set(drill_ids);
+    return {
+        ...config,
+        drills: {
+            ...config.drills,
+            configs: config.drills.configs.map(drill => {
+                if (!suppressed.has(EntityId.forDrill(drill.id).id) || drill.overrides === undefined) return drill;
+                const { enable_control: _, ...rest } = drill.overrides;
+                return { ...drill, overrides: Object.keys(rest).length === 0 ? undefined : rest };
+            }),
+        },
+    };
+}
+
 /**
  * Adds planned enable windows for drills into machines (`target.type === "machine"`) that have no override or are set to
- * `AUTO`. Drills set to `ALWAYS` or `CLOCKED` keep their configuration; drills with a custom condition are left unclocked.
+ * `AUTO`. Drills set to `ALWAYS` or partial `CLOCKED` keep their configuration; full-period `CLOCKED` drills keep their
+ * always-enabled timing without a redundant decider; drills with a custom condition are left unclocked.
  * Passing `extra_ticks === "always enabled"` leaves every `AUTO` machine drill always enabled with reason `machine-drill`.
  */
 export function machineDrillWindows(
@@ -67,17 +88,32 @@ export function machineDrillWindows(
 ): MachineDrillWindows {
     const machine_drills = (config.drills?.configs ?? []).filter(it => it.target.type === "machine");
     if (machine_drills.length === 0) {
-        return { windows, planned_ids: [], left_open: new Map() };
+        return { windows, planned_ids: [], left_open: new Map(), suppressed_own_ids: [] };
     }
     const whole_ticks = Math.ceil(window_cycle_ticks - WHOLE_PERIOD_TOLERANCE);
     const cycle_ticks = output_cycle_plan.total_duration_ticks.toDecimal();
+    const own_clocks = ownWindowClocks(config, window_cycle_ticks);
     let result = windows;
     const planned_ids: string[] = [];
+    const suppressed_own_ids: string[] = [];
     const left_open = new Map<string, AlwaysOnReason>();
     for (const drill_config of machine_drills) {
         const mode = drill_config.overrides?.enable_control?.mode;
-        if (mode !== undefined && mode !== EnableControlMode.AUTO) continue;
         const drill_id = EntityId.forDrill(drill_config.id);
+        if (mode === EnableControlMode.CLOCKED) {
+            const clock = own_clocks.get(drill_id.id);
+            if (clock !== undefined) {
+                const full = clock.own_clock
+                    ? enabledTickCount(windowsOfClock(clock)) >= clock.modulus
+                    : enabledTickCount(joinedOwnWindows(clockWindowsOverWindowCycle(clock, whole_ticks), whole_ticks)) >= whole_ticks;
+                if (full) {
+                    suppressed_own_ids.push(drill_id.id);
+                    left_open.set(drill_id.id, { kind: "full-duty-cycle", window_cycle_ticks });
+                }
+            }
+            continue;
+        }
+        if (mode !== undefined && mode !== EnableControlMode.AUTO) continue;
         if (windows.has(drill_id.id)) continue;
         if (extra_ticks === "always enabled") {
             left_open.set(drill_id.id, { kind: "machine-drill", why: "fallback" });
@@ -91,7 +127,7 @@ export function machineDrillWindows(
         const items_per_period = transfer.item_transfers.reduce((sum, it) => sum + it.transfer_count.toDecimal(), 0)
             * DRILL_PLAN_UNIT / cycle_ticks * window_cycle_ticks;
         if (!(items_per_period > 0)) continue;
-        const ranges = drillWindowsForMachine(drill, sink, items_per_period, whole_ticks, extra_ticks + (drill_config.overrides?.extra_window_ticks ?? 0));
+        const ranges = drillWindowsForMachine(drill, sink, items_per_period, whole_ticks, extra_ticks);
         if (ranges === null || ranges.length === 0) {
             left_open.set(drill_id.id, { kind: "full-duty-cycle", window_cycle_ticks });
             continue;
@@ -100,5 +136,5 @@ export function machineDrillWindows(
         result.set(drill_id.id, ranges);
         planned_ids.push(drill_id.id);
     }
-    return { windows: result, planned_ids, left_open };
+    return { windows: result, planned_ids, left_open, suppressed_own_ids };
 }

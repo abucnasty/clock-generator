@@ -4,7 +4,9 @@ import type { Config } from "../../config";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { withoutOutsideSupply } from "../../config/outside-supply";
+import { Duration } from "../../data-types";
 import { CircuitReplay } from "../clock/circuit-replay";
+import { machineDrillInsights } from "../explain/insights";
 import { quiet } from "../generate-blueprint-test-helpers";
 import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";
 import { backwardSchedulingClocks } from "./backward-scheduling";
@@ -76,9 +78,22 @@ describe("the clocks of Backward Scheduling", () => {
         expect(drillDecidersOf(clocked)).not.toEqual([]);
         expect(clocked.clock_windows["drill:1"]).toEqual([{ start: 10, end: 14 }]);
         expect(clocked.always_on_reasons?.["drill:1"]).toBeUndefined();
+
+        const full_clocked = clocksOf(withDrillControl({ mode: EnableControlMode.CLOCKED, window_cycle_ticks: 72, ranges: [{ start: 0, end: 71 }] }))[0].run();
+        expect(drillDecidersOf(full_clocked)).toEqual([]);
+        expect(full_clocked.always_on_reasons?.["drill:1"]).toEqual({ kind: "full-duty-cycle", window_cycle_ticks: 72 });
+        expect(textOf(full_clocked)).toMatch(/Drill 1 stays always enabled: its enable windows would cover the whole period\./);
+
+        const with_extra: Config = {
+            ...base,
+            drills: { configs: base.drills!.configs.map(it => ({ ...it, overrides: { ...it.overrides, extra_window_ticks: 70 } })) },
+        };
+        const ignored_extra = clocksOf(with_extra)[0].run();
+        expect(drillDecidersOf(ignored_extra)).not.toEqual([]);
+        expect(ignored_extra.clock_windows["drill:1"]).toEqual([{ start: 0, end: 1 }]);
     }, 120_000);
 
-    it("leave a drill without a decider when its enable windows would cover the whole period", async () => {
+    it("leave a drill without a decider and explain why when its enable windows would cover the whole period", async () => {
         const base = await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
         const slow: Config = {
             ...base,
@@ -88,6 +103,12 @@ describe("the clocks of Backward Scheduling", () => {
         expect(drillDecidersOf(made)).toEqual([]);
         expect(made.always_on_reasons?.["drill:1"]).toEqual({ kind: "full-duty-cycle", window_cycle_ticks: made.simulation_duration.ticks });
         expect(textOf(made)).toMatch(/not wired:.*drill 1/i);
+        expect(textOf(made)).toMatch(/Drill 1 stays always enabled: its enable windows would cover the whole period\./);
+        expect(machineDrillInsights(made)[0]?.what).toBe("Drill 1 is always enabled: its enable windows would cover the whole 72-tick period.");
+        expect(machineDrillInsights({
+            simulation_duration: Duration.ofTicks(72),
+            always_on_reasons: { "drill:1": { kind: "machine-drill", why: "fallback" } },
+        })[0]?.what).toBe("Drill 1 is always enabled: the clock is not stable with its enable windows, nor with them a tick longer.");
     }, 120_000);
 
     it("keep a forced single output swing, also in a clock of several whole-hand periods", async () => {

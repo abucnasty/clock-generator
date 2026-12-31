@@ -16,7 +16,7 @@ import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import type { Logger } from '../../common/logger';
 import { disturbanceTrialsOf, lossLabel, lossLimitOf, reportOf, withEveryTrialCounted, type LossOutcome, type SkippedTrial, copiesRecoveryProofRows, recoveryProofRows, rememberCopiesRecovery } from '../trial/disturbance-trial';
 import { sharedItemDeadlockRisks } from '../explain/deadlock-risk';
-import { disturbanceTrialInsight, regionsJoinedInsights, beltPickupNotTestedInsights, chestDrillInsights, clockInsights, deadlockRiskInsight, dropSpacingInsights, lanesExactlyFullInsights, onePerCopyFeedInsights, assumedCopySpacingInsights, droppedOntoSharedLaneInsights, outputLineNotJudgedInsights, outputLinesInsights, sideLoadedDropInsights, startDependenceInsight, withWakeUpsFromStarts } from '../explain/insights';
+import { disturbanceTrialInsight, regionsJoinedInsights, beltPickupNotTestedInsights, chestDrillInsights, machineDrillInsights, clockInsights, deadlockRiskInsight, dropSpacingInsights, lanesExactlyFullInsights, onePerCopyFeedInsights, assumedCopySpacingInsights, droppedOntoSharedLaneInsights, outputLineNotJudgedInsights, outputLinesInsights, sideLoadedDropInsights, startDependenceInsight, withWakeUpsFromStarts } from '../explain/insights';
 import type { ChestDrillClock } from '../generate/chest-drill-windows';
 import { chestDrillReasons, entityRoutesOf, planningRunMovedNothing, switchesNothing } from '../clock/enable-control-router';
 import { clockBeltLabel } from '../clock/clock';
@@ -544,6 +544,7 @@ export function runAlternativeOfWithModel(
             ...dropSpacingInsights(trial.result, config, lanes_run?.line.run_with_copies === true && lanes_run.line.output_belt !== null),
             ...(start_dependence_note !== null && trial.start_dependence !== null ? [startDependenceInsight(start_dependence_note, trial.start_dependence)] : []),
             ...chestDrillInsights(trial.result, build_names),
+            ...machineDrillInsights(trial.result, build_names),
         ];
         // what the exported clock moved in its clock-only run, not the target, which is the same for every alternative
         const achieved_output_items = as_built?.actual_output_items ?? trial.result.stability_check.actual_output_items;

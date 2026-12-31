@@ -5,7 +5,7 @@ import { default_logger, type Logger } from "../../common/logger";
 import { windowCycleTicks, type WindowCycle } from "../../common/subtick-window-cycle";
 import { fraction } from "../../data-types/fraction";
 import { DistinctClocks } from "../backward-scheduling/clock-parts";
-import { machineDrillWindows } from "../backward-scheduling/machine-drill-windows";
+import { machineDrillWindows, withoutOwnControl } from "../backward-scheduling/machine-drill-windows";
 import { proposeClocks, type Proposal, type ProposalRefusal, type ProposedClock } from "../backward-scheduling/propose";
 import { chestDrillFallbackConfig, type ChestDrillFallback } from "../generate/chest-drill-windows";
 import { userForcedTerminalSwingCount, withInternalTerminalSwingCount } from "../generate/output-swing-pass";
@@ -219,32 +219,40 @@ function madeClock(config: Config, plan: UnclockedRun, windows: WindowRecords, o
 
     const attempt = (extra_ticks: number | "always enabled") => {
         const drills = machineDrillWindows(plan.config, entity_registry, output_cycle_plan, base_map, ticks, extra_ticks);
+        const run_plan = drills.suppressed_own_ids.length === 0 ? plan : {
+            ...plan,
+            config: withoutOwnControl(plan.config, drills.suppressed_own_ids),
+            run: {
+                ...plan.run,
+                inserter_clocks: new Map([...plan.run.inserter_clocks].filter(([id]) => !drills.suppressed_own_ids.includes(id))),
+            },
+        };
         const left_open = new Map([
             ...[...config.inserters.map((it, index) => `inserter:${it.id ?? index + 1}`), ...machine_drill_ids]
                 .filter(id => !drills.windows.has(id) && !plan.run.always_enabled_by_config.has(id))
                 .map(id => [id, drills.left_open.get(id) ?? { kind: "full-duty-cycle" as const, window_cycle_ticks: ticks }] as const),
         ]);
         // a loop that runs low shows it late, so windows on its inserters get the longer check
-        const loop_run = loop_ids.length === 0 ? null : verifiedCheck("loop", plan.config, drills.windows, exact_ticks ?? ticks, logger, AS_BUILT_START_PHASES,
+        const loop_run = loop_ids.length === 0 ? null : verifiedCheck("loop", run_plan.config, drills.windows, exact_ticks ?? ticks, logger, AS_BUILT_START_PHASES,
             undefined, LOOP_WINDOW_CHECK_TICKS, undefined, false, "wake-ups", fractionalSwingsOf(output_cycle_plan, exact_ticks), "starts");
-        const made = finishedClock(plan, drills.windows, [], { logger, loop_windows: false, fuel_consumption_view: options.fuel_consumption_view, modulo_blueprint: options.modulo_blueprint },
+        const made = finishedClock(run_plan, drills.windows, [], { logger, loop_windows: false, fuel_consumption_view: options.fuel_consumption_view, modulo_blueprint: options.modulo_blueprint },
             left_open, undefined, { ...(loop_run?.check.holds && { verified: { windows: drills.windows, run: loop_run } }) });
         const result = loop_run === null ? made : {
             ...made,
             loop_windows: { inserter_ids: loop_ids, window_count_without_loop_windows: 0, ...(in_loop_ids.length > 0 && { in_loop_ids }) },
             ...(!loop_run.check.holds && { stability_check: { ...made.stability_check, holds: false, as_built: loop_run.check } }),
         };
-        return { result, planned_ids: drills.planned_ids };
+        return { result, planned_ids: drills.planned_ids, config: run_plan.config };
     };
 
-    const isStable = (made: BlueprintGenerationResult) =>
-        made.stability_check.holds && disturbanceTrialVerdictOf(plan.config, made, logger).disturbance_trial?.survives !== false;
+    const isStable = ({ result, config: run_config }: ReturnType<typeof attempt>) =>
+        result.stability_check.holds && disturbanceTrialVerdictOf(run_config, result, logger).disturbance_trial?.survives !== false;
     const first = attempt(0);
-    if (first.planned_ids.length === 0 || isStable(first.result)) return first.result;
+    if (first.planned_ids.length === 0 || isStable(first)) return first.result;
     const longer = attempt(1);
-    if (isStable(longer.result)) return longer.result;
+    if (isStable(longer)) return longer.result;
     const open = attempt("always enabled");
-    return isStable(open.result) ? open.result : first.result;
+    return isStable(open) ? open.result : first.result;
 }
 
 /**
