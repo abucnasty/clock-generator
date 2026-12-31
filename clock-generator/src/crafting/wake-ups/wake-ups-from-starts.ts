@@ -1,5 +1,7 @@
 import { Entity, ReadableEntityRegistry } from "../../entities";
 import { loopInserters } from "../sequence/unplanned-inserter-clock";
+import { divRationalInt, rateToRational, rationalToNumber, sumRationals, type Rational } from "../../common/exact-rational";
+import { partHandWaitTicksOf, rememberPartHandWaitTicks, type InserterCount, type InserterCounters } from "./inserter-counters";
 
 /**
  * Wake-ups from more than one start (GOALS.md, goal 2; docs/wake-ups.md, "Wake-ups from more than one start").
@@ -72,4 +74,124 @@ export function wakeUpsFromStarts(window_cycle_ticks: number, figureAt: (place: 
         wake_ups_per_minute.push(figure);
     }
     return { places, wake_ups_per_minute, mean: wake_ups_per_minute.reduce((sum, figure) => sum + figure, 0) / wake_ups_per_minute.length };
+}
+
+// Keep full per-start averaged counters outside WakeUpsFromStarts so assessment digests stay unchanged.
+const start_counters = new WeakMap<WakeUpsFromStarts, InserterCounters>();
+
+export function rememberStartCounters(from_starts: WakeUpsFromStarts, counters: InserterCounters): void {
+    start_counters.set(from_starts, counters);
+}
+
+export function startCountersOf(from_starts: WakeUpsFromStarts): InserterCounters | undefined {
+    return start_counters.get(from_starts);
+}
+
+export interface ExactInserterRates {
+    readonly input_wake_ups: Rational;
+    readonly output_wake_ups: Rational;
+    readonly grabs: Rational;
+    readonly extra_grabs: Rational;
+    readonly waiting_for_items: Rational;
+    readonly waiting_for_space: Rational;
+    readonly switch_ons: Rational;
+    readonly switch_offs: Rational;
+    readonly switch_ons_at_rest: Rational;
+    readonly part_hand_wait_ticks: Rational | null;
+}
+
+const exact_start_rates = new WeakMap<InserterCounters, ReadonlyMap<string, ExactInserterRates>>();
+
+export function exactInserterRatesOf(counters: InserterCounters): ReadonlyMap<string, ExactInserterRates> | undefined {
+    return exact_start_rates.get(counters);
+}
+
+/** Average all per-minute inserter counters across starts. Returns null when empty or when inserter sets do not match. */
+export function meanInserterCounters(runs: readonly InserterCounters[]): InserterCounters | null {
+    if (runs.length === 0) return null;
+    const first = runs[0];
+    const by_run = runs.map(run => new Map(run.inserters.map(it => [it.inserter_id, it])));
+    if (by_run.some(map => map.size !== first.inserters.length)) return null;
+    const n = runs.length;
+    const inserters: InserterCount[] = [];
+    const part_hand_maps = runs.map(partHandWaitTicksOf);
+    const has_all_part_hand = part_hand_maps.every(map => map !== undefined);
+    const mean_part_hand = new Map<string, number>();
+    const exact_rates = new Map<string, ExactInserterRates>();
+    for (const template of first.inserters) {
+        const samples: { readonly count: InserterCount; readonly ticks: number }[] = [];
+        for (let i = 0; i < runs.length; i++) {
+            const sample = by_run[i].get(template.inserter_id);
+            if (sample === undefined || sample.pickup_kind !== template.pickup_kind || sample.drop_kind !== template.drop_kind) {
+                return null;
+            }
+            samples.push({ count: sample, ticks: runs[i].ticks });
+        }
+        const meanRational = (read: (it: InserterCount) => number): Rational =>
+            divRationalInt(sumRationals(samples.map(({ count, ticks }) => rateToRational(read(count), ticks))), n);
+        const input_wake_ups = meanRational(it => it.input_wake_ups_per_minute);
+        const output_wake_ups = meanRational(it => it.output_wake_ups_per_minute);
+        const working = meanRational(it => it.working_ticks_per_minute);
+        const waiting_for_items = meanRational(it => it.waiting_for_items.ticks_per_minute);
+        const waiting_for_space = meanRational(it => it.waiting_for_space.ticks_per_minute);
+        const grabs = meanRational(it => it.grabs_per_minute);
+        const swings = meanRational(it => it.swings_per_minute);
+        const part_hand_swings = meanRational(it => it.part_hand_swings_per_minute);
+        const extra_grabs = meanRational(it => it.extra_grabs_per_minute);
+        const switch_ons = meanRational(it => it.switch_ons_per_minute);
+        const switch_offs = meanRational(it => it.switch_offs_per_minute);
+        const switch_ons_at_rest = meanRational(it => it.switch_ons_at_rest_per_minute);
+        const switch_ons_moving = meanRational(it => it.switch_ons_moving_per_minute);
+        const has_merged = samples.every(({ count }) => count.merged_crafts_per_minute !== undefined);
+        let part_hand_r: Rational | null = null;
+        if (has_all_part_hand) {
+            const wait_samples = part_hand_maps.map(map => map!.get(template.inserter_id));
+            if (wait_samples.every((value): value is number => typeof value === "number" && Number.isFinite(value))) {
+                part_hand_r = divRationalInt(
+                    sumRationals(wait_samples.map((value, i) => rateToRational(value, runs[i].ticks))),
+                    n,
+                );
+                mean_part_hand.set(template.inserter_id, rationalToNumber(part_hand_r));
+            } else {
+                mean_part_hand.set(template.inserter_id, Number.NaN);
+            }
+        }
+        exact_rates.set(template.inserter_id, {
+            input_wake_ups,
+            output_wake_ups,
+            grabs,
+            extra_grabs,
+            waiting_for_items,
+            waiting_for_space,
+            switch_ons,
+            switch_offs,
+            switch_ons_at_rest,
+            part_hand_wait_ticks: part_hand_r,
+        });
+        inserters.push({
+            ...template,
+            input_wake_ups_per_minute: rationalToNumber(input_wake_ups),
+            output_wake_ups_per_minute: rationalToNumber(output_wake_ups),
+            working_ticks_per_minute: rationalToNumber(working),
+            waiting_for_items: { ...template.waiting_for_items, ticks_per_minute: rationalToNumber(waiting_for_items) },
+            waiting_for_space: { ...template.waiting_for_space, ticks_per_minute: rationalToNumber(waiting_for_space) },
+            grabs_per_minute: rationalToNumber(grabs),
+            swings_per_minute: rationalToNumber(swings),
+            part_hand_swings_per_minute: rationalToNumber(part_hand_swings),
+            extra_grabs_per_minute: rationalToNumber(extra_grabs),
+            switch_ons_per_minute: rationalToNumber(switch_ons),
+            switch_offs_per_minute: rationalToNumber(switch_offs),
+            switch_ons_at_rest_per_minute: rationalToNumber(switch_ons_at_rest),
+            switch_ons_moving_per_minute: rationalToNumber(switch_ons_moving),
+            ...(has_merged && { merged_crafts_per_minute: rationalToNumber(meanRational(it => it.merged_crafts_per_minute!)) }),
+        });
+    }
+    const result: InserterCounters = {
+        ...first,
+        ticks: Math.round(runs.reduce((sum, run) => sum + run.ticks, 0) / n),
+        inserters,
+    };
+    if (has_all_part_hand) rememberPartHandWaitTicks(result, mean_part_hand);
+    exact_start_rates.set(result, exact_rates);
+    return result;
 }

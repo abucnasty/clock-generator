@@ -32,17 +32,40 @@ const RANKING_MODEL_NAME = "Axiom 1.0";
 const RANKING_MODEL_SHORT_NAME = "axiom-1-0";
 const RANKING_MODEL_VERSION: SemanticVersion = "1.0.0";
 
-/** Source of truth for the published clock ranking model identity, independent of the generator's app version. */
+const PRISM_MODEL_NAME = "Prism 1.0";
+const PRISM_MODEL_SHORT_NAME = "prism-1-0";
+const PRISM_MODEL_VERSION: SemanticVersion = "1.0.0";
+
+/** Source of truth for the published default clock ranking model identity, independent of the generator's app version. */
 export const RANKING_MODEL: RankingModelIdentity<typeof RANKING_MODEL_SHORT_NAME> = Object.freeze({
     name: RANKING_MODEL_NAME,
     short_name: RANKING_MODEL_SHORT_NAME,
     version: RANKING_MODEL_VERSION,
 });
 
-export type OrdinaryRankingModelId = typeof RANKING_MODEL.short_name;
+/** Published Prism 1.0 finished-list ranking model identity. */
+export const PRISM_RANKING_MODEL: RankingModelIdentity<typeof PRISM_MODEL_SHORT_NAME> = Object.freeze({
+    name: PRISM_MODEL_NAME,
+    short_name: PRISM_MODEL_SHORT_NAME,
+    version: PRISM_MODEL_VERSION,
+});
 
-export function isKnownRankingModel(value: unknown): value is OrdinaryRankingModelId {
-    return value === RANKING_MODEL.short_name;
+export type OrdinaryRankingModelId = typeof RANKING_MODEL.short_name;
+export type PrismRankingModelId = typeof PRISM_RANKING_MODEL.short_name;
+export type RankingModelId = OrdinaryRankingModelId | PrismRankingModelId;
+
+/** Registry of every published ranking model identity. Axiom stays first as the default. */
+export const RANKING_MODELS: readonly RankingModelIdentity<RankingModelId>[] = Object.freeze([
+    RANKING_MODEL,
+    PRISM_RANKING_MODEL,
+]);
+
+export function isKnownRankingModel(value: unknown): value is RankingModelId {
+    return value === RANKING_MODEL.short_name || value === PRISM_RANKING_MODEL.short_name;
+}
+
+export function rankingModelOf(id: RankingModelId): RankingModelIdentity<RankingModelId> {
+    return id === PRISM_RANKING_MODEL.short_name ? PRISM_RANKING_MODEL : RANKING_MODEL;
 }
 
 export type Preference = "wakes" | "signals" | "recovery" | "legacyRecovery" | "period" | "windows";
@@ -78,10 +101,12 @@ export function ordinaryModel(keys: OrdinaryKeys): PreferenceModel<Preference, O
     return Object.freeze({ version: RANKING_MODEL.short_name, compare });
 }
 
-/** Only the nearer-without-windows diagnostic omits the windows-first rule. */
-export function compareRank<R extends string>(
-    groups: GroupKeys, model: PreferenceModel<R>, a: Ranking, b: Ranking, windows_first = true,
-): Decision<RankReason<R>> {
+type GroupReason = "preferredWait" | "tier" | "windowsFirst" | "distance" | "holds";
+
+/** Compare the production-goal group keys ahead of cost (shared by Axiom and Prism). */
+function compareGroup(
+    groups: GroupKeys, a: Ranking, b: Ranking, windows_first = true,
+): Decision<Exclude<GroupReason, "preferredWait"> | "same"> {
     const tier = compareKey(groups.tierKey(a), groups.tierKey(b));
     if (tier !== 0) return { order: tier, reason: "tier" };
     if (windows_first) {
@@ -93,6 +118,15 @@ export function compareRank<R extends string>(
     if (distance !== 0) return { order: distance, reason: "distance" };
     const holds = compareKey(groups.holdsOutputKey(a), groups.holdsOutputKey(b));
     if (holds !== 0) return { order: holds, reason: "holds" };
+    return { order: 0, reason: "same" };
+}
+
+/** Only the nearer-without-windows diagnostic omits the windows-first rule. */
+export function compareRank<R extends string>(
+    groups: GroupKeys, model: PreferenceModel<R>, a: Ranking, b: Ranking, windows_first = true,
+): Decision<RankReason<R>> {
+    const group = compareGroup(groups, a, b, windows_first);
+    if (group.order !== 0) return group as Decision<RankReason<R>>;
     return model.compare(a, b);
 }
 
@@ -100,6 +134,15 @@ export interface Listed {
     readonly ranking: Ranking;
     readonly preference: number;
     readonly index: number;
+}
+
+/** Compare listed-clock group keys (preferredWait followed by production-goal group keys). */
+export function compareListedGroup(
+    groups: GroupKeys, a: Pick<Listed, "ranking" | "preference">, b: Pick<Listed, "ranking" | "preference">,
+): Decision<GroupReason | "same"> {
+    const wait = compareKey(a.preference, b.preference);
+    if (wait !== 0) return { order: wait, reason: "preferredWait" };
+    return compareGroup(groups, a.ranking, b.ranking);
 }
 
 /** Apply to both sorts and to the guard against displacing the tightened winner. */
