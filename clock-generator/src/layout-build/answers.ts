@@ -79,6 +79,26 @@ export function machineFuelsOf(additions: readonly Addition[]): NonNullable<Impo
     return values;
 }
 
+/** What the additions state for each inserter before the import calculates with it. */
+export function inserterOverridesOf(additions: readonly Addition[]): NonNullable<ImportInputs["inserter_overrides"]> {
+    const values: Record<number, NonNullable<ImportInputs["inserter_overrides"]>[number]> = {};
+    for (const addition of additions) {
+        if (addition.on !== "entity" || (addition.field !== "enable_control" && addition.field !== "front_end_supply")) continue;
+        values[addition.at] = { ...values[addition.at], [addition.field]: addition.value };
+    }
+    return values;
+}
+
+/** What the additions state for each vehicle or rocket silo before the import calculates with it. `productivity` is the total, including research. */
+export function chestOverridesOf(additions: readonly Addition[]): NonNullable<ImportInputs["chest_overrides"]> {
+    const values: Record<number, NonNullable<ImportInputs["chest_overrides"]>[number]> = {};
+    for (const addition of additions) {
+        if (addition.on !== "entity" || (addition.field !== "contents" && addition.field !== "crafting_speed" && addition.field !== "productivity" && addition.field !== "remove_cargo")) continue;
+        values[addition.at] = { ...values[addition.at], [addition.field]: addition.value };
+    }
+    return values;
+}
+
 /** The answers that additions give. The sharing goes to the import by lane (`laneValuesOf`). */
 export function answersOf(additions: readonly Addition[]): ImportInputs["answers"] {
     const answers: Record<string, ImportInputs["answers"][string]> = {};

@@ -22,7 +22,7 @@ export function solveFlows(
 ): Solved {
     const {
         world, geometry, data, reads, filters, protoOf, isItem, itemsOf, circuit_set,
-        whitelist, lets, infinityFilters, slotFilters, blueprint_recipes, categoriesOf,
+        whitelist, lets, infinityFilters, slotFilters, hasStatedContents, statedContents, blueprint_recipes, categoriesOf,
         furnaceRecipes, smelters, inserters, wired_arms, drill_rules, recyclers,
         requester_stock, requesterPickup, line_of_piece, read_lines, outlet_of,
         drop_basis, fuel_takers, machineFuels, hasStatedFuel, walkLane, silo_takers, wired_reach,
@@ -171,7 +171,11 @@ export function solveFlows(
                 return item === undefined ? null : new ItemSet(lets(ins, item) ? [item] : []);
             }
             const slots = slotFilters(src.entity_number);
-            return slots.size > 0 ? slots : chest.get(src.entity_number) ?? null;
+            const started = statedContents(src.entity_number);
+            if (slots.size > 0) return started.size > 0 ? new ItemSet([...slots, ...started]) : slots;
+            const held = chest.get(src.entity_number);
+            if (started.size === 0) return held ?? null;
+            return held !== undefined ? new ItemSet([...held, ...started]) : started;
         }
         return world.piece(src.entity_number) ? beltItems(src.entity_number) : null;
     };
@@ -398,7 +402,7 @@ export function solveFlows(
                     if (offered.size > 0) furnace_offers.set(sink.entity_number, offered);
                 }
             }
-            if (source?.target === "chest" && !requester_stock.has(source.entity_number) && protoOf(source.entity_number) !== "infinity-container") {
+            if (source?.target === "chest" && !requester_stock.has(source.entity_number) && protoOf(source.entity_number) !== "infinity-container" && !hasStatedContents(source.entity_number)) {
                 const wl = whitelist(ins.n);
                 const accepts = sinkAccepts(ins);
                 if (wl && wl.size === 1) grow(chestSet(source.entity_number), wl);

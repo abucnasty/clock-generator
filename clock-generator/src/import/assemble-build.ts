@@ -28,7 +28,7 @@ import type { DropLane, DropPosition, GroundInserter, ImportBuild, ImportEntity,
 import { NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, OUTPUT_END_DEFAULT, READ_KINDS, SHARING_ANSWERS } from './outcome';
 import { withPlaceNumbers, withRowNumbers } from './numbered-ids';
 import { placesOf, questionLayoutOf } from './question-layout';
-import { siloBlockersOf, withEndSiloCargoRemoved } from './silo-blockers';
+import { siloBlockersOf } from './silo-blockers';
 import { cutLaneRoles, partsOf, productSections, suppliedCutLanes, terminalProductsOf, type TerminalProduct } from './parts';
 import { beltBaseOf, laneStackAt, singleItemFeedersOf, singleItemLanesOf, statedStackAt, withStatedPhysical, type SingleItemFeeders } from './single-item-lanes';
 import { speedsOf, type SpeedData, type SpeedResult } from './speeds';
@@ -41,6 +41,7 @@ import { walkOutputLines } from './output-walk';
 import { BELT_LEFT_OUT_NOTES, BLOCKING_FILTERS, CHEST_TYPES, CIRCUIT_NOTES, DRILL_TYPES, FLOWS_UNREAD_NOTES, GEOMETRY_NOTES, ID_DIFFERENCE_NOTES, ID_PROBLEM_NOTES, LEFT_OUT_INSERTER_NOTES, Notes, PICKUP_NOTES, QUESTION_ORDER, RECYCLER_NOTES, SPEED_PROBLEM_NOTES, SPEED_UNREAD_NOTES, WORLD_NOTES, byNumber, compareText, flowsDataOf, geometryDataOf, hasRemovedDownstreamActorOnEdgeEnd, idsDataOf, itemsOfFilters, leftOutDrillsOf, notClockedOf, own, pickupPlacesOf, position, speedDataOf, unknownRecipeCauses, unknownRecipesOf, worstOf } from './assemble-data';
 import type { Cut, PickupRefusal } from './assemble-data';
 import { machineSpeedFields, withStatedMachineProductivity } from './machine-overrides';
+import { chestContentsField, frontEndSupplyOf, siloCraftingSpeedField, withInserterEnableControl, withSiloOverrides } from './entity-overrides';
 import { beltRowOf, withSharedLaneTiles } from './assemble-belts';
 import { buildImportSpeeds, outputLinesOf, readEntityCounts, terminalsAtCut } from './assemble-output-lines';
 
@@ -69,6 +70,7 @@ export function assemble(
     const flows_inputs: FlowsInputs = { answers, drill_belts,
         ...(inputs.lane_values !== undefined && { lane_values: inputs.lane_values }),
         ...(inputs.machine_fuels !== undefined && { machine_fuels: inputs.machine_fuels }),
+        ...(inputs.chest_overrides !== undefined && { chest_overrides: inputs.chest_overrides }),
         ...(cut && { supply_items: cut.supply_items, requester_blockers: cut.requester_blockers, outside_feed_keys: cut.outside_feed_keys,
             settled_lanes: cut.settled.lanes, settled_outlets: cut.settled.outlets, feed_conflicts: cut.feed_conflicts, find_section_supplies: true }),
         ...(inputs.setpoint?.item !== undefined && { setpoint: { item: inputs.setpoint.item } }) };
@@ -293,22 +295,21 @@ export function assemble(
             const place = pickup === undefined ? undefined : paths.get(pickup.piece);
             const path_position = refusal === null && place !== undefined && physical_lines?.length ? pathPositionsOf(place, physical_lines) : undefined;
             const near_lane = laneAtHeadOf(place, pickup?.near_lane.value ?? null);
-            const kept_fed = refusal === null && layout === "front-straight-end" && !isFilledByBuild(world, geometry.landings, world.piece(pickup!.piece)!);
+            const assumed_kept_fed = refusal === null && layout === "front-straight-end" && !isFilledByBuild(world, geometry.landings, world.piece(pickup!.piece)!);
+            const supply = frontEndSupplyOf(layout, assumed_kept_fed, inputs.inserter_overrides?.[i.entity_number]);
             source = {
                 ...source,
                 ...(splitter_feeds.has(i.entity_number) && { splitter_feeds: splitter_feeds.get(i.entity_number) }),
                 ...(path_position !== undefined && { path_position }),
                 ...(refusal === null && bend_lines !== null && { pickup_lane_lines: bend_lines.map(line => place?.lanes[line - 1] ?? line) }),
-                ...(near_lane !== null && { near_lane }),
-                ...(length !== null && { pickup_length: length }),
-                ...(layout !== null && { pickup_layout: layout }),
-                ...(kept_fed && { front_end_supply: "kept_fed" }),
+                ...(near_lane !== null && { near_lane }), ...(length !== null && { pickup_length: length }), ...(layout !== null && { pickup_layout: layout }),
+                ...(supply.value !== undefined && { front_end_supply: supply.value }),
                 pickup_capture: refusal === null
                     ? { status: "supported", model: "belt", model_version: at_bend ? 4 : 2, entity_type, entity_name: piece!.name, ...(layout === "bend-right-upstream" && e.mirror && { mirrored: true }) }
                     : { status: "unsupported", ...(entity_type !== undefined && { entity_type }), ...(piece !== undefined && { entity_name: piece.name }), reason: refusal },
             };
             if (refusal !== null) notes.add(PICKUP_NOTES[refusal], i.entity_number);
-            if (kept_fed) notes.based("default", "front-end-supply", i.entity_number);
+            if (supply.defaulted) notes.based("default", "front-end-supply", i.entity_number);
             if (folded_ties.has(i.entity_number)) notes.add("geometry:folded-lane-tie", i.entity_number);
             if (pickup) {
                 for (const basis of worstOf(pickup.near_lane.basis, pickup.pickup_length.basis, pickup.pickup_layout.basis, pickup.problem.basis, pickup.supply_problem.basis)) notes.based(basis, "pickup", i.entity_number);
@@ -338,7 +339,7 @@ export function assemble(
         if (spoil_priority === "spoiled-first") notes.add("inserter:spoiled-first", i.entity_number);
         if (spoil_priority === "fresh-first") notes.add("inserter:fresh-first", i.entity_number);
         const requester_items = flows.requester_arms?.get(i.entity_number);
-        return {
+        return withInserterEnableControl({
             id: i.id,
             source,
             sink,
@@ -348,7 +349,7 @@ export function assemble(
             ...(!requester_items && filter?.blacklist && { filter_mode: "blacklist" }),
             position: position(e),
             direction: e.direction,
-        } as unknown as InserterConfig;
+        } as unknown as InserterConfig, inputs.inserter_overrides?.[i.entity_number]);
     };
     const inserters: InserterConfig[] = kept_inserters.map((i) => inserterRow(i, notes));
 
@@ -381,14 +382,15 @@ export function assemble(
             return { type: "infinity-chest", id: c.id, item_filter: filters, remove_unfiltered_items: infinity?.remove_unfiltered_items === true, position: position(e) } as ChestConfig;
         }
         if (c.chest_type === "rocket-silo") {
-            const row = speed_of.get(c.entity_number);
+            const stated = inputs.chest_overrides?.[c.entity_number];
             return {
                 type: "rocket-silo", id: c.id,
                 recipe_quality: (ofKind(e, "rocket-silo")?.recipe_quality ?? "normal") as "normal",
-                ...(row?.crafting_speed !== undefined && { crafting_speed: row.crafting_speed.toDecimal() }),
-                productivity: percent(row?.productivity),
+                ...siloCraftingSpeedField(speed_of.get(c.entity_number), stated),
+                productivity: percent(speed_of.get(c.entity_number)?.productivity),
+                ...chestContentsField(c.chest_type, stated),
                 position: position(e),
-            };
+            } as ChestConfig;
         }
         if (c.chest_type === "cargo-wagon" || c.chest_type === "car" || c.chest_type === "tank") {
             const slot_filters = c.chest_type === "cargo-wagon" ? withSlotsBehindRedBarBlocked(slotFiltersOf(e), e, data) : slotFiltersOf(e);
@@ -397,6 +399,7 @@ export function assemble(
                 id: c.id,
                 ...(c.chest_type === "cargo-wagon" && { quality: e.quality }),
                 ...(slot_filters.length > 0 && { slot_filters }),
+                ...chestContentsField(c.chest_type, inputs.chest_overrides?.[c.entity_number]),
                 position: position(e),
             } as ChestConfig;
         }
@@ -488,6 +491,7 @@ export function assemble(
     // ------------------------------------------------ the setpoint the machines suggest (g)
     const listed = withStatedPhysical(researched.build, ids, inputs);
     listed.machines = withStatedMachineProductivity(listed.machines, ids.machines, inputs.machine_overrides);
+    listed.chests = withSiloOverrides(listed, kept_chests, inputs.chest_overrides, data, flows_data);
     const machine_number = new Map(ids.machines.map(entry => [entry.id, entry.entity_number]));
     const products = terminalProductsOf(
         listed.machines.map(machine => ({ machine, entity_number: machine_number.get(machine.id)! })),
@@ -738,7 +742,7 @@ export function assemble(
         drills: listed.drills?.configs ?? [],
         inserters: listed.inserters,
         belts: listed.belts,
-        chests: withEndSiloCargoRemoved(listed_rows, kept_chests, data, flows_data),
+        chests: listed.chests ?? [],
         ...(ground_inserters.length > 0 && { ground_inserters }),
         suggested_target: O.toNullable(suggestion),
         ...(setpoint_refusal !== undefined && { setpoint_refusal }),

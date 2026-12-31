@@ -6,54 +6,15 @@
 import { BeltStrategy } from "../common/entity-types";
 import type { BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, MiningDrillConfig } from "../config";
 import { sameItem } from "../data/item-ref";
-import type { EntityRecord } from "../entities/record/all";
-import type { ImportBuild, ImportList, LayoutLine } from "../import/outcome";
+import type { ImportBuild, LayoutLine } from "../import/outcome";
 import type { Addition } from "./answers";
 import type { LineAddition } from "./belt-additions";
-import { entityAdditionOf, type EntityAddition, type LaneAddition } from "./additions";
+import type { LaneAddition } from "./additions";
 
 /** The rows of the chosen section or those of the whole paste */
 type View = Pick<ImportBuild, "machines" | "drills" | "inserters" | "belts" | "chests" | "layout" | "entities" | "fluid_topology">;
-type Used = (field: keyof EntityAddition | keyof LaneAddition | "flow_direction", lane?: 1 | 2) => void;
+type Used = (field: keyof LaneAddition | "flow_direction", lane?: 1 | 2) => void;
 type Lane = BeltConfig["lanes"][number] & { consumption_per_second?: number };
-
-/** The fields of an addition that a row takes as they are */
-function withValues<Row extends object, Field extends keyof EntityAddition>(row: Row, addition: EntityAddition, fields: readonly Field[], used: Used): Row {
-    const stated = fields.filter(field => addition[field] !== undefined);
-    stated.forEach(field => used(field));
-    return stated.length === 0 ? row : { ...row, ...Object.fromEntries(stated.map(field => [field, addition[field]])) };
-}
-
-function withEnableControl<Row extends MiningDrillConfig | InserterConfig>(row: Row, { enable_control }: EntityAddition, used: Used): Row {
-    if (enable_control === undefined) return row;
-    used("enable_control");
-    return { ...row, overrides: { ...row.overrides, enable_control } };
-}
-
-function withInserterAddition(row: InserterConfig, addition: EntityAddition, used: Used): InserterConfig {
-    const inserter = withEnableControl(row, addition, used);
-    const { source } = inserter;
-    // the schema refuses a supply at any other pickup
-    if (addition.front_end_supply === undefined || source.type !== "belt" || source.pickup_layout !== "front-straight-end") return inserter;
-    used("front_end_supply");
-    return { ...inserter, source: { ...source, front_end_supply: addition.front_end_supply } };
-}
-
-type SiloRow = Extract<ChestConfig, { type: "rocket-silo" }>;
-
-function withSiloAddition(row: SiloRow, addition: EntityAddition, used: Used): SiloRow {
-    const silo = { ...withValues(row, addition, ["crafting_speed", "productivity", "remove_cargo"], used) };
-    // as the form writes a silo that keeps its cargo
-    if (silo.remove_cargo === false) delete silo.remove_cargo;
-    return silo;
-}
-
-function withChestAddition(row: ChestConfig, addition: EntityAddition, used: Used): ChestConfig {
-    const by_slot = row.type === "car" || row.type === "tank" || row.type === "cargo-wagon";
-    if (!by_slot && row.type !== "rocket-silo") return row;
-    const chest = row.type === "rocket-silo" ? withSiloAddition(row, addition, used) : row;
-    return addition.contents?.every(content => "slot" in content === by_slot) === true ? withValues(chest, addition, ["contents"], used) : chest;
-}
 
 function withLaneAddition(row: Lane, addition: LaneAddition, used: Used, number: 1 | 2): Lane {
     const { supply_rate, sharing, export_rate, lane_end } = addition;
@@ -87,19 +48,11 @@ function withBeltAdditions(row: BeltConfig, additions: readonly LineAddition[], 
 /** The key of an addition in the set of those that a view used */
 export const additionKey = (at: number, field: string, lane?: 1 | 2) => `${at}:${lane ?? 0}:${field}`;
 
-/** The view with the additions on its rows. `used` gets the key of each addition that a row states. `lines` are at the first piece of their line. */
-export function withAdditions<Part extends View>(view: Part, records: ReadonlyMap<number, EntityRecord>, lines: readonly LineAddition[], used: Set<string>): Part {
-    const entity_of = new Map<string, number>(view.entities.flatMap(({ entity_number, row }) => row === undefined || row.list === "belts" ? [] : [[`${row.list}:${row.id}`, entity_number] as const]));
-    const change = <Row extends { id?: number }>(list: Exclude<ImportList, "belts">, rows: readonly Row[], put: (row: Row, addition: EntityAddition, used: Used) => Row): Row[] => rows.map(row => {
-        const entity_number = entity_of.get(`${list}:${row.id}`);
-        const record = entity_number === undefined ? undefined : records.get(entity_number);
-        return record === undefined ? row : put(row, entityAdditionOf(record), field => used.add(additionKey(entity_number!, field)));
-    });
+/** The view with the belt additions on its rows. `used` gets the key of each addition that a row states. `lines` are at the first piece of their line. */
+export function withAdditions<Part extends View>(view: Part, lines: readonly LineAddition[], used: Set<string>): Part {
     const line_of = new Map(view.layout.lines.map(line => [line.belt, line]));
     return {
         ...view,
-        inserters: change("inserters", view.inserters, withInserterAddition),
-        chests: change("chests", view.chests, withChestAddition),
         belts: view.belts.map(row => {
             const line = line_of.get(row.id);
             const stated = lines.filter(addition => addition.at === line?.first);
@@ -148,6 +101,21 @@ function machineAt(view: View, entity_number: number): MachineConfiguration | un
     return row?.list === "machines" ? view.machines.find(machine => machine.id === row.id) : undefined;
 }
 
+function inserterAt(view: View, entity_number: number): InserterConfig | undefined {
+    const row = view.entities.find(entity => entity.entity_number === entity_number)?.row;
+    return row?.list === "inserters" ? view.inserters.find(inserter => inserter.id === row.id) : undefined;
+}
+
+function chestAt(view: View, entity_number: number): ChestConfig | undefined {
+    const row = view.entities.find(entity => entity.entity_number === entity_number)?.row;
+    return row?.list === "chests" ? view.chests.find(chest => chest.id === row.id) : undefined;
+}
+
+function siloAt(view: View, entity_number: number): Extract<ChestConfig, { type: "rocket-silo" }> | undefined {
+    const chest = chestAt(view, entity_number);
+    return chest?.type === "rocket-silo" ? chest : undefined;
+}
+
 /** Whether the import used an addition that it reads itself; false for one that only `withAdditions` puts on a row */
 export function isImportAdditionUsed(build: ImportBuild, addition: Addition): boolean {
     const views = [build, ...(build.whole ? [build.whole] : [])];
@@ -165,14 +133,26 @@ export function isImportAdditionUsed(build: ImportBuild, addition: Addition): bo
                 : found !== undefined && found.belt.lanes.length > 0 && found.belt.lanes.every(lane => lane.stack_size === addition.value);
             return matches || view.layout.walked_stack_lanes?.some(entry => entry.line === at && entry.lane === addition.lane) === true;
         });
-        case "crafting_speed": return views.some(view => machineAt(view, at)?.crafting_speed === addition.value);
+        case "crafting_speed": return views.some(view => machineAt(view, at)?.crafting_speed === addition.value || siloAt(view, at)?.crafting_speed === addition.value);
         case "energy_consumption_bonus": return views.some(view => machineAt(view, at)?.energy_consumption_bonus === addition.value);
         case "speed_bonus": return views.some(view => drillAt(view, at)?.speed_bonus === addition.value);
-        case "productivity": return views.some(view => drillAt(view, at)?.productivity === addition.value || machineAt(view, at)?.productivity === addition.value);
+        case "productivity": return views.some(view => drillAt(view, at)?.productivity === addition.value || machineAt(view, at)?.productivity === addition.value || siloAt(view, at)?.productivity === addition.value);
         case "enable_control": return views.some(view => {
-            const actual = drillAt(view, at)?.overrides?.enable_control;
+            const actual = drillAt(view, at)?.overrides?.enable_control ?? inserterAt(view, at)?.overrides?.enable_control;
             return actual !== undefined && JSON.stringify(actual) === JSON.stringify(addition.value);
         });
+        case "front_end_supply": return views.some(view => {
+            const source = inserterAt(view, at)?.source;
+            return source?.type === "belt" && source.pickup_layout === "front-straight-end" && source.front_end_supply === addition.value;
+        });
+        case "contents": return views.some(view => {
+            const chest = chestAt(view, at);
+            if (chest === undefined) return false;
+            const by_slot = chest.type === "car" || chest.type === "tank" || chest.type === "cargo-wagon";
+            if (!by_slot && chest.type !== "rocket-silo") return false;
+            return chest.contents !== undefined && JSON.stringify(chest.contents) === JSON.stringify(addition.value);
+        });
+        case "remove_cargo": return views.some(view => siloAt(view, at) !== undefined);
         case "output_end": return views.some(view => view.layout.unpaired_output_entrances?.includes(at));
         case "filters": return views.some(view => view.entities.some(entity => entity.entity_number === at && entity.circuit_filters !== undefined));
         case "recipe": return build.missing_circuit_recipes?.includes(at) !== true

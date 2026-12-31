@@ -25,6 +25,8 @@ export interface FlowsSolveContext {
     lets: (ins: { n: number }, item: ItemRef) => boolean;
     infinityFilters: (n: number) => ItemSet;
     slotFilters: (n: number) => ItemSet;
+    hasStatedContents: (n: number) => boolean;
+    statedContents: (n: number) => ItemSet;
     blueprint_recipes: ReadonlyMap<number, Found>;
     categoriesOf: (machine: string) => Set<string>;
     furnaceRecipes: (machine: string, item: ItemRef) => string[];

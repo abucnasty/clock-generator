@@ -105,6 +105,28 @@ export function flowsOf(
         const quality = ITEM_QUALITIES.find(value => value === read?.recipe_quality) ?? "normal";
         blueprint_recipes.set(e.entity_number, { recipe, how: "blueprint", ...(quality !== "normal" && { quality }) });
     }
+    const hasStatedContents = (n: number): boolean => {
+        const contents = inputs.chest_overrides?.[n]?.contents;
+        if (contents === undefined) return false;
+        const proto = protoOf(n);
+        const is_silo = proto === "rocket-silo";
+        return (is_silo || proto === "car" || proto === "cargo-wagon") && contents.every(entry => ("slot" in entry) === !is_silo);
+    };
+    const statedContents = (n: number): ItemSet => {
+        if (!hasStatedContents(n)) return new ItemSet();
+        const contents = inputs.chest_overrides![n].contents!;
+        if (contents.length === 0) return new ItemSet();
+        const is_silo = protoOf(n) === "rocket-silo";
+        let ingredients = new ItemSet();
+        if (is_silo) {
+            const placed = world.entity(n);
+            const found = blueprint_recipes.get(n);
+            const fixed = found?.recipe ?? (placed === undefined ? undefined : own(data.rocket_silo_recipes ?? {}, placed.name));
+            const quality = found?.quality ?? ITEM_QUALITIES.find(value => value === ofKind(reads.get(n), "rocket-silo")?.recipe_quality) ?? "normal";
+            if (fixed !== undefined) ingredients = itemsOf(fixed, "ingredients", quality);
+        }
+        return new ItemSet(contents.filter(entry => entry.count > 0 && !ingredients.has(entry.item)).map(entry => entry.item));
+    };
 
     const categoriesOf = (machine: string): Set<string> => new Set(listOf(own(data.crafting_machines, machine)?.crafting_categories));
     /** The recipes of a machine's crafting categories whose one item ingredient is `item` */
@@ -383,7 +405,7 @@ export function flowsOf(
     const solve_ctx: FlowsSolveContext = {
         editor_loader_items: editorLoaderItems(world, geometry, reads),
         world, geometry, data, reads, answers, filters, protoOf, isItem, itemsOf, circuit_set,
-        whitelist, lets, infinityFilters, slotFilters, blueprint_recipes, categoriesOf,
+        whitelist, lets, infinityFilters, slotFilters, hasStatedContents, statedContents, blueprint_recipes, categoriesOf,
         furnaceRecipes, smelters, inserters, wired_arms, incoming, drill_rules, recyclers,
         requester_stock, requesterPickup, line_of_piece, read_lines, outlet_of,
         drop_basis, line_takers, fuel_takers, machineFuels, hasStatedFuel, walkLane, outside_paths, unproven_lanes, may_settle: inputs.settled_lanes,
