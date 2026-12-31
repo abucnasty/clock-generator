@@ -39,4 +39,15 @@ describe('the entities a message names', () => {
         expect(found('Steel chest 1 is full, and chest 1 stops.', chest1))
             .toEqual([['Steel chest 1', 'Steel chest 1', 0]]);
     });
+
+    it('matches an extra mention without copying the shared names array', () => {
+        const machine1 = { name: 'Machine 1', entity: { entity_number: 1 }, listed: 1 };
+        const extra = { name: 'assembling-machine-3', entity: { entity_number: 99 } };
+        const shared = Object.freeze([machine1]);
+        expect(mentionsIn('assembling-machine-3 feeds Machine 1.', shared, extra).map(({ from, to, name, entity }) => [from, to, name, entity]))
+            .toEqual([
+                [0, 20, 'assembling-machine-3', { entity_number: 99 }],
+                [27, 36, 'Machine 1', { entity_number: 1 }],
+            ]);
+    });
 });

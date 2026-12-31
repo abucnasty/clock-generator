@@ -23,6 +23,7 @@ export function BuildStateButton() {
     const { layout, config, validation_issues } = useConfigurationState();
     const { goToTarget } = useConfigurationActions();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    const [to_target, setToTarget] = useState(false);
     if (layout === null) return null;
     const state = buildStateOf(layout, config.setpoint, validation_issues.filter(issue => issue.blocks_generation));
     const text = buildStateText(state);
@@ -31,16 +32,16 @@ export function BuildStateButton() {
     const notes = state.kind === 'ready' ? validation_issues.filter(issue => !issue.blocks_generation) : [];
     const colour = state.kind === 'ready' ? 'var(--studio-holds)' : 'var(--studio-warning)';
     return <>
-        <Button id={focusIdOf({ kind: 'validation-panel' })} size="small" color="inherit" aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => setAnchor(event.currentTarget)}
+        <Button id={focusIdOf({ kind: 'validation-panel' })} size="small" color="inherit" aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => { setToTarget(false); setAnchor(event.currentTarget); }}
             disabled={problems.length + notes.length === 0} sx={{ textTransform: 'none', fontWeight: 700, minWidth: 0, '&, &.Mui-disabled': { color: state.kind === 'ready' ? 'text.primary' : colour } }}>
             <Box component="span" aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: colour, mr: 0.75 }} />
             <span id={ELEMENT_IDS.blockReason}>{text}</span>
         </Button>
-        <Popover open={anchor !== null} anchorEl={anchor} onClose={() => setAnchor(null)} transitionDuration={POPOVER_MS} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        <Popover open={anchor !== null} anchorEl={anchor} onClose={() => setAnchor(null)} disableRestoreFocus={to_target} transitionDuration={POPOVER_MS} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
             slotProps={{ paper: { role: 'dialog', 'aria-label': text, sx: { width: 380, maxWidth: '95vw', py: 0.5 } } }}>
             {[...problems, ...notes].map(({ text, target }, at) => target === null
                 ? <Typography key={at} variant="body2" sx={{ px: 1.5, py: 1 }}>{text}</Typography>
-                : <ButtonBase key={at} onClick={() => { setAnchor(null); goToTarget(target); }}
+                : <ButtonBase key={at} onClick={() => { setToTarget(true); setAnchor(null); goToTarget(target); }}
                     sx={{ display: 'block', width: '100%', textAlign: 'left', px: 1.5, py: 1, typography: 'body2', '&:hover, &.Mui-focusVisible': { bgcolor: 'action.hover' } }}>{text}</ButtonBase>)}
         </Popover>
     </>;

@@ -36,6 +36,7 @@ function beltsUnder({ scene }: Editor, { min_x, min_y, max_x, max_y }: TileRect)
     return belts.length === there.length ? belts : [];
 }
 
+const WAY_NAMES = ['north', 'east', 'south', 'west'] as const;
 const END_WORDS = {
     underground: { input: 'Entrance', output: 'Exit' },
     loader: { input: 'From the belt to the chest', output: 'From the chest to the belt' },
@@ -78,19 +79,31 @@ export function placeTool(name: string, group?: EditorTool['group']): EditorTool
             const works_out = kind === 'loader' && like?.placed.type === 'output';
             let quarters = Math.floor((like?.placed.direction ?? 0) / 4) + (works_out ? 4 : 0);
             let redraw = () => {};
-            const at = (point: { x: number; y: number }): Carried => {
+            let last_point: { x: number; y: number } | null = null;
+            let announceTurn: ((text: string) => void) | null = null;
+            const placementOf = (point: { x: number; y: number } | null) => {
                 const direction = quarters % 4 * 4;
-                const faced: PlacedEntity = { entity_number: 0, name, position: placeNear(point, name, direction), ...(direction !== 0 && (facesFreely(name) ? { orientation: direction / 16 } : { direction })) };
+                const faced: PlacedEntity | null = point === null ? null : {
+                    entity_number: 0,
+                    name,
+                    position: placeNear(point, name, direction),
+                    ...(direction !== 0 && (facesFreely(name) ? { orientation: direction / 16 } : { direction })),
+                };
                 const swapped = quarters >= 4;
-                const is_exit = has_ends && swapped !== (kind === 'underground' && otherEndOf(editor(), faced, 'behind'));
-                const { entity_number, ...entity }: PlacedEntity & { quality?: string } = { ...faced, ...(has_ends && { type: is_exit ? 'output' : 'input' }), ...(like !== null && settingsOf(like)) };
+                const is_exit = has_ends && swapped !== (kind === 'underground' && faced !== null && otherEndOf(editor(), faced, 'behind'));
+                return { direction, faced, is_exit };
+            };
+            const at = (point: { x: number; y: number }): Carried => {
+                last_point = point;
+                const { faced, is_exit } = placementOf(point);
+                const { entity_number, ...entity }: PlacedEntity & { quality?: string } = { ...faced!, ...(has_ends && { type: is_exit ? 'output' : 'input' }), ...(like !== null && settingsOf(like)) };
                 const item = sceneItemOf({ entity_number, ...entity });
                 const over = is_piece ? beltsUnder(editor(), item.rect) : [];
                 const { edits, restated } = takePlace(editor(), [{ entity, over }]);
-                const parted = kind === 'underground' ? partedBy(editor(), faced, is_exit) : null;
+                const parted = kind === 'underground' ? partedBy(editor(), faced!, is_exit) : null;
                 // a splitter is a belt of its own, whatever it joins
                 const tells = restated && kind === 'splitter' ? 'What was stated for the belt here is now stated for the splitter alone.' : parted;
-                const lone = kind === 'underground' && !otherEndOf(editor(), faced, is_exit ? 'behind' : 'ahead') ? loneEnd(editor(), name, is_exit) : '';
+                const lone = kind === 'underground' && !otherEndOf(editor(), faced!, is_exit ? 'behind' : 'ahead') ? loneEnd(editor(), name, is_exit) : '';
                 return {
                     items: [item], by: { x: 0, y: 0 }, target: JSON.stringify(entity), over: over.map(entityKey),
                     edit: over.length === 0 ? placeEntities([entity]) : editInOneStep(edits),
@@ -99,12 +112,21 @@ export function placeTool(name: string, group?: EditorTool['group']): EditorTool
                 };
             };
             return {
-                ...(turns && { turn: () => { quarters = (quarters + 1) % (has_ends ? 8 : 4); redraw(); } }),
+                ...(turns && { turn: (by = 1) => {
+                    const cycle = has_ends ? 8 : 4;
+                    quarters = ((quarters + by) % cycle + cycle) % cycle;
+                    redraw();
+                    const { is_exit } = placementOf(last_point);
+                    const end = has_ends ? `, ${END_WORDS[kind][is_exit ? 'output' : 'input'].toLowerCase()}` : '';
+                    announceTurn?.(`Facing ${WAY_NAMES[quarters % 4]}${end}`);
+                } }),
                 tool: {
                     key, cursor: 'copy', guide: `${label} is in hand. ${hint} Escape puts it away.`,
                     start(picture) {
                         redraw = picture.redraw;
-                        return carry(editor, picture, { at, again: true, stays, done: () => `${label} placed` });
+                        announceTurn = text => picture.say(text);
+                        const session = carry(editor, picture, { at, again: true, stays, done: () => `${label} placed` });
+                        return { ...session, end() { announceTurn = null; last_point = null; session.end?.(); } };
                     },
                 },
             };

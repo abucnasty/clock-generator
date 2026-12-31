@@ -56,7 +56,7 @@ export function PictureFoot() {
 }
 
 /** The picture of the build with what the parts lay over it. */
-export function EditorPicture({ state: { picture_ref, held, selected_keys, selectKeys, setPictureSize, setFitted } }: { state: LayoutEditorState }) {
+export function EditorPicture({ state: { picture_ref, held, selected_keys, selectKeys, setPictureSize, setFitted, removal, clearRemoval } }: { state: LayoutEditorState }) {
     const editor = useEditor();
     const parts = useEditorParts();
     const { layers_on } = editor;
@@ -81,7 +81,7 @@ export function EditorPicture({ state: { picture_ref, held, selected_keys, selec
             onDoubleClick={({ target }) => { if (tool === null && target instanceof Element && target.closest('[data-route-surface]') !== null) focusSelection(); }}
             sx={{ position: 'relative', flex: 1, minHeight: 0, overflow: 'hidden', '& > div:first-of-type': { border: 0, borderRadius: 0 } }}>
             <LayoutEntityPicture ref={picture_ref} scene={scene} selection={selected_keys} onSelectionChange={selectKeys} labelOf={labelOf} tool={held?.tool} layers={layers} look={look}
-                height={picture_size.height || FIRST_HEIGHT} view={camera} onViewChange={setCamera} onFitted={setFitted} map />
+                height={picture_size.height || FIRST_HEIGHT} view={camera} onViewChange={setCamera} onFitted={setFitted} map removal={removal} onRemovalHandled={clearRemoval} />
             <Box sx={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
                 {entriesOf(parts, part => part.overlays).map(overlay => <overlay.content key={overlay.key} />)}
                 {buttons.length > 0 && <Box role="group" aria-label="What the picture shows" data-picture-cover="" sx={{ position: 'absolute', left: 56, bottom: 8, display: 'flex', pointerEvents: 'auto', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>

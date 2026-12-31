@@ -35,7 +35,9 @@ export interface IssueItem {
     target: FocusTarget | null;
     /** Primary entity number when the issue belongs to one entity */
     entity_number: number | null;
-    /** Entity mentions in `text` that become links to select and show the entity */
+    /** Mention for the issue's own entity when it is not already in the shared `mentions` table */
+    extra_mention?: NamedEntity;
+    /** Entity mentions in `text` that become links to select and show the entity (shared across issues) */
     mentions: readonly NamedEntity[];
     please_check?: boolean;
 }
@@ -177,8 +179,8 @@ export function groundPickupNotesOf(notes: readonly ImportNote[], entityOf: (n: 
     return found;
 }
 
-/** Builds a mention table of every entity currently in the build that has a display name */
-function entityMentionsOf(entities: readonly EditorEntity[]): NamedEntity[] {
+/** Builds a shared mention table of every entity currently in the build that has a display name */
+function entityMentionsOf(entities: readonly EditorEntity[]): { all: NamedEntity[]; keys: ReadonlySet<string> } {
     const seen = new Set<string>();
     const names: NamedEntity[] = [];
     for (const entity of entities) {
@@ -196,7 +198,7 @@ function entityMentionsOf(entities: readonly EditorEntity[]): NamedEntity[] {
             ...(generic !== null && generic !== name && { aliases: [generic] }),
         });
     }
-    return names;
+    return { all: names, keys: seen };
 }
 
 /** Shown display number of an entity in the current build (falls back to `entity_number`) */
@@ -226,7 +228,11 @@ export interface CollectedIssues {
 
 /** Collects all blocking problems, ground pickup notes, unused statements, and non-blocking notes/warnings for the build */
 export function collectIssues({ entities, entityOf, facts, validation_issues, setpoint, itemLabel }: CollectIssuesInput): CollectedIssues {
-    const all_mentions = entityMentionsOf(entities);
+    const { all: all_mentions, keys: mention_keys } = entityMentionsOf(entities);
+    const extraMention = (entity: EditorEntity | null, name: string | null): NamedEntity | undefined =>
+        entity === null || name === null || (entity.id !== null && mention_keys.has(`${entity.kind}:${entity.id}`))
+            ? undefined
+            : { name, entity: { entity_number: entity.entity_number } };
     const problems: IssueItem[] = [];
     const seen_problems = new Set<string>();
     const addProblem = (item: IssueItem) => {
@@ -291,11 +297,13 @@ export function collectIssues({ entities, entityOf, facts, validation_issues, se
     for (const blocker of facts.blockers.stated_contradictions) {
         const entity = entityOf(blocker.entity_number);
         const name = entity ? displayNameOf(entity, blocker.entity_number, item => itemLabel(item)) : null;
+        const extra_mention = extraMention(entity, name);
         addProblem({
             key: `stated:${blocker.entity_number}:${blocker.lane}:${blocker.field}`, text: blocker.reason, severity: 'error', blocks: true,
             target: entity ? { kind: 'layout-entity', entity_number: blocker.entity_number } : null,
             entity_number: entity ? blocker.entity_number : null,
-            mentions: entity && name ? [{ name, entity: { entity_number: blocker.entity_number } }, ...all_mentions] : all_mentions,
+            ...(extra_mention !== undefined && { extra_mention }),
+            mentions: all_mentions,
         });
     }
 
@@ -444,9 +452,7 @@ export function collectIssues({ entities, entityOf, facts, validation_issues, se
         }
         const subject = note.entity_number === 0 ? 'The build' : displayNameOf(entity, note.entity_number, id => itemLabel(id));
         const text = note.code === 'unread:copy-offset' ? sentenceStart(body) : `${subject}: ${body}`;
-        const mentions = entity
-            ? [{ name: subject, entity: { entity_number: note.entity_number } }, ...all_mentions]
-            : all_mentions;
+        const extra_mention = extraMention(entity, subject);
         notes_and_warnings.push({
             key: `note:${index}:${note.entity_number}:${note.code}:${note.lane ?? ''}:${note.field ?? ''}`,
             text,
@@ -454,7 +460,8 @@ export function collectIssues({ entities, entityOf, facts, validation_issues, se
             blocks: false,
             target: entity ? { kind: 'layout-entity', entity_number: note.entity_number } : null,
             entity_number: entity ? note.entity_number : null,
-            mentions,
+            ...(extra_mention !== undefined && { extra_mention }),
+            mentions: all_mentions,
             please_check: note.please_check,
         });
     }

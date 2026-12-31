@@ -28,7 +28,7 @@ A part of the view gets all of this from `useBuildEditor()` or `useEditor()`.
 | Shared and single-item lane warnings, research bonuses | `facts.shared_lanes`, `facts.single_item_lanes`, `facts.research_bonuses` |
 | Whether the current build's read is in, running or failed | `facts.read_state`, `facts.read_error` |
 | Statements that change nothing | `facts.unused` |
-| Sections, products, and the chosen section | `facts.sections`, `facts.products`, `facts.chosen` |
+| Sections, their groups, products, the chosen section, and whether one is stored | `facts.sections`, `facts.groups`, `facts.products`, `facts.chosen`, `facts.has_section` |
 
 `entities` and `stated` are of the build as it is now. `row` and `facts` are of the last read, which can be older by one edit. In
 `facts`, only the statements of the belts are of the build as it is now.
@@ -65,7 +65,8 @@ Give an edit to `editor.edit`, or to `editor.tryEdit` to see its outcome only.
 | `stateBeltEdit(tile, patch)` | States fields of a whole belt on one tile |
 | `answerEdit(question, answer)` | Answers a question with a statement |
 | `recipeEdit(number, recipe, makes)` | States a recipe in the blueprint, and the item of a setpoint that has none. Where a circuit sets the recipe, use `stateEdit` |
-| `chooseSectionEdit(section)` | Uses one section, or the whole build for `null` |
+| `chooseSectionEdit(section)` | Uses one section (keeping only entities in the open build), or the whole build for `null` |
+| `addToSectionEdit(entities, facts)` | Adds entities to the open build's current chosen section, dropping removed ones and leaving product-filtered choices unchanged |
 
 An edit is one step of Undo. The engine can refuse it as a whole. Then the outcome has `kind: 'refused'` and a `reason`, which is one
 sentence for the user. `editor.edit` shows it. A caller of `tryEdit` must show it itself.

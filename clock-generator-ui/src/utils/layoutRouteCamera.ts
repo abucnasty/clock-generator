@@ -209,6 +209,19 @@ export function routeSubjectsOf(scene: RouteScene, mode: 'questions' | 'scope'):
     return [...beltSubjects(scene), ...drills, ...entrances, ...machines];
 }
 
+/** The subject closest to `to`; ties break by `order`, then `key`. Null where there are none. */
+export function nearestSubjectOf<S extends Stop>(subjects: readonly S[], to: { x: number; y: number }): S | null {
+    let best: { subject: S; distance: number } | null = null;
+    for (const subject of subjects) {
+        const distance = Math.hypot(subject.x - to.x, subject.y - to.y);
+        const better = best === null
+            || (Math.abs(distance - best.distance) > 1e-9 ? distance < best.distance
+                : subject.order !== best.subject.order ? subject.order < best.subject.order : subject.key < best.subject.key);
+        if (better) best = { subject, distance };
+    }
+    return best?.subject ?? null;
+}
+
 /** The first subject to focus where none is: the active one, else the one nearest the top left, in reading order */
 export function firstSubjectOf<S extends Stop>(subjects: readonly S[], active: string | null): S | null {
     const chosen = active === null ? undefined : subjects.find(subject => subject.key === active);
