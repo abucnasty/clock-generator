@@ -30,12 +30,17 @@ export interface IgnoredInserterFilterRow {
     quality: string;
     comparator: string;
     reason: InserterFilterRowReason;
+    /** True when the engine rule classifies this row as stopping the clock (`blocks`). */
+    blocks: boolean;
 }
 
 /** Blueprint filter rows of an inserter as the engine classifies them, sorted by stored `index` like `resolveInserterFilters`. */
 export interface InserterFilterRows {
     use_filters: boolean;
     counted: readonly CountedInserterFilterRow[];
+    /** Rows that stop the clock (`standing.kind === 'blocks'`). */
+    blocking: readonly IgnoredInserterFilterRow[];
+    /** Rows that only do not count (`standing.kind === 'ignored'`). */
     ignored: readonly IgnoredInserterFilterRow[];
 }
 
@@ -68,12 +73,25 @@ const makeRow = (index: number, item: ItemRef): FilterRow => ({
 const labelOfTarget = ({ entity_number, label }: InserterFilterTarget): string =>
     label ?? `Inserter ${entity_number}`;
 
-const fullReason = (labels: readonly string[]): string =>
-    labels.length === 1
-        ? `${labels[0]} has no free filter slot (${MAX_INSERTER_FILTERS} of ${MAX_INSERTER_FILTERS} used). Remove a filter first.`
-        : labels.length === 2
-            ? `${labels[0]} and ${labels[1]} have no free filter slot (${MAX_INSERTER_FILTERS} of ${MAX_INSERTER_FILTERS} used). Remove a filter first.`
-            : `${labels.slice(0, -1).join(', ')}, and ${labels[labels.length - 1]} have no free filter slot (${MAX_INSERTER_FILTERS} of ${MAX_INSERTER_FILTERS} used). Remove a filter first.`;
+interface FullTarget {
+    target: InserterFilterTarget;
+    needed: number;
+    available: number;
+}
+
+const fullReason = (entries: readonly FullTarget[]): string => {
+    const labels = entries.map(entry => labelOfTarget(entry.target));
+    const single = entries[0];
+    if (entries.length === 1) {
+        return single.available === 0
+            ? `${labels[0]} has no free filter slot (${MAX_INSERTER_FILTERS} of ${MAX_INSERTER_FILTERS} used). Remove a filter first.`
+            : `${labels[0]} does not have enough free filter slots (${single.needed} needed, ${single.available} available). Remove a row first.`;
+    }
+    const joined = labels.length === 2
+        ? `${labels[0]} and ${labels[1]}`
+        : `${labels.slice(0, -1).join(', ')}, and ${labels[labels.length - 1]}`;
+    return `${joined} do not have enough free filter slots (${MAX_INSERTER_FILTERS} total). Remove a filter first.`;
+};
 
 function lowestFreeIndex(rows: readonly FilterRow[]): number | null {
     if (rows.length >= MAX_INSERTER_FILTERS) return null;
@@ -94,9 +112,10 @@ function sortedWithPlace(filters: readonly FilterRow[]): { row: FilterRow; place
 export function inserterFilterRowsOf(build: LayoutBuild, entity_number: number): InserterFilterRows {
     const record = recordOf(build, entity_number);
     if (record === undefined || record.use_filters !== true) {
-        return { use_filters: false, counted: [], ignored: [] };
+        return { use_filters: false, counted: [], blocking: [], ignored: [] };
     }
     const counted: CountedInserterFilterRow[] = [];
+    const blocking: IgnoredInserterFilterRow[] = [];
     const ignored: IgnoredInserterFilterRow[] = [];
     for (const { row, place } of sortedWithPlace(record.filters ?? [])) {
         const standing = inserterFilterRowStanding({ item: row.name, quality: row.quality, comparator: row.comparator });
@@ -104,17 +123,20 @@ export function inserterFilterRowsOf(build: LayoutBuild, entity_number: number):
         if (standing.kind === 'counts') {
             counted.push({ place, index, item: standing.item });
         } else {
-            ignored.push({
+            const entry: IgnoredInserterFilterRow = {
                 place,
                 index,
                 item: typeof row.name === 'string' && row.name !== '' ? row.name : null,
                 quality: row.quality ?? 'normal',
                 comparator: row.comparator ?? '=',
                 reason: standing.reason,
-            });
+                blocks: standing.kind === 'blocks',
+            };
+            if (standing.kind === 'blocks') blocking.push(entry);
+            else ignored.push(entry);
         }
     }
-    return { use_filters: true, counted, ignored };
+    return { use_filters: true, counted, blocking, ignored };
 }
 
 function countedPlaceForItem(filters: readonly FilterRow[], item: ItemRef, occurrence: number): number | null {
@@ -134,17 +156,36 @@ const afterRemoval = (next: readonly FilterRow[]): EntityValues =>
         ? { use_filters: undefined, filters: undefined, filter_mode: undefined }
         : { use_filters: true, filters: next };
 
-function applyOrdinary(record: StatedRecord, op: InserterFilterOp): { values: EntityValues } | { full: true } | { noop: true } {
+const sameRowValues = (row: FilterRow, item: ItemRef): boolean =>
+    row.name === item.name && (row.quality ?? 'normal') === item.quality && (row.comparator ?? '=') === '=';
+
+const sameRowList = (a: readonly FilterRow[], b: readonly FilterRow[]): boolean =>
+    a.length === b.length && a.every((row, i) =>
+        row.index === b[i].index
+        && row.name === b[i].name
+        && row.quality === b[i].quality
+        && row.comparator === b[i].comparator,
+    );
+
+function applyOrdinary(
+    record: StatedRecord,
+    op: InserterFilterOp,
+): { values: EntityValues } | { full: true; needed: number; available: number } | { noop: true } {
     if (op.kind === 'clear_all') {
+        if (record.use_filters === undefined && record.filters === undefined && record.filter_mode === undefined) {
+            return { noop: true };
+        }
         return { values: { use_filters: undefined, filters: undefined, filter_mode: undefined } };
     }
     // Rows stored while `use_filters` is off are not in force: adding or replacing replaces them.
     if (record.use_filters !== true) {
         if (op.kind === 'add') return { values: { use_filters: true, filters: [makeRow(1, op.item)] } };
         if (op.kind === 'replace_counted') {
-            return op.items.length === 0
-                ? { values: { use_filters: undefined, filters: undefined, filter_mode: undefined } }
-                : { values: { use_filters: true, filters: op.items.map((item, at) => makeRow(at + 1, item)) } };
+            if (op.items.length === 0) return { noop: true };
+            if (op.items.length > MAX_INSERTER_FILTERS) {
+                return { full: true, needed: op.items.length, available: MAX_INSERTER_FILTERS };
+            }
+            return { values: { use_filters: true, filters: op.items.map((item, at) => makeRow(at + 1, item)) } };
         }
         return { noop: true };
     }
@@ -153,11 +194,12 @@ function applyOrdinary(record: StatedRecord, op: InserterFilterOp): { values: En
     switch (op.kind) {
         case 'add': {
             const index = lowestFreeIndex(prev);
-            if (index === null) return { full: true };
+            if (index === null) return { full: true, needed: 1, available: 0 };
             return { values: { use_filters: true, filters: [...prev, makeRow(index, op.item)] } };
         }
         case 'replace': {
             if (op.place < 0 || op.place >= prev.length) return { noop: true };
+            if (sameRowValues(prev[op.place], op.item)) return { noop: true };
             const next = prev.map((row, place) =>
                 place === op.place ? { ...row, name: op.item.name, quality: op.item.quality, comparator: '=' } : row,
             );
@@ -166,6 +208,7 @@ function applyOrdinary(record: StatedRecord, op: InserterFilterOp): { values: En
         case 'replace_item': {
             const target_place = countedPlaceForItem(prev, op.item, op.occurrence);
             if (target_place === null) return { noop: true };
+            if (sameRowValues(prev[target_place], op.next)) return { noop: true };
             const next = prev.map((row, place) =>
                 place === target_place ? { ...row, name: op.next.name, quality: op.next.quality, comparator: '=' } : row,
             );
@@ -184,8 +227,10 @@ function applyOrdinary(record: StatedRecord, op: InserterFilterOp): { values: En
             const counted_places = sortedWithPlace(prev)
                 .filter(({ row }) => inserterFilterRowStanding({ item: row.name, quality: row.quality, comparator: row.comparator }).kind === 'counts')
                 .map(({ place }) => place);
+            if (counted_places.length === 0 && op.items.length === 0) return { noop: true };
             const non_counting_count = prev.length - counted_places.length;
-            if (non_counting_count + op.items.length > MAX_INSERTER_FILTERS) return { full: true };
+            const available = Math.max(0, MAX_INSERTER_FILTERS - non_counting_count);
+            if (op.items.length > available) return { full: true, needed: op.items.length, available };
             const drop_places = new Set(counted_places.slice(op.items.length));
             const replace_by_place = new Map<number, ItemRef>();
             for (let i = 0; i < Math.min(counted_places.length, op.items.length); i++) {
@@ -201,9 +246,10 @@ function applyOrdinary(record: StatedRecord, op: InserterFilterOp): { values: En
             });
             for (let i = counted_places.length; i < op.items.length; i++) {
                 const index = lowestFreeIndex(next);
-                if (index === null) return { full: true };
+                if (index === null) return { full: true, needed: op.items.length, available };
                 next.push(makeRow(index, op.items[i]));
             }
+            if (sameRowList(prev, next)) return { noop: true };
             return { values: afterRemoval(next) };
         }
     }
@@ -251,7 +297,7 @@ export function editInserterFilterRows(
     op: InserterFilterOp,
 ): LayoutEdit {
     return (build, data, placed) => {
-        const full_targets: InserterFilterTarget[] = [];
+        const full_targets: FullTarget[] = [];
         const ordinary_groups = new Map<string, { numbers: number[]; values: EntityValues }>();
         const circuit_groups = new Map<string, { numbers: number[]; filters: ItemRef[] }>();
 
@@ -265,10 +311,14 @@ export function editInserterFilterRows(
                 continue;
             }
             if (circuit_filters.has(target.entity_number)) {
-                const current = Array.isArray(record.circuit_set?.filters)
-                    ? record.circuit_set.filters
+                const has_answer = Array.isArray(record.circuit_set?.filters);
+                const current = has_answer
+                    ? record.circuit_set!.filters!
                     : inserterFilterRowsOf(build, target.entity_number).counted.map(row => row.item);
                 const next = applyCircuitItems(current, op);
+                if (has_answer && current.length === next.length && current.every((item, i) => sameItem(item, next[i]))) {
+                    continue;
+                }
                 const key = JSON.stringify(next);
                 const group = circuit_groups.get(key) ?? { numbers: [], filters: next };
                 group.numbers.push(target.entity_number);
@@ -277,7 +327,7 @@ export function editInserterFilterRows(
             }
             const outcome = applyOrdinary(record, op);
             if ('full' in outcome) {
-                full_targets.push(target);
+                full_targets.push({ target, needed: outcome.needed, available: outcome.available });
             } else if (!('noop' in outcome)) {
                 const key = JSON.stringify(outcome.values, (_, value: unknown) => value === undefined ? null : value);
                 const group = ordinary_groups.get(key) ?? { numbers: [], values: outcome.values };
@@ -290,8 +340,8 @@ export function editInserterFilterRows(
             return {
                 kind: 'refused',
                 code: 'wrong-value',
-                entities: full_targets.map(target => target.entity_number),
-                reason: fullReason(full_targets.map(labelOfTarget)),
+                entities: full_targets.map(entry => entry.target.entity_number),
+                reason: fullReason(full_targets),
             };
         }
 

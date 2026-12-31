@@ -54,9 +54,9 @@ describe("chest-filters shared rules", () => {
         expect(inserterFilterRowStanding({ item: "" })).toEqual({ kind: "ignored", reason: "no-item" });
         expect(inserterFilterRowStanding({ item: null })).toEqual({ kind: "ignored", reason: "no-item" });
         expect(inserterFilterRowStanding({})).toEqual({ kind: "ignored", reason: "no-item" });
-        expect(inserterFilterRowStanding({ item: "iron-plate", quality: "quality-unknown", comparator: "=" })).toEqual({ kind: "ignored", reason: "quality" });
-        expect(inserterFilterRowStanding({ item: "iron-plate", quality: "mod-quality", comparator: ">=" })).toEqual({ kind: "ignored", reason: "quality" });
-        expect(inserterFilterRowStanding({ item: "bad/name", comparator: "=" })).toEqual({ kind: "ignored", reason: "quality" });
-        expect(inserterFilterRowStanding({ item: "iron-plate", quality: "rare", comparator: ">=" })).toEqual({ kind: "ignored", reason: "comparator" });
+        expect(inserterFilterRowStanding({ item: "iron-plate", quality: "quality-unknown", comparator: "=" })).toEqual({ kind: "blocks", reason: "quality" });
+        expect(inserterFilterRowStanding({ item: "iron-plate", quality: "mod-quality", comparator: ">=" })).toEqual({ kind: "blocks", reason: "quality" });
+        expect(inserterFilterRowStanding({ item: "bad/name", comparator: "=" })).toEqual({ kind: "blocks", reason: "quality" });
+        expect(inserterFilterRowStanding({ item: "iron-plate", quality: "rare", comparator: ">=" })).toEqual({ kind: "blocks", reason: "comparator" });
     });
 });

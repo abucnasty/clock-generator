@@ -369,7 +369,7 @@ export function resolveInserterFilters(
         const items = edited === undefined ? saved.flatMap(row => {
             const standing = inserterFilterRowStanding(row);
             if (standing.kind === "counts") return [standing.item];
-            if (standing.reason === "no-item") return [];
+            if (standing.kind === "ignored") return [];
             causes.push({
                 code: standing.reason === "quality" ? "filter-quality" : "filter-comparator",
                 entity_number: e.entity_number, index: row.index, item: row.item!, quality: row.quality,
@@ -381,10 +381,7 @@ export function resolveInserterFilters(
         resolved.set(e.entity_number, {
             items,
             blacklist: items.length > 0 && mode === "blacklist",
-            missing_item: !edited?.some(Boolean) && saved.some(f => {
-                const standing = inserterFilterRowStanding(f);
-                return standing.kind === "ignored" && standing.reason === "no-item";
-            }),
+            missing_item: !edited?.some(Boolean) && saved.some(f => inserterFilterRowStanding(f).kind === "ignored"),
             causes,
         });
     }

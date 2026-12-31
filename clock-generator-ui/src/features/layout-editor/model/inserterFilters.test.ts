@@ -385,7 +385,7 @@ describe('inserter filter row edits (table)', () => {
         // filter notes from resolveInserterFilters match the remaining non-counting rows in every case)
         const engine_read = engineReadOf(outcome.build, 2);
         const rows_info = inserterFilterRowsOf(outcome.build, 2);
-        const expected_note_codes = rows_info.ignored
+        const expected_note_codes = rows_info.blocking
             .flatMap(row => row.reason === 'comparator' ? ['filter-comparator'] : row.reason === 'quality' ? ['filter-quality'] : [])
             .sort();
         expect(engine_read.filter_note_codes).toEqual(expected_note_codes);
@@ -497,11 +497,31 @@ describe('many inserters filter row edits', () => {
         const rec8 = full_ignored.entities.find(entity => entity.entity_number === 8)!;
         (rec8.filters as Record<string, unknown>[])[0] = { index: 1, name: 'iron-plate', quality: 'rare', comparator: '>=' };
         const five_ignored_build = full_ignored as unknown as LayoutBuild;
-        expect(inserterFilterRowsOf(five_ignored_build, 8).ignored).toHaveLength(5);
+        expect(inserterFilterRowsOf(five_ignored_build, 8).blocking.length + inserterFilterRowsOf(five_ignored_build, 8).ignored.length).toBe(5);
         const refused = editInserterFilterRows([TARGETS[0], TARGETS[2]], new Map(), { kind: 'replace_counted', items: [STEEL] })(five_ignored_build, edit_data);
         expect(refused.kind).toBe('refused');
         if (refused.kind === 'refused') {
             expect(refused.reason).toContain('Inserter 3');
         }
+    });
+
+    it('returns the exact same build reference for actions that change nothing (no Undo step)', () => {
+        const no_filters = makeBuild([
+            { name: 'infinity-chest', position: { x: 0.5, y: 0.5 }, infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false } },
+            { name: 'stack-inserter', position: { x: 0.5, y: 1.5 }, direction: 0 },
+            { name: 'steel-chest', position: { x: 0.5, y: 2.5 } },
+        ]);
+        const same_clear = editInserterFilterRows([TARGET_2], new Map(), { kind: 'clear_all' })(no_filters, edit_data);
+        expect(same_clear.kind === 'edited' && same_clear.build === no_filters).toBe(true);
+        const same_empty = editInserterFilterRows([TARGET_2], new Map(), { kind: 'replace_counted', items: [] })(no_filters, edit_data);
+        expect(same_empty.kind === 'edited' && same_empty.build === no_filters).toBe(true);
+
+        const only_kept = inserterPair([{ index: 2, name: 'copper-plate', quality: 'rare', comparator: '>=' }]);
+        const same_kept = editInserterFilterRows([TARGET_2], new Map(), { kind: 'replace_counted', items: [] })(only_kept, edit_data);
+        expect(same_kept.kind === 'edited' && same_kept.build === only_kept).toBe(true);
+
+        const with_item = inserterPair([{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' }]);
+        const same_replace = editInserterFilterRows([TARGET_2], new Map(), { kind: 'replace', place: 0, item: itemRef('iron-plate') })(with_item, edit_data);
+        expect(same_replace.kind === 'edited' && same_replace.build === with_item).toBe(true);
     });
 });

@@ -86,12 +86,16 @@ export const frontPickupEntitiesOf = (entities: readonly InserterEntity[], facts
     });
 
 /** Whether a stated field on an inserter currently has no effect and should be shown as unused with Remove. */
-export function unusedInserterFieldsOf(entity: InserterEntity, facts: BuildFacts): { front_end_supply: boolean; filter_mode: boolean; enable_control: boolean } {
+export function unusedInserterFieldsOf(
+    entity: InserterEntity,
+    facts: BuildFacts,
+    has_any_filter_row = false,
+): { front_end_supply: boolean; filter_mode: boolean; enable_control: boolean } {
     const flagged = new Set(facts.unused.filter(entry => entry.entity_number === entity.entity_number).map(entry => entry.field));
     const current = facts.read_state === 'current';
     const row = inserterRowOf(entity, facts);
     const front_active = row !== null && isFrontPickup(row.source);
-    const has_filters = (entity.stated.filters?.length ?? 0) > 0;
+    const has_filters = (entity.stated.filters?.length ?? 0) > 0 || has_any_filter_row;
     return {
         front_end_supply: entity.stated.front_end_supply !== undefined && (flagged.has('front_end_supply') || (current && !front_active)),
         filter_mode: entity.stated.filter_mode !== undefined && !has_filters,
@@ -133,9 +137,11 @@ export function sharedFilters(
 export const isStatedNoFilters = (entity: InserterEntity): boolean =>
     entity.stated.filters !== undefined && entity.stated.filters.length === 0;
 
-/** Normalized filter mode for comparison across inserters (only meaningful when explicit filter items exist). */
-export const activeFilterModeOf = (entity: InserterEntity): 'whitelist' | 'blacklist' | null =>
-    (entity.stated.filters?.length ?? 0) === 0 ? null : entity.stated.filter_mode === 'blacklist' ? 'blacklist' : 'whitelist';
+/** Normalized filter mode for comparison across inserters (meaningful whenever any filter row is in force). */
+export const activeFilterModeOf = (entity: InserterEntity, has_any_row = false): 'whitelist' | 'blacklist' | null =>
+    (entity.stated.filters?.length ?? 0) === 0 && !has_any_row
+        ? null
+        : entity.stated.filter_mode === 'blacklist' ? 'blacklist' : 'whitelist';
 
 /** Editable rule comparison key across inserters (`undefined` for Auto). */
 export const comparableRuleOf = (entity: InserterEntity): EnableControlOverride | undefined => editableRule(effectiveRuleOf(entity));
@@ -176,10 +182,10 @@ export function filterItemOccurrence(items: readonly ItemRef[], slot: number): n
 export function ignoredInserterFilterDetails(entry: IgnoredInserterFilterRow): { detail: string; reason: string } {
     const detail = `${entry.comparator} ${entry.quality}`;
     const reason = entry.reason === 'no-item'
-        ? 'No item'
+        ? 'No item · not counted'
         : entry.reason === 'quality'
-            ? 'Unknown quality'
-            : 'Comparator is not =';
+            ? 'Unknown quality · stops the clock'
+            : 'Comparator is not = · stops the clock';
     return { detail, reason };
 }
 

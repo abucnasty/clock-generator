@@ -87,16 +87,17 @@ export type InserterFilterRowReason = "no-item" | "quality" | "comparator";
 
 export type InserterFilterRowStanding =
     | { kind: "counts"; item: ItemRef }
-    | { kind: "ignored"; reason: InserterFilterRowReason };
+    | { kind: "blocks"; reason: "quality" | "comparator" }
+    | { kind: "ignored"; reason: "no-item" };
 
 /**
  * Classifies one inserter filter row: counts (exact item with known quality and `=` comparator),
- * or ignored with its reason (`no-item`, `quality`, or `comparator`).
+ * blocks the clock (`quality` or `comparator`), or ignored (`no-item`).
  */
 export function inserterFilterRowStanding(row: SlotFilterRowInput): InserterFilterRowStanding {
     if (!row.item) return { kind: "ignored", reason: "no-item" };
     const decoded = decodedItemRef(row.item, row.quality);
-    if (decoded === undefined) return { kind: "ignored", reason: "quality" };
-    if ((row.comparator ?? "=") !== "=") return { kind: "ignored", reason: "comparator" };
+    if (decoded === undefined) return { kind: "blocks", reason: "quality" };
+    if ((row.comparator ?? "=") !== "=") return { kind: "blocks", reason: "comparator" };
     return { kind: "counts", item: decoded };
 }
