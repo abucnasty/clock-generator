@@ -8,6 +8,7 @@
 import type { MiningDrillConfig } from "../config";
 import { drillBeltProblems } from "../config/drill-belt";
 import type { FactorioData } from "../data/factorio-data-types";
+import { itemRef, sameItem } from "../data/item-ref";
 import { drillBeltStatementFailures, type DrillStatedCause } from "./belt-overrides";
 import { endTypeOf, type BuildEntity } from "./build-entity";
 import { loaderFeed, nearUnknownFeeder, own, resultDropOf, resultFeed, stepFrom, type DirectFeed, type LeftOutReason } from "./flows-helpers";
@@ -216,16 +217,44 @@ export function drillBeltsOf({ world, geometry, entity_of: entities, speeds, sin
     return found;
 }
 
+export interface RefusedBeltDrill {
+    entity_number: number;
+    reason: LeftOutReason;
+    note_reason?: string;
+    stated_causes?: readonly DrillStatedCause[];
+}
+
+const STONE = itemRef("stone");
+
 /**
- * The drills onto a belt that Check refuses in a build with no open question, by entity number: the belt's inserter can be
- * left out for a reason of its own, or an answer can put another item onto the belt.
+ * The drills onto a belt that Check refuses in a build with no open question, by entity number with any stated cause:
+ * the belt's inserter can be left out for a reason of its own, or a stated lane item can put another item onto the belt.
  */
-export function refusedBeltDrills(build: ImportBuild, copies = 1): number[] {
+export function refusedBeltDrills(build: ImportBuild, copies = 1, lane_values?: ImportInputs["lane_values"]): RefusedBeltDrill[] {
     const onto_belts = build.drills.filter(drill => drill.target.type === "belt");
     if (onto_belts.length === 0 || build.questions.some(isBlockingQuestion)) return [];
     const { belts, inserters } = build;
+    const line_of_belt = new Map(build.layout.lines.flatMap(l => l.belt === null ? [] : [[l.belt, l.first] as const]));
+    const drill_by_id = new Map(onto_belts.map(drill => [drill.id, drill]));
     // each drill alone, as a problem can name the belt or the inserter instead of the drill
     const refused = new Set(onto_belts.filter(drill => drillBeltProblems({ belts, inserters, drills: { configs: [drill] }, setpoint: { copies } }).length > 0)
         .map(drill => drill.id));
-    return build.entities.flatMap(({ entity_number, row }) => row?.list === "drills" && refused.has(row.id) ? [entity_number] : []);
+    return build.entities.flatMap(({ entity_number, row }): RefusedBeltDrill[] => {
+        if (row?.list !== "drills" || !refused.has(row.id)) return [];
+        const drill = drill_by_id.get(row.id);
+        const first = drill?.target.type === "belt" ? line_of_belt.get(drill.target.id) : undefined;
+        const lane1 = first !== undefined ? lane_values?.[`${first}:1`]?.item : undefined;
+        const lane2 = first !== undefined ? lane_values?.[`${first}:2`]?.item : undefined;
+        const stated_causes: DrillStatedCause[] = [];
+        if (lane1 !== undefined && lane1 !== null) stated_causes.push({ on: "lane", at: first!, lane: 1, field: "item" });
+        if (lane2 !== undefined && (lane2 === null || !sameItem(lane2, STONE))) stated_causes.push({ on: "lane", at: first!, lane: 2, field: "item" });
+        const note_reason = lane1 !== undefined && lane1 !== null
+            ? "left out: it drops onto a belt whose lane 1 has a stated item. The site takes a belt whose other lane is empty."
+            : lane2 === null
+                ? "left out: it drops onto a belt whose lane 2 is stated as empty. The site takes a belt carrying stone from the drill."
+                : lane2 !== undefined && !sameItem(lane2, STONE)
+                    ? "left out: it drops onto a belt whose lane 2 has a stated item. The site takes a belt carrying only stone from the drill."
+                    : undefined;
+        return [{ entity_number, reason: "onto-belt", ...(note_reason && { note_reason }), ...(stated_causes.length > 0 && { stated_causes }) }];
+    });
 }

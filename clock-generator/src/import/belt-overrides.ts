@@ -5,8 +5,8 @@
 import type { BeltConfig } from "../config";
 import { hasRemovedDownstreamActorOnEdgeEnd, mergedOf, type Cut, type Notes } from "./assemble-data";
 import type { LeftOutReason } from "./flows-helpers";
-import { laneEndsAtHeadOf, type Based, type BeltLine, type PlaceOnPath } from "./geometry-paths";
-import type { BeltId } from "./ids";
+import { laneEndsAtHeadOf, type Based, type BeltLine, type BuildGeometry, type PlaceOnPath } from "./geometry-paths";
+import type { BeltId, BuildIds } from "./ids";
 import type { ImportInputs, SHARING_ANSWERS } from "./outcome";
 import type { BuildWorld } from "./world";
 
@@ -17,7 +17,7 @@ type SharingValue = (typeof SHARING_ANSWERS)[number];
 export type DrillStatedCause =
     | { on: "entity"; at: number; field: "speed_bonus" | "productivity" | "enable_control" }
     | { on: "belt"; at: number; field: "flow_direction" }
-    | { on: "lane"; at: number; lane: 1 | 2; field: "stack_size" | "supply_rate" | "export_rate" | "lane_end" };
+    | { on: "lane"; at: number; lane: 1 | 2; field: "item" | "stack_size" | "supply_rate" | "export_rate" | "lane_end" };
 
 export interface DrillBeltStatementFailure {
     reason: LeftOutReason;
@@ -175,4 +175,29 @@ export function resolvedLaneSharingOf(
         return override?.(l) ?? (inferred ? entry.value : null);
     });
     return values.length > 0 && values.every((v): v is SharingValue => v !== null) ? mergedOf(values, "shared") : null;
+}
+
+/** Belt lines left out with `no-item` where at least one lane was stated as empty (`item: null`). */
+export function statedEmptyLinesOf(ids: Pick<BuildIds, "lines">, applied_lanes: ReadonlyMap<string, unknown>): Set<number> {
+    const empty = new Set<number>();
+    for (const l of ids.lines) {
+        if (l.why !== "no-item") continue;
+        if (applied_lanes.get(`${l.line}:1`) === null || applied_lanes.get(`${l.line}:2`) === null) empty.add(l.line);
+    }
+    return empty;
+}
+
+/** Note reason for an inserter left out because its belt end has its lanes stated as empty. */
+export function statedEmptyInserterReason(
+    end: "pickup" | "drop",
+    ends: BuildGeometry["ends"][number] | undefined,
+    line_of_piece: ReadonlyMap<number, number>,
+    stated_empty_lines: ReadonlySet<number>,
+): string | undefined {
+    const target = end === "pickup" ? ends?.source : ends?.sink;
+    const line = target?.target === "belt" ? line_of_piece.get(target.entity_number) : undefined;
+    if (line === undefined || !stated_empty_lines.has(line)) return undefined;
+    return end === "pickup"
+        ? "left out: the belt it takes from has its lanes stated as empty."
+        : "left out: the belt it drops onto has its lanes stated as empty.";
 }

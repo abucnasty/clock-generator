@@ -78,14 +78,14 @@ A stated value replaces the one that the engine calculated. Where the import use
 
 Each entry in `stated` has its `state` (`used`, `unused`, or `waiting`) and its `calculated` value:
 
-- `{ kind: "calculated", value }` when the import has a calculated value behind the override. `value: null` means the import states nothing here (for example, no override on the row).
+- `{ kind: "calculated", value }` when the import has a calculated value behind the override. `value: null` means the import states nothing here (for example, no override on the row). For a belt or lane field, one statement is the whole belt line's field, so each tile carries the value obtained when that field is cleared on the line.
 - `{ kind: "none" }` when no calculated value is known (for example, flow fields `item`, `ore`, `fuel`, `contents`, circuit answers, blocking-question answers, or `unused` statements).
 
-When a stated value causes the import to leave an entity out (for example, a bonus, `enable_control`, `ore`, or belt statement on a drill onto a belt), that value counts as `used` and the entity's note names it in `reason`. When two such values act on the same drill at once, both count as `used` and the note names the first that the check meets. When an entity appears in both the whole build and the chosen section, the state from the chosen section wins. `unused` on the read holds the `unused` entries of `stated`.
+When a stated value causes the import to leave an entity out (for example, a bonus, `enable_control`, `ore`, or belt statement on a drill onto a belt, or lanes stated as empty), that value counts as `used` and the entity's note names it in `reason`. When two such values act on the same drill at once, both count as `used` and the note names the first that the check meets. When an entity appears in both the whole build and the chosen section, the state from the chosen section wins. `unused` on the read holds the `unused` entries of `stated`.
 
 Each read gives one of two results:
 
-- `status: "ready"`, with `config` ready for the planner and `missing` empty.
+- `status: "ready"`, with `config` ready for the planner (and no `missing`).
 - `status: "partial"`, with `missing` naming every open blocker (missing setpoint item, blocking question, belt conflict, circuit recipe, requester or silo blocker, paste cause, or stated contradiction) and no `config`.
 
 A blueprint does not show if a belt stays full. For a pickup from the last tile of a straight belt, from in front, the import

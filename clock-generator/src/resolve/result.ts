@@ -46,6 +46,8 @@ export interface BeltAdditionQuestion {
  * - `state`: `"used"`, `"unused"`, or `"waiting"` (waits for an open question or belt conflict).
  * - `calculated`: `{ kind: "calculated", value }` where `value: null` means the import states nothing here, or
  *   `{ kind: "none" }` where no calculated value is known (flows, contents, circuit answers, blocking questions, or unused).
+ *   For a belt or lane field, one statement is the whole belt line's field, so each tile of that line carries the
+ *   calculated value obtained when the field is cleared on the line.
  */
 export type StatedValue =
     | { [Field in StatedEntityField]-?: {

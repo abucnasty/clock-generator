@@ -28,7 +28,7 @@ import type { AssemblyMarks } from './stated-marks';
 /** A build, once more without the drills onto a belt that Check refuses in it: a paste must not end in a build that Check refuses for its drill */
 const assembleForCheck: typeof assemble = (entities, inputs, data, placed, paste_notes, inserter_filters, blueprint, cut) => {
     const assembled = assemble(entities, inputs, data, placed, paste_notes, inserter_filters, blueprint, cut);
-    const refused = "kind" in assembled ? [] : refusedBeltDrills(assembled.build, inputs.setpoint?.copies);
+    const refused = "kind" in assembled ? [] : refusedBeltDrills(assembled.build, inputs.setpoint?.copies, inputs.lane_values);
     return refused.length === 0 ? assembled : assemble(entities, inputs, data, placed, paste_notes, inserter_filters, blueprint, cut, refused);
 };
 

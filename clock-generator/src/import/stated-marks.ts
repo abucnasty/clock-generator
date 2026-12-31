@@ -8,7 +8,7 @@
 import type { BeltConfig, ChestConfig, MachineConfiguration, MiningDrillConfig } from "../config";
 import { laneStack } from "../config/research-values";
 import type { FactorioData } from "../data/factorio-data-types";
-import { isItemRef, sameItem } from "../data/item-ref";
+import type { ItemRef } from "../data/item-ref";
 import { own } from "./assemble-data";
 import { calculatedFlowDirectionOf, calculatedPickupLaneEndOf, resolvedLaneSharingOf } from "./belt-overrides";
 import type { BuildEntity } from "./build-entity";
@@ -18,7 +18,7 @@ import { laneSettledEmpty, type BuildFlows } from "./flows-helpers";
 import type { BuildGeometry, PlaceOnPath } from "./geometry-paths";
 import type { BeltId, BuildIds, ChestId, InserterId } from "./ids";
 import { machineBurnsFuel } from "./machine-overrides";
-import { OUTPUT_END_DEFAULT, type ImportBuild, type ImportInputs, type ImportNote } from "./outcome";
+import { OUTPUT_END_DEFAULT, type ImportBuild, type ImportInputs } from "./outcome";
 import type { SingleItemFeeders } from "./single-item-lanes";
 import type { SpeedRow } from "./speeds";
 
@@ -28,8 +28,9 @@ export type StatedValueState = "used" | "unused" | "waiting";
 /**
  * The calculated value behind a stated override from the same single read.
  * - `{ kind: "calculated", value }`: the value this read would give when only this statement is taken away and all
- *   others stand. `value: null` means the import states nothing here (for example an omitted `enable_control`,
- *   `supply_rate`, `export_rate`, `sharing`, `flow_direction`, `front_end_supply` or `energy_consumption_bonus`).
+ *   others stand (for a belt or lane field, clearing that field on the whole belt line). `value: null` means the
+ *   import states nothing here (for example an omitted `enable_control`, `supply_rate`, `export_rate`, `sharing`,
+ *   `flow_direction`, `front_end_supply` or `energy_consumption_bonus`).
  * - `{ kind: "none" }`: no calculated value is known (values that come from flows such as lane `item`, `ore` and
  *   `fuel`, container `contents`, circuit answers, answers to a blocking question, or unused statements).
  */
@@ -66,6 +67,14 @@ export interface AssemblyMarks {
     paste_lane_answers: ReadonlySet<string>;
 }
 
+/** Researched override values captured directly from `applyResearch`'s output before stated overrides overwrite them. */
+export interface ResearchedValues {
+    machines: ReadonlyMap<number, number>;
+    drills: ReadonlyMap<number, number>;
+    silos: ReadonlyMap<number, number>;
+    belt_stacks: ReadonlyMap<string, number>;
+}
+
 export interface CollectMarksInputs {
     ids: BuildIds;
     kept_inserters: readonly InserterId[];
@@ -80,16 +89,18 @@ export interface CollectMarksInputs {
         chests: readonly ChestConfig[];
     };
     held_back: ImportBuild["layout"]["held_back"];
-    researched_machine_prod: ReadonlyMap<number, number>;
-    researched_drill_prod: ReadonlyMap<number, number>;
-    researched_silo_prod: ReadonlyMap<number, number>;
+    researched: ResearchedValues;
     auto_remove_cargo: ReadonlyMap<number, boolean>;
     front_end_marks: ReadonlyMap<number, FrontEndMark>;
     speed_of: ReadonlyMap<number, SpeedRow>;
     entity_of: ReadonlyMap<number, BuildEntity>;
     ends_of: ReadonlyMap<number, unknown>;
     drill_belts: DrillBelts;
-    flows: BuildFlows & { used_stated_lanes: ReadonlySet<string> };
+    flows: BuildFlows & {
+        used_stated_lanes: ReadonlySet<string>;
+        applied_lanes: ReadonlyMap<string, ItemRef | null>;
+        rejected_lanes: ReadonlySet<string>;
+    };
     geometry: BuildGeometry;
     paths: ReadonlyMap<number, PlaceOnPath>;
     copies: number;
@@ -101,7 +112,6 @@ export interface CollectMarksInputs {
     walked_stacks: ReadonlySet<string>;
     walked_items: ReadonlySet<string>;
     unpaired_entrances: readonly number[];
-    notes: readonly ImportNote[];
     cut_lane_lines: ReadonlySet<number>;
     inputs: ImportInputs;
     data: FactorioData;
@@ -110,12 +120,29 @@ export interface CollectMarksInputs {
 const isSlotContainer = (chest_type: string): boolean =>
     chest_type === "car" || chest_type === "tank" || chest_type === "cargo-wagon";
 
-/** Extracts researched productivities from `applyResearch`'s output before stated overrides overwrite them. */
-export function researchedProductivitiesOf(
-    researched: { machines: readonly MachineConfiguration[]; drills?: { configs: readonly MiningDrillConfig[] }; chests?: readonly ChestConfig[] },
-    ids: Pick<BuildIds, "machines" | "drills">,
+/** Extracts researched productivities and belt stacks from `applyResearch`'s output before stated overrides overwrite them. */
+export function researchedValuesOf(
+    researched: { machines: readonly MachineConfiguration[]; drills?: { configs: readonly MiningDrillConfig[] }; belts: readonly BeltConfig[]; chests?: readonly ChestConfig[] },
+    ids: Pick<BuildIds, "machines" | "drills" | "belts">,
     kept_chests: readonly ChestId[],
-): { machines: Map<number, number>; drills: Map<number, number>; silos: Map<number, number> } {
+): ResearchedValues {
+    const belt_stacks = new Map<string, number>();
+    ids.belts.forEach((belt_id, index) => {
+        const row = researched.belts[index];
+        if (!row) return;
+        if (belt_id.lane_lines === null) {
+            const stack = row.lanes[0]?.stack_size;
+            if (stack !== undefined) {
+                belt_stacks.set(`${belt_id.first_line}:1`, stack);
+                belt_stacks.set(`${belt_id.first_line}:2`, stack);
+            }
+            return;
+        }
+        belt_id.lane_lines.forEach((physical, lane_index) => {
+            const stack = row.lanes[lane_index]?.stack_size;
+            if (stack !== undefined) belt_stacks.set(`${belt_id.first_line}:${physical}`, stack);
+        });
+    });
     return {
         machines: new Map(ids.machines.map((m, i) => [m.entity_number, researched.machines[i].productivity])),
         drills: new Map(ids.drills.map((d, i) => [d.entity_number, researched.drills?.configs[i]?.productivity ?? 0])),
@@ -123,6 +150,7 @@ export function researchedProductivitiesOf(
             const chest = researched.chests?.[i];
             return c.chest_type === "rocket-silo" && chest?.type === "rocket-silo" ? [[c.entity_number, chest.productivity ?? 0] as const] : [];
         })),
+        belt_stacks,
     };
 }
 
@@ -130,9 +158,9 @@ export function researchedProductivitiesOf(
 export function collectAssemblyMarks(ctx: CollectMarksInputs): AssemblyMarks {
     const {
         ids, kept_inserters, kept_chests, held_inserters, waiting_drills, held_belt_ids, listed, held_back,
-        researched_machine_prod, researched_drill_prod, researched_silo_prod, auto_remove_cargo, front_end_marks,
+        researched, auto_remove_cargo, front_end_marks,
         speed_of, entity_of, ends_of, drill_belts, flows, geometry, paths, copies, arm_lines, asks_sharing_lines,
-        asksRate, by_products, singleItemFeeders, walked_stacks, walked_items, unpaired_entrances, notes,
+        asksRate, by_products, singleItemFeeders, walked_stacks, walked_items, unpaired_entrances,
         cut_lane_lines, inputs, data,
     } = ctx;
 
@@ -158,7 +186,7 @@ export function collectAssemblyMarks(ctx: CollectMarksInputs): AssemblyMarks {
         const row = speed_of.get(n);
         const calc_speed = row?.crafting_speed?.toDecimal() ?? own(data.crafting_machine, e.prototype)?.crafting_speed ?? 1;
         setEntity(n, "crafting_speed", "used", calculatedOf(calc_speed));
-        setEntity(n, "productivity", "used", calculatedOf(researched_machine_prod.get(n) ?? 0));
+        setEntity(n, "productivity", "used", calculatedOf(researched.machines.get(n) ?? 0));
         if (machineBurnsFuel(data, e.prototype)) {
             setEntity(n, "energy_consumption_bonus", "used", calculatedOf(row?.energy_consumption_bonus?.toDecimal() ?? null));
         }
@@ -169,22 +197,24 @@ export function collectAssemblyMarks(ctx: CollectMarksInputs): AssemblyMarks {
 
     // ------------------------------------------------ drills
     const drillCalcSpeed = (n: number): number => speed_of.get(n)?.speed_bonus?.toDecimal() ?? 0;
-    const drillCalcProd = (n: number): number =>
-        researched_drill_prod.get(n) ?? Math.max(0, (speed_of.get(n)?.productivity.toDecimal() ?? 0) + bonuses.mining_drill_productivity_bonus);
+    const drillDraftProd = (n: number): number => speed_of.get(n)?.productivity.toDecimal() ?? 0;
+    const drillResearchedProd = (n: number): number =>
+        researched.drills.get(n) ?? Math.max(0, drillDraftProd(n) + bonuses.mining_drill_productivity_bonus);
 
     for (const d of ids.drills) {
         const n = d.entity_number;
         setEntity(n, "speed_bonus", "used", calculatedOf(drillCalcSpeed(n)));
-        setEntity(n, "productivity", "used", calculatedOf(drillCalcProd(n)));
+        setEntity(n, "productivity", "used", calculatedOf(drillResearchedProd(n)));
         setEntity(n, "enable_control", "used", calculatedOf(null));
     }
+    // Held-back drill drafts bypass `applyResearch`, so clearing productivity on a waiting drill restores `drillDraftProd`.
     for (const n of waiting_drills) {
         if (!entity.has(`${n}:speed_bonus`)) setEntity(n, "speed_bonus", "waiting", calculatedOf(drillCalcSpeed(n)));
-        if (!entity.has(`${n}:productivity`)) setEntity(n, "productivity", "waiting", calculatedOf(drillCalcProd(n)));
+        if (!entity.has(`${n}:productivity`)) setEntity(n, "productivity", "waiting", calculatedOf(drillDraftProd(n)));
         if (!entity.has(`${n}:enable_control`)) setEntity(n, "enable_control", "waiting", calculatedOf(null));
     }
 
-    // Stated values that took a belt drill out count as used (and carry their calculated override value where applicable).
+    // Stated values that took a belt drill out count as used (and clearing them admits the drill through `applyResearch`).
     const drill_cause_lines = new Set<number>();
     const drill_belt_causes = new Set<string>();
     for (const [drill_n, entry] of drill_belts) {
@@ -192,7 +222,7 @@ export function collectAssemblyMarks(ctx: CollectMarksInputs): AssemblyMarks {
         for (const cause of entry.stated_causes) {
             if (cause.on === "entity") {
                 const calc = cause.field === "speed_bonus" ? calculatedOf(drillCalcSpeed(cause.at))
-                    : cause.field === "productivity" ? calculatedOf(drillCalcProd(cause.at))
+                    : cause.field === "productivity" ? calculatedOf(drillResearchedProd(cause.at))
                         : calculatedOf(null);
                 setEntity(cause.at, cause.field, "used", calc);
             } else if (cause.on === "belt") {
@@ -205,30 +235,12 @@ export function collectAssemblyMarks(ctx: CollectMarksInputs): AssemblyMarks {
         }
     }
 
-    // Drill ore: applied by flows (on a drill row, waiting, target-has-no-id, or belt-ore refusal from stated ore).
-    const drill_row_by_entity = new Map(ids.drills.map((d, i) => [d.entity_number, listed.drills[i]]));
-    const drill_flow_by_entity = new Map(flows.drills.map(d => [d.entity_number, d]));
-    const left_out_flow_by_entity = new Map(flows.left_out_drills.map(d => [d.entity_number, d]));
-    const left_out_id_by_entity = new Map(ids.left_out_drills.map(d => [d.entity_number, d]));
-    for (const [key, answer] of Object.entries(inputs.answers)) {
-        if (!key.startsWith("drill-ore:") || !isItemRef(answer)) continue;
-        const n = Number(key.slice("drill-ore:".length));
-        const row = drill_row_by_entity.get(n);
-        if (row !== undefined) {
-            if (sameItem(row.mined_item_name, answer)) setEntity(n, "ore", "used", NO_CALCULATED);
-            continue;
-        }
-        const left_flow = left_out_flow_by_entity.get(n);
-        if (left_flow !== undefined) {
-            if (left_flow.reason === "belt-ore" && left_flow.stated_ore) setEntity(n, "ore", "used", NO_CALCULATED);
-            continue;
-        }
-        const flow = drill_flow_by_entity.get(n);
-        if (flow === undefined) continue;
-        const left_id = left_out_id_by_entity.get(n);
-        if (waiting_drills.has(n) || left_id?.reason === "target-has-no-id") {
-            if (flow.ore === null || sameItem(flow.ore.item, answer)) setEntity(n, "ore", "used", NO_CALCULATED);
-        }
+    // Drill ore: marked directly from flow decisions (`answered` ore on a drill flow, or stated ore causing `belt-ore`).
+    for (const d of flows.drills) {
+        if (d.ore?.steps.includes("answered")) setEntity(d.entity_number, "ore", "used", NO_CALCULATED);
+    }
+    for (const d of flows.left_out_drills) {
+        if (d.reason === "belt-ore" && d.stated_ore) setEntity(d.entity_number, "ore", "used", NO_CALCULATED);
     }
 
     // ------------------------------------------------ inserters
@@ -258,7 +270,7 @@ export function collectAssemblyMarks(ctx: CollectMarksInputs): AssemblyMarks {
         if (c.chest_type === "rocket-silo") {
             const calc_speed = speed_of.get(n)?.crafting_speed?.toDecimal() ?? null;
             setEntity(n, "crafting_speed", "used", calculatedOf(calc_speed));
-            setEntity(n, "productivity", "used", calculatedOf(researched_silo_prod.get(n) ?? 0));
+            setEntity(n, "productivity", "used", calculatedOf(researched.silos.get(n) ?? 0));
             setEntity(n, "remove_cargo", "used", calculatedOf(auto_remove_cargo.get(n) ?? false));
         }
         if (stated?.contents !== undefined && unknown_feed?.has(n) !== true && row !== undefined) {
@@ -281,9 +293,6 @@ export function collectAssemblyMarks(ctx: CollectMarksInputs): AssemblyMarks {
     for (const key of walked_items) active_lines.add(Number(key.split(":")[0]));
     for (const key of flows.used_stated_lanes) active_lines.add(Number(key.split(":")[0]));
 
-    const splitter_lane_notes = new Set(
-        notes.filter(n => n.code === "ids:splitter-or-loader-lane" && n.lane !== undefined).map(n => `${n.entity_number}:${n.lane}`),
-    );
     const has_copy_offset = geometry.copy_offset.value !== null;
 
     const belt_entries = [
@@ -291,9 +300,11 @@ export function collectAssemblyMarks(ctx: CollectMarksInputs): AssemblyMarks {
         ...held_belt_ids.map((belt_id, index) => ({ belt_id, row: held_back.belts[index], held: true })),
     ];
     const row_lines = new Set<number>();
+    const held_lines = new Set<number>();
     for (const { belt_id, row, held } of belt_entries) {
         const first = belt_id.first_line;
         row_lines.add(first);
+        if (held) held_lines.add(first);
         active_lines.add(first);
         const lines = belt_id.lines.map(n => line_of.get(n)).filter((l): l is NonNullable<typeof l> => l !== undefined);
         const pickups = lines.flatMap(l => l.pickups);
@@ -305,14 +316,13 @@ export function collectAssemblyMarks(ctx: CollectMarksInputs): AssemblyMarks {
             const one = inputs.lane_values?.[`${first}:1`]?.stack_size;
             const two = inputs.lane_values?.[`${first}:2`]?.stack_size;
             if (one !== undefined && one === two) {
-                const calc_stack = laneStack(bonuses);
+                const calc_stack = held ? 1 : (researched.belt_stacks.get(`${first}:1`) ?? laneStack(bonuses));
                 setLane(first, 1, "stack_size", "used", calculatedOf(calc_stack));
                 setLane(first, 2, "stack_size", "used", calculatedOf(calc_stack));
             }
             for (const physical of [1, 2] as const) {
-                const stated_item = inputs.lane_values?.[`${first}:${physical}`]?.item ?? inputs.answers[`lane-item:${first}:${physical}`];
-                if (stated_item !== null && !isItemRef(stated_item)) continue;
-                if (stated_item === null || row.lanes.some(l => sameItem(l.ingredient, stated_item)) || splitter_lane_notes.has(`${first}:${physical}`)) {
+                const lane_key = `${first}:${physical}`;
+                if (flows.applied_lanes.has(lane_key) || flows.rejected_lanes.has(lane_key)) {
                     setLane(first, physical, "item", "used", NO_CALCULATED);
                 }
             }
@@ -329,27 +339,17 @@ export function collectAssemblyMarks(ctx: CollectMarksInputs): AssemblyMarks {
             const settled_empty = stated?.item === null || laneSettledEmpty(flows, first, physical);
             const open_lane = held && !carries && !settled_empty;
 
-            // item
-            if (stated?.item !== undefined) {
-                if (sameItem(lane_row.ingredient, stated.item) || (!carries && splitter_lane_notes.has(lane_key))) {
-                    setLane(first, physical, "item", "used", NO_CALCULATED);
-                } else if (open_lane) {
-                    setLane(first, physical, "item", "waiting", NO_CALCULATED);
-                }
-            } else {
-                const item_ans = inputs.answers[`lane-item:${lane_key}`];
-                if (item_ans === null || isItemRef(item_ans)) {
-                    if (sameItem(lane_row.ingredient, item_ans) || (!carries && splitter_lane_notes.has(lane_key))) {
-                        setLane(first, physical, "item", "used", NO_CALCULATED);
-                    } else if (open_lane) {
-                        setLane(first, physical, "item", "waiting", NO_CALCULATED);
-                    }
-                }
+            // item: marked directly from flow decisions (applied or rejected with feed conflict, or waiting on an open lane).
+            if (flows.applied_lanes.has(lane_key) || flows.rejected_lanes.has(lane_key)) {
+                setLane(first, physical, "item", "used", NO_CALCULATED);
+            } else if (open_lane) {
+                setLane(first, physical, "item", "waiting", NO_CALCULATED);
             }
 
-            // stack_size
-            const single = lines.length > 0 && lines.every(l => singleItemFeeders(l.first, physical) !== null);
-            const calc_stack = single ? 1 : laneStack(bonuses);
+            // stack_size: listed belts take researched stack from `applyResearch`; held-back drafts bypass `applyResearch` and default to 1.
+            const calc_stack = held
+                ? 1
+                : (researched.belt_stacks.get(lane_key) ?? (lines.length > 0 && lines.every(l => singleItemFeeders(l.first, physical) !== null) ? 1 : laneStack(bonuses)));
             setLane(first, physical, "stack_size", "used", calculatedOf(calc_stack));
 
             // supply_rate
@@ -399,16 +399,9 @@ export function collectAssemblyMarks(ctx: CollectMarksInputs): AssemblyMarks {
         const [first, l] = key.split(":").map(Number) as [number, 1 | 2];
         if (!lane.has(`${first}:${l}:item`)) setLane(first, l, "item", "used", NO_CALCULATED);
     }
-    for (const [key, value] of Object.entries(inputs.lane_values ?? {})) {
-        const [first, l] = key.split(":").map(Number) as [number, 1 | 2];
-        if (value.item === null && !row_lines.has(first) && line_of.has(first) && !lane.has(`${first}:${l}:item`)) {
-            setLane(first, l, "item", "used", NO_CALCULATED);
-        }
-    }
-    for (const [key, answer] of Object.entries(inputs.answers)) {
-        if (!key.startsWith("lane-item:") || answer !== null) continue;
-        const [, first_s, l_s] = key.split(":");
-        const first = Number(first_s), l = Number(l_s) as 1 | 2;
+    for (const [lane_key, value] of flows.applied_lanes) {
+        if (value !== null) continue;
+        const [first, l] = lane_key.split(":").map(Number) as [number, 1 | 2];
         if (!row_lines.has(first) && line_of.has(first) && !lane.has(`${first}:${l}:item`)) {
             setLane(first, l, "item", "used", NO_CALCULATED);
         }
@@ -434,11 +427,16 @@ export function collectAssemblyMarks(ctx: CollectMarksInputs): AssemblyMarks {
         } else {
             const first = Number(parts[1]), physical = Number(parts[2]) as 1 | 2, field = parts[3];
             const prev = lane.get(`${first}:${physical}:${field}`);
-            if (prev === undefined || prev.state !== "used") {
-                if (field === "stack_size") {
+            if (field === "item") {
+                if (prev === undefined || prev.state !== "used") setLane(first, physical, "item", "used", NO_CALCULATED);
+            } else if (field === "stack_size") {
+                // Clearing a stack_size that left a belt drill out admits the drill and moves the belt out of held_back into listed.
+                if (prev === undefined || prev.state !== "used" || held_lines.has(first)) {
                     const calc_stack = singleItemFeeders(first, physical) !== null ? 1 : laneStack(bonuses);
                     setLane(first, physical, field, "used", calculatedOf(calc_stack));
-                } else if (field === "lane_end") {
+                }
+            } else if (prev === undefined || prev.state !== "used") {
+                if (field === "lane_end") {
                     const line = line_of.get(first);
                     const calc_end = line ? calculatedPickupLaneEndOf(line.pickups, paths, physical, asksRate(first, physical)) : null;
                     setLane(first, physical, field, "used", calculatedOf(calc_end));
