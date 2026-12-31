@@ -63,7 +63,7 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const read = useLastRead(layout.read);
     const { machines, inserters, belts, chests, drills } = rows;
     const entities = useMemo(() => editorEntitiesOf(build, { machines, inserters, belts, chests, drills }), [build, machines, inserters, belts, chests, drills]);
-    const facts = useBuildFacts(build, read);
+    const facts = useBuildFacts(build, read, layout.read);
     const by_number = useMemo(() => new Map(entities.map(entity => [entity.entity_number, entity])), [entities]);
     const entityOf = useCallback((entity_number: number) => by_number.get(entity_number) ?? null, [by_number]);
     const layers = useMemo(() => entriesOf(parts, part => part.layers), [parts]);

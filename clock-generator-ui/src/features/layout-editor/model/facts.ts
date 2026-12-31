@@ -1,18 +1,20 @@
 import { useMemo } from 'react';
 import { isBlockingQuestion, type ItemRef, type LayoutEdit, type RecipeRef } from 'clock-generator/light';
-import type { ImportBuild, ImportCutLane, ImportNote, ImportQuestion, ImportSpeed, LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
+import type { ImportBuild, ImportCutLane, ImportNote, ImportQuestion, ImportSpeed, LayoutBuild, LayoutBuildRead, ResearchBonuses } from 'clock-generator/browser';
+import { BLUEPRINT_PROMPTS } from '@/utils/blueprintPaste';
 import { editedTo } from '@/utils/configForm/layoutForm';
+import type { LayoutRead } from '@/worker/layoutTypes';
 import { beltStatementsIn, contractFieldOf, stateBeltEdit, statedBeltsOf, type BeltPatch, type LaneField, type LaneNumber, type Stated, type StatedBelt } from './belts';
 import type { EditorEntity } from './entities';
 import { stateEdit } from './statements';
 
 /** The tiles of one belt state different values for a field, as after two belts were joined. The user has to choose one. */
-interface BeltConflict {
+export interface BeltConflict {
     kind: 'belt-conflict';
     key: string;
     subject: ImportQuestion['subject'];
     field: LaneField | 'flow_direction';
-    values: readonly Stated<unknown>[];
+    values: readonly Stated<BuildAnswer>[];
 }
 /** What the build does not show and the user can say. No clock is made while one that `blocks` is open. */
 export type BuildQuestion = (ImportQuestion | BeltConflict) & { blocks: boolean };
@@ -35,10 +37,23 @@ interface ChosenSection {
     lanes: readonly ImportCutLane[];
 }
 
+/** Whether the last read matches the build as it is now, is still running, or ended in an error or refusal */
+export type BuildReadState = 'current' | 'reading' | 'failed' | 'refused' | 'problem';
+
 /** What the last read says of the build beside its rows. Before the first read all of it is empty. */
 export interface BuildFacts {
     questions: readonly BuildQuestion[];
     notes: readonly ImportNote[];
+    /** Lanes that carry more than the item they are read with */
+    shared_lanes: NonNullable<ImportBuild['shared_lanes']>;
+    /** Lanes read with stack size 1 under research that gives larger stacks */
+    single_item_lanes: NonNullable<ImportBuild['single_item_lanes']>;
+    /** The research bonuses used for the last read; null before the first read */
+    research_bonuses: ResearchBonuses | null;
+    /** Whether the read of the current build is in, still running, failed or refused */
+    read_state: BuildReadState;
+    /** Plain reason when `read_state` is `failed`, `refused` or `problem`; null otherwise */
+    read_error: string | null;
     /** What no answer to a question settles and what keeps the build from a clock, as `pasteBlockers` words it */
     blockers: Required<Pick<ImportBuild, 'missing_circuit_recipes' | 'requester_blockers' | 'silo_blockers' | 'paste_causes'>>;
     /** The recipes to choose from for each machine whose recipe a circuit sets */
@@ -68,17 +83,34 @@ function questionOf(question: LayoutBuildRead['questions'][number]): BuildQuesti
     return { kind: 'belt-conflict', key, subject, field: contractFieldOf(field), values, blocks: true };
 }
 
-function readFactsOf(read: LayoutBuildRead | null): Omit<BuildFacts, 'beltOf'> {
-    const { notes = [], units = [], parts = [], products = [], speeds = [], selection, circuit_recipe_choices = [], missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], paste_causes = [] }: Partial<ImportBuild> = read?.build ?? {};
+function readStatusOf(raw_read: LayoutRead | null): { read_state: BuildReadState; read_error: string | null } {
+    if (raw_read === null) return { read_state: 'reading', read_error: null };
+    if (raw_read.kind === 'read') return { read_state: 'current', read_error: null };
+    if (raw_read.kind === 'failed') return { read_state: 'failed', read_error: `The build could not be read: ${raw_read.message}` };
+    if (raw_read.kind === 'refused') return { read_state: 'refused', read_error: raw_read.reason };
+    return { read_state: 'problem', read_error: BLUEPRINT_PROMPTS[raw_read.problem].text };
+}
+
+function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): Omit<BuildFacts, 'beltOf'> {
+    const {
+        notes = [], shared_lanes = [], single_item_lanes = [], research, units = [], parts = [], products = [], speeds = [], selection,
+        circuit_recipe_choices = [], missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], paste_causes = [],
+    }: Partial<ImportBuild> = read?.build ?? {};
     const units_by_key = new Map(units.map(({ key, machines, drills, chests, inserters }) => [key, [...machines, ...drills, ...chests, ...inserters]]));
     const entitiesOfUnits = (keys: readonly number[]) => [...new Set(keys.flatMap(key => units_by_key.get(key) ?? []))].sort((a, b) => a - b);
     const speed_of = new Map(speeds.map(({ list, id, ...speed }) => [`${list}:${id}`, speed]));
     const beacons = read?.beacons ?? [];
     const reached_by = new Map<number, number[]>();
     for (const { entity_number, reaches } of beacons) for (const reached of reaches) reached_by.set(reached, [...reached_by.get(reached) ?? [], entity_number]);
+    const { read_state, read_error } = readStatusOf(raw_read);
     return {
         questions: (read?.questions ?? []).map(questionOf),
         notes,
+        shared_lanes,
+        single_item_lanes,
+        research_bonuses: research?.bonuses ?? null,
+        read_state,
+        read_error,
         blockers: { missing_circuit_recipes, requester_blockers, silo_blockers, paste_causes },
         circuit_recipes: new Map(circuit_recipe_choices.map(({ entity_number, options }) => [entity_number, options])),
         unused: (read?.unused ?? []).map(({ field, ...where }) => ({ ...where, field: contractFieldOf(field) })),
@@ -99,12 +131,13 @@ export function factsOf(build: LayoutBuild, read: LayoutBuildRead | null): Build
 const beltFinderOf = (belts: ReadonlyMap<number, StatedBelt>): BuildFacts['beltOf'] => ({ entity_number }) => belts.get(entity_number) ?? null;
 
 /** `factsOf`, with the same object until something in it is new */
-export function useBuildFacts(build: LayoutBuild, read: LayoutBuildRead | null): BuildFacts {
+export function useBuildFacts(build: LayoutBuild, read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): BuildFacts {
     const of_read = useMemo(() => readFactsOf(read), [read]);
+    const status = useMemo(() => readStatusOf(raw_read), [raw_read]);
     // an edit gives a new build, and most of them state nothing new of a belt
     const statements = useMemo(() => JSON.stringify(beltStatementsIn(build)), [build]);
     const beltOf = useMemo(() => beltFinderOf(statedBeltsOf(JSON.parse(statements) as ReturnType<typeof beltStatementsIn>, read)), [statements, read]);
-    return useMemo(() => ({ ...of_read, beltOf }), [of_read, beltOf]);
+    return useMemo(() => ({ ...of_read, ...status, beltOf }), [of_read, status, beltOf]);
 }
 
 export type BuildAnswer = ItemRef | RecipeRef | string | number | null | undefined;
@@ -119,7 +152,7 @@ export function answerEdit(question: BuildQuestion, answer: BuildAnswer): Layout
         case 'lane-item': return ofLane('item');
         case 'lane-export': return ofLane('secondary_setpoint');
         // one question for both lanes
-        case 'lane-sharing': return stateBeltEdit(entity_number, { lanes: { 1: { sharing: answer as 'shared' | undefined }, 2: { sharing: answer as 'shared' | undefined } } });
+        case 'lane-sharing': return stateBeltEdit(entity_number, { lanes: { 1: { sharing: answer as 'shared' | 'per_copy' | undefined }, 2: { sharing: answer as 'shared' | 'per_copy' | undefined } } });
         case 'belt-conflict': return question.field === 'flow_direction' ? stateBeltEdit(entity_number, { flow_direction: answer as BeltPatch['flow_direction'] }) : ofLane(question.field);
     }
 }
