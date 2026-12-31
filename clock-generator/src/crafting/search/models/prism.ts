@@ -2,11 +2,14 @@ import { compareBy } from "../../../common/compare-by";
 import {
     compareRational,
     decimalToRational,
+    fromRationalTuple,
     makeRational,
     mulRational,
     rationalToNumber,
     subRational,
     sumRationals,
+    toRationalTuple,
+    type ExactRationalTuple,
     type Rational,
 } from "../../../common/exact-rational";
 import type { ClockRanking } from "../verification/eligibility";
@@ -135,15 +138,6 @@ const EXACT_PRICE_BY_ID: Readonly<Record<PrismPartId, ExactPriceRule>> = Object.
     })) as Record<PrismPartId, ExactPriceRule>,
 );
 
-// Side-channel exact rationals so mathematically equal rates and totals tie cleanly without a tolerance band.
-const exact_priced_counts = new WeakMap<PrismClockCounts, Readonly<Record<PrismPartId, Rational>>>();
-const exact_estimates = new WeakMap<PrismClockEstimate, { readonly total: Rational; readonly parts: Readonly<Record<PrismPartId, Rational>> }>();
-
-/** Attach exact rational priced counts produced from integer event counts over a run's ticks. */
-export function rememberExactPrismCounts(counts: PrismClockCounts, priced: Readonly<Record<PrismPartId, Rational>>): void {
-    exact_priced_counts.set(counts, priced);
-}
-
 const ASSEMBLING_MACHINE_OUTPUT_PRICE_NS = 308;
 const OTHER_MACHINE_OUTPUT_PRICE_NS = 308;
 const OTHER_MACHINE_OUTPUT_ALT_PRICE_NS = 140;
@@ -159,6 +153,8 @@ export interface PrismClockCounts {
     readonly unpriced: Readonly<Record<PrismUnpricedItemId, number>>;
     readonly borrowed: readonly PrismBorrowedCount[];
     readonly start_count: number;
+    /** Optional exact reduced `[numerator, denominator]` priced counts preserved across clones and serialization. */
+    readonly exact_priced?: Readonly<Partial<Record<PrismPartId, ExactRationalTuple>>>;
 }
 
 export interface PrismEstimatePart {
@@ -166,6 +162,8 @@ export interface PrismEstimatePart {
     readonly label: string;
     readonly unit: PrismCountUnit;
     readonly count: number;
+    /** Exact reduced `[numerator, denominator]` count preserved across copies and serialization. */
+    readonly exact_count?: ExactRationalTuple;
     readonly price_ns: number;
     readonly ns_per_tick: number;
     readonly alternative_price_ns: number | null;
@@ -290,31 +288,38 @@ export function estimatePrismClock(counts: PrismClockCounts | null | undefined):
             });
         }
     }
-    const exact_counts = exact_priced_counts.get(counts);
-    const part_count_rationals = {} as Record<PrismPartId, Rational>;
     const part_ns_rationals: Rational[] = [];
-    const parts: PrismEstimatePart[] = PRISM_1_0_PRICES.map(rule => {
+    const parts: PrismEstimatePart[] = [];
+    for (const rule of PRISM_1_0_PRICES) {
         const count = counts.priced[rule.id];
-        const count_r = exact_counts?.[rule.id] ?? decimalToRational(count);
-        part_count_rationals[rule.id] = count_r;
+        const exact_tuple = counts.exact_priced?.[rule.id];
+        let count_r: Rational;
+        if (exact_tuple !== undefined) {
+            const parsed = fromRationalTuple(exact_tuple);
+            if (parsed === null || parsed.num < 0n) return null;
+            count_r = parsed;
+        } else {
+            count_r = decimalToRational(count);
+        }
         const exact_rule = EXACT_PRICE_BY_ID[rule.id];
         const ns_r = mulRational(count_r, exact_rule.scaled_price);
         part_ns_rationals.push(ns_r);
         const ns_per_tick = rationalToNumber(ns_r);
         const alternative_ns_per_tick = exact_rule.scaled_alt_price === null
             ? null : rationalToNumber(mulRational(count_r, exact_rule.scaled_alt_price));
-        return {
+        parts.push({
             id: rule.id,
             label: rule.label,
             unit: rule.unit,
             count,
+            exact_count: toRationalTuple(count_r),
             price_ns: rule.price_ns,
             ns_per_tick,
             alternative_price_ns: rule.alternative_price_ns,
             alternative_ns_per_tick,
             borrowed: rule.borrowed || (rule.id === "output_wake_ups_assembling_machine" && borrowed_assembling_machine),
-        };
-    });
+        });
+    }
     const total_r = sumRationals(part_ns_rationals);
     const total_ns = rationalToNumber(total_r);
     const unpriced: PrismUnpricedItem[] = PRISM_1_0_UNPRICED_ITEMS.map(rule => ({
@@ -323,7 +328,7 @@ export function estimatePrismClock(counts: PrismClockCounts | null | undefined):
         unit: rule.unit,
         count: counts.unpriced[rule.id],
     }));
-    const estimate: PrismClockEstimate = {
+    return {
         model: PRISM_RANKING_MODEL.short_name,
         version: PRISM_RANKING_MODEL.version,
         ns_per_tick: total_ns,
@@ -331,8 +336,6 @@ export function estimatePrismClock(counts: PrismClockCounts | null | undefined):
         borrowed,
         unpriced,
     };
-    exact_estimates.set(estimate, { total: total_r, parts: part_count_rationals });
-    return estimate;
 }
 
 interface FinishedRow {
@@ -342,13 +345,18 @@ interface FinishedRow {
     readonly prism_estimate: PrismClockEstimate | null;
 }
 
+function exactCountOfPart(part: PrismEstimatePart): Rational {
+    return fromRationalTuple(part.exact_count) ?? decimalToRational(part.count);
+}
+
 function exactTotalOf(estimate: PrismClockEstimate): Rational {
-    return exact_estimates.get(estimate)?.total ?? decimalToRational(estimate.ns_per_tick);
+    if (estimate.parts.length === 0) return decimalToRational(estimate.ns_per_tick);
+    return sumRationals(estimate.parts.map(part => mulRational(exactCountOfPart(part), EXACT_PRICE_BY_ID[part.id].scaled_price)));
 }
 
 function exactPartCountOf(estimate: PrismClockEstimate, part_id: PrismPartId): Rational {
-    return exact_estimates.get(estimate)?.parts[part_id]
-        ?? decimalToRational(estimate.parts.find(part => part.id === part_id)?.count ?? 0);
+    const part = estimate.parts.find(entry => entry.id === part_id);
+    return part === undefined ? decimalToRational(0) : exactCountOfPart(part);
 }
 
 function comparePrismRows(ordinary: PreferenceModel<Preference>, a: FinishedRow, b: FinishedRow): Decision<FinishedListReason> {

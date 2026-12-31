@@ -366,7 +366,7 @@ describe("prismCountsOf", () => {
             rememberPartHandWaitTicks(counters, new Map(wakes.map((_, index) => [`inserter:${index + 1}`, 0])));
             return counters;
         };
-        const split_a = estimatePrismClock(prismCountsOf({
+        const split_a_counts = prismCountsOf({
             entity_registry,
             counters: splitCounters([1, 2, 29]),
             blueprint: two_decider_blueprint,
@@ -374,8 +374,8 @@ describe("prismCountsOf", () => {
             windows: { clock_windows: {} },
             start_count: 1,
             feed_gates: false,
-        }))!;
-        const split_b = estimatePrismClock(prismCountsOf({
+        })!;
+        const split_b_counts = prismCountsOf({
             entity_registry,
             counters: splitCounters([0, 0, 32]),
             blueprint: two_decider_blueprint,
@@ -383,11 +383,13 @@ describe("prismCountsOf", () => {
             windows: { clock_windows: {} },
             start_count: 1,
             feed_gates: false,
-        }))!;
+        })!;
+        const split_a = estimatePrismClock(structuredClone(split_a_counts))!;
+        const split_b = estimatePrismClock(JSON.parse(JSON.stringify(split_b_counts)))!;
         expect(split_a.ns_per_tick).toBe(split_b.ns_per_tick);
         const split_ranked = rankFinishedList([
-            { ranking: { ...base_ranking, wake_ups_per_minute: 32 * 3600 / 660, signals_per_minute: 10 }, prism_estimate: split_a },
-            { ranking: { ...base_ranking, wake_ups_per_minute: 32 * 3600 / 660, signals_per_minute: 10 }, prism_estimate: split_b },
+            { ranking: { ...base_ranking, wake_ups_per_minute: 32 * 3600 / 660, signals_per_minute: 10 }, prism_estimate: { ...split_a } },
+            { ranking: { ...base_ranking, wake_ups_per_minute: 32 * 3600 / 660, signals_per_minute: 10 }, prism_estimate: structuredClone(split_b) },
         ], "prism-1-0");
         expect(split_ranked.order).toEqual([0, 1]);
         expect(split_ranked.reasons).toEqual(["listing"]);

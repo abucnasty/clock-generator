@@ -7,7 +7,7 @@ import { planClockAlternatives } from "../../alternatives/alternatives-plan";
 import { prismCountsOf } from "../../alternatives/prism-counts";
 import { generateClockForConfig } from "../../generate/generate-clock";
 import { createEntityRegistryFromConfig } from "../../sequence/config-registry";
-import { rankFinishedList } from "../index";
+import { estimatePrismClock, rankFinishedList } from "../index";
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 
@@ -69,6 +69,40 @@ describe("Prism 1.0 on real generated clock lists", () => {
             "belt_wait_ticks",
             "part_hand_wait_ticks",
         ]);
+
+        // Copying or cloning an estimate must preserve exact Axiom tie-breaks, reasons, and uncertainty on real tied rows.
+        const bs5 = generated.alternatives.findIndex(a => a.id === "backward_scheduling_5");
+        const bs6 = generated.alternatives.findIndex(a => a.id === "backward_scheduling_6");
+        expect(bs5).toBeGreaterThanOrEqual(0);
+        expect(bs6).toBeGreaterThanOrEqual(0);
+        const bs5_pos = prism.order.indexOf(bs5);
+        const bs6_pos = prism.order.indexOf(bs6);
+        expect(bs5_pos).toBeLessThan(bs6_pos);
+        expect(bs6_pos).toBe(bs5_pos + 1);
+        expect(prism.reasons[bs5_pos]).not.toBe("estimate");
+        const copied_one = generated.alternatives.map((alt, idx) =>
+            idx === bs6 ? { ...alt, prism_estimate: alt.prism_estimate ? { ...alt.prism_estimate } : null } : alt,
+        );
+        const ranked_copied = rankFinishedList(copied_one, "prism-1-0");
+        expect(ranked_copied.order).toEqual(prism.order);
+        expect(ranked_copied.reasons).toEqual(prism.reasons);
+        expect(ranked_copied.uncertainty).toEqual(prism.uncertainty);
+        const plain_rows = generated.alternatives.map(a => ({ ranking: a.ranking, prism_estimate: a.prism_estimate }));
+        for (const cloned of [structuredClone(plain_rows), JSON.parse(JSON.stringify(plain_rows)) as typeof plain_rows]) {
+            const ranked_cloned = rankFinishedList(cloned, "prism-1-0");
+            expect(ranked_cloned.order).toEqual(prism.order);
+            expect(ranked_cloned.reasons).toEqual(prism.reasons);
+            expect(ranked_cloned.uncertainty).toEqual(prism.uncertainty);
+        }
+        // Re-estimating from copied/cloned PrismClockCounts must also preserve exact estimates, order, reasons, and uncertainty.
+        const reestimated_rows = generated.alternatives.map(a => ({
+            ranking: a.ranking,
+            prism_estimate: a.prism_counts ? estimatePrismClock(JSON.parse(JSON.stringify(a.prism_counts))) : null,
+        }));
+        const ranked_reestimated = rankFinishedList(reestimated_rows, "prism-1-0");
+        expect(ranked_reestimated.order).toEqual(prism.order);
+        expect(ranked_reestimated.reasons).toEqual(prism.reasons);
+        expect(ranked_reestimated.uncertainty).toEqual(prism.uncertainty);
     });
 
     it("averages full Prism counts across the exact same starts Axiom uses on a multi-start loop build", async () => {

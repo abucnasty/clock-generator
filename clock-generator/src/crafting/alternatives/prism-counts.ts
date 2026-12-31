@@ -6,12 +6,14 @@ import {
     rateToRational,
     rationalToNumber,
     sumRationals,
+    toRationalTuple,
+    type ExactRationalTuple,
     type Rational,
 } from "../../common/exact-rational";
 import type { WindowCycle } from "../../common/subtick-window-cycle";
 import { Entity, EntityId, type ReadableEntityRegistry } from "../../entities";
 import { drillOpeningsPerMinute, type DrillWindows } from "../clock/clock-signals";
-import { rememberExactPrismCounts, type PrismBorrowedCount, type PrismClockCounts, type PrismPartId, type PrismUnpricedItemId } from "../search";
+import type { PrismBorrowedCount, PrismClockCounts, PrismPartId, PrismUnpricedItemId } from "../search";
 import { partHandWaitTicksOf, type InserterCounters } from "../wake-ups/inserter-counters";
 import { exactInserterRatesOf } from "../wake-ups/wake-ups-from-starts";
 
@@ -235,7 +237,18 @@ export function prismCountsOf(input: PrismCountInput): PrismClockCounts | null {
     const borrowed: PrismBorrowedCount[] = [...borrowed_map.values()]
         .map(({ part, prototype, terms }) => ({ part, prototype, count_per_minute: rationalToNumber(sumRationals(terms)) }))
         .sort((a, b) => a.prototype.localeCompare(b.prototype));
-    const result: PrismClockCounts = { priced, unpriced, borrowed, start_count };
-    rememberExactPrismCounts(result, priced_r);
-    return result;
+    const exact_priced: Record<PrismPartId, ExactRationalTuple> = {
+        input_wake_ups: toRationalTuple(priced_r.input_wake_ups),
+        output_wake_ups_assembling_machine: toRationalTuple(priced_r.output_wake_ups_assembling_machine),
+        output_wake_ups_foundry: toRationalTuple(priced_r.output_wake_ups_foundry),
+        output_wake_ups_electromagnetic_plant: toRationalTuple(priced_r.output_wake_ups_electromagnetic_plant),
+        output_wake_ups_other_machine: toRationalTuple(priced_r.output_wake_ups_other_machine),
+        extra_pickups: toRationalTuple(priced_r.extra_pickups),
+        switches: toRationalTuple(priced_r.switches),
+        switch_ons_at_rest: toRationalTuple(priced_r.switch_ons_at_rest),
+        wired_inserters: toRationalTuple(priced_r.wired_inserters),
+        deciders: toRationalTuple(priced_r.deciders),
+        counters: toRationalTuple(priced_r.counters),
+    };
+    return { priced, unpriced, borrowed, start_count, exact_priced };
 }

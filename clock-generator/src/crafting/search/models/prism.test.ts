@@ -461,4 +461,69 @@ describe("Prism 1.0 uncertainty checks", () => {
         expect(ranked.uncertainty!.price_uncertain).toBe(true);
         expect(ranked.uncertainty!.disputed_prices).toEqual(["deciders"]);
     });
+
+    it("keeps exact ties and price-reversal certainty identical across shallow copies, structuredClone, and JSON round-trips", () => {
+        // B's wakeups cost (244 * 85 + 295 * 308) / 3600 = 31 ns/tick, so changing deciders from 8.4 to 31 ties exactly and A still wins by wakes.
+        const a = clockOf("a", {
+            ranking: { wake_ups_per_minute: 0 },
+            counts: countsOf({
+                switches: 240,
+                switch_ons_at_rest: 120,
+                wired_inserters: 2,
+                deciders: 3,
+                counters: 1,
+            }),
+        });
+        const b = clockOf("b", {
+            ranking: { wake_ups_per_minute: 539 },
+            counts: countsOf({
+                input_wake_ups: 244,
+                output_wake_ups_assembling_machine: 295,
+                switches: 240,
+                switch_ons_at_rest: 120,
+                wired_inserters: 2,
+                deciders: 2,
+                counters: 1,
+            }),
+        });
+        const baseline = rankFinishedList([a, b], "prism-1-0");
+        expect(baseline.order).toEqual([0, 1]);
+        expect(baseline.reasons).toEqual(["estimate"]);
+        expect(baseline.uncertainty!.price_uncertain).toBe(false);
+        expect(baseline.uncertainty!.uncertain).toBe(false);
+        expect(baseline.uncertainty!.disputed_prices).toEqual([]);
+        for (const variant of [
+            [{ ...a, prism_estimate: { ...a.prism_estimate! } }, { ...b, prism_estimate: { ...b.prism_estimate! } }],
+            structuredClone([a, b]),
+            JSON.parse(JSON.stringify([a, b])) as typeof a[],
+        ]) {
+            const ranked = rankFinishedList(variant, "prism-1-0");
+            expect(ranked.order).toEqual(baseline.order);
+            expect(ranked.reasons).toEqual(baseline.reasons);
+            expect(ranked.uncertainty).toEqual(baseline.uncertainty);
+        }
+    });
+
+    it("orders a genuine tiny cost difference smaller than float64 ULP strictly by estimate with no tolerance band", () => {
+        // Difference is 85 / (3600 * 1e14) ns/tick (~2.36e-16 ns/tick): both display 10.8 in float64, yet B is strictly cheaper.
+        const a_counts: PrismClockCounts = {
+            ...countsOf({ counters: 1, input_wake_ups: 1e-14 }),
+            exact_priced: { input_wake_ups: ["1", "100000000000000"] },
+        };
+        const b_counts: PrismClockCounts = countsOf({ counters: 1 });
+        const a = clockOf("a", { ranking: { wake_ups_per_minute: 0, signals_per_minute: 10 }, counts: a_counts });
+        const b = clockOf("b", { ranking: { wake_ups_per_minute: 0, signals_per_minute: 20 }, counts: b_counts });
+        expect(a.prism_estimate!.ns_per_tick).toBe(10.8);
+        expect(b.prism_estimate!.ns_per_tick).toBe(10.8);
+        for (const variant of [
+            [a, b],
+            [{ ...a, prism_estimate: { ...a.prism_estimate! } }, { ...b, prism_estimate: { ...b.prism_estimate! } }],
+            structuredClone([a, b]),
+            JSON.parse(JSON.stringify([a, b])) as typeof a[],
+        ]) {
+            const ranked = rankFinishedList(variant, "prism-1-0");
+            expect(ranked.order).toEqual([1, 0]);
+            expect(ranked.reasons).toEqual(["estimate"]);
+        }
+    });
 });

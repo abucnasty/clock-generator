@@ -12,6 +12,21 @@ export interface Rational {
     readonly den: bigint;
 }
 
+/** Plain JSON- and structuredClone-safe `[numerator, denominator]` representation of an exact rational. */
+export type ExactRationalTuple = readonly [string, string];
+
+export function toRationalTuple({ num, den }: Rational): ExactRationalTuple {
+    return [num.toString(), den.toString()];
+}
+
+export function fromRationalTuple(tuple: ExactRationalTuple | undefined): Rational | null {
+    if (!Array.isArray(tuple) || tuple.length !== 2) return null;
+    const [num_str, den_str] = tuple;
+    if (typeof num_str !== "string" || typeof den_str !== "string") return null;
+    if (!/^-?\d+$/.test(num_str) || !/^[1-9]\d*$/.test(den_str)) return null;
+    return makeRational(BigInt(num_str), BigInt(den_str));
+}
+
 const ZERO_RATIONAL: Rational = Object.freeze({ num: 0n, den: 1n });
 
 function gcdBigInt(a: bigint, b: bigint): bigint {

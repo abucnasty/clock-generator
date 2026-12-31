@@ -35,7 +35,7 @@ export {
     type OrdinaryRankingModelId, type PrismRankingModelId, type RankingModelId, type PreferenceModel, type RankingModelIdentity, type SemanticVersion,
 } from "./models/ordinary";
 export {
-    PRISM_1_0_PRICES, PRISM_1_0_UNPRICED_ITEMS, estimatePrismClock, rankFinishedList, rememberExactPrismCounts,
+    PRISM_1_0_PRICES, PRISM_1_0_UNPRICED_ITEMS, estimatePrismClock, rankFinishedList,
     type FinishedListClock, type FinishedListReason, type PrismBorrowedCount, type PrismBorrowedEstimate,
     type PrismClockCounts, type PrismClockEstimate, type PrismCountUnit, type PrismDisputedPartId,
     type PrismEstimatePart, type PrismPartId, type PrismPickUncertainty, type PrismPriceReversal,
