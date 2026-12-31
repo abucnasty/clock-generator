@@ -1320,9 +1320,14 @@ it('shows calculated hand for stored override_stack_size 0, keeps ground bulk in
             ]));
         });
         await waitFor(() => expect(now().facts.read_state).toBe('failed'), SLOW);
+        expect(document.querySelector('[data-read-status="failed"]')?.textContent).toContain('read failed in test');
         await act(async () => { now().select([fail_num]); });
         expect(sceneItemOf(fail_num)?.hand).toBeUndefined();
         expect((inSettings().getByLabelText(/^Hand size/) as HTMLInputElement).value).toBe('');
+        await clickView('List');
+        expect(document.querySelector('[data-list-table]')).toBeTruthy();
+        expect(document.querySelector('[data-read-status="failed"]')?.textContent).toContain('read failed in test');
+        await clickView('Layout');
     } finally {
         worker = prevWorker;
     }
