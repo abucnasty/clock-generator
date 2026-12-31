@@ -54,9 +54,10 @@ export function withInserterEnableControl(
 export function chestContentsField(
     chest_type: string,
     stated: ChestOverride | undefined,
+    unused_unknown_feed = false,
 ): { contents?: ChestOverride["contents"] } {
     const contents = stated?.contents;
-    if (contents === undefined) return {};
+    if (unused_unknown_feed || contents === undefined) return {};
     const by_slot = isSlotContainer(chest_type);
     if (!by_slot && chest_type !== "rocket-silo") return {};
     return contents.every(entry => ("slot" in entry) === by_slot) ? { contents } : {};

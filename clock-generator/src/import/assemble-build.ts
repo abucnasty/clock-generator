@@ -388,7 +388,7 @@ export function assemble(
                 recipe_quality: (ofKind(e, "rocket-silo")?.recipe_quality ?? "normal") as "normal",
                 ...siloCraftingSpeedField(speed_of.get(c.entity_number), stated),
                 productivity: percent(speed_of.get(c.entity_number)?.productivity),
-                ...chestContentsField(c.chest_type, stated),
+                ...chestContentsField(c.chest_type, stated, flows.unknown_feed_chests?.has(c.entity_number) === true),
                 position: position(e),
             } as ChestConfig;
         }
@@ -399,7 +399,7 @@ export function assemble(
                 id: c.id,
                 ...(c.chest_type === "cargo-wagon" && { quality: e.quality }),
                 ...(slot_filters.length > 0 && { slot_filters }),
-                ...chestContentsField(c.chest_type, inputs.chest_overrides?.[c.entity_number]),
+                ...chestContentsField(c.chest_type, inputs.chest_overrides?.[c.entity_number], flows.unknown_feed_chests?.has(c.entity_number) === true),
                 position: position(e),
             } as ChestConfig;
         }

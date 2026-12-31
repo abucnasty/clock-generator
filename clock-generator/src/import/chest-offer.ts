@@ -24,11 +24,11 @@ export type ChestOffer = {
 
 /**
  * What a plain container, vehicle, or rocket silo offers:
- * when `stated_contents` is provided, it replaces `slot_filters` as a source (yielding stated items plus incoming feeds)
- * without making stated items proven blueprint feeds. When `has_unknown_feed` is true, the container offers `null`
- * (matching an unstated chest with unknown contents): stated starting contents are not used until the user closes the
- * unknown feed by stating what the upstream chest holds or by filtering the inserter. Otherwise non-empty `slot_filters`
- * apply, falling back to `incoming`.
+ * when `stated_contents` is provided and no incoming feed is unknown, it replaces `slot_filters` as a source
+ * (yielding stated items plus incoming feeds) without making stated items proven blueprint feeds. When `has_unknown_feed`
+ * is true, it falls through to the exact unstated behavior (non-empty `slot_filters`, else `incoming`): stated starting
+ * contents are ignored and listed in `unused` until the user closes the unknown feed by stating what the upstream chest
+ * holds or by filtering the inserter.
  */
 export function chestOffer(
     slot_filters: ItemSet,
@@ -36,10 +36,7 @@ export function chestOffer(
     stated_contents?: ItemSet,
     has_unknown_feed = false,
 ): ChestOffer {
-    if (stated_contents !== undefined) {
-        if (has_unknown_feed) {
-            return { items: null, proven: new ItemSet(), has_stated_contents: false, has_unknown_feed: true };
-        }
+    if (stated_contents !== undefined && !has_unknown_feed) {
         return {
             items: new ItemSet([...stated_contents, ...(incoming ?? [])]),
             proven: new ItemSet(),

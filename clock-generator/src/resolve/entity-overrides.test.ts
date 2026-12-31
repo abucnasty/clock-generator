@@ -1072,11 +1072,15 @@ describe("shared unknown-feed rule table", () => {
 
         if (feed === "unknown") {
             const unstated_read = readOf(fed_stored);
-            expect(stated_read.build.machines.map(machine => machine.recipe.name)).toEqual(unstated_read.build.machines.map(machine => machine.recipe.name));
-            expect(stated_read.questions.map(question => question.key)).toEqual(unstated_read.questions.map(question => question.key));
-            expect(stated_read.build.silo_blockers).toEqual(unstated_read.build.silo_blockers);
-            expect(stated_read.unused).toContainEqual({ entity_number: 50, field: "contents" });
-            expect(readOf(edit(fed_stored, 50, { contents: [] })).unused).toContainEqual({ entity_number: 50, field: "contents" });
+            const stripMeta = (read: LayoutBuildRead) => {
+                const { unknown_feed_chests: _u, ...build } = read.build;
+                return { build, questions: read.questions, config: read.config };
+            };
+            expect(stripMeta(stated_read)).toEqual(stripMeta(unstated_read));
+            expect(stated_read.unused).toEqual([...unstated_read.unused, { entity_number: 50, field: "contents" }]);
+            const empty_read = readOf(edit(fed_stored, 50, { contents: [] }));
+            expect(stripMeta(empty_read)).toEqual(stripMeta(unstated_read));
+            expect(empty_read.unused).toEqual([...unstated_read.unused, { entity_number: 50, field: "contents" }]);
             return;
         }
         expect(stated_read.unused).not.toContainEqual({ entity_number: 50, field: "contents" });
@@ -1095,5 +1099,68 @@ describe("shared unknown-feed rule table", () => {
         else if (expects_ore) expect(recipes).toEqual(["iron-plate"]);
         else if (expects_plate) expect(recipes).toEqual(["steel-plate"]);
         else expect(recipes).toEqual([]);
+    });
+
+    it.each(["cargo-wagon", "car", "rocket-silo"] as const)("drops unused stated coal from effective %s rows so furnace fuel matches the unstated build", kind => {
+        const is_silo = kind === "rocket-silo";
+        const chest = is_silo
+            ? at(50, "rocket-silo", 0.5, -4.5, { recipe: "rocket-part" })
+            : at(50, kind, 0.5, -1.5, kind === "cargo-wagon" ? { orientation: 0.25 } : { orientation: 0 });
+        const stored = savedBlueprinted([
+            at(60, "steel-chest", 0.5, is_silo ? -10.5 : -3.5),
+            arm(61, 0.5, is_silo ? -9.5 : -2.5),
+            chest,
+            arm(10, 0.5, 0.5),
+            at(1, "stone-furnace", 0, 2, { recipe: "iron-plate" }),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        const coal = is_silo ? [{ item: COAL, count: 5 }] : [{ slot: 1, item: COAL, count: 5 }];
+        const unstated = readOf(stored);
+        const stated = readOf(edit(stored, 50, { contents: coal }));
+        const stripMeta = (read: LayoutBuildRead) => {
+            const { unknown_feed_chests: _u, ...build } = read.build;
+            return { build, questions: read.questions, config: read.config };
+        };
+        expect(stripMeta(stated)).toEqual(stripMeta(unstated));
+        expect(stated.unused).toEqual([...unstated.unused, { entity_number: 50, field: "contents" }]);
+        expect(fuelReachesMachine(stated.config!, machineByNumber(stated, 1)!.id, COAL)).toBe(false);
+        expect(machineFuelOf(machineByNumber(stated, 1)!, stated.config!)).toEqual(WOOD);
+    });
+
+    it("preserves a separate known incoming feed when unused contents are ignored behind an unknown feed", () => {
+        const stripMeta = (read: LayoutBuildRead) => {
+            const { unknown_feed_chests: _u, ...build } = read.build;
+            return { build, questions: read.questions, config: read.config };
+        };
+        const withSeparateFeed = (item: string, end_entities: Parameters<typeof blueprintOf>[0]) => savedBlueprinted([
+            at(60, "steel-chest", -3.5, -1.5),
+            at(61, "stack-inserter", -2.5, -1.5, { direction: 12, quality: "legendary" }),
+            stock(62, 0.5, -4.5, item),
+            arm(63, 0.5, -3.5),
+            at(50, "cargo-wagon", 0.5, -1.5, { orientation: 0.25 }),
+            at(10, "stack-inserter", 3.5, -1.5, { direction: 12, quality: "legendary" }),
+            ...end_entities,
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+
+        // Auto-request silo keeps blocker from known iron-ore feed.
+        const auto_silo = withSeparateFeed("iron-ore", [at(1, "rocket-silo", 8.5, -1.5, { recipe: "rocket-part", use_transitional_requests: true })]);
+        expect(stripMeta(readOf(edit(auto_silo, 50, { contents: [] })))).toEqual(stripMeta(readOf(auto_silo)));
+        expect(readOf(edit(auto_silo, 50, { contents: [] })).build.silo_blockers).toBeDefined();
+
+        // End silo with known rocket-fuel feed keeps remove_cargo off.
+        const end_silo = withSeparateFeed("rocket-fuel", [at(1, "rocket-silo", 8.5, -1.5, { recipe: "rocket-part" })]);
+        expect(stripMeta(readOf(edit(end_silo, 50, { contents: [] })))).toEqual(stripMeta(readOf(end_silo)));
+        expect(siloOf(readOf(edit(end_silo, 50, { contents: [] })))).not.toHaveProperty("remove_cargo");
+
+        // Furnace keeps iron-plate recipe directly, through a belt, and through an unstated car.
+        for (const end_entities of [
+            [at(1, "stone-furnace", 5, -2)],
+            [...belts(31, 3, 4.5, -1.5), at(11, "stack-inserter", 7.5, -1.5, { direction: 12, quality: "legendary" }), at(1, "stone-furnace", 9, -2)],
+            [at(55, "car", 5.5, -1.5, { orientation: 0 }), at(11, "stack-inserter", 6.5, -1.5, { direction: 12, quality: "legendary" }), at(1, "stone-furnace", 8, -2)],
+        ]) {
+            const stored = withSeparateFeed("iron-ore", end_entities);
+            const stated = readOf(edit(stored, 50, { contents: [] }));
+            expect(stripMeta(stated)).toEqual(stripMeta(readOf(stored)));
+            expect(stated.build.machines.map(machine => machine.recipe.name)).toEqual(["iron-plate"]);
+        }
     });
 });
