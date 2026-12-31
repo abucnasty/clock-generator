@@ -22,7 +22,7 @@ export type BuildFormat =
 const DRAFT_FORMAT = 3;
 const CONFIGURATION_FORMAT = 2;
 
-const DRAFT_MESSAGE = "This build is a draft from a preview of the Layout view, and this version does not open drafts: paste the blueprint again to make the build.";
+const DRAFT_MESSAGE = "This build is a draft from a preview of the Layout view, and this version does not open drafts. Paste its blueprint again, or place its entities again.";
 
 /** The two numbers of a format's text; undefined for any other text, also for one with a leading zero */
 function numbersOf(text: string): [number, number] | undefined {

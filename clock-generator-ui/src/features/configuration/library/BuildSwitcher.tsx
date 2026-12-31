@@ -23,7 +23,7 @@ import {
     useTheme,
 } from '@mui/material';
 import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
-import { BUILDS_HEADING, REFUSED_BUILD_DOWNLOAD, REFUSED_BUILD_LABELS, REFUSED_BUILD_REMOVE } from '@/utils/buildLibrary';
+import { BUILDS_HEADING, REFUSED_BUILD_DOWNLOAD, REFUSED_BUILD_REMOVE, refusedBuildText } from '@/utils/buildLibrary';
 import type { RefusedBuild } from './libraryTypes';
 
 interface BuildRow {
@@ -202,7 +202,7 @@ export function BuildSwitcher({ ref, builds, current_id, current_title, onOpen, 
                         <WarningAmber fontSize="small" sx={{ color: 'warning.main' }} />
                         <ListItemText
                             primary={build.title}
-                            secondary={REFUSED_BUILD_LABELS[build.refused.problem]}
+                            secondary={refusedBuildText(build.refused)}
                             slotProps={{ primary: { noWrap: true } }}
                         />
                     </Box>,

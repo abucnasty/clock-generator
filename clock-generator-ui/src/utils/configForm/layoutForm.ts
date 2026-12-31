@@ -1,7 +1,8 @@
-import { exceedsRatePrecision, isPositiveRate, LAYOUT_BUILD_FORMAT, layoutBuildFormatProblem } from 'clock-generator/light';
+import { buildFormatOf, exceedsRatePrecision, isPositiveRate, LAYOUT_BUILD_FORMAT, layoutBuildFormatProblem } from 'clock-generator/light';
 import type { EditOutcome } from 'clock-generator/light';
 import type { Config, LayoutBuild } from 'clock-generator/browser';
 import type { LayoutRead } from '@/worker/layoutTypes';
+import { REFUSES_DRAFTS } from '@/utils/refusesDrafts';
 import { configToFormData } from './configMapping';
 import type { ConfigFormData, MachineFormData, OpenLayout } from './formData';
 
@@ -13,9 +14,11 @@ const MOST_STEPS = 100;
 
 /**
  * Whether a value is saved as its blueprint, by its format and its blueprint alone: the worker checks the rest. One that
- * has this format and no blueprint is none of ours, and is refused as every other unknown format.
+ * has this format and no blueprint is none of ours, and is refused as every other unknown format. Once drafts are refused,
+ * a build of the Layout view is one saved as its records, by its format alone.
  */
 export function isLayoutBuild(value: unknown): value is LayoutBuild {
+    if (REFUSES_DRAFTS) return buildFormatOf(value).kind === 'open';
     if (layoutBuildFormatProblem(value) !== null) return false;
     const { blueprint } = value as { blueprint?: unknown };
     return typeof blueprint === 'object' && blueprint !== null && !Array.isArray(blueprint);

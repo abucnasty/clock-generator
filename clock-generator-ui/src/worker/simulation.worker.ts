@@ -3,6 +3,7 @@ import { verifyComparison, type KeplerOpen } from './keplerSession';
 import type { KeplerRequest, CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, TaskCompletedResponse, TaskRequest, WorkerRequest, WorkerResponse, PricedProofRequest, ProofIdentity } from './types';
 import { buildKeyOf, canonicalRate, isItemRef, Option, outputLineFallbackFact, withoutPastedBuild } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
+import { formatProblemOf, formatSentence } from '../utils/formatProblem';
 import { missingDataSections, type InternalError } from '../utils/internalError';
 /**
  * Web Worker for running clock-generator simulation.
@@ -383,8 +384,8 @@ function storedBlueprint({ text, removed_entities }: Extract<EngineQuery, { kind
 
 /** The saved form state, with its belt pickups as this version writes them and without a pasted blueprint that cannot be read, and why it cannot be loaded, or null when it can */
 function savedConfig(config: unknown): EngineAnswers['saved-config'] {
-    const refused = clock_generator.configFormatProblem(config);
-    if (refused !== null) return { problem: refused === 'old' ? 'made before this format' : 'made by a newer version of the site', form: config, refused };
+    const refused = formatProblemOf(config);
+    if (refused !== null) return { problem: formatSentence(config) ?? (refused === 'old' ? 'made before this format' : 'made by a newer version of the site'), form: config, refused };
     // the format is of the saved text; the form state loaded has none
     const { format: _format, ...form } = clock_generator.normalizePickupCaptureConfig(clock_generator.withReadablePastedBuild(config)) as Record<string, unknown>;
     void _format;
@@ -398,7 +399,7 @@ function savedConfig(config: unknown): EngineAnswers['saved-config'] {
  * format's `format` key, or with a newer one, is refused before any check.
  */
 function configFile(config: unknown): EngineAnswers['config-file'] {
-    const refused = clock_generator.configFormatProblem(config);
+    const refused = formatProblemOf(config);
     if (refused !== null) throw new Error(REFUSED_CONFIG_ERRORS[refused]);
     const result = parseFormConfig(clock_generator.ConfigSchema, withoutDestroyedFluidSetpoint(clock_generator.normalizePickupCaptureConfig(clock_generator.withReadablePastedBuild(config))));
     if (!result.success) {

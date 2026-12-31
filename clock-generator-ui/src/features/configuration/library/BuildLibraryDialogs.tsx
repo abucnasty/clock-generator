@@ -1,7 +1,7 @@
 import { Button, TextField, Typography } from '@mui/material';
 import { useState } from 'react';
 import { AppDialog } from '@/controls/AppDialog';
-import { RefusedConfigDialog, type RefusedKind } from '@/components/RefusedConfigDialog';
+import { RefusedConfigDialog, type RefusedConfig } from '@/components/RefusedConfigDialog';
 
 const SUMMARY_ID = 'shared-build-summary';
 const PLACE_ID = 'shared-build-place';
@@ -33,7 +33,7 @@ interface BuildLibraryDialogsProps {
     rename: RenameBuildDialogProps;
     shared: OpenSharedBuildDialogProps;
     /** A share link whose build is of another format; null when there is none */
-    refused: RefusedKind | null;
+    refused: RefusedConfig | null;
     onCloseRefused: () => void;
     /** Paste from Factorio, offered in place of a refused shared build */
     onPasteRefused: () => void;
@@ -46,7 +46,7 @@ export function BuildLibraryDialogs({ rename: { key_value, ...rename }, shared, 
     return <>
         <RenameBuildDialog key={key_value} {...rename} onExited={onExited} />
         <OpenSharedBuildDialog {...shared} onExited={onExited} />
-        <RefusedConfigDialog kind={refused} onPaste={onPasteRefused} onClose={onCloseRefused} />
+        <RefusedConfigDialog refused={refused} onPaste={onPasteRefused} onClose={onCloseRefused} />
     </>;
 }
 

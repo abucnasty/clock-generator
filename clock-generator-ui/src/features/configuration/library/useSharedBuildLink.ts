@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Config } from 'clock-generator/browser';
 import { askEngine } from '@/worker/engineClient';
 import { refusedConfigOf } from '@/worker/types';
-import { retiredPeriodSettingsOf, retiredPeriodSettingsSentence, type ConfigFormatProblem } from 'clock-generator/light';
+import { retiredPeriodSettingsOf, retiredPeriodSettingsSentence } from 'clock-generator/light';
 import { decodeShareLink, readShareHash, shareInvalidMessage, shareRetiredMessage, SHARE_PROBLEM_MESSAGES, type SharedBuild } from '@/utils/shareLink';
 import { readConfigFile } from '@/utils/configForm/formConfig';
+import { formatSentence } from '@/utils/formatProblem';
+import type { RefusedConfig } from '@/components/RefusedConfigDialog';
 import { useNotify } from '@/hooks/useMessages';
 
 interface QueuedLink {
@@ -44,7 +46,7 @@ export function useSharedBuildLink(ready: boolean) {
     });
     const [pending, setPending] = useState<SharedBuild | null>(null);
     // a link whose build the site does not read for its format: the page shows the message in place of the build
-    const [refused, setRefused] = useState<ConfigFormatProblem | null>(null);
+    const [refused, setRefused] = useState<RefusedConfig | null>(null);
     const pending_ref = useRef(pending);
     useEffect(() => {
         pending_ref.current = pending;
@@ -83,7 +85,7 @@ export function useSharedBuildLink(ready: boolean) {
             } catch (error) {
                 const refusal = refusedConfigOf(error);
                 if (refusal !== null) {
-                    if (alive) setRefused(refusal);
+                    if (alive) setRefused({ kind: refusal, sentence: formatSentence(decoded.config) });
                     return;
                 }
                 if (alive) notify({ severity: 'error', text: shareInvalidMessage(error instanceof Error ? error.message : String(error)) });
