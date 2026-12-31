@@ -5,15 +5,11 @@ import { isStoppedByCircuit } from "../record/enabled";
 import { value } from "../record/fields";
 import { FILTER_ROWS } from "../record/filter";
 import { recordKind, type RecordOfKind } from "../record/kind";
+import { EDITOR_LOADER } from "../record/kinds";
 import { StatedItemSchema } from "../record/stated";
-
-/** The loader of the mod Editor Extensions. The game data does not have it, and the import reads its item from its filters. */
-const EDITOR_LOADER = "ee-infinity-loader";
 
 export const LOADER = recordKind({
     kind: "loader",
-    types: ["loader", "loader-1x1"],
-    names: [EDITOR_LOADER],
     blueprint: {
         type: value(z.enum(["input", "output"])),
         use_filters: value(z.boolean()),

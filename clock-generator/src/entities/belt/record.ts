@@ -26,7 +26,6 @@ export const STATED_ON_BELT = {
 
 export const BELT = recordKind({
     kind: "belt",
-    types: ["transport-belt"],
     blueprint: {},
     circuit_set: ENABLED_BY_CIRCUIT,
     stated: STATED_ON_BELT,

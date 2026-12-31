@@ -32,7 +32,6 @@ function handValueOf(control: EnableControlOverrideConfig | undefined): FieldPat
 
 export const DRILL = recordKind({
     kind: "drill",
-    types: ["mining-drill"],
     blueprint: {},
     items: { module_inventory: 2 },
     circuit_set: ENABLED_BY_CIRCUIT,

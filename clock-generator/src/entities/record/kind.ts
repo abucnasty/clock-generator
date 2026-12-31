@@ -4,6 +4,7 @@ import { strictObject } from "../../config/zod-issues";
 import { COMMON_NEEDED, COMMON_STATED, RowNumberSchema, type CommonRecord } from "./common";
 import { BlueprintRestSchema, optionalSchemas, schemasOf, type Fields, type StatedValues } from "./fields";
 import { ItemRequestsSchema, ModulesSchema, type StoredItems } from "./items";
+import type { KindName } from "./kinds";
 import type { FieldPath } from "./refusal";
 
 /** What the circuits of a blueprint do at one entity. No record keeps them, only what they set. */
@@ -18,12 +19,8 @@ type Schemas = Readonly<Record<string, z.ZodType>>;
 /** With `module_inventory`, the number of the inventory that takes modules, the record has `modules` too */
 interface ItemsOfKind { module_inventory?: number }
 
-interface KindSpec<Kind extends string, Blueprint extends Fields, Items extends ItemsOfKind | undefined, CircuitSet, Stated extends Schemas> {
+interface KindSpec<Kind extends KindName, Blueprint extends Fields, Items extends ItemsOfKind | undefined, CircuitSet, Stated extends Schemas> {
     kind: Kind;
-    /** The types in the game data that are of this kind */
-    types: readonly string[];
-    /** The prototypes that are of this kind though the game data does not have them */
-    names?: readonly string[];
     /** The game's own keys, each of which a blueprint can leave out */
     blueprint: Blueprint;
     /** Only for a kind whose key `items` counts */
@@ -41,9 +38,7 @@ export type RecordOf<Kind extends string, Blueprint extends Fields, Items, Circu
     & { [Key in keyof Stated]?: z.output<Stated[Key]> };
 
 export interface RecordKind<Record extends CommonRecord = CommonRecord> {
-    readonly kind: string;
-    readonly types: readonly string[];
-    readonly names: readonly string[];
+    readonly kind: KindName;
     readonly blueprint: Fields;
     readonly items?: ItemsOfKind;
     readonly circuit_set?: { of(circuit: Circuit): unknown };
@@ -54,11 +49,11 @@ export interface RecordKind<Record extends CommonRecord = CommonRecord> {
 
 export type RecordOfKind<Of extends RecordKind> = z.output<Of["schema"]>;
 
-export function recordKind<const Kind extends string, const Blueprint extends Fields, const Stated extends Schemas, const Items extends ItemsOfKind | undefined = undefined, CircuitSet = unknown>(
+export function recordKind<const Kind extends KindName, const Blueprint extends Fields, const Stated extends Schemas, const Items extends ItemsOfKind | undefined = undefined, CircuitSet = unknown>(
     spec: KindSpec<Kind, Blueprint, Items, CircuitSet, Stated>,
     problemOf?: (record: RecordOf<Kind, Blueprint, Items, CircuitSet, Stated>) => { path: FieldPath; reason: string } | undefined,
 ): RecordKind<RecordOf<Kind, Blueprint, Items, CircuitSet, Stated>> {
-    const { kind, types, names = [], blueprint, items, circuit_set, stated } = spec;
+    const { kind, blueprint, items, circuit_set, stated } = spec;
     const groups: Schemas[] = [
         { kind: z.literal(kind), prototype: z.string(), ...schemasOf(COMMON_NEEDED) },
         optionalSchemas({ ...schemasOf(COMMON_STATED), number: RowNumberSchema, blueprint_rest: BlueprintRestSchema }),
@@ -71,5 +66,5 @@ export function recordKind<const Kind extends string, const Blueprint extends Fi
     const twice = fields.find((field, index) => fields.indexOf(field) !== index);
     if (twice !== undefined) throw new Error(`The record of ${kind} states ${twice} twice`);
     const schema = strictObject(Object.assign({}, ...groups)) as unknown as z.ZodType<RecordOf<Kind, Blueprint, Items, CircuitSet, Stated>>;
-    return { kind, types, names, blueprint, items, circuit_set, schema, problemOf };
+    return { kind, blueprint, items, circuit_set, schema, problemOf };
 }

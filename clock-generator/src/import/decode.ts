@@ -27,6 +27,8 @@ export type DecodeOutcome =
     | { kind: "problem"; problem: DecodeProblem }
     | { kind: "blueprint"; version: GameVersion | null; entities: BlueprintEntityRead[]; tiles?: BlueprintTile[]; circuit_wires?: true };
 
+export type DecodedBlueprint = Extract<DecodeOutcome, { kind: "blueprint" }>;
+
 export type BlueprintTile = { name: string; position: { x: number; y: number } };
 
 type Json = Record<string, unknown>;
