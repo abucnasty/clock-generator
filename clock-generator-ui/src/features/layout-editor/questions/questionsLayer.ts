@@ -102,19 +102,26 @@ export function questionsLayerOf(editor: Editor): PictureLayer | null {
         }
     }
 
-    const problem_keys = new Set<string>();
+    const problem_frames = new Set<string>();
+    const problem_badges = new Set<string>();
     const addProblemEntity = (entity_number: number) => {
         const entity = entityOf(entity_number);
-        if (entity !== null && !question_badges.has(entity.key)) problem_keys.add(entity.key);
+        if (entity === null) return;
+        if (!question_badges.has(entity.key)) problem_badges.add(entity.key);
+        for (const piece of piecesOf(entities, entity)) {
+            const tile = entityOf(piece);
+            if (tile !== null && !question_frames.has(tile.key)) problem_frames.add(tile.key);
+        }
     };
     for (const { entity_number } of facts.blockers.requester_blockers) addProblemEntity(entity_number);
     for (const { entity_number } of facts.blockers.silo_blockers) addProblemEntity(entity_number);
     for (const { entity_number } of facts.blockers.paste_causes) addProblemEntity(entity_number);
+    for (const { entity_number } of facts.blockers.stated_contradictions) addProblemEntity(entity_number);
     for (const note of facts.notes) {
         if (note.code === 'machine:no-recipe' || note.code === 'furnace:no-product') addProblemEntity(note.entity_number);
     }
 
-    if (ground_keys.size === 0 && question_frames.size === 0 && problem_keys.size === 0) return null;
+    if (ground_keys.size === 0 && question_frames.size === 0 && problem_frames.size === 0) return null;
 
     return {
         key: 'questions',
@@ -123,9 +130,9 @@ export function questionsLayerOf(editor: Editor): PictureLayer | null {
                 const item = scene.by_key.get(key);
                 if (item !== undefined) paintIssueMark(surface, item.rect, question_badges.has(key) ? '?' : null);
             }
-            for (const key of problem_keys) {
+            for (const key of problem_frames) {
                 const item = scene.by_key.get(key);
-                if (item !== undefined) paintIssueMark(surface, item.rect, '!');
+                if (item !== undefined) paintIssueMark(surface, item.rect, problem_badges.has(key) ? '!' : null);
             }
             for (const key of ground_keys) {
                 const item = scene.by_key.get(key);

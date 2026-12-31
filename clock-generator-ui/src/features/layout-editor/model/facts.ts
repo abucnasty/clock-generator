@@ -59,7 +59,7 @@ export interface BuildFacts {
     /** Plain reason when `read_state` is `failed`, `refused` or `problem`; null otherwise */
     read_error: string | null;
     /** What no answer to a question settles and what keeps the build from a clock, as `pasteBlockers` words it */
-    blockers: Required<Pick<ImportBuild, 'missing_circuit_recipes' | 'requester_blockers' | 'silo_blockers' | 'paste_causes'>>;
+    blockers: Required<Pick<ImportBuild, 'missing_circuit_recipes' | 'requester_blockers' | 'silo_blockers' | 'paste_causes' | 'stated_contradictions'>>;
     /** The recipes to choose from for each machine whose recipe a circuit sets */
     circuit_recipes: ReadonlyMap<number, readonly string[]>;
     /** What is stated and changes nothing, by the name that its field has in the contract */
@@ -99,6 +99,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
     const {
         notes = [], ignored = [], shared_lanes = [], single_item_lanes = [], research, units = [], parts = [], products = [], speeds = [], selection,
         circuit_recipe_choices = [], missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], paste_causes = [],
+        stated_contradictions = [],
     }: Partial<ImportBuild> = read?.build ?? {};
     const note_context: BuildFacts['note_context'] = read === null ? null : {
         copy_offset: read.build.copy_offset,
@@ -125,7 +126,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         research_bonuses: research?.bonuses ?? null,
         read_state,
         read_error,
-        blockers: { missing_circuit_recipes, requester_blockers, silo_blockers, paste_causes },
+        blockers: { missing_circuit_recipes, requester_blockers, silo_blockers, paste_causes, stated_contradictions },
         circuit_recipes: new Map(circuit_recipe_choices.map(({ entity_number, options }) => [entity_number, options])),
         unused: (read?.unused ?? []).map(({ field, ...where }) => ({ ...where, field: contractFieldOf(field) })),
         sections: parts.map(({ key, units: of_part, copies }) => ({ key, entities: entitiesOfUnits(of_part), ...(copies !== undefined && { copies }) })),

@@ -9,6 +9,7 @@ import App from './App';
 import { MessageProvider } from '@/components/Messages';
 import type * as Configuration from '@/features/configuration';
 import { EDITOR_PARTS, useEditor, type Editor, type EditorPart } from '@/features/layout-editor';
+import cableFastBlueprint from 'clock-generator/resources/config-samples/intermediates/copper-cable/copper-cable-fast-build.blueprint?raw';
 import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
 import { pageWidth } from '@/test/fixtures';
 import { cableLayout, withCircuits, withRecord } from '@/test/layoutBuild';
@@ -625,4 +626,34 @@ it('distinguishes fine belt-conflict rates (1.001 vs 1.002) and keeps the chosen
     const belt_entity = editor().entityOf(10)!;
     const lane_1_rates = editor().facts.beltOf(belt_entity)?.lanes[0].stated.supply_rate;
     expect(lane_1_rates?.map(entry => entry.value)).toEqual([1.002]);
+});
+
+it('shows a stated stack-size contradiction on copper-cable-fast belt 18 lane 2, stops Generate, and links to its belt', async () => {
+    const text = cableFastBlueprint.trim();
+    const research = cableBuild().research;
+    const inputs = { research, answers: {}, setpoint: { item: itemRef('copper-cable'), copies: 1 } };
+    const imported = engine.importBlueprint(text, inputs, factorio_data);
+    if (imported.kind === 'problem') throw new Error(imported.problem);
+    const build = engine.layoutBuildOfPaste(text, inputs, imported, factorio_data, { items_per_second: 1 });
+    if ('kind' in build) throw new Error(build.problem);
+
+    const editor = await openBuild(build);
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+
+    // State stacks of 4 on belt 18 lane 2 (fed only by fast-inserter) -> stated_contradictions stops Generate with a belt link
+    await act(async () => {
+        editor().edit(setBeltAdditions(18, { lane_2: { stack_size: 4 } }));
+    });
+    await waitFor(() => expect(issuesBox()?.textContent).toContain('Belt 2, lane 2 is stated with stacks of 4'), SLOW);
+    expect(generateButton().disabled).toBe(true);
+
+    // Clicking "Belt 2" in the problem selects Belt 2 and opens its settings
+    await click(within(issuesBox()!).getByRole('button', { name: 'Belt 2' }));
+    await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Belt 2/ })).toBeTruthy(), SLOW);
+
+    // Clearing the contradiction re-enables Generate
+    await act(async () => {
+        editor().edit(setBeltAdditions(18, { lane_2: { stack_size: undefined } }));
+    });
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
 });

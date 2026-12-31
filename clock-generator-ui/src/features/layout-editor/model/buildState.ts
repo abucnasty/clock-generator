@@ -53,6 +53,9 @@ export function buildStateOf({ build, read }: Pick<OpenLayout, 'build' | 'read'>
     for (const cause of read.build.paste_causes ?? []) {
         found.push({ text: IMPORT_CAUSE_WORDS.paste({ ...cause, entity_number: shownNumber(cause.entity_number) }, labelOfItem), target: { kind: 'layout-entity', entity_number: cause.entity_number } });
     }
+    for (const { entity_number, reason } of read.build.stated_contradictions ?? []) {
+        found.push({ text: reason, target: { kind: 'layout-entity', entity_number } });
+    }
     const questions = read.questions.filter(question => question.kind === 'belt-addition' || isBlockingQuestion(question));
     if (questions.length > 0) found.push({ text: `The build has ${countOf(questions.length, 'open question', 'open questions')}.`, target: { kind: 'layout-issues', entity_number: questions[0].subject.entity_number } });
     const hint = wholeCopiesHint(setpoint.copies);

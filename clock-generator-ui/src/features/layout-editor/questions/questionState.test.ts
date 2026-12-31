@@ -38,7 +38,7 @@ function makeFacts(overrides: Partial<BuildFacts> = {}): BuildFacts {
         research_bonuses: null,
         read_state: 'current',
         read_error: null,
-        blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [] },
+        blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
         circuit_recipes: new Map(),
         unused: [],
         sections: [],
@@ -76,7 +76,7 @@ describe('questionState ordering, pending transitions, and read errors', () => {
         const by_number = new Map(entities.map(entity => [entity.entity_number, entity]));
         const facts = makeFacts({
             questions: [output_q, drill_q, belt_q],
-            blockers: { missing_circuit_recipes: [40], requester_blockers: [], silo_blockers: [], paste_causes: [] },
+            blockers: { missing_circuit_recipes: [40], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
             circuit_recipes: new Map([[40, ['iron-gear-wheel']]]),
         });
         const ordered = allQuestionsOf(facts, n => by_number.get(n) ?? null);
@@ -149,6 +149,10 @@ describe('collectIssues, ground pickups, unused statements, and future stated bl
                 requester_blockers: [{ entity_number: 77, reason: 'circuit' }], // entity 77 no longer in entities
                 silo_blockers: [],
                 paste_causes: [],
+                stated_contradictions: [{
+                    entity_number: 10, lane: 1, field: 'stack_size', value: 4,
+                    reason: 'Belt 1, lane 1 is stated with stacks of 4, but only fast-inserter feeds it, which lays single items.',
+                }],
             },
             unused: [{ entity_number: 10, field: 'secondary_setpoint', lane: 1 }],
         });
@@ -159,12 +163,11 @@ describe('collectIssues, ground pickups, unused statements, and future stated bl
             validation_issues: [],
             setpoint: { copies: 1 },
             itemLabel,
-            stated_blockers: [{ entity_number: 10, lane: 1, reason: 'Belt 1, lane 1 cannot carry stack size 4.' }],
         });
         expect(issues.problems.map(p => p.text)).toEqual([
             'The build could not be checked.',
             expect.stringContaining('Requester chest 77'),
-            'Belt 1, lane 1 cannot carry stack size 4.',
+            'Belt 1, lane 1 is stated with stacks of 4, but only fast-inserter feeds it, which lays single items.',
         ]);
         // Requester chest 77 is gone, so it has no entity link target or mentions
         expect(issues.problems[1].entity_number).toBeNull();

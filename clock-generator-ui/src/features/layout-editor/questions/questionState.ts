@@ -26,13 +26,6 @@ interface CircuitRecipeQuestion {
 /** Any open question shown beside the picture: every import question, belt conflicts, and missing circuit recipes */
 export type QuestionEntry = BuildQuestion | CircuitRecipeQuestion;
 
-/** Optional future blocker shape (e.g. an impossible stated stack size) carrying an entity, optional lane and plain sentence */
-interface StatedBlocker {
-    entity_number: number;
-    lane?: 1 | 2;
-    reason: string;
-}
-
 export interface IssueItem {
     key: string;
     text: string;
@@ -222,8 +215,6 @@ interface CollectIssuesInput {
     validation_issues: readonly BuildValidationIssue[];
     setpoint: { copies: number };
     itemLabel: (item: ItemRef | string) => string;
-    /** Optional future list of impossible stated values (e.g. stated stack sizes) */
-    stated_blockers?: readonly StatedBlocker[];
 }
 
 export interface CollectedIssues {
@@ -234,7 +225,7 @@ export interface CollectedIssues {
 }
 
 /** Collects all blocking problems, ground pickup notes, unused statements, and non-blocking notes/warnings for the build */
-export function collectIssues({ entities, entityOf, facts, validation_issues, setpoint, itemLabel, stated_blockers = [] }: CollectIssuesInput): CollectedIssues {
+export function collectIssues({ entities, entityOf, facts, validation_issues, setpoint, itemLabel }: CollectIssuesInput): CollectedIssues {
     const all_mentions = entityMentionsOf(entities);
     const problems: IssueItem[] = [];
     const seen_problems = new Set<string>();
@@ -297,11 +288,11 @@ export function collectIssues({ entities, entityOf, facts, validation_issues, se
         });
     }
 
-    for (const blocker of stated_blockers) {
+    for (const blocker of facts.blockers.stated_contradictions) {
         const entity = entityOf(blocker.entity_number);
         const name = entity ? displayNameOf(entity, blocker.entity_number, item => itemLabel(item)) : null;
         addProblem({
-            key: `stated:${blocker.entity_number}:${blocker.lane ?? 0}:${blocker.reason}`, text: blocker.reason, severity: 'error', blocks: true,
+            key: `stated:${blocker.entity_number}:${blocker.lane}:${blocker.field}`, text: blocker.reason, severity: 'error', blocks: true,
             target: entity ? { kind: 'layout-entity', entity_number: blocker.entity_number } : null,
             entity_number: entity ? blocker.entity_number : null,
             mentions: entity && name ? [{ name, entity: { entity_number: blocker.entity_number } }, ...all_mentions] : all_mentions,
@@ -318,6 +309,7 @@ export function collectIssues({ entities, entityOf, facts, validation_issues, se
         || facts.blockers.requester_blockers.length > 0
         || facts.blockers.silo_blockers.length > 0
         || facts.blockers.paste_causes.length > 0
+        || facts.blockers.stated_contradictions.length > 0
         || facts.read_state !== 'current';
 
     const notes_and_warnings: IssueItem[] = [];
