@@ -57,6 +57,7 @@ const emptyFacts = (overrides: Partial<BuildFacts> = {}): BuildFacts => ({
     unsupplied_chests: new Set(),
     loader_fed_chests: new Set(),
     whole_rows: null,
+    held_back_belts: new Map(),
     unused: [],
     groups: [],
     sections: [],
@@ -67,6 +68,8 @@ const emptyFacts = (overrides: Partial<BuildFacts> = {}): BuildFacts => ({
     reached_by: new Map(),
     speedPartsOf: () => null,
     beltOf: () => null,
+    calculatedBeltOf: () => null,
+    unpaired_output_entrances: new Set(),
     ...overrides,
 });
 

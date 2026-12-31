@@ -189,7 +189,7 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
     const looks_only = view === 'diagram';
     const register = useMemo(() => <RegisterColumn filter={filter} onFilterChange={setFilter} advanced={looks_only ? null : advanced} />, [filter, advanced, looks_only]);
     const setpoint = <SetpointBar research={research} rate_draft={rate_draft} />;
-    if (view === 'list') return <FieldDraftsProvider entities={editor.entities}><BuildEditorContext value={context}><EditorContext value={editor}>
+    if (view === 'list') return <FieldDraftsProvider entities={editor.entities} beltOf={editor.facts.beltOf}><BuildEditorContext value={context}><EditorContext value={editor}>
         <Box data-layout-editor="list" sx={{ ...FRAME, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) clamp(408px, 38%, 520px)' } }}>
             <Box sx={{ ...COLUMN, position: 'relative', borderRight: { md: '1px solid var(--studio-frame)' } }}><SkipToPicture /><ListTables chosen={table} onChoose={setTable} register={register} /></Box>
             <Box sx={COLUMN}>
@@ -198,7 +198,7 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
             </Box>
         </Box>
     </EditorContext></BuildEditorContext></FieldDraftsProvider>;
-    return <FieldDraftsProvider entities={editor.entities}><BuildEditorContext value={context}><EditorContext value={editor}>
+    return <FieldDraftsProvider entities={editor.entities} beltOf={editor.facts.beltOf}><BuildEditorContext value={context}><EditorContext value={editor}>
         <Box data-layout-editor={view} sx={{ ...FRAME, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '408px minmax(0, 1fr)' } }}>
             <Box sx={{ ...COLUMN, position: 'relative', borderRight: { md: '1px solid var(--studio-frame)' } }}>
                 {!looks_only && <SkipToPicture />}

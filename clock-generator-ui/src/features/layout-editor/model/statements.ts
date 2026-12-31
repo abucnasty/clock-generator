@@ -67,6 +67,8 @@ interface EveryStatement {
     use_transitional_requests: boolean;
     /** Of an underground entrance with no exit */
     output_end: StatedOfEntity['output_end'];
+    /** Whether an underground belt or loader is an input or output end */
+    belt_type: 'input' | 'output';
 }
 type Field = keyof EveryStatement;
 
@@ -82,7 +84,7 @@ const FIELDS = {
     drill: ['ore', 'modules', 'speed_bonus', 'productivity', 'enable_control'],
     inserter: ['filters', 'filter_mode', 'override_stack_size', 'front_end_supply', 'enable_control'],
     chest: ['slot_limit', 'slot_filters', 'infinity', 'requests', 'contents', 'remove_cargo', 'recipe_quality', 'use_transitional_requests', 'modules', 'crafting_speed', 'productivity'],
-    belt: ['output_end'],
+    belt: ['output_end', 'belt_type'],
     beacon: ['modules'],
     other: [],
 } as const satisfies Record<SettingsKind, readonly Field[]>;
@@ -114,6 +116,7 @@ export interface StatedRecord extends PicturedRecord {
     infinity_settings?: { filters?: readonly ItemRow[]; remove_unfiltered_items?: boolean; [key: string]: unknown };
     request_filters?: { sections?: readonly RequestSection[]; trash_not_requested?: boolean; [key: string]: unknown };
     use_transitional_requests?: true;
+    type?: 'input' | 'output';
 }
 
 export const recordsIn = (build: LayoutBuild): readonly StatedRecord[] => build.entities;
@@ -258,6 +261,10 @@ const RULES: { readonly [Name in Field]: FieldRule<Name> } = {
         write: value => ({ values: { use_transitional_requests: value === true ? true : undefined } }),
     },
     output_end: beside('output_end'),
+    belt_type: {
+        read: record => record.type,
+        write: value => ({ values: { type: value } }),
+    },
 };
 
 /** What is stated of an entity of this kind, with no key for what is not */

@@ -152,14 +152,14 @@ function checkedBeltPatch(piece: number, patch: BeltAdditionPatch): BeltAddition
     return checked as BeltAdditionPatch;
 }
 
-/** States what is for a belt on one piece and nowhere else on the belt, or removes it from the whole belt */
-export function setBeltAdditions(piece: number, patch: BeltAdditionPatch): LayoutEdit {
+/** States what is for a belt on one piece (keeping an agreed single holder when `keep_holder` is true), or removes it from the whole belt */
+export function setBeltAdditions(piece: number, patch: BeltAdditionPatch, options?: { keep_holder?: boolean }): LayoutEdit {
     return (build, data) => {
         const found = lineOfPiece(recordsByNumber(build), build.entities.map(standingOf), data, piece);
         if ("kind" in found) return found;
         const checked = checkedBeltPatch(piece, patch);
         if ("kind" in checked) return checked;
-        const statements = appliedBeltStatements(statementsIn(build.entities), new Set(found.line), piece, checked);
+        const statements = appliedBeltStatements(statementsIn(build.entities), new Set(found.line), piece, checked, options);
         return { ...unchanged(build), build: { ...build, entities: withStatements(build.entities, statements) } };
     };
 }
