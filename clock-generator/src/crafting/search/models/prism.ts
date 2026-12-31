@@ -1,5 +1,14 @@
 import { compareBy } from "../../../common/compare-by";
-import { exactSum } from "../../../common/exact-sum";
+import {
+    compareRational,
+    decimalToRational,
+    makeRational,
+    mulRational,
+    rationalToNumber,
+    subRational,
+    sumRationals,
+    type Rational,
+} from "../../../common/exact-rational";
 import type { ClockRanking } from "../verification/eligibility";
 import {
     compareListed,
@@ -25,8 +34,9 @@ import {
 } from "../rank";
 
 const TICKS_PER_MINUTE = 3600;
+const TICKS_PER_MINUTE_RATIONAL = makeRational(1n, BigInt(TICKS_PER_MINUTE));
+const ONE_RATIONAL = makeRational(1n, 1n);
 const UNPRICED_EPSILON = 1e-6;
-const PRICE_EPSILON = 1e-12;
 
 export type PrismPartId =
     | "input_wake_ups"
@@ -105,6 +115,34 @@ const DISPUTED_RULES: readonly (PrismPriceRule & { readonly id: PrismDisputedPar
         (rule): rule is PrismPriceRule & { readonly id: PrismDisputedPartId; readonly alternative_price_ns: number } =>
             rule.alternative_price_ns !== null,
     ));
+
+interface ExactPriceRule {
+    readonly scaled_price: Rational;
+    readonly scaled_alt_price: Rational | null;
+    readonly scaled_alt_delta: Rational | null;
+}
+
+const EXACT_PRICE_BY_ID: Readonly<Record<PrismPartId, ExactPriceRule>> = Object.freeze(
+    Object.fromEntries(PRISM_1_0_PRICES.map(rule => {
+        const unit_scale = rule.unit === "per_minute" ? TICKS_PER_MINUTE_RATIONAL : ONE_RATIONAL;
+        const base = decimalToRational(rule.price_ns);
+        const alt = rule.alternative_price_ns === null ? null : decimalToRational(rule.alternative_price_ns);
+        return [rule.id, Object.freeze({
+            scaled_price: mulRational(base, unit_scale),
+            scaled_alt_price: alt === null ? null : mulRational(alt, unit_scale),
+            scaled_alt_delta: alt === null ? null : mulRational(subRational(alt, base), unit_scale),
+        })];
+    })) as Record<PrismPartId, ExactPriceRule>,
+);
+
+// Side-channel exact rationals so mathematically equal rates and totals tie cleanly without a tolerance band.
+const exact_priced_counts = new WeakMap<PrismClockCounts, Readonly<Record<PrismPartId, Rational>>>();
+const exact_estimates = new WeakMap<PrismClockEstimate, { readonly total: Rational; readonly parts: Readonly<Record<PrismPartId, Rational>> }>();
+
+/** Attach exact rational priced counts produced from integer event counts over a run's ticks. */
+export function rememberExactPrismCounts(counts: PrismClockCounts, priced: Readonly<Record<PrismPartId, Rational>>): void {
+    exact_priced_counts.set(counts, priced);
+}
 
 const ASSEMBLING_MACHINE_OUTPUT_PRICE_NS = 308;
 const OTHER_MACHINE_OUTPUT_PRICE_NS = 308;
@@ -252,11 +290,19 @@ export function estimatePrismClock(counts: PrismClockCounts | null | undefined):
             });
         }
     }
+    const exact_counts = exact_priced_counts.get(counts);
+    const part_count_rationals = {} as Record<PrismPartId, Rational>;
+    const part_ns_rationals: Rational[] = [];
     const parts: PrismEstimatePart[] = PRISM_1_0_PRICES.map(rule => {
         const count = counts.priced[rule.id];
-        const ns_per_tick = nsPerTickOf(count, rule.price_ns, rule.unit);
-        const alternative_ns_per_tick = rule.alternative_price_ns === null
-            ? null : nsPerTickOf(count, rule.alternative_price_ns, rule.unit);
+        const count_r = exact_counts?.[rule.id] ?? decimalToRational(count);
+        part_count_rationals[rule.id] = count_r;
+        const exact_rule = EXACT_PRICE_BY_ID[rule.id];
+        const ns_r = mulRational(count_r, exact_rule.scaled_price);
+        part_ns_rationals.push(ns_r);
+        const ns_per_tick = rationalToNumber(ns_r);
+        const alternative_ns_per_tick = exact_rule.scaled_alt_price === null
+            ? null : rationalToNumber(mulRational(count_r, exact_rule.scaled_alt_price));
         return {
             id: rule.id,
             label: rule.label,
@@ -269,14 +315,15 @@ export function estimatePrismClock(counts: PrismClockCounts | null | undefined):
             borrowed: rule.borrowed || (rule.id === "output_wake_ups_assembling_machine" && borrowed_assembling_machine),
         };
     });
-    const total_ns = exactSum(parts.map(part => part.ns_per_tick));
+    const total_r = sumRationals(part_ns_rationals);
+    const total_ns = rationalToNumber(total_r);
     const unpriced: PrismUnpricedItem[] = PRISM_1_0_UNPRICED_ITEMS.map(rule => ({
         id: rule.id,
         label: rule.label,
         unit: rule.unit,
         count: counts.unpriced[rule.id],
     }));
-    return {
+    const estimate: PrismClockEstimate = {
         model: PRISM_RANKING_MODEL.short_name,
         version: PRISM_RANKING_MODEL.version,
         ns_per_tick: total_ns,
@@ -284,6 +331,8 @@ export function estimatePrismClock(counts: PrismClockCounts | null | undefined):
         borrowed,
         unpriced,
     };
+    exact_estimates.set(estimate, { total: total_r, parts: part_count_rationals });
+    return estimate;
 }
 
 interface FinishedRow {
@@ -293,21 +342,28 @@ interface FinishedRow {
     readonly prism_estimate: PrismClockEstimate | null;
 }
 
+function exactTotalOf(estimate: PrismClockEstimate): Rational {
+    return exact_estimates.get(estimate)?.total ?? decimalToRational(estimate.ns_per_tick);
+}
+
+function exactPartCountOf(estimate: PrismClockEstimate, part_id: PrismPartId): Rational {
+    return exact_estimates.get(estimate)?.parts[part_id]
+        ?? decimalToRational(estimate.parts.find(part => part.id === part_id)?.count ?? 0);
+}
+
 function comparePrismRows(ordinary: PreferenceModel<Preference>, a: FinishedRow, b: FinishedRow): Decision<FinishedListReason> {
     const group = compareListedGroup(group_keys, a, b);
     if (group.order !== 0) return group as Decision<FinishedListReason>;
-    const a_cost = a.prism_estimate === null ? Infinity : a.prism_estimate.ns_per_tick;
-    const b_cost = b.prism_estimate === null ? Infinity : b.prism_estimate.ns_per_tick;
-    const cost = compareKey(a_cost, b_cost);
-    if (cost !== 0) return { order: cost, reason: "estimate" };
+    if (a.prism_estimate !== null || b.prism_estimate !== null) {
+        if (a.prism_estimate === null) return { order: 1, reason: "estimate" };
+        if (b.prism_estimate === null) return { order: -1, reason: "estimate" };
+        const cost = compareRational(exactTotalOf(a.prism_estimate), exactTotalOf(b.prism_estimate));
+        if (cost !== 0) return { order: cost, reason: "estimate" };
+    }
     const tie = ordinary.compare(a.ranking, b.ranking);
     if (tie.order !== 0) return tie;
     if (a.index === b.index) return { order: 0, reason: "tie" };
     return { order: compareKey(a.index, b.index), reason: "listing" };
-}
-
-function partCountOf(estimate: PrismClockEstimate, part_id: PrismPartId): number {
-    return estimate.parts.find(part => part.id === part_id)?.count ?? 0;
 }
 
 function unpricedCountOf(estimate: PrismClockEstimate, item_id: PrismUnpricedItemId): number {
@@ -319,41 +375,44 @@ function reversalAgainstRival(
     pick: FinishedRow & { readonly prism_estimate: PrismClockEstimate },
     rival: FinishedRow & { readonly prism_estimate: PrismClockEstimate },
 ): PrismPriceReversal | null {
-    const lead_ns = rival.prism_estimate.ns_per_tick - pick.prism_estimate.ns_per_tick;
-    const shifts: { readonly id: PrismDisputedPartId; readonly shift_ns: number }[] = [];
+    const lead_r = subRational(exactTotalOf(rival.prism_estimate), exactTotalOf(pick.prism_estimate));
+    const shifts: { readonly id: PrismDisputedPartId; readonly shift_r: Rational }[] = [];
     for (const rule of DISPUTED_RULES) {
-        const diff = partCountOf(pick.prism_estimate, rule.id) - partCountOf(rival.prism_estimate, rule.id);
-        const shift_ns = nsPerTickOf(diff, rule.alternative_price_ns - rule.price_ns, rule.unit);
-        if (shift_ns > PRICE_EPSILON) {
-            shifts.push({ id: rule.id, shift_ns });
+        const diff_r = subRational(
+            exactPartCountOf(pick.prism_estimate, rule.id),
+            exactPartCountOf(rival.prism_estimate, rule.id),
+        );
+        const shift_r = mulRational(diff_r, EXACT_PRICE_BY_ID[rule.id].scaled_alt_delta!);
+        if (shift_r.num > 0n) {
+            shifts.push({ id: rule.id, shift_r });
         }
     }
-    const total_shift = exactSum(shifts.map(entry => entry.shift_ns));
-    const worst_case_lead_ns = lead_ns - total_shift;
+    const total_shift_r = sumRationals(shifts.map(entry => entry.shift_r));
     const tie_order = ordinary.compare(rival.ranking, pick.ranking).order;
     const rival_wins_tie = tie_order < 0 || (tie_order === 0 && rival.index < pick.index);
-    const turns = (shift_sum: number): boolean =>
-        lead_ns - shift_sum < -PRICE_EPSILON || (rival_wins_tie && shift_sum > PRICE_EPSILON && lead_ns - shift_sum <= PRICE_EPSILON);
-    if (!turns(total_shift)) return null;
+    const turns = (shift_sum: Rational): boolean =>
+        compareRational(shift_sum, lead_r) > 0
+        || (rival_wins_tie && shift_sum.num > 0n && compareRational(shift_sum, lead_r) === 0);
+    if (!turns(total_shift_r)) return null;
 
     // Identify every disputed part belonging to at least one minimal turning combination.
     const count = shifts.length;
     const full_masks = 1 << count;
     const minimal_parts = new Set<PrismDisputedPartId>();
     for (let mask = 1; mask < full_masks; mask++) {
-        const subset: number[] = [];
+        const subset: Rational[] = [];
         for (let bit = 0; bit < count; bit++) {
-            if ((mask & (1 << bit)) !== 0) subset.push(shifts[bit].shift_ns);
+            if ((mask & (1 << bit)) !== 0) subset.push(shifts[bit].shift_r);
         }
-        if (!turns(exactSum(subset))) continue;
+        if (!turns(sumRationals(subset))) continue;
         let minimal = true;
         for (let bit = 0; bit < count; bit++) {
             if ((mask & (1 << bit)) !== 0) {
-                const without: number[] = [];
+                const without: Rational[] = [];
                 for (let other = 0; other < count; other++) {
-                    if (other !== bit && (mask & (1 << other)) !== 0) without.push(shifts[other].shift_ns);
+                    if (other !== bit && (mask & (1 << other)) !== 0) without.push(shifts[other].shift_r);
                 }
-                if (turns(exactSum(without))) {
+                if (turns(sumRationals(without))) {
                     minimal = false;
                     break;
                 }
@@ -366,8 +425,14 @@ function reversalAgainstRival(
         }
     }
     const parts = DISPUTED_RULES.map(rule => rule.id).filter(id => minimal_parts.has(id));
-    const alone_enough = shifts.filter(entry => turns(entry.shift_ns)).map(entry => entry.id);
-    return { rival_index: rival.index, lead_ns, worst_case_lead_ns, parts, alone_enough };
+    const alone_enough = shifts.filter(entry => turns(entry.shift_r)).map(entry => entry.id);
+    return {
+        rival_index: rival.index,
+        lead_ns: rationalToNumber(lead_r),
+        worst_case_lead_ns: rationalToNumber(subRational(lead_r, total_shift_r)),
+        parts,
+        alone_enough,
+    };
 }
 
 function prismUncertaintyOf(

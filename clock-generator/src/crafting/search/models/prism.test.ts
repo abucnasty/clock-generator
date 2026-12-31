@@ -427,4 +427,38 @@ describe("Prism 1.0 uncertainty checks", () => {
         expect(sole.uncertainty!.unpriced_comparison_index).toBeNull();
         expect(sole.uncertainty!.unpriced_differences).toEqual([]);
     });
+
+    it("breaks mathematically equal priced sums with Axiom and flags disputed-price uncertainty without float drift", () => {
+        // B's wakeups cost (84 * 85 + 75 * 308) / 3600 = 8.4 ns/tick, matching A's extra decider (exact total 49.79 ns/tick each).
+        const a = clockOf("a", {
+            ranking: { wake_ups_per_minute: 0 },
+            counts: countsOf({
+                switches: 360,
+                switch_ons_at_rest: 180,
+                wired_inserters: 2,
+                deciders: 3,
+                counters: 1,
+            }),
+        });
+        const b = clockOf("b", {
+            ranking: { wake_ups_per_minute: 159 },
+            counts: countsOf({
+                input_wake_ups: 84,
+                output_wake_ups_assembling_machine: 75,
+                switches: 360,
+                switch_ons_at_rest: 180,
+                wired_inserters: 2,
+                deciders: 2,
+                counters: 1,
+            }),
+        });
+        expect(a.prism_estimate!.ns_per_tick).toBe(49.79);
+        expect(b.prism_estimate!.ns_per_tick).toBe(49.79);
+        const ranked = rankFinishedList([a, b], "prism-1-0");
+        expect(ranked.order).toEqual([0, 1]);
+        expect(ranked.reasons).toEqual(["wakes"]);
+        expect(ranked.uncertainty!.uncertain).toBe(true);
+        expect(ranked.uncertainty!.price_uncertain).toBe(true);
+        expect(ranked.uncertainty!.disputed_prices).toEqual(["deciders"]);
+    });
 });

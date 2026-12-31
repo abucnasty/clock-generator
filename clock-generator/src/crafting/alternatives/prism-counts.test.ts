@@ -339,5 +339,57 @@ describe("prismCountsOf", () => {
         ], "prism-1-0");
         expect(ranked.order).toEqual([0, 1]);
         expect(ranked.reasons).toEqual(["signals"]);
+
+        // Equal wakeup totals split differently across arms over 660 ticks ([1, 2, 29] vs [0, 0, 32]) also tie exactly.
+        const two_decider_blueprint = makeBlueprint([
+            { entity_number: 1, name: "decider-combinator", tags: { clock_generator: { generator: { version: "1" } } } },
+            { entity_number: 2, name: "decider-combinator" },
+            { entity_number: 3, name: "decider-combinator", tags: { clock_generator: { inserters: [1, 2, 3] } } },
+        ], [[1, 2, 1, 4]]);
+        const splitCounters = (wakes: number[]): InserterCounters => {
+            const counters: InserterCounters = {
+                ticks: 660,
+                wired_inserters: 3,
+                unwired_inserters: 0,
+                copies: 1,
+                deciders: 2,
+                inserters: wakes.map((n, index) => inserterCount(`inserter:${index + 1}`, {
+                    pickup_kind: "belt",
+                    drop_kind: "machine",
+                    input_wake_ups_per_minute: n * 3600 / 660,
+                    grabs_per_minute: 0,
+                    switch_ons_per_minute: 3 * 3600 / 660,
+                    switch_offs_per_minute: 3 * 3600 / 660,
+                    switch_ons_at_rest_per_minute: 3 * 3600 / 660,
+                })),
+            };
+            rememberPartHandWaitTicks(counters, new Map(wakes.map((_, index) => [`inserter:${index + 1}`, 0])));
+            return counters;
+        };
+        const split_a = estimatePrismClock(prismCountsOf({
+            entity_registry,
+            counters: splitCounters([1, 2, 29]),
+            blueprint: two_decider_blueprint,
+            clock_window_cycle: 660,
+            windows: { clock_windows: {} },
+            start_count: 1,
+            feed_gates: false,
+        }))!;
+        const split_b = estimatePrismClock(prismCountsOf({
+            entity_registry,
+            counters: splitCounters([0, 0, 32]),
+            blueprint: two_decider_blueprint,
+            clock_window_cycle: 660,
+            windows: { clock_windows: {} },
+            start_count: 1,
+            feed_gates: false,
+        }))!;
+        expect(split_a.ns_per_tick).toBe(split_b.ns_per_tick);
+        const split_ranked = rankFinishedList([
+            { ranking: { ...base_ranking, wake_ups_per_minute: 32 * 3600 / 660, signals_per_minute: 10 }, prism_estimate: split_a },
+            { ranking: { ...base_ranking, wake_ups_per_minute: 32 * 3600 / 660, signals_per_minute: 10 }, prism_estimate: split_b },
+        ], "prism-1-0");
+        expect(split_ranked.order).toEqual([0, 1]);
+        expect(split_ranked.reasons).toEqual(["listing"]);
     });
 });

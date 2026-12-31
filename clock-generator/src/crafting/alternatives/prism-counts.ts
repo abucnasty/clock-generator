@@ -1,11 +1,19 @@
 import type { FactorioBlueprint } from "../../blueprints/blueprint";
 import type { BlueprintWire } from "../../blueprints/components";
+import {
+    decimalToRational,
+    makeRational,
+    rateToRational,
+    rationalToNumber,
+    sumRationals,
+    type Rational,
+} from "../../common/exact-rational";
 import type { WindowCycle } from "../../common/subtick-window-cycle";
 import { Entity, EntityId, type ReadableEntityRegistry } from "../../entities";
 import { drillOpeningsPerMinute, type DrillWindows } from "../clock/clock-signals";
-import type { PrismBorrowedCount, PrismClockCounts, PrismPartId, PrismUnpricedItemId } from "../search";
-import { exactSum } from "../../common/exact-sum";
+import { rememberExactPrismCounts, type PrismBorrowedCount, type PrismClockCounts, type PrismPartId, type PrismUnpricedItemId } from "../search";
 import { partHandWaitTicksOf, type InserterCounters } from "../wake-ups/inserter-counters";
+import { exactInserterRatesOf } from "../wake-ups/wake-ups-from-starts";
 
 export interface PrismCountInput {
     readonly entity_registry: ReadableEntityRegistry;
@@ -46,7 +54,8 @@ export function prismCountsOf(input: PrismCountInput): PrismClockCounts | null {
     const machines = new Map(entity_registry.getAll().filter(Entity.isMachine).map(it => [it.entity_id.id, it]));
     if (counters.inserters.length !== inserters.size) return null;
 
-    const priced_terms: Record<PrismPartId, number[]> = {
+    const exact_start_rates = exactInserterRatesOf(counters);
+    const priced_terms: Record<PrismPartId, Rational[]> = {
         input_wake_ups: [],
         output_wake_ups_assembling_machine: [],
         output_wake_ups_foundry: [],
@@ -59,7 +68,7 @@ export function prismCountsOf(input: PrismCountInput): PrismClockCounts | null {
         deciders: [],
         counters: [],
     };
-    const unpriced_terms: Record<PrismUnpricedItemId, number[]> = {
+    const unpriced_terms: Record<PrismUnpricedItemId, Rational[]> = {
         container_wake_ups: [],
         belt_wake_ups: [],
         belt_pickups: [],
@@ -68,9 +77,9 @@ export function prismCountsOf(input: PrismCountInput): PrismClockCounts | null {
         clocked_drills: [],
         drill_openings: [],
     };
-    const borrowed_map = new Map<string, { part: PrismBorrowedCount["part"]; prototype: string; terms: number[] }>();
-    const addBorrowed = (part: PrismBorrowedCount["part"], prototype: string, amount: number) => {
-        if (amount <= 0) return;
+    const borrowed_map = new Map<string, { part: PrismBorrowedCount["part"]; prototype: string; terms: Rational[] }>();
+    const addBorrowed = (part: PrismBorrowedCount["part"], prototype: string, amount: Rational) => {
+        if (amount.num <= 0n) return;
         const key = `${part}:${prototype}`;
         const existing = borrowed_map.get(key);
         if (existing === undefined) borrowed_map.set(key, { part, prototype, terms: [amount] });
@@ -101,45 +110,57 @@ export function prismCountsOf(input: PrismCountInput): PrismClockCounts | null {
         ];
         if (!values.every(isNonNegativeFinite)) return null;
 
-        if (it.drop_kind === "machine") priced_terms.input_wake_ups.push(it.input_wake_ups_per_minute);
-        else if (it.drop_kind === "chest") unpriced_terms.container_wake_ups.push(it.input_wake_ups_per_minute);
-        else unpriced_terms.belt_wake_ups.push(it.input_wake_ups_per_minute);
+        const exact = exact_start_rates?.get(it.inserter_id);
+        const input_wakes_r = exact?.input_wake_ups ?? rateToRational(it.input_wake_ups_per_minute, counters.ticks);
+        const output_wakes_r = exact?.output_wake_ups ?? rateToRational(it.output_wake_ups_per_minute, counters.ticks);
+        const grabs_r = exact?.grabs ?? rateToRational(it.grabs_per_minute, counters.ticks);
+        const extra_grabs_r = exact?.extra_grabs ?? rateToRational(it.extra_grabs_per_minute, counters.ticks);
+        const wait_items_r = exact?.waiting_for_items ?? rateToRational(waiting_for_items.ticks_per_minute, counters.ticks);
+        const wait_space_r = exact?.waiting_for_space ?? rateToRational(waiting_for_space.ticks_per_minute, counters.ticks);
+        const switch_ons_r = exact?.switch_ons ?? rateToRational(it.switch_ons_per_minute, counters.ticks);
+        const switch_offs_r = exact?.switch_offs ?? rateToRational(it.switch_offs_per_minute, counters.ticks);
+        const switch_rest_r = exact?.switch_ons_at_rest ?? rateToRational(it.switch_ons_at_rest_per_minute, counters.ticks);
+        const part_hand_r = exact?.part_hand_wait_ticks ?? rateToRational(part_hand_wait_ticks!, counters.ticks);
+
+        if (it.drop_kind === "machine") priced_terms.input_wake_ups.push(input_wakes_r);
+        else if (it.drop_kind === "chest") unpriced_terms.container_wake_ups.push(input_wakes_r);
+        else unpriced_terms.belt_wake_ups.push(input_wakes_r);
 
         if (it.pickup_kind === "machine") {
             const source = machines.get(entity.source.entity_id.id);
             if (source === undefined) return null;
             const prototype = source.metadata.prototype;
             if (prototype === "assembling-machine-3") {
-                priced_terms.output_wake_ups_assembling_machine.push(it.output_wake_ups_per_minute);
+                priced_terms.output_wake_ups_assembling_machine.push(output_wakes_r);
             } else if (prototype !== undefined && prototype.startsWith("assembling-machine")) {
-                priced_terms.output_wake_ups_assembling_machine.push(it.output_wake_ups_per_minute);
-                addBorrowed("output_wake_ups_assembling_machine", prototype, it.output_wake_ups_per_minute);
+                priced_terms.output_wake_ups_assembling_machine.push(output_wakes_r);
+                addBorrowed("output_wake_ups_assembling_machine", prototype, output_wakes_r);
             } else if (prototype === "foundry") {
-                priced_terms.output_wake_ups_foundry.push(it.output_wake_ups_per_minute);
+                priced_terms.output_wake_ups_foundry.push(output_wakes_r);
             } else if (prototype === "electromagnetic-plant") {
-                priced_terms.output_wake_ups_electromagnetic_plant.push(it.output_wake_ups_per_minute);
+                priced_terms.output_wake_ups_electromagnetic_plant.push(output_wakes_r);
             } else {
-                priced_terms.output_wake_ups_other_machine.push(it.output_wake_ups_per_minute);
-                addBorrowed("output_wake_ups_other_machine", prototype ?? "unknown-machine", it.output_wake_ups_per_minute);
+                priced_terms.output_wake_ups_other_machine.push(output_wakes_r);
+                addBorrowed("output_wake_ups_other_machine", prototype ?? "unknown-machine", output_wakes_r);
             }
         } else if (it.pickup_kind === "chest") {
-            unpriced_terms.container_wake_ups.push(it.output_wake_ups_per_minute);
+            unpriced_terms.container_wake_ups.push(output_wakes_r);
         } else {
-            unpriced_terms.belt_wake_ups.push(it.output_wake_ups_per_minute);
+            unpriced_terms.belt_wake_ups.push(output_wakes_r);
         }
 
         if (it.pickup_kind === "belt") {
-            unpriced_terms.belt_pickups.push(it.grabs_per_minute);
+            unpriced_terms.belt_pickups.push(grabs_r);
         } else {
-            priced_terms.extra_pickups.push(it.extra_grabs_per_minute);
+            priced_terms.extra_pickups.push(extra_grabs_r);
         }
 
-        if (it.waiting_for_items.kind === "belt") unpriced_terms.belt_wait_ticks.push(it.waiting_for_items.ticks_per_minute);
-        if (it.waiting_for_space.kind === "belt") unpriced_terms.belt_wait_ticks.push(it.waiting_for_space.ticks_per_minute);
+        if (waiting_for_items.kind === "belt") unpriced_terms.belt_wait_ticks.push(wait_items_r);
+        if (waiting_for_space.kind === "belt") unpriced_terms.belt_wait_ticks.push(wait_space_r);
 
-        priced_terms.switches.push(it.switch_ons_per_minute, it.switch_offs_per_minute);
-        priced_terms.switch_ons_at_rest.push(it.switch_ons_at_rest_per_minute);
-        unpriced_terms.part_hand_wait_ticks.push(part_hand_wait_ticks!);
+        priced_terms.switches.push(switch_ons_r, switch_offs_r);
+        priced_terms.switch_ons_at_rest.push(switch_rest_r);
+        unpriced_terms.part_hand_wait_ticks.push(part_hand_r);
     }
 
     const wired_inserters = new Set<number>();
@@ -173,33 +194,48 @@ export function prismCountsOf(input: PrismCountInput): PrismClockCounts | null {
     for (const number of clocked_drills) {
         const openings = drillOpeningsPerMinute(EntityId.forDrill(number).id, windows, clock_window_cycle);
         if (!isNonNegativeFinite(openings)) return null;
-        unpriced_terms.drill_openings.push(openings);
+        unpriced_terms.drill_openings.push(decimalToRational(openings));
     }
 
+    const priced_r: Record<PrismPartId, Rational> = {
+        input_wake_ups: sumRationals(priced_terms.input_wake_ups),
+        output_wake_ups_assembling_machine: sumRationals(priced_terms.output_wake_ups_assembling_machine),
+        output_wake_ups_foundry: sumRationals(priced_terms.output_wake_ups_foundry),
+        output_wake_ups_electromagnetic_plant: sumRationals(priced_terms.output_wake_ups_electromagnetic_plant),
+        output_wake_ups_other_machine: sumRationals(priced_terms.output_wake_ups_other_machine),
+        extra_pickups: sumRationals(priced_terms.extra_pickups),
+        switches: sumRationals(priced_terms.switches),
+        switch_ons_at_rest: sumRationals(priced_terms.switch_ons_at_rest),
+        wired_inserters: makeRational(BigInt(wired_inserters.size), 1n),
+        deciders: makeRational(BigInt(other_combinators), 1n),
+        counters: makeRational(BigInt(counter_combinators), 1n),
+    };
     const priced: Record<PrismPartId, number> = {
-        input_wake_ups: exactSum(priced_terms.input_wake_ups),
-        output_wake_ups_assembling_machine: exactSum(priced_terms.output_wake_ups_assembling_machine),
-        output_wake_ups_foundry: exactSum(priced_terms.output_wake_ups_foundry),
-        output_wake_ups_electromagnetic_plant: exactSum(priced_terms.output_wake_ups_electromagnetic_plant),
-        output_wake_ups_other_machine: exactSum(priced_terms.output_wake_ups_other_machine),
-        extra_pickups: exactSum(priced_terms.extra_pickups),
-        switches: exactSum(priced_terms.switches),
-        switch_ons_at_rest: exactSum(priced_terms.switch_ons_at_rest),
+        input_wake_ups: rationalToNumber(priced_r.input_wake_ups),
+        output_wake_ups_assembling_machine: rationalToNumber(priced_r.output_wake_ups_assembling_machine),
+        output_wake_ups_foundry: rationalToNumber(priced_r.output_wake_ups_foundry),
+        output_wake_ups_electromagnetic_plant: rationalToNumber(priced_r.output_wake_ups_electromagnetic_plant),
+        output_wake_ups_other_machine: rationalToNumber(priced_r.output_wake_ups_other_machine),
+        extra_pickups: rationalToNumber(priced_r.extra_pickups),
+        switches: rationalToNumber(priced_r.switches),
+        switch_ons_at_rest: rationalToNumber(priced_r.switch_ons_at_rest),
         wired_inserters: wired_inserters.size,
         deciders: other_combinators,
         counters: counter_combinators,
     };
     const unpriced: Record<PrismUnpricedItemId, number> = {
-        container_wake_ups: exactSum(unpriced_terms.container_wake_ups),
-        belt_wake_ups: exactSum(unpriced_terms.belt_wake_ups),
-        belt_pickups: exactSum(unpriced_terms.belt_pickups),
-        belt_wait_ticks: exactSum(unpriced_terms.belt_wait_ticks),
-        part_hand_wait_ticks: exactSum(unpriced_terms.part_hand_wait_ticks),
+        container_wake_ups: rationalToNumber(sumRationals(unpriced_terms.container_wake_ups)),
+        belt_wake_ups: rationalToNumber(sumRationals(unpriced_terms.belt_wake_ups)),
+        belt_pickups: rationalToNumber(sumRationals(unpriced_terms.belt_pickups)),
+        belt_wait_ticks: rationalToNumber(sumRationals(unpriced_terms.belt_wait_ticks)),
+        part_hand_wait_ticks: rationalToNumber(sumRationals(unpriced_terms.part_hand_wait_ticks)),
         clocked_drills: clocked_drills.size,
-        drill_openings: exactSum(unpriced_terms.drill_openings),
+        drill_openings: rationalToNumber(sumRationals(unpriced_terms.drill_openings)),
     };
     const borrowed: PrismBorrowedCount[] = [...borrowed_map.values()]
-        .map(({ part, prototype, terms }) => ({ part, prototype, count_per_minute: exactSum(terms) }))
+        .map(({ part, prototype, terms }) => ({ part, prototype, count_per_minute: rationalToNumber(sumRationals(terms)) }))
         .sort((a, b) => a.prototype.localeCompare(b.prototype));
-    return { priced, unpriced, borrowed, start_count };
+    const result: PrismClockCounts = { priced, unpriced, borrowed, start_count };
+    rememberExactPrismCounts(result, priced_r);
+    return result;
 }
