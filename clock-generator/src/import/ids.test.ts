@@ -3,8 +3,10 @@ import type { FactorioData } from "../data/factorio-data-types";
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
+import { byKind } from "../../tests/import/by-kind";
 import { flowsDataOf, geometryDataOf, worldDataOf } from "./assemble-data";
 import { BlueprintEntityRead } from "./blueprint-entities";
+import type { BuildEntity } from "./build-entity";
 import { decodeBlueprint } from "./decode";
 import { flowsOf } from "./flows";
 import { BuildFlows, FlowsData, FlowsInputs, LaneFlow, PieceLane } from "./flows-helpers";
@@ -96,8 +98,8 @@ const UNIT_ROWS: Record<string, PrototypeRow> = {
 
 const spot = (n: number, name: string, x: number, y: number, extra: Partial<WorldEntity> = {}): WorldEntity => ({ entity_number: n, name, position: { x, y }, ...extra });
 
-function reads(list: { n: number; name: string; recipe?: string }[]): BlueprintEntityRead[] {
-    return list.map(({ n, name, recipe }) => ({ entity_number: n, name, position: { x: 0, y: 0 }, direction: 0, mirror: false, quality: "normal", requests: [], filters: [], use_filters: false, ...(recipe ? { recipe } : {}) }));
+function reads(list: { n: number; name: string; recipe?: string }[]): BuildEntity[] {
+    return byKind(list.map(({ n, name, recipe }) => ({ entity_number: n, name, position: { x: 0, y: 0 }, direction: 0, mirror: false, quality: "normal", requests: [], filters: [], use_filters: false, ...(recipe ? { recipe } : {}) })));
 }
 
 const targetOf = (world: BuildWorld, n: number): EndEntity | null => {
@@ -763,9 +765,9 @@ function frameReadsOf(file: ReadFile): (FrameRead & { list: "machines" | "drills
 type Pipeline = { entities: BlueprintEntityRead[]; world: BuildWorld; geometry: BuildGeometry; flows: BuildFlows; ids: BuildIds };
 function pipelineOf(entities: BlueprintEntityRead[], inputs: FlowsInputs): Pipeline {
     const world = worldOf(entities, WORLD_DATA);
-    const geometry = geometryOf(world, entities, GEOMETRY_DATA);
-    const flows = flowsOf(world, geometry, entities, inputs, FLOWS_DATA);
-    return { entities, world, geometry, flows, ids: idsOf(world, entities, geometry, flows, IDS_DATA) };
+    const geometry = geometryOf(world, byKind(entities), GEOMETRY_DATA);
+    const flows = flowsOf(world, geometry, byKind(entities), inputs, FLOWS_DATA);
+    return { entities, world, geometry, flows, ids: idsOf(world, byKind(entities), geometry, flows, IDS_DATA) };
 }
 
 type Answered = { answers: Record<string, ItemRef>; from_read: string[]; unanswered: string[]; frame_notes: string[] };

@@ -3,10 +3,11 @@
  * editor can move it to a neighbour; pieces that state different values for one field, as after a join, are a question.
  */
 import { sameValue } from "../build/edits/belt-statements";
+import type { EntityRecord } from "../entities/record/all";
 import type { ImportQuestion } from "../import/outcome";
 import type { Places } from "../import/question-layout";
 import type { Addition } from "./answers";
-import type { BeltAddition, BuildStatements, LaneAddition } from "./additions";
+import { beltAdditionOf, type LaneAddition } from "./additions";
 
 export type LineAddition = Exclude<Addition, { on: "entity" }>;
 type BeltField = keyof LaneAddition | "flow_direction";
@@ -28,7 +29,8 @@ export interface BeltAdditionQuestion {
 
 const LANES = [[1, "lane_1"], [2, "lane_2"]] as const;
 
-function additionsOnPiece(at: number, { flow_direction, ...lanes }: BeltAddition): LineAddition[] {
+function additionsOnPiece(record: EntityRecord): LineAddition[] {
+    const at = record.entity_number, { flow_direction, ...lanes } = beltAdditionOf(record);
     return [
         ...(flow_direction === undefined ? [] : [{ on: "belt" as const, at, field: "flow_direction" as const, value: flow_direction }]),
         ...LANES.flatMap(([lane, key]) => Object.entries(lanes[key] ?? {}).filter(([, value]) => value !== undefined)
@@ -46,10 +48,10 @@ export interface GatheredAdditions {
     astray: LineAddition[];
 }
 
-export function gatherBeltAdditions(belts: NonNullable<BuildStatements["additions"]>["belts"], { line_of_piece }: Pick<Places, "line_of_piece">): GatheredAdditions {
+export function gatherBeltAdditions(records: readonly EntityRecord[], { line_of_piece }: Pick<Places, "line_of_piece">): GatheredAdditions {
     const gathered: GatheredAdditions = { agreed: [], questions: [], astray: [] };
     const stated = new Map<string, { line: number; first: LineAddition; values: BeltAdditionQuestion["values"] }>();
-    for (const addition of Object.entries(belts ?? {}).flatMap(([at, belt]) => additionsOnPiece(Number(at), belt)).sort((a, b) => a.at - b.at)) {
+    for (const addition of records.flatMap(additionsOnPiece).sort((a, b) => a.at - b.at)) {
         const line = line_of_piece.get(addition.at);
         if (line === undefined) {
             gathered.astray.push(addition);

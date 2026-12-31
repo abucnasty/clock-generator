@@ -9,7 +9,7 @@
  *
  * Tiles, directions and lanes are as in `world.ts`.
  */
-import { buildEntitiesOf, ofKind, type EntityInput } from './build-entity';
+import { entitiesByNumber, ofKind, type BuildEntity } from './build-entity';
 import { ITEM_QUALITIES, ItemSet, isItemRef, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { BuildGeometry, InserterEnds } from './geometry-paths';
 import type { LaneFeedConflict, MixedLaneCause, RequesterBlocker } from './outcome';
@@ -26,7 +26,7 @@ import type { FlowInserter, FlowsSolveContext } from './flows-lanes';
 export function flowsOf(
     world: BuildWorld,
     geometry: BuildGeometry,
-    entities: readonly EntityInput[],
+    entities: readonly BuildEntity[],
     inputs: FlowsInputs,
     data: FlowsData,
     filters = resolveInserterFilters(entities),
@@ -42,7 +42,7 @@ export function flowsOf(
     settled_lanes: ReadonlySet<string>;
     settled_outlets: ReadonlyMap<number, number>;
 } {
-    const reads = buildEntitiesOf(world, entities);
+    const reads = entitiesByNumber(entities);
     const answers = inputs.answers;
     const setpoint = inputs.setpoint?.item ?? null;
 

@@ -72,13 +72,20 @@ value comes back when the blueprint is written. The functions of `blueprint-io` 
 ## From and to the import
 
 `storedBuildOfPaste` in `src/stored-build/of-paste.ts` makes the build of a pasted blueprint, with the answers of the user in the records.
-`readStoredBuild` in `src/stored-build/read.ts` gives the rows, the questions and the configuration of a saved build. It has no rules of its own:
+`readStoredBuild` in `src/stored-build/read.ts` gives the rows, the questions and the configuration of a saved build.
 
-1. It writes the blueprint again from the records and reads it with the decoder of a paste. All defaults and refusals are those of
-   the paste, and a wrong value comes back from `blueprint_rest`.
-2. It puts the flags of `circuit_set` back that the import reads.
-3. It gives the import what the user stated, as the tables of `src/layout-build/additions.ts`, and the row numbers. The rules are in
-   [Builds of the Layout view](layout-build.md).
+A paste and a saved build take one way, in `src/resolve/`:
+
+1. `sourceOfPaste` and `sourceOfBuild` in `source.ts` give the entities. For a saved build, the decoder of a paste reads the settings of
+   each record, so all defaults and refusals are those of the paste, and a wrong value comes back from `blueprint_rest`.
+2. `toEntity` makes each of them a `BuildEntity`: an entity by its kind, with only what the import reads. What circuits set comes from
+   `control_behavior` and the wires in a paste, and from `circuit_set` in a record.
+3. `contextOf` in `resolve.ts` puts in the recipes that the user chose where a circuit sets one, and places the entities.
+4. `resolve` calculates the rows with what the user stated, and cuts the section.
+
+`importBlueprint` and `readStoredBuild` call nothing else of the import for this, and the build of the engine fails where a step goes
+round it (`checkResolve` in `scripts/engine-boundaries.js`). `src/layout-build/read.ts` gives `resolve` what the records state, and puts
+on the rows what the import does not take as an input. The rules are in [Builds of the Layout view](layout-build.md).
 
 A saved build gives what its paste gave, but for these:
 
@@ -93,14 +100,8 @@ A saved build gives what its paste gave, but for these:
 
 `src/stored-build/samples.test.ts` compares the two for each sample blueprint. Its expected side is the import of the paste alone.
 
-`BuildEntity` in `src/import/build-entity.ts` is an entity by its kind, with only what the import reads. Every step of the import takes
-both `BuildEntity` and `BlueprintEntityRead` (`EntityInput`) and works with `BuildEntity` alone:
-
-- Each step with a `BuildWorld` calls `buildEntitiesOf` at its start (`labsRefused` forwards its input to `geometryOf`).
-- Steps without a world (`assembleWhole`, `siloBlockersOf`, `withSlotsBehindRedBarBlocked`, `buildImportSpeeds`, and `cutLaneRoles`,
-  `suppliedCutLanes` and `sinkItemsOf` in `parts.ts`) project with `byKind` from the game data's prototype types. `resolveInserterFilters`
-  uses `isBuildEntity`.
-- `world.ts` has no import, because the light entry loads it. It reads `name` or `prototype` itself.
+The steps of the import take `BuildEntity` of `src/import/build-entity.ts`. `world.ts` has no import, because the light entry loads it.
+It reads `name` or `prototype` itself.
 
 A step reads a setting with `ofKind`, which names the kinds that have it. If the import has to read one more setting of a kind, add it to
 `OF_KIND` there and to the record of the kind. Else the step finds nothing, and no error says so. A key that the game does not write

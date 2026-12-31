@@ -12,7 +12,7 @@ import type { FactorioData } from '../data/factorio-data-types';
 import { beltSpeedOf, laneItemsPerSecond } from '../entities/belt/belt-speed';
 import { runsWithoutBendLimits } from '../entities/inserter/metadata/inserter-spec';
 import { applyResearch } from './apply-research';
-import { buildEntitiesOf, ofKind, type BuildEntity, type EntityInput } from './build-entity';
+import { entitiesByNumber, ofKind, type BuildEntity } from './build-entity';
 import type { DecodeOutcome } from './decode';
 import { askExportRates, byProductLanesOf, withExports } from './export-lanes';
 import { fluidTopologyOf } from './fluid-topology';
@@ -21,8 +21,7 @@ import { drillBeltsOf, drillTargetRow, type DrillBelts } from './drill-belts';
 import { flowsOf } from './flows';
 import { isFilledByBuild } from './front-end-supply';
 import { decodedItemRef, knownLaneItem, laneSettledEmpty, resolveInserterFilters, type FlowsData, type FlowsInputs } from './flows-helpers';
-import { geometryOf } from './geometry';
-import { laneAtHeadOf, laneEndsAtHeadOf, pathPositionsOf, type PlaceOnPath, type BuildGeometry, type EndEntity, type GeometryData } from './geometry-paths';
+import { laneAtHeadOf, laneEndsAtHeadOf, pathPositionsOf, type PlaceOnPath, type BuildGeometry, type EndEntity } from './geometry-paths';
 import { idsOf, type BuildIds, type DrillId, type IdsData, type InserterId } from './ids';
 import type { DropLane, DropPosition, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, NoteCode, OutputEndAnswer, OutputLine } from './outcome';
 import { NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, OUTPUT_END_DEFAULT, READ_KINDS, SHARING_ANSWERS } from './outcome';
@@ -43,22 +42,23 @@ import type { Cut, PickupRefusal } from './assemble-data';
 import { beltRowOf, withSharedLaneTiles } from './assemble-belts';
 import { buildImportSpeeds, outputLinesOf, readEntityCounts, terminalsAtCut } from './assemble-output-lines';
 
+/** Where the entities stand, and what follows from that alone. That of a section is without the others, but for what they drop onto its belts. */
+export interface Placed { world: BuildWorld; geometry: BuildGeometry }
+
 export function assemble(
-    entities: readonly EntityInput[], inputs: ImportInputs, data: FactorioData, world: BuildWorld,
+    entities: readonly BuildEntity[], inputs: ImportInputs, data: FactorioData, { world, geometry }: Placed,
     paste_notes: readonly ImportNote[], inserter_filters: ReturnType<typeof resolveInserterFilters>,
     blueprint: Pick<Extract<DecodeOutcome, { kind: "blueprint" }>, "tiles" | "version">, cut?: Cut, refused_belt_drills: readonly number[] = [],
 ): { build: ImportBuild; geometry: BuildGeometry; flows: ReturnType<typeof flowsOf>; all_units: ImportUnit[]; products: TerminalProduct[]; outside_feed_keys: ReadonlySet<string>; lane_drops: LaneDrops; settled: Cut["settled"]; singleItemFeeders: SingleItemFeeders; drill_belts: DrillBelts }
     | Extract<ImportOutcome, { kind: "problem" }> {
-    const entity_of = buildEntitiesOf(world, entities);
+    const entity_of = entitiesByNumber(entities);
     const build_entities = [...entity_of.values()];
     // (a) each step's data, built from the game data and typed as the step takes it
-    const geometry_data: GeometryData = geometryDataOf(data);
     const flows_data: FlowsData = flowsDataOf(data);
     const speed_data: SpeedData = speedDataOf(data);
     const ids_data: IdsData = idsDataOf(data);
 
     const answers = inputs.answers ?? {};
-    const geometry: BuildGeometry = geometryOf(world, build_entities, geometry_data, cut?.whole_landings);
     const speeds: SpeedResult = speedsOf(build_entities, world, speed_data);
     const singleItemFeeders = cut?.singleItemFeeders ?? singleItemFeedersOf(world, geometry, entity_of, data);
     const drill_belts: DrillBelts = new Map([
@@ -553,7 +553,7 @@ export function assemble(
         if (Number.isInteger(entrance) && choice !== undefined) output_end_answers.set(entrance, choice);
     }
     const walked = walkOutputLines({
-        world, geometry, flows, read: entity_of, geometry_data, target: walk_target,
+        world, geometry, flows, read: entity_of, geometry_data: geometryDataOf(data), target: walk_target,
         stackOf: ({ belt, lane }) => listed.belts.find(row => row.id === belt)?.lanes[(lane ?? 0) - 1]?.stack_size ?? laneStack(inputs.research.bonuses),
         inserters: kept_inserters.map((i) => ({ id: i.id, entity_number: i.entity_number, marked: i.sink.type === "belt" && drop_of.get(i.entity_number)?.side_load_tiles.value != null })),
         sourceOf: (piece, physical) => {

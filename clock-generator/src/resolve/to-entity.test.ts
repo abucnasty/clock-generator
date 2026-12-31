@@ -1,18 +1,19 @@
-// The steps of the import change to an entity by its kind. Nothing that they read of a blueprint may be missing there.
+// The steps of the import take an entity by its kind. Nothing that they read of a blueprint may be missing there.
 import { describe, expect, it } from "vitest";
 import { sampleBlueprints } from "../../tests/import/entity-records";
 import { at, blueprintOf, DATA, encode, type RawEntity } from "../../tests/import/layout-builds";
 import { STORES } from "../../tests/import/made-builds";
-import type { BlueprintEntityRead } from "./blueprint-entities";
-import { buildEntityOf } from "./build-entity";
-import { decodeBlueprint, decodeBlueprintJson } from "./decode";
+import type { EntityRecord } from "../entities/record/all";
+import type { BlueprintEntityRead } from "../import/blueprint-entities";
+import { decodeBlueprint, decodeBlueprintJson } from "../import/decode";
+import { circuitsOfPaste, circuitsOfRecord, toEntity } from "./to-entity";
 
 function readsOf(entities: readonly RawEntity[]): BlueprintEntityRead[] {
     const decoded = decodeBlueprint(encode(blueprintOf(entities)));
     if (decoded.kind === "problem") throw new Error(decoded.problem);
     return decoded.entities;
 }
-const entityOf = (read: BlueprintEntityRead) => buildEntityOf(read, DATA.entity_footprint[read.name]?.type);
+const entityOf = (read: BlueprintEntityRead) => toEntity(read, circuitsOfPaste(read), DATA.entity_footprint[read.name]?.type);
 
 /** Expects each value of a read entity in its new form. Only the empty defaults, which the decoder gives to every kind, can be left out. */
 function expectAllHeld(read: BlueprintEntityRead): void {
@@ -63,5 +64,12 @@ describe("an entity of the import by its kind", () => {
             expect(entityOf({ ...read, ...(wired && { wired }) }).circuit_set).toEqual(set && Object.fromEntries(Object.keys(set).map(key => [key, { wired }])));
         }
         expect(entityOf({ ...read, control_behavior: undefined, wired: true }).circuit_set).toBeUndefined();
+    });
+
+    it("has from a record what its circuits set, whether or not the user chose a value for it", () => {
+        const [read] = readsOf([at(1, "fast-inserter", 0, 0)]);
+        const setOf = (circuit_set?: object) => toEntity(read, circuitsOfRecord({ kind: "inserter", ...(circuit_set && { circuit_set }) } as EntityRecord), "inserter").circuit_set;
+        expect([setOf({ filters: null }), setOf({ filters: [{ name: "coal", quality: "normal" }] })]).toEqual([{ filters: { wired: true } }, { filters: { wired: true } }]);
+        expect([setOf({}), setOf()]).toEqual([undefined, undefined]);
     });
 });

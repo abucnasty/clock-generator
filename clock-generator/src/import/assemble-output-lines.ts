@@ -9,7 +9,7 @@ import type { FactorioData } from '../data/factorio-data-types';
 import type { ItemRef } from '../data/item-ref';
 import { outputLineDropKey, outputLineOf } from '../entities/belt/join/output-line';
 import { BELT_TYPES, SPEED_LISTS, own, readKindOf } from './assemble-data';
-import { byKind, isBuildEntity, ofKind, type BuildEntity, type EntityInput } from './build-entity';
+import { ofKind, type BuildEntity } from './build-entity';
 import type { BuildFlows } from './flows-helpers';
 import type { BuildGeometry } from './geometry-paths';
 import type { BeltId, BuildIds } from './ids';
@@ -244,7 +244,7 @@ export function readEntityCounts(
 export function buildImportSpeeds(
     ids: BuildIds,
     kept_chests: readonly BuildIds["chests"][number][],
-    entity_of: ReadonlyMap<number, EntityInput>,
+    entity_of: ReadonlyMap<number, BuildEntity>,
     speed_of: ReadonlyMap<number, SpeedResult["rows"][number]>,
     data: FactorioData,
     bonuses: ImportInputs["research"]["bonuses"],
@@ -252,10 +252,7 @@ export function buildImportSpeeds(
     recipeOfMachine: (entity_number: number) => string,
     percent: (value: { toDecimal(): number } | undefined) => number,
 ): ImportSpeed[] {
-    const entityOf = (n: number): BuildEntity => {
-        const entity = entity_of.get(n)!;
-        return byKind(entity, own(data.entity_footprint, isBuildEntity(entity) ? entity.prototype : entity.name)?.type);
-    };
+    const entityOf = (n: number): BuildEntity => entity_of.get(n)!;
     const modulesIn = (e: BuildEntity) => (ofKind(e, "machine", "drill", "rocket-silo")?.requests ?? [])
         .filter((r) => own(data.module, r.item) !== undefined)
         .reduce((sum, r) => sum + (Number.isInteger(r.count) && (r.count as number) > 0 ? (r.count as number) : 1), 0);

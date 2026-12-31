@@ -1,6 +1,6 @@
 import type { SplitterFeed } from "../config";
 import { sameItem } from "../data/item-ref";
-import { buildEntitiesOf, type EntityInput } from "./build-entity";
+import type { BuildEntity } from "./build-entity";
 import { allowsSplitterFeed, nextLanes, type DropHand } from "./flows-helpers";
 import type { BuildGeometry } from "./geometry-paths";
 import type { BeltId, InserterId } from "./ids";
@@ -9,11 +9,10 @@ import type { BeltPiece, BuildWorld } from "./world";
 /** Routes from each retained filler to the pickup tiles its item can reach after crossing a splitter. */
 export function splitterFeedsOf(
     world: BuildWorld, geometry: BuildGeometry, hands: readonly DropHand[], belts: readonly BeltId[],
-    inserters: readonly InserterId[], entities: ReadonlyMap<number, EntityInput>,
+    inserters: readonly InserterId[], entities: ReadonlyMap<number, BuildEntity>,
 ): Map<number, SplitterFeed[]> {
     const feeds = new Map<number, SplitterFeed[]>();
     if (!world.pieces.some(piece => piece.splitter !== null)) return feeds;
-    const reads = buildEntitiesOf(world, entities.values());
     const arm_of = new Map(inserters.map(arm => [arm.entity_number, arm]));
     const belt_of = new Map(belts.map(belt => [belt.id, belt]));
     const items_of = new Map(hands.map(hand => [hand.inserter, hand.items]));
@@ -40,7 +39,7 @@ export function splitterFeedsOf(
             const key = `${piece.entity_number}:${physical}:${crossed}`;
             if (visited.has(key)) continue;
             visited.add(key);
-            if (!allowsSplitterFeed(piece, reads.get(piece.entity_number))) continue;
+            if (!allowsSplitterFeed(piece, entities.get(piece.entity_number))) continue;
             if (crossed && (physical === 1 || physical === 2)) {
                 for (const taker of pickups.get(piece.entity_number) ?? []) {
                     if (taker.source.id === arm.sink.id) continue;

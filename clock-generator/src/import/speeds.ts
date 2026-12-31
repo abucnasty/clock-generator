@@ -22,7 +22,7 @@
  */
 import Fraction, { gcdBig } from "../data-types/fraction";
 import { MiningDrillType } from "../common/entity-types";
-import { buildEntitiesOf, ofKind, type BuildEntity, type EntityInput } from "./build-entity";
+import { entitiesByNumber, ofKind, type BuildEntity } from "./build-entity";
 import type { BuildWorld, PlacedEntity, Tile } from "./world";
 
 // ---------------------------------------------------------------- the game data this step reads
@@ -290,11 +290,11 @@ function benefit(effect: SpeedEffect, value: number): boolean {
     return effect === "consumption" || effect === "pollution" ? value < 0 : value > 0;
 }
 
-export function speedsOf(entities: readonly EntityInput[], world: BuildWorld, data: SpeedData): SpeedResult {
+export function speedsOf(entities: readonly BuildEntity[], world: BuildWorld, data: SpeedData): SpeedResult {
     const problems = new Map<string, SpeedProblem>();
     const problem = (entity_number: number, code: SpeedProblemCode) => problems.set(`${entity_number}/${code}`, { entity_number, problem: code });
 
-    const reads = buildEntitiesOf(world, entities);
+    const reads = entitiesByNumber(entities);
 
     const qualityOf = (owner: number, name: string): QualityInfo => {
         const row = rowOf(data.quality, name);

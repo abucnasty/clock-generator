@@ -6,10 +6,11 @@
 import { BeltStrategy } from "../common/entity-types";
 import type { BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, MiningDrillConfig } from "../config";
 import { sameItem } from "../data/item-ref";
+import type { EntityRecord } from "../entities/record/all";
 import type { ImportBuild, ImportList, LayoutLine } from "../import/outcome";
 import type { Addition } from "./answers";
 import type { LineAddition } from "./belt-additions";
-import type { EntityAddition, LaneAddition } from "./additions";
+import { entityAdditionOf, type EntityAddition, type LaneAddition } from "./additions";
 
 /** The rows of the chosen section or those of the whole paste */
 type View = Pick<ImportBuild, "machines" | "drills" | "inserters" | "belts" | "chests" | "layout" | "entities" | "fluid_topology">;
@@ -90,12 +91,12 @@ function withBeltAdditions(row: BeltConfig, additions: readonly LineAddition[], 
 export const additionKey = (at: number, field: string, lane?: 1 | 2) => `${at}:${lane ?? 0}:${field}`;
 
 /** The view with the additions on its rows. `used` gets the key of each addition that a row states. `lines` are at the first piece of their line. */
-export function withAdditions<Part extends View>(view: Part, entities: Readonly<Record<number, EntityAddition>>, lines: readonly LineAddition[], used: Set<string>): Part {
+export function withAdditions<Part extends View>(view: Part, records: ReadonlyMap<number, EntityRecord>, lines: readonly LineAddition[], used: Set<string>): Part {
     const entity_of = new Map<string, number>(view.entities.flatMap(({ entity_number, row }) => row === undefined || row.list === "belts" ? [] : [[`${row.list}:${row.id}`, entity_number] as const]));
     const change = <Row extends { id?: number }>(list: Exclude<ImportList, "belts">, rows: readonly Row[], put: (row: Row, addition: EntityAddition, used: Used) => Row): Row[] => rows.map(row => {
         const entity_number = entity_of.get(`${list}:${row.id}`);
-        const addition = entity_number === undefined ? undefined : entities[entity_number];
-        return addition === undefined ? row : put(row, addition, field => used.add(additionKey(entity_number!, field)));
+        const record = entity_number === undefined ? undefined : records.get(entity_number);
+        return record === undefined ? row : put(row, entityAdditionOf(record), field => used.add(additionKey(entity_number!, field)));
     });
     const machines = change("machines", view.machines, (row: MachineConfiguration, addition, put) =>
         withValues(row, addition, ["crafting_speed", "productivity", "energy_consumption_bonus", "fuel"], put));

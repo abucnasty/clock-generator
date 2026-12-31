@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { byKind } from "../../../tests/import/by-kind";
 import { EDITS } from "../../../tests/import/edited-builds";
 import { arm, at, buildOf, DATA, saved, settle, type RawEntity, type CaseBuild } from "../../../tests/import/layout-builds";
 import { geometryDataOf, worldDataOf } from "../../import/assemble-data";
@@ -18,7 +19,7 @@ function endsOfImport({ blueprint }: CaseBuild) {
     const decoded = decodeBlueprintJson(blueprint);
     if (decoded.kind === "problem") throw new Error(decoded.problem);
     const entities: readonly BlueprintEntityRead[] = admitWorldEntities(decoded.entities).entities;
-    return geometryOf(worldOf(entities, worldDataOf(DATA)), entities, geometryDataOf(DATA)).ends.map(({ inserter, source, sink, source_candidates, sink_candidates }) =>
+    return geometryOf(worldOf(entities, worldDataOf(DATA)), byKind(entities), geometryDataOf(DATA)).ends.map(({ inserter, source, sink, source_candidates, sink_candidates }) =>
         ({ inserter, from: source === null ? source_candidates : [source.entity_number], to: sink === null ? sink_candidates : [sink.entity_number] }));
 }
 

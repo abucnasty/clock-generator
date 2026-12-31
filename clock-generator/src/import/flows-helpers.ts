@@ -1,4 +1,4 @@
-import { endTypeOf, isBuildEntity, ofKind, type BuildEntity, type EntityInput } from './build-entity';
+import { endTypeOf, ofKind, type BuildEntity } from './build-entity';
 import { ITEM_QUALITIES, ItemSet, compareItems, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { DrillBelts } from './drill-belts';
 import type { BuildGeometry } from './geometry-paths';
@@ -337,15 +337,15 @@ export interface InserterFilter {
 
 
 export function resolveInserterFilters(
-    entities: readonly EntityInput[],
+    entities: readonly BuildEntity[],
     edits?: Readonly<Record<number, readonly ItemRef[]>>,
 ): ReadonlyMap<number, InserterFilter> {
     const resolved = new Map<number, InserterFilter>();
     for (const e of entities) {
         if (resolved.has(e.entity_number)) continue;
         // only an inserter or a loader has filters
-        const read = isBuildEntity(e) ? ofKind(e, "inserter", "loader") : e;
-        const by_circuit = isBuildEntity(e) ? e.circuit_set?.filters !== undefined : e.control_behavior?.circuit_set_filters === true;
+        const read = ofKind(e, "inserter", "loader");
+        const by_circuit = e.circuit_set?.filters !== undefined;
         const saved = read?.use_filters ? [...read.filters].sort((a, b) => a.index - b.index) : [];
         const edited = by_circuit ? edits?.[e.entity_number] : undefined;
         const mode = read?.filter_mode === "blacklist" ? "blacklist" : "whitelist";

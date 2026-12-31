@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
+import { byKind } from "../../tests/import/by-kind";
 import Fraction from "../data-types/fraction";
 import type { BlueprintEntityRead, RequestRead } from "./blueprint-entities";
 import { decodeBlueprint } from "./decode";
@@ -56,7 +57,7 @@ const SPEED3: [string, string] = ["speed-module-3", "legendary"];
 const LEGENDARY_BEACON = { quality: "legendary", requests: modulesIn(1, times(2, SPEED3)) };
 
 function solve(entities: BlueprintEntityRead[], data: SpeedData = DATA, world_data: WorldData = WORLD_DATA): SpeedResult {
-    return speedsOf(entities, worldOf(entities, world_data), data);
+    return speedsOf(byKind(entities, world_data), worldOf(entities, world_data), data);
 }
 
 function rowOf(result: SpeedResult, entity_number: number): SpeedRow {

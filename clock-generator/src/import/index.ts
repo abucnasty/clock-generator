@@ -9,7 +9,9 @@
  * already be numbered.
  */
 import type { FactorioData } from "../data/factorio-data-types";
-import { assembleImport } from "./assemble";
+import { resolve, contextOf } from "../resolve/resolve";
+import { sourceOfPaste } from "../resolve/source";
+import { decodeBlueprint } from "./decode";
 import type { ImportInputs, ImportOutcome } from "./outcome";
 
 export * from "./outcome";
@@ -17,5 +19,8 @@ export { storedBlueprint } from "./stored-blueprint";
 
 /** The build of a pasted blueprint, or why there is none */
 export function importBlueprint(text: string, inputs: ImportInputs, data: FactorioData): ImportOutcome {
-    return assembleImport(text, inputs, data);
+    const decoded = decodeBlueprint(text);
+    if (decoded.kind === "problem") return { kind: "problem", problem: decoded.problem };
+    const resolved = resolve(contextOf(sourceOfPaste(decoded, data), inputs.circuit_recipes, data), inputs, data);
+    return "kind" in resolved ? resolved : resolved.chosen;
 }

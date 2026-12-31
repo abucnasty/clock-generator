@@ -4,6 +4,7 @@
  * the test files read the blueprint, the answering file, the sample and the record, and pass them in.
  */
 import { itemRef, type ItemRef } from "../../../src/data/item-ref";
+import { byKind } from "../by-kind";
 import type { FactorioData } from "../../../src/data/factorio-data-types";
 import { gcdNumberSigned } from "../../../src/data-types/fraction";
 import { outputLinesAtSetpoint } from "../../../src/config/output-lines-at-setpoint";
@@ -94,7 +95,7 @@ export function settleAnswers(input: SettleInput): Settled {
     if (decoded.kind !== "blueprint") throw new Error(`${name}: not a blueprint`);
     const entities = decoded.entities;
     const world = worldOf(entities, worldDataOf(data));
-    const geometry = geometryOf(world, entities, geometryDataOf(data));
+    const geometry = geometryOf(world, byKind(entities), geometryDataOf(data));
     const at = (n: number) => entities.find((e) => e.entity_number === n)?.position;
 
     /** The belt of the answering file at a line: through an inserter whose end is on one of its pieces */

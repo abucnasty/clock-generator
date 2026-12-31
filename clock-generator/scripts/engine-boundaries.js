@@ -49,6 +49,14 @@ function checkRecords(from, to) {
     throw Error(recordLayers[layer].name + " may not import this: " + from + " → " + to);
 }
 
+// A paste and a saved build take one way to their rows, src/resolve/. It knows neither what reads a saved build nor the entry of
+// the import, and of the import only that entry asks it, so no step can go round it. docs/maintainer/entity-records.md has the way.
+function checkResolve(from, to) {
+    const above = /^src\/resolve\//.test(from) && /^src\/(?:layout-build|stored-build|browser|light)\/|^src\/import\/index\.ts$/.test(to);
+    const below = /^src\/import\/(?!index\.ts$)/.test(from) && /^src\/resolve\//.test(to);
+    if (above || below) throw Error((above ? "src/resolve/" : "A step of the import") + " may not import this: " + from + " → " + to);
+}
+
 // Each file is parsed once, for the area check, the package walk and the export check.
 const parsed = new Map();
 function parse(file) {
@@ -120,7 +128,10 @@ for (const file of files) {
         const target = resolveImport(specifier, file);
         const to = target ? relative(target.resolvedFileName) : specifier;
         check(relative(file), to);
-        if (path.dirname(project) === root) checkRecords(relative(file), to);
+        if (path.dirname(project) === root) {
+            checkRecords(relative(file), to);
+            checkResolve(relative(file), to);
+        }
     }
 }
 
