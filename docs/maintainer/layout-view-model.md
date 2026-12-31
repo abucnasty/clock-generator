@@ -33,7 +33,7 @@ A part of the view gets all of this from `useBuildEditor()` or `useEditor()`.
 | Sections, their groups, products, the chosen section, and whether one is stored | `facts.sections`, `facts.groups`, `facts.products`, `facts.chosen`, `facts.has_section` |
 
 `entities` and `stated` are of the build as it is now. `row` and `facts` are of the last read, which can be older by one edit. In
-`facts`, the belt statements, `has_section`, `circuit_filters`, and `circuit_requests` are of the build as it is now. Placed chest filter rows (`chestRequestRowsOf`, `chestInfinityRowsOf`, `chestSlotFilterRowsOf`) also read from the open build.
+`facts`, the belt statements, `has_section`, `circuit_filters`, and `circuit_requests` are of the build as it is now. Placed chest filter rows (`chestRequestRowsOf`, `chestInfinityRowsOf`, `chestSlotFilterRowsOf`) and inserter filter rows (`inserterFilterRowsOf`) also read from the open build.
 
 `editor.build` is there to give to an edit, or to compare with another build. Do not read its fields.
 
@@ -67,6 +67,7 @@ Give an edit to `editor.edit`, or to `editor.tryEdit` to see its outcome only.
 | `editRequestRow(number, op)` | Adds, replaces, or removes one logistic request row by place, leaving all other rows and section metadata untouched |
 | `editInfinityRow(number, op)` | Adds, replaces, or removes one infinity chest filter row by place, or toggles removal, leaving all other rows untouched |
 | `editSlotFilters(number, patch)` | Sets or removes vehicle slot filters by slot number, leaving all untouched filters and non-`=` rows untouched |
+| `editInserterFilterRows(targets, circuit_filters, op)` | Edits inserter filter rows by place (or by item / counting set for many), keeping untouched rows and indexes; refuses when a full inserter has no free slot |
 | `stateBeltEdit(tile, patch)` | States fields of a whole belt on one tile |
 | `answerEdit(question, answer)` | Answers a question with a statement |
 | `recipeEdit(number, recipe, makes)` | States a recipe in the blueprint, and the item of a setpoint that has none. Where a circuit sets the recipe, use `stateEdit` |
