@@ -221,6 +221,14 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
             context.restore();
         };
         const paintLayers = () => { for (const layer of layers) if (!layer.moving) paint(layer); };
+        const paintOverLayers = () => {
+            for (const layer of layers) {
+                if (layer.moving || layer.paintOver === undefined) continue;
+                context.save();
+                layer.paintOver(surface);
+                context.restore();
+            }
+        };
         const below = (ctx: CanvasRenderingContext2D) => paintSelectedBeacons(ctx, scene, selection, camera, options);
         const above = (ctx: CanvasRenderingContext2D) => {
             outlined(surfaceOf(ctx, scene, camera, size, options, 0), [...selection].flatMap(key => scene.by_key.get(key)?.rect ?? []), 1, SELECTED);
@@ -249,6 +257,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
             context.drawImage(canvas, 0, 0, width, height);
         });
         paint(session.current);
+        paintOverLayers();
         if (ring !== null) outlined(surface, [ring], 4, RING);
     }, []);
 
