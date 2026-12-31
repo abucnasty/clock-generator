@@ -88,6 +88,14 @@ interface FieldProps {
     /** What the empty field says, in place of the "Choose …" prompt (a read-only lane: "No item") */
     placeholder?: string;
     input_id?: string;
+    /** Extra element id(s) appended to `aria-describedby` on the field input. */
+    input_describedby?: string;
+    /** Visible heading for the opened picker dialog. */
+    picker_title?: string;
+    /** Custom label for the clear button in the opened picker dialog. */
+    clear_label?: string;
+    /** Hides the clear button in the picker when there is no value to clear. */
+    hide_clear_when_empty?: boolean;
     required?: boolean;
     error_text?: string;
     sx?: object;
@@ -143,7 +151,7 @@ function picksName(props: ItemFieldProps | RecipeFieldProps | NameFieldProps): p
 
 /** An inline field that opens the shared category picker: an item with its quality, a recipe or a machine. */
 export function ItemPickerField(props: ItemFieldProps | RecipeFieldProps | NameFieldProps) {
-    const { label, input_aria_label, options, read_only = false, placeholder, input_id, required, error_text, sx, size = 'small', icon_only = false, icon, detailOf } = props;
+    const { label, input_aria_label, options, read_only = false, placeholder, input_id, input_describedby, picker_title, clear_label, hide_clear_when_empty = false, required, error_text, sx, size = 'small', icon_only = false, icon, detailOf } = props;
     const generated_id = useId();
     const id = input_id ?? generated_id;
     const { itemLabel, recipeLabel } = useGameNames();
@@ -163,7 +171,7 @@ export function ItemPickerField(props: ItemFieldProps | RecipeFieldProps | NameF
     const shown = value === null ? '' : recipe ? recipeLabel(value) : itemLabel(value);
     const text = value === null ? '' : recipe ? recipeLabel(value.name) : itemLabel(value.name);
     // the whole name with its quality describes the control, in an icon-only field too, whose text is empty
-    const described_by = [value ? `${id}-value` : null, error_text ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
+    const described_by = [value ? `${id}-value` : null, error_text ? `${id}-error` : null, input_describedby].filter(Boolean).join(' ') || undefined;
     const clearable = kind !== 'machine' && (item_props?.clearable ?? true);
     const offered = kind !== 'item' && value && !options.includes(value.name) ? [value.name, ...options] : options;
     const change = (next: ItemRef | null) => {
@@ -188,11 +196,11 @@ export function ItemPickerField(props: ItemFieldProps | RecipeFieldProps | NameF
     </FormControl>;
     return <>
         {icon_only && value ? <Tooltip title={shown} placement="top"><Box sx={{ minWidth: 0 }}>{field}</Box></Tooltip> : field}
-        {anchor && <FilterItemPicker anchor={anchor} label={`${choose} for ${input_aria_label}`} kind={kind} allow_custom={recipe ? props.allow_custom : undefined}
+        {anchor && <FilterItemPicker anchor={anchor} label={`${choose} for ${input_aria_label}`} title={picker_title} kind={kind} allow_custom={recipe ? props.allow_custom : undefined}
             initial_item={value} item_names={offered}
             search_only_ids={recipe ? props.search_only_ids ?? search_only_context : undefined} detailOf={detailOf}
             allow_fluids={item_props?.allow_fluids} priority={item_props?.priority} locked_names={props.kind === 'recipe' ? props.locked_names ?? no_quality_recipes : item_props?.locked_names} no_quality={item_props?.no_quality}
-            clear_label={recipe ? 'Clear recipe' : 'Clear item'} onClose={close} onApply={item => { change(item); close(); }}
+            clear_label={clear_label ?? (recipe ? 'Clear recipe' : 'Clear item')} hide_clear={hide_clear_when_empty} onClose={close} onApply={item => { change(item); close(); }}
             onClear={value && clearable ? () => { change(null); close(); } : undefined} />}
     </>;
 }
