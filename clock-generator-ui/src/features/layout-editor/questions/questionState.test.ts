@@ -56,6 +56,8 @@ function makeFacts(overrides: Partial<BuildFacts> = {}): BuildFacts {
         reached_by: new Map(),
         speedPartsOf: () => null,
         beltOf: () => null,
+        calculatedBeltOf: () => null,
+        unpaired_output_entrances: new Set(),
         ...overrides,
     };
 }
@@ -119,7 +121,7 @@ describe('questionState ordering, pending transitions, and read errors', () => {
         const belt_entity = makeEntity({ entity_number: 30, kind: 'belt' });
         const conflict_q: BuildQuestion = { ...belt_q, feed_conflict: { entity_number: 99, item: itemRef('copper-plate'), source: 'inserter' } };
         const beltOf: BuildFacts['beltOf'] = () => ({
-            tiles: [30], flow_direction: [],
+            line: 30, tiles: [30], flow_direction: [],
             lanes: [{ lane: 1, at: 0, stated: { item: [{ value: itemRef('iron-plate'), tiles: [30] }] } }, { lane: 2, at: 1, stated: {} }],
         });
         const next_facts = makeFacts({ questions: [conflict_q], read_state: 'current', beltOf });

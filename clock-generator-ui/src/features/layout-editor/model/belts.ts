@@ -28,8 +28,17 @@ export interface StatedLane {
     stated: { readonly [Name in LaneField]?: readonly Stated<LaneStatements[Name]>[] };
 }
 
+/** Calculated values behind stated belt and lane fields, keyed by belt line (`first` piece entity number). */
+export interface CalculatedBelt {
+    flow_direction?: 0 | 4 | 8 | 12 | null;
+    lane_end?: Readonly<Partial<Record<LaneNumber, 'dead_end' | 'infinite' | 'unknown' | null>>>;
+    sharing?: Readonly<Partial<Record<LaneNumber, 'shared' | 'per_copy' | null>>>;
+}
+
 /** A whole belt, as the last read joins its tiles, with what the open build states on them */
 export interface StatedBelt {
+    /** First piece of the belt line */
+    line: number;
     /** Every tile, by entity number */
     tiles: readonly number[];
     /** The way it runs, for a belt whose tiles do not show it; empty where nothing is stated */
@@ -85,10 +94,30 @@ export function statedBeltsOf(statements: BeltStatements, read: LayoutBuildRead 
                 return values.length === 0 ? [] : [[name, values]];
             })) };
         });
-        const belt: StatedBelt = { tiles, flow_direction: statedOn(own, tile => statements[tile].flow_direction), lanes: [one, two] };
+        const belt: StatedBelt = { line: first, tiles, flow_direction: statedOn(own, tile => statements[tile].flow_direction), lanes: [one, two] };
         for (const tile of tiles) belts.set(tile, belt);
     }
     return belts;
+}
+
+/**
+ * Single reader for calculated belt and lane values beside stated ones.
+ * Reads `calculated_belts` from the chosen view and `whole` fallback (chosen wins when present in both).
+ */
+export function calculatedBeltsOf(read: LayoutBuildRead | null): ReadonlyMap<number, CalculatedBelt> {
+    const result = new Map<number, CalculatedBelt>();
+    if (read === null) return result;
+    const put = (entry: NonNullable<LayoutBuildRead['build']['layout']['calculated_belts']>[number]) => {
+        const { line, flow_direction, lane_end, sharing } = entry;
+        result.set(line, {
+            ...(flow_direction !== undefined && { flow_direction }),
+            ...(lane_end !== undefined && { lane_end }),
+            ...(sharing !== undefined && { sharing }),
+        });
+    };
+    for (const entry of read.build.whole?.layout.calculated_belts ?? []) put(entry);
+    for (const entry of read.build.layout.calculated_belts ?? []) put(entry);
+    return result;
 }
 
 export const beltStatementsIn = (build: LayoutBuild): BeltStatements => Object.fromEntries(build.entities

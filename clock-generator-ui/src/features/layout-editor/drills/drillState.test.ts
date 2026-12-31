@@ -55,6 +55,8 @@ function emptyFacts(overrides: Partial<BuildFacts> = {}): BuildFacts {
         reached_by: new Map(),
         speedPartsOf: () => null,
         beltOf: () => null,
+        calculatedBeltOf: () => null,
+        unpaired_output_entrances: new Set(),
         ...overrides,
     };
 }

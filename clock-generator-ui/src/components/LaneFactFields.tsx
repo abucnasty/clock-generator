@@ -15,7 +15,7 @@ const NOT_STATED = 'not-stated';
  * and writes nothing; choosing a value writes it, and "not stated" takes it away again. `unknown` is a stated value that
  * cannot be chosen: it shows with its note until another value is chosen.
  */
-function FactSelect<T extends string>({ label, input_aria_label, value, options, default_text, onChange, unknown, sx }: {
+function FactSelect<T extends string>({ label, input_aria_label, value, options, default_text, onChange, unknown, described_by, field_disabled, sx }: {
     label: string;
     input_aria_label: string;
     value: T | undefined;
@@ -25,6 +25,8 @@ function FactSelect<T extends string>({ label, input_aria_label, value, options,
     onChange: (value: T | undefined) => void;
     /** The stated value that cannot be chosen, with what it shows and the sentence under it */
     unknown?: { value: T; text: string; note: string };
+    described_by?: string;
+    field_disabled?: boolean;
     sx?: SxProps<Theme>;
 }) {
     const is_unknown = unknown !== undefined && value === unknown.value;
@@ -34,6 +36,7 @@ function FactSelect<T extends string>({ label, input_aria_label, value, options,
     const warned = is_unknown ? { '& .MuiOutlinedInput-notchedOutline, &:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'warning.main', borderWidth: 2 },
         '& .MuiInputLabel-root': { color: 'warning.main' } } : {};
     return <SelectField<T | typeof NOT_STATED> label={label} shrink value={value ?? NOT_STATED} input_aria_label={input_aria_label}
+        described_by={described_by} field_disabled={field_disabled}
         sx={[warned, ...(Array.isArray(sx) ? sx : [sx])]} options={[first, ...options.map(option => option.value)]}
         disabled={option => is_unknown && option === first}
         helper_text={is_unknown ? unknown.note : undefined} helper_text_sx={{ mx: 0, color: 'warning.main' }}
@@ -54,17 +57,20 @@ const END_OPTIONS = (['dead_end', 'infinite'] as const).map(value => ({ value, l
 const SHARING_OPTIONS = (['shared', 'per_copy'] as const).map(value => ({ value, label: LANE_FACT_COPY.sharings[value] }));
 
 /** A lane's end: Dead end or Infinite, or not stated with the engine's end in grey; a pasted Unknown until one is chosen */
-export function LaneEndField({ value, engine_end, owner_name, onChange, sx }: {
+export function LaneEndField({ value, engine_end, owner_name, onChange, described_by, field_disabled, sx }: {
     value: LaneEnd['kind'] | undefined;
     /** The end the engine reads for the lane when it states none */
     engine_end: LaneEnd['kind'] | undefined;
     /** "Belt 1, lane 2": whose field it is, for its name */
     owner_name: string;
     onChange: (value: LaneEnd['kind'] | undefined) => void;
+    described_by?: string;
+    field_disabled?: boolean;
     sx?: SxProps<Theme>;
 }) {
     return <FactSelect<LaneEnd['kind']> label={LANE_FACT_COPY.laneEnd} input_aria_label={`${LANE_FACT_COPY.laneEnd}, ${owner_name}`} value={value}
         options={END_OPTIONS} default_text={engine_end === undefined ? undefined : LANE_FACT_COPY.ends[engine_end]} onChange={onChange}
+        described_by={described_by} field_disabled={field_disabled}
         unknown={{ value: 'unknown', text: LANE_FACT_COPY.unknownChoice, note: LANE_FACT_COPY.unknownNote }} sx={sx} />;
 }
 
@@ -100,11 +106,13 @@ export function ConfirmationChoiceField<T extends string>({ value, options, owne
 }
 
 /** Whether the copies share the lane: Shared or Per copy, or not stated with the engine's default in grey */
-export function LaneSharingField({ value, engine_sharing, owner_name, onChange, sx, confirmation }: {
+export function LaneSharingField({ value, engine_sharing, owner_name, onChange, described_by, field_disabled, sx, confirmation }: {
     value: LaneSharing | undefined;
     engine_sharing?: LaneSharing;
     owner_name: string;
     onChange: (value: LaneSharing | undefined) => void;
+    described_by?: string;
+    field_disabled?: boolean;
     sx?: SxProps<Theme>;
     /** Paste confirms a stated answer and leaves the question text outside the controls. */
     confirmation?: Record<LaneSharing, string>;
@@ -114,7 +122,8 @@ export function LaneSharingField({ value, engine_sharing, owner_name, onChange, 
             options={SHARING_OPTIONS.map(({ value }) => ({ value, label: confirmation[value] }))} onChange={onChange} />;
     }
     return <FactSelect<LaneSharing> label={LANE_FACT_COPY.sharing} input_aria_label={`${LANE_FACT_COPY.sharing}, ${owner_name}`} value={value}
-        options={SHARING_OPTIONS} default_text={engine_sharing === undefined ? undefined : LANE_FACT_COPY.sharings[engine_sharing]} onChange={onChange} sx={sx} />;
+        options={SHARING_OPTIONS} default_text={engine_sharing === undefined ? undefined : LANE_FACT_COPY.sharings[engine_sharing]} onChange={onChange}
+        described_by={described_by} field_disabled={field_disabled} sx={sx} />;
 }
 
 /**
@@ -177,13 +186,17 @@ export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRa
 const FLOW_OPTIONS = FLOW_DIRECTIONS.map(direction => ({ value: String(direction.value), label: direction.label }));
 
 /** The way the items on the belt move along the copies, or not stated */
-export function FlowDirectionField({ value, owner_name, onChange, sx }: {
+export function FlowDirectionField({ value, default_text, owner_name, onChange, described_by, field_disabled, sx }: {
     value: FlowDirectionValue | undefined;
+    default_text?: string;
     owner_name: string;
     onChange: (value: FlowDirectionValue | undefined) => void;
+    described_by?: string;
+    field_disabled?: boolean;
     sx?: SxProps<Theme>;
 }) {
     return <FactSelect<string> label={LANE_FACT_COPY.flowDirection} input_aria_label={`${LANE_FACT_COPY.flowDirection}, ${owner_name}`}
-        value={value === undefined ? undefined : String(value)} options={FLOW_OPTIONS}
+        value={value === undefined ? undefined : String(value)} options={FLOW_OPTIONS} default_text={default_text}
+        described_by={described_by} field_disabled={field_disabled}
         onChange={it => onChange(it === undefined ? undefined : Number(it) as FlowDirectionValue)} sx={sx} />;
 }

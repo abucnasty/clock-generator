@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useState } from 'react';
+import type { StatedBelt } from '../model/belts';
 import type { EditorEntity } from '../model/entities';
 
 export interface StoredDraft {
@@ -6,7 +7,7 @@ export interface StoredDraft {
     /** Serialized saved value when the draft started. */
     base: string;
     /** Returns false once any referenced entity is removed or its base value changes, so the provider deletes the draft. */
-    stillValid: (by_number: ReadonlyMap<number, EditorEntity>) => boolean;
+    stillValid: (by_number: ReadonlyMap<number, EditorEntity>, beltOf?: (entity: EditorEntity) => StatedBelt | null) => boolean;
 }
 
 export interface FieldDraftsStore {
@@ -20,7 +21,7 @@ export const FieldDraftsContext = createContext<FieldDraftsStore | null>(null);
 export function useFieldDraft(
     key: string,
     base: string,
-    stillValid: (by_number: ReadonlyMap<number, EditorEntity>) => boolean,
+    stillValid: (by_number: ReadonlyMap<number, EditorEntity>, beltOf?: (entity: EditorEntity) => StatedBelt | null) => boolean,
 ): [string | undefined, (text: string | undefined) => void] {
     const store = useContext(FieldDraftsContext);
     const [local, setLocal] = useState<StoredDraft | undefined>(undefined);
