@@ -161,7 +161,8 @@ export function isImportAdditionUsed(build: ImportBuild, addition: Addition): bo
     switch (addition.field) {
         case "item": return views.some(view => statesItem(view, addition));
         case "ore": return views.some(view => statesOre(view, addition));
-        case "stack_size": return views.some(view => laneAt(view, at, addition.lane)?.lane?.stack_size === addition.value);
+        case "stack_size": return views.some(view => laneAt(view, at, addition.lane)?.lane?.stack_size === addition.value
+            || view.layout.walked_stack_lanes?.some(entry => entry.line === at && entry.lane === addition.lane) === true);
         case "speed_bonus": return views.some(view => drillAt(view, at)?.speed_bonus === addition.value);
         case "productivity": return views.some(view => drillAt(view, at)?.productivity === addition.value);
         case "enable_control": return views.some(view => {

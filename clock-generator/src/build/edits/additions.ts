@@ -1,4 +1,5 @@
 /** What the user states for an entity or a belt and the blueprint cannot hold */
+import { MAX_BELT_STACK_SIZE } from "../../config/research-values";
 import type { EnableControlOverrideConfig } from "../../config/schema-entities";
 import type { EntityRecord } from "../../entities/record/all";
 import { handValueOf } from "../../entities/record/hand-value";
@@ -10,7 +11,7 @@ import { PLACES, type StatedOfBelt, type StatedOfEntity, type StatedOfLane } fro
 import { fieldOf, isEmpty, recordsByNumber, standingOf, statementsIn, unchanged, withRecords, withStatements, type LayoutEdit } from "./records";
 import { missingEntity, refused } from "./refusals";
 import { withFields } from "./standing";
-import { aboveZero, atLeast, contentsWithoutSlots, contentsBySlot, enableControl, anyItem, flowDirection, listOf, anyNumber, oneOf, orNull, wholeFrom, yesOrNo, type Taker } from "./takers";
+import { aboveZero, atLeast, contentsWithoutSlots, contentsBySlot, enableControl, anyItem, flowDirection, listOf, anyNumber, oneOf, orNull, wholeBetween, yesOrNo, type Taker } from "./takers";
 import type { EditRefusal } from "./types";
 
 /** A change of what is stated for an entity: `undefined` removes a field, any other value states it */
@@ -104,14 +105,14 @@ const LANE_TAKERS: Readonly<Record<LaneField, Taker>> = {
     supply_rate: aboveZero,
     lane_end: oneOf("dead_end", "infinite", "unknown"),
     sharing: oneOf("shared", "per_copy"),
-    stack_size: wholeFrom(1),
+    stack_size: wholeBetween(1, MAX_BELT_STACK_SIZE),
     export_rate: aboveZero,
 };
 
 const LANE_ADVICE: Readonly<Partial<Record<LaneField, string>>> = {
     supply_rate: "Enter a supply rate above zero.",
     export_rate: "Enter a secondary setpoint above zero.",
-    stack_size: "Enter a whole number above zero.",
+    stack_size: "Enter a whole number from one to four.",
 };
 
 /** Validates a belt addition patch and returns the checked patch with normalized values, or a refusal */

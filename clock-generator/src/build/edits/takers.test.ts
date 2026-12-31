@@ -159,8 +159,15 @@ describe("what is stated for a belt", () => {
                 ? { ...given.entities[0], flow_direction: value }
                 : { ...given.entities[0], lanes: { [lane_key]: { [record_field]: value } } };
             const build = buildWith(record as EntityRecord);
+            // The saved format accepts stack sizes above 4 so the reader can open and report a contradiction, while edits refuse them.
+            if (field === "stack_size" && typeof value === "number" && value > 4) return undefined;
             return opens(build) ? build : undefined;
         });
+    });
+
+    it("keeps saved builds with stack sizes above four openable even though edits refuse them", () => {
+        const given = recordsOf(buildOf([at(1, "transport-belt", 0.5, 0.5)]));
+        expect(opens(buildWith({ ...given.entities[0], lanes: { 1: { stack_size: 5 } } } as EntityRecord))).toBe(true);
     });
 
     it("has the normal quality for a lane item that comes without one", () => {
