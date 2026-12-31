@@ -11,6 +11,7 @@ import { entitySceneInputOf } from '@/utils/layoutEntityDetails';
 import { entityKey, entitySceneOf } from '@/utils/layoutEntityScene';
 import type { RouteCamera } from '@/utils/layoutRouteCamera';
 import type { PictureHandle } from '@/utils/layoutTools';
+import { countOf } from '@/utils/undoSnapshot';
 import { entriesOf, type BuildEditor, type Editor, type EditorPart, type HeldTool } from './editorPart';
 import { editorEntitiesOf, firstOfEach, type SettingsKind } from './model/entities';
 import { useBuildFacts } from './model/facts';
@@ -109,18 +110,54 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     // what a tool in hand, the keys and the buttons call long after the render that gave it to them
     const current = useRef<Editor>(null!);
     const { focusSelection, following, setFollowing, showWhole } = usePictureCamera(current, selection, setCamera);
+    const isLostFocus = (active: Element | null) =>
+        active === null
+        || active === document.body
+        || !active.isConnected
+        || ((active instanceof HTMLButtonElement || active instanceof HTMLInputElement || active instanceof HTMLSelectElement || active instanceof HTMLTextAreaElement) && active.disabled);
+    const pending_focus = useRef<'issues' | 'settings' | 'picture' | null>(null);
+    const keepFocus = useCallback((preferred?: 'issues' | 'settings') => {
+        pending_focus.current = preferred ?? 'picture';
+    }, []);
+    useLayoutEffect(() => {
+        const preferred = pending_focus.current;
+        if (preferred === null) return;
+        pending_focus.current = null;
+        if (isLostFocus(document.activeElement)) {
+            const target = (preferred === 'issues' ? document.getElementById('layout-issues') : preferred === 'settings' ? document.getElementById('layout-settings') : null)
+                ?? document.querySelector<HTMLElement>('[data-route-diagram]');
+            target?.focus({ preventScroll: true });
+        }
+    });
+    const focusArea = () => {
+        const active = document.activeElement;
+        if (active?.closest('[data-layout-issues]') !== null && active?.closest('[data-layout-issues]') !== undefined) return 'issues' as const;
+        if (active?.closest('#layout-settings') !== null && active?.closest('#layout-settings') !== undefined) return 'settings' as const;
+        return undefined;
+    };
     const [held, setHeld] = useState<{ key: string; tool: HeldTool } | null>(null);
     const tools = useMemo(() => entriesOf(parts, part => part.tools), [parts]);
     const takeTool = useCallback((key: string | null) => {
         const taken = tools.find(tool => tool.key === key);
         setHeld(taken === undefined ? null : { key: taken.key, tool: taken.start(() => current.current) });
+        if (taken !== undefined) {
+            queueMicrotask(() => {
+                const active = document.activeElement;
+                if (active === null || active === document.body || active.closest('[data-layout-editor]') !== null) {
+                    document.querySelector<HTMLElement>('[data-route-diagram]')?.focus({ preventScroll: true });
+                }
+            });
+        }
     }, [tools]);
 
     const edit = useCallback((wanted: LayoutEdit, joins?: string): EditOutcome | null => {
         // the Diagram only looks and selects, whatever stands beside it
         if (edit_data === null || view === 'diagram') return null;
-        return change(open => wanted(open, edit_data), joins);
-    }, [edit_data, change, view]);
+        const area = focusArea();
+        const outcome = change(open => wanted(open, edit_data), joins);
+        if (outcome?.kind === 'edited') keepFocus(area);
+        return outcome;
+    }, [edit_data, change, view, keepFocus]);
     /** The edit as the parts change it before it is made */
     const throughParts = useCallback((wanted: LayoutEdit) => parts.reduce((before, part) => part.editStep?.(before, current.current) ?? before, wanted), [parts]);
     const tryEdit = useCallback((wanted: LayoutEdit) => edit_data === null ? null : throughParts(wanted)(current.current.build, edit_data), [edit_data, throughParts]);
@@ -137,19 +174,47 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
         } });
         return () => passEditsThrough(null);
     }, [edit_data, throughParts, passEditsThrough, notify]);
-    const turn = useCallback(() => {
-        if (held !== null) held.tool.turn?.();
-        else if (current.current.selection.size > 0) edit(turnEntities([...current.current.selection], 1));
+    const turn = useCallback((quarters: 1 | -1 = 1) => {
+        if (held !== null) held.tool.turn?.(quarters);
+        else if (current.current.selection.size > 0) {
+            const count = current.current.selection.size;
+            const outcome = edit(turnEntities([...current.current.selection], quarters));
+            if (outcome?.kind === 'edited') picture_ref.current?.say(`${countOf(count, 'entity', 'entities')} turned`);
+        }
     }, [held, edit]);
+    const removal_seq = useRef(0);
+    const [removal, setRemoval] = useState<{ count: number; seq: number } | null>(null);
     const remove = useCallback(() => {
-        if (current.current.selection.size > 0) edit(removeEntities([...current.current.selection]));
-    }, [edit]);
+        if (current.current.selection.size > 0) {
+            const count = current.current.selection.size;
+            const outcome = edit(removeEntities([...current.current.selection]));
+            if (outcome?.kind === 'edited') {
+                setRemoval({ count, seq: ++removal_seq.current });
+                keepFocus();
+            }
+        }
+    }, [edit, keepFocus]);
+    const clearRemoval = useCallback((seq: number) => {
+        setRemoval(current => current?.seq === seq ? null : current);
+    }, []);
+    const undoWithFocus = useCallback(() => {
+        setRemoval(null);
+        undo();
+        picture_ref.current?.say('Undone');
+        keepFocus();
+    }, [undo, keepFocus]);
+    const redoWithFocus = useCallback(() => {
+        setRemoval(null);
+        redo();
+        picture_ref.current?.say('Redone');
+        keepFocus();
+    }, [redo, keepFocus]);
     const tool = held?.key ?? null;
     const build_editor = useMemo((): BuildEditor => ({
         view, build, facts, entities, entityOf, scene, selection, select, selected, pointed, point,
-        edit, tryEdit, edit_data, undo, redo, can_undo, can_redo, tool, takeTool, turn, remove,
+        edit, tryEdit, edit_data, undo: undoWithFocus, redo: redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
         rate_view, setRateView, rates, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab,
-    }), [view, build, facts, entities, entityOf, scene, selection, select, selected, pointed, point, edit, tryEdit, edit_data, undo, redo, can_undo, can_redo, tool, takeTool, turn, remove,
+    }), [view, build, facts, entities, entityOf, scene, selection, select, selected, pointed, point, edit, tryEdit, edit_data, undoWithFocus, redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
         rate_view, setRateView, rates, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab]);
     const editor = useMemo((): Editor => ({ ...build_editor, camera, shown_camera }), [build_editor, camera, shown_camera]);
     useLayoutEffect(() => { current.current = editor; });
@@ -158,7 +223,7 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const selected_keys = useMemo(() => new Set([...selection].map(entityKey)), [selection]);
     const selectKeys = useCallback((keys: ReadonlySet<string>) => select(current.current.entities.filter(({ key }) => keys.has(key)).map(({ entity_number }) => entity_number)), [select]);
     return {
-        editor, build_editor, picture_ref, held: held?.tool ?? null, selected_keys, selectKeys, setPictureSize, setFitted,
+        editor, build_editor, picture_ref, held: held?.tool ?? null, selected_keys, selectKeys, setPictureSize, setFitted, removal, clearRemoval,
         settings: settings_closed ? null : selected,
         closeSettings: useCallback(() => setSettingsClosed(true), []),
     };

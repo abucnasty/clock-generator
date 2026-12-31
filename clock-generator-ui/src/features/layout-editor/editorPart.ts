@@ -74,7 +74,7 @@ export interface RegisterFilter {
 export interface EditorMark { key: string; content: ComponentType<{ entity: EditorEntity }> }
 
 /** A tool in use, with what the bar's Turn does to it while it has something to turn */
-export interface HeldTool { tool: PictureTool; turn?: () => void }
+export interface HeldTool { tool: PictureTool; turn?: (quarters?: 1 | -1) => void }
 
 export interface EditorTool {
     key: string;
@@ -153,8 +153,8 @@ export interface Editor {
     /** The key of the tool in use; null for Select */
     tool: string | null;
     takeTool: (key: string | null) => void;
-    /** Turns what is in hand, else the selection, by a quarter */
-    turn: () => void;
+    /** Turns what is in hand, else the selection, by a quarter (clockwise by default) */
+    turn: (quarters?: 1 | -1) => void;
     remove: () => void;
 
     rate_view: RateView;

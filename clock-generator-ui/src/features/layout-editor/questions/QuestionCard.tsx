@@ -46,13 +46,15 @@ export function QuestionCard({ question, item_names, mined_item_names, onAnswer 
 
     const controls = <QuestionControls question={question} title={title} item_names={item_names} mined_item_names={mined_item_names} onAnswer={onAnswer} />;
 
-    return <Box role="group" aria-label={title} data-layout-question={question.key} data-blocking={question.blocks ? 'true' : 'false'}
+    return <Box role="group" tabIndex={-1} aria-label={title} data-layout-question={question.key} data-blocking={question.blocks ? 'true' : 'false'}
         sx={{
             display: 'flex', flexDirection: 'column', gap: 0.75, px: 1.5, py: 1,
             borderBottom: '1px solid var(--studio-frame)',
             borderLeft: '3px solid',
             borderLeftColor: has_conflict ? 'error.main' : question.blocks ? 'var(--studio-warning)' : 'info.main',
             bgcolor: question.blocks ? 'var(--studio-row)' : 'var(--studio-panel)',
+            outline: 'none',
+            '&:focus': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'var(--studio-pulse)', outlineOffset: '-2px' },
         }}>
         <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
             <Typography variant="body2" sx={{ fontWeight: 600 }}>

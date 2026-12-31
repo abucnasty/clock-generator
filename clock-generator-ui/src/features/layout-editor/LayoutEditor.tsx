@@ -5,17 +5,20 @@ import type { Viewport } from '@xyflow/react';
 import type { BuildView } from '@/components/BuildPanel';
 import { useConfigurationState, type LayoutEditorHandle } from '@/features/configuration';
 import type { RateDraft } from '@/controls/SetpointRateField';
-import { focusProblemTarget } from '@/utils/firstProblem';
+import { focusProblemTarget, type FocusTarget } from '@/utils/firstProblem';
 import { BuildEditorContext, EditorContext, entriesOf, useBuildEditor, useEditorParts } from './editorPart';
 import { EditorDiagram } from './EditorDiagram';
 import { EditorPicture } from './EditorPicture';
 import { EditorToolbar } from './EditorToolbar';
 import { EntitySettings } from './EntitySettings';
+import { piecesOf } from './model/entities';
 import { entitiesOf, entityOfTarget } from './model/showTarget';
 import { ListTables } from './ListTables';
 import { LookOnly } from './LookOnly';
 import { EDITOR_PARTS } from './parts';
 import type { ChoiceStorage } from './pictureLayers/pictureChoices';
+import { selectAndShowEntities, showEntities } from './questions/selectAndShow';
+import { hasPendingReveal } from './questions/revealBus';
 import { Register } from './Register';
 import { SetpointBar } from './SetpointBar';
 import { useLayoutEditor, type EditedLayout } from './useLayoutEditor';
@@ -39,8 +42,8 @@ const COLUMN = { display: 'flex', flexDirection: 'column', minWidth: 0, minHeigh
 
 const FRAME = { display: 'grid', height: { md: 'calc(100dvh - var(--app-header-height, 54px) - var(--footer-height) - var(--preview-bar-height, 0px))' }, minHeight: { md: 420 }, bgcolor: 'var(--studio-panel)' } as const;
 
-/** Where a key belongs to what is typed in, or to a dialog over the page */
-const isTyping = (target: EventTarget | null) => target instanceof Element && target.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="menu"], [role="listbox"]') !== null;
+/** Where a key belongs to what is typed in, a picker, or a dialog over the page */
+const isTyping = (target: EventTarget | null) => target instanceof Element && target.closest('input, textarea, select, [contenteditable], [role="combobox"], [role="dialog"], [role="menu"], [role="listbox"]') !== null;
 
 /** The register with the Advanced settings under it. It can be long, and is not drawn again while the picture moves. */
 const RegisterColumn = memo(function RegisterColumn({ filter, onFilterChange, advanced }: { filter: string; onFilterChange: (key: string) => void; advanced: ReactNode }) {
@@ -81,7 +84,7 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
         if (!active) return;
         const keys = entriesOf(EDITOR_PARTS, part => part.keys, ({ key, ctrl, shift }) => `${ctrl ?? false}:${shift ?? false}:${key}`);
         const onKeyDown = (event: KeyboardEvent) => {
-            if (event.defaultPrevented || isTyping(event.target)) return;
+            if (event.defaultPrevented || event.altKey || isTyping(event.target)) return;
             const found = keys.find(({ key, ctrl = false, shift = false }) => key === event.key.toLowerCase() && ctrl === (event.ctrlKey || event.metaKey) && shift === event.shiftKey);
             if (found !== undefined && found.run(editor) !== false) event.preventDefault();
         };
@@ -92,21 +95,54 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
     const { closeSettings } = state;
     useImperativeHandle(ref, () => ({
         show(target) {
+            const entity = entityOfTarget(target, editor.entities, validation_issues);
+            const issue = target.kind === 'validation-issue' ? validation_issues.find(({ id }) => id === target.id) : undefined;
             if (target.kind === 'layout-issues') {
+                const revealing = hasPendingReveal();
+                flushSync(() => {
+                    if (view === 'list') setTable('issues');
+                    else closeSettings();
+                    if (target.entity_number !== undefined) {
+                        const named = editor.entityOf(target.entity_number);
+                        if (named !== null) showEntities(editor, piecesOf(editor.entities, named));
+                    }
+                });
+                if (!revealing) focusProblemTarget(target);
+                return;
+            }
+            if (entity !== null) {
+                const entity_dest: FocusTarget = { kind: 'layout-entity', entity_number: entity.entity_number };
+                const field_dest = issue?.field_target ?? (target.kind !== 'validation-issue' ? target : undefined);
+                flushSync(() => {
+                    selectAndShowEntities(editor, piecesOf(editor.entities, entity));
+                });
+                if (field_dest === undefined || !focusProblemTarget(field_dest)) {
+                    focusProblemTarget(entity_dest);
+                }
+                return;
+            }
+            const dest: FocusTarget = target.kind === 'validation-issue'
+                ? issue?.field_target ?? { kind: 'layout-issues' }
+                : target;
+            if (dest.kind === 'layout-issues') {
                 flushSync(() => {
                     if (view === 'list') setTable('issues');
                     else closeSettings();
                 });
-                focusProblemTarget(target);
+                focusProblemTarget(dest);
                 return;
             }
-            const entity = entityOfTarget(target, editor.entities, validation_issues);
-            // on the page before the focus moves: the setpoint stands where the settings were, or the settings of the entity
             flushSync(() => {
-                if (view === 'list' && entity === null && !target.kind.startsWith('target-')) setTable('issues');
-                editor.select(entity === null ? [] : [entity.entity_number]);
+                if (view === 'list' && !dest.kind.startsWith('target-')) setTable('issues');
+                editor.select([]);
             });
-            focusProblemTarget(target);
+            if (!focusProblemTarget(dest)) {
+                flushSync(() => {
+                    if (view === 'list') setTable('issues');
+                    else closeSettings();
+                });
+                focusProblemTarget({ kind: 'layout-issues' });
+            }
         },
         select(selection) { editor.select(entitiesOf(editor.entities, selection)); },
     }), [editor, validation_issues, view, closeSettings]);

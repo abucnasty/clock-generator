@@ -251,6 +251,8 @@ describe('collectIssues, ground pickups, unused statements, and future stated bl
         ]);
         // unread:inserter-ends carries mentions for Inserter 1, Belt 1, and Machine 1
         expect(issues.notes_and_warnings[5].mentions.map(m => m.name)).toEqual(expect.arrayContaining(['Inserter 1', 'Belt 1', 'Machine 1']));
+        // All notes share the same mention array instance without copying per note
+        expect(issues.notes_and_warnings[2].mentions).toBe(issues.notes_and_warnings[5].mentions);
     });
 
     it('paints a distinct blue dashed ground-pickup mark and circular i badge in questionsLayerOf', () => {

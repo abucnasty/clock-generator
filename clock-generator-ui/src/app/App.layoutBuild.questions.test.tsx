@@ -157,7 +157,7 @@ const belts = (start: number, count: number, x0: number, y: number, direction = 
 async function openBuild(build: LayoutBuild) {
     let now!: Editor;
     const Spy = () => { now = useEditor(); return null; };
-    withPart({ notices: [{ key: 'spy', content: Spy }] });
+    withPart({ overlays: [{ key: 'spy', content: Spy }] });
     await openPage();
     await openFile(JSON.stringify(build));
     await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
@@ -656,4 +656,438 @@ it('shows a stated stack-size contradiction on copper-cable-fast belt 18 lane 2,
         editor().edit(setBeltAdditions(18, { lane_2: { stack_size: undefined } }));
     });
     await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+});
+
+it('shows the Items per Second problem in the bar when rate is 0 on a complete build', async () => {
+    await openBuild(cableBuild());
+    await waitFor(() => expect(header().getByText('Ready')).toBeTruthy(), SLOW);
+
+    const rate_input = screen.getByLabelText('Items per Second');
+    await act(async () => {
+        fireEvent.change(rate_input, { target: { value: '0' } });
+        fireEvent.blur(rate_input);
+    });
+    await waitFor(() => expect(generateButton().disabled).toBe(true), SLOW);
+    expect(header().queryByText('Ready')).toBeNull();
+    expect(header().getByText(/1 problem/i)).toBeTruthy();
+});
+
+it('moves focus from a bar problem or Generate to the setpoint field or issues panel in Layout and List', async () => {
+    // 1. Rate too high (validation-issue with field_target: target-rate)
+    const editor = await openBuild(cableBuild());
+    await waitFor(() => expect(header().getByText('Ready')).toBeTruthy(), SLOW);
+    const rate_input = screen.getByLabelText('Items per Second');
+    await act(async () => {
+        fireEvent.change(rate_input, { target: { value: '99999' } });
+        fireEvent.blur(rate_input);
+    });
+    await waitFor(() => expect(header().getByText(/1 problem/i)).toBeTruthy(), SLOW);
+
+    // Select an entity so settings are open, then click the bar problem -> focuses Items per Second
+    const machine = editor().entities.find(entity => entity.kind === 'machine')!;
+    await act(async () => { editor().select([machine.entity_number]); });
+    await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Machine 1/ })).toBeTruthy(), SLOW);
+    await click(header().getByRole('button', { name: /1 problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /more than the machines can make/i }), SLOW));
+    await waitFor(() => expect(document.activeElement?.id).toBe('target-items-per-second'), SLOW);
+
+    // Rate too high disables Generate; clicking the bar problem focuses Items per Second
+    expect(generateButton().disabled).toBe(true);
+    await click(header().getByRole('button', { name: /1 problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /more than the machines can make/i }), SLOW));
+    await waitFor(() => expect(document.activeElement?.id).toBe('target-items-per-second'), SLOW);
+
+    // In List view, click the bar problem -> switches to Layout and focuses Items per Second
+    await click(header().getByRole('button', { name: 'List' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+    await click(header().getByRole('button', { name: /1 problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /more than the machines can make/i }), SLOW));
+    await waitFor(() => expect(document.activeElement?.id).toBe('target-items-per-second'), SLOW);
+
+    // Generate with a problem open that keeps Generate enabled (machine without a recipe) focuses its settings
+    const current_rate_input = document.getElementById('target-items-per-second')!;
+    await act(async () => {
+        fireEvent.change(current_rate_input, { target: { value: '1' } });
+        fireEvent.blur(current_rate_input);
+    });
+    await waitFor(() => expect(header().getByText('Ready')).toBeTruthy(), SLOW);
+    await act(async () => { editor().edit(setValues([machine.entity_number], { recipe: undefined })); });
+    await waitFor(() => expect(header().getByText(/problem/i)).toBeTruthy(), SLOW);
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+    await click(generateButton());
+    await waitFor(() => expect(document.activeElement?.id).toBe('layout-issues'), SLOW);
+
+    // 2. Refusal naming no entity (validation-issue with no field_target and no entity)
+    const refusal_build = cableBuild();
+    const realRead = worker;
+    overrideRead = async query => {
+        const res = await realRead({ type: 'query', requestId: 1, query: structuredClone(query) });
+        if (res.type !== 'answer') return null;
+        return structuredClone(res.answer);
+    };
+    const origValidate = worker;
+    worker = async request => {
+        if (request.type === 'validate') {
+            return {
+                type: 'validation-failed',
+                requestId: request.requestId,
+                message: 'No clock can hold this build.',
+                diagnostics: [{ kind: 'refusal', problems: ['The build cannot be scheduled.'] }],
+            };
+        }
+        return origValidate(request);
+    };
+    try {
+        await openFile(JSON.stringify(refusal_build));
+        await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+        await click(generateButton());
+        await waitFor(() => expect(header().getByText(/problem/i)).toBeTruthy(), SLOW);
+        expect(generateButton().disabled).toBe(true);
+
+        // In Layout with entity settings open, clicking the refusal focuses #layout-issues
+        const m2 = editor().entities.find(entity => entity.kind === 'machine')!;
+        await act(async () => { editor().select([m2.entity_number]); });
+        await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Machine 1/ })).toBeTruthy(), SLOW);
+        await click(header().getByRole('button', { name: /problem/i }));
+        await click(await waitFor(() => screen.getByRole('button', { name: /cannot be scheduled/i }), SLOW));
+        await waitFor(() => expect(document.activeElement?.id).toBe('layout-issues'), SLOW);
+
+        // Check only with the refusal open also focuses #layout-issues
+        await act(async () => { editor().select([m2.entity_number]); });
+        await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Machine 1/ })).toBeTruthy(), SLOW);
+        await click(header().getByText('Check only', { selector: 'button' }));
+        await waitFor(() => expect(document.activeElement?.id).toBe('layout-issues'), SLOW);
+
+        // In List view, clicking the refusal opens Issues tab and focuses #layout-issues
+        await click(header().getByRole('button', { name: 'List' }));
+        await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+        await click(header().getByRole('button', { name: /problem/i }));
+        await click(await waitFor(() => screen.getByRole('button', { name: /cannot be scheduled/i }), SLOW));
+        await waitFor(() => expect(document.activeElement?.id).toBe('layout-issues'), SLOW);
+    } finally {
+        worker = origValidate;
+        overrideRead = null;
+    }
+});
+
+it('moves the picture camera to an out-of-view entity named by a problem in the bar', async () => {
+    const machine = cableBuild().entities.find(e => e.kind === 'machine')!;
+    const editor = await openBuild(cableBuild());
+    await act(async () => { editor().edit(setValues([machine.entity_number], { recipe: undefined })); });
+    await waitFor(() => expect(header().getByText(/problem/i)).toBeTruthy(), SLOW);
+
+    // Move camera far away so Machine 1 is out of view
+    const far = { x: -5000, y: -5000, zoom: 2 };
+    await act(async () => { editor().setCamera(far); });
+    await waitFor(() => expect(editor().picture()!.camera().x).toBe(-5000), SLOW);
+
+    await click(header().getByRole('button', { name: /problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /Choose a recipe for Machine 1/i }), SLOW));
+    await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Machine 1/ })).toBeTruthy(), SLOW);
+    await waitFor(() => expect(editor().picture()!.camera().x).not.toBe(-5000), SLOW);
+});
+
+it('shows open question words or a link to the question inside entity settings', async () => {
+    const build = buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'electronic-circuit' }),
+        ...belts(10, 4, -0.5, -1.5),
+        at(20, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+        at(21, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+        ...belts(30, 4, -0.5, 4.5),
+    ], itemRef('electronic-circuit'));
+
+    const editor = await openBuild(build);
+    await waitFor(() => expect(questionEl('lane-item:')).not.toBeNull(), SLOW);
+
+    // Select the belt with open lane-item questions
+    await act(async () => { editor().select([10]); });
+    const settings = await waitFor(() => screen.getByRole('region', { name: /Settings of Belt 1/ }), SLOW);
+    expect(settings.textContent).toMatch(/open question/i);
+    expect(within(settings).getAllByRole('button', { name: /Go to question/i }).length).toBeGreaterThan(0);
+});
+
+it('keeps focus visible and at the settled destination after answering questions in List and Layout', async () => {
+    const outputBuild = () => buildFromEntities([
+        at(1, 'assembling-machine-3', 3.5, 0.5, { recipe: 'iron-gear-wheel' }),
+        ...belts(20, 4, 1.5, -2.5),
+        at(2, 'stack-inserter', 3.5, -1.5, { direction: 0 }),
+        at(3, 'stack-inserter', 5.5, 0.5, { direction: 12 }),
+        at(4, 'turbo-transport-belt', 6.5, 0.5, { direction: 8 }),
+        at(5, 'turbo-transport-belt', 5.5, 1.5, { direction: 4 }),
+        at(6, 'turbo-transport-belt', 6.5, 1.5, { direction: 4 }),
+        at(7, 'turbo-underground-belt', 7.5, 1.5, { direction: 4, type: 'input' }),
+    ], itemRef('iron-gear-wheel'));
+    const twoQuestionBuild = () => buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'electronic-circuit' }),
+        ...belts(10, 4, -0.5, -1.5),
+        at(20, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+        at(21, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+        ...belts(30, 4, -0.5, 4.5),
+    ], itemRef('electronic-circuit'));
+
+    // 1. Last question answered in List -> Issues: #layout-issues stays mounted and keeps focus at once and after the final read
+    await openBuild(outputBuild());
+    await click(header().getByRole('button', { name: 'List' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+    await click(screen.getByRole('button', { name: /Issues \(\d+\)/ }));
+    await waitFor(() => expect(questionEl('output-end:')).not.toBeNull(), SLOW);
+    const list_issues = issuesBox()!;
+    const rules = [...document.styleSheets].flatMap(sheet => {
+        try { return [...sheet.cssRules].map(rule => rule.cssText); } catch { return []; }
+    }).join('\n');
+    const cls = [...list_issues.classList].find(name => rules.includes(`.${name}:focus`));
+    expect(cls).toBeDefined();
+    expect(rules).toMatch(new RegExp(`\\.${cls}:focus\\s*\\{[^}]*(?:outline:\\s*2px solid|outline-width:\\s*2px)`));
+
+    let release!: () => void;
+    beforeRead = () => new Promise<void>(resolve => { release = resolve; });
+    const list_keep = within(questionEl('output-end:')!).getByRole('button', { name: 'Keep default' });
+    await act(async () => { list_keep.focus(); });
+    await click(list_keep);
+    // Right after answer (while reading)
+    expect(document.activeElement).toBe(list_issues);
+    expect(document.activeElement).not.toBe(document.body);
+    beforeRead = async () => {};
+    await act(async () => { release(); });
+    await waitFor(() => expect(issuesBox()?.textContent).toContain('No open questions, problems or notes.'), SLOW);
+    // After final read: exact same #layout-issues element stays focused
+    expect(issuesBox()).toBe(list_issues);
+    expect(document.activeElement).toBe(list_issues);
+    expect(document.activeElement).not.toBe(document.body);
+
+    // 2. Last question answered in Layout: #layout-issues at once, picture after final read
+    cleanup();
+    await openBuild(outputBuild());
+    await waitFor(() => expect(questionEl('output-end:')).not.toBeNull(), SLOW);
+    beforeRead = () => new Promise<void>(resolve => { release = resolve; });
+    const layout_keep = within(questionEl('output-end:')!).getByRole('button', { name: 'Keep default' });
+    await act(async () => { layout_keep.focus(); });
+    await click(layout_keep);
+    expect(document.activeElement?.id).toBe('layout-issues');
+    beforeRead = async () => {};
+    await act(async () => { release(); });
+    await waitFor(() => expect(issuesBox()).toBeNull(), SLOW);
+    expect(document.activeElement?.matches('[data-route-diagram]')).toBe(true);
+
+    // 3. One of two questions answered in Layout -> stays on #layout-issues at once and after read
+    cleanup();
+    await openBuild(twoQuestionBuild());
+    await waitFor(() => expect(document.querySelector('[data-layout-question="lane-item:10:1"]')).not.toBeNull(), SLOW);
+    beforeRead = () => new Promise<void>(resolve => { release = resolve; });
+    const first_btn = within(document.querySelector<HTMLElement>('[data-layout-question="lane-item:10:1"]')!).getByRole('button', { name: /Copper cable/i });
+    await act(async () => { first_btn.focus(); });
+    await click(first_btn);
+    expect(document.activeElement?.id).toBe('layout-issues');
+    beforeRead = async () => {};
+    await act(async () => { release(); });
+    await waitFor(() => expect(document.querySelector('[data-layout-updating]')).toBeNull(), SLOW);
+    // After final read (wait until still mounted if anything remains, else picture)
+    if (issuesBox() !== null) expect(document.activeElement?.id).toBe('layout-issues');
+    else expect(document.activeElement?.matches('[data-route-diagram]')).toBe(true);
+
+    // 4. One of two questions answered in List -> stays on #layout-issues at once and after read
+    cleanup();
+    await openBuild(buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'electronic-circuit' }),
+        ...belts(10, 4, -0.5, -1.5),
+        at(20, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+        at(21, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+        ...belts(30, 4, -0.5, 4.5),
+        at(40, 'electric-mining-drill', 15.5, 1.5, { direction: 8 }),
+        at(41, 'steel-chest', 15.5, 3.5),
+    ], itemRef('electronic-circuit')));
+    await click(header().getByRole('button', { name: 'List' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+    await click(screen.getByRole('button', { name: /Issues \(\d+\)/ }));
+    await waitFor(() => expect(document.querySelector('[data-layout-question="lane-item:10:1"]')).not.toBeNull(), SLOW);
+    beforeRead = () => new Promise<void>(resolve => { release = resolve; });
+    const list_first_btn = within(document.querySelector<HTMLElement>('[data-layout-question="lane-item:10:1"]')!).getByRole('button', { name: /Copper cable/i });
+    await act(async () => { list_first_btn.focus(); });
+    await click(list_first_btn);
+    expect(document.activeElement?.id).toBe('layout-issues');
+    beforeRead = async () => {};
+    await act(async () => { release(); });
+    await waitFor(() => expect(document.querySelector('[data-layout-updating]')).toBeNull(), SLOW);
+    expect(document.activeElement?.id).toBe('layout-issues');
+
+    // 5. Answer after which only notes remain -> stays on #layout-issues at once and after read
+    cleanup();
+    await openBuild(buildFromEntities([
+        at(1, 'assembling-machine-3', 3.5, 0.5, { recipe: 'iron-gear-wheel' }),
+        ...belts(20, 4, 1.5, -2.5),
+        at(2, 'stack-inserter', 3.5, -1.5, { direction: 0 }),
+        at(3, 'stack-inserter', 5.5, 0.5, { direction: 12 }),
+        at(4, 'turbo-transport-belt', 6.5, 0.5, { direction: 8 }),
+        at(5, 'turbo-transport-belt', 5.5, 1.5, { direction: 4 }),
+        at(6, 'turbo-transport-belt', 6.5, 1.5, { direction: 4 }),
+        at(7, 'turbo-underground-belt', 7.5, 1.5, { direction: 4, type: 'input' }),
+        // Ground-pickup inserter leaves a non-blocking note after output-end is answered
+        at(80, 'bulk-inserter', 25.5, 25.5, { direction: 0 }),
+    ], itemRef('iron-gear-wheel')));
+    await waitFor(() => expect(questionEl('output-end:')).not.toBeNull(), SLOW);
+    beforeRead = () => new Promise<void>(resolve => { release = resolve; });
+    const note_keep = within(questionEl('output-end:')!).getByRole('button', { name: 'Keep default' });
+    await act(async () => { note_keep.focus(); });
+    await click(note_keep);
+    expect(document.activeElement?.id).toBe('layout-issues');
+    beforeRead = async () => {};
+    await act(async () => { release(); });
+    await waitFor(() => expect(document.querySelector('[data-layout-updating]')).toBeNull(), SLOW);
+    expect(document.querySelector('[data-ground-notes]')).not.toBeNull();
+    expect(document.activeElement?.id).toBe('layout-issues');
+
+    // 6. User moves to the rate field before the read comes in -> focus stays on the rate field
+    cleanup();
+    await openBuild(outputBuild());
+    await waitFor(() => expect(questionEl('output-end:')).not.toBeNull(), SLOW);
+    beforeRead = () => new Promise<void>(resolve => { release = resolve; });
+    const move_keep = within(questionEl('output-end:')!).getByRole('button', { name: 'Keep default' });
+    await act(async () => { move_keep.focus(); });
+    await click(move_keep);
+    expect(document.activeElement?.id).toBe('layout-issues');
+    const rate_input = screen.getByLabelText('Items per Second');
+    await act(async () => { rate_input.focus(); });
+    beforeRead = async () => {};
+    await act(async () => { release(); });
+    await waitFor(() => expect(issuesBox()).toBeNull(), SLOW);
+    expect(document.activeElement).toBe(rate_input);
+});
+
+it('moves the camera to an offscreen machine when clicking a circuit-recipe problem in Layout and List', async () => {
+    const machine = cableBuild().entities.find(e => e.kind === 'machine')!;
+    const wired = withRecord(withCircuits(cableBuild(), machine.entity_number, ['recipe']), machine.entity_number, { recipe: undefined });
+    const editor = await openBuild(wired);
+    await waitFor(() => expect(questionEl('circuit-recipe:')).not.toBeNull(), SLOW);
+
+    // Layout view: pan away, click circuit-recipe problem -> keeps #layout-issues focus AND moves camera
+    await act(async () => { editor().setCamera({ x: -5000, y: -5000, zoom: 2 }); });
+    await waitFor(() => expect(editor().picture()!.camera().x).toBe(-5000), SLOW);
+    await click(header().getByRole('button', { name: /problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /recipe from the circuit network/i }), SLOW));
+    await waitFor(() => expect(document.activeElement?.id).toBe('layout-issues'), SLOW);
+    await waitFor(() => expect(editor().picture()!.camera().x).not.toBe(-5000), SLOW);
+
+    // List view: pan away, click circuit-recipe problem -> opens Issues, focuses #layout-issues AND moves camera
+    await click(header().getByRole('button', { name: 'List' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+    await act(async () => { editor().setCamera({ x: -5000, y: -5000, zoom: 2 }); });
+    await waitFor(() => expect(editor().picture()!.camera().x).toBe(-5000), SLOW);
+    await click(header().getByRole('button', { name: /problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /recipe from the circuit network/i }), SLOW));
+    await waitFor(() => expect(document.activeElement?.id).toBe('layout-issues'), SLOW);
+    await waitFor(() => expect(editor().picture()!.camera().x).not.toBe(-5000), SLOW);
+});
+
+it('expands the questions page so Go to question reaches a question beyond the first page', async () => {
+    // Three separated electronic-circuit machines with unfed belts -> 6+ lane-item questions (> QUESTIONS_PAGE = 5)
+    const entities: Record<string, unknown>[] = [];
+    for (let i = 0; i < 3; i++) {
+        const dx = i * 12;
+        const base = i * 100;
+        entities.push(
+            at(base + 1, 'assembling-machine-3', dx + 1.5, 1.5, { recipe: 'electronic-circuit' }),
+            ...belts(base + 10, 4, dx - 0.5, -1.5),
+            at(base + 20, 'bulk-inserter', dx + 1.5, -0.5, { direction: 0 }),
+            at(base + 21, 'bulk-inserter', dx + 1.5, 3.5, { direction: 0 }),
+            ...belts(base + 30, 4, dx - 0.5, 4.5),
+        );
+    }
+    const build = buildFromEntities(entities, itemRef('electronic-circuit'));
+    const editor = await openBuild(build);
+    await waitFor(() => expect(document.querySelectorAll('[data-layout-question]').length).toBe(5), SLOW);
+
+    const scroll_calls: Element[] = [];
+    Element.prototype.scrollIntoView = function () { scroll_calls.push(this); };
+    // Select the last machine's unfed input belt (its question is beyond index 4)
+    await act(async () => { editor().select([210]); });
+    const settings = await waitFor(() => screen.getByRole('region', { name: /Settings of Belt/ }), SLOW);
+    const links = within(settings).getAllByRole('button', { name: /Go to question/i });
+    await click(links.at(-1)!);
+    await waitFor(() => expect(document.querySelectorAll('[data-layout-question]').length).toBeGreaterThan(5), SLOW);
+    await waitFor(() => expect(document.activeElement?.hasAttribute('data-layout-question')).toBe(true), SLOW);
+    expect(scroll_calls.at(-1)).toBe(document.activeElement);
+});
+
+it('keeps entity settings open and focused when clicking bar problems for a missing inserter, a chest, and an inserter refusal in Layout and List', async () => {
+    // 1. Missing inserter (coverage) on Machine 1
+    const missing_inserter = buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'iron-gear-wheel' }),
+        at(2, 'stack-inserter', 1.5, 3.5, { direction: 0 }),
+        at(3, 'steel-chest', 1.5, 4.5),
+    ], itemRef('iron-gear-wheel'));
+    await openBuild(missing_inserter);
+    await waitFor(() => expect(header().getByText(/problem/i)).toBeTruthy(), SLOW);
+
+    // Layout: clicking missing-input-inserter bar problem keeps Machine 1 settings open and focused
+    await click(header().getByRole('button', { name: /problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /has no source of iron plate/i }), SLOW));
+    await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Machine 1/ })).toBeTruthy(), SLOW);
+    expect(document.activeElement?.id).toBe('layout-settings');
+
+    // List: same
+    await click(header().getByRole('button', { name: 'List' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+    await click(header().getByRole('button', { name: /problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /has no source of iron plate/i }), SLOW));
+    await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Machine 1/ })).toBeTruthy(), SLOW);
+    expect(document.activeElement?.id).toBe('layout-settings');
+
+    // 2. Output chest issue (chest) on an infinity chest with remove_unfiltered_items: false
+    const chest_build = buildFromEntities([
+        at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'iron-gear-wheel' }),
+        at(2, 'requester-chest', 1.5, -1.5, { request_filters: { sections: [{ index: 1, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '=', count: 100 }] }] } }),
+        at(3, 'stack-inserter', 1.5, -0.5, { direction: 0 }),
+        at(4, 'stack-inserter', 1.5, 3.5, { direction: 0 }),
+        at(5, 'infinity-chest', 1.5, 4.5, { infinity_settings: { remove_unfiltered_items: false, filters: [] } }),
+    ], itemRef('iron-gear-wheel'));
+    cleanup();
+    await openBuild(chest_build);
+    await waitFor(() => expect(header().getByText(/problem/i)).toBeTruthy(), SLOW);
+
+    await click(header().getByRole('button', { name: /problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /Chest|infinity|removal|remove/i }), SLOW));
+    await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Chest/ })).toBeTruthy(), SLOW);
+    expect(document.activeElement?.id).toBe('layout-settings');
+
+    await click(header().getByRole('button', { name: 'List' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+    await click(header().getByRole('button', { name: /problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /Chest|infinity|removal|remove/i }), SLOW));
+    await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Chest/ })).toBeTruthy(), SLOW);
+    expect(document.activeElement?.id).toBe('layout-settings');
+
+    // 3. Inserter refusal (validation-issue naming an inserter)
+    const origValidate = worker;
+    worker = async request => {
+        if (request.type === 'validate') {
+            return {
+                type: 'validation-failed',
+                requestId: request.requestId,
+                message: 'Inserter refusal.',
+                diagnostics: [{ kind: 'inserters', ids: [1], message: 'Inserter 1 cannot hold this rate.' }],
+            };
+        }
+        return origValidate(request);
+    };
+    try {
+        cleanup();
+        await openBuild(cableBuild());
+        await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+        await click(generateButton());
+        await waitFor(() => expect(header().getByText(/problem/i)).toBeTruthy(), SLOW);
+
+        await click(header().getByRole('button', { name: /problem/i }));
+        await click(await waitFor(() => screen.getByRole('button', { name: /Inserter 1 cannot hold/i }), SLOW));
+        await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Inserter 1/ })).toBeTruthy(), SLOW);
+        expect(document.activeElement?.id).toBe('layout-settings');
+
+        await click(header().getByRole('button', { name: 'List' }));
+        await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+        await click(header().getByRole('button', { name: /problem/i }));
+        await click(await waitFor(() => screen.getByRole('button', { name: /Inserter 1 cannot hold/i }), SLOW));
+        await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Inserter 1/ })).toBeTruthy(), SLOW);
+        expect(document.activeElement?.id).toBe('layout-settings');
+    } finally {
+        worker = origValidate;
+    }
 });

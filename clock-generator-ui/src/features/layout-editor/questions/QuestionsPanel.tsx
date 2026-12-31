@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
 import { Box, Button, Chip, Link, Typography } from '@mui/material';
 import type { ItemRef, LayoutEdit } from 'clock-generator/light';
 import { useConfigurationActions, useConfigurationState } from '@/features/configuration';
@@ -9,13 +9,14 @@ import { mentionsIn } from '@/utils/entityMentions';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { countOf } from '@/utils/undoSnapshot';
 import { useBuildEditor } from '../editorPart';
-import { EntityLinkButton, ProblemLinkedText } from './EntityLink';
+import { EntityLinkButton, LinkedText } from './EntityLink';
 import { beltConflictHeading } from './formatConflict';
 import { QuestionCard } from './QuestionCard';
 import {
     allQuestionsOf, collectIssues, partitionQuestions, snapshotQuestions,
     type GroundPickupItem, type IssueItem, type QuestionEntry,
 } from './questionState';
+import { clearPendingReveal, getPendingReveal, subscribeRevealQuestion, type RevealRequest } from './revealBus';
 
 const QUESTIONS_PAGE = 5;
 const PROBLEMS_PAGE = 5;
@@ -58,7 +59,11 @@ function useOpenQuestions() {
 
 function IssueRow({ item, onGoTarget }: { item: IssueItem; onGoTarget: (target: NonNullable<IssueItem['target']>) => void }) {
     const { entityOf } = useBuildEditor();
-    const has_mentions = mentionsIn(item.text, item.mentions).some(
+    const matches = useMemo(
+        () => mentionsIn(item.text, item.mentions, item.extra_mention),
+        [item.text, item.extra_mention, item.mentions],
+    );
+    const has_mentions = matches.some(
         ({ entity }) => entityOf('entity_number' in entity ? entity.entity_number : entity.line) !== null,
     );
     const has_target_link = !has_mentions && item.target !== null && item.target.kind.startsWith('target-');
@@ -70,7 +75,7 @@ function IssueRow({ item, onGoTarget }: { item: IssueItem; onGoTarget: (target: 
         <Typography variant="body2" component="span" sx={{ flex: '1 1 auto', minWidth: 0 }}>
             {has_target_link && item.target !== null
                 ? <Link component="button" type="button" variant="inherit" color="inherit" sx={{ textAlign: 'left' }} onClick={() => onGoTarget(item.target!)}>{item.text}</Link>
-                : <ProblemLinkedText text={item.text} names={item.mentions} />}
+                : <LinkedText text={item.text} matches={matches} />}
         </Typography>
         {item.please_check && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />}
     </Box>;
@@ -110,34 +115,67 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
     }, [open_questions, itemLabel, announce]);
 
     const [questions_limit, setQuestionsLimit] = useState(QUESTIONS_PAGE);
+    const [reveal, setReveal] = useState<RevealRequest | null>(() => getPendingReveal());
+    const scrolled_seq = useRef<number | null>(null);
+    useEffect(() => subscribeRevealQuestion(request => setReveal(request)), []);
     const [problems_limit, setProblemsLimit] = useState(PROBLEMS_PAGE);
     const [ground_limit, setGroundLimit] = useState(GROUND_PAGE);
     const [notes_open, setNotesOpen] = useState(false);
     const [notes_limit, setNotesLimit] = useState(NOTES_PAGE);
 
+    const revealed_index = reveal === null ? -1 : open_questions.findIndex(question => question.key === reveal.key);
+    const effective_questions_limit = revealed_index >= 0 ? Math.max(questions_limit, revealed_index + 1) : questions_limit;
+    useEffect(() => {
+        if (reveal === null || revealed_index < 0 || scrolled_seq.current === reveal.seq) return;
+        const el = [...document.querySelectorAll<HTMLElement>('[data-layout-question]')].find(node => node.getAttribute('data-layout-question') === reveal.key);
+        if (el !== undefined) {
+            scrolled_seq.current = reveal.seq;
+            el.focus({ preventScroll: true });
+            el.scrollIntoView({ block: 'center' });
+            clearPendingReveal(reveal.seq);
+        }
+    }, [reveal, revealed_index]);
+
     const updating = editor.facts.read_state === 'reading' && pending_questions.length > 0;
     const total_notes = unused_notes.length + notes_and_warnings.length;
     const has_anything = open_questions.length > 0 || updating || problems.length > 0 || ground_notes.length > 0 || total_notes > 0;
+    const focused_in_panel = useRef(false);
+    const onPanelFocus = () => { focused_in_panel.current = true; };
+    const onPanelBlur = (event: FocusEvent<HTMLElement>) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) focused_in_panel.current = false;
+    };
+    useLayoutEffect(() => {
+        if (has_anything || empty_text !== null || !focused_in_panel.current) return;
+        focused_in_panel.current = false;
+        const active = document.activeElement;
+        if (active === null || active === document.body || !active.isConnected) {
+            document.querySelector<HTMLElement>('[data-route-diagram]')?.focus({ preventScroll: true });
+        }
+    }, [has_anything, empty_text]);
 
-    if (!has_anything) {
-        if (empty_text === null) return null;
-        return <Box id={ELEMENT_IDS.layoutIssues} tabIndex={-1} data-layout-issues="" sx={{ p: 2, outline: 'none' }}>
-            <Typography variant="body2" color="textSecondary">{empty_text}</Typography>
-        </Box>;
-    }
+    if (!has_anything && empty_text === null) return null;
 
     const handleAnswer = (edit: LayoutEdit) => {
         editor.edit(edit);
     };
 
     const blocking_questions = open_questions.filter(question => question.blocks);
-    const visible_questions = open_questions.slice(0, questions_limit);
+    const visible_questions = open_questions.slice(0, effective_questions_limit);
     const visible_problems = problems.slice(0, problems_limit);
     const visible_ground = ground_notes.slice(0, ground_limit);
     const visible_notes = notes_open ? notes_and_warnings.slice(0, notes_limit) : [];
 
     return <Box id={ELEMENT_IDS.layoutIssues} component="section" tabIndex={-1} aria-label="Questions, problems and notes" data-layout-issues=""
-        sx={{ borderBottom: '1px solid var(--studio-frame)', bgcolor: 'var(--studio-panel)', outline: 'none' }}>
+        onFocus={onPanelFocus} onBlur={onPanelBlur}
+        sx={{
+            ...(has_anything && { borderBottom: '1px solid var(--studio-frame)', bgcolor: 'var(--studio-panel)' }),
+            outline: 'none', '&:focus': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'var(--studio-pulse)', outlineOffset: '-2px' },
+        }}>
+        {!has_anything && <Box sx={{ p: 2 }}>
+            <Typography variant="body2" color="textSecondary">{empty_text}</Typography>
+        </Box>}
+
+        {has_anything && <>
         {updating && <Box role="status" data-layout-updating="" sx={{ px: 1.5, py: 0.75, borderBottom: '1px solid var(--studio-frame)', bgcolor: 'var(--studio-bar)' }}>
             <Typography variant="body2" color="textSecondary">Updating…</Typography>
         </Box>}
@@ -156,7 +194,7 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
             {visible_questions.map(question => <QuestionCard key={question.key} question={question}
                 item_names={item_names_composite} mined_item_names={mined_item_names} onAnswer={handleAnswer} />)}
             {open_questions.length > visible_questions.length && <Box sx={{ px: 1.5, py: 0.5, borderBottom: '1px solid var(--studio-frame)' }}>
-                <Button size="small" color="inherit" sx={{ textTransform: 'none' }} onClick={() => setQuestionsLimit(limit => limit + QUESTIONS_PAGE)}>
+                <Button size="small" color="inherit" sx={{ textTransform: 'none' }} onClick={() => setQuestionsLimit(limit => Math.max(limit, effective_questions_limit) + QUESTIONS_PAGE)}>
                     Show {Math.min(QUESTIONS_PAGE, open_questions.length - visible_questions.length)} more ({open_questions.length - visible_questions.length} left)
                 </Button>
             </Box>}
@@ -223,6 +261,7 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
                 </Box>}
             </>}
         </Box>}
+        </>}
     </Box>;
 }
 
