@@ -85,11 +85,15 @@ function paintWords({ ctx, width, height }: PictureSurface, words: string, box: 
 export function carry(editor: () => Editor, picture: PictureHandle, load: Load): ToolSession {
     // what is taken by a key is seen at once, before the pointer moves
     let point = pointerOn(picture);
+    let by_pointer = true;
+    /** The pointer is over another tile when the picture moves under it, and the tile cursor of the keys is not */
+    const pointNow = () => point !== null && by_pointer ? pointerOn(picture) ?? point : point;
     let tried: { build: unknown; data: unknown; carried: Carried; reason: string | null; tile?: Point; known: boolean; ends: InserterEndsInBuild | null } | null = null;
     let ended = false;
     const see = () => {
         const now = editor();
-        const carried = point === null ? null : load.at(point);
+        const at = pointNow();
+        const carried = at === null ? null : load.at(at);
         if (carried === null) return null;
         if (tried?.build === now.build && tried.data === now.edit_data && tried.carried.target === carried.target) return tried;
         const outcome = now.tryEdit(carried.edit);
@@ -103,6 +107,7 @@ export function carry(editor: () => Editor, picture: PictureHandle, load: Load):
     return {
         pointer({ phase, x, y, shift, by }) {
             point = phase === 'leave' ? null : { x, y };
+            by_pointer = by === 'pointer';
             if (phase !== 'up') {
                 picture.redraw();
                 const seen = by === 'keys' && phase === 'hover' ? see() : null;

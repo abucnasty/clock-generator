@@ -1130,6 +1130,36 @@ it('takes the selection with Q where the pointer is on nothing, swaps what is in
     expect(now().entities.at(-1)!.prototype).toBe(now().entityOf(second)!.prototype);
 });
 
+it('keeps what is in hand under a pointer that stands still, also when Follow or the wheel moves the picture', async () => {
+    let path: number[][] = [], ghost: number[] = [];
+    const set: Record<string, unknown> = {};
+    const context = new Proxy(set, { set: (_, name, value) => { set[String(name)] = value; return true; }, get: (_, name) => (...args: number[]) => {
+        if (name === 'beginPath') path = [];
+        if (name === 'rect') path.push(args);
+        // the outline of what is in hand, where it can stand and where it cannot
+        if (name === 'stroke' && set.lineWidth === 3 && ['#37b26c', '#e5534b'].includes(String(set.strokeStyle))) ghost = path[0];
+        return name === 'measureText' ? { width: 10 } : undefined;
+    } });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => context as never);
+    const now = await openCable();
+    await act(async () => { now().setFollowing(true); });
+    const taken = now().entities.find(({ kind }) => kind === 'chest')!.entity_number;
+    const at = middleOf(now(), taken);
+    const under = () => {
+        const [x, y, width, height] = ghost;
+        expect([x - 1 <= at.clientX, at.clientX <= x + width + 1, y - 1 <= at.clientY, at.clientY <= y + height + 1]).toEqual([true, true, true, true]);
+    };
+    await pointAt(at);
+    await pressKey('q');
+    // Follow moved the picture away under the pointer
+    expectCentred(now(), taken);
+    expect(middleOf(now(), taken)).not.toMatchObject({ clientX: at.clientX, clientY: at.clientY });
+    under();
+    const { x, y, zoom } = now().picture()!.camera();
+    await act(async () => { now().setCamera({ x: x + 90, y: y - 70, zoom: zoom / 2 }); });
+    under();
+});
+
 it.each(['move', 'copy'])('puts %s away once Undo takes all that it holds, and keeps what is left', async key => {
     recordTexts();
     const now = await openCable();
