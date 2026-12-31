@@ -15,7 +15,7 @@ import {
     type RankingModelId,
 } from 'clock-generator/light';
 import { useState } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUTOMATION_240, viewOf } from '@/test/checkedLanesFixtures';
 import { names, pageWidth, show } from '@/test/fixtures';
 import * as timelineClient from '@/worker/timelineClient';
@@ -187,6 +187,10 @@ function ResultsHarness({
         </ResultsProvider>
     );
 }
+
+beforeEach(() => {
+    vi.spyOn(timelineClient, 'requestTimelineRecording').mockReturnValue(new Promise(() => {}));
+});
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -639,5 +643,42 @@ describe('Prism cost details and uncertainty explanation', () => {
         // Glossary rule: never use "wake-up" or "player".
         expect(limits_details.textContent).not.toMatch(/wake-up|player/i);
         expect(cost_details.textContent).not.toMatch(/wake-up|player/i);
+    });
+
+    it('exposes keyboard-focusable table scrollers and keeps timeline shortcuts from hijacking table scrolling', async () => {
+        const clock_a = makeClock({ id: 'clock-a', wake_ups: 630, counts: WORKED_A_COUNTS });
+        const clock_b = makeClock({ id: 'clock-b', wake_ups: 732, counts: WORKED_B_COUNTS });
+
+        const { user } = show(
+            <TimingResults
+                active
+                alternatives={[clock_a, clock_b]}
+                selected_index={1}
+                onSelect={() => {}}
+                recommended_index={null}
+                ranking_model={PRISM_RANKING_MODEL.short_name}
+                config={build}
+                running={false}
+                details={null}
+                search={null}
+                pending={[]}
+            />,
+            { names: game_names },
+        );
+
+        await user.click(screen.getByText('Estimated cost'));
+        const priced_scroller = screen.getByRole('region', { name: 'Estimated cost comparison table' });
+        const unpriced_scroller = screen.getByRole('region', { name: 'Unpriced work comparison table' });
+        const tickInput = () => Number(document.querySelector<HTMLInputElement>('[data-tick-input]')!.value);
+
+        for (const scroller of [priced_scroller, unpriced_scroller]) {
+            expect(scroller.getAttribute('tabindex')).toBe('0');
+            scroller.focus();
+            await user.keyboard('{ArrowRight}');
+            await user.keyboard('{ArrowLeft}');
+            await user.keyboard(' ');
+            expect(tickInput()).toBe(0);
+            expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+        }
     });
 });

@@ -268,14 +268,18 @@ export function PrismCostDetails({
                     role="note"
                     aria-label="Why Prism marks this pick uncertain"
                     data-prism-uncertainty-reasons={doubt_cause}
-                    sx={{
+                    sx={theme => ({
                         px: 1.25,
                         py: 0.65,
                         borderRadius: '6px',
                         border: '1px solid color-mix(in srgb, var(--studio-warning) 42%, transparent)',
                         borderLeft: '3px solid var(--studio-warning)',
                         bgcolor: 'color-mix(in srgb, var(--studio-warning) 9%, transparent)',
-                    }}
+                        maxHeight: 'min(18vh, 130px)',
+                        overflowY: 'auto',
+                        overscrollBehavior: 'contain',
+                        [theme.breakpoints.down('md')]: { maxHeight: 'none', overflowY: 'visible' },
+                    })}
                 >
                     <Typography variant="body2" sx={{ fontSize: 12.5, color: 'var(--studio-text)' }}>
                         <Box component="strong" sx={{ color: 'var(--studio-warning)' }}>Uncertain pick.</Box>{' '}
@@ -370,7 +374,16 @@ export function PrismCostDetails({
                                     </Box>
                                 )}
 
-                                <Box sx={{ overflowX: 'auto' }}>
+                                <Box
+                                    data-prism-table-scroller=""
+                                    role="region"
+                                    aria-label="Estimated cost comparison table"
+                                    tabIndex={0}
+                                    sx={{
+                                        overflowX: 'auto',
+                                        '&:focus-visible': { outline: '2px solid var(--studio-accent)', outlineOffset: 2, borderRadius: '4px' },
+                                    }}
+                                >
                                     <Box component="table" sx={TABLE_SX}>
                                         <caption>Prism 1.0 estimated cost breakdown in ns per tick for one copy</caption>
                                         <thead>
@@ -468,7 +481,16 @@ export function PrismCostDetails({
                                     <Typography variant="caption" sx={{ fontSize: 11.5, color: 'var(--studio-quiet)' }}>
                                         These items have no measured price in Prism 1.0. They are never added to the total or treated as free.
                                     </Typography>
-                                    <Box sx={{ overflowX: 'auto' }}>
+                                    <Box
+                                        data-prism-table-scroller=""
+                                        role="region"
+                                        aria-label="Unpriced work comparison table"
+                                        tabIndex={0}
+                                        sx={{
+                                            overflowX: 'auto',
+                                            '&:focus-visible': { outline: '2px solid var(--studio-accent)', outlineOffset: 2, borderRadius: '4px' },
+                                        }}
+                                    >
                                         <Box component="table" sx={TABLE_SX}>
                                             <caption>Unpriced items excluded from the Prism 1.0 total</caption>
                                             <thead>

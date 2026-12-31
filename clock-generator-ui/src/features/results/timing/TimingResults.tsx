@@ -375,8 +375,8 @@ export function TimingResults(props: TimingResultsProps) {
             if (event.defaultPrevented || document.querySelector('[role="dialog"]:not([data-build-dock])')) return;
             if (event.key === 'Escape' && compare_id !== null && !target.closest('.MuiPopover-root,[role="menu"]')) { setCompareId(null); return; }
             if (target.closest('input,textarea,[role="combobox"],[role="listbox"] input')) return;
-            if (event.key === ' ' && !target.closest('button,summary,a[href],[role="option"],[role="button"]')) { event.preventDefault(); setPlaying(value => !value); }
-            if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !target.closest('[role="listbox"],[role="menu"],[role="group"]')) {
+            if (event.key === ' ' && !target.closest('button,summary,a[href],[role="option"],[role="button"],[data-prism-table-scroller]')) { event.preventDefault(); setPlaying(value => !value); }
+            if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !target.closest('[role="listbox"],[role="menu"],[role="group"],[data-prism-table-scroller]')) {
                 event.preventDefault();
                 setPlaying(false);
                 const by = (event.key === 'ArrowLeft' ? -1 : 1) * (event.shiftKey ? 15 : 1);
