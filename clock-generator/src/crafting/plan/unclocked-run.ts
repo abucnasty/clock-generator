@@ -34,7 +34,7 @@ import { ClockBelt, backpressureHandTicks, fuelRoomTicks, laneHandRoomTicks, wit
 import { subtickClockForWindowCycle } from '../../common/subtick-window-cycle';
 import { chestDrillClockLine, chestDrillWindows } from '../generate/chest-drill-windows';
 import { withFindProductionTrial, withdrawFindCheck } from '../run-log/find-production-preview';
-import { AlwaysOnReason, alwaysOnReasonsOf, classifyEntities } from '../clock/enable-control-router';
+import { AlwaysOnReason, alwaysOnReasonsOf, classifyEntities, machineDrillReasonText } from '../clock/enable-control-router';
 import { withTickPurpose } from '../run-log/tick-ledger';
 import { AS_BUILT_START_PHASES, runClockOnBuild } from '../trial/trial-core';
 import { FREE_RUNNING_CHECK_TICKS } from '../trial/trial-long-run';
@@ -302,9 +302,7 @@ export function exportClock(
     const drill_reasons = Object.entries(always_on_reasons).flatMap(([id, reason]) => {
         if (!id.startsWith("drill:") || (reason.kind !== "full-duty-cycle" && reason.kind !== "machine-drill")) return [];
         const number = Number(id.slice("drill:".length));
-        return [reason.kind === "full-duty-cycle"
-            ? `Drill ${number} stays always enabled: its enable windows would cover the whole period.`
-            : `Drill ${number} stays always enabled: the clock is not stable with its enable windows, nor with them a tick longer.`];
+        return [`Drill ${number} stays always enabled: ${machineDrillReasonText(reason)}`];
     });
     const blueprintForHistory = (history: WindowTransferHistory, subtick_clock?: SubtickClock, use_modulo = false): SignalPerInserterBlueprint =>
         createSignalPerInserterBlueprint(

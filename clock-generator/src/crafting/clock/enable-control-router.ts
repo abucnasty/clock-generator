@@ -35,8 +35,47 @@ export interface FullDutyCycleReason { kind: "full-duty-cycle"; window_cycle_tic
 export interface NoSwingReason { kind: "no-swing" }
 /** A drill into a chest that nothing can time (see `ChestDrillWhy`) */
 export interface ChestDrillReason { kind: "chest-drill"; why: Exclude<ChestDrillWhy, { kind: "config" }> }
-/** A drill into a machine left always enabled when the clock did not hold with its enable windows */
-export interface MachineDrillReason { kind: "machine-drill"; why: "fallback" }
+/** Which check failed when a clock with planned machine-drill windows fell back to leaving the drill always enabled */
+export type MachineDrillFallbackFailure = "holds" | "recovery" | "start-dependence" | "shared-lanes" | "copies-recovery" | "error";
+
+/** A drill into a machine left always enabled when the clock did not pass with its enable windows, or when it has its own condition */
+export type MachineDrillReason =
+    | { kind: "machine-drill"; why: "fallback"; failed_checks?: readonly MachineDrillFallbackFailure[] }
+    | { kind: "machine-drill"; why: "condition" };
+
+const MACHINE_DRILL_FAILURE_TEXT: Record<MachineDrillFallbackFailure, string> = {
+    holds: "the clock did not hold its expected output",
+    recovery: "the clock did not recover from a backpressure loss",
+    "start-dependence": "the clock depended on its starting state",
+    "shared-lanes": "copies lost swings on a shared lane",
+    "copies-recovery": "the copies did not recover from a backpressure loss on a shared lane",
+    error: "building the clock failed",
+};
+
+/** Plain sentence fragment explaining why a drill into a machine stays always enabled */
+export function machineDrillReasonText(reason: FullDutyCycleReason | MachineDrillReason, window_cycle_ticks?: number): string {
+    if (reason.kind === "full-duty-cycle") {
+        return window_cycle_ticks === undefined
+            ? "its enable windows would cover the whole period."
+            : `its enable windows would cover the whole ${window_cycle_ticks}-tick period.`;
+    }
+    if (reason.why === "condition") {
+        return "it has its own condition, so this strategy gives it no enable windows.";
+    }
+    const checks = [...new Set(reason.failed_checks ?? [])];
+    if (checks.length === 0) {
+        return "the clock is not stable with its enable windows, nor with them a tick longer.";
+    }
+    if (checks.length === 1 && checks[0] === "error") {
+        return "building the clock with its enable windows failed, and with them a tick longer too.";
+    }
+    const joined = checks.map(it => MACHINE_DRILL_FAILURE_TEXT[it]).join(" and ");
+    if (checks.length === 1) {
+        return `${joined} with its enable windows and with them a tick longer.`;
+    }
+    const conjunction = checks.includes("error") ? "or" : "and";
+    return `with its enable windows ${conjunction} with them a tick longer, ${joined}.`;
+}
 
 /**
  * Why a clock leaves an inserter or a drill on all the time, with no enable window: a sealed union, one variant per reason,

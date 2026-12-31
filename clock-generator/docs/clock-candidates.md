@@ -194,8 +194,9 @@ versions come first.
 The strategy does not plan the fuel. As in every other clock, the fuel inserters follow the measured burn ([burner fuel](burner-fuel.md)).
 
 A mining drill that fills a machine receives evenly spaced enable windows sized from the machine's direct-insert stop and the drill's rate: at least
-two ticks, and one tick beyond the mining ticks when delivering from an empty hold. If the clock does not hold or recover with those windows, the
-strategy tries them a tick longer and then leaves the drill always enabled without a decider. A drill that fills a container receives the same
+two ticks, and one tick beyond the mining ticks when delivering from an empty hold. If the clock is not stable with those windows (including
+start dependence, shared-lane copy checks, or a thrown error during an attempt), the strategy tries them a tick longer and then leaves the drill
+always enabled without a decider. A drill that fills a container receives the same
 windows as in every other clock ([drills](drills.md)). A drill set to Always on stays enabled without a decider; a drill set to Clocked keeps
 its windows unless they cover the whole period.
 
@@ -266,9 +267,11 @@ then. If there are none, it gives the reason `walk_limit`.
 ### What it does not clock
 
 - **A fluid setpoint.** The strategy makes no clock. Its own calculation has no fluids: it does not see a fluid that comes or goes too slowly.
-- **Recyclers and some drills.** Recyclers get no enable windows. A drill with its own condition into a machine is ignored. A drill whose enable
-  windows would cover the whole period, or whose clock did not hold with them (nor with them a tick longer), stays always enabled without a
-  decider, and the clock's text says why.
+- **Recyclers and some drills.** Recyclers get no enable windows. A drill with its own condition into a machine is skipped by this strategy's
+  drill window planning (the native simulator does not currently accept a `CONDITIONAL` drill's `rule_set`, so such a build fails earlier before
+  window planning runs). A drill whose enable windows would cover the whole period, or whose clock is not stable with them (nor with them a tick
+  longer, including start dependence, shared-lane copy checks, or a thrown error during an attempt), stays always enabled without a decider, and
+  the clock's text says why.
 - **Inserters with an override.** An inserter that is set to Always on stays enabled. One with its own windows keeps them, if its period divides the
   whole-hand period. If it does not, or if the inserter has a condition, the strategy makes no clock.
 - **A forced number of swings in a row.** The strategy plans one output swing at a time. If Force Output Swings is set to more than 1, it makes no clock.

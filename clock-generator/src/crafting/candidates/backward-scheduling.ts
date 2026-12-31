@@ -5,7 +5,8 @@ import { default_logger, type Logger } from "../../common/logger";
 import { windowCycleTicks, type WindowCycle } from "../../common/subtick-window-cycle";
 import { fraction } from "../../data-types/fraction";
 import { DistinctClocks } from "../backward-scheduling/clock-parts";
-import { machineDrillWindows, withoutOwnControl } from "../backward-scheduling/machine-drill-windows";
+import { machineDrillWindows, withoutOwnControl, type MachineDrillFallback } from "../backward-scheduling/machine-drill-windows";
+import { type MachineDrillFallbackFailure } from "../clock/enable-control-router";
 import { proposeClocks, type Proposal, type ProposalRefusal, type ProposedClock } from "../backward-scheduling/propose";
 import { chestDrillFallbackConfig, type ChestDrillFallback } from "../generate/chest-drill-windows";
 import { userForcedTerminalSwingCount, withInternalTerminalSwingCount } from "../generate/output-swing-pass";
@@ -50,7 +51,7 @@ export interface BackwardSchedulingClock {
     /** The config that its planning run was made on, where that is not the build's own */
     readonly planned_on?: Config;
     /** With `drills` the drills into containers get longer enable windows or none, for a clock that is not stable with their fewest */
-    readonly run: (drills?: ChestDrillFallback) => BlueprintGenerationResult;
+    readonly run: (drills?: ChestDrillFallback, machine_drills?: MachineDrillFallback, failed_checks?: readonly MachineDrillFallbackFailure[]) => BlueprintGenerationResult;
 }
 
 interface PlannedPeriod {
@@ -210,15 +211,23 @@ function withRoomForChance(clocks: readonly ProposedClock[], periods: PlannedPer
  * windows of every other clock (`chestDrillWindows`); a drill into a machine gets evenly spaced windows (`machineDrillWindows`), and when
  * the clock does not hold or recover with them, tries them a tick longer and then leaves the drill always enabled. The config can set both.
  */
-function madeClock(config: Config, plan: UnclockedRun, windows: WindowRecords, options: GenerateClockOptions, logger: Logger): BlueprintGenerationResult {
+function madeClock(
+    config: Config,
+    plan: UnclockedRun,
+    windows: WindowRecords,
+    options: GenerateClockOptions,
+    logger: Logger,
+    machine_drills?: MachineDrillFallback,
+    failed_checks?: readonly MachineDrillFallbackFailure[],
+): BlueprintGenerationResult {
     const { entity_registry, output_cycle_plan, duration } = plan.run, { ticks, exact_ticks } = duration, base_map = windowMap(windows);
     const machine_drill_ids = (config.drills?.configs ?? []).filter(it => it.target.type === "machine").map(it => EntityId.forDrill(it.id).id);
     const clockedOf = (inserters: ReturnType<typeof loopInserters>) => inserters.map(it => it.entity_id.id).filter(id => windows[id]);
     const in_loop_ids = clockedOf(loopInserters(entity_registry));
     const loop_ids = [...new Set([...clockedOf(alwaysEnabledInserters(entity_registry)), ...in_loop_ids])];
 
-    const attempt = (extra_ticks: number | "always enabled") => {
-        const drills = machineDrillWindows(plan.config, entity_registry, output_cycle_plan, base_map, ticks, extra_ticks);
+    const attempt = (extra_ticks: MachineDrillFallback, fallback_reasons?: readonly MachineDrillFallbackFailure[]) => {
+        const drills = machineDrillWindows(plan.config, entity_registry, output_cycle_plan, base_map, ticks, extra_ticks, fallback_reasons);
         const run_plan = drills.suppressed_own_ids.length === 0 ? plan : {
             ...plan,
             config: withoutOwnControl(plan.config, drills.suppressed_own_ids),
@@ -245,14 +254,40 @@ function madeClock(config: Config, plan: UnclockedRun, windows: WindowRecords, o
         return { result, planned_ids: drills.planned_ids, config: run_plan.config };
     };
 
-    const isStable = ({ result, config: run_config }: ReturnType<typeof attempt>) =>
-        result.stability_check.holds && disturbanceTrialVerdictOf(run_config, result, logger).disturbance_trial?.survives !== false;
-    const first = attempt(0);
-    if (first.planned_ids.length === 0 || isStable(first)) return first.result;
-    const longer = attempt(1);
-    if (isStable(longer)) return longer.result;
-    const open = attempt("always enabled");
-    return isStable(open) ? open.result : first.result;
+    if (machine_drills !== undefined) {
+        return attempt(machine_drills, failed_checks).result;
+    }
+
+    const failuresOf = ({ result, config: run_config }: ReturnType<typeof attempt>): MachineDrillFallbackFailure[] => {
+        const failed: MachineDrillFallbackFailure[] = [];
+        if (!result.stability_check.holds) failed.push("holds");
+        if (disturbanceTrialVerdictOf(run_config, result, logger).disturbance_trial?.survives === false) failed.push("recovery");
+        return failed;
+    };
+    const seen_failures = new Set<MachineDrillFallbackFailure>();
+    let first: ReturnType<typeof attempt> | undefined;
+    let first_error: unknown;
+    let has_first_error = false;
+    for (const extra_ticks of [0, 1, "always enabled"] as const) {
+        try {
+            const made = attempt(extra_ticks, extra_ticks === "always enabled" ? [...seen_failures] : undefined);
+            if (extra_ticks === 0) first = made;
+            if (extra_ticks === 0 && made.planned_ids.length === 0) return made.result;
+            const failed = failuresOf(made);
+            if (failed.length === 0) return made.result;
+            failed.forEach(it => seen_failures.add(it));
+        } catch (error) {
+            if (isInternalError(error)) throw error;
+            if (!has_first_error && first === undefined) {
+                first_error = error;
+                has_first_error = true;
+            }
+            seen_failures.add("error");
+            logger.log(`Backward Scheduling drill window attempt (${extra_ticks}) failed: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    }
+    if (first !== undefined) return first.result;
+    throw first_error;
 }
 
 /**
@@ -272,9 +307,9 @@ export function backwardSchedulingClocks(config: Config, options: GenerateClockO
             throw refusalError({ code: "no_planning_run", period_ticks: window_cycle_ticks }, proposal.work);
         }
         return { window_cycle_ticks, is_proven, ...(period.planned_on && { planned_on: period.planned_on }),
-            run: drills => {
+            run: (drills, machine_drills, failed_checks) => {
                 const { plan } = period, on = drills === undefined ? plan : { ...plan, config: chestDrillFallbackConfig(plan.config, drills) };
-                return madeClock(config, on, recordsOf(clock), options, logger);
+                return madeClock(config, on, recordsOf(clock), options, logger, machine_drills, failed_checks);
             } };
     });
 }

@@ -1,14 +1,20 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { EnableControlMode } from "../../common/enable-control-types";
 import type { Config } from "../../config";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import { Duration } from "../../data-types";
+import { backwardSchedulingDefinition } from "../alternatives/alternatives-definitions";
+import { runAlternativeOf } from "../alternatives/alternatives-run-one";
+import * as machineDrillWindowsMod from "../backward-scheduling/machine-drill-windows";
 import { CircuitReplay } from "../clock/circuit-replay";
+import { EntityRouteError } from "../clock/enable-control-router";
 import { machineDrillInsights } from "../explain/insights";
 import { quiet } from "../generate-blueprint-test-helpers";
 import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";
+import * as copiesVerdictMod from "../shared-lanes/copies-verdict";
+import * as trialMod from "../trial/trial";
 import { backwardSchedulingClocks } from "./backward-scheduling";
 
 const clocksOf = (config: Config) => backwardSchedulingClocks(withoutOutsideSupply(config), { logger: quiet });
@@ -109,6 +115,25 @@ describe("the clocks of Backward Scheduling", () => {
             simulation_duration: Duration.ofTicks(72),
             always_on_reasons: { "drill:1": { kind: "machine-drill", why: "fallback" } },
         })[0]?.what).toBe("Drill 1 is always enabled: the clock is not stable with its enable windows, nor with them a tick longer.");
+        const conditional: Config = {
+            ...base,
+            drills: { configs: base.drills!.configs.map(it => ({
+                ...it,
+                overrides: {
+                    ...it.overrides,
+                    enable_control: {
+                        mode: EnableControlMode.CONDITIONAL,
+                        rule_set: { operator: "AND", rules: [{ left: { type: "CONSTANT", value: 1 }, operator: ">", right: { type: "CONSTANT", value: 0 } }] },
+                    },
+                },
+            })) },
+        };
+        const conditional_windows = machineDrillWindowsMod.machineDrillWindows(conditional, {} as never, { total_duration_ticks: { toDecimal: () => 72 } } as never, new Map(), 72);
+        expect(conditional_windows.left_open.get("drill:1")).toEqual({ kind: "machine-drill", why: "condition" });
+        expect(machineDrillInsights({
+            simulation_duration: Duration.ofTicks(72),
+            always_on_reasons: { "drill:1": { kind: "machine-drill", why: "condition" } },
+        })[0]?.what).toBe("Drill 1 is always enabled: it has its own condition, so this strategy gives it no enable windows.");
     }, 120_000);
 
     it("keep a forced single output swing, also in a clock of several whole-hand periods", async () => {
@@ -133,5 +158,93 @@ describe("the clocks of Backward Scheduling", () => {
         const enabled = enabledTicksOf(made.blueprint, made.schedule);
         expect(Object.values(enabled).some(ticks => ticks.length > 0 && ticks.length < made.simulation_duration.ticks)).toBe(true);
         expect(enabledTicksOf(made.modulo_blueprint!, made.modulo_schedule!)).toEqual(enabled);
+    }, 120_000);
+});
+
+describe("machine-drill fallback through runAlternativeOf", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("falls back to always enabled when planned drill windows fail start dependence", async () => {
+        const base = withoutOutsideSupply(await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT));
+        const config: Config = { ...base, overrides: { ...base.overrides, check_start_dependence: true } };
+        vi.spyOn(trialMod, "startDependenceVerdictOf").mockImplementation((_cfg, result) => {
+            const has_drill_window = result.clock_windows["drill:1"] !== undefined;
+            return {
+                verdict: has_drill_window ? "start-dependent" : "stable",
+                expected_output_items: result.stability_check.expected_output_items,
+                starts: [
+                    { id: "cold", label: "cold", reaches_target: true, output_items_per_window_cycle: result.stability_check.expected_output_items, cycle: null, off_bins: null, span_items: null, long_run_keeps_up: true },
+                    { id: "cold+30", label: "cold+30", reaches_target: !has_drill_window, output_items_per_window_cycle: has_drill_window ? 0 : result.stability_check.expected_output_items, cycle: null, off_bins: null, span_items: null, long_run_keeps_up: !has_drill_window },
+                ],
+            };
+        });
+        const def = backwardSchedulingDefinition(config, { logger: quiet }).clocks!()[0];
+        const run = runAlternativeOf(def, config, quiet);
+        const alt = run?.alternatives[0];
+        expect(alt?.verdict).toBe("stable");
+        expect(drillDecidersOf(alt!.result)).toEqual([]);
+        expect(alt!.result.clock_windows["drill:1"]).toBeUndefined();
+        expect(alt!.result.always_on_reasons?.["drill:1"]).toMatchObject({ kind: "machine-drill", why: "fallback" });
+        expect(textOf(alt!.result)).toMatch(/starting state/);
+        expect(alt!.insights.find(it => it.id === "machine-drill-windows")?.what).toMatch(/starting state/);
+    }, 120_000);
+
+    it("falls back to always enabled when planned drill windows fail the shared-lane copies check", async () => {
+        const config = withoutOutsideSupply(await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT));
+        const real = copiesVerdictMod.verdictWithCopies;
+        vi.spyOn(copiesVerdictMod, "verdictWithCopies").mockImplementation((clock, ...rest) => {
+            const has_drill_window = clock.windows["drill:1"] !== undefined;
+            if (!has_drill_window) return real(clock, ...rest);
+            return {
+                lane_check: {
+                    losses: [{
+                        inserter_id: 1,
+                        belt_id: 1,
+                        lane: 1,
+                        copy: 2,
+                        window_cycle_ticks: 72,
+                        dropped_swings: 1,
+                        period_swings: 4,
+                    }] as never,
+                    judgement: null,
+                },
+                copies_trial: null,
+                holds: false,
+                judgedConfig: () => ({ config_hash: "mock", windows_hash: "mock" } as never),
+            };
+        });
+        const def = backwardSchedulingDefinition(config, { logger: quiet }).clocks!()[0];
+        const run = runAlternativeOf(def, config, quiet);
+        const alt = run?.alternatives[0];
+        expect(alt?.verdict).toBe("stable");
+        expect(drillDecidersOf(alt!.result)).toEqual([]);
+        expect(alt!.result.clock_windows["drill:1"]).toBeUndefined();
+        expect(alt!.result.always_on_reasons?.["drill:1"]).toMatchObject({ kind: "machine-drill", why: "fallback" });
+        expect(textOf(alt!.result)).toMatch(/shared lane/);
+        expect(alt!.insights.find(it => it.id === "machine-drill-windows")?.what).toMatch(/shared lane/);
+    }, 120_000);
+
+    it("tries the next fallback when an attempt throws, without hiding internal errors", async () => {
+        const config = withoutOutsideSupply(await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT));
+        const real = machineDrillWindowsMod.machineDrillWindows;
+        vi.spyOn(machineDrillWindowsMod, "machineDrillWindows").mockImplementation((...args) => {
+            if (args[5] === 0) throw new Error("drill window attempt 0 failed");
+            if (args[5] === 1) throw new Error("drill window attempt 1 failed");
+            return real(...args);
+        });
+        const def = backwardSchedulingDefinition(config, { logger: quiet }).clocks!()[0];
+        const run = runAlternativeOf(def, config, quiet);
+        const alt = run?.alternatives[0];
+        expect(alt?.verdict).toBe("stable");
+        expect(drillDecidersOf(alt!.result)).toEqual([]);
+        expect(alt!.result.always_on_reasons?.["drill:1"]).toMatchObject({ kind: "machine-drill", why: "fallback" });
+        expect(textOf(alt!.result)).toMatch(/failed/);
+
+        vi.spyOn(machineDrillWindowsMod, "machineDrillWindows").mockImplementation(() => {
+            throw new EntityRouteError("intentional internal error");
+        });
+        expect(() => runAlternativeOf(def, config, quiet)).toThrow(EntityRouteError);
     }, 120_000);
 });

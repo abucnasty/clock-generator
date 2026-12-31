@@ -3,6 +3,7 @@ import { assumedCopySpacings, droppedOntoSharedLanes } from '../shared-lanes/sha
 import { buildLanesOf, sharedLanesOf } from '../shared-lanes/checked-lanes-types';
 import type { DisturbanceTrialVerdict } from '../trial/disturbance-trial';
 import { describeSharedItem, type SharedItemDeadlockRisk } from './deadlock-risk';
+import { machineDrillReasonText } from '../clock/enable-control-router';
 import type { BlueprintGenerationResult } from '../plan/unclocked-run-types';
 import { DEFAULT_KICK_START_ITEMS } from './kick-start';
 import type { StartDependence } from '../trial/start-dependence';
@@ -562,9 +563,7 @@ export function machineDrillInsights(
         what: entries.map(({ drill_id, reason }) => {
             const named = build.drills.some(it => it.id === drill_id);
             const drill = named ? capitalized(theName(drillNameInText(drill_id, build))) : `Drill ${drill_id}`;
-            return reason.kind === "full-duty-cycle"
-                ? `${drill} is always enabled: its enable windows would cover the whole ${window_cycle_ticks}-tick period.`
-                : `${drill} is always enabled: the clock is not stable with its enable windows, nor with them a tick longer.`;
+            return `${drill} is always enabled: ${machineDrillReasonText(reason, window_cycle_ticks)}`;
         }).join(" "),
         why: "No combinator is exported for a drill that stays always enabled, so no always-on decider sits on the clock.",
         explanation: "A drill into a machine receives evenly spaced enable windows unless they would cover the whole period, "

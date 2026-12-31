@@ -3,7 +3,7 @@ import type { Config } from "../../config";
 import { OpenRange } from "../../data-types";
 import { EntityId, miningDrillMaxInsertion, type Machine, type MiningDrill, type ReadableEntityRegistry } from "../../entities";
 import { drillWindowTicks } from "../candidates/round-robin-polling-plan";
-import type { AlwaysOnReason } from "../clock/enable-control-router";
+import type { AlwaysOnReason, MachineDrillFallbackFailure } from "../clock/enable-control-router";
 import { DRILL_PLAN_UNIT } from "../plan";
 import type { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { clockWindowsOverWindowCycle, joinedOwnWindows, ownWindowClocks, windowsOfClock } from "../sequence/unplanned-inserter-clock";
@@ -72,10 +72,27 @@ export function withoutOwnControl(config: Config, drill_ids: readonly string[]):
     };
 }
 
+/** Extra ticks added to each machine-drill window, or `"always enabled"` to omit its windows and decider */
+export type MachineDrillFallback = number | "always enabled";
+
+const isAutoMachineDrill = (drill: NonNullable<Config["drills"]>["configs"][number]): boolean =>
+    drill.target.type === "machine"
+    && (drill.overrides?.enable_control?.mode === undefined || drill.overrides.enable_control.mode === EnableControlMode.AUTO);
+
+/** Whether the build has a drill into a machine that this strategy plans enable windows for */
+export function hasPlannedMachineDrill(config: Config): boolean {
+    return (config.drills?.configs ?? []).some(isAutoMachineDrill);
+}
+
+/** Whether the clock currently gives planned enable windows to a drill into a machine */
+export function plannedMachineDrillWindows(config: Config, result: { readonly clock_windows: Readonly<Record<string, unknown>> }): boolean {
+    return (config.drills?.configs ?? []).some(it => isAutoMachineDrill(it) && result.clock_windows[EntityId.forDrill(it.id).id] !== undefined);
+}
+
 /**
  * Adds planned enable windows for drills into machines (`target.type === "machine"`) that have no override or are set to
  * `AUTO`. Drills set to `ALWAYS` or partial `CLOCKED` keep their configuration; full-period `CLOCKED` drills keep their
- * always-enabled timing without a redundant decider; drills with a custom condition are left unclocked.
+ * always-enabled timing without a redundant decider; drills with a custom condition are left unclocked with reason `condition`.
  * Passing `extra_ticks === "always enabled"` leaves every `AUTO` machine drill always enabled with reason `machine-drill`.
  */
 export function machineDrillWindows(
@@ -84,7 +101,8 @@ export function machineDrillWindows(
     output_cycle_plan: OutputCyclePlan,
     windows: Map<string, OpenRange[]>,
     window_cycle_ticks: number,
-    extra_ticks: number | "always enabled" = 0,
+    extra_ticks: MachineDrillFallback = 0,
+    fallback_failed_checks?: readonly MachineDrillFallbackFailure[],
 ): MachineDrillWindows {
     const machine_drills = (config.drills?.configs ?? []).filter(it => it.target.type === "machine");
     if (machine_drills.length === 0) {
@@ -113,10 +131,18 @@ export function machineDrillWindows(
             }
             continue;
         }
+        if (mode === EnableControlMode.CONDITIONAL) {
+            left_open.set(drill_id.id, { kind: "machine-drill", why: "condition" });
+            continue;
+        }
         if (mode !== undefined && mode !== EnableControlMode.AUTO) continue;
         if (windows.has(drill_id.id)) continue;
         if (extra_ticks === "always enabled") {
-            left_open.set(drill_id.id, { kind: "machine-drill", why: "fallback" });
+            left_open.set(drill_id.id, {
+                kind: "machine-drill",
+                why: "fallback",
+                ...(fallback_failed_checks?.length ? { failed_checks: [...new Set(fallback_failed_checks)] } : {}),
+            });
             continue;
         }
         const drill = entity_registry.getEntityByIdOrThrow(drill_id) as MiningDrill;

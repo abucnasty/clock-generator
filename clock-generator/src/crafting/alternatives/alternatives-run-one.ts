@@ -19,6 +19,7 @@ import { sharedItemDeadlockRisks } from '../explain/deadlock-risk';
 import { disturbanceTrialInsight, regionsJoinedInsights, beltPickupNotTestedInsights, chestDrillInsights, machineDrillInsights, clockInsights, deadlockRiskInsight, dropSpacingInsights, lanesExactlyFullInsights, onePerCopyFeedInsights, assumedCopySpacingInsights, droppedOntoSharedLaneInsights, outputLineNotJudgedInsights, outputLinesInsights, sideLoadedDropInsights, startDependenceInsight, withWakeUpsFromStarts } from '../explain/insights';
 import type { ChestDrillClock } from '../generate/chest-drill-windows';
 import { chestDrillReasons, entityRoutesOf, planningRunMovedNothing, switchesNothing } from '../clock/enable-control-router';
+import { applyMachineDrillFallbacks, recoverMachineDrillThrow } from './machine-drill-fallback';
 import { clockBeltLabel } from '../clock/clock';
 import { OpenRange } from '../../data-types';
 import { checkedSwingsOf, primitive_recovery_rows, verificationPlanningConfigOf } from '../candidates/round-robin-polling-primitive-policy';
@@ -212,7 +213,10 @@ export function runAlternativeOfWithModel(
     comparison?: HandRoomComparison,
 ): ClockAlternativeRun | null {
     const copies = config.setpoint.copies ?? 1;
-    let result: BlueprintGenerationResult;
+    let result: BlueprintGenerationResult | undefined;
+    let used_on_throw: AlternativeDefinition | undefined;
+    let next_machine_fallback = 0;
+    let thrown_machine_failure = false;
     try {
         result = withSmallerTimeStudyMaker(definition.id, () => inFindMaker(definition.id, () => definition.run()));
     } catch (error) {
@@ -220,15 +224,23 @@ export function runAlternativeOfWithModel(
             withdrawFindMaker(definition.id, "skipped");
             return null;
         }
-        const refused = error instanceof CodedError
-            && (error.reason.code === "keeps_recommended_clock" || error.reason.code === "no_search_pick");
-        withdrawFindMaker(definition.id, error instanceof SkippedWindowVariant || refused ? "skipped" : "exception");
         if (isInternalError(error)) throw error;
-        const reason = error instanceof Error ? error.message : String(error);
-        logger.log(`Clock "${definition.label}" could not be generated: ${reason}`);
-        onNotMade?.({ id: definition.id, label: definition.label, reason }, reasonOfError(error));
-        if (onNotMade !== undefined) emitMakerLog(() => notMadeEvent(definition.id, reasonOfError(error)));
-        return null;
+        const recovered = recoverMachineDrillThrow(definition, config, logger, refusedClockOf);
+        if (recovered !== null) {
+            result = recovered.result;
+            used_on_throw = recovered.used;
+            next_machine_fallback = recovered.next_index;
+            thrown_machine_failure = true;
+        } else {
+            const refused = error instanceof CodedError
+                && (error.reason.code === "keeps_recommended_clock" || error.reason.code === "no_search_pick");
+            withdrawFindMaker(definition.id, error instanceof SkippedWindowVariant || refused ? "skipped" : "exception");
+            const reason = error instanceof Error ? error.message : String(error);
+            logger.log(`Clock "${definition.label}" could not be generated: ${reason}`);
+            onNotMade?.({ id: definition.id, label: definition.label, reason }, reasonOfError(error));
+            if (onNotMade !== undefined) emitMakerLog(() => notMadeEvent(definition.id, reasonOfError(error)));
+            return null;
+        }
     }
     const refused = refusedClockOf(config, result);
     if (refused !== null) {
@@ -278,7 +290,7 @@ export function runAlternativeOfWithModel(
         : !held ? { disturbance_trial: null } : result.output_witness?.feed_gates
             ? witnessDisturbanceVerdict(definition.planned_on ?? config, result, logger, report)
             : disturbanceTrialVerdictOf(definition.planned_on ?? config, result, logger, report);
-    let used = definition;
+    let used = used_on_throw ?? definition;
     // the inserters of a loop on windows: a clock that does not meet goal 1 with them is made again with the loop's own
     // inserters always enabled, then with those out of the loop always enabled too, as every clock was before they had
     // windows (see trialWithLoopWindows), until one does
@@ -350,6 +362,15 @@ export function runAlternativeOfWithModel(
             : { ...drill, planned: true, always_enabled_because: { kind: "fallback" } });
         result = { ...result, chest_drills, always_on_reasons: { ...result.always_on_reasons, ...chestDrillReasons(chest_drills) } };
     }
+    let precomputed_start_dependence: StartDependence | null | undefined;
+    let precomputed_verdict_with_copies: VerdictWithCopies | null | undefined;
+    if (cached === undefined && definition.machine_drill_fallbacks !== undefined) {
+        const after = applyMachineDrillFallbacks(definition, { result, used, held, loss }, config, logger, report,
+            WITNESS_COPY_CHECKS, refusedClockOf, next_machine_fallback, thrown_machine_failure);
+        ({ result, used, held, loss } = after);
+        precomputed_start_dependence = after.start_dependence;
+        precomputed_verdict_with_copies = after.verdict_with_copies;
+    }
     const { disturbance_trial } = loss;
     const strategy = definition.tightened_listing?.strategy ?? strategyOf(definition.strategy, result, { chest_drill_fallback, destroyed_target: config.setpoint.counts === "destroyed",
         ...(definition.settings !== undefined && { definition_settings: definition.settings }) });
@@ -363,9 +384,10 @@ export function runAlternativeOfWithModel(
         .reduce((sum, inserter) => sum + (result.clock_windows[inserter.entity_id.id]?.length ?? 0), 0);
     const ranking_window_count = rankingWindowCount(inserter_window_count, result.clock_windows, result.loop_windows);
     const { as_built, actual_output_items, expected_output_items } = result.stability_check;
-    const start_dependence = cached ? cached.start_dependence : config.overrides?.check_start_dependence === true
-        ? startDependenceVerdictOf(used.planned_on ?? config, result, held, logger, report)
-        : null;
+    const start_dependence = precomputed_start_dependence !== undefined ? precomputed_start_dependence
+        : cached ? cached.start_dependence : config.overrides?.check_start_dependence === true
+            ? startDependenceVerdictOf(used.planned_on ?? config, result, held, logger, report)
+            : null;
     // a fallback's verdicts are of its clock, not of the one the signature names: a run that makes that clock again
     // makes its own fallback
     if (used === definition) {
@@ -455,9 +477,13 @@ export function runAlternativeOfWithModel(
     const verdictWithCopiesOf = (trial: Trial): VerdictWithCopies | null => {
         if (!trial.held) return null;
         if (!verdicts_with_copies_of.has(trial)) {
-            verdicts_with_copies_of.set(trial, verdictWithCopies(judgedClockOf(trial),
-            () => trial.loss.disturbance_trial?.survives === true, config.overrides?.disturbance_trials_on_copies !== false, label, logger,
-            trial.result.output_witness?.feed_gates ? WITNESS_COPY_CHECKS : undefined));
+            if (trial === exact_trial && precomputed_verdict_with_copies != null) {
+                verdicts_with_copies_of.set(trial, precomputed_verdict_with_copies);
+            } else {
+                verdicts_with_copies_of.set(trial, verdictWithCopies(judgedClockOf(trial),
+                () => trial.loss.disturbance_trial?.survives === true, config.overrides?.disturbance_trials_on_copies !== false, label, logger,
+                trial.result.output_witness?.feed_gates ? WITNESS_COPY_CHECKS : undefined));
+            }
         }
         return verdicts_with_copies_of.get(trial)!;
     };
