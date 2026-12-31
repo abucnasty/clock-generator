@@ -2,6 +2,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, FindPreviewEntry } from 'clock-generator/browser';
 import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, coordinatedSourcesInputOf, DISPLACED_CLOCK_LABEL, DISPLACED_CLOCK_MAKER, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, outputSwingListingOf, PRE_TIGHTEN_LABEL, PRE_TIGHTEN_MAKER, proofRequested, rowsOf, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER, type RankingModelId } from 'clock-generator/light';
 import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest } from '@/worker/types';
+import type { WorkerPlaces } from '@/worker/pool';
 import { outputIdentity, selectionAfterLastStep, type KeptPick, occurrenceOf } from '@/features/results/selection';
 import { defaultSelectionIndexOf, recommendedIndexOf } from '@/features/results';
 import type { KeptResults, ShownResults } from '@/features/results/storage/keptResults';
@@ -11,6 +12,8 @@ import type { FinishedProof, Generation, ResultsView } from './simulationWorkerS
 import { captureHeldClock, type HeldClock } from './heldClock';
 import { reportProgress, type GenerationProgressStore } from './progress/generationProgress';
 
+export type GenerationPlaces = WorkerPlaces<Worker, ClockAlternativeTask>;
+
 export interface DispatchDeps {
     endRunWithError: (message: string, except?: Worker, recovery?: RepeatedUnitsRecovery) => void;
     results_view_ref: MutableRefObject<ResultsView>;
@@ -19,7 +22,7 @@ export interface DispatchDeps {
     held_clock_ref: MutableRefObject<HeldClock | undefined>;
     user_selection_ref: MutableRefObject<KeptPick>;
     proof_owners_ref: MutableRefObject<WeakMap<ProofIdentity, Worker>>;
-    workers_ref: MutableRefObject<Worker[]>;
+    places: GenerationPlaces;
     finished_proof_ref: MutableRefObject<FinishedProof | null>;
     progress_store: GenerationProgressStore;
     publishAlternatives: (generation: Generation, use_merged_windows?: boolean) => void;
@@ -30,20 +33,18 @@ export interface DispatchDeps {
     keptResultsOf: (generation: Generation, stopped: boolean) => KeptResults;
 }
 
-function dispatchTask(generation: Generation, task: ClockAlternativeTask,
-    build: (base: ReturnType<typeof generationRequest>) => WorkerRequest): void {
-    const worker = generation.idle.pop()!;
-    generation.running.set(worker, task);
-    worker.postMessage(build(generationRequest(generation, worker)));
+function dispatchTask(places: GenerationPlaces, generation: Generation, task: ClockAlternativeTask,
+    build: (base: ReturnType<typeof generationRequest>) => WorkerRequest): boolean {
+    const worker = places.acquireForTask(task);
+    if (!worker) return false;
+    worker.postMessage(build(generationRequest(places, generation, worker)));
+    return true;
 }
 
-/** Publishes the updated listing and continues dispatching; releases `worker` back to the idle pool when given. */
+/** Publishes the updated listing and continues dispatching; releases `worker` back to its place when given. */
 export function continueGeneration(deps: DispatchDeps, generation: Generation, worker?: Worker): void {
     if (deps.generation_ref.current !== generation) return;
-    if (worker !== undefined) {
-        generation.running.delete(worker);
-        generation.idle.push(worker);
-    }
+    if (worker !== undefined) deps.places.release(worker);
     followChecks(generation);
     deps.publishAlternatives(generation);
     dispatchGenerationTasks(deps, generation);
@@ -52,11 +53,11 @@ export function continueGeneration(deps: DispatchDeps, generation: Generation, w
 export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generation): void {
     const {
         results_view_ref, display_model_ref, generation_ref, held_clock_ref, user_selection_ref, proof_owners_ref,
-        workers_ref, finished_proof_ref, progress_store, publishAlternatives,
+        places, finished_proof_ref, progress_store, publishAlternatives,
         setFindPreviews, setIsRunning, updateResults, keepShown, keptResultsOf,
     } = deps;
     if (generation_ref.current !== generation) return;
-    if (!generation.primary_pending && generation.running.size === 0) generation.detail = undefined;
+    if (!generation.primary_pending && !places.hasBusyTasks()) generation.detail = undefined;
     const search = generation.search;
     if (!search || !generation.context) return;
     const stillCurrent = () => generation_ref.current === generation && generation.search === search;
@@ -94,8 +95,8 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         generation.not_made.push([]);
     }
     if (previous !== generation.skipped.length || waiting !== generation.waiting.length || issued(TAKT_WITNESS_MAKER)) publishAlternatives(generation);
-    // A pending worker may release capacity. With no owner left the run cannot progress.
-    if (!generation.idle.length && !generation.tickets.size && search.status !== 'complete') {
+    // Free places count as capacity; only when no worker can be started and none is active can the run not progress.
+    if (!places.hasGenerationCapacity() && !generation.tickets.size && search.status !== 'complete') {
         deps.endRunWithError('No simulation worker available');
         return;
     }
@@ -103,8 +104,11 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         if (search.output.report) generation.output_swing_report = search.output.report;
         if (search.status === 'next-pass') {
             const next = search.output.next;
-            const worker = generation.idle.pop();
-            if (!worker) return;
+            const worker = places.acquireForNextPassPlan();
+            if (!worker) {
+                if (!generation.tickets.size) deps.endRunWithError('No simulation worker available');
+                return;
+            }
             const listing = pass!.listing ?? outputSwingListingOf(generation.context);
             generation.primary_pending = true;
             generation.context = null;
@@ -121,11 +125,10 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             user_selection_ref.current = null;
             generation.plan_wait = next;
             generation.plan_listing = listing;
-            generation.planner = worker;
-            reportProgress(progress_store, generation);
+            reportProgress(progress_store, generation, places.runningTasks());
             // A synchronous progress listener may have cancelled or replaced this run.
             if (!stillCurrent()) return;
-            worker.postMessage({ type: 'plan', ...generationRequest(generation, worker),
+            worker.postMessage({ type: 'plan', ...generationRequest(places, generation, worker),
                 outputSwingWait: next, outputSwingListing: listing,
                 findPreviewPass: generation.find_pass } satisfies WorkerRequest);
             return;
@@ -134,73 +137,73 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     // An in-process worker can reply and dispatch more tickets before postMessage returns.
     for (;;) {
         if (!stillCurrent()) return;
-        if (!generation.idle.length) break;
+        if (!places.hasGenerationCapacity()) break;
         const assigned = new Set([...generation.tickets.values()].map(({ ticket }) => ticket.id));
         const ticket = search.pending.find(t => t.kind === 'execute' && !assigned.has(t.id));
         if (!ticket) break;
+        let dispatched: boolean;
         if (ticket.id === TIGHTEN_SELECTED_MAKER) {
             const combined = rankedGeneration(generation);
             generation.tightening_target = combined.alternatives[combined.selected_index];
             const task = { id: ticket.id, label: 'Tighten enable windows', only_when_needed: false };
             generation.tasks.push(task);
-            dispatchTask(generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input! }));
-            continue;
-        }
-        if (ticket.pre_tighten) {
+            dispatched = dispatchTask(places, generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input! }));
+        } else if (ticket.pre_tighten) {
             const { slot, offset } = ticket.pre_tighten;
             generation.tightening_target = rowsOf(generation.runs[slot])[offset];
             const task = { id: PRE_TIGHTEN_MAKER, label: PRE_TIGHTEN_LABEL, only_when_needed: false };
             generation.tasks.push(task);
-            dispatchTask(generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input!, preTighten: true }));
-            continue;
-        }
-        if (ticket.displaced) {
+            dispatched = dispatchTask(places, generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input!, preTighten: true }));
+        } else if (ticket.displaced) {
             const { slot, offset } = ticket.displaced;
             generation.tightening_target = rowsOf(generation.runs[slot])[offset];
             const task = { id: DISPLACED_CLOCK_MAKER, label: DISPLACED_CLOCK_LABEL, only_when_needed: false };
             generation.tasks.push(task);
-            dispatchTask(generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input!, displaced: true }));
-            continue;
-        }
-        if (ticket.finished) {
+            dispatched = dispatchTask(places, generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input!, displaced: true }));
+        } else if (ticket.finished) {
             const task = { id: CHECK_SELECTED_MAKER, label: CHECK_SELECTED_LABEL, only_when_needed: false };
             generation.tasks.push(task);
             const clock = ticket.finished;
-            dispatchTask(generation, task, base => ({ type: 'check-selected', ...base, clock }));
-            continue;
-        }
-        if (ticket.neighbours) {
+            dispatched = dispatchTask(places, generation, task, base => ({ type: 'check-selected', ...base, clock }));
+        } else if (ticket.neighbours) {
             const task = { id: NEIGHBOUR_CLOCKS_MAKER, label: NEIGHBOUR_CLOCKS_LABEL, only_when_needed: false };
             generation.tasks.push(task);
             const input = ticket.neighbours;
-            dispatchTask(generation, task, base => ({ type: 'neighbour-clocks', ...base, input }));
-            continue;
+            dispatched = dispatchTask(places, generation, task, base => ({ type: 'neighbour-clocks', ...base, input }));
+        } else {
+            const task = generation.tasks.find(candidate => candidate.id === ticket.id)!;
+            const input = ordinaryDispatchInput(search, ticket);
+            if (task.id === TAKT_WITNESS_MAKER) {
+                dispatched = dispatchTask(places, generation, task, base => ({ type: 'takt-witness', ...base,
+                    ...(generation.find_confirmed.size === 0 && { findPreviewPass: generation.find_pass }),
+                    assessedSignatures: input.assessed_signatures }));
+            } else {
+                const assessment = taskAssessmentOf(input);
+                dispatched = dispatchTask(places, generation, task, base => ({
+                    type: 'task', ...base,
+                    context: generation.context!,
+                    taskId: task.id,
+                    ...(generation.finding && { finding: true }),
+                    ...(generation.find_confirmed.size === 0 && { findPreviewPass: generation.find_pass }),
+                    ...assessment,
+                    ...(input.find_context && { findContext: input.find_context }),
+                    ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(taskRunsViewOf(generation).map(withStrategies),
+                        (({ alternatives, order }) => order.map(index => alternatives[index].id))(rankedGeneration(generation)), generation.composition_parts) }),
+                    ...(task.copies_layer === true && { copiesLayer: regionInputOf(generation)! }),
+                    ...(task.region_layer === true && { regionLayer: regionInputOf(generation)! }),
+                }));
+            }
         }
-        const task = generation.tasks.find(candidate => candidate.id === ticket.id)!;
-        const input = ordinaryDispatchInput(search, ticket);
-        if (task.id === TAKT_WITNESS_MAKER) {
-            dispatchTask(generation, task, base => ({ type: 'takt-witness', ...base,
-                ...(generation.find_confirmed.size === 0 && { findPreviewPass: generation.find_pass }),
-                assessedSignatures: input.assessed_signatures }));
-            continue;
+        if (!dispatched) {
+            if (!generation.tickets.size && search.status !== 'complete') {
+                deps.endRunWithError('No simulation worker available');
+                return;
+            }
+            break;
         }
-        const assessment = taskAssessmentOf(input);
-        dispatchTask(generation, task, base => ({
-            type: 'task', ...base,
-            context: generation.context!,
-            taskId: task.id,
-            ...(generation.finding && { finding: true }),
-            ...(generation.find_confirmed.size === 0 && { findPreviewPass: generation.find_pass }),
-            ...assessment,
-            ...(input.find_context && { findContext: input.find_context }),
-            ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(taskRunsViewOf(generation).map(withStrategies),
-                (({ alternatives, order }) => order.map(index => alternatives[index].id))(rankedGeneration(generation)), generation.composition_parts) }),
-            ...(task.copies_layer === true && { copiesLayer: regionInputOf(generation)! }),
-            ...(task.region_layer === true && { regionLayer: regionInputOf(generation)! }),
-        }));
     }
-    if (search.status !== 'complete' || generation.tickets.size > 0 || generation.running.size > 0 || generation.primary_pending) {
-        reportProgress(progress_store, generation);
+    if (search.status !== 'complete' || generation.tickets.size > 0 || places.hasBusyTasks() || generation.primary_pending) {
+        reportProgress(progress_store, generation, places.runningTasks());
         return;
     }
     if (!search.result || !generation.attempt?.finish(search.result)) {
@@ -236,9 +239,11 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     const proof_clock = made[axiom_picked];
     const identity = proofRequested(generation.config, {}) ? proof_clock?.proofIdentity : undefined;
     const owner = identity === undefined ? undefined : proof_owners_ref.current.get(identity);
-    endCore(generation, workers_ref.current, 'done', owner);
-    if (identity !== undefined && owner !== undefined && proof_clock !== undefined) {
-        finished_proof_ref.current = { worker: owner, run_id: generation.run_id, identity, occurrence: occurrenceOf(proof_clock)!, output: outputIdentity(proof_clock) };
-        owner.postMessage({ type: 'priced-proof', runId: generation.run_id, identity } satisfies WorkerRequest);
+    const live_owner = owner !== undefined && places.owns(owner) ? owner : undefined;
+    endCore(generation, { forEach: visit => places.forEachLive(visit) }, 'done', live_owner);
+    if (identity !== undefined && live_owner !== undefined && proof_clock !== undefined) {
+        places.markProof(live_owner);
+        finished_proof_ref.current = { worker: live_owner, run_id: generation.run_id, identity, occurrence: occurrenceOf(proof_clock)!, output: outputIdentity(proof_clock) };
+        live_owner.postMessage({ type: 'priced-proof', runId: generation.run_id, identity } satisfies WorkerRequest);
     }
 }

@@ -551,6 +551,7 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
                 run: ticket.run, stage: ticket.stage, pass: ticket.pass, original: binding.original,
                 effective: asked, normalized: config, data: game_data_text, model: binding.model,
                 engine: ORDINARY_ENGINE_REVISION, available: Boolean(core_assets),
+                // Browser admission checks that the loaded worker-engine bundle carries the verification module.
                 verification: typeof clock_generator.observeVerification === 'function',
                 options: { streamLogs: request.streamLogs }, limit, wait: outputSwingWait, listing: outputSwingListing,
             };

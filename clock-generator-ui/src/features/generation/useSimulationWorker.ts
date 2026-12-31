@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Config, LogMessage, FindPreviewEntry, FindWithdrawal } from 'clock-generator/browser';
+import type { ClockAlternativeTask, Config, LogMessage, FindPreviewEntry, FindWithdrawal } from 'clock-generator/browser';
 import { CHECK_SELECTED_MAKER, DISPLACED_CLOCK_MAKER, isKnownRankingModel, NEIGHBOUR_CLOCKS_MAKER, RANKING_MODEL, inLastStep, TIGHTEN_SELECTED_MAKER, type RankingModelId } from 'clock-generator/light';
 import type { CraftingMachineData, FactorioLookups, ProofIdentity, RecipeLookup, WorkerRequest, WorkerResponse, RepeatedUnitsRecovery } from '@/worker/types';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
@@ -16,7 +16,7 @@ import { NO_CRAFTING_MACHINES } from '@/utils/machinePrototype';
 import { fullClockName, pendingClockName } from '@/utils/strategyNames';
 import { afterCancel, keyToShow, ordinaryResults, type MatchingResultUpdate, type ResultsStorage, type ResultsStore, type DroppedResults, type KeptResults, type RunStop, type ShownResults } from '@/features/results/storage/keptResults';
 import { pendingStartupStep, startupFailureText } from '@/utils/startupSteps';
-import { busyWorkersOf, crashOutcome, replaceWorkers } from '@/worker/pool';
+import { crashOutcome, WorkerPlaces } from '@/worker/pool';
 import { buildKeptResults, axiomDefaultOf, buildPublishedListing, recordCrash, NOT_STARTED, emptyResults, endCore, generationRequest, rankedGeneration, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
 import type { FinishedProof, Generation, ResultsView, SimulatorStartup, UseSimulationWorkerResult, ValidationState } from './simulationWorkerState';
 import { heldForDeeperRun, type HeldClock } from './heldClock';
@@ -70,9 +70,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
     const user_selection_ref = useRef<KeptPick>(null);
     const [error, setError] = useState<string | null>(null);
     const [error_recovery, setErrorRecovery] = useState<RepeatedUnitsRecovery | null>(null);
-    const workers_ref = useRef<Worker[]>([]);
-    // startup failures stay in their slots until an explicit Check only or Generate retries them
-    const unusable_workers_ref = useRef(new Set<Worker>());
+    const [places] = useState(() => new WorkerPlaces<Worker, ClockAlternativeTask>());
     const generation_ref = useRef<Generation | null>(null);
     const data_ref = useRef<string>('');
     const held_clock_ref = useRef<HeldClock | undefined>(undefined);
@@ -95,10 +93,6 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
     // Only the current read may restore a clock. A new read, run, pick, clear or unmount retires it.
     const restore_token_ref = useRef<symbol | null>(null);
     const stop_id_ref = useRef(0);
-    // starts a worker in place of one that is replaced; set once the handlers it needs exist
-    const start_worker_ref = useRef<() => Worker>(() => {
-        throw new Error('Not initialized');
-    });
 
     useEffect(() => {
         validation_state_ref.current = validation;
@@ -124,44 +118,54 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         const active = generation_ref.current;
         generation_ref.current = null;
         if (active) endCore(active, [], 'stopped');
-        workers_ref.current.forEach(worker => worker.terminate());
-        workers_ref.current = [];
-        unusable_workers_ref.current.clear();
-    }, [pending_checks]);
+        places.terminateAll();
+    }, [pending_checks, places]);
 
     useEffect(() => terminateWorkers, [terminateWorkers]);
 
     /**
-     * Terminates `busy` and starts a worker in each of their places. A check still waiting for its answer on the first
-     * worker is sent again to the one that takes its place (which holds it until it has loaded the data)
+     * Clears any proof or manual longer check whose worker was replaced, and moves a displaced
+     * validation check onto an available live place — or settles it once as crashed if none exists.
      */
-    const replace = useCallback((busy: Worker[]) => {
-        const active_check = longer_check_ref.current;
-        if (active_check && busy.includes(active_check.worker)) { longer_check_ref.current = null; setLongerCheckRun(null); }
-        if (finished_proof_ref.current && busy.includes(finished_proof_ref.current.worker)) finished_proof_ref.current = null;
-        const before = workers_ref.current;
-        workers_ref.current = replaceWorkers(before, busy, () => start_worker_ref.current());
-        busy.forEach(worker => unusable_workers_ref.current.delete(worker));
-        const resend = pending_checks.transfer(workers_ref.current[0]);
-        if (resend) {
-            resend.worker.postMessage({ type: 'validate', requestId: resend.request_id, config: resend.config } satisfies WorkerRequest);
+    const syncAfterReplace = useCallback(() => {
+        if (longer_check_ref.current && !places.owns(longer_check_ref.current.worker)) {
+            longer_check_ref.current = null;
+            setLongerCheckRun(null);
         }
-    }, [pending_checks]);
+        if (finished_proof_ref.current && !places.owns(finished_proof_ref.current.worker)) {
+            finished_proof_ref.current = null;
+        }
+        const check = pending_checks.current;
+        if (check && !places.owns(check.worker)) {
+            const next_worker = places.transferCheckWorker();
+            if (next_worker) {
+                const resend = pending_checks.transfer(next_worker);
+                if (resend) {
+                    resend.worker.postMessage({ type: 'validate', requestId: resend.request_id, config: resend.config } satisfies WorkerRequest);
+                }
+            } else {
+                setValidation({ status: 'invalid', config: check.config, message: CHECK_TEXT.crashText, crashed: true });
+                pending_checks.settle(check.worker, check.request_id, { kind: 'invalid', message: CHECK_TEXT.crashText });
+            }
+        }
+    }, [pending_checks, places]);
 
-    const prepareWorkers = useCallback((needed: Worker[]) => {
-        const proof_worker = finished_proof_ref.current?.worker;
-        finished_proof_ref.current = null;
-        // A proof runs synchronously on its worker. Queuing new work there would make it wait for the proof.
-        replace(workers_ref.current.filter(worker => worker === proof_worker
-            || (needed.includes(worker) && unusable_workers_ref.current.has(worker))));
-    }, [replace]);
+    const replaceWorker = useCallback((worker: Worker) => {
+        places.replaceWorker(worker);
+        syncAfterReplace();
+    }, [places, syncAfterReplace]);
+
+    const replaceGenerationBusy = useCallback((except?: Worker) => {
+        places.replaceGenerationBusy(except);
+        syncAfterReplace();
+    }, [places, syncAfterReplace]);
 
     const cancelLongerCheck = useCallback(() => {
         const active = longer_check_ref.current;
         longer_check_ref.current = null;
         setLongerCheckRun(null);
-        if (active) replace([active.worker]);
-    }, [replace]);
+        if (active) replaceWorker(active.worker);
+    }, [replaceWorker]);
 
     const persistLongerCheck = useCallback((update: MatchingResultUpdate) => { void store_ref.current?.updateMatching?.(update); }, []);
 
@@ -275,9 +279,9 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         withdrawFindPreviews(generation, 'stopped');
         setFindPreviews([]);
         generation.attempt?.stop(reason);
-        replace(busyWorkersOf(workers_ref.current, generation));
+        replaceGenerationBusy();
         generation_ref.current = null;
-        endCore(generation, workers_ref.current, 'stopped');
+        endCore(generation, { forEach: visit => places.forEachLive(visit) }, 'stopped');
         progress_store.set(null);
         updateResults({ pending_alternatives: [] });
         setIsRunning(false);
@@ -301,7 +305,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
                 break;
         }
         return outcome.kind;
-    }, [keepShown, keptResultsOf, progress_store, replace, showNothing, showResults, updateResults]);
+    }, [keepShown, keptResultsOf, places, progress_store, replaceGenerationBusy, showNothing, showResults, updateResults]);
 
     /** A generation that failed or lost a worker ends with its error; its other busy workers are replaced */
     const endRunWithError = useCallback((message: string, except?: Worker, recovery?: RepeatedUnitsRecovery, reason: FindWithdrawal = 'exception') => {
@@ -311,9 +315,9 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         }
         withdrawFindPreviews(generation, reason);
         setFindPreviews([]);
-        replace(busyWorkersOf(workers_ref.current, generation).filter(worker => worker !== except));
+        replaceGenerationBusy(except);
         generation_ref.current = null;
-        endCore(generation, workers_ref.current, 'failed', message);
+        endCore(generation, { forEach: visit => places.forEachLive(visit) }, 'failed', message);
         // the clocks on screen are part of a failed run: a pick among them is not kept for the build shown before it
         setShown(null);
         user_selection_ref.current = null;
@@ -323,16 +327,16 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         progress_store.set(null);
         updateResults({ pending_alternatives: [] });
         setIsRunning(false);
-    }, [progress_store, replace, setShown, updateResults]);
+    }, [places, progress_store, replaceGenerationBusy, setShown, updateResults]);
 
     // Dispatch and replies share one set of run refs and publishers; replies also read the check and log setters.
     const generation_deps = useMemo<ResponseDeps>(() => ({
         endRunWithError,
         results_view_ref, display_model_ref, generation_ref, held_clock_ref, user_selection_ref, proof_owners_ref,
-        workers_ref, finished_proof_ref, progress_store, publishAlternatives,
+        places, finished_proof_ref, progress_store, publishAlternatives,
         setFindPreviews, setIsRunning, updateResults, keepShown, keptResultsOf,
         run_id_ref, shown_ref, pending_checks, longer_check_ref, setLongerCheckRun, setShown, persistLongerCheck, setValidation, setError, setErrorRecovery, setLogs,
-    }), [endRunWithError, keepShown, keptResultsOf, pending_checks, persistLongerCheck, progress_store, publishAlternatives, setShown, updateResults]);
+    }), [endRunWithError, keepShown, keptResultsOf, pending_checks, persistLongerCheck, places, progress_store, publishAlternatives, setShown, updateResults]);
 
     const handleResponse = useCallback((worker: Worker, response: WorkerResponse) => {
         handleWorkerResponse(generation_deps, worker, response);
@@ -341,13 +345,15 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
     /**
      * A worker that stopped unexpectedly: a check it was running ends as failed (and Generate checks again), a
      * generation running ends with an error, and the worker is replaced once it had started (one that never loaded the
-     * data waits for the next explicit Check only or Generate, so a failed startup cannot keep trying). The player is
-     * told it was not their build; the browser's own words go to the Log.
+     * data frees its place until the next explicit Check only or Generate, so a failed startup cannot keep trying).
+     * The user is told it was not their build; the browser's own words go to the Log.
      */
-    const handleCrash = useCallback((worker: Worker, detail: string, started: boolean) => {
-        if (!workers_ref.current.includes(worker) || unusable_workers_ref.current.has(worker)) {
+    const handleCrash = useCallback((worker: Worker, detail: string) => {
+        const info = places.crashInfo(worker);
+        if (!info) {
             return;
         }
+        const { started } = info;
         if (finished_proof_ref.current?.worker === worker) finished_proof_ref.current = null;
         const active_longer_check = longer_check_ref.current;
         if (active_longer_check?.worker === worker) {
@@ -355,8 +361,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             setLongerCheckRun(failedLongerCheckRun(active_longer_check, 'The simulator stopped before the longer check finished.'));
         }
         if (!started) {
-            unusable_workers_ref.current.add(worker);
-            worker.terminate();
+            places.freeFailedStart(worker);
         }
         setLogs(previous => [...previous, { level: 'error', message: `The simulator stopped: ${detail}`, timestamp: Date.now() }]);
         console.error('Simulation worker stopped:', detail);
@@ -369,6 +374,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         if (outcome.settle_check && check) {
             setValidation({ status: 'invalid', config: check.config, message: CHECK_TEXT.crashText, crashed: true });
             pending_checks.settle(worker, check.request_id, { kind: 'invalid', message: CHECK_TEXT.crashText });
+            places.finishCheck(worker);
         }
         // any crash ends a generation on screen (one dropped by Import, Paste or Reset is not on screen)
         if (outcome.end_run) {
@@ -376,9 +382,9 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             endRunWithError(CHECK_TEXT.generationCrashed, worker, undefined, 'stale worker');
         }
         if (outcome.replace) {
-            replace([worker]);
+            replaceWorker(worker);
         }
-    }, [endRunWithError, pending_checks, replace]);
+    }, [endRunWithError, pending_checks, places, replaceWorker]);
 
     /**
      * Starts a worker and hands it the game data; `ready` resolves once it has loaded it. A worker started in place of
@@ -386,38 +392,36 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
      */
     const startWorker = useCallback((replacement: boolean): { worker: Worker; ready: Promise<void> } => {
         const worker = createSimulationWorker();
-        let started = false;
-        const current = () => workers_ref.current.includes(worker) && !unusable_workers_ref.current.has(worker);
         const ready = new Promise<void>((resolve, reject) => {
             worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
-                if (!current()) return;
+                if (!places.owns(worker)) return;
                 const response = event.data;
                 if (response.type === 'initialized') {
-                    started = true;
+                    places.markReady(worker);
                     resolve();
-                } else if (!started && response.type === 'error' && response.runId === undefined) {
+                } else if (!places.isReady(worker) && response.type === 'error' && response.runId === undefined) {
                     reject(new Error(response.message));
                     return;
                 }
                 if (response.type === 'error' && response.runId === undefined && generation_ref.current) {
                     if ('ticket' in response && response.ticket !== undefined) return;
-                    handleCrash(worker, response.message, started);
+                    handleCrash(worker, response.message);
                     return;
                 }
                 handleResponse(worker, response);
             };
             worker.onerror = (event) => {
-                if (!current()) return;
+                if (!places.owns(worker)) return;
                 const message = event.message || 'The simulator stopped unexpectedly';
-                if (!started) {
+                if (!places.isReady(worker)) {
                     reject(new Error(message));
                     return;
                 }
-                handleCrash(worker, message, started);
+                handleCrash(worker, message);
             };
             Promise.all([loadFactorioData(), generationCore()]).then(
                 ([factorio_data, core]) => {
-                    if (!current()) return;
+                    if (!places.owns(worker)) return;
                     if (data_ref.current !== '' && data_ref.current !== factorio_data) {
                         reject(new Error('Game data changed during worker replacement'));
                         return;
@@ -430,14 +434,14 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         });
         // all startup failures end what a replacement was given, without starting an automatic retry loop
         ready.catch((error: Error) => {
-            if (replacement && current()) handleCrash(worker, error.message, false);
+            if (replacement && places.owns(worker)) handleCrash(worker, error.message);
         });
         return { worker, ready };
-    }, [handleCrash, handleResponse]);
+    }, [handleCrash, handleResponse, places]);
 
     useEffect(() => {
-        start_worker_ref.current = () => startWorker(true).worker;
-    }, [startWorker]);
+        places.setStarter(() => startWorker(true).worker);
+    }, [places, startWorker]);
 
     const initialize = useCallback(async () => {
         // the steps done so far, read when one fails, as the render may not have caught up
@@ -452,9 +456,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             data_ref.current = '';
             setStartup(NOT_STARTED);
             loadFactorioData().then(() => done('data_loaded'), () => {});
-            const pool = Array.from({ length: workerPoolSize() }, () => startWorker(false));
-            workers_ref.current = pool.map(it => it.worker);
-            const workers_ready = Promise.all(pool.map(it => it.ready));
+            const workers_ready = Promise.all(places.initialize(workerPoolSize(), () => startWorker(false)));
             void workers_ready.then(() => done('workers_ready'), () => {});
 
             const lookups = await askEngine({ kind: 'lookups' });
@@ -479,7 +481,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             setError(startupFailureText(err instanceof Error ? err.message : 'Failed to initialize', pendingStartupStep(progress)));
             setErrorRecovery(null);
         }
-    }, [startWorker, terminateWorkers]);
+    }, [places, startWorker, terminateWorkers]);
 
     const runSimulation = useCallback((config: Config, stream_logs: boolean, search_deeper = false, picture: KeptBuildPicture | null = null) => {
         cancelLongerCheck();
@@ -489,17 +491,17 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             held_clock_ref.current = undefined;
             withdrawFindPreviews(retiring, 'replaced');
             retiring.attempt?.stop('edit');
-            replace(busyWorkersOf(workers_ref.current, retiring));
-            endCore(retiring, workers_ref.current, 'stopped');
+            replaceGenerationBusy();
+            endCore(retiring, { forEach: visit => places.forEachLive(visit) }, 'stopped');
             user_selection_ref.current = null;
             setFindPreviews([]);
             progress_store.set(null);
             setIsRunning(false);
         }
-        prepareWorkers(workers_ref.current);
-        const worker = workers_ref.current[0];
+        const worker = places.beginGenerationPlan();
+        syncAfterReplace();
         if (!worker) {
-            setError('Not initialized');
+            setError(places.capacity === 0 ? 'Not initialized' : 'No simulation worker available');
             setErrorRecovery(null);
             return;
         }
@@ -530,27 +532,32 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             previous: shown_ref.current, previous_held: saved_held, held,
         });
         generation_ref.current = generation;
-        generation.planner = worker;
-        worker.postMessage({ type: 'plan', ...generationRequest(generation, worker), findPreviewPass: generation.find_pass } satisfies WorkerRequest);
-    }, [cancelLongerCheck, find, without_last_step, replace, prepareWorkers, progress_store, resetDisplayModel, updateResults]);
+        worker.postMessage({ type: 'plan', ...generationRequest(places, generation, worker), findPreviewPass: generation.find_pass } satisfies WorkerRequest);
+    }, [cancelLongerCheck, find, places, without_last_step, replaceGenerationBusy, syncAfterReplace, progress_store, resetDisplayModel, updateResults]);
 
     const validate = useCallback((config: Config): Promise<CheckOutcome> => {
         setErrorRecovery(null);
         cancelLongerCheck();
-        prepareWorkers(workers_ref.current.slice(0, 1));
-        const worker = workers_ref.current[0];
+        // Cancel restores the state before the first of several consecutive checks.
+        const had_pending_check = pending_checks.current !== null;
+        const previous_validation = validation_state_ref.current;
+        if (had_pending_check) {
+            pending_checks.dropAll();
+            places.clearCheck();
+        }
+        const worker = places.acquireForCheck();
+        syncAfterReplace();
         if (!worker) {
-            setError('Not initialized');
+            setError(places.capacity === 0 ? 'Not initialized' : 'No simulation worker available');
             setErrorRecovery(null);
             return Promise.resolve({ kind: 'dropped' });
         }
-        // Cancel restores the state before the first of several consecutive checks.
-        if (!pending_checks.current) validation_before_ref.current = validation_state_ref.current;
+        if (!had_pending_check) validation_before_ref.current = previous_validation;
         const { request_id, outcome } = pending_checks.begin(worker, config);
         setValidation({ status: 'running', config });
         worker.postMessage({ type: 'validate', requestId: request_id, config } satisfies WorkerRequest);
         return outcome;
-    }, [cancelLongerCheck, pending_checks, prepareWorkers]);
+    }, [cancelLongerCheck, pending_checks, places, syncAfterReplace]);
 
     const cancel = useCallback(() => {
         setErrorRecovery(null);
@@ -563,12 +570,13 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         const check = pending_checks.current;
         if (check) {
             pending_checks.dropAll();
+            places.clearCheck();
             // a passed check for this build stays passed, its transfer plan in Advanced
             setValidation(validation_before_ref.current);
-            replace([check.worker]);
+            replaceWorker(check.worker);
             setLastStop({ id: ++stop_id_ref.current, kept: 'check' });
         }
-    }, [pending_checks, replace, stopGeneration]);
+    }, [pending_checks, places, replaceWorker, stopGeneration]);
 
     const discardDroppedResults = useCallback(() => { dropped_ref.current = null; }, []);
     const clearResults = useCallback<UseSimulationWorkerResult['clearResults']>((options) => {
@@ -579,9 +587,11 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         // Revoke before replacing any worker. A restored clock may have exactly the old output.
         const check = pending_checks.current;
         pending_checks.dropAll();
+        places.clearCheck();
         // A check runs synchronously on its worker. The next build must not wait for it or end with its crash.
-        if (check) replace([check.worker]);
-        prepareWorkers([]);
+        if (check) replaceWorker(check.worker);
+        places.replaceProof();
+        syncAfterReplace();
         // a run still going stops now, and what it leaves is what is set aside
         const generation = generation_ref.current;
         if (generation) {
@@ -599,29 +609,22 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         setLogs([]);
         setValidation({ status: 'none' });
         clearError();
-    }, [cancelLongerCheck, clearError, pending_checks, prepareWorkers, progress_store, replace, showNothing, stopGeneration]);
+    }, [cancelLongerCheck, clearError, pending_checks, places, progress_store, replaceWorker, showNothing, stopGeneration, syncAfterReplace]);
 
     const runLongerCheck = useCallback((index: number) => {
         if (generation_ref.current !== null || longer_check_ref.current !== null) return;
         const started = beginManualLongerCheck({
             view: results_view_ref.current,
             index,
-            workers: workers_ref.current,
-            unusable: unusable_workers_ref.current,
-            busy: [finished_proof_ref.current?.worker],
             pending_checks,
             nextRequestId: () => ++longer_check_id_ref.current,
-            replaceWorker: worker => {
-                const slot = workers_ref.current.indexOf(worker);
-                replace([worker]);
-                return workers_ref.current[slot];
-            },
+            acquireWorker: () => places.acquireForLongerCheck(),
         });
         if (!started) return;
         longer_check_ref.current = started.pending;
         setLongerCheckRun(started.run);
         started.pending.worker.postMessage(started.request);
-    }, [pending_checks, replace]);
+    }, [pending_checks, places]);
 
     /** The pick changed: kept with the results on screen, unless a run is going (it keeps it when it ends) */
     const keepPick = useCallback((pick: KeptPick) => {
