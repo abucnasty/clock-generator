@@ -109,27 +109,6 @@ export function withStagedCapture<T>(observer: StagedObserver, layer: StagedLaye
     }
 }
 
-/** Runs `work` with its staged capture calls held so a caller can replay only the winning attempt */
-export function heldStagedCaptures<T>(work: () => T): { value: T; flush: () => void } {
-    const outer = scope;
-    if (outer === undefined) return { value: work(), flush: () => {} };
-    const replayed: (() => void)[] = [];
-    scope = {
-        ...outer,
-        observer: {
-            onCapture: capture => replayed.push(() => outer.observer.onCapture(capture)),
-            onSlot: row => replayed.push(() => outer.observer.onSlot(row)),
-            ...(outer.observer.onRanked && { onRanked: ranked => replayed.push(() => outer.observer.onRanked!(ranked)) }),
-            ...(outer.observer.onActiveWait && { onActiveWait: wait => replayed.push(() => outer.observer.onActiveWait!(wait)) }),
-        },
-    };
-    try {
-        return { value: work(), flush: () => replayed.forEach(run => run()) };
-    } finally {
-        scope = outer;
-    }
-}
-
 /** Runs the generation of another build unobserved and with its gates as they are outside a staged generation; its ticks still count to the pass */
 export function withoutStagedCapture<T>(work: () => T): T {
     const outer = scope;

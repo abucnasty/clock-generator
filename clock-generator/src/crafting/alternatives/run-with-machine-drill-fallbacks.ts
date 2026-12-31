@@ -1,16 +1,11 @@
-import type { Logger } from "../../common/logger";
 import type { Config } from "../../config";
 import { plannedMachineDrillWindows } from "../backward-scheduling/machine-drill-windows";
 import type { MachineDrillFallbackFailure } from "../clock/enable-control-router";
-import { withoutFindPreview } from "../run-log/find-production-preview";
+import { withdrawFindMaker } from "../run-log/find-production-preview";
 import { emitMakerLog, heldMakerLog } from "../run-log/maker-log";
-import { heldVerification } from "../search/verification/record";
 import { isInternalError } from "../shared-lanes/copies-verdict";
-import { heldLaneChecks } from "../shared-lanes/lane-check-observer";
-import type { VerificationAssessment } from "./alternatives-definitions";
 import type { OnNotMade } from "./alternatives-run-one";
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeTaskResult } from "./alternatives-types";
-import { heldStagedCaptures } from "./staged-capture";
 
 function failuresOfAlternative(alt: ClockAlternative): MachineDrillFallbackFailure[] {
     const { assessment } = alt;
@@ -26,75 +21,39 @@ function failuresOfAlternative(alt: ClockAlternative): MachineDrillFallbackFailu
 /**
  * Runs a Backward Scheduling clock with planned machine-drill windows through the complete alternative path:
  * windows as planned, one tick longer, then always enabled without a decider. Takes the first attempt whose finished
- * alternative has verdict `stable`, otherwise keeps the first result made. Discards observer, cache, log and
- * `onNotMade` side effects of rejected attempts. Internal errors are always rethrown.
+ * alternative has verdict `stable`, otherwise keeps the first result made. Logger, verification cache, lane checks,
+ * staged captures, verification events and the Find scope stay live; only maker log events and `onNotMade` are held
+ * for the winner (as `runWider` does). Internal errors are always rethrown.
  */
 export function runWithMachineDrillFallbacks(
     definition: AlternativeDefinition,
     config: Config,
-    logger: Logger,
-    verification_cache: Map<string, VerificationAssessment> | undefined,
     onNotMade: OnNotMade | undefined,
-    runOne: (
-        trial: AlternativeDefinition,
-        logger: Logger,
-        cache: Map<string, VerificationAssessment> | undefined,
-        onNotMade: OnNotMade | undefined,
-    ) => ClockAlternativeTaskResult,
+    runOne: (trial: AlternativeDefinition, onNotMade: OnNotMade | undefined) => ClockAlternativeTaskResult,
 ): ClockAlternativeTaskResult {
     const fallbacks = definition.machine_drill_fallbacks!;
-    const runAttempt = (trial: AlternativeDefinition, is_retry: boolean) => {
+    const runAttempt = (trial: AlternativeDefinition) => {
         const not_made: Parameters<OnNotMade>[] = [];
-        const logs: Array<["log" | "warn" | "error" | "debug", string]> = [];
-        const buffered_logger: Logger = {
-            log: message => logs.push(["log", message]),
-            warn: message => logs.push(["warn", message]),
-            error: message => logs.push(["error", message]),
-            debug: message => logs.push(["debug", message]),
-        };
-        const cache = verification_cache === undefined ? undefined : new Map(verification_cache);
         let value: ClockAlternativeTaskResult | undefined;
         let error: unknown;
         let threw = false;
-        const exec = () => {
+        const { events } = heldMakerLog(() => {
             try {
-                value = runOne(trial, buffered_logger, cache, onNotMade && ((...entry) => not_made.push(entry)));
+                value = runOne(trial, onNotMade && ((...entry) => not_made.push(entry)));
             } catch (err) {
                 if (isInternalError(err)) throw err;
                 error = err;
                 threw = true;
             }
-        };
-        let flushLanes = () => {};
-        let flushCaptures = () => {};
-        let flushVerification = () => {};
-        const { events } = heldMakerLog(() => {
-            const lanes = heldLaneChecks(() => {
-                const captures = heldStagedCaptures(() => {
-                    const verification = heldVerification(() => (is_retry ? withoutFindPreview(exec) : exec()));
-                    flushVerification = verification.flush;
-                });
-                flushCaptures = captures.flush;
-            });
-            flushLanes = lanes.flush;
         });
         const keep = () => {
-            if (cache !== undefined && verification_cache !== undefined) {
-                for (const [key, entry] of cache) {
-                    if (!verification_cache.has(key)) verification_cache.set(key, entry);
-                }
-            }
-            logs.forEach(([level, message]) => logger[level](message));
             events.forEach(event => emitMakerLog(() => event));
-            flushLanes();
-            flushCaptures();
-            flushVerification();
             not_made.forEach(entry => onNotMade?.(...entry));
         };
         return { value, error, threw, keep };
     };
 
-    const first = runAttempt(definition, false);
+    const first = runAttempt(definition);
     const first_alt = first.value?.run?.alternatives[0];
     if (!first.threw && (first_alt?.verdict === "stable"
         || first.value?.run?.merged_away !== undefined
@@ -106,11 +65,14 @@ export function runWithMachineDrillFallbacks(
         first.threw || first_alt === undefined ? ["error"] : failuresOfAlternative(first_alt),
     );
     let first_made = !first.threw && first.value?.run != null ? first : undefined;
+    let ran_retry = false;
     for (const [index, fallbackOf] of fallbacks.entries()) {
         const is_always_on = index === fallbacks.length - 1;
         const trial = fallbackOf(is_always_on ? [...failed_checks] : undefined);
         if (trial === undefined) continue;
-        const next = runAttempt(trial, true);
+        withdrawFindMaker(definition.id, "export changed");
+        ran_retry = true;
+        const next = runAttempt(trial);
         const alt = next.value?.run?.alternatives[0];
         if (!next.threw && alt?.verdict === "stable") {
             next.keep();
@@ -124,6 +86,9 @@ export function runWithMachineDrillFallbacks(
         if (first_made === undefined && !next.threw && next.value?.run != null) {
             first_made = next;
         }
+    }
+    if (ran_retry) {
+        withdrawFindMaker(definition.id, "export changed");
     }
     if (first_made !== undefined) {
         first_made.keep();

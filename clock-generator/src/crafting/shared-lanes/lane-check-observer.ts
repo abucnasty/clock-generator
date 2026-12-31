@@ -76,19 +76,6 @@ export function laneCheckObserved(): boolean {
     return observer !== undefined;
 }
 
-/** Runs `work` with its lane check events held so a caller can replay only the winning attempt's events */
-export function heldLaneChecks<T>(work: () => T): { value: T; flush: () => void } {
-    const outer = observer;
-    if (outer === undefined) return { value: work(), flush: () => {} };
-    const events: LaneCheckEvent[] = [];
-    observer = { on: event => events.push(event), logger: outer.logger };
-    try {
-        return { value: work(), flush: () => events.forEach(event => outer.on(event)) };
-    } finally {
-        observer = outer;
-    }
-}
-
 /**
  * Gives the observer the event `make` makes, in the scope that is set. Nothing is made where none watches. An error of `make`
  * or of the observer goes to the logger and nowhere else.

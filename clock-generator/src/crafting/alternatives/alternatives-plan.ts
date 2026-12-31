@@ -135,9 +135,9 @@ export function runAlternative(
         return { run: runClocks(definition, definition.clocks, config, logger, report, assessed, verification_cache, onNotMade, settle_unstable, model) };
     }
     if (definition.machine_drill_fallbacks !== undefined) {
-        return runWithMachineDrillFallbacks(definition, config, logger, verification_cache, onNotMade,
-            (trial, trial_logger, trial_cache, onTrialNotMade) =>
-                runWithParts(model, trial, config, trial_logger, report, assessed, trial_cache, onTrialNotMade, settle_unstable));
+        return runWithMachineDrillFallbacks(definition, config, onNotMade,
+            (trial, onTrialNotMade) =>
+                runWithParts(model, trial, config, logger, report, assessed, verification_cache, onTrialNotMade, settle_unstable));
     }
     const runWider = definition.runWider;
     if (runWider === undefined) {

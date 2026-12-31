@@ -5,6 +5,7 @@ import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import { Duration } from "../../data-types";
+import { generateClockAlternatives } from "../alternatives/alternatives";
 import { backwardSchedulingDefinition } from "../alternatives/alternatives-definitions";
 import { runAlternative } from "../alternatives/alternatives-plan";
 import * as machineDrillWindowsMod from "../backward-scheduling/machine-drill-windows";
@@ -315,5 +316,54 @@ describe("machine-drill fallback through runAlternative", () => {
         expect(alt?.verdict).toBe("stable");
         expect(alt?.result.always_on_reasons?.["drill:1"]).toEqual({ kind: "override" });
         expect(alt?.result.chest_drills?.find(it => it.drill_id === 1)?.always_enabled_because).toEqual({ kind: "config" });
+    }, 120_000);
+
+    it("does not abort generation when onLaneCheck throws during replay", async () => {
+        const config = withoutOutsideSupply(await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT));
+        const errors: string[] = [];
+        const logger = { ...quiet, error: (...messages: unknown[]) => { errors.push(String(messages[0])); } };
+        const result = generateClockAlternatives(config, { logger, onLaneCheck: () => { throw new Error("observer failed"); } });
+        const bs = result.alternatives.filter(it => it.strategy.id === "backward_scheduling");
+        expect(bs.length).toBeGreaterThan(0);
+        expect(bs.every(it => it.verdict === "stable")).toBe(true);
+        expect(errors.some(message => message.includes("observer failed"))).toBe(true);
+    }, 120_000);
+
+    it("examines and confirms a winning retry once under Find without leaving open previews", async () => {
+        const config = withoutOutsideSupply(await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT));
+        const real = trialMod.disturbanceTrialVerdictOf;
+        vi.spyOn(trialMod, "disturbanceTrialVerdictOf").mockImplementation((cfg, result, logger, report) => {
+            const drill = result.clock_windows["drill:1"];
+            const is_retry_window = drill?.length === 1 && drill[0].start === 0 && drill[0].end === 2;
+            if (!is_retry_window) {
+                return { disturbance_trial: { survives: false, window_cycle_ticks: result.simulation_duration.ticks, expected_output_items: result.stability_check.expected_output_items, losses: [], broken_by: ["injected"], recovered_after_window_cycles: null } as never };
+            }
+            return real(cfg, result, logger, report);
+        });
+        const previews: Array<{ type: string; id: { attempt: number } }> = [];
+        const examined: Array<{ id: string; qualifies: boolean }> = [];
+        const confirmed: Array<{ clock: string }> = [];
+        const generated = generateClockAlternatives(config, {
+            logger: quiet,
+            search_stage: "find",
+            find_preview: {
+                run: "test",
+                onPreview: event => { previews.push(event); },
+                onExamined: event => { examined.push(event); },
+                onConfirmed: event => { confirmed.push(event); },
+            },
+        });
+        const bs = generated.alternatives.filter(it => it.id.startsWith("backward_scheduling"));
+        expect(bs.every(it => it.verdict === "stable")).toBe(true);
+        const bs_examined = examined.filter(it => it.id === "backward_scheduling");
+        expect(bs_examined).toHaveLength(1);
+        expect(bs_examined[0].qualifies).toBe(true);
+        expect(confirmed.filter(it => it.clock === "backward_scheduling")).toHaveLength(1);
+        const open_attempts = new Set<number>();
+        for (const event of previews) {
+            if (event.type === "issued") open_attempts.add(event.id.attempt);
+            else open_attempts.delete(event.id.attempt);
+        }
+        expect([...open_attempts]).toEqual([]);
     }, 120_000);
 });
