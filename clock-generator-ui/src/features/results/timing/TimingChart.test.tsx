@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
+import { ThemeProvider } from '@mui/material/styles';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { show } from '@/test/fixtures';
+import { createAppTheme } from '@/theme/theme';
 import { TimingChart } from './TimingChart';
 import { groupRows, type TimingRow } from './timingRows';
 
@@ -202,9 +204,10 @@ it('shows exact bar hover texts at start, middle, end, gaps, and overlaps, updat
     vi.spyOn(lane, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, mocked_width + 2, 24));
     vi.spyOn(strip, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 600, 14));
 
+    const titleLayer = () => lane.querySelector('[data-bar-title]')!;
     const hoverAt = (x: number) => {
         fireEvent.pointerMove(lane, { clientX: x + 1 });
-        return lane.getAttribute('title');
+        return titleLayer().getAttribute('title');
     };
     expect(hoverAt(0)).toBe('On (window 0–19), ticks 0–19');
     expect(hoverAt(10)).toBe('On (window 0–19), ticks 0–19');
@@ -216,15 +219,15 @@ it('shows exact bar hover texts at start, middle, end, gaps, and overlaps, updat
     // Empty Period part retains pointer position: playing back into a populated part shows hover immediately.
     const empty_row: TimingRow = { ...row, bars: [] };
     rerender(renderAt(0, empty_row));
-    expect(lane.getAttribute('title')).toBeNull();
+    expect(titleLayer().getAttribute('title')).toBeNull();
     fireEvent.pointerMove(lane, { clientX: 11 });
-    expect(lane.getAttribute('title')).toBeNull();
+    expect(titleLayer().getAttribute('title')).toBeNull();
     rerender(renderAt(0, row));
-    expect(lane.getAttribute('title')).toBe('On (window 0–19), ticks 0–19');
+    expect(titleLayer().getAttribute('title')).toBe('On (window 0–19), ticks 0–19');
 
     // Change of clock (domain) under a stationary pointer updates hover text.
     rerender(renderAt(0, row, [{ tick: 0, on: ['inserter:1'], changed: true }], 'windows', 200));
-    expect(lane.getAttribute('title')).toBe('On (window 18–39), ticks 18–39');
+    expect(titleLayer().getAttribute('title')).toBe('On (window 18–39), ticks 18–39');
 
     // Change of view under a stationary pointer updates hover text.
     const activity_row: TimingRow = {
@@ -232,15 +235,15 @@ it('shows exact bar hover texts at start, middle, end, gaps, and overlaps, updat
         bars: [{ start: 0, end: 50, styles: [{ color: '#009e73', pattern: 'solid' }], text: 'Working' }],
     };
     rerender(renderAt(0, activity_row, [{ tick: 0, on: ['inserter:1'], changed: true }], 'activity', 200));
-    expect(lane.getAttribute('title')).toBe('Working, ticks 0–49');
+    expect(titleLayer().getAttribute('title')).toBe('Working, ticks 0–49');
 
     // Change of width under a stationary pointer updates hover text.
     rerender(renderAt(0, row));
     fireEvent.pointerMove(lane, { clientX: 21 });
-    expect(lane.getAttribute('title')).toBe('On (window 18–39), ticks 18–39');
+    expect(titleLayer().getAttribute('title')).toBe('On (window 18–39), ticks 18–39');
     mocked_width = 200;
     act(() => { window.dispatchEvent(new Event('resize')); });
-    expect(lane.getAttribute('title')).toBe('On (window 0–19), ticks 0–19');
+    expect(titleLayer().getAttribute('title')).toBe('On (window 0–19), ticks 0–19');
 
     // Strip exact boundaries: tick 7 at width 600px -> x=42 (old 7/100*600 drifted above 42),
     // and tick 29 at width 600px -> x=174 (old 174/600*100 drifted below 29).
@@ -278,7 +281,7 @@ it('shows exact bar hover texts at start, middle, end, gaps, and overlaps, updat
     }
 
     fireEvent.pointerLeave(lane);
-    expect(lane.getAttribute('title')).toBeNull();
+    expect(titleLayer().getAttribute('title')).toBeNull();
 
     // Playing and scrubbing must not redraw lanes.
     const draws_before = drawCalls.mock.calls.length;
@@ -454,4 +457,163 @@ it('paints right-edge minimum-width bars and compare outlines without clipping',
     const outline_fill = strokes.find(s => s.args[2] === 4);
     expect(outline_fill).toBeDefined();
     expect(lines.length).toBe(4);
+});
+
+it('keeps both the recording summary tooltip and the native bar title in Item transfers', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    const row: TimingRow = {
+        id: 'inserter:1', kind: 'inserter', number: 1, label: 'Inserter 1',
+        items: [], repeats: false, windows_key: '[]', window_count: 1, swing_count: 2, recorded_end: 100,
+        bars: [{ start: 10, end: 30, styles: [{ color: '#0072b2', pattern: 'solid' }], text: 'Swing' }],
+    };
+    show(<TimingChart view="transfers" groups={groupRows([row], 'none', item => item.name)}
+        other={null} other_mode="outline" tags={null}
+        domain={{ start: 0, end: 100 }} tick={0} overview={{ changes: [], current: undefined }} legend={null}
+        missed={new Map()} missed_b={new Map()} hover={null} onHover={() => {}} open={new Set()}
+        onToggle={() => {}} onSeek={() => {}} row_height={24} label_width={180} note_width={200} />);
+
+    const lane = screen.getByRole('img', { name: /^Inserter 1:/ });
+    const layer = lane.querySelector('[data-bar-title]')!;
+    Object.defineProperty(lane, 'clientWidth', { value: 100, configurable: true });
+    Object.defineProperty(lane, 'clientLeft', { value: 0, configurable: true });
+    vi.spyOn(lane, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 24));
+    fireEvent.pointerMove(lane, { clientX: 20 });
+    expect(layer.getAttribute('title')).toBe('Swing, ticks 10–29');
+    act(() => { lane.focus(); });
+    await waitFor(() => expect(screen.getByRole('tooltip').textContent).toBe('2 swings recorded over 100 ticks'));
+    expect(layer.getAttribute('title')).toBe('Swing, ticks 10–29');
+});
+
+it('paints idle stripes, missed outline, ghost dashed top, every pattern from the correct origin, theme changes, and device-pixel ratios 1.25 and 2', () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    const original_dpr = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+    const ops = {
+        fillRects: [] as { x: number; y: number; w: number; h: number; fill: string }[],
+        fills: [] as { rule?: string; fill: string }[],
+        lines: [] as { x1: number; y1: number; x2: number; y2: number; dash: number[] }[],
+        patterns: [] as { rotate: number; tile_w: number; tile_h: number; arcs: number }[],
+        last_pt: null as { x: number; y: number } | null,
+        cur_dash: [] as number[],
+        cur_fill: '#000000',
+        tile_arcs: 0,
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+        if (!this.hasAttribute('data-lane-canvas')) {
+            return {
+                fillStyle: '#000000',
+                setTransform: () => {},
+                fillRect: () => {},
+                beginPath: () => {},
+                arc: () => { ops.tile_arcs++; },
+                fill: () => {},
+            } as unknown as CanvasRenderingContext2D;
+        }
+        const ctx = {
+            fillStyle: '#000000' as unknown,
+            strokeStyle: '#000000',
+            lineWidth: 1,
+            setTransform: () => {},
+            clearRect: () => {},
+            translate: () => {},
+            fillRect: (x: number, y: number, w: number, h: number) => { ops.fillRects.push({ x, y, w, h, fill: typeof ctx.fillStyle === 'string' ? ctx.fillStyle : 'pattern' }); },
+            fill: (rule?: string) => { ops.fills.push({ rule, fill: typeof ctx.fillStyle === 'string' ? ctx.fillStyle : 'pattern' }); },
+            stroke: () => {},
+            beginPath: () => { ops.last_pt = null; },
+            moveTo: (x: number, y: number) => { ops.last_pt = { x, y }; },
+            lineTo: (x: number, y: number) => {
+                if (ops.last_pt) ops.lines.push({ x1: ops.last_pt.x, y1: ops.last_pt.y, x2: x, y2: y, dash: [...ops.cur_dash] });
+                ops.last_pt = { x, y };
+            },
+            roundRect: () => {},
+            rect: () => {},
+            save: () => {},
+            restore: () => { ops.cur_dash = []; },
+            clip: () => {},
+            setLineDash: (d: number[]) => { ops.cur_dash = [...d]; },
+            createPattern: (tile: HTMLCanvasElement) => {
+                const meta = { rotate: 0, tile_w: tile.width, tile_h: tile.height, arcs: ops.tile_arcs };
+                ops.tile_arcs = 0;
+                ops.patterns.push(meta);
+                return {
+                    setTransform: (m: DOMMatrix) => { meta.rotate = Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI); },
+                };
+            },
+        };
+        return ctx as unknown as CanvasRenderingContext2D;
+    });
+
+    const reset = () => { ops.fillRects = []; ops.fills = []; ops.lines = []; ops.patterns = []; ops.tile_arcs = 0; };
+    const setDpr = (value: number) => {
+        Object.defineProperty(window, 'devicePixelRatio', { value, configurable: true });
+    };
+    const renderLane = (row: TimingRow, other_mode: 'outline' | 'ghost' = 'outline', missed = new Map(), scheme: 'dark' | 'light' = 'dark') =>
+        <ThemeProvider theme={createAppTheme(scheme)}>
+            <TimingChart view="windows" groups={groupRows([row], 'none', item => item.name)}
+                other={other_mode === 'ghost' ? new Map([[row.id, row]]) : null} other_mode={other_mode}
+                tags={other_mode === 'ghost' ? { a: '#1', b: '#2', period_a: 100, period_b: 100 } : null}
+                domain={{ start: 0, end: 100 }} tick={0} overview={{ changes: [], current: undefined }} legend={null}
+                missed={missed} missed_b={new Map()} hover={null} onHover={() => {}} open={new Set()}
+                onToggle={() => {}} onSeek={() => {}} row_height={24} label_width={180} note_width={200} />
+        </ThemeProvider>;
+
+    try {
+        setDpr(1);
+        const mixed_row: TimingRow = {
+            id: 'inserter:1', kind: 'inserter', number: 1, label: 'Inserter 1',
+            items: [], repeats: false, windows_key: '[]', window_count: 5, swing_count: 0,
+            bars: [
+                { start: 0, end: 20, idle: true, styles: [{ color: '#0072b2', pattern: 'solid' }], text: 'Idle' },
+                { start: 20, end: 40, styles: [{ color: '#0072b2', pattern: 'horizontal' }], text: 'Horiz' },
+                { start: 40, end: 60, styles: [{ color: '#0072b2', pattern: 'diagonal' }], text: 'Diag' },
+                { start: 60, end: 80, styles: [{ color: '#0072b2', pattern: 'dots' }], text: 'Dots' },
+            ],
+        };
+        const missed = new Map([[1, { copies: [{ missed: 1, swings: 10 }], text: 'Missed' }]]);
+        const { rerender } = show(renderLane(mixed_row, 'ghost', missed, 'dark'));
+        const lane = screen.getByRole('img', { name: /^Inserter 1:/ });
+        const ghost_lane = screen.getByRole('img', { name: /^#2, Inserter 1:/ });
+        for (const el of [lane, ghost_lane]) {
+            Object.defineProperty(el, 'clientWidth', { value: 100, configurable: true });
+            Object.defineProperty(el, 'clientHeight', { value: 24, configurable: true });
+            Object.defineProperty(el, 'clientLeft', { value: 0, configurable: true });
+            Object.defineProperty(el, 'clientTop', { value: 0, configurable: true });
+            vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 24));
+        }
+        reset();
+        act(() => { window.dispatchEvent(new Event('resize')); });
+
+        // Idle stripes (width 1) + evenodd inset border.
+        expect(ops.fillRects.filter(r => r.w === 1 && r.x >= 5 && r.x < 25).length).toBeGreaterThanOrEqual(4);
+        expect(ops.fills.some(f => f.rule === 'evenodd')).toBe(true);
+        // Horizontal stripes measured upward from bottom on both fill (bottom=26 -> 21,16,11) and ghost (bottom=28 -> 23,18,13,8).
+        const horiz_ys = ops.fillRects.filter(r => r.x === 25 && r.w === 20 && r.h === 1).map(r => r.y);
+        expect(horiz_ys).toEqual([21, 16, 11, 23, 18, 13, 8]);
+        // Diagonal pattern rotated 45 degrees and dots pattern draws tile arcs.
+        expect(ops.patterns.some(p => p.rotate === 45)).toBe(true);
+        expect(ops.patterns.some(p => p.arcs > 0)).toBe(true);
+        // Missed-swing ring drawn with evenodd using studio-miss color.
+        expect(ops.fills.filter(f => f.rule === 'evenodd').length).toBeGreaterThanOrEqual(2);
+        // Ghost dashed top stroke present.
+        expect(ops.lines.some(l => l.dash.length === 2)).toBe(true);
+
+        // Device pixel ratio 1.25: whole-device-pixel bleed ceil(5 * 1.25) = 7, canvas = 125 + 14 = 139.
+        setDpr(1.25);
+        reset();
+        act(() => { window.dispatchEvent(new Event('resize')); });
+        expect(lane.querySelector('canvas')!.width).toBe(139);
+        // Device pixel ratio 2: bleed 10, canvas = 200 + 20 = 220.
+        setDpr(2);
+        reset();
+        act(() => { window.dispatchEvent(new Event('resize')); });
+        expect(lane.querySelector('canvas')!.width).toBe(220);
+
+        // Theme change (dark -> light) repaints lane with updated resolved --studio-track token.
+        const dark_idle_bg = ops.fillRects[0]?.fill;
+        reset();
+        rerender(renderLane(mixed_row, 'ghost', missed, 'light'));
+        expect(ops.fillRects.length).toBeGreaterThan(0);
+        expect(ops.fillRects[0]?.fill).not.toBe(dark_idle_bg);
+    } finally {
+        if (original_dpr) Object.defineProperty(window, 'devicePixelRatio', original_dpr);
+    }
 });

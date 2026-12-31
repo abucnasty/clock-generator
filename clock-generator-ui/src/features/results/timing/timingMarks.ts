@@ -65,8 +65,8 @@ export function projectSpan(
 }
 
 /**
- * Project and snap a lane bar to match browser CSS-pixel edge snapping on the page,
- * then scale to device pixels.
+ * Project and snap a lane bar to match browser device-pixel edge snapping on the page
+ * (as Chromium lays out under real display scaling, e.g. 1.25x or 2x).
  */
 export function snapLaneBar(
     bar: TickSpan,
@@ -82,16 +82,16 @@ export function snapLaneBar(
 ): SnappedRect | null {
     const projected = projectSpan(bar, domain, span, width_css, min_width_css);
     if (!projected || height_css <= 0 || dpr <= 0) return null;
-    const origin_css_x = Math.round(origin_x);
-    const origin_css_y = Math.round(origin_y);
-    const left_css = Math.round(origin_x + projected.x) - origin_css_x;
-    const right_css = Math.round(origin_x + projected.right) - origin_css_x;
-    const top_css = Math.round(origin_y + inset_css) - origin_css_y;
-    const bottom_css = Math.round(origin_y + height_css - inset_css) - origin_css_y;
-    const width = (right_css - left_css) * dpr;
-    const height = (bottom_css - top_css) * dpr;
+    const origin_dev_x = Math.round(origin_x * dpr);
+    const origin_dev_y = Math.round(origin_y * dpr);
+    const left = Math.round((origin_x + projected.x) * dpr) - origin_dev_x;
+    const right = Math.round((origin_x + projected.right) * dpr) - origin_dev_x;
+    const top = Math.round((origin_y + inset_css) * dpr) - origin_dev_y;
+    const bottom = Math.round((origin_y + height_css - inset_css) * dpr) - origin_dev_y;
+    const width = right - left;
+    const height = bottom - top;
     if (width <= 0 || height <= 0) return null;
-    return { left: left_css * dpr, top: top_css * dpr, width, height };
+    return { left, top, width, height };
 }
 
 /**

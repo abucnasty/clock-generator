@@ -21,7 +21,9 @@ export function useDevicePixelRatio(): number {
             }
         };
         watch(window.devicePixelRatio || 1);
+        window.addEventListener('resize', update);
         return () => {
+            window.removeEventListener('resize', update);
             try { media?.removeEventListener('change', update); } catch { /* ignore */ }
         };
     }, []);

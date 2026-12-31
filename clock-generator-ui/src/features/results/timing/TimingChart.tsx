@@ -153,8 +153,9 @@ function drawSolidBar(
         const offset = Math.max(1, Math.round(4 * dpr));
         const band = Math.max(1, Math.round(dpr));
         ctx.fillStyle = track;
+        // CSS `repeating-linear-gradient(0deg, ...)` counts upward from the bottom edge of the bar.
         for (let sy = offset; sy < rect.height; sy += step) {
-            ctx.fillRect(rect.left, rect.top + sy, rect.width, band);
+            ctx.fillRect(rect.left, rect.top + rect.height - sy - band, rect.width, band);
         }
     } else {
         let cached = patterns.get(pattern);
@@ -186,9 +187,14 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
     const down = useTheme().breakpoints.down('md');
     const lane_ref = useRef<HTMLDivElement | null>(null);
     const canvas_ref = useRef<HTMLCanvasElement | null>(null);
+    const device_box_ref = useRef<{ width: number; height: number } | null>(null);
     const [lane_el, setLaneEl] = useState<HTMLDivElement | null>(null);
     const [canvas_el, setCanvasEl] = useState<HTMLCanvasElement | null>(null);
-    const bindLane = useCallback((node: HTMLDivElement | null) => { lane_ref.current = node; setLaneEl(node); }, []);
+    const bindLane = useCallback((node: HTMLDivElement | null) => {
+        if (node !== lane_ref.current) device_box_ref.current = null;
+        lane_ref.current = node;
+        setLaneEl(node);
+    }, []);
     const bindCanvas = useCallback((node: HTMLCanvasElement | null) => { canvas_ref.current = node; setCanvasEl(node); }, []);
     const [in_view, setInView] = useState(() => typeof IntersectionObserver === 'undefined');
     const [resize_count, setResizeCount] = useState(0);
@@ -216,11 +222,22 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
 
     useEffect(() => {
         if (!lane_el || typeof ResizeObserver === 'undefined') return;
-        const observer = new ResizeObserver(() => {
+        const observer = new ResizeObserver(entries => {
+            const entry = entries[entries.length - 1];
+            const dev = entry?.devicePixelContentBoxSize?.[0];
+            if (dev && dev.inlineSize > 0 && dev.blockSize > 0) {
+                device_box_ref.current = { width: dev.inlineSize, height: dev.blockSize };
+            } else {
+                device_box_ref.current = null;
+            }
             setLaneWidth(readInnerWidth(lane_el));
             setResizeCount(count => count + 1);
         });
-        observer.observe(lane_el);
+        try {
+            observer.observe(lane_el, { box: 'device-pixel-content-box' });
+        } catch {
+            observer.observe(lane_el);
+        }
         return () => observer.disconnect();
     }, [lane_el, readInnerWidth]);
 
@@ -270,11 +287,16 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
             return;
         }
 
-        const bleed = Math.round(LANE_BLEED_CSS * scale);
-        const origin_css_x = Math.round(origin_x);
-        const origin_css_y = Math.round(origin_y);
-        const inner_canvas_w = Math.max(1, (Math.round(origin_x + inner_w) - origin_css_x) * scale);
-        const inner_canvas_h = Math.max(1, (Math.round(origin_y + inner_h) - origin_css_y) * scale);
+        const bleed = Math.ceil(LANE_BLEED_CSS * scale);
+        const device_box = device_box_ref.current;
+        const origin_dev_x = Math.round(origin_x * scale);
+        const origin_dev_y = Math.round(origin_y * scale);
+        const inner_canvas_w = device_box && device_box.width > 0
+            ? device_box.width
+            : Math.max(1, Math.round((origin_x + inner_w) * scale) - origin_dev_x);
+        const inner_canvas_h = device_box && device_box.height > 0
+            ? device_box.height
+            : Math.max(1, Math.round((origin_y + inner_h) * scale) - origin_dev_y);
         const canvas_w = inner_canvas_w + bleed * 2;
         const canvas_h = inner_canvas_h + bleed * 2;
         canvas.width = canvas_w;
@@ -417,8 +439,9 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
         () => [row.note ?? row.bars.map(bar => barLabel(bar, bar.own)).join('; '), title].filter(Boolean).join('; '),
         [row.note, row.bars, title],
     );
+    const bleed_scale = dpr > 0 ? dpr : 1;
+    const bleed_css = Math.ceil(LANE_BLEED_CSS * bleed_scale) / bleed_scale;
     const lane = <Box ref={bindLane} role="img" aria-label={detail ? `${label}: ${detail}` : label} tabIndex={title ? 0 : undefined}
-        title={title ? undefined : hovered_title}
         style={right_hit_css > 0 ? ({ '--lane-right-hit': `${right_hit_css}px` } as CSSProperties) : undefined}
         {...scrub} onPointerMove={onPointerMove} onPointerLeave={() => setPointerX(null)}
         sx={{
@@ -451,19 +474,21 @@ function Lane({ row, domain, height, mode, missed, hovered, onSeek, label, title
         <canvas ref={bindCanvas} aria-hidden="true" data-lane-canvas=""
             style={{
                 position: 'absolute',
-                left: -LANE_BLEED_CSS,
-                top: -LANE_BLEED_CSS,
-                width: `calc(100% + ${LANE_BLEED_CSS * 2}px)`,
-                height: `calc(100% + ${LANE_BLEED_CSS * 2}px)`,
+                left: -bleed_css,
+                top: -bleed_css,
+                width: `calc(100% + ${bleed_css * 2}px)`,
+                height: `calc(100% + ${bleed_css * 2}px)`,
                 display: 'block',
                 pointerEvents: 'none',
             }} />
+        <Box aria-hidden data-bar-title="" title={hovered_title}
+            sx={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 'calc(0px - var(--lane-right-hit, 0px))' }} />
         <Box aria-hidden sx={{
             position: 'absolute', top: -2, bottom: -2, left: 'var(--playhead)',
             zIndex: 1, ...PLAYHEAD_KEYLINE_SX,
         }} />
     </Box>;
-    return title ? <Tooltip title={hovered_title ?? title} describeChild>{lane}</Tooltip> : lane;
+    return title ? <Tooltip title={title} describeChild>{lane}</Tooltip> : lane;
 }
 
 function EndIcon({ end }: { end: End }) {

@@ -50,23 +50,38 @@ describe('projectSpan', () => {
 });
 
 describe('snapLaneBar', () => {
-    it('snaps bar edges in CSS pixels with fractional page origin before scaling by DPR', () => {
-        const rect_1x = snapLaneBar({ start: 6, end: 26 }, { start: 0, end: 100 }, 100, 10, 24, 3, 539.75, 100.25, 1, 2);
-        expect(rect_1x).toEqual({ left: 0, top: 3, width: 2, height: 18 });
+    it('snaps bar edges in device pixels with fractional page origin matching Chromium scaling', () => {
+        // origin_x = 10, bar = [10.5, 13.5) -> [20.5, 23.5]
+        // At 2x: round(41) - round(20) = 21, round(47) - round(20) = 27 (width 6).
+        const r2 = snapLaneBar({ start: 10.5, end: 13.5 }, { start: 0, end: 100 }, 100, 100, 20, 0, 10, 10, 2, 2);
+        expect(r2).toEqual({ left: 21, top: 0, width: 6, height: 40 });
 
-        const rect_2x = snapLaneBar({ start: 6, end: 26 }, { start: 0, end: 100 }, 100, 10, 24, 3, 539.75, 100.25, 2, 2);
-        expect(rect_2x).toEqual({ left: 0, top: 6, width: 4, height: 36 });
+        // At 1.25x: round(25.625) - round(12.5) = 26 - 13 = 13, round(29.375) - 13 = 29 - 13 = 16 (width 3).
+        const r125 = snapLaneBar({ start: 10.5, end: 13.5 }, { start: 0, end: 100 }, 100, 100, 20, 0, 10, 10, 1.25, 2);
+        expect(r125).toEqual({ left: 13, top: 0, width: 3, height: 25 });
 
-        const shifted = snapLaneBar({ start: 6, end: 26 }, { start: 0, end: 100 }, 100, 10, 24, 3, 539.95, 100.25, 1, 2);
-        expect(shifted).toEqual({ left: 1, top: 3, width: 2, height: 18 });
+        // Verify all 5 reference bars from real forced-DPR Chromium run (origin_x = 10).
+        const cases: [number, number, [number, number], [number, number]][] = [
+            [10.5, 3, [41, 47], [26, 29]],
+            [20.25, 3, [61, 67], [38, 42]],
+            [30.75, 3, [82, 88], [51, 55]],
+            [40.5, 3.5, [101, 108], [63, 68]],
+            [50.3, 2, [121, 125], [75, 78]],
+        ];
+        for (const [l, w, exp2, exp125] of cases) {
+            const at2 = snapLaneBar({ start: l, end: l + w }, { start: 0, end: 1000 }, 1000, 1000, 20, 0, 10, 10, 2, 0)!;
+            expect([20 + at2.left, 20 + at2.left + at2.width]).toEqual(exp2);
+            const at125 = snapLaneBar({ start: l, end: l + w }, { start: 0, end: 1000 }, 1000, 1000, 20, 0, 10, 10, 1.25, 0)!;
+            expect([13 + at125.left, 13 + at125.left + at125.width]).toEqual(exp125);
+        }
     });
 
-    it('preserves a 1 CSS pixel gap between adjacent bars that round to separate edges', () => {
+    it('preserves a 1 device-pixel gap between adjacent bars that round to separate edges', () => {
         const a = snapLaneBar({ start: 0, end: 40 }, { start: 0, end: 100 }, 100, 100, 24, 3, 0, 0, 2, 2);
-        const b = snapLaneBar({ start: 40.6, end: 80 }, { start: 0, end: 100 }, 100, 100, 24, 3, 0, 0, 2, 2);
+        const b = snapLaneBar({ start: 40.3, end: 80 }, { start: 0, end: 100 }, 100, 100, 24, 3, 0, 0, 2, 2);
         expect(a!.left + a!.width).toBe(80);
-        expect(b!.left).toBe(82);
-        expect(b!.left - (a!.left + a!.width)).toBe(2);
+        expect(b!.left).toBe(81);
+        expect(b!.left - (a!.left + a!.width)).toBe(1);
     });
 
     it('enforces the 2 CSS pixel minimum width on thin bars', () => {

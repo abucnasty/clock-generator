@@ -131,6 +131,18 @@ const bars = () => {
     const detail = label.slice(idx + 2);
     return detail ? detail.split('; ') : [];
 };
+const laneMarks = (period: number, width = 300) => {
+    const lane = document.querySelector<HTMLElement>('[data-timing-rows] [role="img"]');
+    const canvas = lane?.querySelector('canvas');
+    if (!lane || !canvas) return [];
+    Object.defineProperty(lane, 'clientWidth', { value: width, configurable: true });
+    Object.defineProperty(lane, 'clientHeight', { value: 22, configurable: true });
+    Object.defineProperty(lane, 'clientLeft', { value: 0, configurable: true });
+    Object.defineProperty(lane, 'clientTop', { value: 0, configurable: true });
+    vi.spyOn(lane, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, width, 22));
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    return barRects(canvas).map(r => [r.x - 5, r.x - 5 + r.w, period]);
+};
 /** The windows a preview draws, [first tick, first tick after], from the canvas marks of its strips */
 const drawn = (selector: string, period: number, left = 0, width = 300) => {
     const canvas = document.querySelector<HTMLCanvasElement>(`${selector} canvas`);
@@ -216,9 +228,11 @@ describe('the previews of an inserter on a clock of its own', () => {
         { modulus: 200, windows: [{ start: 0, end: 9 }, { start: 150, end: 159 }], spans: [[0, 10]] },
         { modulus: 120, windows: [{ start: 30, end: 39 }], spans: [[30, 40]] },
     ])('repeat its $modulus ticks over a window cycle of 120 as the timing view does', ({ modulus, windows, spans }) => {
+        vi.stubGlobal('IntersectionObserver', undefined);
         const clock = clockOf({ inserterClocks: { 'inserter:1': { kind: 'own-windows', modulus, own_clock: true, window: windows[0], windows } } });
         show(page([clock]));
         expect(bars()).toHaveLength(spans.length);
+        expect(laneMarks(120)).toHaveLength(spans.length);
         for (const preview of previews(clock, 120)) expect(preview).toEqual(spans);
     });
 });
@@ -236,7 +250,7 @@ describe('an inserter that the blueprint gives no combinator', () => {
         Object.defineProperty(lane, 'clientLeft', { value: 1, configurable: true });
         vi.spyOn(lane, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 122, 24));
         fireEvent.pointerMove(lane, { clientX: 6 });
-        expect(lane.getAttribute('title')).toBe('Always on, ticks 0–119');
+        expect(lane.querySelector('[data-bar-title]')?.getAttribute('title')).toBe('Always on, ticks 0–119');
         expect(text('[data-row="inserter:1"]')).toContain('Not on the clock, so not wired.');
         for (const tick of [5, 30]) expect(lineAt(tick)).toContain('Inserters 1');
     });
@@ -273,8 +287,10 @@ describe('an inserter that the blueprint gives no combinator', () => {
         expect(text('[data-row="inserter:2"]')).not.toContain('Not on the clock');
     });
     it('keeps its windows in a saved clock without a wiring list', () => {
+        vi.stubGlobal('IntersectionObserver', undefined);
         show(page([clockOf({ install: undefined })]));
         expect(bars()).toEqual(['On (window 0–9), ticks 0–9']);
+        expect(laneMarks(120)).toEqual([[0, 25, 120]]);
         expect(lineAt(30)).toBe('On at tick 30: none');
         expect(document.body.textContent).not.toContain('Not on the clock');
     });
