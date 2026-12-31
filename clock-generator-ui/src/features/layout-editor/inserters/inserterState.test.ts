@@ -5,6 +5,7 @@ import type { BuildFacts } from '../model/facts';
 import {
     activeFilterModeOf,
     calculatedHandSizeOf,
+    editInserterFilters,
     effectiveMovedItemsOf,
     effectiveRuleOf,
     frontPickupEntitiesOf,
@@ -167,5 +168,14 @@ describe('inserterState', () => {
         expect(activeFilterModeOf(inserter(1, { stated: { filters: [iron], filter_mode: 'blacklist' } }))).toBe('blacklist');
         expect(effectiveMovedItemsOf([iron], undefined, [iron, copper])).toEqual([iron]);
         expect(effectiveMovedItemsOf([iron], 'blacklist', [iron, copper])).toEqual([copper]);
+    });
+
+    it('builds a single-step filter edit via editInserterFilters', () => {
+        const ord = inserter(1, { stated: { filters: [itemRef('iron-plate')], filter_mode: 'blacklist' } });
+        const wired = inserter(2, { stated: { filters: [itemRef('stone')], filter_mode: 'blacklist' } });
+        const facts = emptyFacts({ circuit_filters: new Map([[2, true]]) });
+        expect(typeof editInserterFilters([ord, wired], facts, [itemRef('copper-plate')])).toBe('function');
+        expect(typeof editInserterFilters([ord, wired], facts, undefined)).toBe('function');
+        expect(typeof editInserterFilters([wired], facts, [])).toBe('function');
     });
 });

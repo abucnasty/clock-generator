@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { Box, Button, ButtonBase, Link, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
-import { editInOneStep, EnableControlMode, type ItemRef } from 'clock-generator/light';
+import { EnableControlMode, type ItemRef } from 'clock-generator/light';
 import type { EnableControlOverrideConfig } from 'clock-generator/browser';
 import { EnableControlModal } from '@/components/fields/EnableControlModal';
 import { InserterKindFields } from '@/components/fields/InserterKindFields';
@@ -30,6 +30,7 @@ import {
     activeFilterModeOf,
     calculatedHandSizeOf,
     comparableRuleOf,
+    editInserterFilters,
     effectiveMovedItemsOf,
     type effectiveRuleOf,
     frontPickupEntitiesOf,
@@ -92,8 +93,6 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
     const numbers = entities.map(entity => entity.entity_number);
 
     const circuit_entities = entities.filter(entity => facts.circuit_filters.has(entity.entity_number));
-    const ordinary_numbers = entities.filter(entity => !facts.circuit_filters.has(entity.entity_number)).map(entity => entity.entity_number);
-    const circuit_numbers = circuit_entities.map(entity => entity.entity_number);
     const has_circuit = circuit_entities.length > 0;
     const circuit_answered_entities = circuit_entities.filter(entity => facts.circuit_filters.get(entity.entity_number) === true);
 
@@ -101,9 +100,10 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
     const shared_mode = sharedValue(entities, activeFilterModeOf);
     const any_explicit = entities.some(entity => (entity.stated.filters?.length ?? 0) > 0);
     const all_explicit = entities.every(entity => (entity.stated.filters?.length ?? 0) > 0);
-    const is_mixed = shared_filters.kind === 'mixed' || shared_mode.kind === 'mixed';
-    const is_stated_empty = !is_mixed && entities.every(isStatedNoFilters);
-    const shown_filters: ItemRef[] | undefined = is_mixed
+    const items_mixed = shared_filters.kind === 'mixed';
+    const modes_mixed = shared_mode.kind === 'mixed';
+    const is_stated_empty = !items_mixed && entities.every(isStatedNoFilters);
+    const shown_filters: ItemRef[] | undefined = items_mixed
         ? []
         : shared_filters.value === undefined
             ? undefined
@@ -123,36 +123,16 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
 
     const unused_mode_entities = entities.filter(entity => unusedInserterFieldsOf(entity, facts).filter_mode);
 
-    const clearFiltersEdit = () => {
-        const edits = [
-            ...(ordinary_numbers.length > 0 ? [stateEdit(ordinary_numbers, { filters: [], filter_mode: undefined })] : []),
-            // On circuit-filtered inserters, `filter_mode` is an independent blueprint setting and must stay intact.
-            ...(circuit_numbers.length > 0 ? [stateEdit(circuit_numbers, { filters: [] })] : []),
-        ];
-        return edits.length === 1 ? edits[0] : editInOneStep(edits);
-    };
-
-    const applyFilterList = (next: ItemRef[] | undefined) => {
-        const cleaned = next?.filter(Boolean);
-        if (!cleaned || cleaned.length === 0) {
-            edit(clearFiltersEdit());
-            return;
-        }
-        // Preserve a single circuit-filtered inserter's independent blueprint mode, or a shared Block list across all selected inserters.
-        if (is_single && has_circuit) {
-            edit(stateEdit(numbers, { filters: cleaned }));
-            return;
-        }
-        const keep_blacklist = shared_mode.kind === 'same' && shared_mode.value === 'blacklist';
-        edit(stateEdit(numbers, { filters: cleaned, filter_mode: keep_blacklist ? 'blacklist' : undefined }));
+    const applyFilterItems = (next: readonly ItemRef[] | undefined) => {
+        edit(editInserterFilters(entities, facts, next));
     };
 
     const current_mode: 'whitelist' | 'blacklist' | null = shared_mode.kind === 'same' ? shared_mode.value : null;
-    const displayed_inferred = is_mixed || is_stated_empty ? [] : inferred;
+    const displayed_inferred = items_mixed || is_stated_empty ? [] : inferred;
 
     return <Box sx={{ display: 'grid', gap: 0.75 }}>
         <Typography component="h3" variant="subtitle2" sx={{ fontWeight: 700 }}>Filters</Typography>
-        {is_mixed && <Typography variant="caption" color="textSecondary" data-mixed-filters="">
+        {items_mixed && <Typography variant="caption" color="textSecondary" data-mixed-filters="">
             {DIFFERENT_VALUES} across {countOf(entities.length, 'inserter', 'inserters')}. Choose an item to set filters for all of them.
         </Typography>}
         <FilterSlotSelector
@@ -165,18 +145,18 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
             group_aria_label={withCount('Inserter filter slots', entities.length)}
             hide_empty_hint
             onFilterChange={(slot, item) => {
-                const base = is_mixed || is_stated_empty ? [] : shown_filters;
+                const base = items_mixed || is_stated_empty ? [] : shown_filters;
                 const result = setFilterSlot(base, displayed_inferred.slice(0, MAX_INSERTER_FILTERS), slot, item);
-                applyFilterList(result.filters);
+                applyFilterItems(result.filters);
             }}
             onRemoveFilter={slot => {
-                const base = is_mixed || is_stated_empty ? [] : shown_filters;
+                const base = items_mixed || is_stated_empty ? [] : shown_filters;
                 const result = removeFilterSlot(base, displayed_inferred.slice(0, MAX_INSERTER_FILTERS), slot);
-                applyFilterList(result.filters);
+                applyFilterItems(result.filters);
             }}
         />
         {is_stated_empty && <Typography variant="caption" color="textSecondary">No filter (set by hand)</Typography>}
-        {!is_mixed && shown_filters === undefined && <Typography variant="caption" color="textSecondary">
+        {!items_mixed && shown_filters === undefined && <Typography variant="caption" color="textSecondary">
             {is_single
                 ? inferred.length > 0 ? 'Automatic filters · From source and destination' : 'Automatic · No items inferred'
                 : 'Automatic filters'}
@@ -201,9 +181,12 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
                 <ToggleButton value="whitelist" sx={{ py: 0.25, px: 1, fontSize: 12.5, textTransform: 'none' }}>Allow list</ToggleButton>
                 <ToggleButton value="blacklist" sx={{ py: 0.25, px: 1, fontSize: 12.5, textTransform: 'none' }}>Block list</ToggleButton>
             </ToggleButtonGroup>}
+            {all_explicit && modes_mixed && <Typography variant="caption" color="textSecondary" data-mixed-filter-mode="">
+                {DIFFERENT_VALUES}: Allow list and Block list. Choose one to set all.
+            </Typography>}
             {any_explicit && <Button size="small" color="inherit" sx={{ textTransform: 'none' }} onClick={() => {
                 first_slot.current?.focus();
-                edit(clearFiltersEdit());
+                applyFilterItems(undefined);
                 announce(has_circuit
                     ? (is_single ? 'Filters cleared.' : `Filters cleared for ${countOf(entities.length, 'inserter', 'inserters')}.`)
                     : (is_single ? 'Filters follow source and destination again.' : `Automatic filters set for ${countOf(entities.length, 'inserter', 'inserters')}.`));

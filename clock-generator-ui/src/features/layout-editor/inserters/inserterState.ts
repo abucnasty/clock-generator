@@ -1,4 +1,4 @@
-import { EnableControlMode, sameItem, type ItemRef } from 'clock-generator/light';
+import { editInOneStep, EnableControlMode, sameItem, type ItemRef, type LayoutEdit } from 'clock-generator/light';
 import type { ResearchBonuses } from 'clock-generator/browser';
 import type { CopyFromOption } from '@/components/fields/EnableControlModal';
 import type { EnableControlOverride, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
@@ -9,6 +9,7 @@ import { isFrontPickup } from '@/utils/pickupGeometry';
 import { sortedJson } from '@/utils/sortedJson';
 import { firstOfEach, type EditorEntity, type EntityOf } from '../model/entities';
 import type { BuildFacts } from '../model/facts';
+import { stateEdit } from '../model/statements';
 
 export type InserterEntity = EntityOf<'inserter'>;
 export type Quality = MachineFormData['quality'];
@@ -133,4 +134,32 @@ export function effectiveMovedItemsOf(filters: readonly ItemRef[] | undefined, f
     const explicit = filters?.filter(Boolean) ?? [];
     if (explicit.length > 0 && filter_mode !== 'blacklist') return [...explicit];
     return inferred.filter(item => !explicit.some(entry => sameItem(entry, item)));
+}
+
+/**
+ * Single-step edit for setting or clearing inserter filter items.
+ * Non-empty item edits never write `filter_mode` (single or bulk, ordinary or circuit-controlled).
+ * Clearing all items clears `filter_mode` only on ordinary inserters (returning to Automatic) while
+ * leaving each circuit-controlled inserter's independent blueprint `filter_mode` intact.
+ */
+export function editInserterFilters(
+    entities: readonly InserterEntity[],
+    facts: Pick<BuildFacts, 'circuit_filters'>,
+    next: readonly ItemRef[] | undefined,
+): LayoutEdit {
+    const cleaned = next?.filter(Boolean);
+    if (cleaned && cleaned.length > 0) {
+        return stateEdit(entities.map(entity => entity.entity_number), { filters: cleaned });
+    }
+    const ordinary_numbers: number[] = [];
+    const circuit_numbers: number[] = [];
+    for (const entity of entities) {
+        if (facts.circuit_filters.has(entity.entity_number)) circuit_numbers.push(entity.entity_number);
+        else ordinary_numbers.push(entity.entity_number);
+    }
+    const edits = [
+        ...(ordinary_numbers.length > 0 ? [stateEdit(ordinary_numbers, { filters: [], filter_mode: undefined })] : []),
+        ...(circuit_numbers.length > 0 ? [stateEdit(circuit_numbers, { filters: [] })] : []),
+    ];
+    return edits.length === 1 ? edits[0] : editInOneStep(edits);
 }

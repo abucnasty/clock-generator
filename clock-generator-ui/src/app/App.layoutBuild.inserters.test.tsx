@@ -592,3 +592,184 @@ it('handles front-end supply on single and partial multi-selections, surfaces un
     expect(look_only).not.toBeNull();
     expect(look_only?.hasAttribute('inert')).toBe(true);
 });
+
+type FilterCaseKey = 'ord_allow' | 'ord_block' | 'wired_ans_allow' | 'wired_ans_block' | 'wired_clr_allow' | 'wired_clr_block';
+
+/** Builds a small layout with all 6 filter-mode combinations: ordinary, wired+answered, wired+cleared × allow/block list. */
+function sixFilterInsertersBuild(): { build: LayoutBuild; ids: Record<FilterCaseKey, number> } {
+    const at = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x, y }, ...more });
+    let build = emptyLayoutForm(inputs.research)._layout!.build;
+    const apply = (edit: ReturnType<typeof placeEntities> | ReturnType<typeof setValues> | ReturnType<typeof setEntityAdditions>) => {
+        const outcome = edit(build, edit_data);
+        if (outcome.kind !== 'edited') throw new Error(outcome.reason);
+        build = outcome.build;
+    };
+    // 6 pairs of infinity-chest -> stack-inserter -> steel-chest so every inserter is active and independent
+    const xs = [0, 4, 8, 12, 16, 20];
+    apply(placeEntities([
+        ...xs.flatMap(x => [
+            at('infinity-chest', x + 0.5, 0.5),
+            at('stack-inserter', x + 0.5, 1.5, { direction: 0 }),
+            at('steel-chest', x + 0.5, 2.5),
+        ]),
+        at('assembling-machine-3', 30.5, 1.5),
+    ]));
+    const chest_nums = xs.map((_, index) => index * 3 + 1);
+    const ins_nums = xs.map((_, index) => index * 3 + 2);
+    apply(setValues(chest_nums, {
+        infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false },
+    }));
+    const ids: Record<FilterCaseKey, number> = {
+        ord_allow: ins_nums[0],
+        ord_block: ins_nums[1],
+        wired_ans_allow: ins_nums[2],
+        wired_ans_block: ins_nums[3],
+        wired_clr_allow: ins_nums[4],
+        wired_clr_block: ins_nums[5],
+    };
+    const row = (name: string) => [{ index: 1, name, quality: 'normal', comparator: '=' }];
+    apply(setValues([ids.ord_allow], { use_filters: true, filters: row('iron-plate') }));
+    apply(setValues([ids.ord_block], { use_filters: true, filters: row('iron-plate'), filter_mode: 'blacklist' }));
+    apply(setValues([ids.wired_ans_allow, ids.wired_clr_allow], { use_filters: true, filters: row('stone') }));
+    apply(setValues([ids.wired_ans_block, ids.wired_clr_block], { use_filters: true, filters: row('stone'), filter_mode: 'blacklist' }));
+    for (const num of [ids.wired_ans_allow, ids.wired_ans_block, ids.wired_clr_allow, ids.wired_clr_block]) {
+        build = withCircuits(build, num, ['filters']);
+    }
+    apply(setEntityAdditions([ids.wired_ans_allow, ids.wired_ans_block], { filters: [itemRef('copper-plate')] }));
+    apply(setEntityAdditions([ids.wired_clr_allow, ids.wired_clr_block], { filters: [] }));
+    return { build, ids };
+}
+
+const SINGLE_FILTER_CASES: readonly {
+    label: string;
+    key: FilterCaseKey;
+    wired: boolean;
+    initial_filters: readonly ReturnType<typeof itemRef>[];
+    expected_mode: 'blacklist' | undefined;
+}[] = [
+    { label: 'ordinary allow list', key: 'ord_allow', wired: false, initial_filters: [itemRef('iron-plate')], expected_mode: undefined },
+    { label: 'ordinary block list', key: 'ord_block', wired: false, initial_filters: [itemRef('iron-plate')], expected_mode: 'blacklist' },
+    { label: 'wired stated allow list', key: 'wired_ans_allow', wired: true, initial_filters: [itemRef('copper-plate')], expected_mode: undefined },
+    { label: 'wired stated block list', key: 'wired_ans_block', wired: true, initial_filters: [itemRef('copper-plate')], expected_mode: 'blacklist' },
+    { label: 'wired cleared allow list', key: 'wired_clr_allow', wired: true, initial_filters: [], expected_mode: undefined },
+    { label: 'wired cleared block list', key: 'wired_clr_block', wired: true, initial_filters: [], expected_mode: 'blacklist' },
+];
+
+it.each(SINGLE_FILTER_CASES)('keeps filter_mode unchanged on single item add and remove with one Undo ($label)', async ({ key, wired, initial_filters, expected_mode }) => {
+    const { build, ids } = sixFilterInsertersBuild();
+    const now = await openBuild(build);
+    const num = ids[key];
+    await act(async () => { now().select([num]); });
+
+    // Add an item into the next free slot -> mode stays unchanged, 1 Undo restores initial filters and mode
+    const next_slot = initial_filters.length + 1;
+    await click(inSettings().getByRole('button', { name: `Add filter ${next_slot}` }));
+    await pickFilterItem('iron gear wheel', /^Iron gear wheel$/i);
+    expect(inserterOf(now(), num).stated.filters).toEqual([...initial_filters, itemRef('iron-gear-wheel')]);
+    expect(inserterOf(now(), num).stated.filter_mode).toBe(expected_mode);
+
+    await act(async () => { now().undo(); });
+    expect(inserterOf(now(), num).stated.filters).toEqual(initial_filters);
+    expect(inserterOf(now(), num).stated.filter_mode).toBe(expected_mode);
+
+    // Prepare 2 items, then remove slot 2 -> mode stays unchanged, 1 Undo restores both items and mode
+    await click(inSettings().getByRole('button', { name: `Add filter ${next_slot}` }));
+    await pickFilterItem('iron gear wheel', /^Iron gear wheel$/i);
+    if (initial_filters.length === 0) {
+        await click(inSettings().getByRole('button', { name: 'Add filter 2' }));
+        await pickFilterItem('copper cable', /^Copper cable$/i);
+    }
+    const two_items = inserterOf(now(), num).stated.filters!;
+    expect(two_items).toHaveLength(2);
+    await click(inSettings().getByRole('button', { name: /Filter 2:/ }));
+    const picker = await screen.findByRole('dialog', { name: /Choose an inserter filter/ });
+    await click(within(picker).getByRole('button', { name: 'Clear slot' }));
+    expect(inserterOf(now(), num).stated.filters).toEqual([two_items[0]]);
+    expect(inserterOf(now(), num).stated.filter_mode).toBe(expected_mode);
+
+    await act(async () => { now().undo(); });
+    expect(inserterOf(now(), num).stated.filters).toEqual(two_items);
+    expect(inserterOf(now(), num).stated.filter_mode).toBe(expected_mode);
+
+    // Removing the last filter slot on a wired inserter keeps filter_mode intact too
+    if (wired) {
+        await act(async () => { now().undo(); });
+        await click(inSettings().getByRole('button', { name: /Filter 1:/ }));
+        const last_picker = await screen.findByRole('dialog', { name: /Choose an inserter filter/ });
+        await click(within(last_picker).getByRole('button', { name: 'Clear slot' }));
+        expect(inserterOf(now(), num).stated.filters).toEqual([]);
+        expect(inserterOf(now(), num).stated.filter_mode).toBe(expected_mode);
+        await act(async () => { now().undo(); });
+        expect(inserterOf(now(), num).stated.filter_mode).toBe(expected_mode);
+    }
+});
+
+it('keeps every filter_mode unchanged in a 6-way mixed selection for add/remove with one Undo, surfaces differing modes, and persists restored modes across reload', async () => {
+    const { build, ids } = sixFilterInsertersBuild();
+    const now = await openBuild(build);
+    const all_ids = SINGLE_FILTER_CASES.map(({ key }) => ids[key]);
+    const expectedModes = () => SINGLE_FILTER_CASES.map(({ expected_mode }) => expected_mode);
+    const actualModes = (editor: Editor) => all_ids.map(num => inserterOf(editor, num).stated.filter_mode);
+
+    await act(async () => { now().select(all_ids); });
+
+    // Bulk Add slot 1 across all 6: every inserter gets iron-gear-wheel and keeps its own filter_mode
+    await click(inSettings().getByRole('button', { name: 'Add filter 1' }));
+    await pickFilterItem('iron gear wheel', /^Iron gear wheel$/i);
+    for (const num of all_ids) expect(inserterOf(now(), num).stated.filters).toEqual([itemRef('iron-gear-wheel')]);
+    expect(actualModes(now())).toEqual(expectedModes());
+
+    // Differing modes are explicitly stated beside the shared item, and neither Allow nor Block list is pressed
+    expect(inSettings().getByText(/Different values: Allow list and Block list/i)).toBeTruthy();
+    expect(inSettings().getByRole('button', { name: 'Allow list' }).getAttribute('aria-pressed')).toBe('false');
+    expect(inSettings().getByRole('button', { name: 'Block list' }).getAttribute('aria-pressed')).toBe('false');
+
+    // 1 Undo restores all 6 distinct initial filter lists and modes
+    await act(async () => { now().undo(); });
+    for (const { key, initial_filters, expected_mode } of SINGLE_FILTER_CASES) {
+        expect(inserterOf(now(), ids[key]).stated.filters).toEqual(initial_filters);
+        expect(inserterOf(now(), ids[key]).stated.filter_mode).toBe(expected_mode);
+    }
+
+    // Bulk Add slot 1 + Add slot 2 + Remove slot 2: every mode stays unchanged across add & remove, and 1 Undo restores both items
+    await click(inSettings().getByRole('button', { name: 'Add filter 1' }));
+    await pickFilterItem('iron gear wheel', /^Iron gear wheel$/i);
+    await click(inSettings().getByRole('button', { name: 'Add filter 2' }));
+    await pickFilterItem('copper cable', /^Copper cable$/i);
+    expect(actualModes(now())).toEqual(expectedModes());
+
+    await click(inSettings().getByRole('button', { name: /Filter 2:/ }));
+    const remove_picker = await screen.findByRole('dialog', { name: /Choose an inserter filter/ });
+    await click(within(remove_picker).getByRole('button', { name: 'Clear slot' }));
+    for (const num of all_ids) expect(inserterOf(now(), num).stated.filters).toEqual([itemRef('iron-gear-wheel')]);
+    expect(actualModes(now())).toEqual(expectedModes());
+    await act(async () => { now().undo(); });
+    for (const num of all_ids) expect(inserterOf(now(), num).stated.filters).toEqual([itemRef('iron-gear-wheel'), itemRef('copper-cable')]);
+    expect(actualModes(now())).toEqual(expectedModes());
+
+    // Choosing Block list sets all 6 (clearing the mixed-mode notice); 1 Undo restores mixed modes; Allow list sets all 6
+    await click(inSettings().getByRole('button', { name: 'Block list' }));
+    expect(actualModes(now())).toEqual(all_ids.map(() => 'blacklist'));
+    expect(inSettings().queryByText(/Different values: Allow list and Block list/i)).toBeNull();
+    await act(async () => { now().undo(); });
+    expect(actualModes(now())).toEqual(expectedModes());
+
+    await click(inSettings().getByRole('button', { name: 'Allow list' }));
+    expect(actualModes(now())).toEqual(all_ids.map(() => undefined));
+    await act(async () => { now().undo(); });
+    expect(actualModes(now())).toEqual(expectedModes());
+
+    // Clear all 6 -> choose iron-plate in slot 1 -> restore blueprint filters for the 4 wired inserters -> wired block lists stay blacklist after reload
+    await click(inSettings().getByRole('button', { name: 'Clear filters for 6' }));
+    await click(inSettings().getByRole('button', { name: 'Add filter 1' }));
+    await pickFilterItem('iron plate', /^Iron plate$/i);
+    expect(inserterOf(now(), ids.wired_ans_block).stated.filter_mode).toBe('blacklist');
+    expect(inserterOf(now(), ids.wired_clr_block).stated.filter_mode).toBe('blacklist');
+    await click(inSettings().getByRole('button', { name: 'Use blueprint filters for 4' }));
+    expect(inserterOf(now(), ids.wired_ans_block).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
+    expect(inserterOf(now(), ids.wired_clr_block).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
+
+    const afterReload = await reloadPage();
+    expect(inserterOf(afterReload(), ids.wired_ans_block).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
+    expect(inserterOf(afterReload(), ids.wired_clr_block).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
+});
