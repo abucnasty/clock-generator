@@ -103,7 +103,9 @@ describe("the checks of the lanes the copies share, watched on automation scienc
     let without: ReturnType<typeof plain>;
     let watched: ReturnType<typeof observed>;
     beforeAll(async () => {
-        config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
+        const sample = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
+        // the build reaches 0 wakeups without Coordinated Sources, which runs then only where the build asks for it
+        config = { ...sample, overrides: { ...sample.overrides, search_for_fewer_wake_ups: true } };
         without = plain(config);
         watched = observed(config);
     });
@@ -124,20 +126,19 @@ describe("the checks of the lanes the copies share, watched on automation scienc
     it("give one event a check at the main site, the hash of the inputs the site passed", () => {
         const main = watched.events.filter(event => event.scope === "main" && event.rows.some(row => row.status !== "not_run"));
         expect(main.length).toBeGreaterThan(0);
-        let compared = 0;
-        for (const event of main) {
-            const alternative = watched.generated.alternatives.find(it => it.id === event.clock_id);
-            // a clock a later listing replaced is in no alternative
-            if (alternative === undefined) continue;
-            compared++;
+        const judged = watched.generated.alternatives.filter(it => it.checked_lanes?.rows.some(row => row.status !== "not_run"));
+        expect(judged.length).toBeGreaterThan(0);
+        // a clock that a step tried under the id of a listed one and did not keep has an event too, so the hash names the event
+        for (const alternative of judged) {
+            const rows = alternative.checked_lanes!.rows.map(row => row.judged_config_sha256);
+            const event = main.find(it => it.clock_id === alternative.id && it.judged_config_sha256 === rows[0])!;
+            expect(event, alternative.id).toBeDefined();
             const passed = watched.sites.filter(site => JSON.stringify(site.windows) === JSON.stringify(alternative.result.clock_windows));
-            expect(passed.length, event.clock_id).toBeGreaterThan(0);
-            expect(passed.map(site => site.hash.judged_config_sha256), event.clock_id).toContain(event.judged_config_sha256);
+            expect(passed.map(site => site.hash.judged_config_sha256), alternative.id).toContain(event.judged_config_sha256);
             for (const row of event.rows) expect(row.judged_config_sha256).toBe(event.judged_config_sha256);
             // the rows of the result are the event's
-            expect(alternative.checked_lanes!.rows.map(row => row.judged_config_sha256)).toEqual(event.rows.map(row => row.judged_config_sha256));
+            expect(rows).toEqual(event.rows.map(row => row.judged_config_sha256));
         }
-        expect(compared).toBeGreaterThan(0);
         // every check of the copies publishes the hash its inputs give, from the run memo's key or from the key helper alike
         for (const site of watched.sites) expect(site.published).toEqual(site.hash);
     });
