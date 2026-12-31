@@ -1,6 +1,7 @@
 import type { LayoutBuild } from 'clock-generator/browser';
 import { layoutForm } from '@/utils/configForm/layoutForm';
 import type { LayoutRead } from '@/worker/layoutTypes';
+import type { CraftingMachineData } from '@/worker/types';
 import { editorEntitiesOf, type EditorEntity } from './entities';
 import { overridesOf, withoutOverrides } from './overrides';
 
@@ -14,10 +15,10 @@ export interface CalculatedQuery {
 }
 
 /** What to read for the calculated values of these entities; null where their own rows have them */
-export function calculatedQueryOf(build: LayoutBuild, entities: readonly EditorEntity[]): CalculatedQuery | null {
-    const overridden = entities.filter(entity => overridesOf(entity).length > 0);
+export function calculatedQueryOf(build: LayoutBuild, entities: readonly EditorEntity[], crafting_machines?: CraftingMachineData): CalculatedQuery | null {
+    const overridden = entities.filter(entity => overridesOf(entity, crafting_machines).length > 0);
     if (overridden.length === 0) return null;
-    const asked = withoutOverrides(build, overridden);
+    const asked = withoutOverrides(build, overridden, crafting_machines);
     const numbers = new Set(overridden.map(({ entity_number }) => entity_number));
     return { build: asked, key: JSON.stringify([[...numbers], asked]), overridden: numbers };
 }

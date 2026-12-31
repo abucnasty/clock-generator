@@ -496,3 +496,142 @@ it('keeps fluid outputs after route summaries arrive and shows both ingredient a
     expect(nutrients_section.textContent).toContain('2/s');
     expect(nutrients_section.textContent).toContain('0.13/s');
 });
+
+it('moves focus to #layout-settings when following entity links from machine routes and from questions', async () => {
+    // 1. Machine Inputs link -> selecting Belt 1 must move focus to #layout-settings
+    await openBuild(cableBuild());
+    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(inSettings().getByRole('tab', { name: 'Inputs' }));
+    const belt_route_link = await waitFor(() => inSettings().getAllByRole('button', { name: /^Belt 1$/ })[0], SLOW);
+    await click(belt_route_link);
+    expect(document.activeElement).toBe(document.getElementById('layout-settings'));
+
+    cleanup();
+
+    // 2. Question entity link -> clicking Belt 1 link in QuestionsPanel must move focus to #layout-settings
+    const belt_question_build = buildFromEntities([
+        { entity_number: 11, name: 'transport-belt', position: { x: 0.5, y: -1.5 }, direction: 4 },
+        { entity_number: 12, name: 'transport-belt', position: { x: 1.5, y: -1.5 }, direction: 4 },
+        { entity_number: 13, name: 'transport-belt', position: { x: 2.5, y: -1.5 }, direction: 4 },
+        { entity_number: 2, name: 'stack-inserter', position: { x: 1.5, y: -0.5 }, direction: 0 },
+        { entity_number: 3, name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 }, recipe: 'electronic-circuit' },
+        { entity_number: 4, name: 'stack-inserter', position: { x: 1.5, y: 3.5 }, direction: 0 },
+        { entity_number: 5, name: 'steel-chest', position: { x: 1.5, y: 4.5 } },
+    ]);
+    await openBuild(belt_question_build);
+    const issues = document.getElementById('layout-issues')!;
+    const belt_link = await waitFor(() => within(issues).getAllByRole('button', { name: /Belt 1/ })[0], SLOW);
+    await click(belt_link);
+    expect(document.activeElement).toBe(document.getElementById('layout-settings'));
+});
+
+it('shows dashes instead of maximum rates under At target when no target rate is available', async () => {
+    const raw = cableBuild();
+    const no_target: LayoutBuild = { ...raw, setpoint: { ...raw.setpoint, item: null } };
+    await openBuild(no_target);
+    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await click(inEditor().getByRole('button', { name: 'At target' }));
+
+    await click(inSettings().getByRole('tab', { name: 'Inputs' }));
+    const plate_section = await waitFor(() => inSettings().getByRole('region', { name: 'Copper plate' }), SLOW);
+    expect(settingsEl().textContent).toContain('Required at target');
+    expect(settingsEl().textContent).toContain('Rates at the setpoint unavailable.');
+    expect(settingsEl().textContent).not.toContain('showing maximum rates');
+    expect(plate_section.textContent).toContain('—');
+    expect(plate_section.textContent).not.toMatch(/\d+(?:\.\d+)?\/s/);
+
+    await click(inSettings().getByRole('tab', { name: 'Outputs' }));
+    const cable_section = await waitFor(() => inSettings().getByRole('region', { name: 'Copper cable' }), SLOW);
+    expect(settingsEl().textContent).toContain('Produced at target');
+    expect(settingsEl().textContent).toContain('Rates at the setpoint unavailable.');
+    expect(settingsEl().textContent).not.toContain('showing maximum rates');
+    expect(cable_section.textContent).toContain('—');
+    expect(cable_section.textContent).not.toMatch(/\d+(?:\.\d+)?\/s/);
+});
+
+it('shows the furnace message in Effects for an empty furnace and for an assembler switched into a furnace', async () => {
+    // 1. Bare stone furnace with no inferred recipe
+    const bare_furnace = buildFromEntities([
+        { entity_number: 1, name: 'stone-furnace', position: { x: 1, y: 1 } },
+    ]);
+    const nowFurnace = await openBuild(bare_furnace);
+    await act(async () => { nowFurnace().select([1]); });
+    await click(inSettings().getByRole('tab', { name: 'Effects' }));
+    expect(settingsEl().textContent).toContain('Connect inserters with known items');
+    expect(settingsEl().textContent).not.toContain('Choose a recipe');
+
+    cleanup();
+
+    // 2. Assembler with stated recipe (left unclocked by circuit_set) switched to electric-furnace
+    const wired_bp = {
+        blueprint: {
+            item: 'blueprint', version: 562949954076673, wires: [[1, 1, 2, 1]],
+            entities: [
+                { entity_number: 1, name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 }, recipe: 'copper-cable', control_behavior: { set_recipe: true } },
+                { entity_number: 2, name: 'small-electric-pole', position: { x: 4.5, y: 1.5 } },
+            ],
+        },
+    } as unknown as Parameters<typeof engine.encodeBlueprintFileBrowser>[0];
+    const wired_text = engine.encodeBlueprintFileBrowser(wired_bp);
+    const wired_inputs: ImportInputs = { research, answers: {}, setpoint: { copies: 1 } };
+    const wired_pasted = engine.importBlueprint(wired_text, wired_inputs, factorio_data);
+    if (wired_pasted.kind !== 'build') throw new Error(wired_pasted.problem);
+    const wired_build = engine.layoutBuildOfPaste(wired_text, wired_inputs, wired_pasted, factorio_data, { items_per_second: 4 });
+    if ('kind' in wired_build) throw new Error(wired_build.problem);
+
+    const nowWired = await openBuild(wired_build);
+    await act(async () => { nowWired().select([1]); });
+    await click(inSettings().getByRole('button', { name: 'Machine' }));
+    const furnace_search = await waitFor(() => screen.getByLabelText('Search machines'), SLOW);
+    await act(async () => { fireEvent.change(furnace_search, { target: { value: 'Electric furnace' } }); });
+    await act(async () => { fireEvent.keyDown(furnace_search, { key: 'Enter' }); });
+    await click(inSettings().getByRole('tab', { name: 'Effects' }));
+    await waitFor(() => expect(settingsEl().textContent).toContain('Connect inserters with known items'), SLOW);
+    expect(settingsEl().textContent).not.toContain('Choose a recipe');
+    expect(settingsEl().textContent).not.toContain('Left out of the clock');
+});
+
+it('keeps stated fuel and energy override saved as unused when switching a burner to electric, and restores both in one Undo', async () => {
+    const base = biochamberBuild();
+    const with_fuel = setEntityAdditions([3], { fuel: itemRef('nutrients'), energy_consumption_bonus: 50 })(base, edit_data);
+    if (with_fuel.kind !== 'edited') throw new Error(with_fuel.reason);
+    await openBuild(with_fuel.build);
+
+    await click(inEditor().getByRole('button', { name: /^Machine 1/ }));
+    await waitFor(() => expect(inSettings().getByRole('button', { name: '1 override' })).toBeTruthy(), SLOW);
+    expect(document.getElementById('layout-override-energy_consumption_bonus')?.hasAttribute('data-override')).toBe(true);
+
+    // Switch burner -> electric: neither fuel nor energy_consumption_bonus is dropped, neither is marked as an active override
+    await click(inSettings().getByRole('button', { name: 'Machine' }));
+    const machine_search = await waitFor(() => screen.getByLabelText('Search machines'), SLOW);
+    await act(async () => { fireEvent.change(machine_search, { target: { value: 'Assembling machine 3' } }); });
+    await act(async () => { fireEvent.keyDown(machine_search, { key: 'Enter' }); });
+    await waitFor(() => expect(settingsEl().querySelector('[data-stated-electric-fuel]')).not.toBeNull(), SLOW);
+    expect(settingsEl().querySelector('[data-stated-electric-energy]')).not.toBeNull();
+    expect(settingsEl().querySelector('[data-stated-electric-energy]')!.textContent).toContain('Not used by this machine.');
+    expect(document.getElementById('layout-override-energy_consumption_bonus')).toBeNull();
+    expect(inSettings().queryByRole('button', { name: /override/i })).toBeNull();
+
+    // Register rows (number tile and expanded row) must not carry an active override mark while electric
+    await click(inSettings().getByRole('button', { name: 'Back' }));
+    const register_rows = [...document.querySelectorAll<HTMLElement>('[data-register-row]')].filter(el => el.getAttribute('aria-label')?.startsWith('Machine 1'));
+    expect(register_rows.length).toBeGreaterThanOrEqual(1);
+    for (const row of register_rows) {
+        expect(row.querySelector('[data-override-mark]')).toBeNull();
+        expect(row.getAttribute('aria-label')).not.toContain('override');
+    }
+
+    // One Undo step returns to biochamber with both fuel and active energy override intact
+    await click(inEditor().getByRole('button', { name: 'Undo' }));
+    await click(document.querySelector<HTMLElement>('[data-register-row]')!);
+    await waitFor(() => expect(document.getElementById('layout-override-energy_consumption_bonus')?.hasAttribute('data-override')).toBe(true), SLOW);
+    expect(inSettings().getByRole('button', { name: '1 override' })).toBeTruthy();
+    expect(inSettings().getByRole('button', { name: 'Fuel' }).textContent).toContain('Nutrients');
+
+    // Redo back to electric and remove the unused energy value explicitly
+    await click(inEditor().getByRole('button', { name: 'Redo' }));
+    const energy_card = await waitFor(() => settingsEl().querySelector<HTMLElement>('[data-stated-electric-energy]')!, SLOW);
+    await click(within(energy_card).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(settingsEl().querySelector('[data-stated-electric-energy]')).toBeNull(), SLOW);
+    expect(settingsEl().querySelector('[data-stated-electric-fuel]')).not.toBeNull();
+});

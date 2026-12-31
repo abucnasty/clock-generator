@@ -3,7 +3,8 @@ import { Box, Typography } from '@mui/material';
 import type { ItemRef } from 'clock-generator/light';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { GameName } from '@/controls/GameName';
-import { qualityLabel } from '@/utils/machinePrototype';
+import { useCraftingMachines } from '@/hooks/useCraftingMachines';
+import { craftingMachineOf, qualityLabel } from '@/utils/machinePrototype';
 import { formatNumberText } from '@/utils/numberText';
 import { countOf } from '@/utils/undoSnapshot';
 import { useBuildEditor } from '../editorPart';
@@ -58,6 +59,7 @@ const CARD_SX = { p: 1, border: '1px solid var(--studio-frame)', borderRadius: 1
 /** Effects tab: own modules and beacons apart with quality, and exact engine bonus sums including caps and floors. */
 export function MachineEffectsTab({ entity }: { entity: Machine }) {
     const { entities, facts, entityOf } = useBuildEditor();
+    const crafting_machines = useCraftingMachines();
     const speed_parts = facts.speedPartsOf(entity);
     const section_info = useMemo(() => sectionIndexOf(entities, facts).infoOf(entity), [entities, facts, entity]);
     const reaching_beacons = useMemo(
@@ -70,10 +72,12 @@ export function MachineEffectsTab({ entity }: { entity: Machine }) {
         const stated_groups = groupStatedModules(entity.stated.modules);
         const installed = stated_groups.reduce((sum, group) => sum + group.count, 0);
         const empty_slots = Math.max(0, slot_count - installed);
+        const is_furnace = craftingMachineOf(crafting_machines, entity.prototype)?.type === 'furnace';
         const reason = facts.read_state === 'reading' ? 'Updating…'
             : section_info.left_out ? 'Left out of the chosen section. Add it to the section to see calculated speed and productivity.'
-                : entity.stated.recipe === undefined ? 'Choose a recipe to see calculated speed and productivity.'
-                    : 'Left out of the clock. No speed or productivity is calculated for it.';
+                : is_furnace ? 'Connect inserters with known items to see calculated speed and productivity for this furnace.'
+                    : entity.stated.recipe === undefined ? 'Choose a recipe to see calculated speed and productivity.'
+                        : 'Left out of the clock. No speed or productivity is calculated for it.';
         return <Box sx={{ display: 'grid', gap: 1.5 }}>
             <Typography role={facts.read_state === 'reading' ? 'status' : undefined} variant="body2" color="textSecondary">{reason}</Typography>
             <Box component="section" aria-label="In this machine" sx={{ display: 'grid', gap: 0.75, pt: 1, borderTop: '1px solid var(--studio-frame)' }}>

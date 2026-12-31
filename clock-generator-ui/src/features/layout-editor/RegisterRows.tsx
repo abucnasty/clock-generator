@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { Box, ButtonBase, Typography } from '@mui/material';
 import { BeltLanePreview } from '@/components/BeltLanePreview';
+import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { countOf } from '@/utils/undoSnapshot';
 import { ItemIcon } from '@/controls/FactorioIcon';
@@ -22,7 +23,8 @@ function RegisterRow({ entity, lead, indent = false, children }: { entity: Edito
     const pieces = piecesOf(entities, entity);
     const is_selected = pieces.some(entity_number => selection.has(entity_number));
     const section_index = useMemo(() => sectionIndexOf(entities, facts), [entities, facts]);
-    const overrides = overridesOf(entity);
+    const crafting_machines = useCraftingMachines();
+    const overrides = overridesOf(entity, crafting_machines);
     const override_suffix = overrides.length > 0 ? `, ${countOf(overrides.length, 'override', 'overrides')}` : '';
     const label = `${nameOf(entity)}${sectionAccessibleSuffix(section_index.infoOf(entity))}${override_suffix}`;
     return <ButtonBase component="div" role="button" aria-label={label} aria-pressed={is_selected} data-register-row="" onClick={() => select(pieces)}

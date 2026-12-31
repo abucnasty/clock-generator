@@ -12,7 +12,7 @@ import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { useGameNames } from '@/hooks/useGameNames';
 import type { MachineFormData } from '@/utils/configForm/formData';
 import { machineRecipeElementId } from '@/utils/firstProblem';
-import { burnsFuel, craftingMachineOf, fuelsOf } from '@/utils/machinePrototype';
+import { burnsFuel, craftingMachineOf } from '@/utils/machinePrototype';
 import { formatNumberText } from '@/utils/numberText';
 import { useEditor } from '../editorPart';
 import type { EntityOf } from '../model/entities';
@@ -65,12 +65,10 @@ export function MachineGeneralTab({ entity }: { entity: EntityOf<'machine'> }) {
     };
 
     const choosePrototype = (next: string) => {
-        const drop_fuel = stated_fuel !== undefined && !fuelsOf({ prototype: next }, crafting_machines).includes(stated_fuel.name);
-        edit(stateEdit([entity.entity_number], { prototype: next, ...(drop_fuel && { fuel: undefined }) }));
+        edit(stateEdit([entity.entity_number], { prototype: next }));
     };
 
-    const show_energy = is_burner || stated.energy_consumption_bonus !== undefined;
-    const show_clock_values = row !== null || overridesOf(entity).length > 0;
+    const show_clock_values = row !== null || overridesOf(entity, crafting_machines).length > 0;
     const calculated_energy = calculated === null ? null : (calculated.energy_consumption_bonus ?? 0);
 
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
@@ -111,19 +109,31 @@ export function MachineGeneralTab({ entity }: { entity: EntityOf<'machine'> }) {
             {stated_fuel === undefined && inferred_fuel !== undefined && <Typography variant="caption" color="textSecondary">
                 Automatic: <GameName id={inferred_fuel} with_quality_pip />
             </Typography>}
-        </Box> : stated_fuel !== undefined && <Box data-stated-electric-fuel="" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, p: 1, border: '1px solid var(--studio-frame)', borderRadius: 1 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
-                <ItemIcon item={stated_fuel} size={22} alt="" />
+        </Box> : <>
+            {stated_fuel !== undefined && <Box data-stated-electric-fuel="" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, p: 1, border: '1px solid var(--studio-frame)', borderRadius: 1 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+                    <ItemIcon item={stated_fuel} size={22} alt="" />
+                    <Box sx={{ minWidth: 0 }}>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>Fuel: <GameName id={stated_fuel} with_quality_pip /></Typography>
+                        <Typography variant="caption" color="textSecondary">Not used by this machine.</Typography>
+                    </Box>
+                </Box>
+                <Button size="small" color="inherit" variant="outlined" sx={{ textTransform: 'none', flexShrink: 0 }}
+                    onClick={() => edit(stateEdit([entity.entity_number], { fuel: undefined }))}>
+                    Remove
+                </Button>
+            </Box>}
+            {stated.energy_consumption_bonus !== undefined && <Box data-stated-electric-energy="" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, p: 1, border: '1px solid var(--studio-frame)', borderRadius: 1 }}>
                 <Box sx={{ minWidth: 0 }}>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>Fuel: <GameName id={stated_fuel} with_quality_pip /></Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>Energy consumption: {formatNumberText(stated.energy_consumption_bonus)}%</Typography>
                     <Typography variant="caption" color="textSecondary">Not used by this machine.</Typography>
                 </Box>
-            </Box>
-            <Button size="small" color="inherit" variant="outlined" sx={{ textTransform: 'none', flexShrink: 0 }}
-                onClick={() => edit(stateEdit([entity.entity_number], { fuel: undefined }))}>
-                Remove
-            </Button>
-        </Box>}
+                <Button size="small" color="inherit" variant="outlined" sx={{ textTransform: 'none', flexShrink: 0 }}
+                    onClick={() => edit(stateEdit([entity.entity_number], { energy_consumption_bonus: undefined }))}>
+                    Remove
+                </Button>
+            </Box>}
+        </>}
 
         {show_clock_values && <UsedForTheClock>
             <OverrideField entity={entity} name="productivity" calculated={calculated?.productivity ?? null}
@@ -134,7 +144,7 @@ export function MachineGeneralTab({ entity }: { entity: EntityOf<'machine'> }) {
                 textOf={value => `${formatNumberText(value)}×`} accepts={value => value > 0}>
                 {input => <CraftingSpeedField label="Crafting speed" imported {...input} />}
             </OverrideField>
-            {show_energy && <OverrideField entity={entity} name="energy_consumption_bonus" calculated={calculated_energy}
+            {is_burner && <OverrideField entity={entity} name="energy_consumption_bonus" calculated={calculated_energy}
                 textOf={value => `${formatNumberText(value)}%`} accepts={value => value >= -80}>
                 {input => <NumberField label="Energy consumption (%)" min={-80} step={1} size="small" {...input} />}
             </OverrideField>}

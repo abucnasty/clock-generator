@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { Box, Button, ButtonBase, Popover, Tab, Tabs, Typography } from '@mui/material';
 import ChevronLeft from '@mui/icons-material/ChevronLeft';
 import { TabBody } from '@/components/TabBody';
+import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { POPOVER_MS } from '@/theme/tokens';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { tabProps } from '@/utils/tabIds';
@@ -21,9 +22,10 @@ const CHIP = { px: 1, minHeight: 26, borderRadius: 1, bgcolor: 'var(--studio-pan
 /** The number of values set in place of calculated ones, with the way to the field of each */
 function OverrideCount({ entity }: { entity: EditorEntity }) {
     const { openTab } = useEditor();
+    const crafting_machines = useCraftingMachines();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [wanted, setWanted] = useState<string | null>(null);
-    const overrides = overridesOf(entity);
+    const overrides = overridesOf(entity, crafting_machines);
     if (overrides.length === 0) return null;
     return <>
         <ButtonBase aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => setAnchor(event.currentTarget)} sx={{ ...CHIP, color: 'info.main' }}>

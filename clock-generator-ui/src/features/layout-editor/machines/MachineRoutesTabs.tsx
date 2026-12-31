@@ -84,7 +84,7 @@ export function MachineInputsTab({ entity }: { entity: Machine }) {
         transfers: output_transfers,
         loading: output_transfers_loading,
     });
-    const share = figures?.at_target?.crafting_share ?? 1;
+    const share = rate_view === 'target' ? (figures?.at_target?.crafting_share ?? null) : 1;
     const target_unavailable = rate_view === 'target' && figures?.at_target === undefined;
 
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
@@ -97,7 +97,7 @@ export function MachineInputsTab({ entity }: { entity: Machine }) {
 
         {editor_facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
         {output_transfers_loading && <Typography variant="caption" color="textSecondary">Checking input routes…</Typography>}
-        {target_unavailable && <Typography variant="caption" color="textSecondary">Rates at the setpoint unavailable; showing maximum rates.</Typography>}
+        {target_unavailable && <Typography variant="caption" color="textSecondary">Rates at the setpoint unavailable.</Typography>}
 
         {input_items.length === 0 ? <Typography variant="body2" color="textSecondary">No known inputs.</Typography> : input_items.map(item => {
             const routes = rows.get(item) ?? [];
@@ -106,9 +106,11 @@ export function MachineInputsTab({ entity }: { entity: Machine }) {
             const is_fuel_only = fuel_fact !== undefined && input_fact === undefined;
             const is_shared_fuel = fuel_fact !== undefined && input_fact !== undefined;
             const kind = productKindOf(item);
-            const input_rate = input_fact ? input_fact.consumption_rate_per_second * share : undefined;
-            const fuel_rate = fuel_fact ? fuel_fact.consumption_rate_per_second * share : undefined;
-            const rate_value = input_rate !== undefined && fuel_rate !== undefined ? input_rate + fuel_rate : (input_rate ?? fuel_rate);
+            const has_rate_fact = input_fact !== undefined || fuel_fact !== undefined;
+            const input_rate = input_fact && share !== null ? input_fact.consumption_rate_per_second * share : null;
+            const fuel_rate = fuel_fact && share !== null ? fuel_fact.consumption_rate_per_second * share : null;
+            const rate_value = input_rate !== null && fuel_rate !== null ? input_rate + fuel_rate : (input_rate ?? fuel_rate);
+            const rateTextOrDash = (value: number | null) => value === null ? '—' : formatRateText(value, { product_kind: kind });
             return <Box key={`${item.name}:${item.quality}`} component="section" aria-label={itemLabel(item)}
                 sx={{ display: 'grid', gap: 0.75, pt: 1, borderTop: '1px solid var(--studio-frame)' }}>
                 <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75 }}>
@@ -122,10 +124,10 @@ export function MachineInputsTab({ entity }: { entity: Machine }) {
                         </Typography>
                         {is_shared_fuel ? <Box sx={{ display: 'grid', gap: 0.25 }}>
                             <Typography variant="caption" color="textSecondary" component="div">
-                                Ingredient: {formatNumberText(input_fact.amount_per_craft)}/craft · limit {input_fact.automated_insertion_limit} · {formatRateText(input_rate!, { product_kind: kind })}
+                                Ingredient: {formatNumberText(input_fact.amount_per_craft)}/craft · limit {input_fact.automated_insertion_limit} · {rateTextOrDash(input_rate)}
                             </Typography>
                             <Typography variant="caption" color="textSecondary" component="div">
-                                Fuel: {formatNumberText(fuel_fact.amount_per_craft, { max_decimals: TICK_DECIMALS })}/craft · {formatRateText(fuel_rate!, { product_kind: kind })}
+                                Fuel: {formatNumberText(fuel_fact.amount_per_craft, { max_decimals: TICK_DECIMALS })}/craft · {rateTextOrDash(fuel_rate)}
                             </Typography>
                         </Box> : <>
                             {input_fact && <Typography variant="caption" color="textSecondary" component="div">
@@ -136,12 +138,12 @@ export function MachineInputsTab({ entity }: { entity: Machine }) {
                             </Typography>}
                         </>}
                     </Box>
-                    {rate_value !== undefined && <Typography variant="body2" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                        {formatRateText(rate_value, { product_kind: kind })}
+                    {has_rate_fact && <Typography variant="body2" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                        {rateTextOrDash(rate_value)}
                     </Typography>}
                 </Box>
                 {routes.length > 0 ? <Box sx={{ display: 'grid', gap: 0.5 }}>
-                    {routes.map((route, index) => <Box key={`${route.kind}-${route.source.type}-${route.source.id}-${route.inserter_id ?? index}`}
+                    {routes.map((route, index) => <Box key={`${route.kind}-${route.source.type}-${route.source.id}-${route.inserter_id ?? 'direct'}-${index}`}
                         sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }}>
                         <RowEntityLink target={route.source} fallback={route.source_label} />
                         {route.inserter_id !== undefined ? <>
@@ -228,7 +230,7 @@ export function MachineOutputsTab({ entity }: { entity: Machine }) {
 
         {editor_facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
         {output_transfers_loading && <Typography variant="caption" color="textSecondary">Checking output routes…</Typography>}
-        {target_unavailable && <Typography variant="caption" color="textSecondary">Rates at the setpoint unavailable; showing maximum rates.</Typography>}
+        {target_unavailable && <Typography variant="caption" color="textSecondary">Rates at the setpoint unavailable.</Typography>}
         {generation_issues.map(issue => <Alert key={`${issue.machine_id}:${issue.target_machine_id}:${issue.code}`} severity="warning">{issue.message}</Alert>)}
 
         {summary?.mechanism === 'result-placement' && summary.results.length > 0 && summary.results.every(result => result.direct === 'rejected') && direct_target !== null && (
@@ -249,7 +251,8 @@ export function MachineOutputsTab({ entity }: { entity: Machine }) {
                 ? figures?.at_target?.outputs?.find(candidate => sameItem(candidate.item_name, item))?.rate_per_second
                     ?? (machine_facts && sameItem(machine_facts.output_item, item) ? figures?.at_target?.output_rate_per_second : undefined)
                 : undefined;
-            const rate_value = planned_rate ?? fact?.rate_per_second;
+            const has_rate_fact = fact !== undefined || planned_rate !== undefined;
+            const rate_value = rate_view === 'target' ? (planned_rate ?? null) : (fact?.rate_per_second ?? null);
             const kind = fact?.product_kind ?? productKindOf(item);
             return <Box key={`${item.name}:${item.quality}`} component="section" aria-label={itemLabel(item)}
                 sx={{ display: 'grid', gap: 0.75, pt: 1, borderTop: '1px solid var(--studio-frame)' }}>
@@ -262,8 +265,8 @@ export function MachineOutputsTab({ entity }: { entity: Machine }) {
                             {fact.output_block_size !== null ? ` · output block ${fact.output_block_size}` : ''}
                         </Typography>}
                     </Box>
-                    {rate_value !== undefined && <Typography variant="body2" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                        {formatRateText(rate_value, { product_kind: kind })}
+                    {has_rate_fact && <Typography variant="body2" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                        {rate_value === null ? '—' : formatRateText(rate_value, { product_kind: kind })}
                     </Typography>}
                 </Box>
 
@@ -287,7 +290,7 @@ export function MachineOutputsTab({ entity }: { entity: Machine }) {
                         <Typography variant="body2" color="textSecondary">By pipe</Typography>
                     )}
                     {result.coverage === 'missing' && <Typography variant="body2" sx={{ color: 'warning.main' }}>No route for this item</Typography>}
-                    {result.coverage === 'unknown' && result.inserters.length === 0 && (
+                    {result.coverage === 'unknown' && (
                         <Typography variant="body2" color="textSecondary">Output routes unavailable</Typography>
                     )}
                 </Box>}

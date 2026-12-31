@@ -21,7 +21,7 @@ A part of the view gets all of this from `useBuildEditor()` or `useEditor()`.
 | The values that count, by the last read | `row` of the entity, `null` where the clock leaves it out |
 | What the blueprint or the user states | `stated` of the entity |
 | The calculated value behind a stated one | `useCalculatedRow` |
-| What a speed, speed bonus, productivity and energy consumption are made of, with own modules and beacons apart | `facts.speedPartsOf(entity)` |
+| What a speed, speed bonus, productivity and energy use are made of, with own modules and beacons apart | `facts.speedPartsOf(entity)` |
 | The entities that a beacon reaches, and the beacons of an entity | `facts.reaches`, `facts.reached_by` |
 | A whole belt, and what is stated on which of its tiles | `facts.beltOf(entity)` |
 | Questions, notes, and what blocks a clock | `facts.questions`, `facts.notes`, `facts.ignored`, `facts.note_context`, `facts.blockers`, `facts.circuit_recipes` |
