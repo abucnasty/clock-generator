@@ -10,6 +10,7 @@ import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
 import { EDITOR_PARTS, useEditor, type Editor, type EditorEntity, type EditorPart } from '@/features/layout-editor';
 import { pageWidth } from '@/test/fixtures';
 import { cableLayout } from '@/test/layoutBuild';
+import { pointerHits } from '@/test/pointerHits';
 import { planAdmission } from '@/test/planAdmission';
 import { encodeShareLink } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
@@ -90,6 +91,7 @@ beforeAll(async () => {
     };
 });
 beforeEach(() => {
+    pointerHits();
     vi.stubGlobal('fetch', () => new Promise(() => {}));
     localStorage.clear();
     sessionStorage.clear();
@@ -1066,7 +1068,7 @@ it('shows the route of the belt that is pointed at, and keeps that of the select
 
 const pressKey = (key: string) => act(async () => { fireEvent.keyDown(document.body, { key }); });
 const pointAt = (at: object) => act(async () => { fireEvent.pointerMove(surface(), at); });
-const leavePicture = () => act(async () => { document.querySelector('[data-layout-picture]')!.dispatchEvent(new Event('pointerleave')); });
+const leavePicture = () => act(async () => { document.documentElement.dispatchEvent(new Event('pointerleave')); });
 /** A free place, far from the build, on the page */
 const freeAt = (now: Editor) => {
     const { x, y, zoom } = now.picture()!.camera(), { max_x, max_y } = now.scene.bounds!, scale = zoom * LAYOUT_TILE_PX;
@@ -1158,6 +1160,30 @@ it('keeps what is in hand under a pointer that stands still, also when Follow or
     const { x, y, zoom } = now().picture()!.camera();
     await act(async () => { now().setCamera({ x: x + 90, y: y - 70, zoom: zoom / 2 }); });
     under();
+});
+
+it('takes with Q what is under a pointer that stands still, also once the picture shifted on the page or something lies over it', async () => {
+    const now = await openCable();
+    const [above, below] = now().entities.filter(({ kind }) => kind === 'inserter');
+    const at = middleOf(now(), above.entity_number), to = middleOf(now(), below.entity_number);
+    await pointAt(at);
+    // as when a message over the picture goes away
+    vi.spyOn(surface(), 'getBoundingClientRect').mockImplementation(() => ({ left: at.clientX - to.clientX, top: at.clientY - to.clientY }) as DOMRect);
+    await pressKey('q');
+    expect([...now().selection]).toEqual([below.entity_number]);
+    // a click places it where the pointer is on the shifted picture
+    const count = now().entities.length, free = freeAt(now());
+    const { x, y, zoom } = now().picture()!.camera(), scale = zoom * LAYOUT_TILE_PX;
+    await clickAt(free);
+    expect(now().entities).toHaveLength(count + 1);
+    const { position } = now().entities.at(-1)!.placed;
+    expect(Math.abs(position.x - (free.clientX - (at.clientX - to.clientX) - x) / scale)).toBeLessThanOrEqual(0.501);
+    expect(Math.abs(position.y - (free.clientY - (at.clientY - to.clientY) - y) / scale)).toBeLessThanOrEqual(0.501);
+
+    pointerHits(document.body);
+    await act(async () => { now().select([]); });
+    await pressKey('q');
+    expect(now().tool).toBeNull();
 });
 
 it.each(['move', 'copy'])('puts %s away once Undo takes all that it holds, and keeps what is left', async key => {

@@ -7,6 +7,7 @@ import { countOf } from '@/utils/undoSnapshot';
 import type { Editor, EditorTool } from '../editorPart';
 import { placesIn } from '../model/entities';
 import { boundsOf, carry, PICK_HINT, type Carried } from './carry';
+import { placeOf } from './pointerPlace';
 
 interface Point { x: number; y: number }
 
@@ -104,7 +105,7 @@ function groupTool({ key, label, copies }: { key: string; label: string; copies:
                             return true;
                         } };
                         return {
-                            pointer(event) { point = { x: event.x, y: event.y }; return session.pointer?.(event); },
+                            pointer(event) { point = placeOf(picture, event) ?? point; return session.pointer?.(event); },
                             cancel: () => session.cancel?.(),
                             paint: surface => session.paint?.(surface),
                             end() { ended = true; session.end?.(); },

@@ -1,9 +1,9 @@
 import { inserterEndsIn, type InserterEndsInBuild, type LayoutEdit } from 'clock-generator/light';
 import { entityKey } from '@/utils/layoutEntityScene';
 import type { SceneItem, TileRect } from '@/utils/layoutRouteScene';
-import type { PictureHandle, PictureSurface, ToolSession } from '@/utils/layoutTools';
+import type { PictureHandle, PictureSurface, ToolPointer, ToolSession } from '@/utils/layoutTools';
 import type { Editor } from '../editorPart';
-import { pointerOn } from './pointerPlace';
+import { placeOf, pointerOn } from './pointerPlace';
 import { prototypeLabel } from './prototypeLabel';
 
 /** The same in both themes, as the ground of the picture is */
@@ -83,11 +83,9 @@ function paintWords({ ctx, width, height }: PictureSurface, words: string, box: 
  * why not, and a click makes the edit. The answer is that of the edit itself, tried without being made.
  */
 export function carry(editor: () => Editor, picture: PictureHandle, load: Load): ToolSession {
-    // what is taken by a key is seen at once, before the pointer moves
-    let point = pointerOn(picture);
-    let by_pointer = true;
-    /** The pointer is over another tile when the picture moves under it, and the tile cursor of the keys is not */
-    const pointNow = () => point !== null && by_pointer ? pointerOn(picture) ?? point : point;
+    let last: Pick<ToolPointer, 'by' | 'x' | 'y'> | null = null;
+    /** Where it is in hand now. What is taken by a key is seen at once, before the pointer moves. */
+    const pointNow = () => last === null ? pointerOn(picture) ?? null : placeOf(picture, last);
     let tried: { build: unknown; data: unknown; carried: Carried; reason: string | null; tile?: Point; known: boolean; ends: InserterEndsInBuild | null } | null = null;
     let ended = false;
     const see = () => {
@@ -106,15 +104,15 @@ export function carry(editor: () => Editor, picture: PictureHandle, load: Load):
     };
     return {
         pointer({ phase, x, y, shift, by }) {
-            point = phase === 'leave' ? null : { x, y };
-            by_pointer = by === 'pointer';
+            last = { by, x, y };
             if (phase !== 'up') {
                 picture.redraw();
                 const seen = by === 'keys' && phase === 'hover' ? see() : null;
                 if (seen !== null) picture.say(`${Math.floor(x)}, ${Math.floor(y)}: ${wordsOf(seen) ?? 'free'}`);
                 return true;
             }
-            const carried = load.at({ x, y });
+            const at = pointNow();
+            const carried = at === null ? null : load.at(at);
             const done = load.done();
             const outcome = carried === null ? null : editor().edit(carried.edit);
             if (outcome?.kind !== 'edited') return;

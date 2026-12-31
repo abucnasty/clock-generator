@@ -19,7 +19,7 @@ const takeOrPutAway = (tool: string) => (editor: Editor) => {
 const pick = (editor: Editor) => {
     const picture = editor.picture()!;
     const at = pointerOn(picture);
-    const key = at === null ? undefined : picture.itemAt(at)?.key;
+    const key = at ? picture.itemAt(at)?.key : undefined;
     const under = editor.entities.find(entity => entity.key === key);
     if (under === undefined && editor.tool !== null) return editor.takeTool(null);
     if (under === undefined && editor.selection.size === 0) return false;
