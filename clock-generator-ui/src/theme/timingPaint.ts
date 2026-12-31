@@ -12,6 +12,20 @@ export function timingColor(color: string) {
     return key ? `var(--studio-${key}, ${color})` : color;
 }
 
+const CSS_VAR = /^var\(\s*(--[^,\s)]+)(?:\s*,\s*(.+))?\s*\)$/;
+
+/** Resolve a CSS color or `var(--token, fallback)` expression for canvas drawing. */
+export function resolveTimingColor(color: string, element: Element | null, tokens?: Readonly<Record<string, string>>): string {
+    const match = CSS_VAR.exec(color.trim());
+    if (!match) return color;
+    const [, name, fallback] = match;
+    const computed = element && typeof getComputedStyle === 'function' ? getComputedStyle(element).getPropertyValue(name).trim() : '';
+    if (computed) return computed;
+    const token = tokens?.[name];
+    if (token) return token;
+    return fallback ? resolveTimingColor(fallback, element, tokens) : color;
+}
+
 /** Preserve a hard item-coloured edge, even around a single idle tick. */
 export function timingPaint(style: ItemChartStyle, idle = false) {
     const color = timingColor(style.color);
