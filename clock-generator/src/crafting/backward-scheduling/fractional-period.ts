@@ -1,6 +1,6 @@
 import { subtickClockForWindowCycle } from "../../common/subtick-window-cycle";
 import { decimalOf, type Ratio } from "../../entities/traits/ratio";
-import { isDrill, type Windows } from "./clock-checks";
+import type { Windows } from "./clock-checks";
 import { goesOverEnd, type TickRange } from "./clock-parts";
 
 /** From so many ticks on, the simulator counts no wakeups for a window cycle (`FREE_RUNNING_CHECK_TICKS`) */
@@ -42,7 +42,7 @@ export function onFractionalPeriod(windows: Readonly<Windows>, exact_ticks: Rati
     for (const [id, ranges] of Object.entries(windows)) {
         const places = placesOf(ranges, exact_ticks);
         const is_always_open = places.length === 1 && places[0][1] - places[0][0] === period_ticks - 1;
-        if (!isDrill(id) && !is_always_open && countOf(places, period_ticks) * cycles !== countOf(ranges, period_ticks)) return null;
+        if (!is_always_open && countOf(places, period_ticks) * cycles !== countOf(ranges, period_ticks)) return null;
         folded[id] = places.map(([first, last]) => [first / cycles, last / cycles]);
     }
     return folded;
