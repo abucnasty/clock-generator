@@ -27,11 +27,15 @@ interface FilterSlotSelectorProps {
     onRemoveFilter: (slotIndex: number) => void;
     /** The most filters an inserter takes */
     max_slots?: number;
+    /** Accessible name for the filter slot group */
+    group_aria_label?: string;
+    /** Hide the built-in empty automatic hint when the caller renders its own caption */
+    hide_empty_hint?: boolean;
 }
 
 
 export function FilterSlotSelector({ first_ref, priority, filters, compact,
-    inferred_filters = [], item_names, onFilterChange, onRemoveFilter, max_slots = 5,
+    inferred_filters = [], item_names, onFilterChange, onRemoveFilter, max_slots = 5, group_aria_label = 'Inserter filter slots', hide_empty_hint = false,
 }: FilterSlotSelectorProps) {
     const { itemLabel, plainItemLabel } = useGameNames();
     const automatic = usesAutomaticFilters(filters);
@@ -41,7 +45,7 @@ export function FilterSlotSelector({ first_ref, priority, filters, compact,
     const { picker, buttons, open, close, clear } = useFilterSlotPicker();
     const remove = (index: number) => clear(() => onRemoveFilter(index), Math.min(index, Math.max(0, displayed.length - 1)));
     return <Box>
-        <Box role="group" aria-label="Inserter filter slots" sx={{ display: 'flex', flexWrap: 'wrap', maxWidth: '100%', gap: 0.5, p: 0.5, pb: automatic && displayed.length ? 1.5 : 0.5, width: 'fit-content', bgcolor: 'action.hover', border: 1, borderColor: 'divider', borderRadius: 0.5, boxShadow: 'inset 0 1px 4px rgba(0,0,0,0.25)' }}>
+        <Box role="group" aria-label={group_aria_label} sx={{ display: 'flex', flexWrap: 'wrap', maxWidth: '100%', gap: 0.5, p: 0.5, pb: automatic && displayed.length ? 1.5 : 0.5, width: 'fit-content', bgcolor: 'action.hover', border: 1, borderColor: 'divider', borderRadius: 0.5, boxShadow: 'inset 0 1px 4px rgba(0,0,0,0.25)' }}>
             {Array.from({ length: slot_count }, (_, index) => {
                 const item = displayed[index];
                 const auto = automatic && Boolean(item);
@@ -58,7 +62,7 @@ export function FilterSlotSelector({ first_ref, priority, filters, compact,
                 </FilterSlotTrigger>;
             })}
         </Box>
-        {automatic && inferred_filters.length === 0 && <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.5 }}>
+        {!hide_empty_hint && automatic && inferred_filters.length === 0 && <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.5 }}>
             No items inferred. Choose an item to set an explicit filter.
         </Typography>}
         {automatic && inferred_filters.length > max_slots && <Typography variant="caption" color="textSecondary">+{inferred_filters.length - max_slots} inferred items</Typography>}

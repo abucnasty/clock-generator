@@ -1,0 +1,1081 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import * as engine from 'clock-generator/browser';
+import type { FactorioData, LayoutBuild } from 'clock-generator/browser';
+import { editInOneStep, itemRef, placeEntities, removeEntities, setEntityAdditions, setValues, type NewEntity } from 'clock-generator/light';
+import dataJson from 'clock-generator/resources/data-filtered.json?raw';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import App from './App';
+import { MessageProvider } from '@/components/Messages';
+import type * as Configuration from '@/features/configuration';
+import { EDITOR_PARTS, useEditor, type Editor, type EditorPart } from '@/features/layout-editor';
+import { pageWidth } from '@/test/fixtures';
+import { cableLayout, recordIn, withCircuits } from '@/test/layoutBuild';
+import { planAdmission } from '@/test/planAdmission';
+import { pointerHits } from '@/test/pointerHits';
+import { startWorker } from '@/test/simulationWorker';
+import { buildKey, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { editedTo, emptyLayoutForm } from '@/utils/configForm/layoutForm';
+import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
+
+vi.setConfig({ testTimeout: 30_000 });
+const factorio_data = JSON.parse(dataJson) as FactorioData;
+const { build: cableBuild, edit_data, inputs } = cableLayout(engine);
+const SLOW = { timeout: 10_000 };
+
+let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
+let beforeRead: () => Promise<void>;
+type Form = ReturnType<typeof Configuration.useConfigForm>;
+const page = vi.hoisted((): { layout: Form['layout'] } => ({ layout: null }));
+
+vi.mock('@/features/configuration', async importOriginal => {
+    const original = await importOriginal<typeof Configuration>();
+    return { ...original, useConfigForm: (...args: Parameters<typeof original.useConfigForm>) => {
+        const form = original.useConfigForm(...args);
+        page.layout = form.layout;
+        return form;
+    } };
+});
+vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
+vi.mock('@/worker/engineClient', () => ({
+    askEngine: async (query: EngineQuery) => {
+        if (query.kind === 'layout-read') await beforeRead();
+        const response = await worker({ type: 'query', requestId: 1, query: structuredClone(query) });
+        if (response.type !== 'answer') throw new Error((response as { message: string }).message);
+        return structuredClone(response.answer);
+    },
+    createSimulationWorker: () => {
+        const port = {
+            onmessage: null as null | ((event: { data: WorkerResponse }) => void), onerror: null, terminate() {},
+            postMessage(message: WorkerRequest) {
+                const send = (data: WorkerResponse) => {
+                    if ('ticket' in message && 'runId' in data) Object.assign(data, { ticket: message.ticket });
+                    queueMicrotask(() => port.onmessage?.({ data }));
+                };
+                if (message.type === 'initialize') send({ type: 'initialized' });
+                else if (message.type === 'plan') {
+                    send({ type: 'planned', runId: message.runId, primarySignature: 'primary', admission: planAdmission(message),
+                        context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 }, assumptions: { startDependenceRequested: false }, tasks: [] });
+                    send({ type: 'primary-completed', runId: message.runId, primary: { signature: 'primary', alternatives: [] } });
+                } else if (message.type === 'validate') void worker(message).then(send);
+            },
+        };
+        return port;
+    },
+    loadFactorioData: async () => '{}',
+}));
+vi.mock('./pageResults', () => ({ page_results: {
+    open: async () => ({ entries: () => [], put: () => {}, setPick: async () => {} }), readShownMarker: () => null, writeShownMarker: () => {},
+} }));
+
+const own_parts = EDITOR_PARTS.length;
+const header = () => within(document.querySelector('header')!);
+const editorRoot = () => document.querySelector('[data-layout-editor]') as HTMLElement;
+const inSettings = () => within(document.getElementById('layout-settings')!);
+const click = (element: Element) => act(async () => { fireEvent.click(element); });
+const clickView = (label: 'Layout' | 'List' | 'Diagram') => click(within(screen.getByRole('group', { name: 'How the build is shown' })).getByRole('button', { name: label }));
+const savedBuild = () => JSON.parse(localStorage.getItem(buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!)) ?? '{}') as LayoutBuild;
+function inserterOf(editor: Editor, number: number) {
+    const entity = editor.entityOf(number);
+    if (entity?.kind !== 'inserter') throw new Error(`expected inserter ${number}`);
+    return entity;
+}
+
+async function openBuild(build: LayoutBuild): Promise<() => Editor> {
+    let seen: Editor | null = null;
+    function Probe() { seen = useEditor(); return null; }
+    (EDITOR_PARTS as EditorPart[]).push({ key: 'probe', overlays: [{ key: 'probe', content: Probe }] } as EditorPart);
+    render(<MessageProvider><App /></MessageProvider>);
+    await waitFor(() => header().getByText('Paste from Factorio'), SLOW);
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const { format, ...rest } = build;
+    await act(async () => {
+        fireEvent.change(input, { target: { files: [new File([JSON.stringify({ format, name: 'Test build', ...rest })], 'build.json')] } });
+    });
+    await waitFor(() => expect(seen?.facts.read_state).toBe('current'), SLOW);
+    await waitFor(() => expect(seen?.edit_data).not.toBeNull(), SLOW);
+    return () => seen!;
+}
+
+async function reloadPage(): Promise<() => Editor> {
+    cleanup();
+    let seen: Editor | null = null;
+    function Probe() { seen = useEditor(); return null; }
+    (EDITOR_PARTS as EditorPart[]).length = own_parts;
+    (EDITOR_PARTS as EditorPart[]).push({ key: 'probe', overlays: [{ key: 'probe', content: Probe }] } as EditorPart);
+    render(<MessageProvider><App /></MessageProvider>);
+    await waitFor(() => expect(seen?.facts.read_state).toBe('current'), SLOW);
+    await waitFor(() => expect(seen?.edit_data).not.toBeNull(), SLOW);
+    return () => seen!;
+}
+
+/** Picks an item inside the open FilterItemPicker by filtering via its search box, clicking the item, then clicking Apply. */
+async function pickFilterItem(item_query: string, button_name: RegExp) {
+    const picker = await screen.findByRole('dialog', { name: /Choose an inserter filter/ });
+    const search = within(picker).getByRole('textbox');
+    await act(async () => { fireEvent.change(search, { target: { value: item_query } }); });
+    await click(within(picker).getByRole('button', { name: button_name }));
+    await click(within(picker).getByRole('button', { name: 'Apply' }));
+}
+/** Chooses an option from a MUI SelectField combobox by label. */
+async function chooseSelect(container: ReturnType<typeof within>, combobox_name: RegExp | string, option_text: RegExp | string) {
+    const combo = container.getByRole('combobox', { name: combobox_name });
+    await act(async () => { fireEvent.mouseDown(combo); });
+    const listbox = await screen.findByRole('listbox');
+    const option = within(listbox).getByRole('option', { name: option_text });
+    await click(option);
+}
+
+/** Builds a layout with front-end belt pickup, side belt pickup, ground-drop, ground-pickup, and both-ground inserters. */
+function frontAndGroundBuild(): { build: LayoutBuild; front_num: number; side_num: number; ground_num: number; ground_drop_num: number; ground_pickup_num: number } {
+    const at = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x, y }, ...more });
+    let build = emptyLayoutForm(inputs.research)._layout!.build;
+    const apply = (edit: ReturnType<typeof placeEntities> | ReturnType<typeof setValues> | ReturnType<typeof setEntityAdditions>) => {
+        const outcome = edit(build, edit_data);
+        if (outcome.kind !== 'edited') throw new Error(outcome.reason);
+        build = outcome.build;
+    };
+    // Belt line running east (direction 4) from x=0.5 to x=2.5 at y=4.5, fed by infinity chest at x=-1.5 via inserter
+    // Front pickup inserter at x=3.5, y=4.5 facing west (12) -> picks up from (2.5, 4.5) straight end, drops into steel chest at (4.5, 4.5)
+    // Side pickup inserter at x=1.5, y=3.5 facing south (8) -> picks up from (1.5, 4.5) side, drops into machine at (1.5, 1.5)
+    // Ground inserters: both-ground at (10.5, 1.5), ground-drop from machine at (-0.5, 1.5), ground-pickup into machine at (3.5, 1.5)
+    apply(placeEntities([
+        at('infinity-chest', -1.5, 4.5), // 1
+        at('stack-inserter', -0.5, 4.5, { direction: 12 }), // 2: picks west from (-1.5, 4.5), drops east onto (0.5, 4.5)
+        at('turbo-transport-belt', 0.5, 4.5, { direction: 4 }), // 3
+        at('turbo-transport-belt', 1.5, 4.5, { direction: 4 }), // 4
+        at('turbo-transport-belt', 2.5, 4.5, { direction: 4 }), // 5
+        at('stack-inserter', 3.5, 4.5, { direction: 12 }), // 6: picks west from belt end (2.5, 4.5), drops east into chest (4.5, 4.5)
+        at('steel-chest', 4.5, 4.5), // 7
+        at('assembling-machine-3', 1.5, 1.5), // 8
+        at('stack-inserter', 1.5, 3.5, { direction: 8 }), // 9: picks south from belt (1.5, 4.5), drops north into machine (1.5, 1.5)
+        at('stack-inserter', 10.5, 1.5, { direction: 8 }), // 10: ground pickup and drop
+        at('stack-inserter', -0.5, 1.5, { direction: 4 }), // 11: picks east from machine (0.5, 1.5), drops west on ground (-1.5, 1.5)
+        at('stack-inserter', 3.5, 1.5, { direction: 4 }), // 12: picks east from ground (4.5, 1.5), drops west into machine (2.5, 1.5)
+    ]));
+    apply(setValues([1], { infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false } }));
+    apply(setValues([8], { recipe: 'iron-gear-wheel' }));
+    const read = engine.readLayoutBuild(build, factorio_data);
+    if (read.kind !== 'read') throw new Error(JSON.stringify(read));
+    return { build, front_num: 6, side_num: 9, ground_num: 10, ground_drop_num: 11, ground_pickup_num: 12 };
+}
+
+beforeAll(async () => {
+    const start = await startWorker([]);
+    vi.unstubAllGlobals();
+    let last: Promise<unknown> = Promise.resolve();
+    worker = request => {
+        const answer = last.then(() => start(request));
+        last = answer.catch(() => {});
+        return answer;
+    };
+});
+
+beforeEach(() => {
+    pointerHits();
+    vi.stubGlobal('fetch', () => new Promise(() => {}));
+    page.layout = null;
+    localStorage.clear();
+    sessionStorage.clear();
+    beforeRead = async () => {};
+    pageWidth(1280);
+});
+
+afterEach(() => {
+    cleanup();
+    (EDITOR_PARTS as EditorPart[]).length = own_parts;
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    pageWidth(1024);
+});
+
+it('edits every inserter General and Connections field, navigates override head links and entity links, resets overrides, and survives reload', async () => {
+    const now = await openBuild(cableBuild());
+    const inserters = now().entities.filter(e => e.kind === 'inserter' && e.row !== null);
+    const target = inserters[0];
+    if (target.kind !== 'inserter') throw new Error('expected inserter');
+    await act(async () => { now().select([target.entity_number]); });
+
+    // General tab: Enabled reads "Auto" when unset, Hand size shows calculated value for the inserter's prototype
+    expect(inSettings().getByRole('button', { name: /Enabled: Auto/ })).toBeTruthy();
+    const handInput = () => inSettings().getByLabelText('Hand size') as HTMLInputElement;
+    expect(handInput().value).toBe(String(target.row!.stack_size));
+
+    // Change Type and Quality
+    await chooseSelect(inSettings(), /^Type$/, /Bulk inserter/);
+    await chooseSelect(inSettings(), /^Quality$/, /Rare/);
+    expect(now().entityOf(target.entity_number)).toMatchObject({ prototype: 'bulk-inserter', quality: 'rare' });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+
+    // Hand size override (bulk inserter calculated capacity is 12)
+    await act(async () => { fireEvent.change(handInput(), { target: { value: '7' } }); });
+    await waitFor(() => expect(inSettings().getByText('Reset to 12')).toBeTruthy(), SLOW);
+    expect(now().entityOf(target.entity_number)!.stated).toMatchObject({ override_stack_size: 7 });
+
+    // Enabled override via EnableControlModal -> Always on
+    await click(inSettings().getByRole('button', { name: /Enabled: Auto/ }));
+    const dialog = await screen.findByRole('dialog', { name: /Enable control override/ });
+    await click(within(dialog).getByLabelText(/Always on/));
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(inSettings().getByRole('button', { name: /Enabled: Always on/ })).toBeTruthy(), SLOW);
+    expect(inSettings().getByText('Reset to Auto')).toBeTruthy();
+
+    // Filters: set an explicit item, switch to Block list, verify saved
+    const first_slot = inSettings().getByRole('button', { name: /Filter 1:|Add filter 1/ });
+    await click(first_slot);
+    await pickFilterItem('copper plate', /^Copper plate$/i);
+    await waitFor(() => expect(inSettings().getByRole('button', { name: 'Block list' })).toBeTruthy(), SLOW);
+    await click(inSettings().getByRole('button', { name: 'Block list' }));
+    expect(now().entityOf(target.entity_number)!.stated).toMatchObject({
+        filters: [itemRef('copper-plate')],
+        filter_mode: 'blacklist',
+    });
+
+    // Switch to Connections tab, then use the header "2 overrides" popover to jump back to Hand size and Enabled
+    await click(inSettings().getByRole('tab', { name: 'Connections' }));
+    expect(inSettings().getByText('Takes from')).toBeTruthy();
+    expect(inSettings().getByText('Drops into')).toBeTruthy();
+
+    await click(inSettings().getByRole('button', { name: '2 overrides' }));
+    const overrides_popover = await screen.findByRole('dialog', { name: 'Overrides' });
+    await click(within(overrides_popover).getByRole('button', { name: 'Hand size' }));
+    await waitFor(() => expect(document.activeElement).toBe(handInput()), SLOW);
+
+    await click(inSettings().getByRole('button', { name: '2 overrides' }));
+    const overrides_popover_2 = await screen.findByRole('dialog', { name: 'Overrides' });
+    await click(within(overrides_popover_2).getByRole('button', { name: 'Enabled' }));
+    await waitFor(() => expect(document.activeElement).toBe(inSettings().getByRole('button', { name: /Enabled: Always on/ })), SLOW);
+
+    // Connections entity link selects target entity and focuses #layout-settings
+    await click(inSettings().getByRole('tab', { name: 'Connections' }));
+    const drop_row = inSettings().getByText('Drops into').nextElementSibling as HTMLElement;
+    const drop_link = within(drop_row).getByRole('button');
+    await click(drop_link);
+    expect(document.activeElement?.id).toBe('layout-settings');
+    expect(now().selected?.entity_number).not.toBe(target.entity_number);
+
+    // Reload page and verify all changes persisted
+    const afterReload = await reloadPage();
+    const reloaded_target = afterReload().entityOf(target.entity_number)!;
+    expect(reloaded_target).toMatchObject({
+        prototype: 'bulk-inserter',
+        quality: 'rare',
+        stated: {
+            override_stack_size: 7,
+            enable_control: { mode: 'ALWAYS' },
+            filters: [itemRef('copper-plate')],
+            filter_mode: 'blacklist',
+        },
+    });
+
+    // Reset both overrides, verify enable_control is omitted (never written as AUTO), and verify resets survive reload
+    await act(async () => { afterReload().select([target.entity_number]); });
+    await click(inSettings().getByRole('tab', { name: 'General' }));
+    await click(inSettings().getByText('Reset to 12'));
+    await click(inSettings().getByText('Reset to Auto'));
+    await waitFor(() => expect(inSettings().getByRole('button', { name: /Enabled: Auto/ })).toBeTruthy(), SLOW);
+    const record = recordIn(savedBuild(), target.entity_number);
+    expect(record).not.toHaveProperty('override_stack_size');
+    expect(record.overrides?.enable_control).toBeUndefined();
+
+    const afterResetReload = await reloadPage();
+    const after_reset_entity = afterResetReload().entityOf(target.entity_number)!;
+    expect(after_reset_entity.stated).not.toHaveProperty('override_stack_size');
+    expect(after_reset_entity.stated).not.toHaveProperty('enable_control');
+});
+
+it('copies an enable rule from another inserter and preserves blueprint filter mode across circuit filter edits, clears, restores, and mixed Undo', async () => {
+    const base = cableBuild();
+    const first_ins = base.entities.find(e => e.kind === 'inserter' && e.use_filters)?.entity_number
+        ?? base.entities.find(e => e.kind === 'inserter')!.entity_number;
+    // Give the wired inserter a blueprint blacklist on stone (matching import.test.ts circuit-controlled blacklist)
+    const blacklisted = setValues([first_ins], {
+        use_filters: true,
+        filters: [{ index: 1, name: 'stone', quality: 'normal', comparator: '=' }],
+        filter_mode: 'blacklist',
+    })(base, edit_data);
+    if (blacklisted.kind !== 'edited') throw new Error(blacklisted.reason);
+    const wired = withCircuits(blacklisted.build, first_ins, ['filters']);
+    const now = await openBuild(wired);
+    const inserters = now().entities.filter(e => e.kind === 'inserter');
+    const [a, b] = inserters;
+
+    // Set a Clocked rule on inserter A
+    await act(async () => { now().select([a.entity_number]); });
+    await click(inSettings().getByRole('button', { name: /Enabled: Auto/ }));
+    const dialog_a = await screen.findByRole('dialog', { name: /Enable control override/ });
+    await click(within(dialog_a).getByLabelText(/Clocked/));
+    const start_input = within(dialog_a).getByLabelText(/Start tick, enable window 1/i);
+    const end_input = within(dialog_a).getByLabelText(/End tick, enable window 1/i);
+    await act(async () => {
+        fireEvent.change(start_input, { target: { value: '5' } });
+        fireEvent.change(end_input, { target: { value: '15' } });
+    });
+    await click(within(dialog_a).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(now().entityOf(a.entity_number)!.stated).toMatchObject({
+        enable_control: { mode: 'CLOCKED', ranges: [{ start: 5, end: 15 }] },
+    }), SLOW);
+
+    // Select inserter B and copy A's rule from the modal (Auto has no rule to replace, so it copies directly)
+    await act(async () => { now().select([b.entity_number]); });
+    await click(inSettings().getByRole('button', { name: /Enabled: Auto/ }));
+    const dialog_b = await screen.findByRole('dialog', { name: /Enable control override/ });
+    await chooseSelect(within(dialog_b), /Copy from/i, new RegExp(a.label!));
+    await click(within(dialog_b).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(now().entityOf(b.entity_number)!.stated).toMatchObject({
+        enable_control: { mode: 'CLOCKED', ranges: [{ start: 5, end: 15 }] },
+    }), SLOW);
+
+    // Circuit-set filters before any edit: blueprint fallback shows stone + Block list, and "Use blueprint filters" is NOT offered yet
+    const ordinary_ins = inserters.find(e => e.entity_number !== first_ins)!.entity_number;
+    await act(async () => { now().select([first_ins]); });
+    expect(inSettings().getByText("A circuit sets this inserter's filters.")).toBeTruthy();
+    expect(inSettings().queryByRole('button', { name: 'Use blueprint filters' })).toBeNull();
+    expect(inSettings().getByRole('button', { name: 'Block list' }).getAttribute('aria-pressed')).toBe('true');
+
+    // Editing slot 1 states a circuit answer while preserving the blueprint's Block list; "Use blueprint filters" now appears
+    const slot = inSettings().getByRole('button', { name: /Filter 1:|Add filter 1/ });
+    await click(slot);
+    await pickFilterItem('copper cable', /^Copper cable$/i);
+    expect(inserterOf(now(), first_ins).stated).toMatchObject({ filters: [itemRef('copper-cable')], filter_mode: 'blacklist' });
+    expect(inSettings().getByRole('button', { name: 'Use blueprint filters' })).toBeTruthy();
+
+    // Clearing via "Clear filters" states [] without deleting the blueprint's Block list
+    await click(inSettings().getByRole('button', { name: 'Clear filters' }));
+    expect(inserterOf(now(), first_ins).stated).toMatchObject({ filters: [], filter_mode: 'blacklist' });
+    expect(inSettings().getByText('No filter (set by hand)')).toBeTruthy();
+
+    // Reload: cleared circuit filter stays [] and blueprint Block list stays preserved
+    const afterCircuitReload = await reloadPage();
+    expect(inserterOf(afterCircuitReload(), first_ins).stated).toMatchObject({ filters: [], filter_mode: 'blacklist' });
+    await act(async () => { afterCircuitReload().select([first_ins]); });
+    expect(inSettings().getByText('No filter (set by hand)')).toBeTruthy();
+
+    // "Use blueprint filters" takes back [] and restores stone WITH Block list still intact, and disappears
+    await click(inSettings().getByRole('button', { name: 'Use blueprint filters' }));
+    expect(inserterOf(afterCircuitReload(), first_ins).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
+    expect(inSettings().queryByRole('button', { name: 'Use blueprint filters' })).toBeNull();
+    expect(inSettings().getByRole('button', { name: 'Block list' }).getAttribute('aria-pressed')).toBe('true');
+
+    // Reload after restore: stone + Block list persist
+    const afterRestoreReload = await reloadPage();
+    expect(inserterOf(afterRestoreReload(), first_ins).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
+
+    // Removing the last filter slot directly also states [] while preserving Block list, and restore brings back stone + Block list
+    await act(async () => { afterRestoreReload().select([first_ins]); });
+    await click(inSettings().getByRole('button', { name: /Filter 1:/ }));
+    const clear_picker = await screen.findByRole('dialog', { name: /Choose an inserter filter/ });
+    await click(within(clear_picker).getByRole('button', { name: 'Clear slot' }));
+    expect(inserterOf(afterRestoreReload(), first_ins).stated).toMatchObject({ filters: [], filter_mode: 'blacklist' });
+    await click(inSettings().getByRole('button', { name: 'Use blueprint filters' }));
+    expect(inserterOf(afterRestoreReload(), first_ins).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
+
+    // Mixed selection (ordinary blacklist + circuit-filtered blacklist): clearing in one step clears ordinary's filters+mode,
+    // sets wired to [] while keeping its blueprint Block list, and 1 Undo restores both
+    await act(async () => {
+        afterRestoreReload().edit(editInOneStep([
+            setValues([ordinary_ins], { use_filters: true, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' }], filter_mode: 'blacklist' }),
+            setEntityAdditions([first_ins], { filters: [itemRef('copper-cable')] }),
+        ]));
+    });
+    await act(async () => { afterRestoreReload().select([ordinary_ins, first_ins]); });
+    await click(inSettings().getByRole('button', { name: 'Clear filters for 2' }));
+    expect(inserterOf(afterRestoreReload(), ordinary_ins).stated).not.toHaveProperty('filters');
+    expect(inserterOf(afterRestoreReload(), ordinary_ins).stated).not.toHaveProperty('filter_mode');
+    expect(inserterOf(afterRestoreReload(), first_ins).stated).toMatchObject({ filters: [], filter_mode: 'blacklist' });
+    await act(async () => { afterRestoreReload().undo(); });
+    expect(inserterOf(afterRestoreReload(), ordinary_ins).stated).toMatchObject({ filters: [itemRef('iron-plate')], filter_mode: 'blacklist' });
+    expect(inserterOf(afterRestoreReload(), first_ins).stated).toMatchObject({ filters: [itemRef('copper-cable')], filter_mode: 'blacklist' });
+});
+
+it('edits many inserters at once with one Undo each, shows differing values without overwriting, and offers keeping only inserters in a mixed selection', async () => {
+    const now = await openBuild(cableBuild());
+    const inserters = now().entities.filter(e => e.kind === 'inserter');
+    const machine = now().entities.find(e => e.kind === 'machine')!;
+    const [a, b] = inserters;
+
+    // Give A and B different hand sizes, filters, and rules
+    await act(async () => {
+        now().edit(editInOneStep([
+            setValues([a.entity_number], { override_stack_size: 4, use_filters: true, filters: [{ index: 1, name: 'copper-plate', quality: 'normal', comparator: '=' }] }),
+            setEntityAdditions([a.entity_number], { enable_control: { mode: 'ALWAYS' } }),
+            setValues([b.entity_number], { override_stack_size: 9, use_filters: undefined, filters: undefined }),
+        ]));
+    });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+
+    // Mixed selection (machine + 2 inserters): settings stay closed, PictureFoot offers keeping only the 2 inserters
+    await act(async () => { now().select([machine.entity_number, a.entity_number, b.entity_number]); });
+    expect(document.getElementById('layout-settings')).toBeNull();
+    const keep_btn = within(editorRoot()).getByRole('button', { name: 'Keep only the 2 inserters' });
+    await click(keep_btn);
+
+    // Now only the 2 inserters are selected, multi-inserter settings is open and focused
+    expect([...now().selection].sort((x, y) => x - y)).toEqual([a.entity_number, b.entity_number].sort((x, y) => x - y));
+    expect(document.activeElement?.id).toBe('layout-settings');
+    expect(inSettings().getByRole('heading', { name: '2 inserters' })).toBeTruthy();
+
+    // Differing values show "Different values" and screen-reader labels state how many inserters each field changes
+    const hand = inSettings().getByLabelText('Hand size for 2 inserters') as HTMLInputElement;
+    expect(hand.value).toBe('');
+    expect(hand.placeholder).toBe('Different values');
+    expect(inSettings().getByRole('button', { name: /Enabled for 2 inserters: Different values/ })).toBeTruthy();
+    expect(inSettings().getByRole('group', { name: 'Inserter filter slots for 2 inserters' })).toBeTruthy();
+
+    // Change hand size for both -> 1 Undo restores 4 and 9
+    await act(async () => { fireEvent.change(hand, { target: { value: '6' } }); });
+    expect(now().entityOf(a.entity_number)!.stated).toMatchObject({ override_stack_size: 6 });
+    expect(now().entityOf(b.entity_number)!.stated).toMatchObject({ override_stack_size: 6 });
+    await act(async () => { now().undo(); });
+    expect(now().entityOf(a.entity_number)!.stated).toMatchObject({ override_stack_size: 4 });
+    expect(now().entityOf(b.entity_number)!.stated).toMatchObject({ override_stack_size: 9 });
+
+    // Change filters for both -> 1 Undo restores A's copper-plate and B's automatic filters
+    await click(inSettings().getByRole('button', { name: 'Add filter 1' }));
+    await pickFilterItem('iron plate', /^Iron plate$/i);
+    expect(now().entityOf(a.entity_number)!.stated).toMatchObject({ filters: [itemRef('iron-plate')] });
+    expect(now().entityOf(b.entity_number)!.stated).toMatchObject({ filters: [itemRef('iron-plate')] });
+    await act(async () => { now().undo(); });
+    expect(now().entityOf(a.entity_number)!.stated).toMatchObject({ filters: [itemRef('copper-plate')] });
+    expect(now().entityOf(b.entity_number)!.stated).not.toHaveProperty('filters');
+
+    // Bulk filter edit preserves Block list when both inserters already block different items, and 1 Undo restores both
+    await act(async () => {
+        now().edit(editInOneStep([
+            setValues([a.entity_number], { use_filters: true, filters: [{ index: 1, name: 'copper-plate', quality: 'normal', comparator: '=' }], filter_mode: 'blacklist' }),
+            setValues([b.entity_number], { use_filters: true, filters: [{ index: 1, name: 'iron-gear-wheel', quality: 'normal', comparator: '=' }], filter_mode: 'blacklist' }),
+        ]));
+    });
+    expect(inSettings().getByRole('button', { name: 'Block list' }).getAttribute('aria-pressed')).toBe('true');
+    await click(inSettings().getByRole('button', { name: 'Add filter 1' }));
+    await pickFilterItem('iron plate', /^Iron plate$/i);
+    expect(now().entityOf(a.entity_number)!.stated).toMatchObject({ filters: [itemRef('iron-plate')], filter_mode: 'blacklist' });
+    expect(now().entityOf(b.entity_number)!.stated).toMatchObject({ filters: [itemRef('iron-plate')], filter_mode: 'blacklist' });
+    await act(async () => { now().undo(); });
+    expect(now().entityOf(a.entity_number)!.stated).toMatchObject({ filters: [itemRef('copper-plate')], filter_mode: 'blacklist' });
+    expect(now().entityOf(b.entity_number)!.stated).toMatchObject({ filters: [itemRef('iron-gear-wheel')], filter_mode: 'blacklist' });
+
+    // Change rule for both -> 1 Undo restores A's ALWAYS and B's Auto
+    await click(inSettings().getByRole('button', { name: /Enabled for 2 inserters: Different values/ }));
+    const dialog = await screen.findByRole('dialog', { name: /Enable control override/ });
+    await click(within(dialog).getByLabelText(/Always on/));
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(now().entityOf(a.entity_number)!.stated).toMatchObject({ enable_control: { mode: 'ALWAYS' } });
+    expect(now().entityOf(b.entity_number)!.stated).toMatchObject({ enable_control: { mode: 'ALWAYS' } });
+    await act(async () => { now().undo(); });
+    expect(now().entityOf(a.entity_number)!.stated).toMatchObject({ enable_control: { mode: 'ALWAYS' } });
+    expect(now().entityOf(b.entity_number)!.stated).not.toHaveProperty('enable_control');
+
+    // Two quick edits in a row before a read finishes both stay; tryEdit changes nothing; removed entity is refused
+    let release!: () => void;
+    beforeRead = () => new Promise<void>(resolve => { release = resolve; });
+    await act(async () => {
+        now().edit(setValues([a.entity_number, b.entity_number], { quality: 'epic' }));
+        now().edit(setValues([a.entity_number, b.entity_number], { override_stack_size: 10 }));
+    });
+    expect(now().entityOf(a.entity_number)).toMatchObject({ quality: 'epic', stated: { override_stack_size: 10 } });
+    expect(now().entityOf(b.entity_number)).toMatchObject({ quality: 'epic', stated: { override_stack_size: 10 } });
+    const preview = now().tryEdit(setValues([a.entity_number], { override_stack_size: 2 }));
+    expect(preview?.kind).toBe('edited');
+    expect(now().entityOf(a.entity_number)!.stated).toMatchObject({ override_stack_size: 10 });
+    release();
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+
+    // Removed entity is never written
+    await act(async () => { now().edit(removeEntities([b.entity_number])); });
+    let refused_outcome: ReturnType<Editor['edit']> = null;
+    await act(async () => { refused_outcome = now().edit(setValues([b.entity_number], { override_stack_size: 5 })); });
+    expect(refused_outcome).toMatchObject({ kind: 'refused', code: 'no-entity' });
+});
+
+it('keeps unfinished hand size text when a read comes back and when another entity is selected', async () => {
+    const now = await openBuild(cableBuild());
+    const inserter = now().entities.find(e => e.kind === 'inserter')!;
+    const machine = now().entities.find(e => e.kind === 'machine')!;
+    await act(async () => { now().select([inserter.entity_number]); });
+
+    let release!: () => void;
+    beforeRead = () => new Promise<void>(resolve => { release = resolve; });
+    // Trigger a background read via another field, then type invalid unfinished text in Hand size
+    await act(async () => { now().edit(setValues([inserter.entity_number], { quality: 'uncommon' })); });
+    expect(inSettings().getByText('Updating…')).toBeTruthy();
+
+    const hand = () => inSettings().getByLabelText('Hand size') as HTMLInputElement;
+    await act(async () => { fireEvent.change(hand(), { target: { value: '2.5' } }); });
+    expect(hand().value).toBe('2.5');
+    expect(inSettings().getByText('Enter a whole number of 1 or more.')).toBeTruthy();
+    expect(now().entityOf(inserter.entity_number)!.stated).not.toHaveProperty('override_stack_size');
+
+    // Release the worker read: unfinished text stays
+    release();
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(hand().value).toBe('2.5');
+
+    // Select another entity and return: unfinished text still stays
+    await act(async () => { now().select([machine.entity_number]); });
+    await act(async () => { now().select([inserter.entity_number]); });
+    expect(hand().value).toBe('2.5');
+
+    // Finishing with a valid whole number commits and clears the problem
+    await act(async () => { fireEvent.change(hand(), { target: { value: '5' } }); });
+    expect(hand().value).toBe('5');
+    expect(now().entityOf(inserter.entity_number)!.stated).toMatchObject({ override_stack_size: 5 });
+});
+
+it('handles front-end supply on single and partial multi-selections, surfaces unused values with Remove, ground endpoints, List, and read-only Diagram', async () => {
+    const { build, front_num, side_num, ground_num, ground_drop_num, ground_pickup_num } = frontAndGroundBuild();
+    const now = await openBuild(build);
+
+    // Front-pickup inserter: Connections shows Front-end supply and persists edit
+    await act(async () => { now().select([front_num]); });
+    await click(inSettings().getByRole('tab', { name: 'Connections' }));
+    await chooseSelect(inSettings(), /^Front-end supply$/, 'Under-fed and moving');
+    expect(now().entityOf(front_num)!.stated).toMatchObject({ front_end_supply: 'moving' });
+
+    // Multi-selection of 1 front pickup + 1 side pickup: Front-end supply applies ONLY to the 1 front pickup
+    await act(async () => { now().select([front_num, side_num]); });
+    expect(inSettings().getByText('Applies to 1 of 2 selected inserters (front pickups only).')).toBeTruthy();
+    await chooseSelect(inSettings(), 'Front-end supply for 1 of 2 inserters', 'Draining');
+    expect(now().entityOf(front_num)!.stated).toMatchObject({ front_end_supply: 'drained' });
+    expect(now().entityOf(side_num)!.stated).not.toHaveProperty('front_end_supply');
+    await act(async () => { now().undo(); });
+    expect(now().entityOf(front_num)!.stated).toMatchObject({ front_end_supply: 'moving' });
+
+    // Unused stated front_end_supply on a non-front pickup stays saved, shows "Not used by this inserter." and can be removed
+    await act(async () => { now().edit(setEntityAdditions([side_num], { front_end_supply: 'kept_fed' })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().select([side_num]); });
+    expect(inSettings().getByText(/Not used by this inserter\./)).toBeTruthy();
+    await click(inSettings().getByRole('button', { name: 'Remove' }));
+    expect(now().entityOf(side_num)!.stated).not.toHaveProperty('front_end_supply');
+
+    // Reload: both front-end supply edit ('moving') and unused removal persist across reload
+    const afterSupplyReload = await reloadPage();
+    expect(afterSupplyReload().entityOf(front_num)!.stated).toMatchObject({ front_end_supply: 'moving' });
+    expect(afterSupplyReload().entityOf(side_num)!.stated).not.toHaveProperty('front_end_supply');
+
+    // Ground-drop inserter: Connections shows linked Takes from (Machine 1) and Drops into (Ground)
+    await act(async () => { afterSupplyReload().select([ground_drop_num]); });
+    await click(inSettings().getByRole('tab', { name: 'Connections' }));
+    const drop_takes_row = inSettings().getByText('Takes from').nextElementSibling as HTMLElement;
+    expect(within(drop_takes_row).getByRole('button', { name: /Machine 1/ })).toBeTruthy();
+    expect((inSettings().getByText('Drops into').nextElementSibling as HTMLElement).textContent).toBe('Ground');
+    await click(within(drop_takes_row).getByRole('button', { name: /Machine 1/ }));
+    expect(document.activeElement?.id).toBe('layout-settings');
+    expect(afterSupplyReload().selected?.kind).toBe('machine');
+
+    // Ground-pickup inserter: Connections shows Takes from (Ground) and linked Drops into (Machine 1)
+    await act(async () => { afterSupplyReload().select([ground_pickup_num]); });
+    await click(inSettings().getByRole('tab', { name: 'Connections' }));
+    expect((inSettings().getByText('Takes from').nextElementSibling as HTMLElement).textContent).toBe('Ground');
+    const pickup_drops_row = inSettings().getByText('Drops into').nextElementSibling as HTMLElement;
+    await click(within(pickup_drops_row).getByRole('button', { name: /Machine 1/ }));
+    expect(document.activeElement?.id).toBe('layout-settings');
+    expect(afterSupplyReload().selected?.kind).toBe('machine');
+
+    // Both-ground inserter: Connections shows Ground on both ends and General stays editable
+    await act(async () => { afterSupplyReload().select([ground_num]); });
+    await click(inSettings().getByRole('tab', { name: 'Connections' }));
+    expect((inSettings().getByText('Takes from').nextElementSibling as HTMLElement).textContent).toBe('Ground');
+    expect((inSettings().getByText('Drops into').nextElementSibling as HTMLElement).textContent).toBe('Ground');
+    expect(inSettings().getByText(/Left out of the clock\./)).toBeTruthy();
+    await click(inSettings().getByRole('tab', { name: 'General' }));
+    await chooseSelect(inSettings(), /^Quality$/, /Epic/);
+    expect(afterSupplyReload().entityOf(ground_num)).toMatchObject({ quality: 'epic' });
+
+    // List view renders multi-inserter settings below the picture and Diagram renders LookOnly read-only
+    await act(async () => { afterSupplyReload().select([front_num, side_num]); });
+    await clickView('List');
+    expect(inSettings().getByRole('heading', { name: '2 inserters' })).toBeTruthy();
+    await clickView('Diagram');
+    const look_only = document.getElementById('layout-settings')?.querySelector('[data-look-only]');
+    expect(look_only).not.toBeNull();
+    expect(look_only?.hasAttribute('inert')).toBe(true);
+});
+
+type FilterCaseKey = 'ord_allow' | 'ord_block' | 'wired_ans_allow' | 'wired_ans_block' | 'wired_clr_allow' | 'wired_clr_block';
+
+/** Builds a small layout with all 6 filter-mode combinations: ordinary, wired+answered, wired+cleared × allow/block list. */
+function sixFilterInsertersBuild(): { build: LayoutBuild; ids: Record<FilterCaseKey, number> } {
+    const at = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x, y }, ...more });
+    let build = emptyLayoutForm(inputs.research)._layout!.build;
+    const apply = (edit: ReturnType<typeof placeEntities> | ReturnType<typeof setValues> | ReturnType<typeof setEntityAdditions>) => {
+        const outcome = edit(build, edit_data);
+        if (outcome.kind !== 'edited') throw new Error(outcome.reason);
+        build = outcome.build;
+    };
+    // 6 pairs of infinity-chest -> stack-inserter -> steel-chest so every inserter is active and independent
+    const xs = [0, 4, 8, 12, 16, 20];
+    apply(placeEntities([
+        ...xs.flatMap(x => [
+            at('infinity-chest', x + 0.5, 0.5),
+            at('stack-inserter', x + 0.5, 1.5, { direction: 0 }),
+            at('steel-chest', x + 0.5, 2.5),
+        ]),
+        at('assembling-machine-3', 30.5, 1.5),
+    ]));
+    const chest_nums = xs.map((_, index) => index * 3 + 1);
+    const ins_nums = xs.map((_, index) => index * 3 + 2);
+    apply(setValues(chest_nums, {
+        infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false },
+    }));
+    const ids: Record<FilterCaseKey, number> = {
+        ord_allow: ins_nums[0],
+        ord_block: ins_nums[1],
+        wired_ans_allow: ins_nums[2],
+        wired_ans_block: ins_nums[3],
+        wired_clr_allow: ins_nums[4],
+        wired_clr_block: ins_nums[5],
+    };
+    const row = (name: string) => [{ index: 1, name, quality: 'normal', comparator: '=' }];
+    apply(setValues([ids.ord_allow], { use_filters: true, filters: row('iron-plate') }));
+    apply(setValues([ids.ord_block], { use_filters: true, filters: row('iron-plate'), filter_mode: 'blacklist' }));
+    apply(setValues([ids.wired_ans_allow, ids.wired_clr_allow], { use_filters: true, filters: row('stone') }));
+    apply(setValues([ids.wired_ans_block, ids.wired_clr_block], { use_filters: true, filters: row('stone'), filter_mode: 'blacklist' }));
+    for (const num of [ids.wired_ans_allow, ids.wired_ans_block, ids.wired_clr_allow, ids.wired_clr_block]) {
+        build = withCircuits(build, num, ['filters']);
+    }
+    apply(setEntityAdditions([ids.wired_ans_allow, ids.wired_ans_block], { filters: [itemRef('copper-plate')] }));
+    apply(setEntityAdditions([ids.wired_clr_allow, ids.wired_clr_block], { filters: [] }));
+    return { build, ids };
+}
+
+const SINGLE_FILTER_CASES: readonly {
+    label: string;
+    key: FilterCaseKey;
+    wired: boolean;
+    initial_filters: readonly ReturnType<typeof itemRef>[];
+    expected_mode: 'blacklist' | undefined;
+}[] = [
+    { label: 'ordinary allow list', key: 'ord_allow', wired: false, initial_filters: [itemRef('iron-plate')], expected_mode: undefined },
+    { label: 'ordinary block list', key: 'ord_block', wired: false, initial_filters: [itemRef('iron-plate')], expected_mode: 'blacklist' },
+    { label: 'wired stated allow list', key: 'wired_ans_allow', wired: true, initial_filters: [itemRef('copper-plate')], expected_mode: undefined },
+    { label: 'wired stated block list', key: 'wired_ans_block', wired: true, initial_filters: [itemRef('copper-plate')], expected_mode: 'blacklist' },
+    { label: 'wired cleared allow list', key: 'wired_clr_allow', wired: true, initial_filters: [], expected_mode: undefined },
+    { label: 'wired cleared block list', key: 'wired_clr_block', wired: true, initial_filters: [], expected_mode: 'blacklist' },
+];
+
+it.each(SINGLE_FILTER_CASES)('keeps filter_mode unchanged on single item add and remove with one Undo ($label)', async ({ key, wired, initial_filters, expected_mode }) => {
+    const { build, ids } = sixFilterInsertersBuild();
+    const now = await openBuild(build);
+    const num = ids[key];
+    await act(async () => { now().select([num]); });
+
+    // Add an item into the next free slot -> mode stays unchanged, 1 Undo restores initial filters and mode
+    const next_slot = initial_filters.length + 1;
+    await click(inSettings().getByRole('button', { name: `Add filter ${next_slot}` }));
+    await pickFilterItem('iron gear wheel', /^Iron gear wheel$/i);
+    expect(inserterOf(now(), num).stated.filters).toEqual([...initial_filters, itemRef('iron-gear-wheel')]);
+    expect(inserterOf(now(), num).stated.filter_mode).toBe(expected_mode);
+
+    await act(async () => { now().undo(); });
+    expect(inserterOf(now(), num).stated.filters).toEqual(initial_filters);
+    expect(inserterOf(now(), num).stated.filter_mode).toBe(expected_mode);
+
+    // Prepare 2 items, then remove slot 2 -> mode stays unchanged, 1 Undo restores both items and mode
+    await click(inSettings().getByRole('button', { name: `Add filter ${next_slot}` }));
+    await pickFilterItem('iron gear wheel', /^Iron gear wheel$/i);
+    if (initial_filters.length === 0) {
+        await click(inSettings().getByRole('button', { name: 'Add filter 2' }));
+        await pickFilterItem('copper cable', /^Copper cable$/i);
+    }
+    const two_items = inserterOf(now(), num).stated.filters!;
+    expect(two_items).toHaveLength(2);
+    await click(inSettings().getByRole('button', { name: /Filter 2:/ }));
+    const picker = await screen.findByRole('dialog', { name: /Choose an inserter filter/ });
+    await click(within(picker).getByRole('button', { name: 'Clear slot' }));
+    expect(inserterOf(now(), num).stated.filters).toEqual([two_items[0]]);
+    expect(inserterOf(now(), num).stated.filter_mode).toBe(expected_mode);
+
+    await act(async () => { now().undo(); });
+    expect(inserterOf(now(), num).stated.filters).toEqual(two_items);
+    expect(inserterOf(now(), num).stated.filter_mode).toBe(expected_mode);
+
+    // Removing the last filter slot on a wired inserter keeps filter_mode intact too
+    if (wired) {
+        await act(async () => { now().undo(); });
+        await click(inSettings().getByRole('button', { name: /Filter 1:/ }));
+        const last_picker = await screen.findByRole('dialog', { name: /Choose an inserter filter/ });
+        await click(within(last_picker).getByRole('button', { name: 'Clear slot' }));
+        expect(inserterOf(now(), num).stated.filters).toEqual([]);
+        expect(inserterOf(now(), num).stated.filter_mode).toBe(expected_mode);
+        await act(async () => { now().undo(); });
+        expect(inserterOf(now(), num).stated.filter_mode).toBe(expected_mode);
+    }
+});
+
+it('keeps every filter_mode unchanged in a 6-way mixed selection for add/remove with one Undo, surfaces differing modes, and persists restored modes across reload', async () => {
+    const { build, ids } = sixFilterInsertersBuild();
+    const now = await openBuild(build);
+    const all_ids = SINGLE_FILTER_CASES.map(({ key }) => ids[key]);
+    const expectedModes = () => SINGLE_FILTER_CASES.map(({ expected_mode }) => expected_mode);
+    const actualModes = (editor: Editor) => all_ids.map(num => inserterOf(editor, num).stated.filter_mode);
+
+    await act(async () => { now().select(all_ids); });
+
+    // Bulk Add slot 1 across all 6: every inserter gets iron-gear-wheel and keeps its own filter_mode
+    await click(inSettings().getByRole('button', { name: 'Add filter 1' }));
+    await pickFilterItem('iron gear wheel', /^Iron gear wheel$/i);
+    for (const num of all_ids) expect(inserterOf(now(), num).stated.filters).toEqual([itemRef('iron-gear-wheel')]);
+    expect(actualModes(now())).toEqual(expectedModes());
+
+    // Differing modes are explicitly stated beside the shared item, and neither Allow nor Block list is pressed
+    expect(inSettings().getByText(/Different values: Allow list and Block list/i)).toBeTruthy();
+    expect(inSettings().getByRole('button', { name: 'Allow list' }).getAttribute('aria-pressed')).toBe('false');
+    expect(inSettings().getByRole('button', { name: 'Block list' }).getAttribute('aria-pressed')).toBe('false');
+
+    // 1 Undo restores all 6 distinct initial filter lists and modes
+    await act(async () => { now().undo(); });
+    for (const { key, initial_filters, expected_mode } of SINGLE_FILTER_CASES) {
+        expect(inserterOf(now(), ids[key]).stated.filters).toEqual(initial_filters);
+        expect(inserterOf(now(), ids[key]).stated.filter_mode).toBe(expected_mode);
+    }
+
+    // Bulk Add slot 1 + Add slot 2 + Remove slot 2: every mode stays unchanged across add & remove, and 1 Undo restores both items
+    await click(inSettings().getByRole('button', { name: 'Add filter 1' }));
+    await pickFilterItem('iron gear wheel', /^Iron gear wheel$/i);
+    await click(inSettings().getByRole('button', { name: 'Add filter 2' }));
+    await pickFilterItem('copper cable', /^Copper cable$/i);
+    expect(actualModes(now())).toEqual(expectedModes());
+
+    await click(inSettings().getByRole('button', { name: /Filter 2:/ }));
+    const remove_picker = await screen.findByRole('dialog', { name: /Choose an inserter filter/ });
+    await click(within(remove_picker).getByRole('button', { name: 'Clear slot' }));
+    for (const num of all_ids) expect(inserterOf(now(), num).stated.filters).toEqual([itemRef('iron-gear-wheel')]);
+    expect(actualModes(now())).toEqual(expectedModes());
+    await act(async () => { now().undo(); });
+    for (const num of all_ids) expect(inserterOf(now(), num).stated.filters).toEqual([itemRef('iron-gear-wheel'), itemRef('copper-cable')]);
+    expect(actualModes(now())).toEqual(expectedModes());
+
+    // Choosing Block list sets all 6 (clearing the mixed-mode notice); 1 Undo restores mixed modes; Allow list sets all 6
+    await click(inSettings().getByRole('button', { name: 'Block list' }));
+    expect(actualModes(now())).toEqual(all_ids.map(() => 'blacklist'));
+    expect(inSettings().queryByText(/Different values: Allow list and Block list/i)).toBeNull();
+    await act(async () => { now().undo(); });
+    expect(actualModes(now())).toEqual(expectedModes());
+
+    await click(inSettings().getByRole('button', { name: 'Allow list' }));
+    expect(actualModes(now())).toEqual(all_ids.map(() => undefined));
+    await act(async () => { now().undo(); });
+    expect(actualModes(now())).toEqual(expectedModes());
+
+    // Clear all 6 -> choose iron-plate in slot 1 -> restore blueprint filters for the 4 wired inserters -> wired block lists stay blacklist after reload
+    await click(inSettings().getByRole('button', { name: 'Clear filters for 6' }));
+    await click(inSettings().getByRole('button', { name: 'Add filter 1' }));
+    await pickFilterItem('iron plate', /^Iron plate$/i);
+    expect(inserterOf(now(), ids.wired_ans_block).stated.filter_mode).toBe('blacklist');
+    expect(inserterOf(now(), ids.wired_clr_block).stated.filter_mode).toBe('blacklist');
+    await click(inSettings().getByRole('button', { name: 'Use blueprint filters for 4' }));
+    expect(inserterOf(now(), ids.wired_ans_block).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
+    expect(inserterOf(now(), ids.wired_clr_block).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
+
+    const afterReload = await reloadPage();
+    expect(inserterOf(afterReload(), ids.wired_ans_block).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
+    expect(inserterOf(afterReload(), ids.wired_clr_block).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
+});
+
+it('resets an emptied Hand size back to calculated on blur for one and many in one Undo step while keeping empty text focused across reads', async () => {
+    const now = await openBuild(cableBuild());
+    const inserters = now().entities.filter(e => e.kind === 'inserter' && e.row !== null);
+    const [a, b] = inserters;
+    // Use stack-inserters (capacity 16) so Backspace twice goes 16 -> 1 -> ""
+    await act(async () => { now().edit(setValues([a.entity_number, b.entity_number], { name: 'stack-inserter' })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().select([a.entity_number]); });
+
+    const hand = () => inSettings().getByLabelText(/^Hand size/) as HTMLInputElement;
+    expect(hand().value).toBe('16');
+    expect(inserterOf(now(), a.entity_number).stated).not.toHaveProperty('override_stack_size');
+
+    // Backspace twice: 16 -> 1 -> "", hold a background read while focused, confirm "" stays while focused
+    let release!: () => void;
+    beforeRead = () => new Promise<void>(resolve => { release = resolve; });
+    await act(async () => {
+        hand().focus();
+        fireEvent.change(hand(), { target: { value: '1' } });
+        fireEvent.change(hand(), { target: { value: '' } });
+    });
+    expect(hand().value).toBe('');
+    release();
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(hand().value).toBe('');
+
+    // Leaving the emptied field resets to calculated (no hidden override of 1)
+    await act(async () => { fireEvent.blur(hand()); });
+    expect(inserterOf(now(), a.entity_number).stated).not.toHaveProperty('override_stack_size');
+    expect(hand().value).toBe('16');
+
+    // Clearing an existing override (8 -> "") and leaving resets it in one Undo step
+    await act(async () => {
+        hand().focus();
+        fireEvent.change(hand(), { target: { value: '8' } });
+        fireEvent.blur(hand());
+    });
+    expect(inserterOf(now(), a.entity_number).stated).toMatchObject({ override_stack_size: 8 });
+    await act(async () => {
+        hand().focus();
+        fireEvent.change(hand(), { target: { value: '' } });
+        fireEvent.blur(hand());
+    });
+    expect(inserterOf(now(), a.entity_number).stated).not.toHaveProperty('override_stack_size');
+    expect(hand().value).toBe('16');
+    await act(async () => { now().undo(); });
+    expect(inserterOf(now(), a.entity_number).stated).toMatchObject({ override_stack_size: 8 });
+
+    // Multi-inserter: differing overrides (4 and 9) cleared to "" and left reset both in one Undo step
+    await act(async () => {
+        now().edit(editInOneStep([
+            setValues([a.entity_number], { override_stack_size: 4 }),
+            setValues([b.entity_number], { override_stack_size: 9 }),
+        ]));
+    });
+    await act(async () => { now().select([a.entity_number, b.entity_number]); });
+    await act(async () => {
+        hand().focus();
+        fireEvent.change(hand(), { target: { value: '1' } });
+        fireEvent.change(hand(), { target: { value: '' } });
+        fireEvent.blur(hand());
+    });
+    expect(inserterOf(now(), a.entity_number).stated).not.toHaveProperty('override_stack_size');
+    expect(inserterOf(now(), b.entity_number).stated).not.toHaveProperty('override_stack_size');
+    await act(async () => { now().undo(); });
+    expect(inserterOf(now(), a.entity_number).stated).toMatchObject({ override_stack_size: 4 });
+    expect(inserterOf(now(), b.entity_number).stated).toMatchObject({ override_stack_size: 9 });
+});
+
+it('shows which hand size counts from the read when an override exceeds capacity and hides it within the limit', async () => {
+    const now = await openBuild(cableBuild());
+    const target = now().entities.find(e => e.kind === 'inserter' && e.row !== null)!;
+    await act(async () => { now().edit(setValues([target.entity_number], { name: 'stack-inserter' })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().select([target.entity_number]); });
+
+    const hand = () => inSettings().getByLabelText('Hand size') as HTMLInputElement;
+    // Set explicit override 16 on stack inserter (within capacity 16 -> no capped note)
+    await act(async () => {
+        fireEvent.change(hand(), { target: { value: '15' } });
+        fireEvent.change(hand(), { target: { value: '16' } });
+        fireEvent.blur(hand());
+    });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(document.getElementById('layout-settings')?.querySelector('[data-capped-hand-size]')).toBeNull();
+
+    // Switch Type to Inserter (capacity 4): saved value stays 16, and beside the field stands that 4 counts
+    await chooseSelect(inSettings(), /^Type$/, /^Inserter$/);
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await waitFor(() => expect(inserterOf(now(), target.entity_number).row?.stack_size).toBe(4), SLOW);
+    expect(inserterOf(now(), target.entity_number).stated).toMatchObject({ override_stack_size: 16 });
+    expect(hand().value).toBe('16');
+    const capped = document.getElementById('layout-settings')?.querySelector('[data-capped-hand-size]');
+    expect(capped?.textContent).toMatch(/4/);
+
+    // Lowering override to 4 (within limit): note disappears
+    await act(async () => {
+        fireEvent.change(hand(), { target: { value: '4' } });
+        fireEvent.blur(hand());
+    });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(document.getElementById('layout-settings')?.querySelector('[data-capped-hand-size]')).toBeNull();
+});
+
+it('does not rerun calculatedQueryOf when moving the picture camera on single or multi overridden inserters', async () => {
+    let calculated_queries = 0;
+    const originalStringify = JSON.stringify;
+    vi.spyOn(JSON, 'stringify').mockImplementation((value: unknown, ...rest: unknown[]) => {
+        if (Array.isArray(value) && value.length === 2 && Array.isArray(value[0])
+            && value[1] !== null && typeof value[1] === 'object' && 'format' in value[1]) {
+            calculated_queries += 1;
+        }
+        return (originalStringify as (...args: unknown[]) => string)(value, ...rest);
+    });
+    const now = await openBuild(cableBuild());
+    const inserters = now().entities.filter(e => e.kind === 'inserter' && e.row !== null);
+    const [a, b] = inserters;
+
+    // Single overridden inserter
+    await act(async () => { now().select([a.entity_number]); });
+    await act(async () => { now().edit(setValues([a.entity_number], { override_stack_size: 8 })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    const before_single = calculated_queries;
+    expect(before_single).toBeGreaterThan(0);
+    for (const x of [10, 20, 30]) await act(async () => { now().setCamera({ x, y: 5, zoom: 1 }); });
+    expect(calculated_queries).toBe(before_single);
+
+    // Multi overridden inserters
+    await act(async () => { now().select([a.entity_number, b.entity_number]); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    const before_many = calculated_queries;
+    expect(before_many).toBeGreaterThan(before_single);
+    for (const x of [40, 50, 60]) await act(async () => { now().setCamera({ x, y: 5, zoom: 1 }); });
+    expect(calculated_queries).toBe(before_many);
+});
+
+it('deletes stale hand-size drafts on base change, entity removal, and opening another build', async () => {
+    const now = await openBuild(cableBuild());
+    const inserters = now().entities.filter(e => e.kind === 'inserter' && e.row !== null);
+    const [a, b] = inserters;
+    const expected_hand = String(inserterOf(now(), a.entity_number).row!.stack_size);
+    const hand = () => inSettings().getByLabelText(/^Hand size/) as HTMLInputElement;
+
+    // 1. Type "2.5" in A -> set 3 on [A, B] -> Undo -> select A: "2.5" must NOT come back
+    await act(async () => { now().select([a.entity_number]); });
+    await act(async () => { fireEvent.change(hand(), { target: { value: '2.5' } }); });
+    expect(hand().value).toBe('2.5');
+    await act(async () => { now().select([a.entity_number, b.entity_number]); });
+    await act(async () => {
+        fireEvent.change(hand(), { target: { value: '3' } });
+        fireEvent.blur(hand());
+    });
+    await act(async () => { now().undo(); });
+    await act(async () => { now().select([a.entity_number]); });
+    expect(hand().value).toBe(expected_hand);
+
+    // 2. Place a fresh trailing inserter, type "2.5", remove it, place a new inserter getting the same number: "2.5" must NOT show
+    await act(async () => { now().edit(placeEntities([{ name: 'stack-inserter', position: { x: 25.5, y: 25.5 }, direction: 0 }])); });
+    const placed_num = Math.max(...now().entities.map(e => e.entity_number));
+    await act(async () => { now().select([placed_num]); });
+    await act(async () => { fireEvent.change(hand(), { target: { value: '2.5' } }); });
+    expect(hand().value).toBe('2.5');
+    await act(async () => { now().edit(removeEntities([placed_num])); });
+    await act(async () => { now().edit(placeEntities([{ name: 'stack-inserter', position: { x: 27.5, y: 25.5 }, direction: 0 }])); });
+    const replacement_num = Math.max(...now().entities.map(e => e.entity_number));
+    expect(replacement_num).toBe(placed_num);
+    await act(async () => { now().select([replacement_num]); });
+    expect(hand().value).not.toBe('2.5');
+
+    // 3. Type "2.5" in A, then open another build with the same entity number: "2.5" must NOT show
+    await act(async () => { now().select([a.entity_number]); });
+    await act(async () => { fireEvent.change(hand(), { target: { value: '2.5' } }); });
+    expect(hand().value).toBe('2.5');
+    const second_build = cableBuild();
+    const { format, ...rest } = second_build;
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await act(async () => {
+        fireEvent.change(input, { target: { files: [new File([JSON.stringify({ format, name: 'Second build', ...rest })], 'second.json')] } });
+    });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().select([a.entity_number]); });
+    expect(hand().value).toBe(expected_hand);
+});
+
+it('keeps circuit-filter mode, unanswered circuit detection, Connections links, and front-end supply working for inserters outside the chosen section', async () => {
+    const at = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x, y }, ...more });
+    let build = emptyLayoutForm(inputs.research)._layout!.build;
+    const apply = (edit: ReturnType<typeof placeEntities> | ReturnType<typeof setValues> | ReturnType<typeof setEntityAdditions>) => {
+        const outcome = edit(build, edit_data);
+        if (outcome.kind !== 'edited') throw new Error(outcome.reason);
+        build = outcome.build;
+    };
+    // Section 1 (gears) at y=1.5: infinity chest (1) -> inserter (2) -> gears machine (3) -> inserter (4) -> steel chest (5)
+    // Section 2 (iron-stick) at y=20.5: infinity chest (6) -> inserter (7) -> belt (8,9,10) -> front-pickup inserter (11) -> stick machine (12) -> wired unanswered inserter (13) -> steel chest (14)
+    apply(placeEntities([
+        at('infinity-chest', -1.5, 1.5), // 1
+        at('stack-inserter', -0.5, 1.5, { direction: 12 }), // 2: picks west from chest 1, drops east into machine 3
+        at('assembling-machine-3', 1.5, 1.5), // 3: gears
+        at('stack-inserter', 3.5, 1.5, { direction: 12 }), // 4: picks west from machine 3, drops east into chest 5
+        at('steel-chest', 4.5, 1.5), // 5
+
+        at('infinity-chest', -1.5, 20.5), // 6
+        at('stack-inserter', -0.5, 20.5, { direction: 12 }), // 7: feeds belt 8
+        at('turbo-transport-belt', 0.5, 20.5, { direction: 4 }), // 8
+        at('turbo-transport-belt', 1.5, 20.5, { direction: 4 }), // 9
+        at('turbo-transport-belt', 2.5, 20.5, { direction: 4 }), // 10
+        at('stack-inserter', 3.5, 20.5, { direction: 12 }), // 11: front-straight-end pickup from belt 10, drops east into machine 12
+        at('assembling-machine-3', 5.5, 20.5), // 12: iron-stick
+        at('stack-inserter', 7.5, 20.5, { direction: 12 }), // 13: wired unanswered output inserter
+        at('steel-chest', 8.5, 20.5), // 14
+    ]));
+    apply(setValues([1, 6], {
+        infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false },
+    }));
+    apply(setValues([3], { recipe: 'iron-gear-wheel' }));
+    apply(setValues([12], { recipe: 'iron-stick' }));
+    apply(setValues([2], { use_filters: true, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' }] }));
+    apply(setValues([11], {
+        use_filters: true,
+        filters: [{ index: 1, name: 'stone', quality: 'normal', comparator: '=' }],
+        filter_mode: 'blacklist',
+    }));
+    apply(setValues([13], {
+        use_filters: true,
+        filters: [{ index: 1, name: 'stone', quality: 'normal', comparator: '=' }],
+        filter_mode: 'blacklist',
+    }));
+    build = withCircuits(build, 11, ['filters']);
+    build = withCircuits(build, 13, ['filters']);
+    apply(setEntityAdditions([11], { filters: [itemRef('copper-plate')], front_end_supply: 'moving' }));
+    // Choose only the gears section (entities 1..5) so the stick line (6..14) is excluded from the chosen section
+    build = { ...build, section: { entities: [1, 2, 3, 4, 5] } };
+
+    const now = await openBuild(build);
+    expect(now().facts.chosen).not.toBeNull();
+    // Both excluded wired inserters stay in circuit_filters: 11 answered (true), 13 unanswered (false)
+    expect(now().facts.circuit_filters.get(11)).toBe(true);
+    expect(now().facts.circuit_filters.get(13)).toBe(false);
+    expect(inserterOf(now(), 11).row).toBeNull();
+
+    // 1. Excluded unanswered wired inserter (13): shows circuit notice, does NOT offer restore, clearing keeps blacklist
+    await act(async () => { now().select([13]); });
+    expect(inSettings().getByText("A circuit sets this inserter's filters.")).toBeTruthy();
+    expect(inSettings().queryByRole('button', { name: 'Use blueprint filters' })).toBeNull();
+    await click(inSettings().getByRole('button', { name: 'Clear filters' }));
+    expect(inserterOf(now(), 13).stated).toMatchObject({ filters: [], filter_mode: 'blacklist' });
+    await act(async () => { now().undo(); });
+    expect(inserterOf(now(), 13).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
+
+    // 2. Excluded answered wired inserter (11): single clear preserves blacklist & 1 Undo restores copper-plate + blacklist
+    await act(async () => { now().select([11]); });
+    expect(inSettings().getByRole('button', { name: 'Use blueprint filters' })).toBeTruthy();
+    await click(inSettings().getByRole('button', { name: 'Clear filters' }));
+    expect(inserterOf(now(), 11).stated).toMatchObject({ filters: [], filter_mode: 'blacklist' });
+    await act(async () => { now().undo(); });
+    expect(inserterOf(now(), 11).stated).toMatchObject({ filters: [itemRef('copper-plate')], filter_mode: 'blacklist' });
+
+    // 3. Connections on excluded inserter (11): shows Takes from (Belt link), Drops into (Machine link), and editable Front-end supply (NOT unused)
+    await click(inSettings().getByRole('tab', { name: 'Connections' }));
+    expect(document.getElementById('layout-settings')?.querySelector('[data-unused-field="front_end_supply"]')).toBeNull();
+    const takes_row = inSettings().getByText('Takes from').nextElementSibling as HTMLElement;
+    const drops_row = inSettings().getByText('Drops into').nextElementSibling as HTMLElement;
+    expect(within(takes_row).getByRole('button', { name: /Belt/ })).toBeTruthy();
+    expect(within(drops_row).getByRole('button', { name: /Machine/ })).toBeTruthy();
+    expect(inSettings().getByRole('combobox', { name: 'Front-end supply' }).textContent).toBe('Under-fed and moving');
+
+    // Bulk Connections selection [gears inserter 2, excluded stick front-pickup 11]: includes 11 in Front-end supply edit
+    await act(async () => { now().select([2, 11]); });
+    expect(inSettings().getByText('Applies to 1 of 2 selected inserters (front pickups only).')).toBeTruthy();
+    await chooseSelect(inSettings(), 'Front-end supply for 1 of 2 inserters', 'Draining');
+    expect(inserterOf(now(), 11).stated).toMatchObject({ front_end_supply: 'drained' });
+    await act(async () => { now().undo(); });
+    expect(inserterOf(now(), 11).stated).toMatchObject({ front_end_supply: 'moving' });
+
+    // Clicking Drops into link on excluded inserter selects the stick machine and focuses #layout-settings
+    await act(async () => { now().select([11]); });
+    await click(within(inSettings().getByText('Drops into').nextElementSibling as HTMLElement).getByRole('button', { name: /Machine/ }));
+    expect(document.activeElement?.id).toBe('layout-settings');
+    expect(now().selected?.entity_number).toBe(12);
+
+    // 4. Mixed clear [gears inserter 2, excluded stick inserter 11] + Undo + reload + include whole build + restore blueprint filters -> stone stays blacklist
+    await act(async () => { now().select([2, 11]); });
+    await click(inSettings().getByRole('tab', { name: 'General' }));
+    await click(inSettings().getByRole('button', { name: 'Clear filters for 2' }));
+    expect(inserterOf(now(), 2).stated).not.toHaveProperty('filters');
+    expect(inserterOf(now(), 11).stated).toMatchObject({ filters: [], filter_mode: 'blacklist' });
+    await act(async () => { now().undo(); });
+    expect(inserterOf(now(), 2).stated).toMatchObject({ filters: [itemRef('iron-plate')] });
+    expect(inserterOf(now(), 11).stated).toMatchObject({ filters: [itemRef('copper-plate')], filter_mode: 'blacklist' });
+
+    await click(inSettings().getByRole('button', { name: 'Clear filters for 2' }));
+    const afterReload = await reloadPage();
+    // Include whole build (clear section choice), select 11, click Use blueprint filters -> stone + blacklist intact
+    await act(async () => {
+        afterReload().edit(open => {
+            const { section: _old, ...rest } = open;
+            void _old;
+            return editedTo(rest);
+        });
+    });
+    await waitFor(() => expect(afterReload().facts.chosen).toBeNull(), SLOW);
+    await act(async () => { afterReload().select([11]); });
+    await click(inSettings().getByRole('button', { name: 'Use blueprint filters' }));
+    expect(inserterOf(afterReload(), 11).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
+});

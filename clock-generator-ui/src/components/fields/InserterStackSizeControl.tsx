@@ -4,13 +4,30 @@ import type { InserterFormData } from '@/utils/configForm/formData';
 import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
 import { StackSizeField } from '@/components/StackSizeField';
 
-/** Uses the existing omitted stack_size contract when the override is off. */
-export function InserterStackSizeControl({ value, label, id, compact = false, onChange }: {
+/** Inline override mode for the Layout editor (no checkbox; typing overrides directly and preserves unfinished text). */
+interface OverrideModeProps {
+    label?: string;
+    input_aria_label: string;
+    described_by?: string;
+    shrink_label?: boolean;
+    placeholder?: string;
+    problem?: string;
+    draft: {
+        text: string;
+        value: number | null;
+        onChange: (text: string) => void;
+        onBlur?: () => void;
+    };
+}
+
+/** Uses the existing omitted stack_size contract when the override is off, or inline override mode in the Layout editor. */
+export function InserterStackSizeControl({ value, label, id, compact = false, onChange, override_mode }: {
     value: Pick<InserterFormData, 'prototype' | 'stack_size'>;
     label: string;
-    id: string;
+    id?: string;
     compact?: boolean;
-    onChange: (stackSize: number | undefined) => void;
+    onChange?: (stackSize: number | undefined) => void;
+    override_mode?: OverrideModeProps;
 }) {
     const automatic_size = effectiveInserterStackSize({ prototype: value.prototype });
     const known_capacity = Number.isFinite(automatic_size);
@@ -23,6 +40,19 @@ export function InserterStackSizeControl({ value, label, id, compact = false, on
         setEditingUnknown(false);
         setEmptyDraft(false);
     }
+    if (override_mode !== undefined) {
+        return <StackSizeField
+            id={id}
+            label={override_mode.label ?? 'Hand size'}
+            min={1}
+            shrink_label={override_mode.shrink_label}
+            placeholder={override_mode.placeholder}
+            input_aria_label={override_mode.input_aria_label}
+            described_by={override_mode.described_by}
+            problem={override_mode.problem}
+            draft={override_mode.draft}
+        />;
+    }
     const overriding = value.stack_size !== undefined || editing_unknown;
     return <Box onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) setEmptyDraft(false);
@@ -33,8 +63,8 @@ export function InserterStackSizeControl({ value, label, id, compact = false, on
             onChange={(_, checked) => {
                 setEditingUnknown(checked && !known_capacity);
                 setEmptyDraft(false);
-                if (!checked) onChange(undefined);
-                else if (known_capacity) onChange(automatic_size);
+                if (!checked) onChange?.(undefined);
+                else if (known_capacity) onChange?.(automatic_size);
             }} />} />
         <StackSizeField id={id} disabled={!overriding}
             value={overriding ? empty_draft ? null : value.stack_size ?? null : known_capacity ? automatic_size : null}
@@ -44,7 +74,7 @@ export function InserterStackSizeControl({ value, label, id, compact = false, on
             onValueChange={n => {
                 // Keep the field blank while replacing text, retaining the last committed override.
                 setEmptyDraft(n === null);
-                if (n !== null) onChange(n);
+                if (n !== null) onChange?.(n);
             }}
             min={1} sx={{ width: compact ? 160 : '100%', maxWidth: '100%', alignSelf: compact && known_capacity ? 'center' : undefined }} />
     </Box>;

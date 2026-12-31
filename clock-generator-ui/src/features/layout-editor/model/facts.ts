@@ -1,12 +1,21 @@
 import { useMemo } from 'react';
-import { isBlockingQuestion, type ItemRef, type LayoutEdit, type RecipeRef } from 'clock-generator/light';
-import type { ImportBuild, ImportCutLane, ImportEntity, ImportNote, ImportQuestion, ImportSpeed, LayoutBuild, LayoutBuildRead, ResearchBonuses } from 'clock-generator/browser';
+import { isBlockingQuestion, type ImportList, type ItemRef, type LabelKind, type LayoutEdit, type RecipeRef } from 'clock-generator/light';
+import type { Config, ImportBuild, ImportCutLane, ImportEntity, ImportNote, ImportQuestion, ImportSpeed, LayoutBuild, LayoutBuildRead, ResearchBonuses } from 'clock-generator/browser';
 import { BLUEPRINT_PROMPTS, type BlueprintNoteValues } from '@/utils/blueprintPaste';
+import { configToFormData } from '@/utils/configForm/configMapping';
+import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
 import { editedTo } from '@/utils/configForm/layoutForm';
+import { entityKindOf } from '@/utils/layoutSizes';
 import type { LayoutRead } from '@/worker/layoutTypes';
 import { beltStatementsIn, contractFieldOf, stateBeltEdit, statedBeltsOf, type BeltPatch, type LaneField, type LaneNumber, type Stated, type StatedBelt } from './belts';
 import type { EditorEntity } from './entities';
-import { stateEdit } from './statements';
+import { recordsIn, stateEdit } from './statements';
+
+/** Ground pickup or drop ends of a left-out inserter, with its connected build entity when only one end is on the ground */
+export interface GroundInserterEnds {
+    end: 'pickup' | 'drop' | 'both';
+    connected?: { type: LabelKind; id: number };
+}
 
 /** The tiles of one belt state different values for a field, as after two belts were joined. The user has to choose one. */
 export interface BeltConflict {
@@ -75,6 +84,18 @@ export interface BuildFacts {
     blockers: Required<Pick<ImportBuild, 'missing_circuit_recipes' | 'requester_blockers' | 'silo_blockers' | 'paste_causes' | 'stated_contradictions'>>;
     /** The recipes to choose from for each machine whose recipe a circuit sets */
     circuit_recipes: ReadonlyMap<number, readonly string[]>;
+    /** Inserters whose filters a circuit sets (from the open build); `true` when a circuit answer is stated, `false` when using the blueprint fallback */
+    circuit_filters: ReadonlyMap<number, boolean>;
+    /** Ground-pickup or ground-drop inserters left out of the clock across the whole build, with their connected end when one exists */
+    ground_inserters: ReadonlyMap<number, GroundInserterEnds>;
+    /** Whole-build rows when a chosen section excludes entities from `entity.row`; null when no section is chosen or before the first read */
+    whole_rows: {
+        machines: MachineFormData[];
+        drills: DrillFormData[];
+        inserters: InserterFormData[];
+        belts: BeltFormData[];
+        chests: ChestFormData[];
+    } | null;
     /** What is stated and changes nothing, by the name that its field has in the contract */
     unused: readonly { entity_number: number; field: string; lane?: LaneNumber }[];
     /** Every group of entities connected by inserters or drills, also when the build has only one section */
@@ -97,6 +118,9 @@ export interface BuildFacts {
 }
 
 const LIST_OF: Readonly<Partial<Record<EditorEntity['kind'], ImportSpeed['list']>>> = { machine: 'machines', drill: 'drills', chest: 'chests' };
+const KIND_OF_LIST: Readonly<Record<ImportList, LabelKind>> = {
+    machines: 'machine', drills: 'drill', belts: 'belt', chests: 'chest', inserters: 'inserter',
+};
 
 function questionOf(question: LayoutBuildRead['questions'][number]): BuildQuestion {
     if (question.kind !== 'belt-addition') return { ...question, blocks: isBlockingQuestion(question) };
@@ -112,12 +136,25 @@ function readStatusOf(raw_read: LayoutRead | null): { read_state: BuildReadState
     return { read_state: 'problem', read_error: BLUEPRINT_PROMPTS[raw_read.problem].text };
 }
 
-function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): Omit<BuildFacts, 'beltOf' | 'has_section'> {
+function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): Omit<BuildFacts, 'beltOf' | 'has_section' | 'circuit_filters'> {
     const {
         notes = [], ignored = [], shared_lanes = [], single_item_lanes = [], research, units = [], parts = [], products = [], speeds = [], selection,
         circuit_recipe_choices = [], missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], paste_causes = [],
-        stated_contradictions = [],
+        stated_contradictions = [], ground_inserters: read_ground_inserters = [], whole,
     }: Partial<ImportBuild> = read?.build ?? {};
+    const all_ground_inserters = whole?.ground_inserters ?? read_ground_inserters;
+    const whole_rows: BuildFacts['whole_rows'] = whole == null
+        ? null
+        : (({ machines, inserters, belts, chests, drills }) => ({ machines, inserters, belts, chests, drills: drills?.configs ?? [] }))(
+            configToFormData({
+                setpoint: { item: { name: '', quality: 'normal' }, items_per_second: 1, copies: 1 },
+                machines: whole.machines,
+                drills: { configs: whole.drills },
+                inserters: whole.inserters,
+                belts: whole.belts,
+                chests: whole.chests,
+            } as Config, 'blueprint'),
+        );
     const note_context: BuildFacts['note_context'] = read === null ? null : {
         copy_offset: read.build.copy_offset,
         belts: read.build.belts,
@@ -151,6 +188,11 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         read_error,
         blockers: { missing_circuit_recipes, requester_blockers, silo_blockers, paste_causes, stated_contradictions },
         circuit_recipes: new Map(circuit_recipe_choices.map(({ entity_number, options }) => [entity_number, options])),
+        ground_inserters: new Map(all_ground_inserters.map(({ entity_number, end, connected }) => [
+            entity_number,
+            { end, ...(connected !== undefined && { connected: { type: KIND_OF_LIST[connected.list], id: connected.id } }) },
+        ])),
+        whole_rows,
         unused: (read?.unused ?? []).map(({ field, ...where }) => ({ ...where, field: contractFieldOf(field) })),
         groups,
         sections: parts.map(({ key, units: of_part, copies }) => ({
@@ -169,10 +211,19 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
 }
 
 const hasSectionIn = (build: LayoutBuild): boolean => (build.section?.entities?.length ?? 0) > 0 || build.section?.product !== undefined;
+const circuitFilterEntriesIn = (build: LayoutBuild): [number, boolean][] =>
+    recordsIn(build)
+        .filter(record => entityKindOf(record.prototype) === 'inserter' && record.circuit_set?.filters !== undefined)
+        .map(record => [record.entity_number, record.circuit_set!.filters !== null]);
 
 /** The facts of a build by its last read, which can be of the build before the last edit; what the belts state is of the build itself */
 export function factsOf(build: LayoutBuild, read: LayoutBuildRead | null): BuildFacts {
-    return { ...readFactsOf(read), has_section: hasSectionIn(build), beltOf: beltFinderOf(statedBeltsOf(beltStatementsIn(build), read)) };
+    return {
+        ...readFactsOf(read),
+        circuit_filters: new Map(circuitFilterEntriesIn(build)),
+        has_section: hasSectionIn(build),
+        beltOf: beltFinderOf(statedBeltsOf(beltStatementsIn(build), read)),
+    };
 }
 const beltFinderOf = (belts: ReadonlyMap<number, StatedBelt>): BuildFacts['beltOf'] => ({ entity_number }) => belts.get(entity_number) ?? null;
 
@@ -181,10 +232,15 @@ export function useBuildFacts(build: LayoutBuild, read: LayoutBuildRead | null, 
     const of_read = useMemo(() => readFactsOf(read), [read]);
     const status = useMemo(() => readStatusOf(raw_read), [raw_read]);
     const has_section = hasSectionIn(build);
+    const circuit_entries = useMemo(() => JSON.stringify(circuitFilterEntriesIn(build)), [build]);
+    const circuit_filters = useMemo(
+        () => new Map(JSON.parse(circuit_entries) as [number, boolean][]),
+        [circuit_entries],
+    );
     // an edit gives a new build, and most of them state nothing new of a belt
     const statements = useMemo(() => JSON.stringify(beltStatementsIn(build)), [build]);
     const beltOf = useMemo(() => beltFinderOf(statedBeltsOf(JSON.parse(statements) as ReturnType<typeof beltStatementsIn>, read)), [statements, read]);
-    return useMemo(() => ({ ...of_read, ...status, has_section, beltOf }), [of_read, status, has_section, beltOf]);
+    return useMemo(() => ({ ...of_read, ...status, circuit_filters, has_section, beltOf }), [of_read, status, circuit_filters, has_section, beltOf]);
 }
 
 export type BuildAnswer = ItemRef | RecipeRef | string | number | null | undefined;
