@@ -54,10 +54,13 @@ Every numeric key is compared with `<` and `>`, never subtracted, so two `Infini
    - `|rate_off_target| <= 1e-6` per second (`TARGET_RATE_TOLERANCE`), or
    - it is a rounded whole-tick clock tried on its rounded period (`rounded.tried_on_its_window_cycle`), runs faster than the setpoint (`rate_off_target > 0`), stays within machine capacity (`rounded.within_machines`), and satisfies `rate_off_target / setpoint <= 0.001 + 1e-12` (`ROUNDED_CLOCK_MAX_FAST`, at most 0.1% fast).
 
+   `recovery_untried` is true only when the clock meets the setpoint, the build has no deadlock risk, and disturbance trials could not run (`holds && disturbance_trial === null && disturbance_trial_not_tried !== undefined`).
+   On a build with a deadlock risk, `eligibilityOf` always sets `recovery_untried` to `false`, even when disturbance trials could not run, so both exact and allowed rounded clocks stay in Tier 0 or Tier 1 rather than dropping to Tier 2.
+
    The five tiers are:
-   - **Tier 0:** meets the setpoint within `1e-6` per second, with recovery tried (`!recovery_untried` and `runs_fast === undefined`).
-   - **Tier 1:** meets the setpoint as an allowed rounded clock, with recovery tried (`!recovery_untried` and `runs_fast !== undefined`).
-   - **Tier 2:** meets the setpoint, with recovery not tried (`recovery_untried === true`). `recovery_untried` is checked before `runs_fast`, so a rounded clock whose recovery was not tried is in Tier 2.
+   - **Tier 0:** meets the setpoint within `1e-6` per second (`runs_fast === undefined`), with recovery tried or on a deadlock-risk build (`!recovery_untried`).
+   - **Tier 1:** meets the setpoint as an allowed rounded clock (`runs_fast !== undefined`), with recovery tried or on a deadlock-risk build (`!recovery_untried`).
+   - **Tier 2:** meets the setpoint (exact or allowed rounded) on a build without a deadlock risk, when recovery could not be tried (`recovery_untried === true`). `recovery_untried` is checked before `runs_fast`, so on a build without a deadlock risk a rounded clock whose recovery could not be tried is in Tier 2.
    - **Tier 3:** does not meet the setpoint, is not a rounded clock, satisfies `counts_as_holding` and `rate_off_target > 1e-6` per second, and either has a deadlock risk or had recovery tried (`stable_above_target === true`).
    - **Tier 4:** all remaining clocks.
 

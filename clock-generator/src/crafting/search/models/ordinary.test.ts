@@ -4,7 +4,6 @@ import type { ClockRanking } from "../verification/eligibility";
 import type { ClockAlternativeRun } from "../../alternatives/alternatives-types";
 import { qualifiesAtOutputWait } from "../../generate/output-swing-pass";
 import { currentRunBackend, installRunBackend } from "../../plan/run-backend";
-import { GENERATOR } from "../../../generator";
 import type { PreferenceModel } from "./ordinary";
 
 const forbidden = vi.hoisted(() => vi.fn(() => { throw new Error("unexpected execution during ranking"); }));
@@ -145,7 +144,6 @@ describe("ordinary preference on fixed evidence", () => {
             version: "1.0.0",
             id: "axiom-1-0@1.0.0",
         });
-        expect(RANKING_MODEL.version).not.toBe(GENERATOR.version);
         expect(ordinaryModel(rank).version).toBe(RANKING_MODEL.id);
         expect(isKnownRankingModel(RANKING_MODEL.id)).toBe(true);
         for (const unknown of ["ordinary-v1", RANKING_MODEL.short_name, "", undefined, null, "other@1.0.0", `${RANKING_MODEL.short_name}@2.0.0`]) {

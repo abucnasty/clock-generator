@@ -273,13 +273,12 @@ export function listing(s: State, merged = true): Listing {
     const display = combined.alternatives.length ? combined.selected_index : null;
     const alternatives = [...combined.alternatives];
     const order = [...combined.order];
-    const model = modelOf(s);
-    const { order: table_order, reasons: table_reasons } = combineWithModel(model,
+    const { order: table_order, reasons: table_reasons } = combineWithModel(modelOf(s),
         [{ signature: "table", alternatives }], row => row.ranking);
     const wait = s.output?.report?.wait;
     const preferred = preferredIndex(alternatives, table_order, wait);
     return { alternatives, order, table_order, reasons, table_reasons, recommendation, display, preferred,
-        ranking_model: model.version, occurrences: alternatives.map(row => rows.get(row)!) };
+        ranking_model: combined.ranking_model, occurrences: alternatives.map(row => rows.get(row)!) };
 }
 
 function omit(s: State, id: string, reason: string) {
