@@ -1,4 +1,5 @@
 /** What the user stated in the records of a build, from and to the additions and the row numbers that the import of today reads */
+import { PLACES, SECONDARY_SETPOINT } from "../build/edits/places";
 import type { EntityRecord } from "../entities/record/all";
 import type { KindName } from "../entities/record/kinds";
 import { isRecord } from "../entities/record/refusal";
@@ -10,24 +11,8 @@ type Json = Record<string, unknown>;
 type Additions = NonNullable<BuildStatements["additions"]>;
 type Statements = Pick<BuildStatements, "additions" | "numbers">;
 
-/** Where a record has each addition of an entity: a field of its own, or one inside another field */
-const PLACES: Readonly<Record<keyof EntityAddition, readonly [string, string?]>> = {
-    crafting_speed: ["overrides", "crafting_speed"],
-    productivity: ["overrides", "productivity"],
-    energy_consumption_bonus: ["overrides", "energy_consumption_bonus"],
-    speed_bonus: ["overrides", "speed_bonus"],
-    enable_control: ["overrides", "enable_control"],
-    recipe: ["circuit_set", "recipe"],
-    filters: ["circuit_set", "filters"],
-    fuel: ["fuel"],
-    ore: ["ore"],
-    front_end_supply: ["front_end_supply"],
-    contents: ["contents"],
-    remove_cargo: ["remove_cargo"],
-    output_end: ["output_end"],
-};
 const LANE_FIELDS: Readonly<Record<keyof LaneAddition, string>> = {
-    item: "item", supply_rate: "supply_rate", lane_end: "lane_end", sharing: "sharing", stack_size: "stack_size", export_rate: "secondary_setpoint",
+    item: "item", supply_rate: "supply_rate", lane_end: "lane_end", sharing: "sharing", stack_size: "stack_size", export_rate: SECONDARY_SETPOINT.record,
 };
 const LANES = [["lane_1", "1"], ["lane_2", "2"]] as const;
 

@@ -1,4 +1,4 @@
-import type { BlueprintEntityRead } from './blueprint-entities';
+import { ofKind, type BuildEntity } from './build-entity';
 import type { BeltPickupLayout } from '../common/belt-pickup-layout';
 import { runsWithoutBendLimits } from '../entities/inserter/metadata/inserter-spec';
 import { GRID, isNumber } from './inserter-ends';
@@ -311,7 +311,7 @@ export const READ_PICKUP_CASES: readonly string[] = [
 
 
 /** A vehicle end's case was read only with the vehicle turned a whole quarter */
-export const quarterTurned = (entity: BlueprintEntityRead | undefined) => Number.isInteger((entity?.orientation ?? 0) * 4);
+export const quarterTurned = (entity: BuildEntity | undefined) => Number.isInteger((ofKind(entity, "vehicle")?.orientation ?? 0) * 4);
 
 
 // ---------------------------------------------------------------- drops
@@ -596,12 +596,12 @@ const both = (end: LaneEnd, basis: Basis): EndCase => ({ ends: [end, end], bases
 
 
 /** Whether a loader at the end of a line removes every item it takes: see `laneEnds` */
-export function loaderVoids(world: BuildWorld, read: ReadonlyMap<number, BlueprintEntityRead>, data: GeometryData, loader: BeltPiece, before: BeltPiece): boolean {
+export function loaderVoids(world: BuildWorld, read: ReadonlyMap<number, BuildEntity>, data: GeometryData, loader: BeltPiece, before: BeltPiece): boolean {
     if (loader.end !== "input" || !loader.loader || loader.loader.chest === null) return false;
     const chest = world.entity(loader.loader.chest);
-    const settings = read.get(loader.loader.chest)?.infinity;
+    const settings = ofKind(read.get(loader.loader.chest), "chest")?.infinity;
     if (!chest || chest.prototype !== "infinity-container" || !settings || !settings.remove_unfiltered_items || settings.filters.length > 0) return false;
-    if ((read.get(loader.entity_number)?.filters.length ?? 0) > 0) return false;
+    if ((ofKind(read.get(loader.entity_number), "loader")?.filters.length ?? 0) > 0) return false;
     const speed = (n: string) => data[n]?.speed;
     const a = speed(loader.name), b = speed(before.name);
     return isNumber(a) && isNumber(b) && a >= b;
@@ -614,7 +614,7 @@ export function loaderVoids(world: BuildWorld, read: ReadonlyMap<number, Bluepri
  * holds the pieces already followed, so that a loop is found across a side load too, and `dropped_onto` the pieces that
  * something drops onto.
  */
-export function laneEnds(world: BuildWorld, read: ReadonlyMap<number, BlueprintEntityRead>, data: GeometryData, pickup: BeltPiece, dropped_onto: ReadonlySet<number>, seen = new Set<number>()): EndCase {
+export function laneEnds(world: BuildWorld, read: ReadonlyMap<number, BuildEntity>, data: GeometryData, pickup: BeltPiece, dropped_onto: ReadonlySet<number>, seen = new Set<number>()): EndCase {
     let piece: BeltPiece | undefined = pickup;
     while (true) {
         if (!beltPiece(piece)) return both("unknown", "unread");

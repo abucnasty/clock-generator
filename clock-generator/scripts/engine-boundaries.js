@@ -38,12 +38,14 @@ function checkAssessment(from, to) {
 const recordLayers = [
     { name: "The record of an entity", files: /^src\/entities\/(?:record\/|[^/]+\/record\.ts$)/ },
     { name: "src/blueprint-io/", files: /^src\/blueprint-io\// },
-    { name: "src/build/", files: /^src\/build\// },
+    { name: "src/build/", files: /^src\/build\/(?!edits\/)/ },
+    // an edit also asks how the belts of the import join and what its inserters reach; those files load no game data
+    { name: "src/build/edits/", files: /^src\/build\/edits\//, also: /^src\/import\/(?:belt-lines|inserter-ends|outcome|world)\.ts$/ },
 ];
 const belowRecords = /^(?:src\/(?:common|config|data)\/|.*node_modules\/|zod$)/;
 function checkRecords(from, to) {
     const layer = recordLayers.findIndex(({ files }) => files.test(from));
-    if (layer < 0 || belowRecords.test(to) || recordLayers.slice(0, layer + 1).some(({ files }) => files.test(to))) return;
+    if (layer < 0 || belowRecords.test(to) || recordLayers[layer].also?.test(to) || recordLayers.slice(0, layer + 1).some(({ files }) => files.test(to))) return;
     throw Error(recordLayers[layer].name + " may not import this: " + from + " → " + to);
 }
 

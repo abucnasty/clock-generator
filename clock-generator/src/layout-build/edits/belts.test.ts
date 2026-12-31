@@ -5,7 +5,7 @@ import type { BeltAddition, LayoutBuild } from "../schema";
 import { setBeltAdditions } from "./additions";
 import { removeBeltLine, setBeltLine } from "./belt-line";
 import { drawBelt } from "./draw-belt";
-import { editDataOf } from "./edit-data";
+import { editDataOf } from "../../stored-build/edit-data";
 import { copyEntities, moveEntities, placeEntities, removeEntities, turnEntities } from "./entities";
 import { editInOneStep } from "./one-step";
 import type { Edited, LayoutEdit } from "./types";

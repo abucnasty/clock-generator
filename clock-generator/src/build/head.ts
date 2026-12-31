@@ -1,6 +1,7 @@
 /** The head of a saved build: all of it but the entities. It is checked by itself first, and against the entities when their records are read. */
 import { z } from "zod";
-import { BLUEPRINT_LISTS, BLUEPRINT_VERSION, CIRCUIT_WIRE_ERROR, keepReferences, misplacedKeyOfHead } from "../blueprint-io/blueprint";
+import { BLUEPRINT_LISTS, BLUEPRINT_VERSION, CIRCUIT_WIRE_ERROR, misplacedKeyOfHead } from "../blueprint-io/blueprint";
+import { keepReferences } from "../blueprint-io/references";
 import { ResearchBlockSchema } from "../config/research-block";
 import { ConfigOverridesSchema } from "../config/schema";
 import { MapPositionSchema, TargetProductionRateConfigSchema } from "../config/schema-entities";

@@ -1,8 +1,8 @@
 /** What the edits of a build need of the game data, as plain JSON that a worker can post to the page */
-import type { FactorioData } from "../../data/factorio-data-types";
-import { geometryDataOf, own, speedDataOf, worldDataOf } from "../../import/assemble-data";
-import { allowedEffectsOf, MODULE_INVENTORY, takesModule } from "../../import/speeds";
-import type { EditData, EditPrototype } from "./types";
+import type { FactorioData } from "../data/factorio-data-types";
+import { geometryDataOf, own, speedDataOf, worldDataOf } from "../import/assemble-data";
+import { allowedEffectsOf, MODULE_INVENTORY, takesModule } from "../import/speeds";
+import type { EditData, EditPrototype } from "../build/edits/types";
 
 export function editDataOf(data: FactorioData): EditData {
     const speeds = speedDataOf(data);

@@ -1,6 +1,6 @@
 /** Where a car, tank or wagon can stand. It is not on the grid, so its box is compared with that of each entity near it. */
 import { OFF_GRID_TYPES, type BuildWorld, type Point } from "../../import/world";
-import { directionOf, prototypeOf, type RawEntity } from "./blueprint";
+import { directionOf, prototypeOf, type StandingEntity } from "./standing";
 import { isVehicle, tilesOf } from "./turn";
 import type { EditData } from "./types";
 
@@ -19,9 +19,9 @@ const TOUCHING = 0.01;
 /** A box about its middle: half its width and height, and the unit vector of its width */
 interface Body { middle: Point; half: [number, number]; axis: Point }
 
-const isCar = ({ name }: RawEntity, data: EditData): boolean => prototypeOf(data, name)?.type === OFF_GRID_TYPES[0];
+const isCar = ({ name }: StandingEntity, data: EditData): boolean => prototypeOf(data, name)?.type === OFF_GRID_TYPES[0];
 
-function bodyOf(entity: RawEntity, world: BuildWorld, data: EditData): Body | undefined {
+function bodyOf(entity: StandingEntity, world: BuildWorld, data: EditData): Body | undefined {
     const row = prototypeOf(data, entity.name);
     const vehicle = isVehicle(entity, data);
     const box = row?.collision_box ?? (vehicle ? WAGON_BOX : undefined);
@@ -49,7 +49,7 @@ function overlap(a: Body, b: Body): boolean {
 }
 
 /** Whether a vehicle and another entity cannot stand where they are. Two entities on the grid never collide here: their tiles are compared. */
-export function vehicleCollides(a: RawEntity, b: RawEntity, world: BuildWorld, data: EditData): boolean {
+export function vehicleCollides(a: StandingEntity, b: StandingEntity, world: BuildWorld, data: EditData): boolean {
     const vehicles = [a, b].filter(entity => isVehicle(entity, data));
     if (vehicles.length === 0) return false;
     if (vehicles.length === 1) {

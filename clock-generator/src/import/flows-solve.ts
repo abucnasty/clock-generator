@@ -1,4 +1,5 @@
 import { ItemMap, ItemSet, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
+import { ofKind } from './build-entity';
 import { soleFuelOf } from './burner-fuels';
 import type { BuildGeometry } from './geometry-paths';
 import type { LaneFeedConflict } from './outcome';
@@ -266,7 +267,7 @@ export function solveFlows(
             if (internal.has(item) || !products(ins.source.entity_number)?.has(item)) continue;
             walkLane(piece, lane, new Set(), (_, reached) => {
                 // The general flow walk follows both outputs. It cannot prove the path through a filtered splitter.
-                if (reached.kind === "splitter" && reads.get(reached.entity_number)?.filter !== undefined) return false;
+                if (reached.kind === "splitter" && ofKind(reads.get(reached.entity_number), "splitter")?.filter !== undefined) return false;
                 if (accepts_at.get(reached.entity_number)?.has(item)) internal.add(item);
                 if (internal.has(item)) return false;
             });
@@ -325,7 +326,7 @@ export function solveFlows(
         });
         if (!proven) return;
         walkLane(piece, l, new Set(), (key, reached) => {
-            if (reached.kind === "splitter" && reads.get(reached.entity_number)?.filter !== undefined) return false;
+            if (reached.kind === "splitter" && ofKind(reads.get(reached.entity_number), "splitter")?.filter !== undefined) return false;
             const known = proven_feeds.get(key) ?? new ItemSet();
             grow(known, items);
             proven_feeds.set(key, known);

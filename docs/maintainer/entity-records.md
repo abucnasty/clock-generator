@@ -60,7 +60,8 @@ refuses most of these blueprints. Some values in `wrong` are no fault. For examp
 with nothing in it.
 
 An edit that sets or clears an owned field must also remove that key from the `blueprint_rest` beside it. If it does not, the wrong
-value comes back when the blueprint is written. The functions of `blueprint-io` do not do this.
+value comes back when the blueprint is written. The functions of `blueprint-io` do not do this. Use `withSettings` in
+`src/build/edits/records.ts`, which does.
 
 ### What can differ after a blueprint was read and written
 
@@ -91,8 +92,17 @@ A saved build gives what its paste gave, but for these:
 
 `src/stored-build/samples.test.ts` compares the two for each sample blueprint. Its expected side is the import of the paste alone.
 
-The steps of the import still take `BlueprintEntityRead`. `BuildEntity` in `src/import/build-entity.ts` is the type that they change to: an
-entity by its kind, with only what the import reads. `buildEntityOf` is the one way from the old type.
+`BuildEntity` in `src/import/build-entity.ts` is an entity by its kind, with only what the import reads. The steps of the import change to it from
+`BlueprintEntityRead`:
+
+- The world, the geometry, the flows and what belongs to them (`throttles`, `drill-belts`, `single-item-lanes`, `splitter-feeds`,
+  `silo-blockers`, `ee-loader`) take both types. Each calls `buildEntitiesOf` at its start and works with `BuildEntity` alone.
+- `world.ts` has no import, because the light entry loads it. It takes an entity with a `name` or with a `prototype`.
+- The other steps, such as `ids`, `speeds` and `assemble`, take only `BlueprintEntityRead`.
+
+A step reads a setting with `ofKind`, which names the kinds that have it. If the import has to read one more setting of a kind, add it to
+`OF_KIND` there and to the record of the kind. Else the step finds nothing, and no error says so. A key that the game does not write
+for a kind, such as `recipe` on a chest, is not read.
 
 ## Head
 
@@ -114,6 +124,31 @@ entity by its kind, with only what the import reads. `buildEntityOf` is the one 
 of a list goes to `blueprint_rest`, and the good rows stay in the head. A reference to an entity that is not there is left out, also in a
 wrong row, because a new entity could get its number later. `wrong` names each of these, and `repeated` has each entity with the number of
 an earlier one.
+
+## Edits
+
+`src/build/edits/` has the edits of a build of records. The page does not use them yet. Each edit is a function of the build and the
+game data in `EditData`. It gives a new build with what the page must tell the user, or a refusal, and it never changes the build that it gets.
+
+| File | Edits |
+| --- | --- |
+| `values.ts`, `modules.ts` | What the blueprint holds: `setValues` and `setModules` |
+| `additions.ts` | What only the user states: `setEntityAdditions`. `places.ts` says where a record has each field |
+| `entities.ts` | `placeEntities`, `removeEntities`, `moveEntities`, `turnEntities` and `copyEntities` |
+| `head.ts` | `setAdvanced` and `withWholeSection` |
+| `one-step.ts` | `editInOneStep`: several edits as one step of Undo |
+| `inserter-ends.ts` | `inserterEndsIn`, the ends of an inserter that is not placed yet |
+
+- After every edit `readBuild` opens the build, and its records are those of a new paste of the same entities with the same statements.
+- What the user clears leaves no key behind. Only an answer in `circuit_set` becomes `null` again, because the circuit still sets it.
+- An edit that places, moves or removes entities ends in `editedBuild`. It checks that the entities have room, carries what is stated for a belt
+  to the parts of the belt, and takes a removed entity out of the lists of the head and the section.
+- The edits load no Zod. `takers.ts` says which values a field can have, and `takers.test.ts` compares each of them with the schema of the
+  record. When you change the schema of a field that an edit sets, change its taker too.
+- A wrong value is refused as `wrong-value`, with a sentence that says what to enter where the general one does not help.
+- The edits of belts are only in `src/layout-build/edits/`.
+
+The cases of the tests run on both formats: `FORMATS` in `tests/import/edited-builds.ts`.
 
 ## Format
 
@@ -150,9 +185,10 @@ any other import, also of a type (`checkRecords` in `scripts/engine-boundaries.j
 | `src/entities/record/kinds.ts`, `all.ts` | Which entity is of which kind, without Zod, and the records of all kinds |
 | `src/blueprint-io/` | `recordOfEntity` and `entityOfRecord`, the way from and to an entity of a blueprint, and `readBlueprint` and `writtenBlueprint` for all else. No code here reads a setting of one kind |
 | `src/build/` | The format, and `readBuild` and `writtenBuild` for a whole saved build. `readHead` checks the head, and `readRecord` one record |
+| `src/build/edits/` | The edits. They can also import four files of `src/import/`: `belt-lines.ts`, `inserter-ends.ts`, `outcome.ts` and `world.ts` |
 
-The main thread of the page loads `src/light/`, which must stay without Zod and game data. From these layers it can take only
-`src/build/format.ts`. Take the types of the records with `import type`.
+The main thread of the page loads `src/light/`, which must stay without Zod and game data. From these layers it can take
+`src/build/format.ts` and `src/build/edits/`. Take the types of the records with `import type`.
 
 ## Add a kind
 
@@ -180,8 +216,8 @@ The main thread of the page loads `src/light/`, which must stay without Zod and 
    | `circuit_set` | What a circuit sets, and `of`, which reads it from `control_behavior`. `wired` tells if a circuit wire is on the entity |
    | `stated` | What only the user states, all optional. Use the schemas of the configuration, and `StatedItemSchema` and `StatedRecipeSchema` for an item and a recipe |
 
-   `src/entities/record/` has parts for more than one kind: `FILTER` and `FILTER_ROWS` for filters, and `ENABLED_BY_CIRCUIT` for an entity that a
-   circuit can stop. `STATED_ON_BELT` in `src/entities/belt/record.ts` is what the user states on any belt, underground belt, splitter or loader.
+   `src/entities/record/` has parts for more than one kind: `FILTER` and `FILTER_ROWS` for filters, `REQUEST_FILTERS` for what
+   robots bring, and `ENABLED_BY_CIRCUIT` for an entity that a circuit can stop. `STATED_ON_BELT` in `src/entities/belt/record.ts` is what the user states on any belt, underground belt, splitter or loader.
 
    Values from a blueprint are as wide as the import takes them: a quality or a name is text, also of a mod. Values from the user are
    strict. A kind has one `circuit_set` and cannot use the name of a common field.

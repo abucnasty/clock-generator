@@ -75,11 +75,27 @@ describe("the browser entry", () => {
     });
 });
 
+it("the edits of a build of records reach no package and no game data, since the page's main thread is to load them", () => {
+    const folder = path.join(__dirname, "build", "edits");
+    const edits = fs.readdirSync(folder).filter(file => file.endsWith(".ts") && !file.endsWith(".test.ts"));
+    expect(edits).toContain("values.ts");
+    const reached = edits.flatMap(file => importsReachedFrom(path.join(folder, file)));
+    expect(reached.filter(({ specifier }) => !specifier.startsWith(".") && specifier !== "fp-ts/Option" || specifier.endsWith(".json"))).toEqual([]);
+    expect(reached.filter(({ specifier }) => /\/record$|\/schema/.test(specifier))).toEqual([]);
+});
+
 describe("the light entry", () => {
     it("reaches only a few small modules and no package but fp-ts/Option", () => {
         const files = new Set(importsReachedFrom(path.join(__dirname, "light", "index.ts")).map(({ file, specifier }) =>
             specifier.startsWith(".") ? path.relative(__dirname, resolveSource(path.join(__dirname, file), specifier)) : specifier));
         expect([...files].sort()).toEqual([
+            "build/edits/belt-statements.ts",
+            "build/edits/carried-belts.ts",
+            "build/edits/refusals.ts",
+            "build/edits/room.ts",
+            "build/edits/standing.ts",
+            "build/edits/turn.ts",
+            "build/edits/vehicles.ts",
             "build/format.ts",
             "common/assert.ts",
             "common/belt-pickup-layout.ts",
@@ -160,22 +176,17 @@ describe("the light entry", () => {
             "import/outcome.ts",
             "import/research-templates.ts",
             "import/world.ts",
-            "layout-build/belt-additions.ts",
             "layout-build/edits/additions.ts",
             "layout-build/edits/belt-line.ts",
             "layout-build/edits/belt-statements.ts",
             "layout-build/edits/blueprint.ts",
-            "layout-build/edits/carried-belts.ts",
             "layout-build/edits/draw-belt.ts",
             "layout-build/edits/edited-build.ts",
             "layout-build/edits/entities.ts",
             "layout-build/edits/modules.ts",
             "layout-build/edits/of-read.ts",
             "layout-build/edits/one-step.ts",
-            "layout-build/edits/room.ts",
-            "layout-build/edits/turn.ts",
             "layout-build/edits/values.ts",
-            "layout-build/edits/vehicles.ts",
             "layout-build/format.ts",
             "layout-build/inserter-ends.ts",
             "state/entity-status.ts",

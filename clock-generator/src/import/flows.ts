@@ -9,7 +9,7 @@
  *
  * Tiles, directions and lanes are as in `world.ts`.
  */
-import type { BlueprintEntityRead } from './blueprint-entities';
+import { buildEntitiesOf, ofKind, type EntityInput } from './build-entity';
 import { ITEM_QUALITIES, ItemSet, isItemRef, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { BuildGeometry, InserterEnds } from './geometry-paths';
 import type { LaneFeedConflict, MixedLaneCause, RequesterBlocker } from './outcome';
@@ -26,7 +26,7 @@ import type { FlowInserter, FlowsSolveContext } from './flows-lanes';
 export function flowsOf(
     world: BuildWorld,
     geometry: BuildGeometry,
-    entities: readonly BlueprintEntityRead[],
+    entities: readonly EntityInput[],
     inputs: FlowsInputs,
     data: FlowsData,
     filters = resolveInserterFilters(entities),
@@ -42,8 +42,7 @@ export function flowsOf(
     settled_lanes: ReadonlySet<string>;
     settled_outlets: ReadonlyMap<number, number>;
 } {
-    const reads = new Map<number, BlueprintEntityRead>();
-    for (const e of entities) if (!reads.has(e.entity_number)) reads.set(e.entity_number, e);
+    const reads = buildEntitiesOf(world, entities);
     const answers = inputs.answers;
     const setpoint = inputs.setpoint?.item ?? null;
 
@@ -61,10 +60,9 @@ export function flowsOf(
 
     // ------------------------------------------------------------ circuits, filters and recipes in the blueprint
     const circuit_set: CircuitSet[] = [];
-    for (const e of [...reads.values()].sort((a, b) => a.entity_number - b.entity_number)) {
-        const wired = e.wired === true;
-        if (e.control_behavior?.set_recipe === true) circuit_set.push({ entity_number: e.entity_number, sets: "recipe", wired });
-        if (e.control_behavior?.circuit_set_filters === true) circuit_set.push({ entity_number: e.entity_number, sets: "filters", wired });
+    for (const { entity_number, circuit_set: set } of [...reads.values()].sort((a, b) => a.entity_number - b.entity_number)) {
+        if (set?.recipe) circuit_set.push({ entity_number, sets: "recipe", wired: set.recipe.wired });
+        if (set?.filters) circuit_set.push({ entity_number, sets: "filters", wired: set.filters.wired });
     }
     // a machine whose recipe a wired circuit sets: what it makes is the circuit's, which the blueprint cannot show
     const circuit_recipe = new Set(circuit_set.filter((c) => c.sets === "recipe" && c.wired).map((c) => c.entity_number));
@@ -74,7 +72,7 @@ export function flowsOf(
         return filter?.items.length && !filter.blacklist ? new ItemSet(filter.items) : null;
     };
     const lets = (ins: { n: number }, item: ItemRef): boolean => filterLetsThrough(filters.get(ins.n), item);
-    const infinityFilters = (n: number): ItemSet => new ItemSet((reads.get(n)?.infinity?.filters ?? []).flatMap(f => {
+    const infinityFilters = (n: number): ItemSet => new ItemSet((ofKind(reads.get(n), "chest")?.infinity?.filters ?? []).flatMap(f => {
         const key = decodedItemRef(f.item, f.quality);
         return key === undefined ? [] : [key];
     }));
@@ -84,7 +82,7 @@ export function flowsOf(
      */
     const slotFilters = (n: number): ItemSet => {
         const set = infinityFilters(n);
-        const inventory = reads.get(n)?.inventory;
+        const inventory = ofKind(reads.get(n), "vehicle")?.inventory;
         const open = protoOf(n) === "cargo-wagon" ? inventory?.bar ?? Infinity : Infinity;
         for (const f of inventory?.filters ?? []) {
             if (f.index > open) continue;
@@ -97,7 +95,7 @@ export function flowsOf(
     const blueprint_recipes = new Map<number, Found>();
     for (const e of world.entities) {
         if (e.kind !== "machine" && e.prototype !== "rocket-silo") continue;
-        const read = reads.get(e.entity_number);
+        const read = ofKind(reads.get(e.entity_number), "machine", "rocket-silo");
         const recipe = read?.recipe;
         if (recipe === undefined || recipe === "" || circuit_recipe.has(e.entity_number)) continue;
         const quality = ITEM_QUALITIES.find(value => value === read?.recipe_quality) ?? "normal";
@@ -285,8 +283,8 @@ export function flowsOf(
     const requester_stock = new Map<number, ItemSet>();
     const requester_blockers: RequesterBlocker[] = [];
     for (const n of [...requester_pickups].sort((a, b) => a - b)) {
-        const chest = reads.get(n);
-        if (chest?.name !== "requester-chest" || protoOf(n) !== "logistic-container") continue;
+        const chest = ofKind(reads.get(n), "chest");
+        if (chest?.prototype !== "requester-chest" || protoOf(n) !== "logistic-container") continue;
         const requested = inputs.requester_blockers?.get(n) ?? requestsOf(chest, item_names);
         const has_incoming = incoming.has(n);
         // A requester with no active requests can still act as an ordinary chest on an incoming route.
@@ -368,7 +366,7 @@ export function flowsOf(
     // an infinity chest with removal off and no filter row that an inserter from a belt drops into: a chest of the one item
     // its feeds bring it, as the engine reads such a chest (config/belt-buffer.ts)
     const belt_chests = world.entities.filter((e) => e.kind === "chest" && protoOf(e.entity_number) === "infinity-container"
-        && reads.get(e.entity_number)?.infinity?.remove_unfiltered_items !== true && infinityFilters(e.entity_number).size === 0
+        && ofKind(reads.get(e.entity_number), "chest")?.infinity?.remove_unfiltered_items !== true && infinityFilters(e.entity_number).size === 0
         && inserters.some((ins) => ins.sink?.target === "chest" && ins.sink.entity_number === e.entity_number && ins.source !== null && world.piece(ins.source.entity_number) !== undefined))
         .map((e) => e.entity_number);
 
