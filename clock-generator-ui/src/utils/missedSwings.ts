@@ -15,14 +15,11 @@ const figure = (value: number) => formatNumberText(value);
 /** "copy 2", "copies 4 and 8", "copies 1, 2 and 3" */
 function copiesText(copies: readonly number[]): string {
     if (copies.length === 1) return `copy ${figure(copies[0])}`;
-    return `copies ${listText(copies.map(figure))}`;
+    return `copies ${LIST.format(copies.map(figure))}`;
 }
 
 /** "a", "a and b", "a, b and c" */
-function listText(parts: readonly string[]): string {
-    if (parts.length < 2) return parts.join('');
-    return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
-}
+const LIST = new Intl.ListFormat('en-GB');
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** A game name inside a sentence: "Iron gear wheel" as "iron gear wheel" */
@@ -51,7 +48,7 @@ export const MISSED_SWINGS_COPY = {
     partCopy: (copy: number, narrow: boolean) => narrow ? 'part' : `${figure(copy)} (part)`,
     allCopies: (copies: number) => `All ${figure(copies)} copies`,
     oneCopyAlone: '1 copy alone',
-    entryOfLanes: (items: readonly string[]) => items.length === 0 ? 'Entry' : `Entry of the ${listText(items)} ${items.length === 1 ? 'lane' : 'lanes'}`,
+    entryOfLanes: (items: readonly string[]) => items.length === 0 ? 'Entry' : `Entry of the ${LIST.format(items)} ${items.length === 1 ? 'lane' : 'lanes'}`,
     entry: 'Entry',
     beltFlows: 'belt flows this way',
     entryOfInputLanes: 'In order from the entry of the input lanes',
@@ -65,7 +62,7 @@ export const MISSED_SWINGS_COPY = {
     laneCaption: (missing: readonly number[], alone_misses: number) => {
         const one = missing.length === 1;
         const who = one ? `Only copy ${figure(missing[0])}, the ${ordinal(missing[0])} copy from the entry, misses swings.`
-            : `${capitalized(copiesText(missing))}, the ${listText(missing.map(ordinal))} copies from the entry, miss swings.`;
+            : `${capitalized(copiesText(missing))}, the ${LIST.format(missing.map(ordinal))} copies from the entry, miss swings.`;
         const then = alone_misses === 0 ? 'With one copy alone, no copy misses one.' : '';
         return [who, then].filter(Boolean).join(' ');
     },
@@ -118,7 +115,7 @@ export const ONE_COPY_WORDS = {
     /** "Inserter 3 into machine 2 misses 16 of its 130 swings in 65 window cycles: 9 with copper plate and 7 with iron gear wheel." */
     taker: (name: string, missed: number, swings: number, window_cycles: number | null, by_item: readonly string[]) =>
         `${capitalized(name)} misses ${figure(missed)} of its ${figure(swings)} swings${window_cycles === null ? '' : ` in ${figure(window_cycles)} periods`}`
-        + `${by_item.length < 2 ? '' : `: ${listText(by_item)}`}.`,
+        + `${by_item.length < 2 ? '' : `: ${LIST.format(by_item)}`}.`,
     withItem: (missed: number, item: string) => `${figure(missed)} with ${item}`,
     /** The tiles between the inserters along the belt: one figure where every gap is the same, else a figure for each gap */
     tilesBetween: (tiles: number) => `${figure(tiles)} ${tiles === 1 ? 'tile' : 'tiles'} between inserters`,
@@ -162,9 +159,9 @@ export function oneCopyHeadlineOf(cause: SharedLaneCause, named: InserterNamer):
     const names = takers.map((it, index) => index === 0 ? capitalized(subjectOf(it.inserter_id, named)) : nameInText(subjectOf(it.inserter_id, named)));
     const [first, ...rest] = takers;
     if (rest.length === 0) return `${names[0]} misses ${figure(first.missed)} of ${figure(first.swings)} swings`;
-    if (takers.every(it => it.missed === first.missed && it.swings === first.swings)) return `${listText(names)} miss ${figure(first.missed)} of ${figure(first.swings)} swings each`;
+    if (takers.every(it => it.missed === first.missed && it.swings === first.swings)) return `${LIST.format(names)} miss ${figure(first.missed)} of ${figure(first.swings)} swings each`;
     return `${names[0]} misses ${figure(first.missed)} of ${figure(first.swings)} swings, and `
-        + listText(rest.map((it, index) => `${names[index + 1]} misses ${figure(it.missed)} of ${figure(it.swings)}`));
+        + LIST.format(rest.map((it, index) => `${names[index + 1]} misses ${figure(it.missed)} of ${figure(it.swings)}`));
 }
 
 /**
@@ -216,7 +213,7 @@ export function stripRowsOf(swings: MissedSwings, itemLabel: (item: ItemRef) => 
             const missed = row.missed.reduce((sum, it) => sum + it.missed, 0);
             return {
                 key: `${row.copy}-${row.inserter_id}`, label: named ? capitalized(named(row.inserter_id)) : MISSED_SWINGS_COPY.inserterRow(row.copy, row.inserter_id),
-                sub: [listText(row.items.map(item => nameInText(itemLabel(item)))), MISSED_SWINGS_COPY.rowMissed(missed, total)], window_cycles: row.window_cycles,
+                sub: [LIST.format(row.items.map(item => nameInText(itemLabel(item)))), MISSED_SWINGS_COPY.rowMissed(missed, total)], window_cycles: row.window_cycles,
                 marks: row.missed.map(it => ({ window_cycle: it.window_cycle, kind: it.cause, missed: it.missed,
                     tip: MISSED_SWINGS_COPY.laneTip(it.window_cycle, it.missed, aloneIn(row.swings_per_window_cycle, it.window_cycle), it.cause, named ? null : row.copy - 1) })),
             };
