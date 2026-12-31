@@ -23,7 +23,7 @@ function setup() {
 
 it.each([0, 1])('does not pin a replacement with identical bytes for pending best %i', async index => {
     const h = setup();
-    h.args.recommended_index = index;
+    Object.assign(h.args, { selected_alternative_index: index === 1 ? -1 : 0, recommended_index: index });
     h.rerender();
     act(() => h.result.current.workflow_copy.request());
     expect(h.write).toHaveBeenCalledWith('bytes');
@@ -63,7 +63,7 @@ it('pins the same selection after completion with immutable view replacements', 
 
 it.each([0, 1])('invalidates a pending owner when its input changes at index %i', async index => {
     const h = setup();
-    Object.assign(h.args, { input_key: 'one', recommended_index: index });
+    Object.assign(h.args, { input_key: 'one', selected_alternative_index: index === 1 ? -1 : 0, recommended_index: index });
     h.rerender();
     act(() => h.result.current.workflow_copy.request());
     Object.assign(h.args, { input_key: 'two' });
@@ -75,7 +75,7 @@ it.each([0, 1])('invalidates a pending owner when its input changes at index %i'
 
 it.each([0, 1])('does not settle a pending copy for a retired planner at index %i', async index => {
     const h = setup();
-    h.args.recommended_index = index;
+    Object.assign(h.args, { selected_alternative_index: index === 1 ? -1 : 0, recommended_index: index });
     h.rerender();
     act(() => h.result.current.workflow_copy.request());
     h.args.alternatives = h.args.alternatives.map(row => ({ ...row, planner: 'experimental' }));
@@ -87,11 +87,11 @@ it.each([0, 1])('does not settle a pending copy for a retired planner at index %
     expect(h.write).toHaveBeenCalledTimes(1);
 });
 
-it('uses the best file by default and checks its own variant independently', async () => {
+it('uses the best file when no clock is selected and checks its own variant independently', async () => {
     const h = setup();
     const [selected, best] = h.args.alternatives;
     h.args.alternatives = [selected, { ...best, blueprintString: 'book bytes', install: { book: true } }];
-    Object.assign(h.args, { recommended_index: 1, variant: 'plain' });
+    Object.assign(h.args, { selected_alternative_index: -1, recommended_index: 1, variant: 'plain' });
     h.rerender();
     act(() => h.result.current.workflow_copy.request());
     expect(h.write).toHaveBeenCalledWith('book bytes');
@@ -101,6 +101,8 @@ it('uses the best file by default and checks its own variant independently', asy
     h.rerender();
     act(() => h.result.current.workflow_copy.request());
     expect(h.write).toHaveBeenCalledTimes(1);
+    Object.assign(h.args, { selected_alternative_index: 0 });
+    h.rerender();
     act(() => h.result.current.copy.request());
     expect(h.write).toHaveBeenLastCalledWith('bytes');
     await h.finish();
@@ -108,7 +110,7 @@ it('uses the best file by default and checks its own variant independently', asy
 
 it('retires a pending best copy when its requested variant changes', async () => {
     const h = setup();
-    Object.assign(h.args, { recommended_index: 1, best_variant: 'plain' });
+    Object.assign(h.args, { selected_alternative_index: -1, recommended_index: 1, best_variant: 'plain' });
     h.rerender();
     act(() => h.result.current.workflow_copy.request());
     Object.assign(h.args, { best_variant: 'book' });

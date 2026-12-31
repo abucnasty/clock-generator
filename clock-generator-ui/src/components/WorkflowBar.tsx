@@ -9,7 +9,7 @@ import { CHECK_TEXT } from '@/utils/checkThenGenerate';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { validationCountLabel } from '@/utils/buildValidation';
 import { STALE_COPY_TOOLTIP } from '@/utils/resultsStaleness';
-import { COPY_CURRENT_BEST_TOOLTIP } from '@/utils/rateWarning';
+import { COPY_CURRENT_BEST_LABEL, COPY_CURRENT_BEST_TOOLTIP } from '@/utils/rateWarning';
 import { workflowAnnouncement, type WorkflowSnapshot } from '@/utils/workflowAnnouncement';
 import { PROGRESS_NAMES } from '@/utils/a11yLabels';
 
@@ -36,7 +36,7 @@ interface WorkflowBarProps {
 export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hide_start_note = false, view, onViewChange }: WorkflowBarProps) {
     const {
         is_loading, generation_failed, progress_store, invalid_rate = false, primary_action, busy, checking, check_status,
-        checked_for_generate, chip, blueprint_string, selected_label, selected_line, selected_id,
+        checked_for_generate, chip, blueprint_string, selected_label, selected_line, selected_id, selected_recommended,
         selection_quiet, rate_warning, copy_label, stale_for, copied, problems, refused, note, start_here, running,
         last_stop, restored_id, pick_gone,
     } = useGenerationState();
@@ -112,7 +112,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
     const last_snapshot = useRef<WorkflowSnapshot | null>(null);
     useEffect(() => {
         const snapshot: WorkflowSnapshot = {
-            check_status, checked_for_generate, is_loading, failed: generation_failed, has_blueprint, selected_label, selected_id, selection_quiet,
+            check_status, checked_for_generate, is_loading, failed: generation_failed, has_blueprint, selected_label, selected_id, selected_recommended, selection_quiet,
             stop: last_stop, restored_id, pick_gone,
         };
         const previous = last_snapshot.current;
@@ -121,11 +121,12 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
         if (text) {
             announce(text);
         }
-    }, [check_status, checked_for_generate, is_loading, generation_failed, has_blueprint, selected_label, selected_id, selection_quiet, last_stop, restored_id, pick_gone, announce]);
+    }, [check_status, checked_for_generate, is_loading, generation_failed, has_blueprint, selected_label, selected_id, selected_recommended, selection_quiet, last_stop, restored_id, pick_gone, announce]);
 
-    // while a run makes clocks, Copy takes the best so far
+    // while a run makes clocks, Copy takes the best so far only when the button is copying the current best
+    const copying_current_best = is_loading && short_copy_label === COPY_CURRENT_BEST_LABEL;
     const copy_tooltip = stale_for ? STALE_COPY_TOOLTIP
-        : is_loading ? [COPY_CURRENT_BEST_TOOLTIP, rate_warning].filter(Boolean).join(' ')
+        : copying_current_best ? [COPY_CURRENT_BEST_TOOLTIP, rate_warning].filter(Boolean).join(' ')
         : rate_warning ?? '';
 
     // from md up the note is in the bar's row, left of the chips, cut with an ellipsis (its words are also the Check only and

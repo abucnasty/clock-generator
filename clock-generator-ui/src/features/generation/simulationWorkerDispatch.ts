@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, FindPreviewEntry } from 'clock-generator/browser';
-import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, canCaptureReplay, coordinatedSourcesInputOf, fillsAreObserved, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, outputSwingListingOf, proofRequested, RANKING_MODEL, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER, type RankingModelId } from 'clock-generator/light';
+import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, canCaptureReplay, coordinatedSourcesInputOf, fillsAreObserved, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, outputSwingListingOf, proofRequested, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER, type RankingModelId } from 'clock-generator/light';
 import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest } from '@/worker/types';
 import { outputIdentity, selectionAfterLastStep, type KeptPick, occurrenceOf } from '@/features/results/selection';
 import { defaultSelectionIndexOf, recommendedIndexOf } from '@/features/results';
@@ -228,8 +228,9 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     // pick_gone stays: a pick that the list lost during the run is named after it.
     updateResults({ selected_alternative_index: picked });
     keepShown({ results: keptResultsOf(generation, false), pick });
-    // Preserve automatic priced-proof checks on Axiom's selected clock even while viewing Prism.
-    const proof_clock = made[display_model_ref.current === RANKING_MODEL.short_name ? picked : (axiom_recommended ?? picked)];
+    // Preserve automatic priced-proof checks on Axiom's completion selection even while viewing Prism.
+    const axiom_picked = selectionAfterLastStep(made, generation.pick_in_last_step ?? null, axiom_recommended).index;
+    const proof_clock = made[axiom_picked];
     const identity = proofRequested(generation.config, {}) ? proof_clock?.proofIdentity : undefined;
     const owner = identity === undefined ? undefined : proof_owners_ref.current.get(identity);
     const recipes = identity === undefined ? undefined : generation.reused_proofs.get(identity);

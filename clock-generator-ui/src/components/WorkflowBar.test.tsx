@@ -5,6 +5,7 @@ import { pageWidth, show } from '../test/fixtures';
 import { buildValidationIssues, isRefused } from '../utils/buildValidation';
 import { CHECK_TEXT } from '../utils/checkThenGenerate';
 import { PROBLEM_TEXT } from '../utils/firstProblem';
+import { COPY_CURRENT_BEST_LABEL, COPY_CURRENT_BEST_TOOLTIP } from '../utils/rateWarning';
 import { GenerationProvider, type GenerationState } from '@/features/generation';
 import { WorkflowBar } from './WorkflowBar';
 
@@ -162,4 +163,20 @@ it('offers the setpoint in Results as a way back to Configure', async () => {
     expect(props.onViewChange).toHaveBeenCalledWith('configure');
     rerender(<Bar {...props} {...setpoint_summary} view="configure" />);
     expect(screen.queryByText(setpoint_summary.setpoint_summary)).toBeNull();
+});
+
+it('shows the current-best tooltip only while Copy is copying the current best clock', async () => {
+    const props = { ...bar(), is_loading: true, running: true, blueprint_string: '0eNq' };
+    const view = show(<Bar {...props} copy_label={COPY_CURRENT_BEST_LABEL} />);
+    const copy_best = screen.getByRole('button', { name: COPY_CURRENT_BEST_LABEL });
+    await view.user.hover(copy_best);
+    expect((await screen.findByRole('tooltip')).textContent).toBe(COPY_CURRENT_BEST_TOOLTIP);
+    await view.user.unhover(copy_best);
+    await waitForElementToBeRemoved(() => screen.queryByRole('tooltip'));
+
+    view.rerender(<Bar {...props} copy_label="Copy blueprint" />);
+    const copy_chosen = screen.getByRole('button', { name: 'Copy blueprint' });
+    await view.user.hover(copy_chosen);
+    await new Promise(resolve => setTimeout(resolve, 250));
+    expect(screen.queryByRole('tooltip')).toBeNull();
 });

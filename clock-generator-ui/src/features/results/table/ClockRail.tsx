@@ -12,6 +12,7 @@ import { rateVerbs } from '@/utils/targetCounts';
 import { strategyNameOf } from '@/utils/strategyNames';
 import { outputSwingDetail, outputSwingRailText, outputSwingText, windowCycleTicksOf } from '@/utils/swingCounts';
 import {
+    LONGER_CHECK_TONE,
     longerCheckDisplayOf,
     prismEstimateAriaText,
     prismEstimateText,
@@ -19,7 +20,6 @@ import {
     RANKING_MODEL_OPTIONS,
     rankingModelLabel,
     rankingModelNote,
-    type LongerCheckStatusKind,
 } from '../rankingModelDisplay';
 import { ClockStatusMark } from './ClockStatusMark';
 import type { ClockTable, ClockTableRow } from './clockTable';
@@ -69,13 +69,6 @@ function anchorFor(card: HTMLElement) {
         },
     };
 }
-
-const LONGER_CHECK_TONE: Record<LongerCheckStatusKind, { color: string; bg: string; border: string }> = {
-    passed: { color: 'var(--studio-holds)', bg: 'color-mix(in srgb, var(--studio-success) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-success) 45%, transparent)' },
-    unstable: { color: 'var(--studio-danger)', bg: 'color-mix(in srgb, var(--studio-miss) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-miss) 48%, transparent)' },
-    'no-answer': { color: 'var(--studio-warning)', bg: 'color-mix(in srgb, var(--studio-warning) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-warning) 50%, transparent)' },
-    unchecked: { color: 'var(--studio-secondary)', bg: 'color-mix(in srgb, var(--studio-quiet) 8%, transparent)', border: 'color-mix(in srgb, var(--studio-quiet) 38%, transparent)' },
-};
 
 export const ClockRail = memo(function ClockRail({ search, pending, generation_stats, no_clock_reason, find_previews, compact = false, table, ranking_model = RANKING_MODEL.short_name, onRankingModelChange, selected_index, compare_index, recommended_index, onSelect, onCompare, config, styles, itemLabel, known }: {
     table: ClockTable;
@@ -141,8 +134,9 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
             ? prismEstimateAriaText(alternative)
             : `${show_wakeups ? `${wakeups} wakeups and ` : ''}${signals} signals a minute`;
         const rows = previews.get(key) ?? [];
+        const tab_stop = selected || (selected_index < 0 && all[0]?.key === key);
         const closeSwingTooltip = () => setSwingTooltip(open => open === key ? null : open);
-        return <Box key={key} data-rail-key={key} role="option" aria-selected={selected} tabIndex={selected ? 0 : -1} data-rail-clock={alternative.id}
+        return <Box key={key} data-rail-key={key} role="option" aria-selected={selected} tabIndex={tab_stop ? 0 : -1} data-rail-clock={alternative.id}
             aria-label={[
                 `Rank ${rank}: ${[listed_name, swing_detail].filter(Boolean).join(', ')}`,
                 status.text,
@@ -153,6 +147,14 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
                 other ? 'shown as the other clock' : null,
             ].filter(Boolean).join('; ')}
             onClick={event => { setBig(null); if (event.shiftKey && onCompare) onCompare(index === selected_index ? null : index); else onSelect(index); }}
+            onKeyDown={event => {
+                if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) {
+                    event.preventDefault();
+                    setBig(null);
+                    if (event.shiftKey && onCompare) onCompare(index === selected_index ? null : index);
+                    else onSelect(index);
+                }
+            }}
             onPointerMove={event => {
                 // Keyboard scrolling can move a card under the mouse without moving the pointer.
                 if (event.pointerType === 'mouse' && big?.clock !== clock) setBig({ anchor: anchorFor(event.currentTarget), clock });

@@ -80,6 +80,13 @@ export function prismUncertaintyDisplayOf(
 
 export type LongerCheckStatusKind = 'unchecked' | 'passed' | 'unstable' | 'no-answer';
 
+export const LONGER_CHECK_TONE: Record<LongerCheckStatusKind, { color: string; bg: string; border: string }> = {
+    passed: { color: 'var(--studio-holds)', bg: 'color-mix(in srgb, var(--studio-success) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-success) 45%, transparent)' },
+    unstable: { color: 'var(--studio-danger)', bg: 'color-mix(in srgb, var(--studio-miss) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-miss) 48%, transparent)' },
+    'no-answer': { color: 'var(--studio-warning)', bg: 'color-mix(in srgb, var(--studio-warning) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-warning) 50%, transparent)' },
+    unchecked: { color: 'var(--studio-secondary)', bg: 'color-mix(in srgb, var(--studio-quiet) 10%, transparent)', border: 'color-mix(in srgb, var(--studio-quiet) 38%, transparent)' },
+};
+
 export interface LongerCheckDisplay {
     kind: LongerCheckStatusKind;
     rail_label: string;

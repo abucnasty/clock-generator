@@ -43,7 +43,7 @@ import { ClockStatusMark } from '../table/ClockStatusMark';
 import { GameName } from '@/controls/GameName';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { ClockRail } from '../table/ClockRail';
-import { longerCheckDisplayOf, prismEstimateText, prismUncertaintyDisplayOf, type LongerCheckStatusKind } from '../rankingModelDisplay';
+import { LONGER_CHECK_TONE, longerCheckDisplayOf, prismEstimateText, prismUncertaintyDisplayOf } from '../rankingModelDisplay';
 import { LayoutDock } from './LayoutDock';
 import { FlowReplay } from './FlowReplay';
 import { SelectField } from '@/controls/SelectField';
@@ -121,13 +121,6 @@ const FACTS: [keyof ReturnType<typeof factValues>, string][] = [
     ['rate', 'all copies'], ['period', 'Period'], ['estimate', 'Estimated cost, one copy'], ['wakeups', 'Wakeups, one copy'], ['signals', 'Signals, one copy'], ['recovery', 'Recovery'], ['swings', 'Output swings'],
 ];
 
-const HEADER_CHECK_TONE: Record<LongerCheckStatusKind, { color: string; bg: string; border: string }> = {
-    passed: { color: 'var(--studio-holds)', bg: 'color-mix(in srgb, var(--studio-success) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-success) 45%, transparent)' },
-    unstable: { color: 'var(--studio-danger)', bg: 'color-mix(in srgb, var(--studio-miss) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-miss) 48%, transparent)' },
-    'no-answer': { color: 'var(--studio-warning)', bg: 'color-mix(in srgb, var(--studio-warning) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-warning) 50%, transparent)' },
-    unchecked: { color: 'var(--studio-secondary)', bg: 'color-mix(in srgb, var(--studio-quiet) 10%, transparent)', border: 'color-mix(in srgb, var(--studio-quiet) 38%, transparent)' },
-};
-
 const STATUS_PILL = {
     stable: { bg: 'color-mix(in srgb, var(--studio-success) 13%, transparent)', border: 'color-mix(in srgb, var(--studio-success) 42%, transparent)' },
     'start-dependent': { bg: 'color-mix(in srgb, var(--studio-warning) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-warning) 42%, transparent)' },
@@ -162,7 +155,7 @@ function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, sh
                 {longer && <Box component="span" data-longer-check-status={longer.kind} title={longer.detail} sx={{
                     display: 'inline-flex', alignItems: 'center', px: 0.65, py: 0.1, borderRadius: '4px',
                     fontSize: 11.5, fontWeight: 600, lineHeight: 1.3,
-                    color: HEADER_CHECK_TONE[longer.kind].color, bgcolor: HEADER_CHECK_TONE[longer.kind].bg, border: `1px solid ${HEADER_CHECK_TONE[longer.kind].border}`,
+                    color: LONGER_CHECK_TONE[longer.kind].color, bgcolor: LONGER_CHECK_TONE[longer.kind].bg, border: `1px solid ${LONGER_CHECK_TONE[longer.kind].border}`,
                 }}>
                     {longer.header_label}
                 </Box>}

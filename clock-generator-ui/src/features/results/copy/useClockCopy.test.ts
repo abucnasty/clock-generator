@@ -51,3 +51,22 @@ it('keeps copying the selected clock during generation when the displayed model 
     expect(result.current.workflow_label).toBe('Copy blueprint');
     unmount();
 });
+
+it('keeps workflow Copy aligned with an explicitly chosen non-recommended clock while running', async () => {
+    const select = vi.fn();
+    const write = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', { clipboard: { writeText: write } });
+    const best = { ...selectionClock('best', 1), blueprintString: 'best-bp', occurrence: 'occ-best', output_binding: 'bind-best' };
+    const chosen = { ...selectionClock('chosen', 5), blueprintString: 'chosen-bp', occurrence: 'occ-chosen', output_binding: 'bind-chosen' };
+    const { result, unmount } = renderHook(() => useClockCopy({
+        build_id: 'build', alternatives: [best, chosen], selected_alternative_index: 1, recommended_index: 0,
+        is_running: true, blueprint_string: 'chosen-bp', generated_for: null, stale_for: null,
+        validation: { status: 'none' }, check_status: 'none', selectAlternative: select,
+    }));
+    expect(result.current.workflow_blueprint).toBe('chosen-bp');
+    expect(result.current.workflow_label).toBe('Copy blueprint');
+    await act(async () => { result.current.workflow_copy.request(); await Promise.resolve(); });
+    expect(write).toHaveBeenCalledWith('chosen-bp');
+    expect(select).not.toHaveBeenCalled();
+    unmount();
+});

@@ -69,7 +69,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace({ longer_check_ac
                 <AdvisoryLine advisory={advisory} severity="warning" inserters={[]} machines={[]} />
             </Paper>)}
 
-            {!props.is_running && has_results && <RunNotes stopped_early={props.stopped_early} pick_gone={props.pick_gone} clock_selected={selected !== undefined} />}
+            {!props.is_running && has_results && <RunNotes stopped_early={props.stopped_early} pick_gone={props.pick_gone} clock_selected={selected !== undefined} selected_recommended={selected !== undefined && props.selected_alternative_index === props.recommended_index} />}
             {!has_results && props.generation_assumptions && <Typography variant="body2" data-start-assumption>{startCheckSummary([], props.generation_assumptions)}</Typography>}
 
             {!has_results && !has_previews && !props.is_running && !props.error && (

@@ -44,13 +44,14 @@ type FixtureProps = Partial<Pick<Simulation, 'not_made' | 'generation_assumption
     & Pick<Props['search'], 'onSearchDeeper'>>;
 
 /** The results of a kept result as the page shows them, with the selection and the workspace's tab kept as the page keeps them */
-function Results({ alternatives, recommended_index, initial_index, swing_backoff_report = null, is_running = false, judged_start, fixture, active = true, initial_model = RANKING_MODEL.short_name, children = <ResultsWorkspace /> }: {
+function Results({ alternatives, recommended_index, initial_index, swing_backoff_report = null, is_running = false, judged_start, fixture, active = true, initial_model = RANKING_MODEL.short_name, onSelect, children = <ResultsWorkspace /> }: {
     children?: ReactNode;
     active?: boolean;
     alternatives: ClockAlternativeView[]; recommended_index: number | null; initial_index: number;
     swing_backoff_report?: Simulation['swing_backoff_report'];
     is_running?: boolean;
     initial_model?: RankingModelId;
+    onSelect?: (index: number) => void;
     /** The start the results were made for, in the config they were generated from; none names none */
     judged_start?: 'cold';
     fixture?: FixtureProps;
@@ -65,7 +66,7 @@ function Results({ alternatives, recommended_index, initial_index, swing_backoff
             : { key: JSON.stringify(config), config, item: config.setpoint.item, itemsPerSecond: 4, generatedAt: 0 },
         run_stats: undefined, generation_assumptions: null, is_running, error: null,
         alternatives, display_ranking_model, selectDisplayRankingModel: setDisplayRankingModel,
-        selected_alternative_index: selected_index, selectAlternative: setSelectedIndex, recommended_index,
+        selected_alternative_index: selected_index, selectAlternative: (index: number) => { onSelect?.(index); setSelectedIndex(index); }, recommended_index,
         pending_alternatives: empty, find_previews: empty, skipped_searches: empty, not_made: empty, searched_deeper: false, blueprint_string: null,
         fuel_view: null, shift_options: null, swing_backoff_report, logs: empty, clearLogs: () => {},
         stopped_early: false, pick_gone: null, ...simulation_fixture,
@@ -554,6 +555,12 @@ describe('the note of a picked clock that is no longer in the list', () => {
     it('says that the recommended clock is selected', () => {
         results(views, 0, 0, null, undefined, { pick_gone });
         expect(note()).toBe('Pitch Pickups, the clock you picked, is no longer in the list, so the recommended clock is selected.');
+    });
+
+    it('says the first clock is selected without claiming a recommendation when none is recommended', () => {
+        results(views, null, 0, null, undefined, { pick_gone });
+        expect(note()).toBe('Pitch Pickups, the clock you picked, is no longer in the list, so the first clock is selected.');
+        expect(note()).not.toContain('recommended');
     });
 
     it('asks for another pick when no clock is selected', () => {
@@ -1053,5 +1060,20 @@ describe('ranking model selector, uncertainty causes and workspace check slot', 
         expect(header_note.dataset.headerUncertainty).toBe(cause);
         expect(header_note.textContent).toContain(header_text);
         expect(document.querySelector('[data-clock-header] [data-fact="estimate"] dd')?.textContent).toContain('ns/tick');
+    });
+
+    it.each(['{Enter}', ' '])('activates the focused implicit first clock with %s without moving rows first', async key => {
+        const first = pricedClock('axiom-first', 50, countsFor({ deciders: 6, counters: 1 }));
+        const second = pricedClock('prism-first', 200, countsFor({ deciders: 1, counters: 1 }));
+        const onSelect = vi.fn();
+        const { user } = show(
+            <Results alternatives={[first, second]} recommended_index={0} initial_index={0} onSelect={onSelect} />,
+            { names: game_names },
+        );
+        const option = rowOf('axiom-first');
+        option.focus();
+        expect(document.activeElement).toBe(option);
+        await user.keyboard(key);
+        expect(onSelect).toHaveBeenCalledWith(0);
     });
 });

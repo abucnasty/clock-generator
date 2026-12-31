@@ -2182,6 +2182,43 @@ describe('the check of the selected clock', () => {
         expect(latest().alternatives[latest().selected_alternative_index].id).toBe('missing');
         expect(latest().blueprint_string).toBe('bp-missing');
     });
+
+    it('emits identical automatic priced-proof identities after choosing a proof-eligible runner-up during Backward Scheduling under either model', async () => {
+        const last = task('backward-scheduling', 'Backward Scheduling', { runs_last: true });
+        await initialize();
+        const runFor = (switch_to_prism: boolean) => {
+            generate(config, true);
+            const winner = { ...selectionClock('winner', 5), proofIdentity: { id: 'winner', clock_sha256: 'hash-winner' } };
+            const runner_up = { ...selectionClock('runner-up', 10), proofIdentity: { id: 'runner-up', clock_sha256: 'hash-runner-up' } };
+            const backward = { ...selectionClock('backward', 1), proofIdentity: { id: 'backward', clock_sha256: 'hash-backward' } };
+            const run_id = answerPlan([remaining, last], { signature: 'primary', alternatives: [winner, runner_up] });
+            finishTask(run_id, remaining.id, null);
+            expect(latest().pending_alternatives).toEqual(['Backward Scheduling']);
+            if (switch_to_prism) call(hook => hook.selectDisplayRankingModel('prism-1-0'));
+            const runner_index = latest().alternatives.findIndex(clock => clock.id === 'runner-up');
+            call(hook => hook.selectAlternative(runner_index));
+            finishTask(run_id, last.id, { signature: 'backward', alternatives: [backward] });
+            expect(latest().is_running).toBe(false);
+            expect(latest().alternatives[latest().selected_alternative_index].id).toBe('runner-up');
+            const proof_requests = allRequests('priced-proof').filter(request => request.runId === run_id).map(request => request.identity);
+            const proof_worker = workers.find(worker => worker.requests('priced-proof').some(request => request.runId === run_id));
+            if (proof_worker && proof_requests[0]) {
+                proof_worker.send({
+                    type: 'priced-proof-completed',
+                    runId: run_id,
+                    identity: proof_requests[0],
+                    proof: { proof_ledger: [], priced_proof: { pilot: 'proved', rerun_ticks: 1, fork_ticks: 2 } },
+                });
+            }
+            call(hook => hook.clearResults());
+            return proof_requests;
+        };
+
+        const axiom_proofs = runFor(false);
+        const prism_proofs = runFor(true);
+        expect(axiom_proofs).toEqual([{ id: 'runner-up', clock_sha256: 'hash-runner-up' }]);
+        expect(prism_proofs).toEqual(axiom_proofs);
+    });
 });
 
 describe('the selected clock tightening task', () => {

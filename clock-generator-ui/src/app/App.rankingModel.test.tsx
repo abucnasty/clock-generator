@@ -24,6 +24,7 @@ import { parseFormConfig } from '@/utils/configForm/formConfig';
 import { createMemoryResultsStore } from '@/utils/resultsStore';
 import { build, inserter, machine } from '@/test/fixtures';
 import { buildKey } from '@/utils/buildLibrary';
+import { COPY_CURRENT_BEST_TOOLTIP } from '@/utils/rateWarning';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
@@ -85,6 +86,7 @@ const posted_requests: WorkerRequest[] = [];
 const pending_replies: { send: (response: WorkerResponse) => void; request: WorkerRequest }[] = [];
 let primary_clocks: ClockAlternativeView[] = [];
 let secondary_clocks: ClockAlternativeView[] = [];
+let extra_tasks: { id: string; label: string; signature: string; clocks: ClockAlternativeView[]; hold?: boolean }[] = [];
 let check_answer: SelectedClockCheck<RatedClockLoss> = { answer: 'holds' };
 let hold_secondary = false;
 
@@ -120,21 +122,40 @@ vi.mock('@/worker/engineClient', () => ({
                 if (message.type === 'initialize') send({ type: 'initialized' });
                 if (message.type === 'validate') send({ type: 'validated', requestId: message.requestId, validation: VALIDATION });
                 if (message.type === 'plan') {
+                    const planned_tasks = extra_tasks.length > 0
+                        ? extra_tasks.map(task => ({ id: task.id, label: task.label, only_when_needed: false }))
+                        : secondary_clocks.length > 0
+                            ? [{ id: 'secondary', label: 'Secondary', only_when_needed: false }]
+                            : [];
                     send({
                         type: 'planned', runId: message.runId, primarySignature: 'primary',
                         context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 },
                         assumptions: { startDependenceRequested: false },
-                        tasks: secondary_clocks.length > 0 ? [{ id: 'secondary', label: 'Secondary', only_when_needed: false }] : [],
+                        tasks: planned_tasks,
                     });
-                    send({ type: 'primary-completed', runId: message.runId, primary: { signature: 'primary', alternatives: primary_clocks } });
+                    send({
+                        type: 'primary-completed',
+                        runId: message.runId,
+                        primary: primary_clocks.length > 0 ? { signature: 'primary', alternatives: primary_clocks } : null,
+                    });
                 }
-                if (message.type === 'task' && message.taskId === 'secondary') {
-                    const deliver = () => send({
-                        type: 'task-completed', runId: message.runId, taskId: 'secondary',
-                        run: { signature: 'secondary', alternatives: secondary_clocks },
-                    });
-                    if (hold_secondary) pending_replies.push({ send: () => deliver(), request: message });
-                    else deliver();
+                if (message.type === 'task') {
+                    const extra = extra_tasks.find(task => task.id === message.taskId);
+                    if (extra) {
+                        const deliver = () => send({
+                            type: 'task-completed', runId: message.runId, taskId: extra.id,
+                            run: { signature: extra.signature, alternatives: extra.clocks },
+                        });
+                        if (extra.hold) pending_replies.push({ send: () => deliver(), request: message });
+                        else deliver();
+                    } else if (message.taskId === 'secondary') {
+                        const deliver = () => send({
+                            type: 'task-completed', runId: message.runId, taskId: 'secondary',
+                            run: { signature: 'secondary', alternatives: secondary_clocks },
+                        });
+                        if (hold_secondary) pending_replies.push({ send: () => deliver(), request: message });
+                        else deliver();
+                    }
                 }
                 if (message.type === 'check-selected') {
                     send({ type: 'task-completed', runId: message.runId, taskId: 'check-selected', run: null, check: check_answer });
@@ -185,6 +206,7 @@ beforeEach(() => {
     pending_replies.length = 0;
     primary_clocks = [];
     secondary_clocks = [];
+    extra_tasks = [];
     check_answer = { answer: 'holds' };
     hold_secondary = false;
 });
@@ -338,5 +360,144 @@ describe('ranking model selector on the results page', () => {
         expect(document.querySelector('[data-clock-header]')?.textContent).toContain('Longer check: passed');
         expect(withLongerRun).toBeTypeOf('function');
         expect(page_results).toBeTruthy();
+    });
+
+    it('keeps clipboard bytes, Copy tooltip and selection synced in both directions while running', async () => {
+        const axiom_best = makeClock(base, {
+            id: 'takt_batches',
+            label: 'Takt Batches',
+            wake_ups: 100,
+            blueprint: 'bp-axiom-best',
+            counts: countsFor({ input_wake_ups: 360, switches: 3600, switch_ons_at_rest: 1800, wired_inserters: 6, deciders: 5, counters: 1 }),
+        });
+        const windows = makeClock(base, {
+            id: 'time_study_windows',
+            label: 'Time-Study Windows',
+            wake_ups: 150,
+            blueprint: 'bp-windows',
+            counts: null,
+        });
+        const prism_best = makeClock(base, {
+            id: 'euclidean_swings',
+            label: 'Euclidean Swings',
+            wake_ups: 200,
+            blueprint: 'bp-prism-best',
+            counts: countsFor({ input_wake_ups: 360, switches: 600, switch_ons_at_rest: 300, wired_inserters: 2, deciders: 1, counters: 1 }),
+        });
+        primary_clocks = [axiom_best, windows];
+        secondary_clocks = [prism_best];
+        hold_secondary = true;
+
+        const user = await openApp();
+        const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+        await user.click(screen.getByRole('button', { name: /^Generate$/ }));
+        await screen.findByRole('combobox', { name: 'Ranking model' });
+
+        // Switch to Prism while running, explicitly pick Time-Study Windows, copy, then switch to Axiom.
+        await chooseModel(user, 'Prism 1.0 (experimental)');
+        await user.click(document.querySelector('[data-rail-clock="time_study_windows"]')!);
+        expect(document.querySelector('[data-clock-header] [data-clock-name]')?.textContent).toBe('Time-Study Windows');
+        const prism_copy = screen.getByRole('button', { name: 'Copy blueprint' });
+        await user.hover(prism_copy);
+        await new Promise(resolve => setTimeout(resolve, 200));
+        expect(screen.queryByText(COPY_CURRENT_BEST_TOOLTIP)).toBeNull();
+        await user.click(prism_copy);
+        expect(writeText).toHaveBeenLastCalledWith('bp-windows');
+
+        // Switch to Axiom while still running: header keeps Time-Study Windows and WorkflowBar copies it without pinning Takt Batches.
+        await chooseModel(user, 'Axiom 1.0');
+        expect(document.querySelector('[data-clock-header] [data-clock-name]')?.textContent).toBe('Time-Study Windows');
+        const axiom_copy = screen.getByRole('button', { name: /Copy blueprint|Copied/ });
+        expect(screen.queryByRole('button', { name: 'Copy current best' })).toBeNull();
+        await user.click(axiom_copy);
+        expect(writeText).toHaveBeenLastCalledWith('bp-windows');
+        expect(document.querySelector('[data-clock-header] [data-clock-name]')?.textContent).toBe('Time-Study Windows');
+
+        // Switch back to Prism while still running: selection and Copy remain Time-Study Windows.
+        await chooseModel(user, 'Prism 1.0 (experimental)');
+        expect(document.querySelector('[data-clock-header] [data-clock-name]')?.textContent).toBe('Time-Study Windows');
+        await user.click(screen.getByRole('button', { name: /Copy blueprint|Copied/ }));
+        expect(writeText).toHaveBeenLastCalledWith('bp-windows');
+    });
+
+    it('never claims an unchecked Prism replacement first clock is recommended after a lost pick', async () => {
+        const axiom_winner = makeClock(base, {
+            id: 'takt_batches',
+            label: 'Takt Batches',
+            wake_ups: 50,
+            blueprint: 'bp-axiom',
+            counts: countsFor({ input_wake_ups: 360, switches: 3600, switch_ons_at_rest: 1800, wired_inserters: 6, deciders: 5, counters: 1 }),
+        });
+        const picked = makeClock(base, {
+            id: 'pitch_pickups',
+            label: 'Pitch Pickups',
+            wake_ups: 150,
+            blueprint: 'bp-picked',
+            counts: countsFor({ deciders: 4, counters: 1 }),
+        });
+        const replacement = makeClock(base, {
+            id: 'euclidean_swings',
+            label: 'Euclidean Swings',
+            wake_ups: 200,
+            blueprint: 'bp-replacement',
+            counts: countsFor({ deciders: 1, counters: 1 }),
+        });
+        primary_clocks = [axiom_winner];
+        extra_tasks = [
+            { id: 'one', label: 'One', signature: 'same-clock', clocks: [replacement], hold: true },
+            { id: 'two', label: 'Two', signature: 'same-clock', clocks: [picked], hold: false },
+        ];
+
+        const user = await openApp();
+        await user.click(screen.getByRole('button', { name: /^Generate$/ }));
+        await screen.findByRole('combobox', { name: 'Ranking model' });
+        await chooseModel(user, 'Prism 1.0 (experimental)');
+        await user.click(document.querySelector('[data-rail-clock="pitch_pickups"]')!);
+
+        // Deliver the earlier task ('one') with the same clock signature so it replaces the picked clock.
+        const finish_one = pending_replies.find(entry => entry.request.type === 'task' && entry.request.taskId === 'one')!;
+        await act(async () => { finish_one.send({} as WorkerResponse); });
+        await waitFor(() => expect(document.querySelector('[data-run-notes]')?.textContent).toContain('no longer in the list'));
+
+        const expected_note = 'Pitch Pickups, the clock you picked, is no longer in the list, so the first clock is selected.';
+        expect(document.querySelector('[data-run-notes]')?.textContent).toBe(expected_note);
+        expect(document.querySelector('[data-run-notes]')?.textContent).not.toMatch(/recommended/i);
+        const live_status = Array.from(document.querySelectorAll('[role="status"]')).map(node => node.textContent).join(' ');
+        expect(live_status).toContain(expected_note);
+        expect(live_status).not.toMatch(/recommended/i);
+    });
+
+    it.each(['{Enter}', ' '])('pins the focused implicit first clock with keyboard %s so switching models keeps it', async key => {
+        const axiom_best = makeClock(base, {
+            id: 'takt_batches',
+            label: 'Takt Batches',
+            wake_ups: 100,
+            blueprint: 'bp-axiom-best',
+            counts: countsFor({ input_wake_ups: 360, switches: 3600, switch_ons_at_rest: 1800, wired_inserters: 6, deciders: 5, counters: 1 }),
+        });
+        const prism_best = makeClock(base, {
+            id: 'euclidean_swings',
+            label: 'Euclidean Swings',
+            wake_ups: 200,
+            blueprint: 'bp-prism-best',
+            counts: countsFor({ input_wake_ups: 360, switches: 600, switch_ons_at_rest: 300, wired_inserters: 2, deciders: 1, counters: 1 }),
+        });
+        primary_clocks = [axiom_best, prism_best];
+
+        const user = await openApp();
+        const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+        await user.click(screen.getByRole('button', { name: /^Generate$/ }));
+        await screen.findByRole('button', { name: 'Copy blueprint' });
+
+        // Focus the implicit first clock directly and activate with Enter or Space without moving rows first.
+        const first_option = document.querySelector<HTMLElement>('[data-rail-clock="takt_batches"]')!;
+        first_option.focus();
+        await user.keyboard(key);
+
+        // Switching to Prism must preserve Takt Batches and Copy must copy its bytes.
+        await chooseModel(user, 'Prism 1.0 (experimental)');
+        expect(document.querySelector('[data-clock-header] [data-clock-name]')?.textContent).toBe('Takt Batches');
+        await user.click(screen.getByRole('button', { name: 'Copy blueprint' }));
+        expect(writeText).toHaveBeenLastCalledWith('bp-axiom-best');
     });
 });
