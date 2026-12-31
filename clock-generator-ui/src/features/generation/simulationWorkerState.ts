@@ -13,12 +13,12 @@ import { proofClocksOf } from '@/worker/types';
 import { totalTicks, CORE_LOG_PREFIX, coreSummaryOf, type CoreTally, type CoreTaskCounts } from '@/worker/coreTally';
 import type { RunStats } from '@/utils/nerdStats';
 import type { KeptBuildPicture } from '@/utils/layoutBuildPicture';
-import type { GeneratedFor } from '@/utils/resultsStaleness';
+import { generatedForOf, type GeneratedFor } from '@/utils/resultsStaleness';
 import type { CheckOutcome } from '@/utils/checkThenGenerate';
-import type { PickRule } from '@/features/results';
+import { recommendedIndexOf, type PickRule } from '@/features/results';
 import type { GameNames } from '@/utils/gameNames';
 import { pendingClockName } from '@/utils/strategyNames';
-import type { KeptPick } from '@/features/results/selection';
+import { occurrenceOf, type KeptPick } from '@/features/results/selection';
 import type { RunStop, ShownResults } from '@/features/results/storage/keptResults';
 import type { StartupProgress } from '@/utils/startupSteps';
 import { reportProgress, type GenerationProgressStore } from './progress/generationProgress';
@@ -211,9 +211,14 @@ export interface DeeperSearchSource {
 export interface HeldClock {
     config_key: string;
     data_revision: string;
-    wait: PlanWait;
+    wait: PlanWait | 'any';
     planner: NonNullable<OrdinaryState['request']['held']>;
     view: ClockAlternativeRunView;
+    proof_replay?: NonNullable<ProofReplays[number]>;
+}
+
+function heldMatchesWait(held: HeldClock | undefined, wait: PlanWait): boolean {
+    return held !== undefined && (held.wait === 'any' || held.wait === wait);
 }
 
 export function heldConfigKey(config: Config): string {
@@ -221,6 +226,62 @@ export function heldConfigKey(config: Config): string {
     const rest = { ...config.overrides };
     delete rest.search_for_fewer_wake_ups;
     return canonicalVerificationJson({ ...config, ...(Object.keys(rest).length > 0 ? { overrides: rest } : { overrides: undefined }) });
+}
+
+function parseHeldOccurrence(raw: string | undefined): { task?: string; origin?: string; lineage?: string[] } | undefined {
+    if (raw === undefined) return undefined;
+    try {
+        const parsed: unknown = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return undefined;
+        return {
+            ...(typeof parsed[5] === 'string' && { task: parsed[5] }),
+            ...(typeof parsed[6] === 'string' && { origin: parsed[6] }),
+            ...(Array.isArray(parsed[7]) && parsed[7].every(item => typeof item === 'string') && { lineage: parsed[7] }),
+        };
+    } catch {
+        return undefined;
+    }
+}
+
+export function heldClockFromShown(shown: ShownResults | null, original: Config, data_revision: string): HeldClock | undefined {
+    if (shown === null || shown.results.stopped || shown.results.alternatives.length === 0) return undefined;
+    const shown_config = shown.results.generatedFor.config;
+    const matches = shown_config !== undefined
+        ? heldConfigKey(shown_config) === heldConfigKey(original)
+        : shown.results.generatedFor.key === generatedForOf(original).key;
+    if (!matches) return undefined;
+    const rec_index = recommendedIndexOf(shown.results.alternatives);
+    const view_clock = rec_index === null ? undefined : shown.results.alternatives[rec_index];
+    if (!view_clock) return undefined;
+    const parsed = parseHeldOccurrence(occurrenceOf(view_clock));
+    const signature = `held:shown:${view_clock.id}`;
+    const planner_row: NonNullable<OrdinaryState['request']['held']>['run']['alternatives'][number] = {
+        id: view_clock.id,
+        label: view_clock.label,
+        ranking: view_clock.ranking,
+        qualification: view_clock.qualification,
+        verdict: view_clock.verdict,
+        judged_output_wait: view_clock.judged_output_wait,
+        assessment: { holds: view_clock.assessment.holds },
+        origin: parsed?.origin ?? view_clock.id,
+        lineage: parsed?.lineage ?? [],
+    };
+    const clean_view: ClockAlternativeView = { ...view_clock, proofIdentity: undefined };
+    return {
+        config_key: heldConfigKey(original),
+        data_revision,
+        wait: 'any',
+        planner: { run: { signature, alternatives: [planner_row] }, source_task: parsed?.task, modified: false },
+        view: { signature, alternatives: [clean_view] },
+    };
+}
+
+export function rememberProofReplays(generation: Generation, runs: readonly (ClockAlternativeRunView | null)[], replays: ProofReplays | undefined): void {
+    if (!replays) return;
+    for (const [index, clock] of runs.flatMap(proofClocksOf).entries()) {
+        const replay = replays[index];
+        if (replay) generation.proof_replays.set(clock, replay);
+    }
 }
 
 export function captureHeldClock(generation: Generation): HeldClock | undefined {
@@ -234,7 +295,8 @@ export function captureHeldClock(generation: Generation): HeldClock | undefined 
     const planner_row = { ...result.alternatives[result.display] };
     delete planner_row.finished;
     delete planner_row.confirmation_cut;
-    const clean_view: ClockAlternativeView = { ...view_clock, proofIdentity: undefined };
+    const replay = generation.proof_replays.get(view_clock);
+    const clean_view: ClockAlternativeView = { ...view_clock, proofIdentity: replay?.identity };
     const modified = (generation.untightened !== undefined && generation.runs[occ.slot] !== generation.untightened[occ.slot])
         || (generation.search?.changes ?? []).some(change =>
             (change.kind === 'pre_tighten' || change.kind === 'neighbour' || change.kind === 'displaced') && change.slot === occ.slot);
@@ -244,6 +306,7 @@ export function captureHeldClock(generation: Generation): HeldClock | undefined 
         wait: generation.plan_wait,
         planner: { run: { signature, alternatives: [planner_row] }, source_task: occ.task, modified },
         view: { signature, alternatives: [clean_view] },
+        ...(replay && { proof_replay: replay }),
     };
 }
 
@@ -302,10 +365,14 @@ export interface Generation {
     resume?: DeeperSearchSource;
     /** Checked recommendation from a completed default generation for the same build, carried into a deeper search. */
     held?: HeldClock;
+    /** Previous in-memory held clock before this run started, restored if Cancel brings back the previous results. */
+    previous_held?: HeldClock;
     plan_wait: PlanWait;
     plan_listing: PlanListing;
     reused_pass?: KeptPass;
     reused_proofs: WeakMap<ProofIdentity, NonNullable<PricedProofRequest['replay']>['recipes']>;
+    /** Proof replays returned by worker replies in this generation, keyed by clock view for carrying a sampled held clock. */
+    proof_replays: WeakMap<ClockAlternativeView, NonNullable<ProofReplays[number]>>;
     task_assessments: Map<string, TaskAssessment>;
     /** Primary run first, then ordinary tasks, then the smaller Time Study slot, then composition/region/witness */
     runs: (ClockAlternativeRunView | null)[];
@@ -517,7 +584,7 @@ function browserInput(g: Generation, record: Admission): BrowserInput {
 }
 
 function prepareSearch(generation: Generation, response: PlannedResponse, reused: boolean): OrdinaryState {
-    const held = generation.held && generation.held.wait === generation.plan_wait ? generation.held.planner : undefined;
+    const held = heldMatchesWait(generation.held, generation.plan_wait) ? generation.held!.planner : undefined;
     const pass = {
         tasks: generation.without_last_step ? response.tasks.filter(task => !task.runs_last) : response.tasks, cycle: response.context.window_cycle_ticks, initial: response.context.initial_task_ids,
         primary_signature: response.primarySignature ?? undefined, reused_plan: reused,
@@ -562,7 +629,11 @@ export function acceptPlan(generation: Generation, response: PlannedResponse,
     generation.tasks = tasks;
     generation.smaller_time_study_slot = generation.search.smaller;
     const held_slot = generation.search.held_slot;
-    const held_view = held_slot !== undefined && generation.held && generation.held.wait === generation.plan_wait ? generation.held.view : null;
+    const held_matches = held_slot !== undefined && heldMatchesWait(generation.held, generation.plan_wait);
+    const held_view = held_matches ? generation.held!.view : null;
+    if (held_matches && generation.held?.proof_replay) {
+        generation.reused_proofs.set(generation.held.proof_replay.identity, generation.held.proof_replay.recipes);
+    }
     generation.runs = generation.search.names.map((_, index) => index === held_slot ? held_view : null);
     generation.untightened = undefined;
     generation.neighbours = undefined;

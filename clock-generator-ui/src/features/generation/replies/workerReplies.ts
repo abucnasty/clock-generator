@@ -9,7 +9,7 @@ import type { PendingChecks } from '@/utils/checkThenGenerate';
 import { pendingClockName } from '@/utils/strategyNames';
 import type { ShownResults } from '@/features/results/storage/keptResults';
 import { outputIdentity, ordinaryListing, pickOf, occurrenceOf } from '@/features/results/selection';
-import { recordCrash, acceptPlan, acceptPrimary, acceptTask, finishFindPreview, followChecks, setProofOwners, takeCounts, takeFindConfirmation, visibleFindPreviews } from '../simulationWorkerState';
+import { recordCrash, acceptPlan, acceptPrimary, acceptTask, finishFindPreview, followChecks, rememberProofReplays, setProofOwners, takeCounts, takeFindConfirmation, visibleFindPreviews } from '../simulationWorkerState';
 import type { Generation, SavedResponse, ValidationState } from '../simulationWorkerState';
 import { continueGeneration, dispatchGenerationTasks, type DispatchDeps } from '../simulationWorkerDispatch';
 import { reportProgress } from '../progress/generationProgress';
@@ -92,7 +92,7 @@ function ownsReply(fail: (message: string) => void, generation: Generation, work
 
 export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, response: WorkerResponse): void {
     const {
-        finished_proof_ref, run_id_ref, results_view_ref, updateResults, shown_ref, keepShown, user_selection_ref,
+        finished_proof_ref, run_id_ref, results_view_ref, updateResults, shown_ref, keepShown, user_selection_ref, held_clock_ref,
         setValidation, pending_checks, generation_ref, progress_store,
         setError, setErrorRecovery, setFindPreviews, setLogs, workers_ref,
         proof_owners_ref, endRunWithError,
@@ -111,6 +111,10 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         const alternatives = [...view.alternatives];
         alternatives[index] = { ...clock, assessment: { ...clock.assessment, ...response.proof } };
         updateResults({ alternatives });
+        const held = held_clock_ref.current;
+        if (held?.view.alternatives[0]?.id === clock.id) {
+            held.view = { ...held.view, alternatives: [{ ...held.view.alternatives[0], assessment: { ...held.view.alternatives[0].assessment, ...response.proof } }] };
+        }
         const shown = shown_ref.current;
         if (shown?.results.alternatives === view.alternatives) {
             const prior = shown.pick;
@@ -200,6 +204,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         }
         case 'primary-completed': {
             setProofOwners(proof_owners_ref.current, worker, response.primary);
+            rememberProofReplays(generation, [response.primary], response.proofReplays);
             const counts = takeCounts(generation, worker);
             withRequestStats(response.primary, counts, { planning: true });
             const find_confirmation = takeFindConfirmation(generation, worker, [response.primary]);
@@ -213,6 +218,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         case 'task-completed': {
             const task_runs = [response.run, response.smallerTimeStudy?.run ?? null, ...response.neighbours ?? []];
             task_runs.forEach(run => setProofOwners(proof_owners_ref.current, worker, run));
+            rememberProofReplays(generation, task_runs, response.proofReplays);
             const counts = takeCounts(generation, worker);
             const find_confirmation = takeFindConfirmation(generation, worker, task_runs);
             if (response.taskId === TIGHTEN_SELECTED_MAKER) {

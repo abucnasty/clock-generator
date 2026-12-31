@@ -647,18 +647,18 @@ function handleTightenSelected(request: Extract<WorkerRequest, { type: 'tighten-
         if (preTighten) {
             const { run, prescreened } = clock_generator.runPreTightenTask(config, input, options);
             return { type: 'task-completed', runId, taskId: clock_generator.PRE_TIGHTEN_MAKER,
-                run: toRunView(run, clock_generator.withoutOutsideSupply(config)),
+                run: toRunView(run, clock_generator.withoutOutsideSupply(config), request.keepProofReplay),
                 ...(prescreened !== undefined && { prescreened }) };
         }
         const run = clock_generator.runTightenSelectedTask(config, input, options);
         return { type: 'task-completed', runId, taskId: displaced ? clock_generator.DISPLACED_CLOCK_MAKER : clock_generator.TIGHTEN_SELECTED_MAKER,
-            run: toRunView(run, clock_generator.withoutOutsideSupply(config)) };
+            run: toRunView(run, clock_generator.withoutOutsideSupply(config), request.keepProofReplay) };
     });
 }
 
 function handleNeighbourClocks({ input, ...request }: Extract<WorkerRequest, { type: 'neighbour-clocks' }>): Promise<void> {
     return runStreaming(request, (options, config) => ({ type: 'task-completed', runId: request.runId, taskId: clock_generator.NEIGHBOUR_CLOCKS_MAKER, run: null,
-        neighbours: clock_generator.runNeighbourClocksTask(config, input, options).map(run => toRunView(run, clock_generator.withoutOutsideSupply(config))!) }));
+        neighbours: clock_generator.runNeighbourClocksTask(config, input, options).map(run => toRunView(run, clock_generator.withoutOutsideSupply(config), request.keepProofReplay)!) }));
 }
 
 function handleCheckSelected(request: Extract<WorkerRequest, { type: 'check-selected' }>): Promise<void> {

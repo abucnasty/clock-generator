@@ -148,7 +148,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             generation.tightening_target = combined.alternatives[combined.selected_index];
             const task = { id: ticket.id, label: 'Tighten enable windows', only_when_needed: false };
             generation.tasks.push(task);
-            dispatchTask(generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input! }));
+            dispatchTask(generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input! }), true);
             continue;
         }
         if (ticket.pre_tighten) {
@@ -156,7 +156,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             generation.tightening_target = rowsOf(generation.runs[slot])[offset];
             const task = { id: PRE_TIGHTEN_MAKER, label: PRE_TIGHTEN_LABEL, only_when_needed: false };
             generation.tasks.push(task);
-            dispatchTask(generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input!, preTighten: true }));
+            dispatchTask(generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input!, preTighten: true }), true);
             continue;
         }
         if (ticket.displaced) {
@@ -164,7 +164,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             generation.tightening_target = rowsOf(generation.runs[slot])[offset];
             const task = { id: DISPLACED_CLOCK_MAKER, label: DISPLACED_CLOCK_LABEL, only_when_needed: false };
             generation.tasks.push(task);
-            dispatchTask(generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input!, displaced: true }));
+            dispatchTask(generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input!, displaced: true }), true);
             continue;
         }
         if (ticket.finished) {
@@ -178,7 +178,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             const task = { id: NEIGHBOUR_CLOCKS_MAKER, label: NEIGHBOUR_CLOCKS_LABEL, only_when_needed: false };
             generation.tasks.push(task);
             const input = ticket.neighbours;
-            dispatchTask(generation, task, base => ({ type: 'neighbour-clocks', ...base, input }));
+            dispatchTask(generation, task, base => ({ type: 'neighbour-clocks', ...base, input }), true);
             continue;
         }
         const task = generation.tasks.find(candidate => candidate.id === ticket.id)!;
@@ -250,7 +250,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     const selected = made[picked];
     const identity = proofRequested(generation.config, {}) ? selected?.proofIdentity : undefined;
     const owner = identity === undefined ? undefined : proof_owners_ref.current.get(identity);
-    const recipes = identity === undefined ? undefined : generation.reused_proofs.get(identity);
+    const recipes = owner !== undefined || identity === undefined ? undefined : generation.reused_proofs.get(identity);
     const ledger = selected?.assessment.proof_ledger;
     const replay = recipes !== undefined && ledger !== undefined ? { ledger, recipes } : undefined;
     const proof_worker = owner ?? (replay === undefined ? undefined : workers_ref.current[0]);

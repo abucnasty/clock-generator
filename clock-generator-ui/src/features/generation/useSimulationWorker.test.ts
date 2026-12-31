@@ -2028,6 +2028,85 @@ describe('the check of the selected clock', () => {
             expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 0 } });
         });
 
+        it.each(['cancel', 'reload', 'undo'] as const)('keeps the checked 0-wakeup clock on fresh Search deeper after %s', async transition => {
+            const persisted = createMemoryResultsStore();
+            let marker: string | null = null;
+            vi.spyOn(storage, 'open').mockResolvedValue(persisted);
+            vi.spyOn(storage, 'readShownMarker').mockImplementation(() => marker);
+            vi.spyOn(storage, 'writeShownMarker').mockImplementation(value => { marker = value; });
+            await startGeneration();
+            const run_id = answerPlan([per_branch, repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions });
+            const pre = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && it.preTighten).map(request => ({ worker, request })))[0];
+            pre.worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten', run: { signature: 'pt', alternatives: [checked('first', 0)] } });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(0);
+            const key = latest().generated_for!.key;
+            await flush();
+
+            if (transition === 'cancel') {
+                generate();
+                call(hook => hook.cancel());
+                expect(latest().last_stop).toMatchObject({ kept: 'previous' });
+            } else if (transition === 'undo') {
+                call(hook => hook.clearResults({ form_key: key }));
+                expect(latest().alternatives).toEqual([]);
+                let restored: boolean | 'superseded' = false;
+                await act(async () => { restored = await latest().restoreResultsFor(key, 'replace'); });
+                expect(restored).toBe(true);
+            } else {
+                rendered?.unmount();
+                workers.length = 0;
+                await initialize();
+                let restored: boolean | 'superseded' = false;
+                await act(async () => { restored = await latest().restoreResultsFor(key, 'load'); });
+                expect(restored).toBe(true);
+            }
+            expect(latest().skipped_searches).toEqual(["One group's clock on every repeated group"]);
+            expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 0 } });
+
+            // Search deeper now runs fresh (skipping pre-tighten and tighten), yet keeps the checked 0-wakeup clock.
+            generate(config, true);
+            const planner = workers.filter(w => w.requests('plan').length > 0).at(-1)!;
+            const deeper_run = answerPlan([per_branch, repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions, planner });
+            expect(workers.flatMap(w => w.requests('tighten-selected')).filter(it => it.runId === deeper_run)).toEqual([]);
+            finishTask(deeper_run, per_branch.id, { signature: 'sources', alternatives: [checked('sources', 20)] });
+            finishTask(deeper_run, repeated_groups.id, { signature: 'region', alternatives: [checked('region', 10)] });
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: [], searched_deeper: true });
+            expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 0 } });
+        });
+
+        it('requests a priced proof for a sampled held clock that wins Search deeper', async () => {
+            await startGeneration();
+            const run_id = answerPlan([per_branch, repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions });
+            const pre = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && it.preTighten).map(request => ({ worker, request })))[0];
+            expect(pre.request.keepProofReplay).toBe(true);
+            const identity = { id: 'first', clock_sha256: 'held-zero-hash' };
+            const recipes = [null, { request: 'recovery', baseline: true, witness: false }] as const;
+            const sampled_ledger = [
+                { part: 'long_run' as const, status: 'sampled' as const, window_cycles: 4 },
+                { part: 'recovery' as const, loss: 'none', plan_index: 0, status: 'sampled' as const, window_cycles: 40 },
+            ];
+            const first_zero = { ...checked('first', 0), assessment: { ...checked('first', 0).assessment, proof_ledger: sampled_ledger } };
+            pre.worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten',
+                run: { signature: 'pt', alternatives: [first_zero] }, proofReplays: { 0: { identity, recipes: [...recipes] } } });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(0);
+            expect(allRequests('priced-proof')).toEqual([]);
+
+            act(() => { latest().runSimulation(config, false, true); });
+            const deeper_run = run_id + 1;
+            finishTask(deeper_run, per_branch.id, { signature: 'sources', alternatives: [checked('sources', 20)] });
+            finishTask(deeper_run, repeated_groups.id, { signature: 'region', alternatives: [checked('region', 10)] });
+            expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 0 } });
+            const proof_req = allRequests('priced-proof');
+            expect(proof_req).toEqual([{
+                type: 'priced-proof', runId: deeper_run, identity, replay: { ledger: sampled_ledger, recipes: [...recipes] },
+            }]);
+            const owner = workers.find(w => w.requests('priced-proof').some(r => r.runId === deeper_run))!;
+            owner.send({ type: 'priced-proof-completed', runId: deeper_run, identity, proof });
+            expect(selected().assessment.proof_ledger).toEqual(proof.proof_ledger);
+        });
+
         it('runs Coordinated Sources on the page if the pre-tightened 0-wakeup clock fails its longer check', async () => {
             await startGeneration();
             const run_id = answerPlan([per_branch], { signature: 'primary', alternatives: [tightenable('first', 30)] });

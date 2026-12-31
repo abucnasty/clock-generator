@@ -19,7 +19,7 @@ import { afterCancel, keyToShow, ordinaryResults, type ResultsStorage, type Resu
 import { pendingStartupStep, startupFailureText } from '@/utils/startupSteps';
 import { busyWorkersOf, crashOutcome, replaceWorkers } from '@/worker/pool';
 import { withOtherClocksOf } from '@/utils/checkedLanes';
-import { heldConfigKey, recordCrash, NOT_STARTED, emptyResults, endCore, generationRequest, rankedGeneration, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
+import { heldClockFromShown, heldConfigKey, recordCrash, NOT_STARTED, emptyResults, endCore, generationRequest, rankedGeneration, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
 import type { DeeperSearchSource, FinishedProof, Generation, HeldClock, ResultsView, SimulatorStartup, UseSimulationWorkerResult, ValidationState } from './simulationWorkerState';
 import { continueGeneration } from './simulationWorkerDispatch';
 import { handleWorkerResponse, type ResponseDeps } from './replies/workerReplies';
@@ -278,6 +278,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         const outcome = afterCancel({ run_key: generation.generated_for.key, clocks_made: results_view_ref.current.alternatives.length, previous: generation.previous });
         switch (outcome.kind) {
             case 'previous':
+                held_clock_ref.current = generation.previous_held;
                 showResults(outcome.shown);
                 break;
             case 'partial':
@@ -500,9 +501,11 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             && source.generated_for === results_view_ref.current.generated_for ? source : undefined;
         if (resume === undefined) deeper_source_ref.current = undefined;
         const saved_held = held_clock_ref.current;
-        const held = !retiring && run.searched_deeper && saved_held !== undefined
-            && saved_held.data_revision === data_ref.current
-            && saved_held.config_key === heldConfigKey(original) ? saved_held : undefined;
+        const held = !retiring && run.searched_deeper
+            ? (saved_held !== undefined && saved_held.data_revision === data_ref.current && saved_held.config_key === heldConfigKey(original)
+                ? saved_held
+                : heldClockFromShown(shown_ref.current, original, data_ref.current))
+            : undefined;
         if (!run.searched_deeper) held_clock_ref.current = undefined;
         restore_token_ref.current = null;
         // the build is accepted: an Undo of a replace is not offered any more, so what it set aside goes
@@ -523,9 +526,9 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             find_previews: new FindPreviewTracker(), find_promotions: new Map(),
             config: engine_config, stream_logs, context: null, tasks: [], waiting: [], skipped: [], composition_deferred: false, region_deferred: false, runs: [], smaller_time_study_slot: 1, composition_parts: [], not_made: [], assumptions: null,
             running: new Map(), done: new Set(), idle: [], completed: 0, primary_pending: false,
-            previous: shown_ref.current, generated_for: run.generated_for, pick_rule: rule, searched_deeper: run.searched_deeper, without_last_step,
+            previous: shown_ref.current, previous_held: saved_held, generated_for: run.generated_for, pick_rule: rule, searched_deeper: run.searched_deeper, without_last_step,
             capture: run.searched_deeper ? undefined : { original, effective: engine_config, observed: fillsAreObserved(), data_revision: data_ref.current, generated_for: run.generated_for, passes: new Map() },
-            resume, held, plan_wait: undefined, plan_listing: undefined, task_assessments: new Map(), reused_proofs: new WeakMap(),
+            resume, held, plan_wait: undefined, plan_listing: undefined, task_assessments: new Map(), reused_proofs: new WeakMap(), proof_replays: new WeakMap(),
             core: newCoreTally(performance.now()),
             counted: new Map(),
         };
