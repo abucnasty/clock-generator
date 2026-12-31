@@ -2,6 +2,7 @@ import type { LaneItems } from 'clock-generator/browser';
 import { itemRef, type ItemRef } from 'clock-generator/light';
 import type { PictureLook } from './layoutLook';
 import type { RoutePiece, RouteScene } from './layoutRouteScene';
+import { formatNumberText } from './numberText';
 
 /** How much the canvas draws: outlines of the pattern, the shapes with their numbers, or every rib, item and slot */
 export type RouteLod = 'overview' | 'mid' | 'detail';
@@ -106,5 +107,5 @@ export function dot(ctx: CanvasRenderingContext2D, x: number, y: number, radius:
 
 /** A number with at most this many decimals, without zeros at its end */
 export const shortNumber = (value: number, decimals: number): string => String(Number(value.toFixed(decimals)));
-/** Items per second as the picture and the register print them; `most`: what a machine can make at most */
-export const rateText = ({ value, most = false }: { value: number; most?: boolean }): string => `${most ? '≤' : ''}${shortNumber(value, 2)}/s`;
+/** Items per second as the picture, the register and the tables print them, rounded as everywhere on the page, so a small rate is not 0; `most`: what a machine can make at most */
+export const rateText = ({ value, most = false }: { value: number; most?: boolean }): string => `${most ? '≤' : ''}${formatNumberText(value)}/s`;
