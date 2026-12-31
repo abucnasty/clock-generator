@@ -13,6 +13,7 @@ import { pageWidth } from '@/test/fixtures';
 import { cableLayout } from '@/test/layoutBuild';
 import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
 import { pointerHits } from '@/test/pointerHits';
+import { recordingContext } from '@/test/routeScenes';
 import { startWorker } from '@/test/simulationWorker';
 import { buildKey, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
@@ -495,4 +496,108 @@ it('keeps entity focus on Delete after switching views and does not replay a con
     await click(header().getByRole('button', { name: 'List' }));
     await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
     expect(spoken()).not.toContain('removed');
+});
+
+it('draws the focus ring before Enter on keyboard Delete, view switch, Tab back, toolbar Remove by Enter, out-of-view survivor, and Undo, but not on mouse Remove', async () => {
+    const contexts = new Map<HTMLCanvasElement, ReturnType<typeof recordingContext>>();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+        const ctx = contexts.get(this) ?? recordingContext();
+        contexts.set(this, ctx);
+        return ctx as never;
+    });
+    const lastMarksHasRing = () => {
+        const marks = document.querySelector<HTMLCanvasElement>('[data-picture-marks]');
+        if (marks === null) return false;
+        const calls = contexts.get(marks)?.calls ?? [];
+        return calls.some(([name, args]) => name === 'set:strokeStyle' && String(args[0]).toLowerCase() === '#4fc3f7');
+    };
+    const clearStrokes = () => { for (const ctx of contexts.values()) ctx.calls.length = 0; };
+
+    const build = buildFromEntities([
+        { entity_number: 1, name: 'steel-chest', position: { x: 0.5, y: 0.5 } },
+        { entity_number: 2, name: 'steel-chest', position: { x: 4.5, y: 0.5 } },
+        { entity_number: 3, name: 'steel-chest', position: { x: 40.5, y: 0.5 } },
+    ]);
+    const editor = await openBuild(build);
+
+    // 1. Switch to List and back to Layout, select Chest 2, press Delete -> ring drawn BEFORE Enter
+    await click(header().getByRole('button', { name: 'List' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+    await click(header().getByRole('button', { name: 'Layout' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="layout"]')).not.toBeNull(), SLOW);
+    await act(async () => { editor().select([2]); picture().focus(); });
+    clearStrokes();
+    await press(picture(), 'Delete');
+    await waitFor(() => expect(editor().entities).toHaveLength(2), SLOW);
+    expect(lastMarksHasRing()).toBe(true);
+
+    // 2. Undo by Ctrl+Z -> ring returns to restored Chest 2
+    clearStrokes();
+    await press(picture(), 'z', { ctrlKey: true });
+    await waitFor(() => expect(editor().entities).toHaveLength(3), SLOW);
+    expect(lastMarksHasRing()).toBe(true);
+
+    // 3. Tab away (blur clears by_keys) and Shift+Tab back (focus with :focus-visible), then Delete -> ring drawn BEFORE Enter
+    const origMatches = Element.prototype.matches;
+    const matchSpy = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+        if (selector === ':focus-visible' && this === picture()) return true;
+        return origMatches.call(this, selector);
+    });
+    try {
+        await act(async () => { picture().blur(); });
+        await act(async () => { editor().select([2]); });
+        await act(async () => { picture().focus(); });
+        clearStrokes();
+        await press(picture(), 'Delete');
+        await waitFor(() => expect(editor().entities).toHaveLength(2), SLOW);
+        expect(lastMarksHasRing()).toBe(true);
+
+        // 4. Out-of-view survivor: pan camera so Chest 3 (40.5, 0.5) is offscreen, delete Chest 1 -> camera pans to bring Chest 3 in view + ring drawn
+        await act(async () => {
+            editor().setCamera({ x: 40, y: 200, zoom: 2 });
+            editor().select([1]);
+            picture().focus();
+        });
+        const far_x = editor().picture()!.camera().x;
+        clearStrokes();
+        await press(picture(), 'Delete');
+        await waitFor(() => expect(editor().entities).toHaveLength(1), SLOW);
+        expect(lastMarksHasRing()).toBe(true);
+        expect(editor().picture()!.camera().x).not.toBe(far_x);
+
+        // 5. Toolbar Remove by Enter (focus enters picture with :focus-visible) -> ring drawn
+        await press(picture(), 'z', { ctrlKey: true });
+        await waitFor(() => expect(editor().entities).toHaveLength(2), SLOW);
+        await act(async () => { editor().select([1]); });
+        const remove_btn = within(screen.getByRole('toolbar', { name: 'Edit the layout' })).getByRole('button', { name: 'Remove' });
+        await act(async () => { remove_btn.focus(); });
+        clearStrokes();
+        await click(remove_btn);
+        await waitFor(() => expect(editor().entities).toHaveLength(1), SLOW);
+        expect(document.activeElement).toBe(picture());
+        expect(lastMarksHasRing()).toBe(true);
+    } finally {
+        matchSpy.mockRestore();
+    }
+
+    // 6. Counter-check: Remove by mouse (:focus-visible is false in real browsers; happy-dom always returns true) -> NO ring and camera unchanged
+    await act(async () => { editor().undo(); });
+    await waitFor(() => expect(editor().entities).toHaveLength(2), SLOW);
+    await act(async () => { editor().setCamera({ x: 40, y: 200, zoom: 2 }); editor().select([1]); });
+    const mouse_camera = editor().picture()!.camera();
+    const remove_btn_mouse = within(screen.getByRole('toolbar', { name: 'Edit the layout' })).getByRole('button', { name: 'Remove' });
+    const mouseMatchSpy = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+        if (selector === ':focus-visible' && this === picture()) return false;
+        return origMatches.call(this, selector);
+    });
+    try {
+        await act(async () => { picture().blur(); remove_btn_mouse.focus(); });
+        clearStrokes();
+        await click(remove_btn_mouse);
+        await waitFor(() => expect(editor().entities).toHaveLength(1), SLOW);
+        expect(lastMarksHasRing()).toBe(false);
+        expect(editor().picture()!.camera()).toEqual(mouse_camera);
+    } finally {
+        mouseMatchSpy.mockRestore();
+    }
 });

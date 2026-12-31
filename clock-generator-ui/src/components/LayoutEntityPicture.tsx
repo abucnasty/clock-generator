@@ -501,18 +501,20 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
         } else return false;
         return true;
     };
+    const onKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
+        if (event.target === event.currentTarget && event.key !== 'Tab') setByKeys(true);
+    };
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         // a key typed in a field over the picture is the field's
         if (event.target !== event.currentTarget) return;
         const took = event.key === 'Escape' ? !escapeIsAbove(event.nativeEvent, frame) && onEscape() : onPictureKey(event);
         if (!took) return;
-        setByKeys(true);
         event.preventDefault();
         event.stopPropagation();
     };
 
     return (
-        <LayoutFrame scene={scene} at={at} icons={icons} look={look} labels={labels} answers={answers} height={height} zoom_slot={zoom_slot} onKeyDown={onKeyDown} onLeave={() => { clearCursorSay(); setByKeys(false); }} cursor={used.cursor ?? 'grab'}
+        <LayoutFrame scene={scene} at={at} icons={icons} look={look} labels={labels} answers={answers} height={height} zoom_slot={zoom_slot} onKeyDown={onKeyDown} onKeyDownCapture={onKeyDownCapture} onEnter={() => setByKeys(true)} onLeave={() => { clearCursorSay(); setByKeys(false); }} cursor={used.cursor ?? 'grab'}
             spoken={spoken} guide={[used.guide, !walks ? CURSOR_GUIDE : used.selects_one ? SELECT_ONE_GUIDE : SELECT_GUIDE].filter(Boolean).join(' ')}
             locator_moves={locator_moves}
             boxing={tool === null ? { on: boxing, onToggle: () => setBoxing(on => !on) } : undefined}

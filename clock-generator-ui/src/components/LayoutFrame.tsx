@@ -32,6 +32,10 @@ interface LayoutFrameProps {
     height: number;
     zoom_slot?: HTMLElement | null;
     onKeyDown(event: KeyboardEvent<HTMLDivElement>): void;
+    /** Any key pressed while focus is on the picture (capture phase, before window handlers) */
+    onKeyDownCapture?(event: KeyboardEvent<HTMLDivElement>): void;
+    /** Focus entered the picture visibly (e.g. Tab, Shift+Tab, or keyboard-triggered focus move) */
+    onEnter?(): void;
     /** The keyboard has left the picture */
     onLeave?(): void;
     surface: SurfaceHandlers;
@@ -48,7 +52,7 @@ interface LayoutFrameProps {
 }
 
 /** The picture of a build: its entities on a canvas behind one keyboard stop, the zoom buttons, and the locator while it is cropped */
-export function LayoutFrame({ scene, at, icons, look, labels, answers, height, zoom_slot, onKeyDown, onLeave, surface, cursor, spoken, guide, boxing, locator_moves, children }: LayoutFrameProps) {
+export function LayoutFrame({ scene, at, icons, look, labels, answers, height, zoom_slot, onKeyDown, onKeyDownCapture, onEnter, onLeave, surface, cursor, spoken, guide, boxing, locator_moves, children }: LayoutFrameProps) {
     const { camera, size, setFrame, setView, zoomStep, zoom_buttons } = at;
     const canvas = useRef<HTMLCanvasElement | null>(null);
     const spoken_id = useId();
@@ -73,7 +77,13 @@ export function LayoutFrame({ scene, at, icons, look, labels, answers, height, z
     return (
         <Box sx={{ position: 'relative', height, border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
             <Box ref={setFrame} tabIndex={0} role="application" aria-roledescription="interactive layout" aria-label="The layout of the build" aria-describedby={`${spoken_id} ${guide_id}`}
-                onKeyDown={onKeyDown} onBlur={({ target, currentTarget }) => { if (target === currentTarget) onLeave?.(); }} data-route-diagram=""
+                onKeyDown={onKeyDown}
+                onKeyDownCapture={onKeyDownCapture}
+                onFocus={({ target, currentTarget }) => {
+                    if (target !== currentTarget) return;
+                    try { if (target.matches(':focus-visible')) onEnter?.(); } catch { /* ignore unsupported selector */ }
+                }}
+                onBlur={({ target, currentTarget }) => { if (target === currentTarget) onLeave?.(); }} data-route-diagram=""
                 sx={{ position: 'absolute', inset: 0, background: LAYOUT_GROUND, outline: 'none',
                     '&:focus-visible::after': { content: '""', position: 'absolute', inset: 0, pointerEvents: 'none', outline: `3px solid ${FOCUS_OUTLINE}`, outlineOffset: '-3px', zIndex: 5 } }}>
                 <div data-route-surface="" style={{ position: 'absolute', inset: 0, touchAction: 'none', cursor, userSelect: 'none' }} {...surface}>
