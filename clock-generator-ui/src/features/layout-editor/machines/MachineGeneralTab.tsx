@@ -17,9 +17,9 @@ import { formatNumberText } from '@/utils/numberText';
 import { useEditor } from '../editorPart';
 import type { EntityOf } from '../model/entities';
 import { overridesOf } from '../model/overrides';
+import { calculatedValueOf, calculatedValueOr, resolvedFieldOf } from '../model/resolved';
 import { recipeEdit, stateEdit } from '../model/statements';
 import { OverrideField, UsedForTheClock } from '../OverrideField';
-import { useCalculatedRow } from '../useCalculatedRow';
 import { SetpointWarningSlot } from './SetpointWarningSlot';
 
 type Quality = MachineFormData['quality'];
@@ -30,7 +30,9 @@ export function MachineGeneralTab({ entity }: { entity: EntityOf<'machine'> }) {
     const { engine_config, recipe_names, getRecipeInfo } = useConfigurationState();
     const crafting_machines = useCraftingMachines();
     const { recipeLabel } = useGameNames();
-    const calculated = useCalculatedRow(entity);
+    const prod_field = resolvedFieldOf(entity, facts, 'productivity');
+    const speed_field = resolvedFieldOf(entity, facts, 'crafting_speed');
+    const energy_field = resolvedFieldOf(entity, facts, 'energy_consumption_bonus');
 
     const { prototype, quality, stated, row } = entity;
     const is_furnace = craftingMachineOf(crafting_machines, prototype)?.type === 'furnace';
@@ -72,8 +74,8 @@ export function MachineGeneralTab({ entity }: { entity: EntityOf<'machine'> }) {
         edit(stateEdit([entity.entity_number], { prototype: next, ...(clear_recipe && { recipe: undefined }) }));
     };
 
-    const show_clock_values = row !== null || overridesOf(entity, crafting_machines).length > 0;
-    const calculated_energy = calculated === null ? null : (calculated.energy_consumption_bonus ?? 0);
+    const show_clock_values = row !== null || overridesOf(entity, crafting_machines, facts).length > 0;
+    const calculated_energy = calculatedValueOr(energy_field, 0);
 
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
         <SetpointWarningSlot entity={entity} />
@@ -140,11 +142,11 @@ export function MachineGeneralTab({ entity }: { entity: EntityOf<'machine'> }) {
         </>}
 
         {show_clock_values && <UsedForTheClock>
-            <OverrideField entity={entity} name="productivity" calculated={calculated?.productivity ?? null}
+            <OverrideField entity={entity} name="productivity" calculated={calculatedValueOf(prod_field)}
                 textOf={value => `${formatNumberText(value)}%`} accepts={value => value >= 0}>
                 {input => <ProductivityField {...input} />}
             </OverrideField>
-            <OverrideField entity={entity} name="crafting_speed" calculated={calculated?.crafting_speed ?? null}
+            <OverrideField entity={entity} name="crafting_speed" calculated={calculatedValueOf(speed_field)}
                 textOf={value => `${formatNumberText(value)}×`} accepts={value => value > 0}>
                 {input => <CraftingSpeedField label="Crafting speed" imported {...input} />}
             </OverrideField>

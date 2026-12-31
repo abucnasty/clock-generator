@@ -10,7 +10,7 @@ import { nearLaneItems } from '@/utils/nearLane';
 import { FRONT_END_SUPPLY_LABELS, isFrontPickup, pickupTypeLabel, pickupTypeOf, unsupportedPickupOf } from '@/utils/pickupGeometry';
 import { useBuildEditor } from '../editorPart';
 import { listedOf, type EntityOf } from '../model/entities';
-import { useCalculatedRows } from '../useCalculatedRow';
+import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
 import { EndOf, EntityTile, Facts, Items, ItemWith, Quiet } from './cells';
 import { EntityTable, type EntityColumn } from './EntityTable';
 import { OverrideValue } from './OverrideValue';
@@ -75,17 +75,27 @@ function InserterLead({ inserter }: { inserter: Inserter }) {
 const lead = { header: 'Inserter', cell: (inserter: Inserter) => <InserterLead inserter={inserter} /> };
 
 export function InsertersTable() {
-    const { entities } = useBuildEditor();
+    const { entities, facts } = useBuildEditor();
     const inserters = useMemo(() => listedOf(entities, ['inserter']) as Inserter[], [entities]);
-    const calculatedOf = useCalculatedRows(inserters);
     const columns = useMemo((): EntityColumn<Inserter>[] => [
         { key: 'from', header: 'From', cell: ({ row }) => row === null ? <Quiet>{LEFT_OUT}</Quiet> : <EndOf end={row.source} /> },
         { key: 'items', header: 'Items', cell: ({ row }) => row === null ? '—' : <Moved row={row} /> },
         { key: 'to', header: 'To', cell: ({ row }) => row === null ? '—' : <EndOf end={row.sink} /> },
-        { key: 'hand', header: 'Hand size', align: 'right', cell: inserter => inserter.row === null ? '—'
-            : <OverrideValue entity={inserter} name="override_stack_size" label="Hand size" value={handText(inserter.row)} calculated={textOr(calculatedOf(inserter) ?? undefined, handText)} /> },
-        { key: 'enabled', header: 'Enabled', cell: inserter => inserter.row === null ? '—'
-            : <OverrideValue entity={inserter} name="enable_control" label="Enabled" value={enabledText(inserter.row)} calculated={textOr(calculatedOf(inserter) ?? undefined, enabledText)} /> },
-    ], [calculatedOf]);
+        { key: 'hand', header: 'Hand size', align: 'right', cell: inserter => {
+            if (inserter.row === null) return '—';
+            const resolved = resolvedFieldOf(inserter, facts, 'override_stack_size');
+            const calc = calculatedValueOf(resolved);
+            const eff = resolved.value !== null && calc !== null ? Math.min(resolved.value, calc) : resolved.value;
+            return <OverrideValue entity={inserter} name="override_stack_size" label="Hand size" value={eff === null ? handText(inserter.row) : String(eff)} calculated={textOr(calc ?? undefined, String)} />;
+        } },
+        { key: 'enabled', header: 'Enabled', cell: inserter => {
+            if (inserter.row === null) return '—';
+            const resolved_enable = resolvedFieldOf(inserter, facts, 'enable_control');
+            const calc_enable = resolved_enable.calculated.kind === 'calculated'
+                ? enabledText({ overrides: resolved_enable.calculated.value ? { enable_control: resolved_enable.calculated.value } : undefined })
+                : null;
+            return <OverrideValue entity={inserter} name="enable_control" label="Enabled" value={enabledText({ overrides: resolved_enable.value ? { enable_control: resolved_enable.value } : undefined })} calculated={calc_enable} />;
+        } },
+    ], [facts]);
     return <EntityTable label="Inserters" entities={inserters} lead={lead} columns={columns} details={InserterDetails} min_width={680} />;
 }

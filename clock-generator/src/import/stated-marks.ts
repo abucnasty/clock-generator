@@ -7,7 +7,7 @@
  */
 import type { BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, MiningDrillConfig } from "../config";
 import type { ResearchBase } from "../config/research-block";
-import { laneStack } from "../config/research-values";
+import { laneStack, researchedHand } from "../config/research-values";
 import type { FactorioData } from "../data/factorio-data-types";
 import type { ItemRef } from "../data/item-ref";
 import { applyResearch } from "./apply-research";
@@ -306,14 +306,21 @@ export function collectAssemblyMarks(ctx: CollectMarksInputs): AssemblyMarks {
     for (const n of flows.used_drill_ores) setEntity(n, "ore", "used", NO_CALCULATED);
 
     // ------------------------------------------------ inserters
+    const inserterCalcHand = (n: number): CalculatedValue<number> => {
+        const prototype = entity_of.get(n)?.prototype;
+        const spec = prototype === undefined ? undefined : own(data.inserter, prototype);
+        return spec !== undefined ? calculatedOf(researchedHand(spec.stack_size_bonus ?? 0, !!spec.bulk, bonuses)) : NO_CALCULATED;
+    };
     for (const i of kept_inserters) {
         const n = i.entity_number;
         setEntity(n, "enable_control", "used", calculatedOf(null));
+        setEntity(n, "override_stack_size", "used", inserterCalcHand(n));
         const front = front_end_marks.get(n);
         if (front?.front_straight_end) setEntity(n, "front_end_supply", "used", calculatedOf(front.calculated));
     }
     for (const n of held_inserters) {
         setEntity(n, "enable_control", "waiting", calculatedOf(null));
+        setEntity(n, "override_stack_size", "waiting", inserterCalcHand(n));
         const front = front_end_marks.get(n);
         setEntity(n, "front_end_supply", "waiting", front?.front_straight_end ? calculatedOf(front.calculated) : NO_CALCULATED);
     }

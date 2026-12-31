@@ -59,6 +59,10 @@ function emptyFacts(overrides: Partial<BuildFacts> = {}): BuildFacts {
         unsupplied_chests: new Set(),
         loader_fed_chests: new Set(),
         whole_rows: null,
+        whole_row_index: null,
+        held_back_rows: null,
+        stated_map: new Map(),
+        belt_line_of: new Map(),
         unused: [],
         groups: [],
         sections: [],
@@ -165,7 +169,9 @@ describe('unusedChestFieldsOf and number parsers', () => {
             prototype: 'car',
             stated: { slot_limit: 10, contents: [] },
         });
-        expect(unusedChestFieldsOf(car_with_bar, emptyFacts({ unused: [{ entity_number: 1, field: 'contents' }] }))).toMatchObject({
+        expect(unusedChestFieldsOf(car_with_bar, emptyFacts({
+            stated_map: new Map([['entity:1:contents', { entity_number: 1, field: 'contents', value: [], state: 'unused', calculated: { kind: 'none' } }]]),
+        }))).toMatchObject({
             slot_limit: true,
             contents: true,
         });

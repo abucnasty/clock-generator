@@ -74,10 +74,17 @@ export function statedBeltsOf(statements: BeltStatements, read: LayoutBuildRead 
         else tiles.push(entity_number);
     }
     const layout_of = new Map(read?.build.layout.lines.map(line => [line.first, line]));
+    const whole_layout_of = new Map(read?.build.whole?.layout.lines.map(line => [line.first, line]));
     const belts = new Map<number, StatedBelt>();
     for (const [first, tiles] of lines) {
         const own = tiles.filter(tile => statements[tile] !== undefined);
-        const layout = layout_of.get(first);
+        const chosen_layout = layout_of.get(first);
+        const whole_layout = whole_layout_of.get(first);
+        const layout = chosen_layout !== undefined && chosen_layout.belt !== null
+            ? chosen_layout
+            : whole_layout !== undefined && whole_layout.belt !== null
+                ? whole_layout
+                : chosen_layout;
         const [one, two] = LANES.map((lane): StatedLane => {
             const at = layout === undefined || layout.belt === null ? -1 : layout.lane_lines?.indexOf(lane) ?? -1;
             return { lane, at: at < 0 ? null : at, stated: Object.fromEntries(LANE_FIELDS.flatMap(name => {

@@ -8,7 +8,6 @@ import type { BuildFacts } from '../model/facts';
 import { stateEdit } from '../model/statements';
 import {
     activeFilterModeOf,
-    calculatedHandSizeOf,
     editInserterFilters,
     effectiveMovedItemsOf,
     effectiveRuleOf,
@@ -57,6 +56,10 @@ const emptyFacts = (overrides: Partial<BuildFacts> = {}): BuildFacts => ({
     unsupplied_chests: new Set(),
     loader_fed_chests: new Set(),
     whole_rows: null,
+    whole_row_index: null,
+    held_back_rows: null,
+    stated_map: new Map(),
+    belt_line_of: new Map(),
     unused: [],
     groups: [],
     sections: [],
@@ -113,14 +116,6 @@ describe('inserterState', () => {
         expect(sharedValue([empty, explicit], statedFiltersOf)).toEqual({ kind: 'mixed' });
     });
 
-    it('calculates researched hand sizes when no row is available and returns null for burner inserter', () => {
-        const bonuses = { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 3, bulk_inserter_capacity_bonus: 11, belt_stack_size_bonus: 3, recipes: {} };
-        expect(calculatedHandSizeOf(inserter(1, { prototype: 'stack-inserter' }), null, bonuses)).toBe(16);
-        expect(calculatedHandSizeOf(inserter(2, { prototype: 'bulk-inserter' }), null, bonuses)).toBe(12);
-        expect(calculatedHandSizeOf(inserter(3, { prototype: 'fast-inserter' }), null, bonuses)).toBe(4);
-        expect(calculatedHandSizeOf(inserter(4, { prototype: 'burner-inserter' }), null, bonuses)).toBeNull();
-    });
-
     it('identifies unused stated fields without false positives while a read is in flight', () => {
         const side = inserter(1, {
             stated: { front_end_supply: 'moving', filter_mode: 'blacklist', enable_control: { mode: EnableControlMode.ALWAYS } },
@@ -136,7 +131,9 @@ describe('inserterState', () => {
             filter_mode: true,
             enable_control: false,
         });
-        expect(unusedInserterFieldsOf(side, emptyFacts({ unused: [{ entity_number: 1, field: 'enable_control' }] })).enable_control).toBe(true);
+        expect(unusedInserterFieldsOf(side, emptyFacts({
+            stated_map: new Map([['entity:1:enable_control', { entity_number: 1, field: 'enable_control', value: { mode: EnableControlMode.ALWAYS }, state: 'unused', calculated: { kind: 'none' } }]]),
+        })).enable_control).toBe(true);
 
         const front = inserter(2, {
             stated: { front_end_supply: 'kept_fed' },
@@ -154,6 +151,13 @@ describe('inserterState', () => {
                 belts: [],
                 chests: [],
                 inserters: [{ id: 3, _uuid: 'i-3', source: { type: 'belt', id: 1, pickup_layout: 'front-straight-end' }, sink: { type: 'machine', id: 1 } }],
+            },
+            whole_row_index: {
+                machines: new Map(),
+                drills: new Map(),
+                belts: new Map(),
+                chests: new Map(),
+                inserters: new Map([[3, { id: 3, _uuid: 'i-3', source: { type: 'belt', id: 1, pickup_layout: 'front-straight-end' }, sink: { type: 'machine', id: 1 } }]]),
             },
         });
         expect(inserterRowOf(excluded_front, with_whole)?.id).toBe(3);

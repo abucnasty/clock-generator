@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { isBlockingQuestion, type ImportList, type ItemRef, type LabelKind, type LayoutEdit, type RecipeRef } from 'clock-generator/light';
-import type { Config, ImportBuild, ImportCutLane, ImportEntity, ImportNote, ImportQuestion, ImportSpeed, LayoutBuild, LayoutBuildRead, ResearchBonuses } from 'clock-generator/browser';
+import type { Config, ImportBuild, ImportCutLane, ImportEntity, ImportNote, ImportQuestion, ImportSpeed, LayoutBuild, LayoutBuildRead, ResearchBonuses, StatedValue } from 'clock-generator/browser';
 import { BLUEPRINT_PROMPTS, type BlueprintNoteValues } from '@/utils/blueprintPaste';
 import { configToFormData } from '@/utils/configForm/configMapping';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
@@ -102,6 +102,24 @@ export interface BuildFacts {
         belts: BeltFormData[];
         chests: ChestFormData[];
     } | null;
+    /** Whole-build rows indexed by row id for O(1) lookups when a chosen section omits an entity. */
+    whole_row_index: {
+        machines: ReadonlyMap<number, MachineFormData>;
+        drills: ReadonlyMap<number, DrillFormData>;
+        inserters: ReadonlyMap<number, InserterFormData>;
+        belts: ReadonlyMap<number, BeltFormData>;
+        chests: ReadonlyMap<number, ChestFormData>;
+    } | null;
+    /** Held-back rows (open questions / waiting drills) indexed by row id for O(1) lookups. */
+    held_back_rows: {
+        drills: ReadonlyMap<number, DrillFormData>;
+        inserters: ReadonlyMap<number, InserterFormData>;
+        belts: ReadonlyMap<number, BeltFormData>;
+    } | null;
+    /** Stated values from the last read, indexed by entity/line/lane/field (contract field names) for O(1) lookup. */
+    stated_map: ReadonlyMap<string, StatedValue>;
+    /** Belt line `first` piece entity number for each belt tile entity number. */
+    belt_line_of: ReadonlyMap<number, number>;
     /** What is stated and changes nothing, by the name that its field has in the contract */
     unused: readonly { entity_number: number; field: string; lane?: LaneNumber }[];
     /** Every group of entities connected by inserters or drills, also when the build has only one section */
@@ -175,25 +193,91 @@ function unsuppliedChestsOf(read: LayoutBuildRead | null): ReadonlySet<number> {
     return unsupplied;
 }
 
+function indexById<Row extends { id: number }>(rows: readonly Row[]): ReadonlyMap<number, Row> {
+    return new Map(rows.map(row => [row.id, row]));
+}
+
+function buildStatedMap(stated: readonly StatedValue[]): ReadonlyMap<string, StatedValue> {
+    const map = new Map<string, StatedValue>();
+    for (const entry of stated) {
+        if ('lane' in entry) {
+            const field = contractFieldOf(entry.field);
+            const key = entry.line !== undefined
+                ? `lane:${entry.line}:${entry.lane}:${field}`
+                : `lane_tile:${entry.entity_number}:${entry.lane}:${field}`;
+            if (!map.has(key)) map.set(key, entry);
+        } else if (entry.field === 'flow_direction') {
+            const key = entry.line !== undefined
+                ? `belt:${entry.line}:flow_direction`
+                : `belt_tile:${entry.entity_number}:flow_direction`;
+            if (!map.has(key)) map.set(key, entry);
+        } else {
+            map.set(`entity:${entry.entity_number}:${entry.field}`, entry);
+        }
+    }
+    return map;
+}
+
+function formRowsOf(part: {
+    machines: ImportBuild['machines'];
+    drills: readonly (Omit<ImportBuild['drills'][number], 'mined_item_name'> & { mined_item_name: ImportBuild['drills'][number]['mined_item_name'] | null })[];
+    inserters: ImportBuild['inserters'];
+    belts: ImportBuild['belts'];
+    chests: ImportBuild['chests'];
+}) {
+    const mapped = configToFormData({
+        setpoint: { item: { name: '', quality: 'normal' }, items_per_second: 1, copies: 1 },
+        machines: part.machines,
+        drills: { configs: part.drills as ImportBuild['drills'] },
+        inserters: part.inserters,
+        belts: part.belts,
+        chests: part.chests,
+    } as Config, 'blueprint');
+    return {
+        machines: mapped.machines,
+        inserters: mapped.inserters,
+        belts: mapped.belts,
+        chests: mapped.chests,
+        drills: mapped.drills?.configs ?? [],
+    };
+}
+
 function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): Omit<BuildFacts, 'beltOf' | 'has_section' | 'circuit_filters' | 'circuit_requests'> {
     const {
         notes = [], ignored = [], shared_lanes = [], single_item_lanes = [], research, units = [], parts = [], products = [], speeds = [], selection,
         circuit_recipe_choices = [], missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], paste_causes = [],
-        stated_contradictions = [], ground_inserters: read_ground_inserters = [], whole,
+        stated_contradictions = [], ground_inserters: read_ground_inserters = [], whole, layout,
     }: Partial<ImportBuild> = read?.build ?? {};
     const all_ground_inserters = whole?.ground_inserters ?? read_ground_inserters;
-    const whole_rows: BuildFacts['whole_rows'] = whole == null
-        ? null
-        : (({ machines, inserters, belts, chests, drills }) => ({ machines, inserters, belts, chests, drills: drills?.configs ?? [] }))(
-            configToFormData({
-                setpoint: { item: { name: '', quality: 'normal' }, items_per_second: 1, copies: 1 },
-                machines: whole.machines,
-                drills: { configs: whole.drills },
-                inserters: whole.inserters,
-                belts: whole.belts,
-                chests: whole.chests,
-            } as Config, 'blueprint'),
-        );
+    const whole_rows: BuildFacts['whole_rows'] = whole == null ? null : formRowsOf(whole);
+    const whole_row_index: BuildFacts['whole_row_index'] = whole_rows === null ? null : {
+        machines: indexById(whole_rows.machines),
+        drills: indexById(whole_rows.drills),
+        inserters: indexById(whole_rows.inserters),
+        belts: indexById(whole_rows.belts),
+        chests: indexById(whole_rows.chests),
+    };
+    const held_back_rows: BuildFacts['held_back_rows'] = read === null ? null : (() => {
+        const merge = <Row extends { id: number }>(whole_list: readonly Row[], chosen_list: readonly Row[]): ReadonlyMap<number, Row> => {
+            const map = new Map<number, Row>();
+            for (const row of whole_list) map.set(row.id, row);
+            for (const row of chosen_list) map.set(row.id, row);
+            return map;
+        };
+        const chosen_hb = layout?.held_back;
+        const whole_hb = whole?.layout.held_back;
+        const whole_form = whole_hb === undefined ? { drills: [], inserters: [], belts: [] }
+            : formRowsOf({ machines: [], chests: [], drills: whole_hb.drills, inserters: whole_hb.inserters, belts: whole_hb.belts });
+        const chosen_form = chosen_hb === undefined ? { drills: [], inserters: [], belts: [] }
+            : formRowsOf({ machines: [], chests: [], drills: chosen_hb.drills, inserters: chosen_hb.inserters, belts: chosen_hb.belts });
+        return {
+            drills: merge(whole_form.drills, chosen_form.drills),
+            inserters: merge(whole_form.inserters, chosen_form.inserters),
+            belts: merge(whole_form.belts, chosen_form.belts),
+        };
+    })();
+    const stated_map = buildStatedMap(read?.stated ?? []);
+    const belt_line_of = new Map((read?.belt_tiles ?? []).map(({ entity_number, line }) => [entity_number, line]));
     const note_context: BuildFacts['note_context'] = read === null ? null : {
         copy_offset: read.build.copy_offset,
         belts: read.build.belts,
@@ -234,6 +318,10 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         unsupplied_chests: unsuppliedChestsOf(read),
         loader_fed_chests: new Set(read?.loader_fed_chests ?? []),
         whole_rows,
+        whole_row_index,
+        held_back_rows,
+        stated_map,
+        belt_line_of,
         unused: (read?.unused ?? []).map(({ field, ...where }) => ({ ...where, field: contractFieldOf(field) })),
         groups,
         sections: parts.map(({ key, units: of_part, copies }) => ({

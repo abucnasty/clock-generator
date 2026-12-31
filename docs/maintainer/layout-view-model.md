@@ -20,7 +20,7 @@ A part of the view gets all of this from `useBuildEditor()` or `useEditor()`.
 | What an entity is, and where it stands | `kind`, `prototype`, `quality`, `placed` of an entity in `entities` |
 | The values that count, by the last read | `row` of the entity, `null` where the clock leaves it out |
 | What the blueprint or the user states | `stated` of the entity |
-| The calculated value behind a stated one | `useCalculatedRow` |
+| The value that counts, calculated value, stated flag, and read state of an entity or lane field | `resolvedFieldOf` in `model/resolved.ts` (reads `read.stated` and `row` / held-back / whole-build fallback) |
 | What a speed, speed bonus, productivity and energy use are made of, with own modules and beacons apart | `facts.speedPartsOf(entity)` |
 | The entities that a beacon reaches, and the beacons of an entity | `facts.reaches`, `facts.reached_by` |
 | A whole belt, and what is stated on which of its tiles | `facts.beltOf(entity)` |
@@ -30,8 +30,7 @@ A part of the view gets all of this from `useBuildEditor()` or `useEditor()`.
 | Statements that change nothing | `facts.unused` |
 | Sections, their groups, products, the chosen section, and whether one is stored | `facts.sections`, `facts.groups`, `facts.products`, `facts.chosen`, `facts.has_section` |
 
-`entities` and `stated` are of the build as it is now. `row` and `facts` are of the last read, which can be older by one edit. In
-`facts`, the belt statements, `has_section`, `circuit_filters`, and `circuit_requests` are of the build as it is now. Placed chest filter rows (`chestRequestRowsOf`, `chestInfinityRowsOf`, `chestSlotFilterRowsOf`) also read from the open build.
+`entities` and `stated` are of the build as it is now. `row` and `facts` are of the last read, which can be older by one edit. `resolvedFieldOf` combines both: a statement just made shows as stated at once with the last read's row as its calculated value, and a cleared statement keeps the last read's calculated value until the answer returns. In `facts`, the belt statements, `has_section`, `circuit_filters`, and `circuit_requests` are of the build as it is now. Placed chest filter rows (`chestRequestRowsOf`, `chestInfinityRowsOf`, `chestSlotFilterRowsOf`) also read from the open build.
 
 `editor.build` is there to give to an edit, or to compare with another build. Do not read its fields.
 

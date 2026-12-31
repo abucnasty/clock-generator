@@ -16,6 +16,8 @@ import { countOf } from '@/utils/undoSnapshot';
 import { entriesOf, type BuildEditor, type Editor, type EditorPart, type HeldTool } from './editorPart';
 import { editorEntitiesOf, firstOfEach, type SettingsKind } from './model/entities';
 import { useBuildFacts } from './model/facts';
+import { overridesOf } from './model/overrides';
+import { entityRowOf, resolvedFieldOf } from './model/resolved';
 import type { ChoiceStorage } from './pictureLayers/pictureChoices';
 import { useMachineRates } from './pictureLayers/useMachineRates';
 import { usePictureCamera } from './pictureLayers/usePictureCamera';
@@ -74,10 +76,44 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const rates = useMachineRates(entities, config, rate_view);
     const scene = useMemo(() => {
         const input = entitySceneInputOf({ build, read, rates, crafting_machines });
-        // the numbers of the register, which are those of the build
-        const details = new Map(entities.map(({ entity_number, id }) => [entity_number, { ...input.details.get(entity_number), ...(id !== null && { number: id }) }]));
+        // Overlay register numbers, resolved values, and active override marks from the single model function (O(1) per entity).
+        const details = new Map(entities.map(entity => {
+            const base = input.details.get(entity.entity_number);
+            const active = overridesOf(entity, crafting_machines, facts);
+            const overridden = active.map(({ name }) =>
+                name === 'crafting_speed' ? 'speed' as const
+                    : name === 'productivity' ? 'productivity' as const
+                        : 'other' as const);
+            const unique_overridden = overridden.length > 0 ? [...new Set(overridden)] : undefined;
+            const chest_row = entity.kind === 'chest' ? entityRowOf(entity, facts) : null;
+            const has_machine_values = entity.kind === 'machine' || (chest_row !== null && chest_row.type === 'rocket-silo');
+            const speed_val = has_machine_values
+                ? resolvedFieldOf(entity, facts, 'crafting_speed').value ?? undefined
+                : undefined;
+            const prod_val = has_machine_values
+                ? resolvedFieldOf(entity, facts, 'productivity').value ?? undefined
+                : undefined;
+            const hand_val = entity.kind === 'inserter'
+                ? (() => {
+                    const resolved_hand = resolvedFieldOf(entity, facts, 'override_stack_size');
+                    // Effective hand in the clock is capped by the researched capacity when known.
+                    if (resolved_hand.value !== null && resolved_hand.calculated.kind === 'calculated' && resolved_hand.calculated.value !== null) {
+                        return Math.min(resolved_hand.value, resolved_hand.calculated.value);
+                    }
+                    return resolved_hand.value ?? undefined;
+                })()
+                : undefined;
+            return [entity.entity_number, {
+                ...base,
+                ...(entity.id !== null && { number: entity.id }),
+                ...(speed_val !== undefined && { speed: speed_val }),
+                ...(prod_val !== undefined && { productivity: prod_val }),
+                ...(hand_val !== undefined && { hand: hand_val }),
+                ...(unique_overridden !== undefined ? { overridden: unique_overridden } : base?.overridden !== undefined ? { overridden: undefined } : {}),
+            }];
+        }));
         return entitySceneOf({ ...input, details });
-    }, [build, read, entities, rates, crafting_machines]);
+    }, [build, read, entities, facts, rates, crafting_machines]);
 
     const [chosen, setChosen] = useState(NOTHING);
     // an entity that an edit or Undo took away is not selected; the choice comes back with it

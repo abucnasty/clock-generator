@@ -23,9 +23,9 @@ import { rawRecordDisplayOf } from '../model/chestFilters';
 import type { EditorEntity } from '../model/entities';
 import { overrideFieldId, overridesOf } from '../model/overrides';
 import { hasSameFootprintParity } from '../model/prototypeParity';
+import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
 import { stateEdit } from '../model/statements';
 import { UsedForTheClock } from '../OverrideField';
-import { useCalculatedRow } from '../useCalculatedRow';
 import { useEntityWords } from '../useEntityWords';
 import { useTypedStep } from '../useTypedStep';
 import { DrillModuleSettingsSlot } from './DrillModuleSettingsSlot';
@@ -301,7 +301,8 @@ function DrillGeneralBody({ entity }: { entity: DrillEntity }) {
     const { build, edit, edit_data, facts, view } = useBuildEditor();
     const { mined_item_names } = useConfigurationState();
     const { itemLabel } = useGameNames();
-    const calculated = useCalculatedRow(entity);
+    const calc_speed_bonus = calculatedValueOf(resolvedFieldOf(entity, facts, 'speed_bonus'));
+    const calc_productivity = calculatedValueOf(resolvedFieldOf(entity, facts, 'productivity'));
     const disabled = view === 'diagram';
     const row = drillRowOf(entity, facts);
     const unused = unusedDrillFieldsOf(entity, facts);
@@ -319,7 +320,7 @@ function DrillGeneralBody({ entity }: { entity: DrillEntity }) {
     const quality = entity.quality !== undefined && isItemQuality(entity.quality)
         ? entity.quality
         : raw_display.unknown_quality !== null ? undefined : 'normal';
-    const show_clock_values = row !== null || overridesOf(entity).length > 0;
+    const show_clock_values = row !== null || overridesOf(entity, undefined, facts).length > 0;
 
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
         {facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
@@ -386,8 +387,8 @@ function DrillGeneralBody({ entity }: { entity: DrillEntity }) {
         </Box>
 
         {show_clock_values && <UsedForTheClock>
-            <DrillSpeedOverrideField entity={entity} calculated={calculated?.speed_bonus ?? null} />
-            <DrillProductivityOverrideField entity={entity} calculated={calculated?.productivity ?? null} />
+            <DrillSpeedOverrideField entity={entity} calculated={calc_speed_bonus} />
+            <DrillProductivityOverrideField entity={entity} calculated={calc_productivity} />
             <DrillEnabledOverrideField entity={entity} unused={unused.enable_control} />
         </UsedForTheClock>}
 

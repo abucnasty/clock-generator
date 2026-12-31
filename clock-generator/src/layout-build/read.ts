@@ -137,6 +137,10 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
         entity_number: record.entity_number,
         value: (record.kind === "loader" ? record.circuit_set?.filters : undefined) ?? [],
     }));
+    const inserter_hands = records.flatMap(record =>
+        record.kind === "inserter" && record.override_stack_size !== undefined
+            ? [{ entity_number: record.entity_number, value: record.override_stack_size }]
+            : []);
     const stated = statedValuesOf(
         { build, chosen_marks, whole_marks: whole.marks, used_circuit_recipes: context.used_circuit_recipes },
         {
@@ -145,6 +149,7 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
             conflicts,
             astray_belts: belts.astray as readonly Exclude<StatedInput, { on: "entity" }>[],
             unused_loader_filters,
+            inserter_hands,
         },
     );
     const unused = unusedOfStated(stated);

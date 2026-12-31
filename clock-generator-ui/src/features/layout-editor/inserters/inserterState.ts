@@ -1,14 +1,13 @@
 import { editInOneStep, EnableControlMode, sameItem, type ItemRef, type LayoutEdit } from 'clock-generator/light';
-import type { ResearchBonuses } from 'clock-generator/browser';
 import type { CopyFromOption } from '@/components/fields/EnableControlModal';
 import type { EnableControlOverride, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
 import { editableRule } from '@/utils/enableControlDraft';
-import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
 import { decimalInputToken } from '@/utils/numberText';
 import { isFrontPickup } from '@/utils/pickupGeometry';
 import { sortedJson } from '@/utils/sortedJson';
 import { firstOfEach, type EditorEntity, type EntityOf } from '../model/entities';
 import type { BuildFacts } from '../model/facts';
+import { entityRowOf, resolvedFieldOf } from '../model/resolved';
 import { stateEdit } from '../model/statements';
 
 export type InserterEntity = EntityOf<'inserter'>;
@@ -40,30 +39,6 @@ export function sharedValue<Value>(entities: readonly InserterEntity[], pick: (e
     return { kind: 'same', value: first };
 }
 
-/** Researched hand capacity of a prototype without an override, matching `researchedHand` when the row is unavailable. */
-function researchedCapacityOf(prototype: string, bonuses: ResearchBonuses | null): number | null {
-    if (bonuses === null) return null;
-    if (prototype === 'stack-inserter') return 1 + 4 + bonuses.bulk_inserter_capacity_bonus;
-    if (prototype === 'bulk-inserter') return 1 + bonuses.bulk_inserter_capacity_bonus;
-    if (prototype === 'inserter' || prototype === 'fast-inserter' || prototype === 'long-handed-inserter') return 1 + bonuses.inserter_stack_size_bonus;
-    return null;
-}
-
-/** The calculated hand size of an inserter (what Reset returns to), or null when unknown. */
-export function calculatedHandSizeOf(entity: InserterEntity, calculated_row: InserterFormData | null, bonuses: ResearchBonuses | null): number | null {
-    const researched = researchedCapacityOf(entity.prototype, bonuses);
-    if (researched !== null) return researched;
-    if (calculated_row !== null) {
-        const size = effectiveInserterStackSize(calculated_row);
-        if (Number.isFinite(size)) return size;
-    }
-    if (entity.row !== null && entity.stated.override_stack_size === undefined && entity.row.prototype === entity.prototype) {
-        const size = effectiveInserterStackSize(entity.row);
-        if (Number.isFinite(size)) return size;
-    }
-    return null;
-}
-
 /** Parses hand-size input text; only whole positive integers commit to the build. */
 export function parseHandSizeText(text: string): { kind: 'empty' } | { kind: 'valid'; value: number } | { kind: 'invalid'; message: string } {
     const trimmed = text.trim();
@@ -74,15 +49,18 @@ export function parseHandSizeText(text: string): { kind: 'empty' } | { kind: 'va
     return { kind: 'invalid', message: 'Enter a whole number of 1 or more.' };
 }
 
-/** The inserter's read row in the active section, falling back to the whole-build read when excluded by a chosen section. */
-export function inserterRowOf(entity: InserterEntity, facts: Pick<BuildFacts, 'whole_rows'>): InserterFormData | null {
+/** The inserter's read row in the active section, falling back to held-back or whole-build rows (O(1) indexed lookup). */
+export function inserterRowOf(entity: InserterEntity, facts: Pick<BuildFacts, 'whole_rows' | 'whole_row_index' | 'held_back_rows'>): InserterFormData | null {
     if (entity.row !== null) return entity.row;
+    if (facts.whole_row_index !== undefined || facts.held_back_rows !== undefined) {
+        return entityRowOf(entity, facts);
+    }
     if (entity.id === null || facts.whole_rows === null) return null;
     return facts.whole_rows.inserters.find(row => row.id === entity.id) ?? null;
 }
 
-/** Inserters in `entities` whose current or whole-build read has a front-straight-end belt pickup. */
-export const frontPickupEntitiesOf = (entities: readonly InserterEntity[], facts: Pick<BuildFacts, 'whole_rows'>): InserterEntity[] =>
+/** Inserters in `entities` whose current, held-back, or whole-build read has a front-straight-end belt pickup. */
+export const frontPickupEntitiesOf = (entities: readonly InserterEntity[], facts: Pick<BuildFacts, 'whole_rows' | 'whole_row_index' | 'held_back_rows'>): InserterEntity[] =>
     entities.filter(entity => {
         const row = inserterRowOf(entity, facts);
         return row !== null && isFrontPickup(row.source);
@@ -90,15 +68,14 @@ export const frontPickupEntitiesOf = (entities: readonly InserterEntity[], facts
 
 /** Whether a stated field on an inserter currently has no effect and should be shown as unused with Remove. */
 export function unusedInserterFieldsOf(entity: InserterEntity, facts: BuildFacts): { front_end_supply: boolean; filter_mode: boolean; enable_control: boolean } {
-    const flagged = new Set(facts.unused.filter(entry => entry.entity_number === entity.entity_number).map(entry => entry.field));
     const current = facts.read_state === 'current';
     const row = inserterRowOf(entity, facts);
     const front_active = row !== null && isFrontPickup(row.source);
     const has_filters = (entity.stated.filters?.length ?? 0) > 0;
     return {
-        front_end_supply: entity.stated.front_end_supply !== undefined && (flagged.has('front_end_supply') || (current && !front_active)),
+        front_end_supply: entity.stated.front_end_supply !== undefined && (resolvedFieldOf(entity, facts, 'front_end_supply').state === 'unused' || (current && !front_active)),
         filter_mode: entity.stated.filter_mode !== undefined && !has_filters,
-        enable_control: hasRuleOverride(entity) && flagged.has('enable_control'),
+        enable_control: hasRuleOverride(entity) && resolvedFieldOf(entity, facts, 'enable_control').state === 'unused',
     };
 }
 

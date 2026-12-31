@@ -15,7 +15,7 @@ const RATE = 'rate';
 
 /** The numbers of machines that all make the same, in the lines that they stand in, and under them the one that is open */
 export function NumberRows({ grid: { recipe, lines }, open, children }: { grid: MachineGrid; /** The key of the machine shown under the numbers */ open: string | null; children?: ReactNode }) {
-    const { rates, select, point } = useBuildEditor();
+    const { facts, rates, select, point } = useBuildEditor();
     const crafting_machines = useCraftingMachines();
     const marks = entriesOf(useEditorParts(), part => part.marks);
     const rate_mark = marks.find(({ key }) => key === RATE);
@@ -38,7 +38,7 @@ export function NumberRows({ grid: { recipe, lines }, open, children }: { grid: 
                 </Box>
                 <Box sx={{ display: 'grid', gap: 0.5, gridTemplateColumns: `repeat(auto-fill, minmax(${least_width}px, 1fr))` }}>
                     {machines.map((machine, at) => {
-                        const overrides = overridesOf(machine, crafting_machines);
+                        const overrides = overridesOf(machine, crafting_machines, facts);
                         const suffix = overrides.length > 0 ? `, ${countOf(overrides.length, 'override', 'overrides')}` : '';
                         const base_label = agrees ? nameOf(machine) : `${nameOf(machine)}, ${texts[at]}`;
                         return <ButtonBase key={machine.key} aria-label={`${base_label}${suffix}`} aria-pressed={machine.key === open} data-register-row=""

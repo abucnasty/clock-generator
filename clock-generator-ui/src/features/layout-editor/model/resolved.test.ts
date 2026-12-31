@@ -1,0 +1,398 @@
+import { describe, expect, it } from 'vitest';
+import * as engine from 'clock-generator/browser';
+import type { FactorioData, LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
+import {
+    EnableControlMode,
+    itemRef,
+    placeEntities,
+    setBeltAdditions,
+    setEntityAdditions,
+    setValues,
+    type LayoutEdit,
+    type NewEntity,
+} from 'clock-generator/light';
+import dataJson from 'clock-generator/resources/data-filtered.json?raw';
+import stoneBrickDrillScaffold from 'clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-half-drill-belt.scaffold?raw';
+import { cableLayout } from '@/test/layoutBuild';
+import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
+import { entitySceneInputOf } from '@/utils/layoutEntityDetails';
+import { editorEntitiesOf, type EditorEntity } from './entities';
+import { chooseSectionEdit, factsOf, type BuildFacts } from './facts';
+import { calculatedValueOf, calculatedValueOr, entityRowOf, resolvedFieldOf, type ResolvedEntityField, type ResolvedFieldValue, type ResolvedLaneField } from './resolved';
+
+const factorio_data = JSON.parse(dataJson) as FactorioData;
+const { edit_data, inputs } = cableLayout(engine);
+engine.FactorioDataService.initialize(factorio_data);
+
+function applyEdits(build: LayoutBuild, ...edits: LayoutEdit[]): LayoutBuild {
+    return edits.reduce((open, edit) => {
+        const outcome = edit(open, edit_data);
+        if (outcome.kind !== 'edited') throw new Error(`edit refused: ${outcome.reason}`);
+        return outcome.build;
+    }, build);
+}
+
+function readOf(build: LayoutBuild): { build: LayoutBuild; read: LayoutBuildRead; entities: EditorEntity[]; facts: BuildFacts } {
+    const read = engine.readLayoutBuild(build, factorio_data);
+    if (read.kind !== 'read') throw new Error(`expected read, got ${JSON.stringify(read)}`);
+    const form = layoutForm(build, read);
+    const live = form._layout!.build;
+    const entities = editorEntitiesOf(live, form);
+    const facts = factsOf(live, read);
+    return { build: live, read, entities, facts };
+}
+
+const at = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x, y }, ...more });
+
+function emptyBuild(): LayoutBuild {
+    return emptyLayoutForm(inputs.research)._layout!.build;
+}
+
+/** Builds a clean two-unit layout (machine A in section, machine B / drill / silo / belt outside section) plus open-question belt/inserter/drill. */
+function makeTableBuild(): {
+    base: LayoutBuild;
+    burner: number;
+    assembler: number;
+    inserter_on_assembler: number;
+    front_inserter: number;
+    front_belt: number;
+    drill: number;
+    silo: number;
+    belt: number;
+    outside_section: number;
+} {
+    const base = applyEdits(
+        emptyBuild(),
+        placeEntities([
+            // Unit 1: burner furnace (2x2 -> occupies x:[1,3], y:[1,3]) fed iron-ore from infinity chest via inserter (direction 8 picks up South, drops North)
+            at('steel-furnace', 2, 2),
+            at('infinity-chest', 1.5, 4.5),
+            at('stack-inserter', 1.5, 3.5, { direction: 8 }),
+            at('steel-chest', 1.5, -0.5),
+            at('stack-inserter', 1.5, 0.5, { direction: 8 }),
+            // Unit 2: gear assembler + inserter + infinity chest
+            at('assembling-machine-3', 10.5, 1.5, { recipe: 'iron-gear-wheel' }),
+            at('infinity-chest', 10.5, 4.5),
+            at('stack-inserter', 10.5, 3.5, { direction: 8 }),
+            // Unit 3: front-straight-end belt pickup
+            at('turbo-transport-belt', 20.5, 1.5, { direction: 4 }),
+            at('turbo-transport-belt', 21.5, 1.5, { direction: 4 }),
+            at('stack-inserter', 22.5, 1.5, { direction: 12 }),
+            at('steel-chest', 23.5, 1.5),
+            // Unit 4: drill -> steel furnace fed by iron-ore chest? Use an active iron-ore drill feeding steel-furnace via chest+inserter
+            at('electric-mining-drill', 31.5, 1.5, { direction: 8 }),
+            at('steel-chest', 31.5, 3.5),
+            at('stack-inserter', 31.5, 4.5, { direction: 0 }),
+            at('steel-furnace', 32, 6),
+            // Unit 5: rocket silo (fed by infinity chest via inserter)
+            at('rocket-silo', 44.5, 4.5),
+            at('infinity-chest', 44.5, 10.5),
+            at('stack-inserter', 44.5, 9.5, { direction: 8 }),
+            // Unit 6: belt feeding a machine via inserter (items unanswered -> held back belt + inserter!)
+            at('turbo-transport-belt', 60.5, 1.5, { direction: 4 }),
+            at('turbo-transport-belt', 61.5, 1.5, { direction: 4 }),
+            at('stack-inserter', 61.5, 2.5, { direction: 8 }),
+            at('assembling-machine-3', 61.5, 4.5, { recipe: 'iron-gear-wheel' }),
+        ]),
+    );
+    const burner = base.entities.find(e => e.prototype === 'steel-furnace')!.entity_number;
+    const infs = base.entities.filter(e => e.prototype === 'infinity-chest');
+    const assembler = base.entities.find(e => e.prototype === 'assembling-machine-3' && e.position.x === 10.5)!.entity_number;
+    const inserter_on_assembler = base.entities.find(e => e.prototype === 'stack-inserter' && e.position.x === 10.5)!.entity_number;
+    const front_belt = base.entities.find(e => e.prototype === 'turbo-transport-belt' && e.position.x === 20.5)!.entity_number;
+    const front_inserter = base.entities.find(e => e.prototype === 'stack-inserter' && e.position.x === 22.5)!.entity_number;
+    const drill = base.entities.find(e => e.prototype === 'electric-mining-drill')!.entity_number;
+    const silo = base.entities.find(e => e.prototype === 'rocket-silo')!.entity_number;
+    const belt = base.entities.find(e => e.prototype === 'turbo-transport-belt' && e.position.x === 60.5)!.entity_number;
+
+    const configured = applyEdits(
+        base,
+        setValues([infs[0].entity_number], {
+            infinity_settings: { filters: [{ name: 'iron-ore', count: 100, mode: 'exactly', index: 1 }], remove_unfiltered_items: false },
+        }),
+        setValues([infs[1].entity_number], {
+            infinity_settings: { filters: [{ name: 'iron-plate', count: 100, mode: 'exactly', index: 1 }], remove_unfiltered_items: false },
+        }),
+        setValues([infs[2].entity_number], {
+            infinity_settings: { filters: [{ name: 'processing-unit', count: 100, mode: 'exactly', index: 1 }], remove_unfiltered_items: false },
+        }),
+        // Stack inserter at (1.5, 3.5) with direction 0 picks up from (1.5, 4.5) and drops into furnace at (2, 2); add iron-ore filter.
+        setValues([base.entities.find(e => e.prototype === 'stack-inserter' && e.position.y === 3.5 && e.position.x === 1.5)!.entity_number], {
+            use_filters: true,
+            filters: [{ index: 1, name: 'iron-ore', quality: 'normal', comparator: '=' }],
+        }),
+    );
+    return {
+        base: { ...configured, setpoint: { ...configured.setpoint, item: itemRef('iron-gear-wheel') } },
+        burner,
+        assembler,
+        inserter_on_assembler,
+        front_inserter,
+        front_belt,
+        drill,
+        silo,
+        belt,
+        outside_section: assembler,
+    };
+}
+
+describe('resolvedFieldOf table test (Reset names what shows after Reset)', () => {
+    const setup = makeTableBuild();
+
+    type Case = {
+        label: string;
+        build: LayoutBuild;
+        entity: number;
+        field: ResolvedEntityField | ResolvedLaneField | 'flow_direction';
+        lane?: 1 | 2;
+        apply: (b: LayoutBuild) => LayoutBuild;
+        clear: (b: LayoutBuild) => LayoutBuild;
+        when_null?: unknown;
+    };
+
+    const withSection = (b: LayoutBuild, keep: number) => applyEdits(b, chooseSectionEdit({ entities: [keep] }));
+    // Real held-back drill fixture: drill 7 mining onto a belt with setpoint item null (row sits in `held_back.drills`).
+    const held_drill_build = (() => {
+        const text = stoneBrickDrillScaffold.trim();
+        const research = {
+            ...inputs.research,
+            bonuses: { ...inputs.research.bonuses, mining_drill_productivity_bonus: 0, belt_stack_size_bonus: 3 },
+        };
+        const paste_inputs = { research, answers: {}, setpoint: { item: itemRef('stone-brick'), copies: 1 } };
+        const imp = engine.importBlueprint(text, paste_inputs, factorio_data);
+        if (imp.kind !== 'build') throw new Error(imp.problem);
+        const stored = engine.layoutBuildOfPaste(text, paste_inputs, imp, factorio_data, { items_per_second: 0.5 });
+        if ('kind' in stored) throw new Error(stored.problem);
+        return { ...stored, setpoint: { ...stored.setpoint, item: null } };
+    })();
+    const held_drill_num = 7;
+    const ready_base = applyEdits(
+        setup.base,
+        setEntityAdditions([setup.drill], { ore: itemRef('iron-ore') }),
+        setBeltAdditions(setup.belt, { lane_1: { item: itemRef('iron-plate') }, lane_2: { item: null } }),
+        setBeltAdditions(setup.front_belt, { lane_1: { item: itemRef('iron-plate') }, lane_2: { item: null } }),
+    );
+    const ready_base_2c: LayoutBuild = { ...ready_base, setpoint: { ...ready_base.setpoint, copies: 2, copy_offset: { x: 0, y: 12 } } };
+
+    const cases: Case[] = [
+        // --- Machine (burner): in section and outside section ---
+        { label: 'burner machine crafting_speed (in section)', build: ready_base, entity: setup.burner, field: 'crafting_speed',
+            apply: b => applyEdits(b, setEntityAdditions([setup.burner], { crafting_speed: 9.5 })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.burner], { crafting_speed: undefined })) },
+        { label: 'burner machine crafting_speed (outside section)', build: withSection(ready_base, setup.assembler), entity: setup.burner, field: 'crafting_speed',
+            apply: b => applyEdits(b, setEntityAdditions([setup.burner], { crafting_speed: 9.5 })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.burner], { crafting_speed: undefined })) },
+        { label: 'burner machine productivity (in section)', build: ready_base, entity: setup.burner, field: 'productivity',
+            apply: b => applyEdits(b, setEntityAdditions([setup.burner], { productivity: 40 })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.burner], { productivity: undefined })) },
+        { label: 'burner machine productivity (outside section)', build: withSection(ready_base, setup.assembler), entity: setup.burner, field: 'productivity',
+            apply: b => applyEdits(b, setEntityAdditions([setup.burner], { productivity: 40 })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.burner], { productivity: undefined })) },
+        { label: 'burner machine energy_consumption_bonus (in section)', build: ready_base, entity: setup.burner, field: 'energy_consumption_bonus', when_null: 0,
+            apply: b => applyEdits(b, setEntityAdditions([setup.burner], { energy_consumption_bonus: 50 })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.burner], { energy_consumption_bonus: undefined })) },
+        { label: 'burner machine energy_consumption_bonus (outside section)', build: withSection(ready_base, setup.assembler), entity: setup.burner, field: 'energy_consumption_bonus', when_null: 0,
+            apply: b => applyEdits(b, setEntityAdditions([setup.burner], { energy_consumption_bonus: 50 })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.burner], { energy_consumption_bonus: undefined })) },
+
+        // --- Drill: in section, outside section, held back (ore unanswered) ---
+        { label: 'drill speed_bonus (in section)', build: ready_base, entity: setup.drill, field: 'speed_bonus',
+            apply: b => applyEdits(b, setEntityAdditions([setup.drill], { speed_bonus: 0.5 })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.drill], { speed_bonus: undefined })) },
+        { label: 'drill speed_bonus (outside section)', build: withSection(ready_base, setup.assembler), entity: setup.drill, field: 'speed_bonus',
+            apply: b => applyEdits(b, setEntityAdditions([setup.drill], { speed_bonus: 0.5 })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.drill], { speed_bonus: undefined })) },
+        { label: 'drill speed_bonus (held back)', build: held_drill_build, entity: held_drill_num, field: 'speed_bonus',
+            apply: b => applyEdits(b, setEntityAdditions([held_drill_num], { speed_bonus: 0.5 })),
+            clear: b => applyEdits(b, setEntityAdditions([held_drill_num], { speed_bonus: undefined })) },
+        { label: 'drill productivity (in section)', build: ready_base, entity: setup.drill, field: 'productivity',
+            apply: b => applyEdits(b, setEntityAdditions([setup.drill], { productivity: 30 })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.drill], { productivity: undefined })) },
+        { label: 'drill productivity (outside section)', build: withSection(ready_base, setup.assembler), entity: setup.drill, field: 'productivity',
+            apply: b => applyEdits(b, setEntityAdditions([setup.drill], { productivity: 30 })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.drill], { productivity: undefined })) },
+        { label: 'drill productivity (held back)', build: held_drill_build, entity: held_drill_num, field: 'productivity',
+            apply: b => applyEdits(b, setEntityAdditions([held_drill_num], { productivity: 30 })),
+            clear: b => applyEdits(b, setEntityAdditions([held_drill_num], { productivity: undefined })) },
+        { label: 'drill enable_control (in section)', build: ready_base, entity: setup.drill, field: 'enable_control',
+            apply: b => applyEdits(b, setEntityAdditions([setup.drill], { enable_control: { mode: EnableControlMode.ALWAYS } })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.drill], { enable_control: undefined })) },
+        { label: 'drill enable_control (outside section)', build: withSection(ready_base, setup.assembler), entity: setup.drill, field: 'enable_control',
+            apply: b => applyEdits(b, setEntityAdditions([setup.drill], { enable_control: { mode: EnableControlMode.ALWAYS } })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.drill], { enable_control: undefined })) },
+        { label: 'drill enable_control (held back)', build: held_drill_build, entity: held_drill_num, field: 'enable_control',
+            apply: b => applyEdits(b, setEntityAdditions([held_drill_num], { enable_control: { mode: EnableControlMode.ALWAYS } })),
+            clear: b => applyEdits(b, setEntityAdditions([held_drill_num], { enable_control: undefined })) },
+
+        // --- Inserter: in section, outside section, held back (belt lane unanswered) ---
+        { label: 'inserter override_stack_size (in section)', build: ready_base, entity: setup.inserter_on_assembler, field: 'override_stack_size',
+            apply: b => applyEdits(b, setValues([setup.inserter_on_assembler], { override_stack_size: 3 })),
+            clear: b => applyEdits(b, setValues([setup.inserter_on_assembler], { override_stack_size: undefined })) },
+        { label: 'inserter override_stack_size (outside section)', build: withSection(ready_base, setup.burner), entity: setup.inserter_on_assembler, field: 'override_stack_size',
+            apply: b => applyEdits(b, setValues([setup.inserter_on_assembler], { override_stack_size: 3 })),
+            clear: b => applyEdits(b, setValues([setup.inserter_on_assembler], { override_stack_size: undefined })) },
+        { label: 'inserter override_stack_size (held back)', build: setup.base, entity: setup.base.entities.find(e => e.prototype === 'stack-inserter' && e.position.x === 61.5)!.entity_number, field: 'override_stack_size',
+            apply: b => applyEdits(b, setValues([setup.base.entities.find(e => e.prototype === 'stack-inserter' && e.position.x === 61.5)!.entity_number], { override_stack_size: 3 })),
+            clear: b => applyEdits(b, setValues([setup.base.entities.find(e => e.prototype === 'stack-inserter' && e.position.x === 61.5)!.entity_number], { override_stack_size: undefined })) },
+        { label: 'inserter enable_control (in section)', build: ready_base, entity: setup.inserter_on_assembler, field: 'enable_control',
+            apply: b => applyEdits(b, setEntityAdditions([setup.inserter_on_assembler], { enable_control: { mode: EnableControlMode.ALWAYS } })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.inserter_on_assembler], { enable_control: undefined })) },
+        { label: 'inserter enable_control (outside section)', build: withSection(ready_base, setup.burner), entity: setup.inserter_on_assembler, field: 'enable_control',
+            apply: b => applyEdits(b, setEntityAdditions([setup.inserter_on_assembler], { enable_control: { mode: EnableControlMode.ALWAYS } })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.inserter_on_assembler], { enable_control: undefined })) },
+        { label: 'inserter front_end_supply (in section)', build: ready_base, entity: setup.front_inserter, field: 'front_end_supply',
+            apply: b => applyEdits(b, setEntityAdditions([setup.front_inserter], { front_end_supply: 'moving' })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.front_inserter], { front_end_supply: undefined })) },
+        { label: 'inserter front_end_supply (outside section)', build: withSection(ready_base, setup.assembler), entity: setup.front_inserter, field: 'front_end_supply',
+            apply: b => applyEdits(b, setEntityAdditions([setup.front_inserter], { front_end_supply: 'moving' })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.front_inserter], { front_end_supply: undefined })) },
+
+        // --- Rocket silo: in section and outside section ---
+        { label: 'silo crafting_speed (in section)', build: ready_base, entity: setup.silo, field: 'crafting_speed',
+            apply: b => applyEdits(b, setEntityAdditions([setup.silo], { crafting_speed: 3 })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.silo], { crafting_speed: undefined })) },
+        { label: 'silo crafting_speed (outside section)', build: withSection(ready_base, setup.assembler), entity: setup.silo, field: 'crafting_speed',
+            apply: b => applyEdits(b, setEntityAdditions([setup.silo], { crafting_speed: 3 })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.silo], { crafting_speed: undefined })) },
+        { label: 'silo productivity (in section)', build: ready_base, entity: setup.silo, field: 'productivity',
+            apply: b => applyEdits(b, setEntityAdditions([setup.silo], { productivity: 20 })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.silo], { productivity: undefined })) },
+        { label: 'silo productivity (outside section)', build: withSection(ready_base, setup.assembler), entity: setup.silo, field: 'productivity',
+            apply: b => applyEdits(b, setEntityAdditions([setup.silo], { productivity: 20 })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.silo], { productivity: undefined })) },
+        { label: 'silo remove_cargo (in section)', build: ready_base, entity: setup.silo, field: 'remove_cargo',
+            apply: b => applyEdits(b, setEntityAdditions([setup.silo], { remove_cargo: true })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.silo], { remove_cargo: undefined })) },
+        { label: 'silo remove_cargo (outside section)', build: withSection(ready_base, setup.assembler), entity: setup.silo, field: 'remove_cargo',
+            apply: b => applyEdits(b, setEntityAdditions([setup.silo], { remove_cargo: true })),
+            clear: b => applyEdits(b, setEntityAdditions([setup.silo], { remove_cargo: undefined })) },
+
+        // --- Belt and lane: in section, outside section, held back ---
+        { label: 'belt lane 1 stack_size (in section)', build: ready_base, entity: setup.belt, field: 'stack_size', lane: 1,
+            apply: b => applyEdits(b, setBeltAdditions(setup.belt, { lane_1: { stack_size: 2 } })),
+            clear: b => applyEdits(b, setBeltAdditions(setup.belt, { lane_1: { stack_size: undefined } })) },
+        { label: 'belt lane 1 stack_size (outside section)', build: withSection(ready_base, setup.assembler), entity: setup.belt, field: 'stack_size', lane: 1,
+            apply: b => applyEdits(b, setBeltAdditions(setup.belt, { lane_1: { stack_size: 2 } })),
+            clear: b => applyEdits(b, setBeltAdditions(setup.belt, { lane_1: { stack_size: undefined } })) },
+        { label: 'belt lane 1 stack_size (held back)', build: setup.base, entity: setup.belt, field: 'stack_size', lane: 1,
+            apply: b => applyEdits(b, setBeltAdditions(setup.belt, { lane_1: { stack_size: 2 } })),
+            clear: b => applyEdits(b, setBeltAdditions(setup.belt, { lane_1: { stack_size: undefined } })) },
+        { label: 'belt lane 1 lane_end (in section)', build: ready_base, entity: setup.belt, field: 'lane_end', lane: 1,
+            apply: b => applyEdits(b, setBeltAdditions(setup.belt, { lane_1: { lane_end: 'infinite' } })),
+            clear: b => applyEdits(b, setBeltAdditions(setup.belt, { lane_1: { lane_end: undefined } })) },
+        { label: 'belt lane 1 supply_rate (in section)', build: ready_base, entity: setup.belt, field: 'supply_rate', lane: 1,
+            apply: b => applyEdits(b, setBeltAdditions(setup.belt, { lane_1: { supply_rate: 15 } })),
+            clear: b => applyEdits(b, setBeltAdditions(setup.belt, { lane_1: { supply_rate: undefined } })) },
+        { label: 'belt lane 1 sharing (2 copies, in section)', build: ready_base_2c, entity: setup.belt, field: 'sharing', lane: 1,
+            apply: b => applyEdits(b, setBeltAdditions(setup.belt, { lane_1: { sharing: 'per_copy' } })),
+            clear: b => applyEdits(b, setBeltAdditions(setup.belt, { lane_1: { sharing: undefined } })) },
+        { label: 'belt flow_direction (in section)', build: ready_base, entity: setup.belt, field: 'flow_direction',
+            apply: b => applyEdits(b, setBeltAdditions(setup.belt, { flow_direction: 12 })),
+            clear: b => applyEdits(b, setBeltAdditions(setup.belt, { flow_direction: undefined })) },
+    ];
+
+    it.each(cases)('$label: Reset names what shows after Reset', (c) => {
+        const overridden = readOf(c.apply(c.build));
+        const cleared = readOf(c.clear(c.build));
+        const entity_before = overridden.entities.find(e => e.entity_number === c.entity)!;
+        const entity_after = cleared.entities.find(e => e.entity_number === c.entity)!;
+
+        const lookup = (entity: EditorEntity, facts: BuildFacts): ResolvedFieldValue<unknown> => (c.lane !== undefined
+            ? resolvedFieldOf(entity, facts, c.field as ResolvedLaneField, c.lane)
+            : resolvedFieldOf(entity, facts, c.field as ResolvedEntityField | 'flow_direction'));
+
+        const before_val = lookup(entity_before, overridden.facts);
+        const after_val = lookup(entity_after, cleared.facts);
+        expect(entityRowOf(entity_after, cleared.facts), c.label).not.toBeNull();
+        expect(before_val.is_stated).toBe(true);
+        expect(before_val.state).not.toBe('unused');
+        expect(after_val.is_stated).toBe(false);
+
+        const reset_value = c.when_null !== undefined
+            ? calculatedValueOr(before_val, c.when_null as never)
+            : calculatedValueOf(before_val);
+        const shown_after = c.when_null !== undefined ? (after_val.value ?? c.when_null) : after_val.value;
+
+        expect(reset_value).toEqual(shown_after);
+        // Picture agrees with List/settings for speed, productivity, and hand
+        if (c.field === 'crafting_speed' && entity_after.row !== null && entity_after.kind === 'machine') {
+            const pic = entitySceneInputOf({ build: cleared.build, read: cleared.read });
+            expect(pic.details.get(c.entity)?.speed).toEqual(shown_after);
+        }
+        if (c.field === 'override_stack_size' && entity_after.row !== null && entity_after.kind === 'inserter') {
+            const pic = entitySceneInputOf({ build: cleared.build, read: cleared.read });
+            expect(pic.details.get(c.entity)?.hand).toEqual(shown_after);
+        }
+    });
+
+    it('keeps Reset naming no value when lane_end is masked by an agreed export_rate in force', () => {
+        const ready_base = applyEdits(
+            setup.base,
+            setEntityAdditions([setup.drill], { ore: itemRef('iron-ore') }),
+            setBeltAdditions(setup.belt, { lane_1: { item: itemRef('iron-plate'), export_rate: 5, lane_end: 'infinite' }, lane_2: { item: null } }),
+        );
+        const state = readOf(ready_base);
+        const belt = state.entities.find(e => e.entity_number === setup.belt)!;
+        const resolved = resolvedFieldOf(belt, state.facts, 'lane_end', 1);
+        expect(resolved.is_stated).toBe(true);
+        expect(resolved.calculated).toEqual({ kind: 'none' });
+    });
+
+    it('handles the transition between an edit and its answer without jumping or flashing the old override', () => {
+        const ready_base = applyEdits(
+            setup.base,
+            setEntityAdditions([setup.drill], { ore: itemRef('iron-ore') }),
+            setBeltAdditions(setup.belt, { lane_1: { item: itemRef('iron-plate') }, lane_2: { item: null } }),
+        );
+        const before = readOf(ready_base);
+        const assembler = before.entities.find(e => e.entity_number === setup.assembler)!;
+        const calc_speed = assembler.kind === 'machine' ? assembler.row!.crafting_speed : undefined;
+        expect(calc_speed).toBeDefined();
+
+        // 1. User just typed crafting_speed: 9.5, while `read` is STILL the old read (before the answer returns).
+        const edited_build = applyEdits(before.build, setEntityAdditions([setup.assembler], { crafting_speed: 9.5 }));
+        const stale_form = layoutForm(edited_build, before.read);
+        const stale_entities = editorEntitiesOf(edited_build, stale_form);
+        const stale_facts = factsOf(edited_build, before.read);
+        const just_stated = resolvedFieldOf(stale_entities.find(e => e.entity_number === setup.assembler)!, stale_facts, 'crafting_speed');
+        expect(just_stated).toEqual({
+            is_stated: true,
+            value: 9.5,
+            calculated: { kind: 'calculated', value: calc_speed },
+            state: null,
+        });
+
+        // 2. Now the answer for 9.5 arrives, then user clicks Reset (before Reset's read arrives).
+        const after_edit = readOf(edited_build);
+        const reset_build = applyEdits(after_edit.build, setEntityAdditions([setup.assembler], { crafting_speed: undefined }));
+        const stale_reset_form = layoutForm(reset_build, after_edit.read);
+        const stale_reset_entities = editorEntitiesOf(reset_build, stale_reset_form);
+        const stale_reset_facts = factsOf(reset_build, after_edit.read);
+        const just_cleared = resolvedFieldOf(stale_reset_entities.find(e => e.entity_number === setup.assembler)!, stale_reset_facts, 'crafting_speed');
+        expect(just_cleared).toEqual({
+            is_stated: false,
+            value: calc_speed,
+            calculated: { kind: 'calculated', value: calc_speed },
+            state: null,
+        });
+    });
+
+    it('reports exact calculated hand from read.stated for capped inserter override_stack_size', () => {
+        const ready_base = applyEdits(
+            setup.base,
+            setEntityAdditions([setup.drill], { ore: itemRef('iron-ore') }),
+            setBeltAdditions(setup.belt, { lane_1: { item: itemRef('iron-plate') }, lane_2: { item: null } }),
+            setValues([setup.inserter_on_assembler], { override_stack_size: 20 }),
+        );
+        const state = readOf(ready_base);
+        const ins = state.entities.find(e => e.entity_number === setup.inserter_on_assembler)!;
+        const resolved = resolvedFieldOf(ins, state.facts, 'override_stack_size');
+        expect(resolved).toEqual({
+            is_stated: true,
+            value: 20,
+            calculated: { kind: 'calculated', value: 16 },
+            state: 'used',
+        });
+        expect(state.read.unused).not.toContainEqual(expect.objectContaining({ field: 'override_stack_size' }));
+    });
+});

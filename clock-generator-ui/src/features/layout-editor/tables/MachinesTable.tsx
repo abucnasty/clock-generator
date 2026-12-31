@@ -12,6 +12,7 @@ import { burnsFuel, craftingMachineOf, fuelsOf, machineSpeedText } from '@/utils
 import { formatNumberText } from '@/utils/numberText';
 import { useBuildEditor } from '../editorPart';
 import { listedOf, type EntityOf } from '../model/entities';
+import { calculatedValueOr, resolvedFieldOf } from '../model/resolved';
 import { RateSwitch } from '../pictureLayers/RateSwitch';
 import { EndOf, Facts } from './cells';
 import { EntityTable, type EntityColumn } from './EntityTable';
@@ -90,19 +91,22 @@ function RouteNote({ machine }: { machine: Machine }) {
 }
 
 export function MachinesTable() {
-    const { entities } = useBuildEditor();
+    const { entities, facts } = useBuildEditor();
     const crafting_machines = useCraftingMachines();
     const machines = useMemo(() => listedOf(entities, ['machine']) as Machine[], [entities]);
-    const { lead, columns: compared, figuresOf, calculatedOf } = useMachineColumns(machines);
+    const { lead, columns: compared, figuresOf } = useMachineColumns(machines);
     const columns = useMemo((): EntityColumn<Machine>[] => {
         const [flow, ...rest] = compared;
         const burners = machines.some(({ row }) => row !== null && burnsFuel(row, crafting_machines));
         return [
             { ...flow, cell: machine => <>{flow.cell(machine)}<RouteNote machine={machine} /></> },
             ...rest,
-            ...(burners ? [{ key: 'energy', header: 'Energy', title: 'Energy consumption', align: 'right', cell: machine => machine.row === null || !burnsFuel(machine.row, crafting_machines) ? '—'
-                : <OverrideValue entity={machine} name="energy_consumption_bonus" label="Energy consumption" value={percentText(machine.row.energy_consumption_bonus ?? 0)}
-                    calculated={calculatedOf(machine) === null ? null : textOr(calculatedOf(machine)?.energy_consumption_bonus ?? 0, percentText)} /> } satisfies EntityColumn<Machine>] : []),
+            ...(burners ? [{ key: 'energy', header: 'Energy', title: 'Energy consumption', align: 'right', cell: machine => {
+                if (machine.row === null || !burnsFuel(machine.row, crafting_machines)) return '—';
+                const resolved = resolvedFieldOf(machine, facts, 'energy_consumption_bonus');
+                return <OverrideValue entity={machine} name="energy_consumption_bonus" label="Energy consumption" value={percentText(resolved.value ?? machine.row.energy_consumption_bonus ?? 0)}
+                    calculated={textOr(calculatedValueOr(resolved, 0) ?? undefined, percentText)} />;
+            } } satisfies EntityColumn<Machine>] : []),
             { key: 'load', header: 'Load', title: 'Share of the most it can make that the setpoint needs. Shown for the rates at target.', align: 'right', cell: machine => {
                 const load = figuresOf(machine)?.load ?? null;
                 if (load === null) return '—';
@@ -111,7 +115,7 @@ export function MachinesTable() {
                 </Box>;
             } },
         ];
-    }, [compared, machines, crafting_machines, calculatedOf, figuresOf]);
+    }, [compared, machines, crafting_machines, facts, figuresOf]);
     return <FiguresContext value={figuresOf}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 1, px: 1.5, py: 0.75, fontSize: 13.5, color: 'text.secondary' }}>Per machine · per copy<RateSwitch /></Box>
         <EntityTable label="Machines" entities={machines} lead={lead} columns={columns} details={MachineDetails} min_width={620} />

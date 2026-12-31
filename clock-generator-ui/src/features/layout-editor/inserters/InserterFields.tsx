@@ -21,14 +21,13 @@ import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { useBuildEditor } from '../editorPart';
 import { rowsOf, type EditorEntity } from '../model/entities';
 import { overrideFieldId } from '../model/overrides';
+import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
 import { stateEdit } from '../model/statements';
-import { useCalculatedRows } from '../useCalculatedRow';
 import { useEntityWords } from '../useEntityWords';
 import { useTypedStep } from '../useTypedStep';
 import { useFieldDraft } from './inserterDrafts';
 import {
     activeFilterModeOf,
-    calculatedHandSizeOf,
     comparableRuleOf,
     editInserterFilters,
     effectiveMovedItemsOf,
@@ -228,7 +227,6 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
 /** Hand size override field (under Used for the clock) for one or many selected inserters, reusing InserterStackSizeControl. */
 export function InserterHandSizeField({ entities }: { entities: readonly InserterEntity[] }) {
     const { edit, facts } = useBuildEditor();
-    const calculatedOf = useCalculatedRows(entities);
     const { joins, endStep } = useTypedStep('override_stack_size');
     const status_id = useId();
     const is_single = entities.length === 1;
@@ -250,7 +248,7 @@ export function InserterHandSizeField({ entities }: { entities: readonly Inserte
 
     const overridden = entities.filter(hasHandOverride);
     const is_set = overridden.length > 0;
-    const calculated_values = entities.map(entity => calculatedHandSizeOf(entity, calculatedOf(entity), facts.research_bonuses));
+    const calculated_values = entities.map(entity => calculatedValueOf(resolvedFieldOf(entity, facts, 'override_stack_size')));
     const shared_calc = sharedValue(entities, (_, index) => calculated_values[index]);
     const calculated = shared_calc.kind === 'same' ? shared_calc.value : null;
 

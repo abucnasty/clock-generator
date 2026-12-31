@@ -8,7 +8,7 @@ import { buildStateOf, buildStateText, wholeCopiesHint } from './buildState';
 import { editorEntitiesOf, firstOfEach, type EditorEntity } from './entities';
 import { itemWayOf } from './itemWay';
 import { machineGridOf } from './machineGrid';
-import { overridesOf, withoutOverrides, type OverrideName } from './overrides';
+import { overridesOf, type OverrideName } from './overrides';
 import { stateEdit } from './statements';
 
 const { build: cableBuild, edit_data, factorio_data } = cableLayout(engine);
@@ -102,22 +102,6 @@ it('has no lines where the recipes differ, a machine has none, or the grid has a
     expect(linesOf([...machinesAt([[0, 0], [4, 0]]).slice(0, 1), { ...machinesAt([[0, 0], [4, 0]])[1], row: null } as EditorEntity])).toBeUndefined();
     expect(linesOf(machinesAt([[0, 0], [4, 0], [0, 4]]))).toBeUndefined();
     expect(linesOf(machinesAt([[0, 0], [4, 0], [1, 4], [5, 4]]))).toBeUndefined();
-});
-
-it('gives the calculated values of several entities from one build without their overrides', () => {
-    const build = cableBuild();
-    const [machine, inserter] = (['machine', 'inserter'] as const).map(kind => entitiesOf(build).find(entity => entity.kind === kind)!);
-    const changed = edited(edited(build, overrideEdit(machine.entity_number, 'crafting_speed', 12.5)), overrideEdit(inserter.entity_number, 'override_stack_size', 3));
-    const calculated = entitiesOf(withoutOverrides(changed, entitiesOf(changed)));
-    const plain = entitiesOf(withoutOverrides(build, entitiesOf(build)));
-    for (const { entity_number } of [machine, inserter]) {
-        const rowOf = (entities: EditorEntity[]) => Object.fromEntries(Object.entries(entities.find(entity => entity.entity_number === entity_number)!.row!).filter(([key]) => key !== '_uuid'));
-        expect(rowOf(calculated)).toEqual(rowOf(plain));
-        expect(rowOf(entitiesOf(changed))).not.toEqual(rowOf(plain));
-    }
-    // of the other one the override stays
-    const one = withoutOverrides(changed, [machine]);
-    expect(overridesOf(entitiesOf(one).find(entity => entity.entity_number === inserter.entity_number)!).map(({ name }) => name)).toContain('override_stack_size');
 });
 
 it('states no filter for an inserter whose blueprint has an empty list of them', () => {

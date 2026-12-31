@@ -878,36 +878,37 @@ it('shows which hand size counts from the read when an override exceeds capacity
     expect(document.getElementById('layout-settings')?.querySelector('[data-capped-hand-size]')).toBeNull();
 });
 
-it('does not rerun calculatedQueryOf when moving the picture camera on single or multi overridden inserters', async () => {
-    let calculated_queries = 0;
-    const originalStringify = JSON.stringify;
-    vi.spyOn(JSON, 'stringify').mockImplementation((value: unknown, ...rest: unknown[]) => {
-        if (Array.isArray(value) && value.length === 2 && Array.isArray(value[0])
-            && value[1] !== null && typeof value[1] === 'object' && 'format' in value[1]) {
-            calculated_queries += 1;
-        }
-        return (originalStringify as (...args: unknown[]) => string)(value, ...rest);
-    });
-    const now = await openBuild(cableBuild());
-    const inserters = now().entities.filter(e => e.kind === 'inserter' && e.row !== null);
-    const [a, b] = inserters;
+it('sends one layout-read per edit and zero when moving the picture camera on single or multi overridden inserters', async () => {
+    let layout_reads = 0;
+    const prev = beforeRead;
+    beforeRead = async () => {
+        layout_reads += 1;
+        await prev();
+    };
+    try {
+        const now = await openBuild(cableBuild());
+        const inserters = now().entities.filter(e => e.kind === 'inserter' && e.row !== null);
+        const [a, b] = inserters;
 
-    // Single overridden inserter
-    await act(async () => { now().select([a.entity_number]); });
-    await act(async () => { now().edit(setValues([a.entity_number], { override_stack_size: 8 })); });
-    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
-    const before_single = calculated_queries;
-    expect(before_single).toBeGreaterThan(0);
-    for (const x of [10, 20, 30]) await act(async () => { now().setCamera({ x, y: 5, zoom: 1 }); });
-    expect(calculated_queries).toBe(before_single);
+        // Single overridden inserter: one edit sends exactly one layout-read (no second read for calculated values)
+        await act(async () => { now().select([a.entity_number]); });
+        await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+        const before_edit = layout_reads;
+        await act(async () => { now().edit(setValues([a.entity_number], { override_stack_size: 8 })); });
+        await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+        expect(layout_reads - before_edit).toBe(1);
+        for (const x of [10, 20, 30]) await act(async () => { now().setCamera({ x, y: 5, zoom: 1 }); });
+        expect(layout_reads - before_edit).toBe(1);
 
-    // Multi overridden inserters
-    await act(async () => { now().select([a.entity_number, b.entity_number]); });
-    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
-    const before_many = calculated_queries;
-    expect(before_many).toBeGreaterThan(before_single);
-    for (const x of [40, 50, 60]) await act(async () => { now().setCamera({ x, y: 5, zoom: 1 }); });
-    expect(calculated_queries).toBe(before_many);
+        // Multi overridden inserters: camera moves send zero layout-reads
+        await act(async () => { now().select([a.entity_number, b.entity_number]); });
+        await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+        const before_many = layout_reads;
+        for (const x of [40, 50, 60]) await act(async () => { now().setCamera({ x, y: 5, zoom: 1 }); });
+        expect(layout_reads).toBe(before_many);
+    } finally {
+        beforeRead = prev;
+    }
 });
 
 it('deletes stale hand-size drafts on base change, entity removal, and opening another build', async () => {

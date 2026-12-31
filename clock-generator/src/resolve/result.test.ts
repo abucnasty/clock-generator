@@ -9,6 +9,7 @@ import type { StoredBuild } from "../build/build";
 import { setBeltAdditions, setEntityAdditions } from "../build/edits/additions";
 import { moveEntities } from "../build/edits/entities";
 import { editInOneStep } from "../build/edits/one-step";
+import { setValues } from "../build/edits/values";
 import type { BeltConfig } from "../config";
 import type { FactorioData } from "../data/factorio-data-types";
 import { itemRef } from "../data/item-ref";
@@ -1487,5 +1488,29 @@ describe("sample stack-size, speed and productivity overrides on the new result,
                 }
             }
         }
+    });
+
+    it("reports inserter override_stack_size in read.stated without adding it to read.unused", () => {
+        const stored = drillOntoBeltLayout();
+        const ins_num = stored.entities.find(e => e.kind === "inserter" && e.prototype === "stack-inserter")!.entity_number;
+
+        // Capped override (20 on stack-inserter with researched hand 16)
+        const set_out = setValues([ins_num], { override_stack_size: 20 })(stored, EDIT_DATA);
+        if (set_out.kind !== "edited") throw new Error(set_out.reason);
+        const capped = readOf(set_out.build);
+        const entry = findStated(capped, ins_num, "override_stack_size");
+        expect(entry).toEqual({
+            entity_number: ins_num,
+            field: "override_stack_size",
+            value: 20,
+            state: "used",
+            calculated: { kind: "calculated", value: 16 },
+        });
+        expect(capped.unused).not.toContainEqual(expect.objectContaining({ field: "override_stack_size" }));
+        // Clearing restores 16
+        const clear_out = setValues([ins_num], { override_stack_size: undefined })(set_out.build, EDIT_DATA);
+        if (clear_out.kind !== "edited") throw new Error(clear_out.reason);
+        const cleared = readOf(clear_out.build);
+        expect(cleared.build.inserters.find(i => i.id === cleared.numbers.inserters[ins_num])?.stack_size).toBe(16);
     });
 });
