@@ -51,6 +51,8 @@ function researchedCapacityOf(prototype: string, bonuses: ResearchBonuses | null
 
 /** The calculated hand size of an inserter (what Reset returns to), or null when unknown. */
 export function calculatedHandSizeOf(entity: InserterEntity, calculated_row: InserterFormData | null, bonuses: ResearchBonuses | null): number | null {
+    const researched = researchedCapacityOf(entity.prototype, bonuses);
+    if (researched !== null) return researched;
     if (calculated_row !== null) {
         const size = effectiveInserterStackSize(calculated_row);
         if (Number.isFinite(size)) return size;
@@ -59,7 +61,7 @@ export function calculatedHandSizeOf(entity: InserterEntity, calculated_row: Ins
         const size = effectiveInserterStackSize(entity.row);
         if (Number.isFinite(size)) return size;
     }
-    return researchedCapacityOf(entity.prototype, bonuses);
+    return null;
 }
 
 /** Parses hand-size input text; only whole positive integers commit to the build. */

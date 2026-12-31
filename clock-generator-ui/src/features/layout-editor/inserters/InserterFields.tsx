@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState, type FocusEvent } from 'react';
 import { Box, Button, ButtonBase, Link, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { EnableControlMode, type ItemRef } from 'clock-generator/light';
 import type { EnableControlOverrideConfig } from 'clock-generator/browser';
@@ -18,8 +18,8 @@ import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
 import { FRONT_END_SUPPLY_LABELS } from '@/utils/pickupGeometry';
 import { countOf } from '@/utils/undoSnapshot';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
-import { useEditor } from '../editorPart';
-import { rowsOf } from '../model/entities';
+import { useBuildEditor } from '../editorPart';
+import { rowsOf, type EditorEntity } from '../model/entities';
 import { overrideFieldId } from '../model/overrides';
 import { stateEdit } from '../model/statements';
 import { useCalculatedRows } from '../useCalculatedRow';
@@ -56,7 +56,7 @@ const withCount = (label: string, count: number): string =>
 
 /** Type and quality dropdowns for one or many selected inserters, reusing the shared InserterKindFields control. */
 export function InserterKindSection({ entities }: { entities: readonly InserterEntity[] }) {
-    const { edit } = useEditor();
+    const { edit } = useBuildEditor();
     const shared_prototype = sharedValue(entities, entity => entity.prototype);
     const shared_quality = sharedValue(entities, entity => (entity.quality ?? 'normal') as Quality);
     const numbers = entities.map(entity => entity.entity_number);
@@ -83,7 +83,7 @@ export function InserterKindSection({ entities }: { entities: readonly InserterE
 
 /** Filter slots and allow/block list mode for one or many selected inserters. */
 export function InserterFiltersField({ entities }: { entities: readonly InserterEntity[] }) {
-    const { edit, entities: all_entities, facts } = useEditor();
+    const { edit, entities: all_entities, facts } = useBuildEditor();
     const { item_names_composite, getRecipeInfo } = useConfigurationState();
     const crafting_machines = useCraftingMachines();
     const announce = useAnnounce();
@@ -222,7 +222,7 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
 
 /** Hand size override field (under Used for the clock) for one or many selected inserters, reusing InserterStackSizeControl. */
 export function InserterHandSizeField({ entities }: { entities: readonly InserterEntity[] }) {
-    const { edit, facts } = useEditor();
+    const { edit, facts } = useBuildEditor();
     const calculatedOf = useCalculatedRows(entities);
     const { joins, endStep } = useTypedStep('override_stack_size');
     const status_id = useId();
@@ -231,7 +231,17 @@ export function InserterHandSizeField({ entities }: { entities: readonly Inserte
 
     const draft_key = is_single ? `hand:${entities[0].key}` : `hand:many:${[...numbers].sort((a, b) => a - b).join(',')}`;
     const base_key = entities.map(entity => `${entity.entity_number}:${entity.stated.override_stack_size ?? ''}`).join('|');
-    const [draft_text, setDraftText] = useFieldDraft(draft_key, base_key);
+    const stillValid = useMemo(() => {
+        const entries = base_key.split('|').map(pair => {
+            const [num, value] = pair.split(':');
+            return [Number(num), value] as const;
+        });
+        return (by_number: ReadonlyMap<number, EditorEntity>) => entries.every(([num, value]) => {
+            const current = by_number.get(num);
+            return current?.kind === 'inserter' && String(current.stated.override_stack_size ?? '') === value;
+        });
+    }, [base_key]);
+    const [draft_text, setDraftText] = useFieldDraft(draft_key, base_key, stillValid);
 
     const overridden = entities.filter(hasHandOverride);
     const is_set = overridden.length > 0;
@@ -243,6 +253,13 @@ export function InserterHandSizeField({ entities }: { entities: readonly Inserte
     const shared_shown = sharedValue(entities, (_, index) => shown_values[index]);
     const common_shown = shared_shown.kind === 'same' ? shared_shown.value : null;
     const is_mixed = shared_shown.kind === 'mixed';
+
+    const capped = entities.flatMap(entity => {
+        const stated = entity.stated.override_stack_size;
+        const actual = entity.row?.stack_size;
+        return stated !== undefined && actual !== undefined && actual < stated ? [actual] : [];
+    });
+    const capped_values = [...new Set(capped)].sort((a, b) => a - b);
 
     const parsed = draft_text === undefined ? null : parseHandSizeText(draft_text);
     const shown_text = draft_text ?? (common_shown === null ? '' : String(common_shown));
@@ -262,6 +279,18 @@ export function InserterHandSizeField({ entities }: { entities: readonly Inserte
         setDraftText(text);
     };
 
+    const handleBlur = (event: FocusEvent<HTMLElement>) => {
+        if (event.currentTarget.contains(event.relatedTarget)) return;
+        // Leaving an emptied field returns it to the calculated value in one Undo step; non-empty unfinished text stays.
+        if (parsed?.kind === 'empty') {
+            setDraftText(undefined);
+            if (is_set) {
+                edit(stateEdit(overridden.map(entity => entity.entity_number), { override_stack_size: undefined }), joins);
+            }
+        }
+        endStep();
+    };
+
     const handleReset = () => {
         setDraftText(undefined);
         edit(stateEdit(overridden.map(entity => entity.entity_number), { override_stack_size: undefined }));
@@ -272,7 +301,14 @@ export function InserterHandSizeField({ entities }: { entities: readonly Inserte
         ? `Reset to ${calculated}`
         : is_single ? 'Reset' : `Reset ${countOf(overridden.length, 'override', 'overrides')}`;
 
+    const capped_note = capped.length === 0
+        ? null
+        : is_single || (capped.length === entities.length && capped_values.length === 1)
+            ? `Counts as ${capped_values[0]} (capped by inserter capacity).`
+            : `Counts as ${capped_values.join(', ')} on ${countOf(capped.length, 'inserter', 'inserters')}.`;
+
     return <Box id={overrideFieldId('override_stack_size')} data-override={is_set ? '' : undefined}
+        onBlur={handleBlur}
         sx={{ minWidth: 0, ...(is_set && {
             '& .MuiOutlinedInput-notchedOutline': { borderColor: 'info.main', borderWidth: 2 },
             '& .MuiInputLabel-root': { color: 'info.main' },
@@ -291,7 +327,6 @@ export function InserterHandSizeField({ entities }: { entities: readonly Inserte
                     text: shown_text,
                     value: numeric_value,
                     onChange: handleTextChange,
-                    onBlur: endStep,
                 },
             }}
         />
@@ -304,6 +339,9 @@ export function InserterHandSizeField({ entities }: { entities: readonly Inserte
                 {reset_label}
             </Link>
         </Box>}
+        {capped_note !== null && <Typography data-capped-hand-size="" variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.25 }}>
+            {capped_note}
+        </Typography>}
     </Box>;
 }
 
@@ -314,7 +352,7 @@ function InserterRuleDialog({ entities, shared_rule, is_mixed, onClose }: {
     is_mixed: boolean;
     onClose: () => void;
 }) {
-    const { edit, entities: all_entities } = useEditor();
+    const { edit, entities: all_entities } = useBuildEditor();
     const { getRecipeInfo } = useConfigurationState();
     const crafting_machines = useCraftingMachines();
     const { titleOf } = useEntityWords();
@@ -368,7 +406,7 @@ function InserterRuleDialog({ entities, shared_rule, is_mixed, onClose }: {
 
 /** Enabled override field (under Used for the clock) reading "Auto" when unset, opening EnableControlModal to edit or copy. */
 export function InserterEnabledField({ entities }: { entities: readonly InserterEntity[] }) {
-    const { edit, facts, view } = useEditor();
+    const { edit, facts, view } = useBuildEditor();
     const [open, setOpen] = useState(false);
     const status_id = useId();
     const is_single = entities.length === 1;
@@ -433,7 +471,7 @@ export function InserterEnabledField({ entities }: { entities: readonly Inserter
 
 /** Front-end supply control in Connections: applies only to front-straight-end belt pickups and surfaces unused saved values. */
 export function InserterFrontEndSupplyField({ entities }: { entities: readonly InserterEntity[] }) {
-    const { edit, facts } = useEditor();
+    const { edit, facts } = useBuildEditor();
     const is_single = entities.length === 1;
     const front_entities = frontPickupEntitiesOf(entities);
     const unused_entities = entities.filter(entity => unusedInserterFieldsOf(entity, facts).front_end_supply);

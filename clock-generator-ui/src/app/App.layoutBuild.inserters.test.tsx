@@ -773,3 +773,187 @@ it('keeps every filter_mode unchanged in a 6-way mixed selection for add/remove 
     expect(inserterOf(afterReload(), ids.wired_ans_block).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
     expect(inserterOf(afterReload(), ids.wired_clr_block).stated).toMatchObject({ filters: [itemRef('stone')], filter_mode: 'blacklist' });
 });
+
+it('resets an emptied Hand size back to calculated on blur for one and many in one Undo step while keeping empty text focused across reads', async () => {
+    const now = await openBuild(cableBuild());
+    const inserters = now().entities.filter(e => e.kind === 'inserter' && e.row !== null);
+    const [a, b] = inserters;
+    // Use stack-inserters (capacity 16) so Backspace twice goes 16 -> 1 -> ""
+    await act(async () => { now().edit(setValues([a.entity_number, b.entity_number], { name: 'stack-inserter' })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().select([a.entity_number]); });
+
+    const hand = () => inSettings().getByLabelText(/^Hand size/) as HTMLInputElement;
+    expect(hand().value).toBe('16');
+    expect(inserterOf(now(), a.entity_number).stated).not.toHaveProperty('override_stack_size');
+
+    // Backspace twice: 16 -> 1 -> "", hold a background read while focused, confirm "" stays while focused
+    let release!: () => void;
+    beforeRead = () => new Promise<void>(resolve => { release = resolve; });
+    await act(async () => {
+        hand().focus();
+        fireEvent.change(hand(), { target: { value: '1' } });
+        fireEvent.change(hand(), { target: { value: '' } });
+    });
+    expect(hand().value).toBe('');
+    release();
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(hand().value).toBe('');
+
+    // Leaving the emptied field resets to calculated (no hidden override of 1)
+    await act(async () => { fireEvent.blur(hand()); });
+    expect(inserterOf(now(), a.entity_number).stated).not.toHaveProperty('override_stack_size');
+    expect(hand().value).toBe('16');
+
+    // Clearing an existing override (8 -> "") and leaving resets it in one Undo step
+    await act(async () => {
+        hand().focus();
+        fireEvent.change(hand(), { target: { value: '8' } });
+        fireEvent.blur(hand());
+    });
+    expect(inserterOf(now(), a.entity_number).stated).toMatchObject({ override_stack_size: 8 });
+    await act(async () => {
+        hand().focus();
+        fireEvent.change(hand(), { target: { value: '' } });
+        fireEvent.blur(hand());
+    });
+    expect(inserterOf(now(), a.entity_number).stated).not.toHaveProperty('override_stack_size');
+    expect(hand().value).toBe('16');
+    await act(async () => { now().undo(); });
+    expect(inserterOf(now(), a.entity_number).stated).toMatchObject({ override_stack_size: 8 });
+
+    // Multi-inserter: differing overrides (4 and 9) cleared to "" and left reset both in one Undo step
+    await act(async () => {
+        now().edit(editInOneStep([
+            setValues([a.entity_number], { override_stack_size: 4 }),
+            setValues([b.entity_number], { override_stack_size: 9 }),
+        ]));
+    });
+    await act(async () => { now().select([a.entity_number, b.entity_number]); });
+    await act(async () => {
+        hand().focus();
+        fireEvent.change(hand(), { target: { value: '1' } });
+        fireEvent.change(hand(), { target: { value: '' } });
+        fireEvent.blur(hand());
+    });
+    expect(inserterOf(now(), a.entity_number).stated).not.toHaveProperty('override_stack_size');
+    expect(inserterOf(now(), b.entity_number).stated).not.toHaveProperty('override_stack_size');
+    await act(async () => { now().undo(); });
+    expect(inserterOf(now(), a.entity_number).stated).toMatchObject({ override_stack_size: 4 });
+    expect(inserterOf(now(), b.entity_number).stated).toMatchObject({ override_stack_size: 9 });
+});
+
+it('shows which hand size counts from the read when an override exceeds capacity and hides it within the limit', async () => {
+    const now = await openBuild(cableBuild());
+    const target = now().entities.find(e => e.kind === 'inserter' && e.row !== null)!;
+    await act(async () => { now().edit(setValues([target.entity_number], { name: 'stack-inserter' })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().select([target.entity_number]); });
+
+    const hand = () => inSettings().getByLabelText('Hand size') as HTMLInputElement;
+    // Set explicit override 16 on stack inserter (within capacity 16 -> no capped note)
+    await act(async () => {
+        fireEvent.change(hand(), { target: { value: '15' } });
+        fireEvent.change(hand(), { target: { value: '16' } });
+        fireEvent.blur(hand());
+    });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(document.getElementById('layout-settings')?.querySelector('[data-capped-hand-size]')).toBeNull();
+
+    // Switch Type to Inserter (capacity 4): saved value stays 16, and beside the field stands that 4 counts
+    await chooseSelect(inSettings(), /^Type$/, /^Inserter$/);
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await waitFor(() => expect(inserterOf(now(), target.entity_number).row?.stack_size).toBe(4), SLOW);
+    expect(inserterOf(now(), target.entity_number).stated).toMatchObject({ override_stack_size: 16 });
+    expect(hand().value).toBe('16');
+    const capped = document.getElementById('layout-settings')?.querySelector('[data-capped-hand-size]');
+    expect(capped?.textContent).toMatch(/4/);
+
+    // Lowering override to 4 (within limit): note disappears
+    await act(async () => {
+        fireEvent.change(hand(), { target: { value: '4' } });
+        fireEvent.blur(hand());
+    });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(document.getElementById('layout-settings')?.querySelector('[data-capped-hand-size]')).toBeNull();
+});
+
+it('does not rerun calculatedQueryOf when moving the picture camera on single or multi overridden inserters', async () => {
+    let calculated_queries = 0;
+    const originalStringify = JSON.stringify;
+    vi.spyOn(JSON, 'stringify').mockImplementation((value: unknown, ...rest: unknown[]) => {
+        if (Array.isArray(value) && value.length === 2 && Array.isArray(value[0])
+            && value[1] !== null && typeof value[1] === 'object' && 'format' in value[1]) {
+            calculated_queries += 1;
+        }
+        return (originalStringify as (...args: unknown[]) => string)(value, ...rest);
+    });
+    const now = await openBuild(cableBuild());
+    const inserters = now().entities.filter(e => e.kind === 'inserter' && e.row !== null);
+    const [a, b] = inserters;
+
+    // Single overridden inserter
+    await act(async () => { now().select([a.entity_number]); });
+    await act(async () => { now().edit(setValues([a.entity_number], { override_stack_size: 8 })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    const before_single = calculated_queries;
+    expect(before_single).toBeGreaterThan(0);
+    for (const x of [10, 20, 30]) await act(async () => { now().setCamera({ x, y: 5, zoom: 1 }); });
+    expect(calculated_queries).toBe(before_single);
+
+    // Multi overridden inserters
+    await act(async () => { now().select([a.entity_number, b.entity_number]); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    const before_many = calculated_queries;
+    expect(before_many).toBeGreaterThan(before_single);
+    for (const x of [40, 50, 60]) await act(async () => { now().setCamera({ x, y: 5, zoom: 1 }); });
+    expect(calculated_queries).toBe(before_many);
+});
+
+it('deletes stale hand-size drafts on base change, entity removal, and opening another build', async () => {
+    const now = await openBuild(cableBuild());
+    const inserters = now().entities.filter(e => e.kind === 'inserter' && e.row !== null);
+    const [a, b] = inserters;
+    const expected_hand = String(inserterOf(now(), a.entity_number).row!.stack_size);
+    const hand = () => inSettings().getByLabelText(/^Hand size/) as HTMLInputElement;
+
+    // 1. Type "2.5" in A -> set 3 on [A, B] -> Undo -> select A: "2.5" must NOT come back
+    await act(async () => { now().select([a.entity_number]); });
+    await act(async () => { fireEvent.change(hand(), { target: { value: '2.5' } }); });
+    expect(hand().value).toBe('2.5');
+    await act(async () => { now().select([a.entity_number, b.entity_number]); });
+    await act(async () => {
+        fireEvent.change(hand(), { target: { value: '3' } });
+        fireEvent.blur(hand());
+    });
+    await act(async () => { now().undo(); });
+    await act(async () => { now().select([a.entity_number]); });
+    expect(hand().value).toBe(expected_hand);
+
+    // 2. Place a fresh trailing inserter, type "2.5", remove it, place a new inserter getting the same number: "2.5" must NOT show
+    await act(async () => { now().edit(placeEntities([{ name: 'stack-inserter', position: { x: 25.5, y: 25.5 }, direction: 0 }])); });
+    const placed_num = Math.max(...now().entities.map(e => e.entity_number));
+    await act(async () => { now().select([placed_num]); });
+    await act(async () => { fireEvent.change(hand(), { target: { value: '2.5' } }); });
+    expect(hand().value).toBe('2.5');
+    await act(async () => { now().edit(removeEntities([placed_num])); });
+    await act(async () => { now().edit(placeEntities([{ name: 'stack-inserter', position: { x: 27.5, y: 25.5 }, direction: 0 }])); });
+    const replacement_num = Math.max(...now().entities.map(e => e.entity_number));
+    expect(replacement_num).toBe(placed_num);
+    await act(async () => { now().select([replacement_num]); });
+    expect(hand().value).not.toBe('2.5');
+
+    // 3. Type "2.5" in A, then open another build with the same entity number: "2.5" must NOT show
+    await act(async () => { now().select([a.entity_number]); });
+    await act(async () => { fireEvent.change(hand(), { target: { value: '2.5' } }); });
+    expect(hand().value).toBe('2.5');
+    const second_build = cableBuild();
+    const { format, ...rest } = second_build;
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await act(async () => {
+        fireEvent.change(input, { target: { files: [new File([JSON.stringify({ format, name: 'Second build', ...rest })], 'second.json')] } });
+    });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().select([a.entity_number]); });
+    expect(hand().value).toBe(expected_hand);
+});
