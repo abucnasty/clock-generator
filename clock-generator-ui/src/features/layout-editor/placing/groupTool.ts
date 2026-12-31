@@ -39,6 +39,7 @@ function groupTool({ key, label, copies }: { key: string; label: string; copies:
         start(editor: () => Editor) {
             let quarters = 0;
             let redraw = () => {};
+            let announceTurn: ((text: string) => void) | null = null;
             /** Carries these entities. `held_at` is the point that stays under the pointer, their middle when left out */
             const hold = (picture: PictureHandle, keys: ReadonlySet<string>, held_at?: Point): ToolSession => {
                 /** The group as the open build has it. Undo and Redo change that while it is in hand, so it is taken anew then. */
@@ -84,13 +85,21 @@ function groupTool({ key, label, copies }: { key: string; label: string; copies:
                 } };
             };
             return {
-                turn: () => { quarters = (quarters + 1) % 4; redraw(); },
+                turn: (by = 1) => {
+                    quarters = ((quarters + by) % 4 + 4) % 4;
+                    redraw();
+                    announceTurn?.(by > 0 ? 'Turned clockwise' : 'Turned counter-clockwise');
+                },
                 tool: {
                     key, cursor: 'move', guide: `${hint} Escape puts it away.`,
                     start(picture) {
                         redraw = picture.redraw;
+                        announceTurn = text => picture.say(text);
                         const chosen = picture.selection();
-                        if (chosen.size > 0) return hold(picture, chosen);
+                        if (chosen.size > 0) {
+                            const session = hold(picture, chosen);
+                            return { ...session, end() { announceTurn = null; session.end?.(); } };
+                        }
                         let session: ToolSession;
                         let point: Point = { x: 0, y: 0 };
                         let ended = false;
@@ -108,7 +117,7 @@ function groupTool({ key, label, copies }: { key: string; label: string; copies:
                             pointer(event) { point = placeOf(picture, event) ?? point; return session.pointer?.(event); },
                             cancel: () => session.cancel?.(),
                             paint: surface => session.paint?.(surface),
-                            end() { ended = true; session.end?.(); },
+                            end() { ended = true; announceTurn = null; session.end?.(); },
                         };
                     },
                 },

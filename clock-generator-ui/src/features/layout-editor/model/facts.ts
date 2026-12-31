@@ -19,11 +19,24 @@ export interface BeltConflict {
 /** What the build does not show and the user can say. No clock is made while one that `blocks` is open. */
 export type BuildQuestion = (ImportQuestion | BeltConflict) & { blocks: boolean };
 
+/** A group of entities connected by inserters or drills, as the last read found it */
+export interface BuildGroup {
+    key: number;
+    /** The key of the section that holds it */
+    section: number;
+    /** Number of machines in this group */
+    machines: number;
+    /** Every entity of it, by entity number */
+    entities: readonly number[];
+}
+
 /** A number of entities that are used or left out together */
-interface BuildSection {
+export interface BuildSection {
     key: number;
     /** Every entity of it, by entity number */
     entities: readonly number[];
+    /** The groups that make up this section */
+    groups: readonly BuildGroup[];
     /** How many copies of one group it has, where they are all the same */
     copies?: number;
 }
@@ -64,11 +77,15 @@ export interface BuildFacts {
     circuit_recipes: ReadonlyMap<number, readonly string[]>;
     /** What is stated and changes nothing, by the name that its field has in the contract */
     unused: readonly { entity_number: number; field: string; lane?: LaneNumber }[];
+    /** Every group of entities connected by inserters or drills, also when the build has only one section */
+    groups: readonly BuildGroup[];
     sections: readonly BuildSection[];
     /** What the build makes at its ends, each with the entities that this takes */
     products: readonly { item: ItemRef; entities: readonly number[]; unavailable?: 'route' | 'rate' }[];
     /** Null where the whole build is used */
     chosen: ChosenSection | null;
+    /** True when the open build still stores a section choice (also when the last read found no effect) */
+    has_section: boolean;
     /** The entities in the area of each beacon, by its entity number */
     reaches: ReadonlyMap<number, readonly number[]>;
     /** The beacons whose area each entity is in */
@@ -95,7 +112,7 @@ function readStatusOf(raw_read: LayoutRead | null): { read_state: BuildReadState
     return { read_state: 'problem', read_error: BLUEPRINT_PROMPTS[raw_read.problem].text };
 }
 
-function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): Omit<BuildFacts, 'beltOf'> {
+function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): Omit<BuildFacts, 'beltOf' | 'has_section'> {
     const {
         notes = [], ignored = [], shared_lanes = [], single_item_lanes = [], research, units = [], parts = [], products = [], speeds = [], selection,
         circuit_recipe_choices = [], missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], paste_causes = [],
@@ -109,8 +126,14 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         layout: { lines: read.build.layout.lines },
         entities: read.build.entities,
     };
-    const units_by_key = new Map(units.map(({ key, machines, drills, chests, inserters }) => [key, [...machines, ...drills, ...chests, ...inserters]]));
-    const entitiesOfUnits = (keys: readonly number[]) => [...new Set(keys.flatMap(key => units_by_key.get(key) ?? []))].sort((a, b) => a - b);
+    const groups: BuildGroup[] = units.map(({ key, part, machines, drills, chests, inserters }) => ({
+        key,
+        section: part,
+        machines: machines.length,
+        entities: [...new Set([...machines, ...drills, ...chests, ...inserters])].sort((a, b) => a - b),
+    }));
+    const groups_by_key = new Map(groups.map(group => [group.key, group]));
+    const entitiesOfUnits = (keys: readonly number[]) => [...new Set(keys.flatMap(key => groups_by_key.get(key)?.entities ?? []))].sort((a, b) => a - b);
     const speed_of = new Map(speeds.map(({ list, id, ...speed }) => [`${list}:${id}`, speed]));
     const beacons = read?.beacons ?? [];
     const reached_by = new Map<number, number[]>();
@@ -129,7 +152,13 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         blockers: { missing_circuit_recipes, requester_blockers, silo_blockers, paste_causes, stated_contradictions },
         circuit_recipes: new Map(circuit_recipe_choices.map(({ entity_number, options }) => [entity_number, options])),
         unused: (read?.unused ?? []).map(({ field, ...where }) => ({ ...where, field: contractFieldOf(field) })),
-        sections: parts.map(({ key, units: of_part, copies }) => ({ key, entities: entitiesOfUnits(of_part), ...(copies !== undefined && { copies }) })),
+        groups,
+        sections: parts.map(({ key, units: of_part, copies }) => ({
+            key,
+            entities: entitiesOfUnits(of_part),
+            groups: of_part.flatMap(unit_key => groups_by_key.get(unit_key) ?? []),
+            ...(copies !== undefined && { copies }),
+        })),
         products: products.map(({ item, units: of_product, unavailable }) => ({ item, entities: entitiesOfUnits(of_product), ...(unavailable !== undefined && { unavailable }) })),
         chosen: selection == null ? null
             : { sections: selection.parts, entities: entitiesOfUnits(selection.units), lanes: selection.lanes, ...(selection.product !== undefined && { product: selection.product }) },
@@ -139,9 +168,11 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
     };
 }
 
+const hasSectionIn = (build: LayoutBuild): boolean => (build.section?.entities?.length ?? 0) > 0 || build.section?.product !== undefined;
+
 /** The facts of a build by its last read, which can be of the build before the last edit; what the belts state is of the build itself */
 export function factsOf(build: LayoutBuild, read: LayoutBuildRead | null): BuildFacts {
-    return { ...readFactsOf(read), beltOf: beltFinderOf(statedBeltsOf(beltStatementsIn(build), read)) };
+    return { ...readFactsOf(read), has_section: hasSectionIn(build), beltOf: beltFinderOf(statedBeltsOf(beltStatementsIn(build), read)) };
 }
 const beltFinderOf = (belts: ReadonlyMap<number, StatedBelt>): BuildFacts['beltOf'] => ({ entity_number }) => belts.get(entity_number) ?? null;
 
@@ -149,10 +180,11 @@ const beltFinderOf = (belts: ReadonlyMap<number, StatedBelt>): BuildFacts['beltO
 export function useBuildFacts(build: LayoutBuild, read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): BuildFacts {
     const of_read = useMemo(() => readFactsOf(read), [read]);
     const status = useMemo(() => readStatusOf(raw_read), [raw_read]);
+    const has_section = hasSectionIn(build);
     // an edit gives a new build, and most of them state nothing new of a belt
     const statements = useMemo(() => JSON.stringify(beltStatementsIn(build)), [build]);
     const beltOf = useMemo(() => beltFinderOf(statedBeltsOf(JSON.parse(statements) as ReturnType<typeof beltStatementsIn>, read)), [statements, read]);
-    return useMemo(() => ({ ...of_read, ...status, beltOf }), [of_read, status, beltOf]);
+    return useMemo(() => ({ ...of_read, ...status, has_section, beltOf }), [of_read, status, has_section, beltOf]);
 }
 
 export type BuildAnswer = ItemRef | RecipeRef | string | number | null | undefined;
@@ -172,12 +204,42 @@ export function answerEdit(question: BuildQuestion, answer: BuildAnswer): Layout
     }
 }
 
-/** Uses these entities alone, with what they have to make where they can make several items; null uses the whole build again */
+/** Uses these entities alone (keeping only those present in the open build), with what they have to make where they can make several items; null uses the whole build again */
 export function chooseSectionEdit(section: { entities: readonly number[]; product?: ItemRef } | null): LayoutEdit {
     return ({ section: _before, ...build }) => {
         void _before;
         if (section === null) return editedTo(build);
-        const { entities, product } = section;
-        return editedTo({ ...build, section: { ...(entities.length > 0 && { entities: [...entities] }), ...(product !== undefined && { product }) } });
+        const present = new Set(build.entities.map(({ entity_number }) => entity_number));
+        const entities = [...new Set(section.entities)].filter(number => present.has(number)).sort((a, b) => a - b);
+        const { product } = section;
+        if (entities.length === 0 && product === undefined) return editedTo(build);
+        return editedTo({ ...build, section: { ...(entities.length > 0 && { entities }), ...(product !== undefined && { product }) } });
+    };
+}
+
+/**
+ * Adds entities to the open build's current chosen section, reading `build.section` and `build.entities` directly so
+ * chained edits before a read never lose an earlier addition or write a removed entity number. Leaves product-filtered
+ * choices unchanged so an addition cannot silently replace the chosen product or leave the added entity excluded.
+ */
+export function addToSectionEdit(to_add: readonly number[], facts?: Pick<BuildFacts, 'groups'>): LayoutEdit {
+    return (build) => {
+        const before = build.section;
+        if (before === undefined || before.product !== undefined) return editedTo(build);
+        const { section: _before, ...rest } = build;
+        void _before;
+        const present = new Set(rest.entities.map(({ entity_number }) => entity_number));
+        const next = new Set([...before.entities ?? [], ...to_add].filter(number => present.has(number)));
+        if (next.size === 0) return editedTo(rest);
+        const groups = facts?.groups ?? [];
+        const covers_all = groups.length > 0 && groups.every(group => {
+            const live = group.entities.filter(number => present.has(number));
+            return live.length === 0 || live.some(number => next.has(number));
+        });
+        if (covers_all) return editedTo(rest);
+        return editedTo({
+            ...rest,
+            section: { entities: [...next].sort((a, b) => a - b) },
+        });
     };
 }

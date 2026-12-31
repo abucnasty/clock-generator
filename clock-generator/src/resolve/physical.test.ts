@@ -292,4 +292,175 @@ describe("proven stack size contradictions stop the clock with a reason", () => 
         expect(read.build.stated_contradictions).toEqual([expect.objectContaining({ entity_number: line.first, lane: 2, field: "stack_size", value: 4 })]);
         expect(read.unused).toEqual([]);
     });
+
+    it("refuses stack sizes above 4 in edits and stops the clock without raising section capacity in saved builds", () => {
+        const text = encode(blueprintOf([
+            ...belts(1, 8, 0.5, -1.5),
+            arm(10, 1.5, -0.5),
+            at(11, "assembling-machine-3", 1.5, 1.5, { recipe: "iron-gear-wheel" }),
+            arm(12, 5.5, -0.5),
+            at(13, "assembling-machine-3", 5.5, 1.5, { recipe: "iron-stick" }),
+        ]));
+        const inputs: ImportInputs = {
+            research: researchWith({ belt_stack_size_bonus: 3 }),
+            answers: { "lane-item:1:1": itemRef("iron-plate"), "lane-item:1:2": itemRef("iron-plate") },
+            selection: [11],
+            setpoint: { item: itemRef("iron-gear-wheel"), copies: 1 },
+        };
+        const paste = importOf(text, inputs);
+        const stored = storedBuildOfPaste(text, inputs, paste, DATA, { items_per_second: 1 });
+        if ("kind" in stored) throw new Error(stored.problem);
+
+        const target_lane = readOf(stored).build.selection!.lanes[0];
+        const lane_key = target_lane.lane === 1 ? "lane_1" : "lane_2";
+        const refused = setBeltAdditions(target_lane.line, { [lane_key]: { stack_size: 5 } })(stored, EDIT_DATA);
+        expect(refused).toMatchObject({ kind: "refused", code: "wrong-value", reason: "Enter a whole number from one to four." });
+        expect(setBeltAdditions(target_lane.line, { [lane_key]: { stack_size: 4 } })(stored, EDIT_DATA).kind).toBe("edited");
+
+        const saved_eight: StoredBuild = {
+            ...stored,
+            entities: stored.entities.map(entity => entity.entity_number === target_lane.line
+                ? { ...entity, lanes: { ...("lanes" in entity ? entity.lanes : {}), [target_lane.lane]: { ...("lanes" in entity ? entity.lanes?.[target_lane.lane] : {}), stack_size: 8 } } } as typeof entity
+                : entity),
+        };
+        const read = readOf(saved_eight);
+        expect(read.config).toBeNull();
+        expect(read.unused).toEqual([]);
+        expect(read.build.belts[0].lanes[target_lane.lane - 1].stack_size).toBe(8);
+        expect(read.build.selection!.lanes.find(entry => entry.line === target_lane.line && entry.lane === target_lane.lane)!.capacity).toBe(120);
+        expect(read.build.stated_contradictions).toEqual([{
+            entity_number: target_lane.line,
+            lane: target_lane.lane,
+            field: "stack_size",
+            value: 8,
+            reason: `Belt 1, lane ${target_lane.lane} is stated with stacks of 8, which is more than the game's largest belt stack of 4.`,
+        }]);
+    });
+});
+
+describe("stated stack sizes on splitters agree across walk, row and unused", () => {
+    it("counts stack 4 stated on every belt and on a priority splitter in an output line, with none marked unused", () => {
+        // Two machines drop gears onto turbo belts going east into a priority turbo splitter, then onto a drain belt.
+        const text = encode(blueprintOf([
+            at(1, "assembling-machine-3", 1.5, -1.5, { recipe: "iron-gear-wheel" }),
+            at(2, "stack-inserter", 1.5, 0.5, { direction: 0 }),
+            at(3, "assembling-machine-3", 1.5, 5.5, { recipe: "iron-gear-wheel" }),
+            at(4, "stack-inserter", 1.5, 3.5, { direction: 8 }),
+            at(10, "turbo-transport-belt", 1.5, 1.5, { direction: 4 }),
+            at(11, "turbo-transport-belt", 2.5, 1.5, { direction: 4 }),
+            at(12, "turbo-transport-belt", 1.5, 2.5, { direction: 4 }),
+            at(13, "turbo-transport-belt", 2.5, 2.5, { direction: 4 }),
+            at(20, "turbo-splitter", 3.5, 2, { direction: 4, input_priority: "left", output_priority: "left" }),
+            at(21, "turbo-transport-belt", 4.5, 1.5, { direction: 4 }),
+            at(22, "turbo-transport-belt", 4.5, 2.5, { direction: 4 }),
+        ]));
+        const research = researchWith({ belt_stack_size_bonus: 2 });
+        const inputs: ImportInputs = { research, answers: {}, setpoint: { item: itemRef("iron-gear-wheel"), copies: 1 } };
+        const paste = importOf(text, inputs);
+        const stored = storedBuildOfPaste(text, inputs, paste, DATA, { items_per_second: 1 });
+        if ("kind" in stored) throw new Error(stored.problem);
+
+        const base = readOf(stored);
+        const all_lines = base.build.layout.lines.map(({ first }) => first);
+        const outcome = editInOneStep(all_lines.map(first => setBeltAdditions(first, { lane_1: { stack_size: 4 }, lane_2: { stack_size: 4 } })))(stored, EDIT_DATA);
+        if (outcome.kind !== "edited") throw new Error(outcome.reason);
+        const stated = readOf(outcome.build);
+        expect(stated.build.output_lines).toMatchObject({ drops: expect.any(Array), splitters: expect.any(Array) });
+        expect(stated.build.belts.every(belt => belt.lanes.every(lane => lane.stack_size === 4))).toBe(true);
+        expect(stated.unused).toEqual([]);
+
+        // Stating empty on lane 1 and iron-ore on lane 2 of walked priority splitter 20 (both receive gears) stops the clock.
+        const contradicted_build = edit(stored, setBeltAdditions(20, { lane_1: { item: null }, lane_2: { item: itemRef("iron-ore") } }));
+        const contradicted = readOf(contradicted_build);
+        expect(contradicted.config).toBeNull();
+        expect(contradicted.unused).toEqual([]);
+        expect(contradicted.build.stated_contradictions).toEqual([
+            {
+                entity_number: 20,
+                lane: 1,
+                field: "item",
+                value: null,
+                reason: `Belt ${contradicted.numbers.belts[20]}, lane 1 is stated as empty, but the build puts iron gear wheel onto it.`,
+            },
+            {
+                entity_number: 20,
+                lane: 2,
+                field: "item",
+                value: itemRef("iron-ore"),
+                reason: `Belt ${contradicted.numbers.belts[20]}, lane 2 is stated as iron ore, but the build puts iron gear wheel onto it.`,
+            },
+        ]);
+        const cleared_splitter = readOf(edit(contradicted_build, setBeltAdditions(20, { lane_1: { item: undefined }, lane_2: { item: undefined } })));
+        expect(cleared_splitter.config).not.toBeNull();
+        expect(cleared_splitter.build.stated_contradictions).toBeUndefined();
+    });
+
+    it("applies stated stack sizes on a splitter row with lane_lines: null and checks contradictions on it", () => {
+        // Belt 9 (fed by stack-inserter 2) feeds priority splitter 10; inserter 12 picks up from splitter 10 into chest 13.
+        const buildWith = (feeder: "stack-inserter" | "fast-inserter") => {
+            const text = encode(blueprintOf([
+                at(1, "assembling-machine-3", 0.5, -1.5, { recipe: "iron-gear-wheel" }),
+                at(2, feeder, 0.5, 0.5, { direction: 0 }),
+                at(8, "steel-chest", -0.5, 1.5),
+                at(9, "turbo-transport-belt", 0.5, 1.5, { direction: 4 }),
+                at(10, "turbo-splitter", 1.5, 2, { direction: 4, input_priority: "left", output_priority: "left" }),
+                at(12, "fast-inserter", 1.5, 3.5, { direction: 0 }),
+                at(13, "steel-chest", 1.5, 4.5),
+            ]));
+            const research = researchWith({ belt_stack_size_bonus: 2 });
+            const inputs: ImportInputs = { research, answers: {}, setpoint: { item: itemRef("iron-gear-wheel"), copies: 1 } };
+            const paste = importOf(text, inputs);
+            const stored = storedBuildOfPaste(text, inputs, paste, DATA, { items_per_second: 1 });
+            if ("kind" in stored) throw new Error(stored.problem);
+            return stored;
+        };
+
+        // Stack-inserter feeder: research gives 3, stating 4 on both lanes of splitter 10 puts 4 on both row lanes with none unused.
+        const stack_stored = buildWith("stack-inserter");
+        const read = readOf(edit(stack_stored, setBeltAdditions(10, { lane_1: { stack_size: 4 }, lane_2: { stack_size: 4 } })));
+        const splitter_line = read.build.layout.lines.find(line => line.first === 10)!;
+        expect(splitter_line.belt).not.toBeNull();
+        expect(splitter_line.lane_lines).toBeNull();
+        const splitter_belt = read.build.belts.find(belt => belt.id === splitter_line.belt)!;
+        expect(splitter_belt.lanes.every(lane => lane.stack_size === 4)).toBe(true);
+        expect(read.config).not.toBeNull();
+        expect(read.build.stated_contradictions).toBeUndefined();
+        expect(read.unused).toEqual([]);
+
+        // Saving stack_size 8 on splitter 10 keeps 8 visible on the row and stops the clock with a contradiction.
+        const saved_eight: StoredBuild = {
+            ...stack_stored,
+            entities: stack_stored.entities.map(entity => entity.entity_number === 10
+                ? { ...entity, lanes: { 1: { stack_size: 8 }, 2: { stack_size: 8 } } } as typeof entity
+                : entity),
+        };
+        const eight_read = readOf(saved_eight);
+        expect(eight_read.config).toBeNull();
+        expect(eight_read.unused).toEqual([]);
+        expect(eight_read.build.belts.find(belt => belt.id === splitter_line.belt)!.lanes.every(lane => lane.stack_size === 8)).toBe(true);
+        expect(eight_read.build.stated_contradictions).toEqual([
+            {
+                entity_number: 10,
+                lane: 1,
+                field: "stack_size",
+                value: 8,
+                reason: `Belt ${eight_read.numbers.belts[10]}, lane 1 is stated with stacks of 8, which is more than the game's largest belt stack of 4.`,
+            },
+            {
+                entity_number: 10,
+                lane: 2,
+                field: "stack_size",
+                value: 8,
+                reason: `Belt ${eight_read.numbers.belts[10]}, lane 2 is stated with stacks of 8, which is more than the game's largest belt stack of 4.`,
+            },
+        ]);
+
+        // Fast-inserter feeder: stating 4 on splitter 10 keeps 4 visible on the row and blocks with single-item contradiction.
+        const fast_read = readOf(edit(buildWith("fast-inserter"), setBeltAdditions(10, { lane_1: { stack_size: 4 }, lane_2: { stack_size: 4 } })));
+        expect(fast_read.config).toBeNull();
+        expect(fast_read.unused).toEqual([]);
+        expect(fast_read.build.stated_contradictions).toEqual(expect.arrayContaining([
+            expect.objectContaining({ entity_number: 10, lane: 2, field: "stack_size", value: 4 }),
+        ]));
+    });
 });

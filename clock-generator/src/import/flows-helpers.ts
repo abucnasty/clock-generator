@@ -2,7 +2,7 @@ import { endTypeOf, ofKind, type BuildEntity } from './build-entity';
 import { ITEM_QUALITIES, ItemSet, compareItems, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { DrillBelts } from './drill-belts';
 import type { BuildGeometry } from './geometry-paths';
-import type { LaneFeedConflict, LaneItemQuestionReason, MixedLaneCause, PasteFilterCause, RequesterBlocker } from './outcome';
+import type { ImportInputs, LaneFeedConflict, LaneItemQuestionReason, MixedLaneCause, PasteFilterCause, RequesterBlocker } from './outcome';
 import type { LaneDrops } from './shared-lanes';
 import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, prototypeVectorOf, tileOf, turnedVector } from './world';
 
@@ -54,6 +54,10 @@ export type FlowsInputs = {
     drill_belts?: DrillBelts;
     /** Find external supply inserters the section cannot use. */
     find_section_supplies?: true;
+    /** What a saved build states for a lane, by `<line>:<lane>`. */
+    lane_values?: ImportInputs["lane_values"];
+    /** What a saved build states as the fuel of a machine, by blueprint entity number. */
+    machine_fuels?: ImportInputs["machine_fuels"];
 };
 
 
@@ -314,6 +318,12 @@ export type Solved = {
     conflicts: ReadonlyMap<string, LaneFeedConflict>;
     /** By lane key, what drops and loaders are proven to bring there; an answer given to the run can stand behind an item */
     proven_feeds: ReadonlyMap<string, ItemSet>;
+    /** By `<line>:<lane>`, the items proven to drop onto each read lane */
+    proven_lane_feeds: ReadonlyMap<string, readonly ItemRef[]>;
+    /** By `<line>:<lane>`, the candidates the unstated drop read offers when several drops land on the lane */
+    offered_lane_answers: ReadonlyMap<string, readonly ItemRef[]>;
+    /** Stated `<line>:<lane>` keys whose item propagated downstream onto a read line */
+    used_stated_lanes: ReadonlySet<string>;
     internalItems: () => ItemSet;
     sectionSupplies: () => SectionSupplies;
     laneDrops: () => LaneDrops;

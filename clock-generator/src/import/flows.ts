@@ -10,6 +10,7 @@
  * Tiles, directions and lanes are as in `world.ts`.
  */
 import { entitiesByNumber, ofKind, type BuildEntity } from './build-entity';
+import { effectiveBurnerFuels } from './burner-fuels';
 import { ITEM_QUALITIES, ItemSet, isItemRef, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { BuildGeometry, InserterEnds } from './geometry-paths';
 import type { LaneFeedConflict, MixedLaneCause, RequesterBlocker } from './outcome';
@@ -39,6 +40,9 @@ export function flowsOf(
     section_supplies?: SectionSupplies;
     lane_drops: LaneDrops;
     lane_feeds: LaneFeed[];
+    proven_lane_feeds: ReadonlyMap<string, readonly ItemRef[]>;
+    offered_lane_answers: ReadonlyMap<string, readonly ItemRef[]>;
+    used_stated_lanes: ReadonlySet<string>;
     settled_lanes: ReadonlySet<string>;
     settled_outlets: ReadonlyMap<number, number>;
 } {
@@ -311,6 +315,10 @@ export function flowsOf(
     }
     const read_lines = geometry.lines.filter((l) => touched.has(l.first));
     const outlet_of = new Map(read_lines.map(line => [line.first, inputs.settled_outlets?.get(line.first) ?? mergedOutlet(world, line)]));
+    const machineFuels = (entity_number: number, machine_name: string): readonly ItemRef[] =>
+        effectiveBurnerFuels(listOf(own(data.crafting_machines, machine_name)?.burner_fuels), inputs.machine_fuels?.[entity_number]);
+    const hasStatedFuel = (entity_number: number): boolean => inputs.machine_fuels?.[entity_number] !== undefined;
+
     const line_takers = new Map<number, Inserter[]>();
     const fuel_takers = new Map<number, { piece: number; fuels: ItemRef[] }[]>();
     for (const ins of inserters) {
@@ -322,7 +330,7 @@ export function flowsOf(
         takers.push(ins);
         line_takers.set(line, takers);
         if (ins.sink?.target !== "machine") continue;
-        const fuels = allowedBurnerFuels(listOf(own(data.crafting_machines, ins.sink.name)?.burner_fuels), filters.get(ins.n));
+        const fuels = allowedBurnerFuels(machineFuels(ins.sink.entity_number, ins.sink.name), filters.get(ins.n));
         if (fuels.length === 0) continue;
         const fuel = fuel_takers.get(line) ?? [];
         fuel.push({ piece, fuels });
@@ -378,7 +386,7 @@ export function flowsOf(
         whitelist, lets, infinityFilters, slotFilters, blueprint_recipes, categoriesOf,
         furnaceRecipes, smelters, inserters, wired_arms, incoming, drill_rules, recyclers,
         requester_stock, requesterPickup, line_of_piece, read_lines, outlet_of,
-        drop_basis, line_takers, fuel_takers, walkLane, outside_paths, unproven_lanes, may_settle: inputs.settled_lanes,
+        drop_basis, line_takers, fuel_takers, machineFuels, hasStatedFuel, walkLane, outside_paths, unproven_lanes, may_settle: inputs.settled_lanes,
         silo_takers, wired_reach, wired_reach_other, belt_chests, belt_chest_set,
     };
     const solve = (applied: ReadonlyMap<string, ItemRef | null>, filled: ReadonlyMap<string, ItemRef>, rejected: ReadonlyMap<string, LaneFeedConflict>) =>
@@ -387,6 +395,16 @@ export function flowsOf(
     // an answer counts only for a key that is asked; one answer can make another key appear, so this repeats until none is added.
     // A fill is read from the last run and put on its lane in the next, as an answer is, until the fills it reads are the fills it was given.
     const applied = new Map<string, ItemRef | null>(inputs.supply_items);
+    const answered_outside = new Set<string>();
+    if (inputs.lane_values !== undefined) {
+        for (const lane_key of Object.keys(inputs.lane_values).sort(compareText)) {
+            const item = inputs.lane_values[lane_key]?.item;
+            if (item === undefined) continue;
+            const key = `lane-item:${lane_key}`;
+            applied.set(key, item);
+            if (outside_paths.has(key)) answered_outside.add(key);
+        }
+    }
     /** The conflict with the two items that both reach the lane, read from a run with no answer: an answer may bring an item by a loop */
     const withProvenItems = (key: string, conflict: LaneFeedConflict): LaneFeedConflict => {
         const { proven_feeds } = solve(new Map(), new Map(), new Map());
@@ -403,7 +421,6 @@ export function flowsOf(
         return { ...conflict, both_reach: [one, other] };
     };
     const catalog = new Set(data.items);
-    const answered_outside = new Set<string>();
     const rejected = new Map(inputs.feed_conflicts);
     for (const key of rejected.keys()) applied.delete(key);
     let filled: ReadonlyMap<string, ItemRef> = new Map();
@@ -428,7 +445,11 @@ export function flowsOf(
                 })())
             .sort(compareText);
         const settled = solved.fills.size === filled.size && [...solved.fills].every(([key, item]) => sameItem(filled.get(key), item));
-        const state = JSON.stringify([[...applied], [...solved.fills], added]);
+        const state = JSON.stringify([
+            [...applied].sort((a, b) => compareText(a[0], b[0])),
+            [...solved.fills].sort((a, b) => compareText(a[0], b[0])),
+            added,
+        ]);
         if ((added.length === 0 && settled) || seen.has(state)) {
             return {
                 ...solved.flows,
@@ -439,6 +460,9 @@ export function flowsOf(
                 silo_filter_mismatch: solved.silo_filter_mismatch,
                 lane_drops: solved.laneDrops(),
                 lane_feeds: [...solved.lane_feeds, ...unread_feeds],
+                proven_lane_feeds: solved.proven_lane_feeds,
+                offered_lane_answers: solved.offered_lane_answers,
+                used_stated_lanes: solved.used_stated_lanes,
                 settled_lanes: solved.settled_lanes,
                 settled_outlets: solved.settled_outlets,
                 ...(inputs.find_section_supplies && { section_supplies: solved.sectionSupplies() }),

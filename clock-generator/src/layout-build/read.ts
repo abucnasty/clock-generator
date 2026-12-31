@@ -16,7 +16,7 @@ import { speedsOf } from "../import/speeds";
 import { contextOf, resolve } from "../resolve/resolve";
 import { sourceOfBuild } from "../resolve/source";
 import { entityAdditionOf, hasUnusedFilters } from "./additions";
-import { answersOf, drillOverridesOf, laneValuesOf, questionField, type Addition } from "./answers";
+import { answersOf, drillOverridesOf, laneValuesOf, machineFuelsOf, questionField, type Addition } from "./answers";
 import { beltLanesOf, type BeltLanes } from "./belt-lanes";
 import { gatherBeltAdditions, type BeltAdditionQuestion, type GatheredAdditions } from "./belt-additions";
 import { rowNumbersOf } from "./numbers";
@@ -49,7 +49,7 @@ export interface LayoutBuildRead {
 
 export type LayoutBuildOutcome = LayoutBuildRead | Refusal | { kind: "problem"; problem: ImportProblem; entity_number?: number };
 
-function inputsOf({ setpoint, research, section }: StoredBuild, stated: Pick<ImportInputs, "answers" | "lane_values" | "drill_overrides" | "numbers" | "circuit_recipes" | "inserterFilters">): ImportInputs {
+function inputsOf({ setpoint, research, section }: StoredBuild, stated: Pick<ImportInputs, "answers" | "lane_values" | "drill_overrides" | "machine_fuels" | "numbers" | "circuit_recipes" | "inserterFilters">): ImportInputs {
     const selection = section?.entities ?? [];
     const product = section?.product;
     return {
@@ -94,8 +94,10 @@ function isAskedAsAddition({ kind, subject }: ImportQuestion, conflicts: readonl
 }
 
 /** `asks_sharing`: the lines whose sharing the import asks, by first piece, also those with no row */
-function unusedOf(build: ImportBuild, entities: readonly Addition[], belts: GatheredAdditions, used: ReadonlySet<string>, asks_sharing: ReadonlySet<number>): UnusedAddition[] {
-    const changed = (addition: Addition) => (addition.field === "sharing" && asks_sharing.has(addition.at)) || used.has(additionKey(addition.at, addition.field, addition.on === "lane" ? addition.lane : undefined))
+function unusedOf(build: ImportBuild, entities: readonly Addition[], belts: GatheredAdditions, used: ReadonlySet<string>, asks_sharing: ReadonlySet<number>, used_stated_lanes: ReadonlySet<string>): UnusedAddition[] {
+    const changed = (addition: Addition) => (addition.field === "sharing" && asks_sharing.has(addition.at))
+        || (addition.on === "lane" && addition.field === "item" && used_stated_lanes.has(`${addition.at}:${addition.lane}`))
+        || used.has(additionKey(addition.at, addition.field, addition.on === "lane" ? addition.lane : undefined))
         || isImportAdditionUsed(build, addition) || isHeldBack(build, addition);
     const named = (addition: Addition, entity_number: number): UnusedAddition =>
         ({ entity_number, field: addition.field, ...(addition.on === "lane" && { lane: addition.lane }) });
@@ -127,7 +129,8 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
 
     const numbers = rowNumbersOf(world, geometry, data, records);
     const drill_overrides = drillOverridesOf(records.filter(record => record.kind === "drill").flatMap(additionsOn));
-    const inputs = inputsOf(build_of_records, { answers: answersOf([...on_entities, ...lines]), lane_values: laneValuesOf(lines), drill_overrides, numbers, circuit_recipes, inserterFilters: inserter_filters });
+    const machine_fuels = machineFuelsOf(records.filter(record => record.kind === "machine").flatMap(additionsOn));
+    const inputs = inputsOf(build_of_records, { answers: answersOf([...on_entities, ...lines]), lane_values: laneValuesOf(lines), drill_overrides, machine_fuels, numbers, circuit_recipes, inserterFilters: inserter_filters });
     const first = resolve(context, inputs, data);
     // as the page asks: a section that offers no choice of a product is read with the setpoint's item
     const resolved = inputs.sectionProduct === undefined || "kind" in first || (first.chosen.products?.length ?? 0) > 1 ? first
@@ -159,7 +162,7 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
             .map(({ entity_number, position }) => ({ entity_number, position, reaches: reach_of.get(entity_number) ?? [] })).sort((a, b) => byNumber(a.entity_number, b.entity_number)),
         numbers,
         unused: [
-            ...unusedOf(build, on_entities, belts, used, asks_sharing),
+            ...unusedOf(build, on_entities, belts, used, asks_sharing, whole.flows.used_stated_lanes),
             ...records.filter(hasUnusedFilters).map(({ entity_number }) => ({ entity_number, field: "filters" as const })),
         ].sort((a, b) => byNumber(a.entity_number, b.entity_number)),
     };

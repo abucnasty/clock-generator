@@ -8,17 +8,20 @@ import { entriesOf, useBuildEditor, useEditorParts } from './editorPart';
 import { EntityIcon } from './EntityIcon';
 import { isRow, listedOf, piecesOf, type EditorEntity, type EntityOf, type SettingsKind } from './model/entities';
 import { machineGridOf, type MachineGrid } from './model/machineGrid';
+import { sectionAccessibleSuffix, sectionIndexOf } from './sections/sectionState';
 import { NumberRows } from './tables/NumberRows';
 import { useEntityWords } from './useEntityWords';
 
 /** One entity: a click selects it, and pointing at it is told to the picture. The parts' marks stand at its end. */
 function RegisterRow({ entity, lead, indent = false, children }: { entity: EditorEntity; lead: ReactNode; indent?: boolean; children: ReactNode }) {
-    const { entities, selection, select, point } = useBuildEditor();
+    const { entities, facts, selection, select, point } = useBuildEditor();
     const marks = entriesOf(useEditorParts(), part => part.marks);
     const { nameOf } = useEntityWords();
     const pieces = piecesOf(entities, entity);
     const is_selected = pieces.some(entity_number => selection.has(entity_number));
-    return <ButtonBase component="div" role="button" aria-label={nameOf(entity)} aria-pressed={is_selected} data-register-row="" onClick={() => select(pieces)}
+    const section_index = useMemo(() => sectionIndexOf(entities, facts), [entities, facts]);
+    const label = `${nameOf(entity)}${sectionAccessibleSuffix(section_index.infoOf(entity))}`;
+    return <ButtonBase component="div" role="button" aria-label={label} aria-pressed={is_selected} data-register-row="" onClick={() => select(pieces)}
         onPointerEnter={() => point(pieces)} onPointerLeave={() => point([])} onFocus={() => point(pieces)} onBlur={() => point([])}
         sx={{ display: 'flex', width: '100%', justifyContent: 'flex-start', textAlign: 'left', gap: 1, minHeight: indent ? 31 : 37, pl: 1.5, pr: 2, py: 0.5, fontSize: 14,
             borderLeft: '4px solid transparent', ...(!indent && { borderTop: '1px solid var(--studio-rule)' }),
@@ -37,7 +40,7 @@ function MachineRow({ entity }: { entity: EntityOf<'machine' | 'drill'> }) {
 
 /** An inserter with its two ends, or under one of them with the other alone */
 function InserterRow({ entity, under }: { entity: EntityOf<'inserter'>; under?: EditorEntity }) {
-    const { entities } = useBuildEditor();
+    const { entities, facts } = useBuildEditor();
     const { titleOf } = useEntityWords();
     const { row } = entity;
     const endOf = (end: { type: string; id: number }) => {
@@ -47,7 +50,7 @@ function InserterRow({ entity, under }: { entity: EntityOf<'inserter'>; under?: 
     const quiet = (text: string) => <Box component="span" sx={{ fontWeight: 400, color: 'text.secondary' }}>{text}</Box>;
     const other = row !== null && under !== undefined && (isRow(under, row.sink) ? { word: 'from', end: row.source } : { word: 'to', end: row.sink });
     return <RegisterRow entity={entity} lead={entity.id} indent={under !== undefined}>
-        {row === null ? <><EntityIcon entity={entity} size={20} />{titleOf(entity)}{quiet('Left out')}</>
+        {row === null ? <><EntityIcon entity={entity} size={20} />{titleOf(entity)}{facts.chosen === null && quiet('Left out')}</>
             : other ? <><Box component="span" sx={{ width: 34, fontWeight: 400, color: 'text.secondary' }}>{other.word}</Box>{endOf(other.end)}</>
                 : <><EntityIcon entity={entity} size={20} />{endOf(row.source)}{quiet('to')}{endOf(row.sink)}</>}
     </RegisterRow>;
