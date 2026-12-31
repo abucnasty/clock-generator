@@ -1,7 +1,7 @@
+import { mod } from "../../data-types/fraction";
 import type { MachineNode, OutputBlockFacts } from "../../data-types/planner-facts";
 import type { BeltLane } from "./belt-lane";
 import { itemKey, type BuildModel, type InserterItem, type ModelInserter, type ModelPlacement } from "./build-model";
-import { mod } from "./clock-parts";
 import { WakeCount } from "./wake-count";
 
 /** The amounts are sums of fractions, so a comparison of amounts allows for this much rounding */

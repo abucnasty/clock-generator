@@ -1,11 +1,11 @@
+import { ConnectedComponents } from "../../common/connected-components";
 import type { Config } from "../../config/schema";
-import Fraction, { fraction } from "../../data-types/fraction";
+import Fraction, { fraction, gcdNumberSigned, mod } from "../../data-types/fraction";
 import type { MachineNode, PlannerFacts } from "../../data-types/planner-facts";
 import { fractionOf } from "../../entities/traits/ratio";
 import type { ItemTransfer } from "../sequence/cycle/swing-counts";
 import { itemKey, mainResultOf, singleSwingPlanOf, ticksPerCraftOf, type TransfersByItem } from "./build-model";
 import type { PeriodPlan } from "./clock-checks";
-import { gcd, mod } from "./clock-parts";
 
 /** Chosen: the most crafts of ingredients that count as held in a machine, and the most takes that fill one hand */
 const MAX_HELD_CRAFTS = 100;
@@ -187,12 +187,11 @@ export function handPlanOf(config: Config, facts: PlannerFacts, balanced: Transf
 
 const wholeHands = (hands: Fraction, output_cycles: number) => hands.multiply(output_cycles).ceil();
 
-/** For each station the one that stands for all that inserters connect it with */
-function connectedStations(stations: readonly Station[], groups: readonly HandGroup[]): (key: string) => string {
-    const parent = new Map(stations.map(it => [it.key, it.key]));
-    const rootOf = (key: string): string => parent.get(key) === key ? key : rootOf(parent.get(key)!);
-    for (const { from, to } of groups) if (from && to) parent.set(rootOf(from), rootOf(to));
-    return rootOf;
+/** The stations, joined where inserters connect them */
+function connectedStations(stations: readonly Station[], groups: readonly HandGroup[]): ConnectedComponents<string> {
+    const connected = new ConnectedComponents(stations.map(it => it.key));
+    for (const { from, to } of groups) if (from && to) connected.join(from, to);
+    return connected;
 }
 
 /**
@@ -239,7 +238,7 @@ function periodOf({ stations: by_key, groups: planned }: HandPlan, { period_tick
 function takesAsMade({ output_cycles, ticks, groups, takes_a_hand }: Period, machine: Station, taker: PlacedGroup): Fraction[] | null {
     if (!machine.is_machine || taker.count === 0) return null;
     const feeders = groups.filter(it => it.to === machine.key), takes_each = takes_a_hand.get(machine.key)!, takes = taker.count * takes_each;
-    const parts = feeders.flatMap(it => [...it.hands.values()].map(hands => wholeHands(hands, output_cycles))).reduce((all, count) => gcd(all, count), takes);
+    const parts = feeders.flatMap(it => [...it.hands.values()].map(hands => wholeHands(hands, output_cycles))).reduce((all, count) => gcdNumberSigned(all, count), takes);
     const part_ticks = fraction(ticks, parts), takes_a_part = takes / parts;
     const craftTicks = (count: number) => machine.ticks_per_craft.multiply(fraction(count * taker.hand, takes_each).divide(machine.per_craft).ceil());
     const lead = REACTION_TICKS + Math.max(0, ...feeders.map(it =>
@@ -254,10 +253,10 @@ function takesAsMade({ output_cycles, ticks, groups, takes_a_hand }: Period, mac
 /** Places the hands that leave the build, evenly over the period. Groups that take the target from connected stations take turns. */
 function placeOutputs(period: Period): void {
     const { ticks, stations, groups, takes_a_hand } = period;
-    const rootOf = connectedStations(stations, groups);
+    const connected = connectedStations(stations, groups);
     const outputs = groups.filter(it => it.to === null && it.from !== null);
     for (const group of outputs) {
-        const from = group.from!, peers = outputs.filter(it => it.takes_target && rootOf(it.from!) === rootOf(from));
+        const from = group.from!, peers = outputs.filter(it => it.takes_target && connected.find(it.from!) === connected.find(from));
         const takes = takes_a_hand.get(from)!, turn = Math.max(0, peers.indexOf(group));
         const all_takes = group.count * takes, phase = fraction(turn * ticks, Math.max(1, all_takes * peers.length));
         const as_made = groups.filter(it => it.from === from).length === 1 ? takesAsMade(period, stations.find(it => it.key === from)!, group) : null;

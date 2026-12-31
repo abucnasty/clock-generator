@@ -19,8 +19,12 @@ import { runBuild, trialRunOf } from '../../src/crafting/plan/unclocked-run-buil
 import { copiesRequestOf } from '../../src/crafting/plan/run-backend';
 import { ladderInputsOf } from '../../src/crafting/shared-lanes/shared-lane-verdict';
 import { copiesSpanSeamInput } from '../../src/crafting/shared-lanes/shared-lane-model';
-import { outputLinesEligibilityOf, plannedOutputLinesOf } from '../../src/config/output-lines-plan';
+import { outputLinesEligibilityOf, plannedOutputLinesOf, registerOutputLinesPreflight } from '../../src/config/output-lines-plan';
 import { laneCapacityIssues } from '../../src/config/lane-capacity-validator';
+import { ConfigSchema } from '../../src/config/schema';
+import { importBlueprint } from '../../src/import';
+import { researchTemplateOf } from '../../src/import/research-templates';
+import { generateClockAlternatives } from '../../src/crafting/alternatives/alternatives';
 
 const ROOT = path.resolve(__dirname, '../..');
 const SECTION = path.join(ROOT, 'src/entities/belt/join/fixtures/converted-output-lines/iron-plate-80-car-chest.json');
@@ -274,4 +278,48 @@ test.skipIf(coreMissing() !== undefined)('weighs a graph drop and a fallback dro
     })) as Config;
     expect(outputLinesEligibilityOf(config)!.map(it => [it.inserter, it.eligible])).toEqual([[3, 'graph'], [4, 'fallback']]);
     expect(laneCapacityIssues(config)).toEqual([{ kind: 'drop', belt_id: 1, lanes: [1], inserter_ids: [3, 4], items_per_second: 160, capacity_per_second: 120, copies: 1 }]);
+});
+
+test.skipIf(coreMissing() !== undefined)('generating a pasted two-unit gear build hits no preflight refusal from undefined members', () => {
+    const unit = (dy: number, first: number) => [
+        ...[0, 1, 2, 3, 4].map(k => ({ entity_number: first + k, name: 'turbo-transport-belt', position: { x: k + 0.5, y: dy + 0.5 }, direction: 4 })),
+        { entity_number: first + 5, name: 'turbo-loader', position: { x: 6, y: dy + 0.5 }, direction: 4, type: 'input' },
+        { entity_number: first + 6, name: 'infinity-chest', position: { x: 7.5, y: dy + 0.5 }, infinity_settings: { remove_unfiltered_items: true } },
+        { entity_number: first + 7, name: 'turbo-transport-belt', position: { x: 2.5, y: dy + 1.5 }, direction: 0 },
+        { entity_number: first + 8, name: 'stack-inserter', position: { x: 1.5, y: dy + 2.5 }, direction: 8 },
+        { entity_number: first + 9, name: 'assembling-machine-3', position: { x: 1.5, y: dy + 4.5 }, recipe: 'iron-gear-wheel' },
+        { entity_number: first + 10, name: 'fast-inserter', position: { x: 1.5, y: dy + 6.5 }, direction: 8 },
+        { entity_number: first + 11, name: 'infinity-chest', position: { x: 1.5, y: dy + 7.5 }, infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: 'iron-plate', count: 50, mode: 'exactly' }] } },
+        { entity_number: first + 12, name: 'turbo-transport-belt', position: { x: 1.5, y: dy + 1.5 }, direction: 4 },
+    ];
+    const blueprint = '0' + zlib.deflateSync(JSON.stringify({ blueprint: { item: 'blueprint', entities: [...unit(0, 1), ...unit(10, 14)], version: 562949954076673 } })).toString('base64');
+    const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'resources/data-filtered.json'), 'utf8'));
+    const all_research = researchTemplateOf('all-finite-research')!;
+    const imported = importBlueprint(blueprint, { research: { profile: all_research.name, template: all_research.id, bonuses: all_research.bonuses }, answers: {} }, data);
+    if (imported.kind !== 'build' || imported.suggested_target === null) throw new Error('expected an imported gear build');
+    const config = ConfigSchema.parse({
+        setpoint: imported.suggested_target.target,
+        machines: imported.machines,
+        inserters: imported.inserters,
+        belts: imported.belts,
+        chests: imported.chests,
+        output_lines: imported.output_lines,
+    });
+    const addon = loadCore(coreAddonFile());
+    const refusals: string[] = [];
+    let calls = 0;
+    registerOutputLinesPreflight(text => {
+        calls++;
+        const answer = addon.outputLinesPreflight(text);
+        const parsed = JSON.parse(answer);
+        if (parsed.ok !== true) refusals.push(String(parsed.refused));
+        return answer;
+    });
+    try {
+        generateClockAlternatives(config, { logger: quiet });
+    } finally {
+        registerOutputLinesPreflight(text => addon.outputLinesPreflight(text));
+    }
+    expect(calls).toBeGreaterThan(0);
+    expect(refusals).toEqual([]);
 });

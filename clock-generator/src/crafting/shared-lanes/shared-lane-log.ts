@@ -2,7 +2,7 @@ import { sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { Config } from "../../config";
 import { laneLoads, sharedLaneSupplyOf } from "../../config/lane-capacity-validator";
-import Fraction, { fraction } from "../../data-types/fraction";
+import Fraction, { fraction, mod } from "../../data-types/fraction";
 import { laneFactsOfConfig } from "../../entities/traits/build-traits";
 import type { HandDropped } from "./shared-lane-model";
 import type { LaneRow } from "./shared-lane-layout";
@@ -191,7 +191,7 @@ export interface ClaimedStacks {
 
 /** The distance of two ticks on a window cycle, either way round */
 const onCycle = (ticks: number, window_cycle_ticks: number) => {
-    const d = ((ticks % window_cycle_ticks) + window_cycle_ticks) % window_cycle_ticks;
+    const d = mod(ticks, window_cycle_ticks);
     return Math.min(d, window_cycle_ticks - d);
 };
 

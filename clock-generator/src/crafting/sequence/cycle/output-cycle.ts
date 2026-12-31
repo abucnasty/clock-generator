@@ -378,7 +378,7 @@ function createMadePlan(
             return markPlan({
                 total_duration: final_window_cycle_duration,
                 total_duration_ticks: final_window_cycle_ticks,
-                entity_transfer_map: swing_counts.clone(),
+                entity_transfer_map: new EntityTransferCountMap([...swing_counts]),
                 production_rate: target_production_rate,
                 fractional_swings_enabled: true,
                 swing_distribution,
@@ -391,7 +391,7 @@ function createMadePlan(
     return markPlan({
         total_duration: final_window_cycle_duration,
         total_duration_ticks: final_window_cycle_ticks,
-        entity_transfer_map: swing_counts.clone(),
+        entity_transfer_map: new EntityTransferCountMap([...swing_counts]),
         production_rate: target_production_rate,
         fractional_swings_enabled: false,
         terminal_swing_count_overridden: config_overrides.terminal_swing_count !== undefined

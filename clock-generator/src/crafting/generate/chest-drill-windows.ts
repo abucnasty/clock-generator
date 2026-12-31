@@ -8,7 +8,7 @@ import { clockPosition } from "../../common/clock-position";
 import type { Ratio } from "../../entities/traits/ratio";
 import { roundedDownWindowCycleTicks, subtickClockForWindowCycle } from "../../common/subtick-window-cycle";
 import { OpenRange } from "../../data-types";
-import Fraction from "../../data-types/fraction";
+import Fraction, { mod } from "../../data-types/fraction";
 import { Chest, Entity, EntityId, handSizeFor, MiningDrill, ReadableEntityRegistry } from "../../entities";
 import { ChestDrillPrediction, stockForDrill } from "./chest-drill-prediction";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
@@ -236,7 +236,7 @@ function rangesInWindowCycle(start: number, end: number, whole_window_cycle: num
     if (length >= whole_window_cycle) {
         return [OpenRange.from(0, whole_window_cycle - 1)];
     }
-    const from = ((start % whole_window_cycle) + whole_window_cycle) % whole_window_cycle;
+    const from = mod(start, whole_window_cycle);
     const to = from + length - 1;
     return to < whole_window_cycle ? [OpenRange.from(from, to)] : [OpenRange.from(from, whole_window_cycle - 1), OpenRange.from(0, to - whole_window_cycle)];
 }
@@ -393,7 +393,7 @@ function drillWindowsSetup(plan: ChestDrillPlan, windows: ReadonlyMap<string, Op
     // the first window ends before the first take after the longest stretch without one
     const gap = (index: number) => {
         const previous = starts[(index - 1 + starts.length) % starts.length].start;
-        return ((starts[index].start - previous) % whole_window_cycle + whole_window_cycle) % whole_window_cycle || whole_window_cycle;
+        return mod(starts[index].start - previous, whole_window_cycle) || whole_window_cycle;
     };
     let anchor = 0;
     for (let index = 1; index < starts.length; index++) {

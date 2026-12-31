@@ -2,6 +2,7 @@ import type { UnusedMachine } from '../sequence/unplanned-inserter-clock';
 import type { Config } from '../../config';
 import type { Logger } from '../../common/logger';
 import type { OpenRange } from '../../data-types';
+import { gcdNumberSigned } from '../../data-types/fraction';
 import { rateDecimal } from '../../config/setpoint-rate';
 import type { ClockAlternative } from '../alternatives/alternatives-types';
 import { verificationPlanningConfigOf } from '../candidates/round-robin-polling-primitive-policy';
@@ -170,10 +171,9 @@ export function everyStartCheck(config: Config, logger: Logger): (clock: Finishe
 
 /** Every start of a counter once. Neighbouring places often fall short together, so the order spreads out over a long counter. */
 export function everyStartOf(counter_ticks: number): CheckedStart[] {
-    const divisorOf = (a: number, b: number): number => b === 0 ? a : divisorOf(b, a % b);
     // near the golden section of the counter, and without a common divisor, so that it meets every place
     let step = Math.max(1, Math.round(counter_ticks * 0.618));
-    while (divisorOf(step, counter_ticks) !== 1) step++;
+    while (gcdNumberSigned(step, counter_ticks) !== 1) step++;
     return Array.from({ length: counter_ticks }, (_, index) => index * step % counter_ticks)
         .flatMap(place => [{ build: "full" as const, place }, { build: "judged" as const, place }]);
 }

@@ -1,18 +1,10 @@
+import { mod } from "../../data-types/fraction";
 import type { PlannerNode } from "../../data-types/planner-facts";
 import { itemKey, mainResultOf, type BuildModel, type ModelInserter } from "./build-model";
 import type { HandRecord, SupplyStop, WalkResult } from "./walk-state";
 
 /** The first and the last tick of a window, both inside */
 export type TickRange = [first: number, last: number];
-
-export function gcd(a: number, b: number): number {
-    return b ? gcd(b, a % b) : a;
-}
-
-/** The remainder that is never negative, for ticks around a window cycle */
-export function mod(a: number, b: number): number {
-    return ((a % b) + b) % b;
-}
 
 /** The ranges with those that overlap or touch made into one. It sorts the list that it is given. */
 export function merged(ranges: TickRange[]): TickRange[] {

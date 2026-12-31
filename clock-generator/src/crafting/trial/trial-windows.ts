@@ -3,6 +3,7 @@ import type { ItemRef } from '../../data/item-ref';
 import { windowCycleTicks, type WindowCycle } from '../../common/subtick-window-cycle';
 import type { Config } from '../../config';
 import { OpenRange } from '../../data-types';
+import { mod } from '../../data-types/fraction';
 import type { Logger } from '../../common/logger';
 import type { StockRecording } from '../wake-ups/machine-stock';
 import { withFindProductionTrial } from '../run-log/find-production-preview';
@@ -237,7 +238,7 @@ function marginOfLoopWindows(
             const moved = new Map(windows);
             for (const id of ids) {
                 moved.set(id, OpenRange.reduceRanges(windows.get(id)!.flatMap(range => {
-                    const first = ((range.start_inclusive + ticks) % span + span) % span;
+                    const first = mod(range.start_inclusive + ticks, span);
                     const last = first + range.end_inclusive - range.start_inclusive;
                     return last < span ? [OpenRange.from(first, last)] : [OpenRange.from(first, span - 1), OpenRange.from(0, last - span)];
                 })));

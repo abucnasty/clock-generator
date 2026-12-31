@@ -1,3 +1,4 @@
+import { ConnectedComponents } from "../common/connected-components";
 import { compareItems } from "../data/item-ref";
 import { BeltConfig, ChestConfig, Config } from './schema';
 import { InserterConfig, MiningDrillConfig } from "./schema-entities";
@@ -175,27 +176,14 @@ function unitsOf(config: UnitBuild, with_speed = true, data?: FactorioData): { n
         }
     }
 
-    // Union-find over the edges whose both ends are nodes.
-    const parent = new Map<string, string>([...nodes.keys()].map(key => [key, key]));
-    const find = (key: string): string => {
-        let root = key;
-        while (parent.get(root) !== root) {
-            root = parent.get(root)!;
-        }
-        parent.set(key, root);
-        return root;
-    };
+    const connected = new ConnectedComponents(nodes.keys());
     for (const edge of edges) {
         if ('node' in edge.from && 'node' in edge.to && nodes.has(edge.from.node) && nodes.has(edge.to.node)) {
-            parent.set(find(edge.from.node), find(edge.to.node));
+            connected.join(edge.from.node, edge.to.node);
         }
     }
-    const by_root = new Map<string, UnitNode[]>();
-    for (const node of nodes.values()) {
-        const root = find(node.key);
-        by_root.set(root, [...(by_root.get(root) ?? []), node]);
-    }
-    return { nodes: [...nodes.values()], edges, components: [...by_root.values()] };
+    const components = connected.groups().map(keys => keys.map(key => nodes.get(key)!));
+    return { nodes: [...nodes.values()], edges, components };
 }
 
 /** The edges that touch the node, each described from the node's point of view with the other end by its spec */
