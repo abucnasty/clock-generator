@@ -194,12 +194,17 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
             }
         }
     }, [edit, keepFocus]);
+    const clearRemoval = useCallback((seq: number) => {
+        setRemoval(current => current?.seq === seq ? null : current);
+    }, []);
     const undoWithFocus = useCallback(() => {
+        setRemoval(null);
         undo();
         picture_ref.current?.say('Undone');
         keepFocus();
     }, [undo, keepFocus]);
     const redoWithFocus = useCallback(() => {
+        setRemoval(null);
         redo();
         picture_ref.current?.say('Redone');
         keepFocus();
@@ -218,7 +223,7 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const selected_keys = useMemo(() => new Set([...selection].map(entityKey)), [selection]);
     const selectKeys = useCallback((keys: ReadonlySet<string>) => select(current.current.entities.filter(({ key }) => keys.has(key)).map(({ entity_number }) => entity_number)), [select]);
     return {
-        editor, build_editor, picture_ref, held: held?.tool ?? null, selected_keys, selectKeys, setPictureSize, setFitted, removal,
+        editor, build_editor, picture_ref, held: held?.tool ?? null, selected_keys, selectKeys, setPictureSize, setFitted, removal, clearRemoval,
         settings: settings_closed ? null : selected,
         closeSettings: useCallback(() => setSettingsClosed(true), []),
     };

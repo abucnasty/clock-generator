@@ -461,3 +461,38 @@ it('speaks the blocking reason when belt steps under 250 ms stop on an obstacle,
         vi.useRealTimers();
     }
 });
+
+it('keeps entity focus on Delete after switching views and does not replay a consumed removal after Undo and view switch', async () => {
+    const build = buildFromEntities([
+        { entity_number: 1, name: 'steel-chest', position: { x: 0.5, y: 0.5 } },
+        { entity_number: 2, name: 'steel-chest', position: { x: 4.5, y: 0.5 } },
+    ]);
+    const editor = await openBuild(build);
+
+    // 1. Select Chest 2 in Layout, switch to List (fresh picture with focus_key null), Delete -> focuses Chest 1, NOT empty!
+    await act(async () => { editor().select([2]); });
+    await click(header().getByRole('button', { name: 'List' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+    await act(async () => { picture().focus(); });
+    await press(picture(), 'Delete');
+    await waitFor(() => expect(editor().entities).toHaveLength(1), SLOW);
+    expect(spoken()).toBe('1 entity removed, Chest 1, Steel chest');
+    expect(spoken()).not.toContain('empty');
+    // Enter selects the focused surviving Chest 1
+    await press(picture(), 'Enter');
+    expect(editor().selection.has(1)).toBe(true);
+
+    // 2. Delete in Layout, Ctrl+Z (Undo), switch to List -> old removal must NOT be announced again!
+    await click(header().getByRole('button', { name: 'Layout' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="layout"]')).not.toBeNull(), SLOW);
+    await act(async () => { editor().select([1]); });
+    await act(async () => { picture().focus(); });
+    await press(picture(), 'Delete');
+    await waitFor(() => expect(editor().entities).toHaveLength(0), SLOW);
+    expect(spoken()).toContain('the build is empty');
+    await press(picture(), 'z', { ctrlKey: true });
+    await waitFor(() => expect(editor().entities).toHaveLength(1), SLOW);
+    await click(header().getByRole('button', { name: 'List' }));
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
+    expect(spoken()).not.toContain('removed');
+});

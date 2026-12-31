@@ -42,6 +42,7 @@ interface LayoutEntityPictureProps {
     map?: boolean;
     /** Announced once after entities are removed, paired with the new focused entity (or that the build is empty) */
     removal?: { count: number; seq: number } | null;
+    onRemovalHandled?(seq: number): void;
     ref?: Ref<PictureHandle>;
 }
 
@@ -104,7 +105,7 @@ const RING = [{ colour: FOCUS_RING, width: 3 }];
  * layers and tools (utils/layoutTools.ts). It draws on up to three canvases, so that each is drawn only for what changed:
  * the entities, then what stands still over them (layers, selection, tool, focus), then the layers that move.
  */
-export function LayoutEntityPicture({ scene, selection, onSelectionChange, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onFitted, zoom_slot, map = false, removal = null, ref }: LayoutEntityPictureProps) {
+export function LayoutEntityPicture({ scene, selection, onSelectionChange, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onFitted, zoom_slot, map = false, removal = null, onRemovalHandled, ref }: LayoutEntityPictureProps) {
     const icons = useRouteIcons();
     const at = useLayoutCamera({ scene, height, view: owned, onViewChange, zoom_slot, hold_fit: true });
     const { frame, size, camera, view, setView, zoomStep, uncovered } = at;
@@ -141,10 +142,12 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     let next_focus_key = focus_key;
     if (scene !== prev_snapshot.scene) {
         const restored = [...selection].find(key => !prev_snapshot.scene.by_key.has(key) && scene.by_key.has(key));
+        const has_live_focus = (focus_key !== null && scene.by_key.has(focus_key))
+            || [...selection].some(key => scene.by_key.has(key));
         if (restored !== undefined) {
             next_focus_key = restored;
-        } else if (focus_key !== null && !scene.by_key.has(focus_key)) {
-            const nearest = prev_snapshot.focus_centre !== null ? nearestSubjectOf(stops, prev_snapshot.focus_centre) : null;
+        } else if (!has_live_focus && prev_snapshot.focus_centre !== null) {
+            const nearest = nearestSubjectOf(stops, prev_snapshot.focus_centre);
             next_focus_key = nearest?.key ?? null;
         }
         if (next_focus_key !== focus_key) setFocusKey(next_focus_key);
@@ -194,8 +197,15 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
         handled_removal.current = removal.seq;
         const removed_text = `${removal.count} ${removal.count === 1 ? 'entity' : 'entities'} removed`;
         clearCursorSay();
-        sayNow(focus === null ? `${removed_text}, the build is empty` : `${removed_text}, ${labelOf(focus)}`);
-    }, [removal, focus, labelOf, clearCursorSay, sayNow]);
+        if (scene.items.length === 0) {
+            sayNow(`${removed_text}, the build is empty`);
+        } else if (focus !== null) {
+            sayNow(`${removed_text}, ${labelOf(focus)}`);
+        } else {
+            sayNow(removed_text);
+        }
+        onRemovalHandled?.(removal.seq);
+    }, [removal, scene.items.length, focus, labelOf, clearCursorSay, sayNow, onRemovalHandled]);
     const session = useRef<ToolSession>({});
     /** What stands still of a selection of many as it was last drawn: a drag would draw hundreds of beacons, outlines and ends again for each step */
     const still = useRef<{ of: Pick<typeof shown.current, 'scene' | 'selection' | 'camera' | 'size' | 'options' | 'layers'>; canvases: HTMLCanvasElement[] } | null>(null);

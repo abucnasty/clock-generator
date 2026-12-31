@@ -26,7 +26,7 @@ export function KeyboardShortcutsHost() {
 
     if (!open) return null;
     return <AppDialog onClose={() => setOpen(false)} title="Keyboard shortcuts"
-        description="No shortcut runs while a text field, a picker or a dialog has focus. Browser shortcuts with Ctrl or Cmd stay with the browser."
+        description="No shortcut runs while a text field, a picker or a dialog has focus. Browser shortcuts with Ctrl or Cmd stay with the browser, except select all and Undo/Redo below."
         cancel="Close" close_button max_width="md" dividers>
         <Box sx={{ display: 'grid', gap: 1.75 }}>
             {SHORTCUT_GROUPS.map(group => <Box key={group.title} component="section" aria-label={group.title}>

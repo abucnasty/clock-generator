@@ -43,7 +43,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
             { keys: '+ / -', does: 'Zoom in / Zoom out', where: 'Picture' },
             { keys: 'Home / 0', does: 'Fit the whole build', where: 'Picture' },
             { keys: 'Tab / Shift+Tab', does: 'Enter and leave the picture', where: 'Page' },
-            { keys: '?', does: 'Show or hide this list of keyboard shortcuts', where: 'Picture' },
+            { keys: '?', does: 'Open this list of keyboard shortcuts (Escape closes)', where: 'Picture' },
         ],
     },
 ];
