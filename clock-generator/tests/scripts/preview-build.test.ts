@@ -92,8 +92,9 @@ describe('preview-build.sh', () => {
         write('node_modules/vite/index.js', 'module.exports = {};\n');
         write('node_modules/dep-a/package.json', JSON.stringify({ name: 'dep-a', version: '1.0.0', main: 'index.js' }));
         write('node_modules/dep-a/index.js', 'module.exports = {};\n');
+        write('node_modules/dep-a/client.js', 'module.exports = {};\n');
         write('node_modules/.bin/tsc', '#!/bin/sh\necho "Version 7.1.2"\n', 0o755);
-        write('node_modules/.bin/vite', '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "vite/8.4.4"; exit 0; fi\necho "vite $* PREVIEW_COMMIT=$PREVIEW_COMMIT" >> "$STUB/calls.log"\nmkdir -p dist\necho "$PREVIEW_COMMIT" > dist/index.html\n', 0o755);
+        write('node_modules/.bin/vite', '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "vite/8.4.4"; exit 0; fi\nif [ -n "$FAIL_VITE_ALWAYS" ]; then echo "forced vite error" >&2; exit 1; fi\nroot=$(git rev-parse --show-toplevel)\nif [ ! -f "$root/node_modules/dep-a/client.js" ]; then echo "missing dep-a/client.js" >&2; exit 1; fi\necho "vite $* PREVIEW_COMMIT=$PREVIEW_COMMIT" >> "$STUB/calls.log"\nmkdir -p dist\necho "$PREVIEW_COMMIT" > dist/index.html\n', 0o755);
         write('node_modules/.package-lock.json', JSON.stringify({
             name: 'test-workspace',
             lockfileVersion: 3,
@@ -179,8 +180,9 @@ fs.writeFileSync(path.join(root, "node_modules/vite/index.js"), "module.exports 
 fs.mkdirSync(path.join(root, "node_modules/dep-a"), { recursive: true });
 fs.writeFileSync(path.join(root, "node_modules/dep-a/package.json"), JSON.stringify({ name: "dep-a", version: "1.0.0", main: "index.js" }));
 fs.writeFileSync(path.join(root, "node_modules/dep-a/index.js"), "module.exports = {};\\n");
+fs.writeFileSync(path.join(root, "node_modules/dep-a/client.js"), "module.exports = {};\\n");
 fs.writeFileSync(path.join(root, "node_modules/.bin/tsc"), "#!/bin/sh\\necho \\"Version 7.1.2\\"\\n", { mode: 0o755 });
-fs.writeFileSync(path.join(root, "node_modules/.bin/vite"), "#!/bin/sh\\nif [ \\"$1\\" = \\"--version\\" ]; then echo \\"vite/8.4.4\\"; exit 0; fi\\necho \\"vite $* PREVIEW_COMMIT=$PREVIEW_COMMIT\\" >> \\"$STUB/calls.log\\"\\nmkdir -p dist\\necho \\"$PREVIEW_COMMIT\\" > dist/index.html\\n", { mode: 0o755 });
+fs.writeFileSync(path.join(root, "node_modules/.bin/vite"), "#!/bin/sh\\nif [ \\"$1\\" = \\"--version\\" ]; then echo \\"vite/8.4.4\\"; exit 0; fi\\nif [ -n \\"$FAIL_VITE_ALWAYS\\" ]; then echo \\"forced vite error\\" >&2; exit 1; fi\\nroot=\\$(git rev-parse --show-toplevel)\\nif [ ! -f \\"\\$root/node_modules/dep-a/client.js\\" ]; then echo \\"missing dep-a/client.js\\" >&2; exit 1; fi\\necho \\"vite $* PREVIEW_COMMIT=$PREVIEW_COMMIT\\" >> \\"$STUB/calls.log\\"\\nmkdir -p dist\\necho \\"$PREVIEW_COMMIT\\" > dist/index.html\\n", { mode: 0o755 });
 fs.writeFileSync(path.join(root, "node_modules/.package-lock.json"), JSON.stringify({
   name: lock.name,
   lockfileVersion: lock.lockfileVersion,
@@ -200,7 +202,9 @@ exit 0
         writeRoot('bin/npx', `#!/bin/sh
 echo "npx $*" >> "$STUB/calls.log"
 shift # --no-install
-exec "$(git rev-parse --show-toplevel)/node_modules/.bin/$1" "\${@:2}"
+cmd=$1
+shift
+exec "$(git rev-parse --show-toplevel)/node_modules/.bin/$cmd" "$@"
 `, 0o755);
 
         git('init', '-q', '-b', 'master');
@@ -334,6 +338,74 @@ exec "$(git rev-parse --show-toplevel)/node_modules/.bin/$1" "\${@:2}"
         expect(readRoot('output')).toContain('wasm-source=cache\n');
         const calls = readRoot('calls.log');
         expect(calls).toContain('npm ci');
+        expect(calls).not.toContain('rustup');
+        expect(calls).not.toContain('build:core');
+    });
+
+    it('recovers once with clean npm ci when an internal dependency file is missing after metadata validation passes', () => {
+        installValidModules(defaultLockPackages());
+        write(wasm_rel, valid_wasm);
+        fs.rmSync(path.join(repo, 'node_modules/dep-a/client.js'));
+        // Metadata and manifests are intact so upfront check-modules passes; vite fails on the missing file.
+        expect(run(['check-modules']).status).toBe(0);
+        const done = run(['build'], { WASM_CACHE_HIT: 'true', MODULES_CACHE_HIT: 'true', PREVIEW_COMMIT: 'bead123' });
+        expect(done.status).toBe(0);
+        expect(done.stdout).toContain('Build failed while using cached node_modules; reinstalling cleanly with npm ci and retrying once.');
+        expect(readRoot('output')).toContain('modules-source=rebuilt\n');
+        expect(readRoot('output')).toContain('wasm-source=cache\n');
+        const calls = readRoot('calls.log');
+        expect(calls.match(/^npm ci$/gm)).toHaveLength(1);
+        expect(calls).not.toContain('rustup');
+        expect(calls).not.toContain('build:core');
+        expect(fs.readFileSync(path.join(repo, 'clock-generator-ui/dist/index.html'), 'utf8').trim()).toBe('bead123');
+    });
+
+    it('propagates genuine build failures after retrying once on cached node_modules and without retrying on fresh installs', () => {
+        installValidModules(defaultLockPackages());
+        write(wasm_rel, valid_wasm);
+        const from_cache = run(['build'], { WASM_CACHE_HIT: 'true', MODULES_CACHE_HIT: 'true', FAIL_VITE_ALWAYS: '1', PREVIEW_COMMIT: 'fail123' });
+        expect(from_cache.status).not.toBe(0);
+        expect(readRoot('calls.log').match(/^npm ci$/gm)).toHaveLength(1);
+
+        writeRoot('calls.log', '');
+        const from_miss = run(['build'], { WASM_CACHE_HIT: 'true', MODULES_CACHE_HIT: 'false', FAIL_VITE_ALWAYS: '1', PREVIEW_COMMIT: 'fail456' });
+        expect(from_miss.status).not.toBe(0);
+        expect(readRoot('calls.log').match(/^npm ci$/gm)).toHaveLength(1);
+    });
+
+    it('works when invoked from a staged helper directory against a branch checkout that lacks preview-build.sh', () => {
+        const staged = path.join(dir, 'staged-scripts');
+        fs.mkdirSync(staged, { recursive: true });
+        fs.copyFileSync(path.join(scripts_dir, 'core-cache-key.sh'), path.join(staged, 'core-cache-key.sh'));
+        fs.copyFileSync(path.join(scripts_dir, 'preview-build.sh'), path.join(staged, 'preview-build.sh'));
+        fs.chmodSync(path.join(staged, 'core-cache-key.sh'), 0o755);
+        fs.chmodSync(path.join(staged, 'preview-build.sh'), 0o755);
+
+        const expected_key = run(['key']).stdout.trim();
+        // Remove helper scripts from the target branch checkout, as on branches cut before this helper existed.
+        fs.rmSync(path.join(repo, '.github/scripts'), { recursive: true });
+        commit();
+
+        const runStaged = (args: string[], env: Record<string, string | undefined> = {}) =>
+            spawnSync('bash', [path.join(staged, 'preview-build.sh'), ...args], {
+                cwd: repo,
+                encoding: 'utf8',
+                env: { PATH: `${dir}/bin:${process.env.PATH}`, HOME: dir, STUB: dir, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary, ...runner, ...env },
+            });
+
+        const key_run = runStaged(['key']);
+        expect(key_run.status).toBe(0);
+        expect(key_run.stdout.trim()).toBe(expected_key);
+
+        installValidModules(defaultLockPackages());
+        write(wasm_rel, valid_wasm);
+        writeRoot('output', '');
+        const build_run = runStaged(['build'], { WASM_CACHE_HIT: 'true', MODULES_CACHE_HIT: 'true', PREVIEW_COMMIT: 'oldb123' });
+        expect(build_run.status).toBe(0);
+        expect(readRoot('output')).toContain('wasm-source=cache\n');
+        expect(readRoot('output')).toContain('modules-source=cache\n');
+        const calls = readRoot('calls.log');
+        expect(calls).not.toContain('npm ci');
         expect(calls).not.toContain('rustup');
         expect(calls).not.toContain('build:core');
     });

@@ -62,6 +62,22 @@ jobs:
           fi
           echo "alias=${BRANCH/\//-}" >> "$GITHUB_OUTPUT"
 
+      # Keep master's helper scripts outside the target checkout so branches cut before this helper still reuse matching
+      # master caches, and branch code cannot alter the cache-key or validation scripts.
+      - uses: actions/checkout@v7
+        with:
+          path: .preview-helpers
+          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Stage preview build helpers
+        run: |
+          mkdir -p "$RUNNER_TEMP/preview-scripts"
+          cp .preview-helpers/.github/scripts/core-cache-key.sh .preview-helpers/.github/scripts/preview-build.sh "$RUNNER_TEMP/preview-scripts/"
+          chmod +x "$RUNNER_TEMP/preview-scripts/core-cache-key.sh" "$RUNNER_TEMP/preview-scripts/preview-build.sh"
+          rm -rf .preview-helpers
+
       - uses: actions/checkout@v7
         with:
           ref: refs/heads/${{ inputs.branch }}
@@ -78,9 +94,8 @@ jobs:
       # read-only cache restores from master's cache scope only: this run belongs to master, so it must never save entries
       - name: Shipping WASM cache key
         id: wasm-key
-        if: hashFiles('.github/scripts/preview-build.sh') != ''
         continue-on-error: true
-        run: .github/scripts/preview-build.sh key
+        run: '"$RUNNER_TEMP/preview-scripts/preview-build.sh" key'
 
       - name: Restore shipping WASM
         id: wasm
@@ -92,7 +107,7 @@ jobs:
 
       - name: Restore node_modules
         id: modules
-        if: hashFiles('.github/scripts/preview-build.sh') != '' && hashFiles('package-lock.json') != ''
+        if: hashFiles('package-lock.json') != ''
         uses: actions/cache/restore@v6
         with:
           path: |
@@ -107,16 +122,7 @@ jobs:
           COMMIT: ${{ steps.commit.outputs.commit }}
           WASM_CACHE_HIT: ${{ steps.wasm.outputs.cache-hit }}
           MODULES_CACHE_HIT: ${{ steps.modules.outputs.cache-hit }}
-        run: |
-          if [ -x .github/scripts/preview-build.sh ]; then
-            PREVIEW_COMMIT="${COMMIT::7}" .github/scripts/preview-build.sh build
-          else
-            rustup toolchain install 1.101.0 --profile minimal --target wasm32-unknown-unknown --no-self-update
-            rustup default 1.101.0
-            cd clock-generator-ui
-            npm ci
-            PREVIEW_COMMIT="${COMMIT::7}" npm run build
-          fi
+        run: PREVIEW_COMMIT="${COMMIT::7}" "$RUNNER_TEMP/preview-scripts/preview-build.sh" build
 
       - uses: actions/upload-artifact@v7
         with:

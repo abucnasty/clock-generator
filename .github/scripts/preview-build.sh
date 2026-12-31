@@ -21,7 +21,9 @@
 #
 # `build` validates any restored node_modules (when MODULES_CACHE_HIT=true) and shipping WASM (when WASM_CACHE_HIT=true),
 # cleanly rebuilding either on miss or validation failure, then builds the engine, type-checks the UI and bundles the
-# site with Vite. Pass PREVIEW_COMMIT on the command line when building a preview.
+# site with Vite. If a build step fails while using cached node_modules (for example, a missing internal file inside a
+# package), it wipes node_modules, runs a clean `npm ci`, and retries the JS build steps once, propagating any remaining
+# failure. Pass PREVIEW_COMMIT on the command line when building a preview.
 #
 # Needs git, node, npm, jq and (on WASM miss or rebuild) rustup.
 set -euo pipefail
@@ -226,6 +228,16 @@ console.log("Verified node_modules (" + Object.keys(hidden.packages).length + " 
 ' "$ROOT"
 }
 
+reinstall_modules() {
+  rm -rf "$ROOT/node_modules" "$ROOT/clock-generator/node_modules" "$ROOT/clock-generator-ui/node_modules"
+  (cd "$ROOT" && npm ci)
+  check_modules
+}
+
+build_js() {
+  (cd "$ROOT/clock-generator-ui" && npm run build -w clock-generator && npm run typecheck && npx --no-install vite build)
+}
+
 build() {
   local modules_source wasm_source version
   if [ -n "${SIMULATOR_BUILD:-}" ] && [ "$SIMULATOR_BUILD" != "shipping" ]; then
@@ -237,42 +249,59 @@ build() {
     exit 1
   fi
 
-  if [ "${MODULES_CACHE_HIT:-}" = "true" ] && check_modules; then
-    echo "Reusing cached node_modules."
-    modules_source=cache
-  else
-    if [ "${MODULES_CACHE_HIT:-}" = "true" ]; then
-      echo "Cached node_modules failed validation; reinstalling cleanly with npm ci."
-    else
-      echo "node_modules cache miss; installing cleanly with npm ci."
-    fi
-    rm -rf "$ROOT/node_modules" "$ROOT/clock-generator/node_modules" "$ROOT/clock-generator-ui/node_modules"
-    (cd "$ROOT" && npm ci)
-    check_modules
-    modules_source=rebuilt
-  fi
-
-  (cd "$ROOT/clock-generator-ui" && npm run build -w clock-generator)
-
-  if [ "${WASM_CACHE_HIT:-}" = "true" ] && check_wasm; then
-    echo "Reusing cached shipping WASM."
-    wasm_source=cache
-  else
-    if [ "${WASM_CACHE_HIT:-}" = "true" ]; then
-      echo "Cached shipping WASM failed validation; rebuilding cleanly from source."
-    else
-      echo "Shipping WASM cache miss; rebuilding cleanly from source."
-    fi
-    rm -rf "$WASM_FILE"
+  # Legacy branch cut before the root workspace lockfile: build cleanly in clock-generator-ui without root cache reuse.
+  if [ ! -f "$ROOT/package-lock.json" ]; then
+    echo "No root package-lock.json; building cleanly in clock-generator-ui."
+    rm -rf "$ROOT/node_modules" "$ROOT/clock-generator/node_modules" "$ROOT/clock-generator-ui/node_modules" "$WASM_FILE"
     version=$(resolved_rust_version)
     rustup toolchain install "$version" --profile minimal --target wasm32-unknown-unknown --no-self-update
     rustup default "$version"
-    (cd "$ROOT/clock-generator-ui" && npm run build:core)
-    check_wasm
+    (cd "$ROOT/clock-generator-ui" && npm ci && npm run build)
+    modules_source=rebuilt
     wasm_source=rebuilt
-  fi
+  else
+    if [ "${MODULES_CACHE_HIT:-}" = "true" ] && check_modules; then
+      echo "Reusing cached node_modules."
+      modules_source=cache
+    else
+      if [ "${MODULES_CACHE_HIT:-}" = "true" ]; then
+        echo "Cached node_modules failed validation; reinstalling cleanly with npm ci."
+      else
+        echo "node_modules cache miss; installing cleanly with npm ci."
+      fi
+      reinstall_modules
+      modules_source=rebuilt
+    fi
 
-  (cd "$ROOT/clock-generator-ui" && npm run typecheck && npx --no-install vite build)
+    if [ "${WASM_CACHE_HIT:-}" = "true" ] && check_wasm; then
+      echo "Reusing cached shipping WASM."
+      wasm_source=cache
+    else
+      if [ "${WASM_CACHE_HIT:-}" = "true" ]; then
+        echo "Cached shipping WASM failed validation; rebuilding cleanly from source."
+      else
+        echo "Shipping WASM cache miss; rebuilding cleanly from source."
+      fi
+      rm -rf "$WASM_FILE"
+      version=$(resolved_rust_version)
+      rustup toolchain install "$version" --profile minimal --target wasm32-unknown-unknown --no-self-update
+      rustup default "$version"
+      (cd "$ROOT/clock-generator-ui" && npm run build:core)
+      check_wasm
+      wasm_source=rebuilt
+    fi
+
+    if ! build_js; then
+      if [ "$modules_source" = "cache" ]; then
+        echo "Build failed while using cached node_modules; reinstalling cleanly with npm ci and retrying once."
+        reinstall_modules
+        modules_source=rebuilt
+        build_js
+      else
+        exit 1
+      fi
+    fi
+  fi
 
   echo "Preview build complete: wasm=$wasm_source, node_modules=$modules_source"
   if [ -n "${GITHUB_OUTPUT:-}" ]; then
