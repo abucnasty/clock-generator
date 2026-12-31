@@ -352,7 +352,7 @@ function RocketSiloSection({ entity, unknown_recipe_quality }: { entity: ChestEn
             />
             {blocker !== undefined && <Box data-silo-blocker="" sx={{ ...CARD_SX, borderColor: 'error.main', display: 'grid', gap: 0.5 }}>
                 <Typography variant="caption" sx={{ color: 'error.light', fontWeight: 600 }}>
-                    Blocked while automatic requests are on. Switch it off so inserters and drills can load cargo.
+                    Uncheck &ldquo;Automatic requests from space platforms&rdquo; above so inserters and drills can load cargo.
                 </Typography>
                 {(blocker.inserters.length > 0 || blocker.drills.length > 0) && <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
                     <Typography variant="caption" color="textSecondary">Blocked loaders:</Typography>
@@ -427,6 +427,7 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
     const max_slots = prototypeSlotCountOf(entity.prototype, entity.quality, edit_data);
     const unused = unusedChestFieldsOf(entity, facts);
     const is_unsupplied = facts.unsupplied_chests.has(entity.entity_number);
+    const is_loader_fed = facts.loader_fed_chests.has(entity.entity_number);
     const is_circuit_requests = facts.circuit_requests.has(entity.entity_number);
     const known_items = useMemo(() => {
         const names = Object.keys(stack_sizes);
@@ -469,19 +470,29 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
     }), [entity.id, entity.key, infinity_rows]);
 
     const requests = entity.stated.requests ?? [];
+    const non_normal_inferred = inferred_buffer_item !== null && inferred_buffer_item.quality !== 'normal';
+    const can_offer_requester_switch = canSwitchToRequester(entity.prototype) && !non_normal_inferred;
+    const unsupplied_lead = is_loader_fed
+        ? 'A loader fills this chest, which is not modelled as a supply in the clock.'
+        : category === 'infinity'
+            ? 'Inserters take from it, and no filter maintains stock above 0.'
+            : 'Inserters take from it, and nothing puts items in.';
+    const unsupplied_action = can_offer_requester_switch
+        ? 'Add a supply, or switch it to a requester chest with a requested item.'
+        : canSwitchToRequester(entity.prototype) && non_normal_inferred
+            ? 'A requester chest can only request normal-quality items in this clock. Add an incoming inserter, drill, or recycler, or switch it to an infinity chest.'
+            : category === 'infinity'
+                ? 'Set a stock above 0, or add an incoming supply.'
+                : 'Add an incoming inserter, drill, or recycler to supply it.';
 
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
         {facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
 
         {is_unsupplied && <Box data-unsupplied-chest="" sx={{ ...CARD_SX, borderColor: 'warning.main', display: 'grid', gap: 0.75 }}>
             <Typography variant="caption" color="textSecondary">
-                {canSwitchToRequester(entity.prototype)
-                    ? 'Inserters take from it, and nothing puts items in. Add a supply, or switch it to a requester chest with a requested item.'
-                    : category === 'infinity'
-                        ? 'Inserters take from it, and no filter maintains stock above 0. Set a stock above 0, or add an incoming supply.'
-                        : 'Inserters take from it, and nothing puts items in. Add an incoming inserter, drill, or recycler to supply it.'}
+                {unsupplied_lead} {unsupplied_action}
             </Typography>
-            {canSwitchToRequester(entity.prototype) && <Box>
+            {can_offer_requester_switch && <Box>
                 <Button size="small" color="inherit" variant="outlined" disabled={disabled} sx={{ textTransform: 'none' }}
                     onClick={() => edit(switchToRequesterEdit(entity.entity_number, inferred_buffer_item, known_items))}>
                     Switch to requester chest

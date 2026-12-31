@@ -257,7 +257,7 @@ export function switchToRequesterEdit(
 ): LayoutEdit {
     return (build, data, placed) => {
         const edits: LayoutEdit[] = [stateEdit([entity_number], { prototype: 'requester-chest' })];
-        if (inferred_item !== null) {
+        if (inferred_item !== null && inferred_item.quality === 'normal') {
             const { counted } = chestRequestRowsOf(build, entity_number, known_items);
             if (!counted.some(({ item }) => sameItem(item, inferred_item))) {
                 edits.push(editRequestRow(entity_number, { kind: 'add', item: inferred_item }));

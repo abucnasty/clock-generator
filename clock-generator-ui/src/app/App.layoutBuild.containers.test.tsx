@@ -314,8 +314,8 @@ it('handles cargo wagon quality slot scaling, red bar, behind-bar filters, share
     await act(async () => { now().edit(setValues([1], { inventory: { bar: 10, filters: [{ index: 12, name: 'iron-ore', quality: 'normal', comparator: '=' }] } })); });
     await waitFor(() => expect(document.querySelector('[data-behind-limit-filters]')).not.toBeNull(), SLOW);
 
-    // Starting contents: 1-sentence rule note + 3 states
-    expect(inSettings().getByText(/Stated contents are everything there at the start/)).toBeTruthy();
+    // Starting contents: rule note + 3 states
+    expect(inSettings().getByText(/Everything it holds when the clock starts\. It is not refilled\. Leave it unset if you do not know\./)).toBeTruthy();
     expect(document.querySelector('[data-contents-state="not-stated"]')).not.toBeNull();
 
     // Mark as empty -> stated empty []
@@ -341,18 +341,21 @@ it('handles cargo wagon quality slot scaling, red bar, behind-bar filters, share
     expect(document.querySelector('[data-contents-state="items"]')).not.toBeNull();
     expect(chestOf(now(), 1).stated.contents).toEqual([{ slot: 1, item: itemRef('iron-ore'), count: 25 }]);
 
-    // Editing slot 1 -> 2 -> 10 keeps the same focused input mounted (no unmount on key change)
+    // Editing slot 1 -> 3 -> 10 stays in draft while typing and commits on Enter without unmounting
     const row_slot_input = inSettings().getByRole('spinbutton', { name: 'Contents slot 1' }) as HTMLInputElement;
     row_slot_input.focus();
     await act(async () => { fireEvent.change(row_slot_input, { target: { value: '3' } }); });
     expect(document.activeElement).toBe(row_slot_input);
+    expect(chestOf(now(), 1).stated.contents).toEqual([{ slot: 1, item: itemRef('iron-ore'), count: 25 }]);
     await act(async () => { fireEvent.change(row_slot_input, { target: { value: '1' } }); });
     expect(document.activeElement).toBe(row_slot_input);
     await act(async () => { fireEvent.change(row_slot_input, { target: { value: '10' } }); });
     expect(document.activeElement).toBe(row_slot_input);
+    await act(async () => { fireEvent.keyDown(row_slot_input, { key: 'Enter' }); });
     expect(chestOf(now(), 1).stated.contents).toEqual([{ slot: 10, item: itemRef('iron-ore'), count: 25 }]);
-    // Move back to slot 1 to test post-filter conflict
+    // Move back to slot 1 on blur to test post-filter conflict
     await act(async () => { fireEvent.change(row_slot_input, { target: { value: '1' } }); });
+    await act(async () => { fireEvent.blur(row_slot_input); });
     expect(chestOf(now(), 1).stated.contents).toEqual([{ slot: 1, item: itemRef('iron-ore'), count: 25 }]);
 
     // Filtering slot 1 to copper-ore afterwards is NOT refused; contents stay saved and name the conflict
@@ -379,8 +382,10 @@ it('edits rocket silo recipe quality, blocked automatic requests, remove_cargo, 
     const now = await openBuild(build);
     await selectEntity(now, 1);
 
-    // Blocked silo warning shown & switching off automatic requests unblocks it
+    // Blocked silo warning shown in Layout names the checkbox (never the Factorio paste instruction)
     expect(document.querySelector('[data-silo-blocker]')).not.toBeNull();
+    expect(document.getElementById('layout-settings')?.textContent).toMatch(/Uncheck "Automatic requests from space platforms"/);
+    expect(document.getElementById('layout-settings')?.textContent).not.toMatch(/Switch the setting off in Factorio/);
     const auto_req = inSettings().getByRole('checkbox', { name: 'Automatic requests from space platforms' });
     expect((auto_req as HTMLInputElement).checked).toBe(true);
     await click(auto_req);
@@ -942,3 +947,155 @@ it.each(STRANGE_VARIANTS)(
         if (!is_bad_quality) expect(stored(9).ore).toEqual({ name: item, quality });
     },
 );
+
+it('keeps Generate enabled when a rocket silo is marked empty, blocks with plain words when items are stated, and commits silo count on Enter in one Undo step', async () => {
+    const build = makeBuild([
+        at('infinity-chest', 1.5, -2.5, { infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }] } }), // 1
+        at('stack-inserter', 1.5, -1.5, { direction: 0 }), // 2
+        at('assembling-machine-3', 1.5, 0.5), // 3
+        at('stack-inserter', 1.5, 2.5, { direction: 0 }), // 4
+        at('rocket-silo', 1.5, 7.5), // 5
+    ], setValues([3], { recipe: 'iron-gear-wheel' }));
+    const with_setpoint: LayoutBuild = {
+        ...build,
+        setpoint: { ...build.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
+    };
+
+    const now = await openBuild(with_setpoint);
+    const generateButton = () => header().getByRole('button', { name: 'Generate' }) as HTMLButtonElement;
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+
+    // Mark rocket silo as empty -> contents: [] stays saved, config omits contents, and Generate remains enabled
+    await selectEntity(now, 5);
+    await click(inSettings().getByRole('button', { name: 'Mark as empty' }));
+    expect(chestOf(now(), 5).stated.contents).toEqual([]);
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    const empty_read = page.layout?.read;
+    expect(empty_read?.kind === 'read' ? empty_read.config?.chests?.find(c => c.type === 'rocket-silo') : null).not.toHaveProperty('contents');
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+
+    // Adding starting contents to the silo shows plain-words refusal at the contents and keeps contents on config
+    await click(inSettings().getByRole('button', { name: 'Add item' }));
+    await pickItemField(inSettings(), 'New contents item', 'iron gear', /Iron gear wheel/i);
+    await act(async () => { fireEvent.change(inSettings().getByRole('spinbutton', { name: 'New contents count' }), { target: { value: '5' } }); });
+    await click(inSettings().getByRole('button', { name: 'Save item' }));
+    expect(document.querySelector('[data-silo-contents-blocker]')?.textContent).toMatch(/No clock can be made from a rocket silo with starting contents/);
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    const items_read = page.layout?.read;
+    expect(items_read?.kind === 'read' ? items_read.config?.chests?.find(c => c.type === 'rocket-silo') : null).toMatchObject({
+        contents: [{ item: itemRef('iron-gear-wheel'), count: 5 }],
+    });
+
+    // Editing silo count 5 -> "2" -> "25" does not save while typing and commits in one Undo step on Enter
+    const count_input = inSettings().getByRole('spinbutton', { name: 'Contents count 1' }) as HTMLInputElement;
+    await act(async () => { fireEvent.change(count_input, { target: { value: '2' } }); });
+    expect(chestOf(now(), 5).stated.contents).toEqual([{ item: itemRef('iron-gear-wheel'), count: 5 }]);
+    await act(async () => { fireEvent.change(count_input, { target: { value: '25' } }); });
+    expect(chestOf(now(), 5).stated.contents).toEqual([{ item: itemRef('iron-gear-wheel'), count: 5 }]);
+    await act(async () => { fireEvent.keyDown(count_input, { key: 'Enter' }); });
+    expect(chestOf(now(), 5).stated.contents).toEqual([{ item: itemRef('iron-gear-wheel'), count: 25 }]);
+    await act(async () => { now().undo(); });
+    expect(chestOf(now(), 5).stated.contents).toEqual([{ item: itemRef('iron-gear-wheel'), count: 5 }]);
+
+    // Mark as empty again re-enables Generate
+    await click(inSettings().getByRole('button', { name: 'Mark as empty' }));
+    expect(document.querySelector('[data-silo-contents-blocker]')).toBeNull();
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+});
+
+it('commits vehicle contents slot and count on Enter or blur, reverting refused 5->12 and 50->200 entries with reasons and saving valid edits in one Undo step', async () => {
+    const build = makeBuild([
+        at('cargo-wagon', 4.5, 4.5, { orientation: 0 }), // 1
+    ], setEntityAdditions([1], {
+        contents: [
+            { slot: 5, item: itemRef('iron-plate'), count: 50 },
+            { slot: 12, item: itemRef('copper-plate'), count: 10 },
+        ],
+    }));
+
+    const now = await openBuild(build);
+    await selectEntity(now, 1);
+
+    // Slot 5 -> "1" (free) -> "12" (taken) -> Enter refuses 12, restores 5 (does not move to slot 1), and names reason
+    const slot_input = inSettings().getByRole('spinbutton', { name: 'Contents slot 1' }) as HTMLInputElement;
+    await act(async () => { fireEvent.change(slot_input, { target: { value: '1' } }); });
+    expect(chestOf(now(), 1).stated.contents).toEqual([
+        { slot: 5, item: itemRef('iron-plate'), count: 50 },
+        { slot: 12, item: itemRef('copper-plate'), count: 10 },
+    ]);
+    await act(async () => { fireEvent.change(slot_input, { target: { value: '12' } }); });
+    expect(document.querySelector('[data-contents-problem]')?.textContent).toMatch(/Slot 12 already has starting contents/);
+    await act(async () => { fireEvent.keyDown(slot_input, { key: 'Enter' }); });
+    expect(slot_input.value).toBe('5');
+    expect(document.querySelector('[data-contents-problem]')?.textContent).toMatch(/Slot 12 already has starting contents/);
+    expect(chestOf(now(), 1).stated.contents).toEqual([
+        { slot: 5, item: itemRef('iron-plate'), count: 50 },
+        { slot: 12, item: itemRef('copper-plate'), count: 10 },
+    ]);
+
+    // Count 50 -> "2" -> "20" -> "200" (iron-plate stack is 100) -> blur refuses 200, restores 50 (does not save 2 or 20), and names reason
+    const count_input = inSettings().getByRole('spinbutton', { name: 'Contents count 1' }) as HTMLInputElement;
+    await act(async () => { fireEvent.change(count_input, { target: { value: '2' } }); });
+    await act(async () => { fireEvent.change(count_input, { target: { value: '20' } }); });
+    expect(chestOf(now(), 1).stated.contents).toEqual([
+        { slot: 5, item: itemRef('iron-plate'), count: 50 },
+        { slot: 12, item: itemRef('copper-plate'), count: 10 },
+    ]);
+    await act(async () => { fireEvent.change(count_input, { target: { value: '200' } }); });
+    expect(document.querySelector('[data-contents-problem]')?.textContent).toMatch(/At most 100 fit in one slot/);
+    await act(async () => { fireEvent.blur(count_input); });
+    expect(count_input.value).toBe('50');
+    expect(document.querySelector('[data-contents-problem]')?.textContent).toMatch(/At most 100 fit in one slot/);
+    expect(chestOf(now(), 1).stated.contents).toEqual([
+        { slot: 5, item: itemRef('iron-plate'), count: 50 },
+        { slot: 12, item: itemRef('copper-plate'), count: 10 },
+    ]);
+
+    // Valid multi-digit count edit (50 -> "7" -> "75" -> blur) commits in one Undo step
+    await act(async () => { fireEvent.change(count_input, { target: { value: '7' } }); });
+    await act(async () => { fireEvent.change(count_input, { target: { value: '75' } }); });
+    await act(async () => { fireEvent.blur(count_input); });
+    expect(chestOf(now(), 1).stated.contents).toEqual([
+        { slot: 5, item: itemRef('iron-plate'), count: 75 },
+        { slot: 12, item: itemRef('copper-plate'), count: 10 },
+    ]);
+    await act(async () => { now().undo(); });
+    expect(chestOf(now(), 1).stated.contents).toEqual([
+        { slot: 5, item: itemRef('iron-plate'), count: 50 },
+        { slot: 12, item: itemRef('copper-plate'), count: 10 },
+    ]);
+});
+
+it('does not offer Switch to requester chest for non-normal inferred items and explains loader-fed chests accurately', async () => {
+    const build = makeBuild([
+        // Group A: unsupplied steel chest holding rare iron-plate (inferred from rare iron-gear-wheel recipe)
+        at('steel-chest', 1.5, -0.5), // 1
+        at('stack-inserter', 1.5, 0.5, { direction: 0 }), // 2
+        at('assembling-machine-3', 1.5, 2.5), // 3
+        // Group B: steel chest filled only by an input turbo-loader
+        at('turbo-transport-belt', 18.5, 0.5, { direction: 4 }), // 4
+        at('turbo-loader', 20, 0.5, { direction: 4, type: 'input' }), // 5
+        at('steel-chest', 21.5, 0.5), // 6
+        at('stack-inserter', 21.5, 1.5, { direction: 0 }), // 7
+        at('assembling-machine-3', 21.5, 3.5), // 8
+    ],
+    setValues([3], { recipe: 'iron-gear-wheel', recipe_quality: 'rare' }),
+    setValues([8], { recipe: 'iron-gear-wheel' }));
+
+    const now = await openBuild(build);
+
+    // Group A: rare item -> no Switch to requester chest button; explains normal-quality limit and alternatives
+    await selectEntity(now, 1);
+    const rare_card = document.querySelector('[data-unsupplied-chest]') as HTMLElement;
+    expect(rare_card).not.toBeNull();
+    expect(within(rare_card).queryByRole('button', { name: 'Switch to requester chest' })).toBeNull();
+    expect(rare_card.textContent).toMatch(/normal-quality items/i);
+    expect(rare_card.textContent).toMatch(/infinity chest/i);
+
+    // Group B: loader-fed chest -> explains that a loader is not modelled as a supply (never "nothing puts items in")
+    await selectEntity(now, 6);
+    const loader_card = document.querySelector('[data-unsupplied-chest]') as HTMLElement;
+    expect(loader_card).not.toBeNull();
+    expect(loader_card.textContent).toMatch(/A loader fills this chest, which is not modelled as a supply in the clock\./);
+    expect(loader_card.textContent).not.toMatch(/nothing puts items in/i);
+});

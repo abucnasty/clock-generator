@@ -44,6 +44,7 @@ function makeFacts(overrides: Partial<BuildFacts> = {}): BuildFacts {
         circuit_requests: new Set(),
         ground_inserters: new Map(),
         unsupplied_chests: new Set(),
+        loader_fed_chests: new Set(),
         whole_rows: null,
         unused: [],
         groups: [],

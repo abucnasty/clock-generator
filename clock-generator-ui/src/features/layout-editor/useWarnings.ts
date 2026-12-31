@@ -9,7 +9,7 @@ import { entityOfTarget } from './model/showTarget';
 /** What the settings of an entity warn of: the problems of the build that are changed there, and why the import left it out */
 export function useWarnings(entity: EditorEntity): string[] {
     const { layout, config, validation_issues } = useConfigurationState();
-    const { facts: { notes, unsupplied_chests }, entities } = useBuildEditor();
+    const { facts: { notes, unsupplied_chests, loader_fed_chests }, entities } = useBuildEditor();
     const { entity_number, key, kind, id } = entity;
     const has_row = entity.row !== null;
     return useMemo(() => {
@@ -23,11 +23,13 @@ export function useWarnings(entity: EditorEntity): string[] {
                 .map(({ text }) => text)
             : [];
         const unsupplied = kind === 'chest' && unsupplied_chests.has(entity_number)
-            ? ['This chest needs a supply.']
+            ? [loader_fed_chests.has(entity_number)
+                ? 'A loader fills this chest, which is not modelled as a supply in the clock.'
+                : 'This chest needs a supply.']
             : [];
         const warnings = [...own, ...shared_slots, ...unsupplied];
         // the one that waits for a recipe says so already
         if (has_row || warnings.length > 0) return [...new Set(warnings)];
         return leftOutReasons(notes.filter(note => note.entity_number === entity_number));
-    }, [layout, config.setpoint, validation_issues, notes, unsupplied_chests, entities, key, entity_number, kind, id, has_row]);
+    }, [layout, config.setpoint, validation_issues, notes, unsupplied_chests, loader_fed_chests, entities, key, entity_number, kind, id, has_row]);
 }

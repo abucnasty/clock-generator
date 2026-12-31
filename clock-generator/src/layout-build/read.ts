@@ -40,6 +40,8 @@ export interface LayoutBuildRead {
     config: Config | null;
     belt_tiles: BeltTile[];
     beacons: BeaconArea[];
+    /** Chests that an input loader fills; loaders are not modelled as a supply in the clock */
+    loader_fed_chests?: number[];
     /** The number of all that can be a row, to store with the build: a read with them gives the same numbers */
     numbers: ImportNumbers;
     unused: UnusedAddition[];
@@ -72,7 +74,12 @@ function configOf(build: ImportBuild, { setpoint: { item, items_per_second, copi
         ...(build.drills.length > 0 && { drills: { configs: build.drills } }),
         inserters: build.inserters,
         belts: build.belts,
-        chests: build.chests,
+        // A rocket silo stated as empty generates identically to one with nothing stated; the saved build and import keep `contents: []`.
+        chests: build.chests.map(chest =>
+            chest.type === "rocket-silo" && chest.contents !== undefined && chest.contents.length === 0
+                ? (({ contents: _contents, ...rest }) => rest)(chest)
+                : chest,
+        ),
         ...(advanced !== undefined && { overrides: { ...settings, ...(setpoint_swing_count !== undefined && { terminal_swing_count: setpoint_swing_count }) } }),
         ...(output_lines && { output_lines }),
         ...(build.fluid_topology && { fluid_topology: build.fluid_topology }),
@@ -153,11 +160,15 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
     const asks_sharing = new Set(setpoint.copies === 1 ? [] : geometry.lines
         .filter(({ first, sharing }) => places.arm_lines.includes(first) && sharing.some(({ basis }) => basis === "default")).map(line => line.first));
     const lanes_of = beltLanesOf(whole, lines, conflicts);
+    const loader_fed_chests = [...new Set(
+        world.pieces.flatMap(piece => piece.kind === "loader" && piece.end === "input" && piece.loader?.chest != null ? [piece.loader.chest] : []),
+    )].sort(byNumber);
     return {
         kind: "read", build, questions,
         config: isBlocked(build, questions) ? null : configOf(build, build_of_records),
         belt_tiles: geometry.lines.flatMap(({ first, pieces }) => pieces.map(entity_number => ({ entity_number, line: first, belt: belt_of_line.get(first) ?? null, lanes: lanes_of.get(entity_number)! })))
             .sort((a, b) => byNumber(a.entity_number, b.entity_number)),
+        ...(loader_fed_chests.length > 0 && { loader_fed_chests }),
         beacons: world.entities.filter(entity => entity.prototype === "beacon")
             .map(({ entity_number, position }) => ({ entity_number, position, reaches: reach_of.get(entity_number) ?? [] })).sort((a, b) => byNumber(a.entity_number, b.entity_number)),
         numbers,

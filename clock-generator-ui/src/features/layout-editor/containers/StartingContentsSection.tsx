@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Add from '@mui/icons-material/Add';
 import Delete from '@mui/icons-material/Delete';
 import { Box, Button, IconButton, Typography } from '@mui/material';
-import type { ItemRef } from 'clock-generator/light';
+import type { EditOutcome, ItemRef } from 'clock-generator/light';
 import { ItemPickerField } from '@/controls/ItemPickerField';
 import { NumberField } from '@/controls/NumberField';
 import { useConfigurationState } from '@/features/configuration';
@@ -25,7 +25,7 @@ import {
 } from './containerState';
 
 const CONTENTS_RULE_NOTE =
-    'Stated contents are everything there at the start; empty is a statement, and they are no lasting supply.';
+    'Everything it holds when the clock starts. It is not refilled. Leave it unset if you do not know.';
 
 interface VehicleRowProps {
     entity_number: number;
@@ -36,7 +36,7 @@ interface VehicleRowProps {
     ctx: VehicleContentContext;
     item_names: string[];
     disabled: boolean;
-    onUpdate: (next: VehicleContentRow) => void;
+    onUpdate: (next: VehicleContentRow) => EditOutcome | null | undefined;
     onRemove: () => void;
 }
 
@@ -56,47 +56,83 @@ function VehicleContentRowEditor({ entity_number, entity_key, row, index, all_ro
 
     const [slot_draft, setSlotDraft] = useFieldDraft(`contents-slot:${entity_key}:${index}`, slot_base, slotStillValid);
     const [count_draft, setCountDraft] = useFieldDraft(`contents-count:${entity_key}:${index}`, count_base, countStillValid);
-    const [typed_slot, setTypedSlot] = useState<{ text: string; value: number } | null>(null);
-    const [typed_count, setTypedCount] = useState<{ text: string; value: number } | null>(null);
-    const [item_error, setItemError] = useState<string | null>(null);
+    const slot_committed_ref = useRef(false);
+    const count_committed_ref = useRef(false);
+    const [rejected_problem, setRejectedProblem] = useState<string | null>(null);
 
     const other_rows = all_rows.filter((_, at) => at !== index);
-    const slot_error = (() => {
-        if (slot_draft === undefined) return null;
-        const parsed = parseWholeNumber(slot_draft, 1, ctx.max_slots, 'a slot');
-        if (parsed.kind === 'empty') return 'Enter a slot number.';
-        if (parsed.kind === 'invalid') return parsed.message;
-        return vehicleContentProblem({ slot: parsed.value, item: row.item, count: row.count }, other_rows, ctx);
-    })();
-    const count_error = (() => {
-        if (count_draft === undefined) return null;
+    const validateSlotText = (text: string): { value: number } | { error: string } => {
+        const parsed = parseWholeNumber(text, 1, ctx.max_slots, 'a slot');
+        if (parsed.kind === 'empty') return { error: 'Enter a slot number.' };
+        if (parsed.kind === 'invalid') return { error: parsed.message };
+        const problem = vehicleContentProblem({ slot: parsed.value, item: row.item, count: row.count }, other_rows, ctx);
+        return problem !== null ? { error: problem } : { value: parsed.value };
+    };
+    const validateCountText = (text: string): { value: number } | { error: string } => {
         const stack = ctx.stack_sizes[row.item.name] ?? null;
-        const parsed = parseWholeNumber(count_draft, 1, stack, 'a count');
-        if (parsed.kind === 'empty') return 'Enter a count of 1 or more.';
+        const parsed = parseWholeNumber(text, 1, stack, 'a count');
+        if (parsed.kind === 'empty') return { error: 'Enter a count of 1 or more.' };
         if (parsed.kind === 'invalid') {
-            return stack !== null && Number(count_draft) > stack ? `At most ${stack} fit in one slot (1 stack).` : parsed.message;
+            return { error: stack !== null && Number(text) > stack ? `At most ${stack} fit in one slot (1 stack).` : parsed.message };
         }
-        return vehicleContentProblem({ slot: row.slot, item: row.item, count: parsed.value }, other_rows, ctx);
-    })();
-    const saved_problem = vehicleContentProblem(row, other_rows, ctx);
-    const shown_problem = slot_error ?? count_error ?? item_error ?? saved_problem;
-
-    const commitCandidate = (candidate: { slot: number; item: ItemRef | null; count: number }, source: 'slot' | 'count' | 'item', raw_text?: string) => {
-        const problem = vehicleContentProblem(candidate, other_rows, ctx);
-        if (problem !== null || candidate.item === null) {
-            if (source === 'item') setItemError(problem);
-            return;
-        }
-        setItemError(null);
-        setSlotDraft(undefined);
-        setCountDraft(undefined);
-        if (source === 'slot') setTypedSlot(raw_text !== undefined && raw_text !== String(candidate.slot) ? { text: raw_text, value: candidate.slot } : null);
-        if (source === 'count') setTypedCount(raw_text !== undefined && raw_text !== String(candidate.count) ? { text: raw_text, value: candidate.count } : null);
-        onUpdate({ slot: candidate.slot, item: candidate.item, count: candidate.count });
+        const problem = vehicleContentProblem({ slot: row.slot, item: row.item, count: parsed.value }, other_rows, ctx);
+        return problem !== null ? { error: problem } : { value: parsed.value };
     };
 
-    const kept_slot = typed_slot !== null && typed_slot.value === row.slot ? typed_slot.text : undefined;
-    const kept_count = typed_count !== null && typed_count.value === row.count ? typed_count.text : undefined;
+    const slot_error = slot_draft === undefined ? null : (() => {
+        const check = validateSlotText(slot_draft);
+        return 'error' in check ? check.error : null;
+    })();
+    const count_error = count_draft === undefined ? null : (() => {
+        const check = validateCountText(count_draft);
+        return 'error' in check ? check.error : null;
+    })();
+    const saved_problem = vehicleContentProblem(row, other_rows, ctx);
+    const shown_problem = slot_error ?? count_error ?? rejected_problem ?? saved_problem;
+
+    const commitSlot = () => {
+        if (slot_draft === undefined || slot_committed_ref.current) return;
+        slot_committed_ref.current = true;
+        setSlotDraft(undefined);
+        const check = validateSlotText(slot_draft);
+        if ('error' in check) {
+            setRejectedProblem(check.error);
+            return;
+        }
+        if (check.value === row.slot) {
+            setRejectedProblem(null);
+            return;
+        }
+        const outcome = onUpdate({ slot: check.value, item: row.item, count: row.count });
+        setRejectedProblem(outcome?.kind === 'refused' ? outcome.reason : null);
+    };
+
+    const commitCount = () => {
+        if (count_draft === undefined || count_committed_ref.current) return;
+        count_committed_ref.current = true;
+        setCountDraft(undefined);
+        const check = validateCountText(count_draft);
+        if ('error' in check) {
+            setRejectedProblem(check.error);
+            return;
+        }
+        if (check.value === row.count) {
+            setRejectedProblem(null);
+            return;
+        }
+        const outcome = onUpdate({ slot: row.slot, item: row.item, count: check.value });
+        setRejectedProblem(outcome?.kind === 'refused' ? outcome.reason : null);
+    };
+
+    const commitItem = (next: ItemRef) => {
+        const problem = vehicleContentProblem({ slot: row.slot, item: next, count: row.count }, other_rows, ctx);
+        if (problem !== null) {
+            setRejectedProblem(problem);
+            return;
+        }
+        const outcome = onUpdate({ slot: row.slot, item: next, count: row.count });
+        setRejectedProblem(outcome?.kind === 'refused' ? outcome.reason : null);
+    };
 
     return <Box data-contents-row={index} sx={{ display: 'grid', gap: 0.5, p: 1, border: '1px solid var(--studio-frame)', borderRadius: 1 }}>
         <Box sx={{ display: 'grid', gridTemplateColumns: '64px minmax(0, 1fr) 74px auto', gap: 0.75, alignItems: 'center', minWidth: 0 }}>
@@ -110,16 +146,16 @@ function VehicleContentRowEditor({ entity_number, entity_key, row, index, all_ro
                 size="small"
                 disabled={disabled}
                 sx={{ width: '100%' }}
+                onEnter={commitSlot}
                 draft={{
-                    text: slot_draft ?? kept_slot ?? String(row.slot),
+                    text: slot_draft ?? String(row.slot),
                     value: slot_draft === undefined ? row.slot : null,
                     onChange: text => {
+                        slot_committed_ref.current = false;
                         setSlotDraft(text);
-                        setTypedSlot(null);
-                        const parsed = parseWholeNumber(text, 1, ctx.max_slots, 'a slot');
-                        if (parsed.kind === 'valid') commitCandidate({ slot: parsed.value, item: row.item, count: row.count }, 'slot', text);
+                        setRejectedProblem(null);
                     },
-                    onBlur: () => { setSlotDraft(undefined); setTypedSlot(null); setItemError(null); },
+                    onBlur: commitSlot,
                 }}
             />
             <ItemPickerField
@@ -128,7 +164,7 @@ function VehicleContentRowEditor({ entity_number, entity_key, row, index, all_ro
                 value={row.item}
                 options={item_names}
                 clearable={false}
-                onChange={next => { if (next !== null) commitCandidate({ slot: row.slot, item: next, count: row.count }, 'item'); }}
+                onChange={next => { if (next !== null) commitItem(next); }}
                 sx={{ minWidth: 0 }}
             />
             <NumberField
@@ -141,17 +177,16 @@ function VehicleContentRowEditor({ entity_number, entity_key, row, index, all_ro
                 size="small"
                 disabled={disabled}
                 sx={{ width: '100%' }}
+                onEnter={commitCount}
                 draft={{
-                    text: count_draft ?? kept_count ?? String(row.count),
+                    text: count_draft ?? String(row.count),
                     value: count_draft === undefined ? row.count : null,
                     onChange: text => {
+                        count_committed_ref.current = false;
                         setCountDraft(text);
-                        setTypedCount(null);
-                        const stack = ctx.stack_sizes[row.item.name] ?? null;
-                        const parsed = parseWholeNumber(text, 1, stack, 'a count');
-                        if (parsed.kind === 'valid') commitCandidate({ slot: row.slot, item: row.item, count: parsed.value }, 'count', text);
+                        setRejectedProblem(null);
                     },
-                    onBlur: () => { setCountDraft(undefined); setTypedCount(null); setItemError(null); },
+                    onBlur: commitCount,
                 }}
             />
             <IconButton size="small" color="error" disabled={disabled} aria-label={`Remove contents ${index + 1}`} onClick={onRemove}>
@@ -171,7 +206,7 @@ interface SiloRowProps {
     index: number;
     item_names: string[];
     disabled: boolean;
-    onUpdate: (next: SiloContentRow) => void;
+    onUpdate: (next: SiloContentRow) => EditOutcome | null | undefined;
     onRemove: () => void;
 }
 
@@ -184,14 +219,36 @@ function SiloContentRowEditor({ entity_number, entity_key, row, index, item_name
     }, [entity_number, index, count_base]);
 
     const [count_draft, setCountDraft] = useFieldDraft(`silo-contents-count:${entity_key}:${index}`, count_base, countStillValid);
-    const [typed_count, setTypedCount] = useState<{ text: string; value: number } | null>(null);
-    const count_error = (() => {
-        if (count_draft === undefined) return null;
-        const parsed = parseWholeNumber(count_draft, 1, null, 'a count');
-        if (parsed.kind === 'empty') return 'Enter a count of 1 or more.';
-        return parsed.kind === 'invalid' ? parsed.message : null;
+    const count_committed_ref = useRef(false);
+    const [rejected_problem, setRejectedProblem] = useState<string | null>(null);
+
+    const validateCountText = (text: string): { value: number } | { error: string } => {
+        const parsed = parseWholeNumber(text, 1, null, 'a count');
+        if (parsed.kind === 'empty') return { error: 'Enter a count of 1 or more.' };
+        return parsed.kind === 'invalid' ? { error: parsed.message } : { value: parsed.value };
+    };
+    const count_error = count_draft === undefined ? null : (() => {
+        const check = validateCountText(count_draft);
+        return 'error' in check ? check.error : null;
     })();
-    const kept_count = typed_count !== null && typed_count.value === row.count ? typed_count.text : undefined;
+    const shown_problem = count_error ?? rejected_problem;
+
+    const commitCount = () => {
+        if (count_draft === undefined || count_committed_ref.current) return;
+        count_committed_ref.current = true;
+        setCountDraft(undefined);
+        const check = validateCountText(count_draft);
+        if ('error' in check) {
+            setRejectedProblem(check.error);
+            return;
+        }
+        if (check.value === row.count) {
+            setRejectedProblem(null);
+            return;
+        }
+        const outcome = onUpdate({ item: row.item, count: check.value });
+        setRejectedProblem(outcome?.kind === 'refused' ? outcome.reason : null);
+    };
 
     return <Box data-contents-row={index} sx={{ display: 'grid', gap: 0.5, p: 1, border: '1px solid var(--studio-frame)', borderRadius: 1 }}>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 76px auto', gap: 0.75, alignItems: 'center', minWidth: 0 }}>
@@ -214,27 +271,23 @@ function SiloContentRowEditor({ entity_number, entity_key, row, index, item_name
                 size="small"
                 disabled={disabled}
                 sx={{ width: '100%' }}
+                onEnter={commitCount}
                 draft={{
-                    text: count_draft ?? kept_count ?? String(row.count),
+                    text: count_draft ?? String(row.count),
                     value: count_draft === undefined ? row.count : null,
                     onChange: text => {
+                        count_committed_ref.current = false;
                         setCountDraft(text);
-                        setTypedCount(null);
-                        const parsed = parseWholeNumber(text, 1, null, 'a count');
-                        if (parsed.kind === 'valid') {
-                            setCountDraft(undefined);
-                            setTypedCount(text === String(parsed.value) ? null : { text, value: parsed.value });
-                            onUpdate({ item: row.item, count: parsed.value });
-                        }
+                        setRejectedProblem(null);
                     },
-                    onBlur: () => { setCountDraft(undefined); setTypedCount(null); },
+                    onBlur: commitCount,
                 }}
             />
             <IconButton size="small" color="error" disabled={disabled} aria-label={`Remove contents ${index + 1}`} onClick={onRemove}>
                 <Delete fontSize="small" />
             </IconButton>
         </Box>
-        {count_error !== null && <Typography data-contents-problem="" variant="caption" sx={{ color: 'error.light' }}>{count_error}</Typography>}
+        {shown_problem !== null && <Typography data-contents-problem="" variant="caption" sx={{ color: 'error.light' }}>{shown_problem}</Typography>}
     </Box>;
 }
 
@@ -353,9 +406,11 @@ export function StartingContentsSection({
             </Button>
         </Box>}
 
-        {!by_slot && state_kind === 'items' && <Typography variant="caption" color="textSecondary">
-            Starting contents count for flows; the simulator still requires a rocket silo to start empty.
-        </Typography>}
+        {!by_slot && state_kind === 'items' && <Box data-silo-contents-blocker="" sx={{ p: 1, border: '1px solid', borderColor: 'error.main', borderRadius: 1 }}>
+            <Typography variant="caption" sx={{ color: 'error.light', fontWeight: 600 }}>
+                No clock can be made from a rocket silo with starting contents. Mark it as empty or clear the statement to generate a clock.
+            </Typography>
+        </Box>}
 
         {by_slot && vehicle_rows !== undefined && vehicle_rows.map((row, index) => (
             <VehicleContentRowEditor

@@ -24,7 +24,7 @@ A part of the view gets all of this from `useBuildEditor()` or `useEditor()`.
 | What a speed, speed bonus, productivity and energy use are made of, with own modules and beacons apart | `facts.speedPartsOf(entity)` |
 | The entities that a beacon reaches, and the beacons of an entity | `facts.reaches`, `facts.reached_by` |
 | A whole belt, and what is stated on which of its tiles | `facts.beltOf(entity)` |
-| Questions, notes, and what stops a clock | `facts.questions`, `facts.notes`, `facts.ignored`, `facts.note_context`, `facts.blockers`, `facts.circuit_recipes`, `facts.circuit_filters`, `facts.circuit_requests`, `facts.ground_inserters`, `facts.unsupplied_chests`, `facts.whole_rows` |
+| Questions, notes, and what stops a clock | `facts.questions`, `facts.notes`, `facts.ignored`, `facts.note_context`, `facts.blockers`, `facts.circuit_recipes`, `facts.circuit_filters`, `facts.circuit_requests`, `facts.ground_inserters`, `facts.unsupplied_chests`, `facts.loader_fed_chests`, `facts.whole_rows` |
 | Shared and single-item lane warnings, research bonuses | `facts.shared_lanes`, `facts.single_item_lanes`, `facts.research_bonuses` |
 | Whether the current build's read is in, running or failed | `facts.read_state`, `facts.read_error` |
 | Statements that change nothing | `facts.unused` |

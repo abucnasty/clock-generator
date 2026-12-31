@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { arm, at, buildOf, readStored, saved, settle, type CaseBuild } from "../../tests/import/layout-builds";
 import { CABLE, CIRCUITS, GEAR, GEARS, IRON, ORE, outputAt, ROCKET, STICKS, STORES } from "../../tests/import/made-builds";
 import { ConfigSchema } from "../config/schema";
+import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { itemRef, recipeRef } from "../data/item-ref";
 
 const BURNER = [at(130, "stone-furnace", 30.5, -9.5), arm(131, 30.5, -11.5), at(132, "infinity-chest", 30.5, -12.5, { infinity_settings: { filters: [{ index: 1, name: "iron-ore", quality: "normal", count: 50, mode: "exactly" }] } })];
@@ -241,4 +242,42 @@ it("gives what each beacon reaches, and the line and the row of each belt piece"
         ...[41, 42, 43, 44].map(entity_number => ({ entity_number, line: 41, belt: numbers.belts[41] })),
         { entity_number: 80, line: 80, belt: null }, { entity_number: 81, line: 80, belt: null }, { entity_number: 82, line: 82, belt: null },
     ]);
+});
+
+it("leaves empty starting contents off a rocket silo's configuration while keeping the statement on the build, and refuses non-empty silo contents", () => {
+    const siloBuild = (contents?: { item: typeof GEAR; count: number }[]) => buildOf([
+        at(1, "infinity-chest", 1.5, -2.5, { infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: "iron-plate", quality: "normal", count: 100, mode: "at-least" }] } }),
+        at(2, "stack-inserter", 1.5, -1.5, { direction: 0 }),
+        at(3, "assembling-machine-3", 1.5, 0.5, { recipe: "iron-gear-wheel" }),
+        at(4, "stack-inserter", 1.5, 2.5, { direction: 0 }),
+        at(5, "rocket-silo", 1.5, 7.5),
+    ], {
+        setpoint: { item: GEAR, items_per_second: 1, copies: 1 },
+        ...(contents !== undefined && { additions: { entities: { 5: { contents } } } }),
+    });
+
+    const empty_read = readStored(siloBuild([]));
+    expect(empty_read.unused).toEqual([]);
+    const import_silo = empty_read.build.chests.find(({ type }) => type === "rocket-silo");
+    expect(import_silo).toMatchObject({ type: "rocket-silo", contents: [] });
+    const config_silo = empty_read.config!.chests?.find(({ type }) => type === "rocket-silo");
+    expect(config_silo).toBeDefined();
+    expect(config_silo).not.toHaveProperty("contents");
+    expect(() => createEntityRegistryFromConfig(ConfigSchema.parse(empty_read.config))).not.toThrow();
+
+    const items_read = readStored(siloBuild([{ item: GEAR, count: 5 }]));
+    const config_silo_with_items = items_read.config!.chests?.find(({ type }) => type === "rocket-silo");
+    expect(config_silo_with_items).toMatchObject({ type: "rocket-silo", contents: [{ item: GEAR, count: 5 }] });
+    expect(() => createEntityRegistryFromConfig(ConfigSchema.parse(items_read.config))).toThrow(/must start empty/);
+});
+
+it("lists chests filled by an input loader in loader_fed_chests", () => {
+    const read = readStored(buildOf([
+        at(1, "turbo-transport-belt", -1.5, 0.5, { direction: 4 }),
+        at(2, "turbo-loader", 0, 0.5, { direction: 4, type: "input" }),
+        at(3, "steel-chest", 1.5, 0.5),
+        at(4, "stack-inserter", 1.5, 1.5, { direction: 0 }),
+        at(5, "assembling-machine-3", 1.5, 3.5, { recipe: "iron-gear-wheel" }),
+    ]));
+    expect(read.loader_fed_chests).toEqual([3]);
 });

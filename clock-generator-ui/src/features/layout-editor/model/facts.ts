@@ -92,6 +92,8 @@ export interface BuildFacts {
     ground_inserters: ReadonlyMap<number, GroundInserterEnds>;
     /** Chests that inserters take from with no incoming inserter, drill, recycler, active request, or positive infinity stock supplying them */
     unsupplied_chests: ReadonlySet<number>;
+    /** Chests that an input loader fills; loaders are not modelled as a supply in the clock */
+    loader_fed_chests: ReadonlySet<number>;
     /** Whole-build rows when a chosen section excludes entities from `entity.row`; null when no section is chosen or before the first read */
     whole_rows: {
         machines: MachineFormData[];
@@ -229,6 +231,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
             { end, ...(connected !== undefined && { connected: { type: KIND_OF_LIST[connected.list], id: connected.id } }) },
         ])),
         unsupplied_chests: unsuppliedChestsOf(read),
+        loader_fed_chests: new Set(read?.loader_fed_chests ?? []),
         whole_rows,
         unused: (read?.unused ?? []).map(({ field, ...where }) => ({ ...where, field: contractFieldOf(field) })),
         groups,
