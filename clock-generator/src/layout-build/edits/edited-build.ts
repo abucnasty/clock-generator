@@ -1,12 +1,15 @@
 /** The build with other entities in its blueprint, and all that refers to them brought along: each edit of the entities ends here */
+import type { Statement } from "../../build/edits/belt-statements";
+import { carriedStatements, keptBeltNumbers, type BeltChange } from "../../build/edits/carried-belts";
+import { roomProblem, type Standing } from "../../build/edits/room";
+import { withFields } from "../../build/edits/standing";
+import type { BeltNotice, EditData } from "../../build/edits/types";
 import { keptReferences } from "../../import/blueprint-references";
 import { worldOf } from "../../import/world";
 import type { LayoutBuild } from "../schema";
-import { entitiesByNumber, entitiesOf, withFields, type RawEntity } from "./blueprint";
-import { carriedBelts, keptBeltNumbers } from "./carried-belts";
-import type { Statement } from "./belt-statements";
-import { roomProblem, type Standing } from "./room";
-import type { EditData, EditOutcome } from "./types";
+import { statementsOf, tableOf, type BeltTable } from "./belt-statements";
+import { entitiesByNumber, entitiesOf, type RawEntity } from "./blueprint";
+import type { EditOutcome } from "./types";
 
 export interface EntityChange {
     /** All entities of the blueprint after the edit. One that the edit does not touch is the same object. */
@@ -58,6 +61,13 @@ function carriedReferences({ blueprint }: LayoutBuild, isKept: (entity_number: n
         const all = key === "wires" ? [...list, ...wires] : list;
         return [key, all.length === 0 && (blueprint[key] as unknown[]).length > 0 ? undefined : all];
     }));
+}
+
+/** The belt additions after an edit */
+function carriedBelts(belts: BeltTable | undefined, change: BeltChange): { belts: BeltTable | undefined; belt_notices: BeltNotice[] } {
+    if (belts === undefined || Object.keys(belts).length === 0) return { belts, belt_notices: [] };
+    const { statements, belt_notices } = carriedStatements(statementsOf(belts), change);
+    return { belts: tableOf(statements), belt_notices };
 }
 
 export function editedBuild(build: LayoutBuild, data: EditData, { entities, placed = [], original_of = new Map(), checked = [], turned }: EntityChange): EditOutcome {

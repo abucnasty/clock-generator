@@ -2,7 +2,7 @@
  * The additions of the belts by belt line. An addition hangs on one piece of a line and holds for the whole line, so that an
  * editor can move it to a neighbour; pieces that state different values for one field, as after a join, are a question.
  */
-import { isItemRef, sameItem } from "../data/item-ref";
+import { sameValue } from "../build/edits/belt-statements";
 import type { ImportQuestion } from "../import/outcome";
 import type { Places } from "../import/question-layout";
 import type { Addition } from "./answers";
@@ -34,11 +34,6 @@ function additionsOnPiece(at: number, { flow_direction, ...lanes }: BeltAddition
         ...LANES.flatMap(([lane, key]) => Object.entries(lanes[key] ?? {}).filter(([, value]) => value !== undefined)
             .map(([field, value]) => ({ on: "lane", at, lane, field, value }) as LineAddition)),
     ];
-}
-
-export function sameValue(a: unknown, b: unknown): boolean {
-    if (isItemRef(a) || isItemRef(b)) return isItemRef(a) && isItemRef(b) && sameItem(a, b);
-    return a === b;
 }
 
 const laneOf = (addition: LineAddition): 1 | 2 | undefined => addition.on === "lane" ? addition.lane : undefined;

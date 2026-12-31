@@ -1,8 +1,9 @@
 /** What an inserter would take from and drop into in a saved build, for the page's main thread: this file loads no game data. */
+import { CARDINAL, prototypeOf } from "../build/edits/standing";
+import type { EditData } from "../build/edits/types";
 import { collisionBox, endFinderOf, reachedFrom, VEHICLE_TYPES } from "../import/inserter-ends";
 import { prototypeVectorOf, worldOf, type Point } from "../import/world";
-import { CARDINAL, entitiesOf, prototypeOf } from "./edits/blueprint";
-import type { EditData } from "./edits/types";
+import { entitiesOf } from "./edits/blueprint";
 import type { LayoutBuild } from "./schema";
 
 /** The entity numbers at the two ends: none on the ground, and more than one where the import cannot tell which it is */

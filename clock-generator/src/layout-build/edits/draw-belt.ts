@@ -1,8 +1,10 @@
 /** The belts of one drag over the grid */
+import { refused } from "../../build/edits/refusals";
+import { occupantsAt, occupantsOf } from "../../build/edits/room";
+import { facing, prototypeOf, withFields } from "../../build/edits/standing";
 import { worldOf, type Tile } from "../../import/world";
-import { entitiesByNumber, entitiesOf, facing, highestNumber, prototypeOf, refused, unchanged, withFields, type RawEntity } from "./blueprint";
+import { entitiesByNumber, entitiesOf, highestNumber, unchanged, type RawEntity } from "./blueprint";
 import { editedBuild } from "./edited-build";
-import { occupantsAt, occupantsOf } from "./room";
 import type { LayoutEdit } from "./types";
 
 const WAYS: Readonly<Record<string, number>> = { "0,-1": 0, "1,0": 4, "0,1": 8, "-1,0": 12 };

@@ -1,12 +1,15 @@
 /** The edits of a whole belt, by any of its pieces */
+import type { Statement } from "../../build/edits/belt-statements";
+import { missingEntity, refused } from "../../build/edits/refusals";
+import { facing, prototypeOf } from "../../build/edits/standing";
+import type { EditData, EditRefusal } from "../../build/edits/types";
 import { beltLinesOf } from "../../import/belt-lines";
 import { worldOf, type BeltPiece, type BuildWorld } from "../../import/world";
 import type { LayoutBuild } from "../schema";
-import type { Statement } from "./belt-statements";
-import { entitiesByNumber, entitiesOf, facing, missingEntity, prototypeOf, refused, unchanged, type RawEntity } from "./blueprint";
+import { entitiesByNumber, entitiesOf, unchanged, type RawEntity } from "./blueprint";
 import { editedBuild } from "./edited-build";
 import { removeEntities } from "./entities";
-import type { EditData, EditRefusal, LayoutEdit } from "./types";
+import type { LayoutEdit } from "./types";
 
 /** The pieces of the belt that a piece belongs to, or why there are none */
 export function lineOfPiece(build: LayoutBuild, data: EditData, piece: number): { world: BuildWorld; line: number[] } | EditRefusal {
