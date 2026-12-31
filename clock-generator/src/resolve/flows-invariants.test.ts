@@ -8,7 +8,7 @@ import { setBeltAdditions, setEntityAdditions } from "../build/edits/additions";
 import type { StoredBuild } from "../build/build";
 import type { FactorioData } from "../data/factorio-data-types";
 import { itemRef, type ItemRef } from "../data/item-ref";
-import type { ImportInputs } from "../import/outcome";
+import type { ImportInputs, ImportQuestion } from "../import/outcome";
 import type { LayoutBuildRead } from "../layout-build/read";
 import { editDataOf } from "../stored-build/edit-data";
 import { storedBuildOfPaste } from "../stored-build/of-paste";
@@ -69,6 +69,9 @@ function storedOf(entities: readonly RawEntity[], inputs: Partial<ImportInputs> 
 
 const beltLanes = (read: LayoutBuildRead, entity: number): (ItemRef | null)[] | undefined =>
     read.build.belts.find(b => b.id === read.numbers.belts[entity])?.lanes.map(l => l.ingredient);
+
+const laneQuestions = (read: LayoutBuildRead): ImportQuestion[] =>
+    read.questions.filter((q): q is ImportQuestion => q.kind === "lane-item");
 
 // Shared fixtures for the five cases and the invariant suite.
 const SIDE_LOAD_INSIDE: RawEntity[] = [
@@ -145,7 +148,7 @@ describe("stated lane items across side-loads, splitters, multi-drops and downst
     it("on the same side-loaded belt open to outside, either offered answer is accepted without contradiction", () => {
         const base = storedOf(SIDE_LOAD_OUTSIDE);
         const base_read = readOf(base);
-        expect(base_read.questions.map(q => [q.key, q.candidates.map(c => typeof c === "string" ? c : c.name)])).toEqual([
+        expect(laneQuestions(base_read).map(q => [q.key, q.candidates.map(c => typeof c === "string" ? c : c.name)])).toEqual([
             ["lane-item:21:1", ["copper-plate", "iron-plate"]],
             ["lane-item:21:2", ["copper-plate", "iron-plate"]],
         ]);
@@ -233,7 +236,7 @@ describe("stated lane items across side-loads, splitters, multi-drops and downst
     it("two items dropped on one lane offer both answers and neither is a stated contradiction", () => {
         const base = storedOf(TWO_DROPS_ON_ONE_LANE);
         const base_read = readOf(base);
-        expect(base_read.questions.map(q => [q.key, q.candidates.map(c => typeof c === "string" ? c : c.name)])).toEqual([
+        expect(laneQuestions(base_read).map(q => [q.key, q.candidates.map(c => typeof c === "string" ? c : c.name)])).toEqual([
             ["lane-item:21:2", ["copper-plate", "steel-plate"]],
         ]);
         for (const item of [COPPER, STEEL]) {
@@ -246,7 +249,7 @@ describe("stated lane items across side-loads, splitters, multi-drops and downst
             ...AROUND, ...beltRow(0, 9),
             ...sideLoad(20, 2.5, -1, "iron-plate"), ...sideLoad(40, 8.5, -1, "copper-plate"),
         ]);
-        expect(readOf(both_at_outlet).questions.map(q => [q.key, q.candidates.map(c => typeof c === "string" ? c : c.name)])).toEqual([
+        expect(laneQuestions(readOf(both_at_outlet)).map(q => [q.key, q.candidates.map(c => typeof c === "string" ? c : c.name)])).toEqual([
             ["lane-item:21:1", ["copper-plate", "iron-plate"]],
         ]);
         for (const item of [COPPER, IRON]) {
@@ -336,7 +339,7 @@ describe("sample and fixture invariants for questions and confirming already-rea
                     if (next.build.stated_contradictions?.length) {
                         failures.push(`${name} ${q.key}=${candidate.name}: stated_contradictions=${JSON.stringify(next.build.stated_contradictions)}`);
                     }
-                    const still = next.questions.find(nq => nq.key === q.key);
+                    const still = laneQuestions(next).find(nq => nq.key === q.key);
                     if (still === undefined) {
                         accepted += 1;
                     } else if (q.reason === "fuel" && still.feed_conflict !== undefined) {
