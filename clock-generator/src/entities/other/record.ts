@@ -13,7 +13,6 @@ export const isCombinator = (prototype: unknown): boolean => COMBINATORS.has(pro
  */
 export const OTHER = recordKind({
     kind: "other",
-    types: [],
     blueprint: { orientation: value(z.number()) },
     stated: {},
 }, ({ entity_number, prototype }) => isCombinator(prototype)

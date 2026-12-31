@@ -7,6 +7,7 @@ import { entityOfRecord, recordOfEntity, type RecordRead } from "../../src/bluep
 import { readRecord } from "../../src/build/read-record";
 import type { CommonRecord } from "../../src/entities/record/common";
 import type { RecordKind } from "../../src/entities/record/kind";
+import { kindOf } from "../../src/entities/record/kinds";
 import { isCircuitWire } from "../../src/import/decode";
 import { at, DATA, type RawEntity } from "./layout-builds";
 
@@ -33,8 +34,7 @@ export const sampleEntities = (): SampleEntity[] => samples ??= sampleBlueprints
 export const typeOf = ({ name }: RawEntity): string | undefined => DATA.entity_footprint[name]?.type;
 
 /** The entities of the samples that are of this kind */
-export const samplesOf = ({ types, names }: RecordKind): SampleEntity[] =>
-    sampleEntities().filter(({ raw }) => names.includes(raw.name) || types.includes(typeOf(raw)!));
+export const samplesOf = ({ kind }: RecordKind): SampleEntity[] => sampleEntities().filter(({ raw }) => kindOf(raw.name, typeOf(raw)) === kind);
 
 /** The record of an entity. It throws where the entity has none. */
 export function readEntity<Record extends CommonRecord>(kind: RecordKind<Record>, raw: unknown, wired = false): RecordRead<Record> {

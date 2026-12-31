@@ -9,7 +9,7 @@ import type { FactorioData } from "../data/factorio-data-types";
 import { assembleWhole, chosenPartOf } from "../import/assemble";
 import { byNumber, DRILL_TYPES, geometryDataOf, speedDataOf, worldDataOf } from "../import/assemble-data";
 import type { BlueprintEntityRead } from "../import/blueprint-entities";
-import { decodeBlueprintJson } from "../import/decode";
+import { decodeBlueprintJson, type DecodedBlueprint } from "../import/decode";
 import { geometryOf } from "../import/geometry";
 import { isBlockingQuestion, type ImportBuild, type ImportInputs, type ImportNumbers, type ImportProblem, type ImportQuestion } from "../import/outcome";
 import { placesOf } from "../import/question-layout";
@@ -68,7 +68,10 @@ function misplacedNumber({ additions, circuit_set, section }: LayoutBuild, prese
     return undefined;
 }
 
-function inputsOf({ setpoint, research, section, additions }: LayoutBuild, stated: Pick<ImportInputs, "answers" | "lane_values" | "numbers">): ImportInputs {
+/** What a build states beside its entities, whatever its format */
+export type BuildStatements = Pick<LayoutBuild, "setpoint" | "research" | "advanced" | "section" | "additions" | "numbers">;
+
+function inputsOf({ setpoint, research, section, additions }: BuildStatements, stated: Pick<ImportInputs, "answers" | "lane_values" | "numbers">): ImportInputs {
     const entities = Object.entries(additions?.entities ?? {});
     const selection = section?.entities ?? [];
     const product = section?.product;
@@ -83,7 +86,7 @@ function inputsOf({ setpoint, research, section, additions }: LayoutBuild, state
     };
 }
 
-function configOf(build: ImportBuild, { setpoint: { item, items_per_second, copies, copy_offset, counts }, advanced }: LayoutBuild): Config | null {
+function configOf(build: ImportBuild, { setpoint: { item, items_per_second, copies, copy_offset, counts }, advanced }: BuildStatements): Config | null {
     if (item === null) return null;
     const offset = copy_offset ?? build.copy_offset;
     const output_lines = build.output_lines && outputLinesAtSetpoint(build.output_lines, build.output_lines_item, { item, copies });
@@ -138,7 +141,12 @@ function readShaped(layout_build: LayoutBuild, data: FactorioData): LayoutBuildO
     if (decoded.kind === "problem") return decoded;
 
     const { circuit_wires: _wires, ...blueprint } = decoded;
-    const entities = withCircuitSet(read, layout_build.circuit_set);
+    return readDecoded({ ...blueprint, entities: withCircuitSet(read, layout_build.circuit_set) }, layout_build, data);
+}
+
+/** The rows, questions and configuration of these entities, as the import sees them, with what the build states */
+export function readDecoded(blueprint: DecodedBlueprint, layout_build: BuildStatements, data: FactorioData): LayoutBuildOutcome {
+    const { entities } = blueprint;
     const admitted = admitWorldEntities(entities).entities;
     const world = worldOf(admitted, worldDataOf(data));
     const geometry = geometryOf(world, admitted, geometryDataOf(data));
@@ -152,7 +160,7 @@ function readShaped(layout_build: LayoutBuild, data: FactorioData): LayoutBuildO
     const numbers = rowNumbersOf(world, geometry, data, layout_build.numbers);
     const inputs = inputsOf(layout_build, { answers: answersOf([...on_entities, ...lines]), lane_values: laneValuesOf(lines), numbers });
     const importWith = (asked: ImportInputs) => {
-        const whole = assembleWhole({ ...blueprint, entities }, asked, data);
+        const whole = assembleWhole(blueprint, asked, data);
         return "kind" in whole ? { whole, outcome: whole } : { whole, outcome: chosenPartOf(whole, asked, data) };
     };
     const first = importWith(inputs);

@@ -2,7 +2,7 @@
 import { decodeBlueprintFileBrowser } from "../blueprints/serde-browser";
 import type { FactorioData } from "../data/factorio-data-types";
 import { geometryDataOf, worldDataOf } from "../import/assemble-data";
-import { decodeBlueprint } from "../import/decode";
+import { decodeBlueprint, type DecodedBlueprint } from "../import/decode";
 import { geometryOf } from "../import/geometry";
 import type { ImportBuild, ImportInputs, ImportProblem } from "../import/outcome";
 import { isCombinator, withoutCircuits } from "../import/stored-blueprint";
@@ -11,6 +11,7 @@ import { additionsOf, type Addition } from "./answers";
 import { circuitSetOf } from "./circuits";
 import { LAYOUT_BUILD_FORMAT } from "./format";
 import { rowNumbersOf } from "./numbers";
+import type { BuildStatements } from "./read";
 import { isHeldBack, isImportAdditionUsed, isLaneAnswerStated } from "./rows";
 import type { EntityAddition, LayoutBuild } from "./schema";
 
@@ -67,22 +68,29 @@ function sectionOf({ selection, product, sectionProduct }: ImportInputs, kept: R
 export function layoutBuildOfPaste(text: string, inputs: ImportInputs, build: ImportBuild, data: FactorioData, choices: PasteChoices): LayoutBuild | { kind: "problem"; problem: ImportProblem } {
     const decoded = decodeBlueprint(text);
     if (decoded.kind === "problem") return decoded;
+    const circuit_set = circuitSetOf(decoded.entities, data);
+    return {
+        format: LAYOUT_BUILD_FORMAT,
+        blueprint: withoutCircuits(decodeBlueprintFileBrowser(text.trim()).blueprint),
+        ...statementsOfPaste(decoded, inputs, build, data, choices),
+        ...(Object.keys(circuit_set).length > 0 && { circuit_set }),
+    };
+}
+
+/** What a build of this paste states beside its entities, with a number for each entity that can be a row */
+export function statementsOfPaste(decoded: DecodedBlueprint, inputs: ImportInputs, build: ImportBuild, data: FactorioData, choices: PasteChoices): BuildStatements & Pick<LayoutBuild, "name"> {
     const { name, items_per_second, counts, copy_offset, advanced, machines } = choices;
     const { profile, template, bonuses } = inputs.research;
-    const circuit_set = circuitSetOf(decoded.entities, data);
     const admitted = admitWorldEntities(decoded.entities).entities;
     const world = worldOf(admitted, worldDataOf(data));
     return {
-        format: LAYOUT_BUILD_FORMAT,
         ...(name !== undefined && { name }),
-        blueprint: withoutCircuits(decodeBlueprintFileBrowser(text.trim()).blueprint),
         setpoint: { item: inputs.setpoint?.item ?? null, items_per_second, copies: inputs.setpoint?.copies ?? 1,
             ...(copy_offset !== undefined && { copy_offset }), ...(counts !== undefined && { counts }) },
         research: { profile, template, bonuses },
         ...(advanced !== undefined && { advanced }),
         ...sectionOf(inputs, new Set(decoded.entities.filter(entity => !isCombinator(entity)).map(entity => entity.entity_number))),
         ...additionTables(chosenAdditions(inputs, build, machines)),
-        ...(Object.keys(circuit_set).length > 0 && { circuit_set }),
         numbers: rowNumbersOf(world, geometryOf(world, admitted, geometryDataOf(data)), data),
     };
 }

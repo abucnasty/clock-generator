@@ -5,7 +5,6 @@ import { recordKind, type RecordOfKind } from "../record/kind";
 
 export const UNDERGROUND_BELT = recordKind({
     kind: "underground-belt",
-    types: ["underground-belt"],
     blueprint: { type: value(z.enum(["input", "output"])) },
     stated: {
         ...STATED_ON_BELT,

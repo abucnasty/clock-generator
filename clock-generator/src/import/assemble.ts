@@ -11,7 +11,7 @@
 import { machineCanMake } from "../entities/machine/machine-rule";
 import { isRecipeRef, sameItem, type ItemRef } from '../data/item-ref';
 import type { FactorioData } from '../data/factorio-data-types';
-import { decodeBlueprint, type DecodeOutcome } from './decode';
+import { decodeBlueprint, type DecodedBlueprint } from './decode';
 import { resolveInserterFilters } from './flows-helpers';
 import type { ImportBuild, ImportInputs, ImportNote, ImportOutcome, ImportUnit } from './outcome';
 import { productSections, removedEntities, selectedUnits, type TerminalProduct } from './parts';
@@ -39,21 +39,19 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     return decoded.kind === "problem" ? { kind: "problem", problem: decoded.problem } : assembleDecoded(decoded, inputs, data);
 }
 
-type Decoded = Extract<DecodeOutcome, { kind: "blueprint" }>;
-
 /** The build of a blueprint that is decoded already. Pure, as `assembleImport`. */
-function assembleDecoded(decoded: Decoded, inputs: ImportInputs, data: FactorioData): ImportOutcome {
+function assembleDecoded(decoded: DecodedBlueprint, inputs: ImportInputs, data: FactorioData): ImportOutcome {
     const whole = assembleWhole(decoded, inputs, data);
     return "kind" in whole ? whole : chosenPartOf(whole, inputs, data);
 }
 
 /** The build of the whole blueprint, with what a cut and the lanes of a saved build read of it */
 export type AssembledWhole = Exclude<ReturnType<typeof assemble>, { kind: "problem" }> & {
-    decoded: Decoded; entities: Decoded["entities"]; world: BuildWorld; paste_notes: ImportNote[]; inserter_filters: ReturnType<typeof resolveInserterFilters>;
+    decoded: DecodedBlueprint; entities: DecodedBlueprint["entities"]; world: BuildWorld; paste_notes: ImportNote[]; inserter_filters: ReturnType<typeof resolveInserterFilters>;
 };
 
 /** The import of all that is in the blueprint, before a section is cut from it */
-export function assembleWhole(decoded: Decoded, inputs: ImportInputs, data: FactorioData): AssembledWhole | Extract<ImportOutcome, { kind: "problem" }> {
+export function assembleWhole(decoded: DecodedBlueprint, inputs: ImportInputs, data: FactorioData): AssembledWhole | Extract<ImportOutcome, { kind: "problem" }> {
     const { entities: admitted, invalid, duplicates } = admitWorldEntities(decoded.entities);
     const recipe_choices: NonNullable<ImportBuild["circuit_recipe_choices"]> = [];
     const options_by_machine = new Map<string, string[]>();

@@ -9,7 +9,6 @@ const INVENTORY = object({}, { bar: value(z.number().int().min(0)), filters: FIL
 /** A car, a tank or a cargo wagon, which a build uses as a chest */
 export const VEHICLE = recordKind({
     kind: "vehicle",
-    types: ["car", "cargo-wagon"],
     blueprint: {
         orientation: value(z.number()),
         /** The slots of a wagon */

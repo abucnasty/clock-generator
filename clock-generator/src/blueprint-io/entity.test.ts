@@ -9,7 +9,7 @@ import { entityOfRecord, recordOfEntity } from "./entity";
 
 /** A kind with an object, rows, and rows in rows, as inserters, splitters and requester chests have them */
 const MADE_UP = recordKind({
-    kind: "made-up", types: [],
+    kind: "other",
     blueprint: {
         filter: object({}, { name: value(z.string()) }),
         filters: rows({ index: value(z.number()) }, { name: value(z.string()) }),
@@ -89,5 +89,5 @@ describe("the items of an entity", () => {
 });
 
 it("refuses a kind that states a field twice", () => {
-    expect(() => recordKind({ kind: "twice", types: [], blueprint: { quality: value(z.string()) }, stated: {} })).toThrow("The record of twice states quality twice");
+    expect(() => recordKind({ kind: "other", blueprint: { quality: value(z.string()) }, stated: {} })).toThrow("The record of other states quality twice");
 });

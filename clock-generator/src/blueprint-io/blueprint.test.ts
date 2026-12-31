@@ -2,27 +2,14 @@
 import { describe, expect, it } from "vitest";
 import { comparable, sampleBlueprints, throughRecord, typeOf } from "../../tests/import/entity-records";
 import { at, blueprintOf, DATA, encode, type Raw, type RawEntity } from "../../tests/import/layout-builds";
-import { BEACON } from "../entities/beacon/record";
-import { BELT } from "../entities/belt/record";
-import { CHEST } from "../entities/chest/record";
-import { DRILL } from "../entities/drill/record";
-import { FLUID } from "../entities/fluid/record";
-import { INSERTER } from "../entities/inserter/record";
-import { LOADER } from "../entities/loader/record";
-import { MACHINE } from "../entities/machine/record";
-import { isCombinator, OTHER } from "../entities/other/record";
-import type { RecordKind } from "../entities/record/kind";
-import { ROCKET_SILO } from "../entities/rocket-silo/record";
-import { SPLITTER } from "../entities/splitter/record";
-import { UNDERGROUND_BELT } from "../entities/underground-belt/record";
-import { VEHICLE } from "../entities/vehicle/record";
+import { isCombinator } from "../entities/other/record";
+import { recordKindOf } from "../entities/record/all";
+import { kindOf } from "../entities/record/kinds";
 import { decodeBlueprint, isCircuitWire } from "../import/decode";
 import { readBlueprint, writtenBlueprint, type BlueprintRead } from "./blueprint";
 import { recordOfEntity } from "./entity";
 
-const KINDS: RecordKind[] = [BELT, UNDERGROUND_BELT, SPLITTER, LOADER, FLUID, MACHINE, INSERTER, DRILL, BEACON, CHEST, VEHICLE, ROCKET_SILO];
-/** A name counts before the type, for an entity that the game data does not have. Each type has a kind (last test of this file). */
-const kindOf = (raw: RawEntity): RecordKind => KINDS.find(({ names }) => names.includes(raw.name)) ?? (typeOf(raw) === undefined ? OTHER : KINDS.find(({ types }) => types.includes(typeOf(raw)!))!);
+const recordKindFor = (raw: RawEntity) => recordKindOf(kindOf(raw.name, typeOf(raw)));
 
 function read(blueprint: unknown): BlueprintRead {
     const outcome = readBlueprint(blueprint);
@@ -42,7 +29,7 @@ describe("a blueprint of the samples", () => {
         for (const { file, blueprint } of samples) {
             const { head, entities, repeated, wrong } = read(blueprint);
             expect([repeated, wrong], file).toEqual([[], []]);
-            const back = writtenBlueprint(JSON.parse(JSON.stringify(head)), entities.map(({ raw, wired }) => throughRecord(kindOf(raw as RawEntity), raw, wired)));
+            const back = writtenBlueprint(JSON.parse(JSON.stringify(head)), entities.map(({ raw, wired }) => throughRecord(recordKindFor(raw as RawEntity), raw, wired)));
             expect({ ...back, entities: back.entities.map(entity => comparable(entity as Raw)) }, file).toEqual({
                 ...blueprint, entities: blueprint.entities.filter(({ name }) => !isCombinator(name)).map(comparable),
                 ...(blueprint.wires && { wires: blueprint.wires.filter(wire => !isCircuitWire(wire)) }),
@@ -91,7 +78,7 @@ describe("what a build keeps beside the entities", () => {
         ], { wires: [[7, 4, 5, 1], [5, 1, 6, 2], [1, 5, 2, 5], [7, 3, 7, 1], [1, 2, 8, 1]] });
         const { head, entities, wrong } = read(blueprint);
         expect([head.wires, wrong]).toEqual([[[1, 5, 2, 5]], []]);
-        const records = entities.map(({ raw, wired }) => recordOfEntity(kindOf(raw as RawEntity), raw, { wired })).map(read => read.kind === "record" && read.record);
+        const records = entities.map(({ raw, wired }) => recordOfEntity(recordKindFor(raw as RawEntity), raw, { wired })).map(read => read.kind === "record" && read.record);
         expect(records).toMatchObject([{ kind: "splitter", circuit_set: { filter: true } }, { kind: "belt", circuit_set: { enabled: true } }, { kind: "other" }, { kind: "other" }, { kind: "loader", circuit_set: { enabled: true } }]);
         expect(JSON.stringify([head, records])).not.toMatch(/combinator|control_behavior|decider/);
         expect(written(blueprint)).toMatchObject({ wires: [[1, 5, 2, 5]] });
@@ -172,7 +159,10 @@ describe("a blueprint that the game did not write", () => {
     });
 });
 
-it("gives each type of the game data to one kind", () => {
-    const known = new Set(Object.values(DATA.entity_footprint).map(({ type }) => type));
-    expect(KINDS.flatMap(({ types }) => types).sort()).toEqual([...known].sort());
+it("gives each type of the game data to a kind, and what the data does not have to `other`", () => {
+    const types = new Set(Object.values(DATA.entity_footprint).map(({ type }) => type));
+    expect(types.size).toBeGreaterThan(20);
+    expect([...types].filter(type => kindOf("any", type) === "other")).toEqual([]);
+    // the name counts before the type
+    expect([kindOf("ee-infinity-loader", undefined), kindOf("ee-infinity-loader", "container"), kindOf("small-lamp", undefined), kindOf("small-lamp", "lamp")]).toEqual(["loader", "loader", "other", "other"]);
 });
