@@ -298,24 +298,9 @@ export type LeftOutDrillCode = Extract<NoteCode, `drill:${string}` | `drill-left
 
 /**
  * A mining drill of the blueprint that the import leaves out: as the blueprint places it, with the code of the one note that
- * gives the reason. A drill whose ore is still asked is not left out.
+ * gives the reason (and `reason` when a stated value took it out). A drill whose ore is still asked is not left out.
  */
-export type LayoutLeftOutDrill = { entity_number: number; name: string; position: { x: number; y: number }; direction: number; code: LeftOutDrillCode };
-
-/**
- * Calculated values of a belt line that has a stated direction, lane end, carrying secondary setpoint or sharing,
- * for Reset in the layout editor. Keyed by `LayoutLine.first`; omitted from `ImportLayout` when empty.
- */
-export interface CalculatedBeltValues {
-    /** First piece of the belt line (`LayoutLine.first`) */
-    line: number;
-    /** Calculated `flow_direction` (null when geometry gives none); present when `flow_direction` is stated */
-    flow_direction?: BeltConfig["flow_direction"] | null;
-    /** Calculated `lane_end` kind by physical lane (null when none is written on the row); present when `lane_end` or carrying `export_rate` is stated */
-    lane_end?: Partial<Record<1 | 2, "dead_end" | "infinite" | "unknown" | null>>;
-    /** Calculated `sharing` by physical lane (null when none is written on the row); present when `sharing` is stated */
-    sharing?: Partial<Record<1 | 2, (typeof SHARING_ANSWERS)[number] | null>>;
-}
+export type LayoutLeftOutDrill = { entity_number: number; name: string; position: { x: number; y: number }; direction: number; code: LeftOutDrillCode; reason?: string };
 
 /** What the layout view can draw; nothing of it is written into the configuration */
 export interface ImportLayout {
@@ -340,12 +325,6 @@ export interface ImportLayout {
     route_pieces?: LayoutRoutePiece[];
     /** Sorted entity numbers of unpaired underground entrances ending walked output lines (from `output-walk.ts`, before `outputEndAnswers` filtering). */
     unpaired_output_entrances?: number[];
-    /** Rowless lines (such as splitters or belts past a splitter) whose stated stack size was read by the output-line walk; omitted when empty. */
-    walked_stack_lanes?: { line: number; lane: 1 | 2 }[];
-    /** Lines walked for output lines that have a stated lane item; omitted when empty. */
-    walked_item_lanes?: { line: number; lane: 1 | 2 }[];
-    /** Calculated direction, lane ends and sharing beside stated ones, sorted by `line`; omitted when empty. */
-    calculated_belts?: CalculatedBeltValues[];
 }
 
 /** The lists of the configuration that an entity of the blueprint can be a row of */
@@ -638,8 +617,6 @@ export interface ImportBuild {
     circuit_recipe_choices?: { entity_number: number; options: string[] }[];
     /** Requester chests whose affected routes cannot be modelled in this selection. */
     requester_blockers?: RequesterBlocker[];
-    /** Stated-contents chests whose starting contents are unused because an unknown incoming feed remains. */
-    unknown_feed_chests?: number[];
     /** Rocket silos of this selection whose cargo the build cannot load, by entity number; absent where there is none */
     silo_blockers?: SiloBlocker[];
     /** The five lists, in the configuration's own types, each sorted by id. In a saved build each is in the order of the entity numbers, whatever the ids are. */

@@ -49,7 +49,7 @@ function rowsOf(build: LayoutBuild, read: LayoutRead | null): ConfigFormData {
     if (read?.kind !== 'read') return { ...ownValues(build), machines: [], inserters: [], belts: [], chests: [] };
     const { machines, drills, inserters, belts, chests, fluid_topology, research, ground_inserters } = read.build;
     // without a configuration (a question is open, or the setpoint has no item) the rows are shown as the import has them
-    const config = read.config ?? { ...ownValues(build), machines, drills: { configs: drills }, inserters, belts, chests, fluid_topology, research } as Config;
+    const config = read.status === 'ready' ? read.config : { ...ownValues(build), machines, drills: { configs: drills }, inserters, belts, chests, fluid_topology, research } as Config;
     return { ...configToFormData(config, 'blueprint'), ...(ground_inserters?.length && { _ground_inserters: ground_inserters }) };
 }
 
@@ -170,7 +170,7 @@ export function rowsWaitOf({ _layout: layout, setpoint }: ConfigFormData): RowsW
     if (!layoutTakesSetpoint(setpoint)) return 'incomplete';
     if (layout.read === null) return 'reading';
     if (layout.read.kind === 'failed') return 'failed';
-    return layout.read.kind === 'read' && layout.read.config !== null ? null : 'incomplete';
+    return layout.read.kind === 'read' && layout.read.status === 'ready' ? null : 'incomplete';
 }
 
 /** In place of the key of the rows while they are not those of the build: no clocks and no check have it */

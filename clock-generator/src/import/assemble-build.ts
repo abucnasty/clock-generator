@@ -2,7 +2,6 @@ import { compareItems, isItemRef, ItemSet, recipeRef, sameItem, type ItemQuality
 import * as O from 'fp-ts/Option';
 import type { BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, MiningDrillConfig } from '../config';
 import type { OutputLines } from '../config/output-lines';
-import type { ResearchBase } from '../config/research-block';
 import { decodedItemRef, slotFilterRowStanding } from '../config/chest-filters';
 import { laneStack, MAX_BELT_STACK_SIZE } from '../config/research-values';
 import { inferSuggestedTarget, suggestedTargetOf } from '../config/suggested-target';
@@ -19,20 +18,20 @@ import type { DecodeOutcome } from './decode';
 import { askExportRates, byProductLanesOf, withExports } from './export-lanes';
 import { fluidTopologyOf } from './fluid-topology';
 import { modeledFluidProducts } from '../config/setpoint-refusal';
-import { drillBeltsOf, drillTargetRow, type DrillBelts } from './drill-belts';
+import { drillBeltsOf, drillTargetRow, type DrillBelts, type RefusedBeltDrill } from './drill-belts';
 import { flowsOf } from './flows';
 import { isFilledByBuild } from './front-end-supply';
 import { knownLaneItem, laneSettledEmpty, resolveInserterFilters, type FlowsData, type FlowsInputs } from './flows-helpers';
 import { laneAtHeadOf, pathPositionsOf, type PlaceOnPath, type BuildGeometry, type EndEntity } from './geometry-paths';
 import { idsOf, type BuildIds, type DrillId, type IdsData, type InserterId } from './ids';
-import type { DropLane, DropPosition, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, NoteCode, OutputEndAnswer, OutputLine } from './outcome';
+import type { DropLane, DropPosition, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, LayoutHeldBack, NoteCode, OutputEndAnswer, OutputLine } from './outcome';
 import { NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, OUTPUT_END_DEFAULT, READ_KINDS, SHARING_ANSWERS } from './outcome';
 import { withPlaceNumbers, withRowNumbers } from './numbered-ids';
 import { placesOf, questionLayoutOf } from './question-layout';
 import { siloBlockersOf } from './silo-blockers';
 import { cutLaneRoles, partsOf, productSections, suppliedCutLanes, terminalProductsOf, type TerminalProduct } from './parts';
-import { beltBaseOf, laneStackAt, singleItemFeedersOf, singleItemLanesOf, statedStackAt, withStatedPhysical, type SingleItemFeeders } from './single-item-lanes';
-import { speedsOf, type SpeedData, type SpeedResult } from './speeds';
+import { laneStackAt, singleItemFeedersOf, singleItemLanesOf, statedStackAt, type SingleItemFeeders } from './single-item-lanes';
+import { speedsOf, type BeaconReach, type SpeedData, type SpeedResult } from './speeds';
 import type { LaneDrops } from './shared-lanes';
 import { splitterFeedsOf } from './splitter-feeds';
 import { throttlesOf } from './throttles';
@@ -41,11 +40,12 @@ import { tileOf, type BuildWorld, type Point } from './world';
 import { walkOutputLines } from './output-walk';
 import { BELT_LEFT_OUT_NOTES, CHEST_TYPES, CIRCUIT_NOTES, DRILL_TYPES, FLOWS_UNREAD_NOTES, GEOMETRY_NOTES, ID_DIFFERENCE_NOTES, ID_PROBLEM_NOTES, LEFT_OUT_INSERTER_NOTES, Notes, PICKUP_NOTES, QUESTION_ORDER, RECYCLER_NOTES, SPEED_PROBLEM_NOTES, SPEED_UNREAD_NOTES, WORLD_NOTES, byNumber, compareText, flowsDataOf, geometryDataOf, idsDataOf, itemsOfFilters, leftOutDrillsOf, notClockedOf, own, pickupPlacesOf, position, speedDataOf, unknownRecipeCauses, unknownRecipesOf, worstOf } from './assemble-data';
 import type { Cut, PickupRefusal } from './assemble-data';
-import { addBeltNotes, calculatedBeltsOf } from './belt-overrides';
+import { addBeltNotes, statedEmptyInserterReason, statedEmptyLinesOf } from './belt-overrides';
 import { machineSpeedFields, withStatedMachineProductivity } from './machine-overrides';
 import { chestContentsField, chestsForSuggestion, frontEndSupplyOf, siloCraftingSpeedField, withInserterEnableControl, withSiloOverrides } from './entity-overrides';
 import { beltRowOf, withSharedLaneTiles } from './assemble-belts';
 import { buildImportSpeeds, outputLinesOf, readEntityCounts, terminalsAtCut } from './assemble-output-lines';
+import { collectAssemblyMarks, researchRows, type AssemblyMarks, type FrontEndMark } from './stated-marks';
 
 /** Where the entities stand, and what follows from that alone. That of a section is without the others, but for what they drop onto its belts. */
 export interface Placed { world: BuildWorld; geometry: BuildGeometry }
@@ -53,8 +53,8 @@ export interface Placed { world: BuildWorld; geometry: BuildGeometry }
 export function assemble(
     entities: readonly BuildEntity[], inputs: ImportInputs, data: FactorioData, { world, geometry }: Placed,
     paste_notes: readonly ImportNote[], inserter_filters: ReturnType<typeof resolveInserterFilters>,
-    blueprint: Pick<Extract<DecodeOutcome, { kind: "blueprint" }>, "tiles" | "version">, cut?: Cut, refused_belt_drills: readonly number[] = [],
-): { build: ImportBuild; geometry: BuildGeometry; flows: ReturnType<typeof flowsOf>; all_units: ImportUnit[]; products: TerminalProduct[]; outside_feed_keys: ReadonlySet<string>; lane_drops: LaneDrops; settled: Cut["settled"]; singleItemFeeders: SingleItemFeeders; drill_belts: DrillBelts }
+    blueprint: Pick<Extract<DecodeOutcome, { kind: "blueprint" }>, "tiles" | "version">, cut?: Cut, refused_belt_drills: readonly RefusedBeltDrill[] = [],
+): { build: ImportBuild; geometry: BuildGeometry; flows: ReturnType<typeof flowsOf>; all_units: ImportUnit[]; products: TerminalProduct[]; outside_feed_keys: ReadonlySet<string>; lane_drops: LaneDrops; settled: Cut["settled"]; singleItemFeeders: SingleItemFeeders; drill_belts: DrillBelts; marks: AssemblyMarks; walked_stacks: ReadonlySet<string>; walked_items: ReadonlySet<string>; beacon_reach: readonly BeaconReach[] }
     | Extract<ImportOutcome, { kind: "problem" }> {
     const entity_of = entitiesByNumber(entities);
     const build_entities = [...entity_of.values()];
@@ -68,7 +68,7 @@ export function assemble(
     const singleItemFeeders = cut?.singleItemFeeders ?? singleItemFeedersOf(world, geometry, entity_of, data);
     const drill_belts: DrillBelts = new Map([
         ...cut?.drill_belts ?? drillBeltsOf({ world, geometry, entity_of, speeds, singleItemFeeders, inputs, data }),
-        ...refused_belt_drills.map((n) => [n, { reason: "onto-belt" }] as const)]);
+        ...refused_belt_drills.map(({ entity_number, ...entry }) => [entity_number, entry] as const)]);
     const flows_inputs: FlowsInputs = { answers, drill_belts,
         ...(inputs.lane_values !== undefined && { lane_values: inputs.lane_values }),
         ...(inputs.machine_fuels !== undefined && { machine_fuels: inputs.machine_fuels }),
@@ -158,9 +158,13 @@ export function assemble(
     // (f) where the blueprint cannot show whether the copies share a line, and the user has more than one copy, it asks
     const copies = inputs.setpoint?.copies ?? 1;
     const sharing_answer = new Map<number, (typeof SHARING_ANSWERS)[number]>();
+    const asks_sharing_lines = new Set<number>();
+    const belt_by_line = new Map(ids.lines.flatMap(l => l.belt === null ? [] : [[l.line, ids.belts.find(b => b.id === l.belt)] as const]));
     for (const first of arm_lines) {
         const line = line_of.get(first)!;
-        if (!line.sharing.some((s, index) => s.basis === "default" && inputs.lane_values?.[`${first}:${index + 1}`]?.sharing === undefined) || !(copies > 1)) continue;
+        if (belt_by_line.get(first)?.lane_lines === null || !(copies > 1)) continue;
+        if (line.sharing.some(s => s.basis === "default")) asks_sharing_lines.add(first);
+        if (!line.sharing.some((s, index) => s.basis === "default" && inputs.lane_values?.[`${first}:${index + 1}`]?.sharing === undefined)) continue;
         const key = `lane-sharing:${first}`;
         const answer = own(answers, key);
         const sharing = SHARING_ANSWERS.find(value => !isItemRef(answer) && value === answer);
@@ -182,7 +186,7 @@ export function assemble(
 
     // ------------------------------------------------ drills (g)
     const drill_flow = new Map(flows.drills.map((d) => [d.entity_number, d]));
-    const drillDraft = (d: DrillId, with_stated_productivity = false) => {
+    const drillDraft = (d: DrillId) => {
         const e = entity_of.get(d.entity_number)!;
         const row = speed_of.get(d.entity_number);
         const stated = inputs.drill_overrides?.[d.entity_number];
@@ -192,7 +196,7 @@ export function assemble(
             type: e.prototype as MiningDrillConfig["type"],
             mined_item_name: item,
             speed_bonus: stated?.speed_bonus ?? row?.speed_bonus?.toDecimal() ?? 0,
-            productivity: (with_stated_productivity ? stated?.productivity : undefined) ?? percent(row?.productivity),
+            productivity: percent(row?.productivity),
             target: drillTargetRow(d.target),
             ...(stated?.enable_control !== undefined && { overrides: { enable_control: stated.enable_control } }),
             position: position(e),
@@ -224,10 +228,10 @@ export function assemble(
     const throttle_chests = new Set(throttles.map((t) => t.chest));
     // an inserter left out gets one note, the first that holds: a throttle, its pickup, its drop
     const left_out_inserters = new Set<number>();
-    const leaveOut = (code: NoteCode, entity_number: number) => {
+    const leaveOut = (code: NoteCode, entity_number: number, reason?: string) => {
         if (left_out_inserters.has(entity_number)) return;
         left_out_inserters.add(entity_number);
-        notes.add(code, entity_number);
+        notes.add(code, entity_number, reason === undefined ? {} : { reason });
     };
     for (const t of throttles) {
         leaveOut("inserter-left-out:throttle", t.inserter);
@@ -273,7 +277,8 @@ export function assemble(
 
     // ------------------------------------------------ inserters (b, e)
     const splitter_feeds = splitterFeedsOf(world, geometry, flows.drop_hands, ids.belts, kept_inserters, entity_of);
-    const inserterRow = (i: InserterId, notes: Notes): InserterConfig => {
+    const front_end_marks = new Map<number, FrontEndMark>();
+    const inserterRow = (i: InserterId, notes: Notes, record_marks = false): InserterConfig => {
         const e = entity_of.get(i.entity_number)!;
         let source: Record<string, unknown> = { type: i.source.type, id: i.source.id };
         if (i.source.type === "belt") {
@@ -299,6 +304,7 @@ export function assemble(
             const near_lane = laneAtHeadOf(place, pickup?.near_lane.value ?? null);
             const assumed_kept_fed = refusal === null && layout === "front-straight-end" && !isFilledByBuild(world, geometry.landings, world.piece(pickup!.piece)!);
             const supply = frontEndSupplyOf(layout, assumed_kept_fed, inputs.inserter_overrides?.[i.entity_number]);
+            if (record_marks) front_end_marks.set(i.entity_number, { front_straight_end: layout === "front-straight-end", calculated: assumed_kept_fed ? "kept_fed" : null });
             source = {
                 ...source,
                 ...(splitter_feeds.has(i.entity_number) && { splitter_feeds: splitter_feeds.get(i.entity_number) }),
@@ -353,7 +359,7 @@ export function assemble(
             direction: e.direction,
         } as unknown as InserterConfig, inputs.inserter_overrides?.[i.entity_number]);
     };
-    const inserters: InserterConfig[] = kept_inserters.map((i) => inserterRow(i, notes));
+    const inserters: InserterConfig[] = kept_inserters.map((i) => inserterRow(i, notes, true));
 
     // ------------------------------------------------ chests (b)
     const slotFiltersOf = (e: BuildEntity) => itemsOfFilters(ofKind(e, "vehicle")?.inventory?.filters, () => notes.add("filter-no-item:inventory", e.entity_number))
@@ -434,7 +440,8 @@ export function assemble(
     for (const d of ids.differences) notes.add(ID_DIFFERENCE_NOTES[d.code], d.entity_number, d.lane === undefined ? {} : { lane: d.lane });
     for (const p of ids.problems) notes.add(ID_PROBLEM_NOTES[p.code], p.entity_number ?? 0);
     // a belt line with no id: nothing is known to move on it, or the flows put no item on it
-    for (const l of ids.lines) if (l.why === "no-value" || l.why === "no-item") notes.add(BELT_LEFT_OUT_NOTES[l.why], l.line);
+    const stated_empty_lines = statedEmptyLinesOf(ids, flows.applied_lanes);
+    for (const l of ids.lines) if (l.why === "no-value" || l.why === "no-item") notes.add(BELT_LEFT_OUT_NOTES[l.why], l.line, stated_empty_lines.has(l.line) ? { reason: "left out: its lanes are stated as empty, so it carries no item." } : {});
 
     // ------------------------------------------------ the crafting machines that get no row: one note each, with the first reason that holds
     const not_clocked = notClockedOf(world, build_entities, flows, ids);
@@ -446,33 +453,22 @@ export function assemble(
         notes.add(code, entity_number);
     }
 
-    // ------------------------------------------------ research (h): the base, then the profile's numbers on it
-    const base: ResearchBase = {
-        machines: machine_base,
-        drills: drills.map((d) => ({ id: d.id, productivity: d.productivity })),
-        silos: chests.flatMap((c) => {
-            if (c.type !== "rocket-silo") return [];
-            const e = entity_of.get(kept_chests.find((x) => x.id === c.id)!.entity_number)!;
-            const recipe = ofKind(e, "rocket-silo")?.recipe ?? own(data.rocket_silo, e.prototype)?.fixed_recipe ?? "";
-            return [{ id: c.id, recipe, productivity: c.productivity ?? 0 }];
-        }),
-        inserters: kept_inserters.map((i) => {
-            const override = ofKind(entity_of.get(i.entity_number), "inserter")?.override_stack_size;
-            return { id: i.id, ...(override !== undefined && override > 0 && { stack_size: override }) };
-        }),
-        belts: beltBaseOf(ids.belts, singleItemFeeders),
-    };
-    const researched = applyResearch({ machines, drills: { configs: drills }, inserters, belts, chests }, base, inputs.research, data);
+    // ------------------------------------------------ research (h): the base, then the profile's numbers and stated physical overrides
+    const { base, researched, applied: listed, calculated: listed_calc } = researchRows({
+        machines, machine_base, machine_ids: ids.machines, drills, drill_ids: ids.drills,
+        inserters, inserter_ids: kept_inserters, belts, belt_ids: ids.belts, chests, chest_ids: kept_chests,
+        entity_of, singleItemFeeders, inputs, data,
+    });
     base.inserters.forEach(({ stack_size: wanted }, index) => {
         const hand = researched.build.inserters[index].stack_size;
         if (wanted !== undefined && hand !== undefined && wanted > hand) notes.add("inserter:hand-capped", kept_inserters[index].entity_number, { value: hand });
     });
 
     // ------------------------------------------------ the setpoint the machines suggest (g)
-    const listed = withStatedPhysical(researched.build, ids, inputs);
     listed.machines = withStatedMachineProductivity(listed.machines, ids.machines, inputs.machine_overrides);
     const suggestion_chests = chestsForSuggestion(listed.chests ?? [], kept_chests, inputs.chest_overrides);
-    listed.chests = withSiloOverrides(listed, kept_chests, inputs.chest_overrides, data, flows_data);
+    const { chests: silo_chests, auto_remove_cargo } = withSiloOverrides(listed, kept_chests, inputs.chest_overrides, data, flows_data);
+    listed.chests = silo_chests;
     const machine_number = new Map(ids.machines.map(entry => [entry.id, entry.entity_number]));
     const products = terminalProductsOf(
         listed.machines.map(machine => ({ machine, entity_number: machine_number.get(machine.id)! })),
@@ -641,7 +637,7 @@ export function assemble(
         const ground_pickup = ends !== undefined && isEmptyGround(ends.pickup, ends.source, ends.source_candidates);
         const ground_drop = ends !== undefined && isEmptyGround(ends.drop, ends.sink, ends.sink_candidates);
         if (ends === undefined || (!ground_pickup && !ground_drop)) {
-            leaveOut(LEFT_OUT_INSERTER_NOTES[i.end], i.entity_number);
+            leaveOut(LEFT_OUT_INSERTER_NOTES[i.end], i.entity_number, statedEmptyInserterReason(i.end, ends, line_of_piece, stated_empty_lines));
             continue;
         }
         const pickup = ground_pickup ? tileKey(tileOf(ends.pickup)) : undefined;
@@ -653,23 +649,27 @@ export function assemble(
         ground_ends.set(i.entity_number, { end, pickup, drop, connected_number });
         leaveOut(`inserter-left-out:ground-${end}`, i.entity_number);
     }
-    const left_out_drills = leftOutDrillsOf(world, flows, ids, waiting_drills);
-    for (const { entity_number, code } of left_out_drills) notes.add(code, entity_number);
+    const left_out_drills = leftOutDrillsOf(world, flows, ids, waiting_drills, stated_empty_lines, drill_belts);
+    for (const { entity_number, code, reason } of left_out_drills) notes.add(code, entity_number, reason === undefined ? {} : { reason });
     const unlisted = new Notes();
     const held_belt_ids = numbered.held.belts.map(b => ({ id: b.place, lines: [b.first], first_line: b.first, items: [], lanes: b.items.map((ingredient) => ({ ingredient })), lane_lines: [1, 2] as (1 | 2)[] }));
-    const held_back = {
-        belts: held_belt_ids.map(beltRow),
-        inserters: numbered.held.inserters.map((i) => inserterRow(i, unlisted)),
-        drills: numbered.held.drills.map(drill => drillDraft(drill, true)),
-    };
-    const calculated_belts = calculatedBeltsOf({
-        entries: [
-            ...ids.belts.map((belt_id, index) => ({ belt_id, row: listed.belts[index] })),
-            ...held_belt_ids.map((belt_id, index) => ({ belt_id, row: held_back.belts[index] })),
-        ],
-        geometry, paths, copies, asksRate, by_products: by_product_lanes,
-        lane_values: inputs.lane_values, belt_overrides: inputs.belt_overrides,
+    const held_researched = researchRows({
+        drills: numbered.held.drills.map(drillDraft), drill_ids: numbered.held.drills,
+        inserters: numbered.held.inserters.map((i) => inserterRow(i, unlisted, true)), inserter_ids: numbered.held.inserters,
+        belts: held_belt_ids.map(beltRow), belt_ids: held_belt_ids,
+        entity_of, singleItemFeeders, inputs, data,
     });
+    const held_back: LayoutHeldBack = {
+        belts: held_researched.applied.belts,
+        inserters: held_researched.applied.inserters,
+        drills: held_researched.applied.drills?.configs ?? [],
+    };
+    const researched_values = {
+        machines: listed_calc.machines,
+        drills: new Map([...listed_calc.drills, ...held_researched.calculated.drills]),
+        silos: listed_calc.silos,
+        belt_stacks: new Map([...listed_calc.belt_stacks, ...held_researched.calculated.belt_stacks]),
+    };
 
     // ------------------------------------------------ each entity by its number, and the row of the lists it is
     const row_of = new Map<number, { list: ImportList; id: number }>();
@@ -725,7 +725,7 @@ export function assemble(
             ...flows.mixed_lanes,
         ] : [],
         ...(missing_circuit_recipes.length > 0 && { missing_circuit_recipes }),
-        ...(flows.requester_blockers.length > 0 && { requester_blockers: flows.requester_blockers }), ...(flows.unknown_feed_chests?.size && { unknown_feed_chests: [...flows.unknown_feed_chests].sort(byNumber) }),
+        ...(flows.requester_blockers.length > 0 && { requester_blockers: flows.requester_blockers }),
         ...siloBlockersOf(listed_rows, kept_chests, entity_of, data, flows_data),
         machines: fluid_machine_layout.size > 0 || unsupported_fuels.size > 0
             ? listed.machines.map(machine => ({ ...machine, ...fluid_machine_layout.get(machine.id), ...(unsupported_fuels.has(machine.id) && { fuel: unsupported_fuels.get(machine.id) }) })) : listed.machines,
@@ -751,9 +751,6 @@ export function assemble(
             inserter_lines: numbered.inserter_lines, held_back, not_clocked, left_out_drills,
             ...(numbered.route_pieces !== undefined && { route_pieces: numbered.route_pieces }),
             unpaired_output_entrances: lines.unpaired_entrances,
-            ...(walked_stacks.size > 0 && { walked_stack_lanes: [...walked_stacks].map(key => { const [line, lane] = key.split(":").map(Number); return { line, lane: lane as 1 | 2 }; }).sort((a, b) => a.line - b.line || a.lane - b.lane) }),
-            ...(walked_items.size > 0 && { walked_item_lanes: [...walked_items].map(key => { const [line, lane] = key.split(":").map(Number); return { line, lane: lane as 1 | 2 }; }).sort((a, b) => a.line - b.line || a.lane - b.lane) }),
-            ...(calculated_belts !== undefined && { calculated_belts }),
         },
         ...(single_item_lanes.length > 0 && { single_item_lanes }),
         entities: import_entities,
@@ -778,13 +775,23 @@ export function assemble(
         },
         whole: null,
     };
+    const marks = collectAssemblyMarks({
+        ids, kept_inserters, kept_chests, held_inserters, waiting_drills, held_belt_ids,
+        listed: { machines: listed.machines, drills: listed.drills?.configs ?? [], belts: listed.belts, chests: listed.chests ?? [] },
+        held_back, researched: researched_values,
+        auto_remove_cargo, front_end_marks, speed_of, entity_of, ends_of, drill_belts, flows, geometry, paths, copies, arm_lines, asks_sharing_lines,
+        asksRate, by_products: by_product_lanes, singleItemFeeders, walked_stacks, walked_items,
+        unpaired_entrances: lines.unpaired_entrances, cut_lane_lines: new Set(cut_lanes.map(l => l.line)), inputs, data,
+    });
+    const beacon_reach = speeds.beacon_reach ?? [];
     const settled = { lanes: flows.settled_lanes, outlets: flows.settled_outlets };
-    if (cut !== undefined) return { build, geometry, flows, all_units: [], products, outside_feed_keys: flows.outside_feed_keys, lane_drops: flows.lane_drops, settled, singleItemFeeders, drill_belts };
+    const extras = { geometry, flows, products, outside_feed_keys: flows.outside_feed_keys, lane_drops: flows.lane_drops, settled, singleItemFeeders, drill_belts, marks, walked_stacks, walked_items, beacon_reach };
+    if (cut !== undefined) return { build, all_units: [], ...extras };
     const { units, parts } = partsOf(build, world, geometry, flows, data);
     const offered = new Set(parts.flatMap(part => part.units));
     build.products = productSections(products, units);
     if (build.products.length > 1) for (const product of build.products) for (const unit of product.units) offered.add(unit);
     build.units = units.filter(unit => offered.has(unit.key));
     build.parts = parts;
-    return { build, geometry, flows, all_units: units, products, outside_feed_keys: flows.outside_feed_keys, lane_drops: flows.lane_drops, settled, singleItemFeeders, drill_belts };
+    return { build, all_units: units, ...extras };
 }

@@ -1,7 +1,7 @@
 /**
  * The rows of a saved build: it calculates them each time from the records, by the way of a pasted blueprint (src/resolve/).
- * What the user stated goes in as answers where the import can read it, and else onto the rows. The rules are in
- * docs/maintainer/entity-records.md.
+ * Every stated value counts inside the import itself, and one result comes out: ready (with a configuration for the planner)
+ * or partial (with what is missing and no configuration). The rules are in docs/maintainer/entity-records.md.
  */
 import { requestRowStanding } from "../config/chest-filters";
 import { outputLinesAtSetpoint } from "../config/output-lines-at-setpoint";
@@ -10,19 +10,25 @@ import type { Config } from "../config/schema";
 import type { FactorioData } from "../data/factorio-data-types";
 import type { EntityRecord } from "../entities/record/all";
 import type { Refusal } from "../entities/record/refusal";
-import { byNumber, DRILL_TYPES, speedDataOf } from "../import/assemble-data";
-import type { BuildFlows } from "../import/flows-helpers";
-import { isBlockingQuestion, type ImportBuild, type ImportInputs, type ImportNumbers, type ImportProblem, type ImportQuestion } from "../import/outcome";
+import { byNumber, DRILL_TYPES } from "../import/assemble-data";
+import type { ImportBuild, ImportInputs, ImportProblem, ImportQuestion } from "../import/outcome";
 import { placesOf } from "../import/question-layout";
-import { speedsOf } from "../import/speeds";
 import { contextOf, resolve } from "../resolve/resolve";
+import {
+    missingOf,
+    statedValuesOf,
+    unusedOfStated,
+    type BeltAdditionQuestion,
+    type PartialResult,
+    type ReadyResult,
+    type StatedInput,
+} from "../resolve/result";
 import { sourceOfBuild } from "../resolve/source";
 import { entityAdditionOf, hasUnusedFilters } from "./additions";
 import { answersOf, beltOverridesOf, chestOverridesOf, drillOverridesOf, inserterOverridesOf, laneValuesOf, machineFuelsOf, machineOverridesOf, questionField, type Addition } from "./answers";
 import { beltLanesOf, type BeltLanes } from "./belt-lanes";
-import { gatherBeltAdditions, type BeltAdditionQuestion, type GatheredAdditions } from "./belt-additions";
+import { gatherBeltAdditions } from "./belt-additions";
 import { rowNumbersOf } from "./numbers";
-import { isHeldBack, isImportAdditionUsed } from "./rows";
 
 /** A belt piece: the first piece of its line, the id of its belt row, null where the line has no row, and what can be on its two lanes */
 export interface BeltTile { entity_number: number; line: number; belt: number | null; lanes: BeltLanes }
@@ -30,28 +36,20 @@ export interface BeltTile { entity_number: number; line: number; belt: number | 
 /** A beacon and the entities in its supply area, by number; also those that take nothing from a beacon */
 export interface BeaconArea { entity_number: number; position: { x: number; y: number }; reaches: number[] }
 
-/** An addition that no row states and that no question took, and the entity that it stands at */
-export interface UnusedAddition { entity_number: number; field: Addition["field"]; lane?: 1 | 2 }
-
-export interface LayoutBuildRead {
-    kind: "read";
-    /** With the additions on its rows, and on those of `whole` where a section is chosen */
-    build: ImportBuild;
-    questions: (ImportQuestion | BeltAdditionQuestion)[];
-    /** What the generator takes; null while the setpoint has no item, a blocking question is open, or the import has a cause that blocks a paste (as `missing_circuit_recipes`) */
-    config: Config | null;
+interface LayoutReadExtras {
     belt_tiles: BeltTile[];
     beacons: BeaconArea[];
     /** Chests that an input loader fills; loaders are not modelled as a supply in the clock */
     loader_fed_chests?: number[];
     /** Requester chests taken from by a routed inserter with no active request, no incoming feed, and no requester blocker */
     unsupplied_requesters?: number[];
-    /** The number of all that can be a row, to store with the build: a read with them gives the same numbers */
-    numbers: ImportNumbers;
-    unused: UnusedAddition[];
     /** The records of the entities that the game data did not have when the build was saved and has now, each as its kind. The build is to store them, as `numbers`. */
     lifted?: EntityRecord[];
 }
+
+export type ReadyBuildRead = ReadyResult & LayoutReadExtras;
+export type PartialBuildRead = PartialResult & LayoutReadExtras;
+export type LayoutBuildRead = ReadyBuildRead | PartialBuildRead;
 
 export type LayoutBuildOutcome = LayoutBuildRead | Refusal | { kind: "problem"; problem: ImportProblem; entity_number?: number };
 
@@ -67,13 +65,12 @@ function inputsOf({ setpoint, research, section }: StoredBuild, stated: Pick<Imp
     };
 }
 
-function configOf(build: ImportBuild, { setpoint: { item, items_per_second, copies, copy_offset, counts }, advanced }: StoredBuild): Config | null {
-    if (item === null) return null;
+function configOf(build: ImportBuild, { setpoint: { item, items_per_second, copies, copy_offset, counts }, advanced }: StoredBuild): Config {
     const { setpoint_swing_count, ...settings } = advanced ?? {};
     const offset = copy_offset ?? build.copy_offset;
-    const output_lines = build.output_lines && outputLinesAtSetpoint(build.output_lines, build.output_lines_item, { item, copies });
+    const output_lines = build.output_lines && outputLinesAtSetpoint(build.output_lines, build.output_lines_item, { item: item!, copies });
     return {
-        setpoint: { item, items_per_second, copies, ...(offset && { copy_offset: offset }), ...(counts !== undefined && { counts }) },
+        setpoint: { item: item!, items_per_second, copies, ...(offset && { copy_offset: offset }), ...(counts !== undefined && { counts }) },
         machines: build.machines,
         ...(build.drills.length > 0 && { drills: { configs: build.drills } }),
         inserters: build.inserters,
@@ -91,12 +88,6 @@ function configOf(build: ImportBuild, { setpoint: { item, items_per_second, copi
     };
 }
 
-/** Whether something stands open for which the page does not import a paste either */
-function isBlocked({ missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], paste_causes, stated_contradictions = [] }: ImportBuild, questions: LayoutBuildRead["questions"]): boolean {
-    return questions.some(question => question.kind === "belt-addition" || isBlockingQuestion(question))
-        || [missing_circuit_recipes, requester_blockers, silo_blockers, paste_causes, stated_contradictions].some(list => list.length > 0);
-}
-
 /** The import's question about a field of a lane that the user has to settle among the additions first */
 function isAskedAsAddition({ kind, subject }: ImportQuestion, conflicts: readonly BeltAdditionQuestion[]): boolean {
     const field = questionField(kind);
@@ -104,23 +95,9 @@ function isAskedAsAddition({ kind, subject }: ImportQuestion, conflicts: readonl
         && (subject.lane === undefined || conflict.subject.lane === subject.lane));
 }
 
-/** `asks_sharing`: the lines whose sharing the import asks, by first piece, also those with no row */
-function unusedOf(build: ImportBuild, entities: readonly Addition[], belts: GatheredAdditions, asks_sharing: ReadonlySet<number>, used_stated_lanes: ReadonlySet<string>, flows: BuildFlows, lane_values: ImportInputs["lane_values"]): UnusedAddition[] {
-    const changed = (addition: Addition) => (addition.field === "sharing" && asks_sharing.has(addition.at))
-        || (addition.on === "lane" && addition.field === "item" && used_stated_lanes.has(`${addition.at}:${addition.lane}`))
-        || isImportAdditionUsed(build, addition) || isHeldBack(build, addition, { flows, lane_values });
-    const named = (addition: Addition, entity_number: number): UnusedAddition =>
-        ({ entity_number, field: addition.field, ...(addition.on === "lane" && { lane: addition.lane }) });
-    return [
-        ...entities.filter(addition => !changed(addition)).map(addition => named(addition, addition.at)),
-        ...belts.agreed.filter(({ addition }) => !changed(addition)).flatMap(({ addition, tiles }) => tiles.map(tile => named(addition, tile))),
-        ...belts.astray.map(addition => named(addition, addition.at)),
-    ].sort((a, b) => a.entity_number - b.entity_number);
-}
-
 /** The additions on the entities themselves, each on its own */
-const additionsOn = (record: EntityRecord): Addition[] =>
-    Object.entries(entityAdditionOf(record)).map(([field, value]) => ({ on: "entity", at: record.entity_number, field, value }) as Addition);
+const additionsOn = (record: EntityRecord): Extract<Addition, { on: "entity" }>[] =>
+    Object.entries(entityAdditionOf(record)).map(([field, value]) => ({ on: "entity", at: record.entity_number, field, value }) as Extract<Addition, { on: "entity" }>);
 
 /** The rows, questions and configuration of a build whose records are checked */
 export function readRecords(build_of_records: StoredBuild, data: FactorioData): LayoutBuildOutcome {
@@ -150,14 +127,28 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
     const resolved = inputs.sectionProduct === undefined || "kind" in first || (first.chosen.products?.length ?? 0) > 1 ? first
         : resolve(context, { ...inputs, sectionProduct: undefined, setpoint: { ...inputs.setpoint, ...(setpoint.item !== null && { item: setpoint.item }) } }, data);
     if ("kind" in resolved) return resolved;
-    const { whole, chosen: build } = resolved;
+    const { whole, chosen: build, chosen_marks } = resolved;
     const conflicts = belts.questions.map(question => ({ ...question, subject: { ...question.subject, label: `Belt ${numbers.belts[question.subject.entity_number]}` } }));
     const questions = [...build.questions.filter(question => !isAskedAsAddition(question, conflicts)), ...conflicts];
     const belt_of_line = new Map(build.layout.lines.map(line => [line.first, line.belt]));
-    const reach_of = new Map(speedsOf(context.entities, world, speedDataOf(data)).beacon_reach?.map(({ entity_number, reaches }) => [entity_number, reaches]));
-    const asks_sharing = new Set(setpoint.copies === 1 ? [] : geometry.lines
-        .filter(({ first, sharing }) => places.arm_lines.includes(first) && sharing.some(({ basis }) => basis === "default")).map(line => line.first));
+    const reach_of = new Map(whole.beacon_reach.map(({ entity_number, reaches }) => [entity_number, reaches]));
     const lanes_of = beltLanesOf(whole, lines, conflicts);
+    const unused_loader_filters = records.filter(hasUnusedFilters).map(record => ({
+        entity_number: record.entity_number,
+        value: (record.kind === "loader" ? record.circuit_set?.filters : undefined) ?? [],
+    }));
+    const stated = statedValuesOf(
+        { build, chosen_marks, whole_marks: whole.marks, used_circuit_recipes: context.used_circuit_recipes },
+        {
+            entities: on_entities as readonly Extract<StatedInput, { on: "entity" }>[],
+            agreed_belts: belts.agreed as readonly { addition: Exclude<StatedInput, { on: "entity" }>; tiles: readonly number[] }[],
+            conflicts,
+            astray_belts: belts.astray as readonly Exclude<StatedInput, { on: "entity" }>[],
+            unused_loader_filters,
+        },
+    );
+    const unused = unusedOfStated(stated);
+    const missing = missingOf(build, questions, setpoint.item);
     const loader_fed_chests = [...new Set(
         world.pieces.flatMap(piece => piece.kind === "loader" && piece.end === "input" && piece.loader?.chest != null ? [piece.loader.chest] : []),
     )].sort(byNumber);
@@ -182,9 +173,10 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
             && record.circuit_set?.requests !== true
             && !hasCountedRequest(record))
         .map(record => record.entity_number);
-    return {
-        kind: "read", build, questions,
-        config: isBlocked(build, questions) ? null : configOf(build, build_of_records),
+    const common = {
+        kind: "read" as const,
+        build,
+        questions,
         belt_tiles: geometry.lines.flatMap(({ first, pieces }) => pieces.map(entity_number => ({ entity_number, line: first, belt: belt_of_line.get(first) ?? null, lanes: lanes_of.get(entity_number)! })))
             .sort((a, b) => byNumber(a.entity_number, b.entity_number)),
         ...(loader_fed_chests.length > 0 && { loader_fed_chests }),
@@ -192,9 +184,10 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
         beacons: world.entities.filter(entity => entity.prototype === "beacon")
             .map(({ entity_number, position }) => ({ entity_number, position, reaches: reach_of.get(entity_number) ?? [] })).sort((a, b) => byNumber(a.entity_number, b.entity_number)),
         numbers,
-        unused: [
-            ...unusedOf(build, on_entities, belts, asks_sharing, whole.flows.used_stated_lanes, whole.flows, inputs.lane_values),
-            ...records.filter(hasUnusedFilters).map(({ entity_number }) => ({ entity_number, field: "filters" as const })),
-        ].sort((a, b) => byNumber(a.entity_number, b.entity_number)),
+        stated,
+        unused,
     };
+    return missing.length === 0
+        ? { ...common, status: "ready", config: configOf(build, build_of_records) }
+        : { ...common, status: "partial", missing };
 }

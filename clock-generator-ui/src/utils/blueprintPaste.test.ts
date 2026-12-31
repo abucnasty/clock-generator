@@ -137,6 +137,14 @@ describe('the blueprint paste\'s words', () => {
             .toBe(`1 of the 1 read are not imported: 1 ${words.split('. ')[0].replace(/\.$/, '')}.`);
     });
 
+    it('uses a note reason when a stated value causes a belt drill to be left out', () => {
+        const reason = 'left out: it drops onto a belt and has a stated speed bonus. The site takes such a drill only without speed or productivity bonuses.';
+        expect(noteText({ code: 'drill:belt-bonus', reason })).toBe(reason);
+        expect(leftOutDrillText('drill:belt-bonus', reason)).toBe(`${reason} The site assumes this belt lane is full unless you set its supply rate.`);
+        expect(leftOutLine('drills', { ...workerAnswerOfEntities([CHEST]), read: [{ name: 'drill', count: 1 }], notes: [{ code: 'drill:belt-bonus', entity_number: 7, please_check: false, reason }] }))
+            .toBe('1 of the 1 read are not imported: 1 left out: it drops onto a belt and has a stated speed bonus.');
+    });
+
     it('counts a drill whose belt waits for a lane as waiting for an answer', () => {
         const pasted = workerAnswerOfEntities([CHEST]);
         const held = { ...pasted.layout.held_back, drills: [{ id: 1 }] } as typeof pasted.layout.held_back;

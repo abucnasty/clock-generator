@@ -140,7 +140,7 @@ export type LeftOutReason = "no-target" | "two-targets" | "onto-belt" | "no-ore-
     | "belt-several-drills" | "belt-other-supply" | "belt-bonus" | "belt-stack" | "belt-copies" | "belt-ore";
 
 /** `target` is there where the drill is left out for its ore alone: the ore is on that belt */
-export type LeftOutDrill = { entity_number: number; name: string; reason: LeftOutReason; target?: DrillTargetRef };
+export type LeftOutDrill = { entity_number: number; name: string; reason: LeftOutReason; target?: DrillTargetRef; note_reason?: string };
 
 
 export type RecyclerFlow = {
@@ -300,6 +300,7 @@ export type DrillRule = {
     name: string;
     target: DrillTargetRef | null;
     left_out: LeftOutReason | null;
+    note_reason?: string;
     /** Step 1: the item results of the resources the drill can mine */
     candidates: ItemSet;
     /** The candidates that the rule's step 2 or 3 leaves */
@@ -327,6 +328,8 @@ export type Solved = {
     offered_lane_answers: ReadonlyMap<string, readonly ItemRef[]>;
     /** Stated `<line>:<lane>` keys whose item propagated downstream onto a read line */
     used_stated_lanes: ReadonlySet<string>;
+    /** Drill entity numbers whose stated `ore` was applied or matched the inferred ore */
+    used_drill_ores: ReadonlySet<number>;
     internalItems: () => ItemSet;
     sectionSupplies: () => SectionSupplies;
     laneDrops: () => LaneDrops;

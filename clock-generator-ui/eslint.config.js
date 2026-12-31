@@ -75,7 +75,11 @@ const layoutModelRule = {
     // a type that names a part of a build, as Pick does, still has the fields from where the build or the read declares them
     const isFieldOfKept = (type, name) => (type.isUnion() ? type.types : [type]).some(one => (one.getProperty(name)?.declarations ?? []).some(({ parent }) => {
       const names = (parent?.members ?? []).map(member => member.name?.text)
-      return (names.includes('format') && !names.includes('machines')) || names.includes('stock_connections') || names.includes('belt_tiles')
+      return (names.includes('format') && !names.includes('machines'))
+        || names.includes('stock_connections')
+        || names.includes('belt_tiles')
+        || (names.includes('stated') && names.includes('questions'))
+        || (names.includes('status') && (names.includes('config') || names.includes('missing')))
     }))
     const report = node => context.report({ node, message: layout_model_message })
     // the kind of an outcome only tells whether there is a read

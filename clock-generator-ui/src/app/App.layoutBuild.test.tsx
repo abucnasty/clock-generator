@@ -331,7 +331,7 @@ it('opens a paste in the Layout view, where an edit changes its rows, and Undo o
 
 it('drops overrides that the Layout format does not hold on Edit in the Layout view, tells the user, and reloads cleanly', async () => {
     const read_cable = engine.readLayoutBuild(cableBuild(), factorio_data);
-    if (read_cable.kind !== 'read' || read_cable.config === null) throw new Error('expected cable config');
+    if (read_cable.kind !== 'read' || read_cable.status !== 'ready') throw new Error('expected cable config');
     const config_with_override = withConfigFormat({ ...read_cable.config, overrides: { check_start_dependence: true, search_for_fewer_wake_ups: true } });
     vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
     await openPage();
@@ -842,7 +842,7 @@ it('opens a paste and a file of a layout beside a form with something in it', as
 it('opens a share link beside a form in which only the setpoint was typed', async () => {
     await openCable();
     const { read } = page.layout!;
-    const config = read?.kind === 'read' ? read.config : null;
+    const config = read?.kind === 'read' && read.status === 'ready' ? read.config : null;
     cleanup();
     localStorage.clear();
     sessionStorage.clear();

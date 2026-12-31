@@ -10,7 +10,8 @@ import { entitiesByNumber } from "../import/build-entity";
 import { knownLaneItem, laneKey, nextLanes, PHYSICAL_LANES, soleOutlet, sortedOf, splitterLetsThrough, walkBeltLane } from "../import/flows-helpers";
 import { pickupPathOf, type BeltLine } from "../import/geometry-paths";
 import type { BeltPiece } from "../import/world";
-import type { BeltAdditionQuestion, LineAddition } from "./belt-additions";
+import type { BeltAdditionQuestion } from "../resolve/result";
+import type { LineAddition } from "./belt-additions";
 
 /** `not_known`: something else, or anything where there is no item, can be on the lane, which the build does not show */
 export interface LaneItems { items: ItemRef[]; not_known?: true }
