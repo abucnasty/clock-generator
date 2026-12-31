@@ -274,7 +274,7 @@ export function collectIssues({ entities, entityOf, facts, validation_issues, se
         const entity = entityOf(entity_number);
         const name = chestLabel({ id: displayNumberOf(entity_number, entityOf), type: 'rocket-silo' });
         addProblem({
-            key: `silo:${entity_number}`, text: IMPORT_CAUSE_WORDS.automaticSilo(name), severity: 'error', blocks: true,
+            key: `silo:${entity_number}`, text: IMPORT_CAUSE_WORDS.layoutAutomaticSilo(name), severity: 'error', blocks: true,
             target: entity ? { kind: 'layout-entity', entity_number } : null,
             entity_number: entity ? entity_number : null,
             mentions: entity ? [{ name, entity: { entity_number } }] : [],

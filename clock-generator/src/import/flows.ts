@@ -9,6 +9,7 @@
  *
  * Tiles, directions and lanes are as in `world.ts`.
  */
+import { decodedItemRef } from '../config/chest-filters';
 import { entitiesByNumber, ofKind, type BuildEntity } from './build-entity';
 import { effectiveBurnerFuels } from './burner-fuels';
 import { ITEM_QUALITIES, ItemSet, isItemRef, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
@@ -16,7 +17,7 @@ import type { BuildGeometry, InserterEnds } from './geometry-paths';
 import type { LaneFeedConflict, MixedLaneCause, RequesterBlocker } from './outcome';
 import { BeltPiece, BuildWorld, PlacedEntity, Point, tileOf } from './world';
 import { extractableChestContents } from './chest-offer';
-import { DROP_TILE_REACH, SINK_TYPES, allowedBurnerFuels, compareText, decodedItemRef, directFeedsOf, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, reaches, requestsOf, resolveInserterFilters, resultDropOf, sortedOf, unprovenLanes, walkBeltLane } from './flows-helpers';
+import { DROP_TILE_REACH, SINK_TYPES, allowedBurnerFuels, compareText, directFeedsOf, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, reaches, requestsOf, resolveInserterFilters, resultDropOf, sortedOf, unprovenLanes, walkBeltLane } from './flows-helpers';
 import type { BuildFlows, CircuitSet, DrillRule, DrillTargetRef, FlowsData, FlowsEntry, FlowsInputs, Found, LaneFeed, OreStep, RecyclerFlow, SectionSupplies } from './flows-helpers';
 
 import type { DrillBeltTarget } from './drill-belts';

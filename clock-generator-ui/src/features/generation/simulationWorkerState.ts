@@ -56,6 +56,8 @@ export interface UseSimulationWorkerResult {
     game_names: GameNames;
     /** The crafting machines a machine can be, and the categories of the recipes they make */
     crafting_machines: CraftingMachineData;
+    /** Stack sizes of all items from the game data */
+    item_stack_sizes: Readonly<Record<string, number>>;
     logs: LogMessage[];
     blueprint_string: string | null;
     transfer_history: SerializableTransferHistory | null;

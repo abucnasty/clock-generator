@@ -18,6 +18,10 @@ export type EditPrototype = PrototypeRow & {
     module_inventory?: number;
     /** The names of the modules that may stand in it */
     modules?: string[];
+    /** Inventory slots of a chest or vehicle at normal quality */
+    inventory_size?: number;
+    /** Inventory slots by quality where quality scales inventory size (cargo wagon) */
+    inventory_size_by_quality?: Readonly<Record<string, number>>;
 };
 
 /** The prototypes by name, as plain JSON: `editDataOf` makes it from the game data */

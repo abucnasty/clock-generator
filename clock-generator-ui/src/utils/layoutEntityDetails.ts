@@ -1,4 +1,4 @@
-import { isItemRef, itemRef, type ItemRef } from 'clock-generator/light';
+import { decodedItemRef, isItemRef, type ItemRef } from 'clock-generator/light';
 import type { LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
 import type { CraftingMachineData } from '../worker/types';
 import type { EntityDetails, EntitySceneInput, PlacedEntity } from './layoutEntityScene';
@@ -37,7 +37,10 @@ export function placedOf(record: PicturedRecord): PlacedEntity {
     return known;
 }
 
-const itemOf = ({ name, quality }: NamedItem): ItemRef[] => typeof name === 'string' ? [itemRef(name, quality as ItemRef['quality'])] : [];
+const itemOf = ({ name, quality }: NamedItem): ItemRef[] => {
+    const decoded = decodedItemRef(name, quality);
+    return decoded === undefined ? [] : [decoded];
+};
 const listOf = <T>(value: readonly T[] | undefined): readonly T[] => Array.isArray(value) ? value : [];
 
 /** The module slots of an entity in their order; none where it has no slot */

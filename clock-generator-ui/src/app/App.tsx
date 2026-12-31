@@ -78,6 +78,7 @@ function App() {
         item_names,
         game_names,
         crafting_machines,
+        item_stack_sizes,
         blueprint_string,
         fuel_view,
         alternatives,
@@ -620,7 +621,7 @@ function App() {
         <BuildSectionsContext value={section_context}>
         <EditingDialogContext value={registerEditor}>
         <ConfigurationProvider state={configuration_state} actions={configuration_actions}>
-        <PageProviders game_names={game_names} search_only_recipes={search_only_recipes} no_quality_recipes={no_quality_recipes} crafting_machines={crafting_machines} rule_timing={rule_timing}>
+        <PageProviders game_names={game_names} search_only_recipes={search_only_recipes} no_quality_recipes={no_quality_recipes} crafting_machines={crafting_machines} item_stack_sizes={item_stack_sizes} rule_timing={rule_timing}>
             <LiveBuildCoverage key={output_lines_key} config={engine_config} ready={is_initialized} onCoverage={onCoverage} />
             <CssBaseline />
             <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', '--footer-height': { xs: '56px', sm: '30px' }, '--preview-bar-height': IS_PREVIEW_BUILD ? `calc(${PREVIEW_BAR_LINE} + env(safe-area-inset-top, 0px))` : '0px' }}>

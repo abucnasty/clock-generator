@@ -12,6 +12,7 @@ import dataJson from 'clock-generator/resources/data-filtered.json?raw';
 import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
 import { editorEntitiesOf, rowsOf, type EditorEntity } from '../model/entities';
 import { addToSectionEdit, chooseSectionEdit, factsOf, type BuildFacts, type BuildGroup, type BuildSection } from '../model/facts';
+import { editInfinityRow } from '../model/chestFilters';
 import { stateEdit } from '../model/statements';
 import {
     connectedOutsideOf,
@@ -97,11 +98,11 @@ describe('independent entities in equal groups', () => {
         { name: 'stack-inserter', position: { x: x + 1.5, y: 3.5 }, direction: 8 },
         { name: 'steel-chest', position: { x: x + 1.5, y: 4.5 } },
     ];
-    const stock = { infinity: { stock: [{ item: itemRef('iron-plate'), count: 100 }], remove_unfiltered_items: false } };
     const handBuild = () => apply(
         emptyLayoutForm(research)._layout!.build,
         placeEntities([...oneGroup(0), ...oneGroup(20)]),
-        stateEdit([1, 6], stock),
+        editInfinityRow(1, { kind: 'add', item: itemRef('iron-plate'), count: 100 }),
+        editInfinityRow(6, { kind: 'add', item: itemRef('iron-plate'), count: 100 }),
         stateEdit([3, 8], { recipe: recipeRef('iron-gear-wheel') }),
     );
     const blueprintBuild = (changed?: (entities: Record<string, unknown>[]) => Record<string, unknown>[]) => {

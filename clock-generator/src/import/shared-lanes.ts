@@ -1,7 +1,8 @@
 /** The lanes that a build imports with one item while the whole blueprint drops others onto them too */
+import { decodedItemRef } from '../config/chest-filters';
 import { ItemSet, sameItem, type ItemRef } from '../data/item-ref';
 import { ofKind } from './build-entity';
-import { CARDINAL, PHYSICAL_LANES, decodedItemRef, laneKey, loaderDropLanes, loaderEndsOf, sortedOf, stepFrom, walkBeltLane } from './flows-helpers';
+import { CARDINAL, PHYSICAL_LANES, laneKey, loaderDropLanes, loaderEndsOf, sortedOf, stepFrom, walkBeltLane } from './flows-helpers';
 import { laneReadPieces, type FlowInserter, type FlowsSolveContext } from './flows-lanes';
 import type { ImportBuild, SharedLane } from './outcome';
 

@@ -3,6 +3,7 @@
  * Every stated value counts inside the import itself, and one result comes out: ready (with a configuration for the planner)
  * or partial (with what is missing and no configuration). The rules are in docs/maintainer/entity-records.md.
  */
+import { requestRowStanding } from "../config/chest-filters";
 import { outputLinesAtSetpoint } from "../config/output-lines-at-setpoint";
 import type { StoredBuild } from "../build/build";
 import type { Config } from "../config/schema";
@@ -38,6 +39,10 @@ export interface BeaconArea { entity_number: number; position: { x: number; y: n
 interface LayoutReadExtras {
     belt_tiles: BeltTile[];
     beacons: BeaconArea[];
+    /** Chests that an input loader fills; loaders are not modelled as a supply in the clock */
+    loader_fed_chests?: number[];
+    /** Requester chests taken from by a routed inserter with no active request, no incoming feed, and no requester blocker */
+    unsupplied_requesters?: number[];
     /** The records of the entities that the game data did not have when the build was saved and has now, each as its kind. The build is to store them, as `numbers`. */
     lifted?: EntityRecord[];
 }
@@ -70,7 +75,12 @@ function configOf(build: ImportBuild, { setpoint: { item, items_per_second, copi
         ...(build.drills.length > 0 && { drills: { configs: build.drills } }),
         inserters: build.inserters,
         belts: build.belts,
-        chests: build.chests,
+        // A rocket silo stated as empty generates identically to one with nothing stated; the saved build and import keep `contents: []`.
+        chests: build.chests.map(chest =>
+            chest.type === "rocket-silo" && chest.contents !== undefined && chest.contents.length === 0
+                ? (({ contents: _contents, ...rest }) => rest)(chest)
+                : chest,
+        ),
         ...(advanced !== undefined && { overrides: { ...settings, ...(setpoint_swing_count !== undefined && { terminal_swing_count: setpoint_swing_count }) } }),
         ...(output_lines && { output_lines }),
         ...(build.fluid_topology && { fluid_topology: build.fluid_topology }),
@@ -139,12 +149,38 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
     );
     const unused = unusedOfStated(stated);
     const missing = missingOf(build, questions, setpoint.item);
+    const loader_fed_chests = [...new Set(
+        world.pieces.flatMap(piece => piece.kind === "loader" && piece.end === "input" && piece.loader?.chest != null ? [piece.loader.chest] : []),
+    )].sort(byNumber);
+    const view_for_chests = build.whole ?? build;
+    const active_chest_rows = new Set(view_for_chests.entities.filter(e => e.row?.list === "chests").map(e => e.entity_number));
+    const blocked_requesters = new Set((build.requester_blockers ?? []).map(b => b.entity_number));
+    const routed_taken_chests = new Set(geometry.ends.flatMap(end => end.source?.target === "chest" && end.sink !== null ? [end.source.entity_number] : []));
+    const incoming_inserter_chests = new Set(geometry.ends.flatMap(end => end.sink?.target === "chest" ? [end.sink.entity_number] : []));
+    const hasCountedRequest = (record: Extract<EntityRecord, { kind: "chest" }>): boolean =>
+        (record.request_filters?.sections ?? []).some(section =>
+            (section.filters ?? []).some(row =>
+                requestRowStanding({ item: row.name, type: row.type, quality: row.quality, comparator: row.comparator, count: row.count }, section).kind === "counts",
+            ),
+        );
+    const unsupplied_requesters = records
+        .filter((record): record is Extract<EntityRecord, { kind: "chest" }> => record.kind === "chest"
+            && record.prototype === "requester-chest"
+            && routed_taken_chests.has(record.entity_number)
+            && !active_chest_rows.has(record.entity_number)
+            && !incoming_inserter_chests.has(record.entity_number)
+            && !blocked_requesters.has(record.entity_number)
+            && record.circuit_set?.requests !== true
+            && !hasCountedRequest(record))
+        .map(record => record.entity_number);
     const common = {
         kind: "read" as const,
         build,
         questions,
         belt_tiles: geometry.lines.flatMap(({ first, pieces }) => pieces.map(entity_number => ({ entity_number, line: first, belt: belt_of_line.get(first) ?? null, lanes: lanes_of.get(entity_number)! })))
             .sort((a, b) => byNumber(a.entity_number, b.entity_number)),
+        ...(loader_fed_chests.length > 0 && { loader_fed_chests }),
+        ...(unsupplied_requesters.length > 0 && { unsupplied_requesters }),
         beacons: world.entities.filter(entity => entity.prototype === "beacon")
             .map(({ entity_number, position }) => ({ entity_number, position, reaches: reach_of.get(entity_number) ?? [] })).sort((a, b) => byNumber(a.entity_number, b.entity_number)),
         numbers,

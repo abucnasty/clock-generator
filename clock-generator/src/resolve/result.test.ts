@@ -1017,7 +1017,7 @@ describe("sample stack-size, speed and productivity overrides on the new result,
             product: COPPER_PLATE,
         };
         const ore_paste = importOf(ore_text, ore_inputs);
-        const drillRowOf = (b: ImportBuild, n: number) => {
+        const drillRowOf = (b: Pick<ImportBuild, "entities" | "drills">, n: number) => {
             const id = b.entities.find(e => e.entity_number === n)?.row?.id;
             return id === undefined ? undefined : b.drills.find(d => d.id === id);
         };

@@ -11,6 +11,14 @@ export const SearchOnlyRecipesContext = createContext<readonly string[]>([]);
 /** Recipes that only have normal quality. */
 export const NoQualityRecipesContext = createContext<readonly string[]>([]);
 
+/** Stack size of each item from the game data; App provides them. */
+export const ItemStackSizesContext = createContext<Readonly<Record<string, number>>>({});
+
+/** Stack sizes of all items from the game data. */
+export function useItemStackSizes(): Readonly<Record<string, number>> {
+    return useContext(ItemStackSizesContext);
+}
+
 interface GameNameLabels {
     names: GameNames;
     /** The name of an item, fluid or entity id */
