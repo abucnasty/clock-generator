@@ -11,6 +11,10 @@ import { shiftedWindows } from "../candidates/staggered-input-windows";
 import { clockFromWindows } from "../plan/unclocked-run";
 import { byRank } from "../search";
 import { twoFoundries } from "../../../tests/configs/foundry-takers";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 // the generation tests run the engine from dist/ (vitest.config.ts): the lift is changed on the module the engine calls
 const layer: typeof import("../alternatives/region-layer") = createRequire(__filename)("../../../dist/crafting/alternatives/region-layer.js");

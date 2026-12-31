@@ -15,6 +15,10 @@ import { withBuildFeeders } from "../shared-lanes/copies-verdict";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { stableClockOnOffer } from "../search";
 import type { NotMadeClock } from "../explain/why-not-stable";
+import { leaveOutBackwardScheduling, withoutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 const options = { logger: quiet };
 
@@ -161,6 +165,7 @@ describe("Node's generation of a build whose searches start with no stable clock
     const cuts: ConfirmationCutEvent[] = [];
     let generated: ReturnType<typeof generateClockAlternatives>;
     beforeAll(async () => {
+        withoutBackwardScheduling();
         // the planner's period of five cycles, which the sample pinned before the pin was retired: no clock its searches start with holds
         const config = withPlanningPeriod(await loadConfigFromFile(config_paths.METALLURGIC_SCIENCE_45), 5);
         generated = generateClockAlternatives(config, { ...options, onConfirmationCut: event => { cuts.push(event); } });

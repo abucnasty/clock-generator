@@ -91,27 +91,27 @@ and the clock composed on 2,160 ticks, the period of the time-division windows, 
 4,320 (3.335 a minute against 6.668). Where no period gives a
 clock, the entry in `not_made` is that of the recommended clock's period.
 
+Before Coordinated Sources runs, the generator shortens the enable windows of the best stable clock made so far (or checks it
+over a longer run if it already has no wakeups). If that checked clock is in the top tier and has 0 wakeups, Coordinated Sources
+is left out by the same rule as the other searches (`noSearchCanBeat` in `src/crafting/search/rank.ts`):
+composition cannot have fewer wakeups or a better tier, though it could still tie at 0 wakeups and win on signals, recovery or a
+later key, or add another clock to the list. Because no clock can have fewer than 0 wakeups, putting Coordinated Sources off for
+this reason alone does not offer **Search deeper** on the page or suggest `overrides.search_for_fewer_wake_ups` in the log. Turning
+on `overrides.search_for_fewer_wake_ups` (or running **Search deeper** when another deferred search offers it) still runs Coordinated
+Sources and keeps the checked clock in the list so the recommendation never worsens. If the 0-wakeup clock fails its longer run,
+Coordinated Sources runs as normal. If the clock does not reach 0 wakeups, its screened candidates are kept so a later tightening
+or displaced step does not screen it again.
+
 ### After the enable windows are shortened
 
 The generator selects a clock by its wakeups, and only then shortens the enable windows of that clock
 ([the check of the selected clock](stability.md#the-check-of-the-selected-clock)). The first number says little about the second. So,
-when the selected clock is settled, the generator also shortens some of the other clocks. The next two sections say which.
-
-#### The clock that Coordinated Sources replaced
-
-When the clock of Coordinated Sources is the one to shorten, the generator also shortens the clock that would be selected without it: the
-best stable clock made before it (`src/crafting/search/ordinary/displaced-clock.ts`). That clock can have more wakeups before the
-shortening and fewer after it.
-
-It becomes the selected clock only if it is stable, has fewer wakeups than the selected clock, ranks before it, and passes the same longer
-run. Then the list has it with its shorter windows, and the clock of Coordinated Sources stays in the list. Otherwise the list and the
-selected clock stay as they were.
-
-This step does not run when the selected clock has no wakeups, or when a step after Coordinated Sources made it.
+when the selected clock is settled, the generator also shortens some of the other clocks. The next two sections say which, in the
+order they run.
 
 #### The clocks next to that of Coordinated Sources
 
-The settings of Coordinated Sources are ranked by the wakeups before the shortening too. So the generator then shortens clocks next to the
+The settings of Coordinated Sources are ranked by the wakeups before the shortening too. So the generator first shortens clocks next to the
 one where the search for the settings ended (`src/crafting/alternatives/neighbour-clocks-task.ts`):
 
 - **Two neighbours.** A neighbour has another setting for exactly one source. The generator takes the two with the fewest wakeups before
@@ -125,13 +125,26 @@ it, and passes the same longer run. The generator tries the clock with the fewes
 was. The new clock is in the list in the place of the clock of Coordinated Sources.
 
 The generator first gives each version of a clock with shorter windows a short check, then the best versions the full check. When no
-version has fewer wakeups than the selected clock in the short check, the generator leaves out the full check. It always makes the full
-check in two cases, because the count can still become lower: the wakeups are a mean over several starts, or two inserters have almost
-the same enable windows and could share one decider.
+version has fewer wakeups than the selected clock in the short check, the generator leaves out the full check. It still makes the full
+check in two cases, because the count can become lower: the wakeups are a mean over several starts, or two inserters have almost
+the same enable windows and their merged clock screens with fewer wakeups (or more than one pair could merge).
 
 This step does not run when the selected clock has no wakeups, when no source had another setting, or when the selected clock is that of
 Coordinated Sources and its enable windows could not be shortened. It does not run in a search that leaves the enable windows as they are,
 such as Improve and the setting for fewer wakeups (`overrides.search_for_fewer_wake_ups`).
+
+#### The clock that Coordinated Sources replaced
+
+After the neighbours step has settled the selected clock, when the clock of Coordinated Sources was the one to shorten, the generator
+also shortens the clock that would be selected without it: the best stable clock made before it (`src/crafting/search/ordinary/displaced-clock.ts`).
+That clock can have more wakeups before the shortening and fewer after it.
+
+It becomes the selected clock only if it is stable, ranks strictly before the post-neighbours winner on the full ranking order (ties
+keep the winner from before this step), and passes the same longer run. Running after the neighbours step guarantees the final clock
+is never worse than without this step on any ranking key, ties included. Then the list has it with its shorter windows, and the clock
+of Coordinated Sources stays in the list. Otherwise the list and the selected clock stay as they were.
+
+This step does not run when the selected clock has no wakeups and no neighbour clock took the lead, or when a step after Coordinated Sources made it.
 
 ## Shipped and explored strategies
 
@@ -142,8 +155,9 @@ the configuration, not in a share link and not on the site) makes the explored s
 `explored`: the clocks of the explored strategies, the best of them by the ranking that selects, and whether that clock beats the selected
 one. Without the option the generator does what it does when every strategy is shipped, and the result has no `explored`.
 
-To promote a strategy, change its value in `STRATEGY_STATUS` to `shipped`. To demote it, change the value to `explored`. Nothing else
-changes. The strategies of the primary clock (Takt Batches, Round-Robin Polling, exhaust) are always shipped.
+All strategies are shipped now. To demote a strategy, change its value in `STRATEGY_STATUS` to `explored`. To promote it, change the value to
+`shipped`. A shipped strategy runs with the others, and the searches after it can use its clocks. If its definition has `runs_last`, it runs
+after all of them ([When it runs](#when-it-runs)). The strategies of the primary clock (Takt Batches, Round-Robin Polling, exhaust) are always shipped.
 
 `blast.sh run --explore` runs the blast with the option. Each job file then holds `explored`: the shipped pick, the best explored clock, whether it wins, and the reason of
 each explored strategy that made no clock.
@@ -152,14 +166,28 @@ each explored strategy that made no clock.
 
 ### When it runs
 
-Backward Scheduling (`backward_scheduling`) is an explored strategy. It runs only on request, and the generator never selects its clock.
-There are two ways to run it:
+Backward Scheduling (`backward_scheduling`) is a shipped strategy. It runs in every generation of an item, and its best clock can become
+the selected clock. It is the last step of the generation: `runs_last` in its definition.
 
-- The option `explore_strategies` runs it after the shipped strategies. The result gives its clocks in `explored`. If the strategy makes no
-  clock, `explored.not_made` has the reason: the id, its code and a sentence. It also has an entry for each clock that the strategy
-  accepted and that the simulator does not find stable.
-- A preview of the site can compare it with the generator: **Compare with Backward Scheduling** in the ⋮ menu. The comparison runs the
-  generator first and then this strategy alone. The site of the users does not have this item.
+- It starts when all other clocks are made, the selected clock is tightened and that clock passed its longer check. Thus it changes none of
+  the other clocks. Coordinated Sources does not use its clocks, and a clock from it does not stop a search.
+- All its clocks go into the list. The ranking is the same for all clocks.
+- If one of its clocks ranks first, that clock gets the same longer check. If the clock falls short there, the next clock in the list is
+  selected. The generator does not tighten a clock of this strategy.
+- It calculates the whole build. It does not run in the generation of one of several equal copies or of one repeated group. It also does not
+  run in the exhaustive search.
+- Its calculation has a limit in ticks. If another clock is stable, the limit is 200 million ticks
+  (`TICK_LIMIT_BESIDE_STABLE_CLOCK` in `src/crafting/candidates/backward-scheduling.ts`). If none is stable, it is 1,500 million.
+- If the strategy makes no clock, `not_made` has the reason. The site shows that reason below the list of clocks.
+
+On the site, the other clocks are complete while this step runs, with their merged windows. **Cancel** keeps them, but if the results of a
+complete run of the same build were shown before, it shows those again. If the user selects a clock during this step,
+that clock stays open after the step and only the recommendation changes. **Search deeper** uses the clocks of the first run again. It
+calculates them again only if another strategy now has one of them, or no longer has one that was left out, or if there was no stable
+clock before and there is one now (or the opposite).
+
+A preview of the site can compare the strategy with the generator: **Compare with Backward Scheduling** in the ⋮ menu. The comparison runs
+the generator without this step first, and then this strategy alone. The site of the users does not have this item.
 
 ### What it does
 
@@ -253,8 +281,9 @@ These values are chosen, not derived. The code marks each of them with "Chosen".
 | 2,400 ticks | `LONG_PERIOD` | The whole-hand period above which each transfer can get one, for clocks that are not at the pace of the lanes |
 | 1,800 ticks | `MAX_STOP_TICKS` | The most ticks for a build to fill or to become empty in a stop. A stop is one whole-hand period longer |
 | 1,500 million ticks | `DEFAULT_TICK_LIMIT` | The calculated ticks of one build, over all its clocks, after which no new calculation starts |
+| 200 million ticks | `TICK_LIMIT_BESIDE_STABLE_CLOCK` | The same if another strategy has a stable clock |
 
-The last calculation can go above the limit of 1,500 million ticks. At the limit, the strategy gives only the clocks that it accepted until
+The last calculation can go above the limit. At the limit, the strategy gives only the clocks that it accepted until
 then. If there are none, it gives the reason `walk_limit`.
 
 ### What it does not clock

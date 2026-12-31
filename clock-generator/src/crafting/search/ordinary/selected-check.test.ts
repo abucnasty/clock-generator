@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { FinishedClock, LongerRunResult, RatedClockLoss, SelectedClockCheck } from "../../trial/selected-clock-check";
-import { advance, continuePass, dispatchInput, open, type Request, type Row, type Run, type State } from "./planner";
+import { advance, continuePass, dispatchInput, inLastStep, open, ORDINARY_MODEL_VERSION, type Request, type Row, type Run, type State } from "./planner";
 import { CHECK_SELECTED_MAKER, followChange, type CheckedRuns } from "./selected-check";
 
 const task = (id: string, only_when_needed = false) => ({ id, label: id, only_when_needed });
-const request: Request = { run: "r", attempt: 1, pass: 0, stage: "default", model: "ordinary-v1", data: "d",
+const request: Request = { run: "r", attempt: 1, pass: 0, stage: "default", model: ORDINARY_MODEL_VERSION, data: "d",
     original: {}, effective: {}, options: {}, tasks: [], cycle: 120, deeper: false, exhaustive: false };
 /** Only its count of a window cycle tells one clock here from another */
 const finished = (items: number, ticks = 120) => ({ expected_output_items: items, counter: { ticks, scale: 1 } }) as FinishedClock;
@@ -180,6 +180,43 @@ describe("the check of the clock a search selects", () => {
         check(s, short());
         expect(advance(s, { kind: "checked", ticket, check: holds, work: 1 })).toBe(false);
         expect(check(s, holds)).toBe(20);
+    });
+});
+
+describe("the strategy that runs last", () => {
+    const tasks = [task("a"), { ...task("last"), runs_last: true as const }];
+    const afterTheOthers = (host: "node" | "browser", clock: Row) => {
+        const s = open({ ...request, host, tasks });
+        made(s, "primary", run("p", clock));
+        expect(s.pending.map(t => t.id)).toEqual(["a"]);
+        made(s, "a", null);
+        return s;
+    };
+
+    it.each(["node", "browser"] as const)("waits for the tightening and its check, and its clock gets the same check before it is selected, on %s", host => {
+        const s = afterTheOthers(host, row("fast", 10, { tightenInput: tighten_input }));
+        made(s, "tighten-selected", run("t", row("fast", 5)));
+        expect(inLastStep(s)).toBe(false);
+        expect(check(s, holds)).toBe(5);
+        expect(s.pending.map(t => t.id)).toEqual(["last"]);
+        expect(inLastStep(s)).toBe(true);
+        expect(dispatchInput(s, s.pending[0]).has_stable_clock).toBe(true);
+        made(s, "last", run("l", row("later", 2)));
+        // the clock that was selected before was checked already, so it is selected where the new one falls short
+        expect(check(s, short())).toBe(2);
+        expect(s.status).toBe("complete");
+        expect(selected(s)).toBe("fast");
+        expect(tightenings(s)).toBe(1);
+    });
+
+    it("is told when no other clock is stable, and is left out of the generation of one group", () => {
+        const s = afterTheOthers("node", row("unstable", 10, { verdict: "unstable", ranking: { ...row("", 10).ranking, meets_target_rate: false } }));
+        expect(s.pending.map(t => t.id)).toEqual(["last"]);
+        expect(dispatchInput(s, s.pending[0])).not.toHaveProperty("has_stable_clock");
+        const nested = open({ ...request, nested: true, tasks });
+        made(nested, "primary", run("p", row("fast", 10)));
+        made(nested, "a", null);
+        expect(nested.status).toBe("complete");
     });
 });
 

@@ -3,6 +3,10 @@ import { gearsThroughBuffer } from "../../../tests/configs/gears-through-buffer"
 import type { Config } from "../../config/schema";
 import { generateClockAlternatives } from "../alternatives/alternatives";
 import { quiet } from "../generate-blueprint-test-helpers";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 const clocksOf = (config: Config) => generateClockAlternatives(config, { logger: quiet }).alternatives
     .map(it => ({ id: it.id, verdict: it.verdict, ticks: it.result.simulation_duration.ticks, meets_target_rate: it.ranking.meets_target_rate }));

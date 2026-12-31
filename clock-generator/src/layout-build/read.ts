@@ -16,7 +16,7 @@ import { speedsOf } from "../import/speeds";
 import { contextOf, resolve } from "../resolve/resolve";
 import { sourceOfBuild } from "../resolve/source";
 import { entityAdditionOf, hasUnusedFilters } from "./additions";
-import { answersOf, drillOverridesOf, laneValuesOf, machineFuelsOf, questionField, type Addition } from "./answers";
+import { answersOf, drillOverridesOf, laneValuesOf, machineFuelsOf, machineOverridesOf, questionField, type Addition } from "./answers";
 import { beltLanesOf, type BeltLanes } from "./belt-lanes";
 import { gatherBeltAdditions, type BeltAdditionQuestion, type GatheredAdditions } from "./belt-additions";
 import { rowNumbersOf } from "./numbers";
@@ -49,7 +49,7 @@ export interface LayoutBuildRead {
 
 export type LayoutBuildOutcome = LayoutBuildRead | Refusal | { kind: "problem"; problem: ImportProblem; entity_number?: number };
 
-function inputsOf({ setpoint, research, section }: StoredBuild, stated: Pick<ImportInputs, "answers" | "lane_values" | "drill_overrides" | "machine_fuels" | "numbers" | "circuit_recipes" | "inserterFilters">): ImportInputs {
+function inputsOf({ setpoint, research, section }: StoredBuild, stated: Pick<ImportInputs, "answers" | "lane_values" | "drill_overrides" | "machine_overrides" | "machine_fuels" | "numbers" | "circuit_recipes" | "inserterFilters">): ImportInputs {
     const selection = section?.entities ?? [];
     const product = section?.product;
     return {
@@ -129,8 +129,10 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
 
     const numbers = rowNumbersOf(world, geometry, data, records);
     const drill_overrides = drillOverridesOf(records.filter(record => record.kind === "drill").flatMap(additionsOn));
-    const machine_fuels = machineFuelsOf(records.filter(record => record.kind === "machine").flatMap(additionsOn));
-    const inputs = inputsOf(build_of_records, { answers: answersOf([...on_entities, ...lines]), lane_values: laneValuesOf(lines), drill_overrides, machine_fuels, numbers, circuit_recipes, inserterFilters: inserter_filters });
+    const machine_additions = records.filter(record => record.kind === "machine").flatMap(additionsOn);
+    const machine_overrides = machineOverridesOf(machine_additions);
+    const machine_fuels = machineFuelsOf(machine_additions);
+    const inputs = inputsOf(build_of_records, { answers: answersOf([...on_entities, ...lines]), lane_values: laneValuesOf(lines), drill_overrides, machine_overrides, machine_fuels, numbers, circuit_recipes, inserterFilters: inserter_filters });
     const first = resolve(context, inputs, data);
     // as the page asks: a section that offers no choice of a product is read with the setpoint's item
     const resolved = inputs.sectionProduct === undefined || "kind" in first || (first.chosen.products?.length ?? 0) > 1 ? first

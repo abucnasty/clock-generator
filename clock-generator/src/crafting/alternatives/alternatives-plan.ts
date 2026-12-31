@@ -10,7 +10,6 @@ import { warnSideLoadedDrops } from '../../config/side-loaded-drop';
 import { warnMachinePrototypes } from '../../config/machine-prototype';
 import { Logger, default_logger } from '../../common/logger';
 import { hasPlannedChestDrill } from '../generate/chest-drill-windows';
-import { PROVEN_NOT_STABLE } from '../candidates/backward-scheduling';
 import { perHandWindowsClock } from '../candidates/round-robin-polling';
 import { timeStudyWindowsClock } from '../candidates/time-study-windows';
 import { terminalCountForAlternativePlanning } from '../generate/generate-clock';
@@ -204,21 +203,25 @@ function runClocks(
         note(definition.id, sentence, reasonOfError(error));
         return null;
     }
-    const known = new Set(assessed), runs: ClockAlternativeRun[] = [];
+    const known = new Set(assessed), runs: ClockAlternativeRun[] = [], merged_signatures: string[] = [];
     for (const clock of clocks) {
         const { run } = runAlternative(clock, config, logger, report, known, verification_cache, onNotMade, settle_unstable, model);
         if (run === null) continue;
-        for (const { signature } of eachRun([run])) known.add(signature);
+        for (const { signature, merged_away } of eachRun([run])) {
+            if (merged_away !== undefined && assessed?.has(signature) === true) merged_signatures.push(signature);
+            known.add(signature);
+        }
         runs.push(run);
         const listed = run.alternatives[0];
-        if (clock.is_proven === true && listed !== undefined && listed.verdict !== "stable") {
-            note(clock.id, PROVEN_NOT_STABLE, reasonOf("proven_not_stable", { window_cycle_ticks: listed.result.simulation_duration.ticks, verdict: listed.verdict }));
+        // for the log alone: the clock is in the list with its verdict, so it is not one of those not made
+        if (clock.is_proven === true && listed !== undefined && listed.verdict !== "stable" && onNotMade !== undefined) {
+            emitMakerLog(() => notMadeEvent(clock.id, reasonOf("proven_not_stable", { window_cycle_ticks: listed.result.simulation_duration.ticks, verdict: listed.verdict })));
         }
     }
     const first = runs.find(it => it.alternatives.length > 0) ?? runs[0];
     if (first === undefined) return null;
     const others = runs.filter(it => it !== first && it.alternatives.length > 0);
-    return others.length === 0 ? first : { ...first, also: [...first.also ?? [], ...others] };
+    return { ...first, ...(others.length > 0 && { also: [...first.also ?? [], ...others] }), ...(merged_signatures.length > 0 && { merged_signatures }) };
 }
 
 
@@ -471,6 +474,7 @@ function planPrimaryAndTasks(
     const actual_definition = pass_primary?.value.definition ?? definition;
     const pass_refused = pass_result === null || refusedClockOf(config, pass_result) !== null;
     // once a generation; where it goes changes no result, since the coverage check reads the game data itself when it comes first
+    if (pass === undefined || pass.wait === 0) logger.log(`Ranking model: ${model.version}`);
     warnUncalibratedBeltPickups(config, logger);
     warnLanesSharedByCopies(config, logger);
     warnSideLoadedDrops(config, logger);
@@ -507,7 +511,8 @@ function planPrimaryAndTasks(
         reportObservedWindowCycleLimit(context.window_cycle_ticks, logger, options.onNotMade);
     }
     const definitions = fluid_setpoint ? [] : runnable(alternativeDefinitions(config, context, { explore_strategies: options.explore_strategies }), options);
-    const shipped_first = definitions.filter(definition => !isExplored(definition.strategy) && !onlyWhenNeeded(definition, config, options.search_stage));
+    const shipped_first = definitions.filter(definition => !isExplored(definition.strategy) && definition.runs_last !== true
+            && !onlyWhenNeeded(definition, config, options.search_stage));
     const { first_run, deferred_lower } = splitLowerSwingDefinitions(config, shipped_first, options.search_stage);
     context.initial_task_ids = first_run.map(definition => definition.id);
     const deferred = new Set(deferred_lower);
@@ -520,6 +525,7 @@ function planPrimaryAndTasks(
             ...(definition.wake_ups_uncounted === true ? { wake_ups_uncounted: true as const } : {}),
             ...(definition.wake_less_fallback === true ? { wake_less_fallback: true as const } : {}),
             ...(isExplored(definition.strategy) && { explored: true as const }),
+            ...(definition.runs_last === true && { runs_last: true as const }),
         })), ...(options.explore_strategies === true || !isExplored("coordinated_sources") ? [{
             id: COORDINATED_SOURCES_MAKER, label: COORDINATED_SOURCES_LABEL, only_when_needed: false, coordinated_sources: true as const,
             ...(isExplored("coordinated_sources") && { explored: true as const }),

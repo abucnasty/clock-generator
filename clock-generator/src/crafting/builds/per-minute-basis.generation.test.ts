@@ -12,6 +12,10 @@ import { quiet } from "../generate-blueprint-test-helpers";
 import { inserterEnds } from "../wake-ups/inserter-counters";
 import { runAsBuiltCheck } from "../trial/trial-as-built";
 import { wakeUpsOfStock } from "../wake-ups/wake-ups";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 function tiled(windows: SerializableClockWindows, period: number, copies: number, offset = 0): Map<string, OpenRange[]> {
     return new Map(Object.entries(windows).map(([id, ranges]) => [

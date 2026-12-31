@@ -9,6 +9,10 @@ import { pitchPickupsClock } from "../../candidates/pitch-pickups";
 import { phaseShiftedBatchClock } from "../../candidates/phase-shifted-batch";
 import { recoveryLayoutOf } from "../../assessment";
 import { observeVerification, type VerificationEvent } from "./record";
+import { leaveOutBackwardScheduling } from "../../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 /** The two-belt circuit sample on two copies that share its belts */
 const twoCopies = async (items_per_second: number): Promise<Config> => {

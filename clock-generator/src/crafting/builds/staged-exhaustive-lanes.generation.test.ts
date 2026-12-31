@@ -8,6 +8,10 @@ import { gearsOfThree } from "../../../tests/configs/gears-of-three";
 import { once } from "../../../tests/crafting/once";
 import { deeperRun, expectAliasesUnassessed, expectStagedParts, inOwnSession, layerTicksOf, POLICY, stagedWith } from "../../../tests/crafting/staged-runs";
 import { generatedWithMakerLog, type JobLoopLedger } from "../../../tests/game/builds/blast-log";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 describe("the exhaustive coverage where the smaller Time Study runs", () => {
     let result: StagedResult;

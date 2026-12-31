@@ -4,7 +4,7 @@ import { evidence, proof } from '@/test/proofFixture';
 import { act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClockAlternativeContext, ClockAlternativeTask, ConfigValidation } from 'clock-generator/browser';
-import { canonicalVerificationJson, observeFills, type FillReport, type RatedClockLoss, type SelectedClockCheck } from 'clock-generator/light';
+import { canonicalVerificationJson, ORDINARY_MODEL_VERSION, verificationDigest, observeFills, type FillReport, type RatedClockLoss, type SelectedClockCheck } from 'clock-generator/light';
 import type { PrimaryCompletedResponse, RepeatedUnitsRecovery, TaskCompletedResponse, WorkerRequest } from '@/worker/types';
 import type { ClockAlternativeRunView, ClockAlternativeView } from '@/worker/resultTypes';
 import { afterCheck, CHECK_TEXT, decideGenerate, PendingChecks } from '@/utils/checkThenGenerate';
@@ -76,7 +76,7 @@ function checkOnNewWorker(index: number) {
 }
 
 /** A task of a plan, which runs on every build unless the fields say otherwise */
-const task = (id: string, label: string, fields: Pick<Partial<ClockAlternativeTask>, 'only_when_needed' | 'deferred_lower_swings' | 'fallback' | 'wake_less_fallback' | 'coordinated_sources' | 'copies_layer' | 'region_layer'> = {}): ClockAlternativeTask =>
+const task = (id: string, label: string, fields: Pick<Partial<ClockAlternativeTask>, 'only_when_needed' | 'deferred_lower_swings' | 'fallback' | 'wake_less_fallback' | 'coordinated_sources' | 'copies_layer' | 'region_layer' | 'runs_last'> = {}): ClockAlternativeTask =>
     ({ id, label, only_when_needed: false, ...fields });
 const two_tasks = [task('one', 'One'), task('two', 'Two')];
 const remaining = task('remaining', 'Remaining');
@@ -122,7 +122,7 @@ function failing(id: string, wake_ups: number): ClockAlternativeView {
 type SavedEvidence = NonNullable<PrimaryCompletedResponse['resumeEvidence']>['saved'];
 /** Resume evidence of a primary, as the worker saves it, with these rows and other fields changed */
 const savedEvidence = (fields: Partial<SavedEvidence> & Pick<SavedEvidence, 'rows'>): SavedEvidence =>
-    ({ wait: null, engine: ORDINARY_ENGINE_REVISION, model: 'ordinary-v1', plan: 'full', ...fields });
+    ({ wait: null, engine: ORDINARY_ENGINE_REVISION, model: ORDINARY_MODEL_VERSION, plan: 'full', ...fields });
 /** The worker completes the primary of its run with these fields, attaching this saved resume evidence and its Search deeper copy */
 function completePrimary(worker: WorkerTransport, run_id: number, primary: ClockAlternativeRunView | null, saved: SavedEvidence,
     deeper = structuredClone(saved), fields: Pick<PrimaryCompletedResponse, 'proofReplays'> = {}) {
@@ -307,7 +307,7 @@ describe('priced proof replies', () => {
             const absent = mode === 'missing evidence';
             const row = { controls: '{}', plan: 'full', required: !absent, priceable, proof: absent ? null : canonicalVerificationJson(ledger),
                 origin: clock.id, lineage: [clock.id], ordinal: 0 };
-            const saved = savedEvidence({ rows: [row], model: mode === 'old model' ? 'ordinary-1' : 'ordinary-v1',
+            const saved = savedEvidence({ rows: [row], model: mode === 'old model' ? 'ordinary-v1' : ORDINARY_MODEL_VERSION,
                 engine: mode === 'old engine' ? (ORDINARY_ENGINE_REVISION.startsWith('a') ? 'b' : 'a').repeat(64) : ORDINARY_ENGINE_REVISION });
             completePrimary(worker, runId, { signature: 'primary', alternatives: [clock] }, saved, undefined, {
                 ...(mode === 'missing pilot' && { proofReplays: { 0: { identity, recipes: [null, null] } } }),
@@ -373,7 +373,7 @@ describe('priced proof replies', () => {
         const { clock, identity, sampled, primary, recipes, original, default_id } = await beforeCapturedEvidence();
         const saved = savedEvidence({
             rows: [{ origin: clock.id, ordinal: 0, lineage: [clock.id], controls: '{}', plan: 'full', priceable: true,
-                required: true, proof: canonicalVerificationJson({ identity, recipes, ledger: sampled.assessment.proof_ledger }) }] });
+                required: true, proof: verificationDigest({ identity, recipes, ledger: sampled.assessment.proof_ledger }) }] });
         // Change the attachment in transit, before the hook clones the response.
         if (field === 'owner') Object.assign(identity, { clock_sha256: 'another-owner' });
         if (field === 'recipe') recipes[1]!.request = 'another-request';
@@ -641,6 +641,73 @@ describe('selection after generation', () => {
         expect(finished.alternatives[finished.selected_alternative_index].id).toBe('final-best');
         expect(finished.generation_assumptions?.complete).toBe(true);
         expect(finished.pending_alternatives).toEqual([]);
+    });
+
+    describe('while only the strategy that runs last is left', () => {
+        const last = task('backward-scheduling', 'Backward Scheduling', { runs_last: true });
+        const backward = { signature: 'backward', alternatives: [selectionClock('backward', 1)] };
+        async function reachLastStep(pick_before = false) {
+            await startGeneration();
+            const run_id = answerPlan([remaining, last], { signature: 'primary', alternatives: [selectionClock('best', 5), selectionClock('other', 10)] });
+            if (pick_before) call(hook => hook.selectAlternative(1));
+            finishTask(run_id, remaining.id, null);
+            expect(latest()).toMatchObject({ is_running: true, pending_alternatives: ['Backward Scheduling'] });
+            return run_id;
+        }
+        const openClock = () => latest().alternatives[latest().selected_alternative_index].id;
+
+        it('keeps a clock open that is picked then, and moves only the recommendation', async () => {
+            const run_id = await reachLastStep();
+            call(hook => hook.selectAlternative(1));
+            finishTask(run_id, last.id, backward);
+            expect(latest().is_running).toBe(false);
+            expect(openClock()).toBe('other');
+            expect(latest().alternatives[latest().recommended_index!].id).toBe('backward');
+        });
+
+        it('opens the new recommendation where the pick was made before', async () => {
+            const run_id = await reachLastStep(true);
+            finishTask(run_id, last.id, backward);
+            expect(openClock()).toBe('backward');
+        });
+
+        describe('with a clock whose windows merge', () => {
+            const merged = { ...selectionClock('other', 9), blueprintString: 'merged blueprint' };
+            const openBlueprint = () => latest().alternatives[latest().selected_alternative_index].blueprintString;
+            async function reachLastStepWithMerge() {
+                await startGeneration();
+                const run_id = answerPlan([remaining, last], { signature: 'primary', alternatives: [selectionClock('best', 5), selectionClock('other', 10)], merged_windows: { 1: merged } });
+                finishTask(run_id, remaining.id, null);
+                expect(latest().pending_alternatives).toEqual(['Backward Scheduling']);
+                call(hook => hook.selectAlternative(1));
+                expect(openBlueprint()).toBe('merged blueprint');
+                return run_id;
+            }
+
+            it('lists the merged windows before that strategy runs, and a pick of them stays the same clock', async () => {
+                const run_id = await reachLastStepWithMerge();
+                const { occurrence } = latest().alternatives[1] as { occurrence?: string };
+                finishTask(run_id, last.id, backward);
+                expect(latest()).toMatchObject({ is_running: false, pick_gone: null });
+                expect(openBlueprint()).toBe('merged blueprint');
+                expect((latest().alternatives[latest().selected_alternative_index] as { occurrence?: string }).occurrence).toBe(occurrence);
+            });
+
+            it('keeps the merged windows on Cancel', async () => {
+                await reachLastStepWithMerge();
+                call(hook => hook.cancel());
+                expect(latest().last_stop).toMatchObject({ kept: 'partial' });
+                expect(openBlueprint()).toBe('merged blueprint');
+            });
+        });
+
+        it('keeps every clock on Cancel, with a recommended one', async () => {
+            await reachLastStep();
+            call(hook => hook.cancel());
+            expect(latest()).toMatchObject({ is_running: false, stopped_early: true, last_stop: { kept: 'partial' } });
+            expect(shownIds()).toEqual(['best', 'other']);
+            expect(latest().recommended_index).toBe(0);
+        });
     });
 
     it('keeps the manual choice through consecutive intermediate publications before another render', async () => {
@@ -1403,6 +1470,40 @@ describe('tasks alongside the primary alternative', () => {
             expect(shownIds()).toEqual(['primary', 'fast', 'clock_region']);
         });
 
+        describe('and the strategy that runs last', () => {
+            const last = task('backward-scheduling', 'Backward Scheduling', { runs_last: true });
+            const signature = (clock: string, deeper = false) => JSON.stringify({ clock, config: { overrides: { lcm: 2, ...(deeper && { search_for_fewer_wake_ups: true }) } } });
+            /** A default run, then Search deeper, whose search makes another clock. Gives the tasks that a worker got for it */
+            async function deeper(last_run: ClockAlternativeRunView | null, found: string) {
+                await startGeneration();
+                const primary = { signature: signature('primary'), alternatives: [selectionClock('primary', 10)] };
+                const run_id = answerPlan([search, last], primary);
+                const reason = last_run === null ? { notMade: [{ id: last.id, label: last.label, reason: 'No clock.' }] } : {};
+                finishTask(run_id, last.id, last_run, reason);
+                expect(latest().is_running).toBe(false);
+                generate(config, true);
+                const { runId } = allRequests('task').at(-1)!;
+                expect(runId).not.toBe(run_id);
+                finishTask(runId, search.id, { signature: signature(found, true), alternatives: [selectionClock('found', 7)] });
+                return allRequests('task').filter(request => request.runId === runId).map(request => request.taskId);
+            }
+
+            it('takes its clocks from the first run where the search found another clock', async () => {
+                expect(await deeper({ signature: signature('backward'), alternatives: [selectionClock('backward', 1)] }, 'found')).toEqual([search.id]);
+                expect(latest().is_running).toBe(false);
+                expect(shownIds()).toEqual(['primary', 'found', 'backward']);
+            });
+
+            it('takes its reason from the first run where it made no clock', async () => {
+                expect(await deeper(null, 'found')).toEqual([search.id]);
+                expect(latest().not_made).toMatchObject([{ id: last.id, reason: 'No clock.' }]);
+            });
+
+            it('runs again where the search made one of its clocks, or no longer has a clock that it left out', async () => {
+                expect(await deeper({ signature: signature('backward'), alternatives: [selectionClock('backward', 1)] }, 'backward')).toEqual([search.id, last.id]);
+            });
+        });
+
         it('keeps a confirmation when Search deeper reuses an earlier slot with the same signature', async () => {
             cores(2);
             await startGeneration();
@@ -1830,17 +1931,248 @@ describe('the check of the selected clock', () => {
         async function startStep() {
             await startGeneration();
             const run_id = answerPlan([per_branch], { signature: 'primary', alternatives: [checked('slow', 40), tightenable('first', 30)] });
-            finishTask(run_id, per_branch.id, { signature: 'sources', alternatives: [tightenable('sources', 20)] });
             const requests = () => workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id).map(request => ({ worker, request })));
-            finishTightening(requests()[0].worker, run_id, { signature: 'tightened', alternatives: [checked('sources', 10)] });
+            expect(requests()[0].request).toMatchObject({ preTighten: true, input: { id: 'first' } });
+            requests()[0].worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten', run: null });
+            finishTask(run_id, per_branch.id, { signature: 'sources', alternatives: [tightenable('sources', 20)] });
+            finishTightening(requests()[1].worker, run_id, { signature: 'tightened', alternatives: [checked('sources', 10)] });
             const sent = new Map<object, number>();
             expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(10);
-            const { worker, request } = requests()[1];
+            const { worker, request } = requests()[2];
             expect(request).toMatchObject({ displaced: true, input: { id: 'first', fewer_wake_ups_than: 10_000 } });
             expect(latest()).toMatchObject({ is_running: true, pending_alternatives: [] });
             const answer = (run: ClockAlternativeRunView | null) => worker.send({ type: 'task-completed', runId: run_id, taskId: 'displaced-clock', run });
             return { run_id, sent, answer };
         }
+
+        it('defers Coordinated Sources with no offer when only zero-wakeups put it off, and keeps the 0-wakeup clock on a deeper search', async () => {
+            await startGeneration();
+            const run_id = answerPlan([per_branch], { signature: 'primary', alternatives: [tightenable('first', 30)] });
+            const pre = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && it.preTighten).map(request => ({ worker, request })))[0];
+            pre.worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten', run: { signature: 'pt', alternatives: [checked('first', 0)] } });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(0);
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: [] });
+            expect(selected().id).toBe('first');
+            expect(selected().assessment.wake_ups_per_minute).toBe(0);
+            expect(workers.flatMap(w => w.requests('task')).filter(it => it.runId === run_id && it.taskId === per_branch.id)).toEqual([]);
+
+            // A deeper search still runs Coordinated Sources, and never swaps the checked 0-wakeup clock for a worse one.
+            act(() => { latest().runSimulation(config, false, true); });
+            const deeper_run = run_id + 1;
+            const cs_requests = workers.flatMap(w => w.requests('task')).filter(it => it.runId === deeper_run && it.taskId === per_branch.id);
+            expect(cs_requests).toHaveLength(1);
+            expect(workers.flatMap(w => w.requests('tighten-selected')).filter(it => it.runId === deeper_run && it.preTighten)).toEqual([]);
+            finishTask(deeper_run, per_branch.id, { signature: 'sources', alternatives: [checked('sources', 20)] });
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: [], searched_deeper: true });
+            expect(latest().alternatives.map(it => it.id)).toContain('sources');
+            expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 0 } });
+        });
+
+        it('keeps the Search deeper offer when another search was skipped beside zero-wakeups, runs both, and never worsens the 0-wakeup clock', async () => {
+            await startGeneration();
+            const run_id = answerPlan([per_branch, repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions });
+            const pre = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && it.preTighten).map(request => ({ worker, request })))[0];
+            pre.worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten', run: { signature: 'pt', alternatives: [checked('first', 0)] } });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(0);
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: ["One group's clock on every repeated group"] });
+            expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 0 } });
+
+            act(() => { latest().runSimulation(config, false, true); });
+            const deeper_run = run_id + 1;
+            expect(workers.flatMap(w => w.requests('task')).filter(it => it.runId === deeper_run && it.taskId === per_branch.id)).toHaveLength(1);
+            finishTask(deeper_run, per_branch.id, { signature: 'sources', alternatives: [checked('sources', 20)] });
+            expect(workers.flatMap(w => w.requests('task')).filter(it => it.runId === deeper_run && it.taskId === repeated_groups.id)).toHaveLength(1);
+            finishTask(deeper_run, repeated_groups.id, { signature: 'region', alternatives: [checked('region', 10)] });
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: [], searched_deeper: true });
+            expect(latest().alternatives.map(it => it.id)).toEqual(expect.arrayContaining(['first', 'sources', 'region']));
+            expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 0 } });
+        });
+
+        it('keeps a tightened clock from default Generate when Search deeper finds only worse clocks', async () => {
+            await startGeneration();
+            const run_id = answerPlan([repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions });
+            const tight = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && !it.preTighten && !it.displaced).map(request => ({ worker, request })))[0];
+            tight.worker.send({ type: 'task-completed', runId: run_id, taskId: 'tighten-selected', run: { signature: 'tight', alternatives: [checked('first', 5)] } });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(5);
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: ["One group's clock on every repeated group"] });
+            expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 5 } });
+
+            act(() => { latest().runSimulation(config, false, true); });
+            const deeper_run = run_id + 1;
+            finishTask(deeper_run, repeated_groups.id, { signature: 'region', alternatives: [checked('region', 20)] });
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: [], searched_deeper: true });
+            expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 5 } });
+        });
+
+        it('adopts a better checked clock from Search deeper and falls back to the held clock if it fails its check', async () => {
+            await startGeneration();
+            const run_id = answerPlan([per_branch, repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions });
+            const pre = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && it.preTighten).map(request => ({ worker, request })))[0];
+            const first_zero = checked('first', 0);
+            first_zero.ranking = { ...first_zero.ranking, signals_per_minute: 50 };
+            pre.worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten', run: { signature: 'pt', alternatives: [first_zero] } });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(0);
+
+            act(() => { latest().runSimulation(config, false, true); });
+            const deeper_run = run_id + 1;
+            const better_sources = checked('sources', 0);
+            better_sources.ranking = { ...better_sources.ranking, signals_per_minute: 30 };
+            finishTask(deeper_run, per_branch.id, { signature: 'sources', alternatives: [better_sources] });
+            finishTask(deeper_run, repeated_groups.id, { signature: 'region', alternatives: [checked('region', 10)] });
+            expect(finishCheck(deeper_run, { answer: 'falls_short', loss }, sent)).toBe(0);
+            expect(latest()).toMatchObject({ is_running: false, error: null, searched_deeper: true });
+            expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 0 } });
+        });
+
+        it.each(['cancel', 'reload', 'undo'] as const)('keeps the checked 0-wakeup clock on fresh Search deeper after %s', async transition => {
+            const persisted = createMemoryResultsStore();
+            let marker: string | null = null;
+            vi.spyOn(storage, 'open').mockResolvedValue(persisted);
+            vi.spyOn(storage, 'readShownMarker').mockImplementation(() => marker);
+            vi.spyOn(storage, 'writeShownMarker').mockImplementation(value => { marker = value; });
+            await startGeneration();
+            const run_id = answerPlan([per_branch, repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions });
+            const pre = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && it.preTighten).map(request => ({ worker, request })))[0];
+            pre.worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten', run: { signature: 'pt', alternatives: [checked('first', 0)] } });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(0);
+            const key = latest().generated_for!.key;
+            await flush();
+
+            if (transition === 'cancel') {
+                generate();
+                call(hook => hook.cancel());
+                expect(latest().last_stop).toMatchObject({ kept: 'previous' });
+            } else if (transition === 'undo') {
+                call(hook => hook.clearResults({ form_key: key }));
+                expect(latest().alternatives).toEqual([]);
+                let restored: boolean | 'superseded' = false;
+                await act(async () => { restored = await latest().restoreResultsFor(key, 'replace'); });
+                expect(restored).toBe(true);
+            } else {
+                rendered?.unmount();
+                workers.length = 0;
+                await initialize();
+                let restored: boolean | 'superseded' = false;
+                await act(async () => { restored = await latest().restoreResultsFor(key, 'load'); });
+                expect(restored).toBe(true);
+            }
+            expect(latest().skipped_searches).toEqual(["One group's clock on every repeated group"]);
+            expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 0 } });
+
+            // Search deeper now runs fresh (skipping pre-tighten and tighten), yet keeps the checked 0-wakeup clock.
+            generate(config, true);
+            const planner = workers.filter(w => w.requests('plan').length > 0).at(-1)!;
+            const deeper_run = answerPlan([per_branch, repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions, planner });
+            expect(workers.flatMap(w => w.requests('tighten-selected')).filter(it => it.runId === deeper_run)).toEqual([]);
+            finishTask(deeper_run, per_branch.id, { signature: 'sources', alternatives: [checked('sources', 20)] });
+            finishTask(deeper_run, repeated_groups.id, { signature: 'region', alternatives: [checked('region', 10)] });
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: [], searched_deeper: true });
+            expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 0 } });
+        });
+
+        it('requests a priced proof for a sampled held clock that wins Search deeper', async () => {
+            await startGeneration();
+            const run_id = answerPlan([per_branch, repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions });
+            const pre = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && it.preTighten).map(request => ({ worker, request })))[0];
+            expect(pre.request.keepProofReplay).toBe(true);
+            const identity = { id: 'first', clock_sha256: 'held-zero-hash' };
+            const recipes = [null, { request: 'recovery', baseline: true, witness: false }] as const;
+            const sampled_ledger = [
+                { part: 'long_run' as const, status: 'sampled' as const, window_cycles: 4 },
+                { part: 'recovery' as const, loss: 'none', plan_index: 0, status: 'sampled' as const, window_cycles: 40 },
+            ];
+            const first_zero = { ...checked('first', 0), assessment: { ...checked('first', 0).assessment, proof_ledger: sampled_ledger } };
+            pre.worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten',
+                run: { signature: 'pt', alternatives: [first_zero] }, proofReplays: { 0: { identity, recipes: [...recipes] } } });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(0);
+            expect(allRequests('priced-proof')).toEqual([]);
+
+            act(() => { latest().runSimulation(config, false, true); });
+            const deeper_run = run_id + 1;
+            finishTask(deeper_run, per_branch.id, { signature: 'sources', alternatives: [checked('sources', 20)] });
+            finishTask(deeper_run, repeated_groups.id, { signature: 'region', alternatives: [checked('region', 10)] });
+            expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 0 } });
+            const proof_req = allRequests('priced-proof');
+            expect(proof_req).toEqual([{
+                type: 'priced-proof', runId: deeper_run, identity, replay: { ledger: sampled_ledger, recipes: [...recipes] },
+            }]);
+            const owner = workers.find(w => w.requests('priced-proof').some(r => r.runId === deeper_run))!;
+            owner.send({ type: 'priced-proof-completed', runId: deeper_run, identity, proof });
+            expect(selected().assessment.proof_ledger).toEqual(proof.proof_ledger);
+        });
+
+        it('does not attach another build’s priced proof to a held clock that shares its strategy id', async () => {
+            await startGeneration();
+            const run_id = answerPlan([per_branch, repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions });
+            const pre = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && it.preTighten).map(request => ({ worker, request })))[0];
+            const sampled_a = [
+                { part: 'long_run' as const, status: 'sampled' as const, window_cycles: 4 },
+                { part: 'recovery' as const, loss: 'none', plan_index: 0, status: 'sampled' as const, window_cycles: 40 },
+            ];
+            const first_a = { ...checked('first', 0), blueprintString: 'bp-a',
+                assessment: { ...checked('first', 0).assessment, proof_ledger: sampled_a } };
+            pre.worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten',
+                run: { signature: 'pt-a', alternatives: [first_a] } });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(0);
+            expect(selected()).toMatchObject({ id: 'first', blueprintString: 'bp-a' });
+
+            // Edit the rate and generate deeper: another clock B with the same strategy id wins and gets a priced proof.
+            const edited = { ...config, setpoint: { ...config.setpoint, items_per_second: 120 } };
+            generate(edited, true);
+            const identity_b = { id: 'first', clock_sha256: 'other-build-hash' };
+            const first_b = { ...checked('first', 0), blueprintString: 'bp-b', proofIdentity: identity_b };
+            const run_b = answerPlan([per_branch], { signature: 'primary-b', alternatives: [first_b] });
+            finishTask(run_b, per_branch.id, { signature: 'sources-b', alternatives: [checked('sources', 20)] });
+            expect(finishCheck(run_b, { answer: 'holds' }, new Map())).toBe(0);
+            const owner_b = workers.find(w => w.requests('priced-proof').some(r => r.runId === run_b))!;
+            owner_b.send({ type: 'priced-proof-completed', runId: run_b, identity: identity_b, proof });
+            expect(selected().assessment.proof_ledger).toEqual(proof.proof_ledger);
+
+            // Restore the original rate and generate deeper again: held clock A wins and keeps its own ledger, not B's proof.
+            generate(config, true);
+            const run_a2 = answerPlan([per_branch, repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions });
+            finishTask(run_a2, per_branch.id, { signature: 'sources', alternatives: [checked('sources', 20)] });
+            finishTask(run_a2, repeated_groups.id, { signature: 'region', alternatives: [checked('region', 10)] });
+            expect(latest()).toMatchObject({ is_running: false, error: null, searched_deeper: true });
+            expect(selected()).toMatchObject({ id: 'first', blueprintString: 'bp-a', verdict: 'stable', assessment: { wake_ups_per_minute: 0 } });
+            expect(selected().assessment.proof_ledger).toEqual(sampled_a);
+        });
+
+        it('runs Coordinated Sources on the page if the pre-tightened 0-wakeup clock fails its longer check', async () => {
+            await startGeneration();
+            const run_id = answerPlan([per_branch], { signature: 'primary', alternatives: [tightenable('first', 30)] });
+            const pre = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && it.preTighten).map(request => ({ worker, request })))[0];
+            pre.worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten', run: { signature: 'pt', alternatives: [checked('first', 0)] } });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'falls_short', loss }, sent)).toBe(0);
+            expect(workers.flatMap(w => w.requests('task')).filter(it => it.runId === run_id && it.taskId === per_branch.id)).toHaveLength(1);
+            finishTask(run_id, per_branch.id, { signature: 'sources', alternatives: [checked('sources', 5)] });
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(5);
+            const displaced_req = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && it.displaced).map(request => ({ worker, request })))[0];
+            expect(displaced_req).toBeDefined();
+            displaced_req.worker.send({ type: 'task-completed', runId: run_id, taskId: 'displaced-clock', run: null });
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: [] });
+            expect(selected().id).toBe('sources');
+        });
+
+        it('runs Coordinated Sources on the page if an already-0-wakeup clock fails its longer check', async () => {
+            await startGeneration();
+            const run_id = answerPlan([per_branch], { signature: 'primary', alternatives: [checked('first', 0)] });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'falls_short', loss }, sent)).toBe(0);
+            expect(workers.flatMap(w => w.requests('task')).filter(it => it.runId === run_id && it.taskId === per_branch.id)).toHaveLength(1);
+            finishTask(run_id, per_branch.id, { signature: 'sources', alternatives: [checked('sources', 5)] });
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(5);
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: [] });
+            expect(selected().id).toBe('sources');
+        });
 
         it('selects it shortened where it has fewer wakeups, in its own place, and keeps both in the list', async () => {
             const { run_id, sent, answer } = await startStep();
@@ -2686,5 +3018,42 @@ describe('rejected reuse falls back once', () => {
         workers[1].send({ type: 'error', message: 'live pool failure' });
         expect(latest().is_running).toBe(false);
         expect(latest().error).toBeTruthy();
+    });
+
+    it('keeps the ranking model version with recommendations and refuses to restore results without a known model', async () => {
+        const store = createMemoryResultsStore();
+        const open = vi.spyOn(storage, 'open').mockResolvedValue(store);
+        cores(2);
+        await initialize();
+        generate();
+        const primary = { signature: 'p', alternatives: [selectionClock('p', 10)] };
+        answerPlan([], primary);
+        expect(latest().is_running).toBe(false);
+        expect(latest().ranking_model).toBe(ORDINARY_MODEL_VERSION);
+        expect((latest().alternatives[0] as { ordinary?: { ranking_model?: string } }).ordinary?.ranking_model).toBe(ORDINARY_MODEL_VERSION);
+        await flush();
+        const key = latest().generated_for!.key;
+        expect(store.entries()[0].ranking_model).toBe(ORDINARY_MODEL_VERSION);
+        expect((await store.get(key))?.ranking_model).toBe(ORDINARY_MODEL_VERSION);
+
+        // A stored result predating model versioning or carrying an unknown model is never shown as chosen by the current model.
+        const stale_key = 'stale-key';
+        const stale_store = {
+            ...store,
+            entries: () => [{ format: 'ordinary/1' as const, key: stale_key, schema: 9, appVersion: APP_VERSION,
+                ranking_model: 'ordinary-v1', savedAt: 0, shownAt: 0, bytes: 1, stopped: false, pick: null }],
+            has: (k: string) => k === stale_key,
+            get: async (k: string) => k === stale_key ? {
+                ...(await store.get(key))!,
+                ranking_model: 'ordinary-v1',
+                generatedFor: { ...latest().generated_for!, key: stale_key },
+            } : null,
+        };
+        open.mockResolvedValue(stale_store);
+        vi.spyOn(storage, 'readShownMarker').mockReturnValue(stale_key);
+        await initialize();
+        expect(await call(hook => hook.restoreResultsFor(stale_key, 'load'))).toBe(false);
+        expect(latest().alternatives).toEqual([]);
+        expect(latest().ranking_model).toBeNull();
     });
 });

@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { LogMessage } from 'clock-generator/browser';
-import { advanceOrdinary, CHECK_SELECTED_MAKER, DISPLACED_CLOCK_MAKER, NEIGHBOUR_CLOCKS_MAKER, replaceAlternativeInRuns, reportFill, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
+import { advanceOrdinary, CHECK_SELECTED_MAKER, DISPLACED_CLOCK_MAKER, NEIGHBOUR_CLOCKS_MAKER, PRE_TIGHTEN_MAKER, replaceAlternativeInRuns, reportFill, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
 import { proofClocksOf, type DispatchTicket, type RepeatedUnitsRecovery, type WorkerResponse } from '@/worker/types';
 import { addCoreCounts, totalTicks } from '@/worker/coreTally';
 import { settleSlot } from '@/worker/ordinaryTasks';
@@ -9,11 +9,17 @@ import type { PendingChecks } from '@/utils/checkThenGenerate';
 import { pendingClockName } from '@/utils/strategyNames';
 import type { ShownResults } from '@/features/results/storage/keptResults';
 import { outputIdentity, ordinaryListing, pickOf, occurrenceOf } from '@/features/results/selection';
-import { recordCrash, acceptPlan, acceptPrimary, acceptTask, finishFindPreview, followChecks, setProofOwners, takeCounts, takeFindConfirmation, visibleFindPreviews } from '../simulationWorkerState';
-import type { Generation, ValidationState } from '../simulationWorkerState';
+import { recordCrash, acceptPlan, acceptPrimary, acceptTask, finishFindPreview, followChecks, rememberProofReplays, setProofOwners, takeCounts, takeFindConfirmation, visibleFindPreviews } from '../simulationWorkerState';
+import type { Generation, SavedResponse, ValidationState } from '../simulationWorkerState';
 import { continueGeneration, dispatchGenerationTasks, type DispatchDeps } from '../simulationWorkerDispatch';
 import { reportProgress } from '../progress/generationProgress';
 import { sameProofIdentity } from '../workerReplay';
+
+/** A copy that no change of the listed clocks reaches. Nothing changes the evidence and the proof replays, which can be most of a response, so these stay shared. */
+function keptResponse<Response extends SavedResponse>(response: Response): Response {
+    const { resumeEvidence, proofReplays, ...rest } = response;
+    return { ...structuredClone(rest), ...(resumeEvidence && { resumeEvidence }), ...(proofReplays && { proofReplays }) } as Response;
+}
 
 // Browser generation owns every pool reply: a check settles by worker and number, a proof by run and occurrence,
 // and a generation reply only through the ticket its worker holds now.
@@ -86,7 +92,7 @@ function ownsReply(fail: (message: string) => void, generation: Generation, work
 
 export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, response: WorkerResponse): void {
     const {
-        finished_proof_ref, run_id_ref, results_view_ref, updateResults, shown_ref, keepShown, user_selection_ref,
+        finished_proof_ref, run_id_ref, results_view_ref, updateResults, shown_ref, keepShown, user_selection_ref, held_clock_ref,
         setValidation, pending_checks, generation_ref, progress_store,
         setError, setErrorRecovery, setFindPreviews, setLogs, workers_ref,
         proof_owners_ref, endRunWithError,
@@ -105,6 +111,12 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         const alternatives = [...view.alternatives];
         alternatives[index] = { ...clock, assessment: { ...clock.assessment, ...response.proof } };
         updateResults({ alternatives });
+        const held = finished.held;
+        const held_clock = held !== undefined && held === held_clock_ref.current ? held.view.alternatives[0] : undefined;
+        if (held !== undefined && held_clock !== undefined && held_clock.blueprintString === clock.blueprintString
+            && (held_clock.proofIdentity === undefined || sameProofIdentity(held_clock.proofIdentity, finished.identity))) {
+            held.view = { ...held.view, alternatives: [{ ...held_clock, assessment: { ...held_clock.assessment, ...response.proof } }] };
+        }
         const shown = shown_ref.current;
         if (shown?.results.alternatives === view.alternatives) {
             const prior = shown.pick;
@@ -194,11 +206,12 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         }
         case 'primary-completed': {
             setProofOwners(proof_owners_ref.current, worker, response.primary);
+            rememberProofReplays(generation, [response.primary], response.proofReplays);
             const counts = takeCounts(generation, worker);
             withRequestStats(response.primary, counts, { planning: true });
             const find_confirmation = takeFindConfirmation(generation, worker, [response.primary]);
             const kept = generation.capture?.passes.get(generation.plan_wait);
-            if (kept !== undefined) kept.primary = { response: structuredClone(response), find_confirmation };
+            if (kept !== undefined) kept.primary = { response: keptResponse(response), find_confirmation };
             acceptPrimary(generation, response);
             finishFindPreview(generation, worker, [response.primary]);
             continueGeneration(deps, generation, worker);
@@ -207,6 +220,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         case 'task-completed': {
             const task_runs = [response.run, response.smallerTimeStudy?.run ?? null, ...response.neighbours ?? []];
             task_runs.forEach(run => setProofOwners(proof_owners_ref.current, worker, run));
+            rememberProofReplays(generation, task_runs, response.proofReplays);
             const counts = takeCounts(generation, worker);
             const find_confirmation = takeFindConfirmation(generation, worker, task_runs);
             if (response.taskId === TIGHTEN_SELECTED_MAKER) {
@@ -221,6 +235,12 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
                     // a tightening that found no change, or one not taken: its work stays on the clock it was tried on
                     withTriedTightening(selected, counts);
                 }
+            } else if (response.taskId === PRE_TIGHTEN_MAKER) {
+                const target = generation.tightening_target;
+                generation.tightening_target = undefined;
+                generation.pre_tightened = response.run;
+                if (response.run === null) withTriedTightening(target, counts);
+                else withRequestStats(response.run, counts, { tightening: true }, target?.madeBy);
             } else if (response.taskId === DISPLACED_CLOCK_MAKER) {
                 const target = generation.tightening_target;
                 generation.tightening_target = undefined;
@@ -234,13 +254,13 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
                 task_runs.forEach(run => withRequestStats(run, counts));
                 const assessment = generation.task_assessments.get(response.taskId);
                 if (assessment !== undefined) generation.capture?.passes.get(generation.plan_wait)?.tasks.set(response.taskId,
-                    { assessment, response: structuredClone(response), find_confirmation });
+                    { assessment, response: keptResponse(response), find_confirmation });
                 acceptTask(generation, response);
                 followChecks(generation);
                 finishFindPreview(generation, worker, task_runs);
             }
             // a clock made again for its full confirmation was counted before
-            if ([CHECK_SELECTED_MAKER, TIGHTEN_SELECTED_MAKER].includes(response.taskId) || !generation.done.has(response.taskId)) generation.completed++;
+            if ([CHECK_SELECTED_MAKER, TIGHTEN_SELECTED_MAKER, PRE_TIGHTEN_MAKER].includes(response.taskId) || !generation.done.has(response.taskId)) generation.completed++;
             generation.done.add(response.taskId);
             continueGeneration(deps, generation, worker);
             break;

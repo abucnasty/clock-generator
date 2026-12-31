@@ -19,8 +19,9 @@ type PrimaryStrategyId = "takt_batches" | "round_robin_polling" | "exhaust";
 
 /**
  * The status of every strategy the alternatives can run, and of Coordinated Sources, the router that composes a clock from the runs
- * before it. Promoting a strategy is changing its value to "shipped"; demoting it is changing it to "explored". Nothing else changes: a
- * strategy that is not shipped is left out of the generation unless it is asked for, and never selected.
+ * before it. Promoting a strategy is changing its value to "shipped"; demoting it is changing it to "explored". A strategy that is
+ * not shipped is left out of the generation unless it is asked for, and never selected. A shipped one whose definition has `runs_last` is made
+ * after all the others.
  */
 export const STRATEGY_STATUS: Record<PrimaryStrategyId, "shipped"> & Record<Exclude<StrategyId, PrimaryStrategyId> | "coordinated_sources", StrategyStatus> = {
     takt_batches: "shipped",
@@ -33,7 +34,7 @@ export const STRATEGY_STATUS: Record<PrimaryStrategyId, "shipped"> & Record<Excl
     phase_shifted_batch: "shipped",
     pitch_pickups: "shipped",
     coordinated_sources: "shipped",
-    backward_scheduling: "explored",
+    backward_scheduling: "shipped",
 };
 
 /** Whether the strategy a definition stands for is explored (batched swings is Takt Batches or Round-Robin Polling, which are shipped) */

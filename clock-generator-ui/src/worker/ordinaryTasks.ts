@@ -5,7 +5,7 @@ import { totalTicks, type CoreTaskCounts } from './coreTally';
 import type { TaskCompletedResponse, TaskRequest } from './types';
 import type { ClockAlternativeRunView, ClockAlternativeView } from './resultTypes';
 
-export type TaskAssessment = Pick<TaskRequest, 'assessedSignatures' | 'confirmationCut' | 'smallerTimeStudyAllowance' | 'listedIds'>;
+export type TaskAssessment = Pick<TaskRequest, 'assessedSignatures' | 'confirmationCut' | 'smallerTimeStudyAllowance' | 'listedIds' | 'hasStableClock'>;
 
 /** The assessment sent to the worker and retained for replay. Find context belongs only to the live request. */
 export function taskAssessmentOf(input: ReturnType<typeof ordinaryDispatchInput>): TaskAssessment {
@@ -14,6 +14,7 @@ export function taskAssessmentOf(input: ReturnType<typeof ordinaryDispatchInput>
         assessedSignatures: input.assessed_signatures,
         ...(listed_ids && { listedIds: listed_ids }),
         ...(cut && { confirmationCut: { incumbent: cut.incumbent, stableSignatures: cut.stable_signatures } }),
+        ...(input.has_stable_clock && { hasStableClock: true }),
         ...(smaller_time_study_allowance && { smallerTimeStudyAllowance: smaller_time_study_allowance }),
     };
 }
@@ -42,14 +43,14 @@ function ordinaryRun(run: ClockAlternativeRunView | null, lineage: string[] = []
 
 export function settleSlot(search: OrdinaryState, id: string, run: ClockAlternativeRunView | null,
     counts?: CoreTaskCounts, smaller?: TaskCompletedResponse['smallerTimeStudy'], reused = false, allowance?: SmallerTimeStudyAllowanceState,
-    check?: TaskCompletedResponse['check'], { sourcesEnd, neighbours }: Pick<TaskCompletedResponse, 'sourcesEnd' | 'neighbours'> = {}): boolean {
+    check?: TaskCompletedResponse['check'], { sourcesEnd, neighbours, prescreened }: Pick<TaskCompletedResponse, 'sourcesEnd' | 'neighbours' | 'prescreened'> = {}): boolean {
     const ticket = search.pending.find(item => item.id === id);
     if (!ticket) return false;
     const work = reused ? 0 : counts?.ticks === undefined ? null : totalTicks(counts.ticks);
     if (ticket.finished) return check !== undefined && advanceOrdinary(search, { kind: 'checked', ticket, work, check });
     return advanceOrdinary(search, { kind: 'reply', ticket, work,
         run: ordinaryRun(run), allowance, smaller: smaller && ordinaryRun(smaller.run),
-        sources_end: sourcesEnd, neighbours: neighbours?.map(it => ordinaryRun(it)!) });
+        sources_end: sourcesEnd, neighbours: neighbours?.map(it => ordinaryRun(it)!), prescreened });
 }
 
 /** A run for `coordinatedSourcesInputOf`: its alternatives that carry a strategy (a live generation's all do; a clock kept before it was carried does not) */

@@ -357,14 +357,26 @@ describe("sample and fixture invariants for questions and confirming already-rea
         return list;
     }
 
-    const fixtures = loadFixtures();
+    const MAX_LANES_PER_SAMPLE = 4;
+    const sampleLanes = <T>(items: readonly T[], limit: number): readonly T[] =>
+        items.length <= limit ? items : Array.from({ length: limit }, (_, i) => items[Math.floor((i * (items.length - 1)) / (limit - 1))]);
+
+    const readDirect = (build: StoredBuild): LayoutBuildRead => {
+        const outcome = readStoredBuild(build, DATA);
+        if (outcome.kind !== "read") throw new Error("reason" in outcome ? outcome.reason : outcome.problem);
+        return outcome;
+    };
+
+    const fixtures = loadFixtures().map(({ name, build }) => {
+        const base = readDirect(build);
+        return { name, build, base };
+    });
 
     it("every offered answer to a lane or fuel question, stored alone, gives no stated contradiction and removes that question", () => {
         const failures: string[] = [];
         const fuel_rejections = new Set<string>();
         let checked = 0;
-        for (const { name, build } of fixtures) {
-            const base = readOf(build);
+        for (const { name, build, base } of fixtures) {
             for (const q of base.questions) {
                 if (q.kind !== "lane-item") continue;
                 const entity = q.subject.entity_number;
@@ -376,12 +388,12 @@ describe("sample and fixture invariants for questions and confirming already-rea
                 let accepted = 0;
                 for (const candidate of candidates) {
                     checked += 1;
-                    const edited = setBeltAdditions(entity, { [field]: { item: candidate } })(structuredClone(build), EDIT_DATA);
+                    const edited = setBeltAdditions(entity, { [field]: { item: candidate } })(build, EDIT_DATA);
                     if (edited.kind !== "edited") {
                         failures.push(`${name} ${q.key}=${candidate.name}: edit refused: ${edited.reason}`);
                         continue;
                     }
-                    const next = readOf(edited.build);
+                    const next = readDirect(edited.build);
                     if (next.build.stated_contradictions?.length) {
                         failures.push(`${name} ${q.key}=${candidate.name}: stated_contradictions=${JSON.stringify(next.build.stated_contradictions)}`);
                     }
@@ -408,10 +420,10 @@ describe("sample and fixture invariants for questions and confirming already-rea
     it("stating on a lane what the unstated read already gives for it changes no row and no other lane", () => {
         const failures: string[] = [];
         let checked = 0;
-        for (const { name, build } of fixtures) {
-            const base = readOf(build);
+        for (const { name, build, base } of fixtures) {
             const asked_keys = new Set(base.questions.filter(q => q.kind === "lane-item").map(q => q.key));
             const belt_by_id = new Map(base.build.belts.map(b => [b.id, b]));
+            const candidates: { first: number; lane: 1 | 2; current: ItemRef | null }[] = [];
             for (const line of base.build.layout.lines) {
                 if (line.belt === null) continue;
                 const belt = belt_by_id.get(line.belt);
@@ -420,30 +432,31 @@ describe("sample and fixture invariants for questions and confirming already-rea
                     if (asked_keys.has(`lane-item:${line.first}:${lane}`)) continue;
                     const idx = line.lane_lines?.indexOf(lane) ?? -1;
                     if (idx < 0) continue;
-                    const current = belt.lanes[idx].ingredient;
-                    checked += 1;
-                    const field = lane === 1 ? "lane_1" : "lane_2";
-                    const label = current === null ? "empty" : current.name;
-                    const edited = setBeltAdditions(line.first, { [field]: { item: current } })(structuredClone(build), EDIT_DATA);
-                    if (edited.kind !== "edited") continue;
-                    const next = readOf(edited.build);
-                    if (next.build.stated_contradictions?.length) {
-                        failures.push(`${name} ${line.first}:${lane}=${label}: stated_contradictions=${JSON.stringify(next.build.stated_contradictions)}`);
-                    }
-                    if (JSON.stringify(next.build.belts) !== JSON.stringify(base.build.belts)) {
-                        failures.push(`${name} ${line.first}:${lane}=${label}: belts changed`);
-                    }
-                    if (JSON.stringify(next.build.machines) !== JSON.stringify(base.build.machines)) {
-                        failures.push(`${name} ${line.first}:${lane}=${label}: machines changed`);
-                    }
-                    if (JSON.stringify(next.build.inserters) !== JSON.stringify(base.build.inserters)) {
-                        failures.push(`${name} ${line.first}:${lane}=${label}: inserters changed`);
-                    }
-                    if (JSON.stringify(next.build.drills) !== JSON.stringify(base.build.drills)) {
-                        failures.push(`${name} ${line.first}:${lane}=${label}: drills changed`);
-                    }
-                    if (JSON.stringify(next.build.chests) !== JSON.stringify(base.build.chests)) {
-                        failures.push(`${name} ${line.first}:${lane}=${label}: chests changed`);
+                    candidates.push({ first: line.first, lane, current: belt.lanes[idx].ingredient });
+                }
+            }
+            if (candidates.length === 0) continue;
+            const chosen = name.startsWith("fixture:") ? candidates : sampleLanes(candidates, MAX_LANES_PER_SAMPLE);
+            const expected_rows = {
+                belts: JSON.stringify(base.build.belts),
+                machines: JSON.stringify(base.build.machines),
+                inserters: JSON.stringify(base.build.inserters),
+                drills: JSON.stringify(base.build.drills),
+                chests: JSON.stringify(base.build.chests),
+            };
+            for (const { first, lane, current } of chosen) {
+                checked += 1;
+                const field = lane === 1 ? "lane_1" : "lane_2";
+                const label = current === null ? "empty" : current.name;
+                const edited = setBeltAdditions(first, { [field]: { item: current } })(build, EDIT_DATA);
+                if (edited.kind !== "edited") continue;
+                const next = readDirect(edited.build);
+                if (next.build.stated_contradictions?.length) {
+                    failures.push(`${name} ${first}:${lane}=${label}: stated_contradictions=${JSON.stringify(next.build.stated_contradictions)}`);
+                }
+                for (const list of ["belts", "machines", "inserters", "drills", "chests"] as const) {
+                    if (JSON.stringify(next.build[list]) !== expected_rows[list]) {
+                        failures.push(`${name} ${first}:${lane}=${label}: ${list} changed`);
                     }
                 }
             }

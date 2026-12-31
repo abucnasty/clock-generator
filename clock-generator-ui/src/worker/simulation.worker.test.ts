@@ -575,8 +575,10 @@ if (part === 'main') it('keeps unpriced proof recipes from a real default run fo
     expect(captured.ticks).toEqual(ordinary.ticks);
     expect(ordinary.primary).not.toHaveProperty('resumeEvidence');
     const primary = captured.primary.resumeEvidence;
-    expect(primary?.saved.model).toBe('ordinary-v1');
-    expect(primary?.saved.model).toBe((await import('clock-generator/light')).ORDINARY_MODEL_VERSION);
+    const { ORDINARY_MODEL_VERSION: current_model, RANKING_MODEL } = await import('clock-generator/light');
+    expect(primary?.saved.model).toBe(RANKING_MODEL.short_name);
+    expect(primary?.saved.model).toBe(current_model);
+    expect(primary?.saved.model).not.toBe('ordinary-v1');
     expect(primary?.saved.rows[0]).toMatchObject({ required: true, priceable: false, proof: expect.any(String) });
     expect(primary?.deeper).toStrictEqual(primary?.saved);
     const evidence = captured.completed.resumeEvidence;
@@ -601,7 +603,8 @@ if (part === 'main') it('keeps unpriced proof recipes from a real default run fo
     const slot = clocks.findIndex(clock => clock.id === 'time_study_windows');
     const replay = captured.completed.proofReplays?.[slot];
     const ledger = clocks[slot]?.assessment.proof_ledger;
-    expect(evidence?.saved.rows[slot]).toMatchObject({ priceable: true, required: true, proof: expect.any(String) });
+    // the digest: the recipes themselves are in proofReplays, and a clock with a long period has tens of megabytes of them
+    expect(evidence?.saved.rows[slot]).toMatchObject({ priceable: true, required: true, proof: expect.stringMatching(/^[a-f0-9]{64}$/) });
     expect(replay?.recipes.some(recipe => recipe !== null)).toBe(true);
     expect(replay?.recipes).toHaveLength(ledger!.length);
 
@@ -703,6 +706,42 @@ if (part === 'tighten') it.each([
         expect(listed.windowMergeCost).toBeUndefined();
     } finally {
         for (const mock of [named, canPrice, passes, mergeCheck, starts, primary]) mock.mockRestore();
+        await send({ type: 'core-end' });
+    }
+}, 15_000);
+
+if (part === 'tighten') it.each([false, true])('emits proofReplays for neighbour-clocks only when keepProofReplay is %s', async (keep_proof_replay) => {
+    const { proof } = engineSeams();
+    const worker_engine = await import('clock-generator/worker-engine');
+    const config = sampleConfig(steelChestSample);
+    const quiet = { log() {}, warn() {}, error() {}, debug() {} };
+    const { primary } = await withCoreBackend(() => import('clock-generator/browser'), () =>
+        worker_engine.planClockAlternatives(config, { logger: quiet }));
+    const neighbour_run = { ...primary!, signature: 'neighbour-0' };
+    const runSpy = vi.spyOn(worker_engine, 'runNeighbourClocksTask').mockReturnValue([neighbour_run]);
+    const canPrice = vi.spyOn(proof, 'hasPricedProof').mockReturnValue(true);
+    try {
+        const response = await send({
+            type: 'neighbour-clocks', runId: 91, config, streamLogs: false,
+            input: { end: {} as never, selected_wake_ups: 10_000, beside: {} },
+            ...(keep_proof_replay && { keepProofReplay: true }),
+        });
+        expect(response.type).toBe('task-completed');
+        const completed = response as TaskCompletedResponse;
+        expect(completed.neighbours).toHaveLength(1);
+        const clock = completed.neighbours![0].alternatives[0];
+        if (keep_proof_replay) {
+            expect(clock.proofIdentity).toBeUndefined();
+            expect(completed.proofReplays?.[0]).toEqual({
+                identity: { id: clock.id, clock_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
+                recipes: expect.any(Array),
+            });
+        } else {
+            expect(completed.proofReplays).toBeUndefined();
+        }
+    } finally {
+        canPrice.mockRestore();
+        runSpy.mockRestore();
         await send({ type: 'core-end' });
     }
 }, 15_000);

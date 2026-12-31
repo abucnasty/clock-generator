@@ -189,6 +189,17 @@ describe('the shared timing workspace', () => {
             .toBe('Generation · 10 ticks in 0.10 s (≈ 100 UPS)');
     });
 
+    it('says beside the clocks why Backward Scheduling made none, and nothing where it has one', () => {
+        const reason = 'Backward Scheduling made no clock: the calculation reached its limit before it found one.';
+        const not_made = [{ id: 'backward-scheduling', label: 'Backward Scheduling', reason }];
+        const clock = views[index];
+        results([clock], null, 0, null, undefined, { not_made });
+        expect(screen.getByText(reason)).toBeTruthy();
+        cleanup();
+        results([{ ...clock, strategy: { ...clock.strategy!, id: 'backward_scheduling' } }], null, 0, null, undefined, { not_made });
+        expect(screen.queryByText(reason)).toBeNull();
+    });
+
     it('says why a run made no clocks where no enable window of an inserter can open', () => {
         const none = 'This run made no clocks. Check the build or generate again.';
         const reason = (ticks: number) => `Inserter 1 cannot open in ${ticks} ticks.`;

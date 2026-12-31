@@ -20,7 +20,7 @@ import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild } 
 import { longRunCounts, wakeCountOf, wakeCountOver, wakeCountRequestOf } from '../../src/crafting/wake-ups/wake-count';
 import { loadCore, openCoreJob } from '../../src/node';
 import { automationRow } from '../../src/test-data/automation-row';
-import { recordedClockOf } from '../configs/recorded-clock';
+import { clockOfAnotherStrategyOf } from '../configs/recorded-clock';
 import { twoRecyclers, type Recycler } from '../configs/two-recyclers';
 import { askingMembers, coreAddonFile } from './core-backend';
 
@@ -51,7 +51,7 @@ function answersTo(requests: Request[]): any[] {
 const withOptions = (request: Request, more: object): Request => ({ ...request, options: JSON.stringify({ ...JSON.parse(request.options), ...more }) });
 
 async function clockOf(name: keyof typeof config_paths) {
-    const { windows, window_cycle_ticks } = recordedClockOf(`config-${name}`);
+    const { windows, window_cycle_ticks } = clockOfAnotherStrategyOf(`config-${name}`);
     return { config: await loadConfigFromFile(config_paths[name]), windows: windowMap(windows), period: window_cycle_ticks };
 }
 

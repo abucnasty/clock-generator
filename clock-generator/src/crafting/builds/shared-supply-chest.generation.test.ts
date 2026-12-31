@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { ConfigSchema } from '../../config/schema';
 import { quiet } from '../generate-blueprint-test-helpers';
 import { generateClockAlternatives } from '../alternatives/alternatives';
+import { leaveOutBackwardScheduling } from '../../../tests/crafting/backward-scheduling-test-helpers';
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 type End = { type: 'chest' | 'machine'; id: number };
 const chest = (id: number): End => ({ type: 'chest', id });

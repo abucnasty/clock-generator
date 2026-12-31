@@ -229,6 +229,7 @@ interface TimingResultsProps {
     search: ReactNode;
     pending: string[];
     generation_stats?: string | null;
+    no_clock_reason?: string | null;
     find_previews?: import('clock-generator/browser').FindPreviewEntry[];
     onInstall?: () => void;
 }
@@ -613,7 +614,7 @@ export function TimingResults(props: TimingResultsProps) {
         // a finger needs 24 px: every control of Results on a phone
         [down]: { '& :is(button, [role=button], [role=combobox], input:not([type=radio]):not([type=checkbox]):not([aria-hidden=true]))': { minHeight: 24, minWidth: 24 } },
     }}>
-        <ClockRail search={props.search} pending={props.pending} generation_stats={props.generation_stats} find_previews={props.find_previews} compact={short} table={table} selected_index={selected_index} compare_index={B ? compare_index : null} recommended_index={props.recommended_index}
+        <ClockRail search={props.search} pending={props.pending} generation_stats={props.generation_stats} no_clock_reason={props.no_clock_reason} find_previews={props.find_previews} compact={short} table={table} selected_index={selected_index} compare_index={B ? compare_index : null} recommended_index={props.recommended_index}
             onSelect={selectClock}
             onCompare={compareClock} config={config} styles={styles} itemLabel={itemLabel} known={known} />
 

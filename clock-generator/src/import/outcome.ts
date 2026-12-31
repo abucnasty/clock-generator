@@ -45,6 +45,8 @@ export interface ImportInputs {
     lane_values?: Readonly<Record<string, { item?: ItemRef | null; sharing?: (typeof SHARING_ANSWERS)[number]; stack_size?: number }>>;
     /** What a saved build states for a drill, by blueprint entity number. `productivity` is the total, including research. */
     drill_overrides?: Readonly<Record<number, { speed_bonus?: number; productivity?: number; enable_control?: NonNullable<MiningDrillConfig["overrides"]>["enable_control"] }>>;
+    /** What a saved build states for a machine, by blueprint entity number. `productivity` is the total, including research. */
+    machine_overrides?: Readonly<Record<number, { crafting_speed?: number; productivity?: number; energy_consumption_bonus?: number }>>;
     /** What a saved build states as the fuel of a machine, by blueprint entity number. */
     machine_fuels?: Readonly<Record<number, ItemRef>>;
 }

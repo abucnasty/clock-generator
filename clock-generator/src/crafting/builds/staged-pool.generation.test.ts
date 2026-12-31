@@ -19,6 +19,10 @@ import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";
 import { gearsOfThree } from "../../../tests/configs/gears-of-three";
 import { blockedOutputClockCases, blockedOutputClockConfig } from "../../../tests/game/builds/blocked-output-clock-fixtures";
 import { inOwnSession, deeperRun, stagedRun, expectStagedParts, expectAliasesUnassessed } from "../../../tests/crafting/staged-runs";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 /**
  * `work` on a build whose Phase-Shifted Batches clock is marked as Round-Robin Polling with guarded takers, which only large builds have:

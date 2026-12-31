@@ -16,6 +16,7 @@ import { recordSimulationTimeline } from "../run-log/record-timeline";
 import { deciderBuildOrderOf } from "../trial/trial-core";
 import { finishedClockOf, startPlacesOf } from "../trial/selected-clock-check";
 import { generateClockAlternatives } from "./alternatives";
+import { isOfAnotherStrategy } from "../../../tests/crafting/backward-scheduling-test-helpers";
 import { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-tasks";
 import { runCheckSelectedTask } from "./selected-check-task";
 
@@ -126,7 +127,8 @@ function expectUsersWindows(result: BlueprintGenerationResult, key: string, cont
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe("an inserter or drill with enable windows of the user's opens in exactly these", () => {
-    it.each<[string, () => unknown, string]>([
+    // one generation for each test: with Backward Scheduling as the last step it takes several seconds, more on a busy machine
+    describe.each<[string, () => unknown, string]>([
         ["an inserter from a belt to a machine", row, "inserter:1"],
         ["an inserter from a machine to a belt", row, "inserter:2"],
         ["an inserter from an infinity chest to a machine", chestFed, "inserter:1"],
@@ -134,8 +136,10 @@ describe("an inserter or drill with enable windows of the user's opens in exactl
         ["an inserter that takes only a by-product", jelly, "inserter:4"],
         ["a drill into a machine", intoMachine, "drill:1"],
         ["a drill into a chest", intoChest, "drill:1"],
-    ])("in every listed clock, its checks and its blueprint: %s", async (_, make, key) => {
-        for (const control of [user(0, 9), user(0, 9, 50), user(0, 0, 5000)]) {
+    ])("in every listed clock, its checks and its blueprint: %s", (_, make, key) => {
+        it.each([
+            ["ticks 0 to 9", user(0, 9)], ["ticks 0 to 9 of 50", user(0, 9, 50)], ["tick 0 of 5000", user(0, 0, 5000)],
+        ])("%s", async (_windows, control) => {
             const config = await controlled(make, key, control);
             const { made, controls } = controlsRun(key, () => generated(config));
             const { alternatives } = made as ReturnType<typeof generated>;
@@ -149,7 +153,7 @@ describe("an inserter or drill with enable windows of the user's opens in exactl
                 const wave = usersWave(control, modulus, modulus);
                 expect(wave + wave).toContain(controlWave(checked, modulus));
             }
-        }
+        });
     });
 
     it.each<[string, () => unknown, string, number]>([["an inserter", row, "inserter:1", 0.9375], ["a drill into a machine", intoMachine, "drill:1", 0.97],
@@ -250,7 +254,8 @@ describe("an inserter or drill with enable windows of the user's opens in exactl
                 ...["iron-plate", "copper-cable"].map((name, index) => ({ id: index + 2, source: chest(14), sink: chest(2), ...arm, filters: [item(name)] })),
             ],
         });
-        const clocks = (window_cycle_ticks?: number) => generated(recycler(window_cycle_ticks)).alternatives.map(({ id, verdict, result }) =>
+        // Backward Scheduling reads windows without a window cycle as none that it can keep, and makes no clock
+        const clocks = (window_cycle_ticks?: number) => generated(recycler(window_cycle_ticks)).alternatives.filter(isOfAnotherStrategy).map(({ id, verdict, result }) =>
             ({ id, verdict, windows: result.clock_windows, wakeups: result.stability_check.as_built?.wake_ups?.wake_ups_per_minute }));
         const named = clocks(3840);
         expect(named.length).toBeGreaterThan(0);

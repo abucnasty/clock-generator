@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { automation_output_windows as outputs, mergeable_automation_period as period, mergeable_automation_row as config,
     mergeableAutomationWindows, separatedAutomationWindows } from "../../test-data/mergeable-automation-row";
 import { generateClockAlternatives } from "../alternatives/alternatives";
+import { withoutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
 import { runAlternativeOf } from "../alternatives/alternatives-run-one";
 import { runTightenSelectedTask, tightenSelectedInputOf } from "../alternatives/alternatives-tasks";
 import { windowDeciderCount, windowMergeCostOf } from "../alternatives/alternatives-types";
@@ -178,6 +179,7 @@ describe("merging close enable windows", () => {
     });
 
     it("ships the verified merge when generation refuses a Slice 3 cut that separates its deciders", () => {
+        withoutBackwardScheduling();
         const original = clockWithOffset(2);
         const edited = separatedClock();
         const baseline = original.stability_check.as_built!;

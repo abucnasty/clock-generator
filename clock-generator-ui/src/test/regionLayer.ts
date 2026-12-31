@@ -5,7 +5,7 @@ import { settleSlot } from '@/worker/ordinaryTasks';
 import { runPlannedTasks, startWorker } from './coreGeneration';
 import { core_assets } from './coreWasm';
 
-/** The clock one worker's actual Improve pass selects, for a comparison with native generation. Captures the tightening input separately. */
+/** The clock one worker's actual Improve pass selects before Backward Scheduling, for a comparison with native generation. Captures the tightening input separately. */
 export async function selectedByPage(config: Config) {
     const send = await startWorker(core_assets);
     try {
@@ -25,7 +25,7 @@ export async function selectedByPage(config: Config) {
         expect(answer).toEqual({ answer: 'holds' });
         expect(settleSlot(search, check.id, null, undefined, undefined, false, undefined, answer)).toBe(true);
         expect(search.request.stage).toBe('improve');
-        expect(search.status).toBe('complete');
+        expect(search.pending.map(it => it.id)).toEqual(['backward-scheduling']);
         expect(search.receipts[0]).toMatchObject({ kind: 'reply', ticket: { id: 'primary' } });
         expect(dispatched.slice(-2)).toEqual(['per-branch', 'region-layer']);
         expect(search.omissions.slice(-2)).toMatchObject([

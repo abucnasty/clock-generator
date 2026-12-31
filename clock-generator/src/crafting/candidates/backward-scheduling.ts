@@ -32,6 +32,11 @@ const MAX_COUNTS_TRIED = 6;
 /** Chosen: the clocks that are made once more with room for results that come by chance, and the most clocks that are made */
 const CLOCKS_WITH_ROOM = 3;
 const MAX_CLOCKS = 6;
+/**
+ * Chosen: the ticks that the walks can make where another strategy already has a stable clock. Of 210 builds that were measured, one then gets
+ * no clock from this strategy that it has with the full limit. The largest walk of a recorded build makes 46 million.
+ */
+export const TICK_LIMIT_BESIDE_STABLE_CLOCK = 200_000_000;
 /** What a planned window cycle may differ from the one that was asked for, and a number of output cycles from a whole one */
 const TICKS_TOLERANCE = 1e-6;
 const CYCLES_TOLERANCE = 1e-9;
@@ -64,9 +69,6 @@ const REFUSAL_SENTENCES: Record<ProposalRefusal["code"], string> = {
     no_clock_proven: "Backward Scheduling made no clock: in the calculation, no clock kept the output at the setpoint from every start and after every stop.",
     walk_limit: "Backward Scheduling made no clock: the calculation reached its limit before it found one.",
 };
-
-/** What a result says of a clock that the strategy's own calculation accepted and the simulator does not find stable */
-export const PROVEN_NOT_STABLE = "Backward Scheduling made a clock that its own calculation accepted, but the simulator does not find it stable.";
 
 function refusalError(refusal: ProposalRefusal, { walks, ticks }: Proposal["work"]): CodedError {
     const reason = (): MakerReason => {
@@ -227,11 +229,14 @@ function madeClock(config: Config, plan: UnclockedRun, windows: WindowRecords, o
     };
 }
 
-/** The clocks that are calculated for a build, the best first. Throws a `CodedError` with the reason where there is none. */
-export function backwardSchedulingClocks(config: Config, options: GenerateClockOptions): BackwardSchedulingClock[] {
+/**
+ * The clocks that are calculated for a build, the best first. Throws a `CodedError` with the reason where there is none. `tick_limit` is
+ * the most ticks that the walks make, the calculation's own limit where it is left out.
+ */
+export function backwardSchedulingClocks(config: Config, options: GenerateClockOptions, tick_limit?: number): BackwardSchedulingClock[] {
     refuseForcedSwings(config);
     const logger = options.logger ?? default_logger, periods = new PlannedPeriods(config, logger);
-    const proposal = proposeClocks(config, cycle => periods.planOn(cycle) !== null);
+    const proposal = proposeClocks(config, cycle => periods.planOn(cycle) !== null, tick_limit);
     if ("refusal" in proposal) throw refusalError(proposal.refusal, proposal.work);
 
     const clocks = config.setpoint.counts === "destroyed" ? withRoomForChance(proposal.clocks, periods) : proposal.clocks;

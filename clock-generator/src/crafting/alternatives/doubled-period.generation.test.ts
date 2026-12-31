@@ -2,6 +2,10 @@ import { expect, it } from "vitest";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { generateQuietClockAlternatives } from "./alternatives";
+import { leaveOutBackwardScheduling } from "../../../tests/crafting/backward-scheduling-test-helpers";
+
+// these tests are of the strategies that run before it
+leaveOutBackwardScheduling();
 
 // the wakeups a minute of the clocks that the wagon build had while its plan's own period was twice as long
 it.each([

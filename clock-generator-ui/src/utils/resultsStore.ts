@@ -4,7 +4,7 @@
  * The generation itself is fetched again when shown.
  */
 
-import { isItemRef, isRatePair } from 'clock-generator/light';
+import { isItemRef, isKnownRankingModel, isRatePair } from 'clock-generator/light';
 import {
     estimateKeptBytes,
     evictionOrder,
@@ -123,7 +123,7 @@ function createStore(backend: StoreBackend, initial: KeptEntry[], app_version: s
             }
             const bytes = bytesOf(record);
             await commit({ key, format: ORDINARY_FORMAT, schema: RESULTS_SCHEMA_VERSION, appVersion: app_version,
-                savedAt: Date.now(), shownAt: shown_at, bytes, stopped: record.stopped, pick }, record);
+                ranking_model: record.ranking_model, savedAt: Date.now(), shownAt: shown_at, bytes, stopped: record.stopped, pick }, record);
         }),
         setPick: (key, pick) => updateEntry(key, { pick }),
         touch: (key, shown_at) => updateEntry(key, { shownAt: shown_at }),
@@ -209,7 +209,8 @@ function isResultsRecord(row: unknown, key: string): row is { results: KeptResul
         || !('format' in row) || row.format !== ORDINARY_FORMAT
         || !('key' in row) || row.key !== key || !('results' in row)) return false;
     const result = row.results;
-    if (!result || typeof result !== 'object' || !('generatedFor' in result) || !('alternatives' in result)
+    if (!result || typeof result !== 'object' || !('ranking_model' in result) || !isKnownRankingModel(result.ranking_model)
+        || !('generatedFor' in result) || !('alternatives' in result)
         || !Array.isArray(result.alternatives)) return false;
     const target = result.generatedFor;
     return !!target && typeof target === 'object' && 'key' in target && target.key === key
@@ -252,7 +253,8 @@ function indexedDbBackend(db: IDBDatabase): StoreBackend {
 
 function checkedEntry(entry: KeptEntry, row: unknown, app_version: string): KeptEntry | null {
     try {
-        if (!usableEntry(entry, app_version) || !isResultsRecord(row, entry.key) || !storableResults(row.results)) return null;
+        if (!usableEntry(entry, app_version) || !isResultsRecord(row, entry.key)
+            || entry.ranking_model !== row.results.ranking_model || !storableResults(row.results)) return null;
         const bytes = estimateKeptBytes(row.results) + pickBytes(entry.pick);
         return bytes <= RECORD_BYTES_CAP ? { ...entry, bytes } : null;
     } catch {

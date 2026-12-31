@@ -62,6 +62,16 @@ export function drillOverridesOf(additions: readonly Addition[]): NonNullable<Im
     return values;
 }
 
+/** What the additions state for each machine before the import calculates with it. `productivity` is the total, including research. */
+export function machineOverridesOf(additions: readonly Addition[]): NonNullable<ImportInputs["machine_overrides"]> {
+    const values: Record<number, NonNullable<ImportInputs["machine_overrides"]>[number]> = {};
+    for (const addition of additions) {
+        if (addition.on !== "entity" || (addition.field !== "crafting_speed" && addition.field !== "productivity" && addition.field !== "energy_consumption_bonus")) continue;
+        values[addition.at] = { ...values[addition.at], [addition.field]: addition.value };
+    }
+    return values;
+}
+
 /** What the additions state as the fuel of each machine, by blueprint entity number. */
 export function machineFuelsOf(additions: readonly Addition[]): NonNullable<ImportInputs["machine_fuels"]> {
     const values: Record<number, ItemRef> = {};

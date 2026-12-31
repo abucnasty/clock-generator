@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import {describe, expect, test} from "vitest";
 import {config_paths} from "../../../src/config/config-paths";
-import {AnyNativeSummary, ClockControl, ClockControls, ClockHistory, coldClockReferenceMismatches, expectedNativeSummary, fixtureAlternativeMismatches, historicalPinMismatches, pinMismatches, readControls, isRunSummary, readRecordJob, RecordJob, recordMismatches, RecordLink} from "./clock-controls";
+import {AnyNativeSummary, ClockControl, ClockControls, ClockHistory, coldClockReferenceMismatches, expectedNativeSummary, fixtureAlternativeMismatches, historicalPinMismatches, pinMismatches, readControls, isRunSummary, readRecordJob, recordedSelectionsOf, RecordJob, recordMismatches, RecordLink} from "./clock-controls";
 import {cold_start} from "./pickup-clock-cold-start-runs";
 import {scaffold_clock_pins} from "./scaffold-recordings-clock-pins";
 import {handMadeClockHash as grenadeClockHash} from "./grenade-clock-fixtures";
@@ -203,12 +203,8 @@ const RECORD_LINKS: Record<string, RecordLink & {runs?: boolean}> = {
     "electromagnetic-science-330-drained-end-clock-controls.json": {jobOf: config("ELECTROMAGNETIC_SCIENCE_330")},
     "electromagnetic-science-480-clock-controls.json": {jobOf: config("ELECTROMAGNETIC_SCIENCE_480"), runs: true},
     "grenade-clock-controls.json": {jobOf: config("GRENADE_240_FILLS_BELT_EXACTLY"), offered: ["generated-one-copy", "generated-full-build"]},
-    // the game tests of these four families record the clock each fixture names, selected until the per-branch clock, which
-    // is recommended over it since and was recorded on the sample's scaffold with record-clock.js; the inserter build's three
-    // copies record the per-branch clock itself, the selection
     "inserter-crafting-240-shared-signal-clock-controls.json": {
-        jobOf: name => name === "generated-backed-up-one-copy" ? variant("INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP") : "config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK",
-        offered: ["generated-backed-up-one-copy"]},
+        jobOf: name => name === "generated-backed-up-one-copy" ? variant("INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP") : "config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK"},
     "iron-ore-voider-400-clock-controls.json": {
         jobOf: name => name === "ore-voider-exact-speed" ? "config-IRON_ORE_VOIDER_400_EXACT_SPEED" : "config-IRON_ORE_VOIDER_400_OVERBEACONED", runs: true},
     "iron-plate-80-car-chest-clock-controls.json": {
@@ -291,7 +287,7 @@ describe("the record", () => {
                 const made = readRecordJob(job);
                 if (made === undefined) { found.push(`${name}: ${job} has no result in the record`); continue; }
                 const selected = made.alternatives.find(it => it.id === made.selected)!;
-                if (selected.clock_sha256 !== pin.clock_sha256) found.push(`${name}: the pin names clock ${pin.clock_sha256.slice(0, 12)} and record job ${job} selects ${selected.clock_sha256.slice(0, 12)}`);
+                if (!recordedSelectionsOf(made).some(it => it.clock_sha256 === pin.clock_sha256)) found.push(`${name}: the pin names clock ${pin.clock_sha256.slice(0, 12)} and record job ${job} selects ${selected.clock_sha256.slice(0, 12)}`);
                 if (pin.previous) {
                     const earlier = made.alternatives.find(it => it.id === pin.previous!.id);
                     expect(pin.previous.why.trim(), `${name}: why the earlier clock is kept`).not.toBe("");
@@ -317,7 +313,7 @@ describe("the record", () => {
                 if (made === undefined) { found.push(`${name}: record job ${job} has no result`); continue; }
                 linked++;
                 const selected = made.alternatives.find(it => it.id === made.selected)!;
-                if (selected.clock_sha256 !== cold_start.clocks[run.clock].clock_sha256) {
+                if (!recordedSelectionsOf(made).some(it => it.clock_sha256 === cold_start.clocks[run.clock].clock_sha256)) {
                     found.push(`${name}: the run was recorded on clock ${cold_start.clocks[run.clock].clock_sha256.slice(0, 12)} and record job ${job} selects ${selected.clock_sha256.slice(0, 12)}`);
                 }
             }

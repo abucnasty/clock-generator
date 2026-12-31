@@ -9,6 +9,7 @@ import { CHECK_SELECTED_MAKER, NEIGHBOUR_CLOCKS_MAKER } from "../search";
 import { TIGHTEN_SELECTED_MAKER } from "../generate/tighten-selected-task";
 import { runBuild } from "../plan/unclocked-run-build";
 import * as searchEligibility from "../search/verification/eligibility";
+import * as displacedClock from "../search/ordinary/displaced-clock";
 import * as rank from "../search/rank";
 import { expandStateTransitionHistory, toPortable } from "./compact-history";
 import { askingMembers } from "../../../tests/core/core-backend";
@@ -87,7 +88,7 @@ function trackUnarchivedRequests() {
 
     const timedMaker = makers.timedMaker;
     const task = vi.spyOn(makers, "timedMaker").mockImplementation(<T>(id: string, work: () => T) =>
-        [TIGHTEN_SELECTED_MAKER, CHECK_SELECTED_MAKER, NEIGHBOUR_CLOCKS_MAKER].includes(id) ? outsideArchive(() => timedMaker(id, work)) : timedMaker(id, work));
+        [TIGHTEN_SELECTED_MAKER, CHECK_SELECTED_MAKER, NEIGHBOUR_CLOCKS_MAKER, "backward-scheduling"].includes(id) ? outsideArchive(() => timedMaker(id, work)) : timedMaker(id, work));
 
     return {
         active: () => unarchived,
@@ -129,6 +130,8 @@ describe("a run's sealed state transition history, read back", () => {
         // The archive has no run of Pitch Pickups, which did not run past a stable clock then.
         const toSearch = rank.searchesToRunWithModel;
         const archivedSearches = vi.spyOn(rank, "searchesToRunWithModel").mockImplementation((...args) => toSearch(...args).filter(search => search.id !== "full-hand"));
+        // The archive predates pre-composition shortening and zero-wakeup deferral of Coordinated Sources.
+        const archivedPreTighten = vi.spyOn(displacedClock, "tryPreTighten").mockReturnValue(true);
         const runLadder = backend.ladderLaneRun;
         const ladder = vi.spyOn(backend, "ladderLaneRun").mockImplementation((parts, judge) => {
             try {
@@ -174,6 +177,7 @@ describe("a run's sealed state transition history, read back", () => {
             ladder.mockRestore();
             archivedGate.mockRestore();
             archivedSearches.mockRestore();
+            archivedPreTighten.mockRestore();
             archive.restore();
         }
         if (failure) throw failure;
