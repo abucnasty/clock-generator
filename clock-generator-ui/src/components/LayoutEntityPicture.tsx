@@ -10,7 +10,7 @@ import { LAYOUT_MARKS } from '../utils/layoutColours';
 import { DEFAULT_LOOK, type PictureLook } from '../utils/layoutLook';
 import type { RouteAnswer } from '../utils/layoutPainter';
 import { paintSceneItems, paintSelectedBeacons, paintSelectedEnds, type RoutePaintOptions } from '../utils/layoutRouteCanvas';
-import { cameraTo, firstSubjectOf, nearestSubjectOf, nextSubjectOf, panToShow, placedIn, visibleTiles, type RouteCamera, type ViewSize } from '../utils/layoutRouteCamera';
+import { cameraTo, firstSubjectOf, nearestSubjectOf, nextSubjectOf, panToShow, placedIn, visibleTiles, zoomAbout, type RouteCamera, type ViewSize } from '../utils/layoutRouteCamera';
 import { footprintOf, queryRouteScene, type RouteScene, type SceneItem, type TileRect } from '../utils/layoutRouteScene';
 import { selectTool } from '../utils/layoutSelectTool';
 import type { PictureHandle, PictureLayer, PictureSurface, PictureTool, ToolPointer, ToolSession } from '../utils/layoutTools';
@@ -22,6 +22,8 @@ interface LayoutEntityPictureProps {
     /** The keys of the selected entities. One that is not in the scene is not drawn */
     selection: ReadonlySet<string>;
     onSelectionChange(selection: ReadonlySet<string>): void;
+    /** Called when selecting the same non-empty selection again (for example tapping an already-selected entity) */
+    onSelectSame?(selection: ReadonlySet<string>): void;
     /** The words of an entity, as a screen reader hears it */
     labelOf(item: SceneItem): string;
     /** The tool in use; without one the user selects */
@@ -38,6 +40,16 @@ interface LayoutEntityPictureProps {
     /** The camera while the picture fits the build, for what the owner lays over it. Keep the function while it stays the same */
     onFitted?(camera: RouteCamera): void;
     zoom_slot?: HTMLElement | null;
+    /** Whether to show the minimap overview over the picture */
+    show_locator?: boolean;
+    /** Omit Fit View from the zoom controls when another Fit control sits beside them */
+    hide_fit?: boolean;
+    /** Wait for `zoom_slot` rather than floating zoom controls over the picture */
+    slot_only?: boolean;
+    /** Fit stays at what the build covered when it was last asked for (false keeps Fit following the live build) */
+    hold_fit?: boolean;
+    /** Shift a fixed camera on resize so the same world point stays centred */
+    keep_center_on_resize?: boolean;
     /** The locator is a map that moves the view and shows the selection */
     map?: boolean;
     /** Announced once after entities are removed, paired with the new focused entity (or that the build is empty) */
@@ -51,7 +63,7 @@ const FOCUS_RING = '#4fc3f7';
 /** The room between the focused entity and the edge of the view, and what of it has to be in view with its ring */
 const PAN_MARGIN = 24, RING_ROOM = 6;
 /** A press that moves less than this many pixels is a click */
-const DRAG_FROM_PX = 4;
+const DRAG_FROM_PX = 4, TOUCH_DRAG_FROM_PX = 8;
 const SELECT_GUIDE = 'Arrow keys move between entities, Page Down and Page Up go through all of them row by row. Enter or Space selects the one in focus, with Shift it adds or removes it. Shift and one of these keys add the next one. '
     + 'Ctrl and A selects all, Escape selects none. Plus and minus zoom, Home fits the build. Press ? for all keys. Tab leaves the picture.';
 const SELECT_ONE_GUIDE = 'Arrow keys move between entities, Page Down and Page Up go through all of them row by row. Enter or Space selects the one in focus, Escape selects none. Plus and minus zoom, Home fits the build. Press ? for all keys. Tab leaves the picture.';
@@ -105,10 +117,10 @@ const RING = [{ colour: FOCUS_RING, width: 3 }];
  * layers and tools (utils/layoutTools.ts). It draws on up to three canvases, so that each is drawn only for what changed:
  * the entities, then what stands still over them (layers, selection, tool, focus), then the layers that move.
  */
-export function LayoutEntityPicture({ scene, selection, onSelectionChange, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onFitted, zoom_slot, map = false, removal = null, onRemovalHandled, ref }: LayoutEntityPictureProps) {
+export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSelectSame, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onFitted, zoom_slot, show_locator = true, hide_fit = false, slot_only = false, hold_fit = true, keep_center_on_resize = false, map = false, removal = null, onRemovalHandled, ref }: LayoutEntityPictureProps) {
     const icons = useRouteIcons();
-    const at = useLayoutCamera({ scene, height, view: owned, onViewChange, zoom_slot, hold_fit: true });
-    const { frame, size, camera, view, setView, zoomStep, uncovered } = at;
+    const at = useLayoutCamera({ scene, height, view: owned, onViewChange, zoom_slot, hold_fit, show_locator, keep_center_on_resize });
+    const { frame, size, camera, min_zoom, view, setView, zoomStep, uncovered } = at;
     const labels = useBeltLabels({ scene, at, look, answers, zoom_slot });
     const options = useMemo((): Shown => ({ ...icons, look, labels, answers }), [icons, look, labels, answers]);
     const locator_moves = useMemo(() => map ? { marked: [...selection].flatMap(key => scene.by_key.get(key) ?? []) } : undefined, [map, selection, scene]);
@@ -265,6 +277,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
         const { scene } = shown.current;
         const found = [...keys].flatMap(key => scene.by_key.get(key) ?? []);
         if (!sameKeys(keys, shown.current.selection)) onSelectionChange(keys);
+        else if (keys.size > 0) onSelectSame?.(keys);
         say(found.length === 0 ? 'Nothing selected' : found.length === 1 ? `${labelOf(found[0])}, selected` : `${found.length} entities selected`);
     };
     const itemsAt = (point: { x: number; y: number }) => queryRouteScene(shown.current.scene, { min_x: point.x - 1e-6, min_y: point.y - 1e-6, max_x: point.x + 1e-6, max_y: point.y + 1e-6 }).items;
@@ -297,12 +310,35 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     }));
     useImperativeHandle(ref, () => handle, [handle]);
 
-    const press = useRef<{ x: number; y: number; camera: RouteCamera; pointer: number; element: HTMLElement; taken: boolean; moved: boolean } | null>(null);
+    const press = useRef<{ x: number; y: number; camera: RouteCamera; pointer: number; element: HTMLElement; taken: boolean; moved: boolean; drag_from: number } | null>(null);
+    const touch_pointers = useRef(new Map<number, { x: number; y: number }>());
+    const pinch = useRef<{ distance: number; mid: { x: number; y: number }; camera: RouteCamera } | null>(null);
+    const touch_watch = useRef<AbortController | null>(null);
+    const stopTouchWatch = useCallback(() => {
+        touch_watch.current?.abort();
+        touch_watch.current = null;
+    }, []);
+    const clearTouchPointer = useCallback((pointer_id: number) => {
+        if (!touch_pointers.current.delete(pointer_id)) return;
+        if (pinch.current !== null && touch_pointers.current.size === 0) pinch.current = null;
+        if (touch_pointers.current.size === 0) stopTouchWatch();
+    }, [stopTouchWatch]);
+    const ensureTouchWatch = useCallback(() => {
+        if (touch_watch.current !== null) return;
+        const controller = new AbortController();
+        touch_watch.current = controller;
+        const onWindowTouchEnd = (event: globalThis.PointerEvent) => {
+            if (event.pointerType === 'touch') clearTouchPointer(event.pointerId);
+        };
+        window.addEventListener('pointerup', onWindowTouchEnd, { signal: controller.signal });
+        window.addEventListener('pointercancel', onWindowTouchEnd, { signal: controller.signal });
+    }, [clearTouchPointer]);
+    useEffect(() => stopTouchWatch, [stopTouchWatch]);
     /** Ends the press of the pointer, and gives what it was */
-    const letGo = useCallback(() => {
+    const letGo = useCallback((release_capture = true) => {
         const held = press.current;
         press.current = null;
-        if (held !== null) { try { held.element.releasePointerCapture?.(held.pointer); } catch { /* the pointer was already let go */ } }
+        if (release_capture && held !== null) { try { held.element.releasePointerCapture?.(held.pointer); } catch { /* the pointer was already let go */ } }
         return held;
     }, []);
 
@@ -373,28 +409,75 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     };
     // React would commit what a move changed a frame later: the tool's changes are on the page before the event ends
     const now = (run: () => void) => flushSync(run);
+    const pinchGeometry = (element: HTMLDivElement) => {
+        const [first, second] = [...touch_pointers.current.values()];
+        if (!first || !second) return null;
+        const rect = element.getBoundingClientRect();
+        return {
+            distance: Math.hypot(second.x - first.x, second.y - first.y),
+            mid: { x: (first.x + second.x) / 2 - rect.left, y: (first.y + second.y) / 2 - rect.top },
+        };
+    };
     const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+        if (event.pointerType === 'touch') {
+            touch_pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+            ensureTouchWatch();
+            if (touch_pointers.current.size === 2) {
+                const previous = letGo(false);
+                if (previous?.taken) now(() => { session.current.cancel?.(); });
+                const geometry = pinchGeometry(event.currentTarget);
+                if (geometry !== null && geometry.distance > 0) {
+                    pinch.current = { ...geometry, camera: shown.current.camera };
+                }
+                try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* no capture where the pointer is gone */ }
+                return;
+            }
+            if (pinch.current !== null || touch_pointers.current.size > 2) return;
+        }
         // the middle button moves the picture also where a tool takes the main one
         if ((event.button !== 0 && event.button !== 1) || press.current !== null) return;
         const { currentTarget: element, pointerId: pointer, clientX: x, clientY: y } = event;
+        const drag_from = event.pointerType === 'touch' ? TOUCH_DRAG_FROM_PX : DRAG_FROM_PX;
         now(() => {
             setByKeys(false);
             const taken = event.button === 0 && session.current.pointer?.(pointerOf(event, 'down')) === true;
-            press.current = { x, y, camera: shown.current.camera, pointer, element, taken, moved: event.button === 1 };
+            press.current = { x, y, camera: shown.current.camera, pointer, element, taken, moved: event.button === 1, drag_from };
         });
         if (event.button === 1) event.preventDefault();
         try { element.setPointerCapture?.(pointer); } catch { /* no capture where the pointer is gone */ }
     };
     const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+        if (event.pointerType === 'touch' && touch_pointers.current.has(event.pointerId)) {
+            touch_pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+            if (pinch.current !== null) {
+                if (touch_pointers.current.size >= 2) {
+                    const geometry = pinchGeometry(event.currentTarget);
+                    if (geometry !== null && geometry.distance > 0 && pinch.current.distance > 0) {
+                        const zoomed = zoomAbout(pinch.current.camera, geometry.distance / pinch.current.distance, pinch.current.mid, min_zoom);
+                        now(() => setView({
+                            ...zoomed,
+                            x: zoomed.x + (geometry.mid.x - pinch.current!.mid.x),
+                            y: zoomed.y + (geometry.mid.y - pinch.current!.mid.y),
+                        }));
+                    }
+                }
+                return;
+            }
+        }
         const held = press.current;
         if (held !== null && held.pointer !== event.pointerId) return;
         if (held === null || held.taken) { now(() => { session.current.pointer?.(pointerOf(event, held === null ? 'hover' : 'move')); }); return; }
         const dx = event.clientX - held.x, dy = event.clientY - held.y;
-        if (!held.moved && Math.hypot(dx, dy) < DRAG_FROM_PX) return;
+        if (!held.moved && Math.hypot(dx, dy) < held.drag_from) return;
         held.moved = true;
         now(() => setView({ ...held.camera, x: held.camera.x + dx, y: held.camera.y + dy }));
     };
     const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
+        if (event.pointerType === 'touch') {
+            const was_pinching = pinch.current !== null;
+            clearTouchPointer(event.pointerId);
+            if (was_pinching) return;
+        }
         if (press.current?.pointer !== event.pointerId) return;
         const held = letGo()!;
         if (!held.taken && held.moved) return;
@@ -404,7 +487,13 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
             if (walks) focusOn(handle.itemAt(pointer)?.key ?? null);
         });
     };
-    const lost = () => { if (letGo()?.taken) now(() => { session.current.cancel?.(); }); };
+    const lost = (event: PointerEvent<HTMLDivElement>) => {
+        if (event.pointerType === 'touch' && event.type === 'pointercancel') {
+            clearTouchPointer(event.pointerId);
+        }
+        if (press.current?.pointer !== event.pointerId) return;
+        if (letGo()?.taken) now(() => { session.current.cancel?.(); });
+    };
     /** Puts the keyboard's focus somewhere other than by an arrow key, which is where the next arrow starts */
     const focusOn = (key: string | null) => {
         trail.current.presses = [];
@@ -523,7 +612,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, label
     };
 
     return (
-        <LayoutFrame scene={scene} at={at} icons={icons} look={look} labels={labels} answers={answers} height={height} zoom_slot={zoom_slot} onKeyDown={onKeyDown} onKeyDownCapture={onKeyDownCapture} onEnter={() => setByKeys(true)} onLeave={() => { clearCursorSay(); setByKeys(false); }} cursor={used.cursor ?? 'grab'}
+        <LayoutFrame scene={scene} at={at} icons={icons} look={look} labels={labels} answers={answers} height={height} zoom_slot={zoom_slot} show_locator={show_locator} hide_fit={hide_fit} slot_only={slot_only} onKeyDown={onKeyDown} onKeyDownCapture={onKeyDownCapture} onEnter={() => setByKeys(true)} onLeave={() => { clearCursorSay(); setByKeys(false); }} cursor={used.cursor ?? 'grab'}
             spoken={spoken} guide={[used.guide, !walks ? CURSOR_GUIDE : used.selects_one ? SELECT_ONE_GUIDE : SELECT_GUIDE].filter(Boolean).join(' ')}
             locator_moves={locator_moves}
             boxing={tool === null ? { on: boxing, onToggle: () => setBoxing(on => !on) } : undefined}

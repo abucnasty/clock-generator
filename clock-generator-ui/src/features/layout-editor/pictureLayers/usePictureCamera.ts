@@ -15,11 +15,11 @@ export function usePictureCamera(ref: RefObject<Editor>, selection: ReadonlySet<
     // an edit gives the same selection as another set, which must not move the picture
     const selected = [...selection].join();
     useEffect(() => { if (following && selected !== '') focusSelection(); }, [following, selected, focusSelection]);
-    /** Shows the whole build as it is now. The picture stays there when something else is selected. */
+    /** Shows the whole build as it is now. Below `md` it returns to automatic fit so rotating keeps the whole build in view. */
     const showWhole = useCallback(() => {
         setFollowing(false);
-        const { scene, picture_size } = ref.current;
-        setCamera(routeFitOf(scene.bounds, picture_size)?.camera ?? null);
+        const { scene, picture_size, narrow } = ref.current;
+        setCamera(narrow ? null : routeFitOf(scene.bounds, picture_size)?.camera ?? null);
     }, [ref, setCamera]);
     useRowDoubleClick(focusSelection);
     return { focusSelection, following, setFollowing, showWhole };

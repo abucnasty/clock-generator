@@ -13,7 +13,7 @@ export function LayoutViewSwitch() {
     const { config_view } = useConfigurationState();
     const { setConfigView } = useConfigurationActions();
     return <ToggleButtonGroup size="small" exclusive value={config_view} onChange={(_, value: BuildView | null) => { if (value) setConfigView(value); }} aria-label="How the build is shown"
-        sx={{ '& .MuiToggleButton-root': { py: 0.35, px: 1.25, fontSize: 12.5 } }}>
+        sx={{ '& .MuiToggleButton-root': { py: 0.35, px: { xs: 1, md: 1.25 }, fontSize: 12.5 } }}>
         {VIEWS.map(({ value, label }) => <ToggleButton key={value} value={value}>{label}</ToggleButton>)}
     </ToggleButtonGroup>;
 }
@@ -42,7 +42,7 @@ export function BuildStateButton() {
             {[...problems, ...notes].map(({ text, target }, at) => target === null
                 ? <Typography key={at} variant="body2" sx={{ px: 1.5, py: 1 }}>{text}</Typography>
                 : <ButtonBase key={at} onClick={() => { setToTarget(true); setAnchor(null); goToTarget(target); }}
-                    sx={{ display: 'block', width: '100%', textAlign: 'left', px: 1.5, py: 1, typography: 'body2', '&:hover, &.Mui-focusVisible': { bgcolor: 'action.hover' } }}>{text}</ButtonBase>)}
+                    sx={{ display: 'block', width: '100%', textAlign: 'left', minHeight: { xs: 40, md: 0 }, px: 1.5, py: 1, typography: 'body2', '&:hover, &.Mui-focusVisible': { bgcolor: 'action.hover' } }}>{text}</ButtonBase>)}
         </Popover>
     </>;
 }

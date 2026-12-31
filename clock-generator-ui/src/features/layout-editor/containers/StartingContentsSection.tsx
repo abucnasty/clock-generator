@@ -8,6 +8,7 @@ import { NumberField } from '@/controls/NumberField';
 import { useConfigurationState } from '@/features/configuration';
 import { useGameNames, useItemStackSizes } from '@/hooks/useGameNames';
 import { useBuildEditor } from '../editorPart';
+import { NARROW_BELOW } from '../narrow';
 import { useFieldDraft } from '../inserters/inserterDrafts';
 import { rawRecordDisplayOf } from '../model/chestFilters';
 import type { EditorEntity } from '../model/entities';
@@ -135,7 +136,7 @@ function VehicleContentRowEditor({ entity_number, entity_key, row, index, all_ro
     };
 
     return <Box data-contents-row={index} sx={{ display: 'grid', gap: 0.5, p: 1, border: '1px solid var(--studio-frame)', borderRadius: 1 }}>
-        <Box sx={{ display: 'grid', gridTemplateColumns: '64px minmax(0, 1fr) 74px auto', gap: 0.75, alignItems: 'center', minWidth: 0 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr) minmax(0, 1fr) auto', [NARROW_BELOW]: '64px minmax(0, 1fr) 74px auto' }, gap: 0.75, alignItems: 'center', minWidth: 0 }}>
             <NumberField
                 label="Slot"
                 input_aria_label={`Contents slot ${index + 1}`}
@@ -145,7 +146,7 @@ function VehicleContentRowEditor({ entity_number, entity_key, row, index, all_ro
                 whole
                 size="small"
                 disabled={disabled}
-                sx={{ width: '100%' }}
+                sx={{ width: '100%', order: { xs: 2, [NARROW_BELOW]: 0 } }}
                 onEnter={commitSlot}
                 draft={{
                     text: slot_draft ?? String(row.slot),
@@ -165,7 +166,7 @@ function VehicleContentRowEditor({ entity_number, entity_key, row, index, all_ro
                 options={item_names}
                 clearable={false}
                 onChange={next => { if (next !== null) commitItem(next); }}
-                sx={{ minWidth: 0 }}
+                sx={{ minWidth: 0, gridColumn: { xs: '1 / span 2', [NARROW_BELOW]: 'auto' }, order: { xs: 0, [NARROW_BELOW]: 0 } }}
             />
             <NumberField
                 label="Count"
@@ -176,7 +177,7 @@ function VehicleContentRowEditor({ entity_number, entity_key, row, index, all_ro
                 whole
                 size="small"
                 disabled={disabled}
-                sx={{ width: '100%' }}
+                sx={{ width: '100%', order: { xs: 3, [NARROW_BELOW]: 0 } }}
                 onEnter={commitCount}
                 draft={{
                     text: count_draft ?? String(row.count),
@@ -189,7 +190,7 @@ function VehicleContentRowEditor({ entity_number, entity_key, row, index, all_ro
                     onBlur: commitCount,
                 }}
             />
-            <IconButton size="small" color="error" disabled={disabled} aria-label={`Remove contents ${index + 1}`} onClick={onRemove}>
+            <IconButton size="small" color="error" disabled={disabled} aria-label={`Remove contents ${index + 1}`} onClick={onRemove} sx={{ order: { xs: 1, [NARROW_BELOW]: 0 } }}>
                 <Delete fontSize="small" />
             </IconButton>
         </Box>

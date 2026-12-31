@@ -12,6 +12,7 @@ import {
 import { catalogRowOf } from 'clock-generator/light';
 import { useId, type ReactNode } from 'react';
 import { HelpButton } from '@/controls/HelpButton';
+import { TOUCH_TARGET_PX, useTouchTargets } from '@/controls/touchTargetState';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import type { ConfigFormData } from '../utils/configForm/formData';
 import { FORCE_TEXT, type TargetCounts } from '../utils/targetCounts';
@@ -105,8 +106,9 @@ export function OverridesForm({
     const search_id = useId();
     const start_id = useId();
     const force = FORCE_TEXT[counts];
+    const touch = useTouchTargets();
     return (
-        <Accordion disableGutters sx={{ '& .MuiAccordionSummary-root, & .MuiAccordionSummary-root.Mui-expanded': { minHeight: 34 },
+        <Accordion disableGutters sx={{ '& .MuiAccordionSummary-root, & .MuiAccordionSummary-root.Mui-expanded': { minHeight: touch ? { xs: TOUCH_TARGET_PX, md: 34 } : 34 },
                 '& .MuiAccordionSummary-content, & .MuiAccordionSummary-content.Mui-expanded': { my: 0.5 }, '& .MuiAccordionDetails-root': { p: 1.5 } }}
             expanded={expanded}
             onChange={(_, open) => onExpandedChange(open)}

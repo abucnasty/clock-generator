@@ -1,6 +1,7 @@
 import { turnEntities } from 'clock-generator/light';
 import { countOf } from '@/utils/undoSnapshot';
 import type { Editor, EditorKey, EditorPart } from '../editorPart';
+import { canUseCommand } from '../narrow';
 import { KeyboardShortcutsButton, KeyboardShortcutsHost } from '../keyboard/KeyboardShortcutsDialog';
 import { toggleKeyboardShortcuts } from '../keyboard/shortcutsBus';
 
@@ -14,8 +15,8 @@ const inPicture = (key: string, run: (editor: Editor) => boolean | void, { shift
     run: editor => focusInPicture() && (read_only || editor.picture() !== null) && run(editor),
 });
 
-const takeOrPutAway = (tool: string) => (editor: Editor) => {
-    if (editor.view === 'diagram' || editor.entities.length === 0) return false;
+const takeOrPutAway = (tool: 'move' | 'copy') => (editor: Editor) => {
+    if (editor.view === 'diagram' || editor.entities.length === 0 || !canUseCommand(tool, editor.narrow)) return false;
     editor.takeTool(editor.tool === tool ? null : tool);
 };
 
@@ -25,7 +26,7 @@ const remove = (editor: Editor) => {
 };
 
 const turnBack = (editor: Editor) => {
-    if (editor.picture() === null) return false;
+    if (editor.picture() === null || !canUseCommand('turn', editor.narrow)) return false;
     if (editor.tool !== null) {
         editor.turn(-1);
         return true;

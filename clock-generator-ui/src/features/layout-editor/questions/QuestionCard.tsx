@@ -134,7 +134,7 @@ function QuestionControls({ question, title, item_names, mined_item_names, onAns
     }
 
     if (question.kind === 'lane-export') {
-        return <LaneRateField label="Items a second" mode="positive" sx={{ width: 170 }} input_aria_label={title}
+        return <LaneRateField label="Items a second" mode="positive" sx={{ width: 170, maxWidth: '100%' }} input_aria_label={title}
             value={undefined} onChange={value => { if (value !== undefined) onAnswer(answerEdit(question, value)); }} />;
     }
 

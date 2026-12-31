@@ -11,7 +11,7 @@ const EDGE_PX = 8, GAP_PX = 6;
 
 /** While nothing of the selection is in view: its name at the edge of the picture that it lies behind, which leads there */
 export function EdgeArrow() {
-    const { entities, scene, selection, selected, picture_size: { width, height }, shown_camera: camera, focusSelection } = useEditor();
+    const { entities, scene, selection, selected, picture_size: { width, height }, shown_camera: camera, focusSelection, narrow } = useEditor();
     const { titleOf } = useEntityWords();
     const button = useRef<HTMLButtonElement>(null);
     const scale = (camera?.zoom ?? 0) * LAYOUT_TILE_PX;
@@ -47,7 +47,7 @@ export function EdgeArrow() {
         element.style.top = `${Math.round(top)}px`;
     });
 
-    if (hull === null) return null;
+    if (narrow || hull === null) return null;
     const name = selected !== null ? titleOf(selected) : countOf(selection.size, 'entity', 'entities');
     return <Button ref={button} size="small" color="inherit" variant="outlined" aria-label={`Focus ${name}`} title={`Focus ${name}`} data-edge-arrow=""
         onClick={() => {

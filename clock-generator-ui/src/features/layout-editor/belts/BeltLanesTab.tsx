@@ -1,5 +1,6 @@
 import { useId, useMemo } from 'react';
-import { Box, Button, Link, Typography } from '@mui/material';
+import { Box, Button, Typography } from '@mui/material';
+import { ActionLink } from '@/controls/ActionLink';
 import { isItemRef, type LaneEnd, type LaneSharing } from 'clock-generator/light';
 import { LaneEndField, LaneRateField, LaneSharingField } from '@/components/LaneFactFields';
 import { StackSizeField } from '@/components/StackSizeField';
@@ -398,10 +399,10 @@ function BeltLaneSection({
                             <Typography variant="caption" sx={{ color: 'warning.main', fontWeight: 600 }}>
                                 Waits for an answer.
                             </Typography>
-                            <Link component="button" type="button" variant="caption" sx={{ fontWeight: 600 }}
+                            <ActionLink variant="caption" sx={{ fontWeight: 600 }}
                                 onClick={() => revealQuestion(item_question.key)}>
                                 Open question
-                            </Link>
+                            </ActionLink>
                         </Box>
                     )}
                     <ItemPickerField
@@ -434,10 +435,10 @@ function BeltLaneSection({
                             </Button>
                         )}
                         {item_is_set && (
-                            <Link component="button" type="button" variant="caption" disabled={disabled} sx={{ fontWeight: 600 }}
+                            <ActionLink variant="caption" disabled={disabled} sx={{ fontWeight: 600 }}
                                 onClick={() => edit(beltFieldEdit(entity.entity_number, 'item', lane, undefined))}>
                                 Use automatic item
-                            </Link>
+                            </ActionLink>
                         )}
                         {item_is_set && <HeldByTiles tiles={item_values[0].tiles} selected_tile={entity.entity_number} />}
                     </Box>
@@ -532,10 +533,10 @@ function BeltLaneSection({
                                 <Typography variant="caption" sx={{ color: 'warning.main', fontWeight: 600 }}>
                                     Waits for an answer.
                                 </Typography>
-                                <Link component="button" type="button" variant="caption" sx={{ fontWeight: 600 }}
+                                <ActionLink variant="caption" sx={{ fontWeight: 600 }}
                                     onClick={() => revealQuestion(sharing_question.key)}>
                                     Open question
-                                </Link>
+                                </ActionLink>
                             </Box>
                         )}
                         <LaneSharingField
@@ -567,10 +568,10 @@ function BeltLaneSection({
                     <Typography variant="caption" sx={{ color: 'warning.main', fontWeight: 600 }}>
                         Waits for an answer.
                     </Typography>
-                    <Link component="button" type="button" variant="caption" sx={{ fontWeight: 600 }}
+                    <ActionLink variant="caption" sx={{ fontWeight: 600 }}
                         onClick={() => revealQuestion(export_question.key)}>
                         Open question
-                    </Link>
+                    </ActionLink>
                 </Box>
             )}
             <LaneRateSettingField

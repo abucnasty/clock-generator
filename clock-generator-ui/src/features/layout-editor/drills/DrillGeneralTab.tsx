@@ -1,5 +1,6 @@
 import { useId, useMemo, useState, type FocusEvent } from 'react';
-import { Box, Button, ButtonBase, Link, Typography } from '@mui/material';
+import { Box, Button, ButtonBase, Typography } from '@mui/material';
+import { ActionLink } from '@/controls/ActionLink';
 import { EnableControlMode, isItemQuality } from 'clock-generator/light';
 import type { EnableControlOverrideConfig } from 'clock-generator/browser';
 import { DRILL_TYPES, entityTypeLabel } from '@/components/entityTypes';
@@ -127,9 +128,9 @@ function DrillSpeedOverrideField({ entity, calculated }: { entity: DrillEntity; 
             <Typography id={status_id} variant="caption" sx={{ color: 'info.main', fontWeight: 700 }}>
                 Override{calc_text !== null && <Box component="span" sx={VISUALLY_HIDDEN}>, calculated {calc_text}</Box>}
             </Typography>
-            <Link component="button" type="button" variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={handleReset}>
+            <ActionLink variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={handleReset}>
                 {calc_text === null ? 'Reset' : `Reset to ${calc_text}`}
-            </Link>
+            </ActionLink>
         </Box>}
         {below_floor && <Typography data-floored-speed="" variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.25 }}>
             Counts as -80% (minimum mining speed bonus).
@@ -207,9 +208,9 @@ function DrillProductivityOverrideField({ entity, calculated }: { entity: DrillE
             <Typography id={status_id} variant="caption" sx={{ color: 'info.main', fontWeight: 700 }}>
                 Override{calc_text !== null && <Box component="span" sx={VISUALLY_HIDDEN}>, calculated {calc_text}</Box>}
             </Typography>
-            <Link component="button" type="button" variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={handleReset}>
+            <ActionLink variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={handleReset}>
                 {calc_text === null ? 'Reset' : `Reset to ${calc_text}`}
-            </Link>
+            </ActionLink>
         </Box>}
     </Box>;
 }
@@ -280,10 +281,10 @@ function DrillEnabledOverrideField({ entity, unused }: { entity: DrillEntity; un
             <Typography id={status_id} variant="caption" sx={{ color: 'info.main', fontWeight: 700 }}>
                 Override{has_calculated_auto && <Box component="span" sx={VISUALLY_HIDDEN}>, calculated Auto</Box>}
             </Typography>
-            <Link component="button" type="button" variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }}
+            <ActionLink variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }}
                 onClick={() => edit(stateEdit([entity.entity_number], { enable_control: undefined }))}>
                 {has_calculated_auto ? 'Reset to Auto' : 'Reset'}
-            </Link>
+            </ActionLink>
         </Box>}
         {unused && <Typography data-unused-field="enable_control" variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.25 }}>
             Not used by this drill.
@@ -365,10 +366,10 @@ function DrillGeneralBody({ entity }: { entity: DrillEntity }) {
             ) : (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                     <Typography variant="caption" color="textSecondary">Stated by hand</Typography>
-                    <Link component="button" type="button" variant="caption" sx={{ fontWeight: 600 }}
+                    <ActionLink variant="caption" sx={{ fontWeight: 600 }}
                         onClick={() => edit(stateEdit([entity.entity_number], { ore: undefined }))}>
                         Use automatic ore
-                    </Link>
+                    </ActionLink>
                 </Box>
             )}
             {unused.ore && <UnusedDrillCard field="ore" label={`Mined resource: ${itemLabel(entity.stated.ore!)}`} disabled={disabled}

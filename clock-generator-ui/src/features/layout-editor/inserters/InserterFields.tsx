@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState, type FocusEvent } from 'react';
-import { Box, Button, ButtonBase, Link, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Box, Button, ButtonBase, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { ActionLink } from '@/controls/ActionLink';
 import { countsInserterHandOverride, decodedItemRef, EnableControlMode, type ItemRef } from 'clock-generator/light';
 import type { EnableControlOverrideConfig } from 'clock-generator/browser';
 import { EnableControlModal } from '@/components/fields/EnableControlModal';
@@ -390,7 +391,7 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
                     ? 'Filter mode: Not used by this inserter.'
                     : `Filter mode: Not used by ${countOf(unused_mode_entities.length, 'inserter', 'inserters')}.`}
             </Typography>
-            <Button size="small" color="inherit" variant="outlined" sx={{ textTransform: 'none', py: 0, minHeight: 24 }}
+            <Button size="small" color="inherit" variant="outlined" sx={{ textTransform: 'none', py: 0, minHeight: { md: 24 } }}
                 onClick={() => edit(stateEdit(unused_mode_entities.map(e => e.entity_number), { filter_mode: undefined }))}>
                 Remove
             </Button>
@@ -516,9 +517,9 @@ export function InserterHandSizeField({ entities }: { entities: readonly Inserte
                 {is_single || overridden.length === entities.length ? 'Override' : `${countOf(overridden.length, 'override', 'overrides')}`}
                 {calculated !== null && <Box component="span" sx={VISUALLY_HIDDEN}>, calculated {calculated}</Box>}
             </Typography>
-            <Link component="button" type="button" variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={handleReset}>
+            <ActionLink variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={handleReset}>
                 {reset_label}
-            </Link>
+            </ActionLink>
         </Box>}
         {capped_note !== null && <Typography data-capped-hand-size="" variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.25 }}>
             {capped_note}
@@ -638,9 +639,9 @@ export function InserterEnabledField({ entities }: { entities: readonly Inserter
                 {is_single || overridden.length === entities.length ? 'Override' : `${countOf(overridden.length, 'override', 'overrides')}`}
                 {all_calculated_auto && <Box component="span" sx={VISUALLY_HIDDEN}>, calculated Auto</Box>}
             </Typography>
-            <Link component="button" type="button" variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={handleReset}>
+            <ActionLink variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={handleReset}>
                 {reset_label}
-            </Link>
+            </ActionLink>
         </Box>}
         {unused_rule_entities.length > 0 && <Typography data-unused-field="enable_control" variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.25 }}>
             {is_single ? 'Not used by this inserter.' : `Not used by ${countOf(unused_rule_entities.length, 'inserter', 'inserters')}.`}
@@ -693,10 +694,10 @@ export function InserterFrontEndSupplyField({ entities }: { entities: readonly I
                 onChange={value => edit(stateEdit(front_numbers, { front_end_supply: value }))}
             />
             {any_stated_front && <Box>
-                <Link component="button" type="button" variant="caption" sx={{ fontWeight: 600 }}
+                <ActionLink variant="caption" sx={{ fontWeight: 600 }}
                     onClick={() => edit(stateEdit(front_numbers, { front_end_supply: undefined }))}>
                     {is_single ? 'Clear stated supply' : `Clear stated supply for ${countOf(front_entities.length, 'inserter', 'inserters')}`}
-                </Link>
+                </ActionLink>
             </Box>}
         </Box>}
         {unused_entities.length > 0 && <Box data-unused-field="front_end_supply" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>

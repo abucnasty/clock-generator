@@ -13,7 +13,7 @@ export function MachineEntityLink({ entity }: { entity: EditorEntity }) {
     return <Button size="small" color="inherit" variant="outlined" startIcon={<EntityIcon entity={entity} size={18} />}
         onClick={() => selectShowAndFocusSettings(editor, pieces)} onPointerEnter={() => editor.point(pieces)} onPointerLeave={() => editor.point([])}
         onFocus={() => editor.point(pieces)} onBlur={() => editor.point([])}
-        sx={{ textTransform: 'none', minWidth: 0, minHeight: 28, px: 1, py: 0.25, borderColor: 'var(--studio-control)', whiteSpace: 'nowrap' }}>
+        sx={{ textTransform: 'none', minWidth: 0, minHeight: { md: 28 }, px: 1, py: 0.25, borderColor: 'var(--studio-control)', whiteSpace: 'nowrap' }}>
         {titleOf(entity)}
     </Button>;
 }

@@ -43,7 +43,7 @@ export function NumberRows({ grid: { recipe, lines }, open, children }: { grid: 
                         const base_label = agrees ? nameOf(machine) : `${nameOf(machine)}, ${texts[at]}`;
                         return <ButtonBase key={machine.key} aria-label={`${base_label}${suffix}`} aria-pressed={machine.key === open} data-register-row=""
                             onClick={() => select([machine.entity_number])} onPointerEnter={() => point([machine.entity_number])} onPointerLeave={() => point([])} onFocus={() => point([machine.entity_number])} onBlur={() => point([])}
-                            sx={{ flexDirection: 'column', minHeight: 30, fontSize: 13.5, fontWeight: 700, fontVariantNumeric: 'tabular-nums', border: '1px solid var(--studio-frame)', borderRadius: '3px',
+                            sx={{ flexDirection: 'column', minHeight: { xs: 40, md: 30 }, fontSize: 13.5, fontWeight: 700, fontVariantNumeric: 'tabular-nums', border: '1px solid var(--studio-frame)', borderRadius: '3px',
                                 '&:hover': { bgcolor: 'var(--studio-ruler)' }, '&.Mui-focusVisible': { outline: '2px solid var(--studio-pulse)' },
                                 ...(machine.key === open && { '&, &:hover': { bgcolor: 'var(--studio-head)', borderColor: 'var(--studio-pulse)', boxShadow: 'inset 0 0 0 1px var(--studio-pulse)' } }) }}>
                             {machine.id}

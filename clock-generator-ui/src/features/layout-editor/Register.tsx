@@ -1,11 +1,23 @@
-import { Box, Button, Link, ToggleButton, Typography } from '@mui/material';
+import { Box, Button, ToggleButton, Typography } from '@mui/material';
+import { ActionLink } from '@/controls/ActionLink';
 import { FactorioIcon } from '@/controls/FactorioIcon';
 import { entriesOf, useBuildEditor, useEditorParts } from './editorPart';
+import { canUseCommand, WIDER_SCREEN_MESSAGE } from './narrow';
 import { FIRST_MACHINES } from './placing/palette';
 
 /** What an empty grid offers to begin with */
 function EmptyRegister({ onPaste, onTryExample }: { onPaste: () => void; onTryExample: () => void }) {
-    const { tool, takeTool } = useBuildEditor();
+    const { tool, takeTool, narrow } = useBuildEditor();
+    if (!canUseCommand('add-entity', narrow)) {
+        return <Box sx={{ p: 2 }}>
+            <Typography component="h2" variant="h6" sx={{ fontWeight: 700 }}>Start with a blueprint</Typography>
+            <Typography variant="body2" color="textSecondary" data-wider-screen-note="" sx={{ mt: 0.5 }}>{WIDER_SCREEN_MESSAGE}</Typography>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.75, mt: 2 }}>
+                <Button size="small" color="secondary" variant="contained" sx={{ textTransform: 'none' }} onClick={onPaste}>Paste from Factorio</Button>
+                <ActionLink variant="body2" sx={{ fontWeight: 600 }} onClick={onTryExample}>Try an example</ActionLink>
+            </Box>
+        </Box>;
+    }
     return <Box sx={{ p: 2 }}>
         <Typography component="h2" variant="h6" sx={{ fontWeight: 700 }}>Place the first machine</Typography>
         <Typography variant="body2" sx={{ mt: 0.5, mb: 1.25 }}>Choose a machine, then click a square on the grid.</Typography>
@@ -17,7 +29,7 @@ function EmptyRegister({ onPaste, onTryExample }: { onPaste: () => void; onTryEx
         </Box>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.75, mt: 2.5 }}>
             <Button size="small" color="inherit" variant="outlined" sx={{ textTransform: 'none' }} onClick={onPaste}>Paste from Factorio</Button>
-            <Link component="button" type="button" variant="body2" sx={{ fontWeight: 600 }} onClick={onTryExample}>Try an example</Link>
+            <ActionLink variant="body2" sx={{ fontWeight: 600 }} onClick={onTryExample}>Try an example</ActionLink>
         </Box>
     </Box>;
 }
@@ -34,7 +46,7 @@ export function Register({ filter, onFilterChange, onPaste, onTryExample }: { fi
     return <>
         <Box role="group" aria-label="What the register lists" sx={{ position: 'sticky', top: 0, zIndex: 1, display: 'flex', flexWrap: 'wrap', gap: 0.25, px: 1, py: 0.5, bgcolor: 'var(--studio-bar)', borderBottom: '1px solid var(--studio-frame)' }}>
             {filters.map(({ key, label, number }) => <ToggleButton key={key} value={key} size="small" selected={open.key === key} onClick={() => onFilterChange(key)}
-                sx={{ px: 1, py: 0.25, minHeight: 30, fontSize: 13, ...(open.key !== key && { borderColor: 'transparent' }) }}>
+                sx={{ px: 1, py: 0.25, minHeight: { md: 30 }, fontSize: 13, ...(open.key !== key && { borderColor: 'transparent' }) }}>
                 {number === null ? label : `${label} (${number})`}
             </ToggleButton>)}
         </Box>
