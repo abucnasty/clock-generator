@@ -4,6 +4,7 @@ import { canBurnFuel, soleFuelOf } from './burner-fuels';
 import type { BuildGeometry } from './geometry-paths';
 import type { LaneFeedConflict } from './outcome';
 import type { BeltPiece, PlacedEntity } from './world';
+import { chestOffer } from './chest-offer';
 import { PHYSICAL_LANES, compareText, dropLanesAtOutlets, intersect, laneKey, listOf, nextLanes, own, sortedOf, splitterLetsThrough, stepFrom, walkBeltLane } from './flows-helpers';
 import type { BuildFlows, ChestFlow, DrillFlow, DropHand, Found, LaneFeed, LeftOutDrill, MachineRecipe, OreStep, PieceLane, SectionSupplies, Solved, Tag } from './flows-helpers';
 import { laneDropsOf } from './shared-lanes';
@@ -160,6 +161,11 @@ export function solveFlows(
         for (const l of [1, 2]) for (const x of lane.get(laneKey(n, l)) ?? []) set.add(x);
         return set.size > 0 ? set : null;
     };
+    const chestOfferOf = (n: number) => chestOffer(
+        slotFilters(n),
+        chest.get(n),
+        hasStatedContents(n) ? statedContents(n) : undefined,
+    );
     const sourceItems = (ins: Inserter): ItemSet | null => {
         const src = ins.source;
         if (!src) return null;
@@ -174,9 +180,7 @@ export function solveFlows(
                 const item = latched.get(src.entity_number);
                 return item === undefined ? null : new ItemSet(lets(ins, item) ? [item] : []);
             }
-            const slots = slotFilters(src.entity_number);
-            if (!hasStatedContents(src.entity_number)) return slots.size > 0 ? slots : chest.get(src.entity_number) ?? null;
-            return new ItemSet([...slots, ...statedContents(src.entity_number), ...(chest.get(src.entity_number) ?? [])]);
+            return chestOfferOf(src.entity_number).items;
         }
         return world.piece(src.entity_number) ? beltItems(src.entity_number) : null;
     };
@@ -370,7 +374,7 @@ export function solveFlows(
             const [item] = hand;
             const source = ins.source;
             const proven = source !== null && (source.target === "machine" && products(source.entity_number)?.has(item) === true
-                || source.target === "chest" && (slotFilters(source.entity_number).has(item) || requester_stock.get(source.entity_number)?.has(item) === true)
+                || source.target === "chest" && (chestOfferOf(source.entity_number).proven.has(item) || requester_stock.get(source.entity_number)?.has(item) === true)
                 || source.target === "belt" && PHYSICAL_LANES.some(lane => proven_feeds.get(laneKey(source.entity_number, lane))?.has(item) === true));
             push(piece, landing.line, hand, landing.mark !== null && drop_basis.get(ins.n) === "unread" ? "drop-lane-outside-pin" : null, "inserter", ins.n, proven);
         }
@@ -410,15 +414,17 @@ export function solveFlows(
                 else if (accepts && accepts.size === 1) grow(chestSet(source.entity_number), accepts);
             }
         }
-        for (const [number, offered] of furnace_offers) {
-            if (offered.size !== 1) continue;
-            const [item] = offered;
-            const found = furnaceRecipes(world.entity(number)!.name, item);
-            if (found.length !== 1) continue;
-            const quality = item.quality;
-            recipe.set(number, { how: "input", recipe: found[0], via: item,
-                ...(quality !== undefined && quality !== "normal" && { quality }) });
-            changes += 1;
+        if (settled_stated.size === stated_chests.size) {
+            for (const [number, offered] of furnace_offers) {
+                if (offered.size !== 1) continue;
+                const [item] = offered;
+                const found = furnaceRecipes(world.entity(number)!.name, item);
+                if (found.length !== 1) continue;
+                const quality = item.quality;
+                recipe.set(number, { how: "input", recipe: found[0], via: item,
+                    ...(quality !== undefined && quality !== "normal" && { quality }) });
+                changes += 1;
+            }
         }
         // once all incoming feeds have propagated, settle vehicles and silos with stated contents before takers read them
         if (changes === before && settled_stated.size < stated_chests.size) {
@@ -430,7 +436,7 @@ export function solveFlows(
             }
         }
         // once nothing that reaches a furnace gives more, the output rule: each furnace that one recipe fits makes it
-        if (changes === before) {
+        if (changes === before && settled_stated.size === stated_chests.size) {
             for (const furnace of smelters) {
                 if (recipe.has(furnace.entity_number)) continue;
                 const offered = furnace_offers.get(furnace.entity_number);

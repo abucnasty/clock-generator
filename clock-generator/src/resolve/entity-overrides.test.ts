@@ -205,7 +205,7 @@ describe("vehicle and silo contents find starting fuels without acting as a stea
         expect(cleared_read.questions).toEqual(base.questions);
     });
 
-    it("unions vehicle slot_filters with stated contents and keeps inserter filters authoritative", () => {
+    it("replaces vehicle slot_filters as a source with stated contents and keeps inserter filters authoritative", () => {
         const entities = [
             at(50, "cargo-wagon", 0.5, -1.5, { orientation: 0.25, inventory: { filters: [{ index: 1, name: "iron-plate", quality: "normal", comparator: "=" }] } }),
             at(10, "stack-inserter", 2.5, -1.5, { direction: 12, quality: "legendary", ...whitelist("coal") }),
@@ -479,6 +479,171 @@ describe("review 1 regressions for stated contents", () => {
             arm(11, 0.5, -4.5, whitelist("iron-plate")),
             at(10, "car", 0.5, -5.5, { orientation: 0 }),
         ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        expect(readOf(edit(auto_silo, 10, { contents: [] })).build.silo_blockers).toBeUndefined();
+    });
+});
+
+describe("furnace settling and stated contents replacing slot filters", () => {
+    it("waits for stated chests before committing any furnace recipe from a second arm", () => {
+        const two_known_offers = readOf(savedBlueprinted([
+            stock(51, -0.5, 1.5, "iron-ore"),
+            at(10, "stack-inserter", 0.5, 1.5, { direction: 12, quality: "legendary" }),
+            stock(60, 2.5, -1.5, "iron-plate"),
+            arm(61, 2.5, -0.5),
+            at(1, "stone-furnace", 2.5, 1.5),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } }));
+        expect(two_known_offers.build.machines).toEqual([]);
+        expect(two_known_offers.build.layout.not_clocked.some(machine => machine.code === "furnace:no-product")).toBe(true);
+
+        // Direct second arm with a car.
+        const car_direct = savedBlueprinted([
+            stock(51, -3.5, 1.5, "iron-ore"),
+            at(9, "stack-inserter", -2.5, 1.5, { direction: 12, quality: "legendary" }),
+            at(50, "car", -0.5, 1.5, { orientation: 0 }),
+            at(10, "stack-inserter", 0.5, 1.5, { direction: 12, quality: "legendary" }),
+            stock(60, 2.5, -1.5, "iron-plate"),
+            arm(61, 2.5, -0.5),
+            at(1, "stone-furnace", 2.5, 1.5),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        const car_stocked = readOf(edit(car_direct, 50, { contents: [{ slot: 1, item: ORE, count: 5 }] }));
+        expect(car_stocked.build.machines.map(machine => machine.recipe.name)).not.toContain("steel-plate");
+        expect(car_stocked.build.layout.not_clocked.some(machine => machine.code === "furnace:no-product")).toBe(true);
+        expect(car_stocked.questions).toEqual(two_known_offers.questions);
+        expect(readOf(edit(edit(car_direct, 50, { contents: [{ slot: 1, item: ORE, count: 5 }] }), 50, { contents: undefined })).build.machines)
+            .toEqual(readOf(car_direct).build.machines);
+
+        // Direct second arm with a rocket silo.
+        const silo_direct = savedBlueprinted([
+            stock(51, -5.5, 1.5, "iron-ore"),
+            at(9, "stack-inserter", -4.5, 1.5, { direction: 12, quality: "legendary" }),
+            at(26, "rocket-silo", 0.5, 1.5, { recipe: "rocket-part" }),
+            at(10, "stack-inserter", 5.5, 1.5, { direction: 12, quality: "legendary" }),
+            stock(60, 7.5, -1.5, "iron-plate"),
+            arm(61, 7.5, -0.5),
+            at(1, "stone-furnace", 7.5, 1.5),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        const silo_stocked = readOf(edit(silo_direct, 26, { contents: [{ item: ORE, count: 5 }] }));
+        expect(silo_stocked.build.machines.map(machine => machine.recipe.name)).not.toContain("steel-plate");
+        expect(silo_stocked.build.layout.not_clocked.some(machine => machine.code === "furnace:no-product")).toBe(true);
+        expect(silo_stocked.questions).toEqual(two_known_offers.questions);
+
+        // Belt between car and furnace with a second arm.
+        const two_known_offers_belted = readOf(savedBlueprinted([
+            stock(51, -0.5, -1.5, "iron-ore"),
+            at(10, "stack-inserter", 0.5, -1.5, { direction: 12, quality: "legendary" }),
+            ...belts(31, 4, 1.5, -1.5),
+            arm(11, 3.5, -0.5),
+            stock(60, 5.5, 1.5, "iron-plate"),
+            at(61, "stack-inserter", 4.5, 1.5, { direction: 4, quality: "legendary" }),
+            at(1, "stone-furnace", 3.5, 1.5),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } }));
+        const car_belted = savedBlueprinted([
+            stock(51, -3.5, -1.5, "iron-ore"),
+            at(9, "stack-inserter", -2.5, -1.5, { direction: 12, quality: "legendary" }),
+            at(50, "car", -0.5, -1.5, { orientation: 0 }),
+            at(10, "stack-inserter", 0.5, -1.5, { direction: 12, quality: "legendary" }),
+            ...belts(31, 4, 1.5, -1.5),
+            arm(11, 3.5, -0.5),
+            stock(60, 5.5, 1.5, "iron-plate"),
+            at(61, "stack-inserter", 4.5, 1.5, { direction: 4, quality: "legendary" }),
+            at(1, "stone-furnace", 3.5, 1.5),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        const belted_stocked = readOf(edit(car_belted, 50, { contents: [{ slot: 1, item: ORE, count: 5 }] }));
+        expect(belted_stocked.build.machines.map(machine => machine.recipe.name)).not.toContain("steel-plate");
+        expect(belted_stocked.build.layout.not_clocked.some(machine => machine.code === "furnace:no-product")).toBe(true);
+        expect(belted_stocked.questions).toEqual(two_known_offers_belted.questions);
+    });
+
+    it("terminates on a furnace to stated chest loop and keeps the unrelated furnace recipe unchanged", () => {
+        // Furnace 1 (iron-ore -> iron-plate) -> arm 12 -> car 50 (contents: []) -> arm 10 -> belts 40..44 -> arm 11 -> furnace 1
+        // and arm 13 -> belt 31 -> arm 14 -> steel-chest.
+        const loop_stored = savedBlueprinted([
+            stock(51, 2.5, -1.5, "iron-ore"),
+            arm(52, 2.5, -0.5),
+            at(1, "stone-furnace", 2, 1),
+            at(12, "stack-inserter", 3.5, 1.5, { direction: 12, quality: "legendary" }),
+            at(50, "car", 5.5, 1.5, { orientation: 0 }),
+            at(10, "stack-inserter", 5.5, 3.5, { direction: 0, quality: "legendary" }),
+            at(40, "turbo-transport-belt", 5.5, 4.5, { direction: 12 }),
+            at(41, "turbo-transport-belt", 4.5, 4.5, { direction: 12 }),
+            at(42, "turbo-transport-belt", 3.5, 4.5, { direction: 12 }),
+            at(43, "turbo-transport-belt", 2.5, 4.5, { direction: 0 }),
+            at(44, "turbo-transport-belt", 2.5, 3.5, { direction: 0 }),
+            at(11, "stack-inserter", 2.5, 2.5, { direction: 8, quality: "legendary" }),
+            at(13, "stack-inserter", 6.5, 1.5, { direction: 12, quality: "legendary" }),
+            ...belts(31, 3, 7.5, 1.5),
+            at(14, "stack-inserter", 10.5, 1.5, { direction: 12, quality: "legendary" }),
+            at(53, "steel-chest", 11.5, 1.5),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        const loop_read = readOf(edit(loop_stored, 50, { contents: [] }));
+        expect(loop_read.build.notes).toEqual([]);
+        expect(loop_read.build.machines.map(machine => machine.recipe.name)).toEqual(["iron-plate"]);
+        expect(loop_read.build.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient))).toContainEqual(PLATE);
+
+        // Unrelated stated chest with an incoming feed leaves another furnace's recipe unchanged.
+        const unrelated = savedBlueprinted([
+            stock(51, 2.5, -1.5, "iron-ore"),
+            arm(52, 2.5, -0.5),
+            at(1, "stone-furnace", 2.5, 1.5),
+            stock(60, 20.5, 20.5, "iron-plate"),
+            at(61, "stack-inserter", 21.5, 20.5, { direction: 12, quality: "legendary" }),
+            at(50, "car", 23.5, 20.5, { orientation: 0 }),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        expect(readOf(edit(unrelated, 50, { contents: [{ slot: 1, item: PLATE, count: 5 }] })).build.machines.map(machine => machine.recipe.name))
+            .toEqual(readOf(unrelated).build.machines.map(machine => machine.recipe.name));
+    });
+
+    it("lets stated contents replace slot filters as a source for fuel and clears back to the filter", () => {
+        const carBeltBuild = (car_extra: object = {}, feeder: Parameters<typeof blueprintOf>[0] = []) => editBelt(savedBlueprinted([
+            ...feeder,
+            at(50, "car", -0.5, -1.5, { orientation: 0, ...car_extra }),
+            at(10, "stack-inserter", 0.5, -1.5, { direction: 12, quality: "legendary" }),
+            ...belts(31, 4, 1.5, -1.5),
+            at(1, "stone-furnace", 3.5, 1.5, { recipe: "iron-plate" }),
+            arm(11, 3.5, -0.5),
+            stock(51, 3.5, 4.5, "iron-ore"),
+            arm(12, 3.5, 3.5),
+            at(52, "steel-chest", 5.5, 1.5),
+            at(13, "stack-inserter", 4.5, 1.5, { direction: 12, quality: "legendary" }),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } }), 31, { lane_1: { item: null } });
+
+        // Slot 1 filtered to wood, slot 2 holds coal, contents state coal -> fuel is coal, no open question for wood.
+        const wood_filtered = carBeltBuild({ trunk_inventory: { filters: [{ index: 1, name: "wood", quality: "normal", comparator: "=" }] } });
+        const coal_stated = readOf(edit(wood_filtered, 50, { contents: [{ slot: 2, item: COAL, count: 5 }] }));
+        expect(coal_stated.questions).toEqual([]);
+        expect(machineFuelOf(machineByNumber(coal_stated, 1)!, coal_stated.config!)).toEqual(COAL);
+        // Clearing restores the slot filter as source.
+        const wood_cleared = readOf(edit(edit(wood_filtered, 50, { contents: [{ slot: 2, item: COAL, count: 5 }] }), 50, { contents: undefined }));
+        expect(machineFuelOf(machineByNumber(wood_cleared, 1)!, wood_cleared.config!)).toEqual(WOOD);
+
+        // Slot 1 filtered to coal, contents: [], no incoming feed -> matches unfiltered empty car (no coal).
+        const bare_read = readOf(carBeltBuild());
+        const coal_filtered = carBeltBuild({ trunk_inventory: { filters: [{ index: 1, name: "coal", quality: "normal", comparator: "=" }] } });
+        expect(machineFuelOf(machineByNumber(readOf(coal_filtered), 1)!, readOf(coal_filtered).config!)).toEqual(COAL);
+        const empty_filtered = readOf(edit(coal_filtered, 50, { contents: [] }));
+        expect(empty_filtered.questions).toEqual(bare_read.questions);
+        expect(empty_filtered.config).toEqual(bare_read.config);
+        expect(empty_filtered.build.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient))).not.toContainEqual(COAL);
+        // Clearing restores coal from the slot filter.
+        const restored_coal = readOf(edit(edit(coal_filtered, 50, { contents: [] }), 50, { contents: undefined }));
+        expect(machineFuelOf(machineByNumber(restored_coal, 1)!, restored_coal.config!)).toEqual(COAL);
+
+        // Slot 1 filtered to coal, contents: [], inserter puts coal in -> coal comes from the inserter.
+        const fed_filtered = carBeltBuild(
+            { trunk_inventory: { filters: [{ index: 1, name: "coal", quality: "normal", comparator: "=" }] } },
+            [stock(60, -3.5, -1.5, "coal"), at(61, "stack-inserter", -2.5, -1.5, { direction: 12, quality: "legendary" })],
+        );
+        const fed_empty = readOf(edit(fed_filtered, 50, { contents: [] }));
+        expect(fed_empty.questions).toEqual([]);
+        expect(machineFuelOf(machineByNumber(fed_empty, 1)!, fed_empty.config!)).toEqual(COAL);
+
+        // Automatic-request silo fed by a car filtered to iron-plate (and arm whitelisting iron-plate) with contents: [] must not report a blocker.
+        const auto_silo = savedBlueprinted([
+            at(1, "rocket-silo", 0.5, 0.5, { recipe: "rocket-part", use_transitional_requests: true }),
+            arm(11, 0.5, -4.5, whitelist("iron-plate")),
+            at(10, "car", 0.5, -5.5, { orientation: 0, trunk_inventory: { filters: [{ index: 1, name: "iron-plate", quality: "normal", comparator: "=" }] } }),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        expect(readOf(auto_silo).build.silo_blockers).toMatchObject([{ entity_number: 1, inserters: [1], drills: [] }]);
         expect(readOf(edit(auto_silo, 10, { contents: [] })).build.silo_blockers).toBeUndefined();
     });
 });
