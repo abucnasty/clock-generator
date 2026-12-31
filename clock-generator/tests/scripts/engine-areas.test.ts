@@ -153,4 +153,15 @@ describe("the one way from the entities of a build to its rows", () => {
         expect(status).toBe(1);
         expect(errors.join("\n")).toContain(`may not import this: ${file} → `);
     });
+
+    it("is also the only one that runs a step which calculates rows, though others may name its types", () => {
+        const step = { ...engine, "src/import/geometry.ts": "export {};", "src/layout-build/read.ts": 'import type { T } from "../import/assemble";' };
+        const compiled = 'require("../import/assemble"); require("../import/geometry");';
+        expect(build({ ...step, "dist/resolve/resolve.js": compiled })).toEqual(passes);
+        for (const file of ["dist/layout-build/read.js", "dist/stored-build/read.js"]) {
+            const { status, errors } = build({ ...step, [file]: compiled });
+            expect(status).toBe(1);
+            expect(errors.join("\n")).toContain(`Only src/resolve/ may run a step that calculates rows: ${file} → dist/import/assemble`);
+        }
+    });
 });

@@ -10,6 +10,7 @@
  "src/build/edits/belts.test.ts",
  "src/build/edits/by-hand.test.ts",
  "src/build/edits/entities.test.ts",
+ "src/build/edits/every-kind.test.ts",
  "src/build/edits/inserter-ends.test.ts",
  "src/build/edits/modules.test.ts",
  "src/build/edits/of-read.test.ts",
