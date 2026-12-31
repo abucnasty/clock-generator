@@ -7,7 +7,7 @@ import type { FactorioData } from '../data/factorio-data-types';
 import { itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import { own } from './assemble-data';
 import { ofKind, type BuildEntity } from './build-entity';
-import type { FlowsData } from './flows-helpers';
+import { extractableChestContents, type FlowsData } from './flows-helpers';
 import type { ImportBuild, SiloBlocker } from './outcome';
 
 type SiloId = { id: number; entity_number: number; name: string };
@@ -66,12 +66,19 @@ export function withEndSiloCargoRemoved(rows: ListedRows, chests: readonly SiloI
 /** What the drills mine and the inserters carry in the listed rows */
 function cargoOf(rows: ListedRows, chests: readonly SiloId[], data: FactorioData, flows_data: FlowsData) {
     const minedBy = (drill: MiningDrillConfig) => itemRef(data.resource[drill.mined_item_name.name].minable.result, drill.mined_item_name.quality);
+    const hasStatedContents = (id: number): boolean => {
+        const found = rows.chests.find(chest => chest.id === id);
+        return found !== undefined
+            && (found.type === "car" || found.type === "tank" || found.type === "cargo-wagon" || found.type === "rocket-silo")
+            && found.contents !== undefined;
+    };
     const carriedBy = (inserter: InserterConfig, seen: ReadonlySet<number>): ItemRef[] => {
         const { source, filters } = inserter;
         const given = source.type === "belt" ? rows.belts.find(belt => belt.id === source.id)?.lanes.flatMap(lane => lane.ingredient ?? []) ?? []
             : source.type === "machine" ? rows.machines.filter(machine => machine.id === source.id).flatMap(machine => recipeItems(flows_data, machine.recipe, "results"))
             : givenByChest(source.id, seen);
-        if (given.length === 0 && source.type !== "belt" && inserter.filter_mode !== "blacklist") return filters ?? [];
+        const known_empty = source.type === "chest" && hasStatedContents(source.id);
+        if (given.length === 0 && source.type !== "belt" && !known_empty && inserter.filter_mode !== "blacklist") return filters ?? [];
         return given.filter(item => !filtersExclude(inserter, item));
     };
     // a container without items of its own gives what the build puts into it
@@ -86,7 +93,7 @@ function cargoOf(rows: ListedRows, chests: readonly SiloId[], data: FactorioData
             ? (() => {
                 const recipe = chest.type === "rocket-silo" ? own(data.rocket_silo, chests.find(({ id: silo_id }) => silo_id === chest.id)?.name ?? "")?.fixed_recipe : undefined;
                 const ingredients = recipe === undefined ? [] : recipeItems(flows_data, { name: recipe, quality: chest.type === "rocket-silo" ? chest.recipe_quality ?? "normal" : "normal" }, "ingredients");
-                return (chest.contents ?? []).filter(content => content.count > 0 && !ingredients.some(ingredient => sameItem(ingredient, content.item))).map(content => content.item);
+                return extractableChestContents(chest.contents ?? [], ingredients);
             })()
             : [];
         const within = new Set(seen).add(id);

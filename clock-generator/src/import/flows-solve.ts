@@ -23,7 +23,7 @@ export function solveFlows(
     const {
         world, geometry, data, reads, filters, protoOf, isItem, itemsOf, circuit_set,
         whitelist, lets, infinityFilters, slotFilters, hasStatedContents, statedContents, blueprint_recipes, categoriesOf,
-        furnaceRecipes, smelters, inserters, wired_arms, drill_rules, recyclers,
+        furnaceRecipes, smelters, inserters, wired_arms, incoming, drill_rules, recyclers,
         requester_stock, requesterPickup, line_of_piece, read_lines, outlet_of,
         drop_basis, fuel_takers, machineFuels, hasStatedFuel, walkLane, silo_takers, wired_reach,
         belt_chests, belt_chest_set,
@@ -41,9 +41,13 @@ export function solveFlows(
     // the belt-fed infinity chests settled with no item: two or more items reach them, or their feeds stay unknown or
     // bring none once nothing else changes. Their takers' whitelists choose, as for any chest whose items are not known
     const itemless = new Set<number>(barred);
-    /** An inserter out of a belt-fed infinity chest not yet settled: nothing is read from it until the chest is */
-    const waitsOnChest = (ins: Inserter): boolean => ins.source?.target === "chest" && belt_chest_set.has(ins.source.entity_number)
-        && !latched.has(ins.source.entity_number) && !itemless.has(ins.source.entity_number);
+    // a vehicle or silo with stated initial contents and incoming feeds waits until those feeds settle before its takers read it
+    const stated_chests = new Set([...incoming].filter(n => hasStatedContents(n)));
+    const settled_stated = new Set<number>();
+    /** An inserter out of an unsettled belt-fed infinity chest or stated-contents chest: nothing is read from it until the chest settles */
+    const waitsOnChest = (ins: Inserter): boolean => ins.source?.target === "chest"
+        && ((belt_chest_set.has(ins.source.entity_number) && !latched.has(ins.source.entity_number) && !itemless.has(ins.source.entity_number))
+            || (stated_chests.has(ins.source.entity_number) && !settled_stated.has(ins.source.entity_number)));
     const lane = new Map<string, ItemSet>();
     // What drops and loaders put on each lane. Local answers and inferred items are separate.
     const dropped = new Map<string, ItemSet>();
@@ -171,11 +175,8 @@ export function solveFlows(
                 return item === undefined ? null : new ItemSet(lets(ins, item) ? [item] : []);
             }
             const slots = slotFilters(src.entity_number);
-            const started = statedContents(src.entity_number);
-            if (slots.size > 0) return started.size > 0 ? new ItemSet([...slots, ...started]) : slots;
-            const held = chest.get(src.entity_number);
-            if (started.size === 0) return held ?? null;
-            return held !== undefined ? new ItemSet([...held, ...started]) : started;
+            if (!hasStatedContents(src.entity_number)) return slots.size > 0 ? slots : chest.get(src.entity_number) ?? null;
+            return new ItemSet([...slots, ...statedContents(src.entity_number), ...(chest.get(src.entity_number) ?? [])]);
         }
         return world.piece(src.entity_number) ? beltItems(src.entity_number) : null;
     };
@@ -419,6 +420,15 @@ export function solveFlows(
                 ...(quality !== undefined && quality !== "normal" && { quality }) });
             changes += 1;
         }
+        // once all incoming feeds have propagated, settle vehicles and silos with stated contents before takers read them
+        if (changes === before && settled_stated.size < stated_chests.size) {
+            const ready = [...stated_chests].filter(n => !settled_stated.has(n)
+                && !inserters.some(ins => ins.sink?.target === "chest" && ins.sink.entity_number === n && waitsOnChest(ins)));
+            if (ready.length > 0) {
+                for (const n of ready) settled_stated.add(n);
+                changes += 1;
+            }
+        }
         // once nothing that reaches a furnace gives more, the output rule: each furnace that one recipe fits makes it
         if (changes === before) {
             for (const furnace of smelters) {
@@ -445,11 +455,16 @@ export function solveFlows(
                 changes += 1;
             }
         }
-        // once nothing else changes, the belt-fed infinity chests left unsettled hold no item
+        // once nothing else changes, any unsettled belt-fed infinity chests hold no item, and cyclic stated chests settle
         if (changes === before) {
             for (const n of belt_chests) {
                 if (latched.has(n) || itemless.has(n)) continue;
                 itemless.add(n);
+                changes += 1;
+            }
+            for (const n of stated_chests) {
+                if (settled_stated.has(n)) continue;
+                settled_stated.add(n);
                 changes += 1;
             }
         }

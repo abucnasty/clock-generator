@@ -396,3 +396,89 @@ describe("rocket silo speed, productivity and remove_cargo count before they are
         expect(readOf(edit(edit(stored, silo_number, { contents: [{ item: PLATE, count: 5 }] }), silo_number, { contents: undefined })).build.machines).toEqual(base.build.machines);
     });
 });
+
+describe("review 1 regressions for stated contents", () => {
+    it("keeps incoming items visible alongside starting contents regardless of inserter numbering or slot filters", () => {
+        const buildCar = (feeder_number: number, extra_car: object = {}, extra_arm: object = {}) => savedBlueprinted([
+            stock(51, -3.5, 1.5, "iron-ore"),
+            at(feeder_number, "stack-inserter", -2.5, 1.5, { direction: 12, quality: "legendary" }),
+            at(50, "car", -0.5, 1.5, { orientation: 0, ...extra_car }),
+            at(10, "stack-inserter", 0.5, 1.5, { direction: 12, quality: "legendary", ...extra_arm }),
+            at(1, "stone-furnace", 2.5, 1.5),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+
+        for (const feeder_number of [52, 9]) {
+            const stored = buildCar(feeder_number);
+            const stocked = readOf(edit(stored, 50, { contents: [{ slot: 1, item: PLATE, count: 5 }] }));
+            expect(stocked.build.machines.map(machine => machine.recipe.name)).not.toContain("steel-plate");
+            expect(stocked.build.layout.not_clocked.some(machine => machine.code === "furnace:no-product")).toBe(true);
+            const cleared = readOf(edit(edit(stored, 50, { contents: [{ slot: 1, item: PLATE, count: 5 }] }), 50, { contents: undefined }));
+            expect(cleared.build.machines.map(machine => machine.recipe.name)).toEqual(["iron-plate"]);
+        }
+
+        // Filtered slot 1 (copper-plate), starting iron-plate in slot 2, blacklisted copper-plate on taker 10, incoming iron-ore on feeder 9.
+        const filtered_car = buildCar(9, { trunk_inventory: { filters: [{ index: 1, name: "copper-plate", quality: "normal", comparator: "=" }] } },
+            { use_filters: true, filter_mode: "blacklist", filters: [{ index: 1, name: "copper-plate", quality: "normal", comparator: "=" }] });
+        const filtered_read = readOf(edit(filtered_car, 50, { contents: [{ slot: 2, item: PLATE, count: 5 }] }));
+        expect(filtered_read.build.machines.map(machine => machine.recipe.name)).not.toContain("steel-plate");
+        expect(filtered_read.build.layout.not_clocked.some(machine => machine.code === "furnace:no-product")).toBe(true);
+
+        // Same order-independence check with a rocket silo (9x9 at x=0.5 spans -4 to 5).
+        for (const feeder_number of [52, 9]) {
+            const silo_stored = savedBlueprinted([
+                stock(51, -5.5, 1.5, "iron-ore"),
+                at(feeder_number, "stack-inserter", -4.5, 1.5, { direction: 12, quality: "legendary" }),
+                at(26, "rocket-silo", 0.5, 1.5, { recipe: "rocket-part" }),
+                at(10, "stack-inserter", 5.5, 1.5, { direction: 12, quality: "legendary" }),
+                at(1, "stone-furnace", 7.5, 1.5),
+            ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+            const silo_stocked = readOf(edit(silo_stored, 26, { contents: [{ item: PLATE, count: 5 }] }));
+            expect(silo_stocked.build.machines.map(machine => machine.recipe.name)).not.toContain("steel-plate");
+            expect(silo_stocked.build.layout.not_clocked.some(machine => machine.code === "furnace:no-product")).toBe(true);
+            const silo_cleared = readOf(edit(edit(silo_stored, 26, { contents: [{ item: PLATE, count: 5 }] }), 26, { contents: undefined }));
+            expect(silo_cleared.build.machines.map(machine => machine.recipe.name)).toEqual(["iron-plate"]);
+        }
+    });
+
+    it("does not let a whitelist supply nonexistent fuel or trigger a spurious silo blocker on empty or ingredient-only stated contents", () => {
+        // Silo with only rocket-fuel (an input ingredient) and arm 10 whitelisting rocket-fuel.
+        const silo_fuel = editBelt(savedBlueprinted([
+            at(26, "rocket-silo", 0.5, -1.5, { recipe: "rocket-part" }),
+            at(10, "stack-inserter", 5.5, -1.5, { direction: 12, quality: "legendary", ...whitelist("rocket-fuel") }),
+            ...belts(31, 4, 6.5, -1.5),
+            at(1, "stone-furnace", 8.5, 1.5, { recipe: "iron-plate" }),
+            arm(11, 8.5, -0.5),
+            stock(51, 8.5, 4.5, "iron-ore"),
+            arm(12, 8.5, 3.5),
+            at(52, "steel-chest", 10.5, 1.5),
+            at(13, "stack-inserter", 9.5, 1.5, { direction: 12, quality: "legendary" }),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } }), 31, { lane_1: { item: null } });
+        const silo_fuel_read = readOf(edit(silo_fuel, 26, { contents: [{ item: ROCKET_FUEL, count: 5 }] }));
+        expect(silo_fuel_read.questions.map(question => question.key)).toEqual(["lane-item:31:2"]);
+        expect(silo_fuel_read.build.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient))).not.toContainEqual(ROCKET_FUEL);
+
+        // Car with contents: [] and arm 10 whitelisting coal.
+        const empty_car = editBelt(savedBlueprinted([
+            at(50, "car", -0.5, -1.5, { orientation: 0 }),
+            at(10, "stack-inserter", 0.5, -1.5, { direction: 12, quality: "legendary", ...whitelist("coal") }),
+            ...belts(31, 4, 1.5, -1.5),
+            at(1, "stone-furnace", 3.5, 1.5, { recipe: "iron-plate" }),
+            arm(11, 3.5, -0.5),
+            stock(51, 3.5, 4.5, "iron-ore"),
+            arm(12, 3.5, 3.5),
+            at(52, "steel-chest", 5.5, 1.5),
+            at(13, "stack-inserter", 4.5, 1.5, { direction: 12, quality: "legendary" }),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } }), 31, { lane_1: { item: null } });
+        const empty_car_read = readOf(edit(empty_car, 50, { contents: [] }));
+        expect(empty_car_read.questions.map(question => question.key)).toEqual(["lane-item:31:2"]);
+        expect(empty_car_read.build.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient))).not.toContainEqual(COAL);
+
+        // Automatic-request silo fed by an empty stated car through an iron-plate whitelist must not report a blocker.
+        const auto_silo = savedBlueprinted([
+            at(1, "rocket-silo", 0.5, 0.5, { recipe: "rocket-part", use_transitional_requests: true }),
+            arm(11, 0.5, -4.5, whitelist("iron-plate")),
+            at(10, "car", 0.5, -5.5, { orientation: 0 }),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        expect(readOf(edit(auto_silo, 10, { contents: [] })).build.silo_blockers).toBeUndefined();
+    });
+});

@@ -6,6 +6,16 @@ import type { ImportInputs, LaneFeedConflict, LaneItemQuestionReason, MixedLaneC
 import type { LaneDrops } from './shared-lanes';
 import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, prototypeVectorOf, tileOf, turnedVector } from './world';
 
+/** The items of a vehicle's or rocket silo's initial `contents` that can come out of it: positive count, and for a rocket silo excluding its fixed recipe's ingredients. */
+export function extractableChestContents(
+    contents: readonly { item: ItemRef; count: number }[],
+    silo_ingredients: readonly ItemRef[] = [],
+): ItemRef[] {
+    return contents
+        .filter(entry => entry.count > 0 && !silo_ingredients.some(ingredient => sameItem(ingredient, entry.item)))
+        .map(entry => entry.item);
+}
+
 /** A vector as the game data writes it: a pair, or an object with x and y */
 export type FlowsVector = PrototypeVector;
 

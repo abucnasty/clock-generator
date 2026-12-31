@@ -15,7 +15,7 @@ import { ITEM_QUALITIES, ItemSet, isItemRef, itemRef, sameItem, type ItemQuality
 import type { BuildGeometry, InserterEnds } from './geometry-paths';
 import type { LaneFeedConflict, MixedLaneCause, RequesterBlocker } from './outcome';
 import { BeltPiece, BuildWorld, PlacedEntity, Point, tileOf } from './world';
-import { DROP_TILE_REACH, SINK_TYPES, allowedBurnerFuels, compareText, decodedItemRef, directFeedsOf, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, reaches, requestsOf, resolveInserterFilters, resultDropOf, sortedOf, unprovenLanes, walkBeltLane } from './flows-helpers';
+import { DROP_TILE_REACH, SINK_TYPES, allowedBurnerFuels, compareText, decodedItemRef, directFeedsOf, extractableChestContents, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, reaches, requestsOf, resolveInserterFilters, resultDropOf, sortedOf, unprovenLanes, walkBeltLane } from './flows-helpers';
 import type { BuildFlows, CircuitSet, DrillRule, DrillTargetRef, FlowsData, FlowsEntry, FlowsInputs, Found, LaneFeed, OreStep, RecyclerFlow, SectionSupplies } from './flows-helpers';
 
 import type { DrillBeltTarget } from './drill-belts';
@@ -117,15 +117,15 @@ export function flowsOf(
         const contents = inputs.chest_overrides![n].contents!;
         if (contents.length === 0) return new ItemSet();
         const is_silo = protoOf(n) === "rocket-silo";
-        let ingredients = new ItemSet();
+        let ingredients: ItemRef[] = [];
         if (is_silo) {
             const placed = world.entity(n);
             const found = blueprint_recipes.get(n);
             const fixed = found?.recipe ?? (placed === undefined ? undefined : own(data.rocket_silo_recipes ?? {}, placed.name));
             const quality = found?.quality ?? ITEM_QUALITIES.find(value => value === ofKind(reads.get(n), "rocket-silo")?.recipe_quality) ?? "normal";
-            if (fixed !== undefined) ingredients = itemsOf(fixed, "ingredients", quality);
+            if (fixed !== undefined) ingredients = [...itemsOf(fixed, "ingredients", quality)];
         }
-        return new ItemSet(contents.filter(entry => entry.count > 0 && !ingredients.has(entry.item)).map(entry => entry.item));
+        return new ItemSet(extractableChestContents(contents, ingredients));
     };
 
     const categoriesOf = (machine: string): Set<string> => new Set(listOf(own(data.crafting_machines, machine)?.crafting_categories));
