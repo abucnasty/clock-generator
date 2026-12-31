@@ -1,5 +1,5 @@
 import type { Config } from "../../config/schema";
-import { endGiverOf, laneOf, secondarySetpointOf } from "../../config/stated-lane";
+import { endGiverOf, secondarySetpointOf, statedEndOf } from "../../config/stated-lane";
 import type { LaneFactsOfBuild } from "./lane-facts";
 
 /**
@@ -43,10 +43,10 @@ export function withEveryLaneEnd<C extends Pick<Config, "belts">>(config: C, kin
 export function withUnstatedLaneEnds<C extends Pick<Config, "belts">>(config: C, kind: "dead_end" | "infinite"): C {
     return {
         ...config,
-        belts: config.belts.map(belt => {
-            const stated = belt.lanes.map(laneOf);
-            return { ...belt, lanes: belt.lanes.map((lane, index) =>
-                stated[index].end !== "not_stated" || endGiverOf(stated, index) !== index ? lane : { ...lane, lane_end: { kind } }) };
-        }),
+        belts: config.belts.map(belt => ({
+            ...belt,
+            lanes: belt.lanes.map((lane, index) =>
+                statedEndOf(lane) !== "not_stated" || endGiverOf(belt.lanes, index) !== index ? lane : { ...lane, lane_end: { kind } }),
+        })),
     };
 }

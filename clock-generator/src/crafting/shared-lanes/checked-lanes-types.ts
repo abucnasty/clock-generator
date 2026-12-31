@@ -9,7 +9,7 @@ import { dropLoadOnLane, heaviestLoad, laneLoads } from '../../config/lane-capac
 import { isEitherLaneBelt } from '../../entities/inserter/inserter';
 import { carriedItemsOf, laneFactsOfConfig } from '../../entities/traits/build-traits';
 import { withByProductLanes } from '../../config/by-product-lanes';
-import { endGiverOf, laneOf } from '../../config/stated-lane';
+import { endGiverOf, statedEndOf } from '../../config/stated-lane';
 import { beltLaneFactsOf, LaneEnd, LaneSharing } from '../../entities/traits/lane-facts';
 import type { LaneRole } from '../../entities/traits/lane-role';
 import { fractionOf, Ratio } from '../../entities/traits/ratio';
@@ -357,8 +357,7 @@ export const ratio = (value: Ratio) => rounded(fractionOf(value).toDecimal());
 
 /** Where the end of lane `index` of `belt` comes from */
 function endGivenBy(config: Config, belt: Config["belts"][number], index: number): LaneEndGivenBy {
-    const stated = belt.lanes.map(laneOf);
-    const { end } = stated[endGiverOf(stated, index)];
+    const end = statedEndOf(belt.lanes[endGiverOf(belt.lanes, index)]);
     return end === "not_stated" ? "role" : end === "secondary_setpoint" ? "export" : "lane";
 }
 

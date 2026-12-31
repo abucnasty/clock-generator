@@ -1,6 +1,6 @@
 import assert from "../../common/assert";
 import type { Config } from "../../config/schema";
-import { endGiverOf, laneOf } from "../../config/stated-lane";
+import { endGiverOf, statedEndOf } from "../../config/stated-lane";
 import { fraction } from "../../data-types/fraction";
 import { beltSpeedOf, laneItemsPerSecond, laneStackFor } from "../belt/belt-speed";
 import { LaneRole, LaneRolesOfBuild } from "./lane-role";
@@ -107,11 +107,10 @@ export function laneFactsOf(config: LaneFactsConfig, roles: LaneRolesOfBuild): L
         const listed: readonly LaneConfig[] = belt.lanes;
         const roles_of_belt = listed.map((_, index) => roles.of(belt.id, index + 1 as 1 | 2));
         const at_front = config.inserters?.some(({ source }) => source.type === "belt" && source.id === belt.id && source.pickup_layout === "front-straight-end") ?? false;
-        const stated_lanes = listed.map(laneOf);
         // an empty lane that takes the other lane's end takes the end of that lane's role with it
-        const ends = stated_lanes.map((_, index): LaneEnd => {
-            const giver = endGiverOf(stated_lanes, index);
-            const { end } = stated_lanes[giver];
+        const ends = listed.map((_, index): LaneEnd => {
+            const giver = endGiverOf(listed, index);
+            const end = statedEndOf(listed[giver]);
             // an export lane's end is infinite: what leaves it is its consumption
             return end === "not_stated" ? defaultEndOf(roles_of_belt[giver], at_front) : { kind: end === "secondary_setpoint" ? "infinite" : end };
         });

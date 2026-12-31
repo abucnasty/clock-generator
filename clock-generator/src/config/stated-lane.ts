@@ -7,15 +7,9 @@ import type { LaneEnd } from "../entities/traits/lane-facts";
  */
 export type StatedEnd = "not_stated" | LaneEnd["kind"] | "secondary_setpoint";
 
-/** What a lane of the config states, without what a reader derives from it */
-export interface StatedLane {
-    /** "empty" is a lane that the config lists without an item; "not_stated" one that leaves the member out */
-    readonly item: "not_stated" | "empty" | "stated";
-    readonly end: StatedEnd;
-}
-
 /** A lane as the config writes it, or as a draft of the page has it */
 interface LaneRow {
+    /** null for an empty lane. A draft can leave the member out, and that lane is not an empty one. */
     readonly ingredient?: unknown;
     readonly lane_end?: { readonly kind: LaneEnd["kind"] };
     readonly consumption_per_second?: number;
@@ -30,13 +24,9 @@ export function statedEndOf(row: LaneRow): StatedEnd {
     return secondarySetpointOf(row) === undefined ? "not_stated" : "secondary_setpoint";
 }
 
-export function laneOf(row: LaneRow): StatedLane {
-    return { item: row.ingredient === undefined ? "not_stated" : row.ingredient === null ? "empty" : "stated", end: statedEndOf(row) };
-}
-
 /** The lane whose end lane `index` of a belt has: an empty lane that states none has the end of a lane beside it with an item */
-export function endGiverOf(lanes: readonly StatedLane[], index: number): number {
+export function endGiverOf(lanes: readonly LaneRow[], index: number): number {
     const lane = lanes[index];
     const other = lanes[1 - index];
-    return lane.item === "empty" && lane.end === "not_stated" && other !== undefined && other.item !== "empty" ? 1 - index : index;
+    return lane.ingredient === null && statedEndOf(lane) === "not_stated" && other !== undefined && other.ingredient !== null ? 1 - index : index;
 }

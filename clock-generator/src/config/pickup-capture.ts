@@ -3,7 +3,7 @@ import { BELT_PICKUP_LAYOUTS, BeltPickupLayout, isBendPickup, pickupLengthForLay
 import type { LaneEnd } from "../entities/traits/lane-facts";
 import { beltPickupCalibrationOf } from "../entities/inserter/metadata/inserter-spec";
 import { OUT_OF_SCOPE, sideLoadedPickupRefusal } from "./errors";
-import { endGiverOf, laneOf } from "./stated-lane";
+import { endGiverOf, statedEndOf } from "./stated-lane";
 
 /** A positive model declaration is required before imported pickup data can drive a simulation. */
 export const BeltPickupCaptureSchema = z.discriminatedUnion("status", [
@@ -172,9 +172,9 @@ interface JudgedLane {
  */
 export function pickupLaneEnds(lanes: readonly JudgedLane[]): LaneEnd["kind"][] {
     // a draft can leave the item out: that lane is empty here
-    const stated = lanes.map(lane => laneOf({ ...lane, ingredient: lane.ingredient || null }));
-    return stated.map((_, index) => {
-        const { end } = stated[endGiverOf(stated, index)];
+    const rows = lanes.map(lane => ({ ...lane, ingredient: lane.ingredient || null }));
+    return rows.map((_, index) => {
+        const end = statedEndOf(rows[endGiverOf(rows, index)]);
         return end === "not_stated" ? "dead_end" : end === "secondary_setpoint" ? "infinite" : end;
     });
 }

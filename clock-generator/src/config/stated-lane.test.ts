@@ -6,7 +6,7 @@ import { laneFactsOf } from "../entities/traits/lane-facts";
 import type { LaneRole } from "../entities/traits/lane-role";
 import { pickupLaneEnds } from "./pickup-capture";
 import { BeltConfigSchema, type Config } from "./schema";
-import { endGiverOf, laneOf, statedEndOf } from "./stated-lane";
+import { endGiverOf, statedEndOf } from "./stated-lane";
 
 type Row = { ingredient?: unknown; lane_end?: unknown; consumption_per_second?: number };
 const plates = { ingredient: itemRef("iron-plate") };
@@ -70,10 +70,20 @@ describe("the end of a lane", () => {
 
     it("whose item a draft leaves out is its own, and at a pickup that of the other lane", () => {
         const lanes = [{}, { ...plates, ...end("unknown") }];
-        expect(laneOf({})).toEqual({ item: "not_stated", end: "not_stated" });
-        expect(endGiverOf(lanes.map(lane => laneOf(lane as never)), 0)).toBe(0);
+        expect(endGiverOf(lanes as never, 0)).toBe(0);
         expect(readers.facts(lanes)).toBe("infinite");
+        expect(readers.made_infinite(lanes)).toBe("infinite");
+        expect(readers.given_by(lanes)).toBe("role");
         expect(readers.pickup(lanes)).toBe("unknown");
+    });
+
+    it("that is empty is that of a lane beside it whose item a draft leaves out, and at a pickup its own", () => {
+        const lanes = [empty, end("unknown")];
+        expect(endGiverOf(lanes as never, 0)).toBe(1);
+        expect(readers.facts(lanes)).toBe("unknown");
+        expect(readers.made_infinite(lanes)).toBeUndefined();
+        expect(readers.given_by(lanes)).toBe("lane");
+        expect(readers.pickup(lanes)).toBe("dead_end");
     });
 
     it("may be left out but not null: the schema refuses it, and a reader that is given it throws", () => {
