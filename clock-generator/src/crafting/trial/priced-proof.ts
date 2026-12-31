@@ -1,3 +1,4 @@
+import { pushTo } from "../../common/group-by";
 import { timedMaker } from "../run-log/maker-log";
 import { feedTheLoops } from "../plan/core-result";
 import { lossOutcomeOf, verifiedStockOf } from "../plan/core-result-stock";
@@ -124,9 +125,7 @@ function priceProof(ledger: readonly ProofLedgerRow[], pilot: RecoveryProof): Pr
         if (row === pilot) continue;
         const source = proofRecipeOf(row);
         if (source === undefined) continue;
-        const group = requests.get(source.request);
-        if (group === undefined) requests.set(source.request, [row]);
-        else group.push(row);
+        pushTo(requests, source.request, row);
     }
     for (const [request, group] of requests) {
         const answer = ask(request, { cap_bins: cap, trials: group.map(row => row.plan_index) }, true);

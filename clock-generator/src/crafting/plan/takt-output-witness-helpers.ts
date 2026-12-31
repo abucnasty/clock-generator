@@ -1,4 +1,5 @@
 import { ItemSet, sameItem, type ItemRef } from '../../data/item-ref';
+import { pushTo } from '../../common/group-by';
 import { CIRCUIT_LATENCY_TICKS } from '../../common/rule-constants';
 import { OpenRange, TICKS_PER_SECOND } from '../../data-types';
 import { fraction } from '../../data-types/fraction';
@@ -160,9 +161,7 @@ export function upstreamItems(edges: readonly GraphEdge[], machines: ReadonlySet
     const incoming = new Map<string, GraphEdge[]>();
     for (const edge of edges) {
         if (edge.lands_in === null || edge.terminal !== null) continue;
-        const links = incoming.get(edge.to) ?? [];
-        links.push(edge);
-        incoming.set(edge.to, links);
+        pushTo(incoming, edge.to, edge);
     }
     const feeds = new Map<string, ItemSet>();
     const visited = new Set(machines);
