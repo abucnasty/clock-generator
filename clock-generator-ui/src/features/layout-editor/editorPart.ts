@@ -28,6 +28,8 @@ export interface EditorPart {
     bar_controls?: readonly EditorPiece[];
     /** Laid over the picture. The pointer goes through to the picture, but for elements that set `pointer-events: auto` */
     overlays?: readonly EditorPiece[];
+    /** What stands above the register in Layout and Diagram, such as open questions, problems and notes */
+    notices?: readonly EditorPiece[];
     /** Buttons at the lower edge of the picture */
     picture_buttons?: readonly EditorPiece[];
     keys?: readonly EditorKey[];
@@ -50,8 +52,12 @@ export interface SettingsTab {
 export interface EditorTable {
     key: string;
     label: string;
+    /** From left to right; 0 when left out */
+    order?: number;
     /** The kinds of entity that it lists, whose number its label has: selecting one of them opens it */
     kinds?: readonly SettingsKind[];
+    /** Shown after the label where `kinds` is left out, such as an open count */
+    badge?: ComponentType;
     content: ComponentType;
 }
 

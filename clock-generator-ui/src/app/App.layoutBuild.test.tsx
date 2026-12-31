@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild } from 'clock-generator/browser';
-import { copyEntities, itemRef, moveEntities, placeEntities, removeEntities, setBeltAdditions, setEntityAdditions, setValues, turnEntities } from 'clock-generator/light';
+import { copyEntities, itemRef, moveEntities, placeEntities, removeEntities, setBeltAdditions, setEntityAdditions, setValues, turnEntities, withConfigFormat } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
@@ -327,6 +327,38 @@ it('opens a paste in the Layout view, where an edit changes its rows, and Undo o
     await waitFor(() => expect(saved()).toEqual(before), SLOW);
     expect(editor()).toBeNull();
     expect(screen.getByText('Build by hand', { selector: 'button' })).toBeTruthy();
+});
+
+it('drops overrides that the Layout format does not hold on Edit in the Layout view, tells the user, and reloads cleanly', async () => {
+    const read_cable = engine.readLayoutBuild(cableBuild(), factorio_data);
+    if (read_cable.kind !== 'read' || read_cable.config === null) throw new Error('expected cable config');
+    const config_with_override = withConfigFormat({ ...read_cable.config, overrides: { check_start_dependence: true, search_for_fewer_wake_ups: true } });
+    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
+    await openPage();
+    await openFile(JSON.stringify(config_with_override));
+    await waitFor(() => expect(saved()).toMatchObject({ overrides: { check_start_dependence: true, search_for_fewer_wake_ups: true } }), SLOW);
+
+    await click(header().getByText('Paste from Factorio'));
+    const edit = () => screen.getByText('Edit in the Layout view', { selector: 'button' }) as HTMLButtonElement;
+    await waitFor(() => expect(edit().disabled).toBe(false), SLOW);
+    await click(edit());
+
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    expect(message()).toContain('Other-start checks');
+    const stored = saved();
+    expect(stored).toMatchObject({ format: '3.0', advanced: { search_for_fewer_wake_ups: true } });
+    expect((stored.advanced as Record<string, unknown> | undefined)?.check_start_dependence).toBeUndefined();
+
+    // reload: the saved build opens and reads again
+    cleanup();
+    await openPage();
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    expect(editor()).not.toBeNull();
+
+    // from a file: the saved build opens and reads again
+    await openFile(JSON.stringify({ ...stored, name: 'Reloaded cable' }));
+    await waitFor(() => expect(header().getByText('Reloaded cable')).toBeTruthy(), SLOW);
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
 });
 
 /** Fills the slots of the Layout view for one test, as the file of a later part does */
