@@ -8,7 +8,7 @@ import type { Config } from 'clock-generator/browser';
 import { useInserterValidation } from '@/hooks/useInserterValidation';
 import { useResolvedColorScheme } from '@/hooks/useResolvedColorScheme';
 import { DisplayPreferencesProvider } from '@/hooks/useDisplayPreferences';
-import { GameNamesContext, NoQualityRecipesContext, SearchOnlyRecipesContext } from '@/hooks/useGameNames';
+import { GameNamesContext, ItemStackSizesContext, NoQualityRecipesContext, SearchOnlyRecipesContext } from '@/hooks/useGameNames';
 import { CraftingMachinesContext } from '@/hooks/useCraftingMachines';
 import { RuleTimingContext } from '@/components/RuleTimingContext';
 import { createAppTheme } from '@/theme/theme';
@@ -28,17 +28,21 @@ function DisplayThemeProvider({ children }: { children: ReactNode }) {
     return <ThemeProvider theme={createAppTheme(mode)}>{children}</ThemeProvider>;
 }
 
+const NO_STACK_SIZES: Readonly<Record<string, number>> = {};
+
 /** The theme, the in-game names every picker and label reads, and the timing the rule editor checks a rule against */
-export function PageProviders({ game_names, search_only_recipes, no_quality_recipes, crafting_machines, rule_timing, children }: { game_names: GameNames; search_only_recipes: string[]; no_quality_recipes: string[]; crafting_machines: CraftingMachineData; rule_timing: RuleTiming; children: ReactNode }) {
+export function PageProviders({ game_names, search_only_recipes, no_quality_recipes, crafting_machines, item_stack_sizes = NO_STACK_SIZES, rule_timing, children }: { game_names: GameNames; search_only_recipes: string[]; no_quality_recipes: string[]; crafting_machines: CraftingMachineData; item_stack_sizes?: Readonly<Record<string, number>>; rule_timing: RuleTiming; children: ReactNode }) {
     return (
         <DisplayPreferencesProvider>
             <DisplayThemeProvider>
                 <GameNamesContext value={game_names}>
                     <SearchOnlyRecipesContext value={search_only_recipes}>
                         <NoQualityRecipesContext value={no_quality_recipes}>
-                            <CraftingMachinesContext value={crafting_machines}>
-                                <RuleTimingContext value={rule_timing}>{children}</RuleTimingContext>
-                            </CraftingMachinesContext>
+                            <ItemStackSizesContext value={item_stack_sizes}>
+                                <CraftingMachinesContext value={crafting_machines}>
+                                    <RuleTimingContext value={rule_timing}>{children}</RuleTimingContext>
+                                </CraftingMachinesContext>
+                            </ItemStackSizesContext>
                         </NoQualityRecipesContext>
                     </SearchOnlyRecipesContext>
                 </GameNamesContext>

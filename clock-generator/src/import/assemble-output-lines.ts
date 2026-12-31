@@ -1,4 +1,5 @@
 import assert from '../common/assert';
+import { decodedItemRef } from '../config/chest-filters';
 import { lanesCapacityOf } from '../config/lane-capacity-validator';
 import { endsOfDrops } from '../config/output-lines-plan';
 import { outputLineComponents, outputLinesProblems } from '../config/output-lines';
@@ -6,7 +7,7 @@ import type { OutputLines, OutputLinesFallback, OutputLinesGraph, OutputLinesLin
 import type { BeltConfig } from '../config/schema';
 import type { InserterConfig } from '../config';
 import type { FactorioData } from '../data/factorio-data-types';
-import { itemRef, type ItemQuality, type ItemRef } from '../data/item-ref';
+import { isItemQuality, itemRef, type ItemRef } from '../data/item-ref';
 import { outputLineDropKey, outputLineOf } from '../entities/belt/join/output-line';
 import { BELT_TYPES, SPEED_LISTS, own, readKindOf } from './assemble-data';
 import { ofKind, type BuildEntity } from './build-entity';
@@ -266,7 +267,7 @@ export function buildImportSpeeds(
         total: part.total.toDecimal(),
     });
     const moduleEffect = (m: SpeedResult["rows"][number]["parts"]["own_modules"][number]): ImportModuleEffect => ({
-        item: itemRef(m.item, m.quality as ItemQuality),
+        item: decodedItemRef(m.item, m.quality) ?? itemRef(m.item),
         count: m.count,
         speed: m.speed.toDecimal(),
         productivity: m.productivity.toDecimal(),
@@ -278,7 +279,7 @@ export function buildImportSpeeds(
         profile: p.profile,
         groups: p.groups.map((g) => ({
             prototype: g.prototype,
-            quality: g.quality as ItemQuality,
+            quality: isItemQuality(g.quality) ? g.quality : "normal",
             count: g.count,
             efficiency: g.efficiency.toDecimal(),
             modules: g.modules.map(moduleEffect),

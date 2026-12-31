@@ -126,6 +126,7 @@ describe("the light entry", () => {
             "common/sha256.ts",
             "common/subtick-window-cycle.ts",
             "config/belt-buffer.ts",
+            "config/chest-filters.ts",
             "config/copies-value.ts",
             "config/format.ts",
             "config/inserter-filters.ts",

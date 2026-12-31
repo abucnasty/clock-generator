@@ -480,6 +480,8 @@ export interface FactorioLookups {
     hiddenRecipes: string[];
     /** The crafting machines a machine can be, in the data's order, and the crafting categories of every recipe */
     craftingMachines: CraftingMachineData;
+    /** Stack size of each item in the game data */
+    itemStackSizes?: Readonly<Record<string, number>>;
 }
 
 

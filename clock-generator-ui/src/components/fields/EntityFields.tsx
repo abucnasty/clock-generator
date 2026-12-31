@@ -28,8 +28,9 @@ export function EntityTypeField<T extends string>({ label, value, options, nameO
     iconOf?: (value: T) => string; icons?: boolean; onChange: (value: T) => void;
     input_ref?: Ref<HTMLInputElement>; input_aria_label?: string; read_only?: boolean; described_by?: string; first?: boolean; sx?: SxProps<Theme>;
 }) {
-    const display = (value: T) => icons ? <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        <FactorioIcon name={iconOf(value)} size={20} alt="" />{nameOf(value)}
+    const display = (value: T) => icons ? <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+        <FactorioIcon name={iconOf(value)} size={20} alt="" />
+        <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{nameOf(value)}</Box>
     </Box> : nameOf(value);
     return <SelectField label={label} value={value} options={options.map(option => option.value)} render={display} onChange={onChange}
         input_aria_label={input_aria_label} described_by={described_by} read_only={read_only} first={first} input_ref={input_ref} sx={sx} />;

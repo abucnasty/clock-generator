@@ -40,6 +40,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
     const [resource_names, setResourceNames] = useState<string[]>([]);
     const [game_names, setGameNames] = useState<GameNames>(NO_NAMES);
     const [crafting_machines, setCraftingMachines] = useState<CraftingMachineData>(NO_CRAFTING_MACHINES);
+    const [item_stack_sizes, setItemStackSizes] = useState<Readonly<Record<string, number>>>({});
     const [recipe_variants, setRecipeVariants] = useState<FactorioLookups['recipeVariants'] | null>(null);
     const [logs, setLogs] = useState<LogMessage[]>([]);
     const [results_view, setResultsView] = useState(emptyResults);
@@ -456,6 +457,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             setResourceNames(pickerIds(lookups.resourceNames));
             setGameNames(lookups.names);
             setCraftingMachines(lookups.craftingMachines);
+            setItemStackSizes(lookups.itemStackSizes ?? {});
             setRecipeVariants(lookups.recipeVariants);
             setNoQualityRecipes(lookups.noQualityRecipes);
             await workers_ready;
@@ -703,6 +705,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         item_names,
         game_names,
         crafting_machines,
+        item_stack_sizes,
         logs,
         // a clock with no enable windows is no clock: no blueprint, so no Install guide, blueprint panel or Copy
         blueprint_string: selected?.ranking.no_enable_windows === true ? null : selected?.blueprintString ?? null,

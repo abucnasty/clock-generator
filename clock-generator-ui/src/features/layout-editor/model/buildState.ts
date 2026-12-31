@@ -50,7 +50,7 @@ export function buildStateOf({ build, read }: Pick<OpenLayout, 'build' | 'read'>
         found.push({ text: IMPORT_CAUSE_WORDS.requester({ ...blocker, entity_number: shownNumber(blocker.entity_number) }, labelOfItem), target: { kind: 'layout-entity', entity_number: blocker.entity_number } });
     }
     for (const { entity_number } of read.build.silo_blockers ?? []) {
-        found.push({ text: IMPORT_CAUSE_WORDS.automaticSilo(chestLabel({ id: shownNumber(entity_number), type: 'rocket-silo' })), target: { kind: 'layout-entity', entity_number } });
+        found.push({ text: IMPORT_CAUSE_WORDS.layoutAutomaticSilo(chestLabel({ id: shownNumber(entity_number), type: 'rocket-silo' })), target: { kind: 'layout-entity', entity_number } });
     }
     for (const cause of read.build.paste_causes ?? []) {
         found.push({ text: IMPORT_CAUSE_WORDS.paste({ ...cause, entity_number: shownNumber(cause.entity_number) }, labelOfItem), target: { kind: 'layout-entity', entity_number: cause.entity_number } });

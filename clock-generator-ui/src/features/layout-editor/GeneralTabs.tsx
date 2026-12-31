@@ -11,6 +11,7 @@ import { machineRecipeElementId } from '@/utils/firstProblem';
 import { formatNumberText } from '@/utils/numberText';
 import { useEditor } from './editorPart';
 import { EntityIcon } from './EntityIcon';
+import { chestRequestRowsOf, editRequestRow } from './model/chestFilters';
 import type { EditorEntity, EntityOf } from './model/entities';
 import { overridesOf } from './model/overrides';
 import { recipeEdit, stateEdit } from './model/statements';
@@ -60,13 +61,22 @@ function MachineGeneral({ entity }: { entity: EntityOf<'machine'> }) {
 
 /** A requester chest with the one item that it asks for. More requests, as a paste can have, are left as they are. */
 function RequesterGeneral({ entity }: { entity: EntityOf<'chest'> }) {
-    const { edit } = useEditor();
+    const { build, edit } = useEditor();
     const { item_names_composite } = useConfigurationState();
-    const requests = entity.stated.requests ?? [];
+    const { counted } = chestRequestRowsOf(build, entity.entity_number);
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
-        {requests.length <= 1 ? <ItemPickerField label="Requested item" input_aria_label="Requested item" options={item_names_composite} value={requests[0] ?? null}
-            onChange={item => edit(stateEdit([entity.entity_number], { requests: item === null ? undefined : [item] }))} />
-            : <Typography variant="body2">Requests {requests.length} items</Typography>}
+        {counted.length <= 1 ? <ItemPickerField label="Requested item" input_aria_label="Requested item" options={item_names_composite} value={counted[0]?.item ?? null}
+            no_quality="Requester chests only supply normal-quality items in this clock."
+            onChange={item => {
+                if (item === null) {
+                    if (counted[0] !== undefined) edit(editRequestRow(entity.entity_number, { kind: 'remove', place: counted[0].place }));
+                } else if (counted[0] !== undefined) {
+                    edit(editRequestRow(entity.entity_number, { kind: 'replace', place: counted[0].place, item }));
+                } else {
+                    edit(editRequestRow(entity.entity_number, { kind: 'add', item }));
+                }
+            }} />
+            : <Typography variant="body2">Requests {counted.length} items</Typography>}
         <KindAndQuality entity={entity} />
     </Box>;
 }

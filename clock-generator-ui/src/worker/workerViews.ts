@@ -314,7 +314,12 @@ export function buildLookups(clock_generator: WorkerClockGenerator, game_names: 
     const recipe_categories: Record<string, string[]> = {};
     for (const recipe of data.getAllRecipes()) recipe_categories[recipe.name] = recipe.categories;
     const crafting_machines = { machines: withBurnerFuels(data.getAllCraftingMachines(), data.getAllItemPrototypeFields()), recipeCategories: recipe_categories };
-    return { recipeNames: recipe_names, noQualityRecipes: no_quality_recipes, itemNames: data.getAllItemNames(), resourceNames: data.getAllResourceNames(), recipeVariants: recipe_variants, names: game_names, hiddenRecipes: hidden_recipes, craftingMachines: crafting_machines };
+    const item_names = data.getAllItemNames();
+    const item_stack_sizes: Record<string, number> = {};
+    for (const name of item_names) {
+        try { item_stack_sizes[name] = data.findItemOrThrow({ name, quality: 'normal' }).stack_size; } catch { /* skip unknown */ }
+    }
+    return { recipeNames: recipe_names, noQualityRecipes: no_quality_recipes, itemNames: item_names, resourceNames: data.getAllResourceNames(), recipeVariants: recipe_variants, names: game_names, hiddenRecipes: hidden_recipes, craftingMachines: crafting_machines, itemStackSizes: item_stack_sizes };
 }
 
 /** Validate each entry of a pasted list, throwing on the first one the schema rejects */

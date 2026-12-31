@@ -5,6 +5,7 @@ import { copyEntities, itemRef, placeEntities, recipeRef, type LayoutEdit, type 
 import { cableLayout, withCircuits } from '@/test/layoutBuild';
 import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
 import { stateBeltEdit } from './belts';
+import { editInfinityRow, editRequestRow, editSlotFilters } from './chestFilters';
 import { editorEntitiesOf, type EditorEntity, type EntityOf, type SettingsKind } from './entities';
 import { answerEdit, chooseSectionEdit, factsOf } from './facts';
 import { overridesOf } from './overrides';
@@ -69,12 +70,12 @@ const STATEMENTS: readonly [number: number, stated: StatedPatch, nothing?: State
     [INSERTER, { override_stack_size: 3 }],
     [DRILL, { ore: itemRef('iron-ore') }],
     [DRILL, { speed_bonus: 2 }, { speed_bonus: 0 }],
-    [WAGON, { slot_limit: 10, slot_filters: [{ slot: 2, item: itemRef('iron-plate') }] }, { slot_limit: 0, slot_filters: [] }],
+    [WAGON, { slot_limit: 10 }, { slot_limit: 0 }],
     [WAGON, { contents: [{ slot: 1, item: itemRef('iron-plate'), count: 5 }] }, { contents: [] }],
     [INFINITY, { slot_limit: 4 }, { slot_limit: 0 }],
-    [INFINITY, { infinity: { stock: [{ item: itemRef('iron-plate', 'rare'), count: 7 }], remove_unfiltered_items: true } }, { infinity: { stock: [], remove_unfiltered_items: false } }],
-    [REQUESTER, { requests: [itemRef('iron-plate'), itemRef('copper-plate', 'epic')] }, { requests: [] }],
     [SILO, { remove_cargo: true }, { remove_cargo: false }],
+    [SILO, { recipe_quality: 'rare' }],
+    [SILO, { use_transitional_requests: true }],
     [ENTRANCE, { output_end: 'shut' }],
 ];
 
@@ -88,6 +89,48 @@ it.each(STATEMENTS)('keeps apart what is not stated of entity %i, what is stated
         const back = Object.fromEntries(Object.keys(patch).map(name => [name, undefined])) as StatedPatch;
         expect(statedIn(made(after, stateEdit([number], back)))).toEqual(statedIn(before));
     }
+});
+
+it('keeps apart unset, set, empty, and cleared chest filter lists via row edits and whole-field clear', () => {
+    const before = handMade();
+    // Wagon slot filters
+    expect(seen(before).entityOf(WAGON, 'chest').stated.slot_filters).toBeUndefined();
+    const wagon_set = made(before, editSlotFilters(WAGON, { set: [{ slot: 2, item: itemRef('iron-plate') }] }));
+    expect(seen(wagon_set).entityOf(WAGON, 'chest').stated.slot_filters).toEqual([{ slot: 2, item: itemRef('iron-plate') }]);
+    const wagon_empty = made(wagon_set, editSlotFilters(WAGON, { remove: [2] }));
+    expect(seen(wagon_empty).entityOf(WAGON, 'chest').stated.slot_filters).toEqual([]);
+    expect(seen(made(wagon_set, stateEdit([WAGON], { slot_filters: undefined }))).entityOf(WAGON, 'chest').stated.slot_filters).toBeUndefined();
+
+    // Infinity stock
+    expect(seen(before).entityOf(INFINITY, 'chest').stated.infinity).toBeUndefined();
+    const inf_set = made(before,
+        editInfinityRow(INFINITY, { kind: 'add', item: itemRef('iron-plate', 'rare'), count: 7 }),
+        editInfinityRow(INFINITY, { kind: 'set_remove_unfiltered', value: true }),
+    );
+    expect(seen(inf_set).entityOf(INFINITY, 'chest').stated.infinity).toEqual({
+        stock: [{ item: itemRef('iron-plate', 'rare'), count: 7 }],
+        remove_unfiltered_items: true,
+    });
+    const inf_empty = made(inf_set,
+        editInfinityRow(INFINITY, { kind: 'remove', row: 0 }),
+        editInfinityRow(INFINITY, { kind: 'set_remove_unfiltered', value: false }),
+    );
+    expect(seen(inf_empty).entityOf(INFINITY, 'chest').stated.infinity).toEqual({ stock: [], remove_unfiltered_items: false });
+    expect(seen(made(inf_set, stateEdit([INFINITY], { infinity: undefined }))).entityOf(INFINITY, 'chest').stated.infinity).toBeUndefined();
+
+    // Requester requests
+    expect(seen(before).entityOf(REQUESTER, 'chest').stated.requests).toBeUndefined();
+    const req_set = made(before,
+        editRequestRow(REQUESTER, { kind: 'add', item: itemRef('iron-plate') }),
+        editRequestRow(REQUESTER, { kind: 'add', item: itemRef('copper-plate', 'epic') }),
+    );
+    expect(seen(req_set).entityOf(REQUESTER, 'chest').stated.requests).toEqual([itemRef('iron-plate'), itemRef('copper-plate', 'epic')]);
+    const req_empty = made(req_set,
+        editRequestRow(REQUESTER, { kind: 'remove', place: { section: 0, row: 1 } }),
+        editRequestRow(REQUESTER, { kind: 'remove', place: { section: 0, row: 0 } }),
+    );
+    expect(seen(req_empty).entityOf(REQUESTER, 'chest').stated.requests).toEqual([]);
+    expect(seen(made(req_set, stateEdit([REQUESTER], { requests: undefined }))).entityOf(REQUESTER, 'chest').stated.requests).toBeUndefined();
 });
 
 it('has the modules by slot, an empty slot as null, and none where there is no slot', () => {
@@ -201,7 +244,7 @@ it('gives a lane no place in the row where the row does not show which lane is w
         at('turbo-transport-belt', 0.5, 0.5, { direction: 8 }), at('turbo-transport-belt', -0.5, 0.5, { direction: 4 }), at('turbo-transport-belt', -1.5, 0.5, { direction: 4 }),
         at('turbo-loader', 0.5, 2, { direction: 8, type: 'input' }), at('infinity-chest', -1.5, 2.5), at('stack-inserter', -0.5, 2.5, { direction: 12 }),
         at('stack-inserter', 0.5, -0.5, { direction: 8 }), at('steel-chest', 0.5, -1.5), at('steel-chest', -2.5, 0.5),
-    ]), stateEdit([5], { infinity: { stock: [{ item: itemRef('iron-plate'), count: 100 }], remove_unfiltered_items: false } }),
+    ]), editInfinityRow(5, { kind: 'add', item: itemRef('iron-plate'), count: 100 }),
     stateEdit([7], { filters: [itemRef('iron-plate')] }), stateBeltEdit(1, { lanes: { 1: { stack_size: 2 } } }));
     const { facts, entityOf } = seen(build);
     expect(facts.unused).toContainEqual({ entity_number: 1, field: 'stack_size', lane: 1 });
@@ -273,10 +316,9 @@ it('has the sections and the products of a build, and uses one section until the
 
 it('has the products of a build that makes two, each with the entities that it takes', () => {
     const line = (x: number) => [at('infinity-chest', x + 1.5, -1.5), at('stack-inserter', x + 1.5, -0.5), at('assembling-machine-3', x + 1.5, 1.5), at('stack-inserter', x + 1.5, 3.5), at('steel-chest', x + 1.5, 4.5)];
-    const stock = (item: string) => ({ infinity: { stock: [{ item: itemRef(item), count: 100 }], remove_unfiltered_items: false } });
     const { facts } = seen(made(empty(), placeEntities([...line(0), ...line(20)]),
-        stateEdit([1], stock('copper-plate')), stateEdit([3], { recipe: recipeRef('copper-cable') }),
-        stateEdit([6], stock('iron-plate')), stateEdit([8], { recipe: recipeRef('iron-gear-wheel') })));
+        editInfinityRow(1, { kind: 'add', item: itemRef('copper-plate'), count: 100 }), stateEdit([3], { recipe: recipeRef('copper-cable') }),
+        editInfinityRow(6, { kind: 'add', item: itemRef('iron-plate'), count: 100 }), stateEdit([8], { recipe: recipeRef('iron-gear-wheel') })));
     expect(facts.products.map(({ item, entities }) => [item.name, [...entities].sort((a, b) => a - b)])).toEqual([['copper-cable', [2, 3, 4, 5]], ['iron-gear-wheel', [7, 8, 9, 10]]]);
 });
 
@@ -307,4 +349,65 @@ it('keeps the same object for an entity that an edit did not change', () => {
     const before = editorEntitiesOf(form._layout!.build, form);
     const after = editorEntitiesOf(made(form._layout!.build, stateEdit([before[0].entity_number], { productivity: 5 })), form);
     expect(after.filter((entity, index) => entity !== before[index]).map(({ entity_number }) => entity_number)).toEqual([before[0].entity_number]);
+});
+
+it('flags finite chests taken from with no supply and omits supplied, requester, and stocked ones', () => {
+    const build = made(empty(), placeEntities([
+        at('steel-chest', 1.5, -0.5), // 1: unsupplied buffer chest
+        at('stack-inserter', 1.5, 0.5, { direction: 0 }), // 2: takes from 1 into 3
+        at('assembling-machine-3', 1.5, 2.5), // 3: iron-gear-wheel
+        at('stack-inserter', 1.5, 4.5, { direction: 0 }), // 4: takes from 3 into 5
+        at('steel-chest', 1.5, 5.5), // 5: output chest (nothing takes from it)
+    ]), stateEdit([3], { recipe: recipeRef('iron-gear-wheel') }));
+    const { facts } = seen(build);
+    expect(facts.unsupplied_chests.has(1)).toBe(true);
+    expect(facts.unsupplied_chests.has(5)).toBe(false);
+    // Switching to a requester chest with iron-plate removes it from unsupplied_chests
+    const supplied = seen(made(build, stateEdit([1], { prototype: 'requester-chest' }), editRequestRow(1, { kind: 'add', item: itemRef('iron-plate') })));
+    expect(supplied.facts.unsupplied_chests.has(1)).toBe(false);
+    // An infinity chest with zero stock is still flagged as unsupplied until stock > 0 is set
+    const zero_inf = seen(made(build, stateEdit([1], { prototype: 'infinity-chest' }), editInfinityRow(1, { kind: 'add', item: itemRef('iron-plate'), count: 0 })));
+    expect(zero_inf.facts.unsupplied_chests.has(1)).toBe(true);
+    const stocked_inf = seen(made(build, stateEdit([1], { prototype: 'infinity-chest' }), editInfinityRow(1, { kind: 'add', item: itemRef('iron-plate'), count: 50 })));
+    expect(stocked_inf.facts.unsupplied_chests.has(1)).toBe(false);
+});
+
+it('preserves inactive or zero-count requester requests and non-equality wagon slot filters when editing another filter', () => {
+    const build = made(empty(), placeEntities([
+        at('requester-chest', 1.5, -0.5, {
+            request_filters: {
+                sections: [
+                    { index: 1, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '=', count: 50 }, { index: 2, name: 'coal', quality: 'normal', comparator: '=', count: 0 }] },
+                    { index: 2, active: false, filters: [{ index: 1, name: 'copper-plate', quality: 'normal', comparator: '=', count: 50 }] },
+                ],
+            },
+        }),
+        at('stack-inserter', 1.5, 0.5, { direction: 0 }),
+        at('assembling-machine-3', 1.5, 2.5),
+        at('cargo-wagon', 10.5, 3.5, {
+            orientation: 0,
+            inventory: { filters: [{ index: 1, name: 'iron-ore', quality: 'rare', comparator: '>=' }] },
+        }),
+        at('stack-inserter', 12.5, 3.5, { direction: 12 }),
+        at('assembling-machine-3', 14.5, 3.5),
+    ]), stateEdit([3], { recipe: recipeRef('iron-gear-wheel') }), stateEdit([6], { recipe: recipeRef('iron-gear-wheel') }));
+
+    const before = seen(build);
+    // Only the active positive-count request is exposed; inactive/zero-count rows are ignored
+    expect(before.entityOf(1, 'chest').stated.requests).toEqual([itemRef('iron-plate')]);
+    // Non-equality wagon filter is not shown as an active equality filter
+    expect(before.entityOf(4, 'chest').stated.slot_filters).toEqual([]);
+
+    // Adding stone to requester keeps copper inactive and coal at count 0
+    const req_added = made(build, editRequestRow(1, { kind: 'add', item: itemRef('stone') }));
+    const req_seen = seen(req_added);
+    expect(req_seen.entityOf(1, 'chest').stated.requests).toEqual([itemRef('iron-plate'), itemRef('stone')]);
+    const req_row = req_seen.entityOf(1, 'chest').row;
+    expect(req_row?.type === 'infinity-chest' ? req_row.item_filter.map(f => f.item_name?.name) : []).toEqual(['iron-plate', 'stone']);
+
+    // Painting wagon slot 2 does NOT rewrite slot 1's non-equality filter into an active filter
+    const wagon_edited = made(build, editSlotFilters(4, { set: [{ slot: 2, item: itemRef('copper-ore') }] }));
+    const wagon_seen = seen(wagon_edited);
+    expect(wagon_seen.entityOf(4, 'chest').stated.slot_filters).toEqual([{ slot: 2, item: itemRef('copper-ore') }]);
+    expect(wagon_seen.facts.notes.some(n => n.code === 'filter-inexact-quality:inventory' && n.entity_number === 4)).toBe(true);
 });
