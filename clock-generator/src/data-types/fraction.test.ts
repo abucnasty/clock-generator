@@ -1,43 +1,39 @@
 import { describe, expect, it } from "vitest";
-// The version is pinned: Fraction reads a decimal digit by digit as this one does. A later one reads the nearest simple
-// fraction (68.89999866485596 as 72246885/1048576), and the generator would calculate with other numbers.
-import * as Library from "fractionability";
+// Expected tables match the original fractionability library, which reads decimals digit by digit. A later release
+// reads the nearest simple fraction (68.89999866485596 as 72246885/1048576), and the generator would calculate with other numbers.
 import Fraction, { fraction } from "./fraction";
 
 const NOISY_SPEEDS = [68.89999866485596, 40.312498807907104, 191.49999618530273, 180.79999923706055];
 
-const PARSE_INPUTS: Array<[number | string] | [number, number]> = [
-    [0],
-    [1],
-    [7],
-    [0.5],
-    [1.75],
-    [100.0625],
-    [68.89999866485596],
-    [40.312498807907104],
-    [191.49999618530273],
-    ["3/4"],
-    ["6/8"],
-    [1, 60],
-    [-5],
-    [-2.5],
-    ["12"],
-    [6, -4],
+type FractionParts = [number, number];
+
+const PARSE_CASES: Array<[[number | string] | [number, number], FractionParts]> = [
+    [[0], [0, 1]],
+    [[1], [1, 1]],
+    [[7], [7, 1]],
+    [[0.5], [1, 2]],
+    [[1.75], [7, 4]],
+    [[100.0625], [1601, 16]],
+    [[68.89999866485596], [1377999973297119, 20000000000000]],
+    [[40.312498807907104], [403124988079071, 10000000000000]],
+    [[191.49999618530273], [4787499904632569, 25000000000000]],
+    [["3/4"], [3, 4]],
+    [["6/8"], [3, 4]],
+    [[1, 60], [1, 60]],
+    [[-5], [-5, 1]],
+    [[-2.5], [-5, 2]],
+    [["12"], [12, 1]],
+    [[6, -4], [-3, 2]],
 ];
 
 function parts(value: Fraction) {
     return [value.get_numerator, value.get_denominator];
 }
 
-function libraryParts(value: Library.default) {
-    return [value.getNumerator, value.getDenominator];
-}
-
 describe("Fraction parsing", () => {
-    it.each(PARSE_INPUTS)("parses %s like the library does", (...args) => {
+    it.each(PARSE_CASES)("parses %s like the library does", (args, expected) => {
         const ours = new Fraction(...(args as [number, number?]));
-        const theirs = new Library.default(...(args as [number, number?]));
-        expect(parts(ours)).toEqual(libraryParts(theirs));
+        expect(parts(ours)).toEqual(expected);
     });
 
     it("builds fraction(1, 60) as 1/60", () => {
@@ -60,25 +56,121 @@ describe("Fraction parsing", () => {
 });
 
 describe("Fraction arithmetic against the library where the library is exact", () => {
-    const operands: Array<number | string> = [0, 1, 7, 0.5, 1.75, 100.0625, "3/4", "6/8", 0.1, 2.5];
+    // Each row: [a, b, add, multiply, subtract, divide (null when b is 0)]
+    const arithmetic_cases: Array<
+        [number | string, number | string, FractionParts, FractionParts, FractionParts, FractionParts | null]
+    > = [
+        [0, 0, [0, 1], [0, 1], [0, 1], null],
+        [0, 1, [1, 1], [0, 1], [-1, 1], [0, 1]],
+        [0, 7, [7, 1], [0, 1], [-7, 1], [0, 1]],
+        [0, 0.5, [1, 2], [0, 1], [-1, 2], [0, 1]],
+        [0, 1.75, [7, 4], [0, 1], [-7, 4], [0, 1]],
+        [0, 100.0625, [1601, 16], [0, 1], [-1601, 16], [0, 1]],
+        [0, "3/4", [3, 4], [0, 1], [-3, 4], [0, 1]],
+        [0, "6/8", [3, 4], [0, 1], [-3, 4], [0, 1]],
+        [0, 0.1, [1, 10], [0, 1], [-1, 10], [0, 1]],
+        [0, 2.5, [5, 2], [0, 1], [-5, 2], [0, 1]],
+        [1, 0, [1, 1], [0, 1], [1, 1], null],
+        [1, 1, [2, 1], [1, 1], [0, 1], [1, 1]],
+        [1, 7, [8, 1], [7, 1], [-6, 1], [1, 7]],
+        [1, 0.5, [3, 2], [1, 2], [1, 2], [2, 1]],
+        [1, 1.75, [11, 4], [7, 4], [-3, 4], [4, 7]],
+        [1, 100.0625, [1617, 16], [1601, 16], [-1585, 16], [16, 1601]],
+        [1, "3/4", [7, 4], [3, 4], [1, 4], [4, 3]],
+        [1, "6/8", [7, 4], [3, 4], [1, 4], [4, 3]],
+        [1, 0.1, [11, 10], [1, 10], [9, 10], [10, 1]],
+        [1, 2.5, [7, 2], [5, 2], [-3, 2], [2, 5]],
+        [7, 0, [7, 1], [0, 1], [7, 1], null],
+        [7, 1, [8, 1], [7, 1], [6, 1], [7, 1]],
+        [7, 7, [14, 1], [49, 1], [0, 1], [1, 1]],
+        [7, 0.5, [15, 2], [7, 2], [13, 2], [14, 1]],
+        [7, 1.75, [35, 4], [49, 4], [21, 4], [4, 1]],
+        [7, 100.0625, [1713, 16], [11207, 16], [-1489, 16], [112, 1601]],
+        [7, "3/4", [31, 4], [21, 4], [25, 4], [28, 3]],
+        [7, "6/8", [31, 4], [21, 4], [25, 4], [28, 3]],
+        [7, 0.1, [71, 10], [7, 10], [69, 10], [70, 1]],
+        [7, 2.5, [19, 2], [35, 2], [9, 2], [14, 5]],
+        [0.5, 0, [1, 2], [0, 1], [1, 2], null],
+        [0.5, 1, [3, 2], [1, 2], [-1, 2], [1, 2]],
+        [0.5, 7, [15, 2], [7, 2], [-13, 2], [1, 14]],
+        [0.5, 0.5, [1, 1], [1, 4], [0, 1], [1, 1]],
+        [0.5, 1.75, [9, 4], [7, 8], [-5, 4], [2, 7]],
+        [0.5, 100.0625, [1609, 16], [1601, 32], [-1593, 16], [8, 1601]],
+        [0.5, "3/4", [5, 4], [3, 8], [-1, 4], [2, 3]],
+        [0.5, "6/8", [5, 4], [3, 8], [-1, 4], [2, 3]],
+        [0.5, 0.1, [3, 5], [1, 20], [2, 5], [5, 1]],
+        [0.5, 2.5, [3, 1], [5, 4], [-2, 1], [1, 5]],
+        [1.75, 0, [7, 4], [0, 1], [7, 4], null],
+        [1.75, 1, [11, 4], [7, 4], [3, 4], [7, 4]],
+        [1.75, 7, [35, 4], [49, 4], [-21, 4], [1, 4]],
+        [1.75, 0.5, [9, 4], [7, 8], [5, 4], [7, 2]],
+        [1.75, 1.75, [7, 2], [49, 16], [0, 1], [1, 1]],
+        [1.75, 100.0625, [1629, 16], [11207, 64], [-1573, 16], [28, 1601]],
+        [1.75, "3/4", [5, 2], [21, 16], [1, 1], [7, 3]],
+        [1.75, "6/8", [5, 2], [21, 16], [1, 1], [7, 3]],
+        [1.75, 0.1, [37, 20], [7, 40], [33, 20], [35, 2]],
+        [1.75, 2.5, [17, 4], [35, 8], [-3, 4], [7, 10]],
+        [100.0625, 0, [1601, 16], [0, 1], [1601, 16], null],
+        [100.0625, 1, [1617, 16], [1601, 16], [1585, 16], [1601, 16]],
+        [100.0625, 7, [1713, 16], [11207, 16], [1489, 16], [1601, 112]],
+        [100.0625, 0.5, [1609, 16], [1601, 32], [1593, 16], [1601, 8]],
+        [100.0625, 1.75, [1629, 16], [11207, 64], [1573, 16], [1601, 28]],
+        [100.0625, 100.0625, [1601, 8], [2563201, 256], [0, 1], [1, 1]],
+        [100.0625, "3/4", [1613, 16], [4803, 64], [1589, 16], [1601, 12]],
+        [100.0625, "6/8", [1613, 16], [4803, 64], [1589, 16], [1601, 12]],
+        [100.0625, 0.1, [8013, 80], [1601, 160], [7997, 80], [8005, 8]],
+        [100.0625, 2.5, [1641, 16], [8005, 32], [1561, 16], [1601, 40]],
+        ["3/4", 0, [3, 4], [0, 1], [3, 4], null],
+        ["3/4", 1, [7, 4], [3, 4], [-1, 4], [3, 4]],
+        ["3/4", 7, [31, 4], [21, 4], [-25, 4], [3, 28]],
+        ["3/4", 0.5, [5, 4], [3, 8], [1, 4], [3, 2]],
+        ["3/4", 1.75, [5, 2], [21, 16], [-1, 1], [3, 7]],
+        ["3/4", 100.0625, [1613, 16], [4803, 64], [-1589, 16], [12, 1601]],
+        ["3/4", "3/4", [3, 2], [9, 16], [0, 1], [1, 1]],
+        ["3/4", "6/8", [3, 2], [9, 16], [0, 1], [1, 1]],
+        ["3/4", 0.1, [17, 20], [3, 40], [13, 20], [15, 2]],
+        ["3/4", 2.5, [13, 4], [15, 8], [-7, 4], [3, 10]],
+        ["6/8", 0, [3, 4], [0, 1], [3, 4], null],
+        ["6/8", 1, [7, 4], [3, 4], [-1, 4], [3, 4]],
+        ["6/8", 7, [31, 4], [21, 4], [-25, 4], [3, 28]],
+        ["6/8", 0.5, [5, 4], [3, 8], [1, 4], [3, 2]],
+        ["6/8", 1.75, [5, 2], [21, 16], [-1, 1], [3, 7]],
+        ["6/8", 100.0625, [1613, 16], [4803, 64], [-1589, 16], [12, 1601]],
+        ["6/8", "3/4", [3, 2], [9, 16], [0, 1], [1, 1]],
+        ["6/8", "6/8", [3, 2], [9, 16], [0, 1], [1, 1]],
+        ["6/8", 0.1, [17, 20], [3, 40], [13, 20], [15, 2]],
+        ["6/8", 2.5, [13, 4], [15, 8], [-7, 4], [3, 10]],
+        [0.1, 0, [1, 10], [0, 1], [1, 10], null],
+        [0.1, 1, [11, 10], [1, 10], [-9, 10], [1, 10]],
+        [0.1, 7, [71, 10], [7, 10], [-69, 10], [1, 70]],
+        [0.1, 0.5, [3, 5], [1, 20], [-2, 5], [1, 5]],
+        [0.1, 1.75, [37, 20], [7, 40], [-33, 20], [2, 35]],
+        [0.1, 100.0625, [8013, 80], [1601, 160], [-7997, 80], [8, 8005]],
+        [0.1, "3/4", [17, 20], [3, 40], [-13, 20], [2, 15]],
+        [0.1, "6/8", [17, 20], [3, 40], [-13, 20], [2, 15]],
+        [0.1, 0.1, [1, 5], [1, 100], [0, 1], [1, 1]],
+        [0.1, 2.5, [13, 5], [1, 4], [-12, 5], [1, 25]],
+        [2.5, 0, [5, 2], [0, 1], [5, 2], null],
+        [2.5, 1, [7, 2], [5, 2], [3, 2], [5, 2]],
+        [2.5, 7, [19, 2], [35, 2], [-9, 2], [5, 14]],
+        [2.5, 0.5, [3, 1], [5, 4], [2, 1], [5, 1]],
+        [2.5, 1.75, [17, 4], [35, 8], [3, 4], [10, 7]],
+        [2.5, 100.0625, [1641, 16], [8005, 32], [-1561, 16], [40, 1601]],
+        [2.5, "3/4", [13, 4], [15, 8], [7, 4], [10, 3]],
+        [2.5, "6/8", [13, 4], [15, 8], [7, 4], [10, 3]],
+        [2.5, 0.1, [13, 5], [1, 4], [12, 5], [25, 1]],
+        [2.5, 2.5, [5, 1], [25, 4], [0, 1], [1, 1]],
+    ];
 
     it("add, subtract, multiply and divide agree for small operands", () => {
-        for (const a of operands) {
-            for (const b of operands) {
-                const ours = fraction(a as number);
-                const theirs = Library.fraction(a as number);
-                expect(parts(ours.add(fraction(b as number)))).toEqual(libraryParts(theirs.add(Library.fraction(b as number))));
-                expect(parts(ours.multiply(fraction(b as number)))).toEqual(
-                    libraryParts(theirs.multiply(Library.fraction(b as number))),
-                );
-                expect(parts(ours.subtract(fraction(b as number)))).toEqual(
-                    libraryParts(theirs.subtract(Library.fraction(b as number))),
-                );
-                if (b !== 0) {
-                    expect(parts(ours.divide(fraction(b as number)))).toEqual(
-                        libraryParts(theirs.divide(Library.fraction(b as number))),
-                    );
-                }
+        for (const [a, b, expected_add, expected_mul, expected_sub, expected_div] of arithmetic_cases) {
+            const ours = fraction(a as number);
+            const other = fraction(b as number);
+            expect(parts(ours.add(other))).toEqual(expected_add);
+            expect(parts(ours.multiply(other))).toEqual(expected_mul);
+            expect(parts(ours.subtract(other))).toEqual(expected_sub);
+            if (expected_div !== null) {
+                expect(parts(ours.divide(other))).toEqual(expected_div);
             }
         }
     });
@@ -100,20 +192,8 @@ describe("Fraction arithmetic against the library where the library is exact", (
 });
 
 describe("Fraction on a chain that overflows the library", () => {
+    // On this chain, the library threw FractionError: "Invalid input format: 5.555062228083612e+29/2e+26".
     const factors = [...NOISY_SPEEDS, 1.75, 4, ...NOISY_SPEEDS, 1.75];
-
-    it("reproduces the library's failure on the same chain", () => {
-        let thrown: unknown;
-        try {
-            let value = Library.fraction(1);
-            for (const factor of factors) value = value.multiply(factor);
-        } catch (error) {
-            thrown = error;
-        }
-        expect(thrown).toBeDefined();
-        expect((thrown as Error).name).toBe("FractionError");
-        expect((thrown as Error).message).toMatch(/^Invalid input format: .*e\+/);
-    });
 
     it("multiplies the chain and divides back, finite and within 1e-9 of the floating-point product", () => {
         let value = fraction(1);
@@ -167,25 +247,22 @@ describe("Fraction on a chain that overflows the library", () => {
 });
 
 describe("Fraction formats", () => {
+    const format_cases: Array<[number, number, string]> = [
+        [3, 4, "3/4"],
+        [-3, 4, "-3/4"],
+        [3, -4, "-3/4"],
+        [6, 3, "2"],
+        [-6, 3, "-2"],
+        [5, 5, "1"],
+        [-5, 5, "-1"],
+        [0, 7, "0"],
+        [1, 60, "1/60"],
+    ];
+
     it("prints like the library", () => {
-        for (const [n, d] of [
-            [3, 4],
-            [-3, 4],
-            [3, -4],
-            [6, 3],
-            [-6, 3],
-            [5, 5],
-            [-5, 5],
-            [0, 7],
-            [1, 60],
-        ]) {
-            expect(fraction(n, d).toString()).toBe(Library.fraction(n, d).toString());
+        for (const [n, d, expected] of format_cases) {
+            expect(fraction(n, d).toString()).toBe(expected);
         }
-        expect(fraction(3, 4).toString()).toBe("3/4");
-        expect(fraction(6, 3).toString()).toBe("2");
-        expect(fraction(5, 5).toString()).toBe("1");
-        expect(fraction(-3, 4).toString()).toBe("-3/4");
-        expect(fraction(-6, 3).toString()).toBe("-2");
     });
 
     it("converts to a decimal", () => {

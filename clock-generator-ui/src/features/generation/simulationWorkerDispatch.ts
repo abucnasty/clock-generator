@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, FindPreviewEntry } from 'clock-generator/browser';
-import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, canCaptureReplay, coordinatedSourcesInputOf, fillsAreObserved, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, isListedOrdinaryClock, outputSwingListingOf, proofRequested, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
+import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, canCaptureReplay, coordinatedSourcesInputOf, fillsAreObserved, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, outputSwingListingOf, proofRequested, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
 import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest } from '@/worker/types';
 import { outputIdentity, selectionAfterLastStep, type KeptPick, occurrenceOf } from '@/features/results/selection';
 import { recommendedIndexOf } from '@/features/results';
@@ -237,12 +237,5 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     if (identity !== undefined && proof_worker !== undefined) {
         finished_proof_ref.current = { worker: proof_worker, run_id: generation.run_id, identity, occurrence: occurrenceOf(selected)!, output: outputIdentity(selected) };
         proof_worker.postMessage({ type: 'priced-proof', runId: generation.run_id, identity, ...(replay !== undefined && { replay }) } satisfies WorkerRequest);
-    }
-    // publishAlternatives just recorded recommendationOf the final merged listing, even on resume.
-    if (generation.onQualifiedCompletion && picked === results_view_ref.current.recommendation
-        && selected?.qualification?.qualifies && selected.qualification.failed_clause === undefined
-        && selected.verdict === 'stable' && isListedOrdinaryClock(selected)
-        && selected.outputSwingQualified !== false && (pass === undefined || selected.outputSwingQualified === true)) {
-        generation.onQualifiedCompletion(selected);
     }
 }

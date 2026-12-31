@@ -1,5 +1,5 @@
 import type { AlwaysOnReason } from "./enable-control-router";
-import type { ClockStrategy, ListedStrategyId, StrategyId } from "./clock-strategy";
+import type { ClockStrategy, StrategyId } from "./clock-strategy";
 
 /**
  * The words of every enable control strategy and router: one source for the engine's own text and the site. An enable control
@@ -34,7 +34,7 @@ export type EnableControlStrategyRouter = "direct" | "coordinated_sources";
 
 /** What a router gives one entity: a strategy, or no enable windows and the reason it stays always enabled */
 export type EnableControl =
-    | { kind: "strategy"; id: ListedStrategyId; tuning_method: TuningMethod }
+    | { kind: "strategy"; id: StrategyId; tuning_method: TuningMethod }
     | { kind: "always_on"; reason: AlwaysOnReason };
 
 /** The entities that take from one source and what the router gave each, by entity id ("inserter:3") */
@@ -136,15 +136,13 @@ export function settingChipsOf(settings: ClockSettings): SettingChip[] {
 }
 
 /** The words of a strategy: by its id, then its tuning method (the two Takt Batches) */
-export function catalogRowOf(strategy: { id: ListedStrategyId; tuning_method: TuningMethod }): StrategyCatalogRow {
-    if (strategy.id === "kepler_chest_v1") return COMPARISON_ROW;
+export function catalogRowOf(strategy: { id: StrategyId; tuning_method: TuningMethod }): StrategyCatalogRow {
     if (strategy.id === "takt_batches" && strategy.tuning_method === "observed") return TAKT_BATCHES_OBSERVED;
     return STRATEGY_ROWS[strategy.id];
 }
 
 /** The tuning method every clock of a strategy has; null for Takt Batches, which has both */
-export function fixedTuningMethodOf(id: ListedStrategyId): TuningMethod | null {
-    if (id === "kepler_chest_v1") return "calculated";
+export function fixedTuningMethodOf(id: StrategyId): TuningMethod | null {
     const method = STRATEGY_ROWS[id].tuning_method;
     return id === "takt_batches" ? null : method;
 }
@@ -171,13 +169,6 @@ const TAKT_BATCHES_OBSERVED: StrategyCatalogRow = {
     definition: "The period has one equal part for each group of output swings in a row. The swings that an inserter makes in one part come in one batch, in an enable window that is long enough for them. "
         + "The windows are read off a test run of the build at your setpoint.",
     practice: TAKT_PRACTICE,
-};
-
-const COMPARISON_ROW: StrategyCatalogRow = {
-    name: "Kepler", tuning_method: "calculated", selection: "one_version",
-    line: "A separate comparison for direct chest service.",
-    definition: "The feed and collection windows follow the machine’s crafting time and the inserters’ hand sizes.",
-    practice: "One product hand each period, collected in batches.",
 };
 
 const STRATEGY_ROWS: Record<StrategyId, StrategyCatalogRow> = {

@@ -10,7 +10,7 @@ import { itemRef } from '../../data/item-ref';
 import { validateConfig } from './validate-config';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { sample } from '../../../tests/configs/kepler-chest';
+import { sample } from '../../../tests/configs/circuit-two-chests';
 
 const expected = JSON.parse(readFileSync(path.join(__dirname, '../../../tests/core/check-reference.json'), 'utf8'));
 
