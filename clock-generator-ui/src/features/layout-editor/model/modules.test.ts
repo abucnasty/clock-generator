@@ -218,7 +218,7 @@ describe('model/modules', () => {
         ]);
     });
 
-    it('places a remaining regular item_requests entry into its slot instead of unusual_requests after clearing a collision', () => {
+    it('flags a slot with two entries or count above 1 and clears all of them in one editModuleSlot call', () => {
         const base = makeBuild([{ name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 } }]);
         const colliding: LayoutBuild = {
             ...base,
@@ -230,7 +230,13 @@ describe('model/modules', () => {
                 }
                 : entity),
         };
-        expect(entityModulesOf(colliding, 1, edit_data)!.has_unusual).toBe(true);
+        const before = entityModulesOf(colliding, 1, edit_data)!;
+        expect(before.has_unusual).toBe(true);
+        expect(before.slots[0].has_multiple).toBe(true);
+        expect(before.slots[0].entries).toEqual([
+            { name: 'speed-module-3', quality: 'normal', count: 1 },
+            { name: 'productivity-module-3', quality: 'normal', count: 1 },
+        ]);
 
         const after_clear = applyEdit(colliding, editModuleSlot(1, 0, null));
         const info = entityModulesOf(after_clear, 1, edit_data)!;
@@ -238,11 +244,24 @@ describe('model/modules', () => {
         expect(info.unusual_requests).toEqual([]);
         expect(info.slots[0]).toMatchObject({
             slot: 0,
-            item: itemRef('productivity-module-3'),
-            explicit_count: true,
-            source_request_index: 0,
+            item: null,
+            raw: null,
+            has_multiple: false,
+            entries: [],
             has_unusual_request: false,
         });
+
+        // A single count: 2 request also sets has_multiple on its slot
+        const count_two: LayoutBuild = {
+            ...base,
+            entities: base.entities.map(entity => entity.entity_number === 1
+                ? { ...entity, item_requests: [{ item: { name: 'speed-module-3' }, inventory: 4, slot: 0, count: 2 }] }
+                : entity),
+        };
+        expect(entityModulesOf(count_two, 1, edit_data)!.slots[0].has_multiple).toBe(true);
+        expect(entityModulesOf(count_two, 1, edit_data)!.slots[0].entries).toEqual([
+            { name: 'speed-module-3', quality: 'normal', count: 2 },
+        ]);
     });
 
     it('lists beacon prototypes from edit_data', () => {

@@ -64,7 +64,7 @@ export function beaconReachLayerOf(editor: Editor): PictureLayer | null {
                     },
                 };
             }
-        } else if (selected.kind === 'machine' || selected.kind === 'drill' || selected.kind === 'chest') {
+        } else if (isBeaconReceiver(edit_data, selected)) {
             const beacon_numbers = facts.reached_by.get(selected.entity_number) ?? [];
             if (beacon_numbers.length > 0) {
                 const beacon_rects: TileRect[] = [];

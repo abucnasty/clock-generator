@@ -195,6 +195,73 @@ describe("setModuleSlots and removeItemRequest", () => {
         expect(recordEntityOf(cleared, 1)).not.toHaveProperty("modules");
     });
 
+    it("replaces or clears every entry in a named slot across all 6 storage shapes while keeping other slots and inventories byte-for-byte", () => {
+        const fuel = { id: { name: "nutrients" }, items: { in_inventory: [{ inventory: 1, stack: 0, count: 5 }] } };
+        const far_slot = { id: { name: "efficiency-module" }, items: { in_inventory: [{ inventory: 4, stack: 300, count: 1 }] } };
+        const cases: [string, unknown[]][] = [
+            ["empty", []],
+            ["module", [{ id: { name: "speed-module-2" }, items: { in_inventory: [{ inventory: 4, stack: 0 }] } }]],
+            ["request", [{ id: { name: "productivity-module-3" }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 1 }] } }]],
+            ["module and request", [
+                { id: { name: "speed-module-3" }, items: { in_inventory: [{ inventory: 4, stack: 0 }] } },
+                { id: { name: "productivity-module-3" }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 1 }] } },
+            ]],
+            ["two requests", [
+                { id: { name: "speed-module" }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 1 }] } },
+                { id: { name: "productivity-module-2" }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 1 }] } },
+            ]],
+            ["count 2", [{ id: { name: "speed-module-3" }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 2 }] } }]],
+        ];
+
+        for (const [label, slot0_items] of cases) {
+            const base = buildOf([
+                at(1, "assembling-machine-3", 1.5, 1.5, { recipe: "iron-gear-wheel", items: [...slot0_items, fuel, far_slot] }),
+            ]);
+            const before_rec = recordEntityOf(base, 1);
+            const expected_untouched = (before_rec.item_requests as { inventory?: number; slot?: number }[])
+                .filter(req => !(req.inventory === 4 && req.slot === 0));
+            expect(expected_untouched, label).toHaveLength(2);
+
+            // set slot 0
+            const after_set = edited(base, setModuleSlots([1], [{ slot: 0, module: PROD_3 }]));
+            expect(recordEntityOf(after_set, 1), `${label} set`).toEqual({
+                ...before_rec,
+                modules: [{ name: "productivity-module-3" }],
+                item_requests: expected_untouched,
+            });
+
+            // clear slot 0
+            const after_clear = edited(base, setModuleSlots([1], [{ slot: 0, module: null }]));
+            const { modules: _m, ...without_modules } = before_rec;
+            expect(recordEntityOf(after_clear, 1), `${label} clear`).toEqual({
+                ...without_modules,
+                item_requests: expected_untouched,
+            });
+
+            // fill slots 0..3
+            const after_fill = edited(base, setModuleSlots([1], [0, 1, 2, 3].map(slot => ({ slot, module: SPEED_3 }))));
+            expect(recordEntityOf(after_fill, 1), `${label} fill`).toEqual({
+                ...before_rec,
+                modules: [
+                    { name: "speed-module-3" },
+                    { name: "speed-module-3" },
+                    { name: "speed-module-3" },
+                    { name: "speed-module-3" },
+                ],
+                item_requests: expected_untouched,
+            });
+
+            // Undo/read check: a paste with the same 4 speed modules + untouched requests gives identical speeds
+            const paste_fill = buildOf([
+                at(1, "assembling-machine-3", 1.5, 1.5, {
+                    recipe: "iron-gear-wheel",
+                    items: [{ id: { name: "speed-module-3" }, items: { in_inventory: [0, 1, 2, 3].map(stack => ({ inventory: 4, stack })) } }, fuel, far_slot],
+                }),
+            ]);
+            expect(readStored(after_fill).build.speeds, `${label} fill paste`).toEqual(readStored(paste_fill).build.speeds);
+        }
+    });
+
     it("allows unrelated quality changes when capacity does not shrink even with duplicate requests", () => {
         const base = buildOf([
             at(1, "assembling-machine-2", 1.5, 1.5, {

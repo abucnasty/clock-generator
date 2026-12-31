@@ -77,9 +77,11 @@ export interface ModuleSlotChange {
 }
 
 /**
- * Updates only the named module slots on the given entities. Untouched slots (including unknown module names,
- * unknown qualities, and explicit `count: 1`) and all `item_requests` stay byte-for-byte unchanged. Refuses without
- * losing data when `blueprint_rest.items` holds unread raw requests, and allows clearing stored slots even on
+ * Sets each named module slot on the given entities to exactly the given module (or clears it when `null`).
+ * For every named slot, removes both its entry in `modules` and every `item_requests` entry for that slot in the
+ * module inventory (regardless of count or number). Untouched slots, requests in other inventories, slotless
+ * requests, and requests for unnamed slots (including out-of-range slots) stay byte-for-byte unchanged. Refuses without
+ * losing data when `blueprint_rest.items` holds unread raw requests, and allows clearing stored entries even on
  * prototypes that currently have zero module slots.
  */
 export function setModuleSlots(numbers: readonly number[], changes: readonly ModuleSlotChange[]): LayoutEdit {
@@ -94,6 +96,7 @@ export function setModuleSlots(numbers: readonly number[], changes: readonly Mod
             }
         }
         const only_clears = changes.every(({ module }) => module === null);
+        const slot_set = new Set(changes.map(({ slot }) => slot));
         const changed = withRecords(build, numbers, record => {
             const { entity_number, prototype, kind, quality } = record;
             if (hasRawItems(record)) return refused("wrong-value", [entity_number], { reason: RAW_ITEMS_REASON });
@@ -103,12 +106,19 @@ export function setModuleSlots(numbers: readonly number[], changes: readonly Mod
             const slot_count = moduleSlotsOfPrototype(row, quality);
             const allowed = row.modules ?? [];
             const before = (record as StoredItems).modules ?? [];
+            const before_requests = (record as StoredItems).item_requests;
+            const module_inventory = row.module_inventory;
             for (const { slot, module } of changes) {
                 if (module !== null) {
                     if (slot >= slot_count) return refused("no-module-room", [entity_number]);
                     if (!allowed.includes(module.name)) return refused("module-not-allowed", [entity_number]);
-                } else if (slot >= slot_count && slot >= before.length) {
-                    return refused("no-module-room", [entity_number]);
+                } else {
+                    const has_request = before_requests !== undefined
+                        && module_inventory !== undefined
+                        && before_requests.some(req => req.inventory === module_inventory && req.slot === slot);
+                    if (slot >= slot_count && slot >= before.length && !has_request) {
+                        return refused("no-module-room", [entity_number]);
+                    }
                 }
             }
             const next: (StoredModule | null)[] = before.slice();
@@ -117,7 +127,14 @@ export function setModuleSlots(numbers: readonly number[], changes: readonly Mod
                 next[slot] = toStoredModule(module);
             }
             const held = trimTrailingNulls(next);
-            return withFields(record, { modules: held.length === 0 ? undefined : held });
+            const next_requests = before_requests === undefined || module_inventory === undefined
+                ? undefined
+                : before_requests.filter(req => !(req.inventory === module_inventory && req.slot !== undefined && slot_set.has(req.slot)));
+            const changed_requests = next_requests !== undefined && next_requests.length !== before_requests!.length;
+            return withFields(record, {
+                modules: held.length === 0 ? undefined : held,
+                ...(changed_requests && { item_requests: next_requests.length === 0 ? undefined : next_requests }),
+            });
         });
         return "kind" in changed ? changed : { ...unchanged(build), build: changed };
     };

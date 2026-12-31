@@ -60,6 +60,12 @@ export interface UnusualModuleRequest {
     reasons: readonly UnusualRequestReason[];
 }
 
+export interface SlotEntrySummary {
+    name: string;
+    quality: string;
+    count: number;
+}
+
 export interface EntityModuleSlot {
     /** Zero-based slot index. */
     slot: number;
@@ -75,8 +81,10 @@ export interface EntityModuleSlot {
     explicit_count: boolean;
     /** True when this slot is beyond the entity's current `slot_count`. */
     out_of_range: boolean;
-    /** Index in `record.item_requests` when this slot's single regular entry is stored as a request rather than in `record.modules`. */
-    source_request_index?: number;
+    /** All entries (stored + module-inventory requests) targeting this exact slot. */
+    entries: readonly SlotEntrySummary[];
+    /** True when this slot holds two or more entries, or one entry with count above 1. */
+    has_multiple: boolean;
     /** True when an unusual `item_requests` entry targets this slot while `record.modules[slot]` is empty. */
     has_unusual_request: boolean;
 }
@@ -144,11 +152,22 @@ export function entityModulesOf(
         slot: number,
         entry: RawStoredModule | null,
         out_of_range: boolean,
-        source_request_index?: number,
+        explicit_request = false,
         has_unusual_request = false,
     ): EntityModuleSlot => {
         if (entry === null) {
-            return { slot, item: null, raw: null, unknown_module: false, unknown_quality: false, explicit_count: false, out_of_range, has_unusual_request };
+            return {
+                slot,
+                item: null,
+                raw: null,
+                unknown_module: false,
+                unknown_quality: false,
+                explicit_count: false,
+                out_of_range,
+                entries: [],
+                has_multiple: false,
+                has_unusual_request,
+            };
         }
         const quality = entry.quality ?? 'normal';
         const unknown_quality = !isItemQuality(quality);
@@ -160,9 +179,10 @@ export function entityModulesOf(
             raw: { name: entry.name, quality, ...(entry.count !== undefined && { count: entry.count }) },
             unknown_module,
             unknown_quality,
-            explicit_count: entry.count !== undefined || source_request_index !== undefined,
+            explicit_count: entry.count !== undefined || explicit_request,
             out_of_range,
-            ...(source_request_index !== undefined && { source_request_index }),
+            entries: [{ name: entry.name, quality, count: entry.count ?? 1 }],
+            has_multiple: false,
             has_unusual_request,
         };
     };
@@ -177,12 +197,19 @@ export function entityModulesOf(
 
     const raw_requests = record.item_requests ?? [];
 
-    // Pure record-level check: count how many `item_requests` target each valid slot in the module inventory.
+    // Pure record-level check: gather all module-inventory `item_requests` entries per valid slot.
+    const slot_entries: SlotEntrySummary[][] = Array.from({ length: slot_count }, (_, slot) => {
+        const entry = stored[slot] ?? null;
+        return entry === null ? [] : [{ name: entry.name, quality: entry.quality ?? 'normal', count: entry.count ?? 1 }];
+    });
     const request_count_by_slot = new Map<number, number>();
     for (const req of raw_requests) {
         if (req.slot === undefined || req.inventory === undefined) continue;
         if (module_inventory !== undefined && req.inventory !== module_inventory) continue;
         request_count_by_slot.set(req.slot, (request_count_by_slot.get(req.slot) ?? 0) + 1);
+        if (req.slot >= 0 && req.slot < slot_count) {
+            slot_entries[req.slot].push({ name: req.item.name, quality: req.item.quality ?? 'normal', count: req.count ?? 1 });
+        }
     }
 
     const unusual_requests: UnusualModuleRequest[] = [];
@@ -213,8 +240,8 @@ export function entityModulesOf(
         if (req.blueprint_rest !== undefined) reasons.push('extra-keys');
 
         if (reasons.length === 0 && has_slot && req.slot! >= 0 && req.slot! < slot_count) {
-            // A regular request left in `item_requests` (e.g. after clearing the colliding slot entry) belongs in that slot.
-            slots[req.slot!] = buildEntry(req.slot!, { name, quality, count: 1 }, false, index);
+            // A regular request left in `item_requests` belongs in that slot.
+            slots[req.slot!] = buildEntry(req.slot!, { name, quality, count: 1 }, false, true);
             return;
         }
 
@@ -235,12 +262,18 @@ export function entityModulesOf(
         });
     });
 
+    const final_slots = slots.map((slot, index) => {
+        const entries = slot_entries[index];
+        const has_multiple = entries.length > 1 || entries.some(entry => entry.count > 1);
+        return { ...slot, entries, has_multiple };
+    });
+
     return {
         slot_count,
         allowed_modules,
         has_raw_blueprint_items,
         has_unusual: extra_slots.length > 0 || unusual_requests.length > 0,
-        slots,
+        slots: final_slots,
         extra_slots,
         unusual_requests,
     };

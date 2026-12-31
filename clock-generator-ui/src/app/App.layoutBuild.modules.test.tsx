@@ -664,7 +664,7 @@ it('handles malformed blueprint_rest.items, zero-slot clear, and quality changes
     await waitFor(() => expect(savedEntity(3).quality).toBe('rare'), SLOW);
 });
 
-it('moves a remaining regular request into its slot after clearing a colliding slot entry', async () => {
+it('clears and fills colliding module slots cleanly in one Undo step matching paste, and highlights beacons only for receivers', async () => {
     const start = buildFromPaste([
         {
             entity_number: 1,
@@ -676,23 +676,63 @@ it('moves a remaining regular request into its slot after clearing a colliding s
                 { id: { name: 'productivity-module-3' }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 1 }] } },
             ],
         },
+        { entity_number: 2, name: 'steel-chest', position: { x: 3.5, y: 3.5 } },
+        { entity_number: 3, name: 'beacon', position: { x: 5.5, y: 1.5 } },
+        { entity_number: 4, name: 'rocket-silo', position: { x: 13.5, y: 4.5 } },
     ]);
     const now = await openBuild(start);
+    const original_machine = structuredClone(savedEntity(1));
+
+    // Steel chest gets NO beacon highlight; rocket silo still DOES
+    const beaconLayerOf = (editor: Editor) =>
+        EDITOR_PARTS.flatMap(part => part.layers ?? []).find(layer => layer.key === 'beacon-reach')!.layerOf(editor);
+    await selectEntity(now, 2);
+    expect(beaconLayerOf(now())).toBeNull();
+    await selectEntity(now, 4);
+    expect(beaconLayerOf(now())).not.toBeNull();
+
+    // Colliding slot 1 names both modules
     await selectEntity(now, 1);
     await openTab('Effects');
-    expect(settingsEl().querySelector('[data-unusual-module-notice]')).not.toBeNull();
-    expect(inSettings().getAllByRole('button', { name: /^Remove request/ })).toHaveLength(1);
+    const multiple_note = settingsEl().querySelector('[data-slot-multiple]')?.textContent ?? '';
+    expect(multiple_note).toContain('Holds more than one module:');
+    expect(multiple_note).toContain('Speed module 3');
+    expect(multiple_note).toContain('Productivity module 3');
 
+    // Clear once removes BOTH the stored module and the colliding request, leaving slot 1 empty
     await click(inSettings().getByRole('button', { name: 'Clear Module slot 1' }));
     await waitFor(() => expect(savedEntity(1)).not.toHaveProperty('modules'), SLOW);
+    expect(savedEntity(1)).not.toHaveProperty('item_requests');
     expect(settingsEl().querySelector('[data-unusual-module-notice]')).toBeNull();
     expect(settingsEl().querySelector('[data-unusual-module-requests]')).toBeNull();
-    const slot1_btn = inSettings().getByRole('button', { name: 'Module slot 1' }) as HTMLTextAreaElement;
-    expect(slot1_btn.value).toContain('Productivity module 3');
-    expect(settingsEl().querySelector('[data-module-requested]')?.textContent).toContain('Requested');
+    expect((inSettings().getByRole('button', { name: 'Module slot 1' }) as HTMLTextAreaElement).value).toBe('');
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(readBuild(savedBuild()).build.machines[0].crafting_speed).toBe(1.25);
 
-    // Clearing that slot removes the regular item_requests entry itself
-    await click(inSettings().getByRole('button', { name: 'Clear Module slot 1' }));
-    await waitFor(() => expect(savedEntity(1)).not.toHaveProperty('item_requests'), SLOW);
-    expect(slot1_btn.value).toBe('');
+    // One Undo restores the exact original colliding record
+    await act(async () => { now().undo(); });
+    await waitFor(() => expect(savedEntity(1)).toEqual(original_machine), SLOW);
+
+    // Fill all slots replaces both colliding entries in one Undo step and matches a fresh 4-speed paste (3.75x, 0%)
+    await pickInDialog(inSettings().getByRole('button', { name: 'Fill all slots' }), /Speed module 3/i);
+    await waitFor(() => expect(savedEntity(1).modules).toEqual([
+        { name: 'speed-module-3' },
+        { name: 'speed-module-3' },
+        { name: 'speed-module-3' },
+        { name: 'speed-module-3' },
+    ]), SLOW);
+    expect(savedEntity(1)).not.toHaveProperty('item_requests');
+    const filled_paste = buildFromPaste([
+        { entity_number: 1, name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 }, recipe: 'iron-gear-wheel', items: bpItem('speed-module-3', 4, [{ slot: 0 }, { slot: 1 }, { slot: 2 }, { slot: 3 }]) },
+        { entity_number: 2, name: 'steel-chest', position: { x: 3.5, y: 3.5 } },
+        { entity_number: 3, name: 'beacon', position: { x: 5.5, y: 1.5 } },
+        { entity_number: 4, name: 'rocket-silo', position: { x: 13.5, y: 4.5 } },
+    ]);
+    expect(readBuild(savedBuild()).build.speeds).toEqual(readBuild(filled_paste).build.speeds);
+    expect(readBuild(savedBuild()).build.machines[0].crafting_speed).toBe(3.75);
+    expect(readBuild(savedBuild()).build.machines[0].productivity).toBe(0);
+
+    // One Undo restores the exact original colliding record
+    await act(async () => { now().undo(); });
+    await waitFor(() => expect(savedEntity(1)).toEqual(original_machine), SLOW);
 });

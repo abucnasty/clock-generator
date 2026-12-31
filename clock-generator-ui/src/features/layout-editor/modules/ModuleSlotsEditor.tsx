@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Box, Button, Typography } from '@mui/material';
-import { editInOneStep, type ItemRef } from 'clock-generator/light';
+import type { ItemRef } from 'clock-generator/light';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { FilterItemPicker } from '@/controls/FilterItemPicker';
 import { GameName } from '@/controls/GameName';
@@ -68,12 +68,20 @@ function ModuleSlotRow({
     const has_unknown = slot.unknown_module || slot.unknown_quality;
     const raw_text = slot.raw === null ? '' : unknownLabel(slot.raw, itemLabel);
     const is_requested = show_requested && slot.explicit_count;
+    const multiple_names = slot.has_multiple
+        ? slot.entries.map(entry => {
+            const label_name = unknownLabel(entry, itemLabel);
+            return entry.count > 1 ? `${entry.count} × ${label_name}` : label_name;
+        }).join(', ')
+        : '';
     const status_id = `module-slot-${entity_number}-${slot.slot}-status`;
     const described_parts: string[] = [];
     if (has_unknown && raw_text !== '') described_parts.push(raw_text);
+    if (slot.has_multiple) described_parts.push(`holds more than one module: ${multiple_names}`);
     if (slot.unknown_module) described_parts.push('not allowed or unknown module');
     if (slot.unknown_quality) described_parts.push('unknown quality');
     if (is_requested) described_parts.push('requested');
+    const can_clear = slot.raw !== null || slot.entries.length > 0;
 
     return <Box data-module-slot={slot.slot} sx={{ display: 'grid', gap: 0.25 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
@@ -87,12 +95,12 @@ function ModuleSlotRow({
                 options={allowed_modules}
                 value={slot.item}
                 read_only={disabled}
-                placeholder={slot.raw !== null ? raw_text : slot.has_unusual_request ? 'See unusual requests below' : 'Empty'}
+                placeholder={slot.raw !== null ? raw_text : slot.has_multiple ? 'More than one module' : slot.has_unusual_request ? 'See unusual requests below' : 'Empty'}
                 clearable={!disabled}
                 onChange={onEdit}
                 sx={{ flex: 1, minWidth: 0 }}
             />
-            {slot.raw !== null && (
+            {can_clear && (
                 <Button
                     size="small"
                     color="inherit"
@@ -108,6 +116,11 @@ function ModuleSlotRow({
         </Box>
         {described_parts.length > 0 && (
             <Box id={status_id} sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, pl: 0.5 }}>
+                {slot.has_multiple && (
+                    <Typography data-slot-multiple="" variant="caption" sx={{ color: 'warning.main' }}>
+                        Holds more than one module: {multiple_names}. Clear or choose a module to replace them.
+                    </Typography>
+                )}
                 {slot.unknown_module && slot.raw !== null && (
                     <Typography data-unknown-module="" variant="caption" sx={{ color: 'warning.main' }}>
                         Unknown or disallowed module: {slot.raw.name}
@@ -211,18 +224,7 @@ export function ModuleSlotsEditor({ entity, heading = 'Module slots' }: { entity
                         allowed_modules={allowed_modules}
                         show_requested={!has_unusual}
                         disabled={disabled}
-                        onEdit={next => {
-                            if (slot.source_request_index === undefined) {
-                                edit(editModuleSlot(entity.entity_number, slot.slot, next));
-                            } else if (next === null) {
-                                edit(removeEntityItemRequest(entity.entity_number, slot.source_request_index));
-                            } else {
-                                edit(editInOneStep([
-                                    removeEntityItemRequest(entity.entity_number, slot.source_request_index),
-                                    editModuleSlot(entity.entity_number, slot.slot, next),
-                                ]));
-                            }
-                        }}
+                        onEdit={next => edit(editModuleSlot(entity.entity_number, slot.slot, next))}
                     />
                 ))}
             </Box>
