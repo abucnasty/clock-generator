@@ -56,13 +56,12 @@ function withChestAddition(row: ChestConfig, addition: EntityAddition, used: Use
 }
 
 function withLaneAddition(row: Lane, addition: LaneAddition, used: Used, number: 1 | 2): Lane {
-    const { item, stack_size, supply_rate, sharing, export_rate, lane_end } = addition;
+    const { item, supply_rate, sharing, export_rate, lane_end } = addition;
     const lane = { ...row };
     // the import had it before it calculated the lengths of the shared lanes
     if (item !== undefined) { lane.ingredient = item; used("item", number); }
     // no item comes onto an empty lane or leaves it
     const carries = lane.ingredient !== null;
-    if (stack_size !== undefined) { lane.stack_size = stack_size; used("stack_size", number); }
     if (sharing !== undefined) { lane.sharing = sharing; used("sharing", number); }
     if (supply_rate !== undefined && carries) { lane.supply_rate = supply_rate; used("supply_rate", number); }
     if (export_rate !== undefined && carries) { lane.consumption_per_second = export_rate; used("export_rate", number); }
@@ -105,7 +104,6 @@ export function withAdditions<Part extends View>(view: Part, records: ReadonlyMa
     return {
         ...view,
         machines,
-        drills: change("drills", view.drills, (row, addition, put) => withEnableControl(withValues(row, addition, ["speed_bonus", "productivity"], put), addition, put)),
         inserters: change("inserters", view.inserters, withInserterAddition),
         chests: change("chests", view.chests, withChestAddition),
         belts: view.belts.map(row => {
@@ -151,6 +149,11 @@ function statesOre(view: View, { at, value }: Extract<Addition, { field: "ore" }
     return view.layout.drills.some(drill => drill.entity_number === at) && (left_out === undefined || left_out.code === "drill-left-out:target-has-no-id");
 }
 
+function drillAt(view: View, entity_number: number): MiningDrillConfig | undefined {
+    const row = view.entities.find(entity => entity.entity_number === entity_number)?.row;
+    return row?.list === "drills" ? view.drills.find(drill => drill.id === row.id) : undefined;
+}
+
 /** Whether the import used an addition that it reads itself; false for one that only `withAdditions` puts on a row */
 export function isImportAdditionUsed(build: ImportBuild, addition: Addition): boolean {
     const views = [build, ...(build.whole ? [build.whole] : [])];
@@ -158,6 +161,13 @@ export function isImportAdditionUsed(build: ImportBuild, addition: Addition): bo
     switch (addition.field) {
         case "item": return views.some(view => statesItem(view, addition));
         case "ore": return views.some(view => statesOre(view, addition));
+        case "stack_size": return views.some(view => laneAt(view, at, addition.lane)?.lane?.stack_size === addition.value);
+        case "speed_bonus": return views.some(view => drillAt(view, at)?.speed_bonus === addition.value);
+        case "productivity": return views.some(view => drillAt(view, at)?.productivity === addition.value);
+        case "enable_control": return views.some(view => {
+            const actual = drillAt(view, at)?.overrides?.enable_control;
+            return actual !== undefined && JSON.stringify(actual) === JSON.stringify(addition.value);
+        });
         case "output_end": return views.some(view => view.layout.unpaired_output_entrances?.includes(at));
         case "filters": return views.some(view => view.entities.some(entity => entity.entity_number === at && entity.circuit_filters !== undefined));
         case "recipe": return build.missing_circuit_recipes?.includes(at) !== true

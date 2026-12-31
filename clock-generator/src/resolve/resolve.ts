@@ -13,6 +13,7 @@ import { geometryOf } from "../import/geometry";
 import type { ImportBuild, ImportInputs, ImportOutcome } from "../import/outcome";
 import { isCombinator } from "../import/stored-blueprint";
 import { admitWorldEntities, worldOf } from "../import/world";
+import { statedContradictionsOf } from "./physical";
 
 type CircuitRecipes = ImportInputs["circuit_recipes"];
 
@@ -74,5 +75,7 @@ export function resolve(context: BuildContext, inputs: ImportInputs, data: Facto
     const whole = assembleWhole(context, inputs, data);
     if ("kind" in whole) return whole;
     const chosen = chosenPartOf(whole, inputs, data);
-    return chosen.kind === "problem" ? chosen : { whole, chosen };
+    if (chosen.kind === "problem") return chosen;
+    const stated_contradictions = statedContradictionsOf(chosen, whole.singleItemFeeders, inputs.lane_values);
+    return { whole, chosen: stated_contradictions.length === 0 ? chosen : { ...chosen, stated_contradictions } };
 }

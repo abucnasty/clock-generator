@@ -47,7 +47,7 @@ export function beltRowOf({ geometry, paths, copies, answers, lane_values, shari
             const line = b.lane_lines?.[index] ?? null;
             const stated = line === null ? undefined : lane_values?.[`${b.first_line}:${line}`];
             const ingredient = stated?.item === undefined ? lane.ingredient : stated.item;
-            const out: Record<string, unknown> = { ingredient, stack_size: 1 };
+            const out: Record<string, unknown> = { ingredient, stack_size: stated?.stack_size ?? 1 };
             const asked = line !== null && lines.some((l) => asksRate(l.first, line));
             const takes = line !== null && cut_lanes.find(l => l.role === "takes" && l.lane === line && lines.some(b => b.first === l.line));
             // only a lane that shows a supply field takes a supply answer: not while its item waits for an answer, nor an

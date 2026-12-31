@@ -41,13 +41,23 @@ function answerOf(addition: Addition): ImportInputs["answers"][string] | undefin
     }
 }
 
-/** What the additions state for a lane before the import calculates with it: each lane its own sharing, where an answer gives one for both */
+/** What the additions state for a lane before the import calculates with it: each lane its own sharing, item and stack size */
 export function laneValuesOf(additions: readonly Addition[]): NonNullable<ImportInputs["lane_values"]> {
     const values: Record<string, NonNullable<ImportInputs["lane_values"]>[string]> = {};
     for (const addition of additions) {
-        if (addition.on !== "lane" || (addition.field !== "item" && addition.field !== "sharing")) continue;
+        if (addition.on !== "lane" || (addition.field !== "item" && addition.field !== "sharing" && addition.field !== "stack_size")) continue;
         const key = `${addition.at}:${addition.lane}`;
         values[key] = { ...values[key], [addition.field]: addition.value };
+    }
+    return values;
+}
+
+/** What the additions state for each drill before the import calculates with it. `productivity` is the total, including research. */
+export function drillOverridesOf(additions: readonly Addition[]): NonNullable<ImportInputs["drill_overrides"]> {
+    const values: Record<number, NonNullable<ImportInputs["drill_overrides"]>[number]> = {};
+    for (const addition of additions) {
+        if (addition.on !== "entity" || (addition.field !== "speed_bonus" && addition.field !== "productivity" && addition.field !== "enable_control")) continue;
+        values[addition.at] = { ...values[addition.at], [addition.field]: addition.value };
     }
     return values;
 }
