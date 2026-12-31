@@ -9,7 +9,6 @@ import { useGameNames } from '@/hooks/useGameNames';
 import { qualityLabel } from '@/utils/machinePrototype';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { useBuildEditor } from '../editorPart';
-import { touchHeight } from '../narrow';
 import type { EditorEntity } from '../model/entities';
 import {
     editModuleSlot,
@@ -111,7 +110,7 @@ function ModuleSlotRow({
                     disabled={disabled}
                     aria-label={`Clear ${label}`}
                     onClick={() => onEdit(null)}
-                    sx={{ textTransform: 'none', flexShrink: 0, minWidth: 0, minHeight: touchHeight() }}
+                    sx={{ textTransform: 'none', flexShrink: 0, minWidth: 0 }}
                 >
                     Clear
                 </Button>
@@ -183,7 +182,7 @@ export function ModuleSlotsEditor({ entity, heading = 'Module slots' }: { entity
                     aria-haspopup="dialog"
                     aria-expanded={fill_anchor !== null}
                     onClick={event => setFillAnchor(event.currentTarget)}
-                    sx={{ textTransform: 'none', flexShrink: 0, minHeight: touchHeight() }}
+                    sx={{ textTransform: 'none', flexShrink: 0 }}
                 >
                     Fill all slots
                 </Button>
@@ -255,7 +254,7 @@ export function ModuleSlotsEditor({ entity, heading = 'Module slots' }: { entity
                             disabled={disabled}
                             aria-label={`Remove module slot ${slot.slot + 1}`}
                             onClick={() => edit(editModuleSlot(entity.entity_number, slot.slot, null))}
-                            sx={{ textTransform: 'none', flexShrink: 0, minHeight: touchHeight() }}
+                            sx={{ textTransform: 'none', flexShrink: 0 }}
                         >
                             Remove
                             <Box component="span" sx={VISUALLY_HIDDEN}> module slot {slot.slot + 1}</Box>

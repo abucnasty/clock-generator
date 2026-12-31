@@ -207,7 +207,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                     size="small"
                     // named in its own case: the button's capitals are only CSS, which Chrome reads into the name
                     aria-label={CHECK_TEXT.cancel}
-                    sx={{ flexShrink: 0, mt: -0.5, minHeight: { xs: 40, md: 0 } }}
+                    sx={{ flexShrink: 0, mt: -0.5 }}
                     onClick={() => {
                         cancelled_ref.current = true;
                         onCancel();
@@ -239,7 +239,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                     exclusive
                     onChange={(_, value) => { if (value) onViewChange(value); }}
                     size="small"
-                    sx={{ gridArea: 'navigation', justifySelf: 'start', order: { xs: 6, sm: 0 }, '& .MuiToggleButton-root': { py: 0.35, px: { xs: 0.9, md: 1.25 }, fontSize: 12.5, minHeight: { xs: 40, md: 0 } } }}
+                    sx={{ gridArea: 'navigation', justifySelf: 'start', order: { xs: 6, sm: 0 }, '& .MuiToggleButton-root': { py: 0.35, px: { xs: 0.9, md: 1.25 }, fontSize: 12.5 } }}
                     aria-label="Configure the build or look at its results"
                     // always in the header: where focus goes back to when what it was on has gone
                     data-focus-fallback=""
@@ -269,9 +269,9 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
 
                 {/* the actions wrap together and stay on the right, instead of one dropping to a row of its own */}
                 <Box sx={{ gridArea: 'actions', display: { xs: 'contents', sm: 'flex' }, flexWrap: { sm: 'nowrap' }, alignItems: 'center', justifyContent: 'flex-end', gap: { sm: 0.5, md: 1 },
-                    '& .MuiButton-root': { whiteSpace: 'nowrap', minHeight: { xs: 40, md: 0 } } }}>
+                    '& .MuiButton-root': { whiteSpace: 'nowrap' } }}>
                     {view_switch && <Box sx={{ display: { xs: 'inline-flex', sm: 'contents' }, order: { xs: 7, sm: 0 } }}>{view_switch}</Box>}
-                    {build_state && <Box sx={{ display: { xs: 'inline-flex', sm: 'contents' }, order: { xs: 8, sm: 0 }, '& .MuiButton-root': { whiteSpace: 'nowrap', minHeight: { xs: 40, md: 0 } } }}>{build_state}</Box>}
+                    {build_state && <Box sx={{ display: { xs: 'inline-flex', sm: 'contents' }, order: { xs: 8, sm: 0 }, '& .MuiButton-root': { whiteSpace: 'nowrap' } }}>{build_state}</Box>}
                     {has_state && <Box sx={{ display: { xs: 'inline-flex', sm: 'contents' }, order: { xs: 8, sm: 0 } }}>{chip_node}</Box>}
                     {/* the note under the buttons says where they go instead of checking; it describes both, and is their
                         tooltip too. Above the buttons, so that the tooltip does not cover the note it repeats */}
@@ -296,7 +296,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                         </Box>
                     </Tooltip>
                     <Tooltip title={refused ? CHECK_TEXT.generateRefusedTooltip : note?.text ?? (invalid_rate ? CHECK_TEXT.generateRefusedTooltip : CHECK_TEXT.generateTooltip)} arrow describeChild placement="top" slotProps={{ popper: { disablePortal: true } }}>
-                        <Box component="span" sx={{ display: { xs: 'inline-flex', sm: 'inline' }, order: { xs: 3, sm: 0 }, '& .MuiButton-root': { whiteSpace: 'nowrap', minHeight: { xs: 40, md: 0 } } }}>
+                        <Box component="span" sx={{ display: { xs: 'inline-flex', sm: 'inline' }, order: { xs: 3, sm: 0 }, '& .MuiButton-root': { whiteSpace: 'nowrap' } }}>
                             {/* filled only when it is the next step (generateFilled); a blank build has problems, so there
                                 the next step is the recipe (or the intro card's Paste) and Generate is outlined */}
                             <Button
@@ -315,7 +315,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                         </Box>
                     </Tooltip>
                     {blueprint_string && (
-                        <Box component="span" sx={{ display: { xs: 'inline-flex', sm: 'contents' }, order: { xs: 9, sm: 0 }, '& .MuiButton-root': { whiteSpace: 'nowrap', minHeight: { xs: 40, md: 0 } } }}>
+                        <Box component="span" sx={{ display: { xs: 'inline-flex', sm: 'contents' }, order: { xs: 9, sm: 0 }, '& .MuiButton-root': { whiteSpace: 'nowrap' } }}>
                             {selected_label && !identity && !note_in_bar && (
                                 <Typography
                                     variant="body2"

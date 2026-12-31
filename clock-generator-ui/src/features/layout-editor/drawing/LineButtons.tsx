@@ -4,7 +4,7 @@ import DeleteOutline from '@mui/icons-material/DeleteOutlineOutlined';
 import SwapHoriz from '@mui/icons-material/SwapHoriz';
 import { removeBeltLine, setBeltLine, type LayoutEdit } from 'clock-generator/light';
 import { useEditor } from '../editorPart';
-import { canUseCommand, touchHeight } from '../narrow';
+import { canUseCommand } from '../narrow';
 
 /** A picture narrower than this has no room for the words beside the buttons of the camera */
 const NARROW_PX = 800;
@@ -17,7 +17,7 @@ export function LineButtons() {
     const can_reverse = canUseCommand('reverse-belt', is_narrow);
     const button = (label: string, icon: ReactNode, made: LayoutEdit) => (
         <Button size="small" color="inherit" startIcon={narrow ? undefined : icon} aria-label={label} title={label} onClick={() => edit(made)}
-            sx={{ order: 1, minWidth: { xs: 40, md: 0 }, px: 1.25, minHeight: touchHeight(34), textTransform: 'none', whiteSpace: 'nowrap' }}>
+            sx={{ order: 1, minWidth: 0, px: 1.25, minHeight: 34, textTransform: 'none', whiteSpace: 'nowrap' }}>
             {narrow ? icon : label}
         </Button>
     );

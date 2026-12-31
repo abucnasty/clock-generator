@@ -12,7 +12,6 @@ import { EntityIcon } from './EntityIcon';
 import { selectionInserterSummary } from './inserters/inserterState';
 import type { EditorEntity } from './model/entities';
 import { itemWayOf } from './model/itemWay';
-import { touchHeight } from './narrow';
 import { LayersMenu } from './pictureLayers/LayersMenu';
 import { useEntityWords } from './useEntityWords';
 import type { LayoutEditorState } from './useLayoutEditor';
@@ -37,7 +36,7 @@ function ItemWay({ subject }: { subject: EditorEntity }) {
                 const is_subject = entity.entity_number === subject.entity_number || (entity.id !== null && entity.id === subject.id && entity.kind === subject.kind);
                 return <Button key={entity.key} size="small" color="inherit" variant="outlined" startIcon={<EntityIcon entity={entity} size={18} />} aria-current={is_subject || undefined}
                     onClick={() => select([entity.entity_number])} onPointerEnter={() => point([entity.entity_number])} onPointerLeave={() => point([])}
-                    sx={{ flexShrink: 0, textTransform: 'none', whiteSpace: 'nowrap', minHeight: touchHeight(), borderColor: 'var(--studio-control)', ...(is_subject && { bgcolor: 'var(--studio-head)', borderColor: 'var(--studio-pulse)', borderWidth: 2 }) }}>
+                    sx={{ flexShrink: 0, textTransform: 'none', whiteSpace: 'nowrap', borderColor: 'var(--studio-control)', ...(is_subject && { bgcolor: 'var(--studio-head)', borderColor: 'var(--studio-pulse)', borderWidth: 2 }) }}>
                     {titleOf(entity)}
                 </Button>;
             })}
@@ -64,11 +63,11 @@ export function PictureFoot() {
             {held.icon && <FactorioIcon name={held.icon} size={22} alt="" />}
             <Typography variant="body2" sx={{ fontWeight: 600, flexShrink: 0 }}>{held.label}</Typography>
             <Typography variant="body2" color="textSecondary" sx={{ flex: 1 }}>{held.hint}</Typography>
-            <Button size="small" color="inherit" variant="outlined" sx={{ minHeight: touchHeight() }} onClick={() => takeTool(null)}>Cancel</Button>
+            <Button size="small" color="inherit" variant="outlined" onClick={() => takeTool(null)}>Cancel</Button>
         </> : selected !== null ? <ItemWay subject={selected} />
             : <>
                 <Typography variant="body2" color="textSecondary">{count_text}</Typography>
-                {summary.is_mixed && <Button size="small" color="inherit" variant="outlined" data-keep-only-inserters="" onClick={keepOnlyInserters} sx={{ textTransform: 'none', flexShrink: 0, minHeight: touchHeight() }}>
+                {summary.is_mixed && <Button size="small" color="inherit" variant="outlined" data-keep-only-inserters="" onClick={keepOnlyInserters} sx={{ textTransform: 'none', flexShrink: 0 }}>
                     Keep only {summary.inserters.length === 1 ? 'the 1 inserter' : `the ${summary.inserters.length} inserters`}
                 </Button>}
             </>}
@@ -113,7 +112,7 @@ export function EditorPicture({ state: { picture_ref, held, selected_keys, selec
         {narrow && (
             <Box role="group" aria-label="Picture controls" data-picture-strip=""
                 sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, px: 1, py: 0.5, bgcolor: 'var(--studio-bar)', borderBottom: '1px solid var(--studio-frame)' }}>
-                <Box ref={setZoomSlot} sx={{ display: 'inline-flex', alignItems: 'center', '& button': { minWidth: 40, minHeight: 40, p: 0.5 }, '& svg': { fontSize: 20 } }} />
+                <Box ref={setZoomSlot} sx={{ display: 'inline-flex', alignItems: 'center', '& button': { p: 0.5 }, '& svg': { fontSize: 20 } }} />
                 {buttons.length > 0 && (
                     <Box role="group" aria-label="What the picture shows" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
                         {buttons.map(button => <button.content key={button.key} />)}
@@ -128,7 +127,7 @@ export function EditorPicture({ state: { picture_ref, held, selected_keys, selec
             sx={{ position: 'relative', flex: { xs: '0 0 auto', md: 1 }, height: { xs: '40dvh', md: 'auto' }, minHeight: { xs: 240, md: 0 }, overflow: 'hidden', '& > div:first-of-type': { border: 0, borderRadius: 0 } }}>
             <LayoutEntityPicture ref={picture_ref} scene={scene} selection={selected_keys} onSelectionChange={selectKeys} onSelectSame={reopenSettings} labelOf={labelOf} tool={held?.tool} layers={layers} look={look}
                 height={picture_size.height || FIRST_HEIGHT} view={camera} onViewChange={setCamera} onFitted={setFitted} map={!narrow} show_locator={!narrow}
-                zoom_slot={narrow ? zoom_slot : undefined} hide_fit={narrow} slot_only={narrow} keep_center_on_resize={narrow} removal={removal} onRemovalHandled={clearRemoval} />
+                zoom_slot={narrow ? zoom_slot : undefined} hide_fit={narrow} slot_only={narrow} hold_fit={!narrow} keep_center_on_resize={narrow} removal={removal} onRemovalHandled={clearRemoval} />
             <Box sx={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
                 {entriesOf(parts, part => part.overlays).map(overlay => <overlay.content key={overlay.key} />)}
                 {!narrow && buttons.length > 0 && <Box role="group" aria-label="What the picture shows" data-picture-cover="" sx={{ position: 'absolute', left: 56, bottom: 8, display: 'flex', pointerEvents: 'auto', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>

@@ -36,10 +36,10 @@ export function useLayoutCamera({ scene, height, view: owned, onViewChange, zoom
     const [own_view, setOwnView] = useState<RouteCamera | null>(null);
     const controlled = owned !== undefined;
     const view = controlled ? owned : own_view;
-    const [held, setHeld] = useState<{ bounds: RouteScene['bounds']; owned: RouteCamera | null | undefined }>({ bounds: scene.bounds, owned });
-    if (controlled && owned === null && held.owned !== null) setHeld({ bounds: scene.bounds, owned });
-    else if (held.owned !== owned) setHeld({ bounds: held.bounds, owned });
-    const bounds = hold_fit ? held.bounds : scene.bounds;
+    const [held_bounds, setHeldBounds] = useState(scene.bounds);
+    // While hold_fit is false (below md), held bounds follow the live scene so widening starts from the present build.
+    if (!hold_fit && held_bounds !== scene.bounds) setHeldBounds(scene.bounds);
+    const bounds = hold_fit ? held_bounds : scene.bounds;
     const fit = useMemo(() => routeFitOf(bounds, size), [bounds, size]);
     const prev_size = useRef<{ width: number; height: number } | null>(null);
     const live = useRef({ view: view ?? null, onViewChange, keep_center_on_resize, controlled });
@@ -74,7 +74,7 @@ export function useLayoutCamera({ scene, height, view: owned, onViewChange, zoom
     const camera = useMemo(() => view ?? fit?.camera ?? { x: size.width / 2, y: size.height / 2, zoom: 1 }, [view, fit, size]);
     const min_zoom = fit?.min_zoom ?? 0.1;
     const setView = useCallback((next: RouteCamera | null) => {
-        if (next === null) setHeld(current => ({ bounds: scene.bounds, owned: current.owned }));
+        if (next === null) setHeldBounds(scene.bounds);
         onViewChange?.(next);
         if (!controlled) setOwnView(next);
     }, [onViewChange, controlled, scene]);

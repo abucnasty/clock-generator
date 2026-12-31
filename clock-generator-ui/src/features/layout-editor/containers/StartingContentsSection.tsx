@@ -8,7 +8,7 @@ import { NumberField } from '@/controls/NumberField';
 import { useConfigurationState } from '@/features/configuration';
 import { useGameNames, useItemStackSizes } from '@/hooks/useGameNames';
 import { useBuildEditor } from '../editorPart';
-import { NARROW_BELOW, touchHeight } from '../narrow';
+import { NARROW_BELOW } from '../narrow';
 import { useFieldDraft } from '../inserters/inserterDrafts';
 import { rawRecordDisplayOf } from '../model/chestFilters';
 import type { EditorEntity } from '../model/entities';
@@ -190,7 +190,7 @@ function VehicleContentRowEditor({ entity_number, entity_key, row, index, all_ro
                     onBlur: commitCount,
                 }}
             />
-            <IconButton size="small" color="error" disabled={disabled} aria-label={`Remove contents ${index + 1}`} onClick={onRemove} sx={{ order: { xs: 1, [NARROW_BELOW]: 0 }, minWidth: touchHeight(), minHeight: touchHeight() }}>
+            <IconButton size="small" color="error" disabled={disabled} aria-label={`Remove contents ${index + 1}`} onClick={onRemove} sx={{ order: { xs: 1, [NARROW_BELOW]: 0 } }}>
                 <Delete fontSize="small" />
             </IconButton>
         </Box>

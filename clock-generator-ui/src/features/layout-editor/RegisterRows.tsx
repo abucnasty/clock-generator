@@ -11,7 +11,7 @@ import { EntityIcon } from './EntityIcon';
 import { isRow, listedOf, piecesOf, type EditorEntity, type EntityOf, type SettingsKind } from './model/entities';
 import { machineGridOf, type MachineGrid } from './model/machineGrid';
 import { overridesOf } from './model/overrides';
-import { NARROW_BELOW, touchHeight } from './narrow';
+import { NARROW_BELOW } from './narrow';
 import { sectionAccessibleSuffix, sectionIndexOf } from './sections/sectionState';
 import { NumberRows } from './tables/NumberRows';
 import { useEntityWords } from './useEntityWords';
@@ -30,7 +30,7 @@ function RegisterRow({ entity, lead, indent = false, children }: { entity: Edito
     const label = `${nameOf(entity)}${sectionAccessibleSuffix(section_index.infoOf(entity))}${override_suffix}`;
     return <ButtonBase component="div" role="button" aria-label={label} aria-pressed={is_selected} data-register-row="" onClick={() => select(pieces)}
         onPointerEnter={() => point(pieces)} onPointerLeave={() => point([])} onFocus={() => point(pieces)} onBlur={() => point([])}
-        sx={{ display: 'flex', width: '100%', justifyContent: 'flex-start', textAlign: 'left', gap: 1, minHeight: touchHeight(indent ? 31 : 37), pl: 1.5, pr: 2, py: 0.5, fontSize: 14,
+        sx={{ display: 'flex', width: '100%', justifyContent: 'flex-start', textAlign: 'left', gap: 1, minHeight: indent ? 31 : 37, pl: 1.5, pr: 2, py: 0.5, fontSize: 14,
             borderLeft: '4px solid transparent', ...(!indent && { borderTop: '1px solid var(--studio-rule)' }),
             '&:hover': { bgcolor: 'var(--studio-ruler)' }, '&.Mui-focusVisible': { outline: '2px solid var(--studio-pulse)', outlineOffset: -2 },
             ...(is_selected && { '&, &:hover': { bgcolor: 'var(--studio-head)', borderLeftColor: 'var(--studio-pulse)' } }) }}>

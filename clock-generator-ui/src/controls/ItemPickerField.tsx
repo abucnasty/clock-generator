@@ -66,13 +66,13 @@ export function ItemPickerSuggestions({ options, value, onChange, labelFor = lab
             return <Button key={itemKey(item)} size="small" variant={selected ? 'contained' : 'outlined'} color={sameItem(conflict, item) ? 'error' : 'inherit'}
                 aria-label={[labelFor(itemLabel(item)), ...states].join(', ')} aria-pressed={selected} data-column={column}
                 onClick={() => onChange(item)} startIcon={<ItemIcon item={item} size={20} alt="" />}
-                sx={{ gridColumn: column, justifyContent: 'flex-start', textTransform: 'none', whiteSpace: 'nowrap', minHeight: { xs: 40, md: 0 }, ...(sameItem(inferred, item) && { borderStyle: 'dashed' }) }}>
+                sx={{ gridColumn: column, justifyContent: 'flex-start', textTransform: 'none', whiteSpace: 'nowrap', ...(sameItem(inferred, item) && { borderStyle: 'dashed' }) }}>
                 {itemLabel(item.name)}
             </Button>;
         })}
         {nothing && <Button size="small" variant={nothing.selected ? 'contained' : 'outlined'} color={nothing.conflict ? 'error' : 'inherit'}
             aria-label={[labelFor(nothing.label), nothing.selected ? 'selected' : null, nothing.conflict ? CONFLICTS : null].filter(Boolean).join(', ')} aria-pressed={nothing.selected}
-            data-column={width} onClick={nothing.onChoose} sx={{ gridColumn: width, justifyContent: 'flex-start', textTransform: 'none', whiteSpace: 'nowrap', minHeight: { xs: 40, md: 0 } }}>{nothing.label}</Button>}
+            data-column={width} onClick={nothing.onChoose} sx={{ gridColumn: width, justifyContent: 'flex-start', textTransform: 'none', whiteSpace: 'nowrap' }}>{nothing.label}</Button>}
         {more > 0 && <Typography variant="caption" color="textSecondary" sx={{ gridColumn: '1 / -1', flexBasis: '100%' }}>{more} more in Another item</Typography>}
     </Box></Box>;
 }

@@ -46,6 +46,8 @@ interface LayoutEntityPictureProps {
     hide_fit?: boolean;
     /** Wait for `zoom_slot` rather than floating zoom controls over the picture */
     slot_only?: boolean;
+    /** Fit stays at what the build covered when it was last asked for (false keeps Fit following the live build) */
+    hold_fit?: boolean;
     /** Shift a fixed camera on resize so the same world point stays centred */
     keep_center_on_resize?: boolean;
     /** The locator is a map that moves the view and shows the selection */
@@ -115,9 +117,9 @@ const RING = [{ colour: FOCUS_RING, width: 3 }];
  * layers and tools (utils/layoutTools.ts). It draws on up to three canvases, so that each is drawn only for what changed:
  * the entities, then what stands still over them (layers, selection, tool, focus), then the layers that move.
  */
-export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSelectSame, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onFitted, zoom_slot, show_locator = true, hide_fit = false, slot_only = false, keep_center_on_resize = false, map = false, removal = null, onRemovalHandled, ref }: LayoutEntityPictureProps) {
+export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSelectSame, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onFitted, zoom_slot, show_locator = true, hide_fit = false, slot_only = false, hold_fit = true, keep_center_on_resize = false, map = false, removal = null, onRemovalHandled, ref }: LayoutEntityPictureProps) {
     const icons = useRouteIcons();
-    const at = useLayoutCamera({ scene, height, view: owned, onViewChange, zoom_slot, hold_fit: true, show_locator, keep_center_on_resize });
+    const at = useLayoutCamera({ scene, height, view: owned, onViewChange, zoom_slot, hold_fit, show_locator, keep_center_on_resize });
     const { frame, size, camera, min_zoom, view, setView, zoomStep, uncovered } = at;
     const labels = useBeltLabels({ scene, at, look, answers, zoom_slot });
     const options = useMemo((): Shown => ({ ...icons, look, labels, answers }), [icons, look, labels, answers]);

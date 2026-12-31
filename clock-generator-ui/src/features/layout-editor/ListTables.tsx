@@ -4,11 +4,11 @@ import Add from '@mui/icons-material/Add';
 import ArrowDropDown from '@mui/icons-material/ArrowDropDown';
 import { entriesOf, useBuildEditor, useEditorParts } from './editorPart';
 import { listedOf } from './model/entities';
-import { canUseCommand, touchHeight, WIDER_SCREEN_MESSAGE } from './narrow';
+import { canUseCommand, WIDER_SCREEN_MESSAGE } from './narrow';
 import { ReadStatusNotice } from './EditorPicture';
 import { AddEntityTray } from './placing/AddEntityTray';
 
-const BAR_BUTTON = { py: 0.5, px: 1.25, fontSize: 13.5, minHeight: touchHeight(32), textTransform: 'none', whiteSpace: 'nowrap' } as const;
+const BAR_BUTTON = { py: 0.5, px: 1.25, fontSize: 13.5, minHeight: 32, textTransform: 'none', whiteSpace: 'nowrap' } as const;
 
 /**
  * What List shows beside the picture: the tables that the parts give, and the register while there are none. It is not
@@ -40,8 +40,8 @@ export const ListTables = memo(function ListTables({ chosen, onChoose, register 
             {open && can_add && added.length > 0 && <ToggleButton value="add" size="small" selected={adding || added.some(({ key }) => key === tool)} aria-expanded={adding} onClick={() => setAdding(!adding)} sx={BAR_BUTTON}>
                 <Add sx={{ fontSize: 16, mr: 0.5 }} />Add entity<ArrowDropDown sx={{ fontSize: 18, mr: -0.5 }} />
             </ToggleButton>}
-            <Button size="small" color="inherit" onClick={undo} disabled={!can_undo} sx={{ textTransform: 'none', minHeight: touchHeight() }}>Undo</Button>
-            <Button size="small" color="inherit" onClick={redo} disabled={!can_redo} sx={{ textTransform: 'none', minHeight: touchHeight() }}>Redo</Button>
+            <Button size="small" color="inherit" onClick={undo} disabled={!can_undo} sx={{ textTransform: 'none' }}>Undo</Button>
+            <Button size="small" color="inherit" onClick={redo} disabled={!can_redo} sx={{ textTransform: 'none' }}>Redo</Button>
         </Box>
         {open && can_add && adding && <AddEntityTray tools={added} />}
         {narrow && open && <Typography variant="caption" color="textSecondary" data-wider-screen-note="" sx={{ display: 'block', px: 1.5, py: 0.5, bgcolor: 'var(--studio-ruler)', borderBottom: '1px solid var(--studio-frame)' }}>{WIDER_SCREEN_MESSAGE}</Typography>}

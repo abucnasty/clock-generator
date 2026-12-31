@@ -5,11 +5,11 @@ import ArrowDropDown from '@mui/icons-material/ArrowDropDown';
 import NearMe from '@mui/icons-material/NearMe';
 import { FactorioIcon } from '@/controls/FactorioIcon';
 import { entriesOf, useEditor, useEditorParts } from './editorPart';
-import { canUseCommand, canUseTool, touchHeight, WIDER_SCREEN_MESSAGE } from './narrow';
+import { canUseCommand, canUseTool, WIDER_SCREEN_MESSAGE } from './narrow';
 import { LayersMenu } from './pictureLayers/LayersMenu';
 import { AddEntityTray } from './placing/AddEntityTray';
 
-const BAR_BUTTON = { py: 0.5, px: 1.25, fontSize: 13.5, minHeight: touchHeight(32), whiteSpace: 'nowrap' } as const;
+const BAR_BUTTON = { py: 0.5, px: 1.25, fontSize: 13.5, minHeight: 32, whiteSpace: 'nowrap' } as const;
 
 function BarToggle({ value, on, disabled, onClick, children, ...aria }: { value: string; on: boolean; disabled?: boolean; onClick: () => void; children: ReactNode; 'aria-expanded'?: boolean }) {
     return <ToggleButton value={value} selected={on} disabled={disabled} size="small" onClick={onClick} sx={BAR_BUTTON} {...aria}>{children}</ToggleButton>;

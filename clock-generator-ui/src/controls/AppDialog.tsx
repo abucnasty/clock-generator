@@ -71,7 +71,7 @@ export function AppDialog({ open = true, onClose, title, description, described_
             {description !== undefined && <DialogContentText id={`${id}-description`} sx={children ? { mb: 2 } : undefined}>{description}</DialogContentText>}
             {children}
         </DialogContent>
-        {(cancel || actions) && <DialogActions sx={{ flexWrap: { xs: 'wrap', md: 'nowrap' }, rowGap: { xs: 0.75, md: 0 }, '& .MuiButton-root': { minHeight: { xs: 40, md: 0 } } }}>
+        {(cancel || actions) && <DialogActions sx={{ flexWrap: { xs: 'wrap', md: 'nowrap' }, rowGap: { xs: 0.75, md: 0 } }}>
             {cancel && <Button ref={cancel_ref} onClick={onClose} color="inherit" autoFocus={focus_cancel}>{cancel}</Button>}
             {actions}
         </DialogActions>}

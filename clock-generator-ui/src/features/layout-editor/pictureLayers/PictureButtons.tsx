@@ -4,7 +4,6 @@ import FitScreen from '@mui/icons-material/FitScreen';
 import GpsFixed from '@mui/icons-material/GpsFixed';
 import ZoomIn from '@mui/icons-material/ZoomIn';
 import { useEditor } from '../editorPart';
-import { touchHeight } from '../narrow';
 
 /** A picture narrower than this has room for one word on each button */
 const NARROW_PX = 560;
@@ -15,7 +14,7 @@ export function PictureButtons() {
     const narrow = picture_size.width < NARROW_PX;
     const button = (label: string, short: string, title: string, icon: ReactNode, onClick: () => void, more: { disabled?: boolean; pressed?: boolean } = {}) => (
         <Button size="small" color="inherit" startIcon={icon} aria-label={label} title={title} aria-pressed={more.pressed} disabled={more.disabled} onClick={onClick}
-            sx={{ minWidth: 0, px: 1.25, minHeight: touchHeight(34), textTransform: 'none', whiteSpace: 'nowrap', ...(more.pressed && { bgcolor: 'primary.main', color: 'primary.contrastText', '&:hover': { bgcolor: 'primary.dark' } }) }}>
+            sx={{ minWidth: 0, px: 1.25, minHeight: 34, textTransform: 'none', whiteSpace: 'nowrap', ...(more.pressed && { bgcolor: 'primary.main', color: 'primary.contrastText', '&:hover': { bgcolor: 'primary.dark' } }) }}>
             {narrow ? short : label}
         </Button>
     );

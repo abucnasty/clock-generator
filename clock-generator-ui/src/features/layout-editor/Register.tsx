@@ -1,7 +1,7 @@
 import { Box, Button, Link, ToggleButton, Typography } from '@mui/material';
 import { FactorioIcon } from '@/controls/FactorioIcon';
 import { entriesOf, useBuildEditor, useEditorParts } from './editorPart';
-import { canUseCommand, touchHeight, WIDER_SCREEN_MESSAGE } from './narrow';
+import { canUseCommand, WIDER_SCREEN_MESSAGE } from './narrow';
 import { FIRST_MACHINES } from './placing/palette';
 
 /** What an empty grid offers to begin with */
@@ -12,8 +12,8 @@ function EmptyRegister({ onPaste, onTryExample }: { onPaste: () => void; onTryEx
             <Typography component="h2" variant="h6" sx={{ fontWeight: 700 }}>Start with a blueprint</Typography>
             <Typography variant="body2" color="textSecondary" data-wider-screen-note="" sx={{ mt: 0.5 }}>{WIDER_SCREEN_MESSAGE}</Typography>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.75, mt: 2 }}>
-                <Button size="small" color="secondary" variant="contained" sx={{ textTransform: 'none', minHeight: touchHeight() }} onClick={onPaste}>Paste from Factorio</Button>
-                <Link component="button" type="button" variant="body2" sx={{ fontWeight: 600, minHeight: touchHeight() }} onClick={onTryExample}>Try an example</Link>
+                <Button size="small" color="secondary" variant="contained" sx={{ textTransform: 'none' }} onClick={onPaste}>Paste from Factorio</Button>
+                <Link component="button" type="button" variant="body2" sx={{ fontWeight: 600 }} onClick={onTryExample}>Try an example</Link>
             </Box>
         </Box>;
     }
@@ -45,7 +45,7 @@ export function Register({ filter, onFilterChange, onPaste, onTryExample }: { fi
     return <>
         <Box role="group" aria-label="What the register lists" sx={{ position: 'sticky', top: 0, zIndex: 1, display: 'flex', flexWrap: 'wrap', gap: 0.25, px: 1, py: 0.5, bgcolor: 'var(--studio-bar)', borderBottom: '1px solid var(--studio-frame)' }}>
             {filters.map(({ key, label, number }) => <ToggleButton key={key} value={key} size="small" selected={open.key === key} onClick={() => onFilterChange(key)}
-                sx={{ px: 1, py: 0.25, minHeight: touchHeight(30), fontSize: 13, ...(open.key !== key && { borderColor: 'transparent' }) }}>
+                sx={{ px: 1, py: 0.25, minHeight: 30, fontSize: 13, ...(open.key !== key && { borderColor: 'transparent' }) }}>
                 {number === null ? label : `${label} (${number})`}
             </ToggleButton>)}
         </Box>

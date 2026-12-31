@@ -20,7 +20,6 @@ import { FRONT_END_SUPPLY_LABELS } from '@/utils/pickupGeometry';
 import { countOf } from '@/utils/undoSnapshot';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { useBuildEditor } from '../editorPart';
-import { touchHeight } from '../narrow';
 import { rowsOf, type EditorEntity } from '../model/entities';
 import {
     editInserterFilterRows,
@@ -269,7 +268,7 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
                 </Typography>
                 <Typography variant="caption" color="textSecondary">{reason}</Typography>
             </Box>
-            {!single_is_circuit && <Button size="small" color="inherit" variant="outlined" disabled={disabled} sx={{ textTransform: 'none', flexShrink: 0, minHeight: touchHeight() }}
+            {!single_is_circuit && <Button size="small" color="inherit" variant="outlined" disabled={disabled} sx={{ textTransform: 'none', flexShrink: 0 }}
                 onClick={() => applyFilterOp({ kind: 'remove', place: entry.place })}>
                 Remove
             </Button>}
@@ -356,13 +355,13 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
                     if (mode === null) return;
                     edit(stateEdit(numbers, { filter_mode: mode === 'blacklist' ? 'blacklist' : undefined }));
                 }}>
-                <ToggleButton value="whitelist" sx={{ py: 0.25, px: 1, fontSize: 12.5, textTransform: 'none', minHeight: touchHeight() }}>Allow list</ToggleButton>
-                <ToggleButton value="blacklist" sx={{ py: 0.25, px: 1, fontSize: 12.5, textTransform: 'none', minHeight: touchHeight() }}>Block list</ToggleButton>
+                <ToggleButton value="whitelist" sx={{ py: 0.25, px: 1, fontSize: 12.5, textTransform: 'none' }}>Allow list</ToggleButton>
+                <ToggleButton value="blacklist" sx={{ py: 0.25, px: 1, fontSize: 12.5, textTransform: 'none' }}>Block list</ToggleButton>
             </ToggleButtonGroup>}
             {all_have_mode && modes_mixed && <Typography variant="caption" color="textSecondary" data-mixed-filter-mode="">
                 {DIFFERENT_VALUES}: Allow list and Block list. Choose one to set all.
             </Typography>}
-            {filter_view.can_clear && <Button size="small" color="inherit" sx={{ textTransform: 'none', minHeight: touchHeight() }} onClick={() => {
+            {filter_view.can_clear && <Button size="small" color="inherit" sx={{ textTransform: 'none' }} onClick={() => {
                 first_slot.current?.focus();
                 const action = filter_view.onClear();
                 if (action !== null) edit(action);
@@ -374,7 +373,7 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
                     ? (is_single ? 'Clear filters' : `Clear filters for ${entities.length}`)
                     : (is_single ? 'Use automatic filters' : `Use automatic filters for ${entities.length}`)}
             </Button>}
-            {filter_view.can_restore_blueprint && <Button size="small" color="inherit" sx={{ textTransform: 'none', minHeight: touchHeight() }} onClick={() => {
+            {filter_view.can_restore_blueprint && <Button size="small" color="inherit" sx={{ textTransform: 'none' }} onClick={() => {
                 first_slot.current?.focus();
                 edit(stateEdit(circuit_answered_entities.map(entity => entity.entity_number), { filters: undefined }));
                 announce(circuit_answered_entities.length === 1
@@ -391,7 +390,7 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
                     ? 'Filter mode: Not used by this inserter.'
                     : `Filter mode: Not used by ${countOf(unused_mode_entities.length, 'inserter', 'inserters')}.`}
             </Typography>
-            <Button size="small" color="inherit" variant="outlined" sx={{ textTransform: 'none', py: 0, minHeight: touchHeight(24) }}
+            <Button size="small" color="inherit" variant="outlined" sx={{ textTransform: 'none', py: 0, minHeight: 24 }}
                 onClick={() => edit(stateEdit(unused_mode_entities.map(e => e.entity_number), { filter_mode: undefined }))}>
                 Remove
             </Button>
@@ -706,7 +705,7 @@ export function InserterFrontEndSupplyField({ entities }: { entities: readonly I
                     ? `Front-end supply (${FRONT_END_SUPPLY_LABELS[unused_entities[0].stated.front_end_supply!]}): Not used by this inserter.`
                     : `Front-end supply: Not used by ${countOf(unused_entities.length, 'inserter', 'inserters')}.`}
             </Typography>
-            <Button size="small" color="inherit" variant="outlined" sx={{ textTransform: 'none', minHeight: touchHeight() }}
+            <Button size="small" color="inherit" variant="outlined" sx={{ textTransform: 'none' }}
                 onClick={() => edit(stateEdit(unused_entities.map(e => e.entity_number), { front_end_supply: undefined }))}>
                 Remove
             </Button>

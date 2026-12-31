@@ -6,7 +6,7 @@ import { FactorioIcon } from '@/controls/FactorioIcon';
 import { POPOVER_MS } from '@/theme/tokens';
 import type { PictureLook } from '@/utils/layoutLook';
 import { entriesOf, useEditor, useEditorParts } from '../editorPart';
-import { NARROW_BELOW, touchHeight } from '../narrow';
+import { NARROW_BELOW } from '../narrow';
 import { RateSwitch } from './RateSwitch';
 
 type Choice<Value extends string> = readonly [value: Value, label: string, count?: number];
@@ -26,7 +26,7 @@ function Section({ title, icon, children }: { title: string; icon?: string; chil
     </Box>;
 }
 
-const LINE = { display: 'flex', mx: 0, minHeight: touchHeight(), '& .MuiFormControlLabel-label': { flex: 1, display: 'flex', fontSize: 14 } } as const;
+const LINE = { display: 'flex', mx: 0, '& .MuiFormControlLabel-label': { flex: 1, display: 'flex', fontSize: 14 } } as const;
 const CONTROL = { p: 0.5, mr: 0.5 } as const;
 
 function Switches<Key extends string>({ choices, on, onToggle }: { choices: readonly Choice<Key>[]; on: (key: Key) => boolean; onToggle: (key: Key) => void }) {
@@ -81,7 +81,7 @@ function LayerChoices({ with_rates }: { with_rates: boolean }) {
         </Section>
         {others.length > 0 && <Section title="More"><Switches choices={others} on={key => layers_on.has(key)} onToggle={toggleLayer} /></Section>}
         <Box sx={{ display: 'flex', justifyContent: 'flex-end', pt: 1, mt: 0.5, borderTop: '1px solid', borderColor: 'divider' }}>
-            <Button size="small" color="inherit" variant="outlined" onClick={resetLayers} sx={{ textTransform: 'none', minHeight: touchHeight() }}>Reset layers</Button>
+            <Button size="small" color="inherit" variant="outlined" onClick={resetLayers} sx={{ textTransform: 'none' }}>Reset layers</Button>
         </Box>
     </>;
 }
@@ -91,7 +91,7 @@ export function LayersMenu({ with_rates = false }: { with_rates?: boolean }) {
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     return <>
         <Button size="small" color="inherit" variant="outlined" startIcon={<Layers />} endIcon={<ArrowDropDown />} aria-haspopup="dialog" aria-expanded={anchor !== null}
-            onClick={event => setAnchor(event.currentTarget)} sx={{ py: 0.5, px: 1.25, fontSize: 13.5, minHeight: touchHeight(32), whiteSpace: 'nowrap', textTransform: 'none' }}>Layers</Button>
+            onClick={event => setAnchor(event.currentTarget)} sx={{ py: 0.5, px: 1.25, fontSize: 13.5, minHeight: 32, whiteSpace: 'nowrap', textTransform: 'none' }}>Layers</Button>
         <Popover open={anchor !== null} anchorEl={anchor} onClose={() => setAnchor(null)} transitionDuration={POPOVER_MS} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
             slotProps={{ paper: { role: 'dialog', 'aria-label': 'Layers', sx: { px: 2, pb: 1.25, width: { xs: 'calc(100vw - 16px)', [NARROW_BELOW]: 420 }, maxWidth: 'calc(100vw - 16px)', mt: 0.5 } } }}>
             <LayerChoices with_rates={with_rates} />

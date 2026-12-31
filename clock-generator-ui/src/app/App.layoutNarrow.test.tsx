@@ -9,6 +9,7 @@ import type * as Configuration from '@/features/configuration';
 import { EDITOR_PARTS, useEditor, type Editor, type EditorPart } from '@/features/layout-editor';
 import { pageWidth } from '@/test/fixtures';
 import { cableLayout } from '@/test/layoutBuild';
+import { routeFitOf } from '@/utils/layoutRouteCamera';
 import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
 import { pointerHits } from '@/test/pointerHits';
 import { recordingContext } from '@/test/routeScenes';
@@ -179,7 +180,7 @@ it('keeps every picture control outside the picture surface below 900 px and res
     expect(wide_picture.querySelectorAll('[data-picture-cover]').length).toBeGreaterThan(0);
 });
 
-it('uses automatic fit on Fit below 900 px and keeps the centre point when resizing below 900 px', async () => {
+it('refits to the live scene after Remove and Undo below 900 px and keeps the centre point when resizing', async () => {
     const observers: Array<{ callback: ResizeObserverCallback; targets: Element[] }> = [];
     vi.stubGlobal('ResizeObserver', class {
         entry: { callback: ResizeObserverCallback; targets: Element[] };
@@ -200,20 +201,66 @@ it('uses automatic fit on Fit below 900 px and keeps the centre point when resiz
             }
         }
     };
+    const expectFitMatches = (editor: Editor, size: { width: number; height: number }, label: string) => {
+        const expected = routeFitOf(editor.scene.bounds, size)!.camera;
+        const shown = editor.shown_camera!;
+        expect(shown.zoom, `${label} zoom`).toBeCloseTo(expected.zoom, 5);
+        expect(shown.x, `${label} x`).toBeCloseTo(expected.x, 5);
+        expect(shown.y, `${label} y`).toBeCloseTo(expected.y, 5);
+    };
 
-    pageWidth(844);
+    const narrow_size = { width: 390, height: 338 };
+    pageWidth(narrow_size.width);
     const editor = await openBuild(cableBuild());
-    await act(async () => { resizePicture(844, 338); });
-    await act(async () => { editor.now().setCamera({ x: 200, y: 120, zoom: 1.5 }); });
+    await act(async () => { resizePicture(narrow_size.width, narrow_size.height); });
+    const full_bounds = editor.now().scene.bounds;
 
-    // Tapping Fit below 900 px returns to automatic fit (null camera), not a fixed pixel camera
+    // Select an outermost entity so removing it changes scene bounds
+    const outermost = editor.now().entities.reduce((best, item) => {
+        const rect = editor.now().scene.by_key.get(item.key)?.rect;
+        const best_rect = editor.now().scene.by_key.get(best.key)?.rect;
+        return (rect?.max_x ?? -Infinity) > (best_rect?.max_x ?? -Infinity) ? item : best;
+    });
+
+    // Reviewer sequence: Remove -> Zoom in -> Fit -> Undo -> Fit
+    await act(async () => { editor.now().select([outermost.entity_number]); });
+    await act(async () => { editor.now().remove(); });
+    await act(async () => { editor.now().setCamera({ x: 40, y: 30, zoom: 3 }); });
     const strip = document.querySelector<HTMLElement>('[data-picture-strip]')!;
     await act(async () => { fireEvent.click(within(strip).getByRole('button', { name: 'Whole build' })); });
     expect(editor.now().camera).toBeNull();
+    expectFitMatches(editor.now(), narrow_size, 'after Remove + Fit');
+
+    await act(async () => { editor.now().undo(); });
+    expect(editor.now().scene.bounds).toEqual(full_bounds);
+    expectFitMatches(editor.now(), narrow_size, 'after Undo (auto refit)');
+
+    await act(async () => { fireEvent.click(within(strip).getByRole('button', { name: 'Whole build' })); });
+    expectFitMatches(editor.now(), narrow_size, 'after Undo + Fit');
+
+    // Remove then Undo with no Fit press
+    await act(async () => { editor.now().select([outermost.entity_number]); });
+    await act(async () => { editor.now().remove(); });
+    expectFitMatches(editor.now(), narrow_size, 'after Remove (no Fit)');
+    await act(async () => { editor.now().undo(); });
+    expectFitMatches(editor.now(), narrow_size, 'after Undo (no Fit)');
+
+    // Narrow to wide with null camera keeps present build bounds
+    await act(async () => {
+        pageWidth(1280);
+        resizePicture(872, 600);
+    });
+    expect(editor.now().narrow).toBe(false);
+    expect(editor.now().camera).toBeNull();
+    expectFitMatches(editor.now(), { width: 872, height: 600 }, 'after narrow -> wide');
 
     // A fixed camera keeps the same world point at the centre when turning 844 -> 390
     const start_camera = { x: 200, y: 120, zoom: 1.5 };
-    await act(async () => { editor.now().setCamera(start_camera); });
+    await act(async () => {
+        pageWidth(844);
+        resizePicture(844, 338);
+        editor.now().setCamera(start_camera);
+    });
     const old_centre_world_x = (844 / 2 - start_camera.x) / start_camera.zoom;
     const old_centre_world_y = (338 / 2 - start_camera.y) / start_camera.zoom;
     await act(async () => {
@@ -228,16 +275,23 @@ it('uses automatic fit on Fit below 900 px and keeps the centre point when resiz
 });
 
 it('scrolls the settings heading to the start when opening settings from a register row below 900 px', async () => {
-    const scrollSpy = vi.fn();
-    Element.prototype.scrollIntoView = scrollSpy;
-    pageWidth(390);
-    await openBuild(cableBuild());
-    const row = document.querySelector<HTMLElement>('[data-register-row]')!;
-    await act(async () => { fireEvent.click(row); });
-    const settings = document.getElementById('layout-settings');
-    expect(settings).not.toBeNull();
-    const call = scrollSpy.mock.calls.find(args => args[0]?.block !== undefined);
-    expect(call?.[0]).toEqual({ block: 'start' });
+    const originalScroll = Element.prototype.scrollIntoView;
+    const calls: Array<{ target: Element; options: unknown }> = [];
+    Element.prototype.scrollIntoView = function scrollIntoView(options?: boolean | ScrollIntoViewOptions) {
+        calls.push({ target: this, options });
+    };
+    try {
+        pageWidth(390);
+        await openBuild(cableBuild());
+        const row = document.querySelector<HTMLElement>('[data-register-row]')!;
+        await act(async () => { fireEvent.click(row); });
+        const settings = document.getElementById('layout-settings');
+        expect(settings).not.toBeNull();
+        const call = calls.find(entry => entry.target === settings);
+        expect(call?.options).toEqual({ block: 'start' });
+    } finally {
+        Element.prototype.scrollIntoView = originalScroll;
+    }
 });
 
 it('reopens settings when tapping an already-selected entity after Back at both narrow and wide widths', async () => {

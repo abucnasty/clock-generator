@@ -13,9 +13,6 @@ export type WideOnlyCommand = (typeof WIDE_ONLY_COMMANDS)[number];
 
 const WIDE_ONLY_SET: ReadonlySet<string> = new Set(WIDE_ONLY_COMMANDS);
 
-/** Minimum touch target height (px) for buttons below `md`. */
-const TOUCH_MIN_HEIGHT = 40;
-
 /** The single narrow-screen check for the Layout view (no device or touch detection). */
 export function useIsNarrow(): boolean {
     return useMediaQuery((theme: Theme) => theme.breakpoints.down(NARROW_BELOW), { noSsr: true });
@@ -36,9 +33,3 @@ export function canUseTool(tool: { key: string; adds?: boolean } | string, narro
     if (key === 'copy') return canUseCommand('copy', narrow);
     return true;
 }
-
-/** Button minHeight that enforces touch targets below `md` while keeping `md` and wider unchanged. */
-export const touchHeight = (desktop_px?: number) => ({
-    xs: TOUCH_MIN_HEIGHT,
-    [NARROW_BELOW]: desktop_px ?? 0,
-});
