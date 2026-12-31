@@ -10,17 +10,18 @@ import type { FactorioData } from "../data/factorio-data-types";
 import type { EntityRecord } from "../entities/record/all";
 import type { Refusal } from "../entities/record/refusal";
 import { byNumber, DRILL_TYPES, speedDataOf } from "../import/assemble-data";
+import type { BuildFlows } from "../import/flows-helpers";
 import { isBlockingQuestion, type ImportBuild, type ImportInputs, type ImportNumbers, type ImportProblem, type ImportQuestion } from "../import/outcome";
 import { placesOf } from "../import/question-layout";
 import { speedsOf } from "../import/speeds";
 import { contextOf, resolve } from "../resolve/resolve";
 import { sourceOfBuild } from "../resolve/source";
 import { entityAdditionOf, hasUnusedFilters } from "./additions";
-import { answersOf, chestOverridesOf, drillOverridesOf, inserterOverridesOf, laneValuesOf, machineFuelsOf, machineOverridesOf, questionField, type Addition } from "./answers";
+import { answersOf, beltOverridesOf, chestOverridesOf, drillOverridesOf, inserterOverridesOf, laneValuesOf, machineFuelsOf, machineOverridesOf, questionField, type Addition } from "./answers";
 import { beltLanesOf, type BeltLanes } from "./belt-lanes";
 import { gatherBeltAdditions, type BeltAdditionQuestion, type GatheredAdditions } from "./belt-additions";
 import { rowNumbersOf } from "./numbers";
-import { additionKey, isHeldBack, isImportAdditionUsed, withAdditions } from "./rows";
+import { isHeldBack, isImportAdditionUsed } from "./rows";
 
 /** A belt piece: the first piece of its line, the id of its belt row, null where the line has no row, and what can be on its two lanes */
 export interface BeltTile { entity_number: number; line: number; belt: number | null; lanes: BeltLanes }
@@ -49,7 +50,7 @@ export interface LayoutBuildRead {
 
 export type LayoutBuildOutcome = LayoutBuildRead | Refusal | { kind: "problem"; problem: ImportProblem; entity_number?: number };
 
-function inputsOf({ setpoint, research, section }: StoredBuild, stated: Pick<ImportInputs, "answers" | "lane_values" | "drill_overrides" | "machine_overrides" | "machine_fuels" | "inserter_overrides" | "chest_overrides" | "numbers" | "circuit_recipes" | "inserterFilters">): ImportInputs {
+function inputsOf({ setpoint, research, section }: StoredBuild, stated: Pick<ImportInputs, "answers" | "lane_values" | "belt_overrides" | "drill_overrides" | "machine_overrides" | "machine_fuels" | "inserter_overrides" | "chest_overrides" | "numbers" | "circuit_recipes" | "inserterFilters">): ImportInputs {
     const selection = section?.entities ?? [];
     const product = section?.product;
     return {
@@ -94,11 +95,10 @@ function isAskedAsAddition({ kind, subject }: ImportQuestion, conflicts: readonl
 }
 
 /** `asks_sharing`: the lines whose sharing the import asks, by first piece, also those with no row */
-function unusedOf(build: ImportBuild, entities: readonly Addition[], belts: GatheredAdditions, used: ReadonlySet<string>, asks_sharing: ReadonlySet<number>, used_stated_lanes: ReadonlySet<string>): UnusedAddition[] {
+function unusedOf(build: ImportBuild, entities: readonly Addition[], belts: GatheredAdditions, asks_sharing: ReadonlySet<number>, used_stated_lanes: ReadonlySet<string>, flows: BuildFlows, lane_values: ImportInputs["lane_values"]): UnusedAddition[] {
     const changed = (addition: Addition) => (addition.field === "sharing" && asks_sharing.has(addition.at))
         || (addition.on === "lane" && addition.field === "item" && used_stated_lanes.has(`${addition.at}:${addition.lane}`))
-        || used.has(additionKey(addition.at, addition.field, addition.on === "lane" ? addition.lane : undefined))
-        || isImportAdditionUsed(build, addition) || isHeldBack(build, addition);
+        || isImportAdditionUsed(build, addition) || isHeldBack(build, addition, { flows, lane_values });
     const named = (addition: Addition, entity_number: number): UnusedAddition =>
         ({ entity_number, field: addition.field, ...(addition.on === "lane" && { lane: addition.lane }) });
     return [
@@ -134,20 +134,15 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
     const machine_fuels = machineFuelsOf(machine_additions);
     const inserter_overrides = inserterOverridesOf(records.filter(record => record.kind === "inserter").flatMap(additionsOn));
     const chest_overrides = chestOverridesOf(records.filter(record => record.kind === "vehicle" || record.kind === "rocket-silo").flatMap(additionsOn));
-    const inputs = inputsOf(build_of_records, { answers: answersOf([...on_entities, ...lines]), lane_values: laneValuesOf(lines), drill_overrides, machine_overrides, machine_fuels, inserter_overrides, chest_overrides, numbers, circuit_recipes, inserterFilters: inserter_filters });
+    const inputs = inputsOf(build_of_records, { answers: answersOf([...on_entities, ...lines]), lane_values: laneValuesOf(lines), belt_overrides: beltOverridesOf(lines), drill_overrides, machine_overrides, machine_fuels, inserter_overrides, chest_overrides, numbers, circuit_recipes, inserterFilters: inserter_filters });
     const first = resolve(context, inputs, data);
     // as the page asks: a section that offers no choice of a product is read with the setpoint's item
     const resolved = inputs.sectionProduct === undefined || "kind" in first || (first.chosen.products?.length ?? 0) > 1 ? first
         : resolve(context, { ...inputs, sectionProduct: undefined, setpoint: { ...inputs.setpoint, ...(setpoint.item !== null && { item: setpoint.item }) } }, data);
     if ("kind" in resolved) return resolved;
-    const { whole, chosen: imported } = resolved;
-    const used = new Set<string>();
-    const build = {
-        ...withAdditions(imported, lines, used),
-        whole: imported.whole && withAdditions(imported.whole, lines, used),
-    };
+    const { whole, chosen: build } = resolved;
     const conflicts = belts.questions.map(question => ({ ...question, subject: { ...question.subject, label: `Belt ${numbers.belts[question.subject.entity_number]}` } }));
-    const questions = [...imported.questions.filter(question => !isAskedAsAddition(question, conflicts)), ...conflicts];
+    const questions = [...build.questions.filter(question => !isAskedAsAddition(question, conflicts)), ...conflicts];
     const belt_of_line = new Map(build.layout.lines.map(line => [line.first, line.belt]));
     const reach_of = new Map(speedsOf(context.entities, world, speedDataOf(data)).beacon_reach?.map(({ entity_number, reaches }) => [entity_number, reaches]));
     const asks_sharing = new Set(setpoint.copies === 1 ? [] : geometry.lines
@@ -162,7 +157,7 @@ export function readRecords(build_of_records: StoredBuild, data: FactorioData): 
             .map(({ entity_number, position }) => ({ entity_number, position, reaches: reach_of.get(entity_number) ?? [] })).sort((a, b) => byNumber(a.entity_number, b.entity_number)),
         numbers,
         unused: [
-            ...unusedOf(build, on_entities, belts, used, asks_sharing, whole.flows.used_stated_lanes),
+            ...unusedOf(build, on_entities, belts, asks_sharing, whole.flows.used_stated_lanes, whole.flows, inputs.lane_values),
             ...records.filter(hasUnusedFilters).map(({ entity_number }) => ({ entity_number, field: "filters" as const })),
         ].sort((a, b) => byNumber(a.entity_number, b.entity_number)),
     };
