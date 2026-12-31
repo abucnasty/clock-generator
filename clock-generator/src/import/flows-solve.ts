@@ -8,7 +8,7 @@ import { chestOffer } from './chest-offer';
 import { PHYSICAL_LANES, compareText, dropLanesAtOutlets, intersect, laneKey, listOf, nextLanes, own, sortedOf, splitterLetsThrough, stepFrom, walkBeltLane } from './flows-helpers';
 import type { BuildFlows, ChestFlow, DrillFlow, DropHand, Found, LaneFeed, LeftOutDrill, MachineRecipe, OreStep, PieceLane, SectionSupplies, Solved, Tag } from './flows-helpers';
 import { laneDropsOf } from './shared-lanes';
-import { classifyReadLines, findSectionSupplies, laneReadPieces, statedChestReaches, type FlowInserter, type FlowsSolveContext } from './flows-lanes';
+import { classifyReadLines, findSectionSupplies, laneReadPieces, sourceLoopStated, statedChestReaches, type FlowInserter, type FlowsSolveContext } from './flows-lanes';
 
 /**
  * One run of the fixed point. `barred` holds the belt-fed infinity chests whose one item a later feed broke in an
@@ -49,10 +49,6 @@ export function solveFlows(
     const stated_reaches = statedChestReaches(stated_chests, world, inserters, recyclers, walkLane);
     const reachedByUnsettledStated = (target: number, exclude?: number): boolean =>
         [...stated_reaches].some(([start, reached]) => start !== exclude && !settled_stated.has(start) && reached.has(target));
-    // Source strongly connected components of unsettled stated chests: loops with no unsettled stated chest upstream.
-    const sourceLoopStated = (): number[] => [...stated_chests].filter(n => !settled_stated.has(n)
-        && [...stated_chests].every(u => u === n || settled_stated.has(u)
-            || !stated_reaches.get(u)?.has(n) || stated_reaches.get(n)?.has(u)));
     /** An inserter out of an unsettled belt-fed infinity chest or stated-contents chest: nothing is read from it until the chest settles */
     const waitsOnChest = (ins: Inserter): boolean => ins.source?.target === "chest"
         && ((belt_chest_set.has(ins.source.entity_number) && !latched.has(ins.source.entity_number) && !itemless.has(ins.source.entity_number))
@@ -169,12 +165,19 @@ export function solveFlows(
         for (const l of [1, 2]) for (const x of lane.get(laneKey(n, l)) ?? []) set.add(x);
         return set.size > 0 ? set : null;
     };
-    const chestOfferOf = (n: number) => chestOffer(
-        slotFilters(n),
-        chest.get(n),
-        hasStatedContents(n) ? statedContents(n) : undefined,
+    const hasUnknownFeed = (n: number, seen: Set<number> = new Set()): boolean => {
+        if (seen.has(n)) return false;
+        seen.add(n);
+        const found = inserters.some(ins => ins.sink?.target === "chest" && ins.sink.entity_number === n
+            && (wired_arms.has(ins.n) || (ins.source?.target === "chest" && hasUnknownFeed(ins.source.entity_number, seen)) || handItems(ins, seen) === null));
+        seen.delete(n);
+        return found;
+    };
+    const chestOfferOf = (n: number, seen?: Set<number>) => chestOffer(
+        slotFilters(n), chest.get(n), hasStatedContents(n) ? statedContents(n) : undefined,
+        hasStatedContents(n) && hasUnknownFeed(n, seen),
     );
-    const sourceItems = (ins: Inserter): ItemSet | null => {
+    const sourceItems = (ins: Inserter, seen?: Set<number>): ItemSet | null => {
         const src = ins.source;
         if (!src) return null;
         if (src.target === "machine") return products(src.entity_number);
@@ -188,7 +191,7 @@ export function solveFlows(
                 const item = latched.get(src.entity_number);
                 return item === undefined ? null : new ItemSet(lets(ins, item) ? [item] : []);
             }
-            return chestOfferOf(src.entity_number).items;
+            return chestOfferOf(src.entity_number, seen).items;
         }
         return world.piece(src.entity_number) ? beltItems(src.entity_number) : null;
     };
@@ -254,11 +257,11 @@ export function solveFlows(
         return need;
     };
     /** What an inserter's hand can hold: its whitelist, its source's items and its sink's ingredients met, past a blacklist too */
-    const handItems = (ins: Inserter): ItemSet | null => {
+    const handItems = (ins: Inserter, seen?: Set<number>): ItemSet | null => {
         if (waitsOnChest(ins)) return null;
         let candidates: ItemSet | null = null;
         const from_requester = requesterPickup(ins);
-        for (const part of [from_requester ? null : whitelist(ins.n), sourceItems(ins), sinkAccepts(ins)]) {
+        for (const part of [from_requester ? null : whitelist(ins.n), sourceItems(ins, seen), sinkAccepts(ins)]) {
             if (part === null) continue;
             candidates = candidates === null ? new ItemSet(part) : intersect(candidates, part);
         }
@@ -415,7 +418,7 @@ export function solveFlows(
                     if (offered.size > 0) furnace_offers.set(sink.entity_number, offered);
                 }
             }
-            if (source?.target === "chest" && !requester_stock.has(source.entity_number) && protoOf(source.entity_number) !== "infinity-container" && !hasStatedContents(source.entity_number)) {
+            if (source?.target === "chest" && !requester_stock.has(source.entity_number) && protoOf(source.entity_number) !== "infinity-container" && (!hasStatedContents(source.entity_number) || hasUnknownFeed(source.entity_number))) {
                 const wl = whitelist(ins.n);
                 const accepts = sinkAccepts(ins);
                 if (wl && wl.size === 1) grow(chestSet(source.entity_number), wl);
@@ -471,14 +474,14 @@ export function solveFlows(
                 changes += 1;
             }
         }
-        // settle unsettled belt-fed infinity chests as itemless, else break only the upstream loop(s) of stated chests so
-        // chests downstream of a loop still wait for items propagated out of it.
-        // In a loop the contents at the start decide: settle its members with what has reached them so far; a recipe
-        // taken after that stays, and what comes in later still goes on to the takers.
+        // Break upstream stated-chest loops first and go round again so infinity chests inside or after them can latch;
+        // only when no stated chest is left open do unsettled belt-fed infinity chests become itemless.
         if (changes === before) {
-            for (const n of belt_chests) if (!latched.has(n) && !itemless.has(n)) { itemless.add(n); changes += 1; }
-            if (changes === before && settled_stated.size < stated_chests.size) {
-                for (const n of sourceLoopStated()) { settled_stated.add(n); changes += 1; }
+            if (settled_stated.size < stated_chests.size) {
+                for (const n of sourceLoopStated(stated_chests, settled_stated, stated_reaches)) { settled_stated.add(n); changes += 1; }
+            }
+            if (changes === before) {
+                for (const n of belt_chests) if (!latched.has(n) && !itemless.has(n)) { itemless.add(n); changes += 1; }
             }
         }
         if (changes === before) break;
@@ -757,6 +760,7 @@ export function solveFlows(
         requester_arms.set(ins.n, sortedOf(items));
         used_requesters.add(ins.source!.entity_number);
     }
+    const unknown_feed_chests = new Set([...stated_chests].filter(n => hasUnknownFeed(n)));
     const chests: ChestFlow[] = [...chest.entries()].filter(([, set]) => set.size > 0)
         .map(([n, set]) => ({ entity_number: n, items: sortedOf(set) }));
     for (const n of used_requesters) chests.push({ entity_number: n, items: sortedOf(requester_stock.get(n)!), requester: true });
@@ -768,9 +772,8 @@ export function solveFlows(
     const drop_lane_at_outlet = dropLanesAtOutlets(world, geometry, line_of_piece, outlets);
     const flows: BuildFlows = {
         lanes: lanes.sort((a, b) => a.line - b.line || a.lane - b.lane),
-        pieces,
-        machines,
-        chests,
+        pieces, machines, chests,
+        ...(unknown_feed_chests.size > 0 && { unknown_feed_chests }),
         ...(requester_arms.size > 0 && { requester_arms }),
         drills,
         left_out_drills: left_out,

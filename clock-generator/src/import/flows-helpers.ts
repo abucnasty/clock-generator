@@ -182,6 +182,8 @@ export type BuildFlows = {
     machines: MachineRecipe[];
     /** Each chest with items, by entity number */
     chests: ChestFlow[];
+    /** Stated-contents chests that still have an unknown incoming inserter feed. */
+    unknown_feed_chests?: ReadonlySet<number>;
     /** The known normal items each retained requester pickup can carry. */
     requester_arms?: ReadonlyMap<number, ItemRef[]>;
     /** The drills that have a target, by entity number */

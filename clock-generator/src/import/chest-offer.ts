@@ -16,30 +16,40 @@ export type ChestOffer = {
     items: ItemSet | null;
     /** Items guaranteed by blueprint slot filters (absent once stated contents replace those filters). */
     proven: ItemSet;
-    /** True when stated contents supply the full starting state, so a taker's whitelist cannot invent missing items. */
+    /** True when stated contents supply the full starting state and no incoming feed is unknown. */
     has_stated_contents: boolean;
+    /** True when at least one incoming feed is unknown, so a taker's whitelist still counts. */
+    has_unknown_feed: boolean;
 };
 
 /**
  * What a plain container, vehicle, or rocket silo offers:
  * when `stated_contents` is provided, it replaces `slot_filters` as a source (yielding stated items plus incoming feeds)
- * without making stated items proven blueprint feeds; otherwise non-empty `slot_filters` apply, falling back to `incoming`.
+ * without making stated items proven blueprint feeds. While `has_unknown_feed` is true, what the chest holds is not closed,
+ * so a taker's whitelist counts as it does without a statement. Otherwise non-empty `slot_filters` apply, falling back to `incoming`.
  */
 export function chestOffer(
     slot_filters: ItemSet,
     incoming: ItemSet | undefined,
     stated_contents?: ItemSet,
+    has_unknown_feed = false,
 ): ChestOffer {
     if (stated_contents !== undefined) {
+        if (has_unknown_feed) {
+            const combined = new ItemSet([...stated_contents, ...(incoming ?? [])]);
+            return { items: combined.size > 0 ? combined : null, proven: new ItemSet(), has_stated_contents: false, has_unknown_feed: true };
+        }
         return {
             items: new ItemSet([...stated_contents, ...(incoming ?? [])]),
             proven: new ItemSet(),
             has_stated_contents: true,
+            has_unknown_feed: false,
         };
     }
     return {
         items: slot_filters.size > 0 ? slot_filters : incoming ?? null,
         proven: slot_filters,
         has_stated_contents: false,
+        has_unknown_feed,
     };
 }

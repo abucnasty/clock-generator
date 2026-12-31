@@ -74,6 +74,19 @@ export function statedChestReaches(
     return reaches;
 }
 
+/**
+ * Source strongly connected components of unsettled stated chests: loops with no unsettled stated chest upstream.
+ * In a loop the contents at the start decide: settle its members with what has reached them so far; a recipe taken
+ * after that stays, and what comes in later still goes on to the takers.
+ */
+export const sourceLoopStated = (
+    stated_chests: ReadonlySet<number>,
+    settled_stated: ReadonlySet<number>,
+    stated_reaches: ReadonlyMap<number, ReadonlySet<number>>,
+): number[] => [...stated_chests].filter(n => !settled_stated.has(n)
+    && [...stated_chests].every(u => u === n || settled_stated.has(u)
+        || !stated_reaches.get(u)?.has(n) || stated_reaches.get(n)?.has(u)));
+
 export interface FlowsSolveContext {
     editor_loader_items: ReadonlyMap<number, string>;
     world: BuildWorld;

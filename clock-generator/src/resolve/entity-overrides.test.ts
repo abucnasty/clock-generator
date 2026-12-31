@@ -823,3 +823,123 @@ describe("stated chest reachability settles chains from start to end", () => {
             .toEqual(["iron-plate", "steel-plate"]);
     });
 });
+
+describe("second-read repairs for suggestion limits, loop infinity chests, unknown feeds and auto remove_cargo", () => {
+    it("does not let stated starting contents raise suggested_target or bypass build limits", () => {
+        const fast_modules = { items: [{ id: { name: "speed-module-3", quality: "legendary" }, items: { in_inventory: [{ inventory: 4, stack: 0 }, { inventory: 4, stack: 1 }, { inventory: 4, stack: 2 }, { inventory: 4, stack: 3 }] } }] };
+        const stored = savedBlueprinted([
+            stock(51, -0.5, 1.5, "iron-plate"),
+            at(10, "inserter", 0.5, 1.5, { direction: 12 }),
+            at(1, "assembling-machine-3", 2.5, 1.5, { recipe: "iron-gear-wheel", quality: "legendary", ...fast_modules }),
+            at(11, "stack-inserter", 2.5, -0.5, { direction: 0, quality: "legendary" }),
+            at(50, "cargo-wagon", 2.5, -2.5, { orientation: 0.25 }),
+            at(12, "stack-inserter", 4.5, 1.5, { direction: 12, quality: "legendary" }),
+            ...belts(31, 3, 5.5, 1.5),
+        ], { setpoint: { item: GEAR, items_per_second: 1, copies: 1 } });
+        const base = readOf(stored);
+        expect(base.build.suggested_target?.build_limit).toBeDefined();
+
+        const stocked = readOf(edit(stored, 50, { contents: [{ slot: 1, item: PLATE, count: 5 }] }));
+        expect(stocked.build.suggested_target).toEqual(base.build.suggested_target);
+    });
+
+    it("does not let stated contents that do not fit remove the build limit of suggested_target", () => {
+        const fast_modules = { items: [{ id: { name: "speed-module-3", quality: "legendary" }, items: { in_inventory: [{ inventory: 4, stack: 0 }, { inventory: 4, stack: 1 }, { inventory: 4, stack: 2 }, { inventory: 4, stack: 3 }] } }] };
+        const stored = savedBlueprinted([
+            stock(51, -0.5, 1.5, "iron-plate"),
+            at(10, "inserter", 0.5, 1.5, { direction: 12 }),
+            at(1, "assembling-machine-3", 2.5, 1.5, { recipe: "iron-gear-wheel", quality: "legendary", ...fast_modules }),
+            at(11, "stack-inserter", 2.5, -0.5, { direction: 0, quality: "legendary" }),
+            at(50, "cargo-wagon", 2.5, -2.5, { orientation: 0.25, inventory: { filters: [{ index: 1, name: "wood", quality: "normal", comparator: "=" }] } }),
+            at(12, "stack-inserter", 4.5, 1.5, { direction: 12, quality: "legendary" }),
+            ...belts(31, 3, 5.5, 1.5),
+        ], { setpoint: { item: GEAR, items_per_second: 1, copies: 1 } });
+        const base = readOf(stored);
+        expect(base.build.suggested_target?.build_limit).toBeDefined();
+
+        const withRawContents = (contents: { slot: number; item: ReturnType<typeof itemRef>; count: number }[]): StoredBuild => ({
+            ...stored,
+            entities: stored.entities.map(entity => entity.entity_number === 50 ? { ...entity, contents } as typeof entity : entity),
+        });
+        for (const bad of [
+            [{ slot: 1, item: COAL, count: 5000 }],
+            [{ slot: 1, item: PLATE, count: 1 }, { slot: 1, item: PLATE, count: 1 }],
+            [{ slot: 1, item: COAL, count: 5 }],
+        ]) {
+            expect(readOf(withRawContents(bad)).build.suggested_target).toEqual(base.build.suggested_target);
+        }
+    });
+
+    it("settles a stated-chest loop before marking a belt-fed infinity chest itemless", () => {
+        // wagon 50 (iron-ore stated) -> arm 10 -> belt 31 -> arm 11 -> infinity-chest 52 -> direct arm 12 -> wagon 50
+        // and arm 13 from infinity-chest 52 -> stone-furnace 1 (no recipe).
+        const stored = savedBlueprinted([
+            at(50, "cargo-wagon", 0.5, 0.5, { orientation: 0 }),
+            at(10, "stack-inserter", 1.5, -1.5, { direction: 12, quality: "legendary" }),
+            ...belts(31, 2, 2.5, -1.5),
+            at(11, "stack-inserter", 2.5, -0.5, { direction: 0, quality: "legendary" }),
+            at(52, "infinity-chest", 2.5, 0.5),
+            at(12, "stack-inserter", 1.5, 0.5, { direction: 4, quality: "legendary" }),
+            at(13, "stack-inserter", 3.5, 0.5, { direction: 12, quality: "legendary" }),
+            at(1, "stone-furnace", 5, 0),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        const read = readOf(edit(stored, 50, { contents: [{ slot: 1, item: ORE, count: 5 }] }));
+        expect(read.build.notes).toEqual([]);
+        expect(read.build.machines.map(machine => machine.recipe.name)).toEqual(["iron-plate"]);
+    });
+
+    it("keeps taker whitelists active while a stated container has an unknown incoming feed", () => {
+        // steel-chest (unknown) -> arm 61 -> wagon (contents: []) -> arm 10 (whitelist iron-plate) -> belt 31 -> assembler.
+        const belt_build = editBelt(savedBlueprinted([
+            at(60, "steel-chest", -3.5, -1.5),
+            at(61, "stack-inserter", -2.5, -1.5, { direction: 12, quality: "legendary" }),
+            at(50, "cargo-wagon", 0.5, -1.5, { orientation: 0.25 }),
+            at(10, "stack-inserter", 3.5, -1.5, { direction: 12, quality: "legendary", ...whitelist("iron-plate") }),
+            ...belts(31, 3, 4.5, -1.5),
+            at(1, "assembling-machine-3", 6.5, 1.5, { recipe: "iron-gear-wheel" }),
+            arm(11, 6.5, -0.5),
+            arm(12, 6.5, 3.5),
+            at(52, "steel-chest", 6.5, 4.5),
+        ], { setpoint: { item: GEAR, items_per_second: 1, copies: 1 } }), 31, { lane_1: { item: null } });
+        const base_belt = readOf(belt_build);
+        const empty_belt = readOf(edit(belt_build, 50, { contents: [] }));
+        expect(empty_belt.questions).toEqual(base_belt.questions);
+        expect(empty_belt.build.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient))).toContainEqual(PLATE);
+
+        // Same unknown feed into a wagon with contents: [] feeding an automatic-request silo keeps the blocker.
+        const silo_build = savedBlueprinted([
+            at(60, "steel-chest", 0.5, -8.5),
+            arm(61, 0.5, -7.5),
+            at(50, "cargo-wagon", 0.5, -6.5, { orientation: 0.25 }),
+            arm(11, 0.5, -4.5, whitelist("iron-plate")),
+            at(1, "rocket-silo", 0.5, 0.5, { recipe: "rocket-part", use_transitional_requests: true }),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
+        expect(readOf(silo_build).build.silo_blockers).toMatchObject([{ entity_number: 1, inserters: [1], drills: [] }]);
+        expect(readOf(edit(silo_build, 50, { contents: [] })).build.silo_blockers).toMatchObject([{ entity_number: 1, inserters: [1], drills: [] }]);
+        expect(readOf(edit(silo_build, 50, { contents: [{ slot: 1, item: COAL, count: 5 }] })).build.silo_blockers).toMatchObject([{ entity_number: 1, inserters: [1], drills: [] }]);
+    });
+
+    it("keeps unstated end-silo suggested_target free of automatic remove_cargo while letting stated remove_cargo count", () => {
+        const lithium = savedSample("smelting/lithium-plate/lithium-plate-80-silo-chest-build.blueprint", "smelting/lithium-plate/lithium-plate-80-silo-chest-build.answers");
+        expect(readOf(lithium).build.suggested_target?.target.items_per_second).toBe(92.8125);
+
+        // A legendary speed-moduled gear assembler fed by a belt outruns one normal inserter into an end rocket silo.
+        const fast_modules = { items: [{ id: { name: "speed-module-3", quality: "legendary" }, items: { in_inventory: [{ inventory: 4, stack: 0 }, { inventory: 4, stack: 1 }, { inventory: 4, stack: 2 }, { inventory: 4, stack: 3 }] } }] };
+        const stored = savedBlueprinted([
+            stock(51, -2.5, -1.5, "iron-plate"),
+            at(9, "stack-inserter", -1.5, -1.5, { direction: 12, quality: "legendary" }),
+            ...belts(31, 4, -0.5, -1.5),
+            at(10, "stack-inserter", 2.5, -0.5, { quality: "legendary" }),
+            at(1, "assembling-machine-3", 2.5, 1.5, { recipe: "iron-gear-wheel", quality: "legendary", ...fast_modules }),
+            at(11, "inserter", 4.5, 1.5, { direction: 12 }),
+            at(26, "rocket-silo", 9.5, 1.5, { recipe: "rocket-part" }),
+        ], { setpoint: { item: GEAR, items_per_second: 1, copies: 1 } });
+        const unstated = readOf(stored);
+        expect(siloOf(unstated).remove_cargo).toBe(true);
+        const kept = readOf(edit(stored, 26, { remove_cargo: false }));
+        const removed = readOf(edit(stored, 26, { remove_cargo: true }));
+        expect(removed.build.suggested_target?.build_limit).toBeDefined();
+        expect(unstated.build.suggested_target).toEqual(kept.build.suggested_target);
+        expect(unstated.build.suggested_target?.target.items_per_second).toBeGreaterThan(removed.build.suggested_target!.target.items_per_second);
+    });
+});

@@ -122,6 +122,27 @@ function withStatedRemoveCargo(
 }
 
 /**
+ * Chests as `suggestedTargetOf` and its build limits see them: stated silo productivity and stated `remove_cargo` apply,
+ * while stated `contents` and automatic end-silo `remove_cargo` stay out so starting stock cannot raise limits and
+ * unstated builds keep the same suggestion as before.
+ */
+export function chestsForSuggestion(
+    chests: readonly ChestConfig[],
+    kept_chests: readonly ChestId[],
+    chest_overrides: ImportInputs["chest_overrides"],
+): ChestConfig[] {
+    if (chest_overrides === undefined) return [...chests];
+    const entity_of = new Map(kept_chests.map(entry => [entry.id, entry.entity_number]));
+    const without_contents = chests.map(chest => {
+        const entity_number = entity_of.get(chest.id);
+        if (entity_number === undefined || chest_overrides[entity_number]?.contents === undefined || !("contents" in chest)) return chest;
+        const { contents: _contents, ...rest } = chest;
+        return rest;
+    });
+    return withStatedRemoveCargo(withStatedSiloProductivity(without_contents, kept_chests, chest_overrides), kept_chests, chest_overrides);
+}
+
+/**
  * Applies stated rocket-silo total productivity, decides automatic `remove_cargo` for end silos, and then lets stated
  * `remove_cargo` win over the automatic decision. Runs before `withSharedLaneTiles`, `suggestedTargetOf` and `siloBlockersOf`.
  */
