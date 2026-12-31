@@ -1,7 +1,7 @@
 import type { FluidTopology } from "../config/fluid-topology";
 import type { MachineConfiguration } from "../config";
 import type { FactorioData, FluidBoxPrototype, FluidPortPrototype, FluidPrototypes, Ingredient } from "../data/factorio-data-types";
-import type { BlueprintEntityRead } from "./blueprint-entities";
+import { buildEntitiesOf, ofKind, type BuildEntity, type EntityInput } from "./build-entity";
 import type { BlueprintTile, GameVersion } from "./decode";
 import { prototypeVectorOf, tileOf, turnedVector, type BuildWorld, type PlacedEntity, type Point } from "./world";
 
@@ -23,7 +23,7 @@ type Node = {
 };
 type Port = PortLayout & { node: Node; categories: string[]; reach: number; layers: string[] };
 type Edge = { a: Port; b: Port; terrain_unverified?: true };
-type Pump = { entity: BlueprintEntityRead; input: Node; output: Node };
+type Pump = { entity: BuildEntity; input: Node; output: Node };
 type Report = (reason: Diagnostic["reason"], node?: Node, port?: Port, other?: Port) => void;
 
 const own = <T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined =>
@@ -237,7 +237,7 @@ function buildSegments(nodes: Node[], edges: Edge[], diagnostics: Diagnostic[]) 
 
 type PastedFluidInput = {
     world: BuildWorld;
-    entities: readonly BlueprintEntityRead[];
+    entities: readonly EntityInput[];
     machines: readonly { entity_number: number; config: MachineConfiguration }[];
     version: GameVersion | null;
     tiles?: readonly BlueprintTile[];
@@ -248,7 +248,7 @@ type PastedFluidInput = {
 export function fluidTopologyOf({ world, entities, machines, version, tiles = [], data, cut }: PastedFluidInput): FluidTopology | undefined {
     const prototypes = data.fluid_prototypes;
     if (prototypes === undefined) return undefined;
-    const sources = new Map(entities.map(entity => [entity.entity_number, entity]));
+    const sources = buildEntitiesOf(world, entities);
     const configured = new Map(machines.map(machine => [machine.entity_number, machine.config]));
     const bad_placement = new Set(world.problems.filter(problem => problem.code === "off-grid" || problem.code === "bad-direction").map(problem => problem.entity_number));
     const nodes: Node[] = [];
@@ -305,9 +305,9 @@ export function fluidTopologyOf({ world, entities, machines, version, tiles = []
         } else if (["pipe", "pipe-to-ground", "storage-tank", "pump", "infinity-pipe"].includes(entity.prototype ?? "")
             || ["pipe", "pipe-to-ground", "storage-tank", "pump", "infinity-pipe"].includes(entity.name)) {
             const box = rows[0];
-            const infinity = source.name === "infinity-pipe" || entity.prototype === "infinity-pipe";
+            const infinity = source.prototype === "infinity-pipe" || entity.prototype === "infinity-pipe";
             const capacity = storageCapacity(infinity ? undefined : box?.volume);
-            const fluid = source.infinity_fluid?.name ?? box?.filter ?? null;
+            const fluid = ofKind(source, "fluid")?.infinity_fluid?.name ?? box?.filter ?? null;
             if (entity.prototype === "pump" || entity.name === "pump") {
                 const input = addNode("pump", "in", fluid, capacity);
                 const output = addNode("pump", "out", fluid, capacity);
@@ -395,12 +395,12 @@ export function fluidTopologyOf({ world, entities, machines, version, tiles = []
         pumps: pump_nodes.map(({ entity, input, output }) => ({
             entity_number: entity.entity_number, system: systemId(input) === systemId(output) ? systemId(input) : null,
             from: memberships.get(input)?.[0] ?? null, to: memberships.get(output)?.[0] ?? null,
-            control: entity.wired && entity.control_behavior?.circuit_enabled === true ? "circuit-dependent" : "always-on",
+            control: ofKind(entity, "fluid")?.circuit_set?.enabled?.wired ? "circuit-dependent" : "always-on",
             capacity: input.capacity,
         })),
         boundaries: nodes.filter(node => node.kind === "storage" && (node.entity.prototype === "infinity-pipe" || node.entity.name === "infinity-pipe")).map(node => ({
             entity_number: node.entity.entity_number, kind: "infinity-pipe", segment: memberships.get(node)![0],
-            filter: sources.get(node.entity.entity_number)?.infinity_fluid,
+            filter: ofKind(sources.get(node.entity.entity_number), "fluid")?.infinity_fluid,
         })),
         diagnostics,
     };

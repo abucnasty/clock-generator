@@ -1,7 +1,8 @@
 import { isItemRef, sameItem, type ItemRef } from '../data/item-ref';
 import { recipeWithItemQuality } from '../entities/machine/recipe/recipe-metadata';
 import type { FactorioData } from '../data/factorio-data-types';
-import type { BlueprintEntityRead, FilterRead } from './blueprint-entities';
+import type { FilterRead } from './blueprint-entities';
+import { buildEntitiesOf, ofKind, type EntityInput } from './build-entity';
 import { burnerFuelsOf } from './burner-fuels';
 import type { DrillBelts } from './drill-belts';
 import type { BuildFlows, FlowsData, FlowsInputs } from './flows-helpers';
@@ -243,7 +244,7 @@ export function readKindOf(type: string | null): Exclude<ReadKind, "belt"> | nul
 }
 
 
-export const position = (e: BlueprintEntityRead) => ({ x: e.position.x, y: e.position.y });
+export const position = (e: Pick<EntityInput, "position">) => ({ x: e.position.x, y: e.position.y });
 
 
 /**
@@ -252,9 +253,12 @@ export const position = (e: BlueprintEntityRead) => ({ x: e.position.x, y: e.pos
  * import reads, a furnace the flows name as making nothing known, else any machine), then the numbering rule (the crusher,
  * else any machine).
  */
-export function notClockedOf(world: BuildWorld, entities: readonly BlueprintEntityRead[], flows: BuildFlows, ids: BuildIds): LayoutNotClocked[] {
-    const read = new Set(entities.map((e) => e.entity_number));
-    const with_recipe = new Set(entities.filter((e) => typeof e.recipe === "string" && e.recipe !== "").map((e) => e.entity_number));
+export function notClockedOf(world: BuildWorld, entities: readonly EntityInput[], flows: BuildFlows, ids: BuildIds): LayoutNotClocked[] {
+    const by_number = buildEntitiesOf(world, entities);
+    const with_recipe = new Set([...by_number.values()].flatMap((e) => {
+        const recipe = ofKind(e, "machine")?.recipe;
+        return typeof recipe === "string" && recipe !== "" ? [e.entity_number] : [];
+    }));
     const rows = new Set(ids.machines.map((m) => m.entity_number));
     const no_data = new Set(ids.problems.flatMap((p) => p.code === "no-machine-data" && p.entity_number !== undefined ? [p.entity_number] : []));
     const wired = new Set(flows.circuit_set.filter((c) => c.sets === "recipe" && c.wired).map((c) => c.entity_number));
@@ -270,7 +274,7 @@ export function notClockedOf(world: BuildWorld, entities: readonly BlueprintEnti
         return crushers.has(n) ? "ids:crusher" : "machine:no-clock";
     };
     return [...world.entities]
-        .filter((e) => e.kind === "machine" && e.prototype !== null && MACHINE_TYPES.includes(e.prototype) && !rows.has(e.entity_number) && read.has(e.entity_number))
+        .filter((e) => e.kind === "machine" && e.prototype !== null && MACHINE_TYPES.includes(e.prototype) && !rows.has(e.entity_number) && by_number.has(e.entity_number))
         .sort((a, b) => a.entity_number - b.entity_number)
         // the name, place and direction of the entity the world keeps, the first of its number
         .map((e) => ({ entity_number: e.entity_number, name: e.name, position: { x: e.position.x, y: e.position.y }, direction: e.direction, code: reasonOf(e.entity_number, e.prototype!) }));
@@ -396,7 +400,7 @@ export function circuitCutSupply(
  * candidate of it), or when labs are its only machines. A lab that no inserter reaches, beside other machines, is not read.
  * Read from the prototype type, so a biolab counts.
  */
-export function labsRefused(world: BuildWorld, entities: readonly BlueprintEntityRead[], data: FactorioData): boolean {
+export function labsRefused(world: BuildWorld, entities: readonly EntityInput[], data: FactorioData): boolean {
     const isLab = (entity_number: number) => world.entity(entity_number)?.prototype === "lab";
     if (!world.entities.some(e => e.prototype === "lab")) return false;
     if (!world.entities.some(e => e.placed && e.kind === "machine" && e.prototype !== "lab")) return true;

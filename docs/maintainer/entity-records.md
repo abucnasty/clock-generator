@@ -92,13 +92,14 @@ A saved build gives what its paste gave, but for these:
 
 `src/stored-build/samples.test.ts` compares the two for each sample blueprint. Its expected side is the import of the paste alone.
 
-`BuildEntity` in `src/import/build-entity.ts` is an entity by its kind, with only what the import reads. The steps of the import change to it from
-`BlueprintEntityRead`:
+`BuildEntity` in `src/import/build-entity.ts` is an entity by its kind, with only what the import reads. Every step of the import takes
+both `BuildEntity` and `BlueprintEntityRead` (`EntityInput`) and works with `BuildEntity` alone:
 
-- The world, the geometry, the flows and what belongs to them (`throttles`, `drill-belts`, `single-item-lanes`, `splitter-feeds`,
-  `silo-blockers`, `ee-loader`) take both types. Each calls `buildEntitiesOf` at its start and works with `BuildEntity` alone.
-- `world.ts` has no import, because the light entry loads it. It takes an entity with a `name` or with a `prototype`.
-- The other steps, such as `ids`, `speeds` and `assemble`, take only `BlueprintEntityRead`.
+- Each step with a `BuildWorld` calls `buildEntitiesOf` at its start (`labsRefused` forwards its input to `geometryOf`).
+- Steps without a world (`assembleWhole`, `siloBlockersOf`, `withSlotsBehindRedBarBlocked`, `buildImportSpeeds`, and `cutLaneRoles`,
+  `suppliedCutLanes` and `sinkItemsOf` in `parts.ts`) project with `byKind` from the game data's prototype types. `resolveInserterFilters`
+  uses `isBuildEntity`.
+- `world.ts` has no import, because the light entry loads it. It reads `name` or `prototype` itself.
 
 A step reads a setting with `ofKind`, which names the kinds that have it. If the import has to read one more setting of a kind, add it to
 `OF_KIND` there and to the record of the kind. Else the step finds nothing, and no error says so. A key that the game does not write

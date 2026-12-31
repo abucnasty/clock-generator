@@ -4,7 +4,7 @@ import { configuredPickupLaneLength } from '../common/belt-pickup-layout';
 import type { FactorioData } from '../data/factorio-data-types';
 import { sameItem, type ItemRef } from '../data/item-ref';
 import { mergedOf, own } from './assemble-data';
-import type { BlueprintEntityRead } from './blueprint-entities';
+import { buildEntitiesOf, type EntityInput } from './build-entity';
 import { withExports } from './export-lanes';
 import { filterLetsThrough, type BuildFlows, type InserterFilter } from './flows-helpers';
 import { laneEndsAtHeadOf, type Based, type BuildGeometry, type PlaceOnPath } from './geometry-paths';
@@ -84,7 +84,7 @@ interface SharedLaneContext {
     world: BuildWorld;
     geometry: BuildGeometry;
     flows: BuildFlows;
-    entities: readonly BlueprintEntityRead[];
+    entities: readonly EntityInput[];
     data: FactorioData;
     filters: ReadonlyMap<number, InserterFilter>;
     paths: ReadonlyMap<number, PlaceOnPath>;
@@ -110,6 +110,7 @@ function chestTakes(chest: ChestConfig | undefined, item: ItemRef): boolean {
  */
 export function withSharedLaneTiles(belts: readonly BeltConfig[], context: SharedLaneContext): BeltConfig[] {
     const { world, geometry, flows, entities, data, filters, paths, copies, belt_ids, inserters, inserter_ids, chests } = context;
+    const build_entities = [...buildEntitiesOf(world, entities).values()];
     const pickup_of = new Map(geometry.pickups.map(pickup => [pickup.inserter, pickup]));
     const chest_of = new Map(chests.map(chest => [chest.id, chest]));
     return belts.map((belt, belt_index) => {
@@ -117,7 +118,7 @@ export function withSharedLaneTiles(belts: readonly BeltConfig[], context: Share
             const pickup = pickup_of.get(inserter_ids[index].entity_number);
             if (source.type !== "belt" || source.id !== belt.id || pickup === undefined) return [];
             const filter = filters.get(pickup.inserter);
-            return [{ source, sink, pickup, filter, items: sinkItemsOf(pickup.inserter, geometry, flows, entities, data, filter).items }];
+            return [{ source, sink, pickup, filter, items: sinkItemsOf(pickup.inserter, geometry, flows, build_entities, data, filter).items }];
         });
         const lanes = belt.lanes.map((lane, index) => {
             const line = belt_ids[belt_index].lane_lines?.[index];
