@@ -5,12 +5,12 @@ import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { useGameNames } from '@/hooks/useGameNames';
 import { inferInserterItems } from '@/utils/inferInserterItems';
 import { BLACKLIST_NOTE, filtersLabel, usesAutomaticFilters } from '@/utils/inserterFilters';
-import { effectiveInserterStackSize, inserterTimingLabels } from '@/utils/inserterMetadata';
+import { inserterTimingLabels } from '@/utils/inserterMetadata';
 import { nearLaneItems } from '@/utils/nearLane';
 import { FRONT_END_SUPPLY_LABELS, isFrontPickup, pickupTypeLabel, pickupTypeOf, unsupportedPickupOf } from '@/utils/pickupGeometry';
 import { useBuildEditor } from '../editorPart';
 import { listedOf, type EntityOf } from '../model/entities';
-import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
+import { calculatedValueOf, readHandOf, resolvedFieldOf } from '../model/resolved';
 import { EndOf, EntityTile, Facts, Items, ItemWith, Quiet } from './cells';
 import { EntityTable, type EntityColumn } from './EntityTable';
 import { OverrideValue } from './OverrideValue';
@@ -23,10 +23,7 @@ type InserterRow = NonNullable<Inserter['row']>;
 
 const LEFT_OUT = 'Left out of the clock';
 
-const handText = (row: InserterRow) => {
-    const size = effectiveInserterStackSize(row);
-    return Number.isFinite(size) ? String(size) : 'unavailable';
-};
+const handText = (hand: number | null) => hand === null ? 'unavailable' : String(hand);
 
 /** Each hand moves these, by its filters or by what its two ends have in common */
 function Moved({ row }: { row: InserterRow }) {
@@ -59,7 +56,7 @@ function InserterDetails({ entity }: { entity: Inserter }) {
         source.type === 'belt' && isFrontPickup(source) && ['Front-end supply', source.front_end_supply ? FRONT_END_SUPPLY_LABELS[source.front_end_supply] : 'Not set'],
         lanes !== null && ['Nearest lane of the belt', source.near_lane === undefined ? 'Not set' : <>Lane {source.near_lane}: {near ? <ItemWith item={near} /> : 'empty'}</>],
         sink.drop !== undefined && ['Drops on', `${sink.drop.lane === undefined ? 'either lane' : `lane ${sink.drop.lane}`}, position ${sink.drop.position}`],
-        ['Hand size', `${handText(row)}, ${resolvedFieldOf(entity, facts, 'override_stack_size').is_stated ? 'explicit' : 'automatic'}`],
+        ['Hand size', `${handText(readHandOf(entity, facts))}, ${resolvedFieldOf(entity, facts, 'override_stack_size').is_stated ? 'explicit' : 'automatic'}`],
         ...ruleFacts(row),
     ]} />;
 }
@@ -84,11 +81,10 @@ export function InsertersTable() {
         { key: 'items', header: 'Items', cell: ({ row }) => row === null ? '—' : <Moved row={row} /> },
         { key: 'to', header: 'To', cell: ({ row }) => row === null ? '—' : <EndOf end={row.sink} /> },
         { key: 'hand', header: 'Hand size', align: 'right', cell: inserter => {
-            const resolved = resolvedFieldOf(inserter, facts, 'override_stack_size');
-            const calc = calculatedValueOf(resolved);
-            const shown = inserter.row !== null ? handText(inserter.row) : (resolved.value === null ? null : String(resolved.value));
-            if (shown === null) return '—';
-            return <OverrideValue entity={inserter} name="override_stack_size" label="Hand size" value={shown} calculated={textOr(calc ?? undefined, String)} />;
+            const hand = readHandOf(inserter, facts);
+            if (hand === null && inserter.row === null) return '—';
+            const calc = calculatedValueOf(resolvedFieldOf(inserter, facts, 'override_stack_size'));
+            return <OverrideValue entity={inserter} name="override_stack_size" label="Hand size" value={handText(hand)} calculated={textOr(calc ?? undefined, String)} />;
         } },
         { key: 'enabled', header: 'Enabled', cell: inserter => {
             if (inserter.row === null) return '—';

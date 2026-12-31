@@ -17,7 +17,7 @@ import { entriesOf, type BuildEditor, type Editor, type EditorPart, type HeldToo
 import { editorEntitiesOf, firstOfEach, type SettingsKind } from './model/entities';
 import { readEntityTypeMapOf, useBuildFacts } from './model/facts';
 import { overridesOf } from './model/overrides';
-import { calculatedValueOf, hasStaleReadType, resolvedFieldOf } from './model/resolved';
+import { readHandOf } from './model/resolved';
 import type { ChoiceStorage } from './pictureLayers/pictureChoices';
 import { useMachineRates } from './pictureLayers/useMachineRates';
 import { usePictureCamera } from './pictureLayers/usePictureCamera';
@@ -51,12 +51,13 @@ function useEditData(): EditData | null {
     return data;
 }
 
-/** The last read with rows. The build is read anew after each edit, and what is shown must not go meanwhile. */
-function useLastRead(read: LayoutRead | null): LayoutBuildRead | null {
-    const [last, setLast] = useState<LayoutBuildRead | null>(null);
-    const now = read?.kind === 'read' ? read : null;
-    if (now !== null && now !== last) setLast(now);
-    return now ?? last;
+/** The last read with rows and the build that it is of. The build is read anew after each edit, and what is shown must not go meanwhile. */
+function useLastRead(build: LayoutBuild, read: LayoutRead | null): { read: LayoutBuildRead; build: LayoutBuild } | null {
+    const [last, setLast] = useState<{ read: LayoutBuildRead; build: LayoutBuild } | null>(null);
+    if (read?.kind !== 'read' || read === last?.read) return last;
+    const now = { read, build };
+    setLast(now);
+    return now;
 }
 
 /** The state of the Layout view: the entities of the open build with their rows, the selection, the tool in hand and the picture */
@@ -65,7 +66,8 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const notify = useNotify();
     const crafting_machines = useCraftingMachines();
     const edit_data = useEditData();
-    const read = useLastRead(layout.read);
+    const last = useLastRead(build, layout.read);
+    const read = last?.read ?? null;
     const { machines, inserters, belts, chests, drills } = rows;
     const read_entity_type_of = useMemo(() => readEntityTypeMapOf(read), [read]);
     const entities = useMemo(() => editorEntitiesOf(build, { machines, inserters, belts, chests, drills }, read_entity_type_of), [build, machines, inserters, belts, chests, drills, read_entity_type_of]);
@@ -76,59 +78,32 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const { rate_view, setRateView, look, setLook, layers_on, toggleLayer, resetLayers } = usePictureChoices(storage, layers);
     const rates = useMachineRates(entities, config, rate_view);
     const scene = useMemo(() => {
-        const input = entitySceneInputOf({ build, read, rates, crafting_machines });
-        // Picture shows the last complete read, whole and unchanged, until the next read returns;
-        // stale rows from a different entity type at the same number are dropped.
+        // The picture shows the last complete read, whole and unchanged, until the next one is in.
+        const input = entitySceneInputOf({ build, read, read_build: last?.build, rates, crafting_machines });
         const details = new Map(entities.map(entity => {
-            const stale_type = hasStaleReadType(entity, facts);
-            const base = input.details.get(entity.entity_number) ?? {};
+            const { speed: _speed, productivity: _productivity, hand: _hand, overridden: _overridden, ...rest } = input.details.get(entity.entity_number) ?? {};
+            void [_speed, _productivity, _hand, _overridden];
             const active = overridesOf(entity, crafting_machines);
             const overridden = active.map(({ name }) =>
                 name === 'crafting_speed' ? 'speed' as const
                     : name === 'productivity' ? 'productivity' as const
                         : 'other' as const);
-            const unique_overridden = overridden.length > 0 ? [...new Set(overridden)] : undefined;
-            const speed_val = stale_type ? undefined
-                : entity.kind === 'machine'
-                    ? entity.row?.crafting_speed
-                    : entity.kind === 'chest' && entity.row?.type === 'rocket-silo'
-                        ? entity.row.crafting_speed
-                        : undefined;
-            const prod_val = stale_type ? undefined
-                : entity.kind === 'machine'
-                    ? entity.row?.productivity
-                    : entity.kind === 'drill'
-                        ? entity.row?.productivity
-                        : entity.kind === 'chest' && entity.row?.type === 'rocket-silo'
-                            ? entity.row.productivity
-                            : undefined;
-            const hand_val = stale_type ? undefined
-                : entity.kind === 'inserter'
-                    ? (entity.row !== null ? entity.row.stack_size : calculatedValueOf(resolvedFieldOf(entity, facts, 'override_stack_size')) ?? undefined)
-                    : undefined;
-            const { speed: _bs, productivity: _bp, hand: _bh, corner: _bc, ...rest } = base;
-            void _bs;
-            void _bp;
-            void _bh;
-            void _bc;
+            const speed = entity.kind === 'machine' ? entity.row?.crafting_speed
+                : entity.kind === 'chest' && entity.row?.type === 'rocket-silo' ? entity.row.crafting_speed : undefined;
+            const productivity = entity.kind === 'machine' || entity.kind === 'drill' ? entity.row?.productivity
+                : entity.kind === 'chest' && entity.row?.type === 'rocket-silo' ? entity.row.productivity : undefined;
+            const hand = readHandOf(entity, facts);
             return [entity.entity_number, {
                 ...rest,
-                ...(!stale_type && _bc !== undefined && { corner: _bc }),
                 ...(entity.id !== null && { number: entity.id }),
-                ...(speed_val !== undefined && { speed: speed_val }),
-                ...(prod_val !== undefined && { productivity: prod_val }),
-                ...(hand_val !== undefined && { hand: hand_val }),
-                ...(unique_overridden !== undefined ? { overridden: unique_overridden } : base.overridden !== undefined ? { overridden: undefined } : {}),
+                ...(speed !== undefined && { speed }),
+                ...(productivity !== undefined && { productivity }),
+                ...(hand !== null && { hand }),
+                ...(overridden.length > 0 && { overridden: [...new Set(overridden)] }),
             }];
         }));
-        const lines = input.lines.map(line => {
-            const first_entity = by_number.get(line.first);
-            if (first_entity === undefined || first_entity.kind !== 'belt') return line;
-            if (hasStaleReadType(first_entity, facts)) return { ...line, stacks: [null, null] as const };
-            return line;
-        });
-        return entitySceneOf({ ...input, details, lines });
-    }, [build, read, entities, by_number, facts, rates, crafting_machines]);
+        return entitySceneOf({ ...input, details });
+    }, [build, read, last, entities, facts, rates, crafting_machines]);
 
     const [chosen, setChosen] = useState(NOTHING);
     // an entity that an edit or Undo took away is not selected; the choice comes back with it

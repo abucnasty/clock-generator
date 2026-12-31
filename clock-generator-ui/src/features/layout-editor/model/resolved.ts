@@ -1,4 +1,5 @@
 import { isRocketSilo, type BeltFormData, type ChestFormData, type DrillFormData, type InserterFormData, type MachineFormData } from '@/utils/configForm/formData';
+import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
 import type { EnableControlOverrideConfig } from 'clock-generator/browser';
 import { countsInserterHandOverride, type ItemRef, type RecipeRef, type StatedOfEntity } from 'clock-generator/light';
 import { contractFieldOf, type LaneField, type LaneNumber } from './belts';
@@ -72,7 +73,7 @@ type RowFacts = Pick<BuildFacts, 'whole_row_index' | 'held_back_rows'> & Partial
 type ResolvedFacts = Pick<BuildFacts, 'stated_map' | 'belt_line_of' | 'whole_row_index' | 'held_back_rows' | 'beltOf'> & Partial<Pick<BuildFacts, 'held_back_belts' | 'read_entity_type_of' | 'inserter_hands'>>;
 
 /** True when the last read had a different entity prototype at this entity number (reused highest number or type change). */
-export const hasStaleReadType = (entity: EditorEntity, facts: Pick<RowFacts, 'read_entity_type_of'>): boolean => {
+const hasStaleReadType = (entity: EditorEntity, facts: Pick<RowFacts, 'read_entity_type_of'>): boolean => {
     const prev = facts.read_entity_type_of?.get(entity.entity_number);
     return prev !== undefined && prev !== entity.prototype;
 };
@@ -312,6 +313,24 @@ export function resolvedFieldOf(
         ? { ...entry, calculated: { kind: 'calculated' as const, value: row_result.value } }
         : entry;
     return combine(is_stated, stated_value, effective_entry, row_result, entity_field === 'override_stack_size');
+}
+
+/**
+ * The hand size that counts by the last read, for List and picture: of the inserter's row, also held back or outside the
+ * chosen section, else what that read had stated for it, never above the capacity of its type. Null where that read says
+ * nothing of it.
+ */
+export function readHandOf(entity: EditorEntity, facts: RowFacts & Pick<BuildFacts, 'stated_map' | 'inserter_hands'>): number | null {
+    if (entity.kind !== 'inserter' || hasStaleReadType(entity, facts)) return null;
+    const row = entityRowOf(entity, facts);
+    if (row !== null) {
+        const hand = effectiveInserterStackSize(row);
+        return Number.isFinite(hand) ? hand : null;
+    }
+    const capacity = facts.inserter_hands.get(entity.prototype) ?? null;
+    const stated = facts.stated_map.get(entityStatedKey(entity.entity_number, 'override_stack_size'));
+    if (stated?.field !== 'override_stack_size' || !countsInserterHandOverride(stated.value)) return capacity;
+    return capacity === null ? stated.value : Math.min(stated.value, capacity);
 }
 
 /** Convenience helper extracting a nullable calculated value (returning `null` for `kind: 'none'`). */

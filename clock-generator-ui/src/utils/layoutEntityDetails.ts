@@ -72,23 +72,52 @@ interface BuildPictureInput {
     build: LayoutBuild;
     /** The last read of it: null before the first, and an older one while an edit is being read */
     read: LayoutBuildRead | null;
+    /** The build that `read` is of, where that can be an older one than `build` */
+    read_build?: LayoutBuild;
     /** Items per second of the product of each machine, by entity number */
     rates?: ReadonlyMap<number, NonNullable<SceneBox['rate']>>;
     /** Machine prototypes so unused burner-only overrides on electric machines are not marked as active */
     crafting_machines?: CraftingMachineData;
 }
 
+/** The belts of the last read without the pieces whose type changed since. A line that lost its first piece goes by the first of those left. */
+function unchangedBeltsOf(pieces: ReadonlyMap<number, RoutePiece>, lines: readonly SceneLine[], changed: ReadonlySet<number>): Pick<Required<EntitySceneInput>, 'lines'> & { pieces: Map<number, RoutePiece> } {
+    const left = [...pieces.values()].filter(({ entity_number }) => !changed.has(entity_number));
+    const first_of = new Map<number, number>();
+    for (const { line, entity_number } of left) if (changed.has(line) && !first_of.has(line)) first_of.set(line, entity_number);
+    const firstOf = (line: number) => first_of.get(line) ?? line;
+    return {
+        pieces: new Map(left.map(piece => [piece.entity_number, { ...piece, line: firstOf(piece.line) }])),
+        lines: lines.map(line => ({ ...line, first: firstOf(line.first) })).filter(({ first }) => !changed.has(first)),
+    };
+}
+
 /**
- * What `entitySceneOf` draws of a layout build: its entities as they are now, so that an edit shows at once, and what the
- * last read says of each: numbers, recipes, speeds, the reach of the beacons, the belts and what can be on their lanes.
+ * What `entitySceneOf` draws of a layout build: which entities there are, where, their types, quality, modules and marks as
+ * they are now, so that an edit shows at once, and all else as in the last read: numbers, recipes, filters, speeds, the
+ * reach of the beacons, the belts and what can be on their lanes. An entity whose type changed since that read shows only
+ * what its own record says.
  */
-export function entitySceneInputOf({ build, read, rates, crafting_machines }: BuildPictureInput): Required<EntitySceneInput> {
+export function entitySceneInputOf({ build, read, read_build = build, rates, crafting_machines }: BuildPictureInput): Required<EntitySceneInput> {
     const records: readonly PicturedRecord[] = build.entities;
     const entities = records.map(placedOf);
-    const details = new Map(records.map(record => [record.entity_number, ownDetailsOf(record)]));
+    const read_records = new Map((read_build.entities as readonly PicturedRecord[]).map(record => [record.entity_number, record]));
+    const changed = new Set<number>();
+    const details = new Map(records.map((record): [number, EntityDetails] => {
+        const own = ownDetailsOf(record);
+        const before = read_records.get(record.entity_number);
+        if (read === null || before === undefined || before === record) return [record.entity_number, own];
+        if (before.prototype !== record.prototype) {
+            changed.add(record.entity_number);
+            return [record.entity_number, own];
+        }
+        const { quality: _quality, modules: _modules, ...of_read } = ownDetailsOf(before);
+        void [_quality, _modules];
+        return [record.entity_number, { ...of_read, ...(own.quality !== undefined && { quality: own.quality }), ...(own.modules !== undefined && { modules: own.modules }) }];
+    }));
     const add = (entity_number: number, more: EntityDetails) => {
         const known = details.get(entity_number);
-        if (known !== undefined) details.set(entity_number, { ...known, ...more });
+        if (known !== undefined && !changed.has(entity_number)) details.set(entity_number, { ...known, ...more });
     };
     for (const [entity_number, rate] of rates ?? []) add(entity_number, { rate });
     if (read === null) for (const { entity_number, number } of records) if (number !== undefined) add(entity_number, { number });
@@ -126,5 +155,5 @@ export function entitySceneInputOf({ build, read, rates, crafting_machines }: Bu
         const stackOf = (lane: 1 | 2) => lanes?.[(lane_lines ?? [1, 2]).indexOf(lane)]?.stack_size ?? null;
         return { first, place: read.numbers.belts[first] ?? place, ...(lanes !== undefined && { stacks: [stackOf(1), stackOf(2)] as const }) };
     });
-    return { entities, details, pieces, lines };
+    return { entities, details, ...(changed.size === 0 ? { pieces, lines } : unchangedBeltsOf(pieces, lines, changed)) };
 }

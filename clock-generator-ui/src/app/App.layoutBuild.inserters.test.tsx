@@ -1447,8 +1447,8 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
     expect(settled_ins_table.textContent).toContain('Always');
     await clickView('Layout');
 
-    // 3. Changing prototype drops stale corner icon until the next read returns;
-    //    once settled, tier-2 assembler gets its recipe icon back and electric furnace has none.
+    // 3. A machine of another type keeps the icon of its own recipe while the read runs; the electric furnace that takes
+    //    the number of the assembler has no recipe and shows none.
     await act(async () => {
         now().edit(placeEntities([{ name: 'assembling-machine-3', position: { x: 65.5, y: 1.5 }, recipe: 'iron-gear-wheel' }]));
     });
@@ -1462,7 +1462,7 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
     beforeRead = async () => { await gate2; };
     try {
         await act(async () => { now().edit(setValues([high_asm], { name: 'assembling-machine-2' })); });
-        expect(boxItemOf(high_asm)?.corner).toBeUndefined();
+        expect(boxItemOf(high_asm)?.corner).toMatchObject({ name: 'iron-gear-wheel', recipe: true });
     } finally {
         release2();
         beforeRead = prevBefore2;
@@ -1488,4 +1488,179 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
     }
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     expect(boxItemOf(high_asm)?.corner).toBeUndefined();
+});
+
+/** Places the entities and sets their values, as numbered by their place in the list. */
+function placedBuild(entities: readonly NewEntity[], values: readonly (readonly [number, Parameters<typeof setValues>[1]])[]): LayoutBuild {
+    return [placeEntities([...entities]), ...values.map(([number, patch]) => setValues([number], patch))].reduce((open, edit) => {
+        const outcome = edit(open, edit_data);
+        if (outcome.kind !== 'edited') throw new Error(outcome.reason);
+        return outcome.build;
+    }, emptyLayoutForm(inputs.research)._layout!.build);
+}
+const placedAt = (name: string, x: number, y: number, direction = 0): NewEntity => ({ name, position: { x, y }, direction });
+const IRON_STOCK = { infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false } } as Parameters<typeof setValues>[1];
+
+/** The text that the List shows in one column of an entity's row */
+function listCell(table_name: string, entity_number: number, column: string): string {
+    const table = screen.getByRole('table', { name: table_name });
+    const at = within(table).getAllByRole('columnheader').findIndex(header => header.textContent === column);
+    return table.querySelector(`[data-entity-row="entity:${entity_number}"]`)!.children[at].textContent;
+}
+async function openList(table_name: string) {
+    await clickView('List');
+    if (screen.queryByRole('table', { name: table_name }) === null) await click(screen.getByRole('button', { name: new RegExp(`^${table_name} \\(`) }));
+}
+/** Holds the next read back until it is told to answer or to fail */
+function holdRead(): { answer: () => void; fail: () => void } {
+    let settle!: { answer: () => void; fail: () => void };
+    const gate = new Promise<void>((resolve, reject) => { settle = { answer: resolve, fail: () => reject(new Error('read failed in test')) }; });
+    beforeRead = () => gate;
+    return { answer: () => { beforeRead = async () => {}; settle.answer(); }, fail: () => { beforeRead = async () => {}; settle.fail(); } };
+}
+
+it.each([
+    { stated: 'nothing', size: undefined, stack: '16', bulk: '12' },
+    { stated: 'a hand below the capacity', size: 4, stack: '4', bulk: '4' },
+    { stated: 'a hand above the capacity', size: 20, stack: '16', bulk: '12' },
+])('shows the hand of the last read in the picture and in the List where the build states $stated', async ({ size, stack, bulk }) => {
+    const build = placedBuild([
+        placedAt('infinity-chest', -1.5, 1.5), placedAt('stack-inserter', -0.5, 1.5, 12), placedAt('assembling-machine-3', 1.5, 1.5), placedAt('stack-inserter', 3.5, 1.5, 12), placedAt('steel-chest', 4.5, 1.5),
+        placedAt('infinity-chest', -1.5, 20.5), placedAt('stack-inserter', -0.5, 20.5, 12), placedAt('assembling-machine-3', 1.5, 20.5), placedAt('stack-inserter', 3.5, 20.5, 12), placedAt('steel-chest', 4.5, 20.5),
+        // nothing tells what this belt brings, so its inserter waits for an answer
+        placedAt('turbo-transport-belt', 0.5, 44.5, 4), placedAt('turbo-transport-belt', 1.5, 44.5, 4), placedAt('stack-inserter', 1.5, 43.5, 8), placedAt('assembling-machine-3', 1.5, 41.5), placedAt('stack-inserter', 3.5, 41.5, 12), placedAt('steel-chest', 4.5, 41.5),
+        placedAt('bulk-inserter', 60.5, 60.5),
+    ], [[1, IRON_STOCK], [6, IRON_STOCK], [3, { recipe: 'iron-gear-wheel' }], [8, { recipe: 'iron-gear-wheel' }], [14, { recipe: 'electronic-circuit' }]]);
+    const with_row = 2, outside = 7, held_back = 13, on_ground = 17;
+    const numbers = [with_row, outside, held_back, on_ground];
+    const now = await openBuild({ ...build, section: { entities: [1, 2, 3, 4, 5, 11, 12, 13, 14, 15, 16] } });
+    const state = (hand: number | undefined) => act(async () => { now().edit(setValues(numbers, { override_stack_size: hand })); });
+    const isRead = (read_state: string) => waitFor(() => expect(now().facts.read_state).toBe(read_state), SLOW);
+    if (size !== undefined) { await state(size); await isRead('current'); }
+    expect(inserterOf(now(), with_row).row).not.toBeNull();
+    expect([outside, held_back, on_ground].map(number => inserterOf(now(), number).row)).toEqual([null, null, null]);
+    expect(now().facts.whole_row_index!.inserters.has(inserterOf(now(), outside).id!)).toBe(true);
+    expect(now().facts.held_back_rows!.inserters.has(inserterOf(now(), held_back).id!)).toBe(true);
+    expect(now().facts.ground_inserters.has(on_ground)).toBe(true);
+
+    await openList('Inserters');
+    const both = () => numbers.map(number => {
+        const item = now().scene.by_key.get(`entity:${number}`);
+        return { picture: String(item?.kind === 'inserter' ? item.inserter.hand : 'no inserter'), list: listCell('Inserters', number, 'Hand size') };
+    });
+    const as = (of_stack: string, of_bulk: string) => [of_stack, of_stack, of_stack, of_bulk].map(hand => ({ picture: hand, list: hand }));
+    expect(both()).toEqual(as(stack, bulk));
+
+    const waiting = holdRead();
+    await clickView('Layout');
+    await state(3);
+    await openList('Inserters');
+    expect(now().facts.read_state).toBe('reading');
+    expect(both()).toEqual(as(stack, bulk));
+    await act(async () => { waiting.fail(); });
+    await isRead('failed');
+    expect(both()).toEqual(as(stack, bulk));
+
+    await clickView('Layout');
+    await state(5);
+    await isRead('current');
+    await openList('Inserters');
+    expect(both()).toEqual(as('5', '5'));
+});
+
+it('takes nothing from the last read for an entity whose type changed, in the picture and in the List', async () => {
+    const build = placedBuild([
+        placedAt('infinity-chest', -1.5, 4.5), placedAt('stack-inserter', -0.5, 4.5, 12), placedAt('turbo-transport-belt', 0.5, 4.5, 4), placedAt('turbo-transport-belt', 1.5, 4.5, 4), placedAt('turbo-transport-belt', 2.5, 4.5, 4),
+        placedAt('stack-inserter', 1.5, 3.5, 8), placedAt('assembling-machine-3', 1.5, 1.5), placedAt('stack-inserter', 3.5, 1.5, 12), placedAt('steel-chest', 4.5, 1.5),
+        placedAt('electric-mining-drill', 50.5, 1.5, 8), placedAt('steel-chest', 50.5, 3.5), placedAt('stack-inserter', 50.5, 4.5), placedAt('steel-furnace', 51, 6),
+    ], [[1, IRON_STOCK], [7, { recipe: 'iron-gear-wheel' }], [6, { override_stack_size: 2, use_filters: true, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' }] }]]);
+    const first_tile = 3, next_tile = 4, inserter = 6, machine = 7, drill = 10;
+    const now = await openBuild(build);
+    const isRead = (read_state: string) => waitFor(() => expect(now().facts.read_state).toBe(read_state), SLOW);
+    await act(async () => { now().edit(setEntityAdditions([drill], { ore: itemRef('iron-ore'), productivity: 30 })); });
+    await isRead('current');
+    const boxOf = (number: number) => {
+        const item = now().scene.by_key.get(`entity:${number}`);
+        if (item?.kind !== 'box') throw new Error(`expected a box ${number}`);
+        const { corner, speed, productivity, rate } = item.box;
+        return { corner: corner?.name, speed, productivity, rate };
+    };
+    const inserterIn = (number: number) => {
+        const item = now().scene.by_key.get(`entity:${number}`);
+        if (item?.kind !== 'inserter') throw new Error(`expected an inserter ${number}`);
+        return { filters: item.inserter.filters?.items, hand: item.inserter.hand };
+    };
+    const pieceOf = (number: number) => now().scene.by_entity.get(number)!;
+    const lineOf = (number: number) => now().scene.lines.get(pieceOf(number).line);
+    const read_lanes = pieceOf(next_tile).lanes;
+    const read_line = lineOf(next_tile)!;
+    expect(read_lanes?.some(({ items }) => items.length > 0)).toBe(true);
+    expect(read_line.first).toBe(first_tile);
+    expect(boxOf(machine)).toMatchObject({ corner: 'iron-gear-wheel', speed: expect.any(Number) });
+    expect(boxOf(drill)).toMatchObject({ corner: 'iron-ore', productivity: 30 });
+    expect(inserterIn(inserter)).toEqual({ filters: [itemRef('iron-plate')], hand: 2 });
+
+    const shown = async () => {
+        const picture = {
+            belt: { lanes: pieceOf(first_tile).lanes, shape: pieceOf(first_tile).shape, line: lineOf(first_tile) },
+            machine: boxOf(machine), drill: boxOf(drill), inserter: inserterIn(inserter),
+        };
+        const cellOf = async (table: string, number: number, column: string) => { await openList(table); return listCell(table, number, column); };
+        const list = {
+            belt: await cellOf('Belts', first_tile, 'Lane 1'), machine: await cellOf('Machines', machine, 'Speed'),
+            drill: [await cellOf('Drills', drill, 'Mines'), await cellOf('Drills', drill, 'Productivity')], inserter: await cellOf('Inserters', inserter, 'Hand size'),
+        };
+        await clickView('Layout');
+        return { picture, list };
+    };
+    const own_only = {
+        picture: {
+            belt: { lanes: undefined, shape: undefined, line: undefined },
+            machine: { corner: 'iron-gear-wheel', speed: undefined, productivity: undefined, rate: undefined },
+            drill: { corner: undefined, speed: undefined, productivity: undefined, rate: undefined },
+            inserter: { filters: [itemRef('iron-plate')], hand: undefined },
+        },
+        list: { belt: '—', machine: '—', drill: ['Not selected', '—'], inserter: '—' },
+    };
+    const waiting = holdRead();
+    await act(async () => {
+        now().edit(editInOneStep([
+            setValues([first_tile], { name: 'express-transport-belt' }), setValues([machine], { name: 'assembling-machine-2' }),
+            setValues([inserter], { name: 'bulk-inserter' }), setValues([drill], { name: 'burner-mining-drill' }),
+        ]));
+    });
+    expect(now().facts.read_state).toBe('reading');
+    expect(await shown()).toEqual(own_only);
+    // the tiles that did not change keep the line of the last read
+    expect(pieceOf(next_tile).lanes).toEqual(read_lanes);
+    expect(lineOf(next_tile)).toMatchObject({ place: read_line.place, stacks: read_line.stacks });
+    await act(async () => { waiting.fail(); });
+    await isRead('failed');
+    expect(await shown()).toEqual(own_only);
+
+    await act(async () => { now().edit(setValues([inserter], { override_stack_size: 3 })); });
+    await isRead('current');
+    expect(boxOf(machine)).toMatchObject({ corner: 'iron-gear-wheel', speed: expect.any(Number) });
+    expect(inserterIn(inserter).hand).toBe(3);
+    expect(pieceOf(first_tile).lanes).toEqual(read_lanes);
+});
+
+it('changes the recipe icon and the filters in the picture together with the List, when the read is in', async () => {
+    const now = await openBuild(placedBuild([
+        placedAt('infinity-chest', -1.5, 1.5), placedAt('stack-inserter', -0.5, 1.5, 12), placedAt('assembling-machine-3', 1.5, 1.5), placedAt('stack-inserter', 3.5, 1.5, 12), placedAt('steel-chest', 4.5, 1.5),
+        placedAt('assembling-machine-3', 20.5, 1.5),
+    ], [[1, IRON_STOCK], [3, { recipe: 'iron-gear-wheel' }], [2, { use_filters: true, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '=' }] }]]));
+    const shown = () => {
+        const filtering = now().scene.by_key.get('entity:2'), idle = now().scene.by_key.get('entity:6');
+        const in_list = inserterOf(now(), 2).row!.filters ?? [];
+        return { filters: filtering?.kind === 'inserter' ? filtering.inserter.filters?.items ?? [] : null, in_list, idle: idle?.kind === 'box' ? idle.box.corner?.name : null };
+    };
+    const before = { filters: [itemRef('iron-plate')], in_list: [itemRef('iron-plate')], idle: undefined };
+    expect(shown()).toEqual(before);
+    const waiting = holdRead();
+    await act(async () => { now().edit(editInOneStep([setValues([2], { use_filters: false, filters: undefined }), setValues([6], { recipe: 'iron-stick' })])); });
+    expect(shown()).toEqual(before);
+    await act(async () => { waiting.answer(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(shown()).toEqual({ filters: [], in_list: [], idle: 'iron-stick' });
 });
