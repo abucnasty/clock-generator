@@ -372,7 +372,7 @@ export function countersOfTallies(counted: readonly CountedInserter[], tallies: 
             working_ticks_per_minute: perMinute(tally.working),
             waiting_for_items: { end: "source" as const, kind: inserter.pickup_kind, ticks_per_minute: perMinute(tally.waiting_for_items) },
             waiting_for_space: { end: "sink" as const, kind: inserter.drop_kind, ticks_per_minute: perMinute(tally.waiting_for_space) },
-            part_hand_wait_ticks_per_minute: perMinute(tally.part_hand_wait_ticks ?? 0),
+            part_hand_wait_ticks_per_minute: tally.part_hand_wait_ticks === undefined ? Number.NaN : perMinute(tally.part_hand_wait_ticks),
             grabs_per_minute: perMinute(tally.grabs),
             swings_per_minute: perMinute(tally.swings),
             part_hand_swings_per_minute: perMinute(tally.part_hand_swings),
@@ -409,7 +409,7 @@ export function withPartHandWaitTicks<T extends InserterTally>(
         if (tally.part_hand_wait_ticks !== undefined) return tally;
         if (tally.waiting_for_items === 0) return { ...tally, part_hand_wait_ticks: 0 };
         const series = recorded.get(tally.inserter_id);
-        if (series === undefined) return { ...tally, part_hand_wait_ticks: 0 };
+        if (series === undefined) return tally;
         const { held, factorio_state: states } = series;
         let part_hand_wait_ticks = 0;
         for (let tick = first; tick < end; tick++) {

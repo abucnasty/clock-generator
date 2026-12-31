@@ -1,19 +1,17 @@
 import type { FactorioBlueprint } from "../../blueprints/blueprint";
-import { roundedDownWindowCycleTicks, subtickClockForWindowCycle, windowCycleTicks, type WindowCycle } from "../../common/subtick-window-cycle";
+import type { BlueprintWire } from "../../blueprints/components";
+import type { WindowCycle } from "../../common/subtick-window-cycle";
 import { Entity, EntityId, type ReadableEntityRegistry } from "../../entities";
-import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";
-import type { WindowRange } from "../run-log/timetable";
+import { drillOpeningsPerMinute, type DrillWindows } from "../clock/clock-signals";
 import type { PrismBorrowedCount, PrismClockCounts, PrismPartId, PrismUnpricedItemId } from "../search";
 import type { InserterCounters } from "../wake-ups/inserter-counters";
-
-const TICKS_PER_MINUTE = 3600;
 
 export interface PrismCountInput {
     readonly entity_registry: ReadableEntityRegistry;
     readonly counters: InserterCounters | undefined;
     readonly blueprint: FactorioBlueprint;
     readonly clock_window_cycle: WindowCycle;
-    readonly windows: Pick<BlueprintGenerationResult, "clock_windows" | "unplanned_inserter_clocks">;
+    readonly windows: DrillWindows;
     readonly start_count: number;
     readonly feed_gates: boolean;
 }
@@ -22,29 +20,18 @@ function isNonNegativeFinite(value: unknown): value is number {
     return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
 
-function openingsPerMinute(ranges: readonly WindowRange[], window_cycle: WindowCycle): number {
-    const cycle_ticks = windowCycleTicks(window_cycle);
-    const exact = typeof window_cycle === "number" ? undefined : window_cycle;
-    const { window_cycle_ticks: positions, scale } = subtickClockForWindowCycle(cycle_ticks, exact)
-        ?? { window_cycle_ticks: roundedDownWindowCycleTicks(cycle_ticks, exact), scale: 1 };
-    if (positions <= 0) return 0;
-    const open = new Uint8Array(positions);
-    for (const { start, end } of ranges) {
-        open.fill(1, Math.ceil(start * scale - 1e-6), Math.floor(end * scale + 1e-6) + 1);
+/** Entity numbers of combinators wired from their own input to their own output on the same wire color (red 1<->3, green 2<->4). */
+function selfFeedbackEntities(wires: readonly BlueprintWire[]): Set<number> {
+    const self_feedback = new Set<number>();
+    for (const [from_entity, from_connector, to_entity, to_connector] of wires) {
+        if (from_entity !== to_entity) continue;
+        const low = Math.min(from_connector, to_connector);
+        const high = Math.max(from_connector, to_connector);
+        if ((low === 1 && high === 3) || (low === 2 && high === 4)) {
+            self_feedback.add(from_entity);
+        }
     }
-    const openings = open.reduce((sum, is_open, at) => sum + (is_open === 1 && open[(at - scale + positions) % positions] === 0 ? 1 : 0), 0);
-    return openings * TICKS_PER_MINUTE / positions;
-}
-
-function drillOpeningsPerMinute(
-    drill_id: string,
-    { clock_windows, unplanned_inserter_clocks }: PrismCountInput["windows"],
-    clock_window_cycle: WindowCycle,
-): number {
-    const own = unplanned_inserter_clocks?.[drill_id];
-    return own?.own_clock
-        ? openingsPerMinute(own.windows ?? [own.window], own.modulus)
-        : openingsPerMinute(clock_windows[drill_id] ?? [], clock_window_cycle);
+    return self_feedback;
 }
 
 /** Collect real Prism 1.0 counts for one copy with its exported clock. Returns null when required counts are missing. */
@@ -150,6 +137,8 @@ export function prismCountsOf(input: PrismCountInput): PrismClockCounts | null {
 
     const wired_inserters = new Set<number>();
     const clocked_drills = new Set<number>();
+    const self_feedback = selfFeedbackEntities(blueprint.wires ?? []);
+    let main_counters = 0;
     let counter_combinators = 0;
     let other_combinators = 0;
     for (const entity of blueprint.entities) {
@@ -157,15 +146,22 @@ export function prismCountsOf(input: PrismCountInput): PrismClockCounts | null {
         for (const number of tag?.inserters ?? []) wired_inserters.add(number);
         for (const number of tag?.drills ?? []) clocked_drills.add(number);
         if (entity.name === "decider-combinator") {
-            if (tag?.generator !== undefined) counter_combinators++;
-            else other_combinators++;
+            const is_window = (tag?.inserters?.length ?? 0) > 0 || (tag?.drills?.length ?? 0) > 0;
+            if (tag?.generator !== undefined) {
+                main_counters++;
+                counter_combinators++;
+            } else if (!is_window && self_feedback.has(entity.entity_number)) {
+                counter_combinators++;
+            } else {
+                other_combinators++;
+            }
         } else if (entity.name === "arithmetic-combinator") {
             other_combinators++;
         } else if (entity.name !== "constant-combinator") {
             return null;
         }
     }
-    if (counter_combinators < 1) return null;
+    if (main_counters < 1) return null;
 
     priced.counters = counter_combinators;
     priced.deciders = other_combinators;

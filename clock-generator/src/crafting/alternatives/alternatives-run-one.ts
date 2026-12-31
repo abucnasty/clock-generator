@@ -632,7 +632,7 @@ export function runAlternativeOfWithModel(
                 }
             }, source.stability_check.as_built);
         }
-        const prism_counts = prismCountsOf({
+        const prism_counts = judged_listing ? prismCountsOf({
             entity_registry,
             counters: from_starts !== null ? startCountersOf(from_starts) : final.result.stability_check.as_built?.counters,
             blueprint: row.listing?.subtick_clock ? final.result.blueprint : primaryExportBlueprint(final.result),
@@ -640,7 +640,7 @@ export function runAlternativeOfWithModel(
             windows: final.result,
             start_count: from_starts !== null ? from_starts.places.length : 1,
             feed_gates: final.result.output_witness?.feed_gates !== undefined,
-        });
+        }) : null;
         const prism_estimate = estimatePrismClock(prism_counts);
         const listed = { ...final, prism_counts, prism_estimate, ranking: final === clock ? ranking : rankingOf(final, config, no_enable_windows) };
         return { ...listed, qualification: findQualification(listed, topology, activeOutputSwingPass(config)) };

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FactorioBlueprint } from "../../blueprints/blueprint";
+import type { BlueprintWire } from "../../blueprints/components";
 import { ConfigSchema } from "../../config";
 import { itemRef } from "../../data/item-ref";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
@@ -33,8 +34,14 @@ function inserterCount(id: string, patch: Partial<InserterCount> = {}): Inserter
     };
 }
 
-function makeBlueprint(entities: { name: string; tags?: { clock_generator?: { generator?: unknown; inserters?: number[]; drills?: number[] } } }[]): FactorioBlueprint {
-    return { entities } as unknown as FactorioBlueprint;
+function makeBlueprint(
+    entities: { entity_number?: number; name: string; tags?: { clock_generator?: { generator?: unknown; inserters?: number[]; drills?: number[] } } }[],
+    wires: BlueprintWire[] = [],
+): FactorioBlueprint {
+    return {
+        entities: entities.map((entity, index) => ({ entity_number: index + 1, ...entity })),
+        wires,
+    } as unknown as FactorioBlueprint;
 }
 
 describe("prismCountsOf", () => {
@@ -163,5 +170,63 @@ describe("prismCountsOf", () => {
             start_count: 1,
             feed_gates: false,
         })).toBeNull();
+
+        // Unknown part-hand wait count (NaN) yields null rather than coercing to zero.
+        const missing_part_hand = {
+            ...counters,
+            inserters: counters.inserters.map((it, i) => i === 0 ? { ...it, part_hand_wait_ticks_per_minute: Number.NaN } : it),
+        };
+        expect(prismCountsOf({
+            entity_registry,
+            counters: missing_part_hand,
+            blueprint,
+            clock_window_cycle: 120,
+            windows: { clock_windows: {} },
+            start_count: 1,
+            feed_gates: false,
+        })).toBeNull();
+    });
+
+    it("counts independent self-wired fuel counters as counters while keeping lock filters as deciders", () => {
+        const config = ConfigSchema.parse({
+            setpoint: { item: gear, items_per_second: 1, copies: 1 },
+            belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ id: 1, ingredient: plate, stack_size: 4 }, { id: 2, ingredient: gear, stack_size: 4 }] }],
+            machines: [{ id: 1, recipe: gear, prototype: "assembling-machine-3", quality: "normal", crafting_speed: 1, productivity: 0 }],
+            inserters: [{ source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 4, filters: [plate] }],
+        });
+        const entity_registry = createEntityRegistryFromConfig(config);
+        const counters: InserterCounters = {
+            ticks: 3600,
+            wired_inserters: 1,
+            unwired_inserters: 0,
+            copies: 1,
+            deciders: 1,
+            inserters: [inserterCount("inserter:1", { pickup_kind: "belt", drop_kind: "machine" })],
+        };
+        const blueprint = makeBlueprint([
+            { entity_number: 1, name: "decider-combinator", tags: { clock_generator: { generator: { version: "1" } } } },
+            { entity_number: 2, name: "constant-combinator" },
+            { entity_number: 3, name: "decider-combinator" }, // main lock filter
+            { entity_number: 4, name: "decider-combinator", tags: { clock_generator: { inserters: [1] } } },
+            { entity_number: 5, name: "decider-combinator" }, // separate fuel counter (green self-feedback)
+            { entity_number: 6, name: "decider-combinator" }, // fuel lock filter (not self-wired)
+            { entity_number: 7, name: "decider-combinator" }, // separate fuel counter (red self-feedback)
+        ], [
+            [1, 2, 1, 4], // main counter green feedback
+            [5, 2, 5, 4], // fuel counter 1 green feedback
+            [5, 4, 6, 2], // fuel counter 1 -> fuel filter input
+            [7, 3, 7, 1], // fuel counter 2 red feedback
+        ]);
+        const counts = prismCountsOf({
+            entity_registry,
+            counters,
+            blueprint,
+            clock_window_cycle: 120,
+            windows: { clock_windows: {} },
+            start_count: 1,
+            feed_gates: false,
+        })!;
+        expect(counts.priced.counters).toBe(3); // main counter + 2 separate fuel counters
+        expect(counts.priced.deciders).toBe(3); // main filter + window decider + fuel filter
     });
 });

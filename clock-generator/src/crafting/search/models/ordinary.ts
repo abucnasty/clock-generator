@@ -101,10 +101,12 @@ export function ordinaryModel(keys: OrdinaryKeys): PreferenceModel<Preference, O
     return Object.freeze({ version: RANKING_MODEL.short_name, compare });
 }
 
-/** Only the nearer-without-windows diagnostic omits the windows-first rule. */
-export function compareRank<R extends string>(
-    groups: GroupKeys, model: PreferenceModel<R>, a: Ranking, b: Ranking, windows_first = true,
-): Decision<RankReason<R>> {
+type GroupReason = "preferredWait" | "tier" | "windowsFirst" | "distance" | "holds";
+
+/** Compare the production-goal group keys ahead of cost (shared by Axiom and Prism). */
+function compareGroup(
+    groups: GroupKeys, a: Ranking, b: Ranking, windows_first = true,
+): Decision<Exclude<GroupReason, "preferredWait"> | "same"> {
     const tier = compareKey(groups.tierKey(a), groups.tierKey(b));
     if (tier !== 0) return { order: tier, reason: "tier" };
     if (windows_first) {
@@ -116,6 +118,15 @@ export function compareRank<R extends string>(
     if (distance !== 0) return { order: distance, reason: "distance" };
     const holds = compareKey(groups.holdsOutputKey(a), groups.holdsOutputKey(b));
     if (holds !== 0) return { order: holds, reason: "holds" };
+    return { order: 0, reason: "same" };
+}
+
+/** Only the nearer-without-windows diagnostic omits the windows-first rule. */
+export function compareRank<R extends string>(
+    groups: GroupKeys, model: PreferenceModel<R>, a: Ranking, b: Ranking, windows_first = true,
+): Decision<RankReason<R>> {
+    const group = compareGroup(groups, a, b, windows_first);
+    if (group.order !== 0) return group as Decision<RankReason<R>>;
     return model.compare(a, b);
 }
 
@@ -123,6 +134,15 @@ export interface Listed {
     readonly ranking: Ranking;
     readonly preference: number;
     readonly index: number;
+}
+
+/** Compare listed-clock group keys (preferredWait followed by production-goal group keys). */
+export function compareListedGroup(
+    groups: GroupKeys, a: Pick<Listed, "ranking" | "preference">, b: Pick<Listed, "ranking" | "preference">,
+): Decision<GroupReason | "same"> {
+    const wait = compareKey(a.preference, b.preference);
+    if (wait !== 0) return { order: wait, reason: "preferredWait" };
+    return compareGroup(groups, a.ranking, b.ranking);
 }
 
 /** Apply to both sorts and to the guard against displacing the tightened winner. */

@@ -2,6 +2,7 @@ import { compareBy } from "../../../common/compare-by";
 import type { ClockRanking } from "../verification/eligibility";
 import {
     compareListed,
+    compareListedGroup,
     PRISM_RANKING_MODEL,
     RANKING_MODEL,
     type Decision,
@@ -292,22 +293,8 @@ interface FinishedRow {
     readonly prism_estimate: PrismClockEstimate | null;
 }
 
-function compareGroup(a: FinishedRow, b: FinishedRow): Decision<"preferredWait" | "tier" | "windowsFirst" | "distance" | "holds" | "same"> {
-    const wait = compareKey(a.preference, b.preference);
-    if (wait !== 0) return { order: wait, reason: "preferredWait" };
-    const tier = compareKey(group_keys.tierKey(a.ranking), group_keys.tierKey(b.ranking));
-    if (tier !== 0) return { order: tier, reason: "tier" };
-    const windows = compareKey(group_keys.windowsFirstKey(a.ranking), group_keys.windowsFirstKey(b.ranking));
-    if (windows !== 0) return { order: windows, reason: "windowsFirst" };
-    const distance = compareKey(group_keys.distanceFromSetpointKey(a.ranking), group_keys.distanceFromSetpointKey(b.ranking));
-    if (distance !== 0) return { order: distance, reason: "distance" };
-    const holds = compareKey(group_keys.holdsOutputKey(a.ranking), group_keys.holdsOutputKey(b.ranking));
-    if (holds !== 0) return { order: holds, reason: "holds" };
-    return { order: 0, reason: "same" };
-}
-
 function comparePrismRows(ordinary: PreferenceModel<Preference>, a: FinishedRow, b: FinishedRow): Decision<FinishedListReason> {
-    const group = compareGroup(a, b);
+    const group = compareListedGroup(group_keys, a, b);
     if (group.order !== 0) return group as Decision<FinishedListReason>;
     const a_cost = a.prism_estimate === null ? Infinity : a.prism_estimate.ns_per_tick;
     const b_cost = b.prism_estimate === null ? Infinity : b.prism_estimate.ns_per_tick;
@@ -401,7 +388,7 @@ function prismUncertaintyOf(
     const turning_rivals: PrismPriceReversal[] = [];
     const disputed_set = new Set<PrismDisputedPartId>();
     for (const rival of prism_sorted.slice(1)) {
-        if (compareGroup(pick, rival).order !== 0 || rival.prism_estimate === null) continue;
+        if (compareListedGroup(group_keys, pick, rival).order !== 0 || rival.prism_estimate === null) continue;
         const reversal = reversalAgainstRival(
             ordinary,
             estimated_pick,
@@ -417,7 +404,7 @@ function prismUncertaintyOf(
     // Separate unpriced comparison rule: Axiom's first clock when models disagree, else Prism's second in the same group.
     const axiom_first = axiom_sorted[0];
     const candidate = axiom_first !== undefined && axiom_first.index !== pick.index ? axiom_first : prism_sorted[1];
-    const comparable = candidate !== undefined && compareGroup(pick, candidate).order === 0 && candidate.prism_estimate !== null
+    const comparable = candidate !== undefined && compareListedGroup(group_keys, pick, candidate).order === 0 && candidate.prism_estimate !== null
         ? candidate as FinishedRow & { readonly prism_estimate: PrismClockEstimate }
         : null;
     const unpriced_differences: PrismUnpricedDifference[] = comparable === null ? [] : PRISM_1_0_UNPRICED_ITEMS.flatMap(rule => {
