@@ -12,6 +12,7 @@ import { decimalOf } from "../../entities/traits/ratio";
 import { handOfItem, traitsOf, traitsOfMachine } from "../../entities/traits/traits-of";
 import { graphOf } from "../plan/feasibility/assert-feasible";
 import { buildViewOf, exact, spoilsInto } from "../plan/feasibility/demand";
+import { numberOf } from "../plan/feasibility/traps";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { OutputCyclePlan, plannedMadeOf } from "../sequence/cycle/output-cycle";
 import { solveBoundedLp, type LinearRow } from "./bounded-lp";
@@ -44,6 +45,8 @@ export interface SetpointLimitProducer {
     readonly planned_share: number | null;
     /** Highest setpoint (for all copies together) that this producer's limiting pool can reach. */
     readonly highest_setpoint: number;
+    /** Belt IDs filled by the build on this limiting pool's path without a stated outside supply. */
+    readonly assumed_internal_belts: readonly number[];
 }
 
 export interface SetpointLimitPool {
@@ -51,6 +54,8 @@ export interface SetpointLimitPool {
     readonly highest_setpoint: number;
     readonly pool: readonly { readonly kind: "machine" | "drill"; readonly id: number }[];
     readonly marked: readonly SetpointLimitProducer[];
+    /** Belt IDs filled by the build on this pool's path without a stated outside supply. */
+    readonly assumed_internal_belts: readonly number[];
 }
 
 export interface SetpointLimits {
@@ -60,9 +65,19 @@ export interface SetpointLimits {
     readonly pools: readonly SetpointLimitPool[];
     /** Lowest highest setpoint across all limiting pools (all copies together), or null when none limits the setpoint. */
     readonly highest_setpoint: number | null;
+    /** Highest setpoint (all copies together) with free target-machine shares, or null when unbounded/not needed. */
+    readonly free_share_highest_setpoint: number | null;
+    /** False when even uneven target shares cannot hold the asked setpoint ("No clock can hold this setpoint."). */
+    readonly uneven_shares_can_hold: boolean;
 }
 
-const EMPTY_LIMITS: SetpointLimits = { limited: [], pools: [], highest_setpoint: null };
+const EMPTY_LIMITS: SetpointLimits = {
+    limited: [],
+    pools: [],
+    highest_setpoint: null,
+    free_share_highest_setpoint: null,
+    uneven_shares_can_hold: true,
+};
 
 interface PlannedRate {
     readonly item: ItemRef;
@@ -408,6 +423,14 @@ export function setpointLimitsOf(config: Config): SetpointLimits {
 
     const pools: SetpointLimitPool[] = [];
     const marked_by_key = new Map<string, SetpointLimitProducer>();
+    interface CompFreeProblem {
+        readonly g_list: readonly number[];
+        readonly num_base_vars: number;
+        readonly base_rows: readonly LinearRow[];
+        readonly base_upper_bounds: readonly number[];
+        readonly group_out_flows: ReadonlyMap<string, readonly { readonly col: number; readonly coeff: number }[]>;
+    }
+    const comp_free_problems: CompFreeProblem[] = [];
 
     for (const [root, g_list] of comp_groups) {
         if (!g_list.some(g => groups[g].target_req !== null)) continue;
@@ -425,7 +448,7 @@ export function setpointLimitsOf(config: Config): SetpointLimits {
             return col;
         };
 
-        const rows: LinearRow[] = [];
+        const base_rows: LinearRow[] = [];
         const group_out_flows = new Map<string, { col: number; coeff: number }[]>();
         const hub_in_flows = new Map<string, number[]>();
         const hub_out_flows = new Map<string, { col: number; coeff: number }[]>();
@@ -456,7 +479,7 @@ export function setpointLimitsOf(config: Config): SetpointLimits {
                         if (src.kind === "group") pushTo(group_out_flows, `${src.idx}\0${k}`, { col: f_col, coeff: 1 });
                         else pushTo(hub_out_flows, `${k}\0${src.hub}`, { col: f_col, coeff: 1 });
                     }
-                    rows.push({ coeffs, rhs: 0 });
+                    base_rows.push({ coeffs, rhs: 0 });
                 }
             }
         }
@@ -495,13 +518,14 @@ export function setpointLimitsOf(config: Config): SetpointLimits {
                 const outs = hub_out_flows.get(key) ?? [];
                 const exp_amt = export_by_hub.get(key) ?? 0;
                 if (outs.length === 0 && exp_amt === 0) continue;
-                rows.push({
+                base_rows.push({
                     coeffs: [...outs.map(({ col, coeff }) => ({ col, val: coeff })), ...ins.map(col => ({ col, val: -1 }))],
                     rhs: -exp_amt,
                 });
             }
         }
 
+        const rows: LinearRow[] = [...base_rows];
         for (let idx = 0; idx < g_list.length; idx++) {
             const group = groups[g_list[idx]];
             const req = group.target_req;
@@ -524,9 +548,79 @@ export function setpointLimitsOf(config: Config): SetpointLimits {
         const num_vars = next_col;
         const objective = new Array<number>(num_vars).fill(0);
         objective[T_COL] = 1;
-        const upper_bounds = new Array<number>(num_vars).fill(Infinity);
-        for (let idx = 0; idx < g_list.length; idx++) upper_bounds[localCol(idx)] = groups[g_list[idx]].cap_crafts;
-        for (const [col, ub] of extra_upper_bounds) upper_bounds[col] = ub;
+        const base_upper_bounds = new Array<number>(num_vars).fill(Infinity);
+        for (let idx = 0; idx < g_list.length; idx++) base_upper_bounds[localCol(idx)] = groups[g_list[idx]].cap_crafts;
+        for (const [col, ub] of extra_upper_bounds) base_upper_bounds[col] = ub;
+        comp_free_problems.push({ g_list, num_base_vars: num_vars, base_rows, base_upper_bounds, group_out_flows });
+
+        // Forward adjacency for tracing unstated internal belts downstream of a limiting pool
+        const group_to_hubs = new Map<number, { k: string; hub: string }[]>();
+        const group_to_groups = new Map<number, number[]>();
+        const hub_to_hubs = new Map<string, { k: string; hub: string }[]>();
+        const hub_to_groups = new Map<string, number[]>();
+        for (let idx = 0; idx < g_list.length; idx++) {
+            for (const [k, { sources }] of constrained_takes.get(groups[g_list[idx]].rep.key)!) {
+                for (const src of sources) {
+                    const src_g = group_of_producer.get(src);
+                    if (src_g !== undefined) {
+                        const src_idx = local_of_global.get(src_g);
+                        if (src_idx !== undefined) pushTo(group_to_groups, src_idx, idx);
+                    } else if (local_hubs.get(k)?.has(src)) {
+                        pushTo(hub_to_groups, `${k}\0${src}`, idx);
+                    }
+                }
+            }
+        }
+        for (const [k, hubs] of local_hubs) {
+            const transport = transport_by_item.get(k)!;
+            for (const hub of hubs) {
+                for (const src of transport.in_links.get(hub) ?? []) {
+                    const src_g = group_of_producer.get(src);
+                    if (src_g !== undefined) {
+                        const src_idx = local_of_global.get(src_g);
+                        if (src_idx !== undefined) pushTo(group_to_hubs, src_idx, { k, hub });
+                    } else if (hubs.has(src)) {
+                        pushTo(hub_to_hubs, `${k}\0${src}`, { k, hub });
+                    }
+                }
+            }
+        }
+        const internalBeltsFor = (tight: readonly number[]): number[] => {
+            const seen_groups = new Set<number>(tight);
+            const seen_hubs = new Set<string>();
+            const g_queue = [...tight];
+            const h_queue: { k: string; hub: string }[] = [];
+            const belts = new Set<number>();
+            let gi = 0, hi = 0;
+            while (gi < g_queue.length || hi < h_queue.length) {
+                while (gi < g_queue.length) {
+                    const g_idx = g_queue[gi++];
+                    for (const next_g of group_to_groups.get(g_idx) ?? []) {
+                        if (!seen_groups.has(next_g)) { seen_groups.add(next_g); g_queue.push(next_g); }
+                    }
+                    for (const next_h of group_to_hubs.get(g_idx) ?? []) {
+                        const tag = `${next_h.k}\0${next_h.hub}`;
+                        if (!seen_hubs.has(tag)) { seen_hubs.add(tag); h_queue.push(next_h); }
+                    }
+                }
+                while (hi < h_queue.length) {
+                    const { k, hub } = h_queue[hi++];
+                    const transport = transport_by_item.get(k)!;
+                    if (hub.startsWith("belt:") && !transport.stated_supply.has(hub)) belts.add(numberOf(hub));
+                    const tag = `${k}\0${hub}`;
+                    for (const next_h of hub_to_hubs.get(tag) ?? []) {
+                        const next_tag = `${next_h.k}\0${next_h.hub}`;
+                        if (!seen_hubs.has(next_tag)) { seen_hubs.add(next_tag); h_queue.push(next_h); }
+                    }
+                    for (const next_g of hub_to_groups.get(tag) ?? []) {
+                        if (!seen_groups.has(next_g)) { seen_groups.add(next_g); g_queue.push(next_g); }
+                    }
+                }
+            }
+            return [...belts].sort((a, b) => a - b);
+        };
+
+        const upper_bounds = [...base_upper_bounds];
 
         for (let round = 0; round < g_list.length; round++) {
             const outcome = solveBoundedLp(num_vars, objective, upper_bounds, rows);
@@ -546,6 +640,7 @@ export function setpointLimitsOf(config: Config): SetpointLimits {
 
             const highest_setpoint = max_per_copy * copies;
             const pool_members = tight_locals.flatMap(idx => groups[g_list[idx]].members);
+            const assumed_internal_belts = internalBeltsFor(tight_locals);
             const planned = getPlannedRates();
             const over_one = planned === null ? [] : pool_members.filter(m => {
                 const rate = planned.get(m.key);
@@ -574,20 +669,77 @@ export function setpointLimitsOf(config: Config): SetpointLimits {
                     planned_per_second: rate?.rate ?? null,
                     planned_share: rate?.share ?? null,
                     highest_setpoint,
+                    assumed_internal_belts,
                 };
             });
             for (const entry of marked) marked_by_key.set(`${entry.kind}:${entry.id}`, entry);
-            pools.push({ highest_setpoint, pool: pool_members.map(m => ({ kind: m.kind, id: m.id })), marked });
+            pools.push({
+                highest_setpoint,
+                pool: pool_members.map(m => ({ kind: m.kind, id: m.id })),
+                marked,
+                assumed_internal_belts,
+            });
 
             for (const idx of tight_locals) upper_bounds[localCol(idx)] = Infinity;
         }
     }
 
     if (pools.length === 0) return EMPTY_LIMITS;
+
+    // Solve once more per target-bearing component with free target-machine shares to tell whether uneven shares can still hold
+    let free_total_per_copy = 0;
+    let free_known = true;
+    for (const comp of comp_free_problems) {
+        const free_rows: LinearRow[] = [...comp.base_rows];
+        let free_vars = comp.num_base_vars;
+        const target_cols: number[] = [];
+        for (let idx = 0; idx < comp.g_list.length; idx++) {
+            const group = groups[comp.g_list[idx]];
+            const req = group.target_req;
+            const c_col = 1 + idx;
+            const t_col = req !== null ? free_vars++ : -1;
+            if (t_col >= 0) target_cols.push(t_col);
+            if (req !== null && (req.kind === "fluid" || req.kind === "destroyed")) {
+                free_rows.push({ coeffs: [{ col: t_col, val: 1 }, { col: c_col, val: -req.per_craft }], rhs: 0 });
+            }
+            const made_target_key = req?.kind === "made" ? itemKey(req.item) : null;
+            for (const [k, { per_craft }] of group.rep.yields) {
+                const outs = comp.group_out_flows.get(`${idx}\0${k}`) ?? [];
+                const is_made_target = k === made_target_key;
+                if (outs.length === 0 && !is_made_target) continue;
+                const coeffs: { col: number; val: number }[] = [{ col: c_col, val: -per_craft }];
+                if (is_made_target) coeffs.push({ col: t_col, val: 1 });
+                for (const { col, coeff } of outs) coeffs.push({ col, val: coeff });
+                free_rows.push({ coeffs, rhs: 0 });
+            }
+        }
+        const free_obj = new Array<number>(free_vars).fill(0);
+        for (const col of target_cols) free_obj[col] = 1;
+        const free_ub = [...comp.base_upper_bounds, ...new Array<number>(free_vars - comp.num_base_vars).fill(Infinity)];
+        const free_out = solveBoundedLp(free_vars, free_obj, free_ub, free_rows);
+        if (free_out.status === "optimal" && Number.isFinite(free_out.value)) {
+            free_total_per_copy += free_out.value;
+        } else if (free_out.status === "infeasible") {
+            free_total_per_copy += 0;
+        } else {
+            free_known = false;
+            break;
+        }
+    }
+
+    const free_share_highest_setpoint = free_known ? free_total_per_copy * copies : null;
+    const uneven_shares_can_hold = !free_known || !(asked_per_copy > free_total_per_copy * (1 + RELATIVE_MARGIN));
+
     pools.sort((a, b) => a.highest_setpoint - b.highest_setpoint);
     const limited = producers.flatMap(p => {
         const entry = marked_by_key.get(p.key);
         return entry === undefined ? [] : [entry];
     });
-    return { limited, pools, highest_setpoint: pools[0].highest_setpoint };
+    return {
+        limited,
+        pools,
+        highest_setpoint: pools[0].highest_setpoint,
+        free_share_highest_setpoint,
+        uneven_shares_can_hold,
+    };
 }

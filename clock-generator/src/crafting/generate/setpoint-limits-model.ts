@@ -32,6 +32,8 @@ export interface TargetRequirement {
     readonly kind: "made" | "fluid" | "destroyed";
     readonly item: ItemRef;
     readonly coeff_per_target: number;
+    /** Target items produced (or net-destroyed) per craft of this producer, used for free-share solves. */
+    readonly per_craft: number;
 }
 
 /** Transport graph for one item: directed links, producer reachability, outside supply, and bounded lane supplies. */
@@ -90,7 +92,7 @@ export function targetRequirementsOf(config: Config, view: BuildView): Map<strin
         if (destroyers.length === 0) return reqs;
         const total_hand = destroyers.reduce((sum, it) => sum + it.hand, 0);
         for (const { d, net, hand } of destroyers) {
-            reqs.set(d.member.key, { kind: "destroyed", item: target.item, coeff_per_target: (hand / total_hand) / net });
+            reqs.set(d.member.key, { kind: "destroyed", item: target.item, coeff_per_target: (hand / total_hand) / net, per_craft: net });
         }
         return reqs;
     }
@@ -103,7 +105,8 @@ export function targetRequirementsOf(config: Config, view: BuildView): Map<strin
         const total_yield = fluid_makers.reduce((sum, m) => sum + (m.yield.results.find(r => r.main) ?? m.yield.results[0]).expected_per_craft, 0);
         if (total_yield > 0) {
             for (const m of fluid_makers) {
-                reqs.set(m.key, { kind: "fluid", item: target.item, coeff_per_target: 1 / total_yield });
+                const main = m.yield.results.find(r => r.main) ?? m.yield.results[0];
+                reqs.set(m.key, { kind: "fluid", item: target.item, coeff_per_target: 1 / total_yield, per_craft: main.expected_per_craft });
             }
         }
         return reqs;
@@ -116,15 +119,15 @@ export function targetRequirementsOf(config: Config, view: BuildView): Map<strin
     if (output_machines.length === 0) return reqs;
 
     const recipe_by_machine = new Map<number, RecipeRef>(config.machines.map(m => [m.id, m.recipe]));
-    const groups: { recipe: RecipeRef; members: { node: MachineNode; rate: number }[] }[] = [];
+    const groups: { recipe: RecipeRef; members: { node: MachineNode; rate: number; per_craft: number }[] }[] = [];
     for (const m of output_machines) {
         const recipe = recipe_by_machine.get(numberOf(m.key));
         if (recipe === undefined) continue;
         const main = m.yield.results.find(r => r.main) ?? m.yield.results[0];
         const rate = exact(main.per_second).toDecimal();
         const existing = groups.find(g => sameRecipe(g.recipe, recipe));
-        if (existing) existing.members.push({ node: m, rate });
-        else groups.push({ recipe, members: [{ node: m, rate }] });
+        if (existing) existing.members.push({ node: m, rate, per_craft: main.expected_per_craft });
+        else groups.push({ recipe, members: [{ node: m, rate, per_craft: main.expected_per_craft }] });
     }
 
     const total_count = groups.reduce((sum, g) => sum + g.members.length, 0);
@@ -133,9 +136,9 @@ export function targetRequirementsOf(config: Config, view: BuildView): Map<strin
     for (const group of groups) {
         const group_rate = group.members.reduce((sum, m) => sum + m.rate, 0);
         const group_share = group.members.length / total_count;
-        for (const { node, rate } of group.members) {
+        for (const { node, rate, per_craft } of group.members) {
             const weight = group_rate > 0 ? group_share * (rate / group_rate) : 1 / total_count;
-            reqs.set(node.key, { kind: "made", item: target.item, coeff_per_target: weight });
+            reqs.set(node.key, { kind: "made", item: target.item, coeff_per_target: weight, per_craft });
         }
     }
     return reqs;

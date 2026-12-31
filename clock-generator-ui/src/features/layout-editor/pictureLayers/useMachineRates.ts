@@ -10,11 +10,36 @@ import { askTargetRates, type RatesByMachine } from './machineRates';
 
 export type MachineRate = NonNullable<SceneBox['rate']>;
 
+export interface SetpointLimitsView {
+    /** Marked machines and drills, keyed by entity number. */
+    readonly by_entity: ReadonlyMap<number, SetpointLimitProducer>;
+    /** Entity numbers of every member (marked or unmarked) in the same limiting pool as each marked entity. */
+    readonly pool_peers: ReadonlyMap<number, ReadonlySet<number>>;
+    /** Build's lowest highest setpoint across all limiting pools (all copies), or null when none limits. */
+    readonly highest_setpoint: number | null;
+    /** Entity number of a marked producer in the lowest limiting pool, or null. */
+    readonly lowest_setter: number | null;
+    /** False when even free target-machine shares cannot hold the asked setpoint. */
+    readonly uneven_shares_can_hold: boolean;
+}
+
 /** A setpoint that is being typed asks once */
 const TYPING_MS = 180;
 const NONE: RatesByMachine = new Map();
-const NO_LIMITS: ReadonlyMap<number, SetpointLimitProducer> = new Map();
-const EMPTY_SETPOINT_LIMITS: SetpointLimits = { limited: [], pools: [], highest_setpoint: null };
+const NO_LIMITS: SetpointLimitsView = {
+    by_entity: new Map(),
+    pool_peers: new Map(),
+    highest_setpoint: null,
+    lowest_setter: null,
+    uneven_shares_can_hold: true,
+};
+const EMPTY_SETPOINT_LIMITS: SetpointLimits = {
+    limited: [],
+    pools: [],
+    highest_setpoint: null,
+    free_share_highest_setpoint: null,
+    uneven_shares_can_hold: true,
+};
 
 interface TargetState {
     readonly key: string;
@@ -41,13 +66,13 @@ function useTargetRates(config: Config, wanted: boolean): { rates: RatesByMachin
 }
 
 /**
- * Machines and drills that limit the setpoint, mapped by entity number.
+ * Machines and drills that limit the setpoint, mapped by entity number along with pool peers and build-wide limits.
  * Belongs to the read whose `config` it was calculated from; cancelled on change so old answers never mark a newer build.
  */
 export function useSetpointLimits(
     entities: readonly EditorEntity[],
     config: Config,
-): ReadonlyMap<number, SetpointLimitProducer> {
+): SetpointLimitsView {
     const wanted = useMemo(
         () => entities.some(entity => (entity.kind === 'machine' || entity.kind === 'drill') && entity.row !== null),
         [entities],
@@ -74,12 +99,36 @@ export function useSetpointLimits(
                 by_row.set(`${entity.kind}:${entity.row.id}`, entity.entity_number);
             }
         }
-        const map = new Map<number, SetpointLimitProducer>();
+        const by_entity = new Map<number, SetpointLimitProducer>();
         for (const entry of result.limits.limited) {
             const entity_number = by_row.get(`${entry.kind}:${entry.id}`);
-            if (entity_number !== undefined) map.set(entity_number, entry);
+            if (entity_number !== undefined) by_entity.set(entity_number, entry);
         }
-        return map.size === 0 ? NO_LIMITS : map;
+        if (by_entity.size === 0) return NO_LIMITS;
+
+        const pool_peers = new Map<number, Set<number>>();
+        let lowest_setter: number | null = null;
+        for (const pool of result.limits.pools) {
+            const members = pool.pool.flatMap(({ kind, id }) => {
+                const entity_number = by_row.get(`${kind}:${id}`);
+                return entity_number === undefined ? [] : [entity_number];
+            });
+            for (const marked of pool.marked) {
+                const entity_number = by_row.get(`${marked.kind}:${marked.id}`);
+                if (entity_number === undefined) continue;
+                if (lowest_setter === null) lowest_setter = entity_number;
+                let peers = pool_peers.get(entity_number);
+                if (peers === undefined) { peers = new Set(); pool_peers.set(entity_number, peers); }
+                for (const member of members) peers.add(member);
+            }
+        }
+        return {
+            by_entity,
+            pool_peers,
+            highest_setpoint: result.limits.highest_setpoint,
+            lowest_setter,
+            uneven_shares_can_hold: result.limits.uneven_shares_can_hold,
+        };
     }, [wanted, result, key, entities]);
 }
 

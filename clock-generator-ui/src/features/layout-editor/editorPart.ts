@@ -1,6 +1,6 @@
 import { createContext, useContext, type ComponentType } from 'react';
 import type { EditData, EditOutcome, LayoutEdit } from 'clock-generator/light';
-import type { LayoutBuild, SetpointLimitProducer } from 'clock-generator/browser';
+import type { LayoutBuild } from 'clock-generator/browser';
 import type { BuildView } from '@/components/BuildPanel';
 import type { PictureLook } from '@/utils/layoutLook';
 import type { RouteCamera } from '@/utils/layoutRouteCamera';
@@ -8,6 +8,7 @@ import type { RouteScene, SceneBox } from '@/utils/layoutRouteScene';
 import type { PictureHandle, PictureLayer, PictureTool } from '@/utils/layoutTools';
 import type { EditorEntity, SettingsKind } from './model/entities';
 import type { BuildFacts } from './model/facts';
+import type { SetpointLimitsView } from './pictureLayers/useMachineRates';
 
 /**
  * How the Layout view is extended without a change to it. A part fills the fields that it needs, in its own file in
@@ -176,8 +177,8 @@ export interface Editor {
     rates: ReadonlyMap<number, NonNullable<SceneBox['rate']>>;
     /** Engine reason when `rate_view` is `'target'` and rates at the setpoint cannot be calculated; null otherwise */
     rates_error: string | null;
-    /** Machines and drills that limit the setpoint, by entity number */
-    setpoint_limits: ReadonlyMap<number, SetpointLimitProducer>;
+    /** Machines and drills that limit the setpoint, with pool peers and build-wide limits */
+    setpoint_limits: SetpointLimitsView;
     /** The keys of the layers that are on */
     layers_on: ReadonlySet<string>;
     toggleLayer: (key: string) => void;

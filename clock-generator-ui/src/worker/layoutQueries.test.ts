@@ -35,7 +35,13 @@ it('answers a text that is no blueprint and a value that is no build with the re
 it('answers layout-setpoint-limits over the worker boundary', async () => {
     const read = await ask({ kind: 'layout-read', build: cable.build() });
     if (read.kind !== 'read' || !('config' in read)) throw new Error(JSON.stringify(read));
-    expect(await ask({ kind: 'layout-setpoint-limits', config: read.config })).toEqual({ limited: [], pools: [], highest_setpoint: null });
+    expect(await ask({ kind: 'layout-setpoint-limits', config: read.config })).toEqual({
+        limited: [],
+        pools: [],
+        highest_setpoint: null,
+        free_share_highest_setpoint: null,
+        uneven_shares_can_hold: true,
+    });
     const high = { ...read.config, setpoint: { ...read.config.setpoint, items_per_second: 1000 } };
     const over = await ask({ kind: 'layout-setpoint-limits', config: high });
     expect(over.limited.map(({ kind, id }) => `${kind}:${id}`)).toEqual(['machine:1']);

@@ -10,10 +10,11 @@ import { highestSetpointText } from './whySlower';
 export function SetpointLimitMark({ entity }: { entity: EditorEntity }) {
     const { setpoint_limits } = useBuildEditor();
     const { config } = useConfigurationState();
-    const limit = setpoint_limits.get(entity.entity_number);
+    const limit = setpoint_limits.by_entity.get(entity.entity_number);
     if (limit === undefined) return null;
+    const shown_highest = setpoint_limits.highest_setpoint ?? limit.highest_setpoint;
     const is_fluid = config.setpoint.item !== null && productKindOf(config.setpoint.item) === 'fluid';
-    const label = `Limits the setpoint (highest setpoint ${highestSetpointText(limit.highest_setpoint, is_fluid)})`;
+    const label = `Limits the setpoint (highest setpoint ${highestSetpointText(shown_highest, is_fluid)})`;
     return <Box component="span" role="img" aria-label={label} title={label}
         data-setpoint-limit-mark={entity.entity_number}
         sx={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: 'warning.main' }}>

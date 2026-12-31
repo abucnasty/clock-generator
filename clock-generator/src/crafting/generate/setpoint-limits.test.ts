@@ -165,20 +165,53 @@ describe("setpointLimitsOf", () => {
         expect(at16.limited[0].capacity_per_second).toBeCloseTo(15, 9);
         expect(at16.limited[0].planned_per_second).toBeCloseTo(16, 9);
         expect(at16.limited[0].planned_share).toBeCloseTo(16 / 15, 9);
+        expect(at16.limited[0].assumed_internal_belts).toEqual([]);
+        expect(at16.free_share_highest_setpoint).toBeCloseTo(17.5, 9);
+        expect(at16.uneven_shares_can_hold).toBe(true);
 
-        // At 18/s (refused by feasibility pass because 20 + 15 = 35 < 36 plates/s): still marks furnace 3 with 15
+        // At 18/s (refused by feasibility pass because 20 + 15 = 35 < 36 plates/s): still marks furnace 3 with 15,
+        // and even uneven shares top out at 17.5/s -> uneven_shares_can_hold is false
         const at18 = setpointLimitsOf(twoLinesConfig(18));
         expect(at18.highest_setpoint).toBeCloseTo(15, 9);
+        expect(at18.free_share_highest_setpoint).toBeCloseTo(17.5, 9);
+        expect(at18.uneven_shares_can_hold).toBe(false);
         expect(at18.limited.map(m => m.id)).toEqual([3]);
 
-        // At 22/s: two pools (furnace 3 at 15, furnace 1 at 20), build highest is lowest (15)
+        // At 22/s: two pools (furnace 3 at 15, furnace 1 at 20), build highest is lowest (15), uneven shares cannot hold
         const at22 = setpointLimitsOf(twoLinesConfig(22));
         expect(at22.highest_setpoint).toBeCloseTo(15, 9);
+        expect(at22.free_share_highest_setpoint).toBeCloseTo(17.5, 9);
+        expect(at22.uneven_shares_can_hold).toBe(false);
         expect(at22.pools).toHaveLength(2);
         expect(at22.limited.map(m => ({ id: m.id, max: Math.round(m.highest_setpoint) }))).toEqual([
             { id: 1, max: 20 },
             { id: 3, max: 15 },
         ]);
+    });
+
+    it("reports uneven_shares_can_hold=false for a single furnace alone at 15/s with 16/s asked", () => {
+        const single = (setpoint: number) => parseConfigFromObject({
+            format: 2,
+            setpoint: { item: item("iron-plate"), items_per_second: setpoint, copies: 1 },
+            machines: [
+                { id: 1, recipe: item("iron-plate"), productivity: 0, crafting_speed: 48, prototype: "electric-furnace", quality: "normal" },
+            ],
+            inserters: [
+                stackArm(1, { type: "belt", id: 1 }, { type: "machine", id: 1 }),
+                stackArm(2, { type: "machine", id: 1 }, { type: "belt", id: 2 }),
+            ],
+            belts: [
+                { id: 1, type: "turbo-transport-belt", lanes: [deadEndLane("iron-ore"), outLane(null)] },
+                { id: 2, type: "turbo-transport-belt", lanes: [outLane("iron-plate"), outLane(null)] },
+            ],
+            chests: [],
+        });
+        expect(setpointLimitsOf(single(15)).limited).toEqual([]);
+        const at16 = setpointLimitsOf(single(16));
+        expect(at16.highest_setpoint).toBeCloseTo(15, 9);
+        expect(at16.free_share_highest_setpoint).toBeCloseTo(15, 9);
+        expect(at16.uneven_shares_can_hold).toBe(false);
+        expect(at16.limited.map(m => m.id)).toEqual([1]);
     });
 
     it("lets a fast neighbour furnace make up for a slow one up to their combined wall-cell limit, then marks only the slow furnace", () => {
@@ -205,18 +238,21 @@ describe("setpointLimitsOf", () => {
             expect(setpointLimitsOf(sharedIntermediaryConfig(via, 16)).limited).toEqual([]);
             expect(setpointLimitsOf(sharedIntermediaryConfig(via, combined_max)).limited).toEqual([]);
 
-            // Above 17.5/s: only the slow furnace (3) is marked with 17.5
+            // Above 17.5/s: only the slow furnace (3) is marked with 17.5; belt without stated supply is named
             const over = setpointLimitsOf(sharedIntermediaryConfig(via, 18));
             expect(over.highest_setpoint).toBeCloseTo(combined_max, 9);
             expect(over.limited.map(m => m.id)).toEqual([3]);
+            expect(over.limited[0].assumed_internal_belts).toEqual(via === "belt" ? [3] : []);
         }
 
         // Stated supply_rate = 5 plates/s on the shared belt raises combined max to (35 + 5) / 2 = 20 gears/s
         expect(setpointLimitsOf(sharedIntermediaryConfig("belt", 19, { supply_rate: 5 })).limited).toEqual([]);
-        // At 21 gears/s (42 plates/s, equal split 21 each), both furnace 1 (cap 20) and furnace 3 (cap 15) exceed 100%
+        // At 21 gears/s (42 plates/s, equal split 21 each), both furnace 1 (cap 20) and furnace 3 (cap 15) exceed 100%,
+        // and the belt is NOT named as an unstated internal belt because its supply rate is already stated
         const over_stated = setpointLimitsOf(sharedIntermediaryConfig("belt", 21, { supply_rate: 5 }));
         expect(over_stated.highest_setpoint).toBeCloseTo(20, 9);
         expect(over_stated.limited.map(m => m.id)).toEqual([1, 3]);
+        expect(over_stated.limited.every(m => m.assumed_internal_belts.length === 0)).toBe(true);
 
         // Infinite lane end without a finite supply_rate counts as unlimited outside supply -> no mark on furnaces
         expect(setpointLimitsOf(sharedIntermediaryConfig("belt", 18, { lane_end: { kind: "infinite" } })).limited).toEqual([]);
@@ -431,16 +467,17 @@ describe("setpointLimitsOf", () => {
     });
 
     it("returns empty limits and never throws for invalid or empty configs", () => {
+        const empty = { limited: [], pools: [], highest_setpoint: null, free_share_highest_setpoint: null, uneven_shares_can_hold: true };
         const no_target = { ...twoLinesConfig(16), setpoint: { item: item("copper-cable"), items_per_second: 16, copies: 1 } };
-        expect(setpointLimitsOf(no_target)).toEqual({ limited: [], pools: [], highest_setpoint: null });
+        expect(setpointLimitsOf(no_target)).toEqual(empty);
 
         const zero_rate = { ...twoLinesConfig(16), setpoint: { item: item("iron-gear-wheel"), items_per_second: 0, copies: 1 } };
-        expect(setpointLimitsOf(zero_rate)).toEqual({ limited: [], pools: [], highest_setpoint: null });
+        expect(setpointLimitsOf(zero_rate)).toEqual(empty);
 
         const bad_recipe = {
             ...twoLinesConfig(16),
             machines: [{ ...twoLinesConfig(16).machines[0], recipe: item("not-a-real-recipe") }],
         };
-        expect(setpointLimitsOf(bad_recipe)).toEqual({ limited: [], pools: [], highest_setpoint: null });
+        expect(setpointLimitsOf(bad_recipe)).toEqual(empty);
     });
 });
