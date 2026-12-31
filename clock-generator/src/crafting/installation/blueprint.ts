@@ -446,6 +446,8 @@ export function createSignalPerInserterBlueprint(
      * none, or the clock is a subtick clock, the combinators stand in one row in the order of their entity ids.
      */
     turns: readonly TurnGroup[] = [],
+    /** Short reason lines for unclocked machine drills, placed on the clock decider when they fit */
+    drill_reasons: readonly string[] = [],
 ): SignalPerInserterBlueprint {
 
     const inventory_transfers = history.getAllTransfers()
@@ -558,7 +560,7 @@ export function createSignalPerInserterBlueprint(
     const metadata = blueprintMetadata(final_output_item_name, cycle, entity_registry, window_cycle_line, [
         ...sorted_entity_ids.flatMap(entity_id => [entity_id, ...(history.merged_entities.get(entity_id.id) ?? [])]),
         ...fuel_inserter_clocks.map(inserter_clock => inserter_clock.inserter_id),
-    ], window_cycle_desc, { fluid, drills: sorted_entity_ids.concat(fuel_inserter_clocks.map(it => it.inserter_id)).some(entity_id => EntityId.isDrill(entity_id)), modulo });
+    ], window_cycle_desc, { fluid, drills: sorted_entity_ids.concat(fuel_inserter_clocks.map(it => it.inserter_id)).some(entity_id => EntityId.isDrill(entity_id)), modulo, drill_reasons: [...drill_reasons] });
 
     // The clock's network carries the count and every modulo of it, which count from 1 as well; the subtick clock is
     // on a network of its own
@@ -744,7 +746,7 @@ export function createSignalPerInserterBlueprint(
 
 function blueprintMetadata(item: ItemRef, cycle: OutputCyclePlan, registry: ReadableEntityRegistry,
     window_cycle_line: string, clocked: EntityId[], window_cycle_text: string,
-    { fluid = false, drills = false, modulo = false }: { fluid?: boolean; drills?: boolean; modulo?: boolean } = {}) {
+    { fluid = false, drills = false, modulo = false, drill_reasons = [] }: { fluid?: boolean; drills?: boolean; modulo?: boolean; drill_reasons?: string[] } = {}) {
     const icon = fluid ? `[fluid=${item.name}]` : itemIcons([item]);
     const title = FactorioDataService.itemDisplayName(item);
     return {
@@ -758,6 +760,7 @@ function blueprintMetadata(item: ItemRef, cycle: OutputCyclePlan, registry: Read
             window_cycle_text,
             drills,
             not_clocked: notClocked(registry, clocked),
+            drill_reasons,
         }),
     };
 }

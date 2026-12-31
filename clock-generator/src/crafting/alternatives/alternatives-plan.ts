@@ -35,6 +35,7 @@ import { currentRegionScope } from '../candidates/region-lift';
 import { confirmationCutApplies, madeUnderConfirmationCut, type TaskConfirmationCut } from '../trial/confirmation-cut';
 import { inFindMaker, publishFindRun } from '../run-log/find-production-preview';
 import { inStagedSlot, noteStagedSlot, stagedCaptureOn } from './staged-capture';
+import { runWithMachineDrillFallbacks } from './run-with-machine-drill-fallbacks';
 import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, PER_HAND_WINDOWS_NOTE, PRIMARY_PLANNING_MAKER, SHARED_WINDOWS_NOTE, SMALLER_TIME_STUDY_DESCRIPTION, TIME_STUDY_WINDOWS_MAKER, active_smaller_time_study_allowance, holds, observedWindowCycleExceedsLimit, onlyWhenNeeded, quietOptions, runnable, shouldRecordProof, smallerTimeStudyCauseOf, smallerTimeStudyRefusalError, withSmallerTimeStudyAllowance } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativeTask, ClockAlternativeTaskResult, ClockAlternativesPlan, SmallerTimeStudyAllowanceState, SmallerTimeStudyTaskOptions } from './alternatives-types';
 import { SkippedWindowVariant, alternativeDefinitions, primaryDefinition, primaryTaktDefinition, splitLowerSwingDefinitions, takesFuelOffABelt, withChestDrillFallbacks } from './alternatives-definitions';
@@ -132,6 +133,11 @@ export function runAlternative(
 ): ClockAlternativeTaskResult {
     if (definition.clocks !== undefined) {
         return { run: runClocks(definition, definition.clocks, config, logger, report, assessed, verification_cache, onNotMade, settle_unstable, model) };
+    }
+    if (definition.machine_drill_fallbacks !== undefined) {
+        return runWithMachineDrillFallbacks(definition, config, onNotMade,
+            (trial, onTrialNotMade) =>
+                runWithParts(model, trial, config, logger, report, assessed, verification_cache, onTrialNotMade, settle_unstable));
     }
     const runWider = definition.runWider;
     if (runWider === undefined) {

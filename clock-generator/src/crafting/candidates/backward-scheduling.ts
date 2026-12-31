@@ -5,6 +5,8 @@ import { default_logger, type Logger } from "../../common/logger";
 import { windowCycleTicks, type WindowCycle } from "../../common/subtick-window-cycle";
 import { fraction } from "../../data-types/fraction";
 import { DistinctClocks } from "../backward-scheduling/clock-parts";
+import { machineDrillWindows, withoutOwnControl, type MachineDrillFallback } from "../backward-scheduling/machine-drill-windows";
+import { type MachineDrillFallbackFailure } from "../clock/enable-control-router";
 import { proposeClocks, type Proposal, type ProposalRefusal, type ProposedClock } from "../backward-scheduling/propose";
 import { chestDrillFallbackConfig, type ChestDrillFallback } from "../generate/chest-drill-windows";
 import { userForcedTerminalSwingCount, withInternalTerminalSwingCount } from "../generate/output-swing-pass";
@@ -48,7 +50,7 @@ export interface BackwardSchedulingClock {
     /** The config that its planning run was made on, where that is not the build's own */
     readonly planned_on?: Config;
     /** With `drills` the drills into containers get longer enable windows or none, for a clock that is not stable with their fewest */
-    readonly run: (drills?: ChestDrillFallback) => BlueprintGenerationResult;
+    readonly run: (drills?: ChestDrillFallback, machine_drills?: MachineDrillFallback, failed_checks?: readonly MachineDrillFallbackFailure[]) => BlueprintGenerationResult;
 }
 
 interface PlannedPeriod {
@@ -204,29 +206,54 @@ function withRoomForChance(clocks: readonly ProposedClock[], periods: PlannedPer
 }
 
 /**
- * The clock of the windows, checked in the simulator. An inserter without windows is always enabled. The strategy plans no windows for a drill:
- * one into a machine is always enabled, and one into a container gets those of every other clock (`chestDrillWindows`). The config can set both.
+ * The clock of the windows, checked in the simulator. An inserter without windows is always enabled. A drill into a container gets the
+ * windows of every other clock (`chestDrillWindows`); a drill into a machine gets evenly spaced windows (`machineDrillWindows`). The config
+ * can set both. Retrying machine-drill windows happens around the complete alternative run (`alternatives-plan.ts`).
  */
-function madeClock(config: Config, plan: UnclockedRun, windows: WindowRecords, options: GenerateClockOptions, logger: Logger): BlueprintGenerationResult {
-    const { entity_registry, output_cycle_plan, duration } = plan.run, { ticks, exact_ticks } = duration, map = windowMap(windows);
-    const drill_ids = (config.drills?.configs ?? []).filter(it => it.target.type === "machine").map(it => EntityId.forDrill(it.id).id);
-    const left_open = new Map([...config.inserters.map((it, index) => `inserter:${it.id ?? index + 1}`), ...drill_ids]
-        .filter(id => !windows[id] && !plan.run.always_enabled_by_config.has(id))
-        .map(id => [id, { kind: "full-duty-cycle" as const, window_cycle_ticks: ticks }]));
+function madeClock(
+    config: Config,
+    plan: UnclockedRun,
+    windows: WindowRecords,
+    options: GenerateClockOptions,
+    logger: Logger,
+    machine_drills?: MachineDrillFallback,
+    failed_checks?: readonly MachineDrillFallbackFailure[],
+): BlueprintGenerationResult {
+    const { entity_registry, output_cycle_plan, duration } = plan.run, { ticks, exact_ticks } = duration, base_map = windowMap(windows);
+    const machine_drill_ids = (config.drills?.configs ?? []).filter(it => it.target.type === "machine").map(it => EntityId.forDrill(it.id).id);
     const clockedOf = (inserters: ReturnType<typeof loopInserters>) => inserters.map(it => it.entity_id.id).filter(id => windows[id]);
     const in_loop_ids = clockedOf(loopInserters(entity_registry));
     const loop_ids = [...new Set([...clockedOf(alwaysEnabledInserters(entity_registry)), ...in_loop_ids])];
-    // a loop that runs low shows it late, so windows on its inserters get the longer check
-    const loop_run = loop_ids.length === 0 ? null : verifiedCheck("loop", plan.config, map, exact_ticks ?? ticks, logger, AS_BUILT_START_PHASES,
-        undefined, LOOP_WINDOW_CHECK_TICKS, undefined, false, "wake-ups", fractionalSwingsOf(output_cycle_plan, exact_ticks), "starts");
-    const made = finishedClock(plan, map, [], { logger, loop_windows: false, fuel_consumption_view: options.fuel_consumption_view, modulo_blueprint: options.modulo_blueprint },
-        left_open, undefined, { ...(loop_run?.check.holds && { verified: { windows: map, run: loop_run } }) });
-    if (loop_run === null) return made;
-    return {
-        ...made,
-        loop_windows: { inserter_ids: loop_ids, window_count_without_loop_windows: 0, ...(in_loop_ids.length > 0 && { in_loop_ids }) },
-        ...(!loop_run.check.holds && { stability_check: { ...made.stability_check, holds: false, as_built: loop_run.check } }),
+
+    const attempt = (extra_ticks: MachineDrillFallback, fallback_reasons?: readonly MachineDrillFallbackFailure[]) => {
+        const drills = machineDrillWindows(plan.config, entity_registry, output_cycle_plan, base_map, ticks, extra_ticks, fallback_reasons);
+        const run_plan = drills.suppressed_own_ids.length === 0 ? plan : {
+            ...plan,
+            config: withoutOwnControl(plan.config, drills.suppressed_own_ids),
+            run: {
+                ...plan.run,
+                inserter_clocks: new Map([...plan.run.inserter_clocks].filter(([id]) => !drills.suppressed_own_ids.includes(id))),
+            },
+        };
+        const left_open = new Map([
+            ...[...config.inserters.map((it, index) => `inserter:${it.id ?? index + 1}`), ...machine_drill_ids]
+                .filter(id => !drills.windows.has(id) && !plan.run.always_enabled_by_config.has(id))
+                .map(id => [id, drills.left_open.get(id) ?? { kind: "full-duty-cycle" as const, window_cycle_ticks: ticks }] as const),
+        ]);
+        // a loop that runs low shows it late, so windows on its inserters get the longer check
+        const loop_run = loop_ids.length === 0 ? null : verifiedCheck("loop", run_plan.config, drills.windows, exact_ticks ?? ticks, logger, AS_BUILT_START_PHASES,
+            undefined, LOOP_WINDOW_CHECK_TICKS, undefined, false, "wake-ups", fractionalSwingsOf(output_cycle_plan, exact_ticks), "starts");
+        const made = finishedClock(run_plan, drills.windows, [], { logger, loop_windows: false, fuel_consumption_view: options.fuel_consumption_view, modulo_blueprint: options.modulo_blueprint },
+            left_open, undefined, { ...(loop_run?.check.holds && { verified: { windows: drills.windows, run: loop_run } }) });
+        const result = loop_run === null ? made : {
+            ...made,
+            loop_windows: { inserter_ids: loop_ids, window_count_without_loop_windows: 0, ...(in_loop_ids.length > 0 && { in_loop_ids }) },
+            ...(!loop_run.check.holds && { stability_check: { ...made.stability_check, holds: false, as_built: loop_run.check } }),
+        };
+        return { result, planned_ids: drills.planned_ids, config: run_plan.config };
     };
+
+    return attempt(machine_drills ?? 0, failed_checks).result;
 }
 
 /**
@@ -246,9 +273,9 @@ export function backwardSchedulingClocks(config: Config, options: GenerateClockO
             throw refusalError({ code: "no_planning_run", period_ticks: window_cycle_ticks }, proposal.work);
         }
         return { window_cycle_ticks, is_proven, ...(period.planned_on && { planned_on: period.planned_on }),
-            run: drills => {
+            run: (drills, machine_drills, failed_checks) => {
                 const { plan } = period, on = drills === undefined ? plan : { ...plan, config: chestDrillFallbackConfig(plan.config, drills) };
-                return madeClock(config, on, recordsOf(clock), options, logger);
+                return madeClock(config, on, recordsOf(clock), options, logger, machine_drills, failed_checks);
             } };
     });
 }
