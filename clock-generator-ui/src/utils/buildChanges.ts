@@ -5,17 +5,11 @@ import { productKindOf } from './fluids';
 import type { Config } from 'clock-generator/browser';
 import type { ChestType } from 'clock-generator/light';
 import { entityLabelIn, nameInSentence } from './entityLabel';
+import { sortedJson } from './sortedJson';
 import { COUNTS_TEXT, countsLabel, countsOf } from './targetCounts';
 
-/** The same JSON for the same values, whatever order the keys were written in */
-function canonical(value: unknown): string {
-    return JSON.stringify(value, (_, it: unknown) => it && typeof it === 'object' && !Array.isArray(it)
-        ? Object.fromEntries(Object.entries(it as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)))
-        : it);
-}
-
 /** Whether two values are the same JSON, whatever order their keys were written in */
-export const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
+export const same = (a: unknown, b: unknown) => sortedJson(a) === sortedJson(b);
 
 /** One kind of entity: its name for several, and its list in a config */
 const KINDS: { kind: LabelKind; many: string; of: (config: Config) => { id?: number }[] }[] = [

@@ -6,6 +6,7 @@
  */
 import { FactorioBlueprint } from "../../blueprints/blueprint";
 import { wire } from "../../blueprints/components";
+import { ConnectedComponents } from "../../common/connected-components";
 
 type Signals = Map<string, number>;
 
@@ -47,7 +48,8 @@ function compare(comparator: string, a: number, b: number): boolean {
 
 export class CircuitReplay {
     tick = 0;
-    private readonly parent = new Map<string, string>();
+    /** The connectors, each as "entity:connector": those that wires join are one network */
+    private readonly networks = new ConnectedComponents<string>();
     private outputs = new Map<number, Signals>();
     private readonly behavior = new Map<number, Behavior>();
     private readonly names = new Map<number, string>();
@@ -66,24 +68,13 @@ export class CircuitReplay {
             if (wire.mixesColors(connection)) {
                 throw new Error(`A wire joins ${this.describe(from, from_connector)} and ${this.describe(to, to_connector)}`);
             }
-            this.parent.set(this.find(`${from}:${from_connector}`), this.find(`${to}:${to_connector}`));
+            this.networks.join(`${from}:${from_connector}`, `${to}:${to_connector}`);
         }
         this.sums = this.sumNetworks();
     }
 
     private describe(entity_number: number, connector: number): string {
         return `the ${wire.connectorColor(connector)} connector ${connector} of ${this.names.get(entity_number) ?? "entity"} ${entity_number}`;
-    }
-
-    private find(node: string): string {
-        const up = this.parent.get(node);
-        if (up === undefined || up === node) {
-            this.parent.set(node, node);
-            return node;
-        }
-        const root = this.find(up);
-        this.parent.set(node, root);
-        return root;
     }
 
     /** Switches a constant combinator on or off */
@@ -99,14 +90,14 @@ export class CircuitReplay {
 
     /** The signals on the network at a connector of an entity now (1 and 2 are the red and green input, 3 and 4 the outputs) */
     network(entity_number: number, connector: number): Signals {
-        return this.sums.get(this.find(`${entity_number}:${connector}`)) ?? new Map();
+        return this.sums.get(this.networks.find(`${entity_number}:${connector}`)) ?? new Map();
     }
 
     private sumNetworks(): Map<string, Signals> {
         const sums = new Map<string, Signals>();
         const put = (entity_number: number, connectors: number[], signals: Signals) => {
             for (const connector of connectors) {
-                const net = this.find(`${entity_number}:${connector}`);
+                const net = this.networks.find(`${entity_number}:${connector}`);
                 const sum = sums.get(net) ?? new Map();
                 sums.set(net, sum);
                 signals.forEach((count, name) => add(sum, name, count));

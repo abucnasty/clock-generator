@@ -2,7 +2,7 @@ import { itemRef as fixtureItem } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import type { CheckedLaneRow, CheckedLanes, ClockInsight, LaneNotCheckedReason } from 'clock-generator/browser';
 import { AUTOMATION_240, checkedOf, ELECTROMAGNETIC_330, ELECTROMAGNETIC_330_TWO_SWINGS, MILITARY_240, STATES, viewsOf } from '../test/checkedLanesFixtures';
-import { CHECKED_LANES_COPY, endText, insightsShown, laneOf, lanesCountText, laneText, roleText, rowSentenceShown, stateLabelOf, stateSentence, stateTone, supplyText, togetherText, withOtherClocksOf } from './checkedLanes';
+import { CHECKED_LANES_COPY, endText, insightsShown, laneOf, lanesCountText, laneText, lineShownText, roleText, rowSentenceShown, stateLabelOf, stateSentence, stateTone, supplyText, togetherText, withOtherClocksOf } from './checkedLanes';
 
 const lanes = AUTOMATION_240.lanes;
 
@@ -35,6 +35,19 @@ describe('the cells of a row, made from its data', () => {
             'holds/not_the_cause/join_waits': 'quiet', 'short': 'loss', 'join_full': 'loss', 'takes_less': 'caution', 'rate_fits': 'caution',
             'not_checked': 'quiet', 'not_run': 'quiet',
         });
+    });
+});
+
+describe('the line above the lane table', () => {
+    it('lists the chests of one copy with commas and a last "and"', () => {
+        const { line } = checkedOf(ELECTROMAGNETIC_330, 'takt_batches_observed');
+        const chests = [{ chest_id: 4, kind: 'car', items: [] }, { chest_id: 5, kind: 'cargo-wagon', items: [] }, { chest_id: 6, kind: '', items: [] }];
+        const shown = (count: number) => lineShownText({ ...line, copies: 1, copies_trial_text: undefined, output_chests: chests.slice(0, count) });
+        expect([1, 2, 3].map(shown)).toEqual([
+            'The output goes into car 4.',
+            'The output goes into car 4 and cargo wagon 5.',
+            'The output goes into car 4, cargo wagon 5 and chest 6.',
+        ]);
     });
 });
 
