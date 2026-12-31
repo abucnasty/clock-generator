@@ -8,7 +8,16 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
-## feature: list and rank the clocks of Backward Scheduling
+## feature: clock mining drills that fill a machine in Backward Scheduling (#1722)
+
+Mining drills that fill a machine directly now receive evenly spaced enable windows in Backward Scheduling instead of staying always enabled. Five recorded builds move, all four that select Backward Scheduling keep the same selected clock, verdict, rate, wake-ups and recovery, and no clock of another strategy changes.
+
+- config-ELECTRIC_FURNACE_20: `backward_scheduling_2` stays selected (stable, 20/s, 0 wakeups/min, 864 ticks, recovery 864 ticks, signals 150 -> 200/min, deciders 4 -> 6); drills 1, 2 and 3 enabled 12, 18 and 18 ticks a period in 6 enable windows
+- config-GRENADE_240_FILLS_BELT_EXACTLY: `backward_scheduling` stays selected (stable, 240/s, 7.67 wakeups/min, 3584 ticks, recovery 3584 ticks, signals 132.9 -> 162.0/min, deciders 4 -> 5); drills 1 to 4 enabled 87 ticks a period in 29 enable windows on one shared decider
+- config-PRODUCTION_SCIENCE_120_TWO_BELTS, variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP: `backward_scheduling` stays selected (stable, 120/s, 0 wakeups/min, 336 ticks, recovery 1680 ticks, signals 278.6 -> 321.4/min, deciders 4 -> 5); drill 1 enabled 8 ticks a period in 4 enable windows
+- config-STONE_BRICK_120_DRILL_DIRECT_INSERT: `takt_batches_observed` stays selected; `backward_scheduling` and `backward_scheduling_2` stay stable (120/s, 0 wakeups/min, 72 ticks, recovery 72 ticks, signals 150 -> 200/min, deciders 1 -> 2) with drill 1 enabled 2 ticks a period in 1 enable window
+
+## feature: list and rank the clocks of Backward Scheduling (#1698)
 
 Every generation of a build that makes an item now also runs Backward Scheduling, as its last step, and lists and ranks its clocks with the others. 58 of the 106 builds select one of them. No verdict and no rate of a selected clock got worse and no clock got more wakeups. No clock of another strategy moved.
 

@@ -48,15 +48,26 @@ export function runBackwardSchedulingAlone(configuration: Config, options: Gener
             let first_reason: string | null = null, is_any_listed = false;
             for (const clock of clocks) {
                 let failure: { error: unknown } | undefined;
-                const run = () => {
-                    try {
-                        return clock.run();
-                    } catch (error) {
-                        if (isProgramError(error)) failure = { error };
-                        throw error;
-                    }
-                };
-                const { run: made } = runAlternative({ ...clock, run }, config, options.logger ?? default_logger, options.onProgressDetail, known, verification_cache,
+                const wrap = (def: AlternativeDefinition): AlternativeDefinition => ({
+                    ...def,
+                    run: () => {
+                        try {
+                            return def.run();
+                        } catch (error) {
+                            if (isProgramError(error)) failure = { error };
+                            throw error;
+                        }
+                    },
+                    ...(def.chest_drill_fallbacks && { chest_drill_fallbacks: def.chest_drill_fallbacks.map(of => () => {
+                        const next = of();
+                        return next === undefined ? undefined : wrap(next);
+                    }) }),
+                    ...(def.machine_drill_fallbacks && { machine_drill_fallbacks: def.machine_drill_fallbacks.map(of => failed_checks => {
+                        const next = of(failed_checks);
+                        return next === undefined ? undefined : wrap(next);
+                    }) }),
+                });
+                const { run: made } = runAlternative(wrap(clock), config, options.logger ?? default_logger, options.onProgressDetail, known, verification_cache,
                     ({ reason }) => { first_reason ??= reason; }, false);
                 // the maker of a clock takes every error for a clock that cannot be made
                 if (failure) throw failure.error;
