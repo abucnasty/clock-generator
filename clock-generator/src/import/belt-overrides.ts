@@ -61,7 +61,8 @@ export function drillBeltStatementFailures(
             text: "a stated secondary setpoint on lane 2",
             cause: { on: "lane", at: line_first, lane: 2, field: "export_rate" },
         });
-    } else if (lane2?.lane_end !== undefined && lane2.lane_end !== "dead_end") {
+    }
+    if (lane2?.lane_end !== undefined && lane2.lane_end !== "dead_end") {
         failures.push({
             reason: "onto-belt",
             text: "a stated lane end on lane 2",
@@ -74,7 +75,8 @@ export function drillBeltStatementFailures(
             text: "a stated secondary setpoint on lane 1",
             cause: { on: "lane", at: line_first, lane: 1, field: "export_rate" },
         });
-    } else if (lane1?.lane_end !== undefined && lane1.lane_end !== "dead_end") {
+    }
+    if (lane1?.lane_end !== undefined && lane1.lane_end !== "dead_end") {
         failures.push({
             reason: "onto-belt",
             text: "a stated lane end on lane 1",
