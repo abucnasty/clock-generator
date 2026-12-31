@@ -874,7 +874,10 @@ describe("the other lane of a line that no drop or loader feeds, once one lane i
     const lanesOf = (flows: BuildFlows) => flows.lanes.map((l) => [l.line, l.lane, l.items, l.source]);
     /** The flows with the source of lane 2 left out: the one thing that tells a fill from an answer */
     // a filled lane is marked as filled; apart from that and its source it is as if it were answered
-    const withoutSource = (flows: BuildFlows) => ({ ...flows, lanes: flows.lanes.map(({ filled: _filled, ...l }) => ({ ...l, source: "-" })) });
+    const withoutSource = (flows: BuildFlows & { applied_lanes?: unknown }) => {
+        const { applied_lanes: _applied, ...rest } = flows;
+        return { ...rest, lanes: flows.lanes.map(({ filled: _filled, ...l }) => ({ ...l, source: "-" })) };
+    };
 
     describe("with one item left for it", () => {
         const entities = line("logistic-science-pack");

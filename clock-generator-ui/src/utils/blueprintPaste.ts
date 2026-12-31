@@ -395,8 +395,8 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
 };
 
 /** Why the import gave an entity no row, by its own notes: "Left out: it takes from nothing the site reads." */
-export const leftOutReasons = (notes: readonly Pick<ImportNote, 'code'>[]): string[] =>
-    [...new Set(notes.flatMap(({ code }) => (NOTE_WORDS as Partial<Record<NoteCode, string>>)[code] ?? []))].map(text => text.charAt(0).toUpperCase() + text.slice(1));
+export const leftOutReasons = (notes: readonly Pick<ImportNote, 'code' | 'reason'>[]): string[] =>
+    [...new Set(notes.flatMap(({ code, reason }) => reason ?? (NOTE_WORDS as Partial<Record<NoteCode, string>>)[code] ?? []))].map(text => text.charAt(0).toUpperCase() + text.slice(1));
 
 /** The category row of the dialog whose read parts a note leaves out of the lists: each read part it leaves out has one such note */
 const LEFT_OUT_CATEGORY: Partial<Record<NoteCode, ImportList>> = {
@@ -543,7 +543,8 @@ export function noteText(note: NoteWords, context?: NoteContext): string {
         const field = note.code.slice('default:'.length);
         return `${FIELD_WORDS[field] ?? field}${lane}: the blueprint cannot show it, so the site took the usual value.`;
     }
-    return `${NOTE_WORDS[note.code as keyof typeof NOTE_WORDS]}${lane === '' ? '' : ` Lane ${note.lane}.`}`;
+    const base = note.reason ?? NOTE_WORDS[note.code as keyof typeof NOTE_WORDS];
+    return `${base}${lane === '' ? '' : ` Lane ${note.lane}.`}`;
 }
 
 function unreadNoteText(note: NoteWords, { pasted, copies, row, entity_number }: NoteContext): string {
@@ -622,8 +623,8 @@ export function notClockedText(code: NoteCode): string {
 }
 
 /** The words of a mining drill that the import leaves out: its note's, and for one that drops onto a belt what its lane is taken for */
-export function leftOutDrillText(code: NoteCode): string {
-    const words = noteText({ code });
+export function leftOutDrillText(code: NoteCode, reason?: string): string {
+    const words = noteText({ code, ...(reason !== undefined && { reason }) });
     return code === 'drill:onto-belt' || code.startsWith('drill:belt-') ? `${words} The site assumes this belt lane is full unless you set its supply rate.` : words;
 }
 

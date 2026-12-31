@@ -298,8 +298,8 @@ it.each([{}, { setpoint: null }, { setpoint: { item: 5, items_per_second: 'x', c
 /** The other format: the rows of the cable build */
 const rowsText = (items_per_second: number) => {
     const read = engine.readLayoutBuild(cableBuild(items_per_second), factorio_data);
-    if (read.kind !== 'read') throw new Error('no rows');
-    return serializeConfig(configToFormData(read.config!));
+    if (read.kind !== 'read' || read.status !== 'ready') throw new Error('no rows');
+    return serializeConfig(configToFormData(read.config));
 };
 /** Holds each check of a build saved as its rows; gives what answers the first one */
 function holdRowChecks() {

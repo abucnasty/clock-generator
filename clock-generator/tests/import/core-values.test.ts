@@ -28,10 +28,10 @@ const research = { ...RESEARCH, bonuses: { ...RESEARCH.bonuses, recipes: { "stee
 function caseOf(build: string, entities: readonly RawEntity[], stated: Record<number, object>, change?: (config: Config) => void): ValueCase {
     const text = encode(blueprintOf(entities)), settled = settle(text, { research, setpoint: { item: GEAR, copies: 2 } });
     const json = storedJson(text, settled.inputs, settled.build, { copy_offset: { x: 4, y: 0 } }) as { entities: { entity_number: number }[] };
-    const { config } = readJson({ ...json, entities: json.entities.map(entity => ({ ...entity, ...stated[entity.entity_number] })) });
-    if (config === null) throw new Error(`${build} gives no configuration`);
-    change?.(config);
-    return valueCaseOf(build, config);
+    const read = readJson({ ...json, entities: json.entities.map(entity => ({ ...entity, ...stated[entity.entity_number] })) });
+    if (read.status !== "ready") throw new Error(`${build} gives no configuration`);
+    change?.(read.config);
+    return valueCaseOf(build, read.config);
 }
 
 const calculated = caseOf("calculated", [...GEARS, ...steelOn("coal"), ...ROCKET], {});
@@ -113,9 +113,9 @@ function choicesOf(file: string): { setpoint: Setpoint; answers?: ImportInputs["
 const samplesAs = (): [file: string, config: () => Config][] => [
     ...sampleBlueprints().map(({ file, blueprint }): [string, () => Config] => [file, () => {
         const { setpoint, answers } = choicesOf(file), text = encode(blueprint), { build, inputs } = settle(text, { setpoint }, answers);
-        const { config, questions } = readJson(storedJson(text, inputs, build, setpoint));
-        if (config === null) throw new Error(`no configuration, with the questions ${questions.map(({ key }) => key).join(", ")}`);
-        return config;
+        const read = readJson(storedJson(text, inputs, build, setpoint));
+        if (read.status !== "ready") throw new Error(`no configuration, with the questions ${read.questions.map(({ key }) => key).join(", ")}`);
+        return read.config;
     }]),
     ...(fs.readdirSync(SAMPLES, { recursive: true }) as string[]).filter(file => /^[^.]+\.json$/.test(path.basename(file))).sort().map((file): [string, () => Config] => [file, () => sampleConfig(file)]),
 ];

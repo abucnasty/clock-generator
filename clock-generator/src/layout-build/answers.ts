@@ -2,12 +2,13 @@
 import { isItemRef, type ItemRef } from "../data/item-ref";
 import { OUTPUT_END_ANSWERS, SHARING_ANSWERS, type ImportInputs, type QuestionKind } from "../import/outcome";
 import type { EntityAddition, LaneAddition } from "./additions";
+import type { StatedOfBelt } from "../build/edits/places";
 
 /** An addition on its own. `at` is an entity number; for a `lane` it is a piece of the belt line, in an answer the first one. */
 export type Addition =
     | { [Field in keyof EntityAddition]-?: { on: "entity"; at: number; field: Field; value: NonNullable<EntityAddition[Field]> } }[keyof EntityAddition]
     | { [Field in keyof LaneAddition]-?: { on: "lane"; at: number; lane: 1 | 2; field: Field; value: Exclude<LaneAddition[Field], undefined> } }[keyof LaneAddition]
-    | { on: "belt"; at: number; field: "flow_direction"; value: number };
+    | { on: "belt"; at: number; field: "flow_direction"; value: StatedOfBelt["flow_direction"] };
 
 /** `line`: one question for the two lanes of a line, which either lane answers */
 type Place = { on: "entity"; field: keyof EntityAddition } | { on: "lane" | "line"; field: keyof LaneAddition };

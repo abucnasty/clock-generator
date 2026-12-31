@@ -960,7 +960,7 @@ it('keeps Generate enabled when a rocket silo is marked empty, blocks with plain
     expect(chestOf(now(), 5).stated.contents).toEqual([]);
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     const empty_read = page.layout?.read;
-    expect(empty_read?.kind === 'read' ? empty_read.config?.chests?.find(c => c.type === 'rocket-silo') : null).not.toHaveProperty('contents');
+    expect(empty_read?.kind === 'read' && empty_read.status === 'ready' ? empty_read.config.chests?.find(c => c.type === 'rocket-silo') : null).not.toHaveProperty('contents');
     await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
 
     // Adding starting contents to the silo shows plain-words refusal at the contents and keeps contents on config
@@ -971,7 +971,7 @@ it('keeps Generate enabled when a rocket silo is marked empty, blocks with plain
     expect(document.querySelector('[data-silo-contents-blocker]')?.textContent).toMatch(/No clock can be made from a rocket silo with starting contents/);
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     const items_read = page.layout?.read;
-    expect(items_read?.kind === 'read' ? items_read.config?.chests?.find(c => c.type === 'rocket-silo') : null).toMatchObject({
+    expect(items_read?.kind === 'read' && items_read.status === 'ready' ? items_read.config.chests?.find(c => c.type === 'rocket-silo') : null).toMatchObject({
         contents: [{ item: itemRef('iron-gear-wheel'), count: 5 }],
     });
 
@@ -1099,7 +1099,8 @@ type ReadSnapshot = {
 function readSnapshot(): ReadSnapshot {
     const read = page.layout?.read;
     if (read?.kind !== 'read') return { blockers: 1, config_null: true, silo_contents_refusal: false };
-    const { build, questions, config } = read;
+    const { build, questions } = read;
+    const config = read.status === 'ready' ? read.config : null;
     const blockers = (build.missing_circuit_recipes?.length ?? 0)
         + (build.requester_blockers?.length ?? 0)
         + (build.silo_blockers?.length ?? 0)

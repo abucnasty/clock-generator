@@ -4,28 +4,12 @@
  */
 import { sameValue } from "../build/edits/belt-statements";
 import type { EntityRecord } from "../entities/record/all";
-import type { ImportQuestion } from "../import/outcome";
 import type { Places } from "../import/question-layout";
+import type { BeltAdditionQuestion } from "../resolve/result";
 import type { Addition } from "./answers";
-import { beltAdditionOf, type LaneAddition } from "./additions";
+import { beltAdditionOf } from "./additions";
 
 export type LineAddition = Exclude<Addition, { on: "entity" }>;
-type BeltField = keyof LaneAddition | "flow_direction";
-
-/**
- * A field of a belt that pieces of one line state with different values. It always blocks, and an edit of the additions
- * answers it: no answer is stored for it.
- */
-export interface BeltAdditionQuestion {
-    kind: "belt-addition";
-    /** `belt-addition:<line>:<lane>:<field>`, the lane 0 for a field of the whole belt: entity numbers of the blueprint, never an id */
-    key: string;
-    /** As in the import's questions: the line by its first piece, and its "Belt N" */
-    subject: ImportQuestion["subject"];
-    field: BeltField;
-    /** Each value with the pieces that state it, in the order of their entity numbers */
-    values: { value: LineAddition["value"]; tiles: number[] }[];
-}
 
 const LANES = [[1, "lane_1"], [2, "lane_2"]] as const;
 

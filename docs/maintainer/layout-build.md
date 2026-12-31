@@ -74,8 +74,19 @@ A record has what the blueprint can hold by the name that the game has for it, a
 | Speed and productivity of a rocket silo | `overrides` |
 | **Cargo is taken out continuously** of a rocket silo | `remove_cargo`. Without it, the import decides |
 
-A stated value replaces the one that the engine calculated. If it has no effect, the reader names it in `unused`.
-An example is a speed for an entity that has no row.
+A stated value replaces the one that the engine calculated. Where the import uses, drops, or holds back a stated value, it marks it in `src/import/stated-marks.ts`, and `src/resolve/result.ts` gathers those marks into one `stated` list on the read (discarding marks from rejected solves and earlier tries).
+
+Each entry in `stated` has its `state` (`used`, `unused`, or `waiting`) and its `calculated` value:
+
+- `{ kind: "calculated", value }` when the import has a calculated value behind the override. `value: null` means the import states nothing here (for example, no override on the row). For a belt or lane field, one statement is the whole belt line's field, so each tile carries the value obtained when that field is cleared on the line.
+- `{ kind: "none" }` when no calculated value is known (for example, flow fields `item`, `ore`, `fuel`, `contents`, circuit answers, blocking-question answers, belt conflicts, or `unused` statements). The one exception to single-clear equality is a stated `lane_end` while a `secondary_setpoint` of the same lane is in force (stated and agreed on by the tiles of the belt): it has `{ kind: "none" }` (carrying or held back, used or unused), because a secondary setpoint replaces `lane_end` on a carrying row. When joined tiles disagree on the secondary setpoint, none is in force, so the calculated `lane_end` is named and equals the read without the stated `lane_end`.
+
+When a stated value causes the import to leave an entity out (for example, a bonus, `enable_control`, `ore`, or belt statement on a drill onto a belt, or lanes stated as empty), that value counts as `used` and the entity's note names every cause in that stage in `reason` (for a belt drill, also research, modules, beacons, or multiple copies when those would still leave it out without the stated value). Belt drills are checked in three stages — before flows (`enable_control`, belt and lane statements, speed bonus, productivity, lane 2 stack size, copies), the drill's `ore` in flows, and lane items after the rows are built — so a cause of a later stage shows only once every earlier stage has none. When an entity appears in both the whole build and the chosen section, the state from the chosen section wins. `unused` on the read holds the `unused` entries of `stated`.
+
+Each read gives one of two results:
+
+- `status: "ready"`, with `config` ready for the planner (and no `missing`).
+- `status: "partial"`, with `missing` naming every open blocker (missing setpoint item, blocking question, belt conflict, circuit recipe, requester or silo blocker, paste cause, or stated contradiction) and no `config`.
 
 A blueprint does not show if a belt stays full. For a pickup from the last tile of a straight belt, from in front, the import
 assumes `kept_fed` and gives the note `default:front-end-supply`. It assumes nothing when the build itself fills that belt. The

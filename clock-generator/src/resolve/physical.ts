@@ -35,6 +35,8 @@ export function statedContradictionsOf(
         singleItemFeeders: SingleItemFeeders;
         proven_lane_feeds: ReadonlyMap<string, readonly ItemRef[]>;
         offered_lane_answers: ReadonlyMap<string, readonly ItemRef[]>;
+        walked_stacks: ReadonlySet<string>;
+        walked_items: ReadonlySet<string>;
     },
     inputs: Pick<ImportInputs, "lane_values" | "machine_fuels">,
     data: FactorioData,
@@ -45,8 +47,7 @@ export function statedContradictionsOf(
 
     if (lane_values !== undefined) {
         const held_ids = new Set(build.layout.held_back.belts.map(({ id }) => id));
-        const walked_stacks = new Set((build.layout.walked_stack_lanes ?? []).map(({ line, lane }) => `${line}:${lane}`));
-        const walked_items = new Set((build.layout.walked_item_lanes ?? []).map(({ line, lane }) => `${line}:${lane}`));
+        const { walked_stacks, walked_items } = whole;
         const rejected_lanes = new Set(build.questions.filter(q => q.kind === "lane-item" && q.feed_conflict !== undefined).map(q => q.key));
         const active_lines = new Set(build.layout.lines
             .filter(line => line.belt !== null || held_ids.has(line.place) || line.pieces.length > 0

@@ -1,4 +1,4 @@
-import { ItemMap, ItemSet, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
+import { isItemRef, ItemMap, ItemSet, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import { ofKind } from './build-entity';
 import { canBurnFuel, soleFuelOf } from './burner-fuels';
 import type { BuildGeometry } from './geometry-paths';
@@ -89,12 +89,17 @@ export function solveFlows(
     for (const [n, r] of blueprint_recipes) recipe.set(n, r);
 
     // a drill's ore: by the rule or by an answer
-    const ore_of = new Map<number, { item: ItemRef; steps: OreStep[] }>();
+    const ore_of = new Map<number, { item: ItemRef; steps: OreStep[] }>(), used_drill_ores = new Set<number>();
     for (const d of drill_rules) {
         if (d.target === null) continue;
-        const answer = applied.get(`drill-ore:${d.entity_number}`);
-        if (answer !== undefined && answer !== null) ore_of.set(d.entity_number, { item: answer, steps: ["answered"] });
-        else if (d.final.size === 1) ore_of.set(d.entity_number, { item: [...d.final][0], steps: d.steps });
+        const key = `drill-ore:${d.entity_number}`, answer = applied.get(key);
+        if (answer !== undefined && answer !== null) {
+            ore_of.set(d.entity_number, { item: answer, steps: ["answered"] }); used_drill_ores.add(d.entity_number);
+        } else if (d.final.size === 1) {
+            const inferred = [...d.final][0], stated = own(ctx.answers, key);
+            ore_of.set(d.entity_number, { item: inferred, steps: d.steps });
+            if (isItemRef(stated) && sameItem(inferred, stated)) used_drill_ores.add(d.entity_number);
+        }
     }
     for (const d of drill_rules) {
         const ore = ore_of.get(d.entity_number);
@@ -684,23 +689,18 @@ export function solveFlows(
     const left_out: LeftOutDrill[] = [];
     for (const d of drill_rules) {
         if (d.target === null) {
-            left_out.push({ entity_number: d.entity_number, name: d.name, reason: d.left_out! });
+            left_out.push({ entity_number: d.entity_number, name: d.name, reason: d.left_out!, ...(d.note_reason && { note_reason: d.note_reason }) });
             continue;
         }
         const ore = ore_of.get(d.entity_number) ?? null;
         if (d.target.kind === "belt" && ore && !sameItem(ore.item, itemRef("stone"))) {
-            left_out.push({ entity_number: d.entity_number, name: d.name, reason: "belt-ore", target: d.target });
+            const stated_ore = ore.steps.includes("answered");
+            const note_reason = stated_ore ? "left out: it drops onto a belt and has a stated ore. The site takes such a drill only from a drill that mines stone." : undefined;
+            left_out.push({ entity_number: d.entity_number, name: d.name, reason: "belt-ore", target: d.target, ...(stated_ore && { note_reason }) });
             continue;
         }
         drills.push({ entity_number: d.entity_number, name: d.name, target: d.target, candidates: sortedOf(d.candidates), ore });
-        if (!ore) {
-            questions.push({
-                type: "drill-ore",
-                key: `drill-ore:${d.entity_number}`,
-                subject: { entity_number: d.entity_number },
-                candidates: sortedOf(d.final.size > 1 ? d.final : d.candidates),
-            });
-        }
+        if (!ore) questions.push({ type: "drill-ore", key: `drill-ore:${d.entity_number}`, subject: { entity_number: d.entity_number }, candidates: sortedOf(d.final.size > 1 ? d.final : d.candidates) });
     }
 
     const pieces: PieceLane[] = [...lane.entries()]
@@ -792,6 +792,6 @@ export function solveFlows(
     })?.n;
     const sectionSupplies = (): SectionSupplies => findSectionSupplies(ctx, drop_hands, ingredients);
     const laneDrops = () => laneDropsOf({ ...ctx, outlet_of: outlets }, handItems, products);
-    return { flows, fills, conflicts, proven_feeds, proven_lane_feeds, offered_lane_answers, used_stated_lanes, internalItems, mixed_lanes, silo_filter_mismatch, sectionSupplies, laneDrops, lane_feeds, settled_lanes,
+    return { flows, fills, conflicts, proven_feeds, proven_lane_feeds, offered_lane_answers, used_stated_lanes, used_drill_ores, internalItems, mixed_lanes, silo_filter_mismatch, sectionSupplies, laneDrops, lane_feeds, settled_lanes,
         settled_outlets: new Map([...settled_outlets].filter(([line]) => !open_lines.has(line) && !flows.lanes.some(row => row.line === line && (row.source === "answered" || row.unsettled)))) };
 }

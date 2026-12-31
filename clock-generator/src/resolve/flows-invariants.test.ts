@@ -138,11 +138,11 @@ describe("stated lane items across side-loads, splitters, multi-drops and downst
         // With a gear assembler taking from the main belt, stating iron on lane 1 keeps the clock running.
         const with_clock = storedOf(SIDE_LOAD_INSIDE, { setpoint: { item: GEAR, copies: 1 } });
         const clock_base = readOf(with_clock);
-        expect(clock_base.config).not.toBeNull();
+        expect(clock_base.status).toBe("ready");
         expect(beltLanes(clock_base, 21)).toEqual([IRON, COPPER]);
         const clock_stated = readOf(edit(with_clock, setBeltAdditions(21, { lane_1: { item: IRON } })));
         expect(clock_stated.build.stated_contradictions).toBeUndefined();
-        expect(clock_stated.config).not.toBeNull();
+        expect(clock_stated.status).toBe("ready");
         expect(clock_stated.build.belts).toEqual(clock_base.build.belts);
     });
 
@@ -268,7 +268,7 @@ describe("stated lane items across side-loads, splitters, multi-drops and downst
         const base = storedOf(DROP_AFTER_PICKUP, { setpoint: { item: GEAR, copies: 1 } });
         const stated = readOf(edit(base, setBeltAdditions(10, { lane_1: { item: IRON } })));
         expect(stated.build.stated_contradictions).toBeUndefined();
-        expect(stated.config).not.toBeNull();
+        expect(stated.status).toBe("ready");
         expect(beltLanes(stated, 10)?.[0]).toEqual(IRON);
 
         // Stating iron plate or empty upstream of a splitter into DROP_AFTER_PICKUP counts at the pickup before the post-pickup gear drop.
@@ -279,9 +279,9 @@ describe("stated lane items across side-loads, splitters, multi-drops and downst
         ], { setpoint: { item: GEAR, copies: 1 } });
         const upstream_iron = readOf(edit(with_upstream, setBeltAdditions(40, { lane_1: { item: IRON } })));
         expect(upstream_iron.build.stated_contradictions).toBeUndefined();
-        expect(upstream_iron.config).not.toBeNull();
+        expect(upstream_iron.status).toBe("ready");
         expect(beltLanes(upstream_iron, 10)?.[0]).toEqual(IRON);
-        expect(validateInserterCoverage(upstream_iron.config!)).toEqual([]);
+        if (upstream_iron.status === "ready") expect(validateInserterCoverage(upstream_iron.config)).toEqual([]);
 
         const upstream_empty = readOf(edit(with_upstream, setBeltAdditions(40, { lane_1: { item: null } })));
         expect(upstream_empty.build.stated_contradictions).toBeUndefined();
@@ -290,7 +290,8 @@ describe("stated lane items across side-loads, splitters, multi-drops and downst
         const upstream_empty_and_iron = readOf(edit(with_upstream, setBeltAdditions(40, { lane_1: { item: null }, lane_2: { item: IRON } })));
         expect(upstream_empty_and_iron.build.stated_contradictions).toBeUndefined();
         expect(beltLanes(upstream_empty_and_iron, 10)).toEqual([null, IRON]);
-        expect(validateInserterCoverage(upstream_empty_and_iron.config!)).toEqual([]);
+        expect(upstream_empty_and_iron.status).toBe("ready");
+        if (upstream_empty_and_iron.status === "ready") expect(validateInserterCoverage(upstream_empty_and_iron.config)).toEqual([]);
     });
 
     it("an upstream stated-empty lane settles a downstream burner fuel lane without asking and preserves missing-fuel coverage", () => {
@@ -311,10 +312,12 @@ describe("stated lane items across side-loads, splitters, multi-drops and downst
         ));
         expect(stated.build.stated_contradictions).toBeUndefined();
         expect(stated.questions).toEqual([]);
-        expect(stated.config).not.toBeNull();
+        expect(stated.status).toBe("ready");
         expect(beltLanes(stated, 10)).toEqual([null, ORE]);
-        expect(validateInserterCoverage(stated.config!).filter(issue => issue.is_fuel))
-            .toMatchObject([{ kind: "missing_input_inserter", item_name: COAL, is_fuel: true }]);
+        if (stated.status === "ready") {
+            expect(validateInserterCoverage(stated.config).filter(issue => issue.is_fuel))
+                .toMatchObject([{ kind: "missing_input_inserter", item_name: COAL, is_fuel: true }]);
+        }
     });
 });
 
