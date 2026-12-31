@@ -130,7 +130,7 @@ export function LaneSharingField({ value, engine_sharing, owner_name, onChange, 
  * Supply or consumption in items per second. Save the decimal on Enter or when leaving the field. With `onDraftChange`, the
  * owner keeps the entry and its problem (`draft`), so an entry that is not passed on survives the field being unmounted.
  */
-export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRate, input_aria_label, described_by, onChange, mode = 'optional', sx, draft: kept, onDraftChange }: {
+export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRate, input_aria_label, described_by, onChange, mode = 'optional', field_disabled, placeholder, shrink_label, sx, draft: kept, onDraftChange }: {
     value: number | undefined;
     capacity?: number;
     label?: string;
@@ -140,6 +140,9 @@ export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRa
     onChange: (value: number | undefined) => void;
     /** A confirmation question requires a positive answer. Optional rates can be cleared. */
     mode?: 'optional' | 'positive';
+    field_disabled?: boolean;
+    placeholder?: string;
+    shrink_label?: boolean;
     sx?: SxProps<Theme>;
     /** The entry the owner keeps, with its problem once the user left the field; null for none */
     draft?: { text: string; error: string | null } | null;
@@ -167,7 +170,9 @@ export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRa
         else if (mode === 'optional') onChange(undefined);
     };
     return <NumberField label={label} input_aria_label={input_aria_label} described_by={described_by} value={value ?? null} min={0} size="small"
-        shrink_label={label === LANE_FACT_COPY.supplyRate} placeholder={capacity === undefined ? undefined : formatNumberText(capacity, { max_decimals: 2 })}
+        disabled={field_disabled}
+        shrink_label={shrink_label ?? label === LANE_FACT_COPY.supplyRate}
+        placeholder={placeholder ?? (capacity === undefined ? undefined : formatNumberText(capacity, { max_decimals: 2 }))}
         problem={current?.committed ? (controlled ? kept?.error ?? problem : problem) : null} inputMode="text"
         draft={{
             // Keep the numerator in the draft while the user is still entering the fraction.

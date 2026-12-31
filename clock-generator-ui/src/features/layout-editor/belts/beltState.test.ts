@@ -12,11 +12,11 @@ import {
     beltConnectionsOf,
     beltFieldEdit,
     beltPieceKindOf,
+    beltStrategyLabelOf,
     beltTierOf,
     beltTierOptionsOf,
     calculatedStackSizeOf,
     lineTierOf,
-    parseBeltRate,
     parseBeltStackSize,
     rawItemDisplay,
     targetTileOf,
@@ -164,7 +164,7 @@ describe('beltState', () => {
         expect(rawItemDisplay({ name: 'mod-item', quality: 'normal' }, label)).toBe('mod-item');
     });
 
-    it('parses stack size and positive rates (including fractions)', () => {
+    it('parses stack size', () => {
         expect(parseBeltStackSize('')).toEqual({ kind: 'empty' });
         expect(parseBeltStackSize('1')).toEqual({ kind: 'valid', value: 1 });
         expect(parseBeltStackSize('4')).toEqual({ kind: 'valid', value: 4 });
@@ -172,14 +172,6 @@ describe('beltState', () => {
         expect(parseBeltStackSize('5').kind).toBe('invalid');
         expect(parseBeltStackSize('2.5').kind).toBe('invalid');
         expect(parseBeltStackSize('abc').kind).toBe('invalid');
-
-        expect(parseBeltRate('')).toEqual({ kind: 'empty' });
-        expect(parseBeltRate('1.05')).toEqual({ kind: 'valid', value: 1.05 });
-        expect(parseBeltRate('16/7')).toEqual({ kind: 'valid', value: 16 / 7 });
-        expect(parseBeltRate('0').kind).toBe('invalid');
-        expect(parseBeltRate('-2').kind).toBe('invalid');
-        expect(parseBeltRate('1/0').kind).toBe('invalid');
-        expect(parseBeltRate('abc').kind).toBe('invalid');
     });
 
     it('derives unused flags strictly from facts.unused and explains reasons', () => {
@@ -228,6 +220,14 @@ describe('beltState', () => {
         const belt = s.beltOf(3);
         const conns = beltConnectionsOf(belt, s.entities, s.facts);
         expect(conns.incoming_inserters.map(entry => entry.ref.type)).toEqual(['inserter']);
+        expect(conns.incoming_inserters[0].other_end).toEqual({ type: 'chest', id: 1 });
+        expect(conns.outgoing_inserters.map(entry => entry.ref.type)).toEqual(['inserter']);
+        expect(conns.outgoing_inserters[0].other_end).toEqual({ type: 'machine', id: 1 });
+        expect(conns.outgoing_inserters[0].near_lane).toBe(2);
+        expect(conns.outgoing_inserters[0].lane).toBeUndefined();
+        expect(conns.connected_machines).toEqual([{ type: 'machine', id: 1 }]);
+        expect(beltStrategyLabelOf(belt.row)).toBe('Normal');
+        expect(beltStrategyLabelOf(null)).toBe('—');
         expect(conns.outgoing_inserters.map(entry => entry.ref.type)).toEqual(['inserter']);
         expect(conns.incoming_drills).toEqual([]);
     });

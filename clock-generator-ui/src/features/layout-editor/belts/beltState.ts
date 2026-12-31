@@ -1,7 +1,6 @@
 import {
     isItemRef,
     laneStack,
-    rateDecimal,
     setBeltLine,
     type EditData,
     type EditOutcome,
@@ -9,9 +8,10 @@ import {
     type LayoutEdit,
 } from 'clock-generator/light';
 import { BELT_TYPES, entityTypeLabel } from '@/components/entityTypes';
-import type { BeltFormData } from '@/utils/configForm/formData';
+import { BELT_STRATEGIES, type BeltFormData } from '@/utils/configForm/formData';
+import { beltRoleLine, type FormLaneFacts } from '@/utils/laneFacts';
 import { entityKindOf } from '@/utils/layoutSizes';
-import { decimalInputToken, formatNumberText, readRate } from '@/utils/numberText';
+import { decimalInputToken, formatNumberText } from '@/utils/numberText';
 import { stateBeltEdit, type BeltPatch, type LaneField, type LaneNumber, type Stated, type StatedBelt } from '../model/belts';
 import { rowsOf, type EditorEntity, type EntityOf, type RowRef } from '../model/entities';
 import type { BeltConflict, BuildFacts, BuildQuestion } from '../model/facts';
@@ -230,44 +230,80 @@ export function parseBeltStackSize(text: string): ParsedBeltNumber {
     return { kind: 'valid', value };
 }
 
-/** Parses a positive rate (`supply_rate` or `secondary_setpoint`), accepting decimals and fractions like `16/7`. */
-export function parseBeltRate(text: string): ParsedBeltNumber {
-    const trimmed = text.trim();
-    if (trimmed === '') return { kind: 'empty' };
-    const parsed = readRate(trimmed);
-    if ('error' in parsed) return { kind: 'invalid', message: parsed.error };
-    const value = rateDecimal(parsed.value);
-    if (!Number.isFinite(value) || value <= 0) return { kind: 'invalid', message: 'Rate must be more than 0.' };
-    return { kind: 'valid', value };
+/** Effective reader role label (e.g. Input / Output) for a belt row, matching the list table. */
+export function beltRoleOf(row: BeltFormData | null, lane_facts: FormLaneFacts | null, copies: number): string | null {
+    if (row === null) return null;
+    return beltRoleLine(
+        row.lanes.flatMap((lane, at) => {
+            const fact = lane_facts?.of(row.id, (at + 1) as 1 | 2);
+            return lane.ingredient === null && !fact?.drop_spacing ? [] : [fact];
+        }),
+        copies,
+    );
+}
+
+/** Effective strategy label reported by the reader (`Normal`, `Export`, etc.). */
+export function beltStrategyLabelOf(row: BeltFormData | null): string {
+    if (row === null) return '—';
+    return BELT_STRATEGIES.find(option => option.value === (row.strategy ?? 'normal'))?.label ?? 'Normal';
+}
+
+export interface BeltConnectionEntry {
+    ref: RowRef;
+    /** Other endpoint of a connected inserter (`source` for incoming, `sink` for outgoing). */
+    other_end?: RowRef;
+    /** Lane the inserter or drill explicitly drops onto. */
+    lane?: number;
+    /** Belt lane nearest to an outgoing inserter (proximity, not necessarily the lane it pulls from). */
+    near_lane?: number;
 }
 
 export interface BeltConnections {
-    incoming_inserters: readonly { ref: RowRef; lane?: number }[];
-    outgoing_inserters: readonly { ref: RowRef; lane?: number }[];
-    incoming_drills: readonly { ref: RowRef; lane?: number }[];
+    incoming_inserters: readonly BeltConnectionEntry[];
+    outgoing_inserters: readonly BeltConnectionEntry[];
+    incoming_drills: readonly BeltConnectionEntry[];
+    connected_machines: readonly RowRef[];
 }
 
-/** Collects inserters and drills directly connected to this belt (with `whole_rows` fallback outside a section). */
+/** Collects inserters, drills, and connected machines directly at this belt (with `whole_rows` fallback outside a section). */
 export function beltConnectionsOf(
     entity: BeltEntity,
     entities: readonly EditorEntity[],
     facts: Pick<BuildFacts, 'whole_rows'>,
 ): BeltConnections {
-    const empty: BeltConnections = { incoming_inserters: [], outgoing_inserters: [], incoming_drills: [] };
+    const empty: BeltConnections = { incoming_inserters: [], outgoing_inserters: [], incoming_drills: [], connected_machines: [] };
     if (entity.id === null) return empty;
     const read_rows = entity.row !== null ? rowsOf(entities) : facts.whole_rows;
     if (read_rows === null) return empty;
     const id = entity.id;
-    const incoming_inserters = read_rows.inserters
+    const machine_ids = new Set<number>();
+    const incoming_inserters: BeltConnectionEntry[] = read_rows.inserters
         .filter(row => row.sink.type === 'belt' && row.sink.id === id)
-        .map(row => ({ ref: { type: 'inserter', id: row.id }, ...(row.sink.drop?.lane !== undefined && { lane: row.sink.drop.lane }) }));
-    const outgoing_inserters = read_rows.inserters
+        .map(row => {
+            if (row.source.type === 'machine') machine_ids.add(row.source.id);
+            return {
+                ref: { type: 'inserter', id: row.id },
+                other_end: { type: row.source.type, id: row.source.id },
+                ...(row.sink.drop?.lane !== undefined && { lane: row.sink.drop.lane }),
+            };
+        });
+    const outgoing_inserters: BeltConnectionEntry[] = read_rows.inserters
         .filter(row => row.source.type === 'belt' && row.source.id === id)
-        .map(row => ({ ref: { type: 'inserter', id: row.id }, ...(row.source.near_lane !== undefined && { lane: row.source.near_lane }) }));
-    const incoming_drills = read_rows.drills
+        .map(row => {
+            if (row.sink.type === 'machine') machine_ids.add(row.sink.id);
+            return {
+                ref: { type: 'inserter', id: row.id },
+                other_end: { type: row.sink.type, id: row.sink.id },
+                ...(row.source.near_lane !== undefined && { near_lane: row.source.near_lane }),
+            };
+        });
+    const incoming_drills: BeltConnectionEntry[] = read_rows.drills
         .filter(row => row.target.type === 'belt' && row.target.id === id)
         .map(row => ({ ref: { type: 'drill', id: row.id }, ...(row.target.type === 'belt' && { lane: row.target.drop.lane }) }));
-    return { incoming_inserters, outgoing_inserters, incoming_drills };
+    const connected_machines: RowRef[] = [...machine_ids]
+        .sort((a, b) => a - b)
+        .map(machine_id => ({ type: 'machine', id: machine_id }));
+    return { incoming_inserters, outgoing_inserters, incoming_drills, connected_machines };
 }
 
 export const formatBeltRate = (rate: number): string => `${formatNumberText(rate, { max_decimals: 2 })}/s`;

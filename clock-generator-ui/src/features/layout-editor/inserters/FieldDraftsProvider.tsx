@@ -41,7 +41,7 @@ export function FieldDraftsProvider({ entities, beltOf, children }: { entities: 
                 next.delete(key);
                 return next;
             }
-            if (existing?.text === draft.text && existing.base === draft.base) return current;
+            if (existing?.text === draft.text && (existing.error ?? null) === (draft.error ?? null) && existing.base === draft.base) return current;
             const next = new Map(current);
             next.set(key, draft);
             return next;

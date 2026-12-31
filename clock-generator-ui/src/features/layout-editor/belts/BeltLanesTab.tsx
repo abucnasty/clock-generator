@@ -1,18 +1,16 @@
-import { useId, useMemo, useState, type FocusEvent } from 'react';
+import { useId, useMemo, type FocusEvent } from 'react';
 import { Box, Button, Link, Typography } from '@mui/material';
 import { isItemRef, type LaneEnd, type LaneSharing } from 'clock-generator/light';
-import { LaneEndField, LaneSharingField } from '@/components/LaneFactFields';
+import { LaneEndField, LaneRateField, LaneSharingField } from '@/components/LaneFactFields';
 import { StackSizeField } from '@/components/StackSizeField';
 import { GameName } from '@/controls/GameName';
 import { ItemPickerField } from '@/controls/ItemPickerField';
-import { NumberField } from '@/controls/NumberField';
 import { useConfigurationState } from '@/features/configuration';
 import { useGameNames } from '@/hooks/useGameNames';
 import type { BeltFormData } from '@/utils/configForm/formData';
 import { formLaneFactsOf, LANE_FACT_COPY, type FormLaneFact } from '@/utils/laneFacts';
-import { formatNumberText } from '@/utils/numberText';
 import { useBuildEditor } from '../editorPart';
-import { useFieldDraft } from '../inserters/inserterDrafts';
+import { useFieldDraftState } from '../inserters/inserterDrafts';
 import type { CalculatedBelt, LaneNumber, StatedBelt, StatedLane } from '../model/belts';
 import type { EditorEntity } from '../model/entities';
 import { revealQuestion } from '../questions/revealBus';
@@ -23,7 +21,6 @@ import {
     beltRowOf,
     calculatedStackSizeOf,
     formatBeltRate,
-    parseBeltRate,
     parseBeltStackSize,
     rawItemDisplay,
     unusedBeltFlagsOf,
@@ -33,7 +30,7 @@ import {
 } from './beltState';
 import { BeltConflictBanner, BeltOverrideFooter, HeldByTiles, UnusedBeltCard } from './BeltTileLinks';
 
-/** Stack size override field with `useFieldDraft`, committing strictly on Enter or blur. */
+/** Stack size override field with draft text and validation error kept across tab switches. */
 function LaneStackSizeField({
     entity,
     belt,
@@ -64,34 +61,31 @@ function LaneStackSizeField({
         const current_belt = beltOf(current);
         return JSON.stringify((current_belt?.lanes[lane - 1].stated.stack_size ?? []).map(entry => entry.value)) === base_key;
     }, [entity.entity_number, lane, base_key]);
-    const [draft_text, setDraftText] = useFieldDraft(`belt:stack:${belt.line}:${lane}`, base_key, stillValid);
-    const [problem, setProblem] = useState<string | null>(null);
+    const [draft, setDraft] = useFieldDraftState(`belt:stack:${belt.line}:${lane}`, base_key, stillValid);
 
     const shown = stated ?? calculated;
-    const shown_text = draft_text ?? (shown === null ? '' : String(shown));
-    const numeric_value = draft_text !== undefined
+    const shown_text = draft !== null ? draft.text : (shown === null ? '' : String(shown));
+    const numeric_value = draft !== null
         ? (() => {
-            const parsed = parseBeltStackSize(draft_text);
+            const parsed = parseBeltStackSize(draft.text);
             return parsed.kind === 'valid' ? parsed.value : null;
         })()
         : shown;
 
     const commit = () => {
-        if (draft_text === undefined) { endStep(); return; }
-        const parsed = parseBeltStackSize(draft_text);
+        if (draft === null) { endStep(); return; }
+        const parsed = parseBeltStackSize(draft.text);
         if (parsed.kind === 'empty') {
-            setProblem(null);
-            setDraftText(undefined);
+            setDraft(null);
             if (is_set) edit(beltFieldEdit(belt, entity.entity_number, 'stack_size', lane, undefined), joins);
             endStep();
             return;
         }
         if (parsed.kind === 'invalid') {
-            setProblem(parsed.message);
+            setDraft({ text: draft.text, error: parsed.message });
             return;
         }
-        setProblem(null);
-        setDraftText(undefined);
+        setDraft(null);
         if (parsed.value !== stated) {
             edit(beltFieldEdit(belt, entity.entity_number, 'stack_size', lane, parsed.value), joins);
         }
@@ -118,12 +112,12 @@ function LaneStackSizeField({
             shrink_label
             disabled={disabled}
             described_by={is_set && !unused ? status_id : undefined}
-            problem={problem}
+            problem={draft?.error ?? null}
             onEnter={commit}
             draft={{
                 text: shown_text,
                 value: numeric_value,
-                onChange: text => { setProblem(null); setDraftText(text); },
+                onChange: text => setDraft({ text, error: null }),
             }}
         />
         {values.length > 1 && <BeltConflictBanner field="stack_size" values={values} question={conflict} />}
@@ -132,8 +126,7 @@ function LaneStackSizeField({
                 status_id={status_id}
                 calc_text={calc_text}
                 onReset={() => {
-                    setProblem(null);
-                    setDraftText(undefined);
+                    setDraft(null);
                     edit(beltFieldEdit(belt, entity.entity_number, 'stack_size', lane, undefined));
                     endStep();
                 }}
@@ -147,15 +140,14 @@ function LaneStackSizeField({
             tiles={values[0]?.tiles}
             disabled={disabled}
             onRemove={() => {
-                setProblem(null);
-                setDraftText(undefined);
+                setDraft(null);
                 edit(beltFieldEdit(belt, entity.entity_number, 'stack_size', lane, undefined));
             }}
         />}
     </Box>;
 }
 
-/** Positive rate field (`supply_rate` or `secondary_setpoint`) with `useFieldDraft`, committing strictly on Enter or blur. */
+/** Positive rate field (`supply_rate` or `secondary_setpoint`) reusing shared `LaneRateField` with draft and error kept across tab switches. */
 function LaneRateSettingField({
     entity,
     belt,
@@ -196,73 +188,34 @@ function LaneRateSettingField({
         const current_belt = beltOf(current);
         return JSON.stringify((current_belt?.lanes[lane - 1].stated[field] ?? []).map(entry => entry.value)) === base_key;
     }, [entity.entity_number, lane, field, base_key]);
-    const [draft_text, setDraftText] = useFieldDraft(`belt:${field}:${belt.line}:${lane}`, base_key, stillValid);
-    const [problem, setProblem] = useState<string | null>(null);
-
-    const shown = stated ?? null;
-    const shown_text = draft_text ?? (shown === null ? '' : String(shown));
-    const numeric_value = draft_text !== undefined
-        ? (() => {
-            const parsed = parseBeltRate(draft_text);
-            return parsed.kind === 'valid' ? parsed.value : null;
-        })()
-        : shown;
-
-    const commit = () => {
-        if (draft_text === undefined) { endStep(); return; }
-        const parsed = parseBeltRate(draft_text);
-        if (parsed.kind === 'empty') {
-            setProblem(null);
-            setDraftText(undefined);
-            if (is_set) edit(beltFieldEdit(belt, entity.entity_number, field, lane, undefined), joins);
-            endStep();
-            return;
-        }
-        if (parsed.kind === 'invalid') {
-            setProblem(parsed.message);
-            return;
-        }
-        setProblem(null);
-        setDraftText(undefined);
-        if (parsed.value !== stated) {
-            edit(beltFieldEdit(belt, entity.entity_number, field, lane, parsed.value), joins);
-        }
-        endStep();
-    };
-
-    const handleBlur = (event: FocusEvent<HTMLElement>) => {
-        if (event.currentTarget.contains(event.relatedTarget)) return;
-        commit();
-    };
+    const [draft, setDraft] = useFieldDraftState(`belt:${field}:${belt.line}:${lane}`, base_key, stillValid);
 
     const calc_text = calculated === null ? null : formatBeltRate(calculated);
-    const placeholder = is_override && calculated !== null
-        ? formatNumberText(calculated, { max_decimals: 2 })
-        : 'Not stated';
     const conflict = beltConflictFor(facts, belt, field, lane);
     const described_by = [is_override && is_set && !unused ? status_id : null, described_note_id ?? null].filter(Boolean).join(' ') || undefined;
 
     return <Box sx={{ display: 'grid', gap: 0.5, minWidth: 0, ...(is_override && is_set && !unused && {
         '& .MuiOutlinedInput-notchedOutline': { borderColor: 'info.main', borderWidth: 2 },
         '& .MuiInputLabel-root': { color: 'info.main' },
-    }) }} data-override={is_override && is_set && !unused ? '' : undefined} onBlur={handleBlur}>
-        <NumberField
+    }) }} data-override={is_override && is_set && !unused ? '' : undefined}>
+        <LaneRateField
             label={label}
             input_aria_label={`${label}, ${owner_name}`}
-            value={numeric_value}
-            min={0}
-            size="small"
+            value={stated}
+            capacity={is_override ? (calculated ?? undefined) : undefined}
+            placeholder={!is_override || calculated === null ? 'Not stated' : undefined}
             shrink_label
-            inputMode="text"
-            disabled={disabled}
-            placeholder={placeholder}
+            field_disabled={disabled}
             described_by={described_by}
-            problem={problem}
-            onEnter={commit}
-            draft={{
-                text: shown_text,
-                value: numeric_value,
-                onChange: text => { setProblem(null); setDraftText(text); },
+            draft={draft}
+            onDraftChange={setDraft}
+            onChange={next => {
+                if (next === undefined) {
+                    if (is_set) edit(beltFieldEdit(belt, entity.entity_number, field, lane, undefined), joins);
+                } else if (next !== stated) {
+                    edit(beltFieldEdit(belt, entity.entity_number, field, lane, next), joins);
+                }
+                endStep();
             }}
         />
         {values.length > 1 && <BeltConflictBanner field={field} values={values} question={conflict} />}
@@ -273,8 +226,7 @@ function LaneRateSettingField({
                         status_id={status_id}
                         calc_text={calc_text}
                         onReset={() => {
-                            setProblem(null);
-                            setDraftText(undefined);
+                            setDraft(null);
                             edit(beltFieldEdit(belt, entity.entity_number, field, lane, undefined));
                             endStep();
                         }}
@@ -286,8 +238,7 @@ function LaneRateSettingField({
                     <HeldByTiles tiles={values[0].tiles} />
                     <Link component="button" type="button" variant="caption" disabled={disabled} sx={{ fontWeight: 600 }}
                         onClick={() => {
-                            setProblem(null);
-                            setDraftText(undefined);
+                            setDraft(null);
                             edit(beltFieldEdit(belt, entity.entity_number, field, lane, undefined));
                             endStep();
                         }}>
@@ -303,8 +254,7 @@ function LaneRateSettingField({
             tiles={values[0]?.tiles}
             disabled={disabled}
             onRemove={() => {
-                setProblem(null);
-                setDraftText(undefined);
+                setDraft(null);
                 edit(beltFieldEdit(belt, entity.entity_number, field, lane, undefined));
             }}
         />}
