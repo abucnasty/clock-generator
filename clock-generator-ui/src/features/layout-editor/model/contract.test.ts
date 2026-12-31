@@ -114,14 +114,20 @@ it('takes the choice of what a circuit sets, also that it is nothing', () => {
     const { entities } = seen(cableBuild());
     const number = entities.find(entity => entity.kind === 'inserter' && entity.stated.filters !== undefined)!.entity_number;
     const build = withCircuits(cableBuild(), number, ['filters']);
+    expect(seen(build).facts.circuit_filters.get(number)).toBe(false);
     const filtersIn = (of: LayoutBuild) => { const { stated, row } = seen(of).entityOf(number, 'inserter'); return [stated.filters, row?.filters]; };
     const before = filtersIn(build);
     const chosen = made(build, stateEdit([number], { filters: [itemRef('copper-cable')] }));
+    expect(seen(chosen).facts.circuit_filters.get(number)).toBe(true);
     expect(filtersIn(chosen)[0]).toEqual([itemRef('copper-cable')]);
-    const [stated, used] = filtersIn(made(chosen, stateEdit([number], { filters: [] })));
+    const cleared = made(chosen, stateEdit([number], { filters: [] }));
+    expect(seen(cleared).facts.circuit_filters.get(number)).toBe(true);
+    const [stated, used] = filtersIn(cleared);
     expect(stated).toEqual([]);
     expect(used ?? []).toEqual([]);
-    expect(filtersIn(made(chosen, stateEdit([number], { filters: undefined })))).toEqual(before);
+    const restored = made(chosen, stateEdit([number], { filters: undefined }));
+    expect(seen(restored).facts.circuit_filters.get(number)).toBe(false);
+    expect(filtersIn(restored)).toEqual(before);
 
     const wired = withCircuits(handMade(), MACHINE, ['recipe']);
     expect(seen(wired).facts.blockers.missing_circuit_recipes).toEqual([MACHINE]);
@@ -254,6 +260,14 @@ it('has the sections and the products of a build, and uses one section until the
     expect(machinesWithRow(used)).toEqual(own.filter(number => machinesWithRow(whole.entities).includes(number)));
     // the parts are those of its own row, by the number that it has in the whole build
     for (const number of machinesWithRow(used)) expect(facts.speedPartsOf(used.find(({ entity_number }) => entity_number === number)!)).not.toBeNull();
+    // an excluded wired inserter stays in circuit_filters (unanswered as false, answered as true) and keeps its whole-build row in whole_rows
+    const excluded_ins = whole.entities.find(entity => entity.kind === 'inserter' && entity.row !== null && !own.includes(entity.entity_number))!;
+    const wired_excluded = withCircuits(build, excluded_ins.entity_number, ['filters']);
+    const seen_unanswered = seen(wired_excluded);
+    expect(seen_unanswered.facts.circuit_filters.get(excluded_ins.entity_number)).toBe(false);
+    expect(seen_unanswered.facts.whole_rows?.inserters.some(row => row.id === excluded_ins.id)).toBe(true);
+    const seen_answered = seen(made(wired_excluded, stateEdit([excluded_ins.entity_number], { filters: [itemRef('copper-cable')] })));
+    expect(seen_answered.facts.circuit_filters.get(excluded_ins.entity_number)).toBe(true);
     expect(seen(made(build, chooseSectionEdit(null))).facts.chosen).toBeNull();
 });
 
@@ -272,6 +286,19 @@ it('says of an entity what the open build says, before a read of it is in', () =
     expect(entities[0]).toMatchObject({ stated: { crafting_speed: 3 }, row: null });
     const { questions, notes, sections, chosen, beltOf } = factsOf(build, null);
     expect([questions, notes, sections, chosen, beltOf(entities[2])]).toEqual([[], [], [], null, null]);
+});
+
+it('exposes ground-pickup and ground-drop inserters with their connected entity from the read', () => {
+    const build = made(empty(), placeEntities([
+        at('assembling-machine-3', 1.5, 1.5), // 1
+        at('stack-inserter', 1.5, 3.5, { direction: 0 }), // 2: picks north from machine (1.5, 2.5), drops south on ground (1.5, 4.5)
+        at('stack-inserter', 3.5, 1.5, { direction: 4 }), // 3: picks east from ground (4.5, 1.5), drops west into machine (2.5, 1.5)
+        at('stack-inserter', 10.5, 1.5, { direction: 8 }), // 4: ground at both ends
+    ]), stateEdit([1], { recipe: recipeRef('iron-gear-wheel') }));
+    const { facts } = seen(build);
+    expect(facts.ground_inserters.get(2)).toEqual({ end: 'drop', connected: { type: 'machine', id: 1 } });
+    expect(facts.ground_inserters.get(3)).toEqual({ end: 'pickup', connected: { type: 'machine', id: 1 } });
+    expect(facts.ground_inserters.get(4)).toEqual({ end: 'both' });
 });
 
 it('keeps the same object for an entity that an edit did not change', () => {

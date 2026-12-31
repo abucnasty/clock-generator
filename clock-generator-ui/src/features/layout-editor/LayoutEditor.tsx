@@ -11,7 +11,8 @@ import { BuildEditorContext, EditorContext, entriesOf, useBuildEditor, useEditor
 import { EditorDiagram } from './EditorDiagram';
 import { EditorPicture } from './EditorPicture';
 import { EditorToolbar } from './EditorToolbar';
-import { EntitySettings } from './EntitySettings';
+import { EntitySettings, MultiEntitySettings } from './EntitySettings';
+import { FieldDraftsProvider } from './inserters/FieldDraftsProvider';
 import { piecesOf } from './model/entities';
 import { entitiesOf, entityOfTarget } from './model/showTarget';
 import { ListTables } from './ListTables';
@@ -188,24 +189,26 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
     const looks_only = view === 'diagram';
     const register = useMemo(() => <RegisterColumn filter={filter} onFilterChange={setFilter} advanced={looks_only ? null : advanced} />, [filter, advanced, looks_only]);
     const setpoint = <SetpointBar research={research} rate_draft={rate_draft} />;
-    if (view === 'list') return <BuildEditorContext value={context}><EditorContext value={editor}>
+    if (view === 'list') return <FieldDraftsProvider entities={editor.entities}><BuildEditorContext value={context}><EditorContext value={editor}>
         <Box data-layout-editor="list" sx={{ ...FRAME, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) clamp(408px, 38%, 520px)' } }}>
             <Box sx={{ ...COLUMN, position: 'relative', borderRight: { md: '1px solid var(--studio-frame)' } }}><SkipToPicture /><ListTables chosen={table} onChoose={setTable} register={register} /></Box>
             <Box sx={COLUMN}>
                 <Box sx={{ ...COLUMN, flex: '0 0 45%', minHeight: 260 }}><EditorPicture state={state} /></Box>
-                {editor.selected !== null && <EntitySettings entity={editor.selected} />}
+                {editor.selected !== null ? <EntitySettings entity={editor.selected} /> : state.selected_many !== null && <MultiEntitySettings entities={state.selected_many} />}
             </Box>
         </Box>
-    </EditorContext></BuildEditorContext>;
-    return <BuildEditorContext value={context}><EditorContext value={editor}>
+    </EditorContext></BuildEditorContext></FieldDraftsProvider>;
+    return <FieldDraftsProvider entities={editor.entities}><BuildEditorContext value={context}><EditorContext value={editor}>
         <Box data-layout-editor={view} sx={{ ...FRAME, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '408px minmax(0, 1fr)' } }}>
             <Box sx={{ ...COLUMN, position: 'relative', borderRight: { md: '1px solid var(--studio-frame)' } }}>
                 {!looks_only && <SkipToPicture />}
-                {state.settings !== null ? <EntitySettings entity={state.settings} onBack={state.closeSettings} /> : <>{looks_only ? <Box sx={{ '& > p': { px: 1.5 } }}><LookOnly hint="The Diagram only shows these. Change them in Layout.">{setpoint}</LookOnly></Box> : setpoint}{register}</>}
+                {state.settings !== null ? <EntitySettings entity={state.settings} onBack={state.closeSettings} />
+                    : state.settings_many !== null ? <MultiEntitySettings entities={state.settings_many} onBack={state.closeSettings} />
+                        : <>{looks_only ? <Box sx={{ '& > p': { px: 1.5 } }}><LookOnly hint="The Diagram only shows these. Change them in Layout.">{setpoint}</LookOnly></Box> : setpoint}{register}</>}
             </Box>
             <Box sx={{ ...COLUMN, height: { xs: '70vh', md: 'auto' }, order: { xs: -1, md: 0 } }}>
                 {looks_only ? <EditorDiagram shown={diagram_view} onLeave={setDiagramView} /> : <><EditorToolbar /><EditorPicture state={state} /></>}
             </Box>
         </Box>
-    </EditorContext></BuildEditorContext>;
+    </EditorContext></BuildEditorContext></FieldDraftsProvider>;
 }

@@ -16,6 +16,8 @@ import type { BuildFacts } from './model/facts';
 export interface EditorPart {
     /** Tabs in the settings of a kind of entity. One with the key of an earlier tab of that kind takes its place. */
     tabs?: readonly SettingsTab[];
+    /** Tabs in the settings when many entities of one kind are selected at once. */
+    multi_tabs?: readonly MultiSettingsTab[];
     /** What List shows beside the picture, in place of the register */
     tables?: readonly EditorTable[];
     /** Filters above the register, each with rows of its own. One with the key of an earlier filter takes its place. */
@@ -49,6 +51,15 @@ export interface SettingsTab {
     /** From left to right; the frame's General has 0 */
     order: number;
     content: ComponentType<{ entity: EditorEntity }>;
+}
+
+export interface MultiSettingsTab {
+    kind: SettingsKind;
+    key: string;
+    label: string;
+    /** From left to right; General has 0 */
+    order: number;
+    content: ComponentType<{ entities: readonly EditorEntity[] }>;
 }
 
 export interface EditorTable {
