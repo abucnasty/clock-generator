@@ -594,4 +594,175 @@ describe('incoming build loading disables Generate and Check only with a shared 
         expect(checkBtn().disabled).toBe(false);
         expect(header().queryByRole('status')).toBeNull();
     });
+
+    it('keeps Generate and Check only off when a Layout read settles during a held saved-build switch', async () => {
+        const layout_id = 'layout-copper-build';
+        const other_id = 'other-saved-build-layout';
+        const other_text = serializeConfig(build({
+            machines: [machine(1)], belts: [belt(1)], chests: [infinityChest(1)],
+            inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }), inserter(2)],
+        }));
+        localStorage.setItem(buildKey(layout_id), JSON.stringify(cableBuild()));
+        localStorage.setItem(buildKey(other_id), other_text);
+        localStorage.setItem(LIBRARY_KEY, JSON.stringify({
+            version: 1,
+            builds: [
+                { id: layout_id, name: 'Copper layout', item: itemRef('copper-cable'), createdAt: 2, openedAt: 2 },
+                { id: other_id, name: 'Other build', item: itemRef('iron-gear-wheel'), createdAt: 1, openedAt: 1 },
+            ],
+        }));
+        sessionStorage.setItem(TAB_BUILD_KEY, layout_id);
+
+        await mountApp();
+        await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
+
+        let releaseLayoutRead: (() => void) | null = null;
+        let releaseSavedCheck: (() => void) | null = null;
+        queryGate = async (q) => {
+            if (q.kind === 'layout-read') await new Promise<void>(r => { releaseLayoutRead = r; });
+            if (q.kind === 'saved-config') await new Promise<void>(r => { releaseSavedCheck = r; });
+        };
+
+        // Edit the Layout rate from 4 to 1.5 so a layout-read is in flight
+        const rate_input = document.getElementById('target-items-per-second') as HTMLInputElement;
+        await act(async () => { fireEvent.change(rate_input, { target: { value: '1.5' } }); });
+        await waitFor(() => expect(releaseLayoutRead).toBeTypeOf('function'), SLOW);
+
+        // Select Other build while layout-read is still held -> hold saved-config too
+        await click(header().getByRole('button', { name: /Your builds:|Copper layout/i }));
+        await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Other build'));
+        await waitFor(() => expect(releaseSavedCheck).toBeTypeOf('function'), SLOW);
+
+        // Release ONLY layout-read and let Layout's derived queries settle
+        queryGate = undefined;
+        await act(async () => { releaseLayoutRead!(); });
+        await act(async () => { await new Promise(r => setTimeout(r, 200)); });
+
+        // Generate and Check only must stay disabled while Other build can still commit
+        expect(genBtn().disabled).toBe(true);
+        expect(checkBtn().disabled).toBe(true);
+        await click(genBtn());
+        expect(validate_calls).toEqual([]);
+        expect(plan_calls).toEqual([]);
+
+        // Releasing saved-config opens Other build and restores Generate
+        await act(async () => { releaseSavedCheck!(); });
+        await waitFor(() => expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe(other_id), SLOW);
+        await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
+        expect(checkBtn().disabled).toBe(false);
+    });
+
+    it('lets the newer choice win and discards the older reply across overlapping example and saved-build loads', async () => {
+        const seedTwoBuilds = () => {
+            saveGearBuild();
+            return mountApp().then(async () => {
+                const other_id = 'other-saved-build-overlap';
+                const other_text = serializeConfig(build({
+                    machines: [machine(1)], belts: [belt(1)], chests: [infinityChest(1)],
+                    inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }), inserter(2)],
+                }));
+                localStorage.setItem(buildKey(other_id), other_text);
+                const index = JSON.parse(localStorage.getItem(LIBRARY_KEY)!);
+                index.builds.push({ id: other_id, name: 'Other build', item: itemRef('iron-gear-wheel'), createdAt: 1, openedAt: 1 });
+                localStorage.setItem(LIBRARY_KEY, JSON.stringify(index));
+                cleanup();
+                await mountApp();
+                return other_id;
+            });
+        };
+
+        // 1. Hold Other build -> pick Grenade whose fetch fails -> buttons return and late Other build is discarded
+        {
+            const other_id = await seedTwoBuilds();
+            vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+                if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(MANIFEST) };
+                return { ok: false, status: 500, text: async () => '' };
+            }));
+            let releaseSavedCheck: (() => void) | null = null;
+            queryGate = async (q) => {
+                if (q.kind === 'saved-config') await new Promise<void>(r => { releaseSavedCheck = r; });
+            };
+            await click(header().getByRole('button', { name: /Your builds:|Iron gear/i }));
+            await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Other build'));
+            await waitFor(() => expect(releaseSavedCheck).toBeTypeOf('function'), SLOW);
+
+            const dialog = await openExamplesFromMenu();
+            await click(await within(dialog).findByRole('button', { name: /Grenade/ }));
+            await waitFor(() => expect(document.querySelector('[data-message]')?.textContent).toContain('Could not load the example'), SLOW);
+            expect(genBtn().disabled).toBe(false);
+
+            // Releasing the superseded saved-config answer must NOT switch builds
+            queryGate = undefined;
+            await act(async () => { releaseSavedCheck!(); });
+            expect(sessionStorage.getItem(TAB_BUILD_KEY)).not.toBe(other_id);
+            cleanup();
+            localStorage.clear(); sessionStorage.clear();
+        }
+
+        // 2. Hold Other build -> pick Grenade (held) -> release Other build first -> Other build discarded, Grenade opens
+        {
+            const other_id = await seedTwoBuilds();
+            let releaseExample!: (text: string) => void;
+            vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+                if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(MANIFEST) };
+                return { ok: true, status: 200, text: () => new Promise<string>(r => { releaseExample = r; }) };
+            }));
+            let releaseSavedCheck: (() => void) | null = null;
+            queryGate = async (q) => {
+                if (q.kind === 'saved-config') await new Promise<void>(r => { releaseSavedCheck = r; });
+            };
+            await click(header().getByRole('button', { name: /Your builds:|Iron gear/i }));
+            await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Other build'));
+            await waitFor(() => expect(releaseSavedCheck).toBeTypeOf('function'), SLOW);
+
+            const dialog = await openExamplesFromMenu();
+            await click(await within(dialog).findByRole('button', { name: /Grenade/ }));
+            await waitFor(() => expect(releaseExample).toBeTypeOf('function'), SLOW);
+
+            // Release superseded Other build first: must be discarded and Generate stays disabled for Grenade
+            queryGate = undefined;
+            await act(async () => { releaseSavedCheck!(); });
+            expect(sessionStorage.getItem(TAB_BUILD_KEY)).not.toBe(other_id);
+            expect(genBtn().disabled).toBe(true);
+
+            // Release Grenade: opens cleanly and re-enables Generate
+            await act(async () => { releaseExample(grenadeSample); });
+            await waitFor(() => expect((document.getElementById('target-item') as HTMLInputElement)?.value).toContain('Grenade'), SLOW);
+            expect(genBtn().disabled).toBe(false);
+            cleanup();
+            localStorage.clear(); sessionStorage.clear();
+        }
+
+        // 3. Reverse: Hold Grenade -> select Other build (held) -> release Grenade first -> Grenade discarded, Other build opens
+        {
+            const other_id = await seedTwoBuilds();
+            let releaseExample!: (text: string) => void;
+            vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+                if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(MANIFEST) };
+                return { ok: true, status: 200, text: () => new Promise<string>(r => { releaseExample = r; }) };
+            }));
+            const dialog = await openExamplesFromMenu();
+            await click(await within(dialog).findByRole('button', { name: /Grenade/ }));
+            await waitFor(() => expect(releaseExample).toBeTypeOf('function'), SLOW);
+
+            let releaseSavedCheck: (() => void) | null = null;
+            queryGate = async (q) => {
+                if (q.kind === 'saved-config') await new Promise<void>(r => { releaseSavedCheck = r; });
+            };
+            await click(header().getByRole('button', { name: /Your builds:|Iron gear/i }));
+            await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Other build'));
+            await waitFor(() => expect(releaseSavedCheck).toBeTypeOf('function'), SLOW);
+
+            // Release superseded Grenade first: must be discarded and Generate stays disabled for Other build
+            await act(async () => { releaseExample(grenadeSample); });
+            expect((document.getElementById('target-item') as HTMLInputElement)?.value).not.toContain('Grenade');
+            expect(genBtn().disabled).toBe(true);
+
+            // Release Other build: opens cleanly and re-enables Generate
+            queryGate = undefined;
+            await act(async () => { releaseSavedCheck!(); });
+            await waitFor(() => expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe(other_id), SLOW);
+            expect(genBtn().disabled).toBe(false);
+        }
+    });
 });

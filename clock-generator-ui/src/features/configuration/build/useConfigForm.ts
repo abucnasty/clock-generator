@@ -23,9 +23,9 @@ export interface LayoutEditStep {
 }
 type MakeEdit = (form: ConfigFormData, change: LayoutChange, joins?: string) => ConfigFormData | null;
 
-export function useConfigForm(storage: BuildStorage) {
+export function useConfigForm(storage: BuildStorage, onBeginIncomingLoad?: () => () => void) {
     // Puts a form in place as it is, for Undo and a paste. An edit is one of `edits` instead
-    const { setConfig: replaceConfig, readAgain, ...build } = useOpenBuild(storage);
+    const { setConfig: replaceConfig, readAgain, ...build } = useOpenBuild(storage, onBeginIncomingLoad);
     const { config, unchecked } = build;
     const layout_step = useRef<LayoutEditStep | null>(null);
     /** Every edit of a layout build is made by `make`, which gives null for one that is refused */

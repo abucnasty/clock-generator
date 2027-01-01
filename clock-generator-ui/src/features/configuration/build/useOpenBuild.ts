@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import { askEngine } from '@/worker/engineClient';
 import { buildFileName, buildKey, buildSyncBanner, buildTitles, classifyStorageEvent, copyName, decideBuildSync, INITIAL_BUILD_SYNC, isEditHeldByConflict, LIBRARY_KEY, mostRecent, nextConflict, NO_CONFLICT, otherTabProblemMessage, REFUSED_BUILD_DOWNLOAD, refusedOpenNotice, refusedStartNotice, removeBuild, renameBuild as renameIndexBuild, SAVED_AGAIN_MESSAGE, setBuildItem, storedBuildStatus, touchBuild, upsertBuild, type BuildMeta, type BuildSyncBanner, type BuildSyncDecision, type BuildSyncState, type ConflictState, type LibraryIndex, UNTITLED_BUILD } from '@/utils/buildLibrary';
 import { useNotify } from '@/hooks/useMessages';
+import { useIncomingLoadSlot } from '@/hooks/useIncomingBuildLoad';
 import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
 import { emptyLayoutForm, layoutBuildOfText, layoutForm, readLayoutAgain, withLayoutRead } from '@/utils/configForm/layoutForm';
 import { downloadText } from '@/utils/downloadText';
@@ -67,8 +68,9 @@ async function checkSavedText(text: string, invalid_problem: string, failed_prob
  * Cross-tab events from `storage.subscribeOtherTabs` raise `library.conflict` once per episode on edits, warn on
  * deletion elsewhere, and refresh the build list without a reload.
  */
-export function useOpenBuild(storage: BuildStorage) {
+export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => () => void) {
     const notify = useNotify();
+    const load_slot = useIncomingLoadSlot(onBeginIncomingLoad);
     const [opened] = useState(() => storage.openLibrary(Date.now()));
     const writable = opened.writable;
     const [stored] = useState(() => readStoredBuild(storage.readBuild(opened.active_id)));
@@ -118,27 +120,38 @@ export function useOpenBuild(storage: BuildStorage) {
     const commitBuildReplacement = useCallback((expected: BuildMutationSnapshot, next: ConfigFormData, beforeCommit: () => void): boolean => {
         if (!matchesBuildMutation(expected)) return false;
         // This callback runs once in the continuation, never in a replayable React updater.
+        load_intent_ref.current++;
+        pending_load_ref.current = null;
+        load_slot.release();
         beforeCommit();
         form_ref.current = next;
         setCurrent({ id: expected.build_id, form: next, revision: ++revision_ref.current });
         return true;
-    }, [matchesBuildMutation]);
+    }, [matchesBuildMutation, load_slot]);
 
     // Two opens can begin on the same form revision. Only the latest intent may publish its answer.
-    const beginLoad = useCallback(() => {
+    const beginLoad = useCallback((track = false) => {
         const intent = ++load_intent_ref.current;
         pending_load_ref.current = intent;
+        if (track) load_slot.start();
+        else load_slot.release();
         return { intent, owner: captureBuildMutation() };
-    }, [captureBuildMutation]);
+    }, [captureBuildMutation, load_slot]);
     const isCurrentLoad = useCallback((load: ReturnType<typeof beginLoad>) =>
         load.intent === load_intent_ref.current && matchesBuildMutation(load.owner), [matchesBuildMutation]);
     const finishLoad = useCallback((load: ReturnType<typeof beginLoad>) => {
         if (load.intent !== load_intent_ref.current) return;
         pending_load_ref.current = null;
+        load_slot.release();
         const complete = initial_completion_ref.current;
         initial_completion_ref.current = null;
         complete?.();
-    }, []);
+    }, [load_slot]);
+    const retireLoad = useCallback(() => {
+        load_intent_ref.current++;
+        pending_load_ref.current = null;
+        load_slot.release();
+    }, [load_slot]);
     useEffect(() => () => { load_intent_ref.current++; }, []);
 
     const setConflict = useCallback((next: (state: ConflictState) => ConflictState) => {
@@ -194,6 +207,7 @@ export function useOpenBuild(storage: BuildStorage) {
     const show = useCallback((next: Omit<OpenBuild, 'revision'>, text: string | null) => {
         load_intent_ref.current++;
         pending_load_ref.current = null;
+        load_slot.release();
         initial_completion_ref.current = null;
         setIsLoaded(true);
         setLoadError(null);
@@ -206,7 +220,7 @@ export function useOpenBuild(storage: BuildStorage) {
         setBanner({ kind: 'none' });
         setCurrent({ ...next, revision });
         setConflict((state) => nextConflict(state, { kind: 'switched' }));
-    }, [setConflict]);
+    }, [setConflict, load_slot]);
 
     useEffect(() => {
         if (stored === null || (stored.config === null && stored.layout === null)) {
@@ -331,9 +345,12 @@ export function useOpenBuild(storage: BuildStorage) {
         const form = typeof action === 'function' ? action(previous) : action;
         // the rows of a build saved as its entities are read from it: an edit of a row alone would be gone with the next read
         if (form === previous || (form._layout !== undefined && form._layout === previous._layout)) return;
+        load_intent_ref.current++;
+        pending_load_ref.current = null;
+        load_slot.release();
         form_ref.current = form;
         setCurrent({ id: id_ref.current, form, revision: ++revision_ref.current });
-    }, []);
+    }, [load_slot]);
 
     // no step and no revision: the build says what it said before
     const showRead = useCallback((form: ConfigFormData) => {
@@ -396,7 +413,7 @@ export function useOpenBuild(storage: BuildStorage) {
     const isEditHeld = useCallback(() => isEditHeldByConflict(sync_ref.current), []);
 
     const openBuild = useCallback(async (id: string) => {
-        const load = beginLoad();
+        const load = beginLoad(true);
         const loaded = await loadBuild(id, () => isCurrentLoad(load));
         if (loaded === null || !isCurrentLoad(load)) { finishLoad(load); return false; }
         show({ id, form: loaded.form }, loaded.text);
@@ -449,7 +466,7 @@ export function useOpenBuild(storage: BuildStorage) {
     }, [ownMeta, readStoredStatus, saveTextAndIndex, commitIndex, applySync]);
 
     const deleteBuild = useCallback(async (beforeApply?: () => void) => {
-        const load = beginLoad();
+        const load = beginLoad(true);
         const deleted = ownMeta();
         const next = mostRecent(index_ref.current, deleted.id);
         // the next build is checked before anything goes, so the page never shows a build that is no longer saved
@@ -490,7 +507,7 @@ export function useOpenBuild(storage: BuildStorage) {
     const loadOtherTabVersion = useCallback(async (beforeApply: () => void) => {
         const episode = conflict_ref.current;
         if (episode.status === 'none') return false;
-        const load = beginLoad();
+        const load = beginLoad(true);
         const id = id_ref.current;
         const checked = await checkSavedText(episode.text, 'It is not a build.', 'The check failed.');
         // the click that starts this load also closes the notice, which ends the episode: only a newer save raises another
@@ -554,8 +571,9 @@ export function useOpenBuild(storage: BuildStorage) {
         banner,
         conflict,
         loadOtherTabVersion,
+        retireLoad,
         closeConflict,
-    }), [index.builds, writable, current.id, current_meta, openBuild, addSavedBuild, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, isEditHeld, banner, conflict, loadOtherTabVersion, closeConflict]);
+    }), [index.builds, writable, current.id, current_meta, openBuild, addSavedBuild, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, isEditHeld, banner, conflict, loadOtherTabVersion, retireLoad, closeConflict]);
 
     return {
         config: current.form, setConfig, resetConfig, readAgain, captureBuildMutation, commitBuildReplacement,

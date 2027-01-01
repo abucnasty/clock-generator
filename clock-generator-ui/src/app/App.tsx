@@ -104,6 +104,7 @@ function App() {
         getRecipeInfo,
     } = simulation;
 
+    const incoming_load = useIncomingBuildLoad();
     const {
         config,
         is_loaded: is_config_loaded,
@@ -141,13 +142,12 @@ function App() {
         exportable_layout,
         layout,
         resetConfig,
-    } = useConfigForm(page_builds);
+    } = useConfigForm(page_builds, incoming_load.begin);
 
+    const { retireLoad } = library;
     const build_entry_ref = useRef<BuildEntryHandle>(null);
-    const retire_library_load_ref = useRef<() => void>(() => {});
-    const retirePendingEntry = useCallback(() => { retire_library_load_ref.current(); build_entry_ref.current?.retireEntry(); }, []);
+    const retirePendingEntry = useCallback(() => { retireLoad(); build_entry_ref.current?.retireEntry(); }, [retireLoad]);
     const { offerUndo, withdrawUndo, registerEditor, isEditing } = useUndo(config, replaceConfig, is_config_loaded, library.current_id, retirePendingEntry);
-    const incoming_load = useIncomingBuildLoad();
     const fixUnavailable = useCallback((fix: InserterFixOption, issue?: InserterCoverageIssue) => inserterFixProblem({ belts: config.belts, inserters: config.inserters }, fix, issue), [config.belts, config.inserters]);
 
     const emptyLayout = useCallback(() => emptyLayoutForm(startingResearch()), []);
@@ -489,14 +489,14 @@ function App() {
     const clearForBuildChange = useCallback((reason?: 'undo') => {
         cancelRestore();
         retire_conversion_ref.current();
-        retire_library_load_ref.current();
+        retireLoad();
         build_entry_ref.current?.retireEntry();
         replacement_revision_ref.current++;
         const form_key = replaced_key_ref.current ?? undefined;
         replaced_key_ref.current = null;
         clearResults(reason ?? { form_key });
         setReplacedCount((count) => count + 1);
-    }, [cancelRestore, clearResults]);
+    }, [cancelRestore, clearResults, retireLoad]);
     const offerUndoOfBuild = useCallback((message: string, options?: Parameters<typeof offerUndo>[1], source_key?: string) => {
         const key = source_key ?? config_key_ref.current;
         replaced_key_ref.current = key === NO_ROWS_KEY ? null : key;
@@ -572,13 +572,12 @@ function App() {
 
     const stopImport = useCallback(() => build_entry_ref.current?.stopImport(), []);
     const builds = useBuildLibrary({
-        library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, beginIncomingLoad: incoming_load.begin, current_form: config, saveDeparture,
+        library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, saveDeparture,
         cancelRestore, forgetBuild, withdrawUndo, emptyLayout, closeIntro, offerUndoOfBuild,
         clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
     });
-    const { openBeside, retireLibraryLoad } = builds;
-    useLayoutEffect(() => { retire_library_load_ref.current = retireLibraryLoad; }, [retireLibraryLoad]);
-    const handleEntryStart = useCallback(() => { retire_library_load_ref.current(); if (conversion_pending) retireConversion(); }, [conversion_pending, retireConversion]);
+    const { openBeside } = builds;
+    const handleEntryStart = useCallback(() => { retireLoad(); if (conversion_pending) retireConversion(); }, [retireLoad, conversion_pending, retireConversion]);
     // One rule: a touched build stays whenever a Layout build is open or incoming (the new one opens beside it);
     // an untouched build, or form over form, takes the new one in place with Undo.
     const openIncomingBuild = useCallback((incoming: IncomingBuild): boolean => {

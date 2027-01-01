@@ -108,15 +108,26 @@ export function ConfigImportExport({
         const session = entry_request_ref.current;
         setPasteDialog(current => ({ prompt, id, session: current?.session ?? session }));
     }, []);
-    const stopImport = useCallback(() => { waiting_import_ref.current = null; waiting_load.release(); }, [waiting_load]);
+    const stopWaitingImport = useCallback(() => {
+        waiting_import_ref.current = null;
+        waiting_load.release();
+    }, [waiting_load]);
+    const stopImport = useCallback(() => {
+        stopWaitingImport();
+        if (entry_load.isActive()) {
+            entry_request_ref.current++;
+            entry_load.release();
+            paste_busy_ref.current = false;
+        }
+    }, [entry_load, stopWaitingImport]);
     const retireEntry = useCallback((keep_entry_load = false) => {
         entry_request_ref.current++;
         if (!keep_entry_load) entry_load.release();
-        stopImport();
+        stopWaitingImport();
         paste_busy_ref.current = false;
         setPasteDialog(null);
         reset();
-    }, [entry_load, reset, stopImport]);
+    }, [entry_load, reset, stopWaitingImport]);
     // what had the focus when the confirm dialog opened, for it to go back to; see handleConfirmExited
     const confirm_opener_ref = useRef<Element | null>(null);
     const [examples_open, setExamplesOpen] = useState(false);
@@ -498,6 +509,7 @@ export function ConfigImportExport({
         paste_busy_ref.current = true;
         const request = ++entry_request_ref.current;
         const endLoad = entry_load.start();
+        onEntryStart?.();
         try {
             const prompt = await startPaste(text, request);
             if (request !== entry_request_ref.current) return;
@@ -508,7 +520,7 @@ export function ConfigImportExport({
             if (request === entry_request_ref.current) paste_busy_ref.current = false;
             endLoad();
         }
-    }, [entry_load, startPaste, showPastePrompt]);
+    }, [entry_load, onEntryStart, startPaste, showPastePrompt]);
 
     const handleClosePasteDialog = useCallback(() => retireEntry(), [retireEntry]);
 

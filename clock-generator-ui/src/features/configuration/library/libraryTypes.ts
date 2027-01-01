@@ -48,5 +48,7 @@ export interface BuildLibrary {
     conflict: ConflictState;
     /** Loads the other tab's version, calling `beforeApply` just before (for Undo); false when it could not */
     loadOtherTabVersion: (beforeApply: () => void) => Promise<boolean>;
+    /** Invalidates any in-flight saved-build load (open, delete, other-tab reload) and releases its loading indicator. */
+    retireLoad: () => void;
     closeConflict: () => void;
 }
