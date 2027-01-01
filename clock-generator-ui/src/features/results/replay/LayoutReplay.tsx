@@ -18,9 +18,8 @@ import { pinnedOf } from '@/utils/layoutClockLayers';
 import { DEFAULT_LOOK, type PictureLook } from '@/utils/layoutLook';
 import type { SceneItem } from '@/utils/layoutRouteScene';
 import { secondsText } from '@/utils/numberText';
-import { clampTick, useTickScrub } from '@/utils/tickScrub';
 import { layoutReplayLayer } from './replayLayer';
-import { REPLAY_SPEEDS, useReducedMotion, useReplayHud, useReplayPlayback } from './replayPlayback';
+import { REPLAY_SPEEDS, useReducedMotion, useReplayHud, useReplayPlayback, useReplayScrub } from './replayPlayback';
 import { createLayoutReplayIndex } from './replayState';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
@@ -54,8 +53,7 @@ export function LayoutReplay({ active, picture, config, recording, status, error
         return index ? [layoutReplayLayer(index, playback.tickAt, { moving: playback.moving, reduced_motion, onFrame: syncHud })] : [];
     }, [index, playback.moving, playback.tickAt, reduced_motion, syncHud, static_tick]);
 
-    const domain = useMemo(() => ({ start: 0, end: Math.max(1, end_tick + 1) }), [end_tick]);
-    const scrub = useTickScrub(domain, disabled ? undefined : playback.seek);
+    const scrub = useReplayScrub(end_tick, disabled ? undefined : playback.seek);
     const prev_transfer = index ? adjacentTransfer(index.flow, playback.tick, -1, 0, end_tick) : null;
     const next_transfer = index ? adjacentTransfer(index.flow, playback.tick, 1, 0, end_tick) : null;
     const jumpTransfer = (direction: -1 | 1) => {
@@ -90,13 +88,14 @@ export function LayoutReplay({ active, picture, config, recording, status, error
 
     const onSliderKeyDown = (event: KeyboardEvent<HTMLElement>) => {
         if (disabled) return;
-        const next = event.key === 'ArrowRight' || event.key === 'ArrowUp' ? playback.tick + (event.shiftKey ? 15 : 1)
-            : event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? playback.tick - (event.shiftKey ? 15 : 1)
+        const current = playback.liveTick();
+        const next = event.key === 'ArrowRight' || event.key === 'ArrowUp' ? current + (event.shiftKey ? 15 : 1)
+            : event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? current - (event.shiftKey ? 15 : 1)
                 : event.key === 'Home' ? 0 : event.key === 'End' ? end_tick : null;
         if (next === null) return;
         event.preventDefault();
         event.stopPropagation();
-        playback.seek(clampTick(next, domain));
+        playback.seek(Math.max(0, Math.min(end_tick, Math.round(next))));
     };
 
     const pct = end_tick > 0 ? `${(playback.tick / end_tick) * 100}%` : '0%';

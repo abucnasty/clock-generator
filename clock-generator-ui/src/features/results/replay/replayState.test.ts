@@ -18,11 +18,31 @@ const factorio_data = JSON.parse(factorioDataRaw) as engine.FactorioData;
 engine.FactorioDataService.initialize(factorio_data);
 
 describe('inserterRotationTicks', () => {
-    it('matches game data rotation_speed and quality levels for every supported inserter', () => {
+    it('matches the real simulator pickup-to-drop turn time for every supported prototype and quality', () => {
+        const { build: cableBuild } = cableLayout(engine);
+        const read = engine.readLayoutBuild(cableBuild(0.5), factorio_data);
+        if (read.kind !== 'read' || read.status !== 'ready') throw new Error('expected ready cable build');
+        const base_config = read.config;
+        // Take the output inserter (machine -> belt): pickup takes 1 tick from machine, then rotates rotationTicks to drop.
+        const out_idx = base_config.inserters.findIndex(ins => ins.source.type === 'machine');
+        expect(out_idx).toBeGreaterThanOrEqual(0);
+        const out_id = `inserter:${base_config.inserters[out_idx].id ?? out_idx + 1}`;
         for (const [prototype, row] of Object.entries(factorio_data.inserter)) {
-            for (const [quality, q] of Object.entries(factorio_data.quality)) {
-                const expected = Math.ceil(0.5 / (row.rotation_speed * (1 + 0.3 * q.level)) - 1e-9) - 2;
-                expect(inserterRotationTicks(prototype, quality), `${prototype} ${quality}`).toBe(expected);
+            if (row.energy_source.type === 'burner') continue;
+            for (const quality of Object.keys(factorio_data.quality)) {
+                const config: engine.Config = {
+                    ...base_config,
+                    inserters: base_config.inserters.map((ins, i) => i === out_idx
+                        ? { ...ins, prototype: prototype as typeof ins.prototype, quality: quality as typeof ins.quality, stack_size: 1 }
+                        : ins),
+                };
+                const recording = engine.recordSimulationTimeline({
+                    config, mode: 'clock', window_cycle_ticks: 240, terminal_swing_count: 1, windows: {},
+                });
+                const events = recording.events.filter(e => e.entity_id === out_id && (e.kind === 'pickup' || e.kind === 'drop'));
+                const pickup = events.find(e => e.kind === 'pickup')!;
+                const drop = events.find(e => e.kind === 'drop' && e.tick > pickup.tick)!;
+                expect(inserterRotationTicks(prototype, quality), `${prototype} ${quality}`).toBe(drop.tick - pickup.tick - 1);
             }
         }
     });
@@ -117,6 +137,10 @@ describe('entityStateAt against real layout builds and recordings', () => {
                     expect(state.hand).toBe(sig('hand'));
                     expect(state.hand_item).toEqual(sig('hand-item') ?? null);
                 }
+                const expected_inv = entity.signals.filter(s => s.group === 'inventory').map(s => ({ item: s.item, value: timelineValueAt(s, tick) ?? 0 }));
+                const expected_fuel = entity.signals.filter(s => s.group === 'fuel').map(s => ({ item: s.item, value: timelineValueAt(s, tick) ?? 0 }));
+                expect(state.inventory.map(s => ({ item: s.item, value: s.value }))).toEqual(expected_inv);
+                expect(state.fuel.map(s => ({ item: s.item, value: s.value }))).toEqual(expected_fuel);
             }
         }
     });

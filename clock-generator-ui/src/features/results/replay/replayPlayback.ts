@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react';
 import { mod } from 'clock-generator/light';
 import { secondsText } from '@/utils/numberText';
 
@@ -20,22 +20,67 @@ export function useReducedMotion(): boolean {
     return useSyncExternalStore(subscribeReduced, readReduced, () => false);
 }
 
-/** Updates readout and scrubber DOM nodes directly at 60 fps without React re-renders. */
+interface HudNodes { readout: Element | null; thumb: HTMLElement | null; fill: HTMLElement | null; slider: Element | null; input: HTMLInputElement | null }
+const HUD_CACHE = new WeakMap<HTMLElement, HudNodes>();
+function hudNodesOf(bar: HTMLElement): HudNodes {
+    let nodes = HUD_CACHE.get(bar);
+    if (!nodes) {
+        nodes = {
+            readout: bar.querySelector('[data-replay-readout]'),
+            thumb: bar.querySelector<HTMLElement>('[data-replay-thumb]'),
+            fill: bar.querySelector<HTMLElement>('[data-replay-fill]'),
+            slider: bar.querySelector('[role="slider"]'),
+            input: bar.querySelector<HTMLInputElement>('[data-tick-input]'),
+        };
+        HUD_CACHE.set(bar, nodes);
+    }
+    return nodes;
+}
+
+/** Updates readout, tick input and scrubber DOM nodes directly at 60 fps without React re-renders. */
 export function useReplayHud(end_tick: number) {
     const [bar, setBar] = useState<HTMLElement | null>(null);
     const sync = useCallback((frac_tick: number) => {
         if (!bar) return;
         const shown = Math.max(0, Math.min(end_tick, Math.floor(frac_tick)));
         const pct = end_tick > 0 ? `${(shown / end_tick) * 100}%` : '0%';
-        const readout = bar.querySelector('[data-replay-readout]');
-        const thumb = bar.querySelector<HTMLElement>('[data-replay-thumb]');
-        const fill = bar.querySelector<HTMLElement>('[data-replay-fill]');
-        if (readout) readout.textContent = `${shown} / ${end_tick} · ${secondsText(shown)}`;
-        if (thumb) thumb.style.left = pct;
-        if (fill) fill.style.width = pct;
-        bar.querySelector('[role="slider"]')?.setAttribute('aria-valuenow', String(shown));
+        const nodes = hudNodesOf(bar);
+        if (nodes.readout) nodes.readout.textContent = `${shown} / ${end_tick} · ${secondsText(shown)}`;
+        if (nodes.thumb) nodes.thumb.style.left = pct;
+        if (nodes.fill) nodes.fill.style.width = pct;
+        nodes.slider?.setAttribute('aria-valuenow', String(shown));
+        if (nodes.input && document.activeElement !== nodes.input) nodes.input.value = String(shown);
     }, [bar, end_tick]);
     return { setBar, sync };
+}
+
+/** Pointer scrubbing mapped 1-to-1 to the thumb's `tick / end_tick` track coordinates. */
+export function useReplayScrub(end_tick: number, onSeek?: (tick: number) => void) {
+    const drag = useRef<{ pointer_id: number; end_tick: number } | null>(null);
+    const seekAt = (event: PointerEvent<HTMLElement>, limit: number) => {
+        if (!onSeek) return;
+        const { left, width } = event.currentTarget.getBoundingClientRect();
+        const frac = Math.max(0, Math.min(1, (event.clientX - left) / Math.max(1, width)));
+        onSeek(limit > 0 ? Math.round(frac * limit) : 0);
+    };
+    const stop = (event: PointerEvent<HTMLElement>) => {
+        if (drag.current?.pointer_id === event.pointerId) drag.current = null;
+    };
+    if (!onSeek) return undefined;
+    return {
+        onPointerDown(event: PointerEvent<HTMLElement>) {
+            if (event.button !== 0 || drag.current) return;
+            drag.current = { pointer_id: event.pointerId, end_tick };
+            event.currentTarget.setPointerCapture?.(event.pointerId);
+            seekAt(event, end_tick);
+        },
+        onPointerMove(event: PointerEvent<HTMLElement>) {
+            if (drag.current?.pointer_id === event.pointerId) seekAt(event, drag.current.end_tick);
+        },
+        onPointerUp: stop,
+        onPointerCancel: stop,
+        onLostPointerCapture: stop,
+    };
 }
 
 interface Playhead { playing: boolean; origin_ms: number; origin_tick: number; speed: number; end_tick: number; tick: number }
@@ -44,8 +89,8 @@ interface UseReplayPlaybackArgs {
 }
 
 /**
- * Owns replay transport: zero-rerender 60 fps playhead while playing, calm 4 Hz stepping under reduced motion,
- * automatic pause on `visibilitychange` or inactive tab, and reset to tick 0 on result replacement.
+ * Owns replay transport: zero-rerender 60 fps playhead while playing, calm discrete stepping under reduced motion,
+ * automatic pause on `visibilitychange`, and reset to tick 0 on result replacement.
  */
 export function useReplayPlayback({ active, identity, picture, end_tick, disabled, reduced_motion, tick, onTick }: UseReplayPlaybackArgs) {
     const [playing_state, setPlaying] = useState(false);
@@ -99,12 +144,13 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
             return () => { head.playing = false; };
         }
         head.playing = false;
-        const delta = Math.max(1, Math.round(speed));
+        const step_ms = speed < 1 ? Math.round(REDUCED_STEP_MS / speed) : REDUCED_STEP_MS;
+        const delta = speed < 1 ? 1 : Math.max(1, Math.round(speed));
         const id = window.setInterval(() => {
             const next = mod(Math.floor(head.tick) + delta, span);
             Object.assign(head, { tick: next, origin_tick: next });
             onTick(next);
-        }, REDUCED_STEP_MS);
+        }, step_ms);
         return () => window.clearInterval(id);
     }, [playing, end_tick, reduced_motion, speed, span, onTick]);
 

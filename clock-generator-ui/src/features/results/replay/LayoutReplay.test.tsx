@@ -206,15 +206,23 @@ describe('LayoutReplay in TimingResults', () => {
         fireEvent.keyDown(slider, { key: 'End' });
         expect(tick_input.value).toBe(String(real_recording.end_tick));
 
-        // Play mounts moving canvas, advances smoothly on rAF, and Pause commits settled tick
+        // Play mounts moving canvas, updates readout/slider/tick input live on rAF, and slider ArrowRight steps from live tick (30 -> 31)
         fireEvent.keyDown(slider, { key: 'Home' });
         fireEvent.click(screen.getByRole('button', { name: 'Play' }));
         expect(document.querySelector('[data-picture-moving]')).not.toBeNull();
         act(() => flushFrames(500, 1));
         expect(document.querySelector('[data-replay-readout]')?.textContent).toContain(`30 / ${real_recording.end_tick}`);
-        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
-        expect(document.querySelector('[data-picture-moving]')).toBeNull();
         expect(tick_input.value).toBe('30');
+        expect(slider.getAttribute('aria-valuenow')).toBe('30');
+        fireEvent.keyDown(slider, { key: 'ArrowRight' });
+        expect(document.querySelector('[data-picture-moving]')).toBeNull();
+        expect(tick_input.value).toBe('31');
+
+        // Pointer scrub matches thumb track coordinates 1-to-1 (clicking at 60 / end_tick lands on 60, not 61)
+        vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, real_recording.end_tick, 18));
+        fireEvent.pointerDown(slider, { button: 0, pointerId: 1, clientX: 60 });
+        fireEvent.pointerUp(slider, { button: 0, pointerId: 1, clientX: 60 });
+        expect(tick_input.value).toBe('60');
 
         // Speed SelectField changes playback rate (2x advances 60 ticks in 500 ms)
         fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Replay speed' }));
@@ -267,19 +275,24 @@ describe('LayoutReplay in TimingResults', () => {
         }
     });
 
-    it('respects prefers-reduced-motion with a notice, no moving canvas, and discrete stepping', async () => {
+    it('respects prefers-reduced-motion with a notice, no moving canvas, and distinct discrete speeds', async () => {
         vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
         stubReducedMotion(true);
         installRealRecordingSpy();
         await openLayoutReplay();
 
         expect(document.querySelector('[data-replay-notices]')?.textContent).toContain('Reduced motion');
+        const tick_input = document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')!;
+        // 1x: 1 tick per 250 ms -> 2 ticks in 500 ms
         fireEvent.click(screen.getByRole('button', { name: 'Play' }));
         expect(document.querySelector('[data-picture-moving]')).toBeNull();
-        const tick_input = document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')!;
-        expect(tick_input.value).toBe('0');
         act(() => { vi.advanceTimersByTime(500); });
-        expect(Number(tick_input.value)).toBeGreaterThanOrEqual(2);
+        expect(tick_input.value).toBe('2');
+        // 0.5x: 1 tick per 500 ms -> 1 additional tick in 500 ms (distinct from 1x)
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Replay speed' }));
+        fireEvent.click(screen.getByRole('option', { name: '0.5×' }));
+        act(() => { vi.advanceTimersByTime(500); });
+        expect(tick_input.value).toBe('3');
         fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
     });
 
@@ -368,5 +381,59 @@ describe('LayoutReplay in TimingResults', () => {
         installRealRecordingSpy();
         await openLayoutReplay({ config: sectioned_read.config, build_picture: sectioned_picture });
         expect(document.querySelector('[data-layout-replay]')).not.toBeNull();
+    });
+
+    it('renders every held inventory item including outputs on multi-ingredient machines at detail zoom', async () => {
+        const chem = chemicalSample();
+        const recording = engine.recordSimulationTimeline({
+            config: chem.config, mode: 'plan', window_cycle_ticks: 240, terminal_swing_count: 1, windows: {},
+        });
+        const index = createLayoutReplayIndex(chem.picture, recording, chem.config);
+        // Find a real tick and machine with 4+ held items (3 ingredients + output) on the chemical build
+        let target_key = '', target_tick = 0, expected_counts: string[] = [];
+        outer: for (let t = 0; t <= recording.end_tick; t += 5) {
+            for (const item of chem.picture.scene.items) {
+                if (item.kind !== 'box' || !index.recorded_keys.has(item.key)) continue;
+                const state = entityStateAt(index, item.key, t);
+                if (state.kind !== 'recorded' || state.entity_type !== 'machine') continue;
+                const held = state.inventory.filter(s => s.item !== undefined && typeof s.value === 'number' && s.value > 0);
+                if (held.length >= 4 && held.some(s => s.kind === 'output')) {
+                    target_key = item.key;
+                    target_tick = t;
+                    expected_counts = held.map(s => String(Math.round(s.value as number)));
+                    break outer;
+                }
+            }
+        }
+        expect(expected_counts.length).toBeGreaterThanOrEqual(4);
+        const target_box = chem.picture.scene.items.find(item => item.key === target_key && item.kind === 'box')!;
+        if (target_box.kind !== 'box') throw new Error('expected box');
+
+        // Paint the replay layer directly at detail zoom centered on that machine and verify all 4+ counts are drawn
+        const { layoutReplayLayer } = await import('./replayLayer');
+        const ctx = recordingContext();
+        const scale = 36;
+        const layer = layoutReplayLayer(index, () => target_tick, { moving: false, reduced_motion: false });
+        layer.paint({
+            ctx: ctx as unknown as CanvasRenderingContext2D,
+            scene: chem.picture.scene,
+            camera: { zoom: scale / 24, x: 200 - target_box.box.x * scale, y: 200 - target_box.box.y * scale },
+            width: 400,
+            height: 400,
+            scale,
+            now: 0,
+            at: ({ x, y }) => ({ x: (x - target_box.box.x) * scale + 200, y: (y - target_box.box.y) * scale + 200 }),
+            boxOf: (rect) => ({
+                x: (rect.min_x - target_box.box.x) * scale + 200,
+                y: (rect.min_y - target_box.box.y) * scale + 200,
+                width: (rect.max_x - rect.min_x) * scale,
+                height: (rect.max_y - rect.min_y) * scale,
+            }),
+            inView: () => [target_box],
+            drawItems: () => {},
+            icon: () => null,
+        });
+        const drawn_texts = ctx.calls.filter(([name]) => name === 'fillText').map(([, args]) => String(args[0]));
+        for (const count of expected_counts) expect(drawn_texts, `expected count ${count} in ${drawn_texts.join(',')}`).toContain(count);
     });
 });
