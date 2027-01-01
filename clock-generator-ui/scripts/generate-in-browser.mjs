@@ -121,7 +121,7 @@ async function pickExample(page, example) {
     await waitForImport(page, before, 'Example loaded: ', example, `loading the example ${example}`, false);
 }
 
-/** Opens `value` as the configuration file `name` and waits until it is the build (its setpoint item matches `target`), then shows Configure */
+/** Opens `value` as the build file `name` and waits until it is the build (its setpoint item matches `target`), then shows Configure */
 async function importBuildFile(page, name, value, target) {
     const before = await page.$('[data-message]');
     await page.getByRole('button', { name: 'More options' }).click();
@@ -131,7 +131,7 @@ async function importBuildFile(page, name, value, target) {
         mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify(value)),
     });
-    await waitForImport(page, before, 'Configuration file opened.', target, `opening ${name}`, true);
+    await waitForImport(page, before, 'Build file opened.', target, `opening ${name}`, true);
     await ensureToggle(page, page.getByRole('button', { name: 'Configure', exact: true }), 'aria-pressed', 'true');
 }
 

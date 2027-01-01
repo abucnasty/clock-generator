@@ -17,6 +17,7 @@ import { encodeShareLink } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { DEFAULT_LOOK } from '@/utils/layoutLook';
+import { PASTE_INTO_LAYOUT } from '@/utils/wayIn';
 import { buildKey, DELETED_ELSEWHERE_MESSAGE, LIBRARY_KEY, SAVED_AGAIN_MESSAGE, STORAGE_FULL_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
@@ -316,8 +317,11 @@ it('opens a paste in the Layout view, where an edit changes its rows, and Undo o
     const machines = within(document.querySelector<HTMLElement>('[role="dialog"]')!).getAllByRole('checkbox').find(box => /machines/i.test(box.closest('label')?.textContent ?? ''))!;
     await click(machines);
     expect(edit().disabled).toBe(true);
+    // the reason is on the page, not only where a pointer rests
+    expect(screen.getByText(PASTE_INTO_LAYOUT.whole).id).toBe(edit().getAttribute('aria-describedby'));
     await click(machines);
     await waitFor(() => expect(edit().disabled).toBe(false), SLOW);
+    expect(screen.queryByText(PASTE_INTO_LAYOUT.whole)).toBeNull();
     await click(edit());
     await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
     expect(editor()).not.toBeNull();

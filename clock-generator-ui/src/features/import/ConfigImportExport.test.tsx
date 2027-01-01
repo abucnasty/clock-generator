@@ -27,7 +27,7 @@ import { BLUEPRINT_FAILED_PROMPT, leftOutRows, notReadText } from '@/utils/bluep
 import { FLUID_SETPOINT_CAPTION, MODELED_FLUID_SETPOINT_CAPTION, NO_TARGET_NOTE, targetToFill } from '@/utils/pasteTarget';
 import { openProfileStore, PROFILES_KEY } from '@/utils/researchProfiles';
 import { researchChoiceOf } from '@/utils/researchLine';
-import { PASTE_PROMPTS } from '@/utils/wayIn';
+import { PASTE_INTO_LAYOUT, PASTE_PROMPTS } from '@/utils/wayIn';
 import molten from 'clock-generator/test-data/import/fluid-setpoint-mock.json';
 import ironFluidChain from 'clock-generator/test-data/import/fluid-rate/iron.json';
 import copperFluidChain from 'clock-generator/test-data/import/fluid-rate/copper.json';
@@ -1537,6 +1537,7 @@ describe('a pasted blueprint', () => {
                 instruction: section_instruction,
                 products: ['iron-gear-wheel', 'pipe'],
                 selected: { item: 'pipe', label: 'pipe' },
+                layout_hint: PASTE_INTO_LAYOUT.whole,
             },
             {
                 name: 'whole paste',
@@ -1545,10 +1546,12 @@ describe('a pasted blueprint', () => {
                 instruction,
                 products: ['iron-gear-wheel', 'copper-cable'],
                 selected: { item: 'copper-cable', label: 'copper.cable' },
+                layout_hint: PASTE_INTO_LAYOUT.products,
             },
-        ])('unknown setpoint note for a $name', ({ open, pickerName, instruction: picker_instruction, products, selected }) => {
-            it('omits the unknown setpoint note both before and after a product is chosen', async () => {
+        ])('unknown setpoint note for a $name', ({ open, pickerName, instruction: picker_instruction, products, selected, layout_hint }) => {
+            it('omits the unknown setpoint note and says why the Layout view stays off, both before and after a product is chosen', async () => {
                 setSetpoint(createDefaultConfig().setpoint);
+                props = { ...props, onOpenLayout: vi.fn() };
                 const { user, dialog } = await open();
                 const panel = within(dialog);
                 const picker = within(await panel.findByRole('radiogroup', { name: pickerName }));
@@ -1560,8 +1563,10 @@ describe('a pasted blueprint', () => {
                 expect(radios.every(radio => !radio.checked)).toBe(true);
                 expectImportBlocked();
                 expect(panel.queryByText(NO_TARGET_NOTE)).toBeNull();
+                expect(panel.getByText(layout_hint)).toBeDefined();
 
                 await chooseProduct(user, dialog, picker.getByRole('radio', { name: new RegExp(`^${selected.label}$`, 'i') }), selected.label);
+                expect(panel.getByText(layout_hint)).toBeDefined();
                 const setpoint = inSettings(document.body).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' });
                 expect(setpoint.checked).toBe(true);
                 expect(setpoint.disabled).toBe(true);

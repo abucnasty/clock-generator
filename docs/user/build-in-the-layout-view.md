@@ -29,24 +29,37 @@ positions what each inserter takes and where it puts it.
 
 ## Put entities on the grid
 
-1. Click **Add entity**, then a group, then the entity.
+1. In the row below **Add entity**, click a group, then the entity.
+
+   On an empty grid the row is open. If you do not see it, click **Add entity**.
 
    The entity is in your hand. The picture shows if it can go on the square below the pointer. For an inserter it also
    shows what the inserter takes from and gives to.
 
 2. Press **R** to turn it. An arrow shows the direction.
 
-3. Click a square to put the entity there. Click more squares to put more of them.
+3. Click a square to put the entity there.
 
-4. Press **Escape** to put the entity away.
+   Your hand is then empty, and the entity is selected. To put more of the same entity, hold **Shift** and click each square. Then
+   press **Escape** to put it away.
 
-5. To draw a belt, choose a belt in **Add entity**. Then hold the mouse button and drag.
+   An underground belt stays in your hand. Click the entrance, then the exit, and press **Escape**.
+
+4. To draw a belt, choose a belt in the same row. Then hold the mouse button and drag.
 
    The belt makes its corners. Where something is in its way, it goes below it with an underground belt.
 
-6. Select a machine and choose its **Recipe**.
+5. Press **Escape** to put the belt away.
 
-7. Set the item, **Items per Second** and **Copies** above the list of entities.
+6. Click a machine and choose its **Recipe** in the panel at the left. Do this for each machine.
+
+7. Click **Back** above the settings of the machine.
+
+   The panel then shows the setpoint and the list of entities.
+
+8. Above the list, set **Items per Second** and **Copies**. Make sure that the item is the one that your build makes.
+
+   The first recipe that you choose sets the item.
 
 ## Change the build
 
@@ -85,7 +98,8 @@ stays with the entity when you change or save the build.
 
 1. Read the panel at the left. If something stops the clock, it is in the list of problems. Click a line to go to its entity.
 
-   **Generate** is off while there is a problem or a question without an answer.
+   **Generate** is off while there is a problem that stops a clock, or a question that you must answer first. Some questions have
+   a default. They do not stop **Generate**.
 
 2. If your build has more than one section, choose the one to clock in **Section to clock**.
 

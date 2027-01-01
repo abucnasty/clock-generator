@@ -12,6 +12,8 @@ more, and change their settings. The site reads the build again after each chang
 
 - You have a blueprint of your build in the clipboard. See [Paste a blueprint of your build](paste-a-blueprint.md).
 - The blueprint has the full build that you want to edit. The Layout view opens a full blueprint, not some of it.
+- The blueprint makes one end product. The Layout view cannot open a blueprint with more than one end product yet. The dialog
+  then tells you this. Use **Import Selected** for such a blueprint. It opens in the form.
 
 ## Procedure
 
@@ -32,9 +34,9 @@ more, and change their settings. The site reads the build again after each chang
 
 5. Click **Edit in the Layout view**.
 
-   The build opens in the Layout view. If you did not change the build that was open, the new one takes its place. **Undo**
-   then brings the old one back. If you changed the build that was open, the new one opens beside it. The old one stays in
-   **Your builds**.
+   The build opens in the Layout view. If the build that was open is empty, the new one takes its place. **Undo** then
+   brings the old one back. If it is not empty, the new one opens beside it. The old one stays in **Your builds**. An example or
+   a file that you opened is not empty.
 
 6. Set the item, **Items per Second** and **Copies** above the list of entities.
 
