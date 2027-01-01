@@ -4,13 +4,15 @@ import { installRunBackend, type TimelineEvent } from 'clock-generator/browser';
 import factorioDataRaw from 'clock-generator/resources/data-filtered.json?raw';
 import accumulatorScaffold from 'clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.scaffold?raw';
 import chemicalScaffold from 'clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.scaffold?raw';
+import carChestConfigRaw from 'clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.json?raw';
+import circuitChestConfigRaw from 'clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-belt-chest.json?raw';
 import allResearch from 'clock-generator/test-data/import/parts/all-research.json';
 import { describe, expect, it } from 'vitest';
 import { installBrowserSimulatorForTests } from '@/test/browserSimulator';
 import { cableLayout } from '@/test/layoutBuild';
 import { buildPictureOf, keptPictureOf } from '@/utils/layoutBuildPicture';
 import { timelineValueAt } from '@/utils/timelineInspection';
-import { armAngleAt, armRunsOf, createLayoutReplayIndex, entityStateAt, inserterRotationTicks } from './replayState';
+import { armAngleAt, createLayoutReplayIndex, entityStateAt, inserterRotationTicks } from './replayState';
 
 installBrowserSimulatorForTests(installRunBackend);
 
@@ -49,34 +51,198 @@ describe('inserterRotationTicks', () => {
 });
 
 describe('armAngleAt', () => {
-    it('returns 0 at every pickup and 1 at every drop, shortens when events are closer than a turn, and is identical forwards, backwards and after jumps', () => {
-        const events: TimelineEvent[] = [
-            { tick: 10, entity_id: 'inserter:1', kind: 'pickup', amount: 4 },
-            { tick: 11, entity_id: 'inserter:1', kind: 'pickup', amount: 4 },
-            { tick: 20, entity_id: 'inserter:1', kind: 'drop', amount: 4 },
-            { tick: 22, entity_id: 'inserter:1', kind: 'drop', amount: 4 },
-            { tick: 24, entity_id: 'inserter:1', kind: 'pickup', amount: 4 }, // gap 2 < rotation 5 -> shortened
-            { tick: 26, entity_id: 'inserter:1', kind: 'drop', amount: 4 },   // gap 2 < rotation 5 -> shortened
+    it('moves full hands immediately to wait at destination, holds part hands at source, wraps split runs, and matches forwards, backwards and on jumps', () => {
+        // Full hand: pickup at 10..11 (full), drop at 30..32 (waited over destination!), rotation 4 (turn_span = 5)
+        const full_runs = [
+            { kind: 'pickup' as const, start: 10, end: 11, full: true },
+            { kind: 'drop' as const, start: 30, end: 32 },
+            { kind: 'pickup' as const, start: 34, end: 34, full: true }, // gap 2 < turn_span 5 -> shortened
+            { kind: 'drop' as const, start: 36, end: 36 },               // gap 2 < turn_span 5 -> shortened
         ];
-        const runs = armRunsOf(events);
-        const opts = { period: 40, wrap: false };
-        // At pickup runs: 0; rests at pickup until d_start - turn = 15; turns 15..20 -> 0..1
-        expect(armAngleAt(runs, 5, 10, opts)).toBe(0);
-        expect(armAngleAt(runs, 5, 11, opts)).toBe(0);
-        expect(armAngleAt(runs, 5, 15, opts)).toBe(0);
-        expect(armAngleAt(runs, 5, 17.5, opts)).toBeCloseTo(0.5, 6);
-        expect(armAngleAt(runs, 5, 20, opts)).toBe(1);
-        expect(armAngleAt(runs, 5, 22, opts)).toBe(1);
-        // Shortened return 22..24 -> mid is 0.5, 24 is 0
-        expect(armAngleAt(runs, 5, 23, opts)).toBeCloseTo(0.5, 6);
-        expect(armAngleAt(runs, 5, 24, opts)).toBe(0);
-        // Shortened swing 24..26 -> mid is 0.5, 26 is 1
-        expect(armAngleAt(runs, 5, 25, opts)).toBeCloseTo(0.5, 6);
-        expect(armAngleAt(runs, 5, 26, opts)).toBe(1);
-        // Trailing return 26..31 -> 1..0, then rests at 0
-        expect(armAngleAt(runs, 5, 28.5, opts)).toBeCloseTo(0.5, 6);
-        expect(armAngleAt(runs, 5, 31, opts)).toBe(0);
-        expect(armAngleAt(runs, 5, 39, opts)).toBe(0);
+        const opts = { period: 50, wrap: false, sink_can_wait_at_drop: true };
+        // Full hand leaves immediately at 11 -> arrives at 11 + 5 = 16 -> waits at 1 through 30..32
+        expect(armAngleAt(full_runs, 4, 10, opts)).toBe(0);
+        expect(armAngleAt(full_runs, 4, 11, opts)).toBe(0);
+        expect(armAngleAt(full_runs, 4, 13.5, opts)).toBeCloseTo(0.5, 6);
+        expect(armAngleAt(full_runs, 4, 16, opts)).toBe(1);
+        expect(armAngleAt(full_runs, 4, 25, opts)).toBe(1);
+        expect(armAngleAt(full_runs, 4, 30, opts)).toBe(1);
+        expect(armAngleAt(full_runs, 4, 32, opts)).toBe(1);
+        // Shortened return 32..34 -> mid is 0.5, 34 is 0
+        expect(armAngleAt(full_runs, 4, 33, opts)).toBeCloseTo(0.5, 6);
+        expect(armAngleAt(full_runs, 4, 34, opts)).toBe(0);
+        // Shortened swing 34..36 -> mid is 0.5, 36 is 1
+        expect(armAngleAt(full_runs, 4, 35, opts)).toBeCloseTo(0.5, 6);
+        expect(armAngleAt(full_runs, 4, 36, opts)).toBe(1);
+        // Trailing return 36..41 -> 1..0, then rests at 0
+        expect(armAngleAt(full_runs, 4, 38.5, opts)).toBeCloseTo(0.5, 6);
+        expect(armAngleAt(full_runs, 4, 41, opts)).toBe(0);
+
+        // Part hand waits at source until latest start (30 - 5 = 25)
+        const part_runs = [
+            { kind: 'pickup' as const, start: 10, end: 11, full: false },
+            { kind: 'drop' as const, start: 30, end: 30 },
+        ];
+        expect(armAngleAt(part_runs, 4, 15, opts)).toBe(0);
+        expect(armAngleAt(part_runs, 4, 25, opts)).toBe(0);
+        expect(armAngleAt(part_runs, 4, 27.5, opts)).toBeCloseTo(0.5, 6);
+        expect(armAngleAt(part_runs, 4, 30, opts)).toBe(1);
+
+        // First and last run both drops across period end -> stays at drop (1) across 0 and end
+        const split_drops = [
+            { kind: 'drop' as const, start: 2, end: 3 },
+            { kind: 'pickup' as const, start: 20, end: 20, full: true },
+            { kind: 'drop' as const, start: 48, end: 49 },
+        ];
+        expect(armAngleAt(split_drops, 4, 0, { period: 50, wrap: true })).toBe(1);
+        expect(armAngleAt(split_drops, 4, 1, { period: 50, wrap: true })).toBe(1);
+        expect(armAngleAt(split_drops, 4, 49.5, { period: 50, wrap: true })).toBe(1);
+        expect(armAngleAt(split_drops, 4, 50, { period: 50, wrap: true })).toBe(1);
+
+        // First and last run both pickups across period end -> stays at pickup (0) across 0 and end
+        const split_pickups = [
+            { kind: 'pickup' as const, start: 1, end: 2, full: true },
+            { kind: 'drop' as const, start: 20, end: 20 },
+            { kind: 'pickup' as const, start: 48, end: 49, full: false },
+        ];
+        expect(armAngleAt(split_pickups, 4, 0, { period: 50, wrap: true })).toBe(0);
+        expect(armAngleAt(split_pickups, 4, 49.5, { period: 50, wrap: true })).toBe(0);
+        expect(armAngleAt(split_pickups, 4, 50, { period: 50, wrap: true })).toBe(0);
+
+        // Truncated recording clipped mid-partial-drop (items still in hand) stays over drop (1)
+        const clipped_partial_drop = [
+            { kind: 'pickup' as const, start: 5, end: 6, full: true },
+            { kind: 'drop' as const, start: 11, end: 11, emptied: false },
+        ];
+        expect(armAngleAt(clipped_partial_drop, 4, 25, { period: 30, wrap: false })).toBe(1);
+    });
+});
+
+describe('armAngleAt against real engine InserterStatus across every tick', () => {
+    it('agrees with engine phase transitions on chest-wait (full hand waiting before drop), split-drop wrap, machine sink-wait and clocked builds', () => {
+        const silent = { log() {}, warn() {}, error() {}, debug() {} };
+        const chest_wait_base = engine.parseConfigFromJson(circuitChestConfigRaw);
+        const feeder = chest_wait_base.inserters.find(ins => ins.id === 1)!;
+        const chest_split_config: engine.Config = {
+            ...chest_wait_base,
+            chests: chest_wait_base.chests?.map(c => c.type === 'buffer-chest' && c.id === 1 ? { ...c, storage_size: 1 } : c),
+            inserters: chest_wait_base.inserters.map(ins => ins.id === 1
+                ? { ...ins, overrides: { ...ins.overrides, enable_control: { mode: engine.EnableControlMode.ALWAYS } } }
+                : ins.id === 2 ? { ...ins, prototype: 'bulk-inserter' as const, stack_size: 12 } : ins),
+        };
+        const chest_full_wait_config: engine.Config = {
+            ...chest_split_config,
+            // Second feeder into the same 1-slot buffer chest: arrives with a full hand after the chest fills, waits over the chest before its first drop.
+            inserters: [
+                ...chest_split_config.inserters,
+                { ...feeder, id: 5, overrides: { ...feeder.overrides, enable_control: { mode: engine.EnableControlMode.ALWAYS } } },
+            ],
+        };
+        const { build: cableBuild } = cableLayout(engine);
+        const cable_read = engine.readLayoutBuild(cableBuild(0.5), factorio_data);
+        if (cable_read.kind !== 'read' || cable_read.status !== 'ready') throw new Error('cable');
+        const cable_base = cable_read.config;
+        const machine_wait_config: engine.Config = {
+            ...chest_wait_base,
+            belts: chest_wait_base.belts.map(b => ({
+                ...b, type: 'transport-belt' as const,
+                lanes: [{ ...b.lanes[0], stack_size: 1 }, { ...b.lanes[1], stack_size: 1 }],
+            })),
+            chests: chest_wait_base.chests?.map(c => c.id === 1
+                ? { id: 1, type: 'infinity-chest' as const, item_filter: [{ item_name: { name: 'iron-plate', quality: 'normal' as const }, request_count: 100 }] } : c),
+            inserters: [
+                ...chest_wait_base.inserters.filter(ins => ins.id !== 1).map(ins => ins.id === 2
+                    ? { ...ins, overrides: { ...ins.overrides, enable_control: { mode: engine.EnableControlMode.ALWAYS } } } : ins),
+                // Belt -> machine stack-inserter (ALWAYS on): chest inserter 2 fills machine:1 first, so this belt inserter waits with a part hand in WAITING_FOR_SINK.
+                { ...feeder, id: 6, sink: { type: 'machine' as const, id: 1 }, overrides: { ...feeder.overrides, enable_control: { mode: engine.EnableControlMode.ALWAYS } } },
+            ],
+        };
+        const samples = [
+            ['car-chest', engine.parseConfigFromJson(carChestConfigRaw)],
+            ['chest-split', chest_split_config],
+            ['chest-full-wait', chest_full_wait_config],
+            ['machine-sink-wait', machine_wait_config],
+            ['copper-cable', cable_base],
+        ] as const;
+
+        let saw_chest_wait_before_drop = 0;
+        let saw_split_drop_wrap = 0;
+        let saw_waiting_for_sink = 0;
+        let saw_swing = 0;
+        let saw_drop = 0;
+        let saw_source = 0;
+
+        for (const [label, config] of samples) {
+            const gen = engine.generateClockForConfig(config, { logger: silent, verify_as_built: true });
+            const history = gen.clock_only_run!.state_transition_history;
+            const period = history.total_duration_ticks;
+            const as_built = gen.stability_check.as_built;
+            const settle_ticks = as_built?.clock_tick_at_first_judged;
+            const settle_cycles = settle_ticks === undefined ? Math.floor((as_built?.first_judged_tick ?? 0) / period) : 0;
+            const recording = engine.recordSimulationTimeline({
+                config,
+                mode: 'clock',
+                window_cycle_ticks: period,
+                terminal_swing_count: gen.used_terminal_swing_count ?? config.overrides?.terminal_swing_count ?? 1,
+                windows: gen.clock_windows,
+                inserter_clocks: gen.unplanned_inserter_clocks,
+                ...(settle_ticks !== undefined ? { settle_ticks } : settle_cycles > 0 ? { settle_window_cycles: settle_cycles } : {}),
+            });
+            const tag = `${label}:clock`;
+            expect(recording.end_tick, tag).toBe(period);
+
+            const rows = new Map(recording.entities.map(e => [e.id, e.id]));
+            const keys = new Map(recording.entities.map(e => [e.id, [e.id]]));
+            const picture = { scene: { items: [], lines: [], bounds: null }, rows, keys } as unknown as Parameters<typeof createLayoutReplayIndex>[0];
+            const index = createLayoutReplayIndex(picture, recording, config);
+
+            for (const entity of history.entities) {
+                if (entity.entity_type !== 'inserter' || !index.arms.has(entity.entity_id)) continue;
+                const transitions = engine.transitionsOf(history, entity).sort((a, b) => a.tick - b.tick);
+                const drop_ticks = new Set(recording.events.filter(ev => ev.entity_id === entity.entity_id && ev.kind === 'drop').map(ev => ev.tick));
+                // State transitions and timeline_recording share the exact same 1-indexed ticks (1..period).
+                let status = entity.initial_status as engine.InserterStatus;
+                if (status === engine.InserterStatus.DROP_OFF || status === engine.InserterStatus.TARGET_FULL) {
+                    const first_state = entityStateAt(index, entity.entity_id, 0);
+                    if (first_state.kind === 'recorded' && first_state.arm_angle === 1) saw_split_drop_wrap++;
+                }
+                let ti = 0;
+                for (let t = 1; t <= period; t++) {
+                    while (ti < transitions.length && transitions[ti].tick <= t) {
+                        status = transitions[ti].to_status as engine.InserterStatus;
+                        ti++;
+                    }
+                    const state = entityStateAt(index, entity.entity_id, t);
+                    expect(state.kind).toBe('recorded');
+                    if (state.kind !== 'recorded') continue;
+                    const angle = state.arm_angle!;
+                    const detail = () => {
+                        const near_tr = transitions.filter(tr => Math.abs(tr.tick - t) <= 8).map(tr => `${tr.tick}:${tr.from_status}->${tr.to_status}`);
+                        const near_ev = recording.events.filter(ev => ev.entity_id === entity.entity_id && Math.abs(ev.tick - t) <= 8).map(ev => `${ev.tick}:${ev.kind}`);
+                        return `${tag} ${entity.entity_id} t=${t}/${period} ${status} state=${state.state} hand=${state.hand} tr=[${near_tr.join(',')}] ev=[${near_ev.join(',')}]`;
+                    };
+                    if (status === engine.InserterStatus.TARGET_FULL || status === engine.InserterStatus.DROP_OFF) {
+                        saw_drop++;
+                        if (state.state === 'waiting_for_space_in_destination' && !drop_ticks.has(t)) saw_chest_wait_before_drop++;
+                        expect(angle, detail()).toBe(1);
+                    } else if (status === engine.InserterStatus.SWING) {
+                        saw_swing++;
+                        expect(angle, detail()).toBeGreaterThan(0);
+                        expect(angle, detail()).toBeLessThan(1);
+                    } else if (status === engine.InserterStatus.IDLE || status === engine.InserterStatus.PICKUP || status === engine.InserterStatus.WAITING_FOR_SINK) {
+                        if (status === engine.InserterStatus.WAITING_FOR_SINK) saw_waiting_for_sink++;
+                        saw_source++;
+                        expect(angle, detail()).toBe(0);
+                    }
+                }
+            }
+        }
+        expect(saw_swing).toBeGreaterThan(50);
+        expect(saw_drop).toBeGreaterThan(20);
+        expect(saw_source).toBeGreaterThan(50);
+        expect(saw_chest_wait_before_drop, `chest_wait=${saw_chest_wait_before_drop} split=${saw_split_drop_wrap} wfs=${saw_waiting_for_sink}`).toBeGreaterThan(100);
+        expect(saw_split_drop_wrap, `split=${saw_split_drop_wrap}`).toBeGreaterThan(0);
+        expect(saw_waiting_for_sink, `wfs=${saw_waiting_for_sink}`).toBeGreaterThan(0);
     });
 });
 

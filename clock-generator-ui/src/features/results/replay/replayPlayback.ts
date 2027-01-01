@@ -105,39 +105,48 @@ interface UseReplayPlaybackArgs {
 
 function advanceHead(head: Playhead, now: number): number {
     if (!head.playing) return head.tick;
-    const total = head.end_tick + 1;
-    if (total <= 1) return 0;
-    const next = (head.origin_tick + Math.max(0, now - head.origin_ms) * 60 * head.speed / 1000) % total;
+    // Tick 0 is the state before tick 1 and `end_tick` is after the last tick, so a period of N ticks repeats mod N.
+    const period = head.end_tick;
+    if (period <= 0) return 0;
+    const next = (head.origin_tick + Math.max(0, now - head.origin_ms) * 60 * head.speed / 1000) % period;
     head.tick = next;
     return next;
 }
 
 /**
  * Owns replay transport: zero-rerender 60 fps playhead while playing, calm discrete stepping under reduced motion,
- * automatic pause on `visibilitychange`, and reset to tick 0 on result replacement.
+ * automatic pause on `visibilitychange`, commit-and-pause when leaving the replay, and reset to tick 0 on result replacement.
  */
 export function useReplayPlayback({ active, identity, picture, end_tick, disabled, reduced_motion, tick, onTick }: UseReplayPlaybackArgs) {
     const [playing_state, setPlaying] = useState(false);
+    const [was_active, setWasActive] = useState(active);
+    if (was_active !== active) {
+        setWasActive(active);
+        if (!active && playing_state) setPlaying(false);
+    }
     const [speed, setSpeedState] = useState<number>(1);
     const can_play = active && !disabled && end_tick > 0;
     const playing = playing_state && can_play;
-    const span = Math.max(1, end_tick + 1);
+    const step_span = Math.max(1, end_tick + 1);
+    const loop_period = Math.max(1, end_tick);
     const safe_tick = Math.max(0, Math.min(end_tick, Math.round(tick)));
     const head_ref = useRef<Playhead>({ playing: false, origin_ms: 0, origin_tick: safe_tick, speed: 1, end_tick, tick: safe_tick });
+    const on_tick_ref = useRef(onTick);
+    on_tick_ref.current = onTick;
 
     const commit = useCallback((next: number) => {
         const clamped = Math.max(0, Math.min(end_tick, Math.round(next)));
         Object.assign(head_ref.current, { tick: clamped, origin_tick: clamped });
-        onTick(clamped);
-    }, [end_tick, onTick]);
+        on_tick_ref.current(clamped);
+    }, [end_tick]);
 
     const pause = useCallback(() => {
         if (!playing) return;
         const settled = Math.max(0, Math.min(end_tick, Math.floor(advanceHead(head_ref.current, performance.now()))));
         Object.assign(head_ref.current, { playing: false, tick: settled, origin_tick: settled });
         setPlaying(false);
-        onTick(settled);
-    }, [playing, end_tick, onTick]);
+        on_tick_ref.current(settled);
+    }, [playing, end_tick]);
 
     useEffect(() => {
         if (playing) return;
@@ -150,8 +159,8 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
         prev_source.current = { identity, picture };
         Object.assign(head_ref.current, { playing: false, origin_ms: 0, origin_tick: 0, speed, end_tick, tick: 0 });
         setPlaying(false);
-        onTick(0);
-    }, [identity, picture, end_tick, speed, onTick]);
+        on_tick_ref.current(0);
+    }, [identity, picture, end_tick, speed]);
 
     useEffect(() => {
         if (!playing) return;
@@ -163,9 +172,14 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
     useEffect(() => {
         const head = head_ref.current;
         if (!playing || reduced_motion) { head.playing = false; return; }
-        Object.assign(head, { playing: true, origin_ms: performance.now(), origin_tick: head.tick, end_tick });
-        return () => { head.playing = false; };
-    }, [playing, end_tick, reduced_motion]);
+        Object.assign(head, { playing: true, origin_ms: performance.now(), origin_tick: head.tick % loop_period, end_tick });
+        return () => {
+            if (!head.playing) return;
+            const settled = Math.max(0, Math.min(end_tick, Math.floor(advanceHead(head, performance.now()))));
+            Object.assign(head, { playing: false, tick: settled, origin_tick: settled });
+            on_tick_ref.current(settled);
+        };
+    }, [playing, end_tick, loop_period, reduced_motion]);
 
     useEffect(() => {
         const head = head_ref.current;
@@ -173,12 +187,12 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
         const step_ms = speed < 1 ? Math.round(REDUCED_STEP_MS / speed) : REDUCED_STEP_MS;
         const delta = speed < 1 ? 1 : Math.max(1, Math.round(speed));
         const id = window.setInterval(() => {
-            const next = mod(Math.floor(head.tick) + delta, span);
+            const next = mod(Math.floor(head.tick) + delta, loop_period);
             Object.assign(head, { tick: next, origin_tick: next });
-            onTick(next);
+            on_tick_ref.current(next);
         }, step_ms);
         return () => window.clearInterval(id);
-    }, [playing, reduced_motion, speed, span, onTick]);
+    }, [playing, reduced_motion, speed, loop_period]);
 
     const tickAt = useCallback((now: number) => advanceHead(head_ref.current, now), []);
 
@@ -190,17 +204,18 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
     const togglePlay = useCallback(() => {
         if (!can_play) return;
         if (playing) { pause(); return; }
-        Object.assign(head_ref.current, { playing: !reduced_motion, origin_ms: performance.now(), origin_tick: safe_tick, speed, end_tick, tick: safe_tick });
+        const start = safe_tick % loop_period;
+        Object.assign(head_ref.current, { playing: !reduced_motion, origin_ms: performance.now(), origin_tick: start, speed, end_tick, tick: start });
         setPlaying(true);
-    }, [can_play, end_tick, playing, pause, reduced_motion, safe_tick, speed]);
+    }, [can_play, end_tick, loop_period, playing, pause, reduced_motion, safe_tick, speed]);
 
     const step = useCallback((by: number) => {
         if (!can_play) return;
         const base = playing ? Math.floor(advanceHead(head_ref.current, performance.now())) : safe_tick;
         head_ref.current.playing = false;
         setPlaying(false);
-        commit(mod(base + by, span));
-    }, [can_play, playing, safe_tick, span, commit]);
+        commit(mod(base + by, step_span));
+    }, [can_play, playing, safe_tick, step_span, commit]);
 
     const seek = useCallback((target: number) => {
         if (disabled) return;

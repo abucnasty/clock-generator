@@ -291,15 +291,22 @@ describe('LayoutReplay in TimingResults', () => {
         expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('60');
         expect(slider.getAttribute('aria-valuenow')).toBe('60');
 
-        // Advance past last_transfer to the end of the period: next disabled, prev & step buttons enabled
-        const ticks_to_end = end_tick - 60;
-        act(() => flushFrames((ticks_to_end / (60 * 2)) * 1000, 1));
-        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe(String(end_tick));
-        expect(slider.getAttribute('aria-valuenow')).toBe(String(end_tick));
+        // Advance past last_transfer to end_tick - 1 (59 ticks at 2x = 492 ms): next disabled, prev & step buttons enabled
+        const ms_to_last = Math.ceil(((end_tick - 1 - 60) / (60 * 2)) * 1000);
+        act(() => flushFrames(ms_to_last, 1));
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe(String(end_tick - 1));
+        expect(slider.getAttribute('aria-valuenow')).toBe(String(end_tick - 1));
         expect(prev_btn.disabled).toBe(false);
         expect(next_btn.disabled).toBe(true);
         expect(step_back.disabled).toBe(false);
         expect(step_fwd.disabled).toBe(false);
+
+        // Reaching 500 ms total from tick 60 at 2x (+60 ticks = 120 ticks total) repeats at 0, not 120
+        act(() => flushFrames(500 - ms_to_last, 1));
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('0');
+        expect(slider.getAttribute('aria-valuenow')).toBe('0');
+        expect(prev_btn.disabled).toBe(true);
+        expect(next_btn.disabled).toBe(false);
 
         // Reset to 1x and verify each step/transfer button acts on the live tick 30 after 500 ms from tick 0
         fireEvent.click(play_btn);
@@ -541,5 +548,73 @@ describe('LayoutReplay in TimingResults', () => {
         });
         const drawn_texts = ctx.calls.filter(([name]) => name === 'fillText').map(([, args]) => String(args[0]));
         for (const count of expected_counts) expect(drawn_texts, `expected count ${count} in ${drawn_texts.join(',')}`).toContain(count);
+    });
+
+    it('preserves non-replay playback across view switches and clock changes, and stops only on Plan/Clock', async () => {
+        installRealRecordingSpy();
+        const clock_a = clockOf({ id: 'clock-a', simulationDurationTicks: 120, cycleTicks: 120 });
+        const clock_b = clockOf({ id: 'clock-b', simulationDurationTicks: 180, cycleTicks: 180 });
+        let selected = 0;
+        const view = show(<TimingResults active alternatives={[clock_a, clock_b]} selected_index={selected}
+            onSelect={i => { selected = i; }} recommended_index={0}
+            config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />);
+
+        // Start playing on Windows
+        fireEvent.click(document.querySelector('[data-play]')!);
+        act(() => flushFrames(500, 1));
+        expect(document.querySelector('[data-play]')?.textContent).toBe('Pause');
+        expect(document.querySelector('[data-on-now]')?.textContent).toContain('On at tick 30');
+
+        // Switch between non-replay views (Windows -> Activity -> Flow replay) -> stays playing and keeps tick
+        fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
+        expect(document.querySelector('[data-play]')?.textContent).toBe('Pause');
+        expect(document.querySelector('[data-on-now]')?.textContent).toContain('On at tick 30');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Flow replay' }));
+        expect(document.querySelector('[data-play]')?.textContent).toBe('Pause');
+        expect(document.querySelector('[data-on-now]')?.textContent).toContain('On at tick 30');
+
+        // Switch to another clock while playing -> stays playing and keeps tick
+        view.rerender(<TimingResults active alternatives={[clock_a, clock_b]} selected_index={1}
+            onSelect={i => { selected = i; }} recommended_index={0}
+            config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />);
+        expect(document.querySelector('[data-play]')?.textContent).toBe('Pause');
+        expect(document.querySelector('[data-on-now]')?.textContent).toContain('On at tick 30');
+
+        // Toggle Clock -> Plan -> pauses playback while keeping tick (matching master)
+        fireEvent.click(screen.getByRole('button', { name: 'Plan' }));
+        expect(document.querySelector('[data-play]')?.textContent).toBe('Play');
+        expect(document.querySelector('[data-on-now]')?.textContent).toContain('On at tick 30');
+    });
+
+    it('commits the live tick and pauses when leaving Layout replay by view switch or tab switch, and does not auto-start on return', async () => {
+        installRealRecordingSpy();
+        const { rerender } = await openLayoutReplay();
+
+        // 1. Leave Layout replay by switching to Enable windows while playing at live tick 30
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        act(() => flushFrames(500, 1));
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('30');
+        fireEvent.click(screen.getByRole('button', { name: 'Enable windows' }));
+        expect(document.querySelector('[data-on-now]')?.textContent).toContain('On at tick 30');
+        expect(document.querySelector('[data-play]')?.textContent).toBe('Play');
+
+        // Returning to Layout replay stays paused at tick 30
+        fireEvent.click(screen.getByRole('button', { name: 'Layout replay' }));
+        expect(document.querySelector('[data-picture-moving]')).toBeNull();
+        expect(screen.getByRole('button', { name: 'Play' })).toBeDefined();
+        expect(document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')?.value).toBe('30');
+
+        // 2. Leave Results tab (active: true -> false -> true) while playing from tick 30 -> 60
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        act(() => flushFrames(500, 1));
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('60');
+        rerender(<TimingResults active={false} alternatives={[clockOf()]} selected_index={0} onSelect={() => {}} recommended_index={0}
+            config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />);
+        rerender(<TimingResults active alternatives={[clockOf()]} selected_index={0} onSelect={() => {}} recommended_index={0}
+            config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />);
+        expect(document.querySelector('[data-picture-moving]')).toBeNull();
+        expect(screen.getByRole('button', { name: 'Play' })).toBeDefined();
+        expect(document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')?.value).toBe('60');
     });
 });

@@ -360,14 +360,6 @@ export function TimingResults(props: TimingResultsProps) {
     const published = useRef(0);
     const transport_ref = useRef<HTMLDivElement>(null);
     useEffect(() => { if (tick !== published.current) { pos.current = tick; published.current = tick; } }, [tick]);
-    // Stop playback when the result, clock, mode or build picture changes.
-    const prev_result = useRef({ request_a_key, picture: props.build_picture });
-    useEffect(() => {
-        if (prev_result.current.request_a_key === request_a_key && prev_result.current.picture === props.build_picture) return;
-        prev_result.current = { request_a_key, picture: props.build_picture };
-        setPlaying(false);
-        setTickState(0);
-    }, [request_a_key, props.build_picture]);
 
     useEffect(() => {
         if (!playing || !active || is_replay) return;
@@ -586,7 +578,7 @@ export function TimingResults(props: TimingResultsProps) {
     const transport = <Box ref={transport_ref} data-transport="" role="toolbar" aria-label="Timeline controls" sx={{
         ...PANEL, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.5, px: 0.85, pt: 1.25, pb: 0.55, mb: 0.65, flexShrink: 0,
     }}>
-        <ToggleButtonGroup size="small" exclusive value={active_view} onChange={(_, value: TimingView | null) => { if (value) { setPlaying(false); setView(value); } }} aria-label="Timeline view"
+        <ToggleButtonGroup size="small" exclusive value={active_view} onChange={(_, value: TimingView | null) => { if (value) { if (value === 'replay') setPlaying(false); setView(value); } }} aria-label="Timeline view"
             sx={{ [down]: { flexWrap: 'wrap', '& .MuiToggleButtonGroup-grouped': { borderLeft: '1px solid var(--studio-control)', ml: 0 } } }}>
             {view_keys.map(key => (
                 <ToggleButton key={key} value={key} sx={{ py: 0.2, px: 0.65, fontSize: wide ? 13 : 11.5, lineHeight: 1.35, whiteSpace: 'nowrap' }}>

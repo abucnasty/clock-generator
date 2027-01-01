@@ -164,7 +164,8 @@ function paintMovingInserter(surface: PictureSurface, inserter: SceneInserter, s
     ctx.fillStyle = '#1b2029'; ctx.fill();
     ctx.strokeStyle = disabled ? DISABLED : state_colour; ctx.lineWidth = Math.max(1.4, scale * 0.08); ctx.stroke();
     ctx.save();
-    if (disabled) ctx.globalAlpha = 0.55;
+    // An inserter disabled mid-swing still finishes swinging and dropping; dim only when stopped idle at pickup.
+    if (disabled && (state.hand ?? 0) === 0 && (state.arm_angle ?? 0) === 0) ctx.globalAlpha = 0.55;
     ctx.translate(x, y); ctx.rotate(theta);
     const shaft_w = Math.max(2, scale * 0.14);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
