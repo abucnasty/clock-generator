@@ -10,23 +10,23 @@ import grenadeSample from 'clock-generator/resources/config-samples/intermediate
 import logisticScaffold from 'clock-generator/resources/config-samples/science/logistic/logistic-240.scaffold?raw';
 import { MessageProvider, MessageSlot } from '@/components/Messages';
 import { DisplayPreferencesProvider } from '@/hooks/useDisplayPreferences';
-import { useBuildLibrary, useConfigForm } from '@/features/configuration';
+import { useConfigForm } from '@/features/configuration';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
-import { ConfigImportExport, type BuildEntryHandle, type IncomingBuild } from '@/features/import';
+import { ConfigImportExport, type BuildEntryHandle } from '@/features/import';
 import { page_local } from '@/hooks/browserStorage';
 import { useIncomingBuildLoad } from '@/hooks/useIncomingBuildLoad';
-import { useNotify } from '@/hooks/useMessages';
-import { useUndo } from '@/hooks/useUndo';
 import { core_assets } from '@/test/coreWasm';
 import { belt, build, infinityChest, inserter, machine } from '@/test/fixtures';
 import { cableLayout } from '@/test/layoutBuild';
-import { buildKey, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { backupKey, buildKey, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { parseFormConfig } from '@/utils/configForm/formConfig';
 import { configToFormData } from '@/utils/configForm/configMapping';
+import { isBlankBuild } from '@/utils/introCard';
 import { emptyLayoutForm, rowsWaitOf } from '@/utils/configForm/layoutForm';
 import type { EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 import { page_builds } from './pageBuilds';
 import { startingResearch } from './startingResearch';
+import { useBuildEntryWiring } from './useBuildEntryWiring';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -44,6 +44,7 @@ function deferred<T = void>(): Deferred<T> {
 let cached_blueprints: Map<string, EngineAnswers['pasted-blueprint']>;
 let cached_layout_reads: Map<number, EngineAnswers['layout-read']>;
 let queryGate: ((query: EngineQuery) => Promise<void> | void) | undefined;
+let savedConfigReply: ((query: Extract<EngineQuery, { kind: 'saved-config' }>) => { problem: string | null; form: unknown } | undefined) | undefined;
 
 vi.mock('@/worker/engineClient', () => ({
     askEngine: async (query: EngineQuery) => {
@@ -54,6 +55,8 @@ vi.mock('@/worker/engineClient', () => ({
             return read.data;
         }
         if (query.kind === 'saved-config') {
+            const custom = savedConfigReply?.(query);
+            if (custom !== undefined) return custom;
             const { format: _f, ...form } = query.config as Record<string, unknown>;
             void _f;
             return { problem: null, form };
@@ -153,100 +156,53 @@ interface HarnessHandle {
     isGenerateDisabled: () => boolean;
     tryGenerate: () => boolean;
     runs: string[];
-    deleteApplyCount: () => number;
+    clearCount: () => number;
+    loadNotice: () => string | null;
     entry: () => BuildEntryHandle;
     openSaved: (id: string) => void;
     deleteBuild: () => void;
     newBuild: () => void;
     duplicateBuild: () => void;
-    resetBuild: () => void;
     openConfirmDialogPresent: () => boolean;
 }
 
 /**
- * Owner-level harness wiring the real `useIncomingBuildLoad`, `useOpenBuild`, `useBuildLibrary`,
- * `useUndo`, `ConfigImportExport`, and `MessageSlot` with App.tsx's exact callbacks and sync preflight.
+ * Owner-level harness composing the real `useIncomingBuildLoad`, `useConfigForm`, `useBuildEntryWiring`
+ * (the same wiring hook used by `App`), `ConfigImportExport`, and `MessageSlot`.
+ * `isGenerateDisabled` and `tryGenerate` inspect the shared load state directly; full Generate and Check only
+ * button behavior is verified in `App.incomingLoad.test.tsx`.
  */
 function OwnersHarness({ onHandle }: { onHandle: (handle: HarnessHandle) => void }) {
-    const notify = useNotify();
     const incoming_load = useIncomingBuildLoad();
     const open = useConfigForm(page_builds, incoming_load.begin);
-    const { config, replaceConfig: setConfig, resetConfig, is_loaded, library, captureBuildMutation } = open;
-    const { retireLoad } = library;
-    const entry_ref = useRef<BuildEntryHandle>(null);
+    const { config, replaceConfig: setConfig, resetConfig, is_loaded, load_notice, library, layout, captureBuildMutation } = open;
     const runs_ref = useRef<string[]>([]);
-    const delete_apply_count_ref = useRef(0);
-
-    const retirePendingEntry = useCallback(() => {
-        retireLoad();
-        entry_ref.current?.retireEntry();
-    }, [retireLoad]);
-    const { offerUndo, withdrawUndo } = useUndo(config, setConfig, is_loaded, library.current_id, retirePendingEntry);
+    const clear_count_ref = useRef(0);
     const emptyLayout = useCallback(() => emptyLayoutForm(startingResearch()), []);
-
-    const clearForBuildChange = useCallback(() => {
-        entry_ref.current?.retireEntry();
-    }, []);
-    const offerUndoOfBuild = useCallback((message: string, options?: Parameters<typeof offerUndo>[1]) => {
-        if (message.startsWith('Build deleted:')) delete_apply_count_ref.current++;
-        return offerUndo(message, {
-            ...options,
-            revert: options?.revert ?? (before => setConfig(before)),
-            onUndo: () => clearForBuildChange(),
-        });
-    }, [offerUndo, setConfig, clearForBuildChange]);
-    const handleBuildReplaced = useCallback(() => clearForBuildChange(), [clearForBuildChange]);
-    const handleBuildSwitched = useCallback(() => clearForBuildChange(), [clearForBuildChange]);
-    const noop = useCallback(() => {}, []);
     const itemLabel = useCallback((id: string | { name: string }) => (typeof id === 'string' ? id : id.name), []);
+    const onBuildCleared = useCallback(() => { clear_count_ref.current++; }, []);
 
-    const watchEdits = useCallback(() => {
-        const { build_id, revision, form, name } = captureBuildMutation();
-        return {
-            is_layout: form._layout !== undefined,
-            wasEdited: () => {
-                const now = captureBuildMutation();
-                return now.build_id !== build_id || now.revision !== revision || now.name !== name;
-            },
-        };
-    }, [captureBuildMutation]);
-
-    const stopImport = useCallback(() => entry_ref.current?.stopImport(), []);
-    const builds = useBuildLibrary({
-        library,
-        is_initialized: is_loaded,
-        is_untouched: false,
-        itemLabel,
-        retireConversion: noop,
-        stopImport,
-        saveDeparture: noop,
-        cancelRestore: noop,
-        forgetBuild: noop,
-        withdrawUndo,
-        emptyLayout,
-        closeIntro: noop,
+    const {
+        build_entry_ref,
+        builds,
         offerUndoOfBuild,
-        clearForBuildChange,
         handleBuildReplaced,
-        handleBuildSwitched,
+        watchEdits,
+        handleEntryStart,
+        openIncomingBuild,
+    } = useBuildEntryWiring({
+        config,
+        is_layout: layout !== null,
+        blank_build: layout === null && isBlankBuild(config),
+        is_config_loaded: is_loaded,
+        is_initialized: is_loaded,
+        library,
+        replaceConfig: setConfig,
+        captureBuildMutation,
+        emptyLayout,
+        itemLabel,
+        onBuildCleared,
     });
-    const { openBeside } = builds;
-
-    const handleEntryStart = useCallback(() => { retireLoad(); }, [retireLoad]);
-    const openIncomingBuild = useCallback((incoming: IncomingBuild): boolean => {
-        if (config._layout !== undefined || incoming.kind === 'layout') {
-            if (!openBeside(incoming.form, incoming.name)) return false;
-            notify({ severity: 'info', text: 'Opened beside.' });
-            return true;
-        }
-        offerUndoOfBuild(incoming.message, {
-            revert: before => { incoming.onUndo?.(); setConfig(before); },
-        });
-        if (incoming.apply) incoming.apply();
-        else setConfig(incoming.form);
-        handleBuildReplaced();
-        return true;
-    }, [config._layout, openBeside, notify, offerUndoOfBuild, setConfig, handleBuildReplaced]);
 
     const onImport = useCallback((parsed: engine.Config, source?: 'sample') => {
         setConfig(configToFormData(parsed, source));
@@ -268,17 +224,13 @@ function OwnersHarness({ onHandle }: { onHandle: (handle: HarnessHandle) => void
                 return true;
             },
             runs: runs_ref.current,
-            deleteApplyCount: () => delete_apply_count_ref.current,
-            entry: () => entry_ref.current!,
+            clearCount: () => clear_count_ref.current,
+            loadNotice: () => load_notice,
+            entry: () => build_entry_ref.current!,
             openSaved: (id: string) => { void builds.switcher.onOpen(id); },
             deleteBuild: () => { void builds.switcher.onDelete(); },
             newBuild: () => { builds.switcher.onNew(); },
             duplicateBuild: () => { builds.switcher.onDuplicate(); },
-            resetBuild: () => {
-                offerUndoOfBuild('Reset build.');
-                resetConfig();
-                handleBuildReplaced();
-            },
             openConfirmDialogPresent: () => screen.queryByRole('button', { name: 'Import Selected' }) !== null,
         });
     });
@@ -287,7 +239,7 @@ function OwnersHarness({ onHandle }: { onHandle: (handle: HarnessHandle) => void
         <>
             <MessageSlot active />
             <ConfigImportExport
-                ref={entry_ref}
+                ref={build_entry_ref}
                 profile_storage={page_local}
                 onEntryStart={handleEntryStart}
                 onBeginIncomingLoad={incoming_load.begin}
@@ -358,6 +310,7 @@ beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
     queryGate = undefined;
+    savedConfigReply = undefined;
 });
 
 afterEach(() => {
@@ -605,7 +558,7 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
                         await waitFor(() => expect(now.currentId()).toBe('next'));
                         expect(now.currentItem()).toBe('advanced-circuit');
                         expect(localStorage.getItem(buildKey('start'))).toBeNull();
-                        expect(now.deleteApplyCount()).toBe(1);
+                        expect(now.clearCount()).toBe(1);
                     },
                     assertDidNotWin: (now) => {
                         expect(now.currentId()).not.toBe('next');
@@ -681,7 +634,12 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
         expect(handle_ref.current!.runs).toEqual([]);
     });
 
-    it('cancels a pending clipboard paste at the press of New build, Duplicate, Undo, and Reset', async () => {
+    it('cancels a pending clipboard paste at the press of New build, Duplicate, Undo, and Reset (real menu handler)', async () => {
+        const triggerMenuReset = () => {
+            act(() => { fireEvent.click(screen.getByLabelText('More options')); });
+            act(() => { fireEvent.click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Reset build')); });
+        };
+
         for (const action of ['new', 'duplicate', 'undo', 'reset'] as const) {
             seedLibrary();
             const handle_ref: { current: HarnessHandle | null } = { current: null };
@@ -692,8 +650,8 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
             await waitFor(() => expect(handle_ref.current?.currentItem()).toBe('iron-gear-wheel'));
 
             if (action === 'undo') {
-                // Create an Undo offer first via Reset, then start a pending clipboard paste and press Undo.
-                act(() => { handle_ref.current!.resetBuild(); });
+                // Create an Undo offer first via the real Reset build menu item, then start a pending clipboard paste and press Undo.
+                triggerMenuReset();
                 await waitFor(() => expect(screen.getByRole('button', { name: 'Undo' })).not.toBeNull());
             }
 
@@ -703,7 +661,7 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
             if (action === 'new') act(() => { handle_ref.current!.newBuild(); });
             else if (action === 'duplicate') act(() => { handle_ref.current!.duplicateBuild(); });
             else if (action === 'undo') act(() => { fireEvent.click(screen.getByRole('button', { name: 'Undo' })); });
-            else act(() => { handle_ref.current!.resetBuild(); });
+            else triggerMenuReset();
             await flush();
 
             // Late clipboard text arrives after New / Duplicate / Undo / Reset -> must end quietly with no dialog.
@@ -717,6 +675,70 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
             sessionStorage.clear();
             vi.restoreAllMocks();
         }
+
+        // Real Reset build menu handler also cancels a pending saved-build switch at the press via onEntryStart.
+        {
+            seedLibrary();
+            const handle_ref: { current: HarnessHandle | null } = { current: null };
+            const saved = deferred();
+            let gate_saved = false;
+            queryGate = async (q) => {
+                if (q.kind === 'saved-config' && gate_saved) await saved.promise;
+            };
+
+            render(<DisplayPreferencesProvider><MessageProvider><OwnersHarness onHandle={(h) => { handle_ref.current = h; }} /></MessageProvider></DisplayPreferencesProvider>);
+            await waitFor(() => expect(handle_ref.current?.currentItem()).toBe('iron-gear-wheel'));
+            gate_saved = true;
+
+            act(() => { handle_ref.current!.openSaved('other-a'); });
+            expect(handle_ref.current!.isGenerateDisabled()).toBe(true);
+
+            triggerMenuReset();
+            await flush();
+            expect(handle_ref.current!.isGenerateDisabled()).toBe(false);
+
+            await act(async () => { saved.resolve(); });
+            await flush();
+            expect(handle_ref.current!.currentId()).toBe('start');
+            expect(handle_ref.current!.currentItem()).toBeNull();
+        }
+    });
+
+    it('discards parked invalid startup without backing up when deleteBuild runs clearForBuildChange', async () => {
+        seedLibrary();
+        const handle_ref: { current: HarnessHandle | null } = { current: null };
+        const saved_gates: Deferred[] = [];
+        let call = 0;
+        queryGate = async (q) => {
+            if (q.kind === 'saved-config') {
+                const gate = deferred();
+                saved_gates.push(gate);
+                await gate.promise;
+            }
+        };
+        savedConfigReply = () => {
+            call++;
+            // First saved-config is startup for `start` (returns invalid so completing it would back up and raise load_notice).
+            return call === 1 ? { problem: 'invalid', form: null } : undefined;
+        };
+
+        render(<DisplayPreferencesProvider><MessageProvider><OwnersHarness onHandle={(h) => { handle_ref.current = h; }} /></MessageProvider></DisplayPreferencesProvider>);
+        await waitFor(() => expect(saved_gates.length).toBe(1));
+
+        // Start deleting `start` before startup finishes -> checks `next` as saved_gates[1].
+        act(() => { handle_ref.current!.deleteBuild(); });
+        await waitFor(() => expect(saved_gates.length).toBe(2));
+
+        // Startup for `start` settles first and parks in initial_completion_ref.
+        await act(async () => { saved_gates[0].resolve(); });
+        await flush();
+
+        // Delete finishes -> beforeApply calls clearForBuildChange(), then show() opens `next`.
+        // Putting retireLoad() back into clearForBuildChange() would run parked startup and back up the deleted build.
+        await act(async () => { saved_gates[1].resolve(); });
+        await waitFor(() => expect(handle_ref.current!.currentId()).toBe('next'));
+        expect(localStorage.getItem(backupKey('start'))).toBeNull();
+        expect(handle_ref.current!.loadNotice()).toBeNull();
     });
 
     it('drops a late clipboard rejection after a saved-build switch starts, and lets Import Selected supersede a pending switch', async () => {
