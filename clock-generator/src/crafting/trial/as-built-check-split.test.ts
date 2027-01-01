@@ -77,6 +77,20 @@ it("a trial clock keeps only the fields read by composition checks and matches t
     expect(disturbanceTrialKey(config, completed)).toBe(disturbanceTrialKey(config, full));
 }, 120_000);
 
+it("a trial clock refuses an inserter that swung and has no window or reason, as the full clock does", async () => {
+    const config = await processingUnit();
+    const made = unclockedRun(config, { logger: quiet });
+    const windows = windowsOf(CLOCKS[0][1]);
+    windows.delete("inserter:1");
+    const lean = { logger: quiet, verify_as_built: true, loop_windows: false as const, modulo_blueprint: false, fuel_consumption_view: false };
+    const trialWith = (left_open: Parameters<typeof finishedTrialClock>[4]) => finishedTrialClock(made, windows, [], lean, left_open, { through: "long-run" });
+    const refusal = /^Internal error: inserter:1 swung in the run its enable windows are read from, has no enable window/;
+    expect(() => finishedClock(made, windows, [], lean, new Map())).toThrow(refusal);
+    expect(() => trialWith(new Map())).toThrow(refusal);
+    // the strategy's own reason for it is enough
+    expect(() => trialWith(new Map([["inserter:1", { kind: "override" }]]))).not.toThrow();
+}, 120_000);
+
 // The fields a check names, and those it holds as undefined: what the blast digest leaves out (it drops undefined members) and
 // what toEqual cannot tell apart, so the failure writers are pinned by their own keys
 const keysOf = (check: object) => Object.keys(check).sort();
