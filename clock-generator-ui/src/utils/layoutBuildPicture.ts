@@ -18,6 +18,8 @@ export interface KeptBuildPicture {
     lines: readonly SceneLine[];
     /** The row that the clock calls each entity by, "inserter:5", by its key in the picture */
     rows: Readonly<Record<string, string>>;
+    /** Picture keys of entities left out because another section was clocked; absent on pictures saved before this field existed */
+    outside_section?: readonly string[];
 }
 
 /** A kept picture, ready to draw */
@@ -26,6 +28,8 @@ export interface BuildPicture {
     rows: ReadonlyMap<string, string>;
     /** The keys of the entities of a row: one, or each piece of a belt */
     keys: ReadonlyMap<string, readonly string[]>;
+    /** Keys outside the clocked section when known (`[]` on a whole build), or `null` for pictures saved without this field */
+    outside_section?: ReadonlySet<string> | null;
 }
 
 /** The open build as the page has it */
@@ -39,7 +43,8 @@ export function keptPictureOf({ build, read }: PicturedLayout): KeptBuildPicture
     const { items, lines } = entitySceneOf(entitySceneInputOf({ build, read }));
     const rows = Object.entries(TABLES).flatMap(([table, kind]) => Object.entries(read.numbers[table as keyof typeof TABLES])
         .map(([entity_number, id]) => [entityKey(Number(entity_number)), `${kind}:${id}`]));
-    return { shape: PICTURE_SHAPE, items, lines: [...lines.values()], rows: Object.fromEntries(rows) as Record<string, string> };
+    const outside_section = read.build.removed_entities.map(entityKey);
+    return { shape: PICTURE_SHAPE, items, lines: [...lines.values()], rows: Object.fromEntries(rows) as Record<string, string>, outside_section };
 }
 
 type Unknown = Record<string, unknown>;
@@ -59,8 +64,9 @@ function isSceneItem(value: unknown): value is SceneItem {
 /** A kept picture ready to draw; null where there is none, or where what the browser kept is damaged or of another shape */
 export function buildPictureOf(kept: unknown): BuildPicture | null {
     if (!isRecord(kept) || kept.shape !== PICTURE_SHAPE) return null;
-    const { items, lines, rows } = kept;
+    const { items, lines, rows, outside_section } = kept;
     if (!Array.isArray(items) || !items.every(isSceneItem) || !Array.isArray(lines) || !lines.every((line): line is SceneLine => hasNumbers(line, ['first', 'place'])) || !isRecord(rows)) return null;
+    if (outside_section !== undefined && (!Array.isArray(outside_section) || !outside_section.every((key): key is string => typeof key === 'string'))) return null;
     const by_key = new Map(Object.entries(rows).filter((row): row is [string, string] => typeof row[1] === 'string'));
     const keys = new Map<string, string[]>();
     for (const [key, row] of by_key) {
@@ -68,5 +74,5 @@ export function buildPictureOf(kept: unknown): BuildPicture | null {
         if (known === undefined) keys.set(row, [key]);
         else known.push(key);
     }
-    return { scene: sceneOfItems(items, { lines }), rows: by_key, keys };
+    return { scene: sceneOfItems(items, { lines }), rows: by_key, keys, outside_section: outside_section === undefined ? null : new Set(outside_section) };
 }

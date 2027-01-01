@@ -136,6 +136,11 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
         return Math.max(0, Math.min(end_tick, Math.floor(raw)));
     }, [moving, safe_tick, end_tick]);
 
+    const liveFracTick = useCallback(() => {
+        const raw = moving ? head_ref.current.tick : safe_tick;
+        return Math.max(0, Math.min(end_tick, raw));
+    }, [moving, safe_tick, end_tick]);
+
     const commit = useCallback((next: number) => {
         const clamped = Math.max(0, Math.min(end_tick, Math.round(next)));
         head_ref.current.tick = clamped;
@@ -212,6 +217,7 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
             return head.tick;
         }
         const elapsed = Math.max(0, now - head.anchor.ms);
+        if (elapsed === 0) return head.tick;
         // Tick 0 is the state before tick 1 and `end_tick` is after the last tick, so a period of N ticks repeats mod N.
         head.tick = (head.anchor.tick + elapsed * 60 * speed / 1000) % loop_period;
         return head.tick;
@@ -220,10 +226,10 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
     const togglePlay = useCallback(() => {
         if (!can_play) return;
         if (playing) { pause(); return; }
-        head_ref.current.tick = safe_tick % loop_period;
+        head_ref.current.tick = safe_tick;
         head_ref.current.anchor = null;
         setPlaying(true);
-    }, [can_play, loop_period, playing, pause, safe_tick]);
+    }, [can_play, playing, pause, safe_tick]);
 
     const step = useCallback((by: number) => {
         if (!can_play) return;
@@ -245,5 +251,5 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
         setSpeedState(next);
     }, []);
 
-    return { playing, speed, tick: safe_tick, moving, tickAt, liveTick: shownTick, togglePlay, pause, step, seek, setSpeed };
+    return { playing, speed, tick: safe_tick, moving, tickAt, liveTick: shownTick, liveFracTick, togglePlay, pause, step, seek, setSpeed };
 }

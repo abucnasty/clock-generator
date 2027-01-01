@@ -630,4 +630,17 @@ describe('what is added from outside', () => {
         fireEvent.pointerUp(page.surface, { ...start, ...tap, pointerId: 3 });
         expect(page.selected()).toEqual([1]);
     });
+
+    it('uses the live camera at release when keep_selection_in_view is off and wheel zoom shifts the view between press and release', () => {
+        const page = open({ view: { x: VIEW.x, y: VIEW.y, zoom: 1 } });
+        // Press down on the empty space just west of entity 1 (tile x = -0.2, y = 1.5); wheel zoom in about entity 4 brings entity 1 under that pixel
+        const down_px = page.at(-0.2, 1.5);
+        fireEvent.pointerDown(page.surface, { ...down_px, button: 0, pointerId: 11 });
+        const about = page.at(8.5, 1.5);
+        fireEvent(page.diagram, Object.assign(createEvent.wheel(page.diagram, { deltaY: -150 }), { clientX: about.clientX, clientY: about.clientY }));
+        expect(page.now.view!.zoom).toBeGreaterThan(1);
+        // At the new live camera, down_px now falls inside entity 1 (x in [0, 3])
+        fireEvent.pointerUp(page.surface, { ...down_px, button: 0, pointerId: 11 });
+        expect(page.selected()).toEqual([1]);
+    });
 });

@@ -73,6 +73,85 @@ export function panToShow(camera: RouteCamera, rect: TileRect, { width, height }
 /** The room that the ring round an entity needs, in pixels */
 const RING_ROOM = 8;
 
+function largestFreeArea({ width, height }: ViewSize, covers: readonly ViewBox[]): ViewBox {
+    const clampX = (v: number) => Math.max(0, Math.min(width, v));
+    const clampY = (v: number) => Math.max(0, Math.min(height, v));
+    const xs = [...new Set([0, width, ...covers.flatMap(b => [clampX(b.left), clampX(b.left + b.width)])])].sort((a, b) => a - b);
+    const ys = [...new Set([0, height, ...covers.flatMap(b => [clampY(b.top), clampY(b.top + b.height)])])].sort((a, b) => a - b);
+    let best: ViewBox = { left: 0, top: 0, width, height };
+    let best_area = -1;
+    for (let i = 0; i < xs.length; i++) {
+        for (let j = i + 1; j < xs.length; j++) {
+            for (let k = 0; k < ys.length; k++) {
+                for (let l = k + 1; l < ys.length; l++) {
+                    const x0 = xs[i], x1 = xs[j], y0 = ys[k], y1 = ys[l];
+                    const area = (x1 - x0) * (y1 - y0);
+                    if (area <= best_area) continue;
+                    if (covers.some(b => x1 > b.left + 1e-6 && x0 < b.left + b.width - 1e-6 && y1 > b.top + 1e-6 && y0 < b.top + b.height - 1e-6)) continue;
+                    best_area = area;
+                    best = { left: x0, top: y0, width: x1 - x0, height: y1 - y0 };
+                }
+            }
+        }
+    }
+    return best;
+}
+
+/**
+ * The smallest pan (no zoom change) that keeps `rect` inside `size` with `margin` pixels from each edge and clear of
+ * every box in `covers` (zoom buttons, locator). Returns `camera` unchanged when `rect` already satisfies both. When
+ * `rect` is larger than the free area or no clear placement exists, centres `rect` in the largest cover-free area.
+ */
+export function panIntoView(
+    camera: RouteCamera, rect: TileRect, { width, height }: ViewSize, margin: number, covers: readonly ViewBox[],
+): RouteCamera {
+    const scale = camera.zoom * LAYOUT_TILE_PX;
+    const left = rect.min_x * scale + camera.x, right = rect.max_x * scale + camera.x;
+    const top = rect.min_y * scale + camera.y, bottom = rect.max_y * scale + camera.y;
+    const eff = Math.max(0, Math.min(margin, Math.floor(Math.min(width, height) / 4)));
+    const pad_l = left - RING_ROOM, pad_r = right + RING_ROOM, pad_t = top - RING_ROOM, pad_b = bottom + RING_ROOM;
+    const clearOf = (dx: number, dy: number) => covers.every(box =>
+        pad_r + dx <= box.left || pad_l + dx >= box.left + box.width
+        || pad_b + dy <= box.top || pad_t + dy >= box.top + box.height);
+    const inEdges = (dx: number, dy: number, edge: number) =>
+        left + dx >= edge && right + dx <= width - edge && top + dy >= edge && bottom + dy <= height - edge;
+
+    if (inEdges(0, 0, eff) && clearOf(0, 0)) return camera;
+
+    const bestPan = (edge: number): { dx: number; dy: number } | undefined => {
+        const dx_min = edge - left, dx_max = width - edge - right;
+        const dy_min = edge - top, dy_max = height - edge - bottom;
+        if (dx_min > dx_max || dy_min > dy_max) return undefined;
+        const dx0 = Math.min(dx_max, Math.max(dx_min, 0));
+        const dy0 = Math.min(dy_max, Math.max(dy_min, 0));
+        const xs = [dx0, ...covers.flatMap(box => [box.left - pad_r, box.left + box.width - pad_l])]
+            .filter(dx => dx >= dx_min - 1e-6 && dx <= dx_max + 1e-6);
+        const ys = [dy0, ...covers.flatMap(box => [box.top - pad_b, box.top + box.height - pad_t])]
+            .filter(dy => dy >= dy_min - 1e-6 && dy <= dy_max + 1e-6);
+        let best: { dx: number; dy: number; dist: number } | undefined;
+        for (const dx of xs) {
+            for (const dy of ys) {
+                if (!clearOf(dx, dy)) continue;
+                const dist = Math.hypot(dx, dy);
+                if (best === undefined || dist < best.dist) best = { dx, dy, dist };
+            }
+        }
+        return best;
+    };
+
+    const move = bestPan(eff) ?? (eff > 0 ? bestPan(0) : undefined);
+    if (move !== undefined) {
+        if (Math.abs(move.dx) < 1e-6 && Math.abs(move.dy) < 1e-6) return camera;
+        return { ...camera, x: camera.x + move.dx, y: camera.y + move.dy };
+    }
+
+    const area = largestFreeArea({ width, height }, covers);
+    const dx = (area.left + area.width / 2) - (left + right) / 2;
+    const dy = (area.top + area.height / 2) - (top + bottom) / 2;
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return camera;
+    return { ...camera, x: camera.x + dx, y: camera.y + dy };
+}
+
 /**
  * The camera panned the least so that none of `covers` (the zoom buttons, the locator) lies over `rect`, which stays in the
  * view. The same camera where none does, and where the view has no such place.
