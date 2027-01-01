@@ -342,7 +342,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.5, mt: compact ? 0.2 : 0.35, minWidth: 0 }} data-rail-facts="">
                 <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.4, minWidth: 0, '& svg': { fontSize: 13.5 } }}>
                     <ClockStatusMark kind={status.kind} sampled={status.proof?.status === 'sampled'} />
-                    <Typography component="span" sx={{ fontWeight: 600, fontSize: 11, lineHeight: 1.2, whiteSpace: 'nowrap', color: 'var(--studio-text)' }} data-rail-status="">{status.text}</Typography>
+                    <Typography component="span" sx={{ fontWeight: 600, fontSize: 11, lineHeight: 1.2, whiteSpace: 'nowrap', color: status.kind === 'stable' ? 'var(--studio-secondary)' : 'var(--studio-text)' }} data-rail-status="">{status.text}</Typography>
                     <Typography component="span" sx={{ fontFamily: MONO, fontWeight: 600, fontSize: 11.5, lineHeight: 1.2, whiteSpace: 'nowrap', color: 'var(--studio-label)' }} data-rail-rate="">{rate}</Typography>
                 </Box>
                 {is_prism ? (
@@ -356,11 +356,9 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
                 )}
             </Box>
 
-            {(longer || uncertain) && <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.4, mt: compact ? 0.25 : 0.4 }}>
+            {(longer || uncertain) && <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.4, mt: compact ? 0.25 : 0.4 }}>
                 {longer && <Box component="span" data-rail-longer-check={longer.kind} title={longer.detail} sx={{
-                    display: 'inline-flex', alignItems: 'center', px: 0.55, py: 0.05, borderRadius: '3px',
-                    fontSize: 10.5, fontWeight: 600, lineHeight: 1.35,
-                    color: LONGER_CHECK_TONE[longer.kind].color, bgcolor: LONGER_CHECK_TONE[longer.kind].bg, border: `1px solid ${LONGER_CHECK_TONE[longer.kind].border}`,
+                    fontSize: 11.5, lineHeight: 1.35, color: LONGER_CHECK_TONE[longer.kind],
                 }}>
                     {longer.rail_label}
                 </Box>}

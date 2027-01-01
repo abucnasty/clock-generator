@@ -135,13 +135,13 @@ function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, sh
         const verdict = <Box component="span" data-fact={slot === 'A' ? 'verdict' : undefined} data-fact-b={slot === 'B' ? 'verdict' : undefined}
             sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontSize: 13, fontWeight: 600, lineHeight: 1.3,
                 color: status.kind === 'stable' ? 'var(--studio-secondary)' : 'var(--studio-text)',
-                '& svg': { fontSize: 15, ...(status.kind === 'stable' && { color: 'inherit' }) } }}>
+                '& svg': { fontSize: 15 } }}>
             <ClockStatusMark kind={status.kind} sampled={proof?.status === 'sampled'} />
             <span>{status.text}</span>
             {status.detail && <Box component="span" sx={{ fontWeight: 500 }}>{status.detail}</Box>}
         </Box>;
         const check = longer && <Box component="span" data-longer-check-status={longer.kind} title={longer.detail}
-            sx={{ color: longer.kind === 'passed' ? 'inherit' : LONGER_CHECK_TONE[longer.kind].color, fontSize: 13 }}>
+            sx={{ color: LONGER_CHECK_TONE[longer.kind], fontSize: 13 }}>
             {longer.header_label}
         </Box>;
         const evidence = side.recommended || proof?.status === 'proved' || longer?.kind === 'passed';
@@ -677,12 +677,11 @@ export function TimingResults(props: TimingResultsProps) {
                             const failed = box.state === 'failed' || box.state === 'error';
                             return <Box component="li" key={box.test} data-test-chip={box.state} title={`${box.name}: ${box.result}. ${box.detail}`} sx={{
                                 display: 'inline-flex', alignItems: 'center', gap: 0.35, px: 0.65, py: 0.1, borderRadius: '4px',
-                                bgcolor: passed ? 'color-mix(in srgb, var(--studio-success) 10%, transparent)' : failed ? 'color-mix(in srgb, var(--studio-miss) 14%, transparent)' : 'color-mix(in srgb, var(--studio-quiet) 8%, transparent)',
-                                border: `1px solid ${passed ? 'color-mix(in srgb, var(--studio-success) 35%, transparent)' : failed ? 'color-mix(in srgb, var(--studio-miss) 45%, transparent)' : 'color-mix(in srgb, var(--studio-quiet) 28%, transparent)'}`,
+                                color: failed ? 'var(--studio-danger)' : 'var(--studio-secondary)',
                                 '& svg': { fontSize: 14.5 },
                             }}>
-                                {passed ? <CheckCircle sx={{ color: 'secondary.light' }} aria-hidden /> : failed ? <Cancel sx={{ color: MISS }} aria-hidden /> : <RemoveCircleOutline sx={{ color: 'text.secondary' }} aria-hidden />}
-                                <Typography variant="caption" sx={{ whiteSpace: 'nowrap', fontSize: 11.5, fontWeight: 600, color: 'var(--studio-text)' }}>{box.name}</Typography>
+                                {passed ? <CheckCircle aria-hidden /> : failed ? <Cancel aria-hidden /> : <RemoveCircleOutline aria-hidden />}
+                                <Typography variant="caption" sx={{ whiteSpace: 'nowrap', fontSize: 12, fontWeight: 500, color: 'inherit' }}>{box.name}</Typography>
                             </Box>;
                         })}
                     </Box>
