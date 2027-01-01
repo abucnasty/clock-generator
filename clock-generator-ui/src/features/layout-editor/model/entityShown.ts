@@ -1,4 +1,4 @@
-import { countsInserterHandOverride, type ItemRef, type RecipeRef } from 'clock-generator/light';
+import type { ItemRef, RecipeRef } from 'clock-generator/light';
 import type { LayoutBuild } from 'clock-generator/browser';
 import type {
     BeltFormData,
@@ -196,18 +196,19 @@ export function shownInserterOf(
     facts: RowFacts,
     getRecipeInfo: RecipeLookup,
     crafting_machines: CraftingMachineData,
+    active_rows?: ReturnType<typeof rowsOf>,
 ): ShownInserter {
     const row = entityRowOf(entity, facts);
     const in_clock = entity.row !== null;
     const stale_type = hasStaleReadType(entity, facts);
-    const read_rows = row === null ? null : (in_clock ? rowsOf(entities) : facts.whole_rows);
+    const read_rows = row === null ? null : (in_clock ? (active_rows ?? rowsOf(entities)) : facts.whole_rows);
     const inferred = row === null || read_rows === null
         ? []
         : inferInserterItems(row, read_rows.machines, read_rows.belts, read_rows.chests, getRecipeInfo, read_rows.inserters, crafting_machines, read_rows.drills);
     const moves = inserterFiltersOriginOf(entity, row, inferred);
     const hand_field = resolvedFieldOf(entity, facts, 'override_stack_size');
     const hand = stale_type ? null : (readHandOf(entity, facts) ?? hand_field.value);
-    const hand_is_set = countsInserterHandOverride(entity.stated.override_stack_size);
+    const hand_is_set = hand_field.is_stated;
     const supply_field = resolvedFieldOf(entity, facts, 'front_end_supply');
     const enable_field = resolvedFieldOf(entity, facts, 'enable_control');
     const enabled_text = stale_type

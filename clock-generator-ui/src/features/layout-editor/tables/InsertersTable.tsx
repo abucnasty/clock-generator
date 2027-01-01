@@ -7,12 +7,13 @@ import { BLACKLIST_NOTE } from '@/utils/inserterFilters';
 import { inserterTimingLabels } from '@/utils/inserterMetadata';
 import { FRONT_END_SUPPLY_LABELS, isFrontPickup, pickupTypeLabel, pickupTypeOf, unsupportedPickupOf } from '@/utils/pickupGeometry';
 import { useBuildEditor } from '../editorPart';
-import { listedOf, type EntityOf } from '../model/entities';
+import { listedOf, rowsOf, type EntityOf } from '../model/entities';
 import { shownInserterOf, type ShownInserter } from '../model/entityShown';
 import { calculatedValueOf } from '../model/resolved';
 import { EndOf, EntityTile, Facts, Items, ItemWith, Quiet } from './cells';
 import { EntityTable, type EntityColumn } from './EntityTable';
 import { OverrideValue } from './OverrideValue';
+import { useReadBuild } from './useReadBuild';
 import { useRuleFacts } from './useRuleFacts';
 import { textOr } from './values';
 
@@ -34,11 +35,12 @@ function Moved({ shown }: { shown: ShownInserter }) {
 
 function InserterDetails({ entity }: { entity: Inserter }) {
     const { entities, facts } = useBuildEditor();
+    const active_rows = useReadBuild();
     const { getRecipeInfo } = useConfigurationState();
     const crafting_machines = useCraftingMachines();
     const { itemLabel } = useGameNames();
     const ruleFacts = useRuleFacts('inserter');
-    const shown = shownInserterOf(entity, entities, facts, getRecipeInfo, crafting_machines);
+    const shown = shownInserterOf(entity, entities, facts, getRecipeInfo, crafting_machines, active_rows);
     const labels = inserterTimingLabels(shown.row ?? { prototype: entity.prototype, quality: entity.quality ?? 'normal' }, itemLabel);
     const hand_origin = shown.hand_is_set ? 'set' : 'automatic';
     if (shown.source === null || shown.sink === null) {
@@ -85,9 +87,10 @@ export function InsertersTable() {
     const { getRecipeInfo } = useConfigurationState();
     const crafting_machines = useCraftingMachines();
     const inserters = useMemo(() => listedOf(entities, ['inserter']) as Inserter[], [entities]);
+    const active_rows = useMemo(() => rowsOf(entities), [entities]);
     const shown_map = useMemo(
-        () => new Map(inserters.map(inserter => [inserter.entity_number, shownInserterOf(inserter, entities, facts, getRecipeInfo, crafting_machines)])),
-        [inserters, entities, facts, getRecipeInfo, crafting_machines],
+        () => new Map(inserters.map(inserter => [inserter.entity_number, shownInserterOf(inserter, entities, facts, getRecipeInfo, crafting_machines, active_rows)])),
+        [inserters, entities, facts, getRecipeInfo, crafting_machines, active_rows],
     );
     const lead = useMemo(() => ({
         header: 'Inserter',

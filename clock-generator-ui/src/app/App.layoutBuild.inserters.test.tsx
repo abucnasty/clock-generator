@@ -1223,12 +1223,23 @@ it('shows calculated hand for stored override_stack_size 0, keeps ground bulk in
     expect(document.getElementById('layout-settings')?.querySelector('[data-capped-hand-size]')).toBeNull();
     await clickView('List');
     await click(screen.getByRole('button', { name: /^Inserters \(/ }));
-    expect(within(screen.getByRole('table', { name: 'Inserters' })).getByLabelText(/^Hand size · Calculated 16 · Override 16$/)).toBeTruthy();
+    const inserters_table = screen.getByRole('table', { name: 'Inserters' });
+    expect(within(inserters_table).getByLabelText(/^Hand size · Calculated 16 · Override 16$/)).toBeTruthy();
+    const stack_label = inserterOf(now(), stack_num).label!;
+    await click(within(inserters_table).getByRole('button', { name: new RegExp(`^Details of ${stack_label}`) }));
+    expect(inserters_table.textContent).toContain('16, set');
     await clickView('Layout');
     await act(async () => { now().select([stack_num]); });
     await click(within(document.getElementById('layout-override-override_stack_size')!).getByRole('button', { name: 'Reset to 16' }));
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     expect(inserterOf(now(), stack_num).stated.override_stack_size).toBeUndefined();
+    await clickView('List');
+    await click(screen.getByRole('button', { name: /^Inserters \(/ }));
+    const after_reset_table = screen.getByRole('table', { name: 'Inserters' });
+    await click(within(after_reset_table).getByRole('button', { name: new RegExp(`^Details of ${stack_label}`) }));
+    expect(after_reset_table.textContent).toContain('16, automatic');
+    expect(after_reset_table.textContent).not.toContain('16, set');
+    await clickView('Layout');
 
     // (2) Ground bulk inserter (capacity 12) keeps 12 and Reset to 12; selected with a routed bulk inserter shows 12 (not Different values)
     const routed_bulk = now().entities.find(e => e.kind === 'inserter' && e.row !== null && e.prototype === 'bulk-inserter');
