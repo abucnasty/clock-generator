@@ -149,8 +149,6 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
     const fullscreen_btn_ref = useRef<HTMLButtonElement | null>(null);
     const opened_by_picture_key_ref = useRef(false);
     const pending_panel_reveal_ref = useRef(false);
-    const last_stage_pointer_ref = useRef<{ x: number; y: number } | null>(null);
-    const reveal_dblclick_guard_ref = useRef<{ x: number; y: number; until: number } | null>(null);
     const panel_variant = (side_panel || (fullscreen && !narrow)) ? 'side' : narrow ? 'phone' : 'dock';
 
     const selected_key = useMemo(() => {
@@ -235,7 +233,6 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
         } else {
             opened_by_picture_key_ref.current = false;
             pending_panel_reveal_ref.current = false;
-            reveal_dblclick_guard_ref.current = null;
         }
         setSelection(next);
     }, [picture.scene, panel_variant, selected_key]);
@@ -244,7 +241,6 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
         const to_picture = opened_by_picture_key_ref.current;
         opened_by_picture_key_ref.current = false;
         pending_panel_reveal_ref.current = false;
-        reveal_dblclick_guard_ref.current = null;
         setSelection(NOTHING);
         const diagram = to_picture ? root_ref.current?.querySelector<HTMLElement>('[data-route-diagram]') : null;
         (diagram ?? root_ref.current)?.focus({ preventScroll: true });
@@ -289,10 +285,6 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
             { top: panel_rect.top, bottom: panel_rect.bottom, height: panel_rect.height },
         );
         if (next_top === null) return;
-        const pointer = last_stage_pointer_ref.current;
-        if (pointer && !opened_by_picture_key_ref.current) {
-            reveal_dblclick_guard_ref.current = { x: pointer.x, y: pointer.y, until: performance.now() + 450 };
-        }
         if (typeof scroller.scrollTo === 'function') {
             scroller.scrollTo({ top: next_top, behavior: reduced_motion ? 'auto' : 'smooth' });
         } else {
@@ -300,7 +292,7 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
         }
     }, [panel_el, panel_variant, selected_key, reduced_motion]);
 
-    // Escape closes one layer at a time: dialog or menu -> entity panel -> full screen; outside full screen as in master.
+    // Escape closes one layer at a time: dialog or open menu -> entity panel -> full screen; outside full screen with no panel open, Escape lets the surrounding results view handle it.
     useEffect(() => {
         if (!active || (selected_key === null && !fullscreen)) return;
         const onWindowEscape = (event: globalThis.KeyboardEvent) => {
@@ -433,19 +425,6 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
                         overflow: narrow && !fullscreen ? 'visible' : 'hidden',
                     }}>
                         <Box
-                            onPointerDownCapture={event => {
-                                const guard = reveal_dblclick_guard_ref.current;
-                                if (guard) {
-                                    const within = performance.now() <= guard.until && Math.hypot(event.clientX - guard.x, event.clientY - guard.y) <= 8;
-                                    reveal_dblclick_guard_ref.current = null;
-                                    if (within) {
-                                        event.stopPropagation();
-                                        event.preventDefault();
-                                        return;
-                                    }
-                                }
-                                last_stage_pointer_ref.current = { x: event.clientX, y: event.clientY };
-                            }}
                             onMouseDown={event => {
                                 if ((event.target as Element).closest('[data-route-surface]')) {
                                     event.preventDefault();

@@ -1794,16 +1794,6 @@ describe('LayoutReplay in TimingResults', () => {
         expect(rootScrollSpy).toHaveBeenLastCalledWith({ top: 152, behavior: 'smooth' });
         expect(windowScrollSpy).not.toHaveBeenCalled();
 
-        // A second rapid click at the same screen coordinates (double-click while reveal scroll shifts the canvas) is absorbed
-        const first_item = cable_picture.scene.by_key.get(first_key)!;
-        const fit = routeFitOf(cable_picture.scene.bounds, { width: 900, height: 600 })!;
-        const first_cx = ((first_item.rect.min_x + first_item.rect.max_x) / 2) * fit.camera.zoom * LAYOUT_TILE_PX + fit.camera.x;
-        const first_cy = ((first_item.rect.min_y + first_item.rect.max_y) / 2) * fit.camera.zoom * LAYOUT_TILE_PX + fit.camera.y;
-        const stage_surface = document.querySelector<HTMLElement>('[data-layout-replay] [data-route-surface]')!;
-        fireEvent.pointerDown(stage_surface, { clientX: first_cx, clientY: first_cy, button: 0, pointerId: 91 });
-        fireEvent.pointerUp(stage_surface, { clientX: first_cx, clientY: first_cy, button: 0, pointerId: 91 });
-        expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(first_key);
-
         // 2. Playing and switching to another entity while open never re-scroll (even if the user scrolled back up)
         root_scroll_top = 0;
         fireEvent.click(screen.getByRole('button', { name: 'Play' }));
@@ -1876,7 +1866,7 @@ describe('LayoutReplay in TimingResults', () => {
         expect(transport.inert).toBe(true);
         expect(transport.getAttribute('aria-hidden')).toBe('true');
 
-        // Escape order: 1) Legend dialog, 2) entity panel, 3) full screen; outside full screen Escape stops comparing as in master
+        // Escape order: 1) Legend dialog, 2) entity panel, 3) full screen; outside full screen Escape stops comparing
         fireEvent.click(screen.getByRole('button', { name: 'Legend' }));
         const legend = screen.getByRole('dialog', { name: 'Layout replay legend' });
         fireEvent.keyDown(legend, { key: 'Escape' });
