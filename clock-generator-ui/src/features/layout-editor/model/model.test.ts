@@ -255,7 +255,7 @@ it('counts problems and questions with panel words in header and compact narrow 
     })).toBe('1 problem, 2 questions');
 });
 
-it('reports a missing target machine using the item name and section guidance', () => {
+it('reports a missing target machine using active selection and prefers schema setpoint refusal', () => {
     const form = read(cableBuild());
     const whole = buildStateOf(form._layout!, form.setpoint, [], {
         missing_target: { item: { name: 'transport-belt', quality: 'normal' }, counts: 'made' },
@@ -264,11 +264,30 @@ it('reports a missing target machine using the item name and section guidance', 
         kind: 'problems',
         problems: [{ key: 'setpoint:no-target-machine', text: 'No machine makes transport-belt. Choose another item in Setpoint.', target: { kind: 'target-item' } }],
     });
-    const sectioned = buildStateOf({ ...form._layout!, build: { ...form._layout!.build, section: { entities: [1] } } }, form.setpoint, [], {
+    // Stored section with null effective selection (Whole build shown) uses whole-build wording
+    const stale = buildStateOf({ ...form._layout!, build: { ...form._layout!.build, section: { entities: [1] } } }, form.setpoint, [], {
+        missing_target: { item: { name: 'transport-belt', quality: 'normal' }, counts: 'made' },
+    });
+    expect(stale).toMatchObject({
+        kind: 'problems',
+        problems: [{ key: 'setpoint:no-target-machine', text: 'No machine makes transport-belt. Choose another item in Setpoint.', target: { kind: 'target-item' } }],
+    });
+    // Active selection (read.build.selection != null) uses chosen-section wording
+    const active_read = form._layout!.read as engine.LayoutBuildRead;
+    const sectioned = buildStateOf({ ...form._layout!, read: { ...active_read, build: { ...active_read.build, selection: { parts: [0], units: [0], lanes: [] } } } }, form.setpoint, [], {
         missing_target: { item: { name: 'transport-belt', quality: 'normal' }, counts: 'made' },
     });
     expect(sectioned).toMatchObject({
         kind: 'problems',
         problems: [{ key: 'setpoint:no-target-machine', text: 'No machine in the chosen section makes transport-belt. Choose another item in Setpoint or another section in Section to clock.', target: { kind: 'target-item' } }],
+    });
+    // Schema setpoint refusal (e.g. not-counted-yet) appears once instead of missing-target
+    const refused = buildStateOf(form._layout!, form.setpoint, [], {
+        setpoint_problem: 'Jellynut seed is not counted yet; choose Jelly',
+        missing_target: { item: { name: 'jellynut-seed', quality: 'normal' }, counts: 'made' },
+    });
+    expect(refused).toMatchObject({
+        kind: 'problems',
+        problems: [{ key: 'setpoint:reason', text: 'Jellynut seed is not counted yet; choose Jelly', target: { kind: 'target-item' } }],
     });
 });

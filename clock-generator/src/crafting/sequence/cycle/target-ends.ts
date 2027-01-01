@@ -1,5 +1,6 @@
 import { FactorioDataService } from "../../../data/factorio-data-service";
 import { itemLabel } from "../../../data/item-ref";
+import { refusalOfFluidSetpoint, refusalOfSetpoint } from "../../../config/setpoint-check";
 import { sameItem } from "../../../data/item-ref";
 import { rateDecimal, rateText, type SetpointRate } from "../../../config/setpoint-rate";
 import { TargetCounts, type Config } from "../../../config";
@@ -52,6 +53,10 @@ export function missingTargetOf(config: Config): TargetItem | null {
     if (!FactorioDataService.isAvailable() || config.machines.length === 0 || !config.setpoint?.item) return null;
     try {
         const target = targetItemOf(config.setpoint);
+        const recipes = config.machines.map(machine => machine.recipe.name);
+        // ConfigSchema refuses these before outputsOfBuild runs, so leave them to the setpoint refusal message.
+        if (refusalOfFluidSetpoint(target.item, target.counts, recipes, config.fluid_topology) !== null) return null;
+        if (target.counts !== "destroyed" && refusalOfSetpoint(target.item, config.machines) !== null) return null;
         return targetMachinesOf(target, createEntityRegistryFromConfig(config)).length === 0 ? target : null;
     } catch {
         return null;

@@ -5,6 +5,7 @@ import { useConfigurationActions, useConfigurationState } from '@/features/confi
 import { useGameNames } from '@/hooks/useGameNames';
 import { POPOVER_MS } from '@/theme/tokens';
 import { ELEMENT_IDS, focusIdOf } from '@/utils/firstProblem';
+import { setpointRefusalWords } from '@/utils/setpointRefusalText';
 import { buildStateOf, buildStateText, SETTLED_LAYOUT_WAIT } from './model/buildState';
 import { usePublishedBuildState } from './model/buildStateStore';
 import { revealQuestion } from './questions/revealBus';
@@ -23,9 +24,9 @@ export function LayoutViewSwitch() {
 
 /** In the app bar: whether the build can be clocked, and else what it lacks, each with the way to where it is changed */
 export function BuildStateButton() {
-    const { layout, config, validation_issues, layout_wait = SETTLED_LAYOUT_WAIT, checked_coverage } = useConfigurationState();
+    const { layout, config, validation_issues, layout_wait = SETTLED_LAYOUT_WAIT, checked_coverage, setpoint_reason } = useConfigurationState();
     const { goToTarget } = useConfigurationActions();
-    const { itemLabel } = useGameNames();
+    const { itemLabel, names } = useGameNames();
     const theme = useTheme();
     const compact = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -36,6 +37,7 @@ export function BuildStateButton() {
         itemLabel,
         reading: layout.read === null || layout_wait.pending,
         query_failures: layout_wait.failures,
+        setpoint_problem: setpoint_reason ? setpointRefusalWords(setpoint_reason, names) : null,
         missing_target: checked_coverage?.missingTarget,
     });
     const full_text = buildStateText(state);

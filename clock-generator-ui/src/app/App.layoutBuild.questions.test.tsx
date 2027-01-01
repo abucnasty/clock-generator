@@ -1216,24 +1216,24 @@ it('surfaces a retryable failure instead of Ready when inserter-coverage rejects
 });
 
 it('keeps Updating until target-rate-max settles, and flags a chosen section that does not make the setpoint item', async () => {
-    let release_max!: () => void;
+    let releaseMax!: () => void;
     let hold_max = true;
     const origWorker = worker;
     worker = async request => {
         if (request.type === 'query' && request.query.kind === 'target-rate-max' && hold_max) {
-            await new Promise<void>(resolve => { release_max = resolve; });
+            await new Promise<void>(resolve => { releaseMax = resolve; });
         }
         return origWorker(request);
     };
     try {
         await openBuild(cableBuild());
-        await waitFor(() => expect(release_max).toBeDefined(), SLOW);
+        await waitFor(() => expect(releaseMax).toBeDefined(), SLOW);
         expect(header().getByText('Updating…')).toBeTruthy();
         expect(header().queryByText('Ready')).toBeNull();
         expect(generateButton().disabled).toBe(true);
 
         hold_max = false;
-        await act(async () => { release_max(); });
+        await act(async () => { releaseMax(); });
         await waitFor(() => expect(header().getByText('Ready')).toBeTruthy(), SLOW);
         expect(generateButton().disabled).toBe(false);
 
@@ -1243,7 +1243,25 @@ it('keeps Updating until target-rate-max settles, and flags a chosen section tha
         wrong_section.setpoint = { ...wrong_section.setpoint!, item: itemRef('transport-belt') };
         cleanup();
         await openBuild(wrong_section);
-        await waitFor(() => expect(screen.getByText('No machine in the chosen section makes Transport belt. Choose another item in Setpoint or another section in Section to clock.')).toBeTruthy(), SLOW);
+        await waitFor(() => expect(screen.getByText('No machine makes Transport belt. Choose another item in Setpoint.')).toBeTruthy(), SLOW);
+        expect(header().getByText('1 problem')).toBeTruthy();
+        expect(header().queryByText('Ready')).toBeNull();
+        expect(generateButton().disabled).toBe(true);
+
+        // Two-product machine (jellynut-processing) with non-counted output selected: show schema refusal, never "No machine makes Jellynut seed"
+        const jelly_build = buildFromEntities([
+            at(1, 'requester-chest', 0.5, -2.5, { request_filters: { sections: [{ index: 1, active: true, filters: [{ index: 1, name: 'jellynut', quality: 'normal', comparator: '=', count: 100 }] }] } }),
+            at(2, 'stack-inserter', 0.5, -1.5, { direction: 0 }),
+            at(3, 'assembling-machine-3', 0.5, 0.5, { recipe: 'jellynut-processing' }),
+            at(4, 'stack-inserter', 0.5, 2.5, { direction: 0, use_filters: true, filters: [{ index: 1, name: 'jelly', quality: 'normal', comparator: '=' }] }),
+            at(5, 'steel-chest', 0.5, 3.5),
+            at(6, 'stack-inserter', 1.5, 2.5, { direction: 0, use_filters: true, filters: [{ index: 1, name: 'jellynut-seed', quality: 'normal', comparator: '=' }] }),
+            at(7, 'steel-chest', 1.5, 3.5),
+        ], itemRef('jellynut-seed'));
+        cleanup();
+        await openBuild(jelly_build);
+        await waitFor(() => expect(within(issuesBox()!).getByText('Jellynut seed is not counted yet; choose Jelly')).toBeTruthy(), SLOW);
+        expect(issuesBox()!.textContent).not.toContain('No machine makes Jellynut seed');
         expect(header().getByText('1 problem')).toBeTruthy();
         expect(header().queryByText('Ready')).toBeNull();
         expect(generateButton().disabled).toBe(true);

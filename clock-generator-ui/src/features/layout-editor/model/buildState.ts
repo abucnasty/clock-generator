@@ -109,6 +109,8 @@ export interface BuildStateOptions {
     reading?: boolean;
     /** Failed live queries (coverage or rate limit) that Generate can retry. */
     query_failures?: readonly LayoutQueryFailure[];
+    /** Setpoint refusal sentence from the engine's schema rule (e.g. not-counted-yet), shown before missing-target checks. */
+    setpoint_problem?: string | null;
     /** Target item that no machine matches by the rule Generate uses. */
     missing_target?: { item: ItemRef | string; counts: 'made' | 'destroyed' };
     /** Snapshot of problems from the last finished read, kept pale in the panel while reading without mixing with the live build. */
@@ -187,6 +189,7 @@ interface BlockingSource {
     read_error: string | null;
     read_ready: boolean;
     query_failures?: readonly LayoutQueryFailure[];
+    setpoint_problem?: string | null;
     missing_target?: { item: ItemRef | string; counts: 'made' | 'destroyed' };
     notes: readonly ImportNote[];
     questions: readonly BuildQuestion[];
@@ -402,7 +405,15 @@ function blockingStateFrom(source: BlockingSource): BuildState {
             entity_number: null,
         });
     }
-    if (source.missing_target !== undefined && source.has_machines_in_read) {
+    if (source.setpoint_problem) {
+        add({
+            key: 'setpoint:reason',
+            kind: 'problem',
+            text: source.setpoint_problem,
+            target: { kind: 'target-item' },
+            entity_number: null,
+        });
+    } else if (source.missing_target !== undefined && source.has_machines_in_read) {
         const name = source.itemLabel(source.missing_target.item);
         const verb = source.missing_target.counts === 'destroyed' ? 'takes' : 'makes';
         const suffix = source.missing_target.counts === 'destroyed' ? ` ${name} in from outside to destroy it` : ` ${name}`;
@@ -492,6 +503,7 @@ export function buildStateOf(
         read_error: null,
         read_ready: read.status === 'ready',
         query_failures: options.query_failures,
+        setpoint_problem: options.setpoint_problem,
         missing_target: options.missing_target,
         notes: read.build.notes,
         questions,
@@ -504,7 +516,7 @@ export function buildStateOf(
         },
         has_machines_in_read: read.build.machines.length > 0,
         has_machine_entity: build.entities.some(entity => entityKindOf(entity.prototype) === 'machine'),
-        has_chosen_section: (build.section?.entities?.length ?? 0) > 0 || build.section?.product !== undefined,
+        has_chosen_section: read.build.selection != null,
         hasEntity: entity_number => live.has(entity_number),
         shownNumber,
         machineName: entity_number => {
@@ -551,7 +563,7 @@ export function buildStateFromFacts({
         blockers: facts.blockers,
         has_machines_in_read,
         has_machine_entity: entities.some(entity => entity.kind === 'machine'),
-        has_chosen_section: facts.has_section || facts.chosen !== null,
+        has_chosen_section: facts.chosen !== null,
         hasEntity: entity_number => entityOf(entity_number) !== null,
         shownNumber: entity_number => entityOf(entity_number)?.id ?? entity_number,
         machineName: entity_number => entityOf(entity_number)?.label ?? entityLabel('machine', entity_number),
