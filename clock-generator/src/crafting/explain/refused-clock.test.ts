@@ -37,6 +37,21 @@ describe("a clock that the check of the selected clock refused", () => {
         expect(fluid.insights[0].what).toBe("Driven only by its enable windows, the build moved 15.84 of 16 fluid a period on average over a long run.");
     });
 
+    it("names the export belt that is short where the clock makes its output, and no window that holds back the output", () => {
+        const circuits = { belt_id: 3, item: { name: "electronic-circuit", quality: "normal" } as const, item_label: "electronic circuit",
+            expected_per_second: 2, delivered_per_second: 2 / 3, inserter_ids: [5] };
+        const refused = withLongerRun(clock, { answer: "falls_short", loss: { ...loss, output_items_per_window_cycle: 16, items_per_second: 80, rate_off_target: 0, export_shortfalls: [circuits] } },
+            { why: "Your own enable windows are short.", explanation: "Make them wider." });
+        expect(refused).toMatchObject({ verdict: "unstable", ranking: { meets_target_rate: false }, assessment: { holds: false, items_per_second: 80 } });
+        expect(refused.insights[0]).toMatchObject({ title: "This clock leaves an export belt short",
+            what: "Driven only by its enable windows, the build made its output, but belt 3 got 0.67 a second of electronic circuit on average over a long run, "
+                + "and 2 a second is taken off it. The run started with the build full and its output blocked." });
+        expect(refused.insights[0].own_windows_short).toBeUndefined();
+        const listed = whyNotStableClockOf({ ...refused, as_built: { holds: true, actual_output_items: 16, start_phases_checked: 12 }, expected_output_items: 16 });
+        expect(whyNotStable([listed], 0, { target_items_per_second: 80, not_made: [] })).toEqual({ cause: "export belt short",
+            message: "The recommended clock (Round robin) moves 80 a second, but Belt 3 gets 0.67 a second of electronic circuit, and 2 a second is taken off it (inserter 5 fills it)." });
+    });
+
     it("is the closest where no clock holds", () => {
         const refused = withLongerRun(clock, { answer: "falls_short", loss });
         const listed = whyNotStableClockOf({ ...refused, as_built: { holds: true, actual_output_items: 16, start_phases_checked: 12 }, expected_output_items: 16 });

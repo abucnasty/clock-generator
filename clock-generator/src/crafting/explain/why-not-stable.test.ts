@@ -389,13 +389,25 @@ describe("an export belt that gets less than it is taken off at", () => {
             + "(the inserters (16 and 17) that drop electronic circuit fill it).");
     });
 
+    it("gives the rates as many decimals as tell them apart", () => {
+        expect(whyNotStable([short([{ ...circuits, expected_per_second: 4 / 3 + 0.0016, delivered_per_second: 4 / 3 }])], 0, build)?.message)
+            .toContain("Belt 2 gets 1.333 a second of electronic circuit, and 1.335 a second is taken off it");
+    });
+
     it("names an inserter alone in the singular, and each belt", () => {
         const cable: ExportShortfall = { ...circuits, belt_id: 3, item_label: "copper cable", expected_per_second: 1, delivered_per_second: 0.5, inserter_ids: [4] };
         expect(whyNotStable([short([circuits, cable])], 0, build)?.message).toContain(
             "and 80 a second is taken off it (inserters 16 and 17 fill it). Belt 3 gets 0.5 a second of copper cable, and 1 a second is taken off it (inserter 4 fills it).");
     });
 
-    it("is not said of a clock that is off the target, or that meets it", () => {
+    it("is told of a clock above the target too, which makes enough and still leaves the belt short", () => {
+        const at = (items_per_second: number) => whyNotStable([short([circuits], { assessment: { holds: false, items_per_second, disturbance_trial: null } })], 0, build);
+        expect(at(80.01)).toEqual({ cause: "export belt short", message: expect.stringContaining("moves 80.01 a second, but Belt 2 gets 73.4 a second") as string });
+        expect(at(96)?.cause).toBe("export belt short");
+        expect(at(79.99)?.cause).toBe("nothing holds");
+    });
+
+    it("is not said of a clock that is under the target, or that meets it", () => {
         expect(whyNotStable([short([circuits], { assessment: { holds: false, items_per_second: 65, disturbance_trial: null } })], 0, build)?.cause).toBe("nothing holds");
         expect(whyNotStable([short([circuits], { meets_target_rate: true })], 0, build)).toBeNull();
     });

@@ -88,6 +88,10 @@ function shortfallOf(exported: ExportedItem, delivered_per_second: number): Expo
     };
 }
 
+/** The items a belt got too few over `ticks`, of a shortfall whose rates are over those ticks */
+export const missingExportItems = ({ expected_per_second, delivered_per_second }: ExportShortfall, ticks: number): number =>
+    (expected_per_second - delivered_per_second) * ticks / 60;
+
 /**
  * The exports that fell short in one window cycle, from the items the inserters moved in it (all of them, by inserter id and
  * item). Short means more than `tolerance` items fewer than the consumers take in the window cycle. More is not short: the
@@ -112,7 +116,7 @@ export function exportShortfallsOfWindowCycle(
 }
 
 /** The tolerance of a proven cycle: the items of rounding, as the outputs' (LCM_STABILITY_TOLERANCE) */
-const PROVEN_CYCLE_TOLERANCE = 1;
+export const PROVEN_CYCLE_TOLERANCE = 1;
 
 /**
  * Whether an export fell short over bins, given what its fillers delivered in each: short if any bin is more than a hand

@@ -29,7 +29,7 @@ import type { DisturbanceTrialVerdict } from "../trial/disturbance-trial";
 import type { CopiesTrialVerdict } from "../shared-lanes/shared-lane-trial";
 import { capitalized, theName } from "../names/entity-name";
 import { theMachine } from "../names/machine-name";
-import { unitOf } from "./refused-clock";
+import { exportRateTexts, unitOf } from "./refused-clock";
 import type { TargetCounts } from "../../config";
 import type { ClockBelt } from "../clock/clock";
 import type { ExportShortfall } from "../trial/export-delivery";
@@ -88,7 +88,7 @@ export interface WhyNotStableClock {
     stable_above_target?: boolean;
     /** The clock's whole ranking, as the selection reads it; absent from a clock made without it, which reads as one with enable windows */
     ranking?: ClockRanking;
-    assessment: Pick<ClockAssessment, "holds" | "items_per_second" | "shared_lane_losses" | "product_kind"> & {
+    assessment: Pick<ClockAssessment, "holds" | "items_per_second" | "shared_lane_losses" | "product_kind" | "longer_run"> & {
         disturbance_trial: (Pick<DisturbanceTrialVerdict, "survives" | "broken_by" | "not_tried" | "trial_counts">
             & { on_copies?: Pick<CopiesTrialVerdict, "trial_counts"> }) | null;
     };
@@ -127,7 +127,8 @@ export function whyNotStableClockOf(clock: {
     expected_output_items: number;
     insights: readonly Pick<ClockInsight, "spare_time" | "own_windows_short">[];
 }): WhyNotStableClock {
-    const { as_built } = clock;
+    const { as_built, assessment: { longer_run } } = clock;
+    const longer_shortfalls = longer_run?.answer === "falls_short" ? longer_run.loss.export_shortfalls : undefined;
     const own_windows_short = clock.insights.find(it => it.own_windows_short !== undefined)?.own_windows_short;
     return {
         label: clock.label,
@@ -144,7 +145,7 @@ export function whyNotStableClockOf(clock: {
         spare_time: clock.insights.find(it => it.spare_time !== undefined)?.spare_time ?? null,
         ...(own_windows_short !== undefined && { own_windows_short }),
         full_output_chests: as_built?.full_output_chests ?? [],
-        export_shortfalls: as_built?.export_shortfalls ?? [],
+        export_shortfalls: as_built?.export_shortfalls ?? longer_shortfalls ?? [],
         ...(as_built?.container_deadlock_risk !== undefined && { container_deadlock_risk: as_built.container_deadlock_risk }),
         ...(as_built?.results_taken !== undefined && { results_taken: as_built.results_taken }),
     };
@@ -389,16 +390,17 @@ function outputChestFull(clock: WhyNotStableClock, build: WhyNotStableBuild, nea
 /** "Belt 2 gets 73.4 a second of electronic circuit, and 80 a second is taken off it (inserters 16 and 17 fill it)." The game's names of items have no plural. */
 function exportShortfallSentence(short: ExportShortfall, build: WhyNotStableBuild): string {
     const named = build.entity_names?.[`belt:${short.belt_id}`];
-    return `${named === undefined ? `Belt ${short.belt_id}` : theName(named)} gets ${figure(short.delivered_per_second)} a second of ${short.item_label}, and ${figure(short.expected_per_second)} a second `
+    const { got, taken } = exportRateTexts(short);
+    return `${named === undefined ? `Belt ${short.belt_id}` : theName(named)} gets ${got} a second of ${short.item_label}, and ${taken} a second `
         + `is taken off it (${insertersNamed(short.inserter_ids, build)} fill${short.inserter_ids.length === 1 ? "s" : ""} it).`;
 }
 
 /**
- * The failing clock moves the target (`at_target`) and a belt with a consumption rate receives less than that rate: the line that
- * takes the items off the belt runs dry, whatever the target says
+ * The failing clock moves the target or more (`reaches_target`) and a belt with a consumption rate receives less than that rate: the
+ * line that takes the items off the belt runs dry, whatever the target says
  */
-function exportBeltShort(clock: WhyNotStableClock, at_target: boolean, build: WhyNotStableBuild): WhyNotStable | null {
-    if (clock.export_shortfalls.length === 0 || !at_target) {
+function exportBeltShort(clock: WhyNotStableClock, reaches_target: boolean, build: WhyNotStableBuild): WhyNotStable | null {
+    if (clock.export_shortfalls.length === 0 || !reaches_target) {
         return null;
     }
     return {
@@ -484,12 +486,13 @@ export function whyNotStable(clocks: readonly WhyNotStableClock[], selected_inde
         return null;
     }
     // a clock that does not recover is told so when it holds the target itself, not another rate
-    const at_target = Math.abs(clock.assessment.items_per_second - build.target_items_per_second) < MIN_OFF_TARGET;
+    const off_target = clock.assessment.items_per_second - build.target_items_per_second;
+    const at_target = Math.abs(off_target) < MIN_OFF_TARGET;
     // the selected clock is the nearest of the clocks with enable windows only, where one with none was nearer
     const rankings = clocks.map(it => it.ranking);
     const nearer_without_windows = rankings.every((it): it is ClockRanking => it !== undefined) && nearerWithoutWindows(rankings, selected_index);
     return outputChestFull(clock, build, nearer_without_windows)
-        ?? exportBeltShort(clock, at_target, build)
+        ?? exportBeltShort(clock, off_target > -MIN_OFF_TARGET, build)
         ?? resultsNotTaken(clock, at_target, build)
         ?? sharedLaneShort(clock)
         ?? movingLanePhases(clock, build)
