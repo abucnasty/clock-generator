@@ -1288,15 +1288,27 @@ const inLayers = () => within(document.querySelector<HTMLElement>('[role="dialog
 const layer = (name: string) => inLayers().getByLabelText(name) as HTMLInputElement;
 
 it('switches each layer of the picture, keeps it after a reload, and puts all of them back but the rates', async () => {
+    // A saved look from before lane rates existed (missing `belts.rates`) opens with lane rates off.
+    localStorage.setItem('clock-generator-layout-picture', JSON.stringify({
+        look: {
+            belts: { items: true, direction: true, links: true, numbers: true, colours: false, stacks: false },
+            inserters: { drops: true, pickups: false, label: 'none' },
+            machines: { rate: true, modules: false, speed: false, productivity: false },
+            beacons: 'selected',
+        },
+        rate_view: 'max',
+        layers: {},
+    }));
     const now = await openCable();
+    expect(now().look.belts.rates).toBe(false);
     await click(button('At target'));
     await click(button('Layers'));
-    const switches = ['Belt contents', 'Direction', 'Underground links', 'Belt numbers', 'Route colors', 'Stack sizes', 'Modules', 'Crafting speed', 'Productivity', 'Items per second', 'Drop arrows', 'Pickup points'];
+    const switches = ['Belt contents', 'Direction', 'Underground links', 'Belt numbers', 'Route colors', 'Stack sizes', 'Lane rates at target', 'Modules', 'Crafting speed', 'Productivity', 'Items per second', 'Drop arrows', 'Pickup points'];
     const on = () => switches.filter(name => layer(name).checked);
     const at_first = ['Belt contents', 'Direction', 'Underground links', 'Belt numbers', 'Items per second', 'Drop arrows'];
     expect(on()).toEqual(at_first);
     for (const name of [...switches, 'All beacons', 'Hand size']) await click(layer(name));
-    const turned = { belts: { items: false, direction: false, links: false, numbers: false, colours: true, stacks: true }, inserters: { drops: false, pickups: true, label: 'hand' },
+    const turned = { belts: { items: false, direction: false, links: false, numbers: false, colours: true, stacks: true, rates: true }, inserters: { drops: false, pickups: true, label: 'hand' },
         machines: { rate: false, modules: true, speed: true, productivity: true }, beacons: 'all' };
     expect(now().look).toEqual(turned);
 

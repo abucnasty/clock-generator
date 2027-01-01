@@ -86,12 +86,22 @@ interface RouteGrid {
     query: number;
 }
 
+/** At-target rate of a belt line in physical lane order (`[lane 1, lane 2]`), or a combined belt total when the split is undecided. */
+export interface BeltSceneRate {
+    readonly lanes: readonly [number | null, number | null];
+    readonly total: number | null;
+    readonly scope: 'whole' | 'per_copy';
+    readonly lane_scopes: readonly ['whole' | 'per_copy', 'whole' | 'per_copy'];
+}
+
 /** A line of the paste by the number the picture prints for it */
 export interface SceneLine {
     first: number;
     place: number;
     /** How many items a stack on lane 1 and on lane 2 has, null where it is not known */
     stacks?: readonly [number | null, number | null];
+    /** At-target rates of this belt line: `null` when rates are active and unknown (dash), `undefined` when off or not settled */
+    rates?: BeltSceneRate | null;
 }
 
 /** An underground entrance and its exit, some tiles apart */
@@ -234,7 +244,10 @@ export function sceneOfItems(items: SceneItem[], { lines, entrances = [], drill_
     return {
         pieces, boxes: items.flatMap(item => item.kind === 'box' ? [item.box] : []), inserters: items.flatMap(item => item.kind === 'inserter' ? [item.inserter] : []),
         ground_inserters: items.flatMap(item => item.kind === 'ground' ? [item.ground] : []), items, by_key: new Map(items.map(item => [item.key, item])), by_entity, by_line,
-        lines: new Map(lines.map(({ first, place, stacks }) => [first, { first, place, ...(stacks === undefined ? {} : { stacks }) }])),
+        lines: new Map(lines.map(({ first, place, stacks, rates }) => [
+            first,
+            { first, place, ...(stacks === undefined ? {} : { stacks }), ...(rates === undefined ? {} : { rates }) },
+        ])),
         links: pieces.flatMap(from => {
             const to = from.kind === 'underground' && from.end === 'input' && from.partner !== undefined ? by_entity.get(from.partner) : undefined;
             if (to === undefined || Math.hypot(to.x - from.x, to.y - from.y) < 1.5) return [];

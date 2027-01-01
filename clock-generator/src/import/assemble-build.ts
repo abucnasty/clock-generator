@@ -748,7 +748,7 @@ export function assemble(
         ignored: [...ignored.entries()].sort((a, b) => compareText(a[0], b[0])).map(([name, count]) => ({ name, count })),
         layout: {
             drop_lanes, drop_positions, output_lines, lines: numbered.lines, drills: numbered.drills,
-            inserter_lines: numbered.inserter_lines, held_back, not_clocked, left_out_drills,
+            inserter_lines: numbered.inserter_lines, belt_touches: numbered.belt_touches, held_back, not_clocked, left_out_drills,
             ...(numbered.route_pieces !== undefined && { route_pieces: numbered.route_pieces }),
             unpaired_output_entrances: lines.unpaired_entrances,
         },

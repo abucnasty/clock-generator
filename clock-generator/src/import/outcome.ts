@@ -302,6 +302,15 @@ export type LeftOutDrillCode = Extract<NoteCode, `drill:${string}` | `drill-left
  */
 export type LayoutLeftOutDrill = { entity_number: number; name: string; position: { x: number; y: number }; direction: number; code: LeftOutDrillCode; reason?: string };
 
+/**
+ * Every blueprint entity whose pickup or drop reaches a belt line, taken straight from `geometry.ends`,
+ * `flows.drills`/`left_out_drills`, and `flows.recyclers` before left-out or section-cut filtering.
+ */
+export type LayoutBeltTouch =
+    | { kind: "inserter"; entity_number: number; source_line: number | null; sink_line: number | null; unknown_lines?: number[] }
+    | { kind: "drill"; entity_number: number; sink_line: number }
+    | { kind: "recycler"; entity_number: number; sink_line: number };
+
 /** What the layout view can draw; nothing of it is written into the configuration */
 export interface ImportLayout {
     /** By inserter */
@@ -323,6 +332,8 @@ export interface ImportLayout {
     left_out_drills: LayoutLeftOutDrill[];
     /** All placed belt-network pieces of the whole paste, sorted by entity_number. Display-only. */
     route_pieces?: LayoutRoutePiece[];
+    /** Every inserter, drill, and recycler touching a belt line from `geometry.ends` and `flows`, before left-out filtering. */
+    belt_touches?: LayoutBeltTouch[];
     /** Sorted entity numbers of unpaired underground entrances ending walked output lines (from `output-walk.ts`, before `outputEndAnswers` filtering). */
     unpaired_output_entrances?: number[];
 }

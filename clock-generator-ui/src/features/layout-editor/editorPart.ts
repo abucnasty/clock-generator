@@ -9,6 +9,7 @@ import type { PictureHandle, PictureLayer, PictureTool } from '@/utils/layoutToo
 import type { EditorEntity, SettingsKind } from './model/entities';
 import type { BuildState } from './model/buildState';
 import type { BuildFacts } from './model/facts';
+import type { BeltTargetRatesStatus } from './pictureLayers/useBeltTargetRates';
 import type { SetpointLimitsView } from './pictureLayers/useMachineRates';
 import type { QuestionEntry } from './questions/questionState';
 
@@ -189,6 +190,10 @@ export interface Editor {
     rates: ReadonlyMap<number, NonNullable<SceneBox['rate']>>;
     /** Engine reason when `rate_view` is `'target'` and rates at the setpoint cannot be calculated; null otherwise */
     rates_error: string | null;
+    /** Explicit lifecycle of the belt lane target-rate query ('idle' | 'calculating' | 'settled' | 'error') */
+    belt_rates_status: BeltTargetRatesStatus;
+    /** Engine reason when `"Lane rates at target"` is on and belt rates cannot be calculated; null otherwise */
+    belt_rates_error: string | null;
     /** Machines and drills that limit the setpoint, with pool peers and build-wide limits */
     setpoint_limits: SetpointLimitsView;
     /** The keys of the layers that are on */

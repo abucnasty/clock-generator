@@ -1,4 +1,5 @@
 import type { EditorPart } from '../editorPart';
+import { BeltRatesScopeNotice } from '../pictureLayers/BeltRatesScopeNotice';
 import { EdgeArrow } from '../pictureLayers/EdgeArrow';
 import { ListLayers } from '../pictureLayers/ListLayers';
 import { PictureButtons } from '../pictureLayers/PictureButtons';
@@ -15,6 +16,6 @@ export const picture_layers: EditorPart = {
     layers: [
         { key: MOVING_ARROWS_LAYER, label: 'Moving arrows', layerOf: () => null },
     ],
-    overlays: [{ key: 'route', content: RouteOverlay }, { key: 'list-layers', content: ListLayers }, { key: 'edge-arrow', content: EdgeArrow }],
+    overlays: [{ key: 'route', content: RouteOverlay }, { key: 'belt-rates-scope', content: BeltRatesScopeNotice }, { key: 'list-layers', content: ListLayers }, { key: 'edge-arrow', content: EdgeArrow }],
     picture_buttons: [{ key: 'camera', content: PictureButtons }],
 };

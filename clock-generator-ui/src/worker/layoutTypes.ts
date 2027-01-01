@@ -1,4 +1,4 @@
-import type { Config, ImportInputs, ImportProblem, LayoutBuild, LayoutBuildOutcome, PasteChoices, SetpointLimits } from 'clock-generator/browser';
+import type { BeltRateHints, BeltTargetRate, Config, ImportInputs, ImportProblem, LayoutBuild, LayoutBuildOutcome, PasteChoices, SetpointLimits } from 'clock-generator/browser';
 import type { EditData } from 'clock-generator/light';
 
 /**
@@ -13,7 +13,9 @@ export type LayoutQuery =
     /** What the edits need of the game data: the same for every build */
     | { kind: 'layout-edit-data' }
     /** Machines and drills that limit the build's setpoint under equal target shares */
-    | { kind: 'layout-setpoint-limits'; config: Config };
+    | { kind: 'layout-setpoint-limits'; config: Config }
+    /** Items per second carried by each belt and lane at the build's setpoint */
+    | { kind: 'layout-belt-target-rates'; config: Config; hints?: BeltRateHints };
 
 
 export interface LayoutAnswers {
@@ -21,6 +23,7 @@ export interface LayoutAnswers {
     'layout-of-paste': LayoutBuild | { kind: 'problem'; problem: ImportProblem };
     'layout-edit-data': EditData;
     'layout-setpoint-limits': SetpointLimits;
+    'layout-belt-target-rates': BeltTargetRate[];
 }
 
 

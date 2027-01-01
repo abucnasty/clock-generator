@@ -127,6 +127,7 @@
  "src/crafting/explain/why-not-stable.test.ts",
  "src/crafting/facts/either-lane-drops.test.ts",
  "src/crafting/generate/backoff-steps.test.ts",
+ "src/crafting/generate/belt-target-rates.test.ts",
  "src/crafting/generate/bounded-lp.test.ts",
  "src/crafting/generate/chest-drill-windows.test.ts",
  "src/crafting/generate/drill-bonus-bar.test.ts",

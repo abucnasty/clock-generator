@@ -1,8 +1,8 @@
 import { decodedItemRef, inserterFilterRowStanding, isItemRef, type ItemRef } from 'clock-generator/light';
-import type { LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
+import type { BeltTargetRate, LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
 import type { CraftingMachineData } from '../worker/types';
 import type { EntityDetails, EntitySceneInput, PlacedEntity } from './layoutEntityScene';
-import type { RoutePiece, SceneBox, SceneLine } from './layoutRouteScene';
+import type { BeltSceneRate, RoutePiece, SceneBox, SceneLine } from './layoutRouteScene';
 import { entityKindOf, moduleSlotsOf } from './layoutSizes';
 import { burnsFuel } from './machinePrototype';
 
@@ -82,6 +82,8 @@ interface BuildPictureInput {
     read_build?: LayoutBuild;
     /** Items per second of the product of each machine, by entity number */
     rates?: ReadonlyMap<number, NonNullable<SceneBox['rate']>>;
+    /** At-target belt lane rates by `config.belts` ID; `null` or `undefined` while off, reading, or unsettled */
+    belt_rates?: ReadonlyMap<number, BeltTargetRate> | null;
     /** Machine prototypes so unused burner-only overrides on electric machines are not marked as active */
     crafting_machines?: CraftingMachineData;
 }
@@ -104,7 +106,7 @@ function unchangedBeltsOf(pieces: ReadonlyMap<number, RoutePiece>, lines: readon
  * reach of the beacons, the belts and what can be on their lanes. An entity whose type changed since that read shows only
  * what its own record says.
  */
-export function entitySceneInputOf({ build, read, read_build = build, rates, crafting_machines }: BuildPictureInput): Required<EntitySceneInput> {
+export function entitySceneInputOf({ build, read, read_build = build, rates, belt_rates, crafting_machines }: BuildPictureInput): Required<EntitySceneInput> {
     const records: readonly PicturedRecord[] = build.entities;
     const entities = records.map(placedOf);
     const read_records = new Map((read_build.entities as readonly PicturedRecord[]).map(record => [record.entity_number, record]));
@@ -155,11 +157,37 @@ export function entitySceneInputOf({ build, read, read_build = build, rates, cra
     for (const { entity_number, reaches } of read.beacons) add(entity_number, { reaches });
     for (const { entity_number, lanes } of read.belt_tiles) add(entity_number, { lanes });
 
+    const beltRateOf = (belt: number | null, lane_lines: (1 | 2)[] | null): BeltSceneRate | null | undefined => {
+        if (belt_rates === undefined || belt_rates === null) return undefined;
+        const found = belt === null ? undefined : belt_rates.get(belt);
+        if (found === undefined) return null;
+        if (lane_lines === null) {
+            const sum = found.total !== null
+                ? found.total
+                : found.lanes[0] !== null && found.lanes[1] !== null && found.lane_scopes[0] === found.lane_scopes[1]
+                    ? found.lanes[0] + found.lanes[1]
+                    : null;
+            return sum === null ? null : { lanes: [null, null], total: sum, scope: found.scope, lane_scopes: found.lane_scopes };
+        }
+        const at = (lane: 1 | 2) => lane_lines.indexOf(lane);
+        const l1 = at(1) >= 0 ? found.lanes[at(1)] ?? null : null;
+        const l2 = at(2) >= 0 ? found.lanes[at(2)] ?? null : null;
+        const s1 = at(1) >= 0 ? found.lane_scopes[at(1)] ?? found.scope : found.scope;
+        const s2 = at(2) >= 0 ? found.lane_scopes[at(2)] ?? found.scope : found.scope;
+        if (l1 === null && l2 === null && found.total === null) return null;
+        return { lanes: [l1, l2], total: found.total, scope: found.scope, lane_scopes: [s1, s2] };
+    };
     const pieces = new Map((read.build.layout.route_pieces ?? []).map((piece): [number, RoutePiece] => [piece.entity_number, piece]));
     const lines = read.build.layout.lines.map(({ first, place, belt, lane_lines }): SceneLine => {
         const lanes = belt === null ? undefined : belts.get(belt)?.lanes;
         const stackOf = (lane: 1 | 2) => lanes?.[(lane_lines ?? [1, 2]).indexOf(lane)]?.stack_size ?? null;
-        return { first, place: read.numbers.belts[first] ?? place, ...(lanes !== undefined && { stacks: [stackOf(1), stackOf(2)] as const }) };
+        const belt_rate = beltRateOf(belt, lane_lines);
+        return {
+            first,
+            place: read.numbers.belts[first] ?? place,
+            ...(lanes !== undefined && { stacks: [stackOf(1), stackOf(2)] as const }),
+            ...(belt_rate !== undefined && { rates: belt_rate }),
+        };
     });
     return { entities, details, ...(changed.size === 0 ? { pieces, lines } : unchangedBeltsOf(pieces, lines, changed)) };
 }
