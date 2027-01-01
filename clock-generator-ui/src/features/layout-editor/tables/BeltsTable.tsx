@@ -1,27 +1,23 @@
-import { useMemo } from 'react';
+import { createContext, useContext, useMemo } from 'react';
 import { Box, Typography } from '@mui/material';
 import { BeltLanePreview } from '@/components/BeltLanePreview';
 import { GameName } from '@/controls/GameName';
 import { useConfigurationState } from '@/features/configuration';
 import { useGameNames } from '@/hooks/useGameNames';
-import { BELT_STRATEGIES } from '@/utils/configForm/formData';
-import { FLOW_DIRECTIONS, LANE_FACT_COPY, inputLanesText, isSharingShown, isTakenLane, outputBeltSummary } from '@/utils/laneFacts';
+import { BELT_STRATEGIES, type BeltFormData } from '@/utils/configForm/formData';
+import { FLOW_DIRECTIONS, LANE_FACT_COPY, beltRoleLine, inputLaneEnds, inputLanesText, isSharingShown, isTakenLane, outputBeltSummary, type FormLaneFacts } from '@/utils/laneFacts';
 import { formatNumberText } from '@/utils/numberText';
 import { EntityIcon } from '../EntityIcon';
 import { useBuildEditor } from '../editorPart';
 import { inserterCountsOf, listedOf, type EntityOf } from '../model/entities';
-import {
-    shownBeltOf,
-    shownBeltRoleOf,
-    shownInputLaneEndsOf,
-    shownLaneFactOf,
-    type ShownBelt,
-    type ShownBeltLane,
-} from '../model/entityShown';
+import { shownBeltOf, type ShownBelt, type ShownBeltLane } from '../model/entityShown';
+import { beltLaneChangesOf, laneFactsSinceRead, type LaneFactsAndRows } from '../model/laneFactsSinceRead';
 import { Facts, ItemWith, Quiet } from './cells';
 import { EntityTable, type EntityColumn } from './EntityTable';
 
 type Belt = EntityOf<'belt'>;
+
+const CorrectedBeltFacts = createContext<LaneFactsAndRows>({ lane_facts: null, lane_rows: new Map() });
 
 const perSecond = (rate: number) => `${formatNumberText(rate)}/s`;
 /** A value that the user stated, or the one that the engine worked out automatically */
@@ -48,7 +44,8 @@ function LaneCell({ lane, has_row, stale_type }: { lane: ShownBeltLane; has_row:
 function BeltDetails({ entity }: { entity: Belt }) {
     const { facts } = useBuildEditor();
     const { itemLabel } = useGameNames();
-    const { lane_facts, config: { setpoint: { copies } } } = useConfigurationState();
+    const { lane_facts, lane_rows } = useContext(CorrectedBeltFacts);
+    const { config: { setpoint: { copies } } } = useConfigurationState();
     const shown = shownBeltOf(entity, facts);
     const flow_label = FLOW_DIRECTIONS.find(({ value }) => value === shown.flow_direction)?.label;
 
@@ -73,6 +70,14 @@ function BeltDetails({ entity }: { entity: Belt }) {
             {lane_blocks.length > 0 && <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))' }}>{lane_blocks}</Box>}
         </Box>;
     }
+    const effective_row = shown.clocked_id !== null
+        ? (lane_rows.get(shown.clocked_id) ?? shown.row)
+        : (laneFactsSinceRead(
+            { lane_facts: null, lane_rows: new Map([[shown.row.id, shown.row]]) },
+            facts.read_state,
+            beltLaneChangesOf([entity], facts, () => shown.row),
+        ).lane_rows.get(shown.row.id) ?? shown.row);
+    const stated_belt = facts.beltOf(entity);
     const strategy = BELT_STRATEGIES.find(({ value }) => value === shown.strategy)!;
     const exports = shown.strategy === 'export';
     return <Box sx={{ display: 'grid', gap: 2 }}>
@@ -85,12 +90,15 @@ function BeltDetails({ entity }: { entity: Belt }) {
             {shown.lanes.map(lane => {
                 const fact = shown.clocked_id !== null ? lane_facts?.of(shown.clocked_id, (lane.at + 1) as 1 | 2) : undefined;
                 const known = fact?.role !== undefined ? fact : undefined;
+                const row_lane = effective_row.lanes[lane.at] ?? null;
+                const mapped = stated_belt?.lanes.some(entry => entry.at === lane.at) === true;
                 const secondary_val = lane.consumption_per_second;
-                const end_display = shownLaneFactOf(lane.end_field, lane.end_cleared, known?.end, lane.row_lane?.lane_end?.kind, secondary_val !== undefined);
-                const sharing_display = shownLaneFactOf(lane.sharing_field, lane.sharing_cleared, known?.sharing, lane.row_lane?.sharing);
-                const end_kind = end_display.value;
+                const end_stated = mapped && lane.end_field.is_stated && secondary_val === undefined && lane.end_field.state !== 'unused' && lane.end_field.state !== 'waiting';
+                const sharing_stated = mapped && lane.sharing_field.is_stated && lane.sharing_field.state !== 'unused' && lane.sharing_field.state !== 'waiting';
+                const end_kind = row_lane?.lane_end?.kind ?? known?.end;
                 const supply_val = lane.supply_rate ?? known?.capacity;
-                const sharing_val = sharing_display.value;
+                const sharing_val = row_lane?.sharing ?? known?.sharing;
+                const has_row_end = row_lane?.lane_end !== undefined;
                 return <Box key={lane.at} component="section" aria-label={`Lane ${lane.at + 1}`}>
                     <Typography component="h4" variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>Lane {lane.at + 1}</Typography>
                     <Facts facts={[
@@ -98,9 +106,9 @@ function BeltDetails({ entity }: { entity: Belt }) {
                             ? <><GameName key="item" id={lane.item} /> {!lane.item_field.is_stated && <Quiet>automatic</Quiet>}</>
                             : lane.item_field.is_stated ? <>empty <Quiet>set</Quiet></> : 'empty'],
                         lane.stack_size !== null && ['Stack size', <>{lane.stack_size} <Quiet>{lane.stack_field.is_stated ? 'override' : 'automatic'}</Quiet></>],
-                        secondary_val === undefined && (isTakenLane(fact) || end_display.is_stated || (end_display.case !== 'cleared-calculated' && lane.has_row_end)) && [LANE_FACT_COPY.laneEnd, byOrigin(end_display.is_stated, end_kind && LANE_FACT_COPY.ends[end_kind])],
+                        secondary_val === undefined && (isTakenLane(fact) || end_stated || has_row_end) && [LANE_FACT_COPY.laneEnd, byOrigin(end_stated, end_kind && LANE_FACT_COPY.ends[end_kind])],
                         (isTakenLane(fact) || lane.supply_field.is_stated || lane.has_row_supply) && ['Supply rate', byOrigin(lane.supply_field.is_stated, supply_val === undefined ? undefined : perSecond(supply_val))],
-                        lane.row_lane !== null && isSharingShown(sharing_display.case === 'cleared-calculated' ? { ...lane.row_lane, sharing: sharing_val } : lane.row_lane, fact, copies) && [LANE_FACT_COPY.sharing, byOrigin(sharing_display.is_stated, sharing_val && LANE_FACT_COPY.sharings[sharing_val])],
+                        row_lane !== null && isSharingShown(row_lane, fact, copies) && [LANE_FACT_COPY.sharing, byOrigin(sharing_stated, sharing_val && LANE_FACT_COPY.sharings[sharing_val])],
                         exports && ['Consumed', secondary_val === undefined ? 'Automatic' : byOrigin(lane.secondary_field.is_stated, perSecond(secondary_val))],
                         exports && fact?.by_product === true && lane.item !== null && ['By-product', LANE_FACT_COPY.byProductRate(itemLabel(lane.item))],
                     ]} />
@@ -110,9 +118,14 @@ function BeltDetails({ entity }: { entity: Belt }) {
     </Box>;
 }
 
-function BeltRole({ shown }: { shown: ShownBelt }) {
-    const { lane_facts, config: { setpoint: { copies } } } = useConfigurationState();
-    const role = shownBeltRoleOf(shown, shown.clocked_id, lane_facts, copies);
+function BeltRole({ shown, lane_facts }: { shown: ShownBelt; lane_facts: FormLaneFacts | null }) {
+    const { config: { setpoint: { copies } } } = useConfigurationState();
+    if (shown.clocked_id === null) return <>—</>;
+    // an empty lane has the role of the other one, and is nobody's but where the drops of the copies read it
+    const role = beltRoleLine(shown.lanes.flatMap(lane => {
+        const fact = lane_facts?.of(shown.clocked_id!, (lane.at + 1) as 1 | 2);
+        return lane.item === null && !fact?.drop_spacing ? [] : [fact];
+    }), copies);
     return role === null ? <>—</> : <span data-belt-role="">{role}</span>;
 }
 
@@ -130,17 +143,25 @@ function BeltLead({ belt, shown }: { belt: Belt; shown: ShownBelt }) {
 
 export function BeltsTable() {
     const { entities, facts } = useBuildEditor();
-    const { lane_facts, input_ends, config: { output_belt } } = useConfigurationState();
+    const { lane_facts, config: { output_belt } } = useConfigurationState();
     const belts = useMemo(() => listedOf(entities, ['belt']) as Belt[], [entities]);
     const countOf = useMemo(() => inserterCountsOf(entities), [entities]);
     const shown_map = useMemo(
         () => new Map(belts.map(belt => [belt.entity_number, shownBeltOf(belt, facts)])),
         [belts, facts],
     );
-    const effective_input_ends = useMemo(
-        () => shownInputLaneEndsOf(shown_map.values(), lane_facts, input_ends),
-        [shown_map, lane_facts, input_ends],
-    );
+    const corrected = useMemo(() => {
+        const lane_rows = new Map<number, BeltFormData>();
+        for (const belt of belts) {
+            if (belt.row !== null) lane_rows.set(belt.row.id, belt.row);
+        }
+        return laneFactsSinceRead(
+            { lane_facts, lane_rows },
+            facts.read_state,
+            beltLaneChangesOf(belts, facts, belt => belt.row),
+        );
+    }, [belts, facts, lane_facts]);
+    const input_ends = useMemo(() => inputLaneEnds(corrected.lane_facts), [corrected.lane_facts]);
     const lead = useMemo(() => ({
         header: 'Belt',
         cell: (belt: Belt) => <BeltLead belt={belt} shown={shown_map.get(belt.entity_number)!} />,
@@ -148,14 +169,14 @@ export function BeltsTable() {
     const columns = useMemo((): EntityColumn<Belt>[] => [
         { key: 'lane-1', header: 'Lane 1', cell: belt => { const s = shown_map.get(belt.entity_number)!; return <LaneCell lane={s.lanes[0]} has_row={s.row !== null} stale_type={s.stale_type} />; } },
         { key: 'lane-2', header: 'Lane 2', cell: belt => { const s = shown_map.get(belt.entity_number)!; return <LaneCell lane={s.lanes[1]} has_row={s.row !== null} stale_type={s.stale_type} />; } },
-        { key: 'role', header: 'Role', cell: belt => <BeltRole shown={shown_map.get(belt.entity_number)!} /> },
+        { key: 'role', header: 'Role', cell: belt => <BeltRole shown={shown_map.get(belt.entity_number)!} lane_facts={corrected.lane_facts} /> },
         { key: 'inserters', header: 'Inserters', title: 'How many take from it or drop on it', align: 'right', cell: belt => countOf(belt) },
-    ], [countOf, shown_map]);
-    return <>
-        {effective_input_ends !== null && effective_input_ends.dead_end + effective_input_ends.infinite + effective_input_ends.unknown > 0 && <Typography variant="body2" data-input-lanes="" sx={{ px: 1.5, py: 0.75 }}>
-            <Quiet>{LANE_FACT_COPY.countLabel}</Quiet> {inputLanesText(effective_input_ends)}
+    ], [countOf, shown_map, corrected.lane_facts]);
+    return <CorrectedBeltFacts.Provider value={corrected}>
+        {input_ends !== null && input_ends.dead_end + input_ends.infinite + input_ends.unknown > 0 && <Typography variant="body2" data-input-lanes="" sx={{ px: 1.5, py: 0.75 }}>
+            <Quiet>{LANE_FACT_COPY.countLabel}</Quiet> {inputLanesText(input_ends)}
         </Typography>}
         <EntityTable label="Belts" entities={belts} lead={lead} columns={columns} details={BeltDetails} min_width={620} />
         {output_belt !== undefined && <Typography variant="body2" sx={{ px: 1.5, py: 1 }}><strong>{LANE_FACT_COPY.outputBeltLabel}</strong> {outputBeltSummary(output_belt)}</Typography>}
-    </>;
+    </CorrectedBeltFacts.Provider>;
 }

@@ -13,7 +13,6 @@ import { isBufferChest, isContainerChest, isInfinityChest, isRocketSilo } from '
 import { containerSlotCount } from '@/utils/containerSlotFilters';
 import { describeEnableRule } from '@/utils/enableRuleLabel';
 import { inferInserterItems } from '@/utils/inferInserterItems';
-import { beltRoleLine, inputLaneEnds, type FormLaneFacts } from '@/utils/laneFacts';
 import { burnsFuel, craftingMachineOf } from '@/utils/machinePrototype';
 import { nearLaneItems } from '@/utils/nearLane';
 import type { CraftingMachineData, RecipeLookup } from '@/worker/types';
@@ -32,7 +31,6 @@ import {
     entityRowOf,
     hasStaleReadType,
     inserterFiltersOriginOf,
-    isClearedLaneField,
     readHandOf,
     resolvedFieldOf,
     settledValueOf,
@@ -434,13 +432,13 @@ export interface ShownBeltLane {
     stack_field: ResolvedFieldValue<ResolvedValueTypes['stack_size']>;
     stack_size: number | null;
     end_field: ResolvedFieldValue<ResolvedValueTypes['lane_end']>;
-    end_cleared: boolean;
+    end_kind: ResolvedValueTypes['lane_end'] | undefined;
     has_row_end: boolean;
     supply_field: ResolvedFieldValue<ResolvedValueTypes['supply_rate']>;
     supply_rate: number | undefined;
     has_row_supply: boolean;
     sharing_field: ResolvedFieldValue<ResolvedValueTypes['sharing']>;
-    sharing_cleared: boolean;
+    sharing: ResolvedValueTypes['sharing'] | undefined;
     secondary_field: ResolvedFieldValue<ResolvedValueTypes['secondary_setpoint']>;
     consumption_per_second: number | undefined;
 }
@@ -489,13 +487,13 @@ export function shownBeltOf(entity: EntityOf<'belt'>, facts: RowFacts): ShownBel
             stack_field,
             stack_size: stale_type ? null : settledValueOf(stack_field, row_lane?.stack_size),
             end_field,
-            end_cleared: isClearedLaneField(entity, facts, 'lane_end', lane_num),
+            end_kind: settledValueOf(end_field, row_lane?.lane_end?.kind) ?? undefined,
             has_row_end: row_lane?.lane_end !== undefined,
             supply_field,
             supply_rate: settledValueOf(supply_field, row_lane?.supply_rate) ?? undefined,
             has_row_supply: row_lane?.supply_rate !== undefined,
             sharing_field,
-            sharing_cleared: isClearedLaneField(entity, facts, 'sharing', lane_num),
+            sharing: settledValueOf(sharing_field, row_lane?.sharing) ?? undefined,
             secondary_field,
             consumption_per_second: settledValueOf(secondary_field, row_lane?.consumption_per_second) ?? undefined,
         };
@@ -512,87 +510,4 @@ export function shownBeltOf(entity: EntityOf<'belt'>, facts: RowFacts): ShownBel
         flow_direction,
         lanes: [makeLane(0), makeLane(1)],
     };
-}
-
-export interface LaneFactDisplay<Value> {
-    /** Which of the three rules decided this display value. */
-    case: 'cleared-calculated' | 'unused-or-overridden' | 'reader';
-    /** Effective value to show (`undefined` when cleared to no calculated value or when the reader has none). */
-    value: Value | undefined;
-    /** Whether the reader accepted this statement so Details should display it as stated rather than automatic. */
-    is_stated: boolean;
-}
-
-/**
- * Single rule deciding what a belt lane fact (`lane_end` or `sharing`) displays across Details, Role, input-lane count,
- * General, and Lanes:
- * 1. Cleared since the last read (`cleared`): use the known calculated value; without one, keep the last read's result.
- * 2. Stated but marked unused/waiting by the reader, or overridden by another value (`overridden`): keep the reader's effective fact.
- * 3. Everything else, and every current read: keep the reader's result untouched.
- */
-export function shownLaneFactOf<Value>(
-    field: ResolvedFieldValue<Value>,
-    cleared: boolean,
-    reader_value: Value | undefined,
-    row_value: Value | undefined,
-    overridden = false,
-): LaneFactDisplay<Value> {
-    if (cleared) {
-        if (field.calculated.kind === 'calculated') {
-            return { case: 'cleared-calculated', value: field.calculated.value ?? undefined, is_stated: false };
-        }
-        return { case: 'reader', value: row_value ?? reader_value, is_stated: false };
-    }
-    if (field.is_stated && (field.state === 'unused' || field.state === 'waiting' || overridden)) {
-        return { case: 'unused-or-overridden', value: reader_value ?? row_value, is_stated: false };
-    }
-    return {
-        case: 'reader',
-        value: reader_value ?? row_value,
-        is_stated: field.is_stated && field.state === 'used',
-    };
-}
-
-/** Effective reader role line for a belt, shared by List and General via `shownLaneFactOf`. */
-export function shownBeltRoleOf(
-    shown: ShownBelt,
-    belt_id: number | null,
-    lane_facts: FormLaneFacts | null,
-    copies: number,
-): string | null {
-    if (belt_id === null) return null;
-    // an empty lane has the role of the other one, and is nobody's but where the drops of the copies read it
-    return beltRoleLine(shown.lanes.flatMap(lane => {
-        const fact = lane_facts?.of(belt_id, (lane.at + 1) as 1 | 2);
-        if (lane.item === null && !fact?.drop_spacing) return [];
-        if (fact === undefined) return [undefined];
-        const sharing = shownLaneFactOf(lane.sharing_field, lane.sharing_cleared, fact.sharing, lane.row_lane?.sharing).value ?? fact.sharing;
-        return sharing === fact.sharing ? [fact] : [{ ...fact, sharing }];
-    }), copies);
-}
-
-/** Input and buffer lane end counts adjusted via `shownLaneFactOf` before the next read finishes. */
-export function shownInputLaneEndsOf(
-    shown_belts: Iterable<ShownBelt>,
-    lane_facts: FormLaneFacts | null,
-    input_ends: ReturnType<typeof inputLaneEnds>,
-): ReturnType<typeof inputLaneEnds> {
-    if (lane_facts === null || input_ends === null) return input_ends;
-    const by_clocked_id = new Map<number, ShownBelt>();
-    for (const shown of shown_belts) {
-        if (shown.clocked_id !== null) by_clocked_id.set(shown.clocked_id, shown);
-    }
-    const lanes = lane_facts.lanes.map(fact => {
-        const shown_lane = by_clocked_id.get(fact.belt_id)?.lanes[fact.lane - 1];
-        if (shown_lane === undefined) return fact;
-        const end = shownLaneFactOf(
-            shown_lane.end_field,
-            shown_lane.end_cleared,
-            fact.end,
-            shown_lane.row_lane?.lane_end?.kind,
-            shown_lane.consumption_per_second !== undefined,
-        ).value ?? fact.end;
-        return end === fact.end ? fact : { ...fact, end };
-    });
-    return inputLaneEnds({ of: lane_facts.of, lanes });
 }

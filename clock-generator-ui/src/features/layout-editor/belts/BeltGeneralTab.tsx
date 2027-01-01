@@ -13,7 +13,7 @@ import { useBuildEditor } from '../editorPart';
 import { canUseCommand } from '../narrow';
 import { flipLoaderTypeEdit } from '../model/belts';
 import type { EditorEntity } from '../model/entities';
-import { shownBeltOf, shownBeltRoleOf } from '../model/entityShown';
+import { shownBeltOf } from '../model/entityShown';
 import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
 import { stateEdit } from '../model/statements';
 import { Facts } from '../tables/cells';
@@ -23,6 +23,7 @@ import {
     beltNoRowReason,
     beltOverrideFieldId,
     beltPieceKindOf,
+    beltRoleOf,
     beltStrategyLabelOf,
     beltTierOptionsOf,
     lineTierOf,
@@ -73,8 +74,8 @@ function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
     const piece_kind = beltPieceKindOf(entity.prototype);
     const row_status = beltNoRowReason(entity, belt, row, facts);
 
-    const active_lane_facts = useBeltLaneFacts(entity, row);
-    const role_label = shownBeltRoleOf(shown, row?.id ?? null, active_lane_facts, config.setpoint.copies);
+    const { lane_facts: active_lane_facts, row: active_row } = useBeltLaneFacts(entity, row);
+    const role_label = beltRoleOf(active_row, active_lane_facts, config.setpoint.copies);
     const strategy_label = beltStrategyLabelOf(row);
 
     const current_tier = useMemo(

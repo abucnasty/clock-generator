@@ -343,7 +343,7 @@ export const calculatedValueOr = <Value>(resolved: ResolvedFieldValue<Value>, wh
 
 /**
  * Shown value of a resolved field: stated value, else calculated value (including a calculated `null`), else `fallback`
- * from the last read's row only when no calculated value is known. When settled with `null`, returns `when_null`.
+ * from the last read's row only while nothing is calculated yet. When settled with `null`, returns `when_null`.
  */
 export const settledValueOf = <Value>(
     field: ResolvedFieldValue<Value>,
@@ -353,20 +353,6 @@ export const settledValueOf = <Value>(
     field.is_stated || field.calculated.kind === 'calculated'
         ? (field.value ?? when_null)
         : (field.value ?? fallback ?? null);
-
-/** True when the last read carried a statement for this belt lane field that the open build no longer states. */
-export function isClearedLaneField(
-    entity: EditorEntity,
-    facts: Pick<BuildFacts, 'stated_map' | 'belt_line_of' | 'beltOf'> & Partial<Pick<BuildFacts, 'read_entity_type_of'>>,
-    field: ResolvedLaneField,
-    lane: LaneNumber,
-): boolean {
-    if (entity.kind !== 'belt' || hasStaleReadType(entity, facts)) return false;
-    const values = facts.beltOf(entity)?.lanes[lane - 1].stated[field] ?? [];
-    if (values.length > 0) return false;
-    const line = facts.belt_line_of.get(entity.entity_number);
-    return facts.stated_map.has(laneStatedKey(line, entity.entity_number, lane, field));
-}
 
 export type InserterFilterOrigin = 'automatic' | 'set' | 'blacklist' | 'set-empty';
 

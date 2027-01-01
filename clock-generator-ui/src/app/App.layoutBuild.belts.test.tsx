@@ -1084,6 +1084,56 @@ it('clears input and output lane_end without stale values while a read is pendin
     expect(beltLaneFactsInDetails(1)['Lane end']).toBe('Dead end automatic');
     expect(document.querySelector('[data-input-lanes]')?.textContent).toContain('2 dead ends · 0 infinite');
 
+    // Re-select Infinite after the clear via the real Lanes dropdown: pending -> failed -> reread
+    await clickView('Layout');
+    const pending_reselect = holdBeltRead();
+    await chooseSelectOption(lane1(), 'Lane end, Belt 1, lane 1', /^Infinite$/);
+    expect(now().facts.read_state).toBe('reading');
+    expect(lane1().getByRole('combobox', { name: 'Lane end, Belt 1, lane 1' }).textContent).toBe('Infinite');
+    await openBeltDetails(/^Details of Belt 1\b/);
+    expect(beltLaneFactsInDetails(1)['Lane end']).toBe('Infinite');
+    expect(document.querySelector('[data-input-lanes]')?.textContent).toContain('1 dead end · 1 infinite');
+
+    await act(async () => { pending_reselect.fail(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('failed'), SLOW);
+    expect(beltLaneFactsInDetails(1)['Lane end']).toBe('Infinite');
+    expect(document.querySelector('[data-input-lanes]')?.textContent).toContain('1 dead end · 1 infinite');
+    await clickView('Layout');
+    expect(lane1().getByRole('combobox', { name: 'Lane end, Belt 1, lane 1' }).textContent).toBe('Infinite');
+
+    await act(async () => { now().edit(setBeltAdditions(1, { lane_1: { supply_rate: 10 } })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().undo(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await openBeltDetails(/^Details of Belt 1\b/);
+    expect(beltLaneFactsInDetails(1)['Lane end']).toBe('Infinite');
+    expect(document.querySelector('[data-input-lanes]')?.textContent).toContain('1 dead end · 1 infinite');
+
+    // Direct replacement Infinite -> Dead end via the real Lanes dropdown: pending -> failed -> reread
+    await clickView('Layout');
+    const pending_replace = holdBeltRead();
+    await chooseSelectOption(lane1(), 'Lane end, Belt 1, lane 1', /^Dead end$/);
+    expect(now().facts.read_state).toBe('reading');
+    expect(lane1().getByRole('combobox', { name: 'Lane end, Belt 1, lane 1' }).textContent).toBe('Dead end');
+    await openBeltDetails(/^Details of Belt 1\b/);
+    expect(beltLaneFactsInDetails(1)['Lane end']).toBe('Dead end');
+    expect(document.querySelector('[data-input-lanes]')?.textContent).toContain('2 dead ends · 0 infinite');
+
+    await act(async () => { pending_replace.fail(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('failed'), SLOW);
+    expect(beltLaneFactsInDetails(1)['Lane end']).toBe('Dead end');
+    expect(document.querySelector('[data-input-lanes]')?.textContent).toContain('2 dead ends · 0 infinite');
+    await clickView('Layout');
+    expect(lane1().getByRole('combobox', { name: 'Lane end, Belt 1, lane 1' }).textContent).toBe('Dead end');
+
+    await act(async () => { now().edit(setBeltAdditions(1, { lane_1: { supply_rate: 10 } })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().undo(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await openBeltDetails(/^Details of Belt 1\b/);
+    expect(beltLaneFactsInDetails(1)['Lane end']).toBe('Dead end');
+    expect(document.querySelector('[data-input-lanes]')?.textContent).toContain('2 dead ends · 0 infinite');
+
     // Output belt (entity 5, lane 2): clear 'dead_end' -> hidden in List, Not set in Lanes while pending/failed, Infinite default after read
     await clickView('Layout');
     await selectEntity(now, 5);
@@ -1207,6 +1257,72 @@ it('clears single-copy and multi-copy lane sharing without stale values while a 
     await waitFor(() => expect(inSettings().getByText('input belt · the 2 copies share it')).not.toBeNull(), SLOW);
     await openBeltDetails(/^Details of Belt 1\b/);
     expect(beltLaneFactsInDetails(1)['Sharing']).toBe('Shared automatic');
+    expect(document.querySelector('[data-belt-role]')?.textContent).toBe('input belt · the 2 copies share it');
+
+    // Re-select Per copy after the clear via the real Lanes dropdown: pending -> failed -> reread
+    await clickView('Layout');
+    await openTab('Lanes');
+    const pending_reselect_sharing = holdBeltRead();
+    await chooseSelectOption(multiLane1(), 'Sharing, Belt 1, lane 1', /^Per copy$/);
+    expect(now2().facts.read_state).toBe('reading');
+    expect(multiLane1().getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toBe('Per copy');
+    await openTab('General');
+    await waitFor(() => expect(inSettings().getByText('input belt · each copy has its own')).not.toBeNull(), SLOW);
+    expect(now2().facts.read_state).toBe('reading');
+    await openBeltDetails(/^Details of Belt 1\b/);
+    expect(beltLaneFactsInDetails(1)['Sharing']).toBe('Per copy');
+    expect(document.querySelector('[data-belt-role]')?.textContent).toBe('input belt · each copy has its own');
+
+    await act(async () => { pending_reselect_sharing.fail(); });
+    await waitFor(() => expect(now2().facts.read_state).toBe('failed'), SLOW);
+    expect(beltLaneFactsInDetails(1)['Sharing']).toBe('Per copy');
+    expect(document.querySelector('[data-belt-role]')?.textContent).toBe('input belt · each copy has its own');
+    await clickView('Layout');
+    expect(inSettings().getByText('input belt · each copy has its own')).not.toBeNull();
+    await openTab('Lanes');
+    expect(multiLane1().getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toBe('Per copy');
+
+    await act(async () => { now2().edit(setBeltAdditions(1, { lane_1: { supply_rate: 10 } })); });
+    await waitFor(() => expect(now2().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now2().undo(); });
+    await waitFor(() => expect(now2().facts.read_state).toBe('current'), SLOW);
+    await openTab('General');
+    await waitFor(() => expect(inSettings().getByText('input belt · each copy has its own')).not.toBeNull(), SLOW);
+    await openBeltDetails(/^Details of Belt 1\b/);
+    expect(beltLaneFactsInDetails(1)['Sharing']).toBe('Per copy');
+    expect(document.querySelector('[data-belt-role]')?.textContent).toBe('input belt · each copy has its own');
+
+    // Direct replacement Per copy -> Shared via the real Lanes dropdown: pending -> failed -> reread
+    await clickView('Layout');
+    await openTab('Lanes');
+    const pending_replace_sharing = holdBeltRead();
+    await chooseSelectOption(multiLane1(), 'Sharing, Belt 1, lane 1', /^Shared$/);
+    expect(now2().facts.read_state).toBe('reading');
+    expect(multiLane1().getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toBe('Shared');
+    await openTab('General');
+    await waitFor(() => expect(inSettings().getByText('input belt · the 2 copies share it')).not.toBeNull(), SLOW);
+    expect(now2().facts.read_state).toBe('reading');
+    await openBeltDetails(/^Details of Belt 1\b/);
+    expect(beltLaneFactsInDetails(1)['Sharing']).toBe('Shared');
+    expect(document.querySelector('[data-belt-role]')?.textContent).toBe('input belt · the 2 copies share it');
+
+    await act(async () => { pending_replace_sharing.fail(); });
+    await waitFor(() => expect(now2().facts.read_state).toBe('failed'), SLOW);
+    expect(beltLaneFactsInDetails(1)['Sharing']).toBe('Shared');
+    expect(document.querySelector('[data-belt-role]')?.textContent).toBe('input belt · the 2 copies share it');
+    await clickView('Layout');
+    expect(inSettings().getByText('input belt · the 2 copies share it')).not.toBeNull();
+    await openTab('Lanes');
+    expect(multiLane1().getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toBe('Shared');
+
+    await act(async () => { now2().edit(setBeltAdditions(1, { lane_1: { supply_rate: 10 } })); });
+    await waitFor(() => expect(now2().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now2().undo(); });
+    await waitFor(() => expect(now2().facts.read_state).toBe('current'), SLOW);
+    await openTab('General');
+    await waitFor(() => expect(inSettings().getByText('input belt · the 2 copies share it')).not.toBeNull(), SLOW);
+    await openBeltDetails(/^Details of Belt 1\b/);
+    expect(beltLaneFactsInDetails(1)['Sharing']).toBe('Shared');
     expect(document.querySelector('[data-belt-role]')?.textContent).toBe('input belt · the 2 copies share it');
 
     cleanup();
