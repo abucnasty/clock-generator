@@ -26,14 +26,20 @@ const OUT_OF_LOOP_PHASE_STEP_TICKS = 4;
 /** Places in a row that have to pass before the windows out of a loop placed one a hand are put at the middle one */
 const OUT_OF_LOOP_PHASE_RUN = 3;
 
-/** Reused out-of-loop placement phases within one clock generation (`withReusedOutOfLoopPhases`). */
-let reused_out_of_loop_phases: Map<string, number> | undefined;
+/** Reused out-of-loop placement phases within one ghost-wakeup pass (`withReusedOutOfLoopPhases`). */
+let reused_out_of_loop_phases: { phases: Map<string, number>; reused: boolean } | undefined;
 
-export function withReusedOutOfLoopPhases<T>(work: () => T): T {
-    if (reused_out_of_loop_phases !== undefined) return work();
-    reused_out_of_loop_phases = new Map();
+export function withReusedOutOfLoopPhases<T>(work: (takeReused: () => boolean) => T): T {
+    const consume = (state: { reused: boolean }) => () => {
+        const used = state.reused;
+        state.reused = false;
+        return used;
+    };
+    if (reused_out_of_loop_phases !== undefined) return work(consume(reused_out_of_loop_phases));
+    const state = { phases: new Map<string, number>(), reused: false };
+    reused_out_of_loop_phases = state;
     try {
-        return work();
+        return work(consume(state));
     } finally {
         reused_out_of_loop_phases = undefined;
     }
@@ -265,10 +271,11 @@ export function trialWithLoopWindows(
     const reuse_key = slot > 0 && reused_out_of_loop_phases !== undefined
         ? outOfLoopReuseKey(config, proposal, window_cycle_ticks, place_phases, pickup_phase_cycles, swings)
         : null;
-    const hinted_phase = has_exact_memo || reuse_key === null ? undefined : reused_out_of_loop_phases?.get(reuse_key);
+    const hinted_phase = has_exact_memo || reuse_key === null ? undefined : reused_out_of_loop_phases?.phases.get(reuse_key);
     const run_can_win = fewer_wake_ups_than === undefined
         || (run.check.holds && (run.check.wake_ups?.wake_ups_per_minute ?? Infinity) < fewer_wake_ups_than);
     let hint_failed = false;
+    let used_hint = false;
     if (hinted_phase !== undefined) {
         const hinted = proposalAt(proposal, hinted_phase, window_cycle_ticks);
         const hinted_windows = withProposal(windows, hinted);
@@ -285,12 +292,14 @@ export function trialWithLoopWindows(
             logger.log(`Loop enable windows placed one a hand: reused at ${hinted_phase}`);
             logger.log("Loop enable windows: kept");
             kept = { ...hinted_run, windows: hinted_windows, in_loop_ids: [], item_names };
+            used_hint = true;
         } else if (defer_hint && hinted_run.check.holds) {
             const hint_kept: KeptLoop = { ...hinted_run, windows: hinted_windows, in_loop_ids: [], item_names };
             const own_res = tryInLoop(hint_kept);
             if (own_res.kind === "kept") {
                 logger.log(`Loop enable windows placed one a hand: reused at ${hinted_phase}`);
                 logger.log("Loop enable windows: kept");
+                reused_out_of_loop_phases!.reused = true;
                 return resultOf(own_res.kept);
             }
             if (own_res.kind === "discarded") {
@@ -303,6 +312,7 @@ export function trialWithLoopWindows(
             if (passesAsBefore(completed.check)) {
                 logger.log(`Loop enable windows placed one a hand: reused at ${hinted_phase}`);
                 logger.log("Loop enable windows: kept");
+                reused_out_of_loop_phases!.reused = true;
                 return resultOf({ ...completed, windows: hinted_windows, in_loop_ids: [], item_names });
             }
             withdrawFindCheck(completed.check, "dropped");
@@ -316,7 +326,7 @@ export function trialWithLoopWindows(
         const { placed: out_of_loop, picked } = placedOutOfLoopWindows(config, windows, proposal,
             window_cycle_ticks, place_phases, logger, pickup_phase_cycles, swings);
         if (picked !== null && reuse_key !== null) {
-            reused_out_of_loop_phases?.set(reuse_key, picked);
+            reused_out_of_loop_phases?.phases.set(reuse_key, picked);
         }
         if (hint_failed && (picked ?? 0) === hinted_phase) {
             logger.log("Loop enable windows: dropped, the as-built check with them does not pass as without");
@@ -339,6 +349,9 @@ export function trialWithLoopWindows(
             return null;
         }
         if (own_res.kind === "kept") kept = own_res.kept;
+    }
+    if (kept !== null && used_hint && reused_out_of_loop_phases !== undefined) {
+        reused_out_of_loop_phases.reused = true;
     }
     return kept === null ? null : resultOf(kept);
 }
