@@ -74,8 +74,8 @@ function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
     const piece_kind = beltPieceKindOf(entity.prototype);
     const row_status = beltNoRowReason(entity, belt, row, facts);
 
-    const active_lane_facts = useBeltLaneFacts(entity, row);
-    const role_label = beltRoleOf(row, active_lane_facts, config.setpoint.copies);
+    const { lane_facts: active_lane_facts, row: active_row } = useBeltLaneFacts(entity, row);
+    const role_label = beltRoleOf(active_row, active_lane_facts, config.setpoint.copies);
     const strategy_label = beltStrategyLabelOf(row);
 
     const current_tier = useMemo(

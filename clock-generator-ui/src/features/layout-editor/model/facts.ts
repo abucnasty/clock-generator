@@ -7,7 +7,7 @@ import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, Mach
 import { editedTo } from '@/utils/configForm/layoutForm';
 import { entityKindOf } from '@/utils/layoutSizes';
 import type { LayoutRead } from '@/worker/layoutTypes';
-import { beltStatementsIn, contractFieldOf, stateBeltEdit, statedBeltsOf, type BeltPatch, type LaneField, type LaneNumber, type Stated, type StatedBelt } from './belts';
+import { beltStatementsIn, contractFieldOf, laneStatedKeyOf, stateBeltEdit, statedBeltsOf, type BeltPatch, type LaneField, type LaneNumber, type Stated, type StatedBelt } from './belts';
 import type { EditorEntity } from './entities';
 import { recordsIn, stateEdit } from './statements';
 
@@ -216,10 +216,7 @@ function buildStatedMap(stated: readonly StatedValue[]): ReadonlyMap<string, Sta
     const map = new Map<string, StatedValue>();
     for (const entry of stated) {
         if ('lane' in entry) {
-            const field = contractFieldOf(entry.field);
-            const key = entry.line !== undefined
-                ? `lane:${entry.line}:${entry.lane}:${field}`
-                : `lane_tile:${entry.entity_number}:${entry.lane}:${field}`;
+            const key = laneStatedKeyOf(entry.line, entry.entity_number, entry.lane, entry.field);
             if (!map.has(key)) map.set(key, entry);
         } else if (entry.field === 'flow_direction') {
             const key = entry.line !== undefined
