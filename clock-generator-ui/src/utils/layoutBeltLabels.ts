@@ -129,14 +129,59 @@ function contentsOf({ place, tiles, lanes, not_known, shows, stacks }: NumberedB
     return parts.length === 0 ? null : { parts, width: Math.round(widest + PAD - 2), height: stacked && rows.length > 1 ? 2 * ROW + 2 : ROW + 2 };
 }
 
+/** Compact overview label: belt number and at most one representative item. */
+function overviewContentsOf({ place, tiles, lanes, not_known }: NumberedBelt, { look, answers }: BeltLabelInput): { parts: LabelPart[]; width: number; height: number } | null {
+    const answered = lanes === null ? lanesOf(tiles[0], answers) : undefined;
+    const parts: LabelPart[] = [];
+    let right = PAD - 1;
+    if (look.belts.numbers) {
+        const text = `B${place}`;
+        parts.push({ x: right, y: 0, text, size: 11, colour: TEXT });
+        right += text.length * 6.4 + 3;
+    }
+    if (look.belts.items) {
+        const lane_items = [lanes?.[0] ?? answered?.[0].items ?? [], lanes?.[1] ?? answered?.[1].items ?? []];
+        const first_item = lane_items[0][0] ?? lane_items[1][0];
+        const open = not_known[0] || not_known[1] || answered?.[0].not_known === true || answered?.[1].not_known === true;
+        if (first_item !== undefined) {
+            parts.push({ x: right + (ICON - 2) / 2, y: 0, thing: first_item });
+            right += ICON;
+        } else if (open) {
+            parts.push({ x: right, y: 0, text: '?', size: 11, colour: UNKNOWN_ITEM });
+            right += 7.5;
+        }
+    }
+    return parts.length === 0 ? null : { parts, width: Math.round(right + PAD - 2), height: ROW };
+}
+
 /** The labels of the belts in view, each beside its belt on tiles where nothing stands, and none over another */
 export function beltLabelsOf(input: BeltLabelInput): BeltLabel[] {
     const { scene, camera, size, look, lod, obstacles = [] } = input;
-    if (lod === 'overview') return [];
     const { belts, taken, beacons, machines } = groundOf(scene);
     const scale = camera.zoom * LAYOUT_TILE_PX;
     const placed: ViewBox[] = [...obstacles];
     const covers = (box: ViewBox, others: readonly ViewBox[]) => others.some(other => box.left < other.left + other.width + CLEAR && other.left < box.left + box.width + CLEAR && box.top < other.top + other.height + CLEAR && other.top < box.top + box.height + CLEAR);
+    const clamp = (value: number, length: number, most: number) => Math.max(EDGE_ROOM + 1, Math.min(most - length - EDGE_ROOM - 1, value));
+    if (lod === 'overview') {
+        if (!look.belts.numbers && !look.belts.items) return [];
+        return belts.flatMap((belt): BeltLabel[] => {
+            const contents = overviewContentsOf(belt, input);
+            if (contents === null) return [];
+            const { parts, width, height } = contents;
+            const visible = belt.tiles
+                .map(({ x, y }) => ({ x: x * scale + camera.x, y: y * scale + camera.y }))
+                .filter(({ x, y }) => x >= 0 && x <= size.width && y >= 0 && y <= size.height);
+            if (visible.length === 0) return [];
+            const picks = visible.length === 1 ? visible : [visible[Math.floor(visible.length / 2)], visible[0]];
+            for (const { x, y } of picks) {
+                const box = { left: Math.round(clamp(x - width / 2, width, size.width)), top: Math.round(clamp(y - height / 2, height, size.height)), width, height };
+                if (covers(box, placed)) continue;
+                placed.push(box);
+                return [{ first: belt.first, ...box, parts, edge: look.belts.colours ? beltColour(belt.place) : EDGE, leader: null }];
+            }
+            return [];
+        });
+    }
     const meetsTile = (box: ViewBox, has: (tile: number) => boolean) => {
         const x1 = (box.left + box.width + 1 - camera.x) / scale, y1 = (box.top + box.height + 1 - camera.y) / scale;
         for (let x = Math.floor((box.left - 1 - camera.x) / scale); x < x1; x++) for (let y = Math.floor((box.top - 1 - camera.y) / scale); y < y1; y++) if (has(tileKey(x, y))) return true;
@@ -146,7 +191,6 @@ export function beltLabelsOf(input: BeltLabelInput): BeltLabel[] {
         if (box.left < EDGE_ROOM || box.top < EDGE_ROOM || box.left + box.width > size.width - EDGE_ROOM || box.top + box.height > size.height - EDGE_ROOM || covers(box, placed)) return false;
         return !meetsTile(box, tile => taken.has(tile) || (look.beacons === 'all' && beacons.has(tile)));
     };
-    const clamp = (value: number, length: number, most: number) => Math.max(EDGE_ROOM + 1, Math.min(most - length - EDGE_ROOM - 1, value));
     return belts.flatMap((belt): BeltLabel[] => {
         const contents = contentsOf(belt, input);
         if (contents === null) return [];
