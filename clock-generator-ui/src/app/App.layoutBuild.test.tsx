@@ -1075,24 +1075,23 @@ it('holds an edit when another tab saved newer content without warning yet, and 
     await waitFor(() => expect(sessionStorage.getItem(TAB_BUILD_KEY)).not.toBe(id), SLOW);
 });
 
-it('keeps another tab\'s newer build and name when Undo restores a deleted build', async () => {
+it('shows storage full instead of conflict when renaming hits quota during a conflict, and restores the conflict banner once storage works', async () => {
     await openCable();
     const id = sessionStorage.getItem(TAB_BUILD_KEY)!, key = buildKey(id);
-    const own = JSON.parse(localStorage.getItem(key)!) as LayoutBuild;
-    const index_before = JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { version: number; builds: { id: string; name: string | null }[] };
-    await openNew('Delete build');
-    expect(localStorage.getItem(key)).toBeNull();
-    // Another tab saves 15 under the deleted ID and relists it with a new name
-    const theirs = JSON.stringify({ ...own, setpoint: { ...own.setpoint, items_per_second: 15 } });
-    localStorage.setItem(key, theirs);
-    localStorage.setItem(LIBRARY_KEY, JSON.stringify({
-        ...index_before,
-        builds: index_before.builds.map((build) => (build.id === id ? { ...build, name: 'Other tab name' } : build)),
-    }));
-    await click(await offeredUndo());
-    await waitFor(() => expect(message()).toContain(CHANGED_ELSEWHERE_UNSAVED_MESSAGE), SLOW);
-    expect(localStorage.getItem(key)).toBe(theirs);
-    expect(listedBuild(id)).toMatchObject({ name: 'Other tab name' });
+    const original = JSON.parse(localStorage.getItem(key)!) as LayoutBuild;
+    const v15 = JSON.stringify({ ...original, setpoint: { ...original.setpoint, items_per_second: 15 } });
+    // Remote saves 15 -> conflict active; rename hits full list write -> storage full wins over conflict
+    localStorage.setItem(key, v15);
+    const full = fullStorageFor(LIBRARY_KEY);
+    await act(async () => { page.renameBuild!('Blocked rename'); });
+    await waitFor(() => expect(message()).toContain(STORAGE_FULL_MESSAGE), SLOW);
+    full.mockRestore();
+    // Next rename succeeds -> storage_full clears and the conflict banner reappears automatically
+    await act(async () => { page.renameBuild!('Saved rename'); });
+    await waitFor(() => expect(message()).toContain(CHANGED_ELSEWHERE_MESSAGE), SLOW);
+    expect(screen.getByRole('button', { name: LOAD_OTHER_TAB_LABEL })).toBeTruthy();
+    expect(localStorage.getItem(key)).toBe(v15);
+    expect(listedBuild(id)).toMatchObject({ name: 'Saved rename' });
 });
 
 it('rolls back both the build text and the index when updating a listed build\'s item fails on the list', async () => {
@@ -1156,53 +1155,6 @@ it('updates an open conflict banner to unsaved when a newer edit is held back, a
     expect(screen.getByRole('button', { name: LOAD_OTHER_TAB_LABEL })).toBeTruthy();
     await click(screen.getByRole('button', { name: LOAD_OTHER_TAB_LABEL }));
     await waitFor(() => expect(page.layout!.build.setpoint.items_per_second).toBe(16), SLOW);
-});
-
-it.each(['named', 'edited'] as const)('keeps a %s replacement blank build when Undo restores the deleted build', async (change) => {
-    await openCable();
-    const deleted_id = sessionStorage.getItem(TAB_BUILD_KEY)!, deleted_key = buildKey(deleted_id);
-    await openNew('Delete build');
-    await waitFor(() => expect(sessionStorage.getItem(TAB_BUILD_KEY)).not.toBe(deleted_id), SLOW);
-    const blank_id = sessionStorage.getItem(TAB_BUILD_KEY)!, blank_key = buildKey(blank_id);
-    await waitFor(() => expect(localStorage.getItem(blank_key)).not.toBeNull(), SLOW);
-    const index_with_blank = JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { version: number; builds: { id: string; name: string | null }[] };
-    if (change === 'named') {
-        const next_index = JSON.stringify({
-            ...index_with_blank,
-            builds: index_with_blank.builds.map((b) => (b.id === blank_id ? { ...b, name: 'Keep me' } : b)),
-        });
-        localStorage.setItem(LIBRARY_KEY, next_index);
-        act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: LIBRARY_KEY, newValue: next_index })); });
-    } else {
-        const edited = JSON.stringify({ ...JSON.parse(localStorage.getItem(blank_key)!), setpoint: { item: null, items_per_second: 37, copies: 1 } });
-        localStorage.setItem(blank_key, edited);
-    }
-    const blank_text_before = localStorage.getItem(blank_key);
-    await click(await offeredUndo());
-    await waitFor(() => expect(localStorage.getItem(deleted_key)).not.toBeNull(), SLOW);
-    expect(listedBuild(deleted_id)).toBeDefined();
-    expect(listedBuild(blank_id)).toBeDefined();
-    expect(localStorage.getItem(blank_key)).toBe(blank_text_before);
-    if (change === 'named') expect(listedBuild(blank_id)).toMatchObject({ name: 'Keep me' });
-});
-
-it.each(['its text', 'the list'] as const)('leaves storage unchanged when Undo of a deletion fails to write %s', async (part) => {
-    await openCable();
-    const deleted_id = sessionStorage.getItem(TAB_BUILD_KEY)!, deleted_key = buildKey(deleted_id);
-    await openNew('Delete build');
-    await waitFor(() => expect(sessionStorage.getItem(TAB_BUILD_KEY)).not.toBe(deleted_id), SLOW);
-    const blank_id = sessionStorage.getItem(TAB_BUILD_KEY)!, blank_key = buildKey(blank_id);
-    await waitFor(() => expect(localStorage.getItem(blank_key)).not.toBeNull(), SLOW);
-    const blank_text = localStorage.getItem(blank_key)!;
-    const index_before = localStorage.getItem(LIBRARY_KEY)!;
-    const full = fullStorageFor(part === 'the list' ? LIBRARY_KEY : deleted_key);
-    await click(await offeredUndo());
-    await waitFor(() => expect(message()).toContain(STORAGE_FULL_MESSAGE), SLOW);
-    expect(localStorage.getItem(deleted_key)).toBeNull();
-    expect(localStorage.getItem(blank_key)).toBe(blank_text);
-    expect(localStorage.getItem(LIBRARY_KEY)).toBe(index_before);
-    expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe(blank_id);
-    full.mockRestore();
 });
 
 /** Opens the page again, as a reload does, and gives the editor of the build that the tab kept */

@@ -441,6 +441,29 @@ export function decideBuildSync(state: BuildSyncState, stored: StoredBuildStatus
     return make('none', { last_text: state.last_text, deleted_elsewhere: false, storage_full: unsaved_edit ? state.storage_full : false, unsaved_edit, conflict }, notice);
 }
 
+/**
+ * The one status banner that stands for the open build, derived from the whole sync state.
+ * Priority: storage full (nothing else helps until there is room), then conflict (with Load), then deleted.
+ */
+export type BuildSyncBanner =
+    | { kind: 'none' }
+    | { kind: 'storage-full' }
+    | { kind: 'conflict'; text: string; stored_text: string }
+    | { kind: 'deleted' };
+
+export function buildSyncBanner(state: BuildSyncState): BuildSyncBanner {
+    if (state.storage_full) return { kind: 'storage-full' };
+    if (state.conflict.status !== 'none') {
+        return {
+            kind: 'conflict',
+            text: state.unsaved_edit ? CHANGED_ELSEWHERE_UNSAVED_MESSAGE : CHANGED_ELSEWHERE_MESSAGE,
+            stored_text: state.conflict.text,
+        };
+    }
+    if (state.deleted_elsewhere) return { kind: 'deleted' };
+    return { kind: 'none' };
+}
+
 // ---- the words, in one place
 
 export const BUILDS_HEADING = 'Your builds';

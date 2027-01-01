@@ -7,7 +7,10 @@ import {
     backupKey,
     buildFileName,
     buildKey,
+    buildSyncBanner,
     buildTitles,
+    CHANGED_ELSEWHERE_MESSAGE,
+    CHANGED_ELSEWHERE_UNSAVED_MESSAGE,
     classifyStorageEvent,
     cleanName,
     copyName,
@@ -425,5 +428,21 @@ describe('decideBuildSync rule table', () => {
         expect(decision.next).toMatchObject(next);
         expect(decision.on_failure.notice).toBe('storage-full');
         expect(decision.on_failure.state).toMatchObject(fail);
+    });
+});
+
+describe('buildSyncBanner', () => {
+    const base = (over: Partial<BuildSyncState> = {}): BuildSyncState => ({ ...INITIAL_BUILD_SYNC, last_text: 'v1', ...over });
+
+    it.each<[string, BuildSyncState, ReturnType<typeof buildSyncBanner>]>([
+        ['clean', base(), { kind: 'none' }],
+        ['deleted', base({ deleted_elsewhere: true }), { kind: 'deleted' }],
+        ['conflict', base({ conflict: { status: 'raised', text: 'v2' } }), { kind: 'conflict', text: CHANGED_ELSEWHERE_MESSAGE, stored_text: 'v2' }],
+        ['conflict quiet', base({ conflict: { status: 'quiet', text: 'v3' } }), { kind: 'conflict', text: CHANGED_ELSEWHERE_MESSAGE, stored_text: 'v3' }],
+        ['conflict with held edit', base({ conflict: { status: 'raised', text: 'v2' }, unsaved_edit: true }), { kind: 'conflict', text: CHANGED_ELSEWHERE_UNSAVED_MESSAGE, stored_text: 'v2' }],
+        ['storage full beats conflict and deleted', base({ storage_full: true, deleted_elsewhere: true, conflict: { status: 'raised', text: 'v2' }, unsaved_edit: true }), { kind: 'storage-full' }],
+        ['conflict beats deleted', base({ deleted_elsewhere: true, conflict: { status: 'raised', text: 'v2' } }), { kind: 'conflict', text: CHANGED_ELSEWHERE_MESSAGE, stored_text: 'v2' }],
+    ])('%s', (_label, state, expected) => {
+        expect(buildSyncBanner(state)).toEqual(expected);
     });
 });

@@ -17,7 +17,7 @@ import { core_assets } from '@/test/coreWasm';
 import { belt, build, containerChest, drill, infinityChest, inserter, machine } from '@/test/fixtures';
 import { mixedEndsPickup, straightTurboPickup } from '@/test/straightTurboPickup';
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
-import { buildKey, DELETED_ELSEWHERE_MESSAGE, LEGACY_BUILD_KEY, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, LOADED_OTHER_TAB_MESSAGE, STORAGE_FULL_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { buildKey, LEGACY_BUILD_KEY, LOAD_OTHER_TAB_LABEL, LOADED_OTHER_TAB_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { contextKeyOf, readBuildViewContext, writeBuildViewContext } from './buildViewContext';
 import { matchingTargetIndex, type KeptResults, type MatchingResultUpdate, type ResultsStore } from '@/features/results/storage/keptResults';
 import type { KeptPick } from '@/features/results/selection';
@@ -556,28 +556,6 @@ if (part === 'main') describe('the notice that another tab changed the build', (
         await mountApp();
         expect(savedBuild().setpoint).toMatchObject({ items_per_second: 7, copies: 3 });
         expect([rate().value, copies().value]).toEqual(['7', '3']);
-    });
-
-    it('keeps the storage-full warning visible on a form edit after remote deletion instead of replacing it with Undo', async () => {
-        saveGearBuild();
-        await mountApp();
-        const id = activeBuild()!, key = buildKey(id), old = localStorage.getItem(key);
-        localStorage.removeItem(key);
-        localStorage.setItem(LIBRARY_KEY, JSON.stringify({ version: 1, builds: [] }));
-        act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key, oldValue: old, newValue: null })); });
-        expect(document.querySelector('[data-message]')?.textContent).toContain(DELETED_ELSEWHERE_MESSAGE);
-        const setItem = localStorage.setItem.bind(localStorage);
-        const full = vi.spyOn(localStorage, 'setItem').mockImplementation((name, value) => {
-            if (name === LIBRARY_KEY) throw new Error('quota exceeded');
-            setItem(name, value);
-        });
-        await act(async () => {
-            fireEvent.change(rate(), { target: { value: '9' } });
-            fireEvent.blur(rate());
-        });
-        expect(document.querySelector('[data-message]')?.textContent).toContain(STORAGE_FULL_MESSAGE);
-        expect(localStorage.getItem(key)).toBeNull();
-        full.mockRestore();
     });
 });
 

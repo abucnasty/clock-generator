@@ -12,9 +12,8 @@ import { ANNOUNCEMENTS } from '@/utils/workflowAnnouncement';
 import {
     buildFileName,
     buildTitles,
-    CHANGED_ELSEWHERE_MESSAGE,
-    CHANGED_ELSEWHERE_UNSAVED_MESSAGE,
     cleanName,
+    DELETED_ELSEWHERE_MESSAGE,
     deletedBuildMessage,
     duplicatedAnnouncement,
     itemTitle,
@@ -25,6 +24,7 @@ import {
     openedBuildAnnouncement,
     renameBuild,
     renamedAnnouncement,
+    STORAGE_FULL_MESSAGE,
     UNSAVED_BUILD_STAYS_MESSAGE,
     UNTITLED_BUILD,
     type BuildMeta,
@@ -92,12 +92,12 @@ export function useBuildLibrary({
     const switcher_ref = useRef<HTMLButtonElement>(null);
     const focusSwitcher = useCallback(() => switcher_ref.current?.focus(), []);
 
-    // another tab saved this build: banner is derived from conflict status, stored text, and whether an edit is held back
-    const conflict_status = library.conflict.status;
-    const conflict_text = library.conflict.status === 'none' ? null : library.conflict.text;
-    const unsaved_edit = library.unsaved_edit;
-    const { loadOtherTabVersion, closeConflict, hasUnsavedEdit } = library;
-    const conflict_message_ref = useRef<number | null>(null);
+    // Single effect showing the one status banner derived from the whole sync state (storage full > conflict > deleted).
+    const { banner, loadOtherTabVersion, closeConflict, hasUnsavedEdit } = library;
+    const banner_kind = banner.kind;
+    const banner_text = banner.kind === 'conflict' ? banner.text : null;
+    const banner_stored_text = banner.kind === 'conflict' ? banner.stored_text : null;
+    const banner_message_ref = useRef<number | null>(null);
     const showConflictBanner = useCallback((text: string) => {
         const holder: { id: number | null } = { id: null };
         const id = notify({
@@ -117,29 +117,33 @@ export function useBuildLibrary({
                 },
             },
             onClose: () => {
-                // Ignore close callbacks fired when replacing an older conflict banner with an updated one.
-                if (holder.id !== null && conflict_message_ref.current === holder.id) {
-                    conflict_message_ref.current = null;
+                // Ignore close callbacks fired when replacing an older conflict banner with a newer banner.
+                if (holder.id !== null && banner_message_ref.current === holder.id) {
+                    banner_message_ref.current = null;
                     closeConflict();
                 }
             },
         });
         holder.id = id;
-        conflict_message_ref.current = id;
+        banner_message_ref.current = id;
     }, [notify, loadOtherTabVersion, closeConflict, offerUndoOfBuild, handleBuildReplaced, focusSwitcher, stopImport]);
     const warnBlockedSwitch = useCallback((text: string) => {
-        if (conflict_status !== 'none') showConflictBanner(text);
+        if (library.conflict.status !== 'none') showConflictBanner(text);
         else notify({ severity: 'warning', text });
-    }, [conflict_status, showConflictBanner, notify]);
+    }, [library.conflict.status, showConflictBanner, notify]);
     useEffect(() => {
-        if (conflict_status === 'raised') {
-            showConflictBanner(unsaved_edit || hasUnsavedEdit() ? CHANGED_ELSEWHERE_UNSAVED_MESSAGE : CHANGED_ELSEWHERE_MESSAGE);
-        } else if (conflict_status === 'none' && conflict_message_ref.current !== null) {
-            const id = conflict_message_ref.current;
-            conflict_message_ref.current = null;
+        if (banner_kind === 'storage-full') {
+            banner_message_ref.current = notify({ severity: 'warning', text: STORAGE_FULL_MESSAGE });
+        } else if (banner_kind === 'conflict' && banner_text !== null) {
+            showConflictBanner(banner_text);
+        } else if (banner_kind === 'deleted') {
+            banner_message_ref.current = notify({ severity: 'warning', text: DELETED_ELSEWHERE_MESSAGE });
+        } else if (banner_message_ref.current !== null) {
+            const id = banner_message_ref.current;
+            banner_message_ref.current = null;
             dismiss(id);
         }
-    }, [conflict_status, conflict_text, unsaved_edit, hasUnsavedEdit, showConflictBanner, dismiss]);
+    }, [banner_kind, banner_text, banner_stored_text, notify, showConflictBanner, dismiss]);
 
     // opening another build ends any Undo offer (the form is replaced, as by an edit), and its clocks go
     const handleOpenBuild = useCallback(async (id: string) => {

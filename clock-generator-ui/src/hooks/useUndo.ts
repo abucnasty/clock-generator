@@ -61,7 +61,6 @@ export function useUndo(
     setConfig: React.Dispatch<React.SetStateAction<ConfigFormData>>,
     is_loaded: boolean,
     build_id = 'active-build',
-    suppressAutoUndo?: () => boolean,
 ) {
     const notify = useNotify();
     const dismiss = useDismissMessage();
@@ -225,14 +224,13 @@ export function useUndo(
             typing.at = at;
             return;
         }
-        if (suppressAutoUndo?.()) return;
         offerUndo(description.message, { snapshot: previous.config });
         const offered = entry_ref.current;
         if (offered) {
             settle(offered);
             typing_ref.current = field && isTextField(field) ? { id: offered.id, field, key: description.key, at } : null;
         }
-    }, [config, is_loaded, build_id, offerUndo, withdrawUndo, suppressAutoUndo]);
+    }, [config, is_loaded, build_id, offerUndo, withdrawUndo]);
 
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {

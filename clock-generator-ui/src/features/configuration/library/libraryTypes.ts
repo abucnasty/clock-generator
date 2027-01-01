@@ -1,4 +1,4 @@
-import type { BuildMeta, ConflictState, SavedBuildProblem } from '@/utils/buildLibrary';
+import type { BuildMeta, BuildSyncBanner, ConflictState, SavedBuildProblem } from '@/utils/buildLibrary';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 
 
@@ -43,11 +43,9 @@ export interface BuildLibrary {
     /** Removes a listed build that is not read; it is not the open one */
     removeRefused: (id: string) => void;
     /** True when this tab has an edit that is not durably saved. */
-    unsaved_edit: boolean;
-    /** True when this tab has an edit that is not durably saved. */
     hasUnsavedEdit: () => boolean;
-    /** True when auto-Undo messages must stay out of the way so a storage or conflict warning remains visible. */
-    suppressAutoUndo: () => boolean;
+    /** The one status banner derived from the whole sync state. */
+    banner: BuildSyncBanner;
     /** Another tab saving this build */
     conflict: ConflictState;
     /** Loads the other tab's version, calling `beforeApply` just before (for Undo); false when it could not */
