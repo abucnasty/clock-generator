@@ -21,7 +21,7 @@ import {
     LOADED_OTHER_TAB_MESSAGE,
     NEW_BUILD_ANNOUNCEMENT,
     NEW_BUILD_NOT_SAVED_MESSAGE,
-    OPENED_BESIDE_MESSAGE,
+    openedBesideMessage,
     openedBuildAnnouncement,
     renameBuild,
     renamedAnnouncement,
@@ -162,26 +162,27 @@ export function useBuildLibrary({
             handleBuildSwitched(openedBuildAnnouncement(titleOf(id)));
         }
     }, [isEditHeld, warnBlockedSwitch, retireConversion, stopImport, saveDeparture, cancelRestore, library, withdrawUndo, handleBuildSwitched, titleOf]);
-    /** Opens a build in the Layout view beside the open one; false, and says why, when that one has to stay open */
-    const openBeside = useCallback((form: ConfigFormData, name: string | null): boolean => {
+    /** Opens a build in the Layout view beside the open one; null, and says why, when that one has to stay open */
+    const openBeside = useCallback((form: ConfigFormData, name: string | null): { previous_stays: boolean } | null => {
         if (isEditHeld()) {
             warnBlockedSwitch(UNSAVED_BUILD_STAYS_MESSAGE);
-            return false;
+            return null;
         }
         saveDeparture();
         const added = library.addSavedBuild(form, name);
         if (added === null) {
             warnBlockedSwitch(NEW_BUILD_NOT_SAVED_MESSAGE);
-            return false;
+            return null;
         }
-        forgetBuild(added.id);
+        forgetBuild(added.meta.id);
         withdrawUndo();
         handleBuildSwitched(NEW_BUILD_ANNOUNCEMENT);
-        return true;
+        return { previous_stays: added.previous_stays };
     }, [isEditHeld, saveDeparture, library, warnBlockedSwitch, forgetBuild, withdrawUndo, handleBuildSwitched]);
     const handleNewBuild = useCallback(() => {
-        if (!openBeside(emptyLayout(), null)) return;
-        notify({ severity: 'info', text: OPENED_BESIDE_MESSAGE });
+        const opened = openBeside(emptyLayout(), null);
+        if (opened === null) return;
+        notify({ severity: 'info', text: openedBesideMessage(opened.previous_stays) });
         closeIntro();
     }, [openBeside, emptyLayout, notify, closeIntro]);
     const handleDuplicateBuild = useCallback(() => {
@@ -245,7 +246,7 @@ export function useBuildLibrary({
     if (shared.pending !== null && shared.pending !== shared_shown) {
         setSharedShown(shared.pending);
     }
-    const shared_replaces_blank = is_untouched && library.current_meta.name === null;
+    const shared_replaces_blank = is_untouched && library.current_meta.name === null && !library.hasOtherTabChange();
     const sharedTitle = useCallback((build: SharedBuild) => build.name
         ?? (build.config.setpoint.item === null ? UNTITLED_BUILD : itemTitle(build.config.setpoint.item, itemLabel)), [itemLabel]);
     const handleOpenShared = useCallback(() => {
@@ -253,7 +254,9 @@ export function useBuildLibrary({
         if (!build) return;
         saveDeparture();
         const previous = library.current_meta;
-        const replace_id = shared_replaces_blank ? previous.id : undefined;
+        const replace_id = is_untouched && library.current_meta.name === null && !library.hasOtherTabChange()
+            ? previous.id
+            : undefined;
         // the build the link added, which its Undo takes out again (none when it took the empty build's place)
         const added: { id?: string } = {};
         const complete = offerUndoOfBuild(sharedOpenedMessage(sharedTitle(build)), {
@@ -263,7 +266,7 @@ export function useBuildLibrary({
         added.id = library.addBuild(configToFormData(build.config), build.name, { replace_id }).id;
         forgetBuild(added.id);
         handleBuildSwitched((back) => complete?.(back ? ANNOUNCEMENTS.itsClocksBack : undefined));
-    }, [saveDeparture, forgetBuild, shared, library, shared_replaces_blank, sharedTitle, offerUndoOfBuild, handleBuildSwitched, restoreBuild]);
+    }, [saveDeparture, forgetBuild, shared, library, is_untouched, sharedTitle, offerUndoOfBuild, handleBuildSwitched, restoreBuild]);
 
     const switcher: ComponentProps<typeof BuildSwitcher> = {
         ref: switcher_ref,

@@ -6,7 +6,7 @@ import { isEmptyLayout, isUntouchedForm } from '@/features/configuration/build/s
 import type { BuildEntryHandle, IncomingBuild } from '@/features/import';
 import { useNotify } from '@/hooks/useMessages';
 import { useUndo } from '@/hooks/useUndo';
-import { OPENED_BESIDE_MESSAGE } from '@/utils/buildLibrary';
+import { openedBesideMessage } from '@/utils/buildLibrary';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import { NO_ROWS_KEY } from '@/utils/configForm/layoutForm';
 import { UNDO_EMPTY_LAYOUT_MESSAGE } from '@/utils/undoSnapshot';
@@ -169,12 +169,13 @@ export function useBuildEntryWiring({
         retire_conversion_ref.current();
     }, [retireLoad]);
 
-    // One rule: a touched build stays whenever a Layout build is open or incoming (the new one opens beside it);
-    // an untouched build, or form over form, takes the new one in place with Undo.
+    // One rule: if another tab saved newer text under this id, or a touched build meets a Layout build (open or incoming),
+    // the incoming build opens beside it with its own id; otherwise it takes its place with Undo.
     const openIncomingBuild = useCallback((incoming: IncomingBuild): boolean => {
-        if (!isUntouchedNow() && (is_layout || incoming.kind === 'layout')) {
-            if (!openBeside(incoming.form, incoming.name)) return false;
-            notify({ severity: incoming.notice ? 'warning' : 'info', text: incoming.notice ? `${OPENED_BESIDE_MESSAGE} ${incoming.notice}` : OPENED_BESIDE_MESSAGE });
+        if (library.hasOtherTabChange() || (!isUntouchedNow() && (is_layout || incoming.kind === 'layout'))) {
+            const opened = openBeside(incoming.form, incoming.name);
+            if (opened === null) return false;
+            notify({ severity: incoming.notice ? 'warning' : 'info', text: openedBesideMessage(opened.previous_stays, incoming.notice) });
             return true;
         }
         const { name: name_before } = library.current_meta;
@@ -195,12 +196,12 @@ export function useBuildEntryWiring({
     }, [isUntouchedNow, is_layout, openBeside, notify, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced]);
 
     const handleBuildInLayout = useCallback(() => {
-        if (is_layout && isUntouchedNow()) {
+        if (is_layout && isUntouchedNow() && !library.hasOtherTabChange()) {
             closeIntro();
             return;
         }
         if (openIncomingBuild({ kind: 'layout', form: emptyLayout(), name: null, message: UNDO_EMPTY_LAYOUT_MESSAGE })) closeIntro();
-    }, [is_layout, isUntouchedNow, openIncomingBuild, emptyLayout, closeIntro]);
+    }, [is_layout, isUntouchedNow, library, openIncomingBuild, emptyLayout, closeIntro]);
 
     return {
         build_entry_ref,

@@ -20,8 +20,8 @@ export interface BuildLibrary {
     current_meta: BuildMeta;
     /** Checks and opens a saved build; false when invalid or superseded by a newer action */
     openBuild: (id: string) => Promise<boolean>;
-    /** Opens `form` as a new build once it is saved and listed; null, with the open build left as it is, when it cannot be */
-    addSavedBuild: (form: ConfigFormData, name: string | null) => BuildMeta | null;
+    /** Opens `form` as a new build once it is saved and listed; null, with the open build left as it is, when it cannot be. `previous_stays` is false when the build before was already gone from Your builds. */
+    addSavedBuild: (form: ConfigFormData, name: string | null) => { meta: BuildMeta; previous_stays: boolean } | null;
     /** Opens a copy of the open build; gives its row */
     duplicateBuild: () => BuildMeta;
     /** Null names it after its target recipe. Returns false when saving the new name failed. */
@@ -42,6 +42,8 @@ export interface BuildLibrary {
     removeRefused: (id: string) => void;
     /** True while a conflict on the page holds back an edit, so the open build has to stay */
     isEditHeld: () => boolean;
+    /** True when storage now holds different text for the open build than this tab last read or wrote, whether told yet or not */
+    hasOtherTabChange: () => boolean;
     /** The one status banner derived from the whole sync state. */
     banner: BuildSyncBanner;
     /** Another tab saving this build */

@@ -266,7 +266,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         };
     }, [stored, default_config, opened.active_id, storage, beginLoad, matchesBuildMutation, commitBuildReplacement]);
 
-    // the new build opened in place of a refused one is listed at once, as New build lists one (the list shown has it)
+    // the empty form build opened in place of a refused one is listed in the index at once (the list shown has it)
     useEffect(() => {
         if (start_meta === null || !writable) return;
         storage.writeIndex(upsertBuild(storage.readIndex() ?? opened.index, start_meta));
@@ -411,6 +411,10 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
     }, []);
 
     const isEditHeld = useCallback(() => isEditHeldByConflict(sync_ref.current), []);
+    const hasOtherTabChange = useCallback((): boolean => {
+        const status = readStoredStatus();
+        return status.kind === 'newer' || (status.kind === 'brought-back' && !status.same);
+    }, [readStoredStatus]);
 
     const openBuild = useCallback(async (id: string) => {
         const load = beginLoad(true);
@@ -424,18 +428,21 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
     const addSavedBuild = useCallback((form: ConfigFormData, name: string | null) => {
         // the last changes of the open build are on the page alone while the storage is full
         if (!writable || (sync_ref.current.storage_full && sync_ref.current.unsaved_edit)) return null;
+        const previous_id = id_ref.current;
         const meta = newBuildMeta(crypto.randomUUID(), form, name, Date.now());
         const text = serializeConfig(form);
         if (storage.saveBuild(meta.id, text) === 'failed') return null;
-        storage.writeIndex(upsertBuild(storage.readIndex() ?? index_ref.current, meta));
+        const base = storage.readIndex() ?? (sync_ref.current.deleted_elsewhere ? removeBuild(index_ref.current, previous_id) : index_ref.current);
+        storage.writeIndex(upsertBuild(base, meta));
         const listed = storage.readIndex();
         if (!listed?.builds.some(build => build.id === meta.id)) {
             storage.removeBuild(meta.id);
             return null;
         }
+        const previous_stays = listed.builds.some(build => build.id === previous_id);
         show({ id: meta.id, form }, text);
         showIndex(listed);
-        return meta;
+        return { meta, previous_stays };
     }, [writable, storage, show, showIndex]);
 
     const duplicateBuild = useCallback(() => {
@@ -568,12 +575,13 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         refused,
         removeRefused,
         isEditHeld,
+        hasOtherTabChange,
         banner,
         conflict,
         loadOtherTabVersion,
         retireLoad,
         closeConflict,
-    }), [index.builds, writable, current.id, current_meta, openBuild, addSavedBuild, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, isEditHeld, banner, conflict, loadOtherTabVersion, retireLoad, closeConflict]);
+    }), [index.builds, writable, current.id, current_meta, openBuild, addSavedBuild, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, isEditHeld, hasOtherTabChange, banner, conflict, loadOtherTabVersion, retireLoad, closeConflict]);
 
     return {
         config: current.form, setConfig, resetConfig, readAgain, captureBuildMutation, commitBuildReplacement,
