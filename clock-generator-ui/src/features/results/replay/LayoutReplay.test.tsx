@@ -1,0 +1,372 @@
+// @vitest-environment happy-dom
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import * as engine from 'clock-generator/browser';
+import { installRunBackend, type RecordTimelineRequest } from 'clock-generator/browser';
+import chemicalScaffold from 'clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.scaffold?raw';
+import allResearch from 'clock-generator/test-data/import/parts/all-research.json';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installBrowserSimulatorForTests } from '@/test/browserSimulator';
+import { AUTOMATION_240, viewOf } from '@/test/checkedLanesFixtures';
+import { pageWidth, show } from '@/test/fixtures';
+import { cableLayout } from '@/test/layoutBuild';
+import { recordingContext } from '@/test/routeScenes';
+import { buildPictureOf, keptPictureOf } from '@/utils/layoutBuildPicture';
+import * as client from '@/worker/timelineClient';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
+import { TimingResults } from '../timing/TimingResults';
+import { createLayoutReplayIndex, entityStateAt } from './replayState';
+
+installBrowserSimulatorForTests(installRunBackend);
+
+const { build: cableBuild, factorio_data, text: cable_text, inputs: cable_inputs } = cableLayout(engine);
+engine.FactorioDataService.initialize(factorio_data);
+
+const cable_build = cableBuild();
+const cable_read = engine.readLayoutBuild(cable_build, factorio_data);
+if (cable_read.kind !== 'read' || cable_read.status !== 'ready') throw new Error(cable_read.kind);
+const cable_config = cable_read.config;
+const cable_picture = buildPictureOf(keptPictureOf({ build: cable_build, read: cable_read }))!;
+
+function chemicalSample() {
+    const { profile, template, bonuses } = allResearch as engine.ImportInputs['research'];
+    const inputs: engine.ImportInputs = { research: { profile, template, bonuses }, answers: {}, setpoint: { copies: 1 } };
+    const text = chemicalScaffold.trim();
+    const pasted = engine.importBlueprint(text, inputs, factorio_data);
+    if (pasted.kind === 'problem') throw new Error(pasted.problem);
+    const saved = engine.layoutBuildOfPaste(
+        text, { ...inputs, setpoint: { copies: 1, item: pasted.suggested_target!.target.item } }, pasted, factorio_data, { items_per_second: 40 },
+    );
+    if ('kind' in saved) throw new Error(saved.problem);
+    const read = engine.readLayoutBuild(saved, factorio_data);
+    if (read.kind !== 'read' || read.status !== 'ready') throw new Error(read.kind);
+    return { build: saved, read, config: read.config, picture: buildPictureOf(keptPictureOf({ build: saved, read }))! };
+}
+
+const clockOf = (fields: Partial<ClockAlternativeView> = {}, base = viewOf(AUTOMATION_240, 'time_study_windows')): ClockAlternativeView => ({
+    ...base,
+    simulationDurationTicks: 120,
+    roundedWindowCycleTicks: undefined,
+    cycleTicks: 120,
+    inserterClocks: undefined,
+    fuelView: null,
+    stateTransitionHistory: { total_duration_ticks: 120, entities: [], reasons: [] },
+    install: { book: false, wiring: [], drills: [], lines: {} },
+    clockWindows: {},
+    ...fields,
+});
+
+const contexts = new Map<HTMLCanvasElement, ReturnType<typeof recordingContext>>();
+let raf_queue: FrameRequestCallback[] = [];
+let raf_now = 0;
+
+function flushFrames(step_ms: number, count = 1) {
+    for (let i = 0; i < count; i++) {
+        raf_now += step_ms;
+        const batch = raf_queue.splice(0);
+        for (const cb of batch) cb(raf_now);
+    }
+}
+
+function stubReducedMotion(matches: boolean) {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query === '(prefers-reduced-motion: reduce)' ? matches : false,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+    }));
+}
+
+function installRealRecordingSpy(transform?: (request: RecordTimelineRequest) => RecordTimelineRequest) {
+    return vi.spyOn(client, 'requestTimelineRecording').mockImplementation(async (request) => {
+        const effective = transform ? transform(request) : request;
+        return engine.recordSimulationTimeline(effective);
+    });
+}
+
+beforeEach(() => {
+    pageWidth(1440);
+    raf_queue = [];
+    raf_now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => raf_now);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+        const context = contexts.get(this) ?? recordingContext();
+        contexts.set(this, context);
+        return context as never;
+    });
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { raf_queue.push(cb); return raf_queue.length; });
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    vi.stubGlobal('ResizeObserver', class {
+        constructor(callback: (entries: unknown[]) => void) { callback([{ contentRect: { width: 900, height: 600 } }]); }
+        observe() {}
+        disconnect() {}
+    });
+});
+
+afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    contexts.clear();
+    client.clearTimelineRecordingCache();
+    pageWidth(1024);
+});
+
+async function openLayoutReplay(props: Partial<Parameters<typeof TimingResults>[0]> = {}) {
+    const view = show(<TimingResults active alternatives={[clockOf()]} selected_index={0} onSelect={() => {}} recommended_index={0}
+        config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Layout replay' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Play' })).not.toHaveProperty('disabled', true));
+    act(() => flushFrames(16));
+    return view;
+}
+
+describe('LayoutReplay in TimingResults', () => {
+    it('shows the Layout replay tab only when build_picture is present and falls back cleanly when cleared', async () => {
+        installRealRecordingSpy();
+        const no_picture = show(<TimingResults active alternatives={[clockOf()]} selected_index={0} onSelect={() => {}} recommended_index={0}
+            config={cable_config} build_picture={null} running={false} details={null} search={null} pending={[]} />);
+        expect(screen.queryByRole('button', { name: 'Layout replay' })).toBeNull();
+        no_picture.unmount();
+
+        const { rerender } = await openLayoutReplay();
+        expect(document.querySelector('[data-layout-replay]')).not.toBeNull();
+        expect(document.querySelector('[data-build-dock]')).toBeNull();
+        expect(document.querySelector('[data-replay-note]')?.textContent).toBe(
+            'Belt items are not recorded. Arm turns come from recorded pickups and drops.',
+        );
+
+        rerender(<TimingResults active alternatives={[clockOf()]} selected_index={0} onSelect={() => {}} recommended_index={0}
+            config={cable_config} build_picture={null} running={false} details={null} search={null} pending={[]} />);
+        expect(document.querySelector('[data-layout-replay]')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Layout replay' })).toBeNull();
+    });
+
+    it('plays, steps, jumps transfers, draws moving arms without duplicating static arms, and matches entityStateAt', async () => {
+        const real_recording = engine.recordSimulationTimeline({
+            config: cable_config, mode: 'clock', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
+        });
+        let deliver!: (rec: typeof real_recording) => void;
+        vi.spyOn(client, 'requestTimelineRecording').mockImplementation(() => new Promise(resolve => { deliver = resolve; }));
+
+        show(<TimingResults active alternatives={[clockOf()]} selected_index={0} onSelect={() => {}} recommended_index={0}
+            config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Layout replay' }));
+        act(() => flushFrames(16));
+
+        // Clear pre-recording draw calls, then deliver the real recording so base canvas repaints with hidden_arms.
+        const all_canvases = [...document.querySelectorAll<HTMLCanvasElement>('[data-layout-replay] canvas')];
+        expect(all_canvases.length).toBeGreaterThan(0);
+        for (const c of all_canvases) contexts.get(c)?.calls.splice(0);
+        await act(async () => { deliver(real_recording); });
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Play' })).not.toHaveProperty('disabled', true));
+        act(() => flushFrames(16));
+
+        const index = createLayoutReplayIndex(cable_picture, real_recording, cable_config);
+        const unrecorded_inserters = cable_picture.scene.items.filter(
+            item => item.kind === 'inserter' && !index.recorded_inserter_keys.has(item.key),
+        ).length;
+        const static_arm_strokes = contexts.get(all_canvases[0])!.calls.filter(([n, a]) => n === 'set:strokeStyle' && a[0] === '#e0c060').length;
+        expect(static_arm_strokes).toBe(unrecorded_inserters);
+        const pickup = real_recording.events.find(e => e.kind === 'pickup')!;
+        const drop = real_recording.events.find(e => e.kind === 'drop' && e.entity_id === pickup.entity_id && e.tick > pickup.tick)!;
+        const ins_key = cable_picture.keys.get(pickup.entity_id)![0];
+        const mid_tick = Math.floor((pickup.tick + drop.tick) / 2);
+
+        const tick_input = document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')!;
+        for (const [target_tick, checkAngle] of [
+            [pickup.tick, (a: number) => expect(a).toBe(0)],
+            [mid_tick, (a: number) => { expect(a).toBeGreaterThanOrEqual(0); expect(a).toBeLessThanOrEqual(1); }],
+            [drop.tick, (a: number) => expect(a).toBe(1)],
+        ] as const) {
+            fireEvent.change(tick_input, { target: { value: String(target_tick) } });
+            fireEvent.blur(tick_input);
+            act(() => flushFrames(16));
+            expect(document.querySelector('[data-replay-readout]')?.textContent).toContain(`${target_tick} / ${real_recording.end_tick}`);
+            const state = entityStateAt(index, ins_key, target_tick);
+            expect(state.kind).toBe('recorded');
+            if (state.kind === 'recorded') checkAngle(state.arm_angle!);
+        }
+
+        // Step forward/back & transfer jump buttons
+        fireEvent.click(screen.getByRole('button', { name: 'Step forward one tick' }));
+        expect(tick_input.value).toBe(String((drop.tick + 1) % (real_recording.end_tick + 1)));
+        fireEvent.click(screen.getByRole('button', { name: 'Step back one tick' }));
+        expect(tick_input.value).toBe(String(drop.tick));
+        fireEvent.click(screen.getByRole('button', { name: 'Previous transfer' }));
+        expect(Number(tick_input.value)).toBeLessThan(drop.tick);
+
+        // Slider keyboard nav
+        const slider = screen.getByRole('slider', { name: 'Replay tick slider' });
+        fireEvent.keyDown(slider, { key: 'Home' });
+        expect(tick_input.value).toBe('0');
+        fireEvent.keyDown(slider, { key: 'ArrowRight', shiftKey: true });
+        expect(tick_input.value).toBe('15');
+        fireEvent.keyDown(slider, { key: 'End' });
+        expect(tick_input.value).toBe(String(real_recording.end_tick));
+
+        // Play mounts moving canvas, advances smoothly on rAF, and Pause commits settled tick
+        fireEvent.keyDown(slider, { key: 'Home' });
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        expect(document.querySelector('[data-picture-moving]')).not.toBeNull();
+        act(() => flushFrames(500, 1));
+        expect(document.querySelector('[data-replay-readout]')?.textContent).toContain(`30 / ${real_recording.end_tick}`);
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+        expect(document.querySelector('[data-picture-moving]')).toBeNull();
+        expect(tick_input.value).toBe('30');
+
+        // Speed SelectField changes playback rate (2x advances 60 ticks in 500 ms)
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Replay speed' }));
+        fireEvent.click(screen.getByRole('option', { name: '2×' }));
+        fireEvent.keyDown(slider, { key: 'Home' });
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        act(() => flushFrames(500, 1));
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+        expect(tick_input.value).toBe('60');
+    });
+
+    it('scopes keyboard shortcuts to focused replay and keeps Space on buttons as that button key', async () => {
+        installRealRecordingSpy();
+        const outside = document.createElement('button');
+        outside.textContent = 'Outside';
+        document.body.append(outside);
+        try {
+            await openLayoutReplay();
+            const replay = document.querySelector<HTMLElement>('[data-layout-replay]')!;
+            const tick_input = document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')!;
+
+            // Keys outside the replay do nothing
+            outside.focus();
+            fireEvent.keyDown(outside, { key: ' ' });
+            fireEvent.keyDown(outside, { key: 'ArrowRight' });
+            fireEvent.keyDown(outside, { key: ']' });
+            expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+            expect(tick_input.value).toBe('0');
+
+            // Keys on focused replay work
+            replay.focus();
+            fireEvent.keyDown(replay, { key: 'ArrowRight' });
+            expect(tick_input.value).toBe('1');
+            fireEvent.keyDown(replay, { key: 'ArrowRight', shiftKey: true });
+            expect(tick_input.value).toBe('16');
+            fireEvent.keyDown(replay, { key: 'ArrowLeft' });
+            expect(tick_input.value).toBe('15');
+            fireEvent.keyDown(replay, { key: ' ' });
+            expect(screen.getByRole('button', { name: 'Pause' })).toBeDefined();
+            fireEvent.keyDown(replay, { key: ' ' });
+            expect(screen.getByRole('button', { name: 'Play' })).toBeDefined();
+
+            // Space on a focused button inside replay does NOT toggle replay playback directly
+            const step_btn = screen.getByRole('button', { name: 'Step forward one tick' });
+            act(() => { step_btn.focus(); });
+            fireEvent.keyDown(step_btn, { key: ' ' });
+            expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+        } finally {
+            outside.remove();
+        }
+    });
+
+    it('respects prefers-reduced-motion with a notice, no moving canvas, and discrete stepping', async () => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+        stubReducedMotion(true);
+        installRealRecordingSpy();
+        await openLayoutReplay();
+
+        expect(document.querySelector('[data-replay-notices]')?.textContent).toContain('Reduced motion');
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        expect(document.querySelector('[data-picture-moving]')).toBeNull();
+        const tick_input = document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')!;
+        expect(tick_input.value).toBe('0');
+        act(() => { vi.advanceTimersByTime(500); });
+        expect(Number(tick_input.value)).toBeGreaterThanOrEqual(2);
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    });
+
+    it('pauses active playback when the page becomes hidden and stops/resets on a second build', async () => {
+        installRealRecordingSpy();
+        const { rerender } = await openLayoutReplay();
+
+        // Hide document -> pauses
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        act(() => flushFrames(200, 1));
+        expect(screen.getByRole('button', { name: 'Pause' })).toBeDefined();
+        Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+        act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+        expect(screen.getByRole('button', { name: 'Play' })).toBeDefined();
+        Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+
+        // Replace with a second real build while playing -> stops playback and resets tick to 0
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        act(() => flushFrames(250, 1));
+        const chem = chemicalSample();
+        rerender(<TimingResults active alternatives={[clockOf({ id: 'chem-1' })]} selected_index={0} onSelect={() => {}} recommended_index={0}
+            config={chem.config} build_picture={chem.picture} running={false} details={null} search={null} pending={[]} />);
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Play' })).not.toHaveProperty('disabled', true));
+        expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+        expect(document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')?.value).toBe('0');
+    });
+
+    it('shows notices for comparing two clocks, two copies, truncated long period, and unrecordable period', async () => {
+        installRealRecordingSpy();
+        // Two-copy build read through the real layout reader produces a real recording with copies === 2
+        const two_copy_inputs: engine.ImportInputs = {
+            ...cable_inputs,
+            setpoint: { ...cable_inputs.setpoint, copies: 2 },
+            answers: { 'lane-sharing:4': 'per_copy', 'lane-sharing:22': 'per_copy' },
+        };
+        const two_copy_pasted = engine.importBlueprint(cable_text, two_copy_inputs, factorio_data);
+        if (two_copy_pasted.kind === 'problem') throw new Error(two_copy_pasted.problem);
+        const two_copy_build = engine.layoutBuildOfPaste(cable_text, two_copy_inputs, two_copy_pasted, factorio_data, { items_per_second: 8 });
+        if ('kind' in two_copy_build) throw new Error(two_copy_build.problem);
+        const two_copy_read = engine.readLayoutBuild(two_copy_build, factorio_data);
+        if (two_copy_read.kind !== 'read' || two_copy_read.status !== 'ready') throw new Error(two_copy_read.kind);
+        const two_copy_picture = buildPictureOf(keptPictureOf({ build: two_copy_build, read: two_copy_read }))!;
+        const clock_a = clockOf({ id: 'clock-a', copies: 2 });
+        const clock_b = clockOf({ id: 'clock-b', copies: 2, simulationDurationTicks: 180, cycleTicks: 180 }, viewOf(AUTOMATION_240, 'time_study_windows'));
+        const { rerender } = await openLayoutReplay({
+            alternatives: [clock_a, clock_b], config: two_copy_read.config, build_picture: two_copy_picture,
+        });
+
+        // Two copies notice from real recording.copies === 2
+        expect(document.querySelector('[data-replay-notices]')?.textContent).toContain('One modelled copy');
+
+        // Comparing two clocks shows which clock is replayed
+        fireEvent.click(document.querySelector('[data-compare-button]')!);
+        fireEvent.click(screen.getByRole('menuitem'));
+        expect(document.querySelector('[data-replay-notices]')?.textContent).toMatch(/Showing #1:/);
+
+        // Long period that exceeds the simulator's recording cap produces a real truncated recording
+        const long_clock = clockOf({ id: 'long', simulationDurationTicks: 25_000, cycleTicks: 25_000 });
+        rerender(<TimingResults active alternatives={[long_clock]} selected_index={0} onSelect={() => {}} recommended_index={0}
+            config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />);
+        await waitFor(() => expect(document.querySelector('[data-replay-notices]')?.textContent).toMatch(/Recording truncated at tick/));
+
+        // Period beyond the simulation budget produces a real error notice and disables Play
+        const huge_clock = clockOf({ id: 'huge', simulationDurationTicks: 2_000_000, cycleTicks: 2_000_000 });
+        rerender(<TimingResults active alternatives={[huge_clock]} selected_index={0} onSelect={() => {}} recommended_index={0}
+            config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />);
+        await waitFor(() => expect(document.querySelector('[data-replay-notices]')?.textContent).toContain('cannot be recorded safely'));
+        expect(screen.getByRole('button', { name: 'Play' })).toHaveProperty('disabled', true);
+    });
+
+    it('handles a section build cleanly and classifies entities outside the active section as other-section', async () => {
+        const chem = chemicalSample();
+        const first_machine = chem.build.entities.find(e => e.kind === 'machine')!;
+        const sectioned_build: engine.LayoutBuild = { ...chem.build, section: { entities: [first_machine.entity_number] } };
+        const sectioned_read = engine.readLayoutBuild(sectioned_build, factorio_data);
+        if (sectioned_read.kind !== 'read' || sectioned_read.status !== 'ready') throw new Error(sectioned_read.kind);
+        const sectioned_picture = buildPictureOf(keptPictureOf({ build: sectioned_build, read: sectioned_read }))!;
+        const recording = engine.recordSimulationTimeline({
+            config: sectioned_read.config, mode: 'plan', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
+        });
+        const index = createLayoutReplayIndex(sectioned_picture, recording, sectioned_read.config);
+        const reasons = sectioned_picture.scene.items.map(item => entityStateAt(index, item.key, 0));
+        expect(reasons.some(state => state.kind === 'recorded')).toBe(true);
+        expect(reasons.some(state => state.kind === 'unrecorded' && state.reason === 'other-section')).toBe(true);
+
+        installRealRecordingSpy();
+        await openLayoutReplay({ config: sectioned_read.config, build_picture: sectioned_picture });
+        expect(document.querySelector('[data-layout-replay]')).not.toBeNull();
+    });
+});

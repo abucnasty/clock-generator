@@ -72,7 +72,7 @@ function paintItems(painter: Painter, items: readonly SceneItem[], links: readon
     for (const item of items) {
         if (item.kind !== 'inserter' && item.kind !== 'ground') continue;
         if (far) drawn--;
-        else if (item.kind === 'inserter') paintInserter(painter, item.inserter, item);
+        else if (item.kind === 'inserter') paintInserter(painter, item.inserter, item, look.inserters.hidden_arms?.has(item.key));
         else paintGround(painter, item.ground);
     }
     if (far) return drawn;
