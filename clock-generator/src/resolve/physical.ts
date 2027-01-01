@@ -13,8 +13,7 @@ import type { ImportBuild, ImportInputs, StatedContradiction } from "../import/o
 import { statedStackAt, type SingleItemFeeders } from "../import/single-item-lanes";
 import type { BuildWorld } from "../import/world";
 
-const listOf = (names: readonly string[]): string =>
-    names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+const LIST = new Intl.ListFormat("en-GB");
 
 const itemNameOf = (data: FactorioData) => (id: string): string => {
     const name = own(data.names?.item, id) ?? id.replace(/-/g, " ");
@@ -98,7 +97,7 @@ export function statedContradictionsOf(
                                     lane,
                                     field: "stack_size",
                                     value: stack_size,
-                                    reason: `Belt ${line.place}, lane ${lane} is stated with stacks of ${stack_size}, but only ${listOf(feeders)} ${verb} single items.`,
+                                    reason: `Belt ${line.place}, lane ${lane} is stated with stacks of ${stack_size}, but only ${LIST.format(feeders)} ${verb} single items.`,
                                 });
                             }
                         }
@@ -113,7 +112,7 @@ export function statedContradictionsOf(
                 if (proven === undefined || proven.length === 0) continue;
                 const differing = stated_item === null ? proven : proven.filter(item => !sameItem(item, stated_item));
                 if (differing.length === 0) continue;
-                const dropped = listOf(differing.map(item => itemLabel(item, nameOf)));
+                const dropped = LIST.format(differing.map(item => itemLabel(item, nameOf)));
                 const stated_text = stated_item === null ? "as empty" : `as ${itemLabel(stated_item, nameOf)}`;
                 contradictions.push({
                     entity_number: line.first,

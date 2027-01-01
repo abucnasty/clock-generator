@@ -1,6 +1,6 @@
 /**
  * What stands where an inserter takes from and drops into. The import and the page's picture both ask it here, so this file
- * loads no game data: only world.ts, for the light entry.
+ * loads no game data, for the light entry.
  */
 import { mod } from '../data-types/fraction';
 import { kindOfType, prototypeVectorOf, tileOf, turnedVector, type BuildWorld, type PlacedEntity, type Point, type Tile } from './world';

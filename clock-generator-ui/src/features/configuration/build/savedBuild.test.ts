@@ -6,7 +6,7 @@ import * as edits from '@/utils/configForm/edits';
 import { bufferChest, build, containerChest, infinityChest } from '@/test/fixtures';
 import { createDefaultConfig, type ChestFormData, type ConfigFormData } from '@/utils/configForm/formData';
 import { readConfigFile } from '@/utils/configForm/formConfig';
-import { readSavedConfig, savedFormatProblem, serializeConfig } from './savedBuild';
+import { isUntouchedForm, readSavedConfig, savedFormatProblem, serializeConfig } from './savedBuild';
 import { outputChestIssues } from '@/utils/outputChestIssues';
 import { beltPickupSinkRefusal, BufferChestConfigSchema } from 'clock-generator/browser';
 
@@ -271,5 +271,17 @@ describe('what a chest remembers while it has another type', () => {
         const chest = { ...bufferChest(1, { item_filter: plate }), _chest_settings: { infinity_filters: [{ item_name: 'iron-plate', request_count: 1 }] } };
         const opened = readSavedConfig(JSON.stringify({ ...build(), format: 2, chests: [chest] }));
         expect(opened?.chests).toEqual([bufferChest(1, { item_filter: plate })]);
+    });
+});
+
+describe('isUntouchedForm', () => {
+    it('accepts a fresh form with reordered keys and rejects one with an edited field', () => {
+        const fresh = createDefaultConfig();
+        const reordered = {
+            ...Object.fromEntries(Object.entries(fresh).reverse()),
+            setpoint: Object.fromEntries(Object.entries(fresh.setpoint).reverse()),
+        } as ConfigFormData;
+        expect(isUntouchedForm(reordered)).toBe(true);
+        expect(isUntouchedForm({ ...fresh, setpoint: { ...fresh.setpoint, items_per_second: 120 } })).toBe(false);
     });
 });
