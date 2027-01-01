@@ -11,7 +11,7 @@ const builds = [
 ];
 
 function open(props: Partial<Parameters<typeof BuildSwitcher>[0]> = {}) {
-    const handlers = { onOpen: vi.fn(), onNew: vi.fn(), onNewLayout: vi.fn(), onDuplicate: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(),
+    const handlers = { onOpen: vi.fn(), onNew: vi.fn(), onDuplicate: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(),
         onDownloadRefused: vi.fn(), onRemoveRefused: vi.fn() };
     const shown = show(<BuildSwitcher builds={builds} current_id="a" current_title="Utility science 320" {...handlers} {...props} />);
     return { ...shown, ...handlers };
@@ -45,5 +45,14 @@ describe('Your builds with a build that is no longer supported', () => {
         await user.click(screen.getByRole('button', { name: 'Build: Utility science 320' }));
         expect(screen.getByRole('menuitem', { name: 'Download Plastic 90' }).getAttribute('aria-disabled')).not.toBe('true');
         expect(screen.getByRole('menuitem', { name: 'Remove Plastic 90' }).getAttribute('aria-disabled')).toBe('true');
+        expect(screen.getByRole('menuitem', { name: 'New build' }).getAttribute('aria-disabled')).toBe('true');
+    });
+
+    it('offers one New build entry and calls onNew', async () => {
+        const { user, onNew } = open();
+        await user.click(screen.getByRole('button', { name: 'Build: Utility science 320' }));
+        expect(screen.queryByRole('menuitem', { name: 'New build in the Layout view' })).toBeNull();
+        await user.click(screen.getByRole('menuitem', { name: 'New build' }));
+        expect(onNew).toHaveBeenCalledTimes(1);
     });
 });

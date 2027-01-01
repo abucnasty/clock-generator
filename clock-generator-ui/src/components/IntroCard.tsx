@@ -11,12 +11,14 @@ import {
     INTRO_HEADING,
     INTRO_SENTENCE,
     INTRO_WAYS,
+    INTRO_WAYS_LAYOUT,
 } from '../utils/wayIn';
 
 interface IntroCardProps {
     onPaste: () => void;
     onTryExample: () => void;
-    onBuildByHand: () => void;
+    /** Omitted while a Layout build is open, where the form is not shown */
+    onBuildByHand?: () => void;
     /** None while no build can be added */
     onBuildInLayout?: () => void;
     onDismiss: () => void;
@@ -71,7 +73,7 @@ export function IntroCard({ onPaste, onTryExample, onBuildByHand, onBuildInLayou
                         {INTRO_SENTENCE}
                     </Typography>
                     <Typography variant="body2" sx={{ color: 'var(--studio-secondary)', lineHeight: 1.5, mt: 0.75 }}>
-                        {INTRO_WAYS}
+                        {onBuildByHand ? INTRO_WAYS : INTRO_WAYS_LAYOUT}
                     </Typography>
                 </Box>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.25 }}>
@@ -83,10 +85,10 @@ export function IntroCard({ onPaste, onTryExample, onBuildByHand, onBuildInLayou
                         sx={{ borderColor: 'var(--studio-control)', color: 'var(--studio-title)', fontWeight: 600, px: 2, py: 0.85, '&:hover': { borderColor: 'var(--studio-accent)', bgcolor: 'color-mix(in srgb, var(--studio-accent) 8%, transparent)' } }}>
                         {INTRO_BUTTONS.example}
                     </Button>
-                    <Button variant="text" color="inherit" size="medium" startIcon={<Build fontSize="small" />} onClick={onBuildByHand}
+                    {onBuildByHand && <Button variant="text" color="inherit" size="medium" startIcon={<Build fontSize="small" />} onClick={onBuildByHand}
                         sx={{ color: 'var(--studio-secondary)', '&:hover': { color: 'var(--studio-title)' } }}>
                         {INTRO_BUTTONS.byHand}
-                    </Button>
+                    </Button>}
                     <Button variant="text" color="inherit" size="medium" startIcon={<ViewQuilt fontSize="small" />} onClick={onBuildInLayout} disabled={onBuildInLayout === undefined}
                         sx={{ color: 'var(--studio-secondary)', '&:hover': { color: 'var(--studio-title)' } }}>
                         {INTRO_BUTTONS.layout}

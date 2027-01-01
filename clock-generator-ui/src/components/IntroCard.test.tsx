@@ -38,4 +38,11 @@ describe('the introduction card', () => {
         view.rerender(<>{false}{target}</>);
         expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Target Output' }));
     });
+
+    it('omits Build by hand and its mention in the sentence when onBuildByHand is omitted', () => {
+        show(<IntroCard onPaste={vi.fn()} onTryExample={vi.fn()} onBuildInLayout={vi.fn()} onDismiss={vi.fn()} />);
+        expect(screen.queryByRole('button', { name: 'Build by hand' })).toBeNull();
+        expect(document.getElementById('intro-card')!.textContent).not.toContain('Build by hand');
+        expect(screen.getByRole('button', { name: 'Build in the Layout view' })).toBeTruthy();
+    });
 });

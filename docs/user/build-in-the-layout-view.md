@@ -18,7 +18,7 @@ positions what each inserter takes and where it puts it.
 
 1. Click the name of the open build. The menu **Your builds** opens.
 
-2. Click **New build in the Layout view**.
+2. Click **New build**.
 
    An empty grid opens. The build that was open stays in **Your builds**.
 
@@ -149,7 +149,7 @@ Press **?** in the picture to see this list on the site. A shortcut does not wor
 
 The build is in **Your builds**, in this browser. To keep it in a file, use **Save build file** in the ⋮ menu. **Open build file…** opens it again.
 
-The form is still there. To type a build without positions, use **New build** in the menu **Your builds**.
+A build of the form still opens in the form. **New build** in **Your builds** opens the Layout view. On a build of the form, **Build by hand** on the introduction card keeps the form open.
 
 ## Related information
 

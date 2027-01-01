@@ -160,7 +160,7 @@ describe('async build loading ownership', () => {
 
     // a change made synchronously while the check runs, before React commits, owns the build from then on
     it.each<{ pending: 'open' | 'cross-tab load'; newer: string; change: (hook: Build) => void; then_loads?: number }>([
-        { pending: 'open', newer: 'new build', change: hook => hook.library.newBuild() },
+        { pending: 'open', newer: 'new build', change: hook => hook.library.addSavedBuild(createDefaultConfig(), null) },
         { pending: 'open', newer: 'edit', change: hook => hook.replaceConfig(form => withCopies(form, 5)) },
         { pending: 'open', newer: 'restore', change: hook => hook.library.restore({ meta: hook.library.current_meta, form: hook.config }) },
         // which a later load then loads
@@ -271,7 +271,7 @@ describe('authoritative build mutation with whole-build Undo', () => {
         localStorage.setItem(buildKey('default'), JSON.stringify({ format: 2, ...saved }));
         const check = pendingCheck(), hook = mount(), initial = hook.captureBuildMutation();
         const meta = hook.library.current_meta;
-        act(() => { hook.library.newBuild(); hook.library.restore({ meta, form: initial.form }); });
+        act(() => { hook.library.addSavedBuild(createDefaultConfig(), null); hook.library.restore({ meta, form: initial.form }); });
         const returned = hook.captureBuildMutation();
         expect(returned.build_id).toBe(initial.build_id);
         expect(returned.form).toBe(initial.form);

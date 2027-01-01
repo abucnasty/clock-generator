@@ -65,7 +65,7 @@ vi.mock('@/worker/engineClient', () => ({
             void _format;
             return { problem: null, form };
         }
-        if (query.kind === 'lookups') return queryWorker(query);
+        if (query.kind === 'lookups' || query.kind === 'layout-read') return queryWorker(query);
         if (query.kind === 'inserter-coverage' && validate === validateBuild) return queryWorker(query);
         return new Promise(() => {});
     },
@@ -405,9 +405,13 @@ if (part === 'main') it('shows no clock of the opened file after Undo, before or
     await generate();
     await waitFor(() => expect(markers.readShownMarker()).not.toBeNull(), { timeout: 5000 });
     const file_key = markers.readShownMarker()!;
-    // Switch to a blank build with no clocks, open the file that HAS stored clocks, then Undo
-    await switchBuild('New build');
+    // Start from a fresh first-page blank form with no clocks, open the file that HAS stored clocks, then Undo
+    cleanup();
+    localStorage.clear();
+    sessionStorage.clear();
+    await mountApp();
     expect(markers.readShownMarker()).toBeNull();
+    expect(document.querySelector('[data-layout-editor]')).toBeNull();
     await importFile(stored_gear, 'gear.json');
     await screen.findByText('Build file opened.');
     await waitFor(() => expect(markers.readShownMarker()).toBe(file_key), { timeout: 5000 });
@@ -415,11 +419,13 @@ if (part === 'main') it('shows no clock of the opened file after Undo, before or
     expect(clockName()).not.toBeNull();
     await undo();
     await waitFor(() => expect(clockName()).toBeNull());
+    expect(document.querySelector('[data-layout-editor]')).toBeNull();
     expect(markers.readShownMarker()).toBeNull();
     expect(screen.queryByRole('button', { name: /copy old clock/i })).toBeNull();
     // After a reload the restored build still has no clocks from the undone file
     cleanup();
     await mountApp();
+    expect(document.querySelector('[data-layout-editor]')).toBeNull();
     expect(clockName()).toBeNull();
     expect(markers.readShownMarker()).toBeNull();
 });

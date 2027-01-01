@@ -567,7 +567,7 @@ function App() {
     const stopImport = useCallback(() => build_entry_ref.current?.stopImport(), []);
     const builds = useBuildLibrary({
         library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, saveDeparture,
-        cancelRestore, forgetBuild, withdrawUndo, afterReset, offerUndoOfBuild,
+        cancelRestore, forgetBuild, withdrawUndo, emptyLayout, closeIntro, offerUndoOfBuild,
         clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
     });
     const { openBeside } = builds;
@@ -722,7 +722,7 @@ function App() {
                                                 <Typography variant="subtitle1" component="h1" sx={theme => ({ minWidth: 0, fontWeight: 600, [theme.breakpoints.down('md')]: { fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } })}>
                                                     Clock Generator
                                                 </Typography>
-                                                <BuildSwitcher {...builds.switcher} onNewLayout={handleBuildInLayout} />
+                                                <BuildSwitcher {...builds.switcher} />
                                             </Box>
                                         }
                                         view={view}
