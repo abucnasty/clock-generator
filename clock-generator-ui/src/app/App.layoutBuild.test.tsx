@@ -19,7 +19,6 @@ import { startWorker } from '@/test/simulationWorker';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { DEFAULT_LOOK } from '@/utils/layoutLook';
 import { buildKey, LIBRARY_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
-import { PROFILES_KEY } from '@/utils/researchProfiles';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
@@ -1675,34 +1674,35 @@ it('keeps a touched Layout build beside every incoming build, replaces an untouc
     await click(await offeredUndo());
     await waitFor(() => expect(localStorage.getItem(buildKey(touched_form.id))).toBe(touched_form.text), SLOW);
 
-    // Renamed empty Layout counts as touched and stays beside an incoming file
+    // Menu "New build in the Layout view" over an untouched form replaces in place with Undo
     cleanup();
     localStorage.clear();
     sessionStorage.clear();
     await openPage();
+    const form_untouched_id = tabBuild();
+    await openNewLayoutMenu();
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    expect(tabBuild()).toBe(form_untouched_id);
+    // Over an empty Layout, it does nothing and keeps the existing Undo back to the form
+    const undo_msg = message();
+    expect(undo_msg).toContain('Empty layout opened.');
+    await openNewLayoutMenu();
+    expect(tabBuild()).toBe(form_untouched_id);
+    expect(message()).toBe(undo_msg);
+    await click(await offeredUndo());
+    await waitFor(() => expect(editor()).toBeNull(), SLOW);
+
+    // Over an empty Layout with a Copies = 0 draft, "New build in the Layout view" leaves the draft untouched
     await click(layoutButton());
     await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
-    const renamed_id = tabBuild();
-    await act(async () => { page.renameBuild!('Keep me'); });
-    await openFile(JSON.stringify(layout_file));
-    await waitFor(() => expect(tabBuild()).not.toBe(renamed_id), SLOW);
-    expect(message()).toContain('Opened as a new build.');
+    const copies_input = screen.getByLabelText<HTMLInputElement>(/^Copies/);
+    await act(async () => { fireEvent.change(copies_input, { target: { value: '0' } }); });
+    const draft_id = tabBuild();
+    await openNewLayoutMenu();
+    expect(tabBuild()).toBe(draft_id);
+    expect(screen.getByLabelText<HTMLInputElement>(/^Copies/).value).toBe('0');
 
-    // Empty Layout created after changing the starting research profile without reloading is still untouched
-    cleanup();
-    localStorage.clear();
-    sessionStorage.clear();
-    await openPage();
-    localStorage.setItem(PROFILES_KEY, JSON.stringify({ version: 1, profiles: [], lastUsed: 'no-research' }));
-    await click(layoutButton());
-    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
-    const reprofiled_id = tabBuild();
-    await openFile(JSON.stringify(layout_file));
-    await waitFor(() => expect(saved()).toMatchObject({ entities: layout_file.entities }), SLOW);
-    expect(tabBuild()).toBe(reprofiled_id);
-    await offeredUndo();
-
-    // Untouched Layout build is replaced in place with Undo by each way
+    // Untouched Layout build is replaced in place with Undo by each incoming way (other than empty layout)
     const untouched_ways = ways.filter(([label]) => label !== 'empty layout');
     for (const [label, trigger] of untouched_ways) {
         cleanup();
@@ -1718,25 +1718,89 @@ it('keeps a touched Layout build beside every incoming build, replaces an untouc
         await click(await offeredUndo());
         await waitFor(() => expect(editor(), label).not.toBeNull(), SLOW);
     }
-    // Menu "New build in the Layout view" over an untouched form replaces in place with Undo
+
+    // Review case: changing Research inside an empty Layout still counts as empty, and Undo restores the chosen research
     cleanup();
     localStorage.clear();
     sessionStorage.clear();
     await openPage();
-    const form_untouched_id = tabBuild();
-    await openNewLayoutMenu();
-    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
-    expect(tabBuild()).toBe(form_untouched_id);
-    await click(await offeredUndo());
-    await waitFor(() => expect(editor()).toBeNull(), SLOW);
-    // Over an untouched empty Layout, it keeps the same build without offering a no-op Undo
     await click(layoutButton());
     await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
-    const menu_untouched_id = tabBuild();
-    await openNewLayoutMenu();
-    await waitFor(() => expect(message()).toContain('Empty layout opened.'), SLOW);
-    expect(tabBuild()).toBe(menu_untouched_id);
-    expect(within(document.querySelector<HTMLElement>('[data-message]')!).queryByRole('button', { name: 'Undo' })).toBeNull();
+    await act(async () => { fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Research' }), { button: 0 }); });
+    await click(await screen.findByRole('option', { name: /^No research/ }));
+    await waitFor(() => expect((saved().research as { profile?: string })?.profile).toBe('No research'), SLOW);
+    const researched_id = tabBuild();
+    await openFile(JSON.stringify(layout_file));
+    await waitFor(() => expect(saved()).toMatchObject({ entities: layout_file.entities }), SLOW);
+    expect(tabBuild()).toBe(researched_id);
+    await click(await offeredUndo());
+    await waitFor(() => expect((saved().research as { profile?: string })?.profile).toBe('No research'), SLOW);
+
+    // Review case: changing Research only inside the incoming paste chooser leaves the open empty Layout empty
+    cleanup();
+    localStorage.clear();
+    sessionStorage.clear();
+    await openPage();
+    await click(layoutButton());
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    const paste_empty_id = tabBuild();
+    clipboard.mockResolvedValue(cable_text);
+    await click(header().getByText('Paste from Factorio'));
+    const paste_dialog = await screen.findByRole('dialog');
+    await act(async () => { fireEvent.mouseDown(within(paste_dialog).getByRole('combobox', { name: 'Research profile' }), { button: 0 }); });
+    await click(await screen.findByRole('option', { name: /^No research/ }));
+    const edit_btn = screen.getByText('Edit in the Layout view', { selector: 'button' }) as HTMLButtonElement;
+    await waitFor(() => expect(edit_btn.disabled).toBe(false), SLOW);
+    await click(edit_btn);
+    await waitFor(() => expect(saved()).toMatchObject({ entities: expect.arrayContaining([expect.anything()]) }), SLOW);
+    expect(tabBuild()).toBe(paste_empty_id);
+    await offeredUndo();
+});
+
+it.each([
+    ['empty', 'replace', async () => {}],
+    ['only research changed', 'replace', async () => {
+        await act(async () => { fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Research' }), { button: 0 }); });
+        await click(await screen.findByRole('option', { name: /^No research/ }));
+        await waitFor(() => expect((saved().research as { profile?: string })?.profile).toBe('No research'), SLOW);
+    }],
+    ['only copies changed', 'replace', async () => {
+        await act(async () => { page.updateSetpoint!('copies', 3); });
+        await waitFor(() => expect(saved()).toMatchObject({ setpoint: { copies: 3 } }), SLOW);
+    }],
+    ['item set', 'beside', async () => {
+        await act(async () => { page.updateSetpoint!('item', itemRef('copper-cable')); });
+        await waitFor(() => expect(saved()).toMatchObject({ setpoint: { item: itemRef('copper-cable') } }), SLOW);
+    }],
+    ['one entity', 'beside', async () => {
+        await act(async () => { page.layout!.edit(build => placeEntities([{ name: 'iron-chest', position: { x: 0.5, y: 0.5 } }])(build, edit_data)); });
+        await waitFor(() => expect((saved().entities as unknown[]).length).toBe(1), SLOW);
+    }],
+    ['all entities removed', 'replace', async () => {
+        await act(async () => { page.layout!.edit(build => placeEntities([{ name: 'iron-chest', position: { x: 0.5, y: 0.5 } }])(build, edit_data)); });
+        await waitFor(() => expect((saved().entities as unknown[]).length).toBe(1), SLOW);
+        await act(async () => { page.layout!.edit(build => removeEntities([1])(build, edit_data)); });
+        await waitFor(() => expect((saved().entities as unknown[]).length).toBe(0), SLOW);
+    }],
+    ['named', 'beside', async () => {
+        await act(async () => { page.renameBuild!('Keep me'); });
+        await waitFor(() => expect(header().getByText('Keep me')).toBeTruthy(), SLOW);
+    }],
+] as const)('treats an open Layout build as empty or kept (%s -> %s)', async (_label, outcome, prepare) => {
+    await openPage();
+    await click(layoutButton());
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    await prepare();
+    const before_id = tabBuild();
+    await openFile(JSON.stringify(cableBuild()));
+    if (outcome === 'beside') {
+        await waitFor(() => expect(tabBuild()).not.toBe(before_id), SLOW);
+        expect(message()).toContain('Opened as a new build.');
+    } else {
+        await waitFor(() => expect(saved()).toMatchObject({ entities: cableBuild().entities }), SLOW);
+        expect(tabBuild()).toBe(before_id);
+        await offeredUndo();
+    }
 });
 
 it('shows the engine refusal when a Layout example is refused, and connection error only when fetch fails', async () => {

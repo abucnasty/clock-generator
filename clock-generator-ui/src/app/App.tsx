@@ -15,9 +15,9 @@ import { useAnnounce, useNotify } from '@/hooks/useMessages';
 import { EditingDialogContext } from '@/controls/editingDialogs';
 import { useUndo } from '@/hooks/useUndo';
 import { OPENED_BESIDE_MESSAGE } from '@/utils/buildLibrary';
-import { sameForm, UNDO_EMPTY_LAYOUT_MESSAGE } from '@/utils/undoSnapshot';
+import { UNDO_EMPTY_LAYOUT_MESSAGE } from '@/utils/undoSnapshot';
 import { BuildSectionsContext } from '@/hooks/useBuildSection';
-import { isUntouchedForm, isUntouchedLayout, serializeConfig } from '@/features/configuration/build/savedBuild';
+import { isEmptyLayout, isUntouchedForm, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { page_local } from '@/hooks/browserStorage';
 import { ConfigImportExport, type BuildEntryHandle, type IncomingBuild, type ToolsMenuItem } from '@/features/import';
 import { outputChestIssues } from '@/utils/outputChestIssues';
@@ -150,11 +150,11 @@ function App() {
     // nothing entered yet: the intro card shows above Target Output (its ways in are the app bar's), and the bar says
     // where to start instead of counting problems
     const blank_build = layout === null && isBlankBuild(config);
-    // a build that is still being read is not known yet, so it is not one to write over; renamed or edited builds stay
+    // a build that is still being read is not known yet, so it is not one to write over; renamed or non-empty builds stay
     const isUntouchedNow = useCallback(
         () => is_config_loaded && library.current_meta.name === null && (layout === null
             ? blank_build && isUntouchedForm(config)
-            : isUntouchedLayout(config, startingResearch())),
+            : isEmptyLayout(config)),
         [is_config_loaded, library.current_meta.name, layout, blank_build, config],
     );
     const is_untouched = isUntouchedNow();
@@ -555,10 +555,6 @@ function App() {
         const renames = incoming.name !== null && incoming.name !== name_before;
         const next_view: BuildView | undefined = incoming.kind === 'layout' ? 'layout' : layout !== null ? 'list' : undefined;
         const keeps_view = next_view === undefined || next_view === configView;
-        if (!incoming.apply && !renames && keeps_view && sameForm(incoming.form, config)) {
-            notify({ severity: incoming.notice ? 'warning' : 'info', text: incoming.notice ? `${incoming.message} ${incoming.notice}` : incoming.message });
-            return true;
-        }
         offerUndoOfBuild(incoming.notice ? `${incoming.message} ${incoming.notice}` : incoming.message, !renames && keeps_view ? undefined : { revert: before => {
             if (renames) library.renameBuild(name_before);
             replaceConfig(before);
@@ -569,10 +565,14 @@ function App() {
         if (incoming.name !== null) library.renameBuild(incoming.name);
         handleBuildReplaced(next_view);
         return true;
-    }, [isUntouchedNow, layout, openBeside, notify, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced, configView, patchContext, config]);
+    }, [isUntouchedNow, layout, openBeside, notify, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced, configView, patchContext]);
     const handleBuildInLayout = useCallback(() => {
+        if (layout !== null && isUntouchedNow()) {
+            closeIntro();
+            return;
+        }
         if (openIncomingBuild({ kind: 'layout', form: emptyLayout(), name: null, message: UNDO_EMPTY_LAYOUT_MESSAGE })) closeIntro();
-    }, [openIncomingBuild, emptyLayout, closeIntro]);
+    }, [layout, isUntouchedNow, openIncomingBuild, emptyLayout, closeIntro]);
     const target_rate = typeof config.setpoint.items_per_second === 'number'
         ? formatNumberText(config.setpoint.items_per_second)
         : rateText(config.setpoint.items_per_second);
