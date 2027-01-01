@@ -323,6 +323,7 @@
  "src/import/shared-lane-tiles.test.ts",
  "src/import/side-load-lanes.test.ts",
  "src/import/silo-automatic-requests.test.ts",
+ "src/import/silo-chest-offers.test.ts",
  "src/import/single-item-lanes.test.ts",
  "src/import/speeds-paste.test.ts",
  "src/import/stored-blueprint.test.ts",
