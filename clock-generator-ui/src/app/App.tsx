@@ -604,11 +604,12 @@ function App() {
     const handleBuildInLayout = useCallback(() => {
         if (blockIfEditHeld()) return;
         if (layout !== null && isUntouchedNow()) {
+            if (view !== 'configure' || configView !== 'layout') patchContext({ view: 'configure', configView: 'layout' });
             closeIntro();
             return;
         }
         if (openIncomingBuild({ kind: 'layout', form: emptyLayout(), name: null, message: UNDO_EMPTY_LAYOUT_MESSAGE })) closeIntro();
-    }, [blockIfEditHeld, layout, isUntouchedNow, openIncomingBuild, emptyLayout, closeIntro]);
+    }, [blockIfEditHeld, layout, isUntouchedNow, view, configView, patchContext, openIncomingBuild, emptyLayout, closeIntro]);
     const target_rate = typeof config.setpoint.items_per_second === 'number'
         ? formatNumberText(config.setpoint.items_per_second)
         : rateText(config.setpoint.items_per_second);

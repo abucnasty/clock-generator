@@ -2093,7 +2093,7 @@ it('has one New build entry that opens an empty Layout view from an untouched em
     expect(menu.getByText('New build')).toBeTruthy();
     expect(menu.queryByText('New build in the Layout view')).toBeNull();
     await click(menu.getByText('New build'));
-    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
     expect(tabBuild()).toBe(initial_id);
     expect(saved()).toMatchObject({ format: '3.0', entities: [], setpoint: { item: null } });
     expect(message()).toContain(UNDO_EMPTY_LAYOUT_MESSAGE);
@@ -2106,15 +2106,39 @@ it('has one New build entry that opens an empty Layout view from an untouched em
     await waitFor(() => expect(saved()).toMatchObject({ setpoint: { copies: 4, items_per_second: 12 } }), SLOW);
     const form_text = localStorage.getItem(buildKey(initial_id))!;
     await openNew('New build');
-    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
     const layout_from_form = tabBuild();
     expect(layout_from_form).not.toBe(initial_id);
     expect(localStorage.getItem(buildKey(initial_id))).toBe(form_text);
     expect(message()).toContain(OPENED_BESIDE_MESSAGE);
 
-    // from an untouched empty layout build: stays on the same build
+    // from an untouched empty layout build in Diagram, List or Results: returns to Configure > Layout and keeps the build and its local history
+    await act(async () => { page.layout!.edit(build => placeEntities([{ name: 'iron-chest', position: { x: 0.5, y: 0.5 } }])(build, edit_data)); });
+    await act(async () => { page.layout!.edit(build => removeEntities([1])(build, edit_data)); });
+    await waitFor(() => expect(page.layout!.build.entities).toHaveLength(0), SLOW);
+    expect(page.layout!.can_undo).toBe(true);
+
+    await click(header().getByRole('button', { name: 'Diagram' }));
+    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('diagram'), SLOW);
     await openNew('New build');
+    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
     expect(tabBuild()).toBe(layout_from_form);
+    expect(page.layout!.can_undo).toBe(true);
+
+    await click(header().getByRole('button', { name: 'List' }));
+    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('list'), SLOW);
+    await openNew('New build');
+    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
+    expect(tabBuild()).toBe(layout_from_form);
+    expect(page.layout!.can_undo).toBe(true);
+
+    await click(header().getByRole('button', { name: 'Results' }));
+    await waitFor(() => expect(header().getByRole('button', { name: 'Results' }).getAttribute('aria-pressed')).toBe('true'), SLOW);
+    await openNew('New build');
+    await waitFor(() => expect(header().getByRole('button', { name: 'Configure' }).getAttribute('aria-pressed')).toBe('true'), SLOW);
+    expect(editor()?.getAttribute('data-layout-editor')).toBe('layout');
+    expect(tabBuild()).toBe(layout_from_form);
+    expect(page.layout!.can_undo).toBe(true);
 
     // from a touched layout build: opens empty Layout beside it and keeps the layout build saved
     await openFile(JSON.stringify(cableBuild()));
@@ -2123,7 +2147,7 @@ it('has one New build entry that opens an empty Layout view from an untouched em
     const cable_saved = localStorage.getItem(buildKey(cable_id))!;
     await openNew('New build');
     await waitFor(() => expect(tabBuild()).not.toBe(cable_id), SLOW);
-    expect(editor()).not.toBeNull();
+    expect(editor()?.getAttribute('data-layout-editor')).toBe('layout');
     expect(saved()).toMatchObject({ format: '3.0', entities: [] });
     expect(localStorage.getItem(buildKey(cable_id))).toBe(cable_saved);
     expect(message()).toContain(OPENED_BESIDE_MESSAGE);
@@ -2159,18 +2183,24 @@ it('keeps an existing form build in the form with unchanged saved text on open, 
     expect(editor()).toBeNull();
     expect(localStorage.getItem(buildKey('default'))).toBe(seeded_text);
 
-    // edit and save in the form
-    await act(async () => { page.updateSetpoint!('copies', 5); });
+    // edit and save through the visible form field
+    const copies_input = screen.getByLabelText<HTMLInputElement>(/^Copies/);
+    expect(copies_input.disabled).toBe(false);
+    expect(copies_input.value).toBe('2');
+    await act(async () => { fireEvent.change(copies_input, { target: { value: '5' } }); fireEvent.blur(copies_input); });
     await waitFor(() => expect(saved()).toMatchObject({ format: 2, setpoint: { copies: 5, items_per_second: 10 } }), SLOW);
     const edited_text = localStorage.getItem(buildKey('default'))!;
 
-    // reload keeps it in the form with unchanged saved text, and another edit saves
+    // reload keeps it in the form with unchanged saved text, and another visible edit saves
     cleanup();
     await openPage();
     expect(editor()).toBeNull();
     expect(tabBuild()).toBe('default');
     expect(localStorage.getItem(buildKey('default'))).toBe(edited_text);
-    await act(async () => { page.updateSetpoint!('items_per_second', 15); });
+    const rate_input = screen.getByLabelText<HTMLInputElement>(/^Items per Second/);
+    expect(rate_input.disabled).toBe(false);
+    expect(rate_input.value).toBe('10');
+    await act(async () => { fireEvent.change(rate_input, { target: { value: '15' } }); fireEvent.blur(rate_input); });
     await waitFor(() => expect(saved()).toMatchObject({ format: 2, setpoint: { copies: 5, items_per_second: 15 } }), SLOW);
 
     // Duplicate, Rename and Reset keep it in the form
