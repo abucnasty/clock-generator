@@ -120,7 +120,7 @@ describe('shared engine config', () => {
         expect(reloaded.result.current.config.setpoint.copies).toBe(5);
     });
 
-    it('does not prematurely run parked startup when deleteBuild retires loads inside beforeApply', async () => {
+    it('discards parked startup cleanly when deleteBuild completes and opens the next build', async () => {
         const form_a = { ...createDefaultConfig(), setpoint: { ...createDefaultConfig().setpoint, copies: 2 } };
         const form_b = { ...createDefaultConfig(), setpoint: { ...createDefaultConfig().setpoint, copies: 9 } };
         localStorage.setItem(LIBRARY_KEY, JSON.stringify({
@@ -145,10 +145,11 @@ describe('shared engine config', () => {
         const hook = renderHook(() => useConfigForm(page_builds));
         expect(pending).toHaveLength(1);
 
+        let before_apply_ran = false;
         let delete_promise!: Promise<unknown>;
         act(() => {
             delete_promise = hook.result.current.library.deleteBuild(() => {
-                hook.result.current.library.retireLoad({ complete_startup: false });
+                before_apply_ran = true;
             });
         });
         expect(pending).toHaveLength(2);
@@ -157,11 +158,12 @@ describe('shared engine config', () => {
         await act(async () => { pending[0].resolve({ problem: null, form: pending[0].form }); });
         expect(hook.result.current.is_loaded).toBe(false);
 
-        // Build B finishes -> beforeApply calls retireLoad({ complete_startup: false }) without overwriting, then show() opens Build B
+        // Build B finishes -> beforeApply runs and show() opens Build B without overwriting with Build A's parked startup
         await act(async () => {
             pending[1].resolve({ problem: null, form: pending[1].form });
             await delete_promise;
         });
+        expect(before_apply_ran).toBe(true);
         expect(hook.result.current.is_loaded).toBe(true);
         expect(hook.result.current.library.current_id).toBe('build-b');
         expect(hook.result.current.config.setpoint.copies).toBe(9);

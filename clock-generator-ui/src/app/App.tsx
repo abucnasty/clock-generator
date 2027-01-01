@@ -489,14 +489,13 @@ function App() {
     const clearForBuildChange = useCallback((reason?: 'undo') => {
         cancelRestore();
         retire_conversion_ref.current();
-        retireLoad({ complete_startup: false });
         build_entry_ref.current?.retireEntry();
         replacement_revision_ref.current++;
         const form_key = replaced_key_ref.current ?? undefined;
         replaced_key_ref.current = null;
         clearResults(reason ?? { form_key });
         setReplacedCount((count) => count + 1);
-    }, [cancelRestore, clearResults, retireLoad]);
+    }, [cancelRestore, clearResults]);
     const offerUndoOfBuild = useCallback((message: string, options?: Parameters<typeof offerUndo>[1], source_key?: string) => {
         const key = source_key ?? config_key_ref.current;
         replaced_key_ref.current = key === NO_ROWS_KEY ? null : key;

@@ -118,17 +118,13 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
     const matchesBuildMutation = useCallback((expected: BuildMutationSnapshot): boolean =>
         expected.build_id === id_ref.current && expected.revision === revision_ref.current, []);
     /** Invalidates any in-flight explicit load and releases its loading slot, with explicit handling of parked startup completion. */
-    const clearPendingLoad = useCallback((startup: 'keep' | 'complete' | 'discard') => {
+    const clearPendingLoad = useCallback((startup: 'complete' | 'discard') => {
         load_intent_ref.current++;
         pending_load_ref.current = null;
         load_slot.release();
-        if (startup === 'discard') {
-            initial_completion_ref.current = null;
-        } else if (startup === 'complete') {
-            const complete = initial_completion_ref.current;
-            initial_completion_ref.current = null;
-            complete?.();
-        }
+        const complete = initial_completion_ref.current;
+        initial_completion_ref.current = null;
+        if (startup === 'complete') complete?.();
     }, [load_slot]);
 
     const commitBuildReplacement = useCallback((expected: BuildMutationSnapshot, next: ConfigFormData, beforeCommit: () => void): boolean => {
@@ -159,9 +155,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         initial_completion_ref.current = null;
         complete?.();
     }, [load_slot]);
-    const retireLoad = useCallback((options?: { complete_startup?: boolean }) => {
-        clearPendingLoad(options?.complete_startup === false ? 'keep' : 'complete');
-    }, [clearPendingLoad]);
+    const retireLoad = useCallback(() => clearPendingLoad('complete'), [clearPendingLoad]);
     useEffect(() => () => { load_intent_ref.current++; }, []);
 
     const setConflict = useCallback((next: (state: ConflictState) => ConflictState) => {

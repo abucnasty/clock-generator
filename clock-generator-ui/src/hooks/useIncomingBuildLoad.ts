@@ -72,7 +72,6 @@ export function useIncomingLoadSlot(onBegin?: () => () => void) {
         previous?.();
         return end;
     }, [onBegin]);
-    const isActive = useCallback(() => end_ref.current !== null, []);
     useLayoutEffect(() => release, [release]);
-    return useMemo(() => ({ start, release, isActive }), [start, release, isActive]);
+    return useMemo(() => ({ start, release }), [start, release]);
 }

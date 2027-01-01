@@ -13,9 +13,10 @@ import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { core_assets } from '@/test/coreWasm';
 import { belt, build, infinityChest, inserter, machine } from '@/test/fixtures';
 import { cableLayout } from '@/test/layoutBuild';
-import { buildKey, LEGACY_BUILD_KEY, LIBRARY_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { buildKey, LEGACY_BUILD_KEY, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { CHECK_TEXT } from '@/utils/checkThenGenerate';
 import { parseFormConfig } from '@/utils/configForm/formConfig';
+import { LOADING_INDICATOR_DELAY_MS } from '@/utils/incomingBuildLoad';
 import type { EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -302,21 +303,35 @@ describe('incoming build loading disables Generate and Check only with a shared 
         saveGearBuild();
         await mountApp();
 
-        // 1. Open build file held back
+        // Control setTimeout deterministically so instant-load checks never race a slow CI runner's wall clock.
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const flushMicrotasks = () => act(async () => {
+            await Promise.resolve();
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+
+        // 1. Open build file held back and resolved before the 150 ms status delay -> never flickers the status badge
         let releaseFile!: (text: string) => void;
         const slow_file = { name: 'grenade.json', text: () => new Promise<string>(r => { releaseFile = r; }) } as unknown as File;
         const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
         await act(async () => { fireEvent.change(input, { target: { files: [slow_file] } }); });
-        await waitFor(() => expect(releaseFile).toBeTypeOf('function'), SLOW);
+        await flushMicrotasks();
+        expect(releaseFile).toBeTypeOf('function');
         expect(genBtn().disabled).toBe(true);
         expect(checkBtn().disabled).toBe(true);
-        // Immediately after start (before delay threshold), no visible badge has flickered in yet
+        // Right up to 1 ms before the delay threshold, no visible status badge has appeared
+        act(() => { vi.advanceTimersByTime(LOADING_INDICATOR_DELAY_MS - 1); });
         expect(document.querySelector('[data-incoming-load-status]')).toBeNull();
-        // Resolve right away -> finishes without ever showing the status badge
+        expect(header().queryByRole('status')).toBeNull();
+        // Resolve before the delay elapses -> finishes cleanly and never shows the status badge even after the delay passes
         await act(async () => { releaseFile(grenadeSample); });
-        await waitFor(() => expect((document.getElementById('target-item') as HTMLInputElement)?.value).toContain('Grenade'), SLOW);
+        await flushMicrotasks();
+        expect((document.getElementById('target-item') as HTMLInputElement)?.value).toContain('Grenade');
         expect(genBtn().disabled).toBe(false);
+        act(() => { vi.advanceTimersByTime(LOADING_INDICATOR_DELAY_MS); });
         expect(document.querySelector('[data-incoming-load-status]')).toBeNull();
+        expect(header().queryByRole('status')).toBeNull();
 
         // 2. Paste from Factorio: a pending clipboard permission prompt (readText unresolved) leaves the open build usable with no loading status;
         //    once the text arrives, Generate and Check only disable while the blueprint is read until the confirm dialog opens.
@@ -328,22 +343,30 @@ describe('incoming build loading disables Generate and Check only with a shared 
         };
 
         await click(header().getByText('Paste from Factorio', { selector: 'button' }));
-        await waitFor(() => expect(releaseClip).toBeTypeOf('function'), SLOW);
-        await act(async () => { await new Promise(r => setTimeout(r, 200)); });
+        await flushMicrotasks();
+        expect(releaseClip).toBeTypeOf('function');
+        act(() => { vi.advanceTimersByTime(LOADING_INDICATOR_DELAY_MS + 50); });
         expect(genBtn().disabled).toBe(false);
         expect(checkBtn().disabled).toBe(false);
         expect(header().queryByRole('status')).toBeNull();
         expect(document.querySelector('[data-incoming-load-status]')).toBeNull();
 
         await act(async () => { releaseClip(cable_text); });
-        await waitFor(() => expect(releasePasteWorker).toBeTypeOf('function'), SLOW);
+        await flushMicrotasks();
+        expect(releasePasteWorker).toBeTypeOf('function');
         expect(genBtn().disabled).toBe(true);
         expect(checkBtn().disabled).toBe(true);
         expect(describedText(genBtn())).toContain(CHECK_TEXT.loadingBuildTooltip);
         expect(validate_calls).toEqual([]);
         expect(plan_calls).toEqual([]);
+        // Status stays hidden until the 150 ms threshold, then appears on tick
+        act(() => { vi.advanceTimersByTime(LOADING_INDICATOR_DELAY_MS - 1); });
+        expect(document.querySelector('[data-incoming-load-status]')).toBeNull();
+        act(() => { vi.advanceTimersByTime(1); });
+        expect(header().getByRole('status').textContent).toContain(CHECK_TEXT.loadingBuild);
 
         // Once confirm dialog opens, loading ends; cancelling brings buttons back cleanly
+        vi.useRealTimers();
         queryGate = undefined;
         await act(async () => { releasePasteWorker!(); });
         const confirm_dlg = await screen.findByRole('dialog');
@@ -584,13 +607,15 @@ describe('incoming build loading disables Generate and Check only with a shared 
         await click(await within(dialog).findByRole('button', { name: /Grenade/ }));
         await waitFor(() => expect(releases).toHaveLength(2), SLOW);
 
-        // Loading build… stays visible (and stays visible past another 220 ms) while the second example is held
+        // Loading build… stays visible immediately and past another delay window while the second example is held
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         expect(header().getByRole('status').textContent).toContain(CHECK_TEXT.loadingBuild);
         expect(genBtn().disabled).toBe(true);
         expect(checkBtn().disabled).toBe(true);
         expect(describedText(genBtn())).toContain(CHECK_TEXT.loadingBuildTooltip);
-        await act(async () => { await new Promise(r => setTimeout(r, 220)); });
+        act(() => { vi.advanceTimersByTime(LOADING_INDICATOR_DELAY_MS + 100); });
         expect(header().getByRole('status').textContent).toContain(CHECK_TEXT.loadingBuild);
+        vi.useRealTimers();
 
         // Resolving the second example finishes cleanly and clears the status even while the first never settles
         await act(async () => { releases[1](grenadeSample); });
@@ -638,10 +663,16 @@ describe('incoming build loading disables Generate and Check only with a shared 
         await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Other build'));
         await waitFor(() => expect(releaseSavedCheck).toBeTypeOf('function'), SLOW);
 
-        // Release ONLY layout-read and let Layout's derived queries settle
-        queryGate = undefined;
+        // Release ONLY layout-read and wait for Layout's derived queries to settle without any real-time sleep
+        let post_read_coverage = false;
+        let post_read_rate = false;
+        queryGate = (q) => {
+            if (q.kind === 'inserter-coverage') post_read_coverage = true;
+            if (q.kind === 'target-rate-max') post_read_rate = true;
+        };
         await act(async () => { releaseLayoutRead!(); });
-        await act(async () => { await new Promise(r => setTimeout(r, 200)); });
+        await waitFor(() => expect(post_read_coverage && post_read_rate).toBe(true), SLOW);
+        await act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
         // Generate and Check only must stay disabled while Other build can still commit
         expect(genBtn().disabled).toBe(true);
@@ -767,6 +798,183 @@ describe('incoming build loading disables Generate and Check only with a shared 
             queryGate = undefined;
             await act(async () => { releaseSavedCheck!(); });
             await waitFor(() => expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe(other_id), SLOW);
+            expect(genBtn().disabled).toBe(false);
+        }
+    });
+
+    it('keeps a newer saved-build switch, delete, or reload winning when an older clipboard read resolves first', async () => {
+        const seedTwoBuilds = async () => {
+            saveGearBuild();
+            await mountApp();
+            const other_id = 'other-saved-build-clip';
+            const other_text = serializeConfig(build({
+                setpoint: { item: itemRef('electronic-circuit'), items_per_second: 10, copies: 1 },
+                machines: [machine(1)], belts: [belt(1)], chests: [infinityChest(1)],
+                inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }), inserter(2)],
+            }));
+            localStorage.setItem(buildKey(other_id), other_text);
+            const index = JSON.parse(localStorage.getItem(LIBRARY_KEY)!);
+            index.builds.push({ id: other_id, name: 'Other build', item: itemRef('electronic-circuit'), createdAt: 1, openedAt: 1 });
+            localStorage.setItem(LIBRARY_KEY, JSON.stringify(index));
+            cleanup();
+            await mountApp();
+            return other_id;
+        };
+
+        const flushMicrotasks = () => act(async () => {
+            await Promise.resolve();
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+
+        // 1. Paste (clipboard held) -> Open Other build (saved-config held) -> clipboard resolves first
+        {
+            const other_id = await seedTwoBuilds();
+            let releaseClip!: (text: string) => void;
+            vi.spyOn(navigator.clipboard, 'readText').mockImplementation(() => new Promise<string>(r => { releaseClip = r; }));
+            let releaseSavedCheck: (() => void) | null = null;
+            let blueprint_asked = false;
+            queryGate = async (q) => {
+                if (q.kind === 'saved-config') await new Promise<void>(r => { releaseSavedCheck = r; });
+                if (q.kind === 'pasted-blueprint') blueprint_asked = true;
+            };
+
+            await click(header().getByText('Paste from Factorio', { selector: 'button' }));
+            await waitFor(() => expect(releaseClip).toBeTypeOf('function'), SLOW);
+            expect(genBtn().disabled).toBe(false);
+
+            await click(header().getByRole('button', { name: /Your builds:|Iron gear/i }));
+            await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Other build'));
+            await waitFor(() => expect(releaseSavedCheck).toBeTypeOf('function'), SLOW);
+            expect(genBtn().disabled).toBe(true);
+            expect(checkBtn().disabled).toBe(true);
+
+            // Resolve the older clipboard reply first: no paste dialog opens, no blueprint query runs, and Generate stays disabled
+            await act(async () => { releaseClip(cable_text); });
+            await flushMicrotasks();
+            expect(blueprint_asked).toBe(false);
+            expect(screen.queryByRole('dialog')).toBeNull();
+            expect(genBtn().disabled).toBe(true);
+            expect(checkBtn().disabled).toBe(true);
+            await click(genBtn());
+            expect(validate_calls).toEqual([]);
+            expect(plan_calls).toEqual([]);
+
+            // Releasing the saved-config answer opens Other build and restores Generate
+            queryGate = undefined;
+            await act(async () => { releaseSavedCheck!(); });
+            await waitFor(() => expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe(other_id), SLOW);
+            await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
+            expect(checkBtn().disabled).toBe(false);
+            expect(screen.queryByRole('dialog')).toBeNull();
+            cleanup();
+            localStorage.clear();
+            sessionStorage.clear();
+        }
+
+        // 2. Paste (clipboard held) -> Delete build (saved-config held) -> clipboard resolves first
+        {
+            const other_id = await seedTwoBuilds();
+            const start_id = sessionStorage.getItem(TAB_BUILD_KEY)!;
+            let releaseClip!: (text: string) => void;
+            vi.spyOn(navigator.clipboard, 'readText').mockImplementation(() => new Promise<string>(r => { releaseClip = r; }));
+            let releaseSavedCheck: (() => void) | null = null;
+            let blueprint_asked = false;
+            queryGate = async (q) => {
+                if (q.kind === 'saved-config') await new Promise<void>(r => { releaseSavedCheck = r; });
+                if (q.kind === 'pasted-blueprint') blueprint_asked = true;
+            };
+
+            await click(header().getByText('Paste from Factorio', { selector: 'button' }));
+            await waitFor(() => expect(releaseClip).toBeTypeOf('function'), SLOW);
+
+            await click(header().getByRole('button', { name: /Your builds:|Iron gear/i }));
+            await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Delete build'));
+            await waitFor(() => expect(releaseSavedCheck).toBeTypeOf('function'), SLOW);
+            expect(genBtn().disabled).toBe(true);
+
+            await act(async () => { releaseClip(cable_text); });
+            await flushMicrotasks();
+            expect(blueprint_asked).toBe(false);
+            expect(screen.queryByRole('dialog')).toBeNull();
+            expect(genBtn().disabled).toBe(true);
+
+            queryGate = undefined;
+            await act(async () => { releaseSavedCheck!(); });
+            await waitFor(() => expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe(other_id), SLOW);
+            expect(localStorage.getItem(buildKey(start_id))).toBeNull();
+            await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
+            cleanup();
+            localStorage.clear();
+            sessionStorage.clear();
+        }
+
+        // 3. Paste (clipboard held) -> Load the other tab's version (saved-config held) -> clipboard resolves first
+        {
+            await seedTwoBuilds();
+            const start_id = sessionStorage.getItem(TAB_BUILD_KEY)!;
+            const other_tab_text = serializeConfig(build({
+                setpoint: { item: itemRef('steel-plate'), items_per_second: 10, copies: 1 },
+                machines: [machine(1)], belts: [belt(1)], chests: [infinityChest(1)],
+                inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }), inserter(2)],
+            }));
+            localStorage.setItem(buildKey(start_id), other_tab_text);
+            act(() => {
+                window.dispatchEvent(new StorageEvent('storage', { key: buildKey(start_id), newValue: other_tab_text, storageArea: window.localStorage }));
+            });
+            const load_btn = await screen.findByRole('button', { name: LOAD_OTHER_TAB_LABEL }, SLOW);
+
+            let releaseClip!: (text: string) => void;
+            vi.spyOn(navigator.clipboard, 'readText').mockImplementation(() => new Promise<string>(r => { releaseClip = r; }));
+            let releaseSavedCheck: (() => void) | null = null;
+            let blueprint_asked = false;
+            queryGate = async (q) => {
+                if (q.kind === 'saved-config') await new Promise<void>(r => { releaseSavedCheck = r; });
+                if (q.kind === 'pasted-blueprint') blueprint_asked = true;
+            };
+
+            await click(header().getByText('Paste from Factorio', { selector: 'button' }));
+            await waitFor(() => expect(releaseClip).toBeTypeOf('function'), SLOW);
+            await click(load_btn);
+            await waitFor(() => expect(releaseSavedCheck).toBeTypeOf('function'), SLOW);
+            expect(genBtn().disabled).toBe(true);
+
+            await act(async () => { releaseClip(cable_text); });
+            await flushMicrotasks();
+            expect(blueprint_asked).toBe(false);
+            expect(screen.queryByRole('dialog')).toBeNull();
+            expect(genBtn().disabled).toBe(true);
+
+            queryGate = undefined;
+            await act(async () => { releaseSavedCheck!(); });
+            await waitFor(() => expect((document.getElementById('target-item') as HTMLInputElement)?.value).toMatch(/steel/i), SLOW);
+            await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
+            cleanup();
+            localStorage.clear();
+            sessionStorage.clear();
+        }
+
+        // 4. Already-open confirm dialog stays open while a saved-build switch starts (as on master)
+        {
+            const other_id = await seedTwoBuilds();
+            vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
+            await click(header().getByText('Paste from Factorio', { selector: 'button' }));
+            await screen.findByRole('dialog');
+
+            let releaseSavedCheck: (() => void) | null = null;
+            queryGate = async (q) => {
+                if (q.kind === 'saved-config') await new Promise<void>(r => { releaseSavedCheck = r; });
+            };
+            await click(header().getByRole('button', { name: /Your builds:|Iron gear/i, hidden: true }));
+            await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Other build'));
+            await waitFor(() => expect(releaseSavedCheck).toBeTypeOf('function'), SLOW);
+            expect(screen.getByRole('button', { name: 'Import Selected' })).not.toBeNull();
+            expect(genBtn().disabled).toBe(true);
+
+            queryGate = undefined;
+            await act(async () => { releaseSavedCheck!(); });
+            await waitFor(() => expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe(other_id), SLOW);
+            await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
             expect(genBtn().disabled).toBe(false);
         }
     });
