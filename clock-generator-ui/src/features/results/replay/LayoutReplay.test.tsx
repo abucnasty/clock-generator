@@ -1698,10 +1698,17 @@ describe('LayoutReplay in TimingResults', () => {
         fireEvent.keyDown(tick_input, { key: 'Enter' });
         const hand_held = document.querySelector<HTMLElement>('[data-panel-hand-held]')!;
         const hand_empty = document.querySelector<HTMLElement>('[data-panel-hand-empty]')!;
+        const hand_count = document.querySelector<HTMLElement>('[data-panel-hand-count]')!;
         expect(hand_held.hidden).toBe(false);
         expect(hand_empty.hidden).toBe(true);
+        for (let node: HTMLElement | null = hand_count; node && node !== document.body; node = node.parentElement) {
+            expect(node.hidden).toBe(false);
+            expect(node.getAttribute('aria-hidden')).not.toBe('true');
+            expect(getComputedStyle(node).display).not.toBe('none');
+            expect(getComputedStyle(node).visibility).not.toBe('hidden');
+        }
         if (ins_st.kind === 'recorded') {
-            expect(document.querySelector('[data-panel-hand-count]')?.textContent).toBe(`${ins_st.hand} / ${ins_st.hand_limit}`);
+            expect(hand_count.textContent).toBe(`${ins_st.hand} / ${ins_st.hand_limit}`);
         }
         view.unmount();
 
