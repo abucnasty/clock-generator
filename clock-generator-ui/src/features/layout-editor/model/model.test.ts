@@ -4,7 +4,7 @@ import type { LayoutBuild } from 'clock-generator/browser';
 import { setValues, type LayoutEdit } from 'clock-generator/light';
 import { cableLayout } from '@/test/layoutBuild';
 import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
-import { buildStateOf, buildStateText, wholeCopiesHint } from './buildState';
+import { blockingCountsText, buildStateOf, buildStateText, layoutWaitOf, queryFailureText, wholeCopiesHint } from './buildState';
 import { editorEntitiesOf, firstOfEach, type EditorEntity } from './entities';
 import { factsOf } from './facts';
 import { itemWayOf } from './itemWay';
@@ -177,9 +177,145 @@ it('states no filter for an inserter whose blueprint has an empty list of them',
 
 it('surfaces a retryable failure instead of Ready when the coverage query fails', () => {
     const form = read(cableBuild());
-    const state = buildStateOf(form._layout!, form.setpoint, [], { coverage_failed: true });
+    const state = buildStateOf(form._layout!, form.setpoint, [], {
+        query_failures: [{ kind: 'coverage', message: 'worker boom', repeated: false }],
+    });
     expect(state).toMatchObject({
         kind: 'problems',
-        problems: [expect.objectContaining({ key: 'coverage:failed', text: 'Connections could not be checked. Press Generate to try again.' })],
+        problems: [expect.objectContaining({ key: 'query:coverage', text: 'Connections could not be checked. Press Generate to try again.' })],
+    });
+    const repeated = buildStateOf(form._layout!, form.setpoint, [], {
+        query_failures: [{ kind: 'coverage', message: 'worker boom', repeated: true }],
+    });
+    expect(repeated).toMatchObject({
+        kind: 'problems',
+        problems: [expect.objectContaining({ key: 'query:coverage', text: 'Connections could not be checked: worker boom. Press Generate to try again.' })],
+    });
+});
+
+it.each([
+    ['read', 'answer', 'ready'],
+    ['read', 'error', 'failed'],
+    ['read', 'timeout', 'failed'],
+    ['coverage', 'answer', 'ready'],
+    ['coverage', 'error', 'failed'],
+    ['coverage', 'timeout', 'failed'],
+    ['rate-limit', 'answer', 'ready'],
+    ['rate-limit', 'error', 'failed'],
+    ['rate-limit', 'timeout', 'failed'],
+] as const)('ends the one waiting state for %s by %s', (part, outcome, expected) => {
+    const message = outcome === 'timeout' ? 'the page got no answer.' : `${part} boom`;
+    const rows_wait = part === 'read' ? (outcome === 'answer' ? null : 'failed') : null;
+    const coverage = part === 'coverage'
+        ? { settled: true, failed: outcome !== 'answer', error: outcome === 'answer' ? null : new Error(message) }
+        : { settled: true, failed: false, error: null };
+    const rate_limit = part === 'rate-limit'
+        ? { current: true, failed: outcome !== 'answer', error: outcome === 'answer' ? null : new Error(message) }
+        : { current: true, failed: false, error: null };
+    const wait = layoutWaitOf({ initialized: true, rows_wait, coverage, needs_rate_limit: true, rate_limit, repeated: outcome === 'error' || outcome === 'timeout' });
+    expect(wait.pending).toBe(false);
+    if (expected === 'ready') {
+        expect(wait.failures).toEqual([]);
+        expect(rows_wait).toBeNull();
+    } else if (part === 'read') {
+        expect(rows_wait).toBe('failed');
+    } else {
+        expect(wait.failures).toHaveLength(1);
+        expect(queryFailureText(wait.failures[0])).toContain(outcome === 'timeout' ? 'the page got no answer' : `${part} boom`);
+    }
+});
+
+it('still waits while rate limit is pending even after read and coverage settle', () => {
+    const wait = layoutWaitOf({
+        initialized: true,
+        rows_wait: null,
+        coverage: { settled: true, failed: false, error: null },
+        needs_rate_limit: true,
+        rate_limit: { current: false, failed: false, error: null },
+        repeated: false,
+    });
+    expect(wait).toEqual({ pending: true, failures: [] });
+});
+
+it('counts problems and questions with panel words in header and compact narrow form', () => {
+    expect(blockingCountsText(0, 2)).toBe('2 questions');
+    expect(blockingCountsText(1, 0)).toBe('1 problem');
+    expect(blockingCountsText(1, 2)).toBe('1 problem, 2 questions');
+    expect(blockingCountsText(1, 2, { compact: true })).toBe('1 prob, 2 q');
+    expect(blockingCountsText(0, 2, { compact: true })).toBe('2 questions');
+    expect(blockingCountsText(1, 0, { other: true })).toBe('1 other problem');
+    expect(blockingCountsText(0, 1, { other: true })).toBe('1 other question');
+    expect(buildStateText({
+        kind: 'problems',
+        problems: [
+            { key: 'p1', kind: 'problem', text: 'p', target: null, entity_number: null },
+            { key: 'q1', kind: 'question', text: 'q1', target: null, entity_number: null },
+            { key: 'q2', kind: 'question', text: 'q2', target: null, entity_number: null },
+        ],
+    })).toBe('1 problem, 2 questions');
+});
+
+it.each([
+    ['none', { item: { name: 'iron-gear-wheel', quality: 'normal' }, counts: 'made' as const }, 'iron-gear-wheel', null],
+    ['fluid-quality', { item: { name: 'water', quality: 'rare' }, counts: 'made' as const }, 'ice-melting', 'fluid-quality'],
+    ['not-an-item-or-fluid', { item: { name: 'not-a-real-item', quality: 'normal' }, counts: 'made' as const }, 'iron-gear-wheel', 'not-an-item-or-fluid'],
+    ['unsupported-fluid-recipe', { item: { name: 'iron-gear-wheel', quality: 'normal' }, counts: 'made' as const }, 'basic-oil-processing', 'unsupported-fluid-recipe'],
+    ['unsupported-fluid-output', { item: { name: 'petroleum-gas', quality: 'normal' }, counts: 'made' as const }, 'basic-oil-processing', 'unsupported-fluid-output'],
+    ['no-countable-output', { item: { name: 'iron-gear-wheel', quality: 'normal' }, counts: 'made' as const }, 'ice-melting', 'no-countable-output'],
+    ['not-counted-yet', { item: { name: 'jellynut-seed', quality: 'normal' }, counts: 'made' as const }, 'jellynut-processing', 'not-counted-yet'],
+    ['missing-machine-made', { item: { name: 'transport-belt', quality: 'normal' }, counts: 'made' as const }, 'iron-gear-wheel', 'missing-machine'],
+    ['missing-machine-destroyed', { item: { name: 'iron-plate', quality: 'normal' }, counts: 'destroyed' as const }, 'iron-gear-wheel', 'missing-machine'],
+])('targetRefusalOf agrees with ConfigSchema and buildStateOf for %s', (_case, setpoint, recipe, expected) => {
+    if (!engine.FactorioDataService.isAvailable()) engine.FactorioDataService.initialize(factorio_data);
+    const config = {
+        setpoint: { item: setpoint.item, items_per_second: 1, copies: 1, ...(setpoint.counts === 'destroyed' && { counts: 'destroyed' as const }) },
+        machines: [{ id: 1, recipe: { name: recipe, quality: 'normal' as const }, crafting_speed: 1.25, productivity: 0 }],
+        inserters: [],
+        belts: [],
+        chests: [],
+    } as engine.Config;
+    const schema = engine.ConfigSchema.safeParse(config);
+    const schema_issue = schema.success ? undefined : schema.error.issues.find(issue => issue.path.join('.') === 'setpoint.item');
+    const refusal = engine.targetRefusalOf(config);
+
+    if (expected === null) {
+        expect(schema_issue).toBeUndefined();
+        expect(refusal).toBeNull();
+    } else if (expected === 'missing-machine') {
+        expect(schema_issue).toBeUndefined();
+        expect(refusal).toMatchObject({ kind: 'missing-machine', item: setpoint.item, counts: setpoint.counts });
+    } else if (expected === 'fluid-quality') {
+        expect(schema_issue).toBeDefined();
+        expect(refusal).toMatchObject({ kind: 'fluid-quality', message: schema_issue!.message });
+    } else {
+        expect(schema_issue).toBeDefined();
+        expect(refusal).toMatchObject({ kind: 'reason', reason: { code: expected } });
+    }
+
+    const form = read(cableBuild());
+    const whole = buildStateOf(form._layout!, form.setpoint, [], refusal === null ? {} : { target_refusal: refusal });
+    expect(whole.kind).toBe(expected === null ? 'ready' : 'problems');
+});
+
+it('uses active selection for section guidance on both missing-machine and schema refusals', () => {
+    const form = read(cableBuild());
+    const missing: engine.TargetRefusal = { kind: 'missing-machine', item: { name: 'transport-belt', quality: 'normal' }, counts: 'made' };
+    // Stored section with null effective selection (Whole build shown) uses whole-build wording
+    const stale = buildStateOf({ ...form._layout!, build: { ...form._layout!.build, section: { entities: [1] } } }, form.setpoint, [], { target_refusal: missing });
+    expect(stale).toMatchObject({
+        kind: 'problems',
+        problems: [{ key: 'setpoint:no-target-machine', text: 'No machine makes transport-belt. Choose another item in Setpoint.', target: { kind: 'target-item' } }],
+    });
+    // Active selection (read.build.selection != null) appends section guidance
+    const active_read = form._layout!.read as engine.LayoutBuildRead;
+    const sectioned_layout = { ...form._layout!, read: { ...active_read, build: { ...active_read.build, selection: { parts: [0], units: [0], lanes: [] } } } };
+    expect(buildStateOf(sectioned_layout, form.setpoint, [], { target_refusal: missing })).toMatchObject({
+        kind: 'problems',
+        problems: [{ key: 'setpoint:no-target-machine', text: 'No machine in the chosen section makes transport-belt. Choose another item in Setpoint or another section in Section to clock.', target: { kind: 'target-item' } }],
+    });
+    const fluid_refusal: engine.TargetRefusal = { kind: 'reason', reason: { code: 'no-countable-output', recipe: 'ice-melting' } };
+    expect(buildStateOf(sectioned_layout, form.setpoint, [], { target_refusal: fluid_refusal })).toMatchObject({
+        kind: 'problems',
+        problems: [{ key: 'setpoint:reason', text: 'ice-melting has no output a setpoint can count; choose another item, or another section in Section to clock.', target: { kind: 'target-item' } }],
     });
 });

@@ -1,6 +1,6 @@
 import type { PictureLayer, PictureSurface } from '@/utils/layoutTools';
-import { countOf } from '@/utils/undoSnapshot';
 import type { Editor } from '../editorPart';
+import { blockingCountsText } from '../model/buildState';
 import { piecesOf } from '../model/entities';
 import { groundPickupNotesOf } from './questionState';
 
@@ -127,12 +127,11 @@ function paintIssueBadge(
     ctx.fillText(label, cx, cy + 0.5);
 }
 
-/** Draws a top-left amber pill on the picture for blocking problems not tied to a single entity on canvas */
-function paintUnassignedPill({ ctx }: PictureSurface, unassigned: number, entity_total: number) {
-    if (unassigned <= 0) return;
-    const text = entity_total === 0
-        ? `! ${countOf(unassigned, 'problem', 'problems')}`
-        : `! ${countOf(unassigned, 'other problem', 'other problems')}`;
+/** Draws a top-left amber pill on the picture for blocking items not tied to a single entity on canvas */
+function paintUnassignedPill({ ctx }: PictureSurface, unassigned_problems: number, unassigned_questions: number, entity_total: number) {
+    if (unassigned_problems + unassigned_questions <= 0) return;
+    const prefix = unassigned_problems > 0 ? '! ' : '? ';
+    const text = `${prefix}${blockingCountsText(unassigned_problems, unassigned_questions, { other: entity_total > 0 })}`;
     const font_size = 12;
     ctx.font = `bold ${font_size}px sans-serif`;
     const pill_h = 24;
@@ -193,13 +192,15 @@ export function questionsLayerOf(editor: Editor): PictureLayer | null {
     const issue_frames = new Set<string>();
     const entity_counts = new Map<string, { questions: number; problems: number }>();
     let entity_total = 0;
-    let unassigned_count = 0;
+    let unassigned_problems = 0;
+    let unassigned_questions = 0;
     const blocking = build_state?.kind === 'problems' ? build_state.problems : [];
 
     for (const item of blocking) {
         const entity = item.entity_number === null ? null : entityOf(item.entity_number);
         if (entity === null || !scene.by_key.has(entity.key)) {
-            unassigned_count++;
+            if (item.kind === 'question') unassigned_questions++;
+            else unassigned_problems++;
             continue;
         }
         entity_total++;
@@ -213,7 +214,7 @@ export function questionsLayerOf(editor: Editor): PictureLayer | null {
         }
     }
 
-    if (ground_keys.size === 0 && issue_frames.size === 0 && unassigned_count === 0) return null;
+    if (ground_keys.size === 0 && issue_frames.size === 0 && unassigned_problems === 0 && unassigned_questions === 0) return null;
 
     return {
         key: 'questions',
@@ -232,7 +233,7 @@ export function questionsLayerOf(editor: Editor): PictureLayer | null {
                 const item = scene.by_key.get(key);
                 if (item !== undefined) paintIssueBadge(surface, item.rect, counts.questions, counts.problems);
             }
-            paintUnassignedPill(surface, unassigned_count, entity_total);
+            paintUnassignedPill(surface, unassigned_problems, unassigned_questions, entity_total);
         },
     };
 }

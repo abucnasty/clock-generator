@@ -1,4 +1,6 @@
-import { itemLabel } from "../../../data/item-ref";
+import { FactorioDataService } from "../../../data/factorio-data-service";
+import { itemLabel, type ItemRef } from "../../../data/item-ref";
+import { setpointSchemaRefusalOf, type SetpointSchemaRefusal } from "../../../config/setpoint-check";
 import { sameItem } from "../../../data/item-ref";
 import { rateDecimal, rateText, type SetpointRate } from "../../../config/setpoint-rate";
 import { TargetCounts, type Config } from "../../../config";
@@ -41,6 +43,30 @@ export function targetInsertersOf(machine: Machine, target: TargetItem, registry
 /** The target of a config's `setpoint` */
 export function targetItemOf(setpoint: { item: ItemName; counts?: TargetCounts }): TargetItem {
     return { item: setpoint.item, counts: setpoint.counts ?? "made" };
+}
+
+/** One authoritative target refusal for a build, matching ConfigSchema's order before `outputsOfBuild`. */
+export type TargetRefusal =
+    | SetpointSchemaRefusal
+    | { kind: "missing-machine"; item: ItemRef; counts: TargetCounts };
+
+/**
+ * ConfigSchema's setpoint refusals first, then `outputsOfBuild`'s missing-machine check (`targetMachinesOf`).
+ * Null when the target is allowed or the config cannot be checked yet (missing data or build error).
+ */
+export function targetRefusalOf(config: Config): TargetRefusal | null {
+    if (!FactorioDataService.isAvailable() || !config.setpoint?.item) return null;
+    try {
+        const schema_refusal = setpointSchemaRefusalOf(config);
+        if (schema_refusal !== null) return schema_refusal;
+        if (config.machines.length === 0) return null;
+        const target = targetItemOf(config.setpoint);
+        return targetMachinesOf(target, createEntityRegistryFromConfig(config)).length === 0
+            ? { kind: "missing-machine", ...target }
+            : null;
+    } catch {
+        return null;
+    }
 }
 
 /** The inserters where a clock counts the target. Without a registry, inspect one copy of the build. */

@@ -42,7 +42,8 @@ more, and change their settings. The site reads the build again after each chang
 
 7. If the blueprint has more than one section, choose one in **Section to clock**.
 
-   The picture shows the entities that are left out in pale colors.
+   The picture shows the entities that are left out in pale colors. Make sure that the item is the one that the
+   section makes.
 
 8. Read the problems and the questions in the panel at the left of the picture. Click a line to go to its entity.
 
