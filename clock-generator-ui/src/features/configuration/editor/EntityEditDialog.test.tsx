@@ -106,9 +106,9 @@ it('offers Delete only for a current row, and tells the opener before the latest
 function editInserter() {
     const { user, rerender } = Render({ props: { entity_type: 'inserter' }, config: { inserters: [inserter()], chests: [bufferChest()] } });
     const refresh = (fields: Partial<ReturnType<typeof inserter>>) => rerender({ config: { inserters: [inserter(1, fields)] } });
-    const override = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Override stack size, Inserter 1' });
+    const override = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Override hand size, Inserter 1' });
     const radio = (name: RegExp) => screen.getByRole<HTMLInputElement>('radio', { name });
-    const rules = () => user.click(screen.getByRole('tab', { name: /^Enable control override/ }));
+    const rules = () => user.click(screen.getByRole('tab', { name: /^Enabled override/ }));
     return { user, refresh, override, radio, rules };
 }
 
@@ -187,8 +187,8 @@ it('retires a matched rule and preserves an explicit return to Auto', async () =
     await rules();
     await user.click(radio(/^Always on/));
     refresh({ overrides: { enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }] } } });
-    await user.click(radio(/^Auto/));
-    const auto = radio(/^Auto/);
+    await user.click(radio(/^Automatic/));
+    const auto = radio(/^Automatic/);
     expect(document.activeElement).toBe(auto);
     expect(auto.checked).toBe(true);
     expect(saveButton().disabled).toBe(false);
@@ -196,10 +196,10 @@ it('retires a matched rule and preserves an explicit return to Auto', async () =
     refresh({ overrides: { enable_control: { mode: 'ALWAYS' } } });
     expect(saveButton().disabled).toBe(true);
     refresh({});
-    expect(radio(/^Auto/).checked).toBe(true);
+    expect(radio(/^Automatic/).checked).toBe(true);
     expect(saveButton().disabled).toBe(true);
     refresh({ overrides: { enable_control: { mode: 'ALWAYS' } } });
-    await user.click(radio(/^Auto/));
+    await user.click(radio(/^Automatic/));
     await user.click(saveButton());
     expect(actions.updateInserter.mock.calls).toStrictEqual([[0, { overrides: { enable_control: undefined } }]]);
 });
@@ -375,7 +375,7 @@ describe('a belt edited from the diagram', () => {
         expect(actions.updateBelt.mock.calls).toStrictEqual([[0, { strategy: undefined, lanes: [belt.lanes[0], second] }]]);
     });
 
-    it.each([['North', 0], ['Not stated', undefined]] as const)('saves a flow direction of %s on its own', async (name, direction) => {
+    it.each([['North', 0], ['Not set', undefined]] as const)('saves a flow direction of %s on its own', async (name, direction) => {
         const { user } = Render({ props: { entity_type: 'belt' }, config: { belts: [{ ...belt, flow_direction: 4 }] } });
         await user.click(screen.getByRole('combobox', { name: /^Flow direction/ }));
         await user.click(screen.getByRole('option', { name }));
@@ -389,10 +389,10 @@ describe('a belt edited from the diagram', () => {
             state: { laneFactsOf: draft => draftLaneFactsOf(draft, [belt], roles, undefined) },
         });
         const dialog = screen.getByRole('dialog');
-        expect(within(dialog).getByRole('combobox', { name: 'Lane end, Belt 1, lane 1' }).textContent).toBe('Dead end, not stated');
+        expect(within(dialog).getByRole('combobox', { name: 'Lane end, Belt 1, lane 1' }).textContent).toBe('Dead end, not set');
         expect(within(dialog).getByRole('combobox', { name: 'Lane end, Belt 1, lane 2' }).textContent).toBe('Infinite');
         expect(within(dialog).getByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 1' }).getAttribute('placeholder')).toBe('120');
-        expect(within(dialog).getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toBe('Shared, not stated');
+        expect(within(dialog).getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toBe('Shared, not set');
         expect(within(dialog).getByRole('combobox', { name: 'Flow direction (the way items pass the copies), Belt 1' })).toBeDefined();
     });
 

@@ -355,6 +355,6 @@ describe('Enable rule chips', () => {
         expect(shortened.chip).toMatch(/…$/);
         expect(shortened.summary).toBe('Clocked 1234567890–12345678901234, 1–2 ticks');
         expect(describeEnableRule({ mode: 'ALWAYS' }).summary).toBe('Always on');
-        expect(describeEnableRule(undefined).chip).toBe('Enable: Auto');
+        expect(describeEnableRule(undefined).chip).toBe('Enable: Automatic');
     });
 });

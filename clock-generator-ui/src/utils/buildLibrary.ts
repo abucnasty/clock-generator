@@ -352,7 +352,7 @@ export function nextConflict(
 
 // ---- the words, in one place
 
-export const BUILDS_HEADING = 'Your configurations';
+export const BUILDS_HEADING = 'Your builds';
 export const CHANGED_ELSEWHERE_MESSAGE = 'This build was changed in another tab. Your next edit here will save over that change.';
 export const LOAD_OTHER_TAB_LABEL = "Load the other tab's version";
 export const LOADED_OTHER_TAB_MESSAGE = 'Loaded the version from the other tab.';
@@ -373,7 +373,7 @@ export const REFUSED_BUILD_LABELS: Readonly<Partial<Record<SavedBuildProblem, st
     retired: 'uses a setting this version removed',
 };
 
-/** What Your configurations says below such a build, which it cannot open: the sentence of this build, or else the general words */
+/** What Your builds says below such a build, which it cannot open: the sentence of this build, or else the general words */
 export function refusedBuildText({ problem, text }: { problem: SavedBuildProblem; text: string }): string | undefined {
     return formatSentenceOfText(text) ?? REFUSED_BUILD_LABELS[problem];
 }

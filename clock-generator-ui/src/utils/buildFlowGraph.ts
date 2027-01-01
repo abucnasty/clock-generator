@@ -301,7 +301,7 @@ export function buildFlowGraph(
         // a row of 0 names an item that the chest removes: it is a row of the filter, but no icon and no "holds"
         let has_rows = false;
         if (isBufferChest(chest)) {
-            icon_name = 'steel-chest';
+            icon_name = chest.prototype ?? 'steel-chest';
             filter_icons = chest.item_filter ? [chest.item_filter] : undefined;
         } else if (isInfinityChest(chest)) {
             icon_name = 'infinity-chest';

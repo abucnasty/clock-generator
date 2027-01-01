@@ -20,9 +20,9 @@ export function editedMeanwhileMessage(source: 'file' | 'example'): string {
     return 'The file was not opened, because the build was changed while the file was read. Open it again to replace the build.';
 }
 
-export const CONFIG_COPIED_MESSAGE = 'Configuration copied.';
+export const CONFIG_COPIED_MESSAGE = 'Build copied as text.';
 
-export const CONFIG_COPY_FAILED_MESSAGE = 'Could not copy the configuration. Check your clipboard permissions and try again.';
+export const CONFIG_COPY_FAILED_MESSAGE = 'Could not copy the build. Check your clipboard permissions and try again.';
 
 export const EXAMPLE_FAILED_MESSAGE = 'Could not load the example. Check your connection and try again.';
 
@@ -53,7 +53,7 @@ export function leftOutOverridesNotice(overrides: Config['overrides'] | undefine
     return `Left out ${names}, which the Layout view does not hold.`;
 }
 
-/** The configuration text shared by Save configuration file and Copy configuration. */
+/** The configuration text shared by Save build file and Copy configuration. */
 export function configurationFileText(config: Config, layout?: LayoutBuildFile | null): string {
     if (layout) {
         const { format, name: _name, ...build } = layout.build;

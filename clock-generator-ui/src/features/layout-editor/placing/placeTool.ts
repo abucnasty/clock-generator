@@ -102,7 +102,7 @@ export function placeTool(name: string, group?: EditorTool['group']): EditorTool
                 const { edits, restated } = takePlace(editor(), [{ entity, over }]);
                 const parted = kind === 'underground' ? partedBy(editor(), faced!, is_exit) : null;
                 // a splitter is a belt of its own, whatever it joins
-                const tells = restated && kind === 'splitter' ? 'What was stated for the belt here is now stated for the splitter alone.' : parted;
+                const tells = restated && kind === 'splitter' ? 'What was set for the belt here is now set for the splitter alone.' : parted;
                 const lone = kind === 'underground' && !otherEndOf(editor(), faced!, is_exit ? 'behind' : 'ahead') ? loneEnd(editor(), name, is_exit) : '';
                 return {
                     items: [item], by: { x: 0, y: 0 }, target: JSON.stringify(entity), over: over.map(entityKey),

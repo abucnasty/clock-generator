@@ -111,7 +111,7 @@ function saveBuilds(...builds: [id: string, text: string][]) {
 it('keeps the draft that a tab had open through an edit, a reload and another build, and downloads it as it was saved', async () => {
     saveBuilds(['draft', draft_text], ['gears', gears_text]);
     await openPage();
-    expect(screen.getByText(`A new build is open. ${DRAFT.replace('This build', 'Your last build')} It stays in Your configurations, where you can download or remove it.`)).toBeTruthy();
+    expect(screen.getByText(`A new build is open. ${DRAFT.replace('This build', 'Your last build')} It stays in Your builds, where you can download or remove it.`)).toBeTruthy();
     const made = openId();
     expect(made).not.toBe('draft');
     await act(async () => { page.form!.updateSetpoint('item', itemRef('iron-plate')); });
@@ -126,7 +126,7 @@ it('keeps the draft that a tab had open through an edit, a reload and another bu
     // asked for by its id, it is not opened, and the open build stays
     await act(async () => { expect(await page.form!.library.openBuild('draft')).toBe(false); });
     expect(openId()).toBe('gears');
-    expect(screen.getByText(`${DRAFT} Your configurations lets you download or remove it.`)).toBeTruthy();
+    expect(screen.getByText(`${DRAFT} Your builds lets you download or remove it.`)).toBeTruthy();
 
     const menu = await buildsMenu('Build gears');
     expect(menu.getByText(DRAFT)).toBeTruthy();
@@ -142,9 +142,9 @@ it('keeps the draft that a tab had open through an edit, a reload and another bu
 it('keeps a newer build in the library and names both versions', async () => {
     saveBuilds(['later', newer_text]);
     await openPage();
-    expect(screen.getByText(`A new build is open. ${NEWER.replace('This build', 'Your last build')} It stays in Your configurations, where you can download or remove it.`)).toBeTruthy();
+    expect(screen.getByText(`A new build is open. ${NEWER.replace('This build', 'Your last build')} It stays in Your builds, where you can download or remove it.`)).toBeTruthy();
     await act(async () => { await page.form!.library.openBuild('later'); });
-    expect(screen.getByText(`${NEWER} Reload the page to open it, or download it from Your configurations.`)).toBeTruthy();
+    expect(screen.getByText(`${NEWER} Reload the page to open it, or download it from Your builds.`)).toBeTruthy();
     expect(localStorage.getItem(buildKey('later'))).toBe(newer_text);
 });
 
@@ -158,7 +158,7 @@ it('says in the list why a draft and a newer build that were not open last are r
 
 it.each([
     ['a draft', draft_text, 'Drafts from a preview of the Layout view are not opened', DRAFT],
-    ['a newer build', newer_text, 'This configuration was made by a newer version of the site', NEWER],
+    ['a newer build', newer_text, 'This build was made by a newer version of the site', NEWER],
 ])('says the same of %s from a file and from a share link, and leaves the open build', async (_name, text, title, sentence) => {
     saveBuilds(['gears', gears_text]);
     await openPage();

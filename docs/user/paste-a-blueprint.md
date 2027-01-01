@@ -67,6 +67,10 @@ blueprint.
 12. Make sure that each part you want is selected. Then click **Import Selected**. The import replaces
     the build on the site. To keep a part of it, untick that part.
 
+    To edit the entities at their positions, click **Edit in the Layout view** and not **Import Selected**. This
+    button takes the full blueprint. Thus, select all the parts, with **Setpoint**, and plan the whole build. See
+    [Edit a pasted blueprint in the Layout view](edit-in-the-layout-view.md).
+
 ## Result
 
 The build is on the site: its machines, mining drills, inserters, belts and chests. The site keeps the research
@@ -74,4 +78,5 @@ profile with the build.
 
 ## Related information
 
+- [Edit a pasted blueprint in the Layout view](edit-in-the-layout-view.md)
 - [Parts of a clock blueprint](clock-blueprint-parts.md)

@@ -40,6 +40,18 @@ describe('timing rows for a saved build', () => {
         expect(groupRows(rows, 'route', itemLabel)[0].title).toMatch(/Drill 1.*Chest 2/);
     });
 
+    it('names the chest of a build at the end of a route, for its icon', () => {
+        const build: Config = {
+            ...config,
+            chests: [{ id: 2, type: 'buffer-chest', prototype: 'iron-chest', storage_size: 48, item_filter: { name: "iron-ore", quality: "normal" } },
+                { id: 3, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
+            inserters: [{ id: 1, source: { type: 'chest', id: 2 }, sink: { type: 'chest', id: 3 } }],
+        };
+        const [row] = rowsOf('windows', build, clock, new ItemMap(), null, itemLabel);
+        expect(row.source).toMatchObject({ key: 'chest:2', chest: 'iron-chest' });
+        expect(row.sink).toMatchObject({ key: 'chest:3', chest: 'infinity-chest' });
+    });
+
     it('says that the drops of a drill are not recorded, and gives no swing in its windows', () => {
         const build: Config = {
             ...config, drills: { configs: [{ id: 1, type: 'electric-mining-drill', mined_item_name: { name: "iron-ore", quality: "normal" },

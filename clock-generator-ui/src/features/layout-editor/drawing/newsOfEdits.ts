@@ -80,7 +80,7 @@ export function wordsOfNotices(notices: readonly BeltNotice[], beltAt: (entity_n
     }
     return [...groups.values()].map(({ kind, belt, what }) => {
         const is = what.length > 1 ? 'are' : 'is';
-        return kind === 'repeated' ? `${capital(listed(what))} ${is} now stated for ${belt} too. Check whether each of the two belts still has the right value.`
-            : `${capital(listed(what))} ${is} not stated for ${belt} any more and ${is} calculated.`;
+        return kind === 'repeated' ? `${capital(listed(what))} ${is} now set for ${belt} too. Check whether each of the two belts still has the right value.`
+            : `${capital(listed(what))} ${is} not set for ${belt} any more and ${is} calculated.`;
     });
 }

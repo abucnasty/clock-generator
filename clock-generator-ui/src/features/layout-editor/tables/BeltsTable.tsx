@@ -85,7 +85,7 @@ export function BeltsTable() {
     const columns = useMemo((): EntityColumn<Belt>[] => [
         { key: 'lane-1', header: 'Lane 1', cell: ({ row }) => row === null ? '—' : <LaneCell lane={row.lanes[0]} /> },
         { key: 'lane-2', header: 'Lane 2', cell: ({ row }) => row === null ? '—' : <LaneCell lane={row.lanes[1]} /> },
-        { key: 'role', header: 'Used as', cell: belt => <BeltRole belt={belt} /> },
+        { key: 'role', header: 'Role', cell: belt => <BeltRole belt={belt} /> },
         { key: 'inserters', header: 'Inserters', title: 'How many take from it or drop on it', align: 'right', cell: belt => countOf(belt) },
     ], [countOf]);
     return <>

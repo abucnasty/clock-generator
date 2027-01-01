@@ -83,14 +83,14 @@ describe('the model texts', () => {
         expect(modeledDetails({ assumptions: { ...assumptions, overrides: {} } } as unknown as ClockAlternativeView)).toEqual([]);
         expect(modeledDetails({ assumptions: { ...assumptions, overrides: undefined } } as unknown as ClockAlternativeView)).toEqual([]);
         expect(modeledDetails({ assumptions: { ...assumptions, overrides: { terminal_swing_count: 3 } } } as unknown as ClockAlternativeView))
-            .toEqual(['Explicit run overrides: {"terminal_swing_count":3}.']);
+            .toEqual(['Run overrides that you set: {"terminal_swing_count":3}.']);
     });
 
     it('leaves the start out of the run overrides: modeledStartText says it', () => {
         const assumptions = { kickStarts: [], outputDrops: [], machineFuel: [] };
         expect(modeledDetails({ assumptions: { ...assumptions, overrides: { judged_start: 'cold' } } } as unknown as ClockAlternativeView)).toEqual([]);
         expect(modeledDetails({ assumptions: { ...assumptions, overrides: { judged_start: 'cold', kick_start_items: 2 } } } as unknown as ClockAlternativeView))
-            .toEqual(['Explicit run overrides: {"kick_start_items":2}.']);
+            .toEqual(['Run overrides that you set: {"kick_start_items":2}.']);
     });
 });
 

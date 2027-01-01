@@ -65,13 +65,13 @@ function statedLaneFacts(config: Pick<Config, 'setpoint' | 'belts'>): Record<str
     return plain(facts) as Record<string, unknown>;
 }
 
-/** A config file as Open configuration file and Try an example read it: the worker's 'config-file', then the form */
+/** A config file as Open build file and Try an example read it: the worker's 'config-file', then the form */
 async function opened(text: string, prototype_source?: 'sample'): Promise<ConfigFormData> {
     return configToFormData(await ask({ kind: 'config-file', config: readConfigFile(text) }), prototype_source);
 }
 
 const PATHS: Record<string, (text: string) => Promise<Config>> = {
-    'a configuration file opened': async text => formDataToConfig(await opened(text)),
+    'a build file opened': async text => formDataToConfig(await opened(text)),
     'an example tried': async text => formDataToConfig(await opened(text, 'sample')),
     'a share link opened': async text => {
         const link = await encodeShareLink({ name: 'build', config: formDataToConfig(await opened(text)) }, 'https://example.invalid/');

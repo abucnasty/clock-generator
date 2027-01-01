@@ -117,14 +117,14 @@ export const LANE_FACT_COPY = {
     ends: { dead_end: 'Dead end', infinite: 'Infinite', unknown: 'Unknown' } satisfies Record<LaneEnd['kind'], string>,
     sharings: { shared: 'Shared', per_copy: 'Per copy' } satisfies Record<LaneSharing, string>,
     /** What a control shows for a fact the lane does not state (a placeholder until the words are settled) */
-    notStated: 'Not stated',
+    notStated: 'Not set',
     unknownChoice: 'Unknown: set the end',
     unknownNote: 'The blueprint did not tell this lane\'s end.',
     byProductRate: (item: string) => `Consumed /s has no effect here: ${item} is a by-product.`,
     countLabel: 'Input lanes',
     outputBeltLabel: 'Output belt:',
-    outputBeltStated: 'stated in the file.',
-    outputBeltKept: 'The page keeps it as it is stated. Change it in the configuration file.',
+    outputBeltStated: 'set in the file.',
+    outputBeltKept: 'The page keeps it as it is set. Change it in the build file.',
 } as const;
 
 /** The way the items on a belt move, as the config states it: 0 north, 4 east, 8 south, 12 west */

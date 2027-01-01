@@ -2,7 +2,7 @@ import type { BuildMeta, ConflictState, SavedBuildProblem } from '@/utils/buildL
 import type { ConfigFormData } from '@/utils/configForm/formData';
 
 
-/** A saved build that is not read for its format, as Your configurations lists it */
+/** A saved build that is not read for its format, as Your builds lists it */
 export interface RefusedBuild {
     problem: SavedBuildProblem;
     /** As saved, for Download */

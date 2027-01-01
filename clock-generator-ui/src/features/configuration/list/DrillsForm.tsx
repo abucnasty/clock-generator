@@ -102,7 +102,7 @@ function DrillRow({ drill, index, count, mined_item_names, build, getRecipeInfo,
                     <ProductivityField value={drill.productivity} step={10}
                         onValueChange={value => onUpdate(index, { productivity: value ?? 0 })} sx={{ minWidth: 0, flex: '1 1 140px' }} />
                 </Box>
-                <PanelSection level={4} title="Enable control override" sx={{ mt: 2 }}><EnableControlFormContent
+                <PanelSection level={4} title="Enabled override" sx={{ mt: 2 }}><EnableControlFormContent
                     key={rule_revision + JSON.stringify(drill.overrides?.enable_control)} entity_type="drill" entity_id={drill.id}
                     current_override={drill.overrides?.enable_control} sink_type={drill.target.type} available_items={drill.mined_item_name ? [drill.mined_item_name] : []}
                     onCancel={() => setRuleRevision(previous => previous + 1)}

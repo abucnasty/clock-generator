@@ -197,7 +197,7 @@ it('edits every inserter General and Connections field, navigates override head 
     await act(async () => { now().select([target.entity_number]); });
 
     // General tab: Enabled reads "Auto" when unset, Hand size shows calculated value for the inserter's prototype
-    expect(inSettings().getByRole('button', { name: /Enabled: Auto/ })).toBeTruthy();
+    expect(inSettings().getByRole('button', { name: /Enabled: Automatic/ })).toBeTruthy();
     const handInput = () => inSettings().getByLabelText('Hand size') as HTMLInputElement;
     expect(handInput().value).toBe(String(target.row!.stack_size));
 
@@ -213,12 +213,12 @@ it('edits every inserter General and Connections field, navigates override head 
     expect(now().entityOf(target.entity_number)!.stated).toMatchObject({ override_stack_size: 7 });
 
     // Enabled override via EnableControlModal -> Always on
-    await click(inSettings().getByRole('button', { name: /Enabled: Auto/ }));
-    const dialog = await screen.findByRole('dialog', { name: /Enable control override/ });
+    await click(inSettings().getByRole('button', { name: /Enabled: Automatic/ }));
+    const dialog = await screen.findByRole('dialog', { name: /Enabled override/ });
     await click(within(dialog).getByLabelText(/Always on/));
     await click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(inSettings().getByRole('button', { name: /Enabled: Always on/ })).toBeTruthy(), SLOW);
-    expect(inSettings().getByText('Reset to Auto')).toBeTruthy();
+    expect(inSettings().getByText('Reset to Automatic')).toBeTruthy();
 
     // Filters: set an explicit item, switch to Block list, verify saved
     const first_slot = inSettings().getByRole('button', { name: /Filter 1:|Add filter 1/ });
@@ -272,8 +272,8 @@ it('edits every inserter General and Connections field, navigates override head 
     await act(async () => { afterReload().select([target.entity_number]); });
     await click(inSettings().getByRole('tab', { name: 'General' }));
     await click(inSettings().getByText('Reset to 12'));
-    await click(inSettings().getByText('Reset to Auto'));
-    await waitFor(() => expect(inSettings().getByRole('button', { name: /Enabled: Auto/ })).toBeTruthy(), SLOW);
+    await click(inSettings().getByText('Reset to Automatic'));
+    await waitFor(() => expect(inSettings().getByRole('button', { name: /Enabled: Automatic/ })).toBeTruthy(), SLOW);
     const record = recordIn(savedBuild(), target.entity_number);
     expect(record).not.toHaveProperty('override_stack_size');
     expect(record.overrides?.enable_control).toBeUndefined();
@@ -302,8 +302,8 @@ it('copies an enable rule from another inserter and preserves blueprint filter m
 
     // Set a Clocked rule on inserter A
     await act(async () => { now().select([a.entity_number]); });
-    await click(inSettings().getByRole('button', { name: /Enabled: Auto/ }));
-    const dialog_a = await screen.findByRole('dialog', { name: /Enable control override/ });
+    await click(inSettings().getByRole('button', { name: /Enabled: Automatic/ }));
+    const dialog_a = await screen.findByRole('dialog', { name: /Enabled override/ });
     await click(within(dialog_a).getByLabelText(/Clocked/));
     const start_input = within(dialog_a).getByLabelText(/Start tick, enable window 1/i);
     const end_input = within(dialog_a).getByLabelText(/End tick, enable window 1/i);
@@ -318,8 +318,8 @@ it('copies an enable rule from another inserter and preserves blueprint filter m
 
     // Select inserter B and copy A's rule from the modal (Auto has no rule to replace, so it copies directly)
     await act(async () => { now().select([b.entity_number]); });
-    await click(inSettings().getByRole('button', { name: /Enabled: Auto/ }));
-    const dialog_b = await screen.findByRole('dialog', { name: /Enable control override/ });
+    await click(inSettings().getByRole('button', { name: /Enabled: Automatic/ }));
+    const dialog_b = await screen.findByRole('dialog', { name: /Enabled override/ });
     await chooseSelect(within(dialog_b), /Copy from/i, new RegExp(a.label!));
     await click(within(dialog_b).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(now().entityOf(b.entity_number)!.stated).toMatchObject({
@@ -457,7 +457,7 @@ it('edits many inserters at once with one Undo each, shows differing values with
 
     // Change rule for both -> 1 Undo restores A's ALWAYS and B's Auto
     await click(inSettings().getByRole('button', { name: /Enabled for 2 inserters: Different values/ }));
-    const dialog = await screen.findByRole('dialog', { name: /Enable control override/ });
+    const dialog = await screen.findByRole('dialog', { name: /Enabled override/ });
     await click(within(dialog).getByLabelText(/Always on/));
     await click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(now().entityOf(a.entity_number)!.stated).toMatchObject({ enable_control: { mode: 'ALWAYS' } });
@@ -1191,8 +1191,8 @@ it('keeps picture scene, List, settings, and Reset controls in agreement with ov
     await act(async () => { now().select([ground_num]); });
     const ground_enable = document.getElementById('layout-override-enable_control')!;
     expect(within(ground_enable).getByRole('button', { name: 'Reset' })).toBeTruthy();
-    expect(ground_enable.textContent).not.toContain('Reset to Auto');
-    expect(ground_enable.textContent).not.toContain('calculated Auto');
+    expect(ground_enable.textContent).not.toContain('Reset to Automatic');
+    expect(ground_enable.textContent).not.toContain('calculated Automatic');
 });
 
 it('shows calculated hand for stored override_stack_size 0, keeps ground bulk inserter hand, ignores AUTO enable rules, and drops stale data on reused numbers or failed reads', async () => {

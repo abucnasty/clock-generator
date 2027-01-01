@@ -146,7 +146,7 @@ it('keeps the mark of an edit through a reload and a configuration file, and Und
     await openPage();
     await waitFor(() => expect(document.body.textContent).toContain('Inserters (1)'), { timeout: 5000 });
     expect(stored().pasted_build).toEqual(changed_build);
-    await choose('More options', 'Save configuration file');
+    await choose('More options', 'Save build file');
     await waitFor(() => expect(blobs).toHaveLength(1));
     expect((JSON.parse(await blobs[0].text()) as Config).pasted_build).toEqual(changed_build);
 });

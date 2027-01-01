@@ -54,7 +54,7 @@ export function pastePreview(current: ConfigFormData, incoming: PastedEntities, 
     const spatial_crossing = crossings.find(crossing => crossing.owner_type === 'inserter'
         && inserters.some(inserter => inserter.id === crossing.owner_id && inserter.sink.type === 'belt' && inserter.sink.drop !== undefined));
     const geometry_problem = spatial_crossing
-        ? `${entityLabel('inserter', spatial_crossing.owner_id)} has an imported drop position tied to its route. Import its inserters and referenced entities together, or open a complete edited configuration file; this selection would reuse geometry with different entities.`
+        ? `${entityLabel('inserter', spatial_crossing.owner_id)} has an imported drop position tied to its route. Import its inserters and referenced entities together, or open a complete edited build file; this selection would reuse geometry with different entities.`
         : null;
     return { counts, crossings, geometry_problem, geometry_inserter: spatial_crossing?.owner_id };
 }
