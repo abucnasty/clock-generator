@@ -57,6 +57,7 @@ const own_parts = EDITOR_PARTS.length;
 const header = () => within(document.querySelector('header')!);
 const inSettings = () => within(document.getElementById('layout-settings')!);
 const click = (element: Element) => act(async () => { fireEvent.click(element); });
+const focus = (element: HTMLElement) => act(async () => { element.focus(); });
 const at = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x, y }, ...more });
 
 function makeBuild(entities: NewEntity[], ...edits: LayoutEdit[]): LayoutBuild {
@@ -122,7 +123,7 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-it('toggles moving arrows and lane rates in Layers, persists across reload, and resets to defaults', async () => {
+it('toggles moving arrows in Layers, persists across reload, and resets to defaults', async () => {
     const build = makeBuild(
         [
             at('transport-belt', -3.5, 0.5, { direction: 4 }),
@@ -142,32 +143,20 @@ it('toggles moving arrows and lane rates in Layers, persists across reload, and 
     await click(screen.getByRole('button', { name: 'Layers' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Layers' }));
     const motion = dialog.getByRole('checkbox', { name: 'Moving arrows' }) as HTMLInputElement;
-    const lane_rates = dialog.getByRole('checkbox', { name: 'Lane rates at target' }) as HTMLInputElement;
     expect(motion.checked).toBe(true);
-    expect(lane_rates.checked).toBe(false);
 
     await click(motion);
-    await click(lane_rates);
-    await waitFor(() => {
-        expect(now().layers_on.has('moving-arrows')).toBe(false);
-        expect(now().layers_on.has('lane-rates')).toBe(true);
-    }, SLOW);
+    await waitFor(() => expect(now().layers_on.has('moving-arrows')).toBe(false), SLOW);
 
-    // Reload keeps the saved choices
     const reloaded = await reloadPage();
     expect(reloaded().layers_on.has('moving-arrows')).toBe(false);
-    expect(reloaded().layers_on.has('lane-rates')).toBe(true);
 
-    // Reset layers restores defaults (moving arrows on, lane rates off)
     await click(screen.getByRole('button', { name: 'Layers' }));
     await click(within(screen.getByRole('dialog', { name: 'Layers' })).getByRole('button', { name: 'Reset layers' }));
-    await waitFor(() => {
-        expect(reloaded().layers_on.has('moving-arrows')).toBe(true);
-        expect(reloaded().layers_on.has('lane-rates')).toBe(false);
-    }, SLOW);
+    await waitFor(() => expect(reloaded().layers_on.has('moving-arrows')).toBe(true), SLOW);
 });
 
-it('follows Lane 1 and Lane 2 from belt settings by keyboard and shows generator target rates or dashes', async () => {
+it('shows a known drop lane solid on its lane and absent on the other for a turned output belt', async () => {
     const user = userEvent.setup();
     const build = makeBuild(
         [
@@ -175,7 +164,8 @@ it('follows Lane 1 and Lane 2 from belt settings by keyboard and shows generator
             at('fast-inserter', -2.5, 0.5, { direction: 12 }),
             at('assembling-machine-2', -0.5, 0.5),
             at('fast-inserter', 1.5, 0.5, { direction: 12 }),
-            at('turbo-transport-belt', 2.5, 0.5, { direction: 4 }),
+            // Output belt turned south: drop from west lands on physical Lane 1 (reported in `layout.drop_lanes`)
+            at('turbo-transport-belt', 2.5, 0.5, { direction: 8 }),
         ],
         setValues([3], { recipe: 'iron-gear-wheel' }),
         setBeltAdditions(1, { lane_2: { item: null } }),
@@ -186,64 +176,49 @@ it('follows Lane 1 and Lane 2 from belt settings by keyboard and shows generator
     };
 
     const now = await openBuild(gear_build);
-    // Turn on lane rates layer
-    await click(screen.getByRole('button', { name: 'Layers' }));
-    await click(within(screen.getByRole('dialog', { name: 'Layers' })).getByRole('checkbox', { name: 'Lane rates at target' }));
-    await user.keyboard('{Escape}');
+    expect(now().facts.drop_lanes).toContainEqual({ inserter: 4, piece: 5, line: 1 });
 
-    // Output belt (entity 5) gets machine 1's iron-gear-wheel drop at 1/s
     await act(async () => { now().select([5]); });
     await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
     await click(inSettings().getByRole('tab', { name: 'Lanes' }));
 
     const follow_group = within(inSettings().getByRole('group', { name: 'Follow belt lane' }));
-    const lane1_btn = follow_group.getByRole('button', { name: 'Lane 1' });
-    const lane2_btn = follow_group.getByRole('button', { name: 'Lane 2' });
-    const whole_btn = follow_group.getByRole('button', { name: 'Whole belt' });
-
-    // Activate via keyboard
-    lane1_btn.focus();
+    await focus(follow_group.getByRole('button', { name: 'Lane 1' }));
     await user.keyboard('{Enter}');
     await waitFor(() => {
-        expect(lane1_btn.getAttribute('aria-pressed')).toBe('true');
         expect(document.querySelector('[data-belt-lane-trace="1"]')).not.toBeNull();
+        expect(inSettings().getByRole('status').textContent).toBe('Lane 1: 1 inserter · 1 machine');
     }, SLOW);
 
-    // Wait for target rates from the worker
-    await waitFor(() => {
-        expect(now().belt_rates.size).toBeGreaterThan(0);
-    }, SLOW);
-    const out_line = now().facts.beltOf(now().entityOf(5)!)!.line;
-    const in_line = now().facts.beltOf(now().entityOf(1)!)!.line;
-    const out_rate = now().belt_rates.get(out_line);
-    // Front drop onto the belt has no fixed lane, so the page shows the combined total instead of guessing a lane
-    expect(out_rate).toEqual({ kind: 'combined', total: 1 });
-    // External input belt has no machine drop rate -> unknown (dash)
-    expect(now().belt_rates.get(in_line)).toEqual({ kind: 'unknown' });
+    // Summary stays under the heading even when switching to General
+    await click(inSettings().getByRole('tab', { name: 'General' }));
+    expect(inSettings().getByRole('status').textContent).toBe('Lane 1: 1 inserter · 1 machine');
 
-    lane2_btn.focus();
+    // Empty Lane 2 excludes the known Lane 1 drop
+    await click(inSettings().getByRole('tab', { name: 'Lanes' }));
+    await focus(within(inSettings().getByRole('group', { name: 'Follow belt lane' })).getByRole('button', { name: 'Lane 2' }));
     await user.keyboard(' ');
     await waitFor(() => {
-        expect(lane2_btn.getAttribute('aria-pressed')).toBe('true');
         expect(document.querySelector('[data-belt-lane-trace="2"]')).not.toBeNull();
+        expect(inSettings().getByRole('status').textContent).toBe('Lane 2: 0 inserters · 0 machines');
     }, SLOW);
 
-    whole_btn.focus();
+    await focus(within(inSettings().getByRole('group', { name: 'Follow belt lane' })).getByRole('button', { name: 'Whole belt' }));
     await user.keyboard('{Enter}');
     await waitFor(() => {
-        expect(whole_btn.getAttribute('aria-pressed')).toBe('true');
         expect(document.querySelector('[data-belt-lane-trace]')).toBeNull();
+        expect(document.querySelector('[data-belt-lane-summary]')).toBeNull();
     }, SLOW);
 });
 
-it('highlights the clicked lane immediately before the pointer leaves the belt', async () => {
+it('highlights the clicked lane immediately with General open and shows the summary under the heading', async () => {
     const build = makeBuild(
         [
             at('turbo-transport-belt', -3.5, 0.5, { direction: 4 }),
             at('fast-inserter', -2.5, 0.5, { direction: 12 }),
             at('assembling-machine-2', -0.5, 0.5),
             at('fast-inserter', 1.5, 0.5, { direction: 12 }),
-            at('turbo-transport-belt', 2.5, 0.5, { direction: 4 }),
+            at('turbo-transport-belt', 2.5, 0.5, { direction: 8 }),
         ],
         setValues([3], { recipe: 'iron-gear-wheel' }),
         setBeltAdditions(1, { lane_2: { item: null } }),
@@ -254,41 +229,42 @@ it('highlights the clicked lane immediately before the pointer leaves the belt',
     };
 
     const now = await openBuild(gear_build);
+    await act(async () => { now().select([5]); });
+    await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
+    // Keep General tab open (do not open Lanes)
+    expect(inSettings().getByRole('tab', { name: 'General' }).getAttribute('aria-selected')).toBe('true');
+
     const surface = document.querySelector<HTMLElement>('[data-route-surface]')!;
     vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, x: 0, y: 0, toJSON: () => ({}) });
     const camera = now().picture()!.camera();
     const scale = camera.zoom * 24;
-    // Click directly on physical lane 1 (north edge, y - 0.22) of belt entity 5 (eastbound at 2.5, 0.5)
-    const client_x = 2.5 * scale + camera.x;
-    const client_y = (0.5 - 0.22) * scale + camera.y;
+    // Belt entity 5 faces south at (2.5, 0.5): Lane 1 is its left side (east, x + 0.22)
+    const client_x = (2.5 + 0.22) * scale + camera.x;
+    const client_y = 0.5 * scale + camera.y;
     await act(async () => {
         fireEvent.pointerMove(surface, { clientX: client_x, clientY: client_y, buttons: 0 });
         fireEvent.pointerDown(surface, { clientX: client_x, clientY: client_y, button: 0, buttons: 1, pointerId: 1 });
         fireEvent.pointerUp(surface, { clientX: client_x, clientY: client_y, button: 0, buttons: 0, pointerId: 1 });
     });
-    // Pointer has NOT moved away or left the belt
+    // Pointer stays hovered on the belt, and General stays open
     await waitFor(() => {
         expect(document.querySelector('[data-belt-lane-trace="1"]')).not.toBeNull();
+        expect(inSettings().getByRole('status').textContent).toBe('Lane 1: 1 inserter · 1 machine');
     }, SLOW);
 });
 
-it('stops single-lane tracing at a straight side feed and keeps a belt without one unchanged', async () => {
-    const user = userEvent.setup();
+it('stops at a straight side feed, stays anchored while hovering another stretch, previews another belt, and keeps plain belts unchanged', async () => {
     const build = makeBuild(
         [
-            // Feeding stretch going east (1, 2) -> side feeds straight belt (3, 4, 5) going south
             at('turbo-transport-belt', 0.5, 1.5, { direction: 4 }),
             at('turbo-transport-belt', 1.5, 1.5, { direction: 4 }),
             at('turbo-transport-belt', 2.5, 0.5, { direction: 8 }),
             at('turbo-transport-belt', 2.5, 1.5, { direction: 8 }),
             at('turbo-transport-belt', 2.5, 2.5, { direction: 8 }),
-            // Machine 1 drops gears onto entity 1 (feeding stretch, lane 2)
             at('assembling-machine-2', 0.5, -1.5),
             at('bulk-inserter', 0.5, 0.5, { direction: 0 }),
-            // Machine 2 takes gears from entity 5 (past side feed)
             at('assembling-machine-2', 5.5, 2.5),
             at('bulk-inserter', 3.5, 2.5, { direction: 4 }),
-            // Separate belt without a side feed (entity 10)
             at('turbo-transport-belt', -5.5, 1.5, { direction: 4 }),
         ],
         setValues([6], { recipe: 'iron-gear-wheel' }),
@@ -301,52 +277,60 @@ it('stops single-lane tracing at a straight side feed and keeps a belt without o
     };
 
     const now = await openBuild(side_build);
-    // Feeding stretch piece 1: follow Lane 2 -> stops at side feed, sees only inserter 1 & machine 1 (not past entity 5)
     await act(async () => { now().select([1]); });
     await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
     await click(inSettings().getByRole('tab', { name: 'Lanes' }));
-    const follow_group = within(inSettings().getByRole('group', { name: 'Follow belt lane' }));
-    follow_group.getByRole('button', { name: 'Lane 2' }).focus();
-    await user.keyboard('{Enter}');
+    await click(within(inSettings().getByRole('group', { name: 'Follow belt lane' })).getByRole('button', { name: 'Lane 2' }));
+    await waitFor(() => {
+        expect(document.querySelector('[data-belt-lane-trace="2"]')).not.toBeNull();
+        expect(document.querySelector('[data-belt-side-feed-stop]')).not.toBeNull();
+        expect(inSettings().getByRole('status').textContent).toContain('Lane 2: 1 inserter · 1 machine');
+        expect(inSettings().getByRole('status').textContent).toContain('Stopped at side feed.');
+    }, SLOW);
+
+    // Move pointer onto stretch 4 of the SAME belt (no click): stays anchored on piece 1 Lane 2
+    const surface = document.querySelector<HTMLElement>('[data-route-surface]')!;
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, x: 0, y: 0, toJSON: () => ({}) });
+    const camera = now().picture()!.camera();
+    const scale = camera.zoom * 24;
+    await act(async () => {
+        fireEvent.pointerMove(surface, { clientX: 2.5 * scale + camera.x, clientY: 1.5 * scale + camera.y, buttons: 0 });
+    });
+    expect(document.querySelector('[data-belt-lane-trace="2"]')).not.toBeNull();
+    expect(document.querySelector('[data-belt-side-feed-stop]')).not.toBeNull();
+    expect(inSettings().getByRole('status').textContent).toContain('Stopped at side feed.');
+
+    // Move pointer over a DIFFERENT belt (entity 10): previews it whole, then returns to piece 1 Lane 2 on leave
+    await act(async () => {
+        fireEvent.pointerMove(surface, { clientX: -5.5 * scale + camera.x, clientY: 1.5 * scale + camera.y, buttons: 0 });
+    });
+    await waitFor(() => expect(document.querySelector('[data-belt-lane-trace]')).toBeNull(), SLOW);
+    await act(async () => {
+        fireEvent.pointerLeave(surface.closest('[data-layout-picture]')!);
+    });
     await waitFor(() => {
         expect(document.querySelector('[data-belt-lane-trace="2"]')).not.toBeNull();
         expect(document.querySelector('[data-belt-side-feed-stop]')).not.toBeNull();
     }, SLOW);
-    expect(inSettings().getByText(/Stopped at side feed\./)).not.toBeNull();
-    expect(inSettings().getByText(/1 inserter · 1 machine/)).not.toBeNull();
 
-    // Switching to receiving stretch piece 4 (same belt!) traces receiving stretch and excludes the feeder's inserter
-    await act(async () => { now().select([4]); });
-    await waitFor(() => {
-        expect(document.querySelector('[data-belt-lane-trace="2"]')).not.toBeNull();
-        expect(document.querySelector('[data-belt-side-feed-stop]')).not.toBeNull();
-    }, SLOW);
-    expect(inSettings().getByText(/Stopped at side feed\./)).not.toBeNull();
-    expect(inSettings().getByText(/1 inserter · 1 machine/)).not.toBeNull();
-
-    // Belt without a side feed (entity 10) has no stop notice
+    // Plain belt without a side feed (entity 10) has no stop notice
     await act(async () => { now().select([10]); });
     await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
     await click(inSettings().getByRole('tab', { name: 'Lanes' }));
-    const plain_group = within(inSettings().getByRole('group', { name: 'Follow belt lane' }));
-    await click(plain_group.getByRole('button', { name: 'Lane 1' }));
-    await waitFor(() => {
-        expect(document.querySelector('[data-belt-lane-trace="1"]')).not.toBeNull();
-    }, SLOW);
+    await click(within(inSettings().getByRole('group', { name: 'Follow belt lane' })).getByRole('button', { name: 'Lane 1' }));
+    await waitFor(() => expect(document.querySelector('[data-belt-lane-trace="1"]')).not.toBeNull(), SLOW);
     expect(document.querySelector('[data-belt-side-feed-stop]')).toBeNull();
-    expect(inSettings().queryByText(/Stopped at side feed\./)).toBeNull();
+    expect(inSettings().getByRole('status').textContent).not.toContain('Stopped at side feed.');
 });
 
 it('stops single-lane tracing at a side feed into an underground exit', async () => {
     const build = makeBuild(
         [
-            // Feeding stretch going east (1, 2) -> side feeds underground exit 4 (paired with entrance 3)
             at('turbo-transport-belt', 0.5, 4.5, { direction: 4 }),
             at('turbo-transport-belt', 1.5, 4.5, { direction: 4 }),
             at('turbo-underground-belt', 2.5, 1.5, { direction: 8, type: 'input' }),
             at('turbo-underground-belt', 2.5, 4.5, { direction: 8, type: 'output' }),
             at('turbo-transport-belt', 2.5, 5.5, { direction: 8 }),
-            // Machine drops onto feeding stretch entity 1
             at('assembling-machine-2', 0.5, 1.5),
             at('bulk-inserter', 0.5, 3.5, { direction: 0 }),
         ],
@@ -365,28 +349,26 @@ it('stops single-lane tracing at a side feed into an underground exit', async ()
     await waitFor(() => {
         expect(document.querySelector('[data-belt-lane-trace="2"]')).not.toBeNull();
         expect(document.querySelector('[data-belt-side-feed-stop]')).not.toBeNull();
+        expect(inSettings().getByRole('status').textContent).toBe('Lane 2: 1 inserter · 1 machine · Stopped at side feed.');
     }, SLOW);
-    expect(inSettings().getByText(/Stopped at side feed\./)).not.toBeNull();
-    expect(inSettings().getByText(/1 inserter · 1 machine/)).not.toBeNull();
 
-    // Selecting the underground exit itself follows its tunnel partner but stops before the side feeder (excludes inserter 1)
     await act(async () => { now().select([4]); });
+    await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
+    await click(within(inSettings().getByRole('group', { name: 'Follow belt lane' })).getByRole('button', { name: 'Lane 2' }));
     await waitFor(() => {
         expect(document.querySelector('[data-belt-side-feed-stop]')).not.toBeNull();
+        expect(inSettings().getByRole('status').textContent).toBe('Lane 2: 0 inserters · 0 machines · Stopped at side feed.');
     }, SLOW);
-    expect(inSettings().getByText(/0 inserters · 0 machines/)).not.toBeNull();
 });
 
 it('stops single-lane tracing at a side feed into an underground entrance', async () => {
     const build = makeBuild(
         [
-            // Feeding stretch going east (1, 2) -> side feeds underground entrance 3 (paired with exit 4)
             at('turbo-transport-belt', 0.5, 1.5, { direction: 4 }),
             at('turbo-transport-belt', 1.5, 1.5, { direction: 4 }),
             at('turbo-underground-belt', 2.5, 1.5, { direction: 8, type: 'input' }),
             at('turbo-underground-belt', 2.5, 4.5, { direction: 8, type: 'output' }),
             at('turbo-transport-belt', 2.5, 5.5, { direction: 8 }),
-            // Machine drops onto feeding stretch entity 1
             at('assembling-machine-2', 0.5, -1.5),
             at('bulk-inserter', 0.5, 0.5, { direction: 0 }),
         ],
@@ -405,14 +387,14 @@ it('stops single-lane tracing at a side feed into an underground entrance', asyn
     await waitFor(() => {
         expect(document.querySelector('[data-belt-lane-trace="2"]')).not.toBeNull();
         expect(document.querySelector('[data-belt-side-feed-stop]')).not.toBeNull();
+        expect(inSettings().getByRole('status').textContent).toBe('Lane 2: 1 inserter · 1 machine · Stopped at side feed.');
     }, SLOW);
-    expect(inSettings().getByText(/Stopped at side feed\./)).not.toBeNull();
-    expect(inSettings().getByText(/1 inserter · 1 machine/)).not.toBeNull();
 
-    // Selecting the underground entrance stops before the side feeder (excludes inserter 1)
     await act(async () => { now().select([3]); });
+    await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
+    await click(within(inSettings().getByRole('group', { name: 'Follow belt lane' })).getByRole('button', { name: 'Lane 2' }));
     await waitFor(() => {
         expect(document.querySelector('[data-belt-side-feed-stop]')).not.toBeNull();
+        expect(inSettings().getByRole('status').textContent).toBe('Lane 2: 0 inserters · 0 machines · Stopped at side feed.');
     }, SLOW);
-    expect(inSettings().getByText(/0 inserters · 0 machines/)).not.toBeNull();
 });

@@ -44,6 +44,7 @@ function makeEditor(selected: EntityOf<'belt'> | null, layers_on: ReadonlySet<st
         facts: {
             beltOf: () => ({ line: 1, tiles: [1], flow_direction: [], lanes: [{ lane: 1, at: 0, stated: {} }, { lane: 2, at: 1, stated: {} }] }),
             whole_rows: null,
+            drop_lanes: [],
         },
         look: DEFAULT_LOOK,
         layers_on,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { DropLane } from 'clock-generator/browser';
 import { itemRef } from 'clock-generator/light';
 import { machineBox } from '@/test/routeScenes';
 import { routeSceneOf, type RoutePiece } from '@/utils/layoutRouteScene';
@@ -56,17 +57,18 @@ const machineEntity = (entity_number: number, id: number): EntityOf<'machine'> =
     row: { id, recipe: { name: 'electronic-circuit', quality: 'normal' }, crafting_speed: 1, productivity: 0 } as unknown as EntityOf<'machine'>['row'],
 });
 
-const factsWith = (at: [number | null, number | null]): Pick<BuildFacts, 'beltOf' | 'whole_rows'> => ({
+const factsWith = (drop_lanes: readonly DropLane[] = []): Pick<BuildFacts, 'beltOf' | 'whole_rows' | 'drop_lanes'> => ({
     beltOf: (): StatedBelt => ({
         line: 1,
         tiles: [1, 2],
         flow_direction: [],
         lanes: [
-            { lane: 1, at: at[0], stated: {} },
-            { lane: 2, at: at[1], stated: {} },
+            { lane: 1, at: 0, stated: {} },
+            { lane: 2, at: 1, stated: {} },
         ],
     }),
     whole_rows: null,
+    drop_lanes,
 });
 
 describe('beltLaneAt', () => {
@@ -98,19 +100,19 @@ describe('beltTraceRouteOf', () => {
     const iron = itemRef('iron-plate');
     const copper = itemRef('copper-plate');
 
-    it('separates exact drops by physical lane using swapped `at` mapping', () => {
+    it('separates drops by physical lane using `layout.drop_lanes` and marks unknown drops dashed', () => {
         const belt = beltEntity(1, 1);
-        const drop_config_1 = inserterEntity(10, 1, {
+        const drop_1 = inserterEntity(10, 1, {
             source: { type: 'machine', id: 1 },
-            sink: { type: 'belt', id: 1, drop: { lane: 1, position: 0 } },
+            sink: { type: 'belt', id: 1 },
         });
-        const drop_config_2 = inserterEntity(11, 2, {
+        const drop_2 = inserterEntity(11, 2, {
             source: { type: 'machine', id: 2 },
-            sink: { type: 'belt', id: 1, drop: { lane: 2, position: 0 } },
+            sink: { type: 'belt', id: 1 },
         });
         const m1 = machineEntity(20, 1);
         const m2 = machineEntity(21, 2);
-        const entities: EditorEntity[] = [belt, drop_config_1, drop_config_2, m1, m2];
+        const entities: EditorEntity[] = [belt, drop_1, drop_2, m1, m2];
         const scene = routeSceneOf({
             pieces: [piece({ entity_number: 1, x: 0.5, y: 0.5, lanes: [{ items: [copper] }, { items: [iron] }] })],
             lines: [{ first: 1, place: 1 }],
@@ -126,26 +128,36 @@ describe('beltTraceRouteOf', () => {
                 not_clocked: [],
             },
         });
-        // Wait: entitySceneOf uses `entity:<n>` keys, so patch scene.by_key via entitySceneOf-compatible keys
         const by_key = new Map(scene.by_key);
         by_key.set(belt.key, scene.by_key.get('piece:1')!);
-        by_key.set(drop_config_1.key, scene.by_key.get('inserter:1')!);
-        by_key.set(drop_config_2.key, scene.by_key.get('inserter:2')!);
+        by_key.set(drop_1.key, scene.by_key.get('inserter:1')!);
+        by_key.set(drop_2.key, scene.by_key.get('inserter:2')!);
         by_key.set(m1.key, scene.by_key.get('machine:1')!);
         by_key.set(m2.key, scene.by_key.get('machine:2')!);
         const keyed_scene = { ...scene, by_key };
 
-        // Physical lane 1 maps to config lane index 1 (drop.lane === 2)
-        const lane1 = beltTraceRouteOf(keyed_scene, entities, belt, 1, factsWith([1, 0]));
-        expect(lane1.beside_certain).toHaveLength(2); // inserter 2 + machine 2
+        // Real read gives `drop_lanes` by inserter and piece entity number (never `sink.drop`)
+        const drop_lanes: DropLane[] = [
+            { inserter: 10, piece: 1, line: 1 },
+            { inserter: 11, piece: 1, line: 2 },
+        ];
+        const lane1 = beltTraceRouteOf(keyed_scene, entities, belt, 1, factsWith(drop_lanes));
+        expect(lane1.beside_certain).toHaveLength(2); // inserter 10 + machine 1
         expect(lane1.beside_uncertain).toHaveLength(0);
         expect(lane1.inserter_count).toBe(1);
         expect(lane1.machine_count).toBe(1);
 
-        // When `at` is null, drops cannot be mapped so they stay dashed (uncertain)
-        const unmapped = beltTraceRouteOf(keyed_scene, entities, belt, 1, factsWith([null, null]));
-        expect(unmapped.beside_certain).toHaveLength(0);
-        expect(unmapped.beside_uncertain).toHaveLength(4);
+        const lane2 = beltTraceRouteOf(keyed_scene, entities, belt, 2, factsWith(drop_lanes));
+        expect(lane2.beside_certain).toHaveLength(2); // inserter 11 + machine 2
+        expect(lane2.beside_uncertain).toHaveLength(0);
+
+        // When `drop_lanes` reports `line: null`, drops stay dashed (uncertain)
+        const unknown = beltTraceRouteOf(keyed_scene, entities, belt, 1, factsWith([
+            { inserter: 10, piece: 1, line: null },
+            { inserter: 11, piece: 1, line: null },
+        ]));
+        expect(unknown.beside_certain).toHaveLength(0);
+        expect(unknown.beside_uncertain).toHaveLength(4);
     });
 
     it('marks ambiguous pickups as dashed and matches unique whitelist filters cleanly', () => {
@@ -186,11 +198,11 @@ describe('beltTraceRouteOf', () => {
         by_key.set(m2.key, scene.by_key.get('machine:2')!);
         const keyed_scene = { ...scene, by_key };
 
-        const lane1 = beltTraceRouteOf(keyed_scene, entities, belt, 1, factsWith([0, 1]));
+        const lane1 = beltTraceRouteOf(keyed_scene, entities, belt, 1, factsWith());
         expect(lane1.beside_certain).toHaveLength(2); // iron_only + m2
         expect(lane1.beside_uncertain).toHaveLength(2); // unfiltered + m1
 
-        const lane2 = beltTraceRouteOf(keyed_scene, entities, belt, 2, factsWith([0, 1]));
+        const lane2 = beltTraceRouteOf(keyed_scene, entities, belt, 2, factsWith());
         expect(lane2.beside_certain).toHaveLength(0); // iron_only excluded from copper lane
         expect(lane2.beside_uncertain).toHaveLength(2); // unfiltered + m1
     });
@@ -220,11 +232,11 @@ describe('beltTraceRouteOf', () => {
         by_key.set(m1.key, scene.by_key.get('machine:1')!);
         const keyed_scene = { ...scene, by_key };
 
-        const lane1 = beltTraceRouteOf(keyed_scene, entities, belt, 1, factsWith([0, 1]));
+        const lane1 = beltTraceRouteOf(keyed_scene, entities, belt, 1, factsWith());
         expect(lane1.beside_certain).toHaveLength(0);
         expect(lane1.beside_uncertain).toHaveLength(0);
 
-        const lane2 = beltTraceRouteOf(keyed_scene, entities, belt, 2, factsWith([0, 1]));
+        const lane2 = beltTraceRouteOf(keyed_scene, entities, belt, 2, factsWith());
         expect(lane2.beside_certain).toHaveLength(2);
         expect(lane2.beside_uncertain).toHaveLength(0);
     });
@@ -252,11 +264,11 @@ describe('beltTraceRouteOf', () => {
         by_key.set(m1.key, scene.by_key.get('machine:1')!);
         const keyed_scene = { ...scene, by_key };
 
-        const lane1 = beltTraceRouteOf(keyed_scene, entities, belt, 1, factsWith([0, 1]));
+        const lane1 = beltTraceRouteOf(keyed_scene, entities, belt, 1, factsWith());
         expect(lane1.beside_certain).toHaveLength(2);
         expect(lane1.beside_uncertain).toHaveLength(0);
 
-        const lane2 = beltTraceRouteOf(keyed_scene, entities, belt, 2, factsWith([0, 1]));
+        const lane2 = beltTraceRouteOf(keyed_scene, entities, belt, 2, factsWith());
         expect(lane2.beside_certain).toHaveLength(0);
         expect(lane2.beside_uncertain).toHaveLength(0);
     });

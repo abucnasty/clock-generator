@@ -2,7 +2,6 @@ import { createContext, useContext, type ComponentType } from 'react';
 import type { EditData, EditOutcome, LayoutEdit } from 'clock-generator/light';
 import type { LayoutBuild } from 'clock-generator/browser';
 import type { BuildView } from '@/components/BuildPanel';
-import type { BeltTargetRate } from '@/utils/layoutBeltLabels';
 import type { PictureLook } from '@/utils/layoutLook';
 import type { RouteCamera } from '@/utils/layoutRouteCamera';
 import type { RouteScene, SceneBox } from '@/utils/layoutRouteScene';
@@ -186,8 +185,6 @@ export interface Editor {
     rates: ReadonlyMap<number, NonNullable<SceneBox['rate']>>;
     /** Engine reason when `rate_view` is `'target'` and rates at the setpoint cannot be calculated; null otherwise */
     rates_error: string | null;
-    /** Target rates keyed by belt line `first`, computed when `look.belts.lane_rates` is enabled */
-    belt_rates: ReadonlyMap<number, BeltTargetRate>;
     /** Machines and drills that limit the setpoint, with pool peers and build-wide limits */
     setpoint_limits: SetpointLimitsView;
     /** The keys of the layers that are on */

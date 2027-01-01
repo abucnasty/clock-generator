@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { isBlockingQuestion, type ImportList, type ItemRef, type LabelKind, type LayoutEdit, type RecipeRef } from 'clock-generator/light';
-import type { Config, ImportBuild, ImportCutLane, ImportEntity, ImportNote, ImportQuestion, ImportSpeed, LayoutBuild, LayoutBuildRead, ResearchBonuses, StatedValue } from 'clock-generator/browser';
+import type { Config, DropLane, ImportBuild, ImportCutLane, ImportEntity, ImportNote, ImportQuestion, ImportSpeed, LayoutBuild, LayoutBuildRead, ResearchBonuses, StatedValue } from 'clock-generator/browser';
 import { BLUEPRINT_PROMPTS, type BlueprintNoteValues } from '@/utils/blueprintPaste';
 import { configToFormData } from '@/utils/configForm/configMapping';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
@@ -147,6 +147,8 @@ export interface BuildFacts {
     beltOf: (entity: EditorEntity) => StatedBelt | null;
     /** Entity numbers of unpaired underground entrances ending walked output lines */
     unpaired_output_entrances: ReadonlySet<number>;
+    /** Drop lanes reported by the layout read (`layout.drop_lanes`), by inserter and belt piece entity numbers */
+    drop_lanes?: readonly DropLane[];
 }
 
 const LIST_OF: Readonly<Partial<Record<EditorEntity['kind'], ImportSpeed['list']>>> = { machine: 'machines', drill: 'drills', chest: 'chests' };
@@ -384,6 +386,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
             return speed_of.get(`${LIST_OF[kind]}:${id}`) ?? null;
         },
         unpaired_output_entrances,
+        drop_lanes: read?.build.layout.drop_lanes ?? [],
     };
 }
 

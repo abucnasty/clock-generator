@@ -9,7 +9,7 @@ import type { RoutePiece, TileRect } from '@/utils/layoutRouteScene';
 import { useEditor } from '../editorPart';
 import type { EditorEntity, EntityOf } from '../model/entities';
 import { beltKeyOf, beltLaneAt, beltTraceRouteOf, type BeltTraceRoute } from './beltRoute';
-import { setTracedLane, useTracedLane } from './laneTrace';
+import { setTracedLane, useLaneTraceState } from './laneTrace';
 
 const { light: ROUTE, dark: UNDER } = LAYOUT_MARKS.selection;
 const CLICK_MOVE_PX = 4;
@@ -161,7 +161,7 @@ function rectInView({ min_x, min_y, max_x, max_y }: TileRect, camera: RouteCamer
 }
 
 function paintRoute(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, active_tracks: readonly PieceTrack[], other_tracks: readonly PieceTrack[], camera: RouteCamera, size: ViewSize, static_arrows: boolean) {
-    const { rects, links, gates, beside_certain, beside_uncertain, lane } = route;
+    const { rects, links, gates, beside_certain, beside_uncertain, stops, lane } = route;
     const scale = camera.zoom * LAYOUT_TILE_PX;
     const unit = scale / 32;
     const pad_view = scale;
@@ -249,6 +249,27 @@ function paintRoute(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, active
         ctx.setLineDash([]);
     }
 
+    if (stops.length > 0) {
+        const half = Math.max(5, 11 * unit);
+        ctx.beginPath();
+        let drew_stops = false;
+        for (const stop of stops) {
+            const sx = stop.x * scale + camera.x;
+            const sy = stop.y * scale + camera.y;
+            if (sx < -pad_view || sy < -pad_view || sx > size.width + pad_view || sy > size.height + pad_view) continue;
+            ctx.moveTo(sx - half, sy - half);
+            ctx.lineTo(sx + half, sy + half);
+            ctx.moveTo(sx + half, sy - half);
+            ctx.lineTo(sx - half, sy + half);
+            drew_stops = true;
+        }
+        if (drew_stops) {
+            ctx.lineCap = 'round';
+            stroked(5, UNDER);
+            stroked(2.5, '#f59e0b');
+        }
+    }
+
     if (static_arrows) {
         paintRouteArrows(ctx, route, active_tracks, camera, size, 0.5, false);
     }
@@ -311,11 +332,11 @@ function useHoveredBelt(place: RefObject<HTMLElement | null>, on: boolean): Enti
 
 /** Tracks direct clicks on a physical lane of a belt piece in the picture. */
 function useLaneClick(place: RefObject<HTMLElement | null>, on: boolean) {
-    const { picture, entityOf, scene } = useEditor();
+    const { picture, entityOf } = useEditor();
     useEffect(() => {
         const element = place.current?.closest<HTMLElement>('[data-layout-picture]');
         if (!on || !element) return;
-        let down: { x: number; y: number; belt_key: string | null; lane: 1 | 2 | null } | null = null;
+        let down: { x: number; y: number; entity_number: number | null; lane: 1 | 2 | null } | null = null;
         const onDown = (event: PointerEvent) => {
             down = null;
             if (event.button !== 0) return;
@@ -327,22 +348,22 @@ function useLaneClick(place: RefObject<HTMLElement | null>, on: boolean) {
             const point = { x: (event.clientX - left - camera.x) / scale, y: (event.clientY - top - camera.y) / scale };
             const item = picture()?.itemAt(point);
             if (item?.kind !== 'piece') {
-                down = { x: event.clientX, y: event.clientY, belt_key: null, lane: null };
+                down = { x: event.clientX, y: event.clientY, entity_number: null, lane: null };
                 return;
             }
             const belt = beltOf(entityOf(item.piece.entity_number));
             if (belt === null) {
-                down = { x: event.clientX, y: event.clientY, belt_key: null, lane: null };
+                down = { x: event.clientX, y: event.clientY, entity_number: null, lane: null };
                 return;
             }
-            down = { x: event.clientX, y: event.clientY, belt_key: beltKeyOf(scene, belt), lane: beltLaneAt(item.piece, point) };
+            down = { x: event.clientX, y: event.clientY, entity_number: item.piece.entity_number, lane: beltLaneAt(item.piece, point) };
         };
         const onUp = (event: PointerEvent) => {
             if (down === null) return;
             const started = down;
             down = null;
             if (Math.hypot(event.clientX - started.x, event.clientY - started.y) >= CLICK_MOVE_PX) return;
-            setTracedLane(started.belt_key, started.lane);
+            setTracedLane(started.entity_number, started.lane);
         };
         element.addEventListener('pointerdown', onDown, true);
         element.addEventListener('pointerup', onUp, true);
@@ -350,7 +371,7 @@ function useLaneClick(place: RefObject<HTMLElement | null>, on: boolean) {
             element.removeEventListener('pointerdown', onDown, true);
             element.removeEventListener('pointerup', onUp, true);
         };
-    }, [place, on, picture, entityOf, scene]);
+    }, [place, on, picture, entityOf]);
 }
 
 function useIsDragging(place: RefObject<HTMLElement | null>): boolean {
@@ -386,13 +407,18 @@ export function RouteOverlay() {
     const page_hidden = usePageHidden();
     const dragging = useIsDragging(place);
     const [first] = pointed;
-    // what is in hand is looked at then, also where it is a piece of the belt itself
-    const belt = tool !== null ? null : hovered ?? beltOf(first === undefined ? null : entityOf(first)) ?? beltOf(selected);
+    const traced = useLaneTraceState();
+    const anchor_belt = traced === null ? null : beltOf(entityOf(traced.entity_number));
+    const anchor_key = anchor_belt === null ? null : beltKeyOf(scene, anchor_belt);
+    const hovered_key = hovered === null ? null : beltKeyOf(scene, hovered);
+    const anchor_matches_selection = selected === null || (selected.kind === 'belt' && selected.entity_number === traced?.entity_number);
+    // Keep the followed stretch anchored when hovering over another stretch of the same belt;
+    // hovering a different belt shows the whole-belt preview and returns to the followed lane afterwards.
+    const keep_followed = tool === null && anchor_belt !== null && traced !== null && anchor_matches_selection && (hovered === null || hovered_key === anchor_key) && first === undefined;
+    const belt = tool !== null ? null : keep_followed ? anchor_belt : hovered ?? beltOf(first === undefined ? null : entityOf(first)) ?? beltOf(selected);
     const key = belt === null ? null : beltKeyOf(scene, belt);
-    const traced_lane = useTracedLane(key);
-    const same_as_selected = selected !== null && selected.kind === 'belt' && key === beltKeyOf(scene, selected);
-    const lane = belt !== null && (same_as_selected || (hovered === null && first === undefined)) ? traced_lane : null;
-    // another piece of the same belt has the same route unless a side feed splits the belt
+    const lane = keep_followed && traced !== null ? traced.lane : null;
+    // another piece of the same belt has the same whole-belt route; a followed lane depends on its chosen stretch
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const route = useMemo(() => belt === null ? null : beltTraceRouteOf(scene, entities, belt, lane, facts), [scene, entities, key, lane, lane === null ? null : belt?.entity_number, facts]);
     const active_tracks = useMemo(() => route === null ? [] : activeTracksOf(route), [route]);

@@ -16,11 +16,13 @@ export interface BeltTraceRoute {
     gates: readonly TileRect[];
     beside_certain: readonly TileRect[];
     beside_uncertain: readonly TileRect[];
+    stops: readonly Point[];
     lane: 1 | 2 | null;
     inserter_count: number;
     machine_count: number;
     uncertain_count: number;
     stopped_at_side_feed: boolean;
+    summary: string;
 }
 
 /** Tells one belt from another: its number, or its stretch where it has none */
@@ -107,12 +109,21 @@ function isSideFeedEdge(from: RoutePiece, to: RoutePiece): boolean {
  * Walks pieces of one belt from `start_entity_number` along non-side-feed edges and underground
  * partners so a single-lane trace never crosses a side feed into a different lane.
  */
-function traceStretchWithoutSideFeeds(pieces: readonly RoutePiece[], start_entity_number: number): { traced: RoutePiece[]; stopped_at_side_feed: boolean } {
+function traceStretchWithoutSideFeeds(pieces: readonly RoutePiece[], start_entity_number: number): { traced: RoutePiece[]; stops: Point[] } {
     const by_number = new Map(pieces.map(piece => [piece.entity_number, piece]));
-    if (!by_number.has(start_entity_number)) return { traced: [...pieces], stopped_at_side_feed: false };
+    if (!by_number.has(start_entity_number)) return { traced: [...pieces], stops: [] };
     const visited = new Set<number>([start_entity_number]);
     const queue: number[] = [start_entity_number];
-    let stopped_at_side_feed = false;
+    const stops: Point[] = [];
+    const seen_stops = new Set<string>();
+    const addStop = (a: RoutePiece, b: RoutePiece) => {
+        const x = (a.x + b.x) / 2;
+        const y = (a.y + b.y) / 2;
+        const stop_key = `${x.toFixed(3)},${y.toFixed(3)}`;
+        if (seen_stops.has(stop_key)) return;
+        seen_stops.add(stop_key);
+        stops.push({ x, y });
+    };
     const visit = (entity_number: number) => {
         if (!visited.has(entity_number) && by_number.has(entity_number)) {
             visited.add(entity_number);
@@ -126,7 +137,7 @@ function traceStretchWithoutSideFeeds(pieces: readonly RoutePiece[], start_entit
             const next = by_number.get(next_number);
             if (next === undefined) continue;
             if (isSideFeedEdge(current, next)) {
-                stopped_at_side_feed = true;
+                addStop(current, next);
                 continue;
             }
             visit(next_number);
@@ -135,13 +146,13 @@ function traceStretchWithoutSideFeeds(pieces: readonly RoutePiece[], start_entit
             const prev = by_number.get(prev_number);
             if (prev === undefined) continue;
             if (isSideFeedEdge(prev, current)) {
-                stopped_at_side_feed = true;
+                addStop(prev, current);
                 continue;
             }
             visit(prev_number);
         }
     }
-    return { traced: pieces.filter(piece => visited.has(piece.entity_number)), stopped_at_side_feed };
+    return { traced: pieces.filter(piece => visited.has(piece.entity_number)), stops };
 }
 
 function inserterHitsPieces(scene: RouteScene, entity_key: string | undefined, role: 'pickup' | 'drop', pieces: readonly RoutePiece[]): boolean {
@@ -155,18 +166,27 @@ function inserterHitsPieces(scene: RouteScene, entity_key: string | undefined, r
         && Math.abs(point.y - piece.y) <= piece.height / 2 + 1e-6);
 }
 
+function formatSummary(lane: 1 | 2, inserter_count: number, machine_count: number, uncertain_count: number, stopped_at_side_feed: boolean): string {
+    const parts = [
+        `Lane ${lane}: ${inserter_count} ${inserter_count === 1 ? 'inserter' : 'inserters'} · ${machine_count} ${machine_count === 1 ? 'machine' : 'machines'}`,
+    ];
+    if (uncertain_count > 0) parts.push('Dashed outlines show uncertain pickups.');
+    if (stopped_at_side_feed) parts.push('Stopped at side feed.');
+    return parts.join(' · ');
+}
+
 /**
- * Traces a belt or one physical lane (`1` or `2`) using the page's existing `scene.pieces`,
- * `beltConnectionsOf`, `facts.beltOf` (`at`), and `itemWayOf`. Uncertain pickups/drops are kept
- * separate so the overlay draws them dashed instead of guessing. When following one lane, the
- * trace stops at side feeds rather than re-deriving engine side-load landing rules.
+ * Single source for picture and settings: traces a belt or one physical lane (`1` or `2`) from
+ * `belt.entity_number` using `scene.pieces`, `facts.drop_lanes` (never `sink.drop`),
+ * `beltConnectionsOf`, and `itemWayOf`. When following one lane, the trace stops at side feeds
+ * rather than re-deriving engine side-load landing rules.
  */
 export function beltTraceRouteOf(
     scene: RouteScene,
     entities: readonly EditorEntity[],
     belt: EntityOf<'belt'>,
     lane: 1 | 2 | null,
-    facts: Pick<BuildFacts, 'beltOf' | 'whole_rows'>,
+    facts: Pick<BuildFacts, 'beltOf' | 'whole_rows' | 'drop_lanes'>,
 ): BeltTraceRoute {
     const key = beltKeyOf(scene, belt);
     const pieces = entities.flatMap(entity => entity.kind === 'belt' && beltKeyOf(scene, entity) === key ? scene.by_entity.get(entity.entity_number) ?? [] : []);
@@ -193,15 +213,18 @@ export function beltTraceRouteOf(
             gates: gatesOf(pieces, own),
             beside_certain: rectsOf(beside_numbers),
             beside_uncertain: [],
+            stops: [],
             lane: null,
             inserter_count,
             machine_count,
             uncertain_count: 0,
             stopped_at_side_feed: false,
+            summary: '',
         };
     }
 
-    const { traced, stopped_at_side_feed } = traceStretchWithoutSideFeeds(pieces, belt.entity_number);
+    const { traced, stops } = traceStretchWithoutSideFeeds(pieces, belt.entity_number);
+    const stopped_at_side_feed = stops.length > 0;
     const traced_own = new Set(traced.map(piece => piece.entity_number));
     const links = scene.links.filter(({ from, to }) => traced_own.has(from.entity_number) && traced_own.has(to.entity_number));
     const gates = gatesOf(traced, traced_own);
@@ -214,6 +237,14 @@ export function beltTraceRouteOf(
     const connections = beltConnectionsOf(belt, entities, facts);
     const read_rows = belt.row !== null ? rowsOf(entities) : facts.whole_rows;
     const inserter_row_by_id = new Map((read_rows?.inserters ?? []).map(row => [row.id, row]));
+
+    // Map real-read drop lanes (`layout.drop_lanes`) onto the traced pieces by entity number.
+    const drop_lane_by_inserter = new Map<number, number | null>();
+    const drops_elsewhere = new Set<number>();
+    for (const drop of facts.drop_lanes ?? []) {
+        if (traced_own.has(drop.piece)) drop_lane_by_inserter.set(drop.inserter, drop.line);
+        else drops_elsewhere.add(drop.inserter);
+    }
 
     const entity_by_ref = new Map<string, number>();
     const entity_key_by_ref = new Map<string, string>();
@@ -249,29 +280,28 @@ export function beltTraceRouteOf(
         recordOther(other_end, is_certain);
     };
 
-    // Incoming inserters: drop lane is exact when mapped via `at`
+    // Incoming inserters: use `layout.drop_lanes` from the real read, never `sink.drop`.
     for (const entry of connections.incoming_inserters) {
-        if (stopped_at_side_feed && !inserterHitsPieces(scene, entity_key_by_ref.get(refKey(entry.ref)), 'drop', traced)) continue;
-        if (entry.lane !== undefined) {
-            if (at !== null) {
-                if (entry.lane === at + 1) addConnection(entry.ref, entry.other_end, true);
+        const inserter_number = entity_by_ref.get(refKey(entry.ref));
+        if (inserter_number !== undefined && drop_lane_by_inserter.has(inserter_number)) {
+            const drop_line = drop_lane_by_inserter.get(inserter_number);
+            if (drop_line === 1 || drop_line === 2) {
+                if (drop_line === lane) addConnection(entry.ref, entry.other_end, true);
             } else {
                 addConnection(entry.ref, entry.other_end, false);
             }
-        } else {
-            addConnection(entry.ref, entry.other_end, false);
+            continue;
         }
+        if (inserter_number !== undefined && drops_elsewhere.has(inserter_number)) continue;
+        if (stopped_at_side_feed && !inserterHitsPieces(scene, entity_key_by_ref.get(refKey(entry.ref)), 'drop', traced)) continue;
+        addConnection(entry.ref, entry.other_end, false);
     }
 
-    // Incoming drills: drop tile is not in BeltConnectionEntry, so skip when stopped at a side feed
+    // Incoming drills: drop tile is not in `layout.drop_lanes`, so skip when stopped at a side feed
     if (!stopped_at_side_feed) {
         for (const entry of connections.incoming_drills) {
-            if (entry.lane !== undefined) {
-                if (at !== null) {
-                    if (entry.lane === at + 1) addConnection(entry.ref, undefined, true);
-                } else {
-                    addConnection(entry.ref, undefined, false);
-                }
+            if (entry.lane !== undefined && at !== null) {
+                if (entry.lane === at + 1) addConnection(entry.ref, undefined, true);
             } else {
                 addConnection(entry.ref, undefined, false);
             }
@@ -313,6 +343,8 @@ export function beltTraceRouteOf(
     // Ensure no entity appears in both sets (certain wins if reached by at least one certain link)
     for (const entity_number of certain_numbers) uncertain_numbers.delete(entity_number);
 
+    const machine_count = machine_refs.size;
+    const uncertain_count = uncertain_numbers.size;
     return {
         pieces: traced,
         rects,
@@ -320,10 +352,12 @@ export function beltTraceRouteOf(
         gates,
         beside_certain: rectsOf(certain_numbers),
         beside_uncertain: rectsOf(uncertain_numbers),
+        stops,
         lane,
         inserter_count,
-        machine_count: machine_refs.size,
-        uncertain_count: uncertain_numbers.size,
+        machine_count,
+        uncertain_count,
         stopped_at_side_feed,
+        summary: formatSummary(lane, inserter_count, machine_count, uncertain_count, stopped_at_side_feed),
     };
 }

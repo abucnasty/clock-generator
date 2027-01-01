@@ -2,8 +2,9 @@ import { useSyncExternalStore } from 'react';
 
 export type TracedLane = 1 | 2 | null;
 
-interface LaneTraceState {
-    belt_key: string;
+export interface LaneTraceState {
+    /** Entity number of the chosen belt piece (stretch) that anchors the followed lane. */
+    entity_number: number;
     lane: 1 | 2;
 }
 
@@ -17,16 +18,21 @@ const subscribe = (listener: () => void) => {
 
 const getSnapshot = () => current;
 
-/** Sets the followed physical lane (`1` or `2`) for `belt_key`, or `null` for the whole belt. */
-export function setTracedLane(belt_key: string | null, lane: TracedLane): void {
-    const next = belt_key === null || lane === null ? null : { belt_key, lane };
-    if (current?.belt_key === next?.belt_key && current?.lane === next?.lane) return;
+/** Sets the followed physical lane (`1` or `2`) anchored to `entity_number`, or `null` to clear. */
+export function setTracedLane(entity_number: number | null, lane: TracedLane): void {
+    const next = entity_number === null || lane === null ? null : { entity_number, lane };
+    if (current?.entity_number === next?.entity_number && current?.lane === next?.lane) return;
     current = next;
     for (const listener of listeners) listener();
 }
 
-/** Returns the followed lane (`1` or `2`) if it belongs to `belt_key`, else `null`. */
-export function useTracedLane(belt_key: string | null): TracedLane {
-    const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-    return belt_key !== null && state?.belt_key === belt_key ? state.lane : null;
+/** Returns the active followed stretch and lane, or `null` when none is followed. */
+export function useLaneTraceState(): LaneTraceState | null {
+    return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
+/** Returns the followed lane (`1` or `2`) only when anchored to `entity_number`, else `null`. */
+export function useTracedLane(entity_number: number | null): TracedLane {
+    const state = useLaneTraceState();
+    return entity_number !== null && state?.entity_number === entity_number ? state.lane : null;
 }
