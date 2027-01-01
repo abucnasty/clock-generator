@@ -17,7 +17,7 @@ import { fullClockName, pendingClockName } from '@/utils/strategyNames';
 import { afterCancel, keyToShow, ordinaryResults, type MatchingResultUpdate, type ResultsStorage, type ResultsStore, type DroppedResults, type KeptResults, type RunStop, type ShownResults } from '@/features/results/storage/keptResults';
 import { pendingStartupStep, startupFailureText } from '@/utils/startupSteps';
 import { crashOutcome, WorkerPlaces } from '@/worker/pool';
-import { buildKeptResults, axiomDefaultOf, buildPublishedListing, recordCrash, NOT_STARTED, emptyResults, endCore, generationRequest, rankedGeneration, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
+import { buildKeptResults, axiomDefaultOf, buildPublishedListing, proofWorkersToKeep, recordCrash, NOT_STARTED, emptyResults, endCore, generationRequest, rankedGeneration, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
 import type { FinishedProof, Generation, ResultsView, SimulatorStartup, UseSimulationWorkerResult, ValidationState } from './simulationWorkerState';
 import { beginManualLongerCheck, failedLongerCheckRun, type LongerCheckRun, type PendingLongerCheck } from './manualLongerCheck';
 import { handleWorkerResponse, type ResponseDeps } from './replies/workerReplies';
@@ -278,6 +278,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         replaceGenerationBusy();
         generation_ref.current = null;
         endCore(generation, { forEach: visit => places.forEachLive(visit) }, 'stopped');
+        places.endGeneration();
         progress_store.set(null);
         updateResults({ pending_alternatives: [] });
         setIsRunning(false);
@@ -313,6 +314,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         replaceGenerationBusy(except);
         generation_ref.current = null;
         endCore(generation, { forEach: visit => places.forEachLive(visit) }, 'failed', message);
+        places.endGeneration();
         // the clocks on screen are part of a failed run: a pick among them is not kept for the build shown before it
         setShown(null);
         user_selection_ref.current = null;
@@ -485,12 +487,14 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             retiring.attempt?.stop('edit');
             replaceGenerationBusy();
             endCore(retiring, { forEach: visit => places.forEachLive(visit) }, 'stopped');
+            places.endGeneration();
             user_selection_ref.current = null;
             setFindPreviews([]);
             progress_store.set(null);
             setIsRunning(false);
         }
-        const worker = places.beginGenerationPlan();
+        const started_ms = performance.now();
+        const worker = places.beginGenerationPlan(() => proofWorkersToKeep(generation_ref.current, proof_owners_ref.current));
         syncAfterReplace();
         if (!worker) {
             setError(places.capacity === 0 ? 'Not initialized' : 'No simulation worker available');
@@ -525,7 +529,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             done: new Set(), completed: 0, primary_pending: false,
             previous: shown_ref.current, generated_for: run.generated_for, pick_rule: rule, searched_deeper: run.searched_deeper, without_last_step,
             plan_wait: undefined, plan_listing: undefined,
-            core: newCoreTally(performance.now()),
+            core: newCoreTally(started_ms),
             counted: new Map(),
         };
         generation_ref.current = generation;

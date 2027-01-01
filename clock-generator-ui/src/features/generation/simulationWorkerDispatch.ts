@@ -120,6 +120,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             user_selection_ref.current = null;
             generation.plan_wait = next;
             generation.plan_listing = listing;
+            places.stopIdle();
             reportProgress(progress_store, generation, places.runningTasks());
             // A synchronous progress listener may have cancelled or replaced this run.
             if (!stillCurrent()) return;
@@ -186,6 +187,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         }
     }
     if (search.status !== 'complete' || generation.tickets.size > 0 || places.hasBusyTasks() || generation.primary_pending) {
+        places.stopIdle();
         reportProgress(progress_store, generation, places.runningTasks());
         return;
     }
@@ -222,9 +224,12 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     const identity = proofRequested(generation.config, {}) ? proof_clock?.proofIdentity : undefined;
     const owner = identity === undefined ? undefined : proof_owners_ref.current.get(identity);
     const live_owner = owner !== undefined && places.owns(owner) ? owner : undefined;
-    endCore(generation, { forEach: visit => places.forEachLive(visit) }, 'done', live_owner);
     if (identity !== undefined && live_owner !== undefined && proof_clock !== undefined) {
         places.markProof(live_owner);
+    }
+    endCore(generation, { forEach: visit => places.forEachLive(visit) }, 'done', live_owner);
+    places.endGeneration();
+    if (identity !== undefined && live_owner !== undefined && proof_clock !== undefined) {
         finished_proof_ref.current = { worker: live_owner, run_id: generation.run_id, identity, occurrence: occurrenceOf(proof_clock)!, output: outputIdentity(proof_clock) };
         live_owner.postMessage({ type: 'priced-proof', runId: generation.run_id, identity } satisfies WorkerRequest);
     }
