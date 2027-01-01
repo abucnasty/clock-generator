@@ -19,7 +19,7 @@ import { runOfOneCopyForLog } from '../run-log/one-copy-log';
 import { withTickPurpose } from '../run-log/tick-ledger';
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockBuildInputs, clockSeamInputs, firstClockSpan, startPhaseProofOn } from './trial-core';
 import { clock_run_proof, firstSpanCycles, type AsBuiltStabilityCheck } from "../assessment";
-import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, longRunsEndWhereTheyFail, measuredAmountOf, withLongRunsEndedWhereTheyFail } from './trial-long-run';
+import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, measuredAmountOf, withLongRunsEndedWhereTheyFail } from './trial-long-run';
 import { exhaustiveStartPhases, overItsCycle, startShiftsOf } from './trial-start-phases';
 import { rateInterval, sampledOffsetsOf, type StartTrace } from '../search/verification/coverage';
 import { bindJudgment, belongsToJudgment, inheritedInterval } from '../search/verification/provenance';
@@ -156,7 +156,19 @@ function executeAsBuiltCheck(
     // a final check (one with a long run) holds each start it measures to the strict amount; a quick trial screens
     const strict = long_run_ticks > 0;
     const reuse_pickups = passed !== undefined && (!strict || passed.long_run_ticks > 0);
+    // Fixed check order: (1) first span, (2) moving pickup starts, (3) long run, (4) shifted starts.
+    // Moving pickup starts may be deferred past the long run only when the clock can be dropped out of
+    // the race there ("long-run-before-pickups" or a discard callback without `passed`), and never past
+    // shifted starts. Every check that runs to its end therefore returns the first failure in this order,
+    // with the same offset, output items, proof, stock and trace outcome as an unsplit check.
+    const defer_pickups = !reuse_pickups
+        && (through === "long-run-before-pickups" || (strict && typeof through === "function" && passed === undefined));
     let stock: StockRecording | undefined;
+    if (check.holds && !defer_pickups) {
+        const failed = runMovingPickupStarts(config, decider_windows, window_cycle_ticks, logger, result, check, pre_check,
+            initial_start_phases, strict, swings, trace, pickup_phase_cycles, reuse_pickups);
+        if (failed !== null) return failed;
+    }
     if (check.holds) {
         if (passed !== undefined && passed.long_run_ticks === long_run_ticks) {
             if (trace) {
@@ -189,7 +201,7 @@ function executeAsBuiltCheck(
                 // the run is not whole: that it failed is all the check takes from it, no stock, wake-ups, output or proof
                 check.holds = false;
                 return afterTheLongRun(config, decider_windows, window_cycle_ticks, logger, start_phases, report, long_run_ticks,
-                    { result, check }, swings, undefined, trace, pickup_phase_cycles, reuse_pickups, pre_check, initial_start_phases);
+                    { result, check }, swings, undefined, trace, pickup_phase_cycles, reuse_pickups, pre_check, initial_start_phases, defer_pickups);
             }
             observeFindProduction(check, config, swings.exact_window_cycle ?? window_cycle_ticks, decider_windows, long_run);
             if (strict && orbitJudgingOn()) {
@@ -229,16 +241,15 @@ function executeAsBuiltCheck(
         }
     }
     if (through === "long-run" && check.holds) {
-        const failed = runMovingPickupStarts(config, decider_windows, window_cycle_ticks, logger, result, check, pre_check,
-            initial_start_phases, strict, swings, trace, pickup_phase_cycles, reuse_pickups);
-        if (failed !== null) return failed;
         if (trace) trace.mode = "long_run_only";
         return { result, check, stock };
     }
     if (through === "long-run-before-pickups" && check.holds) {
         if (trace) trace.mode = "long_run_only";
-        pre_long_run_checks.set(check, pre_check);
-        deferred_pickup_checks.add(check);
+        if (defer_pickups) {
+            pre_long_run_checks.set(check, pre_check);
+            deferred_pickup_checks.add(check);
+        }
         return { result, check, stock };
     }
     const wakeups = check.wake_ups?.wake_ups_per_minute;
@@ -262,12 +273,6 @@ function executeAsBuiltCheck(
             if (trace) {
                 trace.mode = "retained";
                 trace.effective_phases = start_phases;
-                for (const phases of movingPickupPhaseStarts(config)) {
-                    trace.pickups.push({
-                        phases: Object.fromEntries(Array.from(phases, ([id, pair]) => [id, [pair[0], pair[1]] as const] as const)),
-                        reused: true,
-                    });
-                }
             }
             const retained = { ...passed.run.check, confirmation_cut: cut };
             carryFindPreview(passed.run.check, retained);
@@ -283,7 +288,7 @@ function executeAsBuiltCheck(
         if (long_run_ticks > 0 && start_phases === FULL_CHECK_START_PHASES && passed_ticks === 0) sampled_start_owner = result;
     }
     return afterTheLongRun(config, decider_windows, window_cycle_ticks, logger, start_phases, report, long_run_ticks,
-        { result, check, stock }, swings, sampled_start_owner, trace, pickup_phase_cycles, reuse_pickups, pre_check, initial_start_phases);
+        { result, check, stock }, swings, sampled_start_owner, trace, pickup_phase_cycles, reuse_pickups, pre_check, initial_start_phases, defer_pickups);
 }
 
 /** The count of the start phases a check reports its progress against (see runAsBuiltCheck) */
@@ -423,6 +428,7 @@ function runMovingPickupStarts(
                 trace.reused_long_run = false;
                 trace.judged_offsets = [0];
                 trace.effective_phases = initial_start_phases;
+                trace.exhaustive_requested = proofEnabled();
                 delete trace.interval;
                 delete trace.exhaustive;
             }
@@ -456,19 +462,19 @@ function afterTheLongRun(
     initial_start_phases: number = start_phases,
     run_pickups: boolean = true,
 ): AsBuiltRun {
-    const checkPickups = () => !run_pickups ? null : runMovingPickupStarts(config, decider_windows, window_cycle_ticks, logger, result, check,
-        pre_check, initial_start_phases, strict, swings, trace, pickup_phase_cycles, reuse_pickups);
     const counter = wholeCounterOf(window_cycle_ticks, swings.exact_window_cycle);
     const start_shifts = startShiftsOf(window_cycle_ticks, counter, start_phases);
     const total = startPhaseTotalOf(window_cycle_ticks, counter, start_phases);
     const strict = long_run_ticks > 0;
     const prove_phases = proofEnabled();
+    const checkPickups = () => !run_pickups ? null : runMovingPickupStarts(config, decider_windows, window_cycle_ticks, logger, result, check,
+        pre_check, initial_start_phases, strict, swings, trace, pickup_phase_cycles, reuse_pickups);
     if (trace) {
         trace.effective_phases = start_phases;
         trace.exhaustive_requested = prove_phases;
     }
     if (!check.holds) {
-        if (check.first_check_failed !== true && !longRunsEndWhereTheyFail()) {
+        if (check.first_check_failed !== true) {
             const failed = checkPickups();
             if (failed !== null) return failed;
         }
@@ -476,6 +482,8 @@ function afterTheLongRun(
         withdrawFindCheck(check, "start failed");
         return { result, check, stock };
     }
+    const failed_pickups = checkPickups();
+    if (failed_pickups !== null) return failed_pickups;
 
     if (prove_phases) {
         const exhaustive = withTickPurpose("start_phase", () => exhaustiveStartPhases(config, decider_windows, window_cycle_ticks, logger, report, swings));
@@ -506,10 +514,6 @@ function afterTheLongRun(
                         delete check.repeat_output_items;
                     }
                 }
-            }
-            if (check.holds) {
-                const failed = checkPickups();
-                if (failed !== null) return failed;
             }
             return { result, check, stock };
         }
@@ -545,10 +549,6 @@ function afterTheLongRun(
             });
             break;
         }
-    }
-    if (check.holds) {
-        const failed = checkPickups();
-        if (failed !== null) return failed;
     }
     return { result, check, stock };
 }

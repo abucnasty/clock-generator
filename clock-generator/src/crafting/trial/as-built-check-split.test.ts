@@ -214,14 +214,22 @@ describe("deferred moving pickup phase starts", () => {
         expect(discarded).toBeNull();
         expect(pickups).not.toHaveBeenCalled();
 
-        // When a moving pickup start fails after a holding long run, long-run wakeups/counters/proof are restored from the pre-long-run snapshot,
-        // and deferred shifted starts report progress through `report`.
-        fail_pickup = true;
-        const reported: [number, number][] = [];
-        const failed = completedAsBuiltCheck(config, windows, 24, quiet, to_long, 2, FREE_RUNNING_CHECK_TICKS, {}, false,
-            (checked, total) => reported.push([checked, total]));
+        // When pickups pass on completion, deferred shifted starts run and report progress through `report`.
+        const reported_pass: [number, number][] = [];
+        const completed_pass = completedAsBuiltCheck(config, windows, 24, quiet, to_long, 2, FREE_RUNNING_CHECK_TICKS, {}, false,
+            (checked, total) => reported_pass.push([checked, total]));
         expect(pickups).toHaveBeenCalledTimes(1);
-        expect(reported).toEqual([[2, 2]]);
+        expect(reported_pass).toEqual([[2, 2]]);
+        expect(completed_pass.check.holds).toBe(true);
+        pickups.mockClear();
+
+        // When a moving pickup start fails on completion, it runs before shifted starts (none run) and restores the pre-long-run snapshot.
+        fail_pickup = true;
+        const reported_fail: [number, number][] = [];
+        const failed = completedAsBuiltCheck(config, windows, 24, quiet, to_long, 2, FREE_RUNNING_CHECK_TICKS, {}, false,
+            (checked, total) => reported_fail.push([checked, total]));
+        expect(pickups).toHaveBeenCalledTimes(1);
+        expect(reported_fail).toEqual([]);
         expect(failed.stock).toBeUndefined();
         expect(failed.check).toMatchObject({
             holds: false,
@@ -237,7 +245,7 @@ describe("deferred moving pickup phase starts", () => {
         expect(failed.check.start_phases_proven).toBeUndefined();
         expect(failed.check.unresolved_start_phases).toBeUndefined();
 
-        // Pickup failure after exhaustive start proof also restores pre-long-run check state with no stock.
+        // Pickup failure before exhaustive start proof also restores pre-long-run check state with no stock.
         const proved_failed = withStartPhaseProof(true, () => completedAsBuiltCheck(config, windows, 24, quiet, to_long, 1));
         expect(proved_failed.stock).toBeUndefined();
         expect(proved_failed.check).toMatchObject({ holds: false, start_phases_checked: 1, failed_start_offset: 0, failed_pickup_phases: { "inserter:1": [2, 0] } });

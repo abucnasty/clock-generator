@@ -103,11 +103,6 @@ function orbitHorizon(config: Config, window_cycle_ticks: number, repeat: Subtic
 
 let ends_where_it_fails = false;
 
-/** Whether the current check is a screen whose failed long run is never kept (`withLongRunsEndedWhereTheyFail`) */
-export function longRunsEndWhereTheyFail(): boolean {
-    return ends_where_it_fails;
-}
-
 /** Makes checks of which a caller reads only whether the build keeps up: a long run ends at the first bin whose output is off */
 export function withLongRunsEndedWhereTheyFail<T>(check: () => T): T {
     const outer = ends_where_it_fails;

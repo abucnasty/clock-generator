@@ -170,13 +170,11 @@ function observedStarts(plan: OrdinaryPlan, observation: OrdinaryObservation | D
         if (check.holds || !same(trace.judged_offsets, [0]) || check.failed_start_offset !== 0
             || check.start_phases_checked !== 1 || (!early && (!plan.strict || reuse || reduced))) return "different";
         if (first) return "failed";
-        if (!pickup && trace.pickups.length === 0) return "failed";
-        const pickups = comparePickups(plan, trace, pickup);
-        return pickups === "matched" ? "failed" : pickups;
     }
+    const pickups = comparePickups(plan, trace, pickup);
+    if (pickups !== "matched") return pickups;
+    if (trace.mode === "initial") return "failed";
     if (trace.mode === "retained") {
-        const pickups = comparePickups(plan, trace);
-        if (pickups !== "matched") return pickups;
         if (!check.holds || !prior || !reuse || !onlyZero(trace, AS_BUILT_START_PHASES)
             || check.start_phases_checked !== expected.length
             || check.start_phases_proven !== prior.run.check.start_phases_proven
@@ -188,8 +186,6 @@ function observedStarts(plan: OrdinaryPlan, observation: OrdinaryObservation | D
     const offsets = trace.judged_offsets;
     const n = offsets.length;
     if (!n || check.start_phases_checked !== n || (!check.holds && check.failed_start_offset !== offsets[n - 1])) return "different";
-    const failedPickupsOk = () => continuing && prior && prior.trace.pickups.length > 0
-        ? comparePickups(plan, trace) === "matched" : trace.pickups.length === 0;
     if (trace.mode === "exhaustive") {
         const length = counter?.window_cycle_ticks ?? period;
         if (!plan.request.prove_start_phases || !Number.isInteger(length) || n > length || (check.holds && n !== length)
@@ -200,15 +196,11 @@ function observedStarts(plan: OrdinaryPlan, observation: OrdinaryObservation | D
             || !Number.isInteger(proof.unresolved_phases) || proof.unresolved_phases < 0 || proof.unresolved_phases > n
             || proof.proven !== (proof.unresolved_phases === 0) || check.start_phases_proven !== proof.proven
             || (check.unresolved_start_phases ?? 0) !== proof.unresolved_phases) return "different";
-        if (!check.holds) return failedPickupsOk() ? "failed" : "different";
-        const pickups = comparePickups(plan, trace);
-        if (pickups !== "matched") return pickups;
+        if (!check.holds) return "failed";
         return proof.proven ? "proved" : "sampled";
     }
-    if (!check.holds) return n > 1 && same(offsets, expected.slice(0, n)) && failedPickupsOk() ? "failed" : "different";
+    if (!check.holds) return n > 1 && same(offsets, expected.slice(0, n)) ? "failed" : "different";
     if (!same(offsets, expected)) return "different";
-    const pickups = comparePickups(plan, trace);
-    if (pickups !== "matched") return pickups;
     return reduced ? "cut" : "sampled";
 }
 
