@@ -88,7 +88,7 @@ export interface WhyNotStableClock {
     stable_above_target?: boolean;
     /** The clock's whole ranking, as the selection reads it; absent from a clock made without it, which reads as one with enable windows */
     ranking?: ClockRanking;
-    assessment: Pick<ClockAssessment, "holds" | "items_per_second" | "shared_lane_losses" | "product_kind"> & {
+    assessment: Pick<ClockAssessment, "holds" | "items_per_second" | "shared_lane_losses" | "product_kind" | "longer_run"> & {
         disturbance_trial: (Pick<DisturbanceTrialVerdict, "survives" | "broken_by" | "not_tried" | "trial_counts">
             & { on_copies?: Pick<CopiesTrialVerdict, "trial_counts"> }) | null;
     };
@@ -127,7 +127,8 @@ export function whyNotStableClockOf(clock: {
     expected_output_items: number;
     insights: readonly Pick<ClockInsight, "spare_time" | "own_windows_short">[];
 }): WhyNotStableClock {
-    const { as_built } = clock;
+    const { as_built, assessment: { longer_run } } = clock;
+    const longer_shortfalls = longer_run?.answer === "falls_short" ? longer_run.loss.export_shortfalls : undefined;
     const own_windows_short = clock.insights.find(it => it.own_windows_short !== undefined)?.own_windows_short;
     return {
         label: clock.label,
@@ -144,7 +145,7 @@ export function whyNotStableClockOf(clock: {
         spare_time: clock.insights.find(it => it.spare_time !== undefined)?.spare_time ?? null,
         ...(own_windows_short !== undefined && { own_windows_short }),
         full_output_chests: as_built?.full_output_chests ?? [],
-        export_shortfalls: as_built?.export_shortfalls ?? [],
+        export_shortfalls: as_built?.export_shortfalls ?? longer_shortfalls ?? [],
         ...(as_built?.container_deadlock_risk !== undefined && { container_deadlock_risk: as_built.container_deadlock_risk }),
         ...(as_built?.results_taken !== undefined && { results_taken: as_built.results_taken }),
     };

@@ -181,6 +181,81 @@ describe("the check of a clock on a build that repeats its state", () => {
     });
 });
 
+describe("the check of a clock that makes its target and leaves an export belt short", () => {
+    const plate = itemRef("iron-plate"), gear = itemRef("iron-gear-wheel"), cable = itemRef("copper-cable"), circuit = itemRef("electronic-circuit");
+    // machine 1 makes a gear a window cycle, the target. Machine 2 shares nothing with it and fills an export belt with circuits
+    interface Circuits { taken: number; ticks?: number; speed?: number; productivity?: number; hands?: [plates: number, cables: number, circuits: number]; windows?: [number, number][] }
+    async function exportClock({ taken, ticks = 90, speed = 2, productivity = 0, hands = [1, 3, 1], windows = [[57, 82], [69, 84], [77, 89]] }: Circuits): Promise<CheckedClock> {
+        const config = await parseConfig(JSON.stringify({
+            format: 2,
+            setpoint: { item: gear, items_per_second: 60 / ticks, copies: 1 },
+            machines: [
+                { id: 1, recipe: { name: "iron-gear-wheel", quality: "normal" }, prototype: "assembling-machine-3", crafting_speed: 1, productivity: 0 },
+                { id: 2, recipe: { name: "electronic-circuit", quality: "normal" }, prototype: "assembling-machine-3", crafting_speed: speed, productivity },
+            ],
+            belts: [{ id: 1, type: "turbo-transport-belt", strategy: "export", lanes: [
+                { ingredient: circuit, stack_size: 4, consumption_per_second: taken }, { ingredient: circuit, stack_size: 4 }] }],
+            chests: [
+                { type: "infinity-chest", id: 1, item_filter: [{ item_name: plate, request_count: 50 }] },
+                { type: "infinity-chest", id: 2, item_filter: [], remove_unfiltered_items: true },
+                { type: "infinity-chest", id: 3, item_filter: [{ item_name: cable, request_count: 50 }] },
+            ],
+            inserters: [
+                { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", stack_size: 2, filters: [plate] },
+                { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "fast-inserter", stack_size: 1 },
+                { id: 3, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 2 }, prototype: "fast-inserter", stack_size: hands[0], filters: [plate] },
+                { id: 4, source: { type: "chest", id: 3 }, sink: { type: "machine", id: 2 }, prototype: "fast-inserter", stack_size: hands[1], filters: [cable] },
+                { id: 5, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 1 }, prototype: "fast-inserter", stack_size: hands[2], filters: [circuit] },
+            ],
+        }));
+        return {
+            config: { ...config, overrides: { ...config.overrides, terminal_swing_count: 1 } },
+            windows: new Map([[12, 17], [1, 8], ...windows].map(([start, end], index) => [`inserter:${index + 1}`, [OpenRange.from(start, end)]])),
+            window_cycle_ticks: ticks, expected_output_items: 1, counter: { ticks, scale: 1 }, swings: {},
+        };
+    }
+    const longRunFrom = ({ config, windows, window_cycle_ticks }: CheckedClock, start: ClockTrialOptions) => longRunOfFreeRunningBuild(config, windows, window_cycle_ticks, 1, quiet, 108_000, start, "hands")!;
+    const full: ClockTrialOptions = { keep_output_buffers: true, cold_start: false };
+    const short = (delivered_per_second: unknown) => ({ belt_id: 1, item: circuit, item_label: "electronic circuit", expected_per_second: 2, delivered_per_second, inserter_ids: [5] });
+
+    it("refuses one that gives the belt a third of its circuits from a full build alone, in a run that repeats", async () => {
+        const clock = await exportClock({ taken: 2 });
+        expect(runClockOnBuild(clock.config, clock.windows, 90, quiet, {}).stability_check.holds).toBe(true);
+        expect(longRunFrom(clock, {})).toMatchObject({ keeps_up: true, proven: true });
+        expect(longRunFrom(clock, full)).toMatchObject({ keeps_up: false, proven: true, span_items: 0, off_bins: 0 });
+        const check = checkSelectedClock(clock, quiet);
+        expect(check).toMatchObject({ answer: "falls_short", loss: { start: "full", clock_tick: 0, output_items_per_window_cycle: 1, expected_output_items: 1 } });
+        expect(check).toHaveProperty("loss.export_shortfalls", [short(1 * 60 / 90)]);
+    });
+
+    it("refuses one in a run that does not repeat", async () => {
+        // the productivity bar of machine 2 stands elsewhere after each window cycle
+        const clock = await exportClock({ taken: 2, productivity: 0.1373 });
+        expect(longRunFrom(clock, {})).toMatchObject({ keeps_up: false, proven: false, span_items: 0, off_bins: 0 });
+        const check = checkSelectedClock(clock, quiet);
+        expect(check).toMatchObject({ answer: "falls_short", loss: { start: "judged", clock_tick: 0, output_items_per_window_cycle: 1, expected_output_items: 1 } });
+        // two circuits a window cycle; a drop on the edge of the count is not in it
+        expect(check).toHaveProperty("loss.export_shortfalls", [short(expect.closeTo(2 * 60 / 90, 2))]);
+    });
+
+    it.each([0, 0.1373])("keeps one whose belt gets what is taken off it, with a productivity of %d", async productivity => {
+        expect(checkSelectedClock(await exportClock({ taken: 2 / 3, productivity }), quiet)).toEqual({ answer: "holds" });
+    });
+
+    it("keeps one whose belt is more than a hand short in one window cycle of the repeat and within the item of rounding over all of it", async () => {
+        const clock = await exportClock({ taken: 1, ticks: 180, speed: 1.1, hands: [4, 12, 2], windows: [[7, 15], [102, 109], [15, 25]] });
+        expect(longRunFrom(clock, full)).toMatchObject({ keeps_up: false, proven: true, span_items: 0, cycle_window_cycles: 3, export_shortfalls: [{ belt_id: 1 }] });
+        expect(lossFrom(clock, { build: "full", place: 0 }, quiet)).toBeNull();
+    });
+
+    it("keeps one whose belt falls short for a while in a run that does not repeat, and gets all of it later", async () => {
+        const clock = await exportClock({ taken: 2, ticks: 120, speed: 1, productivity: 0.25, hands: [1, 9, 3], windows: [[95, 119], [61, 79], [9, 31]] });
+        expect(longRunOfFreeRunningBuild(clock.config, clock.windows, 120, 1, quiet, 36_001, {}, "hands"))
+            .toMatchObject({ keeps_up: false, proven: false, span_items: 0, export_shortfalls: [{ belt_id: 1 }] });
+        expect(lossFrom(clock, { build: "judged", place: 0 }, quiet)).toBeNull();
+    });
+});
+
 describe("the check of a clock whose output goes into a container that nothing empties", () => {
     // a gear a second: the chest is full after 1,000 of the 1,800 seconds of the longer run, the others, with one slot or one rocket, sooner
     const gear = itemRef("iron-gear-wheel"), plate = itemRef("iron-plate");
