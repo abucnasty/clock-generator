@@ -639,7 +639,7 @@ function BeltLanesBody({ entity }: { entity: BeltEntity }) {
 
     return <Box sx={{ display: 'grid', gap: 1.5, pt: 1 }}>
         {trace !== null && (
-            <Box sx={{ display: 'grid', gap: 0.5, pb: 1, borderBottom: '1px solid var(--studio-frame)' }}>
+            <Box sx={{ display: 'grid', gap: 0.5 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
                     <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary' }}>Follow</Typography>
                     <Box role="group" aria-label="Follow belt lane" sx={{ display: 'inline-flex', gap: 0.5 }}>
@@ -664,6 +664,7 @@ function BeltLanesBody({ entity }: { entity: BeltEntity }) {
                 <Typography variant="caption" color="textSecondary">
                     {trace.inserter_count} {trace.inserter_count === 1 ? 'inserter' : 'inserters'} · {trace.machine_count} {trace.machine_count === 1 ? 'machine' : 'machines'}{lane_rate_text}
                     {traced_lane !== null && trace.uncertain_count > 0 ? ' · Dashed outlines show uncertain pickups.' : ''}
+                    {traced_lane !== null && trace.stopped_at_side_feed ? ' · Stopped at side feed.' : ''}
                 </Typography>
             </Box>
         )}

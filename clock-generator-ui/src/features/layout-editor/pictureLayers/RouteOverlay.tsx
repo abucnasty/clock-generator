@@ -147,15 +147,33 @@ function paintRouteArrows(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, 
     return right > x && bottom > y ? { x, y, w: right - x, h: bottom - y } : null;
 }
 
+function trackInView({ from, to, via }: PieceTrack, camera: RouteCamera, scale: number, size: ViewSize, pad: number): boolean {
+    const min_x = Math.min(from.x, to.x, via?.x ?? from.x) * scale + camera.x;
+    const max_x = Math.max(from.x, to.x, via?.x ?? from.x) * scale + camera.x;
+    const min_y = Math.min(from.y, to.y, via?.y ?? from.y) * scale + camera.y;
+    const max_y = Math.max(from.y, to.y, via?.y ?? from.y) * scale + camera.y;
+    return max_x >= -pad && min_x <= size.width + pad && max_y >= -pad && min_y <= size.height + pad;
+}
+
+function rectInView({ min_x, min_y, max_x, max_y }: TileRect, camera: RouteCamera, scale: number, size: ViewSize, pad: number): boolean {
+    return max_x * scale + camera.x >= -pad && min_x * scale + camera.x <= size.width + pad
+        && max_y * scale + camera.y >= -pad && min_y * scale + camera.y <= size.height + pad;
+}
+
 function paintRoute(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, active_tracks: readonly PieceTrack[], other_tracks: readonly PieceTrack[], camera: RouteCamera, size: ViewSize, static_arrows: boolean) {
     const { rects, links, gates, beside_certain, beside_uncertain, lane } = route;
     const scale = camera.zoom * LAYOUT_TILE_PX;
     const unit = scale / 32;
+    const pad_view = scale;
     const pathOf = (list: readonly TileRect[], pad: number) => {
         ctx.beginPath();
-        for (const { min_x, min_y, max_x, max_y } of list) {
-            ctx.rect(min_x * scale + camera.x - pad, min_y * scale + camera.y - pad, (max_x - min_x) * scale + 2 * pad, (max_y - min_y) * scale + 2 * pad);
+        let drew = false;
+        for (const rect of list) {
+            if (!rectInView(rect, camera, scale, size, pad_view + pad)) continue;
+            ctx.rect(rect.min_x * scale + camera.x - pad, rect.min_y * scale + camera.y - pad, (rect.max_x - rect.min_x) * scale + 2 * pad, (rect.max_y - rect.min_y) * scale + 2 * pad);
+            drew = true;
         }
+        return drew;
     };
     const stroked = (width: number, colour: string) => {
         ctx.lineWidth = width;
@@ -164,48 +182,67 @@ function paintRoute(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, active
     };
 
     if (lane === null) {
-        ctx.fillStyle = ROUTE;
-        ctx.globalAlpha = 0.45;
-        pathOf(rects, 0);
-        ctx.fill();
-        ctx.globalAlpha = 1;
+        if (pathOf(rects, 0)) {
+            ctx.fillStyle = ROUTE;
+            ctx.globalAlpha = 0.45;
+            ctx.fill();
+            ctx.globalAlpha = 1;
+        }
     } else {
         // Dim the other lane so the followed lane stands out
         ctx.beginPath();
-        for (const track of other_tracks) traceTrack(ctx, track, camera, scale);
-        ctx.globalAlpha = 0.62;
-        stroked(Math.max(2, 13 * unit), LAYOUT_GROUND);
+        let drew_other = false;
+        for (const track of other_tracks) {
+            if (!trackInView(track, camera, scale, size, pad_view)) continue;
+            traceTrack(ctx, track, camera, scale);
+            drew_other = true;
+        }
+        if (drew_other) {
+            ctx.globalAlpha = 0.62;
+            stroked(Math.max(2, 13 * unit), LAYOUT_GROUND);
+        }
 
         // Highlight the followed lane along straight belts, bends, undergrounds, and splitters
         ctx.beginPath();
-        for (const track of active_tracks) traceTrack(ctx, track, camera, scale);
-        ctx.globalAlpha = 0.5;
-        stroked(Math.max(3, 13 * unit), ROUTE);
+        let drew_active = false;
+        for (const track of active_tracks) {
+            if (!trackInView(track, camera, scale, size, pad_view)) continue;
+            traceTrack(ctx, track, camera, scale);
+            drew_active = true;
+        }
+        if (drew_active) {
+            ctx.globalAlpha = 0.5;
+            stroked(Math.max(3, 13 * unit), ROUTE);
+            ctx.globalAlpha = 1;
+            stroked(Math.max(1.5, 3 * unit), ROUTE);
+        }
         ctx.globalAlpha = 1;
-        stroked(Math.max(1.5, 3 * unit), ROUTE);
     }
 
     if (links.length > 0) {
         ctx.beginPath();
+        let drew_links = false;
         for (const { from, to } of links) {
             const { x1, y1, x2, y2 } = linkEndpoints(from, to, lane, camera, scale);
+            if (Math.max(x1, x2) < -pad_view || Math.min(x1, x2) > size.width + pad_view || Math.max(y1, y2) < -pad_view || Math.min(y1, y2) > size.height + pad_view) continue;
             ctx.moveTo(x1, y1);
             ctx.lineTo(x2, y2);
+            drew_links = true;
         }
-        ctx.setLineDash([8, 6]);
-        stroked(5, UNDER);
-        stroked(3, ROUTE);
-        ctx.setLineDash([]);
+        if (drew_links) {
+            ctx.setLineDash([8, 6]);
+            stroked(5, UNDER);
+            stroked(3, ROUTE);
+            ctx.setLineDash([]);
+        }
     }
 
     const solid = [...gates, ...beside_certain];
-    if (solid.length > 0) {
-        pathOf(solid, 1);
+    if (solid.length > 0 && pathOf(solid, 1)) {
         stroked(4, UNDER);
         stroked(2, ROUTE);
     }
-    if (beside_uncertain.length > 0) {
-        pathOf(beside_uncertain, 1);
+    if (beside_uncertain.length > 0 && pathOf(beside_uncertain, 1)) {
         ctx.setLineDash([6, 4]);
         stroked(4, UNDER);
         stroked(2, ROUTE);
@@ -355,9 +392,9 @@ export function RouteOverlay() {
     const traced_lane = useTracedLane(key);
     const same_as_selected = selected !== null && selected.kind === 'belt' && key === beltKeyOf(scene, selected);
     const lane = belt !== null && (same_as_selected || (hovered === null && first === undefined)) ? traced_lane : null;
-    // another piece of the same belt has the same route
+    // another piece of the same belt has the same route unless a side feed splits the belt
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    const route = useMemo(() => belt === null ? null : beltTraceRouteOf(scene, entities, belt, lane, facts), [scene, entities, key, lane, facts]);
+    const route = useMemo(() => belt === null ? null : beltTraceRouteOf(scene, entities, belt, lane, facts), [scene, entities, key, lane, lane === null ? null : belt?.entity_number, facts]);
     const active_tracks = useMemo(() => route === null ? [] : activeTracksOf(route), [route]);
     const other_tracks = useMemo(() => route === null || route.lane === null ? [] : tracksForLane(route.pieces, route.lane === 1 ? 2 : 1), [route]);
     const show_arrows = route !== null && (layers_on?.has('moving-arrows') ?? true);
@@ -368,8 +405,8 @@ export function RouteOverlay() {
         const context = canvas.current === null ? null : contextOf(canvas.current, picture_size);
         if (context === null || route === null || camera === null) return;
         context.clearRect(0, 0, picture_size.width, picture_size.height);
-        paintRoute(context, route, active_tracks, other_tracks, camera, picture_size, show_arrows && !animate_arrows);
-    }, [route, active_tracks, other_tracks, camera, picture_size, show_arrows, animate_arrows]);
+        paintRoute(context, route, active_tracks, other_tracks, camera, picture_size, show_arrows && !animate_arrows && !dragging);
+    }, [route, active_tracks, other_tracks, camera, picture_size, show_arrows, animate_arrows, dragging]);
 
     const latest = useRef({ route, active_tracks, camera, picture_size });
     useLayoutEffect(() => {
@@ -409,6 +446,7 @@ export function RouteOverlay() {
                 ref={canvas}
                 data-belt-route={key}
                 data-belt-lane-trace={route.lane ?? undefined}
+                data-belt-side-feed-stop={route.stopped_at_side_feed ? '' : undefined}
                 aria-hidden
                 style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
             />
