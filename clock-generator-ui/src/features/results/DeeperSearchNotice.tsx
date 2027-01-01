@@ -62,7 +62,7 @@ export function DeeperSearchNotice({ kind }: { kind: DeeperSearchNoticeKind }) {
             sx={{ mt: 1, maxWidth: '72ch', '& .MuiAlert-message': { overflow: 'visible' } }}
             action={kind === 'offer' || kind === 'searching' ? (
                 // the reason is also the text under the workflow bar's buttons, which describes this one for the keyboard
-                <Tooltip title={kind === 'offer' ? (incoming_loading ? CHECK_TEXT.loadingBuildTooltip : blocked_by?.text ?? '') : ''} arrow describeChild>
+                <Tooltip title={incoming_loading ? CHECK_TEXT.loadingBuildTooltip : kind === 'offer' ? blocked_by?.text ?? '' : ''} arrow describeChild>
                     {/* a disabled button fires no events, so the tooltip listens on the wrapper */}
                     <span>
                         <Button
@@ -72,7 +72,7 @@ export function DeeperSearchNotice({ kind }: { kind: DeeperSearchNoticeKind }) {
                             color="inherit"
                             disabled={kind === 'searching' || !can_search_deeper || incoming_loading}
                             onClick={() => onSearchDeeper(keep_on)}
-                            aria-describedby={kind === 'offer' ? (incoming_loading ? loading_reason_id : blocked_by ? ELEMENT_IDS.blockReason : undefined) : undefined}
+                            aria-describedby={incoming_loading ? loading_reason_id : kind === 'offer' && blocked_by ? ELEMENT_IDS.blockReason : undefined}
                             sx={{ whiteSpace: 'nowrap' }}
                         >
                             {DEEPER_SEARCH_BUTTON}

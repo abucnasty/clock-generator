@@ -1102,6 +1102,67 @@ describe('incoming build loading disables Generate and Check only with a shared 
         expect(document.activeElement).toBe(results_btn);
     });
 
+    it('returns focus to Generate after Cancel once a Layout import finishes coverage', async () => {
+        const layout_json = JSON.stringify(cableBuild());
+        saveGearBuild();
+        await mountApp();
+
+        const generate_btn = genBtn();
+        await click(generate_btn);
+        const cancel_btn = await header().findByRole('button', { name: CHECK_TEXT.cancel }, SLOW);
+        act(() => { cancel_btn.focus(); });
+
+        let releaseCoverage: (() => void) | null = null;
+        queryGate = async (q) => {
+            if (q.kind === 'inserter-coverage') await new Promise<void>(resolve => { releaseCoverage = resolve; });
+        };
+        const load = await startHeldFileLoad('cable-layout.json');
+        await click(cancel_btn);
+        expect(document.activeElement).toBe(document.body);
+
+        await act(async () => { load.release(layout_json); });
+        await waitFor(() => expect(releaseCoverage).toBeTypeOf('function'), SLOW);
+        expect(genBtn().disabled).toBe(true);
+        expect(document.activeElement).toBe(document.body);
+
+        queryGate = undefined;
+        await act(async () => { releaseCoverage!(); });
+        await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
+        expect(document.activeElement).toBe(genBtn());
+    });
+
+    it('returns focus to Check only after its check ends once a Layout import finishes coverage', async () => {
+        const layout_json = JSON.stringify(cableBuild());
+        saveGearBuild();
+        await mountApp();
+
+        let releaseValidate!: () => void;
+        validateGate = () => new Promise<void>(resolve => { releaseValidate = resolve; });
+        const check_btn = checkBtn();
+        await click(check_btn);
+        await waitFor(() => expect(releaseValidate).toBeTypeOf('function'), SLOW);
+        expect(document.activeElement).toBe(document.body);
+
+        let releaseCoverage: (() => void) | null = null;
+        queryGate = async (q) => {
+            if (q.kind === 'inserter-coverage') await new Promise<void>(resolve => { releaseCoverage = resolve; });
+        };
+        const load = await startHeldFileLoad('cable-layout.json');
+        await act(async () => { releaseValidate(); });
+        await waitFor(() => expect(check_btn.textContent).toBe(CHECK_TEXT.checkOnly), SLOW);
+        expect(check_btn.disabled).toBe(true);
+
+        await act(async () => { load.release(layout_json); });
+        await waitFor(() => expect(releaseCoverage).toBeTypeOf('function'), SLOW);
+        expect(check_btn.disabled).toBe(true);
+        expect(document.activeElement).toBe(document.body);
+
+        queryGate = undefined;
+        await act(async () => { releaseCoverage!(); });
+        await waitFor(() => expect(check_btn.disabled).toBe(false), SLOW);
+        expect(document.activeElement).toBe(check_btn);
+    });
+
     it('announces Loading build… once through the permanent announcer for each shown load and stays silent for a quick load', async () => {
         saveGearBuild();
         await mountApp();
@@ -1201,16 +1262,17 @@ describe('incoming build loading disables Generate and Check only with a shared 
         await mountApp();
         await click(genBtn());
 
+        const hasLoadingTooltip = () => screen.queryAllByRole('tooltip').some(el => el.textContent === CHECK_TEXT.loadingBuildTooltip);
         const expectTooltip = (button: HTMLButtonElement) => {
             vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
             try {
                 act(() => { fireEvent.mouseOver(button.parentElement!); });
                 act(() => { vi.advanceTimersByTime(300); });
-                expect(screen.getByRole('tooltip').textContent).toBe(CHECK_TEXT.loadingBuildTooltip);
+                expect(hasLoadingTooltip()).toBe(true);
                 act(() => { fireEvent.mouseLeave(button.parentElement!); });
                 act(() => { vi.advanceTimersByTime(300); });
                 act(() => { vi.advanceTimersByTime(300); });
-                expect(screen.queryByRole('tooltip')).toBeNull();
+                expect(hasLoadingTooltip()).toBe(false);
             } finally {
                 vi.useRealTimers();
             }
@@ -1251,5 +1313,29 @@ describe('incoming build loading disables Generate and Check only with a shared 
         await act(async () => { load_two.reject(new Error('read failed')); });
         await waitFor(() => expect(stale_generate.disabled).toBe(false), SLOW);
         expect(describedText(stale_generate)).not.toContain(CHECK_TEXT.loadingBuildTooltip);
+
+        // 3. Active deeper search (kind === 'searching'): Search deeper still explains the incoming load
+        await click(header().getByRole('button', { name: 'Configure' }));
+        await act(async () => {
+            fireEvent.change(copies, { target: { value: '1' } });
+            fireEvent.blur(copies);
+        });
+        await click(header().getByRole('button', { name: 'Results' }));
+        const search_offer = await screen.findByRole('button', { name: DEEPER_SEARCH_BUTTON }, SLOW) as HTMLButtonElement;
+        planHandler = undefined;
+        await click(search_offer);
+        const search_running = await waitFor(() => {
+            const btn = screen.getByRole('button', { name: DEEPER_SEARCH_BUTTON }) as HTMLButtonElement;
+            expect(btn.disabled).toBe(true);
+            return btn;
+        }, SLOW);
+
+        const load_searching = await startHeldFileLoad('broken.json');
+        expect(search_running.disabled).toBe(true);
+        expect(describedText(search_running)).toContain(CHECK_TEXT.loadingBuildTooltip);
+        expectTooltip(search_running);
+
+        await act(async () => { load_searching.reject(new Error('read failed')); });
+        await waitFor(() => expect(describedText(search_running)).not.toContain(CHECK_TEXT.loadingBuildTooltip), SLOW);
     });
 });

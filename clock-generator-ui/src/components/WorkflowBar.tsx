@@ -136,7 +136,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
     const generate_disabled = incoming_loading || busy || (!layout_read_failed && (refused || invalid_rate)) || layout_blocked_reason !== null;
     useEffect(() => {
         const pending = pending_focus_ref.current;
-        if (pending === null || incoming_loading) return;
+        if (pending === null || incoming_loading || layout_blocked_reason === 'reading') return;
         pending_focus_ref.current = null;
         const button = pending.target === 'check-only' ? check_only_ref.current : generate_ref.current;
         if (!button || button.disabled) return;
@@ -144,7 +144,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
         if (focusFell(focused) || focused === pending.before) {
             button.focus({ preventScroll: true });
         }
-    }, [incoming_loading, check_only_disabled, generate_disabled]);
+    }, [incoming_loading, layout_blocked_reason, check_only_disabled, generate_disabled]);
     const was_loading_visible_ref = useRef(false);
     useEffect(() => {
         const was = was_loading_visible_ref.current;
