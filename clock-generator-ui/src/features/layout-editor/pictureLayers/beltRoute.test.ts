@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
-import { itemRef, placeEntities, setBeltAdditions, setValues, type ItemRef, type LayoutEdit, type NewEntity } from 'clock-generator/light';
+import { itemRef, placeEntities, type LayoutEdit, type NewEntity } from 'clock-generator/light';
 import { buildExampleLayout, exampleAnswersPath, exampleBlueprintPath, type ExampleAnswers } from '../../../../scripts/example-layout.ts';
 import { EXAMPLES } from '../../../../scripts/examples.ts';
-import { cableLayout, withRecord } from '@/test/layoutBuild';
+import { allowsItem, beltReadOf, cableLayout, carriesItems, makesRecipe, withRecord } from '@/test/layoutBuild';
 import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
 import { entitySceneInputOf } from '@/utils/layoutEntityDetails';
 import { entitySceneOf } from '@/utils/layoutEntityScene';
@@ -51,8 +51,6 @@ function built(entities: readonly NewEntity[], ...edits: LayoutEdit[]): LayoutBu
 const at = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x, y }, ...more });
 const BELT = 'turbo-transport-belt', UNDER = 'turbo-underground-belt', MACHINE = 'assembling-machine-2', ARM = 'bulk-inserter';
 const EAST = 4, SOUTH = 8, NORTH = 0;
-const carries = (belt: number, lane_1: ItemRef | null, lane_2: ItemRef | null) => setBeltAdditions(belt, { lane_1: { item: lane_1 }, lane_2: { item: lane_2 } });
-const allows = (arm: number, item: ItemRef, more: object = {}) => setValues([arm], { use_filters: true, filters: [{ index: 1, name: item.name, quality: item.quality, comparator: '=' }], ...more });
 
 /** A belt that runs to the east with a machine below it, which arm 2 fills from the belt */
 const taker = [at(BELT, 0.5, 0.5, { direction: EAST }), at(ARM, 0.5, 1.5, { direction: NORTH }), at(MACHINE, 0.5, 3.5)];
@@ -60,16 +58,16 @@ const taker = [at(BELT, 0.5, 0.5, { direction: EAST }), at(ARM, 0.5, 1.5, { dire
 interface Case { name: string; build: LayoutBuild; from?: number; solid: [number[], number[]]; dashed: [number[], number[]] }
 const none: [number[], number[]] = [[], []];
 const CASES: Case[] = [
-    { name: 'an arm without filters takes from either of two filled lanes', build: built(taker, carries(1, iron, copper)), solid: none, dashed: [[2, 3], [2, 3]] },
-    { name: 'an arm without filters takes from the one filled lane', build: built(taker, carries(1, iron, null)), solid: [[2, 3], []], dashed: none },
-    { name: 'a lane that is asked can have anything', build: built(taker, setValues([3], { recipe: 'electronic-circuit' })), solid: none, dashed: [[2, 3], [2, 3]] },
-    { name: 'a filter that allows one lane', build: built(taker, carries(1, iron, copper), allows(2, copper)), solid: [[], [2, 3]], dashed: none },
-    { name: 'a filter that allows what neither lane has', build: built(taker, carries(1, iron, copper), allows(2, gear)), solid: none, dashed: none },
-    { name: 'a filter that blocks one lane', build: built(taker, carries(1, iron, copper), allows(2, copper, { filter_mode: 'blacklist' })), solid: [[2, 3], []], dashed: none },
-    { name: 'a filter of another quality', build: built(taker, carries(1, iron, itemRef('iron-plate', 'rare')), allows(2, itemRef('iron-plate', 'rare'))), solid: [[], [2, 3]], dashed: none },
+    { name: 'an arm without filters takes from either of two filled lanes', build: built(taker, carriesItems(1, iron, copper)), solid: none, dashed: [[2, 3], [2, 3]] },
+    { name: 'an arm without filters takes from the one filled lane', build: built(taker, carriesItems(1, iron, null)), solid: [[2, 3], []], dashed: none },
+    { name: 'a lane that is asked can have anything', build: built(taker, makesRecipe(3, 'electronic-circuit')), solid: none, dashed: [[2, 3], [2, 3]] },
+    { name: 'a filter that allows one lane', build: built(taker, carriesItems(1, iron, copper), allowsItem(2, copper)), solid: [[], [2, 3]], dashed: none },
+    { name: 'a filter that allows what neither lane has', build: built(taker, carriesItems(1, iron, copper), allowsItem(2, gear)), solid: none, dashed: none },
+    { name: 'a filter that blocks one lane', build: built(taker, carriesItems(1, iron, copper), allowsItem(2, copper, { filter_mode: 'blacklist' })), solid: [[2, 3], []], dashed: none },
+    { name: 'a filter of another quality', build: built(taker, carriesItems(1, iron, itemRef('iron-plate', 'rare')), allowsItem(2, itemRef('iron-plate', 'rare'))), solid: [[], [2, 3]], dashed: none },
     {
         name: 'a filter row that is not read says nothing of the other lane',
-        build: withRecord(built(taker, carries(1, iron, copper)), 2, { use_filters: true, filters: [{ index: 1, name: 'iron-plate', comparator: '=' }, { index: 2, name: 'copper-plate', quality: 'normal', comparator: '>' }] }),
+        build: withRecord(built(taker, carriesItems(1, iron, copper)), 2, { use_filters: true, filters: [{ index: 1, name: 'iron-plate', comparator: '=' }, { index: 2, name: 'copper-plate', quality: 'normal', comparator: '>' }] }),
         solid: none, dashed: [[2, 3], [2, 3]],
     },
     {
@@ -77,30 +75,30 @@ const CASES: Case[] = [
         build: built([
             at(BELT, 0.5, 0.5, { direction: EAST }), at(BELT, 1.5, 0.5, { direction: EAST }), at(BELT, 2.5, 0.5, { direction: EAST }),
             at(MACHINE, 2.5, -2.5), at(ARM, 2.5, -0.5, { direction: NORTH }), at(MACHINE, 0.5, 3.5), at(ARM, 0.5, 1.5, { direction: NORTH }),
-        ], setValues([4], { recipe: 'iron-gear-wheel' }), setValues([6], { recipe: 'automation-science-pack' })),
+        ], makesRecipe(4, 'iron-gear-wheel'), makesRecipe(6, 'automation-science-pack')),
         solid: [[], [4, 5]], dashed: none,
     },
     {
         name: 'a long arm over a nearer belt',
-        build: built([at(BELT, 0.5, -0.5, { direction: EAST }), at(BELT, 0.5, 0.5, { direction: EAST }), at('long-handed-inserter', 0.5, 1.5, { direction: NORTH }), at(MACHINE, 0.5, 4.5)], carries(1, iron, null), carries(2, copper, null)),
+        build: built([at(BELT, 0.5, -0.5, { direction: EAST }), at(BELT, 0.5, 0.5, { direction: EAST }), at('long-handed-inserter', 0.5, 1.5, { direction: NORTH }), at(MACHINE, 0.5, 4.5)], carriesItems(1, iron, null), carriesItems(2, copper, null)),
         solid: [[3, 4], []], dashed: none,
     },
     { name: 'the nearer belt under a long arm', from: 2,
-        build: built([at(BELT, 0.5, -0.5, { direction: EAST }), at(BELT, 0.5, 0.5, { direction: EAST }), at('long-handed-inserter', 0.5, 1.5, { direction: NORTH }), at(MACHINE, 0.5, 4.5)], carries(1, iron, null), carries(2, copper, null)),
+        build: built([at(BELT, 0.5, -0.5, { direction: EAST }), at(BELT, 0.5, 0.5, { direction: EAST }), at('long-handed-inserter', 0.5, 1.5, { direction: NORTH }), at(MACHINE, 0.5, 4.5)], carriesItems(1, iron, null), carriesItems(2, copper, null)),
         solid: none, dashed: none },
-    { name: 'an arm between two belts, where it takes', build: built([at(BELT, 0.5, 0.5, { direction: EAST }), at(ARM, 0.5, 1.5, { direction: NORTH }), at(BELT, 0.5, 2.5, { direction: EAST })], carries(1, iron, null)), solid: [[2], []], dashed: none },
-    { name: 'an arm between two belts, where it drops', from: 3, build: built([at(BELT, 0.5, 0.5, { direction: EAST }), at(ARM, 0.5, 1.5, { direction: NORTH }), at(BELT, 0.5, 2.5, { direction: EAST })], carries(1, iron, null)), solid: [[], [2]], dashed: none },
+    { name: 'an arm between two belts, where it takes', build: built([at(BELT, 0.5, 0.5, { direction: EAST }), at(ARM, 0.5, 1.5, { direction: NORTH }), at(BELT, 0.5, 2.5, { direction: EAST })], carriesItems(1, iron, null)), solid: [[2], []], dashed: none },
+    { name: 'an arm between two belts, where it drops', from: 3, build: built([at(BELT, 0.5, 0.5, { direction: EAST }), at(ARM, 0.5, 1.5, { direction: NORTH }), at(BELT, 0.5, 2.5, { direction: EAST })], carriesItems(1, iron, null)), solid: [[], [2]], dashed: none },
     {
         name: 'the two ends of an underground belt, and not the tiles between them',
         build: built([
             at(UNDER, 0.5, 0.5, { direction: EAST, type: 'input' }), at(UNDER, 8.5, 0.5, { direction: EAST, type: 'output' }),
             at(ARM, 0.5, 1.5, { direction: NORTH }), at('steel-chest', 0.5, 2.5), at(ARM, 4.5, 1.5, { direction: NORTH }), at('steel-chest', 4.5, 2.5), at(ARM, 8.5, 1.5, { direction: NORTH }), at('steel-chest', 8.5, 2.5),
-        ], carries(1, iron, null)),
+        ], carriesItems(1, iron, null)),
         solid: [[3, 4, 7, 8], []], dashed: none,
     },
     {
         name: 'a drop on the right half of a splitter, which has the lines 3 and 4',
-        build: built([at('turbo-splitter', 0.5, 1, { direction: EAST }), at(ARM, 0.5, 2.5, { direction: SOUTH }), at(MACHINE, 0.5, 4.5)], setValues([3], { recipe: 'iron-gear-wheel' })),
+        build: built([at('turbo-splitter', 0.5, 1, { direction: EAST }), at(ARM, 0.5, 2.5, { direction: SOUTH }), at(MACHINE, 0.5, 4.5)], makesRecipe(3, 'iron-gear-wheel')),
         solid: [[2, 3], []], dashed: none,
     },
 ];
@@ -114,7 +112,7 @@ describe('beltTraceRouteOf', () => {
 
     it('keeps what stands at a belt outside the chosen section', () => {
         const build = built([...taker, at(BELT, 20.5, 0.5, { direction: EAST }), at(ARM, 20.5, -0.5, { direction: NORTH }), at(MACHINE, 20.5, -2.5)],
-            carries(1, iron, null), setValues([3], { recipe: 'iron-gear-wheel' }), setValues([6], { recipe: 'iron-gear-wheel' }), chooseSectionEdit({ entities: [1, 2, 3] }));
+            carriesItems(1, iron, null), makesRecipe(3, 'iron-gear-wheel'), makesRecipe(6, 'iron-gear-wheel'), chooseSectionEdit({ entities: [1, 2, 3] }));
         const { users, facts } = followed(build, readOf(build));
         expect(facts.chosen).not.toBeNull();
         expect(users(4, 2)).toMatchObject({ solid: [5, 6], dashed: [] });
@@ -125,7 +123,7 @@ describe('beltTraceRouteOf', () => {
         for (const { id, path } of EXAMPLES) {
             const { build, read } = buildExampleLayout(id, sampleText(exampleBlueprintPath(path)), JSON.parse(sampleText(exampleAnswersPath(path))) as ExampleAnswers, factorio_data);
             const { belts, users } = followed(build, read);
-            const { drop_lanes, inserter_lines, route_pieces = [] } = read.build.layout;
+            const { drop_lanes, inserter_lines, route_pieces } = beltReadOf(read);
             const line_of = new Map(route_pieces.map(({ entity_number, line }) => [entity_number, line]));
             const pickups = new Set<number>();
             for (const { entity_number } of belts) {

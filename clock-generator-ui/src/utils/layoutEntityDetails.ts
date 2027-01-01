@@ -55,13 +55,12 @@ function ownDetailsOf(entity: PicturedRecord): EntityDetails {
     const { prototype, quality, recipe, recipe_quality, use_filters, filter_mode, override_stack_size } = entity;
     const kind = entityKindOf(prototype);
     if (kind === 'inserter') {
-        const items = entity.circuit_set?.filters ?? (use_filters === true
-            ? [...listOf(entity.filters)].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).flatMap(row => {
-                const standing = inserterFilterRowStanding({ item: row.name, quality: row.quality, comparator: row.comparator });
-                return standing.kind === 'counts' ? [standing.item] : [];
-            })
-            : []);
-        const not_known = entity.circuit_set?.filters === null || (entity.circuit_set?.filters === undefined && items.length < listOf(entity.filters).length);
+        const rows = use_filters === true
+            ? [...listOf(entity.filters)].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map(row => inserterFilterRowStanding({ item: row.name, quality: row.quality, comparator: row.comparator }))
+            : [];
+        const set = entity.circuit_set?.filters;
+        const items = set ?? rows.flatMap(row => row.kind === 'counts' ? [row.item] : []);
+        const not_known = set === null || (set === undefined && rows.some(row => row.kind === 'blocks'));
         return { ...(items.length > 0 && { filters: { items, ...(filter_mode === 'blacklist' && { excludes: true }), ...(not_known && { not_known }) } }), ...(override_stack_size !== undefined && { hand: override_stack_size }) };
     }
     const [held] = kind === 'chest' ? listOf(entity.infinity_settings?.filters).flatMap(itemOf) : [];
