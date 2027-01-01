@@ -446,7 +446,7 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
                             <LayoutEntityPicture scene={picture.scene} selection={selection} onSelectionChange={handleSelectionChange}
                                 labelOf={labelOf} tool={select_one_tool} layers={layers} look={look} height="100%"
                                 view={view} onViewChange={setView}
-                                show_locator={!narrow} keep_center_on_resize keep_selection_in_view />
+                                show_locator={!narrow} keep_center_on_resize keep_selection_in_view full_screen={fullscreen} />
 
                             {notices.length > 0 && (
                                 <Box data-replay-notices="" role="status" sx={{ position: 'absolute', left: 12, top: 10, zIndex: 4, display: 'flex', flexWrap: 'wrap', gap: 0.6, maxWidth: 'calc(100% - 24px)', pointerEvents: 'none' }}>

@@ -1934,4 +1934,109 @@ describe('LayoutReplay in TimingResults', () => {
         view.unmount();
         expect(document.documentElement.style.overflow).toBe('');
     });
+
+    describe('the view in full screen', () => {
+        const PAGE = { width: 900, height: 500 }, FULL = { width: 1100, height: 760 };
+        const key = cable_picture.keys.get('machine:1')![0];
+        const { rect } = cable_picture.scene.by_key.get(key)!;
+
+        /** The page with a selected and zoomed machine. As in a browser, an observer reports when the page is laid out: each new size, and once after it starts. */
+        async function openZoomed() {
+            const observers = new Set<{ run: (entries: unknown[]) => void; seen: Map<Element, unknown> }>();
+            vi.stubGlobal('ResizeObserver', class {
+                own: { run: (entries: unknown[]) => void; seen: Map<Element, unknown> };
+                constructor(run: (entries: unknown[]) => void) { this.own = { run, seen: new Map() }; observers.add(this.own); }
+                observe(target: Element) { this.own.seen.set(target, null); }
+                unobserve(target: Element) { this.own.seen.delete(target); }
+                disconnect() { observers.delete(this.own); }
+            });
+            let size = PAGE;
+            const layOut = (next: typeof PAGE) => {
+                size = next;
+                act(() => {
+                    for (const { run, seen } of [...observers]) {
+                        const entries = [...seen].filter(([, last]) => last !== next).map(([target]) => ({ target, contentRect: next }));
+                        for (const { target } of entries) seen.set(target, next);
+                        if (entries.length > 0) run(entries);
+                    }
+                });
+            };
+            installRealRecordingSpy();
+            await openLayoutReplay();
+            layOut(PAGE);
+            const surface = document.querySelector<HTMLElement>('[data-layout-replay] [data-route-surface]')!;
+            const drag = (dx: number, dy: number) => {
+                fireEvent.pointerDown(surface, { clientX: 400, clientY: 300, button: 1, pointerId: 1 });
+                fireEvent.pointerMove(surface, { clientX: 400 + dx, clientY: 300 + dy, button: 1, pointerId: 1 });
+                fireEvent.pointerUp(surface, { clientX: 400 + dx, clientY: 300 + dy, button: 1, pointerId: 1 });
+            };
+            /** What the outline of the machine tells of the camera: its box on the stage, and the centre of the view in tiles with the scale */
+            const look = () => {
+                const marks = document.querySelector<HTMLCanvasElement>('[data-layout-replay] [data-picture-marks]')!;
+                const [x, y, width, height] = contexts.get(marks)!.calls.filter(([name]) => name === 'rect').at(-1)![1] as number[];
+                const scale = (width - 2) / (rect.max_x - rect.min_x);
+                return {
+                    bottom: y + height,
+                    shows: x + width > 0 && x < size.width && y + height > 0 && y < size.height,
+                    whole: x >= 0 && x + width <= size.width && y >= 0 && y + height <= size.height,
+                    view: [rect.min_x + (size.width / 2 - x - 1) / scale, rect.min_y + (size.height / 2 - y - 1) / scale, scale].map(value => value.toFixed(3)),
+                };
+            };
+            const fit = routeFitOf(cable_picture.scene.bounds, PAGE)!.camera;
+            const scale = fit.zoom * LAYOUT_TILE_PX;
+            const at = { clientX: (rect.min_x + rect.max_x) / 2 * scale + fit.x, clientY: (rect.min_y + rect.max_y) / 2 * scale + fit.y, button: 0, pointerId: 1 };
+            fireEvent.pointerDown(surface, at);
+            fireEvent.pointerUp(surface, at);
+            expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(key);
+            fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+            const toggle = (name: 'Full screen' | 'Exit full screen', next: typeof PAGE) => {
+                fireEvent.click(screen.getByRole('button', { name }));
+                layOut(next);
+            };
+            return { layOut, drag, look, toggle };
+        }
+
+        it('keeps centre and zoom both ways when the user had moved the selected entity out of view, and frames it again on an ordinary resize', async () => {
+            const { layOut, drag, look, toggle } = await openZoomed();
+            drag(0, -look().bottom - 20);
+            const on_page = look();
+            expect(on_page.shows).toBe(false);
+            toggle('Full screen', FULL);
+            expect(look().view).toEqual(on_page.view);
+            // also where the larger stage shows a part of it
+            expect(look().shows).toBe(true);
+            toggle('Exit full screen', PAGE);
+            expect(look().view).toEqual(on_page.view);
+
+            toggle('Full screen', FULL);
+            drag(300, -2000);
+            const in_full_screen = look();
+            expect(in_full_screen.view).not.toEqual(on_page.view);
+            toggle('Exit full screen', PAGE);
+            expect(look().view).toEqual(in_full_screen.view);
+
+            // full screen that leaves the size as it was holds nothing back from a later resize
+            toggle('Full screen', PAGE);
+            toggle('Exit full screen', PAGE);
+            expect(look().view).toEqual(in_full_screen.view);
+            layOut({ ...PAGE, width: 700 });
+            expect(look().whole).toBe(true);
+        });
+
+        it('keeps the selected entity in view both ways when it was in view', async () => {
+            const { drag, look, toggle } = await openZoomed();
+            toggle('Full screen', FULL);
+            expect(look().whole).toBe(true);
+            // at the left edge of the large stage, which the small one cuts off round the same centre
+            const before = look();
+            const [centre_x, , scale] = before.view.map(Number);
+            drag((centre_x - rect.min_x) * scale - FULL.width / 2 + 30, 0);
+            expect(look().whole).toBe(true);
+            toggle('Exit full screen', PAGE);
+            expect(look().whole).toBe(true);
+            expect(look().view[2]).toBe(before.view[2]);
+            toggle('Full screen', FULL);
+            expect(look().whole).toBe(true);
+        });
+    });
 });
