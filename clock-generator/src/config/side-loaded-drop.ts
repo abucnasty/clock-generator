@@ -1,3 +1,4 @@
+import { pushTo } from "../common/group-by";
 import type { Logger } from "../common/logger";
 import type { Config } from "./schema";
 import { UNMAPPED_SIDE_LOAD_ADVICE, UNMAPPED_SIDE_LOAD_TITLE, unmappedSideLoadCopies } from "./output-line-advisories";
@@ -23,10 +24,7 @@ export const SIDE_LOADED_DROP_ADVICE = "The clock may make less in the game than
 export function sideLoadedDrops(config: Config): SideLoadedDrop[] {
     const unmapped = new Map<number, number[]>();
     for (const row of config.output_lines?.fallbacks ?? []) {
-        if (row.cause !== "unmapped-drop") continue;
-        const copies = unmapped.get(row.inserter);
-        if (copies === undefined) unmapped.set(row.inserter, [row.copy]);
-        else copies.push(row.copy);
+        if (row.cause === "unmapped-drop") pushTo(unmapped, row.inserter, row.copy);
     }
     return config.inserters.flatMap((inserter, index) => {
         const id = inserter.id ?? index + 1;

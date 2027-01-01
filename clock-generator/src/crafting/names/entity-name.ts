@@ -1,3 +1,4 @@
+import { pushTo } from "../../common/group-by";
 import { isItemRef, isRecipeRef, ItemSet, itemLabel, recipeLabel, sameItem, type ItemRef, type RecipeRef } from "../../data/item-ref";
 /**
  * How a text about a result names a lane, a belt, an inserter, a chest and a drill: by its items, not by its number, as
@@ -204,7 +205,7 @@ export function insertersInSentence(ids: readonly number[], build: BuildToName, 
     for (const id of ids) {
         const inserter = build.inserters.find(it => it.id === id);
         const does = inserter === undefined ? "#" : inserterDoes(inserter, IDS, false) ?? "#";
-        groups.set(does, [...groups.get(does) ?? [], id]);
+        pushTo(groups, does, id);
     }
     const parts = [...groups].map(([does_one, group]) => {
         if (does_one === "#") return `${group.length === 1 ? "inserter" : "inserters"} ${listedInText(group.map(String))}`;

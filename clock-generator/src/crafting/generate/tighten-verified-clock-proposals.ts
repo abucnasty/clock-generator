@@ -1,5 +1,6 @@
 import { type Config } from '../../config/schema';
 import { EnableControlMode } from '../../common/enable-control-types';
+import { groupBy, pushTo } from '../../common/group-by';
 import { mod } from '../../data-types/fraction';
 import { FactorioInserterState as State } from '../../state/factorio-state-names';
 import { windowMap } from '../installation';
@@ -239,12 +240,7 @@ function repeatsAtOf(windows: readonly ClockWindow[], period: number): (shift: n
 /** The indices in the same position of each repeat, or each index on its own for a whole-cycle repeat. */
 export function repeatClassesOf(windows: readonly ClockWindow[], period: number, repeat = repeatPeriodOf(windows, period)): number[][] {
     const by_phase = new Map<number, number[]>();
-    windows.forEach(({ start }, index) => {
-        const phase = start % repeat;
-        const members = by_phase.get(phase) ?? [];
-        members.push(index);
-        by_phase.set(phase, members);
-    });
+    windows.forEach(({ start }, index) => pushTo(by_phase, start % repeat, index));
     return windows.map(({ start }) => by_phase.get(start % repeat)!);
 }
 
@@ -552,13 +548,7 @@ export function proposeTightenedWindows({ config, selected, stock, check }: Prop
             && !group.members.some(member => member.id === id))) return [];
         if (!group.members.some(member => member.wakes > 0)) return [];
         if (!can_ungroup || shared || group.members.length === 1) return [group];
-        const by_slack = new Map<string, Member[]>();
-        for (const member of group.members) {
-            const key = slackSignature(member, group);
-            const same = by_slack.get(key) ?? [];
-            same.push(member);
-            by_slack.set(key, same);
-        }
+        const by_slack = groupBy(group.members, member => slackSignature(member, group));
         return [...by_slack.values()].map(members => ({ ...group, members }));
     });
     const wakesOf = ({ members }: Group) => members.reduce((total, member) => total + member.wakes, 0);

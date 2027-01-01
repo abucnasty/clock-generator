@@ -1,3 +1,4 @@
+import { pushTo } from "../common/group-by";
 import type { OutputLinesFallback } from "./output-lines";
 
 /** The import and Apply can distinguish these cases even where they share a simulation fallback rule. */
@@ -169,10 +170,7 @@ export function outputLineAdvisoryGroups(facts: readonly OutputLineFallbackFact[
     const groups = new Map<OutputLineAdvisoryKind, OutputDrop[]>();
     const sorted = [...facts].sort((a, b) => a.inserter - b.inserter || a.copy - b.copy);
     for (const { kind, inserter, copy } of sorted) {
-        if (kind === null) continue;
-        const drops = groups.get(kind);
-        if (drops) drops.push({ inserter, copy });
-        else groups.set(kind, [{ inserter, copy }]);
+        if (kind !== null) pushTo(groups, kind, { inserter, copy });
     }
     return [...groups].map(([kind, drops]) => ({ kind, drops }));
 }

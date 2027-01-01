@@ -1,3 +1,4 @@
+import { groupBy, pushTo } from "../common/group-by";
 import { canonicalRate } from "./setpoint-rate";
 import { topologyOfKept } from "./fluid-topology";
 import { buildKeyOf, withoutPastedBuild } from "./pasted-build";
@@ -403,15 +404,14 @@ function withoutSpeed(proof: unknown): unknown {
 function byCapacity(config: Config, groups: ReadonlyMap<string, WitnessedUnit[]>): { groups: Map<string, WitnessedUnit[]>; multiplicity: number } | null {
     const loose = new Map<string, WitnessedUnit[]>();
     for (const group of groups.values()) for (const unit of group) {
-        const key = canonical(withoutSpeed(unit.witness));
-        loose.set(key, [...(loose.get(key) ?? []), unit]);
+        pushTo(loose, canonical(withoutSpeed(unit.witness)), unit);
     }
     const next = new Map<string, WitnessedUnit[]>();
     for (const [key, set] of loose) {
         const makes = unitsMakeTheirShare(config, set.map(unit => [...unit.component.nodes].filter(node => node.startsWith('machine:') || node.startsWith('drill:'))));
         set.forEach((unit, at) => {
             const signature = makes[at] ? `capacity|${key}` : `own|${canonical(unit.witness)}`;
-            next.set(signature, [...(next.get(signature) ?? []), unit]);
+            pushTo(next, signature, unit);
         });
     }
     const multiplicity = [...next.values()].reduce((value, group) => gcdNumberSigned(value, group.length), 0);
@@ -425,12 +425,11 @@ function groupedUnits(config: RepeatedUnitSource, analysis: Analysis, pairing: P
         const order = pairing === 'joined' ? joinedOrder(config, analysis, component, names)
             : pairing === 'placed' ? placedOrder(config, analysis, component) : listedOrder(config, component);
         const { proof, places } = witness(config, analysis, component, pairing, order), signature = canonical(proof);
-        const group = groups.get(signature) ?? [];
-        if (group.length > 0 && !equalValues(group[0].witness, proof)) {
+        const group = groups.get(signature);
+        if (group !== undefined && !equalValues(group[0].witness, proof)) {
             refuse('nonuniform-units', 'Complete ordered copy correspondence could not be verified.');
         }
-        group.push({ component, order, witness: proof, places });
-        groups.set(signature, group);
+        pushTo(groups, signature, { component, order, witness: proof, places });
     }
     return groups;
 }
@@ -500,8 +499,7 @@ function differingUnits(config: Config, groups: ReadonlyMap<string, WitnessedUni
         const alike = new Set(units.map(unit => canonical(without(unit.witness, difference.key))));
         if (alike.size !== 1) continue;
         // the units of the largest class of exact copies are the others; on a tie, the class of unit 1
-        const classes = new Map<string, WitnessedUnit[]>();
-        units.forEach(unit => { const key = canonical(unit.witness); classes.set(key, [...(classes.get(key) ?? []), unit]); });
+        const classes = groupBy(units, unit => canonical(unit.witness));
         const largest = [...classes.values()].reduce((best, set) => set.length > best.length ? set : best, classes.get(canonical(units[0].witness))!);
         const differ = units.filter(unit => !largest.includes(unit));
         const others = units.filter(unit => !differ.includes(unit));

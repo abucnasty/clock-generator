@@ -1,4 +1,5 @@
 /** The records of a build as the edits take them, and what they state for the belts */
+import { groupBy } from "../../common/group-by";
 import type { EntityRecord } from "../../entities/record/all";
 import { isRecord } from "../../entities/record/refusal";
 import type { StoredBuild } from "../build";
@@ -66,8 +67,7 @@ const isSame = (one: readonly Statement[], other: readonly Statement[]): boolean
 
 /** The records with these statements for the belts and no others. A record that states the same as before is the same object. */
 export function withStatements(records: readonly EntityRecord[], statements: readonly Statement[]): EntityRecord[] {
-    const by_piece = new Map<number, Statement[]>();
-    for (const statement of statements) by_piece.set(statement.at, [...by_piece.get(statement.at) ?? [], statement]);
+    const by_piece = groupBy(statements, statement => statement.at);
     return records.map(record => {
         const stated = by_piece.get(record.entity_number) ?? [];
         if (isSame(statementsOfRecord(record), stated)) return record;

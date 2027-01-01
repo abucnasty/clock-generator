@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pushTo } from "../common/group-by";
 import { BETWEEN_FIELDS } from "./between-fields";
 import { CurveDropTileSchema, DropTileSchema, type CurveDropTile, type DropTile } from "./drop-tile";
 import { withoutOutletWords } from "./infinite-end";
@@ -588,7 +589,7 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
                 if (target > count || target === s + 1) {
                     shape.push({ ...BETWEEN_FIELDS, path, message: `\`side_load\` names stretch ${target}, which is not in \`stretches\` (1 to ${count}), or this stretch itself.` });
                 } else {
-                    named.set(target, [...(named.get(target) ?? []), s + 1]);
+                    pushTo(named, target, s + 1);
                     stretch_loads.push({ sender: target, receiver: s + 1, path });
                 }
             }
@@ -647,7 +648,7 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
             } else if (before.includes(g + 1)) {
                 shape.push({ path: ["stretch_groups", g, i], message: `Stretch ${number} is twice in group ${g + 1} of \`stretch_groups\`. State each stretch once.` });
             }
-            groups_of.set(number, [...before, g + 1]);
+            pushTo(groups_of, number, g + 1);
         });
     });
     if (belt.stretch_groups !== undefined) {

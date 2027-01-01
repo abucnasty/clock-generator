@@ -1,3 +1,5 @@
+import { groupBy } from "../common/group-by";
+
 /** A machine, inserter, belt, chest or drill of a unit: what it is by itself, what it is joined to, and where it stands */
 export interface UnitPart {
     key: string;
@@ -36,8 +38,7 @@ export function orderOfParts(parts: readonly UnitPart[], names: Map<string, numb
     };
     settle();
     while (new Set(numbers.values()).size < parts.length) {
-        const alike = new Map<number, UnitPart[]>();
-        for (const part of parts) alike.set(numbers.get(part.key)!, [...(alike.get(numbers.get(part.key)!) ?? []), part]);
+        const alike = groupBy(parts, part => numbers.get(part.key)!);
         // the parts with a place first: a belt between them then follows from them
         const [number, tied] = [...alike].filter(([, set]) => set.length > 1)
             .sort(([a, one], [b, other]) => Number(one[0].at === undefined) - Number(other[0].at === undefined) || a - b)[0];

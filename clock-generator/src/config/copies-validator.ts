@@ -1,4 +1,5 @@
 import { ConnectedComponents } from "../common/connected-components";
+import { pushTo } from "../common/group-by";
 import { compareItems } from "../data/item-ref";
 import { BeltConfig, ChestConfig, Config } from './schema';
 import { InserterConfig, MiningDrillConfig } from "./schema-entities";
@@ -240,7 +241,7 @@ export function findRepeatedUnits(config: UnitBuild | Config, speed: UnitSpeed =
 
     const groupsOf = (key: (unit: BuildUnit, index: number) => string) => {
         const out = new Map<string, BuildUnit[]>();
-        units.forEach((unit, index) => out.set(key(unit, index), [...(out.get(key(unit, index)) ?? []), unit]));
+        units.forEach((unit, index) => pushTo(out, key(unit, index), unit));
         return out;
     };
     const gcdOf = (groups: Map<string, BuildUnit[]>) => [...groups.values()].reduce((g, group) => gcdNumberSigned(g, group.length), 0) || 1;
@@ -255,7 +256,7 @@ export function findRepeatedUnits(config: UnitBuild | Config, speed: UnitSpeed =
         const sets = new Map<string, number[]>();
         units.forEach((unit, index) => {
             const key = loose_signature.get(unit.machine_ids.join(',')) ?? unit.signature;
-            sets.set(key, [...(sets.get(key) ?? []), index]);
+            pushTo(sets, key, index);
         });
         const key_of_unit = new Map<number, string>();
         for (const [key, members] of sets) {

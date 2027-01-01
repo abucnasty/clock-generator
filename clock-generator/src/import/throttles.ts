@@ -10,6 +10,7 @@
  * than a throttle takes from that lane downstream of it, on the same line. Where the line downstream cannot be
  * followed to its end, the inserter is not a throttle.
  */
+import { pushTo } from "../common/group-by";
 import { entitiesByNumber, ofKind, type BuildEntity } from "./build-entity";
 import type { BeltPickup, BuildGeometry } from "./geometry-paths";
 import type { BeltPiece, BuildWorld } from "./world";
@@ -71,8 +72,7 @@ export function throttlesOf(
     // every inserter that drops into a chest, whether or not it is a throttle
     const droppers = new Map<number, number[]>();
     for (const end of geometry.ends) {
-        if (end.sink?.target !== "chest") continue;
-        droppers.set(end.sink.entity_number, [...(droppers.get(end.sink.entity_number) ?? []), end.inserter]);
+        if (end.sink?.target === "chest") pushTo(droppers, end.sink.entity_number, end.inserter);
     }
 
     const voids = (chest: number): boolean => {

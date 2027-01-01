@@ -1,3 +1,4 @@
+import { pushTo } from "../../common/group-by";
 import { itemLabel } from "../../data/item-ref";
 /**
  * Why the selected clock does not meet goal 1 (GOALS.md: hold the target rate and get back to it after a loss), in one
@@ -225,7 +226,7 @@ function insertersNamed(ids: readonly (string | number)[], build: Pick<WhyNotSta
         for (const [index, name] of names.entries()) {
             const alike = /^inserter \(inserter \d+\) that (takes|drops|moves) (.*)$/.exec(name);
             const key = alike === null ? name : `${alike[1].slice(0, -1)} ${alike[2]}`;
-            groups.set(key, [...groups.get(key) ?? [], alike === null ? name : numbers[index]]);
+            pushTo(groups, key, alike === null ? name : numbers[index]);
         }
         const the = [...groups].map(([key, group]) => group.length === 1 && key === group[0] ? theName(key)
             : group.length === 1 ? theName(names[numbers.indexOf(group[0])]) : `the inserters (${listedNumbers(group)}) that ${key}`);

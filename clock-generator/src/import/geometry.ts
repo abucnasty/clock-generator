@@ -16,6 +16,7 @@
  * Frames, tiles, directions and lanes are as in `world.ts`.
  */
 import { ConnectedComponents } from '../common/connected-components';
+import { pushTo } from '../common/group-by';
 import { BELT_PROTOTYPES } from '../entities/belt/belt-speed';
 import { beltLinesOf } from './belt-lines';
 import { entitiesByNumber, ofKind, type BuildEntity } from './build-entity';
@@ -114,10 +115,7 @@ function copyUnit(world: BuildWorld, ends: readonly InserterEnds[]): PlacedEntit
     for (const { source, sink } of ends) {
         if (source === null || sink === null) continue;
         for (const [from, to] of [[source, sink], [sink, source]]) {
-            if (!infinity.has(to.entity_number)) continue;
-            const list = neighbors.get(from.entity_number) ?? [];
-            list.push(to.entity_number);
-            neighbors.set(from.entity_number, list);
+            if (infinity.has(to.entity_number)) pushTo(neighbors, from.entity_number, to.entity_number);
         }
     }
     const attached = new Set<number>();
@@ -211,9 +209,7 @@ function copyBeacons(
                 const m = world.entityAt({ x, y });
                 if (!m || !receivers.has(m.entity_number) || seen.has(m.entity_number)) continue;
                 seen.add(m.entity_number);
-                const list = reached.get(m.entity_number) ?? [];
-                list.push([fixed(b.position.x - m.position.x), fixed(b.position.y - m.position.y), signature]);
-                reached.set(m.entity_number, list);
+                pushTo(reached, m.entity_number, [fixed(b.position.x - m.position.x), fixed(b.position.y - m.position.y), signature]);
             }
         }
     }

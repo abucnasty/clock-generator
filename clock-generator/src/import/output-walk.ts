@@ -1,4 +1,5 @@
 import { ConnectedComponents } from "../common/connected-components";
+import { pushTo } from "../common/group-by";
 import { itemLabel, sameItem, type ItemRef } from "../data/item-ref";
 /**
  * The walk of a pasted build's output lines: from the inserters that drop the target item onto belts, downstream to where
@@ -268,7 +269,7 @@ export function deadEndEdges(world: BuildWorld): Set<string> {
 /** The lines that go on into each line: by feed, as a sender, as a splitter's input (to its outputs) */
 function feedersOf(lines: ReadonlyMap<string, Line>): Map<string, string[]> {
     const into = new Map<string, string[]>();
-    const add = (to: string, from: string) => into.set(to, [...(into.get(to) ?? []), from]);
+    const add = (to: string, from: string) => pushTo(into, to, from);
     for (const line of lines.values()) {
         if (line.next.kind === "feeds") add(line.next.line, line.id);
         if (line.next.kind === "side") add(line.next.receiver, line.id);
@@ -460,7 +461,7 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
     const taken = new Set<string>();
     const used_lines = new Set(drops.map(dropLine));
     const piece_lines = new Map<number, string[]>();
-    for (const line of lines.values()) piece_lines.set(line.piece, [...(piece_lines.get(line.piece) ?? []), line.id]);
+    for (const line of lines.values()) pushTo(piece_lines, line.piece, line.id);
     const grow = (start: string) => {
         const stack = [start];
         while (stack.length > 0) {

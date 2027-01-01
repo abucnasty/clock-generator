@@ -1,4 +1,5 @@
 import { ConnectedComponents } from "../common/connected-components";
+import { groupBy, pushTo } from "../common/group-by";
 import type { FluidTopology } from "../config/fluid-topology";
 import type { MachineConfiguration } from "../config";
 import type { FactorioData, FluidBoxPrototype, FluidPortPrototype, FluidPrototypes, Ingredient } from "../data/factorio-data-types";
@@ -84,13 +85,7 @@ function boxesForRole(entries: Ingredient[], prototypes: FluidBoxPrototype[], ro
 }
 
 function connect(ports: Port[], tiles: readonly BlueprintTile[], data: FluidPrototypes, report: Report): Edge[] {
-    const by_key = new Map<string, Port[]>();
-    for (const port of ports) {
-        const key = portKey(port.position, port.direction);
-        const group = by_key.get(key) ?? [];
-        group.push(port);
-        by_key.set(key, group);
-    }
+    const by_key = groupBy(ports, port => portKey(port.position, port.direction));
     const mates = new Map<Port, Port>();
     const tile_at = new Map(tiles.map(tile => [pointKey(tile.position), tile.name]));
     const known_tiles = new Set(data.tiles);
@@ -196,11 +191,7 @@ function buildSegments(nodes: Node[], edges: Edge[], diagnostics: Diagnostic[]) 
         return null;
     };
     for (const [id, row] of segments) {
-        for (const node of row.members) {
-            const current = memberships.get(node) ?? [];
-            current.push(id);
-            memberships.set(node, current);
-        }
+        for (const node of row.members) pushTo(memberships, node, id);
         if (row.storage.length === 0) continue;
         let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity, limit = Infinity;
         for (const node of row.storage) {

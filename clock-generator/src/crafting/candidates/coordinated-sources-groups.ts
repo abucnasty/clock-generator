@@ -1,6 +1,7 @@
 import { planningPeriodOf, type PlanningOverrides } from '../../config/planning-period';
 import type { Config } from '../../config';
 import type { Logger } from '../../common/logger';
+import { pushTo } from '../../common/group-by';
 import { itemLabel } from '../../data/item-ref';
 import { Entity, type ReadableEntityRegistry } from '../../entities';
 import type { OpenRange } from '../../data-types';
@@ -107,7 +108,7 @@ export function groupedInsertersOf(registry: ReadableEntityRegistry): GroupedIns
  */
 export function upstreamOrder(inserters: readonly GroupedInserter[]): string[] {
     const sinks = new Map<string, string[]>();
-    for (const inserter of inserters) sinks.set(inserter.source, [...(sinks.get(inserter.source) ?? []), inserter.sink]);
+    for (const inserter of inserters) pushTo(sinks, inserter.source, inserter.sink);
     const hops = new Map<string, number>();
     const hopsOf = (entity: string, path: readonly string[]): number => {
         const known = hops.get(entity);

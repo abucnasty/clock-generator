@@ -22,6 +22,7 @@
  */
 import Fraction, { gcdBig } from "../data-types/fraction";
 import { beaconAreaRect, beaconDistributionEfficiency, beaconModuleSlots, beaconReceiverKind, beaconSupplyDistance, entitiesInBeaconArea } from "../common/beacon-area";
+import { pushTo } from "../common/group-by";
 import { entitiesByNumber, ofKind, type BuildEntity } from "./build-entity";
 import type { BuildWorld, PlacedEntity } from "./world";
 
@@ -461,11 +462,7 @@ export function speedsOf(entities: readonly BuildEntity[], world: BuildWorld, da
     const reached_by = new Map<number, BeaconInfo[]>();
     const beacon_reach: BeaconReach[] = [];
     for (const beacon of beacons) {
-        for (const number of beacon.reaches) {
-            const list = reached_by.get(number) ?? [];
-            list.push(beacon);
-            reached_by.set(number, list);
-        }
+        for (const number of beacon.reaches) pushTo(reached_by, number, beacon);
         if (beacon.reaches.length > 0) beacon_reach.push({ entity_number: beacon.entity.entity_number, reaches: beacon.reaches });
     }
 
@@ -568,7 +565,7 @@ export function speedsOf(entities: readonly BuildEntity[], world: BuildWorld, da
         const counterOf = (beacon: BeaconInfo) => (beacon.counter === "same_type" ? beacon.entity.name : "");
         for (const beacon of in_reach) {
             counted.set(counterOf(beacon), (counted.get(counterOf(beacon)) ?? 0) + 1);
-            prototypes.set(beacon.entity.name, [...(prototypes.get(beacon.entity.name) ?? []), beacon]);
+            pushTo(prototypes, beacon.entity.name, beacon);
         }
         const takes = (effect: SpeedEffect) => use_beacons && allowed.includes(effect);
         for (const [prototype, alike] of [...prototypes.entries()].sort(([a], [b]) => a.localeCompare(b))) {
