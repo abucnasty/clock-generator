@@ -192,7 +192,13 @@ export function beltTraceRouteOf(
         if (lane_known_empty) continue;
         const row = inserter_row_by_id.get(entry.ref.id);
         const filters = row?.filters?.filter(isItemRef) ?? [];
-        if (filters.length > 0 && row?.filter_mode !== 'blacklist') {
+        if (filters.length > 0 && row?.filter_mode === 'blacklist') {
+            const allowed_lane = lane_info.items.filter(item => !matchesAny([item], filters));
+            const allowed_other = other_info.items.filter(item => !matchesAny([item], filters));
+            if (!lane_info.not_known && lane_info.items.length > 0 && allowed_lane.length === 0) continue;
+            const certain = allowed_lane.length > 0 && allowed_other.length === 0 && !other_info.not_known && !lane_info.not_known;
+            addConnection(entry.ref, entry.other_end, certain);
+        } else if (filters.length > 0) {
             const hits_lane = matchesAny(lane_info.items, filters);
             const hits_other = matchesAny(other_info.items, filters);
             if (!lane_info.not_known && lane_info.items.length > 0 && !hits_lane) continue;

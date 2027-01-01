@@ -75,7 +75,38 @@ describe('beltTargetRatesOf', () => {
         expect(rates.get(1)).toEqual({ kind: 'lanes', lane1: 4, lane2: 2.5 });
     });
 
-    it('returns combined total when lane split is unknown (either-lane drop or same item on both lanes)', () => {
+    it('keeps known per-lane splits when both lanes carry the same item and drops are explicit', () => {
+        const belt = beltOf(1, 1, [iron, iron]);
+        const ins1 = inserterOf(10, 1, { source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1, drop: { lane: 1, position: 0 } } });
+        const ins2 = inserterOf(11, 2, { source: { type: 'machine', id: 2 }, sink: { type: 'belt', id: 1, drop: { lane: 2, position: 0 } } });
+        const outputs: OutputsByMachine = new Map([
+            [1, [{ item_name: iron, rate_per_second: 3 }]],
+            [2, [{ item_name: iron, rate_per_second: 1.5 }]],
+        ]);
+        const rates = beltTargetRatesOf([belt, ins1, ins2], factsWithBelts({ 1: statedLine(1, [0, 1]) }), outputs);
+        expect(rates.get(1)).toEqual({ kind: 'lanes', lane1: 3, lane2: 1.5 });
+    });
+
+    it('returns unknown for shared belts when copies !== 1 and keeps per-copy rates for per_copy belts', () => {
+        const shared_belt = beltOf(1, 1, [iron, null]);
+        shared_belt.row!.lanes[0] = { ingredient: iron, stack_size: 1, sharing: 'shared' } as NonNullable<EntityOf<'belt'>['row']>['lanes'][0];
+        const per_copy_belt = beltOf(2, 2, [iron, null]);
+        per_copy_belt.row!.lanes[0] = { ingredient: iron, stack_size: 1, sharing: 'per_copy' } as NonNullable<EntityOf<'belt'>['row']>['lanes'][0];
+        const ins1 = inserterOf(10, 1, { source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1, drop: { lane: 1, position: 0 } } });
+        const ins2 = inserterOf(11, 2, { source: { type: 'machine', id: 2 }, sink: { type: 'belt', id: 2, drop: { lane: 1, position: 0 } } });
+        const outputs: OutputsByMachine = new Map([
+            [1, [{ item_name: iron, rate_per_second: 1 }]],
+            [2, [{ item_name: iron, rate_per_second: 1 }]],
+        ]);
+        const rates = beltTargetRatesOf([shared_belt, per_copy_belt, ins1, ins2], factsWithBelts({
+            1: statedLine(1, [0, 1]),
+            2: statedLine(2, [0, 1]),
+        }), outputs, 2);
+        expect(rates.get(1)).toEqual({ kind: 'unknown' });
+        expect(rates.get(2)).toEqual({ kind: 'lanes', lane1: 1, lane2: null });
+    });
+
+    it('returns combined total when lane split is unknown (either-lane drop)', () => {
         const belt = beltOf(1, 1, [iron, iron]);
         const ins1 = inserterOf(10, 1, { source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1, drop: { lane: 1, position: 0 } } });
         const ins2 = inserterOf(11, 2, { source: { type: 'machine', id: 2 }, sink: { type: 'belt', id: 1 } });

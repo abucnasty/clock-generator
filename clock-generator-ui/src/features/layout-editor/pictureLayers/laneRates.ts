@@ -23,14 +23,16 @@ function inserterOutputEntry(
 
 /**
  * Derives per-belt target flow rates strictly from `computeMachineTargetRates` outputs already
- * returned by the engine. Never guesses splits across multiple output inserters, drills, chests,
- * or external supply lanes; returns `{ kind: 'combined', total }` when drops share an unknown lane
- * split, and `{ kind: 'unknown' }` whenever any contributing rate cannot be established.
+ * returned by the engine (one copy's rates). Never guesses splits across multiple output inserters,
+ * drills, chests, external supply lanes, or shared belts with multiple copies; returns
+ * `{ kind: 'combined', total }` when drops share an unknown lane split, and `{ kind: 'unknown' }`
+ * whenever any contributing rate cannot be established.
  */
 export function beltTargetRatesOf(
     entities: readonly EditorEntity[],
     facts: Pick<BuildFacts, 'beltOf'>,
     target_outputs: OutputsByMachine,
+    copies = 1,
 ): ReadonlyMap<number, BeltTargetRate> {
     const result = new Map<number, BeltTargetRate>();
     if (target_outputs.size === 0) return result;
@@ -71,15 +73,17 @@ export function beltTargetRatesOf(
 
         const stated = facts.beltOf(entity);
         const row_lanes = entity.row?.lanes ?? [];
-        const same_item_lanes = row_lanes.length === 2
-            && row_lanes[0].ingredient !== null
-            && row_lanes[1].ingredient !== null
-            && sameItem(row_lanes[0].ingredient, row_lanes[1].ingredient);
+        const non_empty_lanes = row_lanes.filter(lane => lane.ingredient !== null);
+        // `computeMachineTargetRates` gives one copy's output; do not show it as a shared multi-copy belt total.
+        if (copies !== 1 && non_empty_lanes.some(lane => lane.sharing !== 'per_copy')) {
+            result.set(line, UNKNOWN);
+            continue;
+        }
 
         let lane1: number | null = null;
         let lane2: number | null = null;
         let total = 0;
-        let split_unknown = same_item_lanes;
+        let split_unknown = false;
         let failed = false;
 
         for (const inserter of incoming) {

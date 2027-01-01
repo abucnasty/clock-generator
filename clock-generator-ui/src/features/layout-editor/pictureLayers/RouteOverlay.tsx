@@ -353,7 +353,8 @@ export function RouteOverlay() {
     const belt = tool !== null ? null : hovered ?? beltOf(first === undefined ? null : entityOf(first)) ?? beltOf(selected);
     const key = belt === null ? null : beltKeyOf(scene, belt);
     const traced_lane = useTracedLane(key);
-    const lane = belt !== null && hovered === null && first === undefined ? traced_lane : null;
+    const same_as_selected = selected !== null && selected.kind === 'belt' && key === beltKeyOf(scene, selected);
+    const lane = belt !== null && (same_as_selected || (hovered === null && first === undefined)) ? traced_lane : null;
     // another piece of the same belt has the same route
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const route = useMemo(() => belt === null ? null : beltTraceRouteOf(scene, entities, belt, lane, facts), [scene, entities, key, lane, facts]);

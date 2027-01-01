@@ -192,10 +192,13 @@ export function beltLabelsOf(input: BeltLabelInput): BeltLabel[] {
     const clamp = (value: number, length: number, most: number) => Math.max(EDGE_ROOM + 1, Math.min(most - length - EDGE_ROOM - 1, value));
     if (lod === 'overview') {
         if (!look.belts.numbers && !look.belts.items) return [];
+        const overview_gaps = [10, 22, 36, 52];
+        const overview_dirs = [[0, -1], [0, 1], [-1, 0], [1, 0]] as const;
         return belts.flatMap((belt): BeltLabel[] => {
             const contents = overviewContentsOf(belt, input);
             if (contents === null) return [];
             const { parts, width, height } = contents;
+            const edge = look.belts.colours ? beltColour(belt.place) : EDGE;
             const visible = belt.tiles
                 .map(({ x, y }) => ({ x: x * scale + camera.x, y: y * scale + camera.y }))
                 .filter(({ x, y }) => x >= 0 && x <= size.width && y >= 0 && y <= size.height);
@@ -205,7 +208,16 @@ export function beltLabelsOf(input: BeltLabelInput): BeltLabel[] {
                 const box = { left: Math.round(clamp(x - width / 2, width, size.width)), top: Math.round(clamp(y - height / 2, height, size.height)), width, height };
                 if (covers(box, placed)) continue;
                 placed.push(box);
-                return [{ first: belt.first, ...box, parts, edge: look.belts.colours ? beltColour(belt.place) : EDGE, leader: null }];
+                return [{ first: belt.first, ...box, parts, edge, leader: null }];
+            }
+            for (const gap of overview_gaps) for (const { x, y } of picks) for (const [dx, dy] of overview_dirs) {
+                const left = Math.round(clamp(dx !== 0 ? x + dx * (gap + width / 2) - width / 2 : x - width / 2, width, size.width));
+                const top = Math.round(clamp(dy !== 0 ? y + dy * (gap + height / 2) - height / 2 : y - height / 2, height, size.height));
+                const box = { left, top, width, height };
+                if (covers(box, placed)) continue;
+                const to = { x: Math.max(left, Math.min(left + width, x)), y: Math.max(top, Math.min(top + height, y)) };
+                placed.push(box);
+                return [{ first: belt.first, ...box, parts, edge, leader: { from: { x, y }, to } }];
             }
             return [];
         });

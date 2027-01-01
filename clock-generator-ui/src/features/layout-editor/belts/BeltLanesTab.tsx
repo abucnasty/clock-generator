@@ -619,11 +619,12 @@ function BeltLanesBody({ entity }: { entity: BeltEntity }) {
         [has_scene, scene, entities, entity, traced_lane, facts],
     );
     const show_lane_rates = layers_on?.has('lane-rates') === true;
+    const per_copy_suffix = config.setpoint.copies !== 1 ? ' per copy' : '';
     const lane_rate = show_lane_rates && belt !== null ? (belt_rates?.get(belt.line) ?? { kind: 'unknown' as const }) : null;
     const lane_rate_text = lane_rate === null ? ''
-        : lane_rate.kind === 'combined' ? ` · ${formatBeltRate(lane_rate.total)} at target across both lanes`
+        : lane_rate.kind === 'combined' ? ` · ${formatBeltRate(lane_rate.total)}${per_copy_suffix} at target across both lanes`
             : lane_rate.kind === 'lanes' && traced_lane !== null
-                ? ` · ${(traced_lane === 1 ? lane_rate.lane1 : lane_rate.lane2) === null ? '—' : `${formatBeltRate((traced_lane === 1 ? lane_rate.lane1 : lane_rate.lane2)!)} at target`}`
+                ? ` · ${(traced_lane === 1 ? lane_rate.lane1 : lane_rate.lane2) === null ? '—' : `${formatBeltRate((traced_lane === 1 ? lane_rate.lane1 : lane_rate.lane2)!)}${per_copy_suffix} at target`}`
                 : lane_rate.kind === 'unknown' ? ' · — at target' : '';
 
     const follow_choices: readonly [TracedLane, string][] = [[null, 'Whole belt'], [1, 'Lane 1'], [2, 'Lane 2']];

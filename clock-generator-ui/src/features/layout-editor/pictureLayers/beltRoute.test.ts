@@ -195,6 +195,40 @@ describe('beltTraceRouteOf', () => {
         expect(lane2.beside_uncertain).toHaveLength(2); // unfiltered + m1
     });
 
+    it('excludes blocked lanes and keeps the remaining lane certain for blacklist filters', () => {
+        const belt = beltEntity(1, 1);
+        const block_copper = inserterEntity(10, 1, {
+            source: { type: 'belt', id: 1 },
+            sink: { type: 'machine', id: 1 },
+            filters: [copper],
+            filter_mode: 'blacklist',
+        });
+        const m1 = machineEntity(20, 1);
+        const entities: EditorEntity[] = [belt, block_copper, m1];
+        const scene = routeSceneOf({
+            pieces: [piece({ entity_number: 1, x: 0.5, y: 0.5, lanes: [{ items: [copper] }, { items: [iron] }] })],
+            lines: [{ first: 1, place: 1 }],
+            layout: {
+                boxes: [machineBox(1, 1, 1)],
+                inserters: [{ id: 1, number: 1, x: 1, y: 3, direction: 0, ends: [], same_place: [] }],
+                not_clocked: [],
+            },
+        });
+        const by_key = new Map(scene.by_key);
+        by_key.set(belt.key, scene.by_key.get('piece:1')!);
+        by_key.set(block_copper.key, scene.by_key.get('inserter:1')!);
+        by_key.set(m1.key, scene.by_key.get('machine:1')!);
+        const keyed_scene = { ...scene, by_key };
+
+        const lane1 = beltTraceRouteOf(keyed_scene, entities, belt, 1, factsWith([0, 1]));
+        expect(lane1.beside_certain).toHaveLength(0);
+        expect(lane1.beside_uncertain).toHaveLength(0);
+
+        const lane2 = beltTraceRouteOf(keyed_scene, entities, belt, 2, factsWith([0, 1]));
+        expect(lane2.beside_certain).toHaveLength(2);
+        expect(lane2.beside_uncertain).toHaveLength(0);
+    });
+
     it('marks non-empty lane pickup certain when the other lane is known empty', () => {
         const belt = beltEntity(1, 1);
         const taker = inserterEntity(10, 1, {

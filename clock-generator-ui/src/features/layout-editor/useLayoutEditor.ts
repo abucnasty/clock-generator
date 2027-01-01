@@ -127,8 +127,8 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const show_lane_rates = layers_on.has('lane-rates');
     const { rates, target_outputs, rates_error } = useMachineRates(entities, config, rate_view, show_lane_rates);
     const belt_rates = useMemo(
-        () => show_lane_rates ? beltTargetRatesOf(entities, facts, target_outputs) : new Map(),
-        [show_lane_rates, entities, facts, target_outputs],
+        () => show_lane_rates ? beltTargetRatesOf(entities, facts, target_outputs, config.setpoint.copies) : new Map(),
+        [show_lane_rates, entities, facts, target_outputs, config.setpoint.copies],
     );
     const setpoint_limits = useSetpointLimits(entities, config);
     const scene = useMemo(() => {

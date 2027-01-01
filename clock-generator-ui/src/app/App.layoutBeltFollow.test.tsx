@@ -235,3 +235,39 @@ it('follows Lane 1 and Lane 2 from belt settings by keyboard and shows generator
         expect(document.querySelector('[data-belt-lane-trace]')).toBeNull();
     }, SLOW);
 });
+
+it('highlights the clicked lane immediately before the pointer leaves the belt', async () => {
+    const build = makeBuild(
+        [
+            at('turbo-transport-belt', -3.5, 0.5, { direction: 4 }),
+            at('fast-inserter', -2.5, 0.5, { direction: 12 }),
+            at('assembling-machine-2', -0.5, 0.5),
+            at('fast-inserter', 1.5, 0.5, { direction: 12 }),
+            at('turbo-transport-belt', 2.5, 0.5, { direction: 4 }),
+        ],
+        setValues([3], { recipe: 'iron-gear-wheel' }),
+        setBeltAdditions(1, { lane_2: { item: null } }),
+    );
+    const gear_build: LayoutBuild = {
+        ...build,
+        setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
+    };
+
+    const now = await openBuild(gear_build);
+    const surface = document.querySelector<HTMLElement>('[data-route-surface]')!;
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, x: 0, y: 0, toJSON: () => ({}) });
+    const camera = now().picture()!.camera();
+    const scale = camera.zoom * 24;
+    // Click directly on physical lane 1 (north edge, y - 0.22) of belt entity 5 (eastbound at 2.5, 0.5)
+    const client_x = 2.5 * scale + camera.x;
+    const client_y = (0.5 - 0.22) * scale + camera.y;
+    await act(async () => {
+        fireEvent.pointerMove(surface, { clientX: client_x, clientY: client_y, buttons: 0 });
+        fireEvent.pointerDown(surface, { clientX: client_x, clientY: client_y, button: 0, buttons: 1, pointerId: 1 });
+        fireEvent.pointerUp(surface, { clientX: client_x, clientY: client_y, button: 0, buttons: 0, pointerId: 1 });
+    });
+    // Pointer has NOT moved away or left the belt
+    await waitFor(() => {
+        expect(document.querySelector('[data-belt-lane-trace="1"]')).not.toBeNull();
+    }, SLOW);
+});
