@@ -1,3 +1,5 @@
+import { groupBy } from "./group-by";
+
 /**
  * Members in groups that grow as two of them are joined. Members are told apart as the keys of a Map are. The member added first
  * represents its group.
@@ -35,12 +37,6 @@ export class ConnectedComponents<T> {
 
     /** The groups in the order of their first members, each with its members in the order they were added */
     groups(): T[][] {
-        const groups = new Map<T, T[]>();
-        for (const member of this.places.keys()) {
-            const first = this.find(member);
-            if (!groups.has(first)) groups.set(first, []);
-            groups.get(first)!.push(member);
-        }
-        return [...groups.values()];
+        return [...groupBy(this.places.keys(), member => this.find(member)).values()];
     }
 }
