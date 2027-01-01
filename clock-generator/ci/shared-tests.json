@@ -96,6 +96,7 @@
  "src/crafting/candidates/fractional-window-cycle.test.ts",
  "src/crafting/candidates/loop-stock-bound.test.ts",
  "src/crafting/candidates/loop-windows.test.ts",
+ "src/crafting/candidates/margin-shift.test.ts",
  "src/crafting/candidates/metered-input-windows.test.ts",
  "src/crafting/candidates/metered-output-windows.test.ts",
  "src/crafting/candidates/metered-takers.test.ts",
