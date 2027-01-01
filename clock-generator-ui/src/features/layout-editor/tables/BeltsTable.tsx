@@ -78,9 +78,11 @@ function BeltDetails({ entity }: { entity: Belt }) {
             {shown.lanes.map(lane => {
                 const fact = shown.clocked_id !== null ? lane_facts?.of(shown.clocked_id, (lane.at + 1) as 1 | 2) : undefined;
                 const known = fact?.role !== undefined ? fact : undefined;
-                const end_kind = lane.end_kind ?? known?.end;
+                const end_settled_cleared = lane.end_cleared && lane.end_field.calculated.kind === 'calculated';
+                const sharing_settled_cleared = lane.sharing_cleared && lane.sharing_field.calculated.kind === 'calculated';
+                const end_kind = lane.end_kind ?? (end_settled_cleared ? undefined : known?.end);
                 const supply_val = lane.supply_rate ?? known?.capacity;
-                const sharing_val = lane.sharing ?? known?.sharing;
+                const sharing_val = lane.sharing ?? (sharing_settled_cleared ? undefined : known?.sharing);
                 const secondary_val = lane.consumption_per_second;
                 return <Box key={lane.at} component="section" aria-label={`Lane ${lane.at + 1}`}>
                     <Typography component="h4" variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>Lane {lane.at + 1}</Typography>
@@ -89,9 +91,9 @@ function BeltDetails({ entity }: { entity: Belt }) {
                             ? <><GameName key="item" id={lane.item} /> {!lane.item_field.is_stated && <Quiet>automatic</Quiet>}</>
                             : lane.item_field.is_stated ? <>empty <Quiet>set</Quiet></> : 'empty'],
                         lane.stack_size !== null && ['Stack size', <>{lane.stack_size} <Quiet>{lane.stack_field.is_stated ? 'override' : 'automatic'}</Quiet></>],
-                        secondary_val === undefined && (isTakenLane(fact) || lane.end_field.is_stated || lane.has_row_end) && [LANE_FACT_COPY.laneEnd, byOrigin(lane.end_field.is_stated, end_kind && LANE_FACT_COPY.ends[end_kind])],
+                        secondary_val === undefined && (isTakenLane(fact) || lane.end_field.is_stated || (!end_settled_cleared && lane.has_row_end)) && [LANE_FACT_COPY.laneEnd, byOrigin(lane.end_field.is_stated, end_kind && LANE_FACT_COPY.ends[end_kind])],
                         (isTakenLane(fact) || lane.supply_field.is_stated || lane.has_row_supply) && ['Supply rate', byOrigin(lane.supply_field.is_stated, supply_val === undefined ? undefined : perSecond(supply_val))],
-                        lane.row_lane !== null && isSharingShown(lane.row_lane, fact, copies) && [LANE_FACT_COPY.sharing, byOrigin(lane.sharing_field.is_stated, sharing_val && LANE_FACT_COPY.sharings[sharing_val])],
+                        lane.row_lane !== null && isSharingShown(sharing_settled_cleared ? { ...lane.row_lane, sharing: lane.sharing } : lane.row_lane, fact, copies) && [LANE_FACT_COPY.sharing, byOrigin(lane.sharing_field.is_stated, sharing_val && LANE_FACT_COPY.sharings[sharing_val])],
                         exports && ['Consumed', secondary_val === undefined ? 'Automatic' : byOrigin(lane.secondary_field.is_stated, perSecond(secondary_val))],
                         exports && fact?.by_product === true && lane.item !== null && ['By-product', LANE_FACT_COPY.byProductRate(itemLabel(lane.item))],
                     ]} />

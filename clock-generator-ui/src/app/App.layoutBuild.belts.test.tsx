@@ -23,11 +23,15 @@ const SLOW = { timeout: 10_000 };
 
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 let layout_read_count = 0;
+let beforeRead: () => Promise<void> = async () => {};
 
 vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
 vi.mock('@/worker/engineClient', () => ({
     askEngine: async (query: EngineQuery) => {
-        if (query.kind === 'layout-read') layout_read_count += 1;
+        if (query.kind === 'layout-read') {
+            layout_read_count += 1;
+            await beforeRead();
+        }
         const response = await worker({ type: 'query', requestId: 1, query: structuredClone(query) });
         if (response.type !== 'answer') throw new Error((response as { message: string }).message);
         return structuredClone(response.answer);
@@ -183,6 +187,7 @@ beforeAll(async () => {
 beforeEach(() => {
     pointerHits();
     layout_read_count = 0;
+    beforeRead = async () => {};
     pageWidth(1280);
     localStorage.clear();
     sessionStorage.clear();
@@ -994,4 +999,192 @@ it('shows Reset to 1 and restores 1 on an outside-section gear output belt with 
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     expect(savedEntity(5).lanes).toBeUndefined();
     expect((lane2().getByRole('spinbutton', { name: 'Stack size, Belt 2, lane 2' }) as HTMLInputElement).value).toBe('1');
+});
+
+function holdBeltRead(): { answer: () => void; fail: () => void } {
+    let settle!: { answer: () => void; fail: () => void };
+    const gate = new Promise<void>((resolve, reject) => {
+        settle = { answer: resolve, fail: () => reject(new Error('read failed in test')) };
+    });
+    beforeRead = () => gate;
+    return {
+        answer: () => { beforeRead = async () => {}; settle.answer(); },
+        fail: () => { beforeRead = async () => {}; settle.fail(); },
+    };
+}
+
+function beltLaneFactsInDetails(lane_num: 1 | 2): Record<string, string> {
+    const table = screen.getByRole('table', { name: 'Belts' });
+    const section = within(table).getByRole('region', { name: `Lane ${lane_num}` });
+    const out: Record<string, string> = {};
+    for (const dt of section.querySelectorAll('dt')) {
+        const key = dt.textContent?.trim() ?? '';
+        const val = dt.nextElementSibling?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+        out[key] = val;
+    }
+    return out;
+}
+
+async function openBeltDetails(belt_label: RegExp) {
+    await clickView('List');
+    if (screen.queryByRole('table', { name: 'Belts' }) === null) {
+        await click(screen.getByRole('button', { name: /^Belts \(/ }));
+    }
+    const details_btn = screen.getByRole('button', { name: belt_label });
+    if (details_btn.getAttribute('aria-expanded') !== 'true') await click(details_btn);
+}
+
+it('clears input and output lane_end without stale values while a read is pending or fails, keeping unstated defaults', async () => {
+    const base = makeBuild([
+        at('turbo-transport-belt', 0.5, 0.5, { direction: 4 }), // 1: input belt (calculated dead_end)
+        at('stack-inserter', 0.5, 1.5, { direction: 0 }), // 2
+        at('assembling-machine-3', 0.5, 3.5), // 3: gear assembler
+        at('stack-inserter', 0.5, 5.5, { direction: 0 }), // 4
+        at('turbo-transport-belt', 0.5, 6.5, { direction: 4 }), // 5: output belt (no pickups -> calculated lane_end null)
+    ], setValues([3], { recipe: 'iron-gear-wheel' }),
+    setBeltAdditions(1, { lane_1: { item: itemRef('iron-plate'), lane_end: 'infinite' }, lane_2: { item: null } }),
+    setBeltAdditions(5, { lane_2: { lane_end: 'dead_end' } }));
+
+    const single_build: LayoutBuild = {
+        ...base,
+        setpoint: { ...base.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
+    };
+    const now = await openBuild(single_build);
+
+    // Input belt (entity 1, lane 1): clear 'infinite' -> calculated 'dead_end'
+    await selectEntity(now, 1);
+    await openTab('Lanes');
+    const lane1 = () => within(document.querySelector('[data-belt-lane="1"]') as HTMLElement);
+    expect(lane1().getByRole('combobox', { name: 'Lane end, Belt 1, lane 1' }).textContent).toBe('Infinite');
+
+    const pending_input = holdBeltRead();
+    await act(async () => { now().edit(setBeltAdditions(1, { lane_1: { lane_end: undefined } })); });
+    expect(now().facts.read_state).toBe('reading');
+    expect(lane1().getByRole('combobox', { name: 'Lane end, Belt 1, lane 1' }).textContent).toContain('Dead end');
+    await openBeltDetails(/^Details of Belt 1\b/);
+    expect(beltLaneFactsInDetails(1)['Lane end']).toBe('Dead end automatic');
+
+    await act(async () => { pending_input.fail(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('failed'), SLOW);
+    expect(beltLaneFactsInDetails(1)['Lane end']).toBe('Dead end automatic');
+    await clickView('Layout');
+    expect(lane1().getByRole('combobox', { name: 'Lane end, Belt 1, lane 1' }).textContent).toContain('Dead end');
+
+    await act(async () => { now().edit(setBeltAdditions(1, { lane_1: { supply_rate: 10 } })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().undo(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(lane1().getByRole('combobox', { name: 'Lane end, Belt 1, lane 1' }).textContent).toContain('Dead end');
+    await openBeltDetails(/^Details of Belt 1\b/);
+    expect(beltLaneFactsInDetails(1)['Lane end']).toBe('Dead end automatic');
+
+    // Output belt (entity 5, lane 2): clear 'dead_end' -> hidden in List, Not set in Lanes while pending/failed, Infinite default after read
+    await clickView('Layout');
+    await selectEntity(now, 5);
+    await openTab('Lanes');
+    const lane2 = () => within(document.querySelector('[data-belt-lane="2"]') as HTMLElement);
+    expect(lane2().getByRole('combobox', { name: 'Lane end, Belt 2, lane 2' }).textContent).toBe('Dead end');
+
+    const pending_output = holdBeltRead();
+    await act(async () => { now().edit(setBeltAdditions(5, { lane_2: { lane_end: undefined } })); });
+    expect(now().facts.read_state).toBe('reading');
+    expect(lane2().getByRole('combobox', { name: 'Lane end, Belt 2, lane 2' }).textContent).toBe('Not set');
+    await openBeltDetails(/^Details of Belt 2\b/);
+    expect(beltLaneFactsInDetails(2)['Lane end']).toBeUndefined();
+
+    await act(async () => { pending_output.fail(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('failed'), SLOW);
+    expect(beltLaneFactsInDetails(2)['Lane end']).toBeUndefined();
+    await clickView('Layout');
+    expect(lane2().getByRole('combobox', { name: 'Lane end, Belt 2, lane 2' }).textContent).toBe('Not set');
+
+    await act(async () => { now().edit(setBeltAdditions(5, { lane_2: { supply_rate: 10 } })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().undo(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(lane2().getByRole('combobox', { name: 'Lane end, Belt 2, lane 2' }).textContent).toContain('Infinite');
+    await openBeltDetails(/^Details of Belt 2\b/);
+    expect(beltLaneFactsInDetails(2)['Lane end']).toBeUndefined();
+});
+
+it('clears single-copy and multi-copy lane sharing without stale values while a read is pending or fails', async () => {
+    // Part A: single copy (copies: 1) -> clearing stated 'per_copy' hides Sharing in List and Lanes immediately
+    const single_base = makeBuild([
+        at('turbo-transport-belt', 0.5, 0.5, { direction: 4 }), // 1
+        at('stack-inserter', 0.5, 1.5, { direction: 0 }), // 2
+        at('assembling-machine-3', 0.5, 3.5), // 3
+    ], setValues([3], { recipe: 'iron-gear-wheel' }),
+    setBeltAdditions(1, { lane_1: { item: itemRef('iron-plate'), sharing: 'per_copy' }, lane_2: { item: null } }));
+    const now1 = await openBuild({
+        ...single_base,
+        setpoint: { ...single_base.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
+    });
+    await selectEntity(now1, 1);
+    await openTab('Lanes');
+    const singleLane1 = () => within(document.querySelector('[data-belt-lane="1"]') as HTMLElement);
+    expect(singleLane1().getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toBe('Per copy');
+
+    const pending_single = holdBeltRead();
+    await act(async () => { now1().edit(setBeltAdditions(1, { lane_1: { sharing: undefined } })); });
+    expect(now1().facts.read_state).toBe('reading');
+    expect(singleLane1().queryByRole('combobox', { name: 'Sharing, Belt 1, lane 1' })).toBeNull();
+    await openBeltDetails(/^Details of Belt 1\b/);
+    expect(beltLaneFactsInDetails(1)['Sharing']).toBeUndefined();
+
+    await act(async () => { pending_single.fail(); });
+    await waitFor(() => expect(now1().facts.read_state).toBe('failed'), SLOW);
+    expect(beltLaneFactsInDetails(1)['Sharing']).toBeUndefined();
+
+    await act(async () => { now1().edit(setBeltAdditions(1, { lane_1: { supply_rate: 10 } })); });
+    await waitFor(() => expect(now1().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now1().undo(); });
+    await waitFor(() => expect(now1().facts.read_state).toBe('current'), SLOW);
+    expect(beltLaneFactsInDetails(1)['Sharing']).toBeUndefined();
+
+    cleanup();
+    (EDITOR_PARTS as EditorPart[]).length = own_parts;
+
+    // Part B: two identical units placed on one shared belt -> geometry infers 'shared' -> override 'per_copy' -> clear
+    const multi_base = makeBuild([
+        at('turbo-transport-belt', 0.5, 0.5, { direction: 4 }), // 1
+        at('turbo-transport-belt', 1.5, 0.5, { direction: 4 }), // 2
+        at('turbo-transport-belt', 2.5, 0.5, { direction: 4 }), // 3
+        at('turbo-transport-belt', 3.5, 0.5, { direction: 4 }), // 4
+        at('turbo-transport-belt', 4.5, 0.5, { direction: 4 }), // 5
+        at('turbo-transport-belt', 5.5, 0.5, { direction: 4 }), // 6
+        at('stack-inserter', 1.5, 1.5, { direction: 0 }), // 7
+        at('assembling-machine-3', 1.5, 3.5), // 8
+        at('stack-inserter', 5.5, 1.5, { direction: 0 }), // 9
+        at('assembling-machine-3', 5.5, 3.5), // 10
+    ], setValues([8, 10], { recipe: 'iron-gear-wheel' }),
+    setBeltAdditions(1, { lane_1: { item: itemRef('iron-plate'), sharing: 'per_copy' }, lane_2: { item: null } }));
+    const now2 = await openBuild({
+        ...multi_base,
+        setpoint: { ...multi_base.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 2 },
+    });
+    await selectEntity(now2, 1);
+    await openTab('Lanes');
+    const multiLane1 = () => within(document.querySelector('[data-belt-lane="1"]') as HTMLElement);
+    expect(multiLane1().getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toBe('Per copy');
+
+    const pending_sharing = holdBeltRead();
+    await act(async () => { now2().edit(setBeltAdditions(1, { lane_1: { sharing: undefined } })); });
+    expect(now2().facts.read_state).toBe('reading');
+    expect(multiLane1().getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toContain('Shared');
+    await openBeltDetails(/^Details of Belt 1\b/);
+    expect(beltLaneFactsInDetails(1)['Sharing']).toBe('Shared automatic');
+
+    await act(async () => { pending_sharing.fail(); });
+    await waitFor(() => expect(now2().facts.read_state).toBe('failed'), SLOW);
+    expect(beltLaneFactsInDetails(1)['Sharing']).toBe('Shared automatic');
+    await clickView('Layout');
+    expect(multiLane1().getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toContain('Shared');
+
+    await act(async () => { now2().edit(setBeltAdditions(1, { lane_1: { supply_rate: 10 } })); });
+    await waitFor(() => expect(now2().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now2().undo(); });
+    await waitFor(() => expect(now2().facts.read_state).toBe('current'), SLOW);
+    expect(multiLane1().getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toContain('Shared');
+    await openBeltDetails(/^Details of Belt 1\b/);
+    expect(beltLaneFactsInDetails(1)['Sharing']).toBe('Shared automatic');
 });

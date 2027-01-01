@@ -14,7 +14,7 @@ import { useBuildEditor } from '../editorPart';
 import { useFieldDraftState } from '../inserters/inserterDrafts';
 import type { LaneNumber, StatedBelt, StatedLane } from '../model/belts';
 import type { EditorEntity } from '../model/entities';
-import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
+import { calculatedValueOf, isClearedLaneField, resolvedFieldOf } from '../model/resolved';
 import { revealQuestion } from '../questions/revealBus';
 import { useTypedStep } from '../useTypedStep';
 import {
@@ -340,18 +340,26 @@ function BeltLaneSection({
     const end_values = stated.lane_end ?? [];
     const end_is_set = end_values.length === 1;
     const end_stated = end_is_set ? end_values[0].value as LaneEnd['kind'] : undefined;
+    const end_field = resolvedFieldOf(entity, facts, 'lane_end', lane);
+    const end_cleared = isClearedLaneField(entity, facts, 'lane_end', lane);
     const calc_end = end_is_set
-        ? calculatedValueOf(resolvedFieldOf(entity, facts, 'lane_end', lane)) ?? undefined
-        : lane_fact?.end ?? row_lane?.lane_end?.kind;
+        ? calculatedValueOf(end_field) ?? undefined
+        : end_cleared && end_field.calculated.kind === 'calculated'
+            ? end_field.calculated.value ?? undefined
+            : lane_fact?.end ?? row_lane?.lane_end?.kind;
     const end_conflict = beltConflictFor(facts, belt, 'lane_end', lane);
 
     // 6. Sharing
     const sharing_values = stated.sharing ?? [];
     const sharing_is_set = sharing_values.length === 1;
     const sharing_stated = sharing_is_set ? sharing_values[0].value as LaneSharing : undefined;
+    const sharing_field = resolvedFieldOf(entity, facts, 'sharing', lane);
+    const sharing_cleared = isClearedLaneField(entity, facts, 'sharing', lane);
     const calc_sharing = sharing_is_set
-        ? calculatedValueOf(resolvedFieldOf(entity, facts, 'sharing', lane)) ?? undefined
-        : copies > 1 ? (lane_fact?.sharing ?? row_lane?.sharing) : undefined;
+        ? calculatedValueOf(sharing_field) ?? undefined
+        : sharing_cleared && sharing_field.calculated.kind === 'calculated'
+            ? sharing_field.calculated.value ?? undefined
+            : copies > 1 ? (lane_fact?.sharing ?? row_lane?.sharing) : undefined;
     const sharing_conflict = beltConflictFor(facts, belt, 'sharing', lane);
     const sharing_question = facts.questions.find(question =>
         question.kind === 'lane-sharing' && question.subject.entity_number === belt.line);

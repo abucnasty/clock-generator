@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
 import type { FactorioData, LayoutBuild } from 'clock-generator/browser';
-import { editInOneStep, EnableControlMode, itemRef, placeEntities, removeEntities, setEntityAdditions, setValues, type NewEntity } from 'clock-generator/light';
+import { editInOneStep, EnableControlMode, itemRef, placeEntities, removeEntities, setBeltAdditions, setEntityAdditions, setValues, type NewEntity } from 'clock-generator/light';
 import dataJson from 'clock-generator/resources/data-filtered.json?raw';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
@@ -2261,4 +2261,102 @@ it('handles unanswered circuit inserter rules through the page: Block list exclu
     await waitFor(() => expect(now().facts.blockers.paste_causes.filter(c => c.entity_number === 8)).toEqual([]), SLOW);
     await act(async () => { now().undo(); });
     expect(recordIn(savedBuild(), 8).circuit_set).toEqual({ filters: null });
+});
+
+it('clears front-end supply without showing a stale value in Connections while a read is pending or fails (external and build-filled belts)', async () => {
+    const at = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x, y }, ...more });
+    let build = emptyLayoutForm(inputs.research)._layout!.build;
+    const apply = (edit: ReturnType<typeof placeEntities> | ReturnType<typeof setValues> | ReturnType<typeof setEntityAdditions> | ReturnType<typeof setBeltAdditions>) => {
+        const outcome = edit(build, edit_data);
+        if (outcome.kind !== 'edited') throw new Error(outcome.reason);
+        build = outcome.build;
+    };
+    // Build-filled front pickup (1..8): infinity chest -> inserter -> gear assembler -> inserter -> belt -> front-pickup inserter (7) -> steel chest
+    // External front pickup (9..12): belt (9,10) with stated item -> front-pickup inserter (11) -> steel chest (12)
+    apply(placeEntities([
+        at('infinity-chest', -5.5, 4.5), // 1
+        at('stack-inserter', -4.5, 4.5, { direction: 12 }), // 2
+        at('assembling-machine-3', -2.5, 4.5), // 3: gear assembler (build-filled belt source)
+        at('stack-inserter', -0.5, 4.5, { direction: 12 }), // 4: drops gears onto belt 5
+        at('turbo-transport-belt', 0.5, 4.5, { direction: 4 }), // 5
+        at('turbo-transport-belt', 1.5, 4.5, { direction: 4 }), // 6
+        at('stack-inserter', 2.5, 4.5, { direction: 12 }), // 7: build-filled front pickup (calculated null)
+        at('steel-chest', 3.5, 4.5), // 8
+        at('turbo-transport-belt', 0.5, 10.5, { direction: 4 }), // 9
+        at('turbo-transport-belt', 1.5, 10.5, { direction: 4 }), // 10
+        at('stack-inserter', 2.5, 10.5, { direction: 12 }), // 11: external front pickup (calculated 'kept_fed')
+        at('steel-chest', 3.5, 10.5), // 12
+    ]));
+    apply(setValues([1], {
+        infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false },
+    }));
+    apply(setValues([3], { recipe: 'iron-gear-wheel' }));
+    apply(setBeltAdditions(9, { lane_1: { item: itemRef('copper-plate') }, lane_2: { item: null } }));
+    apply(setEntityAdditions([7, 11], { front_end_supply: 'moving' }));
+
+    const now = await openBuild(build);
+    const readSupplyInList = async (entity_number: number): Promise<string> => {
+        await openList('Inserters');
+        const label = now().entityOf(entity_number)!.label!;
+        const details_btn = screen.getByRole('button', { name: new RegExp(`^Details of ${label}\\b`) });
+        if (details_btn.getAttribute('aria-expanded') !== 'true') await click(details_btn);
+        const table = screen.getByRole('table', { name: 'Inserters' });
+        const dt = within(table).getAllByText('Front-end supply').find(el => el.tagName === 'DT');
+        return dt?.nextElementSibling?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    };
+
+    // Case 1: External belt (entity 11, calculated 'kept_fed')
+    await act(async () => { now().select([11]); });
+    await click(inSettings().getByRole('tab', { name: 'Connections' }));
+    expect(inSettings().getByRole('combobox', { name: 'Front-end supply' }).textContent).toBe('Under-fed and moving');
+
+    const pending_ext = holdRead();
+    await click(inSettings().getByRole('button', { name: 'Clear supply' }));
+    expect(now().facts.read_state).toBe('reading');
+    // Side panel (Connections) while pending: immediately shows Full and kept fed (not stale Under-fed and moving)
+    expect(inSettings().getByRole('combobox', { name: 'Front-end supply' }).textContent).toBe('Full and kept fed');
+    expect(await readSupplyInList(11)).toBe('Full and kept fed, automatic');
+
+    // After read fails: same non-stale Full and kept fed
+    await act(async () => { pending_ext.fail(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('failed'), SLOW);
+    expect(await readSupplyInList(11)).toBe('Full and kept fed, automatic');
+    await clickView('Layout');
+    expect(inSettings().getByRole('combobox', { name: 'Front-end supply' }).textContent).toBe('Full and kept fed');
+
+    // After successful read: still Full and kept fed
+    await act(async () => { now().edit(setValues([11], { override_stack_size: 4 })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().undo(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(inSettings().getByRole('combobox', { name: 'Front-end supply' }).textContent).toBe('Full and kept fed');
+    expect(await readSupplyInList(11)).toBe('Full and kept fed, automatic');
+
+    // Case 2: Build-filled belt (entity 7, calculated null)
+    await clickView('Layout');
+    await act(async () => { now().select([7]); });
+    await click(inSettings().getByRole('tab', { name: 'Connections' }));
+    expect(inSettings().getByRole('combobox', { name: 'Front-end supply' }).textContent).toBe('Under-fed and moving');
+
+    const pending_built = holdRead();
+    await click(inSettings().getByRole('button', { name: 'Clear supply' }));
+    expect(now().facts.read_state).toBe('reading');
+    // Side panel while pending: immediately shows Not set (not stale Under-fed and moving)
+    expect(inSettings().getByRole('combobox', { name: 'Front-end supply' }).textContent).toBe('Not set');
+    expect(await readSupplyInList(7)).toBe('Not set');
+
+    // After read fails: same Not set
+    await act(async () => { pending_built.fail(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('failed'), SLOW);
+    expect(await readSupplyInList(7)).toBe('Not set');
+    await clickView('Layout');
+    expect(inSettings().getByRole('combobox', { name: 'Front-end supply' }).textContent).toBe('Not set');
+
+    // After successful read: still Not set
+    await act(async () => { now().edit(setValues([7], { override_stack_size: 4 })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().undo(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(inSettings().getByRole('combobox', { name: 'Front-end supply' }).textContent).toBe('Not set');
+    expect(await readSupplyInList(7)).toBe('Not set');
 });

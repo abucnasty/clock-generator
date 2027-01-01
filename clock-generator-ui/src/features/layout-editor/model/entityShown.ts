@@ -1,4 +1,4 @@
-import { ChestType, isItemQuality, type ItemRef, type RecipeRef } from 'clock-generator/light';
+import { ChestType, isItemQuality, type EditData, type ItemRef, type RecipeRef } from 'clock-generator/light';
 import type { LayoutBuild } from 'clock-generator/browser';
 import type {
     BeltFormData,
@@ -20,6 +20,7 @@ import {
     chestInfinityRowsOf,
     chestRequestRowsOf,
     chestSlotFilterRowsOf,
+    rawRecordDisplayOf,
     type ChestInfinityRows,
     type ChestRequestRows,
     type ChestSlotFilterRows,
@@ -30,6 +31,7 @@ import {
     entityRowOf,
     hasStaleReadType,
     inserterFiltersOriginOf,
+    isClearedLaneField,
     readHandOf,
     resolvedFieldOf,
     settledValueOf,
@@ -76,6 +78,7 @@ export function shownChestOf(
     build: LayoutBuild,
     facts: RowFacts,
     known_items?: ReadonlySet<string>,
+    edit_data?: EditData | null,
 ): ShownChest {
     const row = entityRowOf(entity, facts);
     const in_clock = entity.row !== null;
@@ -94,7 +97,8 @@ export function shownChestOf(
     const live_contents = entity.stated.contents ?? [];
     const live_slot_filters = slot_filters.counted;
     const live_remove_cargo = Boolean(settledValueOf(remove_cargo_field, silo_row !== null ? Boolean(silo_row.remove_cargo) : false));
-    const live_recipe_quality = entity.stated.recipe_quality ?? silo_row?.recipe_quality;
+    const unknown_recipe_quality = is_rocket_silo ? rawRecordDisplayOf(build, entity.entity_number).unknown_recipe_quality : null;
+    const live_recipe_quality = entity.stated.recipe_quality ?? (unknown_recipe_quality !== null ? silo_row?.recipe_quality : 'normal');
     const live_quality = isItemQuality(entity.quality) ? entity.quality : (row !== null && 'quality' in row ? row.quality : undefined);
 
     const requested_items: readonly ItemRef[] = stale_type
@@ -183,6 +187,7 @@ export function shownChestOf(
                         : []),
                 ];
 
+    const prototype_slots = edit_data?.[entity.prototype]?.inventory_size;
     return {
         row,
         in_clock,
@@ -191,7 +196,7 @@ export function shownChestOf(
         is_infinity,
         is_rocket_silo,
         chest_type: row?.type ?? null,
-        buffer_storage_size: row !== null && isBufferChest(row) ? (entity.stated.slot_limit ?? row.storage_size) : null,
+        buffer_storage_size: row !== null && isBufferChest(row) ? (entity.stated.slot_limit ?? prototype_slots ?? row.storage_size) : null,
         buffer_item_filter: row !== null && isBufferChest(row) ? (row.item_filter ?? null) : null,
         container_summary,
         infinity,
@@ -429,12 +434,14 @@ export interface ShownBeltLane {
     stack_size: number | null;
     end_field: ResolvedFieldValue<ResolvedValueTypes['lane_end']>;
     end_kind: ResolvedValueTypes['lane_end'] | undefined;
+    end_cleared: boolean;
     has_row_end: boolean;
     supply_field: ResolvedFieldValue<ResolvedValueTypes['supply_rate']>;
     supply_rate: number | undefined;
     has_row_supply: boolean;
     sharing_field: ResolvedFieldValue<ResolvedValueTypes['sharing']>;
     sharing: ResolvedValueTypes['sharing'] | undefined;
+    sharing_cleared: boolean;
     secondary_field: ResolvedFieldValue<ResolvedValueTypes['secondary_setpoint']>;
     consumption_per_second: number | undefined;
 }
@@ -484,12 +491,14 @@ export function shownBeltOf(entity: EntityOf<'belt'>, facts: RowFacts): ShownBel
             stack_size: stale_type ? null : settledValueOf(stack_field, row_lane?.stack_size),
             end_field,
             end_kind: settledValueOf(end_field, row_lane?.lane_end?.kind) ?? undefined,
+            end_cleared: isClearedLaneField(entity, facts, 'lane_end', lane_num),
             has_row_end: row_lane?.lane_end !== undefined,
             supply_field,
             supply_rate: settledValueOf(supply_field, row_lane?.supply_rate) ?? undefined,
             has_row_supply: row_lane?.supply_rate !== undefined,
             sharing_field,
             sharing: settledValueOf(sharing_field, row_lane?.sharing) ?? undefined,
+            sharing_cleared: isClearedLaneField(entity, facts, 'sharing', lane_num),
             secondary_field,
             consumption_per_second: settledValueOf(secondary_field, row_lane?.consumption_per_second) ?? undefined,
         };

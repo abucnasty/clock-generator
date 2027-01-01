@@ -5,6 +5,7 @@ import { CHEST_TYPE_LABELS, isBufferChest, isInfinityChest, isRocketSilo } from 
 import { useBuildEditor } from '../editorPart';
 import { RowEntityLink } from '../machines/MachineEntityLink';
 import type { EditorEntity } from '../model/entities';
+import { resolvedFieldOf, settledValueOf } from '../model/resolved';
 import { Facts, Items } from '../tables/cells';
 import { chestConnectionsOf, chestRowOf, type ChestEntity } from './containerState';
 
@@ -42,13 +43,17 @@ function ChestConnectionsBody({ entity }: { entity: ChestEntity }) {
             ? row.item_filter.flatMap(filter => filter.item_name ? [filter.item_name] : [])
             : [];
 
+    const live_remove_cargo = isRocketSilo(row)
+        ? settledValueOf(resolvedFieldOf(entity, facts, 'remove_cargo'), Boolean(row.remove_cargo)) === true
+        : false;
+
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
         {facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
         <Facts facts={[
             ['Modelled as', CHEST_TYPE_LABELS[row.type]],
             isBufferChest(row) && ['Holds', items.length > 0 ? <Items items={items} /> : 'None'],
             isInfinityChest(row) && ['Filters', items.length > 0 ? <Items items={items} /> : row.remove_unfiltered_items ? 'Removes all items' : 'None'],
-            isRocketSilo(row) && ['Rocket cargo', row.remove_cargo ? 'Removed continuously' : 'Kept in silo'],
+            isRocketSilo(row) && ['Rocket cargo', live_remove_cargo ? 'Removed continuously' : 'Kept in silo'],
             ['Filled by', <LinkList refs={incoming} empty="Nothing" />],
             ['Taken from by', <LinkList refs={connections.outgoing_inserters} empty="Nothing" />],
         ]} />

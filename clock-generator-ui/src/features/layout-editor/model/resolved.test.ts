@@ -1105,4 +1105,58 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
         const belt_pending_ent = belt_pending.entities.find((e): e is Extract<EditorEntity, { kind: 'belt' }> => e.entity_number === setup.belt && e.kind === 'belt')!;
         expect(shownBeltOf(belt_pending_ent, { ...belt_pending.facts, read_state: 'reading' }).lanes[0].supply_rate).toBeUndefined();
     });
+
+    it('clears rocket silo recipe_quality back to normal while a read is pending or fails', () => {
+        const stated = readOf(applyEdits(ready_base, setValues([setup.silo], { recipe_quality: 'rare' })));
+        const stated_silo = stated.entities.find((e): e is Extract<EditorEntity, { kind: 'chest' }> => e.entity_number === setup.silo && e.kind === 'chest')!;
+        expect(shownChestOf(stated_silo, stated.build, stated.facts).container_summary).toMatchObject({ recipe_quality: 'rare' });
+
+        const cleared_build = applyEdits(stated.build, setValues([setup.silo], { recipe_quality: undefined }));
+        const pending_form = layoutForm(cleared_build, stated.read);
+        const pending_entities = editorEntitiesOf(cleared_build, pending_form, stated.facts.read_entity_type_of);
+        const pending_facts = factsOf(cleared_build, stated.read);
+        const pending_silo = pending_entities.find((e): e is Extract<EditorEntity, { kind: 'chest' }> => e.entity_number === setup.silo && e.kind === 'chest')!;
+
+        expect(shownChestOf(pending_silo, cleared_build, { ...pending_facts, read_state: 'reading' }).container_summary).toMatchObject({ recipe_quality: 'normal' });
+        expect(shownChestOf(pending_silo, cleared_build, { ...pending_facts, read_state: 'failed' }).container_summary).toMatchObject({ recipe_quality: 'normal' });
+
+        const after_read = readOf(cleared_build);
+        const after_silo = after_read.entities.find((e): e is Extract<EditorEntity, { kind: 'chest' }> => e.entity_number === setup.silo && e.kind === 'chest')!;
+        expect(shownChestOf(after_silo, after_read.build, after_read.facts).container_summary).toMatchObject({ recipe_quality: 'normal' });
+    });
+
+    it('clears buffer chest slot_limit back to prototype slots via edit_data while pending or failed and preserves explicit zero', () => {
+        const chest_build = applyEdits(
+            emptyBuild(),
+            placeEntities([
+                at('infinity-chest', 0.5, 2.5),
+                at('stack-inserter', 0.5, 1.5, { direction: 8 }),
+                at('steel-chest', 0.5, 0.5),
+            ]),
+        );
+        const inf = chest_build.entities.find(e => e.prototype === 'infinity-chest')!.entity_number;
+        const steel = chest_build.entities.find(e => e.prototype === 'steel-chest')!.entity_number;
+        const stated = readOf(applyEdits(
+            chest_build,
+            setValues([inf], { infinity_settings: { filters: [{ name: 'iron-plate', count: 100, mode: 'at-least', index: 1 }], remove_unfiltered_items: false } }),
+            setValues([steel], { bar: 10 }),
+        ));
+        const stated_chest = stated.entities.find((e): e is Extract<EditorEntity, { kind: 'chest' }> => e.entity_number === steel && e.kind === 'chest')!;
+        expect(shownChestOf(stated_chest, stated.build, stated.facts, undefined, edit_data).buffer_storage_size).toBe(10);
+
+        const cleared_build = applyEdits(stated.build, setValues([steel], { bar: undefined }));
+        const pending_entities = editorEntitiesOf(cleared_build, layoutForm(cleared_build, stated.read), stated.facts.read_entity_type_of);
+        const pending_facts = factsOf(cleared_build, stated.read);
+        const pending_chest = pending_entities.find((e): e is Extract<EditorEntity, { kind: 'chest' }> => e.entity_number === steel && e.kind === 'chest')!;
+        expect(shownChestOf(pending_chest, cleared_build, { ...pending_facts, read_state: 'reading' }, undefined, edit_data).buffer_storage_size).toBe(48);
+        expect(shownChestOf(pending_chest, cleared_build, { ...pending_facts, read_state: 'failed' }, undefined, edit_data).buffer_storage_size).toBe(48);
+        // Without edit_data, falls back to the last read's row storage_size
+        expect(shownChestOf(pending_chest, cleared_build, { ...pending_facts, read_state: 'reading' }).buffer_storage_size).toBe(10);
+
+        // Explicit zero stays 0 rather than falling back to 48
+        const zero_build = applyEdits(stated.build, setValues([steel], { bar: 0 }));
+        const zero_entities = editorEntitiesOf(zero_build, layoutForm(zero_build, stated.read), stated.facts.read_entity_type_of);
+        const zero_chest = zero_entities.find((e): e is Extract<EditorEntity, { kind: 'chest' }> => e.entity_number === steel && e.kind === 'chest')!;
+        expect(shownChestOf(zero_chest, zero_build, { ...factsOf(zero_build, stated.read), read_state: 'reading' }, undefined, edit_data).buffer_storage_size).toBe(0);
+    });
 });

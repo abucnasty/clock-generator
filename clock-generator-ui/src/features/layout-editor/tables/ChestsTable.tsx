@@ -33,9 +33,9 @@ function ChestSettings({ shown }: { shown: ShownChest }) {
 
 /** The slots or the stock of a chest, one by one */
 function ChestDetails({ entity }: { entity: Chest }) {
-    const { build, facts } = useBuildEditor();
+    const { build, edit_data, facts } = useBuildEditor();
     const { itemLabel } = useGameNames();
-    const shown = shownChestOf(entity, build, facts);
+    const shown = shownChestOf(entity, build, facts, undefined, edit_data);
     const note = shown.in_clock
         ? null
         : shown.outside_section
@@ -64,13 +64,13 @@ function ChestLead({ chest }: { chest: Chest }) {
 const lead = { header: 'Chest', cell: (chest: Chest) => <ChestLead chest={chest} /> };
 
 export function ChestsTable() {
-    const { build, entities, facts } = useBuildEditor();
+    const { build, edit_data, entities, facts } = useBuildEditor();
     const { iconLabel } = useGameNames();
     const chests = useMemo(() => listedOf(entities, ['chest']) as Chest[], [entities]);
     const countOf = useMemo(() => inserterCountsOf(entities), [entities]);
     const shown_map = useMemo(
-        () => new Map(chests.map(chest => [chest.entity_number, shownChestOf(chest, build, facts)])),
-        [chests, build, facts],
+        () => new Map(chests.map(chest => [chest.entity_number, shownChestOf(chest, build, facts, undefined, edit_data)])),
+        [chests, build, facts, edit_data],
     );
     const columns = useMemo((): EntityColumn<Chest>[] => [
         { key: 'type', header: 'Type', cell: ({ prototype }) => iconLabel(prototype) },
