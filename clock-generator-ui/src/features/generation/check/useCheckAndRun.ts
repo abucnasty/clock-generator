@@ -29,6 +29,7 @@ import type { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import type { OutputChestIssue } from '@/utils/outputChestIssues';
 import type { WorkflowView } from '@/components/WorkflowBar';
 import { useMachinesMax } from '@/hooks/useMachineFacts';
+import { QUERY_LIMIT_MS } from '@/hooks/useDelayedEngineQuery';
 import { useTargetRateMax } from '@/hooks/useTargetRateMax';
 import { useNotify } from '@/hooks/useMessages';
 import type { BuildMutationSnapshot, useConfigForm } from '@/features/configuration';
@@ -56,9 +57,11 @@ interface UseCheckAndRunArgs {
     validation: ValidationState;
     check_status: CheckStatus;
     checked_coverage: LiveCoverage | null;
-    coverage_query?: { settled: boolean; failed: boolean; error: unknown };
-    query_attempt?: number;
-    retryQueries?: () => void;
+    coverage_query?: { settled: boolean; failed: boolean; late?: boolean; error: unknown };
+    coverage_attempt?: number;
+    rate_attempt?: number;
+    wait_again?: number;
+    retryQueries?: (failures: readonly { kind: 'coverage' | 'rate-limit'; late?: boolean }[]) => void;
     checked_plan: ValidatedResponse['validation'] | null;
     chest_issues: OutputChestIssue[];
     output_generation_issues: ReturnType<typeof useOutputTransfers>['generationIssues'];
@@ -92,7 +95,7 @@ interface UseCheckAndRunArgs {
 /** Check and Generate for the open build: what blocks it, the next step, and the stale-safe repeated-unit conversion. */
 export function useCheckAndRun({
     config, engine_config, config_key, rows_wait, readRowsAgain, is_initialized, is_running,
-    run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, coverage_query = { settled: true, failed: false, error: null }, query_attempt = 0, retryQueries, checked_plan,
+    run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, coverage_query = { settled: true, failed: false, late: false, error: null }, coverage_attempt = 0, rate_attempt = 0, wait_again = 0, retryQueries, checked_plan,
     chest_issues, output_generation_issues, game_names,
     resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand, blueprint_string,
     results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, isEditing,
@@ -128,7 +131,7 @@ export function useCheckAndRun({
         comes_back: resultComesBack(machine, config.inserters, config.setpoint.item) })), [config.machines, config.inserters, config.setpoint.item]);
     const machines_only_max = useMachinesMax(config.setpoint.item, machines_with_return, target_counts);
     // the engine's own limit, which counts the inserters and belts too, as the check that refuses a target above it does
-    const feasible_max = useTargetRateMax(engine_config, is_initialized && rows_wait === null, query_attempt);
+    const feasible_max = useTargetRateMax(engine_config, is_initialized && rows_wait === null, rate_attempt, config._layout === undefined ? undefined : QUERY_LIMIT_MS, wait_again);
     // a machine with an unknown recipe might make the target: the most the others make says nothing of the build then
     const has_unknown_recipe = config.machines.some(machine => isUnknownRecipe(machine.recipe, crafting_machines));
     const machines_max = useMemo(() => has_unknown_recipe ? null : rateMaxOf(machines_only_max, feasible_max, config.setpoint.items_per_second),
@@ -205,9 +208,9 @@ export function useCheckAndRun({
             coverage: coverage_query,
             needs_rate_limit: Boolean(engine_config.setpoint.item),
             rate_limit: feasible_max,
-            repeated: query_attempt > 0,
+            repeated: coverage_attempt > 0 || rate_attempt > 0 || wait_again > 0,
         }),
-        [config._layout, is_initialized, rows_wait, coverage_query, engine_config.setpoint.item, feasible_max, query_attempt],
+        [config._layout, is_initialized, rows_wait, coverage_query, engine_config.setpoint.item, feasible_max, coverage_attempt, rate_attempt, wait_again],
     );
     const published_layout_state = usePublishedBuildState(config._layout?.build, config.setpoint, validation_issues);
     const layout_state = useMemo(
@@ -289,14 +292,14 @@ export function useCheckAndRun({
         // read at the press: a conversion starting in the same frame has not rendered yet
         if (rows_wait === 'failed') readRowsAgain();
         if (layout_query_failed) {
-            retryQueries?.();
+            retryQueries?.(layout_wait.failures);
             return { kind: 'wait' } as D;
         }
         const decision = decide({ initialized: is_initialized && rows_wait === null, generating: generating || conversion_pending_ref.current, check_status, problems: issues, last_check_crashed: check_crashed });
         // running the build accepts it: an Undo offered before this press ends here, once (not when the check's own generation starts later)
         if (startsRun(decision)) withdrawUndo();
         return decision;
-    }, [cancelRestore, is_initialized, rows_wait, readRowsAgain, layout_query_failed, retryQueries, generating, check_status, check_crashed, withdrawUndo]);
+    }, [cancelRestore, is_initialized, rows_wait, readRowsAgain, layout_query_failed, layout_wait.failures, retryQueries, generating, check_status, check_crashed, withdrawUndo]);
 
     /**
      * What Generate and Search deeper share: go to the first problem, or to the reason the last check failed; or check

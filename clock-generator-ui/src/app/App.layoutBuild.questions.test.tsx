@@ -1291,3 +1291,57 @@ it('keeps Updating until target-rate-max settles, and flags a chosen section tha
         worker = origWorker;
     }
 });
+
+it('re-waits on a late coverage query when Generate is pressed without asking twice, and shows Ready when the late answer arrives', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const realSetTimeout = globalThis.setTimeout;
+    const realClearTimeout = globalThis.clearTimeout;
+    const late_timers = new Map<ReturnType<typeof setTimeout>, () => void>();
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: TimerHandler, ms?: number, ...args: unknown[]) => {
+        if (typeof fn === 'function' && (ms === 30_000 || ms === 30_200)) {
+            const id = realSetTimeout(() => {}, 60_000);
+            late_timers.set(id, () => fn(...args));
+            return id;
+        }
+        return realSetTimeout(fn, ms, ...args);
+    }) as typeof setTimeout);
+    vi.spyOn(globalThis, 'clearTimeout').mockImplementation(((id: ReturnType<typeof setTimeout>) => {
+        late_timers.delete(id);
+        realClearTimeout(id);
+    }) as typeof clearTimeout);
+    let coverage_calls = 0;
+    let releaseCoverage!: () => void;
+    const origWorker = worker;
+    worker = async request => {
+        if (request.type === 'query' && request.query.kind === 'inserter-coverage') {
+            coverage_calls++;
+            await new Promise<void>(resolve => { releaseCoverage = resolve; });
+        }
+        return origWorker(request);
+    };
+    try {
+        await openBuild(cableBuild());
+        await waitFor(() => expect(coverage_calls).toBe(1), SLOW);
+        await waitFor(() => expect(late_timers.size).toBeGreaterThanOrEqual(1), SLOW);
+        await act(async () => {
+            const pending = [...late_timers.values()];
+            late_timers.clear();
+            for (const fire of pending) fire();
+        });
+        await waitFor(() => expect(screen.getByText('Connections could not be checked. Press Generate to try again.')).toBeTruthy(), SLOW);
+        expect(generateButton().disabled).toBe(false);
+
+        await click(generateButton());
+        await waitFor(() => expect(header().getByText('Updating…')).toBeTruthy(), SLOW);
+        expect(coverage_calls).toBe(1);
+        expect(generateButton().disabled).toBe(true);
+
+        await act(async () => { releaseCoverage(); });
+        await waitFor(() => expect(header().getByText('Ready')).toBeTruthy(), SLOW);
+        expect(coverage_calls).toBe(1);
+        expect(generateButton().disabled).toBe(false);
+    } finally {
+        worker = origWorker;
+        err.mockRestore();
+    }
+});

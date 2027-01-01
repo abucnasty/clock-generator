@@ -38,6 +38,7 @@ import { configKeyOf, isStale } from '@/utils/resultsStaleness';
 import { familyCopyOf } from '@/utils/strategyNames';
 import { ANNOUNCEMENTS } from '@/utils/workflowAnnouncement';
 import { useLaneFacts } from '@/hooks/useLaneFacts';
+import { QUERY_LIMIT_MS } from '@/hooks/useDelayedEngineQuery';
 import { draftLaneFactsOf, inputLaneEnds } from '@/utils/laneFacts';
 import { PROGRESS_NAMES } from '@/utils/a11yLabels';
 import { itemName } from '@/utils/gameNames';
@@ -332,18 +333,31 @@ function App() {
     const rows_wait = rowsWaitOf(config);
     const config_key = useMemo(() => rows_wait === null ? configKeyOf(engine_config) : NO_ROWS_KEY, [engine_config, rows_wait]);
     const output_lines_key = useMemo(() => JSON.stringify(engine_config.output_lines), [engine_config.output_lines]);
-    const [query_retry, setQueryRetry] = useState<{ key: string; count: number }>({ key: '', count: 0 });
-    const query_attempt = query_retry.key === config_key ? query_retry.count : 0;
-    const retryQueries = useCallback(() => setQueryRetry(prev => ({ key: config_key, count: prev.key === config_key ? prev.count + 1 : 1 })), [config_key]);
-    const [live_coverage, setLiveCoverage] = useState<{ key: string; attempt: number; value: LiveCoverage | null; settled: boolean; failed: boolean; error: unknown } | null>(null);
-    const onCoverage = useCallback((value: LiveCoverage | null, settled: boolean, failed: boolean, error: unknown) =>
-        setLiveCoverage({ key: config_key, attempt: query_attempt, value, settled, failed, error }), [config_key, query_attempt]);
-    const coverage_current = live_coverage?.key === config_key && live_coverage.attempt === query_attempt;
+    const [query_retry, setQueryRetry] = useState<{ key: string; coverage: number; rate: number; wait: number }>({ key: '', coverage: 0, rate: 0, wait: 0 });
+    const retry_state = query_retry.key === config_key ? query_retry : { key: config_key, coverage: 0, rate: 0, wait: 0 };
+    const retryQueries = useCallback((failures: readonly { kind: 'coverage' | 'rate-limit'; late?: boolean }[]) => {
+        setQueryRetry(prev => {
+            const base = prev.key === config_key ? prev : { key: config_key, coverage: 0, rate: 0, wait: 0 };
+            const coverage_err = failures.some(f => f.kind === 'coverage' && !f.late);
+            const rate_err = failures.some(f => f.kind === 'rate-limit' && !f.late);
+            const any_late = failures.some(f => f.late === true);
+            return {
+                key: config_key,
+                coverage: base.coverage + (coverage_err ? 1 : 0),
+                rate: base.rate + (rate_err ? 1 : 0),
+                wait: base.wait + (any_late ? 1 : 0),
+            };
+        });
+    }, [config_key]);
+    const [live_coverage, setLiveCoverage] = useState<{ key: string; attempt: number; value: LiveCoverage | null; settled: boolean; failed: boolean; late: boolean; error: unknown } | null>(null);
+    const onCoverage = useCallback((value: LiveCoverage | null, settled: boolean, failed: boolean, late: boolean, error: unknown) =>
+        setLiveCoverage({ key: config_key, attempt: retry_state.coverage, value, settled, failed, late, error }), [config_key, retry_state.coverage]);
+    const coverage_current = live_coverage?.key === config_key && live_coverage.attempt === retry_state.coverage;
     const checked_coverage = coverage_current ? live_coverage.value : null;
     const coverage_query = useMemo(
         () => coverage_current
-            ? { settled: live_coverage.settled, failed: live_coverage.failed, error: live_coverage.error }
-            : { settled: false, failed: false, error: null },
+            ? { settled: live_coverage.settled, failed: live_coverage.failed, late: live_coverage.late, error: live_coverage.error }
+            : { settled: false, failed: false, late: false, error: null },
         [coverage_current, live_coverage],
     );
     const { transfers: output_transfers, generationIssues: output_generation_issues, updating: output_transfers_loading } = useOutputTransfers(engine_config, is_initialized);
@@ -523,7 +537,7 @@ function App() {
         generation_recovery, conversion_recovery, conversion_is_next_step, handleConvertRepeatedUnit,
     } = useCheckAndRun({
         config, engine_config, config_key, rows_wait, readRowsAgain, is_initialized, is_running,
-        run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, coverage_query, query_attempt, retryQueries, checked_plan,
+        run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, coverage_query, coverage_attempt: retry_state.coverage, rate_attempt: retry_state.rate, wait_again: retry_state.wait, retryQueries, checked_plan,
         chest_issues, output_generation_issues, game_names,
         resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand: builtByHand, blueprint_string,
         results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, isEditing,
@@ -654,7 +668,7 @@ function App() {
         <EditingDialogContext value={registerEditor}>
         <ConfigurationProvider state={configuration_state} actions={configuration_actions}>
         <PageProviders game_names={game_names} search_only_recipes={search_only_recipes} no_quality_recipes={no_quality_recipes} crafting_machines={crafting_machines} item_stack_sizes={item_stack_sizes} rule_timing={rule_timing}>
-            <LiveBuildCoverage key={output_lines_key} config={engine_config} ready={is_initialized && rows_wait === null} attempt={query_attempt} onCoverage={onCoverage} />
+            <LiveBuildCoverage key={output_lines_key} config={engine_config} ready={is_initialized && rows_wait === null} attempt={retry_state.coverage} limit_ms={layout === null ? undefined : QUERY_LIMIT_MS} wait_again={retry_state.wait} onCoverage={onCoverage} />
             <CssBaseline />
             <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', '--footer-height': { xs: '56px', sm: '30px' }, '--preview-bar-height': IS_PREVIEW_BUILD ? `calc(${PREVIEW_BAR_LINE} + env(safe-area-inset-top, 0px))` : '0px' }}>
                 <PreviewBanner />

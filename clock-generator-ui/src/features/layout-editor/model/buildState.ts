@@ -48,12 +48,14 @@ export type BuildStateValidationItem = Problem & {
     inserters?: BuildValidationIssue['inserters'];
 };
 
-/** One failed live query (coverage or rate limit) that Generate can retry. */
+/** One failed or late live query (coverage or rate limit) that Generate can retry or wait longer for. */
 export interface LayoutQueryFailure {
     kind: 'coverage' | 'rate-limit';
     message: string;
-    /** True after a retry on the same build also failed, so the error text is shown. */
+    /** True after a retry or second wait on the same build also failed, so the error text is shown. */
     repeated: boolean;
+    /** True when the query timed out while still in flight (re-wait instead of re-asking). */
+    late?: boolean;
 }
 
 /** Single waiting and query-failure state for everything Generate depends on in the Layout view. */
@@ -87,9 +89,9 @@ export function layoutWaitOf({
 }: {
     initialized: boolean;
     rows_wait: 'reading' | 'failed' | 'incomplete' | null;
-    coverage: { settled: boolean; failed: boolean; error: unknown };
+    coverage: { settled: boolean; failed: boolean; late?: boolean; error: unknown };
     needs_rate_limit: boolean;
-    rate_limit: { current: boolean; failed: boolean; error: unknown };
+    rate_limit: { current: boolean; failed: boolean; late?: boolean; error: unknown };
     repeated: boolean;
 }): LayoutWait {
     if (rows_wait === 'reading') return { pending: true, failures: [] };
@@ -98,8 +100,8 @@ export function layoutWaitOf({
         return { pending: true, failures: [] };
     }
     const failures: LayoutQueryFailure[] = [];
-    if (coverage.failed) failures.push({ kind: 'coverage', message: errorMessageOf(coverage.error), repeated });
-    if (needs_rate_limit && rate_limit.failed) failures.push({ kind: 'rate-limit', message: errorMessageOf(rate_limit.error), repeated });
+    if (coverage.failed) failures.push({ kind: 'coverage', message: errorMessageOf(coverage.error), repeated, ...(coverage.late && { late: true }) });
+    if (needs_rate_limit && rate_limit.failed) failures.push({ kind: 'rate-limit', message: errorMessageOf(rate_limit.error), repeated, ...(rate_limit.late && { late: true }) });
     return failures.length === 0 ? SETTLED_LAYOUT_WAIT : { pending: false, failures };
 }
 

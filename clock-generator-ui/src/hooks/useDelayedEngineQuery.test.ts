@@ -77,7 +77,7 @@ describe('useDelayedEngineQuery', () => {
 
         await act(async () => { vi.advanceTimersByTime(1); });
         expect(askEngine).toHaveBeenCalledExactlyOnceWith({ kind: 'region-orbits', config: second_config });
-        expect(result.current).toEqual({ answer: orbits, failed: false, error: null, current: true });
+        expect(result.current).toEqual({ answer: orbits, failed: false, late: false, error: null, current: true });
     });
 
     it('drops a stale answer when the question changes while a reply is in flight', async () => {
@@ -103,16 +103,16 @@ describe('useDelayedEngineQuery', () => {
         expect(askEngine).toHaveBeenCalledTimes(1);
 
         rerender({ key: 'b', config: config_b });
-        expect(result.current).toEqual({ answer: null, failed: false, error: null, current: false });
+        expect(result.current).toEqual({ answer: null, failed: false, late: false, error: null, current: false });
 
         // Late reply for key 'a' must never appear for key 'b'.
         await act(async () => { first.resolve(stale_orbits); await Promise.resolve(); });
-        expect(result.current).toEqual({ answer: null, failed: false, error: null, current: false });
+        expect(result.current).toEqual({ answer: null, failed: false, late: false, error: null, current: false });
 
         act(() => { vi.advanceTimersByTime(100); });
         expect(askEngine).toHaveBeenCalledTimes(2);
         await act(async () => { second.resolve(fresh_orbits); await Promise.resolve(); });
-        expect(result.current).toEqual({ answer: fresh_orbits, failed: false, error: null, current: true });
+        expect(result.current).toEqual({ answer: fresh_orbits, failed: false, late: false, error: null, current: true });
     });
 
     it('retains the last answer across a matching keep_key, drops stale replies, and clears on keep_key change', async () => {
@@ -139,25 +139,25 @@ describe('useDelayedEngineQuery', () => {
         );
 
         await act(async () => { vi.advanceTimersByTime(200); });
-        expect(result.current).toEqual({ answer: max_a, failed: false, error: null, current: true });
+        expect(result.current).toEqual({ answer: max_a, failed: false, late: false, error: null, current: true });
 
         // Same keep_key retains max_a while waiting for r2.
         rerender({ key: 'r2', keep_key: 'build-1' });
-        expect(result.current).toEqual({ answer: max_a, failed: false, error: null, current: false });
+        expect(result.current).toEqual({ answer: max_a, failed: false, late: false, error: null, current: false });
         act(() => { vi.advanceTimersByTime(200); });
 
         // Change to r3 before r2 resolves; r2's late answer must be ignored.
         rerender({ key: 'r3', keep_key: 'build-1' });
         await act(async () => { second.resolve(max_b); await Promise.resolve(); });
-        expect(result.current).toEqual({ answer: max_a, failed: false, error: null, current: false });
+        expect(result.current).toEqual({ answer: max_a, failed: false, late: false, error: null, current: false });
 
         // Different keep_key immediately drops the retained answer.
         rerender({ key: 'r4', keep_key: 'build-2' });
-        expect(result.current).toEqual({ answer: null, failed: false, error: null, current: false });
+        expect(result.current).toEqual({ answer: null, failed: false, late: false, error: null, current: false });
 
         act(() => { vi.advanceTimersByTime(200); });
         await act(async () => { third.resolve(max_c); await Promise.resolve(); });
-        expect(result.current).toEqual({ answer: max_c, failed: false, error: null, current: true });
+        expect(result.current).toEqual({ answer: max_c, failed: false, late: false, error: null, current: true });
     });
 
     it('records errors on the current question and ignores stale rejections', async () => {
@@ -181,11 +181,11 @@ describe('useDelayedEngineQuery', () => {
         rerender({ key: 'b' });
 
         await act(async () => { first.reject(new Error('stale error')); await Promise.resolve(); });
-        expect(result.current).toEqual({ answer: null, failed: false, error: null, current: false });
+        expect(result.current).toEqual({ answer: null, failed: false, late: false, error: null, current: false });
 
         act(() => { vi.advanceTimersByTime(100); });
         await act(async () => { second.reject(boom); await Promise.resolve(); });
-        expect(result.current).toEqual({ answer: null, failed: true, error: boom, current: true });
+        expect(result.current).toEqual({ answer: null, failed: true, late: false, error: boom, current: true });
     });
 
     it('keeps existing state and invokes onError when keep_on_error is set, and preserves equal references', async () => {
@@ -379,27 +379,27 @@ describe('delayed engine query hooks', () => {
             kind: 'target-rate-max',
             config: expect.objectContaining({ setpoint: expect.objectContaining({ items_per_second: 1 }) }),
         });
-        expect(result.current).toEqual({ max: max_value, current: true, failed: false, error: null });
+        expect(result.current).toEqual({ max: max_value, current: true, failed: false, late: false, error: null });
 
         // Rate change keeps max with current: false until settled; error clears max and marks current: true.
         rerender({ config: sampleConfig(2, 1) });
-        expect(result.current).toEqual({ max: max_value, current: false, failed: false, error: null });
+        expect(result.current).toEqual({ max: max_value, current: false, failed: false, late: false, error: null });
         await act(async () => { vi.advanceTimersByTime(200); });
-        expect(result.current).toEqual({ max: null, current: true, failed: true, error: expect.any(Error) });
+        expect(result.current).toEqual({ max: null, current: true, failed: true, late: false, error: expect.any(Error) });
 
         // Restore an answer, start a rate edit on build 1, then change copies (build 2) before it resolves.
         rerender({ config: sampleConfig(3, 1) });
         await act(async () => { vi.advanceTimersByTime(200); });
-        expect(result.current).toEqual({ max: max_value, current: true, failed: false, error: null });
+        expect(result.current).toEqual({ max: max_value, current: true, failed: false, late: false, error: null });
 
         rerender({ config: sampleConfig(4, 1) });
-        expect(result.current).toEqual({ max: max_value, current: false, failed: false, error: null });
+        expect(result.current).toEqual({ max: max_value, current: false, failed: false, late: false, error: null });
         act(() => { vi.advanceTimersByTime(200); });
 
         rerender({ config: sampleConfig(4, 2) });
-        expect(result.current).toEqual({ max: null, current: false, failed: false, error: null });
+        expect(result.current).toEqual({ max: null, current: false, failed: false, late: false, error: null });
         await act(async () => { in_flight.resolve(stale_max); await Promise.resolve(); });
-        expect(result.current).toEqual({ max: null, current: false, failed: false, error: null });
+        expect(result.current).toEqual({ max: null, current: false, failed: false, late: false, error: null });
     });
 
     it('useInserterValidation logs active errors and suppresses logging after unmount', async () => {
@@ -409,7 +409,7 @@ describe('delayed engine query hooks', () => {
 
         const first = renderHook(() => useInserterValidation(sampleConfig(1), true));
         await act(async () => { vi.advanceTimersByTime(200); });
-        expect(first.result.current).toEqual({ coverage: null, settled: true, failed: true, error: expect.any(Error) });
+        expect(first.result.current).toEqual({ coverage: null, settled: true, failed: true, late: false, error: expect.any(Error) });
         expect(errorSpy).toHaveBeenCalledTimes(1);
         first.unmount();
 
@@ -420,21 +420,48 @@ describe('delayed engine query hooks', () => {
         expect(errorSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('times out a hung query after QUERY_LIMIT_MS and still accepts a late answer', async () => {
+    it('keeps waiting with no limit in Form mode and keeps the previous rate max after 30 s', async () => {
+        const max_value = { per_copy: { numerator: 5, denominator: 1 } } as unknown as TargetRateMax;
+        const hung = deferred<TargetRateMax | null>();
+        askEngine.mockResolvedValueOnce(max_value).mockReturnValueOnce(hung.promise);
+
+        const { result, rerender } = renderHook(({ config }) => useTargetRateMax(config, true), {
+            initialProps: { config: sampleConfig(1, 1) },
+        });
+        await act(async () => { vi.advanceTimersByTime(200); });
+        expect(result.current).toEqual({ max: max_value, current: true, failed: false, late: false, error: null });
+
+        rerender({ config: sampleConfig(2, 1) });
+        await act(async () => { vi.advanceTimersByTime(200 + QUERY_LIMIT_MS + 10_000); });
+        expect(result.current).toEqual({ max: max_value, current: false, failed: false, late: false, error: null });
+    });
+
+    it('times out a hung query when limit_ms is set, waits again without re-asking, and accepts the late answer', async () => {
         const hung = deferred<LiveCoverage>();
         const onError = vi.fn();
         askEngine.mockReturnValueOnce(hung.promise);
-        const { result } = renderHook(() => useDelayedEngineQuery({
-            key: 'hung', delay_ms: 200, enabled: true, buildQuery: () => ({ kind: 'inserter-coverage', config: sampleConfig(1) }), onError,
-        }));
+        const { result, rerender } = renderHook(
+            ({ wait_again }) => useDelayedEngineQuery({
+                key: 'hung', delay_ms: 200, enabled: true, limit_ms: QUERY_LIMIT_MS, wait_again,
+                buildQuery: () => ({ kind: 'inserter-coverage', config: sampleConfig(1) }), onError,
+            }),
+            { initialProps: { wait_again: 0 } },
+        );
         await act(async () => { vi.advanceTimersByTime(200 + QUERY_LIMIT_MS - 1); });
         expect(result.current.current).toBe(false);
         await act(async () => { vi.advanceTimersByTime(1); });
-        expect(result.current).toMatchObject({ current: true, failed: true, error: new Error(QUERY_NO_ANSWER) });
+        expect(result.current).toMatchObject({ current: true, failed: true, late: true, error: new Error(QUERY_NO_ANSWER) });
         expect(onError).toHaveBeenCalledTimes(1);
+        expect(askEngine).toHaveBeenCalledTimes(1);
+
+        // Waiting again restarts the timer without sending a second query
+        rerender({ wait_again: 1 });
+        expect(result.current).toEqual({ answer: null, current: false, failed: false, late: false, error: null });
+        expect(askEngine).toHaveBeenCalledTimes(1);
 
         const late_answer = { issues: [] } as unknown as LiveCoverage;
         await act(async () => { hung.resolve(late_answer); await Promise.resolve(); });
-        expect(result.current).toEqual({ answer: late_answer, current: true, failed: false, error: null });
+        expect(result.current).toEqual({ answer: late_answer, current: true, failed: false, late: false, error: null });
+        expect(askEngine).toHaveBeenCalledTimes(1);
     });
 });

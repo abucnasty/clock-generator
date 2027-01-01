@@ -17,15 +17,20 @@ interface DelayedQueryOptions<Q extends EngineQuery> {
     /** Handles an active rejection; when `keep_on_error` is true, existing state stays untouched. */
     onError?: (error: unknown) => void;
     keep_on_error?: boolean;
+    /** Optional time limit for a slow query; omitted means wait indefinitely. */
+    limit_ms?: number;
+    /** Incremented to wait again on a late in-flight query without sending a duplicate request. */
+    wait_again?: number;
 }
 
 /** Debounces a read-only engine query, drops superseded or unmounted replies, and tracks answer freshness. */
 export function useDelayedEngineQuery<Q extends EngineQuery>(options: DelayedQueryOptions<Q>) {
     type Answer = EngineAnswers[Q['kind']];
-    const { key, delay_ms, enabled, keep_key = key, keep_on_error = false } = options;
+    const { key, delay_ms, enabled, keep_key = key, keep_on_error = false, limit_ms, wait_again = 0 } = options;
     const [result, setResult] = useState<
         | { key: string; keep_key: string; status: 'ok'; answer: Answer }
         | { key: string; keep_key: string; status: 'error'; error: unknown; kept_answer: Answer | null }
+        | { key: string; keep_key: string; status: 'late'; wait_again: number; error: Error; kept_answer: Answer | null }
         | null
     >(null);
     const latest = useRef(options);
@@ -34,49 +39,68 @@ export function useDelayedEngineQuery<Q extends EngineQuery>(options: DelayedQue
     useEffect(() => {
         if (!enabled) return;
         let active = true;
-        let timed_out = false;
-        let limit: ReturnType<typeof setTimeout> | undefined;
-        const fail = (error: unknown) => {
-            latest.current.onError?.(error);
-            setResult(previous => ({
-                key,
-                keep_key,
-                status: 'error',
-                error,
-                kept_answer: keep_on_error && previous !== null && previous.keep_key === keep_key
-                    ? (previous.status === 'ok' ? previous.answer : previous.kept_answer)
-                    : null,
-            }));
-        };
         const timer = setTimeout(() => {
-            limit = setTimeout(() => {
-                if (!active) return;
-                timed_out = true;
-                fail(new Error(QUERY_NO_ANSWER));
-            }, QUERY_LIMIT_MS);
             askEngine(latest.current.buildQuery()).then(
                 answer => {
-                    clearTimeout(limit);
                     if (!active) return;
                     setResult(previous => previous?.status === 'ok' && previous.key === key && previous.keep_key === keep_key
                         && latest.current.isEqual?.(previous.answer, answer) ? previous : { key, keep_key, status: 'ok', answer });
                 },
                 error => {
-                    clearTimeout(limit);
-                    if (!active || timed_out) return;
-                    fail(error);
+                    if (!active) return;
+                    latest.current.onError?.(error);
+                    setResult(previous => ({
+                        key,
+                        keep_key,
+                        status: 'error',
+                        error,
+                        kept_answer: keep_on_error && previous !== null && previous.keep_key === keep_key
+                            ? (previous.status === 'ok' ? previous.answer : previous.kept_answer)
+                            : null,
+                    }));
                 },
             );
         }, delay_ms);
-        return () => { active = false; clearTimeout(timer); clearTimeout(limit); };
+        return () => { active = false; clearTimeout(timer); };
     }, [enabled, key, keep_key, delay_ms, keep_on_error]);
 
-    const current = result !== null && result.key === key && result.keep_key === keep_key;
+    useEffect(() => {
+        if (!enabled || limit_ms === undefined) return;
+        const done = result !== null && result.key === key && result.keep_key === keep_key
+            && (result.status !== 'late' || result.wait_again === wait_again);
+        if (done) return;
+        const wait_ms = wait_again > 0 ? limit_ms : delay_ms + limit_ms;
+        const timer = setTimeout(() => {
+            const error = new Error(QUERY_NO_ANSWER);
+            latest.current.onError?.(error);
+            setResult(previous => {
+                if (previous !== null && previous.key === key && previous.keep_key === keep_key && previous.status !== 'late') {
+                    return previous;
+                }
+                return {
+                    key,
+                    keep_key,
+                    status: 'late',
+                    wait_again,
+                    error,
+                    kept_answer: keep_on_error && previous !== null && previous.keep_key === keep_key
+                        ? (previous.status === 'ok' ? previous.answer : previous.kept_answer)
+                        : null,
+                };
+            });
+        }, wait_ms);
+        return () => clearTimeout(timer);
+    }, [enabled, key, keep_key, delay_ms, limit_ms, wait_again, keep_on_error, result]);
+
+    const current = result !== null && result.key === key && result.keep_key === keep_key
+        && (result.status !== 'late' || result.wait_again === wait_again);
     const kept = result !== null && result.keep_key === keep_key;
+    const is_failure = current && result.status !== 'ok' && !keep_on_error;
     return {
         answer: !kept ? null : result.status === 'ok' ? result.answer : result.kept_answer,
-        failed: current && result.status === 'error' && !keep_on_error,
-        error: current && result.status === 'error' && !keep_on_error ? result.error : null,
+        failed: is_failure,
+        late: is_failure && result.status === 'late',
+        error: is_failure ? result.error : null,
         current,
     };
 }
