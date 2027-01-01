@@ -12,6 +12,8 @@ export interface PictureLook {
         colours: boolean;
         /** The stack size of each lane, at the number of the belt */
         stacks: boolean;
+        /** Animated chevrons along a highlighted belt or lane route */
+        motion: boolean;
     };
     inserters: {
         /** The arrow to the place it drops on */
@@ -26,7 +28,7 @@ export interface PictureLook {
 }
 
 export const DEFAULT_LOOK: PictureLook = {
-    belts: { items: true, direction: true, links: true, numbers: true, colours: false, stacks: false },
+    belts: { items: true, direction: true, links: true, numbers: true, colours: false, stacks: false, motion: true },
     inserters: { drops: true, pickups: false, label: 'none' },
     machines: { rate: true, modules: false, speed: false, productivity: false },
     beacons: 'selected',

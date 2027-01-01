@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { laneTracksOf, type PieceTrack } from '@/utils/layoutBeltArt';
+import { laneTracksOf, pieceTrackOf, type PieceTrack } from '@/utils/layoutBeltArt';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { contextOf } from '@/utils/layoutCanvas';
 import { LAYOUT_GROUND, LAYOUT_MARKS } from '@/utils/layoutColours';
 import { RUN } from '@/utils/layoutPainter';
-import type { RouteCamera } from '@/utils/layoutRouteCamera';
+import type { RouteCamera, ViewSize } from '@/utils/layoutRouteCamera';
 import type { RoutePiece, TileRect } from '@/utils/layoutRouteScene';
 import { useEditor } from '../editorPart';
 import type { EditorEntity, EntityOf } from '../model/entities';
@@ -13,6 +13,7 @@ import { setTracedLane, useTracedLane } from './laneTrace';
 
 const { light: ROUTE, dark: UNDER } = LAYOUT_MARKS.selection;
 const CLICK_MOVE_PX = 4;
+const MOTION_PERIOD_MS = 1250;
 
 function traceTrack(ctx: CanvasRenderingContext2D, { from, to, via }: PieceTrack, camera: RouteCamera, scale: number) {
     ctx.moveTo(from.x * scale + camera.x, from.y * scale + camera.y);
@@ -21,9 +22,14 @@ function traceTrack(ctx: CanvasRenderingContext2D, { from, to, via }: PieceTrack
 }
 
 function tracksForLane(pieces: readonly RoutePiece[], lane: 1 | 2): PieceTrack[] {
-    return pieces.flatMap(piece => {
-        const tracks = laneTracksOf(piece);
-        return tracks.filter((_, index) => index % 2 === lane - 1);
+    return pieces.flatMap(piece => laneTracksOf(piece).filter((_, index) => index % 2 === lane - 1));
+}
+
+function activeTracksOf(route: BeltTraceRoute): PieceTrack[] {
+    if (route.lane !== null) return tracksForLane(route.pieces, route.lane);
+    return route.pieces.flatMap(piece => {
+        const track = pieceTrackOf(piece);
+        return track.beside ?? [track];
     });
 }
 
@@ -46,7 +52,76 @@ function linkEndpoints(from: RoutePiece, to: RoutePiece, lane: 1 | 2 | null, cam
     return { x1: start.x, y1: start.y, x2: end.x, y2: end.y };
 }
 
-function paintRoute(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, camera: RouteCamera) {
+function sampleTrack({ from, to, via }: PieceTrack, t: number) {
+    if (via === undefined) {
+        return {
+            x: from.x + (to.x - from.x) * t,
+            y: from.y + (to.y - from.y) * t,
+            dx: to.x - from.x,
+            dy: to.y - from.y,
+        };
+    }
+    const u = 1 - t;
+    return {
+        x: u * u * from.x + 2 * u * t * via.x + t * t * to.x,
+        y: u * u * from.y + 2 * u * t * via.y + t * t * to.y,
+        dx: 2 * u * (via.x - from.x) + 2 * t * (to.x - via.x),
+        dy: 2 * u * (via.y - from.y) + 2 * t * (to.y - via.y),
+    };
+}
+
+function paintRouteArrows(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, camera: RouteCamera, size: ViewSize, phase: number) {
+    const scale = camera.zoom * LAYOUT_TILE_PX;
+    if (scale < 6) return;
+    const unit = scale / 32;
+    const pad = scale;
+    const tracks = activeTracksOf(route);
+    ctx.beginPath();
+    for (const track of tracks) {
+        const sample = sampleTrack(track, phase);
+        const px = sample.x * scale + camera.x;
+        const py = sample.y * scale + camera.y;
+        if (px < -pad || py < -pad || px > size.width + pad || py > size.height + pad) continue;
+        const len = Math.hypot(sample.dx, sample.dy);
+        if (len < 1e-6) continue;
+        const ux = sample.dx / len;
+        const uy = sample.dy / len;
+        const nx = -uy;
+        const ny = ux;
+        const back = 4 * unit;
+        const ahead = 3 * unit;
+        const wing = 5 * unit;
+        ctx.moveTo(px - ux * back - nx * wing, py - uy * back - ny * wing);
+        ctx.lineTo(px + ux * ahead, py + uy * ahead);
+        ctx.lineTo(px - ux * back + nx * wing, py - uy * back + ny * wing);
+    }
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(1.5, 4.5 * unit);
+    ctx.strokeStyle = UNDER;
+    ctx.stroke();
+    ctx.lineWidth = Math.max(1, 2.5 * unit);
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    if (route.links.length > 0) {
+        ctx.beginPath();
+        for (const { from, to } of route.links) {
+            const { x1, y1, x2, y2 } = linkEndpoints(from, to, route.lane, camera, scale);
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+        }
+        ctx.setLineDash([8, 6]);
+        ctx.lineDashOffset = -phase * 28;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = ROUTE;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineDashOffset = 0;
+    }
+}
+
+function paintRoute(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, camera: RouteCamera, size: ViewSize, static_arrows: boolean) {
     const { pieces, rects, links, gates, beside_certain, beside_uncertain, lane } = route;
     const scale = camera.zoom * LAYOUT_TILE_PX;
     const unit = scale / 32;
@@ -112,6 +187,36 @@ function paintRoute(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, camera
         stroked(2, ROUTE);
         ctx.setLineDash([]);
     }
+
+    if (static_arrows) {
+        paintRouteArrows(ctx, route, camera, size, 0.5);
+    }
+}
+
+function useReducedMotion(): boolean {
+    const [reduced, setReduced] = useState(() => {
+        if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+        return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    });
+    useEffect(() => {
+        if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+        const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const onChange = (event: MediaQueryListEvent) => setReduced(event.matches);
+        query.addEventListener('change', onChange);
+        return () => query.removeEventListener('change', onChange);
+    }, []);
+    return reduced;
+}
+
+function usePageHidden(): boolean {
+    const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.hidden);
+    useEffect(() => {
+        if (typeof document === 'undefined') return;
+        const onVisibility = () => setHidden(document.hidden);
+        document.addEventListener('visibilitychange', onVisibility);
+        return () => document.removeEventListener('visibilitychange', onVisibility);
+    }, []);
+    return hidden;
 }
 
 /** The belt that the pointer is on in the picture, while no button is down */
@@ -191,11 +296,14 @@ const beltOf = (entity: EditorEntity | null): EntityOf<'belt'> | null => entity?
 
 /** The whole way of a belt (or one followed lane) with what stands at it: of the one pointed at, else the selected one */
 export function RouteOverlay() {
-    const { scene, entities, entityOf, facts, pointed, selected, tool, picture_size, shown_camera: camera } = useEditor();
+    const { scene, entities, entityOf, facts, look, pointed, selected, tool, picture_size, shown_camera: camera } = useEditor();
     const place = useRef<HTMLSpanElement>(null);
     const canvas = useRef<HTMLCanvasElement>(null);
+    const arrows_canvas = useRef<HTMLCanvasElement>(null);
     const hovered = useHoveredBelt(place, tool === null);
     useLaneClick(place, tool === null);
+    const reduced_motion = useReducedMotion();
+    const page_hidden = usePageHidden();
     const [first] = pointed;
     // what is in hand is looked at then, also where it is a piece of the belt itself
     const belt = tool !== null ? null : hovered ?? beltOf(first === undefined ? null : entityOf(first)) ?? beltOf(selected);
@@ -205,12 +313,37 @@ export function RouteOverlay() {
     // another piece of the same belt has the same route
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const route = useMemo(() => belt === null ? null : beltTraceRouteOf(scene, entities, belt, lane, facts), [scene, entities, key, lane, facts]);
+    const show_arrows = route !== null && look.belts.motion;
+    const animate_arrows = show_arrows && !reduced_motion && !page_hidden;
+
     useLayoutEffect(() => {
         const context = canvas.current === null ? null : contextOf(canvas.current, picture_size);
         if (context === null || route === null || camera === null) return;
         context.clearRect(0, 0, picture_size.width, picture_size.height);
-        paintRoute(context, route, camera);
-    }, [route, camera, picture_size]);
+        paintRoute(context, route, camera, picture_size, show_arrows && !animate_arrows);
+    }, [route, camera, picture_size, show_arrows, animate_arrows]);
+
+    const latest = useRef({ route, camera, picture_size });
+    useLayoutEffect(() => {
+        latest.current = { route, camera, picture_size };
+    });
+
+    useEffect(() => {
+        if (!animate_arrows) return;
+        let frame = 0;
+        const paint = (now: number) => {
+            frame = requestAnimationFrame(paint);
+            const { route: cur_route, camera: cur_camera, picture_size: cur_size } = latest.current;
+            const context = arrows_canvas.current === null ? null : contextOf(arrows_canvas.current, cur_size);
+            if (context === null || cur_route === null || cur_camera === null) return;
+            context.clearRect(0, 0, cur_size.width, cur_size.height);
+            const phase = (now % MOTION_PERIOD_MS) / MOTION_PERIOD_MS;
+            paintRouteArrows(context, cur_route, cur_camera, cur_size, phase);
+        };
+        frame = requestAnimationFrame(paint);
+        return () => cancelAnimationFrame(frame);
+    }, [animate_arrows]);
+
     return <>
         <span ref={place} hidden />
         {route !== null && (
@@ -218,6 +351,14 @@ export function RouteOverlay() {
                 ref={canvas}
                 data-belt-route={key}
                 data-belt-lane-trace={route.lane ?? undefined}
+                aria-hidden
+                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
+            />
+        )}
+        {animate_arrows && (
+            <canvas
+                ref={arrows_canvas}
+                data-route-arrows=""
                 aria-hidden
                 style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
             />
