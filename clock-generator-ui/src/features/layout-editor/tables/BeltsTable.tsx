@@ -114,9 +114,13 @@ function BeltRole({ shown }: { shown: ShownBelt }) {
 
 function BeltLead({ belt, shown }: { belt: Belt; shown: ShownBelt }) {
     const { iconLabel } = useGameNames();
+    const preview_belt = useMemo(() => shown.row === null ? null : {
+        type: shown.prototype,
+        lanes: shown.lanes.map(lane => ({ ingredient: lane.item, stack_size: lane.stack_size ?? 1 })),
+    }, [shown]);
     return <>
         <Box component="span" sx={{ minWidth: 22, textAlign: 'right', fontWeight: 700 }}>{belt.id}</Box>
-        {shown.row ? <BeltLanePreview belt={shown.row} /> : <EntityIcon entity={belt} size={30} itself />}<span>{iconLabel(shown.prototype)}</span>
+        {preview_belt ? <BeltLanePreview belt={preview_belt} /> : <EntityIcon entity={belt} size={30} itself />}<span>{iconLabel(shown.prototype)}</span>
     </>;
 }
 

@@ -222,7 +222,7 @@ export function shownInserterOf(
     const enable_field = resolvedFieldOf(entity, facts, 'enable_control');
     const enabled_text = stale_type
         ? null
-        : enable_field.is_stated
+        : enable_field.is_stated || enable_field.calculated.kind === 'calculated'
             ? describeEnableRule(enable_field.value ?? undefined).summary
             : row !== null
                 ? describeEnableRule(row.overrides?.enable_control).summary
@@ -296,8 +296,8 @@ export function shownMachineOf(
     const productivity = stale_type ? null : (productivity_field.value ?? row?.productivity ?? null);
     const energy = stale_type
         ? null
-        : energy_field.is_stated
-            ? energy_field.value
+        : energy_field.is_stated || energy_field.calculated.kind === 'calculated'
+            ? (energy_field.value ?? (burnsFuel({ prototype: entity.prototype }, crafting_machines) ? 0 : null))
             : row !== null && burnsFuel(row, crafting_machines)
                 ? (row.energy_consumption_bonus ?? 0)
                 : null;
@@ -355,7 +355,7 @@ export function shownDrillOf(entity: EntityOf<'drill'>, facts: RowFacts): ShownD
     const productivity = stale_type ? null : (productivity_field.value ?? row?.productivity ?? null);
     const enabled_text = stale_type
         ? null
-        : enable_field.is_stated
+        : enable_field.is_stated || enable_field.calculated.kind === 'calculated'
             ? describeEnableRule(enable_field.value ?? undefined).summary
             : row !== null
                 ? describeEnableRule(row.overrides?.enable_control).summary
@@ -433,24 +433,26 @@ export function shownBeltOf(entity: EntityOf<'belt'>, facts: RowFacts): ShownBel
         const supply_field = resolvedFieldOf(entity, facts, 'supply_rate', lane_num);
         const sharing_field = resolvedFieldOf(entity, facts, 'sharing', lane_num);
         const secondary_field = resolvedFieldOf(entity, facts, 'secondary_setpoint', lane_num);
+        const settled = <Value,>(field: ResolvedFieldValue<Value>, fallback: Value | null | undefined): Value | null =>
+            field.is_stated || field.calculated.kind === 'calculated' ? field.value : (field.value ?? fallback ?? null);
         return {
             at,
             lane_num,
             row_lane,
             item_field,
-            item: stale_type ? null : (item_field.is_stated ? item_field.value : (item_field.value ?? row_lane?.ingredient ?? null)),
+            item: stale_type ? null : settled(item_field, row_lane?.ingredient),
             stack_field,
-            stack_size: stale_type ? null : (stack_field.value ?? row_lane?.stack_size ?? null),
+            stack_size: stale_type ? null : settled(stack_field, row_lane?.stack_size),
             end_field,
-            end_kind: end_field.value ?? row_lane?.lane_end?.kind,
+            end_kind: settled(end_field, row_lane?.lane_end?.kind) ?? undefined,
             has_row_end: row_lane?.lane_end !== undefined,
             supply_field,
-            supply_rate: supply_field.value ?? row_lane?.supply_rate,
+            supply_rate: settled(supply_field, row_lane?.supply_rate) ?? undefined,
             has_row_supply: row_lane?.supply_rate !== undefined,
             sharing_field,
-            sharing: sharing_field.value ?? row_lane?.sharing,
+            sharing: settled(sharing_field, row_lane?.sharing) ?? undefined,
             secondary_field,
-            consumption_per_second: secondary_field.value ?? row_lane?.consumption_per_second,
+            consumption_per_second: settled(secondary_field, row_lane?.consumption_per_second) ?? undefined,
         };
     };
 

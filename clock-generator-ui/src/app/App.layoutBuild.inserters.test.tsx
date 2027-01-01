@@ -1391,14 +1391,12 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
     const settled_belt_row = live_belt.row!;
     const orig_phys = now().facts.beltOf(live_belt)!.lanes.find(l => l.at !== null && settled_belt_row.lanes[l.at]?.ingredient !== null)!.lane;
     const orig_at = now().facts.beltOf(live_belt)!.lanes[orig_phys - 1].at!;
-    const orig_item = settled_belt_row.lanes[orig_at].ingredient!;
     const calc_stack = settled_belt_row.lanes[orig_at].stack_size;
     await act(async () => {
         now().edit(setValues([live_ins.entity_number], { override_stack_size: 2 }));
         setBeltLane(belt_line.first, orig_phys, { stack_size: 2, supply_rate: 12 });
     });
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
-    const settled_item_label = orig_item.name === 'iron-plate' ? 'Iron plate' : orig_item.name === 'copper-plate' ? 'Copper plate' : orig_item.name;
 
     const prevBefore = beforeRead;
     let release!: () => void;
@@ -1406,8 +1404,9 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
     beforeRead = async () => { await gate; };
     try {
         // 2a. Change stack 2 -> 3, item -> copper-plate, clear supply_rate 12/s, hand 2 -> 4, enable ALWAYS
-        //     While read is held back, Picture & List keep the last complete read whole and unchanged;
-        //     Settings shows the live stated edit with the last read's calculated value.
+        //     While read is held back, Picture keeps the last complete read whole and unchanged;
+        //     Settings and List share `entityShown`, so what the user gave comes first in both
+        //     (while inserter hand size in List keeps `readHandOf` from the last read).
         await act(async () => {
             now().edit(setValues([live_ins.entity_number], { override_stack_size: 4 }));
             now().edit(setEntityAdditions([live_ins.entity_number], { enable_control: { mode: EnableControlMode.ALWAYS } }));
@@ -1420,21 +1419,22 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
         const ins_table = screen.getByRole('table', { name: 'Inserters' });
         await click(within(ins_table).getAllByRole('button', { name: /^Details of Inserter/ })[0]);
         expect(ins_table.textContent).toContain('2, set');
+        expect(ins_table.textContent).toContain('Always');
 
         await click(screen.getByRole('button', { name: /^Belts \(/ }));
         const belt_table = screen.getByRole('table', { name: 'Belts' });
-        expect(belt_table.textContent).toContain('×2');
-        expect(within(belt_table).getByRole('img', { name: new RegExp(`Lane ${orig_at + 1}: ${settled_item_label}, stack 2`) })).toBeTruthy();
+        expect(belt_table.textContent).toContain('×3');
+        expect(within(belt_table).getByRole('img', { name: new RegExp(`Lane ${orig_at + 1}: Copper plate, stack 3`) })).toBeTruthy();
         await click(within(belt_table).getAllByRole('button', { name: /^Details of Belt/ })[0]);
         const expanded_lane = within(belt_table).getByRole('region', { name: `Lane ${orig_at + 1}` });
-        expect(expanded_lane.textContent).toContain('12/s');
+        expect(expanded_lane.textContent).not.toContain('12/s');
 
         // 2b. Reset stack_size (3 -> undefined, calculated calc_stack) while read is still held back:
-        //     Settings shows calc_stack at once; List keeps stack 2 until the read returns.
+        //     Both Settings and List show calc_stack at once; Picture keeps stack 2 until the read returns.
         await act(async () => {
             setBeltLane(belt_line.first, orig_phys, { stack_size: undefined });
         });
-        expect(within(belt_table).getByRole('img', { name: new RegExp(`Lane ${orig_at + 1}: ${settled_item_label}, stack 2`) })).toBeTruthy();
+        expect(within(belt_table).getByRole('img', { name: new RegExp(`Lane ${orig_at + 1}: Copper plate, stack ${calc_stack}`) })).toBeTruthy();
         await clickView('Layout');
         await act(async () => { now().select([belt_line.first]); });
         await click(inSettings().getByRole('tab', { name: 'Lanes' }));
