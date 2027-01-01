@@ -309,13 +309,13 @@ const bothSay = (now: () => Editor) => ({
     settings: [now().selected?.entity_number ?? null, document.getElementById('layout-settings') === null ? null : summary()],
 });
 const beltRoute = (now: () => Editor, entity_number: number) => `belt:${now().entityOf(entity_number)!.id}`;
-it.each([['mouse', 'nothing selected', 3], ['mouse', 'a lane of the lower belt followed', 3], ['touch', 'nothing selected', 6]] as const)('shows the belt that a click took at once, where the %s crosses from one belt to the next with %s', async (pointerType, before, moved) => {
+it.each([['mouse', 'nothing selected', 3], ['mouse', 'a lane of the lower belt followed', 3], ['touch', 'nothing selected', 6]] as const)('shows the belt that a click took at once, where the %s crosses from one belt to the next with %s', async (input, before, moved) => {
     const now = await openBuild(twoBelts());
     if (before !== 'nothing selected') { await selectBelt(now, 2); await follow(2); }
     const { surface, pointAt } = overPicture(now);
-    const edge = pointAt(0.5, 1), pointer = { pointerId: 1, pointerType };
+    const edge = pointAt(0.5, 1), pointer = { pointerId: 1, pointerType: input };
     const from = { ...pointer, ...edge, clientY: edge.clientY - 1 }, to = { ...pointer, ...edge, clientY: edge.clientY - 1 + moved };
-    await act(async () => { if (pointerType === 'mouse') fireEvent.pointerMove(surface, { ...from, buttons: 0 }); });
+    await act(async () => { if (input === 'mouse') fireEvent.pointerMove(surface, { ...from, buttons: 0 }); });
     await act(async () => { fireEvent.pointerDown(surface, { ...from, button: 0, buttons: 1 }); });
     await act(async () => { fireEvent.pointerMove(surface, { ...to, button: -1, buttons: 1 }); });
     await act(async () => { fireEvent.pointerUp(surface, { ...to, button: 0, buttons: 0 }); });
