@@ -7,6 +7,7 @@ import type { RouteCamera } from '@/utils/layoutRouteCamera';
 import type { RouteScene, SceneBox } from '@/utils/layoutRouteScene';
 import type { PictureHandle, PictureLayer, PictureTool } from '@/utils/layoutTools';
 import type { EditorEntity, SettingsKind } from './model/entities';
+import type { BuildState } from './model/buildState';
 import type { BuildFacts } from './model/facts';
 import type { SetpointLimitsView } from './pictureLayers/useMachineRates';
 
@@ -141,6 +142,8 @@ export interface Editor {
     build: LayoutBuild;
     /** What the last read says beside the rows; it can be of the build before the last edit */
     facts: BuildFacts;
+    /** Single source of truth for blocking problems and open blocking questions of this build */
+    build_state: BuildState;
     /** In the order of the build */
     entities: readonly EditorEntity[];
     entityOf: (entity_number: number) => EditorEntity | null;

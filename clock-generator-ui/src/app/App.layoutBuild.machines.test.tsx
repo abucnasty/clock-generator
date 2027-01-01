@@ -439,13 +439,13 @@ it('clears a stale reveal request when a question is answered before the next re
         expect(now().facts.questions.some(q => q.subject.entity_number === 21)).toBe(true);
     }, SLOW);
 
-    // Open another entity's settings, then follow the header problems popover link to questions: it must focus #layout-issues
+    // Open another entity's settings, then follow the header problems popover link to a question: it must reveal and focus inside #layout-issues
     await act(async () => { now().select([3]); });
     await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
     await click(document.getElementById('build-validation')!);
-    const issues_link = await waitFor(() => screen.getByRole('button', { name: /open question/i }), SLOW);
+    const issues_link = await waitFor(() => screen.getByRole('button', { name: /lane 1 holds/i }), SLOW);
     await click(issues_link);
-    await waitFor(() => expect(document.activeElement).toBe(document.getElementById('layout-issues')), SLOW);
+    await waitFor(() => expect(document.getElementById('layout-issues')?.contains(document.activeElement)).toBe(true), SLOW);
 });
 
 it('reaches the picture in at most 25 Tab stops on the 814-entity build via Skip to the picture in Layout and List', async () => {

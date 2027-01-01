@@ -117,8 +117,8 @@ export interface ConfigImportExportProps {
     onImport: (config: Config, prototypeSource?: 'sample') => void;
     /** Given while the open build is saved as its entities: Save and Copy then write it and not `config` */
     layout_build?: LayoutBuildFile | null;
-    /** Puts an opened file of such a build in place, with its name (null: it has none) and the message of its Undo */
-    onOpenLayout?: (form: ConfigFormData, name: string | null, undo_message: string, notice?: string) => void;
+    /** Puts an opened file of such a build in place, with its name (null: it has none), the message of its Undo, and an optional Undo callback */
+    onOpenLayout?: (form: ConfigFormData, name: string | null, undo_message: string, notice?: string, onUndo?: () => void) => void;
     /** Watches the open build from the choice of a file on: whether it is saved as its entities, and whether it was edited since */
     watchEdits?: () => { is_layout: boolean; wasEdited: () => boolean };
     /** Commits a selected paste as one form edit, preserving retained raw fields and row identity. */
@@ -127,7 +127,7 @@ export interface ConfigImportExportProps {
     /** Called after Open, Paste, an example or Reset replaced the build, so the clocks and the check of the old one go */
     onBuildReplaced: () => void;
     /** Call just before the build is replaced, so the app can snapshot it for Undo; the message says what happened */
-    onUndoable: (message: string) => void;
+    onUndoable: (message: string, options?: { revert?: (before: ConfigFormData) => void }) => void;
     /** "Getting started": shows the intro card again */
     onShowIntro: () => void;
     /**

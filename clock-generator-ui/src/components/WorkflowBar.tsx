@@ -295,7 +295,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                             </Button>
                         </Box>
                     </Tooltip>
-                    <Tooltip title={refused ? CHECK_TEXT.generateRefusedTooltip : note?.text ?? (invalid_rate ? CHECK_TEXT.generateRefusedTooltip : CHECK_TEXT.generateTooltip)} arrow describeChild placement="top" slotProps={{ popper: { disablePortal: true } }}>
+                    <Tooltip title={refused ? (has_state ? CHECK_TEXT.layoutGenerateRefusedTooltip : CHECK_TEXT.generateRefusedTooltip) : note?.text ?? (invalid_rate ? (has_state ? CHECK_TEXT.layoutGenerateRefusedTooltip : CHECK_TEXT.generateRefusedTooltip) : CHECK_TEXT.generateTooltip)} arrow describeChild placement="top" slotProps={{ popper: { disablePortal: true } }}>
                         <Box component="span" sx={{ display: { xs: 'inline-flex', sm: 'inline' }, order: { xs: 3, sm: 0 }, '& .MuiButton-root': { whiteSpace: 'nowrap' } }}>
                             {/* filled only when it is the next step (generateFilled); a blank build has problems, so there
                                 the next step is the recipe (or the intro card's Paste) and Generate is outlined */}

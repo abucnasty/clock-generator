@@ -30,7 +30,7 @@ function AdvancedSection() {
             expanded={advanced_open || section === 'advanced'}
             onExpandedChange={setAdvancedOpen}
             set_count={advancedSetCount(config.overrides)}
-            plan_slot={<CheckPlanSection validation={validation} check_status={check_status} busy={busy} onCheckOnly={handleCheckOnly} note={note} />}
+            plan_slot={<CheckPlanSection validation={validation} check_status={check_status} busy={busy} onCheckOnly={handleCheckOnly} note={note} in_layout={layout !== null} />}
         />
     </Box>;
 }

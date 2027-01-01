@@ -1,7 +1,7 @@
 import type { PictureLayer, PictureSurface } from '@/utils/layoutTools';
 import type { Editor } from '../editorPart';
 import { piecesOf } from '../model/entities';
-import { allQuestionsOf, groundPickupNotesOf, questionEntityNumber } from './questionState';
+import { groundPickupNotesOf } from './questionState';
 
 const INK = '#090d14';
 const NOTE_BLUE = '#5cb3ff';
@@ -86,14 +86,18 @@ function paintIssueMark({ ctx, boxOf, scale }: PictureSurface, rect: PictureSurf
 
 /** Always-on picture layer marking ground-pickup inserters (blue dashed + `i`) and blocking questions/problems (amber + `?`/`!`) */
 export function questionsLayerOf(editor: Editor): PictureLayer | null {
-    const { facts, entities, entityOf, scene } = editor;
+    const { facts, build_state, entities, entityOf, scene } = editor;
     const ground_keys = new Set(groundPickupNotesOf(facts.notes, entityOf).map(({ entity }) => entity.key));
 
     const question_frames = new Set<string>();
     const question_badges = new Set<string>();
-    for (const question of allQuestionsOf(facts, entityOf)) {
-        if (!question.blocks) continue;
-        const entity = entityOf(questionEntityNumber(question));
+    const problem_frames = new Set<string>();
+    const problem_badges = new Set<string>();
+    const blocking = build_state?.kind === 'problems' ? build_state.problems : [];
+
+    for (const item of blocking) {
+        if (item.kind !== 'question' || item.entity_number === null) continue;
+        const entity = entityOf(item.entity_number);
         if (entity === null) continue;
         question_badges.add(entity.key);
         for (const piece of piecesOf(entities, entity)) {
@@ -102,23 +106,16 @@ export function questionsLayerOf(editor: Editor): PictureLayer | null {
         }
     }
 
-    const problem_frames = new Set<string>();
-    const problem_badges = new Set<string>();
-    const addProblemEntity = (entity_number: number) => {
-        const entity = entityOf(entity_number);
-        if (entity === null) return;
-        if (!question_badges.has(entity.key)) problem_badges.add(entity.key);
+    const limit_entities = editor.setpoint_limits?.by_entity;
+    for (const item of blocking) {
+        if (item.kind !== 'problem' || item.entity_number === null) continue;
+        const entity = entityOf(item.entity_number);
+        if (entity === null) continue;
+        if (!question_badges.has(entity.key) && !limit_entities?.has(entity.entity_number)) problem_badges.add(entity.key);
         for (const piece of piecesOf(entities, entity)) {
             const tile = entityOf(piece);
             if (tile !== null && !question_frames.has(tile.key)) problem_frames.add(tile.key);
         }
-    };
-    for (const { entity_number } of facts.blockers.requester_blockers) addProblemEntity(entity_number);
-    for (const { entity_number } of facts.blockers.silo_blockers) addProblemEntity(entity_number);
-    for (const { entity_number } of facts.blockers.paste_causes) addProblemEntity(entity_number);
-    for (const { entity_number } of facts.blockers.stated_contradictions) addProblemEntity(entity_number);
-    for (const note of facts.notes) {
-        if (note.code === 'machine:no-recipe' || note.code === 'furnace:no-product') addProblemEntity(note.entity_number);
     }
 
     if (ground_keys.size === 0 && question_frames.size === 0 && problem_frames.size === 0) return null;

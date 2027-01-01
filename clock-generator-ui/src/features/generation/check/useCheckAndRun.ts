@@ -8,7 +8,7 @@ import { countsOf } from '@/utils/targetCounts';
 import { rateMaxOf, resultComesBack } from '@/utils/targetRateLimit';
 import { buildValidationIssues, isRefused, refusedInserterIdsOf } from '@/utils/buildValidation';
 import { barNoteOf, focusBarNote, focusProblemTarget, PROBLEM_TEXT, problemsOf } from '@/utils/firstProblem';
-import type { FocusTarget } from '@/utils/firstProblem';
+import type { FocusTarget, Problem } from '@/utils/firstProblem';
 import { afterCheck, decideCheckOnly, decideGenerate, startsRun } from '@/utils/checkThenGenerate';
 import type { CheckOutcome, CheckStatus } from '@/utils/checkThenGenerate';
 import { isUnknownRecipe } from '@/utils/machinePrototype';
@@ -32,6 +32,7 @@ import { useMachinesMax } from '@/hooks/useMachineFacts';
 import { useTargetRateMax } from '@/hooks/useTargetRateMax';
 import { useNotify } from '@/hooks/useMessages';
 import type { BuildMutationSnapshot, useConfigForm } from '@/features/configuration';
+import { buildStateOf } from '@/features/layout-editor';
 import type { useUndo } from '@/hooks/useUndo';
 import type { UseSimulationWorkerResult, ValidationState } from '../simulationWorkerState';
 
@@ -194,7 +195,16 @@ export function useCheckAndRun({
         lead: issue.lead === undefined ? undefined : nameIdsInText(game_names, issue.lead),
     })), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, config.drills, config._ground_inserters, checked_coverage, checked_plan, chest_issues, machines_max, fluid_setpoint, game_names, refused_validation, error, generation_recovery, output_generation_issues, repeated_copies_text, getRecipeInfo, crafting_machines]);
     const problems = useMemo(() => validation_issues.filter(issue => issue.blocks_generation), [validation_issues]);
-    const invalid_rate = problems.some(problem => problem.field_target?.kind === 'target-rate');
+    const layout_state = useMemo(
+        () => config._layout === undefined ? null : buildStateOf(config._layout, config.setpoint, validation_issues, { itemLabel: item => itemName(game_names, item) }),
+        [config._layout, config.setpoint, validation_issues, game_names],
+    );
+    const active_problems = useMemo(
+        () => layout_state === null ? problems : layout_state.kind === 'problems' ? [...layout_state.problems] : [],
+        [layout_state, problems],
+    );
+    const is_empty_layout = config._layout !== undefined && config._layout.build.entities.length === 0;
+    const invalid_rate = !is_empty_layout && problems.some(problem => problem.field_target?.kind === 'target-rate');
     // the inserters the engine's refusal names, live or from the last check: their rows are outlined while it stands
     const refused_inserter_ids = useMemo(() => refusedInserterIdsOf(problems), [problems]);
     // the engine's refusal is for the build as the last check saw it: any change to the build takes it away
@@ -230,10 +240,10 @@ export function useCheckAndRun({
     const busy = generating || validation.status === 'running' || conversion_pending || rows_wait === 'reading' || rows_wait === 'incomplete';
     // a running check that Generate did not start shows on Check only
     const checking: 'generate' | 'check-only' | null = conversion_pending ? 'generate' : validation.status === 'running' ? (checking_for ?? 'check-only') : null;
-    const note = blank_build ? barNoteOf({ problems, busy, check_status, blank: true, entry_route: built_by_hand ? 'manual' : 'routes' }) : null;
+    const note = blank_build ? barNoteOf({ problems: active_problems, busy, check_status, blank: true, entry_route: built_by_hand ? 'manual' : 'routes' }) : null;
     // the one filled button of the bar and the card: Generate, or the Copy of the clocks it made
     const primary_action = nextStepOf({
-        problem_count: problems.length,
+        problem_count: active_problems.length,
         // a generation, with the check Generate starts first; Check only alone leaves fresh clocks the next step
         is_running: generating,
         has_blueprint: blueprint_string !== null,
@@ -245,7 +255,7 @@ export function useCheckAndRun({
     // who started the running or last check, for the announcements: Generate leads on by itself
     const [checked_for_generate, setCheckedForGenerate] = useState(false);
 
-    const preflight = useCallback(<D extends Parameters<typeof startsRun>[0]>(decide: (input: Parameters<typeof decideGenerate>[0]) => D, issues: typeof problems) => {
+    const preflight = useCallback(<D extends Parameters<typeof startsRun>[0]>(decide: (input: Parameters<typeof decideGenerate>[0]) => D, issues: Problem[]) => {
         cancelRestore();
         // read at the press: a conversion starting in the same frame has not rendered yet
         if (rows_wait === 'failed') readRowsAgain();
@@ -262,7 +272,7 @@ export function useCheckAndRun({
     const runChecked = useCallback((start: (config: Config) => void) => {
         const config = engine_config;
         // a crashed check: Generate checks again instead of going to its error
-        const decision = preflight(decideGenerate, problems);
+        const decision = preflight(decideGenerate, active_problems);
         switch (decision.kind) {
             case 'wait':
                 return;
@@ -289,7 +299,7 @@ export function useCheckAndRun({
                 });
                 return;
         }
-    }, [preflight, engine_config, problems, goToTarget, goToCheckError, validate]);
+    }, [preflight, engine_config, active_problems, goToTarget, goToCheckError, validate]);
 
     // stops the generation, or the check Generate started (whose Generate then does not start)
     const handleCancel = useCallback(() => {
@@ -300,7 +310,7 @@ export function useCheckAndRun({
 
     // checks without moving the page: the result shows as the chip, the alert and the transfer plan
     const handleCheckOnly = useCallback(() => {
-        const live_problems = problems.filter(issue => issue.source !== 'engine');
+        const live_problems = active_problems.filter(issue => issue.source !== 'engine');
         const decision = preflight(decideCheckOnly, live_problems);
         if (decision.kind === 'show-problems') {
             if (blank_build) focusBarNote();
@@ -309,7 +319,7 @@ export function useCheckAndRun({
             setCheckedForGenerate(false);
             validate(engine_config);
         }
-    }, [preflight, problems, validate, engine_config, blank_build, goToTarget]);
+    }, [preflight, active_problems, validate, engine_config, blank_build, goToTarget]);
 
     // After a committed conversion renders, check the converted build once, while it is still the one converted.
     useEffect(() => {
@@ -392,7 +402,7 @@ export function useCheckAndRun({
     }), [runChecked, offerUndo, updateOverrides, runToResults]);
     return {
         target_counts, machines_max, destroyedItemNames, eligibleOutputs, fluid_setpoint,
-        setpoint_reason, mined_item_names, validation_issues, problems, invalid_rate,
+        setpoint_reason, mined_item_names, validation_issues, problems: active_problems, invalid_rate,
         refused_inserter_ids, refused, checking_for, conversion_pending, retireConversion,
         busy, checking, note, primary_action, checked_for_generate,
         handleCancel, handleCheckOnly, handleGenerate, handleSearchDeeper,

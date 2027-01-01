@@ -488,11 +488,11 @@ it('leads from a problem link to its entity in the picture, works in List Issues
     ], itemRef('electronic-circuit'));
     await openFile(JSON.stringify(q_build));
     await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
-    // In List view, clicking "1 problem" -> "The build has 2 open questions." leads straight to the Issues tab!
+    // In List view, clicking "2 problems" -> individual question entry leads straight to the Issues tab!
     await click(header().getByRole('button', { name: 'List' }));
     await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
-    await click(header().getByRole('button', { name: /problem/i }));
-    await click(await waitFor(() => screen.getByRole('button', { name: /open question/i }), SLOW));
+    await click(header().getByRole('button', { name: /2 problems/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /lane 1 holds/i }), SLOW));
     await waitFor(() => expect(questionEl('lane-item:')).not.toBeNull(), SLOW);
 
     await click(header().getByRole('button', { name: 'Diagram' }));
@@ -739,7 +739,7 @@ it('moves focus from a bar problem or Generate to the setpoint field or issues p
     await waitFor(() => expect(header().getByText(/problem/i)).toBeTruthy(), SLOW);
     await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
     await click(generateButton());
-    await waitFor(() => expect(document.activeElement?.id).toBe('layout-issues'), SLOW);
+    await waitFor(() => expect(document.activeElement?.id).toBe('layout-settings'), SLOW);
 
     // 2. Refusal naming no entity (validation-issue with no field_target and no entity)
     const refusal_build = cableBuild();
@@ -853,7 +853,8 @@ it('keeps focus visible and at the settled destination after answering questions
     await openBuild(outputBuild());
     await click(header().getByRole('button', { name: 'List' }));
     await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
-    await click(screen.getByRole('button', { name: /Issues \(\d+\)/ }));
+    // Non-blocking output-end question keeps Header Ready and Issues tab unbadged
+    await click(screen.getByRole('button', { name: 'Issues' }));
     await waitFor(() => expect(questionEl('output-end:')).not.toBeNull(), SLOW);
     const list_issues = issuesBox()!;
     const rules = [...document.styleSheets].flatMap(sheet => {
@@ -983,22 +984,22 @@ it('moves the camera to an offscreen machine when clicking a circuit-recipe prob
     const editor = await openBuild(wired);
     await waitFor(() => expect(questionEl('circuit-recipe:')).not.toBeNull(), SLOW);
 
-    // Layout view: pan away, click circuit-recipe problem -> keeps #layout-issues focus AND moves camera
+    // Layout view: pan away, click circuit-recipe problem -> focuses its question card AND moves camera
     await act(async () => { editor().setCamera({ x: -5000, y: -5000, zoom: 2 }); });
     await waitFor(() => expect(editor().picture()!.camera().x).toBe(-5000), SLOW);
     await click(header().getByRole('button', { name: /problem/i }));
     await click(await waitFor(() => screen.getByRole('button', { name: /recipe from the circuit network/i }), SLOW));
-    await waitFor(() => expect(document.activeElement?.id).toBe('layout-issues'), SLOW);
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-layout-question')).toMatch(/^circuit-recipe:/), SLOW);
     await waitFor(() => expect(editor().picture()!.camera().x).not.toBe(-5000), SLOW);
 
-    // List view: pan away, click circuit-recipe problem -> opens Issues, focuses #layout-issues AND moves camera
+    // List view: pan away, click circuit-recipe problem -> opens Issues, focuses its question card AND moves camera
     await click(header().getByRole('button', { name: 'List' }));
     await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
     await act(async () => { editor().setCamera({ x: -5000, y: -5000, zoom: 2 }); });
     await waitFor(() => expect(editor().picture()!.camera().x).toBe(-5000), SLOW);
     await click(header().getByRole('button', { name: /problem/i }));
     await click(await waitFor(() => screen.getByRole('button', { name: /recipe from the circuit network/i }), SLOW));
-    await waitFor(() => expect(document.activeElement?.id).toBe('layout-issues'), SLOW);
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-layout-question')).toMatch(/^circuit-recipe:/), SLOW);
     await waitFor(() => expect(editor().picture()!.camera().x).not.toBe(-5000), SLOW);
 });
 

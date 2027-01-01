@@ -95,10 +95,11 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
         entities: editor.entities,
         entityOf: editor.entityOf,
         facts: editor.facts,
+        build_state: editor.build_state,
         validation_issues,
         setpoint: config.setpoint,
         itemLabel,
-    }), [editor.entities, editor.entityOf, editor.facts, validation_issues, config.setpoint, itemLabel]);
+    }), [editor.entities, editor.entityOf, editor.facts, editor.build_state, validation_issues, config.setpoint, itemLabel]);
 
     // Announce newly arrived open questions politely to screen readers
     const seen_keys = useRef<ReadonlySet<string> | null>(null);
@@ -282,20 +283,9 @@ export function IssuesTable() {
     return <QuestionsBody empty_text="No open questions, problems or notes." />;
 }
 
-/** Open count suffix for the List view's Issues tab */
+/** Open count suffix for the List view's Issues tab (matches Header's blocking count) */
 export function IssuesBadge() {
-    const editor = useBuildEditor();
-    const { config, validation_issues } = useConfigurationState();
-    const { itemLabel } = useGameNames();
-    const { open } = useOpenQuestions();
-    const { problems } = useMemo(() => collectIssues({
-        entities: editor.entities,
-        entityOf: editor.entityOf,
-        facts: editor.facts,
-        validation_issues,
-        setpoint: config.setpoint,
-        itemLabel,
-    }), [editor.entities, editor.entityOf, editor.facts, validation_issues, config.setpoint, itemLabel]);
-    const count = open.length + problems.length;
+    const { build_state } = useBuildEditor();
+    const count = build_state.kind === 'problems' ? build_state.problems.length : 0;
     return count > 0 ? <> ({count})</> : null;
 }

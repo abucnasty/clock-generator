@@ -1,13 +1,13 @@
 import { entityLabel, type ItemRef } from 'clock-generator/light';
 import type { ImportNote } from 'clock-generator/browser';
 import {
-    duplicateNoteText, GROUPED_NOTE, IMPORT_CAUSE_WORDS, noteText, notReadText, otherLanesText, pasteCauseName, sharedLaneText, singleItemLaneTexts,
+    duplicateNoteText, GROUPED_NOTE, noteText, notReadText, otherLanesText, sharedLaneText, singleItemLaneTexts,
 } from '@/utils/blueprintPaste';
 import type { BuildValidationIssue } from '@/utils/buildValidation';
 import { beltLaneLabel, chestLabel, sentenceStart } from '@/utils/entityLabel';
 import type { NamedEntity } from '@/utils/entityMentions';
 import type { FocusTarget } from '@/utils/firstProblem';
-import { wholeCopiesHint } from '../model/buildState';
+import { buildStateFromFacts, type BuildState } from '../model/buildState';
 import type { EditorEntity } from '../model/entities';
 import type { BeltConflict, BuildFacts, BuildQuestion } from '../model/facts';
 import { entityOfTarget } from '../model/showTarget';
@@ -201,9 +201,6 @@ function entityMentionsOf(entities: readonly EditorEntity[]): { all: NamedEntity
     return { all: names, keys: seen };
 }
 
-/** Shown display number of an entity in the current build (falls back to `entity_number`) */
-const displayNumberOf = (entity_number: number, entityOf: (n: number) => EditorEntity | null) => entityOf(entity_number)?.id ?? entity_number;
-
 const displayNameOf = (entity: EditorEntity | null, entity_number: number, itemLabel: (id: string) => string): string => {
     if (entity === null) return `Entity ${entity_number}`;
     if (entity.kind === 'chest' && entity.id !== null) return chestLabel({ id: entity.id, type: entity.prototype });
@@ -214,8 +211,10 @@ interface CollectIssuesInput {
     entities: readonly EditorEntity[];
     entityOf: (n: number) => EditorEntity | null;
     facts: BuildFacts;
+    /** Unified build state from `buildStateOf`; when omitted (e.g. unit tests), derived from `facts` via the same rules */
+    build_state?: BuildState;
     validation_issues: readonly BuildValidationIssue[];
-    setpoint: { copies: number };
+    setpoint: { item?: unknown; items_per_second?: number | { numerator: number; denominator: number }; copies: number };
     itemLabel: (item: ItemRef | string) => string;
 }
 
@@ -226,120 +225,49 @@ export interface CollectedIssues {
     notes_and_warnings: IssueItem[];
 }
 
-/** Collects all blocking problems, ground pickup notes, unused statements, and non-blocking notes/warnings for the build */
-export function collectIssues({ entities, entityOf, facts, validation_issues, setpoint, itemLabel }: CollectIssuesInput): CollectedIssues {
+/** Collects all blocking problems (from `buildStateOf`), ground pickup notes, unused statements, and non-blocking notes/warnings */
+export function collectIssues({ entities, entityOf, facts, build_state, validation_issues, setpoint, itemLabel }: CollectIssuesInput): CollectedIssues {
     const { all: all_mentions, keys: mention_keys } = entityMentionsOf(entities);
     const extraMention = (entity: EditorEntity | null, name: string | null): NamedEntity | undefined =>
         entity === null || name === null || (entity.id !== null && mention_keys.has(`${entity.kind}:${entity.id}`))
             ? undefined
             : { name, entity: { entity_number: entity.entity_number } };
-    const problems: IssueItem[] = [];
-    const seen_problems = new Set<string>();
-    const addProblem = (item: IssueItem) => {
-        if (seen_problems.has(item.text)) return;
-        seen_problems.add(item.text);
-        problems.push(item);
-    };
-
-    if ((facts.read_state === 'failed' || facts.read_state === 'refused' || facts.read_state === 'problem') && facts.read_error !== null) {
-        addProblem({ key: `read:${facts.read_state}`, text: facts.read_error, severity: 'error', blocks: true, target: null, entity_number: null, mentions: [] });
-    }
-
-    for (const note of facts.notes) {
-        if (!NO_RECIPE_CODES.has(note.code)) continue;
-        const entity = entityOf(note.entity_number);
-        if (entity === null) continue;
-        const name = entity.label ?? entityLabel('machine', note.entity_number);
-        const text = note.code === 'machine:no-recipe' ? `Choose a recipe for ${name}.` : `Nothing shows yet what ${name} makes.`;
-        addProblem({
-            key: `note:${note.code}:${note.entity_number}`, text, severity: 'error', blocks: true,
-            target: { kind: 'layout-entity', entity_number: note.entity_number }, entity_number: note.entity_number,
-            mentions: [{ name, entity: { entity_number: note.entity_number } }],
+    const state = build_state ?? buildStateFromFacts({ entities, entityOf, facts, validation_issues, setpoint, itemLabel });
+    const problems: IssueItem[] = state.kind !== 'problems' ? [] : state.problems
+        .filter(problem => problem.kind === 'problem')
+        .map(problem => {
+            const entity = problem.entity_number === null ? null : entityOf(problem.entity_number);
+            const name = problem.mention_name ?? (entity ? displayNameOf(entity, problem.entity_number!, item => itemLabel(item)) : null);
+            const extra_mention = extraMention(entity, name);
+            const is_unlinked_blocker = entity === null && !problem.key.startsWith('validation:') && !problem.key.startsWith('stated:');
+            return {
+                key: problem.key,
+                text: problem.text,
+                severity: 'error',
+                blocks: true,
+                target: problem.target,
+                entity_number: entity === null ? null : problem.entity_number,
+                ...(extra_mention !== undefined && { extra_mention }),
+                mentions: is_unlinked_blocker ? [] : all_mentions,
+            };
         });
-    }
-
-    for (const blocker of facts.blockers.requester_blockers) {
-        const entity = entityOf(blocker.entity_number);
-        const number = displayNumberOf(blocker.entity_number, entityOf);
-        const text = IMPORT_CAUSE_WORDS.requester({ ...blocker, entity_number: number }, item => itemLabel(item));
-        addProblem({
-            key: `requester:${blocker.entity_number}:${blocker.reason}`, text, severity: 'error', blocks: true,
-            target: entity ? { kind: 'layout-entity', entity_number: blocker.entity_number } : null,
-            entity_number: entity ? blocker.entity_number : null,
-            mentions: entity ? [{ name: `Requester chest ${number}`, entity: { entity_number: blocker.entity_number } }] : [],
-        });
-    }
-
-    for (const { entity_number } of facts.blockers.silo_blockers) {
-        const entity = entityOf(entity_number);
-        const name = chestLabel({ id: displayNumberOf(entity_number, entityOf), type: 'rocket-silo' });
-        addProblem({
-            key: `silo:${entity_number}`, text: IMPORT_CAUSE_WORDS.layoutAutomaticSilo(name), severity: 'error', blocks: true,
-            target: entity ? { kind: 'layout-entity', entity_number } : null,
-            entity_number: entity ? entity_number : null,
-            mentions: entity ? [{ name, entity: { entity_number } }] : [],
-        });
-    }
-
-    for (const cause of facts.blockers.paste_causes) {
-        const entity = entityOf(cause.entity_number);
-        const said = { ...cause, entity_number: displayNumberOf(cause.entity_number, entityOf) };
-        const text = IMPORT_CAUSE_WORDS.paste(said, itemLabel);
-        const name = pasteCauseName(said);
-        addProblem({
-            key: `paste:${cause.code}:${cause.entity_number}${'index' in cause ? `:${cause.index}` : ''}`, text, severity: 'error', blocks: true,
-            target: entity ? { kind: 'layout-entity', entity_number: cause.entity_number } : null,
-            entity_number: entity ? cause.entity_number : null,
-            mentions: entity ? [{ name, entity: { entity_number: cause.entity_number } }] : [],
-        });
-    }
-
-    for (const blocker of facts.blockers.stated_contradictions) {
-        const entity = entityOf(blocker.entity_number);
-        const name = entity ? displayNameOf(entity, blocker.entity_number, item => itemLabel(item)) : null;
-        const extra_mention = extraMention(entity, name);
-        addProblem({
-            key: `stated:${blocker.entity_number}:${blocker.lane}:${blocker.field}`, text: blocker.reason, severity: 'error', blocks: true,
-            target: entity ? { kind: 'layout-entity', entity_number: blocker.entity_number } : null,
-            entity_number: entity ? blocker.entity_number : null,
-            ...(extra_mention !== undefined && { extra_mention }),
-            mentions: all_mentions,
-        });
-    }
-
-    const copies_hint = wholeCopiesHint(setpoint.copies);
-    if (copies_hint !== null) {
-        addProblem({ key: 'setpoint:whole-copies', text: copies_hint, severity: 'error', blocks: true, target: { kind: 'target-copies' }, entity_number: null, mentions: [] });
-    }
-
-    const incomplete_rows = facts.questions.some(q => q.blocks)
-        || facts.blockers.missing_circuit_recipes.length > 0
-        || facts.blockers.requester_blockers.length > 0
-        || facts.blockers.silo_blockers.length > 0
-        || facts.blockers.paste_causes.length > 0
-        || facts.blockers.stated_contradictions.length > 0
-        || facts.read_state !== 'current';
 
     const notes_and_warnings: IssueItem[] = [];
     for (const issue of validation_issues) {
-        const dest = issue.field_target ?? issue.target;
-        if (copies_hint !== null && dest?.kind === 'target-copies') continue;
+        if (issue.blocks_generation) continue;
         // Ground inserters have their own dedicated section from `facts.notes`
         if (issue.advisory?.kind === 'ground-inserters') continue;
-        // While blocking questions or import blockers hold back rows, only setpoint problems count (as in `buildStateOf`)
-        if (issue.blocks_generation && incomplete_rows && !dest?.kind.startsWith('target-')) continue;
+        const dest = issue.field_target ?? issue.target;
         const resolved = issue.target === null ? null : entityOfTarget(issue.target, entities, validation_issues);
-        const entry: IssueItem = {
+        notes_and_warnings.push({
             key: `validation:${issue.id}`,
             text: issue.text,
             severity: issue.severity,
-            blocks: issue.blocks_generation,
+            blocks: false,
             target: resolved !== null ? { kind: 'layout-entity', entity_number: resolved.entity_number } : dest,
             entity_number: resolved?.entity_number ?? null,
             mentions: all_mentions,
-        };
-        if (issue.blocks_generation) addProblem(entry);
-        else notes_and_warnings.push(entry);
+        });
     }
 
     const ground_notes = groundPickupNotesOf(facts.notes, entityOf);

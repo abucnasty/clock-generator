@@ -86,14 +86,28 @@ function startQueryWorker(): QueryWorker {
     return { worker, ready, sent_core: false };
 }
 
+/** Queries that run the simulator or output-line preflight, so the query worker needs the compiled core. */
+const CORE_QUERIES: ReadonlySet<EngineQuery['kind']> = new Set([
+    'pasted-blueprint',
+    'target-rate-max',
+    'inserter-coverage',
+    'paste-refusals',
+    'layout-read',
+    'layout-of-paste',
+    'layout-setpoint-limits',
+    'machine-target-rates',
+    'repeated-unit-conversion',
+    'timeline-recording',
+]);
+
 /** Asks the engine, once its worker has the game data; rejects with the message of what the engine threw */
 export async function askEngine<Q extends EngineQuery>(query: Q): Promise<EngineAnswers[Q['kind']]> {
     query_worker ??= startQueryWorker();
     const current = query_worker;
     const { worker } = current;
     await current.ready;
-    const simulates = query.kind === 'repeated-unit-conversion' || query.kind === 'timeline-recording';
-    const assets = simulates && !current.sent_core ? await generationCore() : undefined;
+    const needs_core = CORE_QUERIES.has(query.kind);
+    const assets = needs_core && !current.sent_core ? await generationCore() : undefined;
     if (current !== query_worker) throw new Error('Engine worker stopped.');
     const core = current.sent_core ? undefined : assets;
     const request_id = ++next_request_id;

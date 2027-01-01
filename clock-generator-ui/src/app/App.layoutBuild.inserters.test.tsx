@@ -1740,7 +1740,7 @@ it('preserves non-counting inserter filter rows and slot indexes when editing a 
     await click(within(editorRoot()).getByRole('button', { name: /^Inserters/ }));
     await waitFor(() => expect(within(editorRoot()).getByRole('table', { name: 'Inserters' })).toBeTruthy(), SLOW);
     const inserters_table = within(editorRoot()).getByRole('table', { name: 'Inserters' });
-    expect(inserters_table.textContent).toContain('Blacklist');
+    expect(inserters_table.textContent).toContain('Block list');
     await clickView('Layout');
 
     // Remove counting row -> blocking rows remain, panel says it stops the clock (never "automatic filters for the clock"), and Use automatic filters stays offered

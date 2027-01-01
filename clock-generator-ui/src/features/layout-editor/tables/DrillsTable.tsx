@@ -9,7 +9,7 @@ import { MIN_DRILL_SPEED_BONUS } from '../drills/drillState';
 import { useBuildEditor } from '../editorPart';
 import { listedOf, type EntityOf } from '../model/entities';
 import { calculatedValueOf, calculatedValueOr, resolvedFieldOf } from '../model/resolved';
-import { EndOf, EntityTile, Facts, ItemWith } from './cells';
+import { EndOf, EntityTile, Facts, ItemWith, Quiet } from './cells';
 import { EntityTable, type EntityColumn } from './EntityTable';
 import { OverrideValue } from './OverrideValue';
 import { useReadBuild } from './useReadBuild';
@@ -23,14 +23,20 @@ const bonusText = (speed_bonus: number) => percentText(speedBonusPercent(speed_b
 const summaryOf = (transfers: ReturnType<typeof useConfigurationState>['output_transfers'], id: number) =>
     transfers?.find(({ source }) => source.type === 'drill' && source.id === id) ?? null;
 
-function DrillDetails({ entity: { row } }: { entity: Drill }) {
+function DrillDetails({ entity }: { entity: Drill }) {
+    const { row } = entity;
+    const { facts } = useBuildEditor();
     const build = useReadBuild();
     const ruleFacts = useRuleFacts('drill');
     const selectInserter = useSelectInserter();
     const { output_transfers, output_transfers_loading } = useConfigurationState();
     if (row === null) return <Typography variant="body2">The clock leaves this drill out.</Typography>;
+    const ore = resolvedFieldOf(entity, facts, 'ore');
     return <Box sx={{ display: 'grid', gap: 2 }}>
-        <Facts facts={ruleFacts(row)} />
+        <Facts facts={[
+            ...(ore.value !== null ? [['Mined resource', <><GameName key="ore" id={ore.value} /> {!ore.is_stated && <Quiet>automatic</Quiet>}</>] as const] : []),
+            ...ruleFacts(row),
+        ]} />
         <Box><OutputTransferPanel summary={summaryOf(output_transfers, row.id)} chests={build.chests} inserters={build.inserters} belts={build.belts}
             fallback_items={row.mined_item_name ? [row.mined_item_name] : []} loading={output_transfers_loading} onEditInserter={selectInserter} /></Box>
     </Box>;

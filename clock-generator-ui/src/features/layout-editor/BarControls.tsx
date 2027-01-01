@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { Box, Button, ButtonBase, Popover, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import type { BuildView } from '@/components/BuildPanel';
 import { useConfigurationActions, useConfigurationState } from '@/features/configuration';
+import { useGameNames } from '@/hooks/useGameNames';
 import { POPOVER_MS } from '@/theme/tokens';
 import { ELEMENT_IDS, focusIdOf } from '@/utils/firstProblem';
 import { buildStateOf, buildStateText } from './model/buildState';
+import { revealQuestion } from './questions/revealBus';
 
 const VIEWS: readonly { value: BuildView; label: string }[] = [{ value: 'list', label: 'List' }, { value: 'diagram', label: 'Diagram' }, { value: 'layout', label: 'Layout' }];
 
@@ -22,26 +24,28 @@ export function LayoutViewSwitch() {
 export function BuildStateButton() {
     const { layout, config, validation_issues } = useConfigurationState();
     const { goToTarget } = useConfigurationActions();
+    const { itemLabel } = useGameNames();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [to_target, setToTarget] = useState(false);
     if (layout === null) return null;
-    const state = buildStateOf(layout, config.setpoint, validation_issues.filter(issue => issue.blocks_generation));
+    const state = buildStateOf(layout, config.setpoint, validation_issues, { itemLabel });
     const text = buildStateText(state);
     if (text === null) return null;
     const problems = state.kind === 'problems' ? state.problems : [];
     const notes = state.kind === 'ready' ? validation_issues.filter(issue => !issue.blocks_generation) : [];
     const colour = state.kind === 'ready' ? 'var(--studio-holds)' : 'var(--studio-warning)';
+    const items: readonly { text: string; target: typeof problems[number]['target']; question_key?: string }[] = [...problems, ...notes];
     return <>
         <Button id={focusIdOf({ kind: 'validation-panel' })} size="small" color="inherit" aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => { setToTarget(false); setAnchor(event.currentTarget); }}
-            disabled={problems.length + notes.length === 0} sx={{ textTransform: 'none', fontWeight: 700, minWidth: 0, '&, &.Mui-disabled': { color: state.kind === 'ready' ? 'text.primary' : colour } }}>
+            disabled={items.length === 0} sx={{ textTransform: 'none', fontWeight: 700, minWidth: 0, '&, &.Mui-disabled': { color: state.kind === 'ready' ? 'text.primary' : colour } }}>
             <Box component="span" aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: colour, mr: 0.75 }} />
             <span id={ELEMENT_IDS.blockReason}>{text}</span>
         </Button>
         <Popover open={anchor !== null} anchorEl={anchor} onClose={() => setAnchor(null)} disableRestoreFocus={to_target} transitionDuration={POPOVER_MS} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
             slotProps={{ paper: { role: 'dialog', 'aria-label': text, sx: { width: 380, maxWidth: '95vw', py: 0.5 } } }}>
-            {[...problems, ...notes].map(({ text, target }, at) => target === null
+            {items.map(({ text, target, question_key }, at) => target === null
                 ? <Typography key={at} variant="body2" sx={{ px: 1.5, py: 1 }}>{text}</Typography>
-                : <ButtonBase key={at} onClick={() => { setToTarget(true); setAnchor(null); goToTarget(target); }}
+                : <ButtonBase key={at} onClick={() => { setToTarget(true); setAnchor(null); goToTarget(target); if (question_key !== undefined) revealQuestion(question_key); }}
                     sx={{ display: 'block', width: '100%', textAlign: 'left', minHeight: { xs: 40, md: 0 }, px: 1.5, py: 1, typography: 'body2', '&:hover, &.Mui-focusVisible': { bgcolor: 'action.hover' } }}>{text}</ButtonBase>)}
         </Popover>
     </>;

@@ -177,8 +177,9 @@ export function ConfigImportExport({
         onBuildReplaced();
     }, [onImport, onOpenLayout, onBuildReplaced, onUndoable, notify]);
 
-    // the research profiles, for the chooser of a pasted blueprint; the choice is remembered
+    // the research profiles, for the chooser of a pasted blueprint; the choice is remembered on commit and restored on Undo
     const [profile_store] = useState(() => openProfileStore(profile_storage));
+    const previous_profile_id_ref = useRef<string | null>(null);
     const blueprint_ask_ref = useRef(0);
     /** What the import is asked with for the session: the item and copies are those of the setpoint that holds after import */
     const importInputs = useCallback((session: Pick<BlueprintSession, 'answers' | 'circuit_recipes' | 'inserter_filters' | 'profile_id' | 'selection' | 'product'>, { item, copies }: HeldSetpoint) => {
@@ -262,6 +263,7 @@ export function ConfigImportExport({
         // the profiles as the profiles dialog left them
         profile_store.reload();
         const profile_id = profile_store.startingId();
+        previous_profile_id_ref.current = profile_id;
         // the import replaces the open build: every row starts ticked, and the setpoint starts from the paste's own
         // suggestion, or empty where it has none, at one copy
         const selections = freshImportSelections();
@@ -553,10 +555,22 @@ export function ConfigImportExport({
             if (waiting_import_ref.current !== waiting) return;
         }
 
+        const chosen_profile = pending_import?.blueprint?.profile_id;
+        const previous_profile = previous_profile_id_ref.current;
+        const restoreProfile = chosen_profile !== undefined && previous_profile !== null && chosen_profile !== previous_profile
+            ? () => profile_store.select(previous_profile)
+            : undefined;
+        if (chosen_profile !== undefined) profile_store.select(chosen_profile);
+
         retireEntry();
 
         // one Undo for the whole paste, taken before any of it is applied; its message says what was imported
-        onUndoable(describePaste(parts));
+        onUndoable(describePaste(parts), restoreProfile === undefined ? undefined : {
+            revert: before => {
+                restoreProfile();
+                onApplyPaste(before);
+            },
+        });
         onApplyPaste(next);
         onBuildReplaced();
     };
@@ -582,8 +596,13 @@ export function ConfigImportExport({
             error_id_ref.current = notify({ severity: 'error', text: PASTE_INTO_LAYOUT.failed });
             return;
         }
+        const previous_profile = previous_profile_id_ref.current;
+        const restoreProfile = previous_profile !== null && session.profile_id !== previous_profile
+            ? () => profile_store.select(previous_profile)
+            : undefined;
+        profile_store.select(session.profile_id);
         retireEntry();
-        onOpenLayout(layoutForm(opened, null), null, describePaste(now.parts), leftOutOverridesNotice(overrides, opened.advanced));
+        onOpenLayout(layoutForm(opened, null), null, describePaste(now.parts), leftOutOverridesNotice(overrides, opened.advanced), restoreProfile);
     };
 
     const handleCancelImport = retireEntry;

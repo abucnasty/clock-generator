@@ -105,7 +105,7 @@ export function BlueprintConfirmDialog({
                     filter_edits: session.inserter_filters, item_names: paste_item_names, mined_item_names, unit_outline,
                     product_scope: section_product_mode ? blueprint?.selection : undefined, requested_product: blueprint?.product, checking: blueprint_ask_out }}
                 actions={{
-                    onProfileChange: id => { profile_store.select(id); changeBlueprint({ profile_id: id }); },
+                    onProfileChange: id => changeBlueprint({ profile_id: id }),
                     onAnswer: (key, value) => changeBlueprint({ answers: { ...session.answers, [key]: value } }),
                     onClearAnswer: key => changeBlueprint({ answers: withoutAnswer(session.answers, key) }),
                     onStaleAnswers: keys => changeBlueprint({ answers: withoutAnswers(session.answers, keys) }),

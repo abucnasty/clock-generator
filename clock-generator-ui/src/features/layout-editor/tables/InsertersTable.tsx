@@ -4,13 +4,14 @@ import { useConfigurationState } from '@/features/configuration';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { useGameNames } from '@/hooks/useGameNames';
 import { inferInserterItems } from '@/utils/inferInserterItems';
-import { BLACKLIST_NOTE, filtersLabel, usesAutomaticFilters } from '@/utils/inserterFilters';
+import { BLACKLIST_NOTE } from '@/utils/inserterFilters';
 import { inserterTimingLabels } from '@/utils/inserterMetadata';
 import { nearLaneItems } from '@/utils/nearLane';
 import { FRONT_END_SUPPLY_LABELS, isFrontPickup, pickupTypeLabel, pickupTypeOf, unsupportedPickupOf } from '@/utils/pickupGeometry';
 import { useBuildEditor } from '../editorPart';
+import { hasHandOverride } from '../inserters/inserterState';
 import { listedOf, type EntityOf } from '../model/entities';
-import { calculatedValueOf, readHandOf, resolvedFieldOf } from '../model/resolved';
+import { calculatedValueOf, inserterFiltersOriginOf, readHandOf, resolvedFieldOf } from '../model/resolved';
 import { EndOf, EntityTile, Facts, Items, ItemWith, Quiet } from './cells';
 import { EntityTable, type EntityColumn } from './EntityTable';
 import { OverrideValue } from './OverrideValue';
@@ -26,15 +27,19 @@ const LEFT_OUT = 'Left out of the clock';
 const handText = (hand: number | null) => hand === null ? 'unavailable' : String(hand);
 
 /** Each hand moves these, by its filters or by what its two ends have in common */
-function Moved({ row }: { row: InserterRow }) {
+function Moved({ entity, row }: { entity: Inserter; row: InserterRow }) {
     const { machines, belts, chests, inserters, drills } = useReadBuild();
     const { getRecipeInfo } = useConfigurationState();
     const crafting_machines = useCraftingMachines();
-    const items = useMemo(() => usesAutomaticFilters(row.filters) ? inferInserterItems(row, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills) : row.filters!.filter(Boolean),
-        [row, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills]);
-    const label = filtersLabel(row, 'Automatic', 'Set');
+    const inferred = useMemo(
+        () => inferInserterItems(row, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills),
+        [row, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills],
+    );
+    const moves = inserterFiltersOriginOf(entity, row, inferred);
+    const text = moves.items.length > 0 ? moves.label : moves.origin === 'set-empty' ? moves.label : 'No items inferred';
     return <Box component="span" sx={{ display: 'inline-flex', verticalAlign: 'middle', alignItems: 'center', gap: 1 }}>
-        {items.length > 0 && <Items items={items} />}<Box component="span" title={label === 'Blacklist' ? BLACKLIST_NOTE : undefined} sx={{ fontSize: 13, color: 'text.secondary' }}>{items.length === 0 ? 'No items inferred' : label}</Box>
+        {moves.items.length > 0 && <Items items={moves.items} />}
+        <Box component="span" title={moves.origin === 'blacklist' ? BLACKLIST_NOTE : undefined} sx={{ fontSize: 13, color: 'text.secondary' }}>{text}</Box>
     </Box>;
 }
 
@@ -49,14 +54,15 @@ function InserterDetails({ entity }: { entity: Inserter }) {
     const labels = inserterTimingLabels(row, itemLabel);
     const lanes = nearLaneItems(source, belts);
     const near = lanes?.[(source.near_lane ?? 1) - 1];
+    const supply = resolvedFieldOf(entity, facts, 'front_end_supply');
     return <Facts facts={[
-        ['Type', `${labels.type}, ${row.prototype === undefined ? 'automatic' : 'explicit'}`],
-        ['Quality', `${labels.quality}, ${row.quality === undefined ? 'automatic' : 'explicit'}`],
+        ['Type', labels.type],
+        ['Quality', labels.quality],
         source.type === 'belt' && ['Picks up from', pickupTypeLabel(pickupTypeOf(source), unsupportedPickupOf(source))],
-        source.type === 'belt' && isFrontPickup(source) && ['Front-end supply', source.front_end_supply ? FRONT_END_SUPPLY_LABELS[source.front_end_supply] : 'Not set'],
+        source.type === 'belt' && isFrontPickup(source) && ['Front-end supply', supply.value ? `${FRONT_END_SUPPLY_LABELS[supply.value]}, ${supply.is_stated ? 'set' : 'automatic'}` : 'Not set'],
         lanes !== null && ['Nearest lane of the belt', source.near_lane === undefined ? 'Not set' : <>Lane {source.near_lane}: {near ? <ItemWith item={near} /> : 'empty'}</>],
         sink.drop !== undefined && ['Drops on', `${sink.drop.lane === undefined ? 'either lane' : `lane ${sink.drop.lane}`}, position ${sink.drop.position}`],
-        ['Hand size', `${handText(readHandOf(entity, facts))}, ${resolvedFieldOf(entity, facts, 'override_stack_size').is_stated ? 'explicit' : 'automatic'}`],
+        ['Hand size', `${handText(readHandOf(entity, facts))}, ${hasHandOverride(entity) ? 'explicit' : 'automatic'}`],
         ...ruleFacts(row),
     ]} />;
 }
@@ -78,7 +84,7 @@ export function InsertersTable() {
     const inserters = useMemo(() => listedOf(entities, ['inserter']) as Inserter[], [entities]);
     const columns = useMemo((): EntityColumn<Inserter>[] => [
         { key: 'from', header: 'From', cell: ({ row }) => row === null ? <Quiet>{LEFT_OUT}</Quiet> : <EndOf end={row.source} /> },
-        { key: 'items', header: 'Items', cell: ({ row }) => row === null ? '—' : <Moved row={row} /> },
+        { key: 'items', header: 'Items', cell: inserter => inserter.row === null ? '—' : <Moved entity={inserter} row={inserter.row} /> },
         { key: 'to', header: 'To', cell: ({ row }) => row === null ? '—' : <EndOf end={row.sink} /> },
         { key: 'hand', header: 'Hand size', align: 'right', cell: inserter => {
             const hand = readHandOf(inserter, facts);

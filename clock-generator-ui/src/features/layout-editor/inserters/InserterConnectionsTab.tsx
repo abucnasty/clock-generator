@@ -4,16 +4,17 @@ import { entityLabel } from 'clock-generator/light';
 import { useConfigurationState } from '@/features/configuration';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { inferInserterItems } from '@/utils/inferInserterItems';
-import { BLACKLIST_NOTE, filtersLabel, usesAutomaticFilters } from '@/utils/inserterFilters';
+import { BLACKLIST_NOTE } from '@/utils/inserterFilters';
 import { nearLaneItems } from '@/utils/nearLane';
 import { pickupTypeLabel, pickupTypeOf, unsupportedPickupOf } from '@/utils/pickupGeometry';
 import { countOf } from '@/utils/undoSnapshot';
 import { useBuildEditor } from '../editorPart';
 import { rowsOf, type EditorEntity } from '../model/entities';
+import { inserterFiltersOriginOf } from '../model/resolved';
 import { Facts, Items, ItemWith } from '../tables/cells';
 import { RowEntityLink } from '../machines/MachineEntityLink';
 import { InserterFrontEndSupplyField } from './InserterFields';
-import { effectiveMovedItemsOf, inserterRowOf, type InserterEntity } from './inserterState';
+import { inserterRowOf, type InserterEntity } from './inserterState';
 
 const isInserter = (entity: EditorEntity): entity is InserterEntity => entity.kind === 'inserter';
 
@@ -54,8 +55,7 @@ function SingleInserterConnections({ entity }: { entity: InserterEntity }) {
     const { source, sink } = row;
     const lanes = read_rows === null ? null : nearLaneItems(source, read_rows.belts);
     const near_item = lanes?.[(source.near_lane ?? 1) - 1];
-    const moved_items = effectiveMovedItemsOf(row.filters, row.filter_mode, inferred);
-    const filter_caption = filtersLabel(row, 'Automatic', 'Explicit');
+    const moves = inserterFiltersOriginOf(entity, row, inferred);
 
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
         {facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
@@ -67,14 +67,14 @@ function SingleInserterConnections({ entity }: { entity: InserterEntity }) {
                 : <>Lane {source.near_lane}: {near_item ? <ItemWith item={near_item} /> : 'empty'}</>],
             ['Drops into', <RowEntityLink target={sink} fallback={entityLabel(sink.type, sink.id)} />],
             sink.drop !== undefined && ['Drops on', `${sink.drop.lane === undefined ? 'either lane' : `lane ${sink.drop.lane}`}, position ${sink.drop.position}`],
-            ['Moves', moved_items.length > 0
+            ['Moves', moves.items.length > 0
                 ? <Box component="span" sx={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
-                    <Items items={moved_items} />
-                    <Typography component="span" variant="caption" color="textSecondary" title={filter_caption === 'Blacklist' ? BLACKLIST_NOTE : undefined}>
-                        {usesAutomaticFilters(row.filters) ? 'Automatic' : filter_caption}
+                    <Items items={moves.items} />
+                    <Typography component="span" variant="caption" color="textSecondary" title={moves.origin === 'blacklist' ? BLACKLIST_NOTE : undefined}>
+                        {moves.label}
                     </Typography>
                 </Box>
-                : 'No items inferred'],
+                : moves.origin === 'set-empty' ? moves.label : 'No items inferred'],
         ]} />
         <InserterFrontEndSupplyField entities={single} />
         <Typography variant="caption" color="textSecondary">

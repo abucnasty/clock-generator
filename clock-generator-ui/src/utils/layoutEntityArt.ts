@@ -154,6 +154,11 @@ export function paintBeacon(painter: Painter, box: SceneBox, state: 'outline' | 
     }
     if (state === 'outline') {
         paintPlate(painter, left + 2 * unit, top + 2 * unit, w - 4 * unit, h - 4 * unit, 4 * unit, QUIET, QUIET_EDGE, Math.max(1, 1.5 * unit));
+        const part = Math.min(w, h) / 96;
+        const prev_alpha = ctx.globalAlpha;
+        ctx.globalAlpha = prev_alpha * 0.5;
+        paintThing(painter, { name: box.icon ?? box.name, quality: box.quality }, left + w / 2, top + h / 2, 46 * part);
+        ctx.globalAlpha = prev_alpha;
         return;
     }
     const linked = state === 'linked';

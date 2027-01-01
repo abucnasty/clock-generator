@@ -1,75 +1,468 @@
 import { entityLabel, isBlockingQuestion, isItemRef, itemLabel as defaultItemLabel, type ItemRef } from 'clock-generator/light';
+import type { ImportNote, LayoutBuildRead } from 'clock-generator/browser';
 import type { OpenLayout } from '@/utils/configForm/formData';
+import type { BuildValidationIssue } from '@/utils/buildValidation';
 import { chestLabel } from '@/utils/entityLabel';
 import type { FocusTarget, Problem } from '@/utils/firstProblem';
 import { layoutTakesSetpoint } from '@/utils/configForm/layoutForm';
-import { BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS } from '@/utils/blueprintPaste';
+import { BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS, pasteCauseName, questionText } from '@/utils/blueprintPaste';
+import { entityKindOf } from '@/utils/layoutSizes';
 import { countOf } from '@/utils/undoSnapshot';
+import { beltConflictHeading } from '../questions/formatConflict';
+import { contractFieldOf } from './belts';
+import type { EditorEntity } from './entities';
+import type { BuildFacts, BuildQuestion, BuildReadState } from './facts';
+import { entityOfTarget } from './showTarget';
+
+/** One blocking problem or open blocking question of a build in the Layout view; shared by Header, Panel, Picture and Warnings. */
+export interface LayoutProblem extends Problem {
+    key: string;
+    kind: 'question' | 'problem';
+    /** Entity number this problem belongs to, if any (for picture marks and entity links) */
+    entity_number: number | null;
+    /** Question key when `kind === 'question'`, used to scroll to and focus the QuestionCard */
+    question_key?: string;
+    /** Display name of the primary entity when it may not be in the shared build mentions table */
+    mention_name?: string;
+    /** Origin of a validation issue so Check only can still re-run after an engine refusal */
+    source?: BuildValidationIssue['source'];
+}
 
 export type BuildState =
     | { kind: 'empty' }
     /** Not known yet: the first read of the build is not in */
     | { kind: 'reading' }
     /** Why the build has no clock yet, and where each is changed */
-    | { kind: 'problems'; problems: readonly Problem[] }
+    | { kind: 'problems'; problems: readonly LayoutProblem[] }
     | { kind: 'ready' };
+
+export type BuildStateValidationItem = Problem & {
+    id?: string;
+    source?: BuildValidationIssue['source'];
+    field_target?: FocusTarget;
+    blocks_generation?: boolean;
+    coverage?: BuildValidationIssue['coverage'];
+    chest?: BuildValidationIssue['chest'];
+    inserters?: BuildValidationIssue['inserters'];
+};
+
+export interface BuildStateOptions {
+    itemLabel?: (item: ItemRef | string) => string;
+    entities?: readonly EditorEntity[];
+    all_validation_issues?: readonly BuildValidationIssue[];
+    pending_question_keys?: ReadonlySet<string>;
+}
 
 const WHOLE_COPIES = 'Copies must be a whole number. To clock a part of a copy, paste the whole build and set Copies to 1.';
 const NO_RECIPE = new Set(['machine:no-recipe', 'furnace:no-product']);
+const SECTION_NO_MACHINES = 'The chosen section has no machines. Choose another section in Section to clock, or choose Whole build.';
+const ADD_A_MACHINE = 'Add a machine.';
 
 /** Part of a copy is no setpoint of a build in the Layout view; null where the number of copies is whole */
 export const wholeCopiesHint = (copies: number): string | null => copies > 0 && !Number.isInteger(copies) ? WHOLE_COPIES : null;
 
-const labelOfItem = (item: ItemRef | string) => isItemRef(item) ? defaultItemLabel(item) : item;
+const defaultLabel = (item: ItemRef | string) => isItemRef(item) ? defaultItemLabel(item) : item;
 
-const destOf = (problem: Problem & { field_target?: FocusTarget }) => problem.field_target ?? problem.target;
+const destOf = (problem: BuildStateValidationItem) => problem.field_target ?? problem.target;
+
+/** Rewrites Form-only panel references so Layout texts name only what is on the Layout page. */
+function layoutProblemText(text: string): string {
+    return text.replace(' in the Setpoint panel', ' in Setpoint');
+}
+
+function entityNumberFromRead(read: LayoutBuildRead, kind: 'machine' | 'chest' | 'inserter' | 'belt' | 'drill', id: number): number | null {
+    const map = kind === 'machine' ? read.numbers.machines
+        : kind === 'chest' ? read.numbers.chests
+            : kind === 'inserter' ? read.numbers.inserters
+                : kind === 'belt' ? read.numbers.belts
+                    : read.numbers.drills;
+    for (const [entity_number, row_id] of Object.entries(map)) {
+        if (row_id === id) return Number(entity_number);
+    }
+    return null;
+}
+
+function entityNumberOfValidation(
+    issue: BuildStateValidationItem,
+    read: LayoutBuildRead | null,
+    entities: readonly EditorEntity[] | undefined,
+    all_issues: readonly BuildValidationIssue[] | undefined,
+): number | null {
+    if (entities !== undefined) {
+        const from_target = issue.target === null ? null : entityOfTarget(issue.target, entities, all_issues ?? []);
+        if (from_target !== null) return from_target.entity_number;
+        const from_field = issue.field_target === undefined ? null : entityOfTarget(issue.field_target, entities, all_issues ?? []);
+        if (from_field !== null) return from_field.entity_number;
+        return null;
+    }
+    if (read === null) return null;
+    if (issue.coverage) return entityNumberFromRead(read, 'machine', issue.coverage.machine_id);
+    if (issue.chest) return entityNumberFromRead(read, 'chest', issue.chest.chest.id);
+    if (issue.inserters?.length) return entityNumberFromRead(read, 'inserter', issue.inserters[0]);
+    const target = destOf(issue);
+    if (target === null) return null;
+    switch (target.kind) {
+        case 'layout-entity': return target.entity_number;
+        case 'layout-row':
+            return target.type === 'machine' || target.type === 'chest' || target.type === 'inserter' || target.type === 'belt' || target.type === 'drill'
+                ? entityNumberFromRead(read, target.type, target.id)
+                : null;
+        case 'machine-recipe':
+        case 'machine-result-target':
+            return entityNumberFromRead(read, 'machine', target.machine_id);
+        case 'coverage-issue':
+            return entityNumberFromRead(read, 'machine', target.issue.machine_id);
+        case 'output-chest':
+            return entityNumberFromRead(read, 'chest', target.chest_id);
+        default:
+            return null;
+    }
+}
+
+interface BlockingSource {
+    is_empty: boolean;
+    read_state: BuildReadState;
+    read_error: string | null;
+    read_ready: boolean;
+    notes: readonly ImportNote[];
+    questions: readonly BuildQuestion[];
+    blockers: BuildFacts['blockers'];
+    has_machines_in_read: boolean;
+    has_machine_entity: boolean;
+    has_chosen_section: boolean;
+    hasEntity: (entity_number: number) => boolean;
+    shownNumber: (entity_number: number) => number;
+    machineName: (entity_number: number) => string;
+    entityNumberOf: (issue: BuildStateValidationItem) => number | null;
+    setpoint: Parameters<typeof layoutTakesSetpoint>[0] & { item: unknown };
+    validation_problems: readonly BuildStateValidationItem[];
+    itemLabel: (item: ItemRef | string) => string;
+    pending_question_keys?: ReadonlySet<string>;
+}
+
+function blockingStateFrom(source: BlockingSource): BuildState {
+    if (source.is_empty) return { kind: 'empty' };
+    if (source.read_state === 'reading') return { kind: 'reading' };
+    if ((source.read_state === 'failed' || source.read_state === 'refused' || source.read_state === 'problem') && source.read_error !== null) {
+        return {
+            kind: 'problems',
+            problems: [{
+                key: `read:${source.read_state}`,
+                kind: 'problem',
+                text: source.read_error,
+                target: { kind: 'layout-issues' },
+                entity_number: null,
+            }],
+        };
+    }
+
+    const found: LayoutProblem[] = [];
+    const seen_texts = new Set<string>();
+    const add = (problem: LayoutProblem) => {
+        if (problem.kind === 'problem' && seen_texts.has(problem.text)) return;
+        if (problem.kind === 'problem') seen_texts.add(problem.text);
+        found.push(problem);
+    };
+
+    // 1. Open blocking questions — one item per question so Header, Panel, and Picture agree
+    for (const question of source.questions) {
+        if (!question.blocks) continue;
+        if (!source.hasEntity(question.subject.entity_number)) continue;
+        if (source.pending_question_keys?.has(question.key)) continue;
+        const text = question.kind === 'belt-conflict'
+            ? beltConflictHeading(question)
+            : questionText(question, item => source.itemLabel(item));
+        add({
+            key: `question:${question.key}`,
+            kind: 'question',
+            question_key: question.key,
+            text,
+            target: { kind: 'layout-issues', entity_number: question.subject.entity_number },
+            entity_number: question.subject.entity_number,
+        });
+    }
+    for (const entity_number of source.blockers.missing_circuit_recipes) {
+        if (!source.hasEntity(entity_number)) continue;
+        const question_key = `circuit-recipe:${entity_number}`;
+        if (source.pending_question_keys?.has(question_key)) continue;
+        add({
+            key: `question:${question_key}`,
+            kind: 'question',
+            question_key,
+            text: IMPORT_CAUSE_WORDS.missingCircuitRecipe(source.shownNumber(entity_number)),
+            target: { kind: 'layout-issues', entity_number },
+            entity_number,
+        });
+    }
+
+    // 2. Read blockers and missing-recipe notes
+    for (const { code, entity_number } of source.notes) {
+        if (!NO_RECIPE.has(code) || !source.hasEntity(entity_number)) continue;
+        const name = source.machineName(entity_number);
+        add({
+            key: `note:${code}:${entity_number}`,
+            kind: 'problem',
+            text: code === 'machine:no-recipe' ? `Choose a recipe for ${name}.` : `Nothing shows yet what ${name} makes.`,
+            target: { kind: 'layout-entity', entity_number },
+            entity_number,
+            mention_name: name,
+        });
+    }
+    for (const blocker of source.blockers.requester_blockers) {
+        const live = source.hasEntity(blocker.entity_number);
+        const number = source.shownNumber(blocker.entity_number);
+        add({
+            key: `requester:${blocker.entity_number}:${blocker.reason}`,
+            kind: 'problem',
+            text: IMPORT_CAUSE_WORDS.requester({ ...blocker, entity_number: number }, item => source.itemLabel(item)),
+            target: live ? { kind: 'layout-entity', entity_number: blocker.entity_number } : null,
+            entity_number: live ? blocker.entity_number : null,
+            ...(live && { mention_name: `Requester chest ${number}` }),
+        });
+    }
+    for (const { entity_number } of source.blockers.silo_blockers) {
+        const live = source.hasEntity(entity_number);
+        const name = chestLabel({ id: source.shownNumber(entity_number), type: 'rocket-silo' });
+        add({
+            key: `silo:${entity_number}`,
+            kind: 'problem',
+            text: IMPORT_CAUSE_WORDS.layoutAutomaticSilo(name),
+            target: live ? { kind: 'layout-entity', entity_number } : null,
+            entity_number: live ? entity_number : null,
+            ...(live && { mention_name: name }),
+        });
+    }
+    for (const cause of source.blockers.paste_causes) {
+        const live = source.hasEntity(cause.entity_number);
+        const said = { ...cause, entity_number: source.shownNumber(cause.entity_number) };
+        add({
+            key: `paste:${cause.code}:${cause.entity_number}${'index' in cause ? `:${cause.index}` : ''}`,
+            kind: 'problem',
+            text: IMPORT_CAUSE_WORDS.paste(said, source.itemLabel),
+            target: live ? { kind: 'layout-entity', entity_number: cause.entity_number } : null,
+            entity_number: live ? cause.entity_number : null,
+            ...(live && { mention_name: pasteCauseName(said) }),
+        });
+    }
+    for (const blocker of source.blockers.stated_contradictions) {
+        const live = source.hasEntity(blocker.entity_number);
+        add({
+            key: `stated:${blocker.entity_number}:${blocker.lane}:${blocker.field}`,
+            kind: 'problem',
+            text: blocker.reason,
+            target: live ? { kind: 'layout-entity', entity_number: blocker.entity_number } : null,
+            entity_number: live ? blocker.entity_number : null,
+        });
+    }
+
+    // 3. Setpoint and validation problems
+    const hint = wholeCopiesHint(source.setpoint.copies);
+    if (hint !== null) {
+        add({
+            key: 'setpoint:whole-copies',
+            kind: 'problem',
+            text: hint,
+            target: { kind: 'target-copies' },
+            entity_number: null,
+        });
+    }
+
+    const incomplete_rows = !source.read_ready || !layoutTakesSetpoint(source.setpoint);
+    const blocking_issues = source.validation_problems.filter(issue => issue.blocks_generation !== false);
+    const known = incomplete_rows
+        ? blocking_issues.filter(issue => destOf(issue)?.kind.startsWith('target-'))
+        : blocking_issues;
+
+    for (const [index, issue] of known.entries()) {
+        const dest = destOf(issue);
+        if (hint !== null && dest?.kind === 'target-copies') continue;
+        // Without any clocked machine (no recipe yet or empty section), SetpointBar shows "Choose a recipe to set the item"
+        if (dest?.kind === 'target-item' && !source.has_machines_in_read) continue;
+        // Never repeat "Add a machine" when a machine already exists (e.g. without a recipe) or a section choice left machines out
+        if (dest?.kind === 'add-machine') continue;
+        const entity_number = source.entityNumberOf(issue);
+        const live_entity = entity_number !== null && source.hasEntity(entity_number) ? entity_number : null;
+        const target: FocusTarget | null = dest?.kind.startsWith('target-')
+            ? dest
+            : live_entity !== null
+                ? { kind: 'layout-entity', entity_number: live_entity }
+                : dest ?? { kind: 'layout-issues' };
+        add({
+            key: issue.id !== undefined ? `validation:${issue.id}` : `validation:${index}:${issue.text}`,
+            kind: 'problem',
+            text: layoutProblemText(issue.text),
+            target,
+            entity_number: live_entity,
+            ...(issue.source !== undefined && { source: issue.source }),
+            ...(issue.verbatim && { verbatim: true }),
+        });
+    }
+
+    // 4. No machines in the clocked build (all sections left out / empty section, or only non-machines on grid)
+    if (!source.has_machines_in_read && found.length === 0) {
+        if (source.has_chosen_section) {
+            add({
+                key: 'section:no-machines',
+                kind: 'problem',
+                text: SECTION_NO_MACHINES,
+                target: { kind: 'layout-issues' },
+                entity_number: null,
+            });
+        } else if (!source.has_machine_entity) {
+            add({
+                key: 'build:no-machines',
+                kind: 'problem',
+                text: ADD_A_MACHINE,
+                target: { kind: 'layout-issues' },
+                entity_number: null,
+            });
+        }
+    }
+
+    if (found.length > 0) return { kind: 'problems', problems: found };
+    if (!source.read_ready) {
+        return {
+            kind: 'problems',
+            problems: [{
+                key: 'read:incomplete',
+                kind: 'problem',
+                text: 'The build is not complete: the clock generator cannot use it as it is.',
+                target: { kind: 'layout-issues' },
+                entity_number: null,
+            }],
+        };
+    }
+    return { kind: 'ready' };
+}
 
 /**
- * What the app bar says of a build in the Layout view. `problems` are those that Check knows of its rows. While the build
- * has no configuration only those of the setpoint count, as the rest are of rows that are not complete.
+ * Single source of truth for blocking problems and open blocking questions of a build in the Layout view.
+ * Header, Panel, Issues badge, Picture marks, and entity Warnings all read from here.
  */
-export function buildStateOf({ build, read }: Pick<OpenLayout, 'build' | 'read'>, setpoint: Parameters<typeof layoutTakesSetpoint>[0] & { item: unknown }, problems: readonly (Problem & { field_target?: FocusTarget })[]): BuildState {
+export function buildStateOf(
+    { build, read }: Pick<OpenLayout, 'build' | 'read'>,
+    setpoint: Parameters<typeof layoutTakesSetpoint>[0] & { item: unknown },
+    problems: readonly BuildStateValidationItem[],
+    options: BuildStateOptions = {},
+): BuildState {
     if (build.entities.length === 0) return { kind: 'empty' };
     if (read === null) return { kind: 'reading' };
-    if (read.kind === 'failed') return { kind: 'problems', problems: [{ text: `The build could not be read: ${read.message}`, target: { kind: 'layout-issues' } }] };
-    if (read.kind === 'refused') return { kind: 'problems', problems: [{ text: read.reason, target: { kind: 'layout-issues' } }] };
-    if (read.kind === 'problem') return { kind: 'problems', problems: [{ text: BLUEPRINT_PROMPTS[read.problem].text, target: { kind: 'layout-issues' } }] };
+    if (read.kind === 'failed') {
+        return blockingStateFrom({
+            is_empty: false, read_state: 'failed', read_error: `The build could not be read: ${read.message}`, read_ready: false,
+            notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
+            has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false,
+            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', entityNumberOf: () => null,
+            setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel,
+        });
+    }
+    if (read.kind === 'refused') {
+        return blockingStateFrom({
+            is_empty: false, read_state: 'refused', read_error: read.reason, read_ready: false,
+            notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
+            has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false,
+            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', entityNumberOf: () => null,
+            setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel,
+        });
+    }
+    if (read.kind === 'problem') {
+        return blockingStateFrom({
+            is_empty: false, read_state: 'problem', read_error: BLUEPRINT_PROMPTS[read.problem].text, read_ready: false,
+            notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
+            has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false,
+            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', entityNumberOf: () => null,
+            setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel,
+        });
+    }
+    const live = new Set(build.entities.map(({ entity_number }) => entity_number));
     const shownNumber = (entity_number: number) =>
         read.numbers.machines[entity_number] ?? read.numbers.chests[entity_number] ?? read.numbers.inserters[entity_number]
         ?? read.numbers.belts[entity_number] ?? read.numbers.drills[entity_number] ?? entity_number;
-    const found: Problem[] = read.build.notes.flatMap(({ code, entity_number }) => {
-        if (!NO_RECIPE.has(code)) return [];
-        const id = read.numbers.machines[entity_number];
-        const name = id === undefined ? 'the machine' : entityLabel('machine', id);
-        return [{ text: code === 'machine:no-recipe' ? `Choose a recipe for ${name}.` : `Nothing shows yet what ${name} makes.`, target: { kind: 'layout-entity' as const, entity_number } }];
+    const questions: BuildQuestion[] = read.questions.map(question => {
+        if (question.kind !== 'belt-addition') return { ...question, blocks: isBlockingQuestion(question) };
+        const { key, subject, field, values } = question;
+        return { kind: 'belt-conflict', key, subject, field: contractFieldOf(field), values, blocks: true };
     });
-    for (const entity_number of read.build.missing_circuit_recipes ?? []) {
-        found.push({ text: IMPORT_CAUSE_WORDS.missingCircuitRecipe(shownNumber(entity_number)), target: { kind: 'layout-issues', entity_number } });
-    }
-    for (const blocker of read.build.requester_blockers ?? []) {
-        found.push({ text: IMPORT_CAUSE_WORDS.requester({ ...blocker, entity_number: shownNumber(blocker.entity_number) }, labelOfItem), target: { kind: 'layout-entity', entity_number: blocker.entity_number } });
-    }
-    for (const { entity_number } of read.build.silo_blockers ?? []) {
-        found.push({ text: IMPORT_CAUSE_WORDS.layoutAutomaticSilo(chestLabel({ id: shownNumber(entity_number), type: 'rocket-silo' })), target: { kind: 'layout-entity', entity_number } });
-    }
-    for (const cause of read.build.paste_causes ?? []) {
-        found.push({ text: IMPORT_CAUSE_WORDS.paste({ ...cause, entity_number: shownNumber(cause.entity_number) }, labelOfItem), target: { kind: 'layout-entity', entity_number: cause.entity_number } });
-    }
-    for (const { entity_number, reason } of read.build.stated_contradictions ?? []) {
-        found.push({ text: reason, target: { kind: 'layout-entity', entity_number } });
-    }
-    const questions = read.questions.filter(question => question.kind === 'belt-addition' || isBlockingQuestion(question));
-    if (questions.length > 0) found.push({ text: `The build has ${countOf(questions.length, 'open question', 'open questions')}.`, target: { kind: 'layout-issues', entity_number: questions[0].subject.entity_number } });
-    const hint = wholeCopiesHint(setpoint.copies);
-    const known = read.status !== 'ready' || !layoutTakesSetpoint(setpoint) ? problems.filter(problem => destOf(problem)?.kind.startsWith('target-')) : problems;
-    // without a recipe there is no item to choose
-    found.push(...(hint === null ? [] : [{ text: hint, target: { kind: 'target-copies' as const } }]),
-        ...known.filter(problem => {
-            const dest = destOf(problem);
-            return !(hint !== null && dest?.kind === 'target-copies') && !(found.length > 0 && dest?.kind === 'target-item' && read.build.machines.length === 0);
-        }));
-    if (found.length > 0) return { kind: 'problems', problems: found };
-    return read.status !== 'ready' ? { kind: 'problems', problems: [{ text: 'The build is not complete: the clock generator cannot use it as it is.', target: { kind: 'layout-issues' } }] } : { kind: 'ready' };
+    return blockingStateFrom({
+        is_empty: false,
+        read_state: 'current',
+        read_error: null,
+        read_ready: read.status === 'ready',
+        notes: read.build.notes,
+        questions,
+        blockers: {
+            missing_circuit_recipes: read.build.missing_circuit_recipes ?? [],
+            requester_blockers: read.build.requester_blockers ?? [],
+            silo_blockers: read.build.silo_blockers ?? [],
+            paste_causes: read.build.paste_causes ?? [],
+            stated_contradictions: read.build.stated_contradictions ?? [],
+        },
+        has_machines_in_read: read.build.machines.length > 0,
+        has_machine_entity: build.entities.some(entity => entityKindOf(entity.prototype) === 'machine'),
+        has_chosen_section: (build.section?.entities?.length ?? 0) > 0 || build.section?.product !== undefined,
+        hasEntity: entity_number => live.has(entity_number),
+        shownNumber,
+        machineName: entity_number => {
+            const id = read.numbers.machines[entity_number];
+            return id === undefined ? 'the machine' : entityLabel('machine', id);
+        },
+        entityNumberOf: issue => entityNumberOfValidation(issue, read, options.entities, options.all_validation_issues),
+        setpoint,
+        validation_problems: problems,
+        itemLabel: options.itemLabel ?? defaultLabel,
+        pending_question_keys: options.pending_question_keys,
+    });
+}
+
+/** Adapter for callers/tests that hold `BuildFacts` and `EditorEntity[]` without a `LayoutBuildRead`. */
+export function buildStateFromFacts({
+    entities,
+    entityOf,
+    facts,
+    validation_issues,
+    setpoint,
+    itemLabel,
+    pending_question_keys,
+}: {
+    entities: readonly EditorEntity[];
+    entityOf: (n: number) => EditorEntity | null;
+    facts: BuildFacts;
+    validation_issues: readonly BuildValidationIssue[];
+    setpoint: { item?: unknown; items_per_second?: Parameters<typeof layoutTakesSetpoint>[0]['items_per_second']; copies: number };
+    itemLabel: (item: ItemRef | string) => string;
+    pending_question_keys?: ReadonlySet<string>;
+}): BuildState {
+    const has_blockers = facts.questions.some(q => q.blocks)
+        || facts.blockers.missing_circuit_recipes.length > 0
+        || facts.blockers.requester_blockers.length > 0
+        || facts.blockers.silo_blockers.length > 0
+        || facts.blockers.paste_causes.length > 0
+        || facts.blockers.stated_contradictions.length > 0;
+    const has_machines_in_read = entities.some(entity => entity.kind === 'machine' && entity.row !== null);
+    return blockingStateFrom({
+        is_empty: entities.length === 0,
+        read_state: facts.read_state,
+        read_error: facts.read_error,
+        read_ready: facts.read_state === 'current' && !has_blockers,
+        notes: facts.notes,
+        questions: facts.questions,
+        blockers: facts.blockers,
+        has_machines_in_read,
+        has_machine_entity: entities.some(entity => entity.kind === 'machine'),
+        has_chosen_section: facts.has_section || facts.chosen !== null,
+        hasEntity: entity_number => entityOf(entity_number) !== null,
+        shownNumber: entity_number => entityOf(entity_number)?.id ?? entity_number,
+        machineName: entity_number => entityOf(entity_number)?.label ?? entityLabel('machine', entity_number),
+        entityNumberOf: issue => entityNumberOfValidation(issue, null, entities, validation_issues),
+        setpoint: {
+            item: setpoint.item ?? null,
+            items_per_second: setpoint.items_per_second ?? 1,
+            copies: setpoint.copies,
+        },
+        validation_problems: validation_issues,
+        itemLabel,
+        pending_question_keys,
+    });
 }
 
 /** The words of the state in the app bar; null where there is nothing to say */

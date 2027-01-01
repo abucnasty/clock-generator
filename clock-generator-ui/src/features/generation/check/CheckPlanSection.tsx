@@ -19,6 +19,8 @@ interface CheckPlanSectionProps {
     onCheckOnly: () => void;
     /** The workflow bar's note: where Check only goes instead of checking; null when it checks */
     note: Problem | null;
+    /** True in the Layout view, where there is no Build check panel */
+    in_layout?: boolean;
 }
 
 /**
@@ -31,6 +33,7 @@ export function CheckPlanSection({
     busy,
     onCheckOnly,
     note,
+    in_layout = false,
 }: CheckPlanSectionProps) {
     // the check whose plan was last shown, kept on screen while a check runs again: the page does not jump. A replaced build has none
     const current = validation.status === 'valid' ? validation : validation.status === 'none' ? null : undefined;
@@ -49,7 +52,7 @@ export function CheckPlanSection({
         return checking_row;
     }
     if (check_status === 'invalid') {
-        return <Typography variant="body2" color="textSecondary">{CHECK_TEXT.planFailed}</Typography>;
+        return <Typography variant="body2" color="textSecondary">{in_layout ? CHECK_TEXT.layoutPlanFailed : CHECK_TEXT.planFailed}</Typography>;
     }
     if (!running && validation.status !== 'valid') {
         // never checked, the build was replaced, or a failed check is out of date: there is no plan to show

@@ -6,6 +6,7 @@ import { cableLayout } from '@/test/layoutBuild';
 import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
 import { buildStateOf, buildStateText, wholeCopiesHint } from './buildState';
 import { editorEntitiesOf, firstOfEach, type EditorEntity } from './entities';
+import { factsOf } from './facts';
 import { itemWayOf } from './itemWay';
 import { machineGridOf } from './machineGrid';
 import { overridesOf, type OverrideName } from './overrides';
@@ -65,13 +66,32 @@ it('counts as an override only a value set in place of a calculated one, and tak
 });
 
 it('names what the build still lacks, and says Ready once it has a configuration', () => {
-    expect(buildStateOf(emptyLayoutForm(cableBuild().research)._layout!, { item: null, items_per_second: 1, copies: 1 }, [])).toEqual({ kind: 'empty' });
+    const empty = emptyLayoutForm(cableBuild().research)._layout!;
+    expect(buildStateOf(empty, { item: null, items_per_second: 1, copies: 1 }, [])).toEqual({ kind: 'empty' });
+    // Even after reading an empty layout (which returns no-entities), facts stay neutral with no read error
+    expect(factsOf(empty.build, null)).toMatchObject({ read_state: 'current', read_error: null });
     expect(stateOf(cableBuild())).toEqual({ kind: 'ready' });
     const { entity_number } = machineOf(cableBuild());
-    const bare = stateOf(edited(cableBuild(), setValues([entity_number], { recipe: undefined })));
-    expect(bare).toMatchObject({ kind: 'problems', problems: expect.arrayContaining([{ text: 'Choose a recipe for Machine 1.', target: { kind: 'layout-entity', entity_number } }]) });
-    expect(buildStateText(bare)).toMatch(/problem/);
+    const bare_form = read(edited(cableBuild(), setValues([entity_number], { recipe: undefined })));
+    const bare = buildStateOf(bare_form._layout!, bare_form.setpoint, [
+        { text: 'Set the item in the Setpoint panel', target: { kind: 'target-item' }, field_target: { kind: 'target-item' }, blocks_generation: true },
+        { text: 'Add a machine', target: { kind: 'add-machine' }, field_target: { kind: 'add-machine' }, blocks_generation: true },
+    ]);
+    expect(bare).toMatchObject({
+        kind: 'problems',
+        problems: [expect.objectContaining({ text: 'Choose a recipe for Machine 1.', target: { kind: 'layout-entity', entity_number } })],
+    });
+    expect(buildStateText(bare)).toBe('1 problem');
     expect(buildStateText({ kind: 'empty' })).toBeNull();
+
+    // Form-only "Setpoint panel" wording is rewritten for Layout view
+    const bad_rate = buildStateOf(read(cableBuild())._layout!, { item: { name: 'copper-cable', quality: 'normal' }, items_per_second: 0, copies: 1 }, [
+        { text: 'Set Items per Second in the Setpoint panel to more than 0', target: { kind: 'target-rate' }, field_target: { kind: 'target-rate' }, blocks_generation: true },
+    ]);
+    expect(bad_rate).toMatchObject({
+        kind: 'problems',
+        problems: [expect.objectContaining({ text: 'Set Items per Second in Setpoint to more than 0' })],
+    });
 });
 
 it('asks for whole copies', () => {

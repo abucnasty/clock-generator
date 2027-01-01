@@ -39,21 +39,22 @@ function MachineDetails({ entity }: { entity: Machine }) {
     const figures = useContext(FiguresContext)(entity);
     const crafting_machines = useCraftingMachines();
     const build = useReadBuild();
-    const { rate_view } = useBuildEditor();
+    const { rate_view, facts: build_facts } = useBuildEditor();
     const { output_transfers, output_generation_issues, output_transfers_loading, getRecipeInfo } = useConfigurationState();
     const selectInserter = useSelectInserter();
     const { row } = entity;
     if (row === null) return <Typography variant="body2">Choose a recipe to see what it takes and makes.</Typography>;
     const recipe = row.recipe === null ? null : getRecipeInfo(row.recipe);
     const facts = figures?.facts ?? null;
+    const fuel_res = resolvedFieldOf(entity, build_facts, 'fuel');
     const known = craftingMachineOf(crafting_machines, row.prototype);
     // until the engine has named the fuel, an inserter that brings one is not without a use
-    const mayBeFuel = (item: ItemRef) => facts === null && row.fuel === undefined && (known === undefined || fuelsOf(row, crafting_machines).includes(item.name));
+    const mayBeFuel = (item: ItemRef) => facts === null && !fuel_res.is_stated && (known === undefined || fuelsOf(row, crafting_machines).includes(item.name));
     const inputs = [...new ItemSet([...facts?.inputs.map(({ item_name }) => item_name) ?? recipe?.ingredients ?? [], ...(facts?.fuel ? [facts.fuel.item_name] : [])])];
     return <Box sx={{ display: 'grid', gap: 2 }}>
         <RecipeNotMadeNote machine={row} />
         {known && <Facts facts={[['Without modules and beacons', machineSpeedText(known, row.quality)]]} />}
-        {burnsFuel(row, crafting_machines) && <Facts facts={[['Fuel', <FuelChoice key="fuel" set={row.fuel} burned={facts?.fuel?.item_name} />]]} />}
+        {burnsFuel(row, crafting_machines) && <Facts facts={[['Fuel', <FuelChoice key="fuel" set={fuel_res.is_stated ? (fuel_res.value ?? undefined) : undefined} burned={facts?.fuel?.item_name ?? (fuel_res.is_stated ? undefined : fuel_res.value ?? undefined)} />]]} />}
         {row.result_target && <Facts facts={[['Puts its results into', <EndOf key="target" end={row.result_target} />]]} />}
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))' }}>
             <Box component="section" sx={SECTION}>

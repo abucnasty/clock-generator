@@ -1,9 +1,9 @@
 import { isRocketSilo, type BeltFormData, type ChestFormData, type DrillFormData, type InserterFormData, type MachineFormData } from '@/utils/configForm/formData';
 import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
 import type { EnableControlOverrideConfig } from 'clock-generator/browser';
-import { countsInserterHandOverride, type ItemRef, type RecipeRef, type StatedOfEntity } from 'clock-generator/light';
+import { countsInserterHandOverride, isItemRef, sameItem, type ItemRef, type RecipeRef, type StatedOfEntity } from 'clock-generator/light';
 import { contractFieldOf, type LaneField, type LaneNumber } from './belts';
-import type { EditorEntity } from './entities';
+import type { EditorEntity, EntityOf } from './entities';
 import type { BuildFacts } from './facts';
 import { isAutoEnableRule } from './overrides';
 
@@ -340,3 +340,37 @@ export const calculatedValueOf = <Value>(resolved: ResolvedFieldValue<Value>): V
 /** Convenience helper extracting a calculated value with a field-specific fallback when `calculated` is `{ kind: 'calculated', value: null }`. */
 export const calculatedValueOr = <Value>(resolved: ResolvedFieldValue<Value>, when_null: Value): Value | null =>
     resolved.calculated.kind === 'calculated' ? (resolved.calculated.value ?? when_null) : null;
+
+export type InserterFilterOrigin = 'automatic' | 'set' | 'blacklist' | 'set-empty';
+
+export interface InserterFiltersOrigin {
+    /** Effective items this inserter moves */
+    items: ItemRef[];
+    /** Whether the filter was set by the user or worked out automatically */
+    origin: InserterFilterOrigin;
+    /** Consistent short origin label shared across General, Connections, and List */
+    label: 'Automatic' | 'Set' | 'Block list' | 'No filter (set by hand)';
+}
+
+/**
+ * Single source of truth for whether an inserter's filters are user-set or worked out by the page,
+ * and which items it moves. Reads `entity.stated` (never `row.filters` for origin).
+ */
+export function inserterFiltersOriginOf(
+    entity: EntityOf<'inserter'>,
+    row: InserterFormData | null,
+    inferred: readonly ItemRef[],
+): InserterFiltersOrigin {
+    const stated = entity.stated.filters;
+    const mode = entity.stated.filter_mode;
+    if (mode === 'blacklist' && stated !== undefined && stated.length > 0) {
+        const items = inferred.filter(item => !stated.some(blocked => sameItem(blocked, item)));
+        return { items, origin: 'blacklist', label: 'Block list' };
+    }
+    if (stated !== undefined) {
+        if (stated.length === 0) return { items: [], origin: 'set-empty', label: 'No filter (set by hand)' };
+        return { items: [...stated], origin: 'set', label: 'Set' };
+    }
+    const items = inferred.length > 0 ? [...inferred] : (row?.filters?.filter(isItemRef) ?? []);
+    return { items, origin: 'automatic', label: 'Automatic' };
+}

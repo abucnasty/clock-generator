@@ -638,6 +638,34 @@ describe('a pasted blueprint', () => {
         });
     });
 
+    if (part === 'main') it('keeps the previous research profile on Cancel and restores it on Undo after Import', async () => {
+        const readLastUsed = () => JSON.parse(window.localStorage.getItem(PROFILES_KEY) ?? '{}').lastUsed;
+        expect(readLastUsed()).toBe('no-research');
+        const { user, dialog } = await openPreview(two_units);
+        await act(async () => { fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Research profile' }), { button: 0 }); });
+        await act(async () => { fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: new RegExp(`^${templateOf('all-finite-research')!.name}`) })); });
+        await vi.waitFor(() => expect(lastBlueprintQuery().inputs.research).toMatchObject({ template: 'all-finite-research' }));
+        // changing the profile inside the dialog does not overwrite the stored default before commit
+        expect(readLastUsed()).toBe('no-research');
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(readLastUsed()).toBe('no-research');
+
+        // committing saves the chosen profile, and Undo restores the previous one
+        await pasteText(two_units);
+        const next_dialog = await dialogOpen();
+        await act(async () => { fireEvent.mouseDown(within(next_dialog).getByRole('combobox', { name: 'Research profile' }), { button: 0 }); });
+        await act(async () => { fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: new RegExp(`^${templateOf('all-finite-research')!.name}`) })); });
+        await vi.waitFor(() => expect(lastBlueprintQuery().inputs.research).toMatchObject({ template: 'all-finite-research' }));
+        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        await clickImport();
+        expect(readLastUsed()).toBe('all-finite-research');
+        const undo_options = vi.mocked(props.onUndoable).mock.calls.at(-1)?.[1];
+        expect(undo_options?.revert).toBeTypeOf('function');
+        undo_options!.revert!(props.current_form);
+        expect(readLastUsed()).toBe('no-research');
+    });
+
     if (part === 'main') it.each([true, false])('explains the ground chain when clockable rows remain: %s', async clockable => {
         const ground = [
             at(8, 'stack-inserter', 2.5, -0.5, { quality: 'legendary', direction: 12 }),

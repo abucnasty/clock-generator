@@ -19,7 +19,7 @@ import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
 import { entitySceneInputOf } from '@/utils/layoutEntityDetails';
 import { editorEntitiesOf, type EditorEntity } from './entities';
 import { chooseSectionEdit, factsOf, type BuildFacts } from './facts';
-import { calculatedValueOf, calculatedValueOr, entityRowOf, resolvedFieldOf, type ResolvedEntityField, type ResolvedFieldValue, type ResolvedLaneField } from './resolved';
+import { calculatedValueOf, calculatedValueOr, entityRowOf, inserterFiltersOriginOf, resolvedFieldOf, type ResolvedEntityField, type ResolvedFieldValue, type ResolvedLaneField } from './resolved';
 import { overridesOf } from './overrides';
 import { stateEdit } from './statements';
 
@@ -548,5 +548,27 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
             is_stated: true,
             calculated: { kind: 'calculated', value: (base_assembler.row as { crafting_speed: number }).crafting_speed },
         });
+    });
+
+    it('inserterFiltersOriginOf reads origin from entity.stated even when row.filters is auto-populated', () => {
+        const iron = itemRef('iron-plate');
+        const copper = itemRef('copper-plate');
+        const base = {
+            key: 'entity:1', label: 'Inserter 1', id: 1, kind: 'inserter', prototype: 'stack-inserter',
+            placed: { entity_number: 1, name: 'stack-inserter', position: { x: 0.5, y: 0.5 } },
+            row: { id: 1, _uuid: 'u1', source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, filters: [iron] },
+            stated: {},
+        } as unknown as Extract<EditorEntity, { kind: 'inserter' }>;
+
+        expect(inserterFiltersOriginOf(base, base.row, [iron])).toEqual({ items: [iron], origin: 'automatic', label: 'Automatic' });
+        expect(inserterFiltersOriginOf(base, base.row, [])).toEqual({ items: [iron], origin: 'automatic', label: 'Automatic' });
+
+        const with_filter = { ...base, stated: { filters: [copper] } } as typeof base;
+        expect(inserterFiltersOriginOf(with_filter, base.row, [iron])).toEqual({ items: [copper], origin: 'set', label: 'Set' });
+
+        const with_block = { ...base, stated: { filters: [copper], filter_mode: 'blacklist' as const } } as typeof base;
+        expect(inserterFiltersOriginOf(with_block, base.row, [iron, copper])).toEqual({ items: [iron], origin: 'blacklist', label: 'Block list' });
+
+        expect(inserterFiltersOriginOf(base, base.row, [iron])).toEqual({ items: [iron], origin: 'automatic', label: 'Automatic' });
     });
 });

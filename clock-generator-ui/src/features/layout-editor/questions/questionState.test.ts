@@ -158,8 +158,7 @@ describe('collectIssues, ground pickups, unused statements, and future stated bl
         ];
         const facts = makeFacts({
             notes,
-            read_state: 'refused',
-            read_error: 'The build could not be checked.',
+            read_state: 'current',
             blockers: {
                 missing_circuit_recipes: [],
                 requester_blockers: [{ entity_number: 77, reason: 'circuit' }], // entity 77 no longer in entities
@@ -181,15 +180,24 @@ describe('collectIssues, ground pickups, unused statements, and future stated bl
             itemLabel,
         });
         expect(issues.problems.map(p => p.text)).toEqual([
-            'The build could not be checked.',
             expect.stringContaining('Requester chest 77'),
             'Belt 1, lane 1 is stated with stacks of 4, but only fast-inserter feeds it, which lays single items.',
         ]);
         // Requester chest 77 is gone, so it has no entity link target or mentions
-        expect(issues.problems[1].entity_number).toBeNull();
-        expect(issues.problems[1].mentions).toEqual([]);
+        expect(issues.problems[0].entity_number).toBeNull();
+        expect(issues.problems[0].mentions).toEqual([]);
         // Stated blocker for Belt 1 keeps its entity link
-        expect(issues.problems[2].entity_number).toBe(10);
+        expect(issues.problems[1].entity_number).toBe(10);
+        // A refused read surfaces only the read error (matching Header's count)
+        const refused = collectIssues({
+            entities: [inserter, belt],
+            entityOf: n => by_number.get(n) ?? null,
+            facts: { ...facts, read_state: 'refused', read_error: 'The build could not be checked.' },
+            validation_issues: [],
+            setpoint: { copies: 1 },
+            itemLabel,
+        });
+        expect(refused.problems.map(p => p.text)).toEqual(['The build could not be checked.']);
         // Ground pickup is non-blocking and present in ground_notes
         expect(issues.ground_notes).toHaveLength(1);
         expect(issues.ground_notes[0]).toMatchObject({ entity_number: 5, end: 'pickup' });
