@@ -8,12 +8,11 @@ import { useEditor } from '../editorPart';
  * when rates are settled, or says briefly why no numbers are shown (reading, open question, missing target, or error).
  */
 export function BeltRatesScopeNotice() {
-    const { look, scene, narrow, facts, open_questions, belt_rates_error } = useEditor();
+    const { look, scene, narrow, facts, open_questions, belt_rates_settled, belt_rates_error } = useEditor();
     const { setpoint } = useConfigurationState().config;
     if (!look.belts.rates) return null;
 
     const copies = setpoint.copies ?? 1;
-    const has_settled_rates = [...scene.lines.values()].some(line => line.rates !== undefined);
     let text: string;
     let settled = false;
     let unavailable = false;
@@ -32,13 +31,15 @@ export function BeltRatesScopeNotice() {
     } else if (belt_rates_error !== null) {
         text = `Lane rates at target unavailable · ${belt_rates_error}`;
         unavailable = true;
-    } else if (!has_settled_rates) {
+    } else if (!belt_rates_settled) {
         text = 'Lane rates at target · calculating…';
     } else {
         settled = true;
-        text = copies > 1
-            ? `Lane rates at target, items/s · whole belt (${copies} copies; per-copy lanes show 1 copy) · — not known`
-            : 'Lane rates at target, items/s · whole belt · — not known';
+        text = scene.lines.size === 0
+            ? 'Lane rates at target · no belts in build'
+            : copies > 1
+                ? `Lane rates at target, items/s · whole belt (${copies} copies; per-copy lanes show 1 copy) · — not known`
+                : 'Lane rates at target, items/s · whole belt · — not known';
     }
 
     return (

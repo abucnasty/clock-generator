@@ -459,6 +459,405 @@ describe("computeBeltTargetRates", () => {
         expect(rates.get(2)!.lanes[1]).toBeCloseTo(14, 9);
     });
 
+    it("shows a dash instead of pickup demand when an input belt's effective lane end is infinite or unknown (real reader)", () => {
+        const fiveEntities = (pickup_name: string, pickup_quality?: string, recipe = "automation-science-pack") => encodeBlueprintFileBrowser({
+            blueprint: {
+                item: "blueprint",
+                version: 562949954076673,
+                entities: [
+                    { entity_number: 1, name: "turbo-transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 2, name: pickup_name, ...(pickup_quality ? { quality: pickup_quality } : {}), position: { x: 0.5, y: 1.5 }, direction: 0 },
+                    { entity_number: 3, name: "assembling-machine-3", position: { x: 0.5, y: 3.5 }, recipe },
+                    { entity_number: 4, name: "bulk-inserter", position: { x: 0.5, y: 5.5 }, direction: 0 },
+                    { entity_number: 5, name: "turbo-transport-belt", position: { x: 0.5, y: 6.5 }, direction: 4 },
+                ],
+            },
+        } as never);
+
+        const readWithAdditions = (
+            bp_text: string,
+            inputs: ImportInputs,
+            ips: number,
+            additions: Parameters<typeof setBeltAdditions>[1],
+        ) => {
+            const pasted = importBlueprint(bp_text, inputs, FACTORIO_DATA);
+            if (pasted.kind !== "build") throw new Error(pasted.problem);
+            const stored = storedBuildOfPaste(bp_text, inputs, pasted, FACTORIO_DATA, { items_per_second: ips });
+            if ("kind" in stored) throw new Error(stored.problem);
+            const edited = setBeltAdditions(1, additions)(stored, editDataOf(FACTORIO_DATA));
+            if (edited.kind !== "edited") throw new Error(JSON.stringify(edited));
+            const read = readStoredBuild(edited.build, FACTORIO_DATA);
+            if (read.kind !== "read" || read.status !== "ready") throw new Error(read.kind);
+            return read;
+        };
+
+        const auto_inputs: ImportInputs = {
+            research: RESEARCH,
+            answers: { "lane-item:1:1": itemRef("copper-plate"), "lane-item:1:2": itemRef("iron-gear-wheel") },
+            setpoint: { item: itemRef("automation-science-pack"), copies: 1 },
+        };
+
+        // 1. Both lanes supply 5/s and infinite ends: neither lane may show pickup demand 0.1/s.
+        const both_inf = readWithAdditions(fiveEntities("bulk-inserter"), auto_inputs, 0.1, {
+            lane_1: { supply_rate: 5, lane_end: "infinite" },
+            lane_2: { supply_rate: 5, lane_end: "infinite" },
+        });
+        expect(both_inf.config.belts[0].lanes[0].supply_rate).toBe(5);
+        expect(both_inf.config.belts[0].lanes[0].lane_end).toEqual({ kind: "infinite" });
+        const inf_rates = byBelt(computeBeltTargetRates(both_inf.config, beltRateHintsOf(both_inf.build.layout)));
+        expect(inf_rates.get(1)!.lanes).toEqual([null, null]);
+        expect(inf_rates.get(1)!.total).toBeNull();
+        expect(inf_rates.get(2)!.lanes[1]).toBeCloseTo(0.1, 9);
+
+        // 2. Dead-end inputs are preserved even when supply_rate is stated.
+        const both_dead = readWithAdditions(fiveEntities("bulk-inserter"), auto_inputs, 0.1, {
+            lane_1: { supply_rate: 5, lane_end: "dead_end" },
+            lane_2: { supply_rate: 5, lane_end: "dead_end" },
+        });
+        const dead_rates = byBelt(computeBeltTargetRates(both_dead.config, beltRateHintsOf(both_dead.build.layout)));
+        expect(dead_rates.get(1)!.lanes[0]).toBeCloseTo(0.1, 9);
+        expect(dead_rates.get(1)!.lanes[1]).toBeCloseTo(0.1, 9);
+
+        // 3. Legendary stack pickup with L1 dead_end and L2 unknown: L1 keeps 0.1/s, L2 becomes a dash.
+        const l2_unknown = readWithAdditions(fiveEntities("stack-inserter", "legendary"), auto_inputs, 0.1, {
+            lane_1: { supply_rate: 5, lane_end: "dead_end" },
+            lane_2: { supply_rate: 5, lane_end: "unknown" },
+        });
+        const unk_rates = byBelt(computeBeltTargetRates(l2_unknown.config, beltRateHintsOf(l2_unknown.build.layout)));
+        expect(unk_rates.get(1)!.lanes[0]).toBeCloseTo(0.1, 9);
+        expect(unk_rates.get(1)!.lanes[1]).toBeNull();
+        expect(unk_rates.get(1)!.total).toBeNull();
+
+        // 4. Same-item input belt (total): both infinite or mixed dead_end/infinite -> dash; both dead_end -> total 0.2/s.
+        const gear_inputs: ImportInputs = {
+            research: RESEARCH,
+            answers: {},
+            setpoint: { item: itemRef("iron-gear-wheel"), copies: 1 },
+        };
+        const total_inf = readWithAdditions(fiveEntities("bulk-inserter", undefined, "iron-gear-wheel"), gear_inputs, 0.1, {
+            lane_1: { lane_end: "infinite" },
+            lane_2: { lane_end: "infinite" },
+        });
+        const total_inf_rates = byBelt(computeBeltTargetRates(total_inf.config, beltRateHintsOf(total_inf.build.layout)));
+        expect(total_inf_rates.get(1)!.lanes).toEqual([null, null]);
+        expect(total_inf_rates.get(1)!.total).toBeNull();
+
+        const total_mixed = readWithAdditions(fiveEntities("stack-inserter", "legendary", "iron-gear-wheel"), gear_inputs, 0.1, {
+            lane_1: { lane_end: "dead_end" },
+            lane_2: { lane_end: "infinite" },
+        });
+        const total_mixed_rates = byBelt(computeBeltTargetRates(total_mixed.config, beltRateHintsOf(total_mixed.build.layout)));
+        expect(total_mixed_rates.get(1)!.lanes).toEqual([null, null]);
+        expect(total_mixed_rates.get(1)!.total).toBeNull();
+
+        const total_dead = readWithAdditions(fiveEntities("bulk-inserter", undefined, "iron-gear-wheel"), gear_inputs, 0.1, {
+            lane_1: { lane_end: "dead_end" },
+            lane_2: { lane_end: "dead_end" },
+        });
+        const total_dead_rates = byBelt(computeBeltTargetRates(total_dead.config, beltRateHintsOf(total_dead.build.layout)));
+        expect(total_dead_rates.get(1)!.lanes).toEqual([null, null]);
+        expect(total_dead_rates.get(1)!.total).toBeCloseTo(0.2, 9);
+    });
+
+    describe("balance completeness matrix across lane end, role, supply, consumption, and neighbour lines", () => {
+        type LaneEndKind = "dead_end" | "infinite" | "unknown";
+        type EndOption = LaneEndKind | undefined;
+        type RoleKind = "input" | "output" | "buffer" | "unused";
+        type ConnOption = "none" | "incoming" | "outgoing" | "both" | "unmodeled_entry" | "unmodeled_exit";
+
+        const baseMachine = (id: number, recipe: string) => ({
+            id,
+            recipe: itemRef(recipe),
+            crafting_speed: 1.25,
+            productivity: 0,
+        });
+        const connOf = (belt_id: number, opt: ConnOption) => opt === "none" ? undefined : ({
+            drop_landings: [] as const,
+            pre_side_feed_inserters: [] as const,
+            line_connections: [{
+                belt_id,
+                has_incoming_line: opt === "incoming" || opt === "both",
+                has_outgoing_line: opt === "outgoing" || opt === "both",
+                has_outside_incoming_line: false,
+                has_unmodeled_entry: opt === "unmodeled_entry",
+                has_unmodeled_exit: opt === "unmodeled_exit",
+            }],
+        });
+
+        function buildMatrixConfig(opts: {
+            role: RoleKind;
+            same_item?: boolean;
+            l1_end?: EndOption;
+            l2_end?: EndOption;
+            l1_supply?: number;
+            l2_supply?: number;
+            l1_export?: number;
+            l2_export?: number;
+        }): Config {
+            const lane = (ingredient: string | null, end: EndOption, supply?: number, exp?: number) => ({
+                ingredient: ingredient === null ? null : itemRef(ingredient),
+                stack_size: 1,
+                ...(supply !== undefined && { supply_rate: supply }),
+                ...(end !== undefined && { lane_end: { kind: end } }),
+                ...(exp !== undefined && { consumption_per_second: exp }),
+            });
+            const is_export = opts.l1_export !== undefined || opts.l2_export !== undefined;
+            const beltOf = (id: number, l1: string | null, l2: string | null, use_opts: boolean): Config["belts"][number] => ({
+                id,
+                type: "turbo-transport-belt",
+                ...(use_opts && is_export ? { strategy: "export" as const } : {}),
+                lanes: [
+                    lane(l1, use_opts ? opts.l1_end : undefined, use_opts ? opts.l1_supply : undefined, use_opts ? opts.l1_export : undefined),
+                    lane(l2, use_opts ? opts.l2_end : undefined, use_opts ? opts.l2_supply : undefined, use_opts ? opts.l2_export : undefined),
+                ],
+            } as Config["belts"][number]);
+
+            if (opts.role === "input") {
+                if (opts.same_item) {
+                    // B1 carries iron-plate on both lanes -> M1 makes iron-gear-wheel (2 iron-plate/s at 1 gear/s) -> B2
+                    return {
+                        setpoint: { item: itemRef("iron-gear-wheel"), items_per_second: 1, copies: 1 },
+                        machines: [baseMachine(1, "iron-gear-wheel")],
+                        belts: [beltOf(1, "iron-plate", "iron-plate", true), beltOf(2, "iron-gear-wheel", null, false)],
+                        inserters: [
+                            { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 } },
+                            { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 2 } },
+                        ],
+                    };
+                }
+                // B1 carries copper-plate (L1) and iron-gear-wheel (L2) -> M1 makes automation-science-pack (1/s each) -> B2
+                return {
+                    setpoint: { item: itemRef("automation-science-pack"), items_per_second: 1, copies: 1 },
+                    machines: [baseMachine(1, "automation-science-pack")],
+                    belts: [beltOf(1, "copper-plate", "iron-gear-wheel", true), beltOf(2, "automation-science-pack", null, false)],
+                    inserters: [
+                        { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 } },
+                        { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 2 } },
+                    ],
+                };
+            }
+
+            if (opts.role === "output") {
+                if (opts.same_item) {
+                    // M1 makes iron-gear-wheel (1/s) -> B1 (iron-gear-wheel on both lanes, undecided split -> total 1/s)
+                    return {
+                        setpoint: { item: itemRef("iron-gear-wheel"), items_per_second: 1, copies: 1 },
+                        machines: [baseMachine(1, "iron-gear-wheel")],
+                        belts: [beltOf(1, "iron-gear-wheel", "iron-gear-wheel", true), beltOf(2, "iron-plate", null, false)],
+                        inserters: [
+                            { id: 1, source: { type: "belt", id: 2 }, sink: { type: "machine", id: 1 } },
+                            { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 } },
+                        ],
+                    };
+                }
+                // M1 makes automation-science-pack (1/s) -> B1 L1; M2 makes iron-gear-wheel? Use B1 L1=automation-science-pack (1/s), L2=null
+                // Or two distinct output items: M1 makes automation-science-pack -> B1 L1 (1/s); B1 L2 empty.
+                // To test BOTH distinct lanes on an output belt: M1 makes iron-gear-wheel -> B1 L1 (drop.lane=1) and M2 makes iron-gear-wheel?
+                // Even simpler: M1 makes iron-gear-wheel (2/s) with two drops onto B1 L1 and L2 via drop.lane 1 and 2 (position 0, 1).
+                return {
+                    setpoint: { item: itemRef("iron-gear-wheel"), items_per_second: 2, copies: 1 },
+                    machines: [baseMachine(1, "iron-gear-wheel"), baseMachine(2, "iron-gear-wheel")],
+                    belts: [beltOf(1, "iron-gear-wheel", "iron-gear-wheel", true), beltOf(2, "iron-plate", null, false)],
+                    inserters: [
+                        { id: 1, source: { type: "belt", id: 2 }, sink: { type: "machine", id: 1 } },
+                        { id: 2, source: { type: "belt", id: 2 }, sink: { type: "machine", id: 2 } },
+                        { id: 3, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1, drop: { lane: 1, position: 0 } } },
+                        { id: 4, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 1, drop: { lane: 2, position: 1 } } },
+                    ],
+                };
+            }
+
+            if (opts.role === "buffer") {
+                if (opts.same_item) {
+                    // M1 makes iron-gear-wheel -> B1 (iron-gear-wheel on both lanes, undecided) -> M2 makes automation-science-pack (1/s)
+                    return {
+                        setpoint: { item: itemRef("automation-science-pack"), items_per_second: 1, copies: 1 },
+                        machines: [baseMachine(1, "iron-gear-wheel"), baseMachine(2, "automation-science-pack")],
+                        belts: [
+                            beltOf(1, "iron-gear-wheel", "iron-gear-wheel", true),
+                            beltOf(2, "iron-plate", "copper-plate", false),
+                            beltOf(3, "automation-science-pack", null, false),
+                        ],
+                        inserters: [
+                            { id: 1, source: { type: "belt", id: 2 }, sink: { type: "machine", id: 1 }, filters: [itemRef("iron-plate")] },
+                            { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 } },
+                            { id: 3, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 2 } },
+                            { id: 4, source: { type: "belt", id: 2 }, sink: { type: "machine", id: 2 }, filters: [itemRef("copper-plate")] },
+                            { id: 5, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 3 } },
+                        ],
+                    };
+                }
+                // B1 L1 = copper-cable (M1 drops 2/s, M3 takes 2/s? Use iron-gear-wheel on L1 and copper-cable on L2 for electronic-circuit?
+                // Simplest distinct 2-lane buffer: M1 makes iron-gear-wheel -> B1 L1 (1/s), M2 makes copper-cable -> B1 L2 (3/s),
+                // M3 makes automation-science-pack (takes gears from B1 L1, 1/s) & M4? Actually M3 makes automation-science-pack (1/s) and
+                // M2 drops copper-cable onto B1 L2 only if M4 consumes it. Simpler: electronic-circuit takes copper-cable (3) + iron-plate (1),
+                // or M1 (iron-gear-wheel -> B1 L1) + M2 (iron-gear-wheel -> B1 L2 via drop.lane 1 and 2) -> M3 (automation-science-pack takes from B1)?
+                // Wait: if both lanes carry iron-gear-wheel, takes are undecided total! To have distinct L1 and L2 buffer lanes, use two distinct recipes:
+                // M1 makes copper-cable -> B1 L1, M2 makes electronic-circuit (takes copper-cable from B1 L1) -> B1 L2, M3 makes advanced-circuit?
+                // Even cleaner: M1 makes copper-cable -> B1 L1, M2 makes electronic-circuit (takes copper-cable from B1 L1, drops onto B1 L2),
+                // M3 makes fast-inserter (takes electronic-circuit from B1 L2, iron-gear-wheel & iron-plate from B2)!
+                return {
+                    setpoint: { item: itemRef("fast-inserter"), items_per_second: 1, copies: 1 },
+                    machines: [baseMachine(1, "copper-cable"), baseMachine(2, "electronic-circuit"), baseMachine(3, "fast-inserter")],
+                    belts: [
+                        beltOf(1, "copper-cable", "electronic-circuit", true),
+                        beltOf(2, "copper-plate", "iron-plate", false),
+                        beltOf(3, "inserter", "fast-inserter", false),
+                    ],
+                    inserters: [
+                        { id: 1, source: { type: "belt", id: 2 }, sink: { type: "machine", id: 1 }, filters: [itemRef("copper-plate")] },
+                        { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 } },
+                        { id: 3, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 2 }, filters: [itemRef("copper-cable")] },
+                        { id: 4, source: { type: "belt", id: 2 }, sink: { type: "machine", id: 2 }, filters: [itemRef("iron-plate")] },
+                        { id: 5, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 1 } },
+                        { id: 6, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 3 }, filters: [itemRef("electronic-circuit")] },
+                        { id: 7, source: { type: "belt", id: 2 }, sink: { type: "machine", id: 3 }, filters: [itemRef("iron-plate")] },
+                        { id: 8, source: { type: "belt", id: 3 }, sink: { type: "machine", id: 3 }, filters: [itemRef("inserter")] },
+                        { id: 9, source: { type: "machine", id: 3 }, sink: { type: "belt", id: 3 }, filters: [itemRef("fast-inserter")] },
+                    ],
+                };
+            }
+
+            // role === "unused": B1 has no inserters touching it (role: null)
+            return {
+                setpoint: { item: itemRef("iron-gear-wheel"), items_per_second: 1, copies: 1 },
+                machines: [baseMachine(1, "iron-gear-wheel")],
+                belts: [beltOf(1, "copper-plate", "iron-plate", true), beltOf(2, "iron-plate", "iron-gear-wheel", false)],
+                inserters: [
+                    { id: 1, source: { type: "belt", id: 2 }, sink: { type: "machine", id: 1 } },
+                    { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 2 } },
+                ],
+            };
+        }
+
+        const cases: {
+            label: string;
+            role: RoleKind;
+            same_item?: boolean;
+            l1_end?: EndOption;
+            l2_end?: EndOption;
+            l1_supply?: number;
+            l2_supply?: number;
+            l1_export?: number;
+            l2_export?: number;
+            conn?: ConnOption;
+            expected: { lanes: [number | null, number | null]; total: number | null };
+        }[] = [
+            // --- Role: input (distinct lanes, demand L1=1, L2=1) ---
+            { label: "input lanes: default ends -> both dead_end -> [1, 1]", role: "input", expected: { lanes: [1, 1], total: null } },
+            { label: "input lanes: both dead_end -> [1, 1]", role: "input", l1_end: "dead_end", l2_end: "dead_end", expected: { lanes: [1, 1], total: null } },
+            { label: "input lanes: L1 infinite, L2 dead_end -> [null, 1]", role: "input", l1_end: "infinite", l2_end: "dead_end", expected: { lanes: [null, 1], total: null } },
+            { label: "input lanes: L1 dead_end, L2 unknown -> [1, null]", role: "input", l1_end: "dead_end", l2_end: "unknown", expected: { lanes: [1, null], total: null } },
+            { label: "input lanes: both infinite -> [null, null]", role: "input", l1_end: "infinite", l2_end: "infinite", expected: { lanes: [null, null], total: null } },
+            { label: "input lanes: both unknown -> [null, null]", role: "input", l1_end: "unknown", l2_end: "unknown", expected: { lanes: [null, null], total: null } },
+            { label: "input lanes: stated supply + dead_end -> exit complete -> [1, 1]", role: "input", l1_end: "dead_end", l2_end: "dead_end", l1_supply: 10, l2_supply: 10, expected: { lanes: [1, 1], total: null } },
+            { label: "input lanes: stated supply + infinite -> neither complete -> [null, null]", role: "input", l1_end: "infinite", l2_end: "infinite", l1_supply: 10, l2_supply: 10, expected: { lanes: [null, null], total: null } },
+            { label: "input lanes: export consumption on L1 only -> [null, 1]", role: "input", l1_export: 5, l2_end: "dead_end", expected: { lanes: [null, 1], total: null } },
+            { label: "input lanes: outgoing neighbour line -> [null, null]", role: "input", conn: "outgoing", expected: { lanes: [null, null], total: null } },
+            { label: "input lanes: incoming neighbour line + dead_end -> exit still complete -> [1, 1]", role: "input", conn: "incoming", expected: { lanes: [1, 1], total: null } },
+            { label: "input lanes: in-line input loader (unmodeled exit) -> [null, null]", role: "input", conn: "unmodeled_exit", expected: { lanes: [null, null], total: null } },
+
+            // --- Role: input (same-item total, demand 2/s) ---
+            { label: "input total: both dead_end -> total 2", role: "input", same_item: true, l1_end: "dead_end", l2_end: "dead_end", expected: { lanes: [null, null], total: 2 } },
+            { label: "input total: L1 dead_end, L2 infinite -> dash", role: "input", same_item: true, l1_end: "dead_end", l2_end: "infinite", expected: { lanes: [null, null], total: null } },
+            { label: "input total: L1 dead_end, L2 unknown -> dash", role: "input", same_item: true, l1_end: "dead_end", l2_end: "unknown", expected: { lanes: [null, null], total: null } },
+            { label: "input total: both infinite -> dash", role: "input", same_item: true, l1_end: "infinite", l2_end: "infinite", expected: { lanes: [null, null], total: null } },
+            { label: "input total: L1 export consumption -> dash", role: "input", same_item: true, l1_export: 5, l2_end: "dead_end", expected: { lanes: [null, null], total: null } },
+            { label: "input total: outgoing neighbour line -> dash", role: "input", same_item: true, conn: "outgoing", expected: { lanes: [null, null], total: null } },
+
+            // --- Role: output (distinct lanes, drops L1=1, L2=1) ---
+            { label: "output lanes: default infinite ends -> entry complete -> [1, 1]", role: "output", expected: { lanes: [1, 1], total: null } },
+            { label: "output lanes: stated supply on L1 only -> [null, 1]", role: "output", l1_supply: 5, expected: { lanes: [null, 1], total: null } },
+            { label: "output lanes: incoming neighbour line -> [null, null]", role: "output", conn: "incoming", expected: { lanes: [null, null], total: null } },
+            { label: "output lanes: outgoing neighbour line -> entry still complete -> [1, 1]", role: "output", conn: "outgoing", expected: { lanes: [1, 1], total: null } },
+            { label: "output lanes: in-line output loader (unmodeled entry) -> [null, null]", role: "output", conn: "unmodeled_entry", expected: { lanes: [null, null], total: null } },
+            { label: "output lanes: in-line input loader (unmodeled exit) -> entry still complete -> [1, 1]", role: "output", conn: "unmodeled_exit", expected: { lanes: [1, 1], total: null } },
+
+            // --- Role: output (same-item total, drop 1/s) ---
+            { label: "output total: clean entry -> total 1", role: "output", same_item: true, expected: { lanes: [null, null], total: 1 } },
+            { label: "output total: stated supply on L2 -> dash", role: "output", same_item: true, l2_supply: 5, expected: { lanes: [null, null], total: null } },
+            { label: "output total: incoming neighbour line -> dash", role: "output", same_item: true, conn: "incoming", expected: { lanes: [null, null], total: null } },
+
+            // --- Role: buffer (distinct lanes, L1 copper-cable 6/s, L2 electronic-circuit 2/s) ---
+            { label: "buffer lanes: clean dead_end -> both sides complete -> [6, 2]", role: "buffer", expected: { lanes: [6, 2], total: null } },
+            { label: "buffer lanes: infinite end -> entry still complete -> [6, 2]", role: "buffer", l1_end: "infinite", l2_end: "unknown", expected: { lanes: [6, 2], total: null } },
+            { label: "buffer lanes: stated supply + dead_end -> exit still complete -> [6, 2]", role: "buffer", l1_supply: 10, l2_supply: 10, l1_end: "dead_end", l2_end: "dead_end", expected: { lanes: [6, 2], total: null } },
+            { label: "buffer lanes: stated supply + infinite end -> neither side complete -> [null, null]", role: "buffer", l1_supply: 10, l2_supply: 10, l1_end: "infinite", l2_end: "unknown", expected: { lanes: [null, null], total: null } },
+            { label: "buffer lanes: incoming + outgoing neighbour lines -> neither complete -> [null, null]", role: "buffer", conn: "both", expected: { lanes: [null, null], total: null } },
+            { label: "buffer lanes: incoming line only + dead_end -> exit complete -> [6, 2]", role: "buffer", conn: "incoming", expected: { lanes: [6, 2], total: null } },
+            { label: "buffer lanes: outgoing line only + clean entry -> entry complete -> [6, 2]", role: "buffer", conn: "outgoing", expected: { lanes: [6, 2], total: null } },
+            { label: "buffer lanes: L1 export consumption (3/s) + clean entry -> entry complete -> [9, 2]", role: "buffer", l1_export: 3, expected: { lanes: [9, 2], total: null } },
+            { label: "buffer lanes: L1 export consumption + incoming line -> L1 dash, L2 [2]", role: "buffer", l1_export: 3, conn: "incoming", expected: { lanes: [null, 2], total: null } },
+
+            // --- Role: buffer (same-item total, 1/s) ---
+            { label: "buffer total: clean -> total 1", role: "buffer", same_item: true, expected: { lanes: [null, null], total: 1 } },
+            { label: "buffer total: L1 supply + L2 infinite -> neither complete -> dash", role: "buffer", same_item: true, l1_supply: 5, l2_end: "infinite", expected: { lanes: [null, null], total: null } },
+            { label: "buffer total: both incoming and outgoing lines -> dash", role: "buffer", same_item: true, conn: "both", expected: { lanes: [null, null], total: null } },
+
+            // --- Role: null (unused belt) ---
+            { label: "unused belt (role null): always dash", role: "unused", expected: { lanes: [null, null], total: null } },
+        ];
+
+        it.each(cases)("$label", ({ role, same_item, l1_end, l2_end, l1_supply, l2_supply, l1_export, l2_export, conn, expected }) => {
+            const config = buildMatrixConfig({ role, same_item, l1_end, l2_end, l1_supply, l2_supply, l1_export, l2_export });
+            const rate = byBelt(computeBeltTargetRates(config, connOf(1, conn ?? "none"))).get(1)!;
+            if (expected.total === null) expect(rate.total).toBeNull();
+            else expect(rate.total).toBeCloseTo(expected.total, 9);
+            for (const i of [0, 1] as const) {
+                if (expected.lanes[i] === null) expect(rate.lanes[i]).toBeNull();
+                else expect(rate.lanes[i]).toBeCloseTo(expected.lanes[i]!, 9);
+            }
+        });
+
+        it("treats outside-supply feeders (infinity chest onto belt) and splitter_feeds as incomplete entry", () => {
+            // Buffer lane L2 (iron-gear-wheel) also fed from an infinity chest (outside feeder) with infinite end -> dash;
+            // dead_end keeps the take rate 1/s.
+            const withFeeder = (l2_end: "infinite" | "dead_end"): Config => ({
+                setpoint: { item: itemRef("automation-science-pack"), items_per_second: 1, copies: 1 },
+                machines: [baseMachine(1, "iron-gear-wheel"), baseMachine(2, "automation-science-pack")],
+                chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: itemRef("iron-gear-wheel"), request_count: 100 }] }],
+                belts: [
+                    {
+                        id: 1,
+                        type: "turbo-transport-belt",
+                        lanes: [
+                            { ingredient: itemRef("copper-plate"), stack_size: 1, lane_end: { kind: "dead_end" } },
+                            { ingredient: itemRef("iron-gear-wheel"), stack_size: 1, lane_end: { kind: l2_end } },
+                        ],
+                    },
+                    { id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: itemRef("iron-plate"), stack_size: 1 }, { ingredient: null, stack_size: 1 }] },
+                    { id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: itemRef("automation-science-pack"), stack_size: 1 }, { ingredient: null, stack_size: 1 }] },
+                ],
+                inserters: [
+                    { id: 1, source: { type: "belt", id: 2 }, sink: { type: "machine", id: 1 } },
+                    { id: 2, source: { type: "machine", id: 1 }, sink: { type: "belt", id: 1 } },
+                    { id: 3, source: { type: "chest", id: 1 }, sink: { type: "belt", id: 1 }, filters: [itemRef("iron-gear-wheel")] },
+                    { id: 4, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 2 } },
+                    { id: 5, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 3 } },
+                ],
+            });
+            const inf_feeder = byBelt(computeBeltTargetRates(withFeeder("infinite"))).get(1)!;
+            expect(inf_feeder.lanes[0]).toBeCloseTo(1, 9);
+            expect(inf_feeder.lanes[1]).toBeNull();
+
+            const dead_feeder = byBelt(computeBeltTargetRates(withFeeder("dead_end"))).get(1)!;
+            expect(dead_feeder.lanes[0]).toBeCloseTo(1, 9);
+            expect(dead_feeder.lanes[1]).toBeCloseTo(1, 9);
+
+            // Buffer belt with splitter_feeds on a pickup and infinite end -> entry incomplete (splitter_feeds) + exit incomplete (infinite) -> dash.
+            const base_buf = buildMatrixConfig({ role: "buffer", l1_end: "infinite", l2_end: "dead_end" });
+            const with_sf: Config = {
+                ...base_buf,
+                inserters: base_buf.inserters.map(ins => ins.id === 3 && ins.source.type === "belt"
+                    ? { ...ins, source: { ...ins.source, splitter_feeds: [{ inserter: 2, belt: 2, lane: 1, item: itemRef("copper-cable") }] } }
+                    : ins),
+            };
+            const sf_rate = byBelt(computeBeltTargetRates(with_sf)).get(1)!;
+            expect(sf_rate.lanes[0]).toBeNull();
+            expect(sf_rate.lanes[1]).toBeCloseTo(2, 9);
+        });
+    });
+
     it("agrees with drop_lanes on resolved stretches, enforces balance completeness, and conserves belt totals across all 9 examples and both large builds", () => {
         const grenade_answers = JSON.parse(fs.readFileSync(GRENADE_ANSWERS, "utf8")) as ImportInputs & {
             setpoint: { items_per_second: Config["setpoint"]["items_per_second"] };

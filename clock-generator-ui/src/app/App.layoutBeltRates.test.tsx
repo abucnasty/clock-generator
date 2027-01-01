@@ -294,3 +294,36 @@ it('shows per-lane rates on an unmodified real build whose two output arms drop 
 
     expect(labelWords(editor())).toContainEqual(['B1', 'L1', 'iron-gear-wheel', '1/s', 'L2', 'iron-gear-wheel', '1/s']);
 });
+
+it('settles the notice on a ready build without belts instead of staying on calculating', async () => {
+    const bp = {
+        blueprint: {
+            item: 'blueprint',
+            version: 562949954076673,
+            entities: [
+                { entity_number: 1, name: 'infinity-chest', position: { x: 0.5, y: 0.5 }, infinity_settings: { filters: [{ name: 'iron-plate', count: 100, mode: 'at-least', index: 1 }] } },
+                { entity_number: 2, name: 'bulk-inserter', position: { x: 0.5, y: 1.5 }, direction: 0 },
+                { entity_number: 3, name: 'assembling-machine-3', position: { x: 0.5, y: 3.5 }, recipe: 'iron-gear-wheel' },
+                { entity_number: 4, name: 'bulk-inserter', position: { x: 0.5, y: 5.5 }, direction: 0 },
+                { entity_number: 5, name: 'infinity-chest', position: { x: 0.5, y: 6.5 }, infinity_settings: { remove_unfiltered_items: true, filters: [] } },
+            ],
+            wires: [],
+        },
+    } as unknown as Parameters<typeof engine.encodeBlueprintFileBrowser>[0];
+    const text = engine.encodeBlueprintFileBrowser(bp);
+    const inputs: ImportInputs = {
+        research: base_inputs.research,
+        answers: {},
+        setpoint: { item: itemRef('iron-gear-wheel'), copies: 1 },
+    };
+    const pasted = engine.importBlueprint(text, inputs, factorio_data);
+    if (pasted.kind !== 'build') throw new Error(pasted.problem);
+    const built = engine.layoutBuildOfPaste(text, inputs, pasted, factorio_data, { items_per_second: 1 });
+    if ('kind' in built) throw new Error(built.problem);
+
+    const { editor } = await openBuild(built);
+    expect(editor().scene.lines.size).toBe(0);
+    await toggleLaneRates(true);
+    await waitFor(() => expect(document.querySelector('[data-belt-rates-scope]')?.textContent).toBe('Lane rates at target · no belts in build'), SLOW);
+    expect(document.querySelector('[data-belt-rates-notice]')?.textContent).not.toContain('calculating');
+});

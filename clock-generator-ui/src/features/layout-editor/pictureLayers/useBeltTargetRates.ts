@@ -14,6 +14,8 @@ interface BeltRatesState {
 
 export interface BeltTargetRatesView {
     readonly rates: ReadonlyMap<number, BeltTargetRate> | null;
+    /** True once the current query has returned a result, including an empty result on a build without belts. */
+    readonly settled: boolean;
     /** Engine reason when belt lane rates at the setpoint could not be calculated; null otherwise */
     readonly error: string | null;
 }
@@ -63,8 +65,8 @@ export function useBeltTargetRates(
         return () => { live = false; clearTimeout(timer); };
     }, [active, asked, hints, key]);
 
-    if (!active) return { rates: null, error: null };
+    if (!active) return { rates: null, settled: false, error: null };
     return result?.key === key
-        ? { rates: result.rates, error: result.error }
-        : { rates: null, error: null };
+        ? { rates: result.rates, settled: result.error === null && result.rates !== null, error: result.error }
+        : { rates: null, settled: false, error: null };
 }

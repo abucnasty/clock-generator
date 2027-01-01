@@ -1,13 +1,18 @@
 import type { ImportLayout } from "../import/outcome";
+import type { BeltShape, EndType, PieceKind } from "../import/world";
 
-/** Minimal geometry of a placed route piece needed to detect internal side feeds on a belt line. */
+function assertNever(value: never): never {
+    throw new Error(`Unhandled belt piece value: ${String(value)}`);
+}
+
+/** Minimal geometry of a placed route piece needed to detect internal side feeds and line boundaries. */
 export interface BeltStretchPiece {
     readonly entity_number: number;
     readonly line: number;
-    readonly kind: string;
+    readonly kind: PieceKind;
     readonly direction: number;
-    readonly shape?: string;
-    readonly end?: string;
+    readonly shape?: BeltShape;
+    readonly end?: EndType;
     readonly partner?: number;
     readonly inputs?: readonly number[];
     readonly outputs?: readonly number[];
@@ -19,15 +24,19 @@ export interface BeltDropLanding {
     readonly lane: 1 | 2;
 }
 
-/** Cross-line connections of one modeled config belt line, used to judge whether its drop or take balance is complete. */
+/** Cross-line and in-line boundary connections of one modeled config belt line for balance completeness. */
 export interface BeltLineConnections {
     readonly belt_id: number;
-    /** True when another belt line (such as a splitter or loader) feeds into this line. */
+    /** True when another belt line (such as a splitter) feeds into this line. */
     readonly has_incoming_line: boolean;
-    /** True when this line feeds into another belt line (such as a splitter or loader). */
+    /** True when this line feeds into another belt line (such as a splitter). */
     readonly has_outgoing_line: boolean;
-    /** True when walking backward through incoming cross-line feeders reaches a line with no build drops (outside supply). */
+    /** True when walking backward through incoming cross-line feeders reaches a line with no build drops or an unmodeled entry. */
     readonly has_outside_incoming_line: boolean;
+    /** True when an in-line piece (such as an output loader) can add unmodeled items to this line. */
+    readonly has_unmodeled_entry: boolean;
+    /** True when an in-line piece (such as an input loader) can remove unmodeled items from this line. */
+    readonly has_unmodeled_exit: boolean;
 }
 
 /** Read-derived drop landings, pre-side-feed drops, and line boundary connections for at-target belt rates. */
@@ -36,8 +45,33 @@ export interface BeltRateHints {
     readonly drop_landings: readonly BeltDropLanding[];
     /** Modeled config inserter IDs whose drop lands on a stub upstream of an internal side feed (lanes swap there). */
     readonly pre_side_feed_inserters: readonly number[];
-    /** Cross-line incoming/outgoing connections for each modeled config belt. */
+    /** Cross-line and in-line boundary connections for each modeled config belt. */
     readonly line_connections: readonly BeltLineConnections[];
+}
+
+/** Exhaustive classification of whether an in-line route piece can introduce or remove items outside the transfer plan. */
+function pieceUnmodeledBoundary(piece: Pick<BeltStretchPiece, "kind" | "end">): { readonly entry: boolean; readonly exit: boolean } {
+    switch (piece.kind) {
+        case "belt":
+        case "underground":
+            return { entry: false, exit: false };
+        case "splitter":
+            return { entry: true, exit: true };
+        case "loader": {
+            const end = piece.end;
+            if (end === undefined) return { entry: true, exit: true };
+            switch (end) {
+                case "output":
+                    return { entry: true, exit: false };
+                case "input":
+                    return { entry: false, exit: true };
+                default:
+                    return assertNever(end);
+            }
+        }
+        default:
+            return assertNever(piece.kind);
+    }
 }
 
 /**
@@ -48,9 +82,30 @@ export function isSideFeedEdge(
     from: Pick<BeltStretchPiece, "kind" | "direction" | "end">,
     to: Pick<BeltStretchPiece, "kind" | "direction" | "shape">,
 ): boolean {
-    if (from.kind === "splitter" || to.kind === "splitter" || to.kind === "loader") return false;
-    if (from.kind === "underground" && from.end === "input") return false;
-    if (to.kind === "belt" && (to.shape === "left" || to.shape === "right")) return false;
+    switch (from.kind) {
+        case "splitter":
+            return false;
+        case "underground":
+            if (from.end === "input") return false;
+            break;
+        case "belt":
+        case "loader":
+            break;
+        default:
+            return assertNever(from.kind);
+    }
+    switch (to.kind) {
+        case "splitter":
+        case "loader":
+            return false;
+        case "belt":
+            if (to.shape === "left" || to.shape === "right") return false;
+            break;
+        case "underground":
+            break;
+        default:
+            return assertNever(to.kind);
+    }
     return (from.direction - to.direction) % 8 !== 0;
 }
 
@@ -174,6 +229,10 @@ export function beltRateHintsOf(
                 return after !== undefined && after.line !== first;
             }),
         );
+    const hasUnmodeledEntry = (first: number): boolean =>
+        (pieces_by_line.get(first) ?? []).some(piece => pieceUnmodeledBoundary(piece).entry);
+    const hasUnmodeledExit = (first: number): boolean =>
+        (pieces_by_line.get(first) ?? []).some(piece => pieceUnmodeledBoundary(piece).exit);
     const hasOutsideUpstream = (start: number): boolean => {
         const visited = new Set<number>([start]);
         const stack = incomingLinesOf(start);
@@ -183,6 +242,7 @@ export function beltRateHintsOf(
             visited.add(current);
             const current_pieces = pieces_by_line.get(current) ?? [];
             const is_splitter = current_pieces.length > 0 && current_pieces.every(piece => piece.kind === "splitter");
+            if (!is_splitter && hasUnmodeledEntry(current)) return true;
             const prev_lines = incomingLinesOf(current);
             if (!is_splitter && prev_lines.length === 0 && !lines_with_drops.has(current)) return true;
             for (const prev of prev_lines) if (!visited.has(prev)) stack.push(prev);
@@ -197,12 +257,16 @@ export function beltRateHintsOf(
         const has_incoming_line = incoming.length > 0;
         const has_outgoing_line = hasOutgoingLine(line.first);
         const has_outside_incoming_line = has_incoming_line && hasOutsideUpstream(line.first);
+        const has_unmodeled_entry = hasUnmodeledEntry(line.first);
+        const has_unmodeled_exit = hasUnmodeledExit(line.first);
         const prev = connections_by_belt.get(line.belt);
         connections_by_belt.set(line.belt, {
             belt_id: line.belt,
             has_incoming_line: (prev?.has_incoming_line ?? false) || has_incoming_line,
             has_outgoing_line: (prev?.has_outgoing_line ?? false) || has_outgoing_line,
             has_outside_incoming_line: (prev?.has_outside_incoming_line ?? false) || has_outside_incoming_line,
+            has_unmodeled_entry: (prev?.has_unmodeled_entry ?? false) || has_unmodeled_entry,
+            has_unmodeled_exit: (prev?.has_unmodeled_exit ?? false) || has_unmodeled_exit,
         });
     }
 
