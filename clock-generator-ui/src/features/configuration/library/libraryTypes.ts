@@ -1,4 +1,4 @@
-import type { BuildMeta, ConflictState, SavedBuildProblem } from '@/utils/buildLibrary';
+import type { BuildMeta, BuildSyncBanner, ConflictState, SavedBuildProblem } from '@/utils/buildLibrary';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 
 
@@ -26,8 +26,8 @@ export interface BuildLibrary {
     addSavedBuild: (form: ConfigFormData, name: string | null) => BuildMeta | null;
     /** Opens a copy of the open build; gives its row */
     duplicateBuild: () => BuildMeta;
-    /** Null names it after its target recipe */
-    renameBuild: (name: string | null) => void;
+    /** Null names it after its target recipe. Returns false when saving the new name failed. */
+    renameBuild: (name: string | null) => boolean;
     /**
      * Removes the open build and opens the most recently opened other one, or a new blank one; gives the removed row,
      * and the id of the blank build made in its place (which an Undo removes again). Null when superseded.
@@ -42,6 +42,10 @@ export interface BuildLibrary {
     refused: ReadonlyMap<string, RefusedBuild>;
     /** Removes a listed build that is not read; it is not the open one */
     removeRefused: (id: string) => void;
+    /** True while a conflict on the page holds back an edit, so the open build has to stay */
+    isEditHeld: () => boolean;
+    /** The one status banner derived from the whole sync state. */
+    banner: BuildSyncBanner;
     /** Another tab saving this build */
     conflict: ConflictState;
     /** Loads the other tab's version, calling `beforeApply` just before (for Undo); false when it could not */

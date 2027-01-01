@@ -227,7 +227,9 @@ it.each(CELLS)('incoming %s over %s -> %s', async (way, open, expected) => {
         const next_text = open === 'layout empty with a past'
             ? JSON.stringify({ ...JSON.parse(before.text), setpoint: { ...(JSON.parse(before.text).setpoint as object), copies: 5 } })
             : JSON.stringify(cableBuild(2));
-        act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: buildKey(before.id), newValue: next_text })); });
+        const key = buildKey(before.id);
+        localStorage.setItem(key, next_text);
+        act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key, newValue: next_text })); });
         await click(await screen.findByRole('button', { name: LOAD_OTHER_TAB_LABEL }, SLOW));
     }
 
