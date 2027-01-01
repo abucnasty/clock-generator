@@ -327,3 +327,43 @@ it('settles the notice on a ready build without belts instead of staying on calc
     await waitFor(() => expect(document.querySelector('[data-belt-rates-scope]')?.textContent).toBe('Lane rates at target · no belts in build'), SLOW);
     expect(document.querySelector('[data-belt-rates-notice]')?.textContent).not.toContain('calculating');
 });
+
+it('shows the read blocker instead of calculating forever on a partial read with a paste cause and no open questions', async () => {
+    const bp = {
+        blueprint: {
+            item: 'blueprint',
+            version: 562949954076673,
+            entities: [
+                { entity_number: 1, name: 'turbo-transport-belt', position: { x: 0.5, y: 0.5 }, direction: 4 },
+                { entity_number: 2, name: 'bulk-inserter', position: { x: 0.5, y: 1.5 }, direction: 0 },
+                { entity_number: 3, name: 'assembling-machine-3', position: { x: 0.5, y: 3.5 }, recipe: 'iron-gear-wheel' },
+                { entity_number: 4, name: 'bulk-inserter', position: { x: 0.5, y: 5.5 }, direction: 0 },
+                { entity_number: 5, name: 'turbo-transport-belt', position: { x: 0.5, y: 6.5 }, direction: 4 },
+                { entity_number: 6, name: 'assembling-machine-3', position: { x: 6.5, y: 3.5 }, recipe: 'no-such-recipe' },
+            ],
+            wires: [],
+        },
+    } as unknown as Parameters<typeof engine.encodeBlueprintFileBrowser>[0];
+    const text = engine.encodeBlueprintFileBrowser(bp);
+    const inputs: ImportInputs = {
+        research: base_inputs.research,
+        answers: {},
+        setpoint: { item: itemRef('iron-gear-wheel'), copies: 1 },
+    };
+    const pasted = engine.importBlueprint(text, inputs, factorio_data);
+    if (pasted.kind !== 'build') throw new Error(pasted.problem);
+    const built = engine.layoutBuildOfPaste(text, inputs, pasted, factorio_data, { items_per_second: 1 });
+    if ('kind' in built) throw new Error(built.problem);
+
+    const { editor } = await openBuild(built);
+    expect(editor().facts.read_state).toBe('current');
+    expect(editor().facts.read_ready).toBe(false);
+    expect(editor().open_questions).toEqual([]);
+
+    await toggleLaneRates(true);
+    await waitFor(() => expect(document.querySelector('[data-belt-rates-error]')).not.toBeNull(), SLOW);
+    const notice_text = document.querySelector('[data-belt-rates-error]')?.textContent ?? '';
+    expect(notice_text).toContain('Lane rates at target unavailable');
+    expect(notice_text).not.toContain('calculating');
+    expect(belt_rates_calls).toBe(0);
+});

@@ -40,10 +40,14 @@ export interface BeltLineConnections {
     readonly has_unmodeled_entry: boolean;
     /** True when an in-line piece (input/unknown loader), unknown downstream neighbour, or uncounted entity (left-out/other-part arm) can remove items from this line. */
     readonly has_unmodeled_exit: boolean;
-    /** True when a sibling copy unit of the same equal-recipe chosen part drops onto this line (counted only when copies > 1). */
-    readonly has_sibling_copy_entry: boolean;
-    /** True when a sibling copy unit of the same equal-recipe chosen part takes from this line (counted only when copies > 1). */
-    readonly has_sibling_copy_exit: boolean;
+    /** Number of distinct selected units of the equal-copy part dropping onto this line (`0` outside an equal-copy selection). */
+    readonly modeled_entry_units: number;
+    /** Number of distinct unselected sibling units of the same equal-copy part dropping onto this line. */
+    readonly sibling_copy_entry_units: number;
+    /** Number of distinct selected units of the equal-copy part taking from this line (`0` outside an equal-copy selection). */
+    readonly modeled_exit_units: number;
+    /** Number of distinct unselected sibling units of the same equal-copy part taking from this line. */
+    readonly sibling_copy_exit_units: number;
     /** True when the belt line feeds back into itself in a directed cycle (items circulate round the line). */
     readonly has_self_loop: boolean;
 }
@@ -62,9 +66,7 @@ export interface BeltRateHints {
 export interface BeltRateHintsBuild {
     readonly layout: Pick<ImportLayout, "drop_lanes" | "inserter_lines" | "lines" | "drills" | "route_pieces" | "belt_touches">;
     readonly whole?: {
-        readonly layout: Pick<ImportLayout, "drop_lanes" | "inserter_lines" | "drills" | "route_pieces" | "belt_touches">;
-        readonly machines?: readonly { readonly id: number; readonly recipe: { readonly name: string; readonly quality?: string } }[];
-        readonly entities?: readonly { readonly entity_number: number; readonly row?: { readonly list: string; readonly id: number } }[];
+        readonly layout: Pick<ImportLayout, "inserter_lines" | "drills" | "route_pieces" | "belt_touches">;
     } | null;
     readonly selection?: { readonly units: readonly number[]; readonly parts: readonly number[] } | null;
     readonly units?: readonly {
@@ -193,65 +195,43 @@ function hasSelfLoop(pieces: readonly BeltStretchPiece[]): boolean {
     return false;
 }
 
-function siblingCopyEntitiesOf(source: BeltRateHintsBuild): {
-    readonly inserters: ReadonlySet<number>;
-    readonly drills: ReadonlySet<number>;
+function equalCopyUnitMapsOf(source: BeltRateHintsBuild): {
+    readonly selected_inserter_unit: ReadonlyMap<number, number>;
+    readonly selected_drill_unit: ReadonlyMap<number, number>;
+    readonly sibling_inserter_unit: ReadonlyMap<number, number>;
+    readonly sibling_drill_unit: ReadonlyMap<number, number>;
 } {
-    const inserters = new Set<number>();
-    const drills = new Set<number>();
+    const selected_inserter_unit = new Map<number, number>();
+    const selected_drill_unit = new Map<number, number>();
+    const sibling_inserter_unit = new Map<number, number>();
+    const sibling_drill_unit = new Map<number, number>();
     const selection = source.selection;
     const whole = source.whole;
     if (selection === null || selection === undefined || whole === null || whole === undefined) {
-        return { inserters, drills };
+        return { selected_inserter_unit, selected_drill_unit, sibling_inserter_unit, sibling_drill_unit };
     }
     const units = source.units ?? [];
-    if (units.length === 0) return { inserters, drills };
+    if (units.length === 0 || selection.parts.length !== 1) {
+        return { selected_inserter_unit, selected_drill_unit, sibling_inserter_unit, sibling_drill_unit };
+    }
+    const chosen_part_key = selection.parts[0];
+    const chosen_part = (source.parts ?? []).find(part => part.key === chosen_part_key);
+    if (chosen_part === undefined || chosen_part.copies === undefined) {
+        return { selected_inserter_unit, selected_drill_unit, sibling_inserter_unit, sibling_drill_unit };
+    }
 
     const whole_modeled_inserters = new Set(whole.layout.inserter_lines.filter(a => !a.held_back).map(a => a.entity_number));
     const whole_modeled_drills = new Set(whole.layout.drills.filter(d => d.drill !== null).map(d => d.entity_number));
     const selected_unit_keys = new Set(selection.units);
-    const selected_part_keys = new Set(selection.parts);
-    const equal_copy_parts = new Set((source.parts ?? []).filter(part => part.copies !== undefined).map(part => part.key));
-
-    const machine_recipe_by_id = new Map(
-        (whole.machines ?? []).map(machine => [machine.id, `${machine.recipe.name}@${machine.recipe.quality ?? "normal"}`]),
-    );
-    const machine_id_by_entity = new Map<number, number>();
-    for (const entity of whole.entities ?? []) {
-        if (entity.row?.list === "machines") machine_id_by_entity.set(entity.entity_number, entity.row.id);
-    }
-    const recipeSignatureOf = (unit: NonNullable<BeltRateHintsBuild["units"]>[number]): string | null => {
-        if (unit.machines.length === 0) return null;
-        const recipes = new Set<string>();
-        for (const entity_number of unit.machines) {
-            const id = machine_id_by_entity.get(entity_number);
-            const recipe = id === undefined ? undefined : machine_recipe_by_id.get(id);
-            if (recipe === undefined) return null;
-            recipes.add(recipe);
-        }
-        return [...recipes].sort().join("|");
-    };
-
-    const selected_signatures = new Set<string>();
-    for (const unit of units) {
-        if (!selected_unit_keys.has(unit.key)) continue;
-        const sig = recipeSignatureOf(unit);
-        if (sig !== null) selected_signatures.add(sig);
-    }
 
     for (const unit of units) {
-        if (selected_unit_keys.has(unit.key)) continue;
-        if (!selected_part_keys.has(unit.part)) continue;
-        const same_part_copy = equal_copy_parts.has(unit.part)
-            || (() => {
-                const sig = recipeSignatureOf(unit);
-                return sig !== null && selected_signatures.has(sig);
-            })();
-        if (!same_part_copy) continue;
-        for (const ins of unit.inserters) if (whole_modeled_inserters.has(ins)) inserters.add(ins);
-        for (const drill of unit.drills) if (whole_modeled_drills.has(drill)) drills.add(drill);
+        if (unit.part !== chosen_part_key) continue;
+        const ins_target = selected_unit_keys.has(unit.key) ? selected_inserter_unit : sibling_inserter_unit;
+        const drill_target = selected_unit_keys.has(unit.key) ? selected_drill_unit : sibling_drill_unit;
+        for (const ins of unit.inserters) if (whole_modeled_inserters.has(ins)) ins_target.set(ins, unit.key);
+        for (const drill of unit.drills) if (whole_modeled_drills.has(drill)) drill_target.set(drill, unit.key);
     }
-    return { inserters, drills };
+    return { selected_inserter_unit, selected_drill_unit, sibling_inserter_unit, sibling_drill_unit };
 }
 
 /**
@@ -263,17 +243,14 @@ function siblingCopyEntitiesOf(source: BeltRateHintsBuild): {
  * in the modeled unit (nor a sibling copy of the same equal-recipe chosen part when `copies > 1`) marks its side
  * incomplete; missing `route_pieces`, missing `belt_touches`, or unknown neighbours yield no complete connection entry.
  *
- * Copy matching: a whole blueprint read (`whole.layout`) holds all copies' `drop_lanes`, `route_pieces`, and
- * `belt_touches` when a section is cut, whereas `layout.inserter_lines` (`!held_back`) lists only the modeled unit's
- * arms with their config `inserter_id` and `sink_line`. Joining `drop_lanes` by `drop.inserter === arm.entity_number`
- * selects the modeled unit's arms and omits an `inserter_id` on conflicting lanes. Pre-side-feed drops are recorded in
- * `pre_side_feed_inserters` so config stub-side direction is never used where physical lanes swap.
+ * Drop landings come solely from the modeled unit's `layout.drop_lanes` (used for one copy, whole-build reads, and
+ * per-copy lanes; drops on a shared belt with `copies > 1` are never split by lane). Pre-side-feed drops are recorded
+ * in `pre_side_feed_inserters` so config stub-side direction is never used where physical lanes swap.
  */
 export function beltRateHintsOf(source: BeltRateHintsBuild): BeltRateHints {
     const layout = source.layout;
     const whole_layout = source.whole?.layout ?? layout;
     const pieces = whole_layout.route_pieces ?? layout.route_pieces ?? [];
-    const drop_lanes = whole_layout.drop_lanes;
     const belt_touches = whole_layout.belt_touches;
     if (pieces.length === 0 || belt_touches === undefined) {
         return { drop_landings: [], pre_side_feed_inserters: [], line_connections: [] };
@@ -289,7 +266,7 @@ export function beltRateHintsOf(source: BeltRateHintsBuild): BeltRateHints {
         }
     }
     const modeled_drills = new Set(layout.drills.filter(d => d.drill !== null).map(d => d.entity_number));
-    const sibling_copies = siblingCopyEntitiesOf(source);
+    const equal_copies = equalCopyUnitMapsOf(source);
 
     const piece_by_number = new Map<number, BeltStretchPiece>();
     const pieces_by_line = new Map<number, BeltStretchPiece[]>();
@@ -309,11 +286,9 @@ export function beltRateHintsOf(source: BeltRateHintsBuild): BeltRateHints {
     const resolved = new Map<number, 1 | 2>();
     const conflicted = new Set<number>();
     const pre_side_feed_inserters = new Set<number>();
-    const lines_with_drops = new Set<number>();
 
-    for (const drop of drop_lanes) {
+    for (const drop of layout.drop_lanes) {
         const piece = piece_by_number.get(drop.piece);
-        if (piece !== undefined) lines_with_drops.add(piece.line);
         const arm = arm_by_entity.get(drop.inserter);
         if (arm === undefined || piece === undefined) continue;
         if (piece.line === arm.sink_line && pre_side_feed.has(drop.piece)) {
@@ -338,22 +313,44 @@ export function beltRateHintsOf(source: BeltRateHintsBuild): BeltRateHints {
         }
     }
 
+    const lines_with_drops = new Set<number>();
+    const lines_with_takes = new Set<number>();
     const uncounted_entry_lines = new Set<number>();
     const uncounted_exit_lines = new Set<number>();
-    const sibling_copy_entry_lines = new Set<number>();
-    const sibling_copy_exit_lines = new Set<number>();
+    const modeled_entry_units_by_line = new Map<number, Set<number>>();
+    const sibling_entry_units_by_line = new Map<number, Set<number>>();
+    const modeled_exit_units_by_line = new Map<number, Set<number>>();
+    const sibling_exit_units_by_line = new Map<number, Set<number>>();
+    const addUnit = (map: Map<number, Set<number>>, line: number, unit_key: number): void => {
+        let set = map.get(line);
+        if (set === undefined) {
+            set = new Set<number>();
+            map.set(line, set);
+        }
+        set.add(unit_key);
+    };
 
     const recordTouch = (touch: LayoutBeltTouch): void => {
         switch (touch.kind) {
             case "inserter": {
+                if (touch.sink_line !== null) lines_with_drops.add(touch.sink_line);
+                if (touch.source_line !== null) lines_with_takes.add(touch.source_line);
                 for (const line of touch.unknown_lines ?? []) {
                     uncounted_entry_lines.add(line);
                     uncounted_exit_lines.add(line);
                 }
-                if (modeled_inserters.has(touch.entity_number)) return;
-                if (sibling_copies.inserters.has(touch.entity_number)) {
-                    if (touch.sink_line !== null) sibling_copy_entry_lines.add(touch.sink_line);
-                    if (touch.source_line !== null) sibling_copy_exit_lines.add(touch.source_line);
+                if (modeled_inserters.has(touch.entity_number)) {
+                    const unit_key = equal_copies.selected_inserter_unit.get(touch.entity_number);
+                    if (unit_key !== undefined) {
+                        if (touch.sink_line !== null) addUnit(modeled_entry_units_by_line, touch.sink_line, unit_key);
+                        if (touch.source_line !== null) addUnit(modeled_exit_units_by_line, touch.source_line, unit_key);
+                    }
+                    return;
+                }
+                const sibling_unit = equal_copies.sibling_inserter_unit.get(touch.entity_number);
+                if (sibling_unit !== undefined) {
+                    if (touch.sink_line !== null) addUnit(sibling_entry_units_by_line, touch.sink_line, sibling_unit);
+                    if (touch.source_line !== null) addUnit(sibling_exit_units_by_line, touch.source_line, sibling_unit);
                     return;
                 }
                 if (touch.sink_line !== null) uncounted_entry_lines.add(touch.sink_line);
@@ -361,15 +358,22 @@ export function beltRateHintsOf(source: BeltRateHintsBuild): BeltRateHints {
                 return;
             }
             case "drill": {
-                if (modeled_drills.has(touch.entity_number)) return;
-                if (sibling_copies.drills.has(touch.entity_number)) {
-                    sibling_copy_entry_lines.add(touch.sink_line);
+                lines_with_drops.add(touch.sink_line);
+                if (modeled_drills.has(touch.entity_number)) {
+                    const unit_key = equal_copies.selected_drill_unit.get(touch.entity_number);
+                    if (unit_key !== undefined) addUnit(modeled_entry_units_by_line, touch.sink_line, unit_key);
+                    return;
+                }
+                const sibling_unit = equal_copies.sibling_drill_unit.get(touch.entity_number);
+                if (sibling_unit !== undefined) {
+                    addUnit(sibling_entry_units_by_line, touch.sink_line, sibling_unit);
                     return;
                 }
                 uncounted_entry_lines.add(touch.sink_line);
                 return;
             }
             case "recycler": {
+                lines_with_drops.add(touch.sink_line);
                 uncounted_entry_lines.add(touch.sink_line);
                 return;
             }
@@ -423,9 +427,14 @@ export function beltRateHintsOf(source: BeltRateHintsBuild): BeltRateHints {
             if (visited.has(current)) continue;
             visited.add(current);
             const current_pieces = pieces_by_line.get(current) ?? [];
+            if (hasUnknownEntryNeighbour(current) || hasUnknownExitNeighbour(current)) return true;
             const is_splitter = current_pieces.length > 0 && current_pieces.every(piece => piece.kind === "splitter");
-            if (!is_splitter && hasUnmodeledEntry(current)) return true;
-            if (!is_splitter && hasSelfLoop(current_pieces)) return true;
+            if (!is_splitter) {
+                if (hasUnmodeledEntry(current) || hasUnmodeledExit(current)) return true;
+                if (lines_with_takes.has(current)) return true;
+                if ((sibling_entry_units_by_line.get(current)?.size ?? 0) > 0) return true;
+                if (hasSelfLoop(current_pieces)) return true;
+            }
             const prev_lines = incomingLinesOf(current);
             if (!is_splitter && prev_lines.length === 0 && !lines_with_drops.has(current)) return true;
             for (const prev of prev_lines) if (!visited.has(prev)) stack.push(prev);
@@ -433,7 +442,18 @@ export function beltRateHintsOf(source: BeltRateHintsBuild): BeltRateHints {
         return false;
     };
 
-    const connections_by_belt = new Map<number, BeltLineConnections>();
+    const connections_by_belt = new Map<number, {
+        has_incoming_line: boolean;
+        has_outgoing_line: boolean;
+        has_outside_incoming_line: boolean;
+        has_unmodeled_entry: boolean;
+        has_unmodeled_exit: boolean;
+        modeled_entry_units: Set<number>;
+        sibling_copy_entry_units: Set<number>;
+        modeled_exit_units: Set<number>;
+        sibling_copy_exit_units: Set<number>;
+        has_self_loop: boolean;
+    }>();
     for (const line of layout.lines) {
         if (line.belt === null) continue;
         const line_pieces = pieces_by_line.get(line.first);
@@ -444,21 +464,33 @@ export function beltRateHintsOf(source: BeltRateHintsBuild): BeltRateHints {
         const has_outside_incoming_line = has_incoming_line && hasOutsideUpstream(line.first);
         const has_unmodeled_entry = hasUnmodeledEntry(line.first);
         const has_unmodeled_exit = hasUnmodeledExit(line.first);
-        const has_sibling_copy_entry = sibling_copy_entry_lines.has(line.first);
-        const has_sibling_copy_exit = sibling_copy_exit_lines.has(line.first);
         const has_self_loop = hasSelfLoop(line_pieces);
-        const prev = connections_by_belt.get(line.belt);
-        connections_by_belt.set(line.belt, {
-            belt_id: line.belt,
-            has_incoming_line: (prev?.has_incoming_line ?? false) || has_incoming_line,
-            has_outgoing_line: (prev?.has_outgoing_line ?? false) || has_outgoing_line,
-            has_outside_incoming_line: (prev?.has_outside_incoming_line ?? false) || has_outside_incoming_line,
-            has_unmodeled_entry: (prev?.has_unmodeled_entry ?? false) || has_unmodeled_entry,
-            has_unmodeled_exit: (prev?.has_unmodeled_exit ?? false) || has_unmodeled_exit,
-            has_sibling_copy_entry: (prev?.has_sibling_copy_entry ?? false) || has_sibling_copy_entry,
-            has_sibling_copy_exit: (prev?.has_sibling_copy_exit ?? false) || has_sibling_copy_exit,
-            has_self_loop: (prev?.has_self_loop ?? false) || has_self_loop,
-        });
+        let acc = connections_by_belt.get(line.belt);
+        if (acc === undefined) {
+            acc = {
+                has_incoming_line: false,
+                has_outgoing_line: false,
+                has_outside_incoming_line: false,
+                has_unmodeled_entry: false,
+                has_unmodeled_exit: false,
+                modeled_entry_units: new Set<number>(),
+                sibling_copy_entry_units: new Set<number>(),
+                modeled_exit_units: new Set<number>(),
+                sibling_copy_exit_units: new Set<number>(),
+                has_self_loop: false,
+            };
+            connections_by_belt.set(line.belt, acc);
+        }
+        acc.has_incoming_line = acc.has_incoming_line || has_incoming_line;
+        acc.has_outgoing_line = acc.has_outgoing_line || has_outgoing_line;
+        acc.has_outside_incoming_line = acc.has_outside_incoming_line || has_outside_incoming_line;
+        acc.has_unmodeled_entry = acc.has_unmodeled_entry || has_unmodeled_entry;
+        acc.has_unmodeled_exit = acc.has_unmodeled_exit || has_unmodeled_exit;
+        acc.has_self_loop = acc.has_self_loop || has_self_loop;
+        for (const u of modeled_entry_units_by_line.get(line.first) ?? []) acc.modeled_entry_units.add(u);
+        for (const u of sibling_entry_units_by_line.get(line.first) ?? []) acc.sibling_copy_entry_units.add(u);
+        for (const u of modeled_exit_units_by_line.get(line.first) ?? []) acc.modeled_exit_units.add(u);
+        for (const u of sibling_exit_units_by_line.get(line.first) ?? []) acc.sibling_copy_exit_units.add(u);
     }
 
     return {
@@ -466,6 +498,20 @@ export function beltRateHintsOf(source: BeltRateHintsBuild): BeltRateHints {
             .sort(([a], [b]) => a - b)
             .map(([inserter_id, lane]) => ({ inserter_id, lane })),
         pre_side_feed_inserters: [...pre_side_feed_inserters].sort((a, b) => a - b),
-        line_connections: [...connections_by_belt.values()].sort((a, b) => a.belt_id - b.belt_id),
+        line_connections: [...connections_by_belt.entries()]
+            .sort(([a], [b]) => a - b)
+            .map(([belt_id, acc]): BeltLineConnections => ({
+                belt_id,
+                has_incoming_line: acc.has_incoming_line,
+                has_outgoing_line: acc.has_outgoing_line,
+                has_outside_incoming_line: acc.has_outside_incoming_line,
+                has_unmodeled_entry: acc.has_unmodeled_entry,
+                has_unmodeled_exit: acc.has_unmodeled_exit,
+                modeled_entry_units: acc.modeled_entry_units.size,
+                sibling_copy_entry_units: acc.sibling_copy_entry_units.size,
+                modeled_exit_units: acc.modeled_exit_units.size,
+                sibling_copy_exit_units: acc.sibling_copy_exit_units.size,
+                has_self_loop: acc.has_self_loop,
+            })),
     };
 }

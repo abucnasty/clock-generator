@@ -117,12 +117,14 @@ interface OutputLineBeltDrops {
 function outputLineDropsByBelt(
     config: Config,
     cycle: OutputCyclePlan,
+    connections_by_belt: ReadonlyMap<number, BeltLineConnections>,
     landing_by_inserter?: ReadonlyMap<number, 1 | 2>,
 ): Map<number, OutputLineBeltDrops> {
     const result = new Map<number, OutputLineBeltDrops>();
     if (config.output_lines === undefined || !("lines" in config.output_lines)) return result;
     const output_line = outputLineOf(config);
     if (output_line === null || output_line.drops.size === 0 || output_line.terminal_lanes.length === 0) return result;
+    if (output_line.copies !== config.setpoint.copies) return result;
 
     const seconds = cycle.total_duration_ticks.divide(60);
     const inserter_rate = new Map<number, number>();
@@ -169,6 +171,10 @@ function outputLineDropsByBelt(
         const ends = (reached.get(`${drop.inserter}/${drop.copy}`) ?? []).filter(end => !shut.has(end));
         const terminals = ends.map(end => terminal_by_line.get(end)).filter(term => term !== undefined);
         if (terminals.length === 0) continue;
+        if (terminals.length !== ends.length) {
+            for (const term of terminals) entryOf(term.belt).ambiguous_belt = true;
+            continue;
+        }
         const belts = [...new Set(terminals.map(term => term.belt))];
         if (belts.length > 1) {
             for (const belt_id of belts) entryOf(belt_id).ambiguous_belt = true;
@@ -189,6 +195,11 @@ function outputLineDropsByBelt(
     }
 
     for (const belt_id of fallback_belts) result.delete(belt_id);
+    if (output_line.fallbacks.length > 0) {
+        for (const belt_id of [...result.keys()]) {
+            if (connections_by_belt.get(belt_id)?.has_incoming_line) result.delete(belt_id);
+        }
+    }
     return result;
 }
 
@@ -251,6 +262,7 @@ interface EntryBalanceInput {
     readonly belt: BeltConfig;
     readonly lane_index: 0 | 1;
     readonly lane_facts: LaneFacts | undefined;
+    readonly lane_scope: BeltTargetRateScope;
     readonly source_kind: EntrySourceKind;
     readonly connections: BeltLineConnections | undefined;
     readonly copies: number;
@@ -265,6 +277,7 @@ interface ExitBalanceInput {
     readonly belt: BeltConfig;
     readonly lane_index: 0 | 1;
     readonly lane_facts: LaneFacts | undefined;
+    readonly lane_scope: BeltTargetRateScope;
     readonly connections: BeltLineConnections | undefined;
     readonly copies: number;
     readonly has_uncounted_take_inserter: boolean;
@@ -334,13 +347,26 @@ function scopeOfSharing(sharing: LaneSharing | undefined, copies: number): BeltT
     }
 }
 
+function siblingCopyUnitsAccountedFor(
+    modeled_units: number,
+    sibling_units: number,
+    copies: number,
+    lane_scope: BeltTargetRateScope,
+): boolean {
+    if (sibling_units === 0) return true;
+    return lane_scope === "whole"
+        && modeled_units > 0
+        && modeled_units * copies === modeled_units + sibling_units;
+}
+
 /**
  * Positive completeness check for the entry (ways-in) side of one lane.
  *
  * Returns true ONLY when picture-level boundary facts (`connections`) are present for this belt, every way items can
- * enter the lane in the picture is counted by the target transfer plan (build drops or drills, sibling copies when
- * `copies > 1`, or statically routed output lines), the line does not loop back into itself, and nothing enters from
- * outside the build or from an unmodeled neighbour line. Everything else is incomplete by default (false).
+ * enter the lane in the picture is counted by the target transfer plan (build drops or drills, sibling copies of an
+ * equal-copy part whose exact count matches `copies` on a shared lane, or statically routed output lines), the line
+ * does not loop back into itself, and nothing enters from outside the build or from an unmodeled neighbour line.
+ * Everything else is incomplete by default (false).
  */
 function isEntryBalanceComplete(input: EntryBalanceInput): boolean {
     if (!isBeltStrategyKnown(input.belt.strategy)) return false;
@@ -355,13 +381,19 @@ function isEntryBalanceComplete(input: EntryBalanceInput): boolean {
     if (input.has_uncounted_drop_inserter) return false;
     if (input.has_splitter_feed) return false;
     if (input.connections.has_unmodeled_entry) return false;
-    if (input.connections.has_sibling_copy_entry && !(input.copies > 1)) return false;
+    if (!siblingCopyUnitsAccountedFor(
+        input.connections.modeled_entry_units,
+        input.connections.sibling_copy_entry_units,
+        input.copies,
+        input.lane_scope,
+    )) return false;
 
     switch (input.source_kind) {
         case "direct_drops":
             return !input.connections.has_incoming_line;
         case "output_lines":
-            return !input.output_lines_ambiguous_belt
+            return !(input.copies > 1 && input.lane_scope !== "whole")
+                && !input.output_lines_ambiguous_belt
                 && !input.connections.has_outside_incoming_line;
         default:
             return assertNever(input.source_kind);
@@ -372,10 +404,10 @@ function isEntryBalanceComplete(input: EntryBalanceInput): boolean {
  * Positive completeness check for the exit (ways-out) side of one lane.
  *
  * Returns true ONLY when picture-level boundary facts (`connections`) are present for this belt, every way items can
- * leave the lane in the picture is counted by the target transfer plan (build pickup inserters, or sibling copies when
- * `copies > 1`), the line does not loop back into itself, the lane's effective end is known to be a dead end, no
- * external consumption is stated, and no outgoing neighbour line or unmodeled exit drains the lane. Everything else is
- * incomplete by default (false).
+ * leave the lane in the picture is counted by the target transfer plan (build pickup inserters, or sibling copies of
+ * an equal-copy part whose exact count matches `copies` on a shared lane), the line does not loop back into itself,
+ * the lane's effective end is known to be a dead end, no external consumption is stated, and no outgoing neighbour line
+ * or unmodeled exit drains the lane. Everything else is incomplete by default (false).
  */
 function isExitBalanceComplete(input: ExitBalanceInput): boolean {
     if (!isBeltStrategyKnown(input.belt.strategy)) return false;
@@ -389,7 +421,12 @@ function isExitBalanceComplete(input: ExitBalanceInput): boolean {
     if (!isRoleExitToBuild(input.lane_facts.role)) return false;
     if (input.connections.has_outgoing_line) return false;
     if (input.connections.has_unmodeled_exit) return false;
-    if (input.connections.has_sibling_copy_exit && !(input.copies > 1)) return false;
+    if (!siblingCopyUnitsAccountedFor(
+        input.connections.modeled_exit_units,
+        input.connections.sibling_copy_exit_units,
+        input.copies,
+        input.lane_scope,
+    )) return false;
     if (input.has_uncounted_take_inserter) return false;
     return true;
 }
@@ -454,6 +491,38 @@ function addDrillDrops(
 }
 
 /**
+ * Multi-copy shared-drop rule: lane numbers of drops are for one copy only (or per-copy lanes). Where `copies > 1`
+ * shares a belt, drops onto it are reported as one belt total — never split by lane — unless the two lanes hold
+ * different items (where a combined total is meaningless, returning a dash).
+ */
+function collapseSharedMultiCopyDrops(
+    belt: BeltConfig,
+    raw_drops: SideRates,
+    lane_scopes: readonly [BeltTargetRateScope, BeltTargetRateScope],
+    copies: number,
+): { readonly drops: SideRates; readonly collapsed_to_total: boolean } {
+    if (!(copies > 1)) return { drops: raw_drops, collapsed_to_total: false };
+    const has_drop = raw_drops.total !== null || raw_drops.l1 !== null || raw_drops.l2 !== null;
+    if (!has_drop) return { drops: EMPTY_SIDE, collapsed_to_total: false };
+    const shared_belt = lane_scopes[0] === "whole" || lane_scopes[1] === "whole";
+    if (!shared_belt) return { drops: raw_drops, collapsed_to_total: false };
+    const l0 = belt.lanes[0]?.ingredient ?? null;
+    const l1 = belt.lanes[1]?.ingredient ?? null;
+    if (l0 !== null && l1 !== null && !sameItem(l0, l1)) {
+        return { drops: EMPTY_SIDE, collapsed_to_total: false };
+    }
+    if (lane_scopes[0] !== lane_scopes[1]) {
+        return { drops: EMPTY_SIDE, collapsed_to_total: false };
+    }
+    const sum = raw_drops.total !== null
+        ? raw_drops.total
+        : (raw_drops.l1 ?? 0) + (raw_drops.l2 ?? 0);
+    return sum > EPS
+        ? { drops: { l1: null, l2: null, total: sum }, collapsed_to_total: true }
+        : { drops: EMPTY_SIDE, collapsed_to_total: false };
+}
+
+/**
  * Steady-state items per second carried by each belt and lane of `config` at its target setpoint, running the target
  * transfer plan (`OutputCyclePlan.forRates`) once and reusing `laneLoadsWithSides` and static `output_lines` routing
  * (`outputLineOf`, `endsOfDrops`).
@@ -463,8 +532,12 @@ function addDrillDrops(
  * for ways in, `isExitBalanceComplete` for ways out); missing hints, missing belt connections, unknown neighbours,
  * self-loops, or uncounted arms/drills/recyclers/loaders return a dash (`null`) by default.
  *
- * Drop-lane resolution: for each drop, lanes resolve in order — known landing on a stretch whose lanes are the belt's
- * own, else the only lane listing the item, else static `output_lines` routing, else the config drop side (never on a
+ * Multi-copy shared-drop scope: lane numbers of drops are for one copy only (or `per_copy` lanes). Where `copies > 1`
+ * shares a belt, drops onto it are collapsed to one belt total (or a dash if the two lanes hold different items).
+ * Belts that are only taken from keep per-lane numbers by lane item.
+ *
+ * Drop-lane resolution (for one copy or `per_copy` lanes): known landing on a stretch whose lanes are the belt's own,
+ * else the only lane listing the item, else static `output_lines` routing, else the config drop side (never on a
  * pre-side-feed stub), else undecided (reported as a belt total).
  */
 export function computeBeltTargetRates(config: Config, hints?: BeltRateHints): BeltTargetRate[] {
@@ -485,7 +558,7 @@ export function computeBeltTargetRates(config: Config, hints?: BeltRateHints): B
     const connections_by_belt = new Map((hints?.line_connections ?? []).map(conn => [conn.belt_id, conn]));
     const { loads, side_loads } = laneLoadsWithSides(engine_config, cycle, landing_by_inserter, pre_side_feed);
     const facts = laneFactsOfConfig(engine_config);
-    const ol_drops = outputLineDropsByBelt(engine_config, cycle, landing_by_inserter);
+    const ol_drops = outputLineDropsByBelt(engine_config, cycle, connections_by_belt, landing_by_inserter);
     const copies = engine_config.setpoint.copies;
     const belt_by_id = new Map(engine_config.belts.map(belt => [belt.id, belt]));
 
@@ -542,10 +615,12 @@ export function computeBeltTargetRates(config: Config, hints?: BeltRateHints): B
         const id = entity.entity_id.number;
         if (planned_inserter_ids.has(id)) continue;
         const items = [...entity.filtered_items];
-        if (entity.sink.entity_id.type === EntityType.BELT && isByProductOnlyInserter(registry, entity)) {
+        if (entity.sink.entity_id.type === EntityType.BELT
+            && (isByProductOnlyInserter(registry, entity) || fuel_inserter_ids.has(id) || !Entity.isMachine(entity.source))) {
             markMatchingBeltLanes(uncounted_drop_lanes, belt_by_id.get(entity.sink.entity_id.number), items.length > 0 ? items : null);
         }
-        if (entity.source.entity_id.type === EntityType.BELT && fuel_inserter_ids.has(id)) {
+        if (entity.source.entity_id.type === EntityType.BELT
+            && (fuel_inserter_ids.has(id) || isByProductOnlyInserter(registry, entity) || !Entity.isMachine(entity.sink))) {
             markMatchingBeltLanes(uncounted_take_lanes, belt_by_id.get(entity.source.entity_id.number), items.length > 0 ? items : null);
         }
     }
@@ -574,10 +649,12 @@ export function computeBeltTargetRates(config: Config, hints?: BeltRateHints): B
                 drill_drops_by_lane.get(laneKeyOf(belt.id, 1)) ?? 0,
                 mult,
             );
+        const { drops: scoped_drops, collapsed_to_total } = collapseSharedMultiCopyDrops(belt, raw_drops, lane_scopes, copies);
         const isEntryComplete = (lane_index: 0 | 1): boolean => isEntryBalanceComplete({
             belt,
             lane_index,
             lane_facts: lane_info[lane_index],
+            lane_scope: lane_scopes[lane_index],
             source_kind,
             connections: conn,
             copies,
@@ -588,7 +665,7 @@ export function computeBeltTargetRates(config: Config, hints?: BeltRateHints): B
             has_uncounted_drop_inserter: uncounted_drop_lanes.has(laneKeyOf(belt.id, lane_index)),
             output_lines_ambiguous_belt: ol?.ambiguous_belt ?? false,
         });
-        const drops = filterSideCompleteness(raw_drops, isEntryComplete(0), isEntryComplete(1));
+        const drops = filterSideCompleteness(scoped_drops, isEntryComplete(0), isEntryComplete(1));
 
         const raw_takes = ratesFromLoads(
             loads.filter(load => load.belt_id === belt.id && load.kind === "take"),
@@ -598,13 +675,23 @@ export function computeBeltTargetRates(config: Config, hints?: BeltRateHints): B
             belt,
             lane_index,
             lane_facts: lane_info[lane_index],
+            lane_scope: lane_scopes[lane_index],
             connections: conn,
             copies,
             has_uncounted_take_inserter: uncounted_take_lanes.has(laneKeyOf(belt.id, lane_index)),
         });
         const takes = filterSideCompleteness(raw_takes, isExitComplete(0), isExitComplete(1));
 
-        const combined = combineDirections(drops, takes);
+        const combined = collapsed_to_total && drops.total !== null
+            ? {
+                l1: null,
+                l2: null,
+                total: maxNonNull(
+                    drops.total,
+                    takes.total ?? (takes.l1 !== null || takes.l2 !== null ? (takes.l1 ?? 0) + (takes.l2 ?? 0) : null),
+                ),
+            }
+            : combineDirections(drops, takes);
         const rated_scopes: BeltTargetRateScope[] = [];
         if (combined.l1 !== null) rated_scopes.push(lane_scopes[0]);
         if (combined.l2 !== null) rated_scopes.push(lane_scopes[1]);

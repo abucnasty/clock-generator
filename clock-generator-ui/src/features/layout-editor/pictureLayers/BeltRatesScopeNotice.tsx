@@ -1,46 +1,95 @@
 import { Box, Typography } from '@mui/material';
 import { isPositiveRate } from 'clock-generator/light';
 import { useConfigurationState } from '@/features/configuration';
-import { useEditor } from '../editorPart';
+import { useEditor, type Editor } from '../editorPart';
+
+function assertNever(value: never): never {
+    throw new Error(`Unhandled belt rates notice state: ${String(value)}`);
+}
+
+type NoticeState = {
+    readonly text: string;
+    readonly settled: boolean;
+    readonly unavailable: boolean;
+};
+
+function partialReadReasonOf(build_state: Editor['build_state']): string {
+    if (build_state.kind === 'problems') {
+        const problem = build_state.problems.find(entry => entry.kind === 'problem') ?? build_state.problems[0];
+        if (problem !== undefined && problem.text.trim().length > 0) return problem.text;
+    }
+    return 'resolve build problems first';
+}
+
+function noticeOf(
+    editor: Pick<Editor, 'entities' | 'scene' | 'facts' | 'build_state' | 'open_questions' | 'belt_rates_status' | 'belt_rates_error'>,
+    setpoint: { readonly item: unknown; readonly items_per_second: Parameters<typeof isPositiveRate>[0]; readonly copies?: number },
+): NoticeState {
+    const { entities, scene, facts, build_state, open_questions, belt_rates_status, belt_rates_error } = editor;
+    switch (facts.read_state) {
+        case 'reading':
+            return { text: 'Lane rates at target · reading build…', settled: false, unavailable: false };
+        case 'failed':
+        case 'refused':
+        case 'problem':
+            return {
+                text: `Lane rates at target unavailable · ${facts.read_error ?? 'the build could not be read'}`,
+                settled: false,
+                unavailable: true,
+            };
+        case 'current': {
+            if (entities.length === 0) {
+                return { text: 'Lane rates at target · no belts in build', settled: true, unavailable: false };
+            }
+            if (open_questions.length > 0) {
+                return { text: 'Lane rates at target unavailable · answer open questions first', settled: false, unavailable: true };
+            }
+            if (facts.read_ready !== true) {
+                return { text: `Lane rates at target unavailable · ${partialReadReasonOf(build_state)}`, settled: false, unavailable: true };
+            }
+            if (setpoint.item === null || !isPositiveRate(setpoint.items_per_second)) {
+                return { text: 'Lane rates at target unavailable · set a target item and rate', settled: false, unavailable: true };
+            }
+            switch (belt_rates_status) {
+                case 'calculating':
+                    return { text: 'Lane rates at target · calculating…', settled: false, unavailable: false };
+                case 'error':
+                    return {
+                        text: `Lane rates at target unavailable · ${belt_rates_error ?? 'Could not calculate lane rates at the setpoint.'}`,
+                        settled: false,
+                        unavailable: true,
+                    };
+                case 'settled': {
+                    const copies = setpoint.copies ?? 1;
+                    const text = scene.lines.size === 0
+                        ? 'Lane rates at target · no belts in build'
+                        : copies > 1
+                            ? `Lane rates at target, items/s · whole belt (${copies} copies; per-copy lanes show 1 copy) · — not known`
+                            : 'Lane rates at target, items/s · whole belt · — not known';
+                    return { text, settled: true, unavailable: false };
+                }
+                case 'idle':
+                    return { text: 'Lane rates at target unavailable · build is not ready', settled: false, unavailable: true };
+                default:
+                    return assertNever(belt_rates_status);
+            }
+        }
+        default:
+            return assertNever(facts.read_state);
+    }
+}
 
 /**
- * Quiet badge over the picture while "Lane rates at target" is on: names units, copy scope, and the meaning of "—"
- * when rates are settled, or says briefly why no numbers are shown (reading, open question, missing target, or error).
+ * Quiet badge over the picture while "Lane rates at target" is on: switches exhaustively over every read and query
+ * state so "calculating…" appears only while a query is genuinely running, and names units, copy scope, the meaning of
+ * "—", or why rates are unavailable.
  */
 export function BeltRatesScopeNotice() {
-    const { look, scene, narrow, facts, open_questions, belt_rates_settled, belt_rates_error } = useEditor();
+    const editor = useEditor();
     const { setpoint } = useConfigurationState().config;
-    if (!look.belts.rates) return null;
+    if (!editor.look.belts.rates) return null;
 
-    const copies = setpoint.copies ?? 1;
-    let text: string;
-    let settled = false;
-    let unavailable = false;
-
-    if (facts.read_state === 'reading') {
-        text = 'Lane rates at target · reading build…';
-    } else if (facts.read_error !== null) {
-        text = `Lane rates at target unavailable · ${facts.read_error}`;
-        unavailable = true;
-    } else if (open_questions.length > 0) {
-        text = 'Lane rates at target unavailable · answer open questions first';
-        unavailable = true;
-    } else if (setpoint.item === null || !isPositiveRate(setpoint.items_per_second)) {
-        text = 'Lane rates at target unavailable · set a target item and rate';
-        unavailable = true;
-    } else if (belt_rates_error !== null) {
-        text = `Lane rates at target unavailable · ${belt_rates_error}`;
-        unavailable = true;
-    } else if (!belt_rates_settled) {
-        text = 'Lane rates at target · calculating…';
-    } else {
-        settled = true;
-        text = scene.lines.size === 0
-            ? 'Lane rates at target · no belts in build'
-            : copies > 1
-                ? `Lane rates at target, items/s · whole belt (${copies} copies; per-copy lanes show 1 copy) · — not known`
-                : 'Lane rates at target, items/s · whole belt · — not known';
-    }
+    const { text, settled, unavailable } = noticeOf(editor, setpoint);
 
     return (
         <Box
@@ -53,14 +102,14 @@ export function BeltRatesScopeNotice() {
                 left: 8,
                 maxWidth: 'calc(100% - 16px)',
                 pointerEvents: 'none',
-                px: narrow ? 0.75 : 1,
+                px: editor.narrow ? 0.75 : 1,
                 py: 0.25,
                 borderRadius: 1,
                 bgcolor: 'rgba(17, 24, 32, 0.86)',
                 border: `1px solid ${unavailable ? 'rgba(245, 158, 11, 0.55)' : 'rgba(147, 162, 181, 0.4)'}`,
             }}
         >
-            <Typography variant="caption" sx={{ color: unavailable ? '#fde68a' : '#e2e8f0', fontSize: narrow ? 11 : 12, lineHeight: 1.3, display: 'block' }}>
+            <Typography variant="caption" sx={{ color: unavailable ? '#fde68a' : '#e2e8f0', fontSize: editor.narrow ? 11 : 12, lineHeight: 1.3, display: 'block' }}>
                 {text}
             </Typography>
         </Box>

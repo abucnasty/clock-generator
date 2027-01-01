@@ -132,7 +132,7 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
         && open_questions.length === 0
         && config.setpoint.item !== null
         && isPositiveRate(config.setpoint.items_per_second);
-    const { rates: belt_rates, settled: belt_rates_settled, error: belt_rates_error } = useBeltTargetRates(config, facts.belt_rate_hints, belt_rates_ready, look.belts.rates);
+    const { rates: belt_rates, status: belt_rates_status, error: belt_rates_error } = useBeltTargetRates(config, facts.belt_rate_hints, belt_rates_ready, look.belts.rates);
     const scene = useMemo(() => {
         // The picture shows the last complete read, whole and unchanged, until the next one is in.
         const input = entitySceneInputOf({ build, read, read_build: last?.build, rates, belt_rates, crafting_machines });
@@ -317,9 +317,9 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const build_editor = useMemo((): BuildEditor => ({
         view, narrow, build, facts, build_state, open_questions, entities, entityOf, scene, selection, select, selected, followed_lane, followLane, pointed, point,
         edit, tryEdit, edit_data, undo: undoWithFocus, redo: redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
-        rate_view, setRateView, rates, rates_error, belt_rates_settled, belt_rates_error, setpoint_limits, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab,
+        rate_view, setRateView, rates, rates_error, belt_rates_status, belt_rates_error, setpoint_limits, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab,
     }), [view, narrow, build, facts, build_state, open_questions, entities, entityOf, scene, selection, select, selected, followed_lane, followLane, pointed, point, edit, tryEdit, edit_data, undoWithFocus, redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
-        rate_view, setRateView, rates, rates_error, belt_rates_settled, belt_rates_error, setpoint_limits, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab]);
+        rate_view, setRateView, rates, rates_error, belt_rates_status, belt_rates_error, setpoint_limits, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab]);
     const editor = useMemo((): Editor => ({ ...build_editor, camera, shown_camera }), [build_editor, camera, shown_camera]);
     useLayoutEffect(() => { current.current = editor; });
 

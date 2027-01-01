@@ -371,8 +371,208 @@ describe("computeBeltTargetRates", () => {
         expect(rates.get(2)!.lanes[1]).toBeCloseTo(10, 9);
         expect(rates.get(2)!.scope).toBe("per_copy");
 
-        // Cut 1 repeated science unit from the multi-unit chemical science blueprint at copies=2:
-        // `build.whole` holds all 32 drops while `build.layout.inserter_lines` holds the 1 modeled unit's arms.
+        // Changing the same output belt B2 from per_copy to shared at copies=2 collapses its drops to one belt total (20/s),
+        // while input-only shared belt B1 keeps per-lane numbers by item (20/s each).
+        const two_copies_shared = readPaste(
+            bp_text,
+            {
+                research: RESEARCH,
+                answers: {
+                    "lane-item:1:1": itemRef("copper-plate"),
+                    "lane-item:1:2": itemRef("iron-gear-wheel"),
+                    "lane-sharing:1": "shared",
+                    "lane-sharing:5": "shared",
+                },
+                setpoint: { item: itemRef("automation-science-pack"), copies: 2 },
+            },
+            20,
+        );
+        const shared_rates = byBelt(computeBeltTargetRates(two_copies_shared.config, beltRateHintsOf(two_copies_shared.build)));
+        expect(shared_rates.get(1)!.lanes[0]).toBeCloseTo(20, 9);
+        expect(shared_rates.get(1)!.lanes[1]).toBeCloseTo(20, 9);
+        expect(shared_rates.get(2)!.lanes).toEqual([null, null]);
+        expect(shared_rates.get(2)!.total).toBeCloseTo(20, 9);
+        expect(shared_rates.get(2)!.scope).toBe("whole");
+
+        // Two mirrored copies on one shared belt (north drops on L2, south drops on L1, plus a separate section):
+        // both chosen at copies=1 -> [1, 1]; north alone at copies=2 -> total 2; south alone at copies=2 -> total 2.
+        const mirrored_bp = encodeBlueprintFileBrowser({
+            blueprint: {
+                item: "blueprint",
+                version: 562949954076673,
+                entities: [
+                    { entity_number: 1, name: "turbo-transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
+                    // North gear unit (drops south onto belt 1 L2)
+                    { entity_number: 2, name: "infinity-chest", position: { x: 0.5, y: -5.5 }, infinity_settings: { filters: [{ name: "iron-plate", count: 100, mode: "at-least", index: 1 }] } },
+                    { entity_number: 3, name: "bulk-inserter", position: { x: 0.5, y: -4.5 }, direction: 0 },
+                    { entity_number: 4, name: "assembling-machine-3", position: { x: 0.5, y: -2.5 }, recipe: "iron-gear-wheel" },
+                    { entity_number: 5, name: "bulk-inserter", position: { x: 0.5, y: -0.5 }, direction: 0 },
+                    // South gear unit (drops north onto belt 1 L1)
+                    { entity_number: 6, name: "infinity-chest", position: { x: 0.5, y: 6.5 }, infinity_settings: { filters: [{ name: "iron-plate", count: 100, mode: "at-least", index: 1 }] } },
+                    { entity_number: 7, name: "bulk-inserter", position: { x: 0.5, y: 5.5 }, direction: 8 },
+                    { entity_number: 8, name: "assembling-machine-3", position: { x: 0.5, y: 3.5 }, recipe: "iron-gear-wheel" },
+                    { entity_number: 9, name: "bulk-inserter", position: { x: 0.5, y: 1.5 }, direction: 8 },
+                    // Separate copper-cable section so section cutting is offered
+                    { entity_number: 10, name: "infinity-chest", position: { x: 9.5, y: 7.5 }, infinity_settings: { filters: [{ name: "copper-plate", count: 100, mode: "at-least", index: 1 }] } },
+                    { entity_number: 11, name: "bulk-inserter", position: { x: 9.5, y: 8.5 }, direction: 0 },
+                    { entity_number: 12, name: "assembling-machine-3", position: { x: 9.5, y: 10.5 }, recipe: "copper-cable" },
+                    { entity_number: 13, name: "bulk-inserter", position: { x: 9.5, y: 12.5 }, direction: 0 },
+                    { entity_number: 14, name: "turbo-transport-belt", position: { x: 9.5, y: 13.5 }, direction: 4 },
+                ],
+            },
+        } as never);
+        const mirrored_whole = importBlueprint(mirrored_bp, { research: RESEARCH, answers: {} }, FACTORIO_DATA);
+        if (mirrored_whole.kind !== "build") throw new Error(mirrored_whole.problem);
+        const north_unit = mirrored_whole.units.find(u => u.machines.includes(4))!;
+        const south_unit = mirrored_whole.units.find(u => u.machines.includes(8))!;
+        const both_mirrored = readPaste(
+            mirrored_bp,
+            {
+                research: RESEARCH,
+                answers: {},
+                selection: [...north_unit.machines, ...north_unit.inserters, ...south_unit.machines, ...south_unit.inserters],
+                setpoint: { item: itemRef("iron-gear-wheel"), copies: 1 },
+            },
+            2,
+        );
+        const both_mirrored_rates = byBelt(computeBeltTargetRates(both_mirrored.config, beltRateHintsOf(both_mirrored.build)));
+        expect(both_mirrored_rates.get(1)!.lanes[0]).toBeCloseTo(1, 9);
+        expect(both_mirrored_rates.get(1)!.lanes[1]).toBeCloseTo(1, 9);
+        expect(both_mirrored_rates.get(1)!.total).toBeNull();
+
+        for (const unit of [north_unit, south_unit]) {
+            const one_side = readPaste(
+                mirrored_bp,
+                {
+                    research: RESEARCH,
+                    answers: { "lane-sharing:1": "shared" },
+                    selection: [...unit.machines, ...unit.inserters],
+                    setpoint: { item: itemRef("iron-gear-wheel"), copies: 2 },
+                },
+                2,
+            );
+            const one_side_rates = byBelt(computeBeltTargetRates(one_side.config, beltRateHintsOf(one_side.build)));
+            expect(one_side_rates.get(1)!.lanes).toEqual([null, null]);
+            expect(one_side_rates.get(1)!.total).toBeCloseTo(2, 9);
+            expect(one_side_rates.get(1)!.scope).toBe("whole");
+
+            // Wrong copy count (1 or 3 when picture has 2 equal copies) or per-copy sharing on a belt physically shared
+            // by the sibling copy must all show dashes.
+            const one_side_hints = beltRateHintsOf(one_side.build);
+            for (const bad_copies of [1, 3]) {
+                const bad = byBelt(computeBeltTargetRates(
+                    { ...one_side.config, setpoint: { ...one_side.config.setpoint, copies: bad_copies } },
+                    one_side_hints,
+                ));
+                expect(bad.get(1)!.lanes).toEqual([null, null]);
+                expect(bad.get(1)!.total).toBeNull();
+            }
+            const per_copy_mismatch = readPaste(
+                mirrored_bp,
+                {
+                    research: RESEARCH,
+                    answers: { "lane-sharing:1": "per_copy" },
+                    selection: [...unit.machines, ...unit.inserters],
+                    setpoint: { item: itemRef("iron-gear-wheel"), copies: 2 },
+                },
+                2,
+            );
+            const mismatch_rates = byBelt(computeBeltTargetRates(per_copy_mismatch.config, beltRateHintsOf(per_copy_mismatch.build)));
+            expect(mismatch_rates.get(1)!.lanes).toEqual([null, null]);
+            expect(mismatch_rates.get(1)!.total).toBeNull();
+        }
+
+        // Two equal repeated copies sharing both a two-item input belt (B1) and an output belt (B2), with one copy
+        // chosen at copies=2: input-only B1 keeps per-lane numbers ([2, 2]), output B2 collapses to belt total 2/s.
+        const equal_pair_bp = encodeBlueprintFileBrowser({
+            blueprint: {
+                item: "blueprint",
+                version: 562949954076673,
+                entities: [
+                    { entity_number: 1, name: "turbo-transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 2, name: "turbo-transport-belt", position: { x: 1.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 3, name: "turbo-transport-belt", position: { x: 2.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 4, name: "turbo-transport-belt", position: { x: 3.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 5, name: "turbo-transport-belt", position: { x: 4.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 6, name: "bulk-inserter", position: { x: 0.5, y: 1.5 }, direction: 0 },
+                    { entity_number: 7, name: "assembling-machine-3", position: { x: 0.5, y: 3.5 }, recipe: "automation-science-pack" },
+                    { entity_number: 8, name: "bulk-inserter", position: { x: 0.5, y: 5.5 }, direction: 0 },
+                    { entity_number: 9, name: "bulk-inserter", position: { x: 4.5, y: 1.5 }, direction: 0 },
+                    { entity_number: 10, name: "assembling-machine-3", position: { x: 4.5, y: 3.5 }, recipe: "automation-science-pack" },
+                    { entity_number: 11, name: "bulk-inserter", position: { x: 4.5, y: 5.5 }, direction: 0 },
+                    { entity_number: 12, name: "turbo-transport-belt", position: { x: 0.5, y: 6.5 }, direction: 4 },
+                    { entity_number: 13, name: "turbo-transport-belt", position: { x: 1.5, y: 6.5 }, direction: 4 },
+                    { entity_number: 14, name: "turbo-transport-belt", position: { x: 2.5, y: 6.5 }, direction: 4 },
+                    { entity_number: 15, name: "turbo-transport-belt", position: { x: 3.5, y: 6.5 }, direction: 4 },
+                    { entity_number: 16, name: "turbo-transport-belt", position: { x: 4.5, y: 6.5 }, direction: 4 },
+                    // Separate unit so section cutting is offered
+                    { entity_number: 17, name: "infinity-chest", position: { x: 12.5, y: 0.5 }, infinity_settings: { filters: [{ name: "copper-plate", count: 100, mode: "at-least", index: 1 }] } },
+                    { entity_number: 18, name: "bulk-inserter", position: { x: 12.5, y: 1.5 }, direction: 0 },
+                    { entity_number: 19, name: "assembling-machine-3", position: { x: 12.5, y: 3.5 }, recipe: "copper-cable" },
+                    { entity_number: 20, name: "bulk-inserter", position: { x: 12.5, y: 5.5 }, direction: 0 },
+                    { entity_number: 21, name: "turbo-transport-belt", position: { x: 12.5, y: 6.5 }, direction: 4 },
+                ],
+            },
+        } as never);
+        const pair_whole = importBlueprint(equal_pair_bp, { research: RESEARCH, answers: {} }, FACTORIO_DATA);
+        if (pair_whole.kind !== "build") throw new Error(pair_whole.problem);
+        const pair_unit = pair_whole.units.find(u => u.machines.includes(7))!;
+        const pair_cut = readPaste(
+            equal_pair_bp,
+            {
+                research: RESEARCH,
+                answers: {
+                    "lane-item:1:1": itemRef("copper-plate"),
+                    "lane-item:1:2": itemRef("iron-gear-wheel"),
+                    "lane-sharing:1": "shared",
+                    "lane-sharing:12": "shared",
+                },
+                selection: [...pair_unit.machines, ...pair_unit.inserters],
+                setpoint: { item: itemRef("automation-science-pack"), copies: 2 },
+            },
+            2,
+        );
+        const pair_rates = byBelt(computeBeltTargetRates(pair_cut.config, beltRateHintsOf(pair_cut.build)));
+        expect(pair_rates.get(1)!.lanes[0]).toBeCloseTo(2, 9);
+        expect(pair_rates.get(1)!.lanes[1]).toBeCloseTo(2, 9);
+        expect(pair_rates.get(1)!.total).toBeNull();
+        expect(pair_rates.get(2)!.lanes).toEqual([null, null]);
+        expect(pair_rates.get(2)!.total).toBeCloseTo(2, 9);
+        expect(pair_rates.get(2)!.scope).toBe("whole");
+
+        // A shared multi-copy drop belt holding two different items shows a dash (a combined total of two items says little).
+        const mixed_shared_bp = encodeBlueprintFileBrowser({
+            blueprint: {
+                item: "blueprint",
+                version: 562949954076673,
+                entities: [
+                    { entity_number: 1, name: "turbo-transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 2, name: "infinity-chest", position: { x: 0.5, y: -5.5 }, infinity_settings: { filters: [{ name: "iron-plate", count: 100, mode: "at-least", index: 1 }] } },
+                    { entity_number: 3, name: "bulk-inserter", position: { x: 0.5, y: -4.5 }, direction: 0 },
+                    { entity_number: 4, name: "assembling-machine-3", position: { x: 0.5, y: -2.5 }, recipe: "iron-gear-wheel" },
+                    { entity_number: 5, name: "bulk-inserter", position: { x: 0.5, y: -0.5 }, direction: 0 },
+                    { entity_number: 6, name: "infinity-chest", position: { x: 0.5, y: 6.5 }, infinity_settings: { filters: [{ name: "copper-plate", count: 100, mode: "at-least", index: 1 }] } },
+                    { entity_number: 7, name: "bulk-inserter", position: { x: 0.5, y: 5.5 }, direction: 8 },
+                    { entity_number: 8, name: "assembling-machine-3", position: { x: 0.5, y: 3.5 }, recipe: "copper-cable" },
+                    { entity_number: 9, name: "bulk-inserter", position: { x: 0.5, y: 1.5 }, direction: 8 },
+                ],
+            },
+        } as never);
+        const mixed_shared = readPaste(
+            mixed_shared_bp,
+            {
+                research: RESEARCH,
+                answers: { "lane-sharing:1": "shared" },
+                setpoint: { item: itemRef("iron-gear-wheel"), copies: 2 },
+            },
+            2,
+        );
+        const mixed_rates = byBelt(computeBeltTargetRates(mixed_shared.config, beltRateHintsOf(mixed_shared.build)));
+        expect(mixed_rates.get(1)!.lanes).toEqual([null, null]);
+        expect(mixed_rates.get(1)!.total).toBeNull();
+
+        // Cutting 1 of 6 unequal units from the 831-entity chemical science blueprint (five 9-machine units + one
+        // 5-machine unit, so `part.copies` is undefined) at copies=2 leaves uncounted units on shared belts -> dashes.
         const chem_bp = fs.readFileSync(CHEM_FULL_BP, "utf8").trim();
         const whole_import = importBlueprint(chem_bp, { research: RESEARCH, answers: {} }, FACTORIO_DATA);
         if (whole_import.kind !== "build") throw new Error(whole_import.problem);
@@ -400,30 +600,12 @@ describe("computeBeltTargetRates", () => {
         }
         expect(cut_read.config.setpoint.copies).toBe(2);
         expect(cut_read.build.whole).toBeTruthy();
-        expect(cut_read.build.whole!.layout.drop_lanes.length).toBeGreaterThan(cut_read.build.layout.drop_lanes.length);
         const cut_hints = beltRateHintsOf(cut_read.build);
-        expect(cut_hints.drop_landings).toHaveLength(8);
         expect(cut_hints.pre_side_feed_inserters).toHaveLength(4);
         const cut_rates = byBelt(computeBeltTargetRates(cut_read.config, cut_hints));
-        expect(cut_rates.get(1)!.lanes[0]).toBeCloseTo(30, 9);
-        expect(cut_rates.get(1)!.lanes[1]).toBeCloseTo(10, 9);
-        expect(cut_rates.get(2)!.lanes[0]).toBeCloseTo(10, 9);
-        expect(cut_rates.get(2)!.lanes[1]).toBeCloseTo(30, 9);
-        expect(cut_rates.get(4)!.lanes[0]).toBeCloseTo(10, 9);
-        expect(cut_rates.get(4)!.lanes[1]).toBeCloseTo(10, 9);
-        expect(cut_rates.get(5)!.lanes[0]).toBeCloseTo(10, 9);
-        expect(cut_rates.get(5)!.lanes[1]).toBeCloseTo(10, 9);
-        expect(cut_rates.get(6)!.lanes).toEqual([null, null]);
-        expect(cut_rates.get(6)!.total).toBeCloseTo(80, 9);
-
-        // At copies=1 on the same cut, sibling copies standing on the shared belts in the picture are not accounted for by copies -> dashes.
-        const cut_one_copy = byBelt(computeBeltTargetRates(
-            { ...cut_read.config, setpoint: { ...cut_read.config.setpoint, copies: 1 } },
-            cut_hints,
-        ));
         for (const belt_id of [1, 2, 4, 5, 6]) {
-            expect(cut_one_copy.get(belt_id)!.lanes).toEqual([null, null]);
-            expect(cut_one_copy.get(belt_id)!.total).toBeNull();
+            expect(cut_rates.get(belt_id)!.lanes).toEqual([null, null]);
+            expect(cut_rates.get(belt_id)!.total).toBeNull();
         }
     });
 
@@ -807,8 +989,10 @@ describe("computeBeltTargetRates", () => {
                     has_outside_incoming_line: false,
                     has_unmodeled_entry: opt === "unmodeled_entry",
                     has_unmodeled_exit: opt === "unmodeled_exit",
-                    has_sibling_copy_entry: opt === "sibling_entry",
-                    has_sibling_copy_exit: opt === "sibling_exit",
+                    modeled_entry_units: opt === "sibling_entry" ? 1 : 0,
+                    sibling_copy_entry_units: opt === "sibling_entry" ? 1 : 0,
+                    modeled_exit_units: opt === "sibling_exit" ? 1 : 0,
+                    sibling_copy_exit_units: opt === "sibling_exit" ? 1 : 0,
                     has_self_loop: opt === "self_loop",
                 }],
             };

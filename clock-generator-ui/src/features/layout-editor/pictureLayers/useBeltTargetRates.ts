@@ -12,10 +12,12 @@ interface BeltRatesState {
     readonly error: string | null;
 }
 
+export type BeltTargetRatesStatus = 'idle' | 'calculating' | 'settled' | 'error';
+
 export interface BeltTargetRatesView {
+    /** Explicit query lifecycle so the notice shows "calculating…" only while a query is genuinely in flight. */
+    readonly status: BeltTargetRatesStatus;
     readonly rates: ReadonlyMap<number, BeltTargetRate> | null;
-    /** True once the current query has returned a result, including an empty result on a build without belts. */
-    readonly settled: boolean;
     /** Engine reason when belt lane rates at the setpoint could not be calculated; null otherwise */
     readonly error: string | null;
 }
@@ -65,8 +67,10 @@ export function useBeltTargetRates(
         return () => { live = false; clearTimeout(timer); };
     }, [active, asked, hints, key]);
 
-    if (!active) return { rates: null, settled: false, error: null };
-    return result?.key === key
-        ? { rates: result.rates, settled: result.error === null && result.rates !== null, error: result.error }
-        : { rates: null, settled: false, error: null };
+    if (!active) return { status: 'idle', rates: null, error: null };
+    if (result?.key !== key) return { status: 'calculating', rates: null, error: null };
+    if (result.error !== null) return { status: 'error', rates: null, error: result.error };
+    return result.rates !== null
+        ? { status: 'settled', rates: result.rates, error: null }
+        : { status: 'calculating', rates: null, error: null };
 }
