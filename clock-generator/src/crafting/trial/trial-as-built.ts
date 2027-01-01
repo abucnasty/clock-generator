@@ -293,8 +293,16 @@ function startPhaseTotalOf(window_cycle_ticks: number, counter: SubtickWindowCyc
  */
 export function completedAsBuiltCheck(
     config: Config, decider_windows: Map<string, OpenRange[]>, window_cycle_ticks: number, logger: Logger,
-    run: AsBuiltRun, start_phases = AS_BUILT_START_PHASES, long_run_ticks = FREE_RUNNING_CHECK_TICKS, swings: FractionalSwings = {},
-): AsBuiltRun {
+    run: AsBuiltRun, start_phases?: number, long_run_ticks?: number, swings?: FractionalSwings,
+): AsBuiltRun;
+export function completedAsBuiltCheck(
+    config: Config, decider_windows: Map<string, OpenRange[]>, window_cycle_ticks: number, logger: Logger,
+    run: CompactAsBuiltRun, start_phases?: number, long_run_ticks?: number, swings?: FractionalSwings,
+): CompactAsBuiltRun;
+export function completedAsBuiltCheck(
+    config: Config, decider_windows: Map<string, OpenRange[]>, window_cycle_ticks: number, logger: Logger,
+    run: CompactAsBuiltRun, start_phases = AS_BUILT_START_PHASES, long_run_ticks = FREE_RUNNING_CHECK_TICKS, swings: FractionalSwings = {},
+): CompactAsBuiltRun {
     const owner = recording();
     if (owner) {
         const source = sourceOf(run, true);
@@ -317,7 +325,7 @@ export function completedAsBuiltCheck(
 
 /** Continue only the exact long-run result captured by this attempt. Do not attach an earlier trace by ID. */
 export function observedCompletedAsBuiltCheck(
-    observation: ReturnType<typeof observedAsBuiltCheck>, ...args: Parameters<typeof completedAsBuiltCheck>
+    observation: Observation<CompactAsBuiltRun>, ...args: Parameters<typeof completedAsBuiltCheck>
 ) {
     const [, , period, , prior, phases = AS_BUILT_START_PHASES, ticks = FREE_RUNNING_CHECK_TICKS, swings] = args;
     if (observation.run !== prior || !belongsToJudgment(prior.check, observation.trace)) {
@@ -354,17 +362,18 @@ function finishCheck(
     decider_windows: Map<string, OpenRange[]>,
     window_cycle_ticks: number,
     logger: Logger,
-    run: AsBuiltRun,
+    run: CompactAsBuiltRun,
     start_phases: number = AS_BUILT_START_PHASES,
     long_run_ticks: number = FREE_RUNNING_CHECK_TICKS,
     swings: FractionalSwings = {},
-): AsBuiltRun {
+): CompactAsBuiltRun {
     if (!run.check.holds) return run;
     // what follows sets and deletes fields of the check, never inside one
     const check = { ...run.check };
     carryFindPreview(run.check, check);
-    return afterTheLongRun(config, withChestDrillWindows(config, decider_windows, window_cycle_ticks), window_cycle_ticks, logger, start_phases, undefined,
-        long_run_ticks, { ...run, check }, swings, undefined, trace);
+    const finished = afterTheLongRunCheck(config, withChestDrillWindows(config, decider_windows, window_cycle_ticks), window_cycle_ticks, logger, start_phases, undefined,
+        long_run_ticks, check, swings, undefined, trace);
+    return { ...run, check: finished };
 }
 
 /**
@@ -385,6 +394,24 @@ function afterTheLongRun(
     sampled_start_owner?: TrialRun,
     trace?: StartTrace,
 ): AsBuiltRun {
+    const finished = afterTheLongRunCheck(config, decider_windows, window_cycle_ticks, logger, start_phases, report,
+        long_run_ticks, check, swings, sampled_start_owner, trace);
+    return { result, check: finished, stock };
+}
+
+function afterTheLongRunCheck(
+    config: Config,
+    decider_windows: Map<string, OpenRange[]>,
+    window_cycle_ticks: number,
+    logger: Logger,
+    start_phases: number,
+    report: ((checked: number, total: number) => void) | undefined,
+    long_run_ticks: number,
+    check: AsBuiltStabilityCheck,
+    swings: FractionalSwings,
+    sampled_start_owner?: TrialRun,
+    trace?: StartTrace,
+): AsBuiltStabilityCheck {
     const counter = wholeCounterOf(window_cycle_ticks, swings.exact_window_cycle);
     const start_shifts = startShiftsOf(window_cycle_ticks, counter, start_phases);
     const total = startPhaseTotalOf(window_cycle_ticks, counter, start_phases);
@@ -397,7 +424,7 @@ function afterTheLongRun(
     if (!check.holds) {
         check.failed_start_offset = 0;
         withdrawFindCheck(check, "start failed");
-        return { result, check, stock };
+        return check;
     }
 
     if (prove_phases) {
@@ -430,7 +457,7 @@ function afterTheLongRun(
                     }
                 }
             }
-            return { result, check, stock };
+            return check;
         }
     }
     if (trace) trace.mode = "sampled";
@@ -465,7 +492,7 @@ function afterTheLongRun(
             break;
         }
     }
-    return { result, check, stock };
+    return check;
 }
 
 /**
@@ -587,6 +614,12 @@ function requestForCheck(owner: NonNullable<ReturnType<typeof recording>>) {
         owner.request = Object.freeze({ ...owner.settings, prove_start_phases });
     }
     return owner.request;
+}
+
+/** A long-run check saved until `completedAsBuiltCheck` finishes it, without its stock recording (and without `result` unless a verification observer binds it). */
+export interface CompactAsBuiltRun {
+    result?: TrialRun;
+    check: AsBuiltStabilityCheck;
 }
 
 /** What runAsBuiltCheck yields */

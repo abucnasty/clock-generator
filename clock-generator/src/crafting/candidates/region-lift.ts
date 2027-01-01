@@ -24,12 +24,12 @@ import type { AlwaysOnReason } from "../clock/enable-control-router";
 import type { RegionOrbit } from "../graph/regions";
 import { inserterKeysOf } from "../graph/region-config";
 import { completedClockCheck } from "../plan/unclocked-run";
-import { fractionalSwingsOf, type BlueprintGenerationResult } from "../plan/unclocked-run-types";
+import { fractionalSwingsOf } from "../plan/unclocked-run-types";
 import { unclockedRun, type UnclockedRun } from "../plan/unclocked-run-build";
 import { disturbanceTrialVerdictOf } from "../trial/trial";
-import { type AsBuiltRun } from "../trial/trial-as-built";
+import { type CompactAsBuiltRun } from "../trial/trial-as-built";
 import type { DisturbanceTrialVerdict } from "../trial/disturbance-trial";
-import { finishedClock, marginFailureOf } from "./finished-clock";
+import { finishedTrialClock, marginFailureOf, type TrialClockResult } from "./finished-clock";
 import { noteMakerCopiesVerdict, verdictWithCopies, withLaneFeeders, type LaneFeedersScope, type VerdictWithCopies } from "../shared-lanes/copies-verdict";
 import { withLaneCheckScope } from "../shared-lanes/lane-check-observer";
 import type { InputJointStage, InputWindowJudge } from "./metered-input-windows";
@@ -304,8 +304,8 @@ export function regionJudgeOf(region: RegionScope, cut_plan: UnclockedRun, left_
     const made = withLaneFeeders(region.feeders, () => wholePlanOn(region.whole, { terminal_swing_count: overrides.terminal_swing_count, lcm: planningPeriodOf(cut_plan.config) }, period, swings));
     if (made === null) return null;
     const lean = { logger: quiet, verify_as_built: true, loop_windows: false as const, modulo_blueprint: false, fuel_consumption_view: false };
-    type Trial = { map: Map<string, OpenRange[]>; result: BlueprintGenerationResult; long_run: boolean; wake_ups: number | null;
-        check?: Pick<AsBuiltRun, "result" | "check">; holds?: boolean; loss?: DisturbanceTrialVerdict | null; margin?: boolean; copies?: VerdictWithCopies | null };
+    type Trial = { map: Map<string, OpenRange[]>; result: TrialClockResult; long_run: boolean; wake_ups: number | null;
+        check?: CompactAsBuiltRun; holds?: boolean; loss?: DisturbanceTrialVerdict | null; margin?: boolean; copies?: VerdictWithCopies | null };
     const trials = new Map<string, Trial>();
     const trialOf = (cut_windows: SerializableClockWindows): Trial => {
         const lifted = region.lift.lift(cut_windows, left_open);
@@ -314,7 +314,7 @@ export function regionJudgeOf(region: RegionScope, cut_plan: UnclockedRun, left_
         if (known !== undefined) return known;
         const map = windowMap(lifted.windows);
         let check: Trial["check"];
-        const result = withLaneFeeders(region.feeders, () => finishedClock(made, map, [], lean, lifted.left_open, undefined,
+        const result = withLaneFeeders(region.feeders, () => finishedTrialClock(made, map, [], lean, lifted.left_open,
             { through: "long-run", onAsBuilt: run => { check = compactCapture(run); } }));
         const as_built = result.stability_check.as_built;
         const trial: Trial = { map, result, long_run: as_built?.holds === true, wake_ups: as_built?.wake_ups?.wake_ups_per_minute ?? null, check };
@@ -325,9 +325,10 @@ export function regionJudgeOf(region: RegionScope, cut_plan: UnclockedRun, left_
         if (trial.holds === undefined) {
             if (!trial.long_run || trial.check === undefined) trial.holds = trial.long_run;
             else {
-                const done = withLaneFeeders(region.feeders, () => completedClockCheck(made, trial.map, trial.check! as AsBuiltRun).check);
+                const done = withLaneFeeders(region.feeders, () => completedClockCheck(made, trial.map, trial.check!).check);
                 trial.result = { ...trial.result, stability_check: { ...trial.result.stability_check, holds: done.holds, as_built: done } };
                 trial.holds = done.holds;
+                trial.check = undefined;
             }
         }
         return trial.holds;

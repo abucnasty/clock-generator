@@ -12,7 +12,7 @@ import { copiesFailureCause } from "../assessment";
 import { reasonOf, type MakerReason } from "../run-log/maker-log";
 import { withLaneCheckScope } from "../shared-lanes/lane-check-observer";
 import { windowMap } from "../installation";
-import { finishedClock, marginFailureOf, type MarginFailure } from "./finished-clock";
+import { finishedTrialClock, marginFailureOf, type MarginFailure } from "./finished-clock";
 import { partKey, sourceObservations, type CoordinatedSourcesPart } from "./coordinated-sources-parts";
 import { quiet, tiledWindows, type Trial } from "./coordinated-sources-groups";
 
@@ -27,7 +27,7 @@ export function compositionTrials(config: Config, made: UnclockedRun, recommende
     const trials = sourceObservations(shared_ticks, (windows, left_open): Trial => {
         const map = windowMap(windows);
         let check_to_long_run: Trial["check_to_long_run"];
-        const result = finishedClock(made, map, [], lean, left_open, undefined, { through: "long-run", onAsBuilt: run => { check_to_long_run = compactCapture(run); } });
+        const result = finishedTrialClock(made, map, [], lean, left_open, { through: "long-run", onAsBuilt: run => { check_to_long_run = compactCapture(run); } });
         const as_built = result.stability_check.as_built;
         const holds_to_long_run = as_built?.holds === true;
         const trial: Trial = { windows, map, result, holds_to_long_run, check_to_long_run: holds_to_long_run ? check_to_long_run : undefined,

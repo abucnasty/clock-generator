@@ -383,7 +383,8 @@ it("keeps compact continuations stock-free and refuses to transfer a capture acr
             undefined, false, "loop-windows", {}, "long-run");
         expect(run.stock).toBeDefined();
         const saved = compactCapture(run);
-        expect(saved.stock).toBeUndefined();
+        expect("stock" in saved).toBe(false);
+        expect(saved.result).toBe(run.result);
         expect(sourceOf(saved, true)?.observation.run).toBe(saved);
         expect(sourceOf(run)).toBeUndefined();
         expect(sourceOf({ ...saved }, true)).toBeUndefined();
@@ -395,6 +396,14 @@ it("keeps compact continuations stock-free and refuses to transfer a capture acr
         return saved;
     });
     observeVerification(() => {}, () => expect(sourceOf(compact, true)).toBeUndefined());
+    const run = checks.verifiedCheck("capture", config, windows, 216, quiet, 4, undefined, undefined,
+        undefined, false, "loop-windows", {}, "long-run");
+    const unobserved = compactCapture(run);
+    expect("stock" in unobserved).toBe(false);
+    expect("result" in unobserved).toBe(false);
+    const finished = checks.completedAsBuiltCheck(config, windows, 216, quiet, unobserved, 4);
+    expect("result" in finished).toBe(false);
+    expect(finished.check.start_phases_checked).toBeGreaterThan(1);
 });
 
 it("binds only effective as-built inputs when a confirmed check supplies the long run", async () => {

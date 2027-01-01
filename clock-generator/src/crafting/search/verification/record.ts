@@ -1,5 +1,5 @@
 import type { Config } from "../../../config";
-import type { AsBuiltRun } from "../../trial/trial-as-built";
+import type { AsBuiltRun, CompactAsBuiltRun } from "../../trial/trial-as-built";
 import type { GenerateClockOptions } from "../../plan/unclocked-run-types";
 import type { DisturbanceTrialReport } from "../../trial/disturbance-trial";
 import type { ProofLedgerRow } from "../../assessment";
@@ -7,7 +7,7 @@ import { belongsToJudgment } from "./provenance";
 import { compareAssessment, startDiagnostics, type OrdinaryObservation, type OrdinaryPlan } from "./ordinary-plan";
 import { lossFactsOf, trialFactsOf } from "./facts";
 
-type Bound = OrdinaryObservation & { run: AsBuiltRun };
+type Bound = OrdinaryObservation & { run: CompactAsBuiltRun };
 type Binding = { observation: Bound; config: Config; controls: string; confirmed_build?: string | null };
 type Listing = Parameters<typeof trialFactsOf>[0];
 type Recovery = NonNullable<OrdinaryPlan["proposal"]["recovery"]>;
@@ -48,18 +48,21 @@ export function verificationRequest<T>(config: Config, options: GenerateClockOpt
     });
 }
 
-export function sourceOf(run: AsBuiltRun, compact = false): Binding | undefined {
+export function sourceOf(run: CompactAsBuiltRun, compact = false): Binding | undefined {
     const source = current?.bindings.get(compact ? run : run.check);
     if (!source) return;
     const original = source.observation;
+    const stock = "stock" in run ? run.stock : undefined;
+    const original_stock = "stock" in original.run ? original.run.stock : undefined;
     if (!belongsToJudgment(run.check, original.trace) || original.run.result !== run.result
-        || original.run.stock !== run.stock || original.run.check !== run.check) return;
+        || original_stock !== stock || original.run.check !== run.check) return;
     return { ...source, observation: { ...original, run } };
 }
 
-export function compactCapture(run: AsBuiltRun): AsBuiltRun {
-    const compact = { result: run.result, check: run.check };
+export function compactCapture(run: AsBuiltRun): CompactAsBuiltRun {
     const source = sourceOf(run);
+    // Verification observers compare `result` by identity; outside an observer, only `check` is read to complete the check.
+    const compact: CompactAsBuiltRun = source ? { result: run.result, check: run.check } : { check: run.check };
     if (source) {
         const binding = { ...source, observation: { ...source.observation, run: compact } };
         current!.bindings.set(compact, binding);
@@ -69,8 +72,8 @@ export function compactCapture(run: AsBuiltRun): AsBuiltRun {
     return compact;
 }
 
-export function recordStarts(plan: OrdinaryPlan, result: { run: AsBuiltRun | null; trace: Bound["trace"] },
-    config: Config, controls: string, reused?: AsBuiltRun, confirmed_build?: string | null) {
+export function recordStarts(plan: OrdinaryPlan, result: { run: CompactAsBuiltRun | null; trace: Bound["trace"] },
+    config: Config, controls: string, reused?: CompactAsBuiltRun, confirmed_build?: string | null) {
     const { run, trace } = result;
     const observation = run ? { plan, run, trace, reused } : { plan, run: null, trace, reused };
     if (observation.run) {

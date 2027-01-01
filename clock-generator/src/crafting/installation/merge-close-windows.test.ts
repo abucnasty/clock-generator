@@ -264,7 +264,7 @@ describe("merging close enable windows", () => {
             const verdict = verdictOf(...args);
             const loss = verdict.disturbance_trial;
             if (loss?.survives !== true) return verdict;
-            const recovered_after_ticks = windowDeciderCount(args[1].blueprint) === 2 ? 2 * period : period;
+            const recovered_after_ticks = args[1].schedule.inserter_combinators.length === 2 ? 2 * period : period;
             recoveries.push(recovered_after_ticks);
             return { ...verdict, disturbance_trial: { ...loss, recovered_after_ticks } };
         });
