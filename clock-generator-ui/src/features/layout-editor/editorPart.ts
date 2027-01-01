@@ -10,6 +10,7 @@ import type { EditorEntity, SettingsKind } from './model/entities';
 import type { BuildState } from './model/buildState';
 import type { BuildFacts } from './model/facts';
 import type { SetpointLimitsView } from './pictureLayers/useMachineRates';
+import type { QuestionEntry } from './questions/questionState';
 
 /**
  * How the Layout view is extended without a change to it. A part fills the fields that it needs, in its own file in
@@ -144,6 +145,10 @@ export interface Editor {
     facts: BuildFacts;
     /** Single source of truth for blocking problems and open blocking questions of this build */
     build_state: BuildState;
+    /** Active open questions (already excluding pending answers while reading and stale questions on read refusal) */
+    open_questions: readonly QuestionEntry[];
+    /** Questions answered in the live build while the next read is still in flight */
+    pending_questions: readonly QuestionEntry[];
     /** In the order of the build */
     entities: readonly EditorEntity[];
     entityOf: (entity_number: number) => EditorEntity | null;

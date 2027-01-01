@@ -351,21 +351,25 @@ it('hides answered questions with Updating while reading, and clears Updating if
 
     await openBuild(build);
     await waitFor(() => expect(document.querySelector('[data-layout-question="lane-item:10:1"]')).not.toBeNull(), SLOW);
+    await waitFor(() => expect(header().getByText(/2 problems/i)).toBeTruthy(), SLOW);
 
     // Hold the next read while answering lane 1
     let release!: () => void;
     beforeRead = () => new Promise(resolve => { release = resolve; });
     await click(within(document.querySelector<HTMLElement>('[data-layout-question="lane-item:10:1"]')!).getByRole('button', { name: /Copper cable/i }));
-    // Answered question is gone from open immediately and Updating… shows
+    // Answered question is gone from open immediately, Updating… shows, and Header drops from 2 to 1 in lockstep
     expect(document.querySelector('[data-layout-question="lane-item:10:1"]')).toBeNull();
     expect(document.querySelector('[data-layout-updating]')).not.toBeNull();
+    await waitFor(() => expect(header().getByText(/1 problem/i)).toBeTruthy(), SLOW);
 
-    // If the held read comes back refused, Updating… must NOT stay standing
+    // If the held read comes back refused, Updating… clears, stale questions do not reappear, and Header & Panel agree on 1 problem
     overrideRead = async () => ({ kind: 'refused', reason: 'Simulated read refusal.' });
     beforeRead = async () => {};
     await act(async () => { release(); });
     await waitFor(() => expect(document.querySelector('[data-layout-updating]')).toBeNull(), SLOW);
     expect(issuesBox()?.textContent).toContain('Simulated read refusal.');
+    expect(document.querySelector('[data-layout-question]')).toBeNull();
+    expect(header().getByText(/1 problem/i)).toBeTruthy();
 });
 
 it('keeps two rapid answers out of the open list while reading, shows a feed conflict when the final read returns one, and shows an edit refusal reason', async () => {

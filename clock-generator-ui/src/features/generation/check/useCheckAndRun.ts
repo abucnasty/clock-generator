@@ -32,7 +32,7 @@ import { useMachinesMax } from '@/hooks/useMachineFacts';
 import { useTargetRateMax } from '@/hooks/useTargetRateMax';
 import { useNotify } from '@/hooks/useMessages';
 import type { BuildMutationSnapshot, useConfigForm } from '@/features/configuration';
-import { buildStateOf } from '@/features/layout-editor';
+import { buildStateOf, usePublishedBuildState } from '@/features/layout-editor';
 import type { useUndo } from '@/hooks/useUndo';
 import type { UseSimulationWorkerResult, ValidationState } from '../simulationWorkerState';
 
@@ -195,9 +195,10 @@ export function useCheckAndRun({
         lead: issue.lead === undefined ? undefined : nameIdsInText(game_names, issue.lead),
     })), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, config.drills, config._ground_inserters, checked_coverage, checked_plan, chest_issues, machines_max, fluid_setpoint, game_names, refused_validation, error, generation_recovery, output_generation_issues, repeated_copies_text, getRecipeInfo, crafting_machines]);
     const problems = useMemo(() => validation_issues.filter(issue => issue.blocks_generation), [validation_issues]);
+    const published_layout_state = usePublishedBuildState(config._layout?.build, config.setpoint, validation_issues);
     const layout_state = useMemo(
-        () => config._layout === undefined ? null : buildStateOf(config._layout, config.setpoint, validation_issues, { itemLabel: item => itemName(game_names, item) }),
-        [config._layout, config.setpoint, validation_issues, game_names],
+        () => config._layout === undefined ? null : (published_layout_state ?? buildStateOf(config._layout, config.setpoint, validation_issues, { itemLabel: item => itemName(game_names, item) })),
+        [config._layout, published_layout_state, config.setpoint, validation_issues, game_names],
     );
     const active_problems = useMemo(
         () => layout_state === null ? problems : layout_state.kind === 'problems' ? [...layout_state.problems] : [],

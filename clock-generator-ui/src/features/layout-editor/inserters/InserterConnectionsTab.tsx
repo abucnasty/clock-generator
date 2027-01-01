@@ -74,7 +74,9 @@ function SingleInserterConnections({ entity }: { entity: InserterEntity }) {
                         {moves.label}
                     </Typography>
                 </Box>
-                : moves.origin === 'set-empty' ? moves.label : 'No items inferred'],
+                : <Typography component="span" variant="caption" color="textSecondary" title={moves.origin === 'blacklist' ? BLACKLIST_NOTE : undefined}>
+                    {moves.empty_label}
+                </Typography>],
         ]} />
         <InserterFrontEndSupplyField entities={single} />
         <Typography variant="caption" color="textSecondary">

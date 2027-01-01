@@ -1408,7 +1408,7 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
         await click(screen.getByRole('button', { name: /^Inserters \(/ }));
         const ins_table = screen.getByRole('table', { name: 'Inserters' });
         await click(within(ins_table).getAllByRole('button', { name: /^Details of Inserter/ })[0]);
-        expect(ins_table.textContent).toContain('2, explicit');
+        expect(ins_table.textContent).toContain('2, set');
 
         await click(screen.getByRole('button', { name: /^Belts \(/ }));
         const belt_table = screen.getByRole('table', { name: 'Belts' });
@@ -1443,7 +1443,7 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
     await click(screen.getByRole('button', { name: /^Inserters \(/ }));
     const settled_ins_table = screen.getByRole('table', { name: 'Inserters' });
     await click(within(settled_ins_table).getAllByRole('button', { name: /^Details of Inserter/ })[0]);
-    expect(settled_ins_table.textContent).toContain('4, explicit');
+    expect(settled_ins_table.textContent).toContain('4, set');
     expect(settled_ins_table.textContent).toContain('Always');
     await clickView('Layout');
 

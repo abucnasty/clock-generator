@@ -14,6 +14,7 @@ import { productKindOf } from '@/utils/fluids';
 import { collectInputRoutes } from '@/utils/inputRoutes';
 import { craftingMachineOf, fuelsOf } from '@/utils/machinePrototype';
 import { formatNumberText, formatRateText, TICK_DECIMALS } from '@/utils/numberText';
+import { maxRateText } from '@/utils/targetRateLimit';
 import { useBuildEditor } from '../editorPart';
 import type { EntityOf } from '../model/entities';
 import { sectionIndexOf } from '../sections/sectionState';
@@ -112,7 +113,8 @@ export function MachineInputsTab({ entity }: { entity: Machine }) {
             const input_rate = input_fact && share !== null ? input_fact.consumption_rate_per_second * share : null;
             const fuel_rate = fuel_fact && share !== null ? fuel_fact.consumption_rate_per_second * share : null;
             const rate_value = input_rate !== null && fuel_rate !== null ? input_rate + fuel_rate : (input_rate ?? fuel_rate);
-            const rateTextOrDash = (value: number | null) => value === null ? '—' : formatRateText(value, { product_kind: kind });
+            const rateTextOrDash = (value: number | null) => value === null ? '—'
+                : rate_view === 'max' ? maxRateText(value, undefined, kind === 'fluid') : formatRateText(value, { product_kind: kind });
             return <Box key={`${item.name}:${item.quality}`} component="section" aria-label={itemLabel(item)}
                 sx={{ display: 'grid', gap: 0.75, pt: 1, borderTop: '1px solid var(--studio-frame)' }}>
                 <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75 }}>
@@ -270,7 +272,8 @@ export function MachineOutputsTab({ entity }: { entity: Machine }) {
                         </Typography>}
                     </Box>
                     {has_rate_fact && <Typography variant="body2" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                        {rate_value === null ? '—' : formatRateText(rate_value, { product_kind: kind })}
+                        {rate_value === null ? '—'
+                            : rate_view === 'max' ? maxRateText(rate_value, undefined, kind === 'fluid') : formatRateText(rate_value, { product_kind: kind })}
                     </Typography>}
                 </Box>
 

@@ -16,7 +16,8 @@ import type { RouteCamera } from '@/utils/layoutRouteCamera';
 import type { PictureHandle } from '@/utils/layoutTools';
 import { countOf } from '@/utils/undoSnapshot';
 import { entriesOf, type BuildEditor, type Editor, type EditorPart, type HeldTool } from './editorPart';
-import { buildStateOf } from './model/buildState';
+import { buildStateOf, type BuildState } from './model/buildState';
+import { publishBuildState } from './model/buildStateStore';
 import { editorEntitiesOf, firstOfEach, type SettingsKind } from './model/entities';
 import { isEmptyBuild, readEntityTypeMapOf, useBuildFacts } from './model/facts';
 import { overridesOf } from './model/overrides';
@@ -26,6 +27,7 @@ import type { ChoiceStorage } from './pictureLayers/pictureChoices';
 import { useMachineRates, useSetpointLimits } from './pictureLayers/useMachineRates';
 import { usePictureCamera } from './pictureLayers/usePictureCamera';
 import { usePictureChoices } from './pictureLayers/usePictureChoices';
+import { allQuestionsOf, partitionQuestions, snapshotQuestions } from './questions/questionState';
 
 /** The open build and its edits, as the form gives them */
 export interface EditedLayout {
@@ -81,14 +83,52 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const { machines, inserters, belts, chests, drills } = rows;
     const read_entity_type_of = useMemo(() => readEntityTypeMapOf(read), [read]);
     const entities = useMemo(() => editorEntitiesOf(build, { machines, inserters, belts, chests, drills }, read_entity_type_of), [build, machines, inserters, belts, chests, drills, read_entity_type_of]);
-    const facts = useBuildFacts(build, read, layout.read);
-    const effective_read = layout.read ?? last?.read ?? null;
-    const build_state = useMemo(
-        () => buildStateOf({ build, read: effective_read }, rows.setpoint, validation_issues, { itemLabel, entities, all_validation_issues: validation_issues }),
-        [build, effective_read, rows.setpoint, validation_issues, itemLabel, entities],
-    );
     const by_number = useMemo(() => new Map(entities.map(entity => [entity.entity_number, entity])), [entities]);
     const entityOf = useCallback((entity_number: number) => by_number.get(entity_number) ?? null, [by_number]);
+    const facts = useBuildFacts(build, read, layout.read);
+
+    // Single active question partition shared by Panel, Header, Issues tab, Picture, and entity marks
+    const all_questions = useMemo(() => allQuestionsOf(facts, entityOf), [facts, entityOf]);
+    const [question_snapshot, setQuestionSnapshot] = useState<{
+        facts_questions: typeof facts.questions;
+        missing: readonly number[];
+        map: ReadonlyMap<string, string>;
+    } | null>(null);
+    let active_snapshot = question_snapshot;
+    if (
+        facts.read_state === 'current'
+        && (question_snapshot === null || question_snapshot.facts_questions !== facts.questions || question_snapshot.missing !== facts.blockers.missing_circuit_recipes)
+    ) {
+        active_snapshot = {
+            facts_questions: facts.questions,
+            missing: facts.blockers.missing_circuit_recipes,
+            map: snapshotQuestions(all_questions, entityOf, facts.beltOf),
+        };
+        setQuestionSnapshot(active_snapshot);
+    }
+    const read_snapshot = useMemo(() => active_snapshot?.map ?? new Map<string, string>(), [active_snapshot]);
+    const { open: open_questions, pending: pending_questions } = useMemo(
+        () => partitionQuestions(all_questions, facts, entityOf, read_snapshot),
+        [all_questions, facts, entityOf, read_snapshot],
+    );
+    const pending_question_keys = useMemo(
+        () => new Set(pending_questions.map(question => question.key)),
+        [pending_questions],
+    );
+
+    const effective_read = layout.read ?? last?.read ?? null;
+    const build_state = useMemo((): BuildState => {
+        const next = buildStateOf({ build, read: effective_read }, rows.setpoint, validation_issues, {
+            itemLabel, entities, all_validation_issues: validation_issues, pending_question_keys,
+        });
+        // While a freshly answered question's read is still in flight, do not flash Ready before the new read settles
+        if (layout.read === null && next.kind === 'ready' && pending_question_keys.size > 0) return { kind: 'reading' };
+        return next;
+    }, [build, effective_read, layout.read, rows.setpoint, validation_issues, itemLabel, entities, pending_question_keys]);
+    useLayoutEffect(() => {
+        publishBuildState({ build, setpoint: rows.setpoint, validation_issues, state: build_state });
+    }, [build, rows.setpoint, validation_issues, build_state]);
+    useEffect(() => () => publishBuildState(null), []);
     const layers = useMemo(() => entriesOf(parts, part => part.layers), [parts]);
     const { rate_view, setRateView, look, setLook, layers_on, toggleLayer, resetLayers } = usePictureChoices(storage, layers);
     const { rates, rates_error } = useMachineRates(entities, config, rate_view);
@@ -270,10 +310,10 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     }, [redo, keepFocus]);
     const tool = active_held?.key ?? null;
     const build_editor = useMemo((): BuildEditor => ({
-        view, narrow, build, facts, build_state, entities, entityOf, scene, selection, select, selected, pointed, point,
+        view, narrow, build, facts, build_state, open_questions, pending_questions, entities, entityOf, scene, selection, select, selected, pointed, point,
         edit, tryEdit, edit_data, undo: undoWithFocus, redo: redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
         rate_view, setRateView, rates, rates_error, setpoint_limits, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab,
-    }), [view, narrow, build, facts, build_state, entities, entityOf, scene, selection, select, selected, pointed, point, edit, tryEdit, edit_data, undoWithFocus, redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
+    }), [view, narrow, build, facts, build_state, open_questions, pending_questions, entities, entityOf, scene, selection, select, selected, pointed, point, edit, tryEdit, edit_data, undoWithFocus, redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
         rate_view, setRateView, rates, rates_error, setpoint_limits, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab]);
     const editor = useMemo((): Editor => ({ ...build_editor, camera, shown_camera }), [build_editor, camera, shown_camera]);
     useLayoutEffect(() => { current.current = editor; });

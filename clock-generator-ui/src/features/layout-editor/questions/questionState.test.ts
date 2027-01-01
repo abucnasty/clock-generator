@@ -116,11 +116,11 @@ describe('questionState ordering, pending transitions, and read errors', () => {
         expect(after_undo.open.map(q => q.key)).toEqual(['drill-ore:20']);
         expect(after_undo.pending).toEqual([]);
 
-        // If the read fails or is refused after an answer, Updating must NOT remain standing
+        // If the read fails or is refused after an answer, Updating clears and stale questions do not reappear alongside the refusal
         for (const read_state of ['failed', 'refused', 'problem'] as const) {
             const after_fail = partitionQuestions([drill_q], makeFacts({ questions: [drill_q], read_state, read_error: 'Read failed.' }), n => n === 20 ? drill_answered : null, snapshot);
             expect(after_fail.pending).toEqual([]);
-            expect(after_fail.open.map(q => q.key)).toEqual(['drill-ore:20']);
+            expect(after_fail.open).toEqual([]);
         }
 
         // If a later current read returns the same question with a feed conflict, refreshing the snapshot shows it open again
@@ -306,6 +306,61 @@ describe('collectIssues, ground pickups, unused statements, and future stated bl
         });
         expect(setLineDash).toHaveBeenCalledWith([4, 3]);
         expect(fillText).toHaveBeenCalledWith('i', expect.any(Number), expect.any(Number));
+    });
+
+    it('preserves exact counts in questionsLayerOf when grouping per entity and for unassigned build problems', () => {
+        const machine = makeEntity({ entity_number: 1, kind: 'machine', id: 1, label: 'Machine 1' });
+        const belt = makeEntity({ entity_number: 10, kind: 'belt', id: 1, label: 'Belt 1' });
+        const rect = { min_x: 0, min_y: 0, max_x: 3, max_y: 3 };
+        const by_number = new Map<number, EditorEntity>([[1, machine], [10, belt]]);
+        const runLayer = (problems: { key: string; kind: 'question' | 'problem'; text: string; target: null; entity_number: number | null }[]) => {
+            const editor = {
+                facts: makeFacts(),
+                build_state: { kind: 'problems' as const, problems },
+                entities: [machine, belt],
+                entityOf: (n: number) => by_number.get(n) ?? null,
+                scene: { by_key: new Map([[machine.key, { key: machine.key, rect }], [belt.key, { key: belt.key, rect }]]) },
+            } as unknown as Editor;
+            const layer = questionsLayerOf(editor);
+            expect(layer).not.toBeNull();
+            const fillText = vi.fn();
+            const ctx = {
+                setLineDash: vi.fn(), fillText, stroke: vi.fn(), fill: vi.fn(),
+                beginPath: vi.fn(), arc: vi.fn(), rect: vi.fn(), roundRect: vi.fn(),
+                moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(),
+                measureText: (t: string) => ({ width: t.length * 8 }),
+                strokeStyle: '', fillStyle: '', lineWidth: 0, font: '', textAlign: '', textBaseline: '', lineJoin: 'miter',
+            } as unknown as CanvasRenderingContext2D;
+            const surface = {
+                ctx, scale: 32, width: 400, height: 300, now: 0,
+                scene: editor.scene, camera: { x: 0, y: 0, zoom: 1 },
+                at: (p: { x: number; y: number }) => p,
+                boxOf: (r: typeof rect, pad = 0) => ({ x: r.min_x * 32 - pad, y: r.min_y * 32 - pad, width: 96 + 2 * pad, height: 96 + 2 * pad }),
+                inView: () => [], icon: () => null, drawItems: () => {},
+            };
+            layer!.paint(surface);
+            layer!.paintOver?.(surface);
+            return fillText.mock.calls.map(call => call[0]);
+        };
+
+        // 2 lane questions on Belt 1 -> ?2 badge
+        expect(runLayer([
+            { key: 'q1', kind: 'question', text: 'Belt 1, lane 1 holds', target: null, entity_number: 10 },
+            { key: 'q2', kind: 'question', text: 'Belt 1, lane 2 holds', target: null, entity_number: 10 },
+        ])).toEqual(['?2']);
+
+        // 3 problems on Machine 1 + 1 unassigned setpoint problem -> !3 badge + "! 1 other problem" pill (total 4)
+        expect(runLayer([
+            { key: 'p0', kind: 'problem', text: 'Items per Second too high', target: null, entity_number: null },
+            { key: 'p1', kind: 'problem', text: 'No iron', target: null, entity_number: 1 },
+            { key: 'p2', kind: 'problem', text: 'No coal', target: null, entity_number: 1 },
+            { key: 'p3', kind: 'problem', text: 'No output', target: null, entity_number: 1 },
+        ])).toEqual(['!3', '! 1 other problem']);
+
+        // 1 unassigned build problem alone -> "! 1 problem" pill
+        expect(runLayer([
+            { key: 'p0', kind: 'problem', text: 'Build cannot carry 252/s', target: null, entity_number: null },
+        ])).toEqual(['! 1 problem']);
     });
 });
 

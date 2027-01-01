@@ -6,6 +6,7 @@ import { useGameNames } from '@/hooks/useGameNames';
 import { POPOVER_MS } from '@/theme/tokens';
 import { ELEMENT_IDS, focusIdOf } from '@/utils/firstProblem';
 import { buildStateOf, buildStateText } from './model/buildState';
+import { usePublishedBuildState } from './model/buildStateStore';
 import { revealQuestion } from './questions/revealBus';
 
 const VIEWS: readonly { value: BuildView; label: string }[] = [{ value: 'list', label: 'List' }, { value: 'diagram', label: 'Diagram' }, { value: 'layout', label: 'Layout' }];
@@ -27,8 +28,9 @@ export function BuildStateButton() {
     const { itemLabel } = useGameNames();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [to_target, setToTarget] = useState(false);
+    const published_state = usePublishedBuildState(layout?.build, config.setpoint, validation_issues);
     if (layout === null) return null;
-    const state = buildStateOf(layout, config.setpoint, validation_issues, { itemLabel });
+    const state = published_state ?? buildStateOf(layout, config.setpoint, validation_issues, { itemLabel });
     const text = buildStateText(state);
     if (text === null) return null;
     const problems = state.kind === 'problems' ? state.problems : [];

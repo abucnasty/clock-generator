@@ -14,7 +14,7 @@ import { EntityLinkButton, LinkedText } from './EntityLink';
 import { beltConflictHeading } from './formatConflict';
 import { QuestionCard } from './QuestionCard';
 import {
-    allQuestionsOf, collectIssues, partitionQuestions, snapshotQuestions,
+    collectIssues,
     type GroundPickupItem, type IssueItem, type QuestionEntry,
 } from './questionState';
 import { clearPendingReveal, getPendingReveal, subscribeRevealQuestion, type RevealRequest } from './revealBus';
@@ -34,28 +34,6 @@ function questionAnnouncementTitle(question: QuestionEntry, itemLabel: (item: It
     if (question.kind === 'circuit-recipe') return `${question.label} recipe`;
     if (question.kind === 'belt-conflict') return beltConflictHeading(question);
     return questionText(question, itemLabel);
-}
-
-/** Tracks the open and pending questions across edits and reads without showing an answered question as open */
-function useOpenQuestions() {
-    const { facts, entityOf } = useBuildEditor();
-    const all_questions = useMemo(() => allQuestionsOf(facts, entityOf), [facts, entityOf]);
-    // snapshot of stated values captured each time a current read arrives
-    const [snapshot, setSnapshot] = useState<{ facts_questions: typeof facts.questions; missing: readonly number[]; map: ReadonlyMap<string, string> } | null>(null);
-    let active_snapshot = snapshot;
-    if (
-        facts.read_state === 'current'
-        && (snapshot === null || snapshot.facts_questions !== facts.questions || snapshot.missing !== facts.blockers.missing_circuit_recipes)
-    ) {
-        active_snapshot = {
-            facts_questions: facts.questions,
-            missing: facts.blockers.missing_circuit_recipes,
-            map: snapshotQuestions(all_questions, entityOf, facts.beltOf),
-        };
-        setSnapshot(active_snapshot);
-    }
-    const read_snapshot = useMemo(() => active_snapshot?.map ?? new Map<string, string>(), [active_snapshot]);
-    return useMemo(() => partitionQuestions(all_questions, facts, entityOf, read_snapshot), [all_questions, facts, entityOf, read_snapshot]);
 }
 
 function IssueRow({ item, onGoTarget }: { item: IssueItem; onGoTarget: (target: NonNullable<IssueItem['target']>) => void }) {
@@ -90,7 +68,7 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
     const { itemLabel } = useGameNames();
     const announce = useAnnounce();
 
-    const { open: open_questions, pending: pending_questions } = useOpenQuestions();
+    const { open_questions, pending_questions } = editor;
     const { problems, ground_notes, unused_notes, notes_and_warnings } = useMemo(() => collectIssues({
         entities: editor.entities,
         entityOf: editor.entityOf,

@@ -350,6 +350,8 @@ export interface InserterFiltersOrigin {
     origin: InserterFilterOrigin;
     /** Consistent short origin label shared across General, Connections, and List */
     label: 'Automatic' | 'Set' | 'Block list' | 'No filter (set by hand)';
+    /** Shown when `items` is empty so a user-set mode (like Block list) is never replaced with "No items inferred" */
+    empty_label: 'No items inferred' | 'None (Block list)' | 'No filter (set by hand)';
 }
 
 /**
@@ -365,12 +367,12 @@ export function inserterFiltersOriginOf(
     const mode = entity.stated.filter_mode;
     if (mode === 'blacklist' && stated !== undefined && stated.length > 0) {
         const items = inferred.filter(item => !stated.some(blocked => sameItem(blocked, item)));
-        return { items, origin: 'blacklist', label: 'Block list' };
+        return { items, origin: 'blacklist', label: 'Block list', empty_label: 'None (Block list)' };
     }
     if (stated !== undefined) {
-        if (stated.length === 0) return { items: [], origin: 'set-empty', label: 'No filter (set by hand)' };
-        return { items: [...stated], origin: 'set', label: 'Set' };
+        if (stated.length === 0) return { items: [], origin: 'set-empty', label: 'No filter (set by hand)', empty_label: 'No filter (set by hand)' };
+        return { items: [...stated], origin: 'set', label: 'Set', empty_label: 'No items inferred' };
     }
     const items = inferred.length > 0 ? [...inferred] : (row?.filters?.filter(isItemRef) ?? []);
-    return { items, origin: 'automatic', label: 'Automatic' };
+    return { items, origin: 'automatic', label: 'Automatic', empty_label: 'No items inferred' };
 }

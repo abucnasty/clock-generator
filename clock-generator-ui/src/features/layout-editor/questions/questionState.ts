@@ -62,6 +62,7 @@ export const questionEntityNumber = (question: QuestionEntry): number =>
 
 /** All questions from `facts` (import questions, belt conflicts, and missing circuit recipes), ordered blocking first */
 export function allQuestionsOf(facts: BuildFacts, entityOf: (n: number) => EditorEntity | null): QuestionEntry[] {
+    if (facts.read_state === 'failed' || facts.read_state === 'refused' || facts.read_state === 'problem') return [];
     const circuit: CircuitRecipeQuestion[] = facts.blockers.missing_circuit_recipes.map(entity_number => {
         const entity = entityOf(entity_number);
         return {
@@ -145,6 +146,9 @@ export function partitionQuestions(
     entityOf: (n: number) => EditorEntity | null,
     read_snapshot: ReadonlyMap<string, string>,
 ): { open: QuestionEntry[]; pending: QuestionEntry[] } {
+    if (facts.read_state === 'failed' || facts.read_state === 'refused' || facts.read_state === 'problem') {
+        return { open: [], pending: [] };
+    }
     const open: QuestionEntry[] = [];
     const pending: QuestionEntry[] = [];
     const is_reading = facts.read_state === 'reading';

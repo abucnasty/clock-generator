@@ -36,7 +36,7 @@ function Moved({ entity, row }: { entity: Inserter; row: InserterRow }) {
         [row, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills],
     );
     const moves = inserterFiltersOriginOf(entity, row, inferred);
-    const text = moves.items.length > 0 ? moves.label : moves.origin === 'set-empty' ? moves.label : 'No items inferred';
+    const text = moves.items.length > 0 ? moves.label : moves.empty_label;
     return <Box component="span" sx={{ display: 'inline-flex', verticalAlign: 'middle', alignItems: 'center', gap: 1 }}>
         {moves.items.length > 0 && <Items items={moves.items} />}
         <Box component="span" title={moves.origin === 'blacklist' ? BLACKLIST_NOTE : undefined} sx={{ fontSize: 13, color: 'text.secondary' }}>{text}</Box>
@@ -62,7 +62,7 @@ function InserterDetails({ entity }: { entity: Inserter }) {
         source.type === 'belt' && isFrontPickup(source) && ['Front-end supply', supply.value ? `${FRONT_END_SUPPLY_LABELS[supply.value]}, ${supply.is_stated ? 'set' : 'automatic'}` : 'Not set'],
         lanes !== null && ['Nearest lane of the belt', source.near_lane === undefined ? 'Not set' : <>Lane {source.near_lane}: {near ? <ItemWith item={near} /> : 'empty'}</>],
         sink.drop !== undefined && ['Drops on', `${sink.drop.lane === undefined ? 'either lane' : `lane ${sink.drop.lane}`}, position ${sink.drop.position}`],
-        ['Hand size', `${handText(readHandOf(entity, facts))}, ${hasHandOverride(entity) ? 'explicit' : 'automatic'}`],
+        ['Hand size', `${handText(readHandOf(entity, facts))}, ${hasHandOverride(entity) ? 'set' : 'automatic'}`],
         ...ruleFacts(row),
     ]} />;
 }

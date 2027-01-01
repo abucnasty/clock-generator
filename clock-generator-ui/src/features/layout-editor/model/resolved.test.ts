@@ -560,15 +560,17 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
             stated: {},
         } as unknown as Extract<EditorEntity, { kind: 'inserter' }>;
 
-        expect(inserterFiltersOriginOf(base, base.row, [iron])).toEqual({ items: [iron], origin: 'automatic', label: 'Automatic' });
-        expect(inserterFiltersOriginOf(base, base.row, [])).toEqual({ items: [iron], origin: 'automatic', label: 'Automatic' });
+        expect(inserterFiltersOriginOf(base, base.row, [iron])).toEqual({ items: [iron], origin: 'automatic', label: 'Automatic', empty_label: 'No items inferred' });
+        expect(inserterFiltersOriginOf(base, base.row, [])).toEqual({ items: [iron], origin: 'automatic', label: 'Automatic', empty_label: 'No items inferred' });
 
         const with_filter = { ...base, stated: { filters: [copper] } } as typeof base;
-        expect(inserterFiltersOriginOf(with_filter, base.row, [iron])).toEqual({ items: [copper], origin: 'set', label: 'Set' });
+        expect(inserterFiltersOriginOf(with_filter, base.row, [iron])).toEqual({ items: [copper], origin: 'set', label: 'Set', empty_label: 'No items inferred' });
 
         const with_block = { ...base, stated: { filters: [copper], filter_mode: 'blacklist' as const } } as typeof base;
-        expect(inserterFiltersOriginOf(with_block, base.row, [iron, copper])).toEqual({ items: [iron], origin: 'blacklist', label: 'Block list' });
+        expect(inserterFiltersOriginOf(with_block, base.row, [iron, copper])).toEqual({ items: [iron], origin: 'blacklist', label: 'Block list', empty_label: 'None (Block list)' });
+        // blocking the sole available item leaves items empty while keeping the Block list origin visible
+        expect(inserterFiltersOriginOf(with_block, base.row, [copper])).toEqual({ items: [], origin: 'blacklist', label: 'Block list', empty_label: 'None (Block list)' });
 
-        expect(inserterFiltersOriginOf(base, base.row, [iron])).toEqual({ items: [iron], origin: 'automatic', label: 'Automatic' });
+        expect(inserterFiltersOriginOf(base, base.row, [iron])).toEqual({ items: [iron], origin: 'automatic', label: 'Automatic', empty_label: 'No items inferred' });
     });
 });
