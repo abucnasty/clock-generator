@@ -42,7 +42,9 @@ export interface BuildLibrary {
     refused: ReadonlyMap<string, RefusedBuild>;
     /** Removes a listed build that is not read; it is not the open one */
     removeRefused: (id: string) => void;
-    /** True when this tab has an edit that is not durably saved or a storage/conflict warning that must not be clobbered. */
+    /** True when this tab has an edit that is not durably saved. */
+    unsaved_edit: boolean;
+    /** True when this tab has an edit that is not durably saved. */
     hasUnsavedEdit: () => boolean;
     /** True when auto-Undo messages must stay out of the way so a storage or conflict warning remains visible. */
     suppressAutoUndo: () => boolean;
