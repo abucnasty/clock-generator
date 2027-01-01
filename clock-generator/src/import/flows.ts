@@ -18,8 +18,8 @@ import type { BuildGeometry, InserterEnds } from './geometry-paths';
 import type { LaneFeedConflict, MixedLaneCause, RequesterBlocker } from './outcome';
 import { BeltPiece, BuildWorld, PlacedEntity, Point, resultDropOf, tileOf } from './world';
 import { DROP_TILE_REACH, SINK_TYPES, reaches } from './inserter-ends';
-import { extractableChestContents } from './chest-offer';
-import { allowedBurnerFuels, compareText, directFeedsOf, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, requestsOf, resolveInserterFilters, sortedOf, unprovenLanes, walkBeltLane } from './flows-helpers';
+import { extractableChestContents, siloIngredients } from './chest-offer';
+import { allowedBurnerFuels, compareText, directFeedsOf, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, recipeItems, requestsOf, resolveInserterFilters, sortedOf, unprovenLanes, walkBeltLane } from './flows-helpers';
 import type { BuildFlows, CircuitSet, DrillRule, DrillTargetRef, FlowsData, FlowsEntry, FlowsInputs, Found, LaneFeed, OreStep, RecyclerFlow, SectionSupplies } from './flows-helpers';
 
 import type { DrillBeltTarget } from './drill-belts';
@@ -62,12 +62,7 @@ export function flowsOf(
         return placed ? (placed.prototype ?? own(data.entity_types, placed.name) ?? null) : null;
     };
     const isItem = (entry: FlowsEntry<unknown>) => entry.type === undefined || entry.type === "item";
-    const itemsOf = (recipe: string, field: "ingredients" | "results", quality?: ItemQuality): ItemSet => {
-        const row = quality === undefined || quality === "normal" || !data.recipeForQuality
-            ? own(data.recipes, recipe) : data.recipeForQuality(recipe, quality);
-        const entries: readonly FlowsEntry<string | ItemRef>[] | undefined = row?.[field];
-        return new ItemSet(listOf(entries).filter(isItem).map(({ name }) => isItemRef(name) ? name : itemRef(name)));
-    };
+    const itemsOf = (recipe: string, field: "ingredients" | "results", quality?: ItemQuality): ItemSet => new ItemSet(recipeItems(data, recipe, field, quality));
 
     // ------------------------------------------------------------ circuits, filters and recipes in the blueprint
     const circuit_set: CircuitSet[] = [];
@@ -128,9 +123,9 @@ export function flowsOf(
         if (is_silo) {
             const placed = world.entity(n);
             const found = blueprint_recipes.get(n);
-            const fixed = found?.recipe ?? (placed === undefined ? undefined : own(data.rocket_silo_recipes ?? {}, placed.name));
+            const silo_recipe = found?.recipe ?? (placed === undefined ? undefined : own(data.rocket_silo_recipes ?? {}, placed.name));
             const quality = found?.quality ?? ITEM_QUALITIES.find(value => value === ofKind(reads.get(n), "rocket-silo")?.recipe_quality) ?? "normal";
-            if (fixed !== undefined) ingredients = [...itemsOf(fixed, "ingredients", quality)];
+            ingredients = siloIngredients(data, silo_recipe, quality);
         }
         return new ItemSet(extractableChestContents(contents, ingredients));
     };

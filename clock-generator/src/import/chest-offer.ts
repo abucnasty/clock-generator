@@ -1,4 +1,12 @@
-import { ItemSet, sameItem, type ItemRef } from '../data/item-ref';
+import { ItemSet, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
+import { recipeItems, type FlowsData } from './flows-helpers';
+
+/**
+ * The items a rocket silo uses for rocket parts: they go into its input slots and never come out. The caller says which
+ * recipe the silo has: the flows read the blueprint's first, the silo checks always take the prototype's fixed one.
+ */
+export const siloIngredients = (data: FlowsData, recipe: string | undefined, quality: ItemQuality = "normal"): ItemRef[] =>
+    recipe === undefined ? [] : recipeItems(data, recipe, "ingredients", quality);
 
 /** The items of a vehicle's or rocket silo's initial `contents` that can come out of it: positive count, and for a rocket silo excluding its fixed recipe's ingredients. */
 export function extractableChestContents(

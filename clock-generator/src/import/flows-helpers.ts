@@ -1,7 +1,7 @@
 import { pushTo } from '../common/group-by';
 import { inserterFilterRowStanding, isActiveRequestSection, requestRowStanding } from '../config/chest-filters';
 import { endTypeOf, ofKind, type BuildEntity } from './build-entity';
-import { ITEM_QUALITIES, ItemSet, compareItems, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
+import { ITEM_QUALITIES, ItemSet, compareItems, isItemRef, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { DrillBelts } from './drill-belts';
 import type { BuildGeometry } from './geometry-paths';
 import { reaches } from './inserter-ends';
@@ -265,6 +265,13 @@ export const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0
 export const sortedOf = (set: ItemSet): ItemRef[] => [...set].sort(compareItems);
 
 export const own = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined => (Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined);
+
+/** The items a recipe of the game data takes or makes, without its fluids; none for an unknown recipe */
+export function recipeItems(data: FlowsData, recipe: string, field: "ingredients" | "results", quality: ItemQuality = "normal"): ItemRef[] {
+    const row = quality === "normal" || !data.recipeForQuality ? own(data.recipes, recipe) : data.recipeForQuality(recipe, quality);
+    const entries: readonly FlowsEntry<string | ItemRef>[] | undefined = row?.[field];
+    return listOf(entries).filter(({ type }) => type === undefined || type === "item").map(({ name }) => isItemRef(name) ? name : itemRef(name));
+}
 
 export const intersect = (a: ItemSet, b: ItemSet): ItemSet => new ItemSet([...a].filter((x) => b.has(x)));
 
