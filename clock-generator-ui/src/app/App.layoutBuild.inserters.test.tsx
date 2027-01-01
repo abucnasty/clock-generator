@@ -1419,7 +1419,20 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
         const ins_table = screen.getByRole('table', { name: 'Inserters' });
         await click(within(ins_table).getAllByRole('button', { name: /^Details of Inserter/ })[0]);
         expect(ins_table.textContent).toContain('2, set');
-        expect(ins_table.textContent).toContain('Always');
+        expect(ins_table.textContent).toContain('On all the time.');
+        expect(ins_table.textContent).toContain('Not wired to the clock: no combinator.');
+
+        // Reset enable_control back to Automatic while read is still held -> expanded sentence & blueprint note revert immediately
+        await act(async () => {
+            now().edit(setEntityAdditions([live_ins.entity_number], { enable_control: undefined }));
+        });
+        expect(ins_table.textContent).toContain('Automatic: the generator decides when it is on.');
+        expect(ins_table.textContent).toContain("The generator finds this inserter's enable windows, and the blueprint switches it on in them.");
+        // Restore ALWAYS so the settled-read check below still asserts ALWAYS
+        await act(async () => {
+            now().edit(setEntityAdditions([live_ins.entity_number], { enable_control: { mode: EnableControlMode.ALWAYS } }));
+        });
+        expect(ins_table.textContent).toContain('On all the time.');
 
         await click(screen.getByRole('button', { name: /^Belts \(/ }));
         const belt_table = screen.getByRole('table', { name: 'Belts' });

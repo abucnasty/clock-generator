@@ -23,14 +23,14 @@ export function LayoutViewSwitch() {
 
 /** In the app bar: whether the build can be clocked, and else what it lacks, each with the way to where it is changed */
 export function BuildStateButton() {
-    const { layout, config, validation_issues, coverage_pending = false } = useConfigurationState();
+    const { layout, config, validation_issues, coverage_pending = false, coverage_failed = false } = useConfigurationState();
     const { goToTarget } = useConfigurationActions();
     const { itemLabel } = useGameNames();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [to_target, setToTarget] = useState(false);
     const published_state = usePublishedBuildState(layout?.build, config.setpoint, validation_issues);
     if (layout === null) return null;
-    const state = published_state ?? buildStateOf(layout, config.setpoint, validation_issues, { itemLabel, reading: layout.read === null || coverage_pending });
+    const state = published_state ?? buildStateOf(layout, config.setpoint, validation_issues, { itemLabel, reading: layout.read === null || coverage_pending, coverage_failed });
     const text = buildStateText(state);
     if (text === null) return null;
     const problems = state.kind === 'problems' ? state.problems : [];

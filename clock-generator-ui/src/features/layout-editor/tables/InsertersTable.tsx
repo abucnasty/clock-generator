@@ -67,7 +67,9 @@ function InserterDetails({ entity }: { entity: Inserter }) {
             shown.near_lane_items !== null && ['Nearest lane of the belt', source.near_lane === undefined ? 'Not set' : <>Lane {source.near_lane}: {near ? <ItemWith item={near} /> : 'empty'}</>],
             sink.drop !== undefined && ['Drops on', `${sink.drop.lane === undefined ? 'either lane' : `lane ${sink.drop.lane}`}, position ${sink.drop.position}`],
             ['Hand size', `${handText(shown.hand)}, ${hand_origin}`],
-            ...(shown.clocked_row !== null ? ruleFacts(shown.clocked_row) : []),
+            ...(shown.clocked_id !== null
+                ? ruleFacts(shown.clocked_id, shown.enable_control)
+                : shown.enable_field.is_stated && shown.enabled_text !== null ? [['Enabled', `${shown.enabled_text}, set`] as const] : []),
         ]} />
     </Box>;
 }

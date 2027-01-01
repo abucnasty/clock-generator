@@ -750,6 +750,20 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
         } as unknown as Extract<EditorEntity, { kind: 'inserter' }>;
         const shown_inserter = shownInserterOf(inserter, [inserter], empty_facts, () => null, { machines: [], fuels: [] } as never);
         expect(shown_inserter.enabled_text).toBe('Always on');
+        expect(shown_inserter.enable_control).toEqual({ mode: EnableControlMode.ALWAYS });
+        // Resetting enable_control to Automatic while read is held back updates enable_control and enabled_text immediately
+        const reset_inserter = {
+            ...inserter,
+            stated: {},
+            row: { ...inserter.row!, overrides: { enable_control: { mode: EnableControlMode.ALWAYS } } },
+        } as unknown as Extract<EditorEntity, { kind: 'inserter' }>;
+        const reset_facts: BuildFacts = {
+            ...empty_facts,
+            stated_map: new Map([['entity:3:enable_control', { entity_number: 3, field: 'enable_control', value: { mode: EnableControlMode.ALWAYS }, state: 'used' as const, calculated: { kind: 'calculated' as const, value: null } } as unknown as BuildFacts['stated_map'] extends ReadonlyMap<string, infer V> ? V : never]]),
+        };
+        const shown_reset_inserter = shownInserterOf(reset_inserter, [reset_inserter], reset_facts, () => null, { machines: [], fuels: [] } as never);
+        expect(shown_reset_inserter.enable_control).toBeUndefined();
+        expect(shown_reset_inserter.enabled_text).toBe('Automatic');
 
         const belt_facts: BuildFacts = {
             ...empty_facts,
@@ -793,5 +807,27 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
         const shown_chest = shownChestOf(chest, cleared_build, empty_facts);
         expect(shown_chest.named_items).toEqual([]);
         expect(shown_chest.details_lists[0].lines).toEqual([]);
+
+        // Cargo wagon: adding 25 iron ore updates container_summary and details; clearing last slot filter does not revive stale row.slot_filters
+        const wagon_build = {
+            ...cleared_build,
+            entities: [{ entity_number: 6, kind: 'chest' as const, prototype: 'cargo-wagon', position: { x: 25, y: 0 }, inventory: { filters: [] } }],
+        };
+        const wagon = {
+            kind: 'chest', entity_number: 6, key: 'entity:6', id: 2, label: 'Chest 2',
+            prototype: 'cargo-wagon', quality: 'normal',
+            placed: { entity_number: 6, name: 'cargo-wagon', position: { x: 25, y: 0 } },
+            stated: { contents: [{ slot: 1, item: itemRef('iron-ore'), count: 25 }] },
+            row: {
+                id: 2, _uuid: 'c2', type: 'cargo-wagon', quality: 'normal',
+                slot_filters: [{ slot: 1, item: itemRef('copper-plate') }],
+                contents: [],
+            },
+        } as unknown as Extract<EditorEntity, { kind: 'chest' }>;
+        const shown_wagon = shownChestOf(wagon, wagon_build, empty_facts);
+        expect(shown_wagon.details_lists.find(list => list.name === 'Slot filters')?.lines).toEqual([]);
+        expect(shown_wagon.details_lists.find(list => list.name === 'Starts with')?.lines).toEqual([{ item: itemRef('iron-ore'), text: '25 in slot 1' }]);
+        expect(shown_wagon.container_summary?.contents).toEqual([{ slot: 1, item: itemRef('iron-ore'), count: 25 }]);
+        expect(shown_wagon.container_summary && 'slot_filters' in shown_wagon.container_summary ? shown_wagon.container_summary.slot_filters : null).toEqual([]);
     });
 });

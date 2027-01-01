@@ -52,6 +52,8 @@ export interface BuildStateOptions {
     all_validation_issues?: readonly BuildValidationIssue[];
     /** True while the page is waiting for a newer read (edit, answer, delete, undo, research). */
     reading?: boolean;
+    /** True when the live connection coverage query for this build failed. */
+    coverage_failed?: boolean;
     /** Snapshot of problems from the last finished read, kept pale in the panel while reading without mixing with the live build. */
     previous?: readonly LayoutProblem[];
 }
@@ -60,6 +62,7 @@ const WHOLE_COPIES = 'Copies must be a whole number. To clock a part of a copy, 
 const NO_RECIPE = new Set(['machine:no-recipe', 'furnace:no-product']);
 const SECTION_NO_MACHINES = 'The chosen section has no machines. Choose another section in Section to clock, or choose Whole build.';
 const ADD_A_MACHINE = 'Add a machine.';
+const COVERAGE_FAILED = 'Connections could not be checked. Press Generate to try again.';
 
 /** Part of a copy is no setpoint of a build in the Layout view; null where the number of copies is whole */
 export const wholeCopiesHint = (copies: number): string | null => copies > 0 && !Number.isInteger(copies) ? WHOLE_COPIES : null;
@@ -127,6 +130,7 @@ interface BlockingSource {
     read_state: BuildReadState;
     read_error: string | null;
     read_ready: boolean;
+    coverage_failed?: boolean;
     notes: readonly ImportNote[];
     questions: readonly BuildQuestion[];
     blockers: BuildFacts['blockers'];
@@ -332,6 +336,15 @@ function blockingStateFrom(source: BlockingSource): BuildState {
     if (source.read_state === 'reading') {
         return { kind: 'reading', previous: found };
     }
+    if (source.coverage_failed) {
+        add({
+            key: 'coverage:failed',
+            kind: 'problem',
+            text: COVERAGE_FAILED,
+            target: { kind: 'layout-issues' },
+            entity_number: null,
+        });
+    }
     if (found.length > 0) return { kind: 'problems', problems: found };
     if (!source.read_ready) {
         return {
@@ -407,6 +420,7 @@ export function buildStateOf(
         read_state: options.reading ? 'reading' : 'current',
         read_error: null,
         read_ready: read.status === 'ready',
+        coverage_failed: options.coverage_failed,
         notes: read.build.notes,
         questions,
         blockers: {

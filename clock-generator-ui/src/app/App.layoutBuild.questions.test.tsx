@@ -1129,3 +1129,38 @@ it('keeps entity settings open and focused when clicking bar problems for a miss
         worker = origValidate;
     }
 });
+
+it('surfaces a retryable failure instead of Ready when inserter-coverage rejects, and retries on Generate', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const no_output_gear = buildFromEntities([
+        at(1, 'requester-chest', 0.5, -2.5, { request_filters: { sections: [{ index: 1, active: true, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '=', count: 100 }] }] } }),
+        at(2, 'stack-inserter', 0.5, -1.5, { direction: 0 }),
+        at(3, 'assembling-machine-3', 0.5, 0.5, { recipe: 'iron-gear-wheel' }),
+    ], itemRef('iron-gear-wheel'));
+    let fail_coverage = true;
+    const origWorker = worker;
+    worker = async request => {
+        if (request.type === 'query' && request.query.kind === 'inserter-coverage' && fail_coverage) {
+            return { type: 'query-failed', requestId: request.requestId, message: 'coverage worker failed' };
+        }
+        return origWorker(request);
+    };
+    try {
+        await openBuild(no_output_gear);
+        await waitFor(() => expect(header().getByText('1 problem')).toBeTruthy(), SLOW);
+        expect(header().queryByText('Ready')).toBeNull();
+        expect(screen.getByText('Connections could not be checked. Press Generate to try again.')).toBeTruthy();
+        expect(generateButton().disabled).toBe(false);
+        expect((header().getByText('Check only', { selector: 'button' }) as HTMLButtonElement).disabled).toBe(true);
+
+        // Allow the retried coverage query to succeed -> Generate retries coverage and surfaces the missing output inserter
+        fail_coverage = false;
+        await click(generateButton());
+        await waitFor(() => expect(screen.getByText(/has no inserter taking iron gear wheel out/i)).toBeTruthy(), SLOW);
+        expect(header().getByText('1 problem')).toBeTruthy();
+        expect(generateButton().disabled).toBe(true);
+    } finally {
+        worker = origWorker;
+        err.mockRestore();
+    }
+});

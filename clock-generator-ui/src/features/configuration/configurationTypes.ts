@@ -65,6 +65,7 @@ export interface ConfigurationState {
     setpoint_reason: SetpointReason | null;
     checked_coverage: LiveCoverage | null;
     coverage_pending?: boolean;
+    coverage_failed?: boolean;
     busy: boolean;
     note: Problem | null;
     input_ends: ReturnType<typeof inputLaneEnds>;

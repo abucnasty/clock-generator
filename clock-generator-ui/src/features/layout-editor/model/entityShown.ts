@@ -1,13 +1,16 @@
-import type { ItemRef, RecipeRef } from 'clock-generator/light';
+import { ChestType, isItemQuality, type ItemRef, type RecipeRef } from 'clock-generator/light';
 import type { LayoutBuild } from 'clock-generator/browser';
 import type {
     BeltFormData,
     ChestFormData,
+    ContainerChestFormData,
     DrillFormData,
     InserterFormData,
     MachineFormData,
+    SlotFilterFormData,
 } from '@/utils/configForm/formData';
 import { isBufferChest, isContainerChest, isInfinityChest, isRocketSilo } from '@/utils/configForm/formData';
+import { containerSlotCount } from '@/utils/containerSlotFilters';
 import { describeEnableRule } from '@/utils/enableRuleLabel';
 import { inferInserterItems } from '@/utils/inferInserterItems';
 import { burnsFuel, craftingMachineOf } from '@/utils/machinePrototype';
@@ -41,6 +44,8 @@ export interface ShownChestList {
     lines: readonly { item: ItemRef | null; text: string }[];
 }
 
+export type ShownEnableControl = NonNullable<InserterFormData['overrides']>['enable_control'];
+
 export interface ShownChest {
     row: ChestFormData | null;
     in_clock: boolean;
@@ -51,6 +56,7 @@ export interface ShownChest {
     chest_type: ChestFormData['type'] | null;
     buffer_storage_size: number | null;
     buffer_item_filter: ItemRef | null;
+    container_summary: ContainerChestFormData | null;
     infinity: ChestInfinityRows;
     requests: ChestRequestRows;
     slot_filters: ChestSlotFilterRows;
@@ -61,13 +67,6 @@ export interface ShownChest {
     speed_value: number | null;
     productivity_value: number | null;
     details_lists: readonly ShownChestList[];
-}
-
-function rowNamedItems(row: ChestFormData): ItemRef[] {
-    const items = isBufferChest(row) ? [row.item_filter]
-        : isInfinityChest(row) ? row.item_filter.map(({ item_name }) => item_name)
-            : [...isRocketSilo(row) ? [] : (row.slot_filters ?? []).map(filter => 'item' in filter ? filter.item : null), ...(row.contents ?? []).map(({ item }) => item)];
-    return items.filter((item): item is ItemRef => item !== null && item !== undefined);
 }
 
 /** Single view of a chest shared by General and List: combines `entityRowOf` with live chest filters and stated fields. */
@@ -84,12 +83,19 @@ export function shownChestOf(
     const infinity = chestInfinityRowsOf(build, entity.entity_number);
     const requests = chestRequestRowsOf(build, entity.entity_number, known_items);
     const slot_filters = chestSlotFilterRowsOf(build, entity.entity_number);
-    const contents_field = resolvedFieldOf(entity, facts, 'contents');
     const crafting_speed = resolvedFieldOf(entity, facts, 'crafting_speed');
     const productivity = resolvedFieldOf(entity, facts, 'productivity');
+    const remove_cargo_field = resolvedFieldOf(entity, facts, 'remove_cargo');
 
     const is_infinity = entity.prototype === 'infinity-chest' || (row !== null && isInfinityChest(row));
     const is_rocket_silo = entity.prototype === 'rocket-silo' || (row !== null && isRocketSilo(row));
+    const live_contents = entity.stated.contents ?? [];
+    const live_slot_filters = slot_filters.counted;
+    const live_remove_cargo = remove_cargo_field.is_stated || remove_cargo_field.calculated.kind === 'calculated'
+        ? Boolean(remove_cargo_field.value)
+        : (row !== null && isRocketSilo(row) ? Boolean(row.remove_cargo) : false);
+    const live_recipe_quality = entity.stated.recipe_quality ?? (row !== null && isRocketSilo(row) ? row.recipe_quality : undefined);
+    const live_quality = isItemQuality(entity.quality) ? entity.quality : (row !== null && 'quality' in row ? row.quality : undefined);
 
     const requested_items: readonly ItemRef[] = stale_type
         ? []
@@ -101,16 +107,11 @@ export function shownChestOf(
         ? []
         : is_infinity
             ? infinity.rows.map(({ item }) => item)
-            : row !== null
-                ? (slot_filters.counted.length > 0 || contents_field.is_stated
-                    ? [
-                        ...slot_filters.counted.map(({ item }) => item),
-                        ...(contents_field.is_stated ? (contents_field.value ?? []).map(({ item }) => item) : (isContainerChest(row) ? (row.contents ?? []).map(({ item }) => item) : [])),
-                    ].filter((item): item is ItemRef => item !== null)
-                    : rowNamedItems(row))
+            : row !== null && isBufferChest(row)
+                ? (row.item_filter ? [row.item_filter] : [])
                 : [
-                    ...slot_filters.counted.map(({ item }) => item),
-                    ...(contents_field.value ?? []).map(({ item }) => item),
+                    ...live_slot_filters.filter(filter => !filter.blocked).map(({ item }) => item),
+                    ...live_contents.map(({ item }) => item),
                 ].filter((item): item is ItemRef => item !== null);
 
     const speed_value = stale_type
@@ -120,6 +121,36 @@ export function shownChestOf(
         ? null
         : (productivity.value ?? (row !== null && isRocketSilo(row) ? (row.productivity ?? 0) : null));
 
+    const container_summary: ContainerChestFormData | null = stale_type || row === null || !isContainerChest(row)
+        ? null
+        : isRocketSilo(row)
+            ? {
+                ...row,
+                crafting_speed: speed_value ?? row.crafting_speed,
+                productivity: productivity_value ?? row.productivity,
+                recipe_quality: live_recipe_quality,
+                remove_cargo: live_remove_cargo,
+                contents: live_contents.map(({ item, count }) => ({ item, count })),
+            }
+            : (() => {
+                const quality = row.type === ChestType.CARGO_WAGON ? (live_quality ?? row.quality) : undefined;
+                const total = containerSlotCount(row.type === ChestType.CARGO_WAGON ? { type: row.type, quality } : { type: row.type });
+                const by_slot = new Map<number, SlotFilterFormData>(
+                    live_slot_filters.map(({ slot, item, blocked }) => [slot, blocked ? { slot, blocked: true } : { slot, item }]),
+                );
+                if (row.type === ChestType.CARGO_WAGON && entity.stated.slot_limit !== undefined) {
+                    for (let slot = entity.stated.slot_limit + 1; slot <= total; slot++) {
+                        if (!by_slot.has(slot)) by_slot.set(slot, { slot, blocked: true });
+                    }
+                }
+                return {
+                    ...row,
+                    ...(row.type === ChestType.CARGO_WAGON && { quality }),
+                    slot_filters: [...by_slot.values()],
+                    contents: live_contents.flatMap(entry => 'slot' in entry ? [{ slot: entry.slot, item: entry.item, count: entry.count }] : []),
+                };
+            })();
+
     const details_lists: ShownChestList[] = stale_type ? [] : is_infinity
         ? [{
             name: 'Filters',
@@ -128,29 +159,25 @@ export function shownChestOf(
         : is_rocket_silo
             ? [{
                 name: 'Starts with',
-                lines: ((contents_field.is_stated ? contents_field.value : (row !== null && isRocketSilo(row) ? row.contents : contents_field.value)) ?? []).map(({ item, count }) => ({ item, text: `${count}` })),
+                lines: live_contents.map(({ item, count }) => ({ item, text: `${count}` })),
             }]
             : row !== null && isContainerChest(row)
                 ? [
                     {
                         name: 'Slot filters',
-                        lines: (slot_filters.counted.length > 0
-                            ? slot_filters.counted.map(({ item, slot, blocked }) => ({ item, text: `slot ${slot}${blocked ? ', blocked' : ''}` }))
-                            : (row.slot_filters ?? []).map(filter => ({ item: 'item' in filter ? filter.item ?? null : null, text: `slot ${filter.slot}${filter.blocked ? ', blocked' : ''}` }))),
+                        lines: live_slot_filters.map(({ item, slot, blocked }) => ({ item, text: `slot ${slot}${blocked ? ', blocked' : ''}` })),
                     },
                     {
                         name: 'Starts with',
-                        lines: contents_field.is_stated
-                            ? (contents_field.value ?? []).map(entry => ({ item: entry.item, text: 'slot' in entry ? `${entry.count} in slot ${entry.slot}` : `${entry.count}` }))
-                            : (row.contents ?? []).map(({ item, count, slot }) => ({ item, text: `${count} in slot ${slot}` })),
+                        lines: live_contents.map(entry => ({ item: entry.item, text: 'slot' in entry ? `${entry.count} in slot ${entry.slot}` : `${entry.count}` })),
                     },
                 ]
                 : [
-                    ...(slot_filters.counted.length > 0
-                        ? [{ name: 'Slot filters', lines: slot_filters.counted.map(({ item, slot, blocked }) => ({ item, text: `slot ${slot}${blocked ? ', blocked' : ''}` })) }]
+                    ...(live_slot_filters.length > 0
+                        ? [{ name: 'Slot filters', lines: live_slot_filters.map(({ item, slot, blocked }) => ({ item, text: `slot ${slot}${blocked ? ', blocked' : ''}` })) }]
                         : []),
-                    ...((contents_field.value?.length ?? 0) > 0
-                        ? [{ name: 'Starts with', lines: contents_field.value!.map(entry => ({ item: entry.item, text: 'slot' in entry ? `${entry.count} in slot ${entry.slot}` : `${entry.count}` })) }]
+                    ...(live_contents.length > 0
+                        ? [{ name: 'Starts with', lines: live_contents.map(entry => ({ item: entry.item, text: 'slot' in entry ? `${entry.count} in slot ${entry.slot}` : `${entry.count}` })) }]
                         : []),
                 ];
 
@@ -162,8 +189,9 @@ export function shownChestOf(
         is_infinity,
         is_rocket_silo,
         chest_type: row?.type ?? null,
-        buffer_storage_size: row !== null && isBufferChest(row) ? row.storage_size : null,
+        buffer_storage_size: row !== null && isBufferChest(row) ? (entity.stated.slot_limit ?? row.storage_size) : null,
         buffer_item_filter: row !== null && isBufferChest(row) ? (row.item_filter ?? null) : null,
+        container_summary,
         infinity,
         requests,
         slot_filters,
@@ -193,6 +221,7 @@ export interface ShownInserter {
     hand_is_set: boolean;
     supply_field: ResolvedFieldValue<ResolvedValueTypes['front_end_supply']>;
     enable_field: ResolvedFieldValue<ResolvedValueTypes['enable_control']>;
+    enable_control: ShownEnableControl;
     enabled_text: string | null;
     calculated_enabled_text: string | null;
     near_lane_items: readonly (ItemRef | null)[] | null;
@@ -220,13 +249,16 @@ export function shownInserterOf(
     const hand_is_set = hand_field.is_stated;
     const supply_field = resolvedFieldOf(entity, facts, 'front_end_supply');
     const enable_field = resolvedFieldOf(entity, facts, 'enable_control');
+    const enable_control: ShownEnableControl = stale_type
+        ? undefined
+        : enable_field.is_stated || enable_field.calculated.kind === 'calculated'
+            ? (enable_field.value ?? undefined)
+            : row?.overrides?.enable_control;
     const enabled_text = stale_type
         ? null
-        : enable_field.is_stated || enable_field.calculated.kind === 'calculated'
-            ? describeEnableRule(enable_field.value ?? undefined).summary
-            : row !== null
-                ? describeEnableRule(row.overrides?.enable_control).summary
-                : null;
+        : enable_control !== undefined || row !== null
+            ? describeEnableRule(enable_control).summary
+            : null;
     const calculated_enabled_text = enable_field.calculated.kind === 'calculated'
         ? describeEnableRule(enable_field.calculated.value ?? undefined).summary
         : null;
@@ -248,6 +280,7 @@ export function shownInserterOf(
         hand_is_set,
         supply_field,
         enable_field,
+        enable_control,
         enabled_text,
         calculated_enabled_text,
         near_lane_items,
@@ -336,6 +369,7 @@ export interface ShownDrill {
     productivity_field: ResolvedFieldValue<ResolvedValueTypes['productivity']>;
     productivity: number | null;
     enable_field: ResolvedFieldValue<ResolvedValueTypes['enable_control']>;
+    enable_control: ShownEnableControl;
     enabled_text: string | null;
     calculated_enabled_text: string | null;
 }
@@ -353,13 +387,16 @@ export function shownDrillOf(entity: EntityOf<'drill'>, facts: RowFacts): ShownD
     const ore = stale_type ? null : (ore_field.value ?? row?.mined_item_name ?? null);
     const speed_bonus = stale_type ? null : (speed_field.value ?? row?.speed_bonus ?? null);
     const productivity = stale_type ? null : (productivity_field.value ?? row?.productivity ?? null);
+    const enable_control: ShownEnableControl = stale_type
+        ? undefined
+        : enable_field.is_stated || enable_field.calculated.kind === 'calculated'
+            ? (enable_field.value ?? undefined)
+            : row?.overrides?.enable_control;
     const enabled_text = stale_type
         ? null
-        : enable_field.is_stated || enable_field.calculated.kind === 'calculated'
-            ? describeEnableRule(enable_field.value ?? undefined).summary
-            : row !== null
-                ? describeEnableRule(row.overrides?.enable_control).summary
-                : null;
+        : enable_control !== undefined || row !== null
+            ? describeEnableRule(enable_control).summary
+            : null;
     const calculated_enabled_text = enable_field.calculated.kind === 'calculated'
         ? describeEnableRule(enable_field.calculated.value ?? undefined).summary
         : null;
@@ -378,6 +415,7 @@ export function shownDrillOf(entity: EntityOf<'drill'>, facts: RowFacts): ShownD
         productivity_field,
         productivity,
         enable_field,
+        enable_control,
         enabled_text,
         calculated_enabled_text,
     };

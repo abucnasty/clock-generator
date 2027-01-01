@@ -122,14 +122,27 @@ describe('the live connection check', () => {
         }
     });
 
-    it('reports settled false while coverage is pending and ends on error so Updating cannot hang', async () => {
+    it('reports failed on error and retries cleanly when attempt increments', async () => {
         const err = vi.spyOn(console, 'error').mockImplementation(() => {});
-        askEngine.mockRejectedValueOnce(new Error('coverage failed'));
-        const { result, unmount } = renderHook(({ config }) => useInserterValidation(config, true), { initialProps: { config: blacklisting() } });
+        askEngine.mockRejectedValueOnce(new Error('coverage failed')).mockResolvedValueOnce(refused);
+        const { result, rerender, unmount } = renderHook(
+            ({ config, attempt }) => useInserterValidation(config, true, attempt),
+            { initialProps: { config: blacklisting(), attempt: 0 } },
+        );
         expect(result.current.settled).toBe(false);
+        expect(result.current.failed).toBe(false);
         await act(() => vi.runAllTimersAsync());
         expect(result.current.settled).toBe(true);
+        expect(result.current.failed).toBe(true);
         expect(result.current.coverage).toBeNull();
+
+        rerender({ config: blacklisting(), attempt: 1 });
+        expect(result.current.settled).toBe(false);
+        expect(result.current.failed).toBe(false);
+        await act(() => vi.runAllTimersAsync());
+        expect(result.current.settled).toBe(true);
+        expect(result.current.failed).toBe(false);
+        expect(result.current.coverage).toEqual(refused);
         err.mockRestore();
         unmount();
     });

@@ -2,8 +2,7 @@ import type { LaneItems } from 'clock-generator/browser';
 import { itemRef, type ItemRef } from 'clock-generator/light';
 import type { PictureLook } from './layoutLook';
 import type { RoutePiece, RouteScene } from './layoutRouteScene';
-import { formatNumberText } from './numberText';
-import { maxRateText } from './targetRateLimit';
+import { formatNumberText, maxRateText } from './numberText';
 
 /** How much the canvas draws: outlines of the pattern, the shapes with their numbers, or every rib, item and slot */
 export type RouteLod = 'overview' | 'mid' | 'detail';

@@ -57,6 +57,8 @@ interface UseCheckAndRunArgs {
     check_status: CheckStatus;
     checked_coverage: LiveCoverage | null;
     coverage_pending?: boolean;
+    coverage_failed?: boolean;
+    retryCoverage?: () => void;
     checked_plan: ValidatedResponse['validation'] | null;
     chest_issues: OutputChestIssue[];
     output_generation_issues: ReturnType<typeof useOutputTransfers>['generationIssues'];
@@ -90,7 +92,7 @@ interface UseCheckAndRunArgs {
 /** Check and Generate for the open build: what blocks it, the next step, and the stale-safe repeated-unit conversion. */
 export function useCheckAndRun({
     config, engine_config, config_key, rows_wait, readRowsAgain, is_initialized, is_running,
-    run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, coverage_pending = false, checked_plan,
+    run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, coverage_pending = false, coverage_failed = false, retryCoverage, checked_plan,
     chest_issues, output_generation_issues, game_names,
     resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand, blueprint_string,
     results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, isEditing,
@@ -201,8 +203,9 @@ export function useCheckAndRun({
         () => config._layout === undefined ? null : (published_layout_state ?? buildStateOf(config._layout, config.setpoint, validation_issues, {
             itemLabel: item => itemName(game_names, item),
             reading: config._layout.read === null || coverage_pending,
+            coverage_failed,
         })),
-        [config._layout, published_layout_state, config.setpoint, validation_issues, game_names, coverage_pending],
+        [config._layout, published_layout_state, config.setpoint, validation_issues, game_names, coverage_pending, coverage_failed],
     );
     const active_problems = useMemo(
         () => layout_state === null ? problems : layout_state.kind === 'problems' ? [...layout_state.problems] : [],
@@ -214,8 +217,8 @@ export function useCheckAndRun({
     const refused_inserter_ids = useMemo(() => refusedInserterIdsOf(problems), [problems]);
     // the engine's refusal is for the build as the last check saw it: any change to the build takes it away
     const refused = isRefused(problems);
-    // In the Layout view, Generate and Check only follow the single build state; one exception: a failed read keeps Generate on to read again.
-    const layout_read_failed = layout_state !== null && rows_wait === 'failed';
+    // In the Layout view, Generate and Check only follow the single build state; one exception: a failed read or coverage query keeps Generate on to try again.
+    const layout_read_failed = layout_state !== null && (rows_wait === 'failed' || coverage_failed);
     const layout_blocked_reason: 'empty' | 'reading' | 'problems' | null =
         layout_state === null || layout_read_failed || layout_state.kind === 'ready'
             ? null
@@ -271,11 +274,15 @@ export function useCheckAndRun({
         cancelRestore();
         // read at the press: a conversion starting in the same frame has not rendered yet
         if (rows_wait === 'failed') readRowsAgain();
+        if (coverage_failed) {
+            retryCoverage?.();
+            return { kind: 'wait' } as D;
+        }
         const decision = decide({ initialized: is_initialized && rows_wait === null, generating: generating || conversion_pending_ref.current, check_status, problems: issues, last_check_crashed: check_crashed });
         // running the build accepts it: an Undo offered before this press ends here, once (not when the check's own generation starts later)
         if (startsRun(decision)) withdrawUndo();
         return decision;
-    }, [cancelRestore, is_initialized, rows_wait, readRowsAgain, generating, check_status, check_crashed, withdrawUndo]);
+    }, [cancelRestore, is_initialized, rows_wait, readRowsAgain, coverage_failed, retryCoverage, generating, check_status, check_crashed, withdrawUndo]);
 
     /**
      * What Generate and Search deeper share: go to the first problem, or to the reason the last check failed; or check

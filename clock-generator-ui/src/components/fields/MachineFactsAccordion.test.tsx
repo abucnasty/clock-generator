@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { fireEvent, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import data from 'clock-generator/resources/data-filtered.json?raw';
-import { computeMachineFacts, FactorioDataService } from 'clock-generator/browser';
+import { computeMachineFacts, FactorioDataService, type SerializableMachineFacts } from 'clock-generator/browser';
 import { expect, it } from 'vitest';
 import { show } from '@/test/fixtures';
 import { MachineFactsAccordion } from './MachineFactsAccordion';
@@ -16,4 +16,21 @@ it('says that the insertion duration ends when the output is full', async () => 
         'How long items can still be inserted, in ticks, before the machine takes no more ingredients because its output is full. '
         + 'It is impacted by both crafting speed and productivity.120 ticks',
     );
+});
+
+it('rounds maximum output, input and fuel rates down, while keeping ordinary rounding at target', () => {
+    const facts: SerializableMachineFacts = {
+        ...computeMachineFacts({ recipe: { name: 'grenade', quality: 'normal' }, prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }),
+        fuel: { item_name: { name: 'coal', quality: 'normal' }, amount_per_craft: 1, consumption_rate_per_second: 0.15625, energy_consumption_bonus: 0 },
+    };
+    show(<MachineFactsAccordion machine_id={1} facts={facts} inline />);
+    // 0.15625/s output, 0.78125/s iron-plate, 1.5625/s coal, 0.15625/s fuel -> all floored
+    expect(screen.getAllByText(/^0\.15\/s/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('0.78/s')).toBeDefined();
+    expect(screen.getByText('1.56/s')).toBeDefined();
+    expect(screen.queryByText(/0\.16\/s/)).toBeNull();
+
+    cleanup();
+    show(<MachineFactsAccordion machine_id={1} facts={facts} inline target_rate={{ machine_id: 1, output_rate_per_second: 0.15625, crafting_share: 1, outputs: [{ item_name: facts.output_item, rate_per_second: 0.15625 }] }} />);
+    expect(screen.getAllByText(/^0\.16\/s/).length).toBeGreaterThanOrEqual(2);
 });

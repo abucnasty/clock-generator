@@ -4,7 +4,8 @@ import type { InserterCoverageIssue } from 'clock-generator/browser';
 import type { CheckStatus } from './checkThenGenerate';
 import { nameInSentence } from './entityLabel';
 import { outputChestIssueElementId } from './outputChestIssues';
-import { isTargetAboveMax, maxRateText, totalMachineCapacity, type MachinesMax } from './targetRateLimit';
+import { maxRateText } from './numberText';
+import { isTargetAboveMax, totalMachineCapacity, type MachinesMax } from './targetRateLimit';
 import { countsOf, type TargetCounts } from './targetCounts';
 
 /** The game name of an item id */

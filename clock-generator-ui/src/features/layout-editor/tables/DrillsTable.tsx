@@ -34,14 +34,17 @@ function DrillDetails({ entity }: { entity: Drill }) {
     if (shown.clocked_row === null) {
         return <Box sx={{ display: 'grid', gap: 1 }}>
             <Typography variant="body2">The clock leaves this drill out.</Typography>
-            {shown.ore !== null && <Facts facts={[['Mined resource', <><GameName key="ore" id={shown.ore} /> {!shown.ore_field.is_stated && <Quiet>automatic</Quiet>}</>]]} />}
+            <Facts facts={[
+                shown.ore !== null && ['Mined resource', <><GameName key="ore" id={shown.ore} /> {!shown.ore_field.is_stated && <Quiet>automatic</Quiet>}</>],
+                shown.enable_field.is_stated && shown.enabled_text !== null && ['Enabled', `${shown.enabled_text}, set`],
+            ]} />
         </Box>;
     }
     const clocked = shown.clocked_row;
     return <Box sx={{ display: 'grid', gap: 2 }}>
         <Facts facts={[
             ...(shown.ore !== null ? [['Mined resource', <><GameName key="ore" id={shown.ore} /> {!shown.ore_field.is_stated && <Quiet>automatic</Quiet>}</>] as const] : []),
-            ...ruleFacts(clocked),
+            ...ruleFacts(clocked.id, shown.enable_control),
         ]} />
         <Box><OutputTransferPanel summary={summaryOf(output_transfers, clocked.id)} chests={build.chests} inserters={build.inserters} belts={build.belts}
             fallback_items={shown.ore ? [shown.ore] : []} loading={output_transfers_loading} onEditInserter={selectInserter} /></Box>

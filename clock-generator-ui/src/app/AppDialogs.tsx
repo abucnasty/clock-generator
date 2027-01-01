@@ -53,13 +53,14 @@ export function PageProviders({ game_names, search_only_recipes, no_quality_reci
 
 
 /** The Build check starts a new coverage query when Apply changes the output section. */
-export function LiveBuildCoverage({ config, ready, onCoverage }: {
+export function LiveBuildCoverage({ config, ready, attempt, onCoverage }: {
     config: Config;
     ready: boolean;
-    onCoverage: (coverage: LiveCoverage | null, settled: boolean) => void;
+    attempt: number;
+    onCoverage: (coverage: LiveCoverage | null, settled: boolean, failed: boolean) => void;
 }) {
-    const { coverage, settled } = useInserterValidation(config, ready);
-    useEffect(() => onCoverage(coverage, settled), [coverage, settled, onCoverage]);
+    const { coverage, settled, failed } = useInserterValidation(config, ready, attempt);
+    useEffect(() => onCoverage(coverage, settled, failed), [coverage, settled, failed, onCoverage]);
     return null;
 }
 

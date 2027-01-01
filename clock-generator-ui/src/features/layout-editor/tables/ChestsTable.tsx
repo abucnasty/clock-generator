@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Box, Typography } from '@mui/material';
 import { ContainerChestSummary } from '@/components/fields/ContainerChestFields';
 import { useGameNames } from '@/hooks/useGameNames';
-import { CHEST_TYPE_LABELS, isContainerChest } from '@/utils/configForm/formData';
+import { CHEST_TYPE_LABELS } from '@/utils/configForm/formData';
 import { useBuildEditor } from '../editorPart';
 import { inserterCountsOf, listedOf, type EntityOf } from '../model/entities';
 import { shownChestOf, type ShownChest } from '../model/entityShown';
@@ -27,8 +27,8 @@ function ChestSettings({ shown }: { shown: ShownChest }) {
         return <>{shown.infinity.remove_unfiltered_items ? 'Also removes unfiltered items' : 'Keeps unfiltered items'}</>;
     }
     if (shown.buffer_storage_size !== null) return <>Storage size {shown.buffer_storage_size}</>;
-    if (shown.row === null || !isContainerChest(shown.row)) return null;
-    return <ContainerChestSummary chest={shown.row} />;
+    if (shown.container_summary === null) return null;
+    return <ContainerChestSummary chest={shown.container_summary} />;
 }
 
 /** The slots or the stock of a chest, one by one */

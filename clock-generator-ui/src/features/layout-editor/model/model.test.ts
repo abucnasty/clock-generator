@@ -174,3 +174,12 @@ it('states no filter for an inserter whose blueprint has an empty list of them',
     const emptied = edited(build, setValues([entity_number], { use_filters: true, filters: [] }));
     expect(entitiesOf(emptied).find(entity => entity.entity_number === entity_number)!.stated).not.toHaveProperty('filters');
 });
+
+it('surfaces a retryable failure instead of Ready when the coverage query fails', () => {
+    const form = read(cableBuild());
+    const state = buildStateOf(form._layout!, form.setpoint, [], { coverage_failed: true });
+    expect(state).toMatchObject({
+        kind: 'problems',
+        problems: [expect.objectContaining({ key: 'coverage:failed', text: 'Connections could not be checked. Press Generate to try again.' })],
+    });
+});
