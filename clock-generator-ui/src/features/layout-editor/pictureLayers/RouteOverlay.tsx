@@ -13,7 +13,6 @@ import { beltKeyOf, beltTraceRouteOf, trackPointAt, type BeltTraceRoute, type La
 
 const { light: ROUTE, dark: UNDER } = LAYOUT_MARKS.selection;
 const MOTION_PERIOD_MS = 1250;
-/** The arrows are away while the view moves, which leaves each frame to the picture, and come back once it has stood still this long */
 const STILL_MS = 200;
 
 function traceTrack(ctx: CanvasRenderingContext2D, { from, to, via }: PieceTrack, camera: RouteCamera, scale: number) {
@@ -283,6 +282,17 @@ function useHoveredBelt(place: RefObject<HTMLElement | null>, on: boolean): Enti
     return beltOf(hovered === null ? null : entityOf(hovered));
 }
 
+/** Whether the view has stood still for a moment. Frames that are asked for while it moves would hold each of its steps back */
+function useStandsStill(camera: RouteCamera | null): boolean {
+    const [still, setStill] = useState(camera);
+    useEffect(() => {
+        if (camera === still) return;
+        const timer = window.setTimeout(() => setStill(camera), STILL_MS);
+        return () => window.clearTimeout(timer);
+    }, [camera, still]);
+    return camera === still;
+}
+
 const beltOf = (entity: EditorEntity | null): EntityOf<'belt'> | null => entity?.kind === 'belt' ? entity : null;
 
 /** The whole way of a belt (or one followed lane) with what stands at it: of the one pointed at, else the selected one */
@@ -293,6 +303,7 @@ export function RouteOverlay() {
     const arrows_canvas = useRef<HTMLCanvasElement>(null);
     const hovered = useHoveredBelt(place, tool === null);
     const reduced_motion = useMediaQuery('(prefers-reduced-motion: reduce)', { noSsr: true });
+    const stands_still = useStandsStill(camera);
     const [first] = pointed;
     const own = beltOf(selected);
     const at_pointer = hovered ?? beltOf(first === undefined ? null : entityOf(first));
@@ -309,14 +320,14 @@ export function RouteOverlay() {
     const other_tracks = useMemo(() => route === null || route.lane === null ? [] : tracksForLane(route.pieces, route.lane === 1 ? 2 : 1), [route]);
     const show_arrows = route !== null && layers_on.has('moving-arrows');
     const zoom_shows_arrows = camera !== null && camera.zoom * LAYOUT_TILE_PX >= 6;
-    const animate_arrows = show_arrows && zoom_shows_arrows && !reduced_motion;
+    const animate_arrows = show_arrows && zoom_shows_arrows && !reduced_motion && stands_still;
 
     useLayoutEffect(() => {
         const context = canvas.current === null ? null : contextOf(canvas.current, picture_size);
         if (context === null || route === null || camera === null) return;
         context.clearRect(0, 0, picture_size.width, picture_size.height);
-        paintRoute(context, route, active_tracks, other_tracks, camera, picture_size, show_arrows && !animate_arrows);
-    }, [route, active_tracks, other_tracks, camera, picture_size, show_arrows, animate_arrows]);
+        paintRoute(context, route, active_tracks, other_tracks, camera, picture_size, show_arrows && reduced_motion);
+    }, [route, active_tracks, other_tracks, camera, picture_size, show_arrows, reduced_motion]);
 
     const latest = useRef({ route, active_tracks, camera, picture_size });
     useLayoutEffect(() => {
@@ -330,8 +341,6 @@ export function RouteOverlay() {
         let last_width = 0;
         let last_height = 0;
         let context: CanvasRenderingContext2D | null = null;
-        let last_camera = latest.current.camera;
-        let moved_at = -Infinity;
         const paint = (now: number) => {
             frame = requestAnimationFrame(paint);
             const { route: cur_route, active_tracks: cur_tracks, camera: cur_camera, picture_size: cur_size } = latest.current;
@@ -344,10 +353,6 @@ export function RouteOverlay() {
             }
             if (context === null) return;
             if (dirty !== null) context.clearRect(dirty.x, dirty.y, dirty.w, dirty.h);
-            dirty = null;
-            if (cur_camera !== last_camera) moved_at = now;
-            last_camera = cur_camera;
-            if (now - moved_at < STILL_MS) return;
             const phase = (now % MOTION_PERIOD_MS) / MOTION_PERIOD_MS;
             dirty = paintRouteArrows(context, cur_route, cur_tracks, cur_camera, cur_size, phase);
         };
