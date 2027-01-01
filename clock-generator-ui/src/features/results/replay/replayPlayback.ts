@@ -157,10 +157,10 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
     }, [playing, shownTick, commit]);
 
     useEffect(() => {
-        if (moving || disabled) return;
+        if (moving) return;
         head_ref.current.tick = safe_tick;
         head_ref.current.anchor = null;
-    }, [moving, disabled, safe_tick]);
+    }, [moving, safe_tick]);
 
     const prev_source = useRef({ identity, picture });
     useEffect(() => {
@@ -251,21 +251,5 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
         setSpeedState(next);
     }, []);
 
-    const applySwitch = useCallback((next_tick: number, next_playing: boolean, commit_tick: boolean) => {
-        const next = Math.max(0, Math.round(next_tick));
-        head_ref.current.tick = next;
-        head_ref.current.anchor = null;
-        if (next_playing) {
-            committed_on_stop.current = false;
-            setPlaying(true);
-        } else {
-            committed_on_stop.current = true;
-            setPlaying(false);
-        }
-        if (commit_tick) {
-            on_tick_ref.current(next);
-        }
-    }, []);
-
-    return { playing, speed, tick: safe_tick, moving, tickAt, liveTick: shownTick, liveFracTick, togglePlay, pause, step, seek, setSpeed, applySwitch };
+    return { playing, speed, tick: safe_tick, moving, tickAt, liveTick: shownTick, liveFracTick, togglePlay, pause, step, seek, setSpeed };
 }

@@ -324,7 +324,6 @@ export function TimingResults(props: TimingResultsProps) {
     const request_a_key = useMemo(() => request_a ? timelineRecordingKey(request_a) : '', [request_a]);
     const { data: rec_a, error: recording_error_a, status: status_a } = useTimelineRecording(request_a);
     const request_b = useMemo(() => B ? timelineRequestFor(config, B, mode) : null, [config, B, mode]);
-    const request_b_key = useMemo(() => request_b ? timelineRecordingKey(request_b) : '', [request_b]);
     const { data: rec_b, error: recording_error_b, status: status_b } = useTimelineRecording(request_b);
     const no_rec_a = !rec_a && status_a !== 'loading', no_rec_b = !rec_b && status_b !== 'loading';
     const recording_errors = needs_recording && !is_flow && !is_replay ? { a: recording_error_a, b: recording_error_b } : null;
@@ -365,14 +364,6 @@ export function TimingResults(props: TimingResultsProps) {
     const pos = useRef(0);
     const published = useRef(0);
     const transport_ref = useRef<HTMLDivElement>(null);
-    const before_stop_compare_ref = useRef<(() => void) | null>(null);
-    const registerStopCompare = useCallback((handler: (() => void) | null) => {
-        before_stop_compare_ref.current = handler;
-    }, []);
-    const stopCompare = useCallback(() => {
-        before_stop_compare_ref.current?.();
-        setCompareId(null);
-    }, [setCompareId]);
     useEffect(() => { if (tick !== published.current) { pos.current = tick; published.current = tick; } }, [tick]);
 
     useEffect(() => {
@@ -391,14 +382,14 @@ export function TimingResults(props: TimingResultsProps) {
         frame = requestAnimationFrame(step);
         return () => cancelAnimationFrame(frame);
     }, [active, playing, is_replay, speed, end, loop_end]);
-    if (!is_replay && tick >= end && tick !== 0) setTickState(0);
+    if (tick >= end && tick !== 0) setTickState(0);
 
     useEffect(() => {
         if (!active) return;
         const keys = (event: KeyboardEvent) => {
             const target = event.target as HTMLElement;
             if (event.defaultPrevented || document.querySelector('[role="dialog"]:not([data-build-dock])')) return;
-            if (event.key === 'Escape' && compare_id !== null && !target.closest('.MuiPopover-root,[role="menu"]')) { stopCompare(); return; }
+            if (event.key === 'Escape' && compare_id !== null && !target.closest('.MuiPopover-root,[role="menu"]')) { setCompareId(null); return; }
             if (is_replay) return;
             if (target.closest('input,textarea,[role="combobox"],[role="listbox"] input')) return;
             if (event.key === ' ' && !target.closest('button,summary,a[href],[role="option"],[role="button"],[data-prism-table-scroller],[data-prism-scroll-region]')) { event.preventDefault(); setPlaying(value => !value); }
@@ -411,7 +402,7 @@ export function TimingResults(props: TimingResultsProps) {
         };
         window.addEventListener('keydown', keys);
         return () => window.removeEventListener('keydown', keys);
-    }, [active, compare_id, end, is_replay, stopCompare]);
+    }, [active, compare_id, end, is_replay]);
 
     const changes = useMemo(() => A ? changesFor(rows_a, A, domain, mode) : [], [A, domain, rows_a, mode]);
     const changes_b = useMemo(() => B && rows_b ? changesFor([...rows_b.values()], B, domain, mode) : [], [B, domain, rows_b, mode]);
@@ -421,10 +412,9 @@ export function TimingResults(props: TimingResultsProps) {
         props.onSelect(index);
         if (table.rows.find(row => row.index === index)?.key === compare_id) setCompareId(null);
     });
-    const compareClock = useCallback((index: number | null) => {
-        if (index === null) { stopCompare(); return; }
-        setCompareId(table.rows.find(row => row.index === index)?.key ?? null);
-    }, [table, stopCompare, setCompareId]);
+    const compareClock = useCallback((index: number | null) => setCompareId(
+        index === null ? null : table.rows.find(row => row.index === index)?.key ?? null,
+    ), [table]);
     const toggle = useCallback((key: string) => setOpen(previous => {
         const next = new Set(previous);
         if (next.has(key)) next.delete(key);
@@ -590,12 +580,6 @@ export function TimingResults(props: TimingResultsProps) {
         </Typography>
     </Box>;
 
-    const compare_control = B && tags ? <Chip size="small" data-compare-chip="" title={[tags.b + ': ' + strategyNameOf(B), outputSwingDetail(B)].filter(Boolean).join(' · ')}
-        sx={{ borderColor: OTHER, color: OTHER, bgcolor: 'color-mix(in srgb, var(--studio-other) 12%, transparent)', fontWeight: 600, height: 26, maxWidth: wide ? 178 : 100, '& .MuiChip-label': { px: 0.85, fontSize: 11.5 } }} variant="outlined"
-        label={wide ? `${tags.b}: ${strategyNameOf(B)}` : `vs ${tags.b}`}
-        onDelete={stopCompare} deleteIcon={<Close aria-label="Stop comparing (Esc)" />} />
-        : active && table.rows.length > 1 ? <CompareMenu rows={table.rows} selected_index={selected_index} onPick={compareClock} /> : null;
-
     const view_keys = (Object.keys(VIEW_NAMES) as TimingView[]).filter(key => key !== 'replay' || has_build_picture);
     const transport = <Box ref={transport_ref} data-transport="" role="toolbar" aria-label="Timeline controls" sx={{
         ...PANEL, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.5, px: 0.85, pt: 1.25, pb: 0.55, mb: 0.65, flexShrink: 0,
@@ -616,7 +600,11 @@ export function TimingResults(props: TimingResultsProps) {
             {!is_replay && <SelectField label="Group by" value={group_by} options={['route', 'item', 'none']} render={value => GROUP_LABELS[value]}
                 onChange={value => { setGroupBy(value); setOpen(new Set()); }}
                 sx={{ width: 124, '& .MuiSelect-select': { py: 0.3, pl: 0.85, fontSize: 11.5 }, '& label': { fontSize: 16, fontWeight: 600 } }} />}
-            {compare_control}
+            {B && tags ? <Chip size="small" data-compare-chip="" title={[tags.b + ': ' + strategyNameOf(B), outputSwingDetail(B)].filter(Boolean).join(' · ')}
+                sx={{ borderColor: OTHER, color: OTHER, bgcolor: 'color-mix(in srgb, var(--studio-other) 12%, transparent)', fontWeight: 600, height: 26, maxWidth: wide ? 178 : 100, '& .MuiChip-label': { px: 0.85, fontSize: 11.5 } }} variant="outlined"
+                label={wide ? `${tags.b}: ${strategyNameOf(B)}` : `vs ${tags.b}`}
+                onDelete={() => setCompareId(null)} deleteIcon={<Close aria-label="Stop comparing (Esc)" />} />
+                : active && table.rows.length > 1 && <CompareMenu rows={table.rows} selected_index={selected_index} onPick={compareClock} />}
             {!wide && !is_replay && <Button size="small" variant={build_shown ? 'contained' : 'outlined'} color={build_shown ? 'primary' : 'inherit'} onClick={() => setBuildShown(!build_shown)} aria-pressed={build_shown} data-build-toggle=""
                 sx={{ py: 0.25, px: 0.9, fontSize: 11.5, fontWeight: 600, borderColor: 'var(--studio-control)' }}>
                 {build_shown ? 'Hide build' : 'Show build'}
@@ -725,20 +713,9 @@ export function TimingResults(props: TimingResultsProps) {
                 </Box>}
                 <Box data-timing-view="" sx={{ flex: dock_under ? '0 1 auto' : 1, maxHeight: dock_under ? '56%' : undefined, minHeight: 0, display: 'flex', flexDirection: 'column', ...(is_flow ? { overflowY: 'auto' } : {}), [down]: { flex: 'none', maxHeight: 'none' } }}>
                     {is_replay && props.build_picture ? (
-                        <LayoutReplay active={active} running={props.running} picture={props.build_picture} config={config}
-                            primary={{
-                                recording: rec_a, status: status_a, error: recording_error_a, identity: request_a_key,
-                                label: tags ? `${tags.a}: ${strategyNameOf(A)}` : `#${rank_a}: ${strategyNameOf(A)}`,
-                                short_label: tags ? tags.a : `#${rank_a}`,
-                            }}
-                            compared={B && tags ? {
-                                recording: rec_b, status: status_b, error: recording_error_b, identity: request_b_key,
-                                label: `${tags.b}: ${strategyNameOf(B)}`,
-                                short_label: tags.b,
-                            } : null}
-                            compare_control={compare_control}
-                            onRegisterStopCompare={registerStopCompare}
-                            tick={tick} onTick={setTick} />
+                        <LayoutReplay active={active} running={props.running} picture={props.build_picture} config={config} recording={rec_a} status={status_a} error={recording_error_a}
+                            identity={request_a_key} tick={tick} onTick={setTick}
+                            clock_label={B && tags ? `${tags.a}: ${strategyNameOf(A)}` : undefined} />
                     ) : is_flow ? <>
                         <TickScrubberRuler domain={domain} tick={tick} onSeek={seek} columns={narrow ? 'minmax(0, 1fr)' : '190px minmax(0, 1fr) 6px'} label="Recording · ticks"
                             left_controls={<ChangeButtons overview={overview} tick={tick} onSeek={seek} />}

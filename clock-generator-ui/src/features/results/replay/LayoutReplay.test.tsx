@@ -1845,180 +1845,7 @@ describe('LayoutReplay in TimingResults', () => {
         view.unmount();
     });
 
-    it('switches between two compared clocks with different real periods keeping view, selection and tick', async () => {
-        installRealRecordingSpy();
-        pageWidth(1440, 900);
-        const clock_a = clockOf({ id: 'long-a', simulationDurationTicks: 180, cycleTicks: 180, roundedWindowCycleTicks: 180 });
-        const clock_b = clockOf({ id: 'short-b', simulationDurationTicks: 120, cycleTicks: 120, roundedWindowCycleTicks: 120 });
-        const view = await openLayoutReplay({ alternatives: [clock_a, clock_b] });
-
-        // Start comparing #2
-        fireEvent.click(screen.getByRole('button', { name: 'Compare…' }));
-        fireEvent.click(screen.getByRole('menuitem'));
-        await waitFor(() => expect(document.querySelector('[data-replay-clock-switch]')).not.toBeNull());
-
-        // Select an entity, pan the camera, and seek to tick 150 (past #2's 120-tick period)
-        const machine_key = cable_picture.keys.get('machine:1')![0];
-        clickEntity(cable_picture, machine_key);
-        const surface = document.querySelector<HTMLElement>('[data-layout-replay] [data-route-surface]')!;
-        fireEvent.pointerDown(surface, { clientX: 200, clientY: 160, button: 0, pointerId: 30 });
-        fireEvent.pointerMove(surface, { clientX: 255, clientY: 195, button: 0, pointerId: 30 });
-        fireEvent.pointerUp(surface, { clientX: 255, clientY: 195, button: 0, pointerId: 30 });
-        const tickInput = () => document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')!;
-        fireEvent.change(tickInput(), { target: { value: '150' } });
-        fireEvent.keyDown(tickInput(), { key: 'Enter' });
-        expect(tickInput().value).toBe('150');
-        const canvas_before = surface.querySelector('canvas');
-
-        // Paused switch A -> B clamps 150 -> 120 with a notice naming both ticks, keeping selection and canvas instance
-        fireEvent.click(document.querySelector('[data-replay-clock-option="B"]')!);
-        await waitFor(() => expect(document.querySelector('[data-replay-notices]')?.textContent).toContain('#2'));
-        expect(tickInput().value).toBe('120');
-        expect(document.querySelector('[data-replay-notices]')?.textContent).toContain('150');
-        expect(document.querySelector('[data-replay-notices]')?.textContent).toContain('120');
-        expect(screen.getByRole('button', { name: 'Play' })).toBeDefined();
-        expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(machine_key);
-        expect(surface.querySelector('canvas')).toBe(canvas_before);
-
-        // Seek inside both periods (tick 80), play, then switch B -> A: stays playing and keeps live tick
-        fireEvent.change(tickInput(), { target: { value: '80' } });
-        fireEvent.keyDown(tickInput(), { key: 'Enter' });
-        expect(document.querySelector('[data-replay-notices]')?.textContent).not.toContain('is past');
-        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
-        act(() => flushFrames(500 / 60, 1));
-        act(() => flushFrames(500 / 60, 1));
-        const live_before_a = Number(document.querySelector('[data-replay-live-tick]')?.textContent);
-        expect(live_before_a).toBeGreaterThanOrEqual(80);
-        fireEvent.click(document.querySelector('[data-replay-clock-option="A"]')!);
-        expect(screen.getByRole('button', { name: 'Pause' })).toBeDefined();
-        expect(Number(document.querySelector('[data-replay-live-tick]')?.textContent)).toBe(live_before_a);
-        expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(machine_key);
-
-        // Pause on A, seek to 150, play, switch A -> B while playing: clamps to 120, names both ticks, stays playing
-        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
-        fireEvent.change(tickInput(), { target: { value: '150' } });
-        fireEvent.keyDown(tickInput(), { key: 'Enter' });
-        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
-        act(() => flushFrames(0, 1));
-        fireEvent.click(document.querySelector('[data-replay-clock-option="B"]')!);
-        expect(screen.getByRole('button', { name: 'Pause' })).toBeDefined();
-        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('120');
-        expect(document.querySelector('[data-replay-notices]')?.textContent).toContain('150');
-        expect(document.querySelector('[data-replay-notices]')?.textContent).toContain('120');
-
-        // Stopping comparison while on B returns cleanly to A without resetting tick to 0
-        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
-        fireEvent.click(screen.getByLabelText('Stop comparing (Esc)'));
-        expect(document.querySelector('[data-replay-clock-switch]')).toBeNull();
-        expect(Number(tickInput().value)).toBeGreaterThan(0);
-        view.unmount();
-    });
-
-    it('preserves tick and shows explicit status for loading, failed, empty, and truncated compared recordings', async () => {
-        pageWidth(1440, 900);
-        let deliverB: ((rec: engine.TimelineRecording) => void) | null = null;
-        let failB: ((err: Error) => void) | null = null;
-        let b_mode: 'hold' | 'fail' | 'empty' | 'truncated' = 'hold';
-        vi.spyOn(client, 'requestTimelineRecording').mockImplementation((request) => {
-            if (request.window_cycle_ticks === 180) {
-                return Promise.resolve(engine.recordSimulationTimeline({
-                    config: request.config, mode: request.mode, window_cycle_ticks: 180,
-                    terminal_swing_count: request.terminal_swing_count, windows: request.windows,
-                }));
-            }
-            if (b_mode === 'hold') {
-                return new Promise((resolve, reject) => { deliverB = resolve; failB = reject; });
-            }
-            if (b_mode === 'fail') return Promise.reject(new Error('Second clock failed'));
-            if (b_mode === 'empty') {
-                return Promise.resolve({
-                    version: 1, mode: request.mode, start_tick: 0, end_tick: 0, window_cycle_ticks: 120,
-                    requested_ticks: 120, ticks_before_recording: 0, ticks_per_second: 60, copies: 1,
-                    truncated: false, entities: [], events: [],
-                });
-            }
-            const real_short = engine.recordSimulationTimeline({
-                config: request.config, mode: request.mode, window_cycle_ticks: 60,
-                terminal_swing_count: request.terminal_swing_count, windows: request.windows,
-            });
-            return Promise.resolve({ ...real_short, truncated: true, requested_ticks: 180 });
-        });
-
-        const clock_a = clockOf({ id: 'a-180', simulationDurationTicks: 180, cycleTicks: 180, roundedWindowCycleTicks: 180 });
-        const clock_b = clockOf({ id: 'b-load', simulationDurationTicks: 120, cycleTicks: 120, roundedWindowCycleTicks: 120 });
-        const clock_c = clockOf({ id: 'c-fail', simulationDurationTicks: 110, cycleTicks: 110, roundedWindowCycleTicks: 110 });
-        const clock_d = clockOf({ id: 'd-empty', simulationDurationTicks: 100, cycleTicks: 100, roundedWindowCycleTicks: 100 });
-        const clock_e = clockOf({ id: 'e-trunc', simulationDurationTicks: 90, cycleTicks: 90, roundedWindowCycleTicks: 90 });
-        const view = await openLayoutReplay({ alternatives: [clock_a, clock_b, clock_c, clock_d, clock_e] });
-
-        const machine_key = cable_picture.keys.get('machine:1')![0];
-        clickEntity(cable_picture, machine_key);
-        const tickInput = () => document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')!;
-        fireEvent.change(tickInput(), { target: { value: '150' } });
-        fireEvent.keyDown(tickInput(), { key: 'Enter' });
-
-        // 1. Loading B: pauses, holds tick 150 (never resets to 0), never says "Not part of the clock"
-        fireEvent.click(screen.getByRole('button', { name: 'Compare…' }));
-        fireEvent.click(screen.getAllByRole('menuitem')[0]);
-        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
-        act(() => flushFrames(0, 1));
-        fireEvent.click(document.querySelector('[data-replay-clock-option="B"]')!);
-        expect(screen.getByRole('button', { name: 'Play' })).toHaveProperty('disabled', true);
-        expect(document.querySelector('[data-panel-tick]')?.textContent).toBe('Tick 150');
-        expect(document.querySelector('[data-replay-panel]')?.textContent).toContain('Recording this clock’s activity…');
-        expect(document.querySelector('[data-replay-panel]')?.textContent).not.toContain('Not part of the clock');
-
-        // Switching back to A while B still loads keeps tick 150, and late resolution of B does not disturb A
-        fireEvent.click(document.querySelector('[data-replay-clock-option="A"]')!);
-        expect(tickInput().value).toBe('150');
-        const real_b = engine.recordSimulationTimeline({
-            config: cable_config, mode: 'clock', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
-        });
-        // Switch back to loading B, then resolve B -> clamps 150 -> 120 with notice naming both ticks
-        fireEvent.click(document.querySelector('[data-replay-clock-option="B"]')!);
-        expect(document.querySelector('[data-panel-tick]')?.textContent).toBe('Tick 150');
-        await act(async () => { deliverB?.(real_b); });
-        await waitFor(() => expect(tickInput().value).toBe('120'));
-        expect(document.querySelector('[data-replay-notices]')?.textContent).toContain('150');
-        expect(document.querySelector('[data-replay-notices]')?.textContent).toContain('120');
-        expect(screen.getByRole('button', { name: 'Play' })).not.toHaveProperty('disabled', true);
-        void failB;
-
-        // 2. Failed C: shows error, keeps tick, never says "Not part of the clock"
-        b_mode = 'fail';
-        fireEvent.click(screen.getByLabelText('Stop comparing (Esc)'));
-        fireEvent.change(tickInput(), { target: { value: '95' } });
-        fireEvent.keyDown(tickInput(), { key: 'Enter' });
-        fireEvent.click(screen.getByRole('button', { name: 'Compare…' }));
-        fireEvent.click(screen.getAllByRole('menuitem')[1]);
-        fireEvent.click(document.querySelector('[data-replay-clock-option="B"]')!);
-        await waitFor(() => expect(document.querySelector('[data-replay-panel]')?.textContent).toContain('Second clock failed'));
-        expect(document.querySelector('[data-panel-tick]')?.textContent).toBe('Tick 95');
-        expect(document.querySelector('[data-replay-panel]')?.textContent).not.toContain('Not part of the clock');
-
-        // 3. Empty D: shows Nothing recorded in this period, keeps tick 95, never says "Not part of the clock"
-        b_mode = 'empty';
-        fireEvent.click(screen.getByLabelText('Stop comparing (Esc)'));
-        fireEvent.click(screen.getByRole('button', { name: 'Compare…' }));
-        fireEvent.click(screen.getAllByRole('menuitem')[2]);
-        fireEvent.click(document.querySelector('[data-replay-clock-option="B"]')!);
-        await waitFor(() => expect(document.querySelector('[data-replay-panel]')?.textContent).toContain('Nothing recorded in this period'));
-        expect(document.querySelector('[data-panel-tick]')?.textContent).toBe('Tick 95');
-        expect(document.querySelector('[data-replay-panel]')?.textContent).not.toContain('Not part of the clock');
-
-        // 4. Truncated E: clamps 95 -> 60 and shows both truncation and clamp notices
-        b_mode = 'truncated';
-        fireEvent.click(screen.getByLabelText('Stop comparing (Esc)'));
-        fireEvent.click(screen.getByRole('button', { name: 'Compare…' }));
-        fireEvent.click(screen.getAllByRole('menuitem')[3]);
-        fireEvent.click(document.querySelector('[data-replay-clock-option="B"]')!);
-        await waitFor(() => expect(tickInput().value).toBe('60'));
-        expect(document.querySelector('[data-replay-notices]')?.textContent).toContain('Recording truncated at tick 60 of 180');
-        expect(document.querySelector('[data-replay-notices]')?.textContent).toContain('95');
-        view.unmount();
-    });
-
-    it('keeps canvas, selection and tick in place for full screen, layers Escape, restores page scroll on every exit, and guards double-click scroll', async () => {
+    it('keeps canvas, selection and tick in place for full screen, layers Escape, hides background, and restores page scroll on every exit', async () => {
         installRealRecordingSpy();
         pageWidth(1440, 900);
         const clock_a = clockOf({ id: 'fs-a' });
@@ -2036,7 +1863,7 @@ describe('LayoutReplay in TimingResults', () => {
         const canvas_before = document.querySelector('[data-layout-replay] [data-route-surface] canvas');
         const transport = document.querySelector<HTMLElement>('[data-transport]')!;
 
-        // Enter full screen in place
+        // Enter full screen in place without remounting the canvas or losing selection/tick
         fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
         const root = document.querySelector<HTMLElement>('[data-layout-replay]')!;
         expect(root.hasAttribute('data-replay-fullscreen')).toBe(true);
@@ -2049,7 +1876,7 @@ describe('LayoutReplay in TimingResults', () => {
         expect(transport.inert).toBe(true);
         expect(transport.getAttribute('aria-hidden')).toBe('true');
 
-        // Escape order: 1) Legend dialog, 2) entity panel, 3) full screen, 4) comparison
+        // Escape order: 1) Legend dialog, 2) entity panel, 3) full screen; outside full screen Escape stops comparing as in master
         fireEvent.click(screen.getByRole('button', { name: 'Legend' }));
         const legend = screen.getByRole('dialog', { name: 'Layout replay legend' });
         fireEvent.keyDown(legend, { key: 'Escape' });
@@ -2072,16 +1899,13 @@ describe('LayoutReplay in TimingResults', () => {
         fireEvent.keyDown(root, { key: 'Escape' });
         expect(document.querySelector('[data-compare-chip]')).toBeNull();
 
-        // Phone width keeps compact clock switch and reachable full screen button
+        // Phone width keeps full screen button reachable and restores scroll on exit
         pageWidth(390, 844);
-        fireEvent.click(screen.getByRole('button', { name: 'Compare…' }));
-        fireEvent.click(screen.getByRole('menuitem'));
-        expect(document.querySelector('[data-replay-clock-option="A"]')?.textContent).toBe('#1');
-        expect(document.querySelector('[data-replay-clock-option="B"]')?.textContent).toBe('#2');
         fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
         expect(root.hasAttribute('data-replay-fullscreen')).toBe(true);
         expect(document.documentElement.style.overflow).toBe('hidden');
         fireEvent.click(screen.getByRole('button', { name: 'Exit full screen' }));
+        expect(root.hasAttribute('data-replay-fullscreen')).toBe(false);
         expect(document.documentElement.style.overflow).toBe('');
 
         // Leaving Results (active=false) ends full screen and restores page scroll
@@ -2103,9 +1927,18 @@ describe('LayoutReplay in TimingResults', () => {
         expect(root.hasAttribute('data-replay-fullscreen')).toBe(false);
         expect(document.documentElement.style.overflow).toBe('');
 
-        // Unmounting while in full screen restores page scroll
+        // Build change (new build_picture) ends full screen and restores page scroll
         view.rerender(<TimingResults active alternatives={[clock_a, clock_b]} selected_index={0} onSelect={() => {}}
             recommended_index={0} config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+        expect(document.documentElement.style.overflow).toBe('hidden');
+        const other_picture = { ...cable_picture };
+        view.rerender(<TimingResults active alternatives={[clock_a, clock_b]} selected_index={0} onSelect={() => {}}
+            recommended_index={0} config={cable_config} build_picture={other_picture} running={false} details={null} search={null} pending={[]} />);
+        expect(root.hasAttribute('data-replay-fullscreen')).toBe(false);
+        expect(document.documentElement.style.overflow).toBe('');
+
+        // Unmounting while in full screen restores page scroll
         fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
         expect(document.documentElement.style.overflow).toBe('hidden');
         view.unmount();
