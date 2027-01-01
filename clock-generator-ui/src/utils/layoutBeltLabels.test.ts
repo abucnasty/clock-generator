@@ -31,7 +31,7 @@ describe('the labels of the belts', () => {
     it('numbers each belt, no splitter, with its items only where the belt does not show them itself', () => {
         expect(labelsOf(scene, 24).map(wordsOf)).toEqual([['B5'], ['B6']]);
         expect(labelsOf(scene, 10).map(wordsOf)).toEqual([['B5', 'coal', '?'], ['B6', 'coal', '?']]);
-        expect(labelsOf(scene, 5)).toEqual([]);
+        expect(labelsOf(scene, 5).map(wordsOf)).toEqual([['B5', 'coal'], ['B6', 'coal']]);
     });
 
     it('says what is on both lanes once', () => {
@@ -45,6 +45,23 @@ describe('the labels of the belts', () => {
     it('gives the stack size of each lane when it is asked for', () => {
         const look = { ...DEFAULT_LOOK, belts: { ...DEFAULT_LOOK.belts, stacks: true } };
         expect(wordsOf(labelsOf(scene, 24, { look })[0])).toEqual(['B5', 'L1', 'coal', '×4', 'L2', '×1']);
+        // far away stays compact with number and one item only
+        expect(labelsOf(scene, 5, { look }).map(wordsOf)).toEqual([['B5', 'coal'], ['B6', 'coal']]);
+    });
+
+    it('places non-overlapping labels for adjacent parallel single-tile belts at far zoom', () => {
+        const pair = routeSceneOf({
+            pieces: [
+                { ...piece(1, 0.5, 0.5, 4, 1), lanes: coal },
+                { ...piece(2, 0.5, 1.5, 4, 2), lanes: coal },
+            ],
+            lines: [{ first: 1, place: 1 }, { first: 2, place: 2 }],
+        });
+        const placed = labelsOf(pair, 5);
+        expect(placed.map(wordsOf)).toEqual([['B1', 'coal'], ['B2', 'coal']]);
+        const [a, b] = placed;
+        const overlaps = a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
+        expect(overlaps).toBe(false);
     });
 
     it('says what the answers give where nothing is known of the single tile', () => {

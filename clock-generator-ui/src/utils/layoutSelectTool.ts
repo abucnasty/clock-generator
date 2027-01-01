@@ -49,7 +49,7 @@ export function selectTool({ boxing = false, onBoxDone }: { boxing?: boolean; on
                         return;
                     }
                     const item = picture.itemAt({ x, y });
-                    if (!shift && !ctrl) { picture.select(item === null ? [] : [item.key]); return; }
+                    if (!shift && !ctrl) { picture.select(item === null ? [] : [item.key], { x, y }); return; }
                     if (item === null) return;
                     const kept = new Set(picture.selection());
                     if (!kept.delete(item.key)) kept.add(item.key);

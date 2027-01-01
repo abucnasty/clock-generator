@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Box, Button, ButtonBase, Popover, Tab, Tabs, Typography } from '@mui/material';
 import ChevronLeft from '@mui/icons-material/ChevronLeft';
 import { TabBody } from '@/components/TabBody';
@@ -9,12 +9,13 @@ import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { tabProps } from '@/utils/tabIds';
 import { countOf } from '@/utils/undoSnapshot';
 import { beltOverridesOf } from './belts/beltState';
-import { entriesOf, useEditor, useEditorParts } from './editorPart';
+import { entriesOf, useBuildEditor, useEditor, useEditorParts } from './editorPart';
 import { EntityIcon } from './EntityIcon';
 import { LookOnly } from './LookOnly';
 import { NARROW_BELOW } from './narrow';
-import type { EditorEntity } from './model/entities';
+import type { EditorEntity, EntityOf } from './model/entities';
 import { overrideFieldId, overridesOf } from './model/overrides';
+import { beltTraceRouteOf } from './pictureLayers/beltRoute';
 import { EntityOpenQuestions } from './questions/QuestionMark';
 import { OutsideSectionNote } from './sections/SectionMark';
 import { MultiSetpointWarning } from './setpointLimits/SetpointLimitWarning';
@@ -51,6 +52,14 @@ function OverrideCount({ entity }: { entity: EditorEntity }) {
     </>;
 }
 
+/** What uses the lane that is followed, under the heading on every tab */
+function BeltLaneSummary({ entity }: { entity: EntityOf<'belt'> }) {
+    const { scene, entities, facts, followed_lane } = useBuildEditor();
+    const summary = useMemo(() => followed_lane === null ? '' : beltTraceRouteOf(scene, entities, entity, followed_lane, facts).summary, [scene, entities, entity, followed_lane, facts]);
+    return summary !== '' && <Typography role="status" variant="caption" color="textSecondary"
+        sx={{ px: 1.75, py: 0.75, bgcolor: 'var(--studio-bar)', borderBottom: '1px solid var(--studio-frame)', flexShrink: 0 }}>{summary}</Typography>;
+}
+
 /** The settings of the selected entity: a head that stays, and the tabs that the parts give its kind. `onBack` where they stand in the place of the register. */
 export function EntitySettings({ entity, onBack }: { entity: EditorEntity; onBack?: () => void }) {
     const { tabOf, openTab, view } = useEditor();
@@ -72,6 +81,7 @@ export function EntitySettings({ entity, onBack }: { entity: EditorEntity; onBac
             {warnings.length > 0 && <Box component="span" sx={{ ...CHIP, display: 'inline-flex', alignItems: 'center', color: 'warning.main' }}>! Check</Box>}
             <OverrideCount entity={entity} />
         </Box>
+        {entity.kind === 'belt' && <BeltLaneSummary entity={entity} />}
         {tabs.length > 0 && <Tabs value={open.key} onChange={(_, key: string) => openTab(entity.kind, key)} aria-label={`Settings of ${titleOf(entity)}`} variant="scrollable" scrollButtons="auto"
             sx={{ flexShrink: 0, borderBottom: '1px solid var(--studio-frame)', minHeight: 40 }}>
             {tabs.map(({ key, label }) => <Tab key={key} value={key} label={label} {...tabProps(id, key)} sx={{ minHeight: 40, textTransform: 'none', minWidth: 0, '&.Mui-selected': { color: 'text.primary' } }} />)}

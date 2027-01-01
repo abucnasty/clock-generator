@@ -49,7 +49,7 @@ function LayerChoices({ with_rates }: { with_rates: boolean }) {
     const beacons = scene.boxes.filter(({ kind }) => kind === 'beacon');
     const chosen = new Set(entities.flatMap(({ entity_number, kind, key }) => kind === 'machine' && selection.has(entity_number) ? [key] : []));
     const reaching = beacons.filter(({ reaches }) => reaches?.some(key => chosen.has(key))).length;
-    const filtered = scene.items.filter(item => item.kind === 'inserter' && item.inserter.filters !== undefined).length;
+    const filtered = scene.items.filter(item => item.kind === 'inserter' && (item.inserter.filters?.items.length ?? 0) > 0).length;
     return <>
         {with_rates && <Box sx={{ pt: 1 }}><RateSwitch /></Box>}
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: '1fr 1fr' }, columnGap: 3 }}>
