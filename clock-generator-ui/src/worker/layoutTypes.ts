@@ -1,4 +1,4 @@
-import type { BeltRateHints, BeltTargetRate, Config, ImportInputs, ImportProblem, LayoutBuild, LayoutBuildOutcome, PasteChoices, SetpointLimits } from 'clock-generator/browser';
+import type { BeltRateHints, BeltTargetRate, Config, ImportInputs, ImportProblem, LayoutBuild, LayoutBuildOutcome, LayoutBuildRead, PasteChoices, SetpointLimits, SuggestedTarget } from 'clock-generator/browser';
 import type { EditData } from 'clock-generator/light';
 
 /**
@@ -10,6 +10,8 @@ export type LayoutQuery =
     | { kind: 'layout-read'; build: unknown }
     /** The build of a pasted text, with the answers in `inputs` */
     | { kind: 'layout-of-paste'; text: string; inputs: ImportInputs; choices: PasteChoices }
+    /** Imports a pasted blueprint once without a setpoint item, takes its suggested setpoint, writes the Layout build and reads it */
+    | { kind: 'layout-paste'; text: string; research: ImportInputs['research'] }
     /** What the edits need of the game data: the same for every build */
     | { kind: 'layout-edit-data' }
     /** Machines and drills that limit the build's setpoint under equal target shares */
@@ -18,9 +20,15 @@ export type LayoutQuery =
     | { kind: 'layout-belt-target-rates'; config: Config; hints?: BeltRateHints };
 
 
+export type LayoutPasteAnswer =
+    | { kind: 'pasted'; build: LayoutBuild; read: LayoutBuildRead; suggestion: SuggestedTarget | null }
+    | { kind: 'problem'; problem: ImportProblem; entity_number?: number };
+
+
 export interface LayoutAnswers {
     'layout-read': LayoutBuildOutcome;
     'layout-of-paste': LayoutBuild | { kind: 'problem'; problem: ImportProblem };
+    'layout-paste': LayoutPasteAnswer;
     'layout-edit-data': EditData;
     'layout-setpoint-limits': SetpointLimits;
     'layout-belt-target-rates': BeltTargetRate[];
