@@ -541,14 +541,15 @@ function App() {
     const { openBeside } = builds;
     // opens in the Layout view. A form with something in it stays, and the layout is a build beside it. Any other build
     // gives its place, with Undo, as to a file or a paste in the form. A file names its build; its Undo takes the name back
-    const openLayoutFile = useCallback((form: ConfigFormData, name: string | null, message: string, notice?: string) => {
+    const openLayoutFile = useCallback((form: ConfigFormData, name: string | null, message: string, notice?: string, onUndo?: () => void) => {
         if (layout === null && !is_untouched) {
             if (openBeside(form, name)) notify({ severity: notice ? 'warning' : 'info', text: notice ? `${OPENED_BESIDE_MESSAGE} ${notice}` : OPENED_BESIDE_MESSAGE });
             return;
         }
         const { name: name_before } = library.current_meta;
         const renames = name !== null && name !== name_before;
-        offerUndoOfBuild(notice ? `${message} ${notice}` : message, !renames && configView === 'layout' ? undefined : { revert: before => {
+        offerUndoOfBuild(notice ? `${message} ${notice}` : message, !renames && configView === 'layout' && onUndo === undefined ? undefined : { revert: before => {
+            onUndo?.();
             if (renames) library.renameBuild(name_before);
             replaceConfig(before);
             patchContext({ configView });
