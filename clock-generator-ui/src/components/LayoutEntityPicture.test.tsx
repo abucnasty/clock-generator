@@ -66,7 +66,7 @@ const VIEW: RouteCamera = { x: 40, y: 40, zoom: 1 };
 const names: Record<string, string> = { box: 'Box', piece: 'Belt', inserter: 'Inserter' };
 const labelOf = (item: SceneItem) => `${names[item.kind]} ${item.key.split(':')[1]}`;
 
-interface Setup { tool?: PictureTool; layers?: readonly PictureLayer[]; view?: RouteCamera | null; hold_screen_place?: boolean; onViewChange?: (next: RouteCamera | null) => void }
+interface Setup { tool?: PictureTool; layers?: readonly PictureLayer[]; view?: RouteCamera | null; hold_screen_place?: boolean; onViewChange?: (next: RouteCamera | null) => void; onFitted?: (camera: RouteCamera) => void }
 function open({ entities = ENTITIES, ...first }: Setup & { entities?: PlacedEntity[] } = {}) {
     const scene = entitySceneOf({ entities });
     const ref = createRef<PictureHandle>();
@@ -78,6 +78,7 @@ function open({ entities = ENTITIES, ...first }: Setup & { entities?: PlacedEnti
         const [selection, setSelection] = useState(now.selection);
         change = next => setSetup(old => ({ ...old, ...next }));
         return <LayoutEntityPicture ref={ref} scene={scene} selection={selection} labelOf={labelOf} tool={setup.tool} layers={setup.layers} height={400} view={view} hold_screen_place={setup.hold_screen_place}
+            onFitted={setup.onFitted}
             onSelectionChange={next => { now.selection = next; setSelection(next); }} onViewChange={next => { now.view = next; setView(next); first.onViewChange?.(next); }} />;
     }
     const { container } = show(<Page />);
@@ -299,6 +300,20 @@ describe('the entity in focus', () => {
             expect(page.picture.current!.camera().zoom).not.toBe(initial.zoom);
             expect(onViewChange).not.toHaveBeenCalled();
 
+            // Calling fit() while view is already null re-anchors to the current frame and keeps auto-refit active
+            const before_fit_shift = page.picture.current!.camera();
+            act(() => {
+                rect.top = 19;
+                resize!(rect.width, rect.height);
+            });
+            expect(page.picture.current!.camera().y).toBeCloseTo(before_fit_shift.y + 74, 5);
+            act(() => { page.picture.current!.fit?.(); });
+            expect(page.picture.current!.camera()).toEqual(before_fit_shift);
+            Object.assign(window, { innerWidth: 390, innerHeight: 844 });
+            rect.width = 390; rect.height = 338;
+            act(() => resize!(rect.width, rect.height));
+            expect(page.picture.current!.camera().zoom).not.toBe(before_fit_shift.zoom);
+
             // Keyboard cursor ring visible while frame shrinks does not auto-pan
             page.press('ArrowRight');
             const before_shrink = page.picture.current!.camera();
@@ -309,7 +324,7 @@ describe('the entity in focus', () => {
             const after_shrink = page.picture.current!.camera();
             expect(after_shrink.zoom).toBe(before_shrink.zoom);
             expect(rect.top + 1.5 * after_shrink.zoom * LAYOUT_TILE_PX + after_shrink.y)
-                .toBeCloseTo(93 + 1.5 * before_shrink.zoom * LAYOUT_TILE_PX + before_shrink.y, 5);
+                .toBeCloseTo(19 + 1.5 * before_shrink.zoom * LAYOUT_TILE_PX + before_shrink.y, 5);
         } finally {
             Object.assign(window, { innerWidth: prev_w, innerHeight: prev_h });
             if (orig_scroll_y) Object.defineProperty(window, 'scrollY', orig_scroll_y);
@@ -328,18 +343,20 @@ describe('the entity in focus', () => {
             }
             return origBcr.call(this);
         });
+        const onFitted = vi.fn();
         try {
-            const page = open({ view: { x: 40, y: 40, zoom: 1 }, hold_screen_place: true });
+            const page = open({ view: { x: 40, y: 40, zoom: 1 }, hold_screen_place: true, onFitted });
             act(() => resize!(rect.width, rect.height));
             // Box 1 is already in view at (40, 40); ArrowRight returns early without panning
             page.press('ArrowRight');
             expect(page.picture.current!.camera()).toEqual({ x: 40, y: 40, zoom: 1 });
-            // Move the frame down 40 px: compensation must stick instead of auto-panning back
+            // Move the frame down 40 px: compensation must stick instead of auto-panning back, and onFitted reports drawn camera
             act(() => {
                 rect.top = 133;
                 resize!(rect.width, rect.height);
             });
             expect(page.picture.current!.camera()).toEqual({ x: 40, y: 0, zoom: 1 });
+            expect(onFitted).toHaveBeenLastCalledWith({ x: 40, y: 0, zoom: 1 });
 
             // Hold middle button while frame moves down another 40 px, then move 1 px right
             fireEvent.pointerDown(page.surface, { clientX: 200, clientY: 200, button: 1, pointerId: 1 });

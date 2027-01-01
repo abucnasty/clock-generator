@@ -296,8 +296,9 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSel
         select(new Set([key]));
         return true;
     };
+    const fit = () => setView(null);
     // the handle is one object for the life of the picture; what it calls is of the last render
-    const actions = useRef({ select, selectAndShow });
+    const actions = useRef({ select, selectAndShow, fit });
     const [handle] = useState((): PictureHandle => ({
         scene: () => shown.current.scene,
         selection: () => shown.current.selection,
@@ -311,6 +312,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSel
         selectAndShow: key => actions.current.selectAndShow(key),
         say,
         redraw: () => paintMarks(true),
+        fit: () => actions.current.fit(),
     }));
     useImperativeHandle(ref, () => handle, [handle]);
 
@@ -349,7 +351,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSel
     // before the tool starts and before anything is painted
     useLayoutEffect(() => {
         shown.current = { scene, selection, camera, size, layers, ring, options, spoken };
-        actions.current = { select, selectAndShow };
+        actions.current = { select, selectAndShow, fit };
     });
     useLayoutEffect(() => {
         const started = used.start(handle);
@@ -363,7 +365,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSel
             started.end?.();
         };
     }, [used, handle, paintMarks, letGo]);
-    useLayoutEffect(() => { if (view === null) onFitted?.(camera); }, [view, camera, onFitted]);
+    useLayoutEffect(() => { onFitted?.(camera); }, [camera, onFitted]);
     useLayoutEffect(() => paintMarks(), [paintMarks, scene, selection, camera, size, layers, ring, options]);
 
     // the layers that move: each frame draws them alone
