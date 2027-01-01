@@ -161,7 +161,7 @@ it('shows exact warnings on the two-line build at 16, 18 and 22/s, keeps Generat
     await waitFor(() => expect(document.querySelector('[data-setpoint-limit-mark="13"]')).toBeTruthy(), SLOW);
     expect(document.querySelector('[data-setpoint-limit-mark="3"]')).toBeNull();
     expect(limitsLayerOf(now())?.paintOver).toBeTypeOf('function');
-    expect((screen.getByRole('button', { name: /Generate/i }) as HTMLButtonElement).disabled).toBe(false);
+    await waitFor(() => expect((screen.getByRole('button', { name: /Generate/i }) as HTMLButtonElement).disabled).toBe(false), SLOW);
 
     await act(async () => { now().select([13]); });
     const warning16 = await waitFor(() => inSettings().getByRole('alert'), SLOW);

@@ -51,6 +51,9 @@ export function crashOutcome({ started, is_check_worker, run_on_screen }: {
     return { settle_check: is_check_worker, end_run: run_on_screen, replace: started };
 }
 
+/** How long a generation runs before idle workers are stopped to return their memory. */
+const IDLE_STOP_DELAY_MS = 2_000;
+
 /**
  * Single owner of the generation worker places.
  * Callers ask for a worker by intent instead of reading or indexing a pool array;
@@ -61,6 +64,9 @@ export class WorkerPlaces<W extends { terminate(): void }, T = unknown> {
     private next_available_order = 0;
     private next_task_order = 0;
     private startWorker: () => W | undefined;
+    private idle_stop_timer: ReturnType<typeof setTimeout> | null = null;
+    private stop_idle_active = false;
+    private keepIdle: (() => ReadonlySet<W>) | undefined;
 
     constructor(startWorker: () => W | undefined = () => undefined, initial_capacity = 0) {
         this.startWorker = startWorker;
@@ -97,8 +103,9 @@ export class WorkerPlaces<W extends { terminate(): void }, T = unknown> {
         return readies;
     }
 
-    /** Terminates every live worker and drops all places. */
+    /** Terminates every live worker, cancels any idle-stop timer, and drops all places. */
     terminateAll(): void {
+        this.clearIdleStop();
         const live = this.slots.flatMap(slot => slot.place.status === 'free' ? [] : [slot.place.worker]);
         this.slots = [];
         this.next_available_order = 0;
@@ -120,6 +127,9 @@ export class WorkerPlaces<W extends { terminate(): void }, T = unknown> {
         if (!slot) return;
         if (slot.place.status === 'starting') {
             slot.place = { status: 'idle', worker };
+            if (this.stop_idle_active && !this.keepIdle?.().has(worker)) {
+                this.stopIdleSlot(slot);
+            }
         } else if (slot.place.status === 'busy' && !slot.place.ready) {
             slot.place = { ...slot.place, ready: true };
         }
@@ -190,20 +200,45 @@ export class WorkerPlaces<W extends { terminate(): void }, T = unknown> {
     }
 
     /**
-     * Prepares the pool for a new generation (replacing any active proof and starting free places)
-     * and claims the planning worker, preserving any pending validation on that place.
+     * Prepares the pool for a new generation (replacing any active proof and starting free places),
+     * claims the planning worker while preserving any pending validation on that place, and starts
+     * the 2-second idle-stop timer. `keepIdle` names workers that must stay while a proof is requested.
      */
-    beginGenerationPlan(): W | undefined {
+    beginGenerationPlan(keepIdle?: () => ReadonlySet<W>): W | undefined {
+        this.clearIdleStop();
         this.replaceProof();
         if (this.slots.length === 0) return undefined;
         for (const slot of this.slots) {
-            if (slot.place.status === 'free') this.startInSlot(slot);
+            if (slot.place.status === 'free' && this.startInSlot(slot) === undefined) break;
         }
         const planner_slot = this.slots[0].place.status !== 'free'
             ? this.slots[0]
             : this.slots.find(slot => slot.place.status !== 'free');
         if (!planner_slot || planner_slot.place.status === 'free') return undefined;
-        return this.assignActivity(planner_slot, { kind: 'plan' });
+        const worker = this.assignActivity(planner_slot, { kind: 'plan' });
+        this.keepIdle = keepIdle;
+        this.idle_stop_timer = setTimeout(() => {
+            this.idle_stop_timer = null;
+            this.stop_idle_active = true;
+            this.stopIdleNow();
+        }, IDLE_STOP_DELAY_MS);
+        return worker;
+    }
+
+    /** Stops unprotected idle places once the active generation has passed the 2-second delay. */
+    stopIdle(): void {
+        if (!this.stop_idle_active) return;
+        this.stopIdleNow();
+    }
+
+    /**
+     * Ends the generation's idle-stop window: clears the timer and proof protection, and stops any
+     * remaining idle places if the generation had already passed 2 seconds.
+     */
+    endGeneration(): void {
+        const should_stop = this.stop_idle_active;
+        this.clearIdleStop();
+        if (should_stop) this.stopIdleNow();
     }
 
     /** Resets available LIFO order to pool order once a pass plan arrives, keeping existing dispatch order. */
@@ -322,7 +357,7 @@ export class WorkerPlaces<W extends { terminate(): void }, T = unknown> {
             const slot = this.slots[i];
             if (slot.place.status === 'free') {
                 const worker = this.startInSlot(slot);
-                if (!worker) continue;
+                if (!worker) break;
                 return this.assignActivity(slot, { kind: 'longer-check', with_proof: false });
             }
         }
@@ -411,7 +446,37 @@ export class WorkerPlaces<W extends { terminate(): void }, T = unknown> {
         } else {
             slot.place = ready ? { status: 'idle', worker } : { status: 'starting', worker };
             slot.available_order = this.next_available_order++;
+            if (ready && this.stop_idle_active && !this.keepIdle?.().has(worker)) {
+                this.stopIdleSlot(slot);
+            }
         }
+    }
+
+    private clearIdleStop(): void {
+        if (this.idle_stop_timer !== null) {
+            clearTimeout(this.idle_stop_timer);
+            this.idle_stop_timer = null;
+        }
+        this.stop_idle_active = false;
+        this.keepIdle = undefined;
+    }
+
+    private stopIdleNow(): void {
+        let protected_workers: ReadonlySet<W> | undefined;
+        for (const slot of this.slots) {
+            if (slot.place.status !== 'idle') continue;
+            protected_workers ??= this.keepIdle?.();
+            if (protected_workers?.has(slot.place.worker)) continue;
+            this.stopIdleSlot(slot);
+        }
+    }
+
+    private stopIdleSlot(slot: PlaceSlot<W, T>): void {
+        if (slot.place.status !== 'idle') return;
+        const { worker } = slot.place;
+        slot.place = { status: 'free' };
+        slot.available_order = this.next_available_order++;
+        worker.terminate();
     }
 
     private pickCheckSlot(allow_start: boolean): PlaceSlot<W, T> | undefined {
@@ -420,16 +485,12 @@ export class WorkerPlaces<W extends { terminate(): void }, T = unknown> {
         if (first.place.status !== 'free') return first;
         if (allow_start && this.startInSlot(first) !== undefined) return first;
         // Fall back to another live place (idle/starting first, then any other live place).
+        // If `first` was free and creation already failed above, do not retry worker creation here.
         for (const slot of this.slots) {
             if (slot.place.status === 'idle' || slot.place.status === 'starting') return slot;
         }
         for (const slot of this.slots) {
             if (slot.place.status !== 'free') return slot;
-        }
-        if (allow_start) {
-            for (const slot of this.slots) {
-                if (slot.place.status === 'free' && this.startInSlot(slot) !== undefined) return slot;
-            }
         }
         return undefined;
     }
@@ -456,12 +517,16 @@ export class WorkerPlaces<W extends { terminate(): void }, T = unknown> {
             }
         }
         if (best) return best;
-        // Next, start a free place if one exists.
+        // Next, start a free place rather than queuing a generation step behind a synchronous
+        // validation check on another worker (step order is independent of which worker runs it).
         for (let i = this.slots.length - 1; i >= 0; i--) {
             const slot = this.slots[i];
-            if (slot.place.status === 'free' && this.startInSlot(slot) !== undefined) return slot;
+            if (slot.place.status === 'free') {
+                if (this.startInSlot(slot) !== undefined) return slot;
+                break;
+            }
         }
-        // Finally, allow generation work to share a live place holding only a pending validation check.
+        // Finally, share a live place holding only a pending validation check when no other capacity exists.
         for (const slot of this.slots) {
             if (slot.place.status === 'busy' && slot.place.work.activity === null) {
                 if (!best || slot.available_order > best.available_order) best = slot;

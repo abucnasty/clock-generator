@@ -17,7 +17,7 @@ import { fullClockName, pendingClockName } from '@/utils/strategyNames';
 import { afterCancel, keyToShow, ordinaryResults, type MatchingResultUpdate, type ResultsStorage, type ResultsStore, type DroppedResults, type KeptResults, type RunStop, type ShownResults } from '@/features/results/storage/keptResults';
 import { pendingStartupStep, startupFailureText } from '@/utils/startupSteps';
 import { crashOutcome, WorkerPlaces } from '@/worker/pool';
-import { buildKeptResults, axiomDefaultOf, buildPublishedListing, recordCrash, NOT_STARTED, emptyResults, endCore, generationRequest, rankedGeneration, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
+import { buildKeptResults, axiomDefaultOf, buildPublishedListing, proofWorkersToKeep, recordCrash, NOT_STARTED, emptyResults, endCore, generationRequest, rankedGeneration, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
 import type { FinishedProof, Generation, ResultsView, SimulatorStartup, UseSimulationWorkerResult, ValidationState } from './simulationWorkerState';
 import { heldForDeeperRun, type HeldClock } from './heldClock';
 import { newGeneration } from './newGeneration';
@@ -282,6 +282,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         replaceGenerationBusy();
         generation_ref.current = null;
         endCore(generation, { forEach: visit => places.forEachLive(visit) }, 'stopped');
+        places.endGeneration();
         progress_store.set(null);
         updateResults({ pending_alternatives: [] });
         setIsRunning(false);
@@ -318,6 +319,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         replaceGenerationBusy(except);
         generation_ref.current = null;
         endCore(generation, { forEach: visit => places.forEachLive(visit) }, 'failed', message);
+        places.endGeneration();
         // the clocks on screen are part of a failed run: a pick among them is not kept for the build shown before it
         setShown(null);
         user_selection_ref.current = null;
@@ -493,12 +495,14 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             retiring.attempt?.stop('edit');
             replaceGenerationBusy();
             endCore(retiring, { forEach: visit => places.forEachLive(visit) }, 'stopped');
+            places.endGeneration();
             user_selection_ref.current = null;
             setFindPreviews([]);
             progress_store.set(null);
             setIsRunning(false);
         }
-        const worker = places.beginGenerationPlan();
+        const started_ms = performance.now();
+        const worker = places.beginGenerationPlan(() => proofWorkersToKeep(generation_ref.current, proof_owners_ref.current));
         syncAfterReplace();
         if (!worker) {
             setError(places.capacity === 0 ? 'Not initialized' : 'No simulation worker available');
@@ -529,7 +533,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         setFindPreviews([]);
         const generation = newGeneration({
             original, data_revision: data_ref.current, run, run_id, stream_logs, find, without_last_step, pick_rule: rule,
-            previous: shown_ref.current, previous_held: saved_held, held,
+            previous: shown_ref.current, previous_held: saved_held, held, started_ms,
         });
         generation_ref.current = generation;
         worker.postMessage({ type: 'plan', ...generationRequest(places, generation, worker), findPreviewPass: generation.find_pass } satisfies WorkerRequest);
