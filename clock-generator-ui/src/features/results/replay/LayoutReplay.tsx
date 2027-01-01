@@ -12,11 +12,11 @@ import { NumberField } from '@/controls/NumberField';
 import { SelectField } from '@/controls/SelectField';
 import { useGameNames } from '@/hooks/useGameNames';
 import { entityLabelIn } from '@/utils/entityLabel';
-import { escapeIsAbove } from '@/utils/escapeOrder';
 import { adjacentTransfer } from '@/utils/flowReplay';
 import type { BuildPicture } from '@/utils/layoutBuildPicture';
 import { pinnedOf } from '@/utils/layoutClockLayers';
 import { DEFAULT_LOOK, type PictureLook } from '@/utils/layoutLook';
+import { panToShow, type RouteCamera, type ViewSize } from '@/utils/layoutRouteCamera';
 import type { SceneItem } from '@/utils/layoutRouteScene';
 import { selectTool } from '@/utils/layoutSelectTool';
 import type { PictureTool } from '@/utils/layoutTools';
@@ -38,6 +38,27 @@ const FILTER_OPTIONS: readonly { value: ReplayFilter; label: string }[] = [
     { value: 'hands', label: 'Hands' },
     { value: 'inventories', label: 'Inventories' },
 ];
+const TARGET_POPUP = '.MuiPopover-root, .MuiMenu-root, .MuiPopper-root, [role="dialog"]:not([data-build-dock]), [role="alertdialog"], [role="menu"]';
+const MODAL_DIALOG = '[role="dialog"]:not([data-build-dock]), [role="alertdialog"]';
+
+function isVisibleOverlay(el: Element): boolean {
+    if (el.getAttribute('aria-hidden') === 'true' || el.closest('[aria-hidden="true"]')) return false;
+    const style = getComputedStyle(el);
+    return style.display !== 'none' && style.visibility !== 'hidden';
+}
+
+/** Whether a transient dialog, open menu/popover, or expanded control sits above the replay (ignoring permanent listboxes like the clock rail and fading-out menus). */
+function hasPopupAbove(event: globalThis.KeyboardEvent, root: Element | null): boolean {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.getAttribute('aria-expanded') === 'true') return true;
+    const target_hit = target?.closest(TARGET_POPUP) ?? null;
+    if (target_hit !== null && (root === null || !target_hit.contains(root))) return true;
+    for (const el of document.querySelectorAll(MODAL_DIALOG)) {
+        if (root !== null && el.contains(root)) continue;
+        if (isVisibleOverlay(el)) return true;
+    }
+    return false;
+}
 
 /** Selects one entity at a time (including unrecorded entities and belts) so the entity panel stays focused. */
 function replaySelectTool(): PictureTool {
@@ -68,10 +89,13 @@ export function LayoutReplay({ active, picture, config, recording, status, error
     const narrow = useMediaQuery(theme.breakpoints.down('md'), { noSsr: true });
     const side_panel = useMediaQuery(theme.breakpoints.up('lg'), { noSsr: true });
     const [selection, setSelection] = useState<ReadonlySet<string>>(NOTHING);
+    const [view, setView] = useState<RouteCamera | null>(null);
+    const [stage_size, setStageSize] = useState<ViewSize | null>(null);
     const [prev_picture, setPrevPicture] = useState(picture);
     if (prev_picture !== picture) {
         setPrevPicture(picture);
         if (selection.size > 0) setSelection(NOTHING);
+        if (view !== null) setView(null);
     }
     const [filter, setFilter] = useState<ReplayFilter>('everything');
     const [legend_open, setLegendOpen] = useState(false);
@@ -83,6 +107,21 @@ export function LayoutReplay({ active, picture, config, recording, status, error
         for (const key of selection) if (picture.scene.by_key.has(key)) return key;
         return null;
     }, [selection, picture.scene]);
+    const [prev_framed, setPrevFramed] = useState<{ key: string | null; width: number; height: number }>({ key: null, width: 0, height: 0 });
+    const frame_width = stage_size?.width ?? 0;
+    const frame_height = stage_size?.height ?? 0;
+    // Keep the chosen entity and its surroundings in view when selecting or when the desktop panel narrows the stage, without fighting manual pans.
+    if (prev_framed.key !== selected_key || prev_framed.width !== frame_width || prev_framed.height !== frame_height) {
+        setPrevFramed({ key: selected_key, width: frame_width, height: frame_height });
+        if (selected_key !== null && stage_size !== null && view !== null) {
+            const item = picture.scene.by_key.get(selected_key);
+            if (item) {
+                const margin = Math.min(48, Math.floor(Math.min(frame_width, frame_height) / 4));
+                const next = panToShow(view, item.rect, stage_size, margin);
+                if (next !== view) setView(next);
+            }
+        }
+    }
     const select_one_tool = useMemo(() => replaySelectTool(), []);
 
     const index = useMemo(() => recording ? createLayoutReplayIndex(picture, recording, config) : null, [picture, recording, config]);
@@ -120,10 +159,10 @@ export function LayoutReplay({ active, picture, config, recording, status, error
     const scrub = useReplayScrub(end_tick, disabled ? undefined : playback.seek);
     const prev_disabled = disabled || first_transfer === null || (!playback.moving && playback.tick <= first_transfer);
     const next_disabled = disabled || last_transfer === null || (!playback.moving && playback.tick >= last_transfer);
-    // Synchronously keep the live HUD and entity panel DOM on the single last-painted tick across any re-render during smooth play.
+    // Synchronously keep the live HUD and entity panel DOM on the exact last-painted (fractional) tick across any re-render during smooth play.
     useLayoutEffect(() => {
         if (!playback.moving) return;
-        const live = playback.liveTick();
+        const live = playback.liveFracTick();
         syncHud(live);
         syncPanel(live, true);
     });
@@ -150,12 +189,12 @@ export function LayoutReplay({ active, picture, config, recording, status, error
 
     const closePanel = useCallback(() => setSelection(NOTHING), []);
 
-    // Escape closes the open entity panel even if focus moved outside the replay canvas, unless a dialog or menu is above it.
+    // Escape closes the open entity panel even if focus moved outside the replay canvas (e.g. the clock rail), unless a dialog or popup is above it.
     useEffect(() => {
         if (!active || selected_key === null) return;
         const onWindowEscape = (event: globalThis.KeyboardEvent) => {
             if (event.key !== 'Escape' || event.defaultPrevented) return;
-            if (escapeIsAbove(event, root_ref.current) || document.querySelector('[role="dialog"]:not([data-build-dock]), .MuiPopover-root, [role="menu"]')) return;
+            if (hasPopupAbove(event, root_ref.current)) return;
             event.preventDefault();
             event.stopPropagation();
             setSelection(NOTHING);
@@ -168,7 +207,7 @@ export function LayoutReplay({ active, picture, config, recording, status, error
         if (event.defaultPrevented) return;
         const target = event.target as HTMLElement;
         if (target.closest('[role="dialog"]')) return;
-        if (event.key === 'Escape' && selected_key !== null && !escapeIsAbove(event.nativeEvent, root_ref.current)) {
+        if (event.key === 'Escape' && selected_key !== null && !hasPopupAbove(event.nativeEvent, root_ref.current)) {
             event.preventDefault();
             event.stopPropagation();
             setSelection(NOTHING);
@@ -239,6 +278,7 @@ export function LayoutReplay({ active, picture, config, recording, status, error
                 <Box sx={{ position: 'relative', flex: 1, height: narrow ? 440 : undefined, minHeight: narrow ? 420 : 180, minWidth: 0 }}>
                     <LayoutEntityPicture scene={picture.scene} selection={selection} onSelectionChange={setSelection}
                         labelOf={labelOf} tool={select_one_tool} layers={layers} look={look} height="100%"
+                        view={view} onViewChange={setView} onSizeChange={setStageSize}
                         show_locator={!narrow} keep_center_on_resize />
 
                     {notices.length > 0 && (

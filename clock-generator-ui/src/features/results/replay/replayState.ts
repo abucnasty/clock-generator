@@ -294,6 +294,10 @@ function eventsAtTick(index: LayoutReplayIndex, tick: number): TimelineEvent[] {
     return start < end ? index.all_events.slice(start, end) : [];
 }
 
+/** A pickup touches its source entity; a drop touches its sink entity. */
+const isLocalTransfer = (ev: TimelineEvent, row_id: string) =>
+    (ev.kind === 'pickup' && ev.source === row_id) || (ev.kind === 'drop' && ev.sink === row_id);
+
 /**
  * Source of truth for "what is the state of entity X at tick T", read by both the canvas layer and the entity panel.
  * Fractional `tick` values sample step signals at `floor(tick)` while turning inserter arms smoothly.
@@ -321,7 +325,7 @@ export function entityStateAt(index: LayoutReplayIndex, entity_key: string, tick
 
     const tick_events = eventsAtTick(index, discrete_tick);
     if (entry.entity.type === 'belt') {
-        const transfers = tick_events.filter(ev => (ev.kind === 'pickup' || ev.kind === 'drop') && (ev.source === row_id || ev.sink === row_id));
+        const transfers = tick_events.filter(ev => isLocalTransfer(ev, row_id!));
         return { kind: 'belt', row_id: row_id!, items: entry.entity.items, note: entry.entity.note, transfers };
     }
 
@@ -334,7 +338,7 @@ export function entityStateAt(index: LayoutReplayIndex, entity_key: string, tick
         id: s.id, label: s.label, kind: stockKindOf(s), item: s.item, value: timelineValueAt(s, discrete_tick) ?? 0, unit: s.unit, limit: s.limit,
     });
     const own_events = tick_events.filter(ev => ev.entity_id === row_id);
-    const transfers = entry.entity.type === 'inserter' ? [] : tick_events.filter(ev => (ev.kind === 'pickup' || ev.kind === 'drop') && (ev.source === row_id || ev.sink === row_id));
+    const transfers = entry.entity.type === 'inserter' ? [] : tick_events.filter(ev => isLocalTransfer(ev, row_id!));
 
     return {
         kind: 'recorded', row_id: row_id!, entity_type: entry.entity.type,

@@ -136,6 +136,11 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
         return Math.max(0, Math.min(end_tick, Math.floor(raw)));
     }, [moving, safe_tick, end_tick]);
 
+    const liveFracTick = useCallback(() => {
+        const raw = moving ? head_ref.current.tick : safe_tick;
+        return Math.max(0, Math.min(end_tick, raw));
+    }, [moving, safe_tick, end_tick]);
+
     const commit = useCallback((next: number) => {
         const clamped = Math.max(0, Math.min(end_tick, Math.round(next)));
         head_ref.current.tick = clamped;
@@ -246,5 +251,5 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
         setSpeedState(next);
     }, []);
 
-    return { playing, speed, tick: safe_tick, moving, tickAt, liveTick: shownTick, togglePlay, pause, step, seek, setSpeed };
+    return { playing, speed, tick: safe_tick, moving, tickAt, liveTick: shownTick, liveFracTick, togglePlay, pause, step, seek, setSpeed };
 }

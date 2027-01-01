@@ -9,6 +9,7 @@ import productionBlueprint from 'clock-generator/resources/config-samples/scienc
 import productionAnswers from 'clock-generator/resources/config-samples/science/production/production-120-two-belts-build.answers?raw';
 import agriculturalBlueprint from 'clock-generator/resources/config-samples/science/agricultural/agricultural-250-build.blueprint?raw';
 import agriculturalAnswers from 'clock-generator/resources/config-samples/science/agricultural/agricultural-250-build.answers?raw';
+import ldsChestScaffold from 'clock-generator/resources/config-samples/intermediates/lds/lds-240.scaffold?raw';
 import allResearch from 'clock-generator/test-data/import/parts/all-research.json';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installBrowserSimulatorForTests } from '@/test/browserSimulator';
@@ -68,6 +69,12 @@ const clockOf = (fields: Partial<ClockAlternativeView> = {}, base = viewOf(AUTOM
 const contexts = new Map<HTMLCanvasElement, ReturnType<typeof recordingContext>>();
 let raf_queue: FrameRequestCallback[] = [];
 let raf_now = 0;
+let resize_callbacks: Array<(entries: unknown[]) => void> = [];
+let stage_initial_size = { width: 900, height: 600 };
+
+function emitResize(width: number, height: number) {
+    for (const cb of [...resize_callbacks]) cb([{ contentRect: { width, height } }]);
+}
 
 function flushFrames(step_ms: number, count = 1) {
     for (let i = 0; i < count; i++) {
@@ -99,6 +106,8 @@ beforeEach(() => {
     pageWidth(1440);
     raf_queue = [];
     raf_now = 1000;
+    resize_callbacks = [];
+    stage_initial_size = { width: 900, height: 600 };
     vi.spyOn(performance, 'now').mockImplementation(() => raf_now);
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
         const context = contexts.get(this) ?? recordingContext();
@@ -108,9 +117,14 @@ beforeEach(() => {
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { raf_queue.push(cb); return raf_queue.length; });
     vi.stubGlobal('cancelAnimationFrame', () => {});
     vi.stubGlobal('ResizeObserver', class {
-        constructor(callback: (entries: unknown[]) => void) { callback([{ contentRect: { width: 900, height: 600 } }]); }
+        private cb: (entries: unknown[]) => void;
+        constructor(callback: (entries: unknown[]) => void) {
+            this.cb = callback;
+            resize_callbacks.push(callback);
+            callback([{ contentRect: stage_initial_size }]);
+        }
         observe() {}
-        disconnect() {}
+        disconnect() { resize_callbacks = resize_callbacks.filter(fn => fn !== this.cb); }
     });
 });
 
@@ -815,9 +829,9 @@ describe('LayoutReplay in TimingResults', () => {
         expect(ins_panel.textContent).toContain('Worked out from recorded pickups and drops');
         expect(ins_panel.textContent).toContain('Picked up');
 
-        // Belt at a real transfer tick
-        const belt_ev = prod_rec.events.find(e => (e.kind === 'pickup' || e.kind === 'drop') && (e.source?.startsWith('belt:') || e.sink?.startsWith('belt:')))!;
-        const belt_id = belt_ev.source?.startsWith('belt:') ? belt_ev.source : belt_ev.sink!;
+        // Belt at a real local transfer tick (pickup from belt or drop into belt)
+        const belt_ev = prod_rec.events.find(e => (e.kind === 'pickup' && e.source?.startsWith('belt:')) || (e.kind === 'drop' && e.sink?.startsWith('belt:')))!;
+        const belt_id = belt_ev.kind === 'pickup' ? belt_ev.source! : belt_ev.sink!;
         const belt_key = prod_picture.keys.get(belt_id)![0];
         seekTo(belt_ev.tick);
         clickEntity(prod_picture, belt_key);
@@ -972,6 +986,219 @@ describe('LayoutReplay in TimingResults', () => {
         act(() => { flushFrames(0, 1); flushFrames(500, 1); });
         fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
         expect(document.querySelector('[data-replay-panel]')).not.toBeNull();
+
+        // Fractional arm-phase resync: half a tick after the last drop of a run is "Turning" (while floor(tick) is "At drop").
+        // Switching filters before another painted frame must keep "Turning", not snap back to "At drop".
+        const ins_drops = real_recording.events.filter(e => e.entity_id === 'inserter:1' && e.kind === 'drop');
+        const last_drop_of_run = ins_drops.find(d => {
+            const at_int = entityStateAt(index, inserter_key, d.tick);
+            const at_half = entityStateAt(index, inserter_key, d.tick + 0.5);
+            return at_int.kind === 'recorded' && at_half.kind === 'recorded'
+                && at_int.arm_angle === 1 && at_half.arm_angle! > 0.001 && at_half.arm_angle! < 0.999;
+        })!;
+        expect(last_drop_of_run).toBeDefined();
+        const frac_tick_input = document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')!;
+        fireEvent.change(frac_tick_input, { target: { value: String(last_drop_of_run.tick) } });
+        fireEvent.keyDown(frac_tick_input, { key: 'Enter' });
+        expect(document.querySelector('[data-panel-arm-phase]')?.textContent).toBe('At drop');
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Replay speed' }));
+        fireEvent.click(screen.getByRole('option', { name: '1×' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        // Anchor at last_drop_of_run.tick, then advance 0.5 ticks (8.333 ms at 1x) -> fractional tick = tick + 0.5
+        act(() => { flushFrames(0, 1); flushFrames(500 / 60, 1); });
+        expect(document.querySelector('[data-panel-tick]')?.textContent).toBe(`Tick ${last_drop_of_run.tick}`);
+        expect(document.querySelector('[data-panel-arm-phase]')?.textContent).toBe('Turning');
+        fireEvent.click(screen.getByRole('button', { name: 'Hands' }));
+        expect(document.querySelector('[data-panel-tick]')?.textContent).toBe(`Tick ${last_drop_of_run.tick}`);
+        expect(document.querySelector('[data-panel-arm-phase]')?.textContent).toBe('Turning');
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    });
+
+    it('keeps drill, chest and belt panels in 8x lockstep with real recordings across buffer, stock and transfer changes', async () => {
+        installRealRecordingSpy();
+
+        // 1. Production science: drill buffer + state and belt local transfers at 8x
+        const prod = buildExampleLayout('production-science', productionBlueprint, JSON.parse(productionAnswers) as ExampleAnswers, factorio_data);
+        const prod_picture = buildPictureOf(keptPictureOf({ build: prod.build, read: prod.read }))!;
+        const prod_rec = engine.recordSimulationTimeline({
+            config: prod.read.config, mode: 'clock', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
+        });
+        const prod_index = createLayoutReplayIndex(prod_picture, prod_rec, prod.read.config);
+        const drill_key = prod_picture.keys.get('drill:1')![0];
+        const drill_t0 = entityStateAt(prod_index, drill_key, 0);
+        let drill_changed_tick = -1;
+        for (let t = 1; t < prod_rec.end_tick; t++) {
+            const st = entityStateAt(prod_index, drill_key, t);
+            if (drill_t0.kind === 'recorded' && st.kind === 'recorded' && st.inventory[0]?.value !== drill_t0.inventory[0]?.value) {
+                drill_changed_tick = t;
+                break;
+            }
+        }
+        expect(drill_changed_tick).toBeGreaterThan(0);
+
+        const prod_view = await openLayoutReplay({ config: prod.read.config, build_picture: prod_picture });
+        clickEntity(prod_picture, drill_key);
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Replay speed' }));
+        fireEvent.click(screen.getByRole('option', { name: '8×' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        // Advance at 8x (480 ticks/s -> tick / 0.48 ms) to drill_changed_tick + 0.25, plus a 10ms gap without another paint
+        act(() => { flushFrames(0, 1); flushFrames((drill_changed_tick + 0.25) / 0.48, 1); });
+        raf_now += 10;
+        const expected_drill = entityStateAt(prod_index, drill_key, drill_changed_tick);
+        expect(expected_drill.kind).toBe('recorded');
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe(String(drill_changed_tick));
+        expect(document.querySelector('[data-panel-tick]')?.textContent).toBe(`Tick ${drill_changed_tick}`);
+        if (expected_drill.kind === 'recorded') {
+            expect(document.querySelector('[data-panel-state-label]')?.textContent).toBe(timelineStateLabel(expected_drill.state!));
+            expect(document.querySelector('[data-panel-stock="buffer"]')?.textContent).toBe(String(expected_drill.inventory[0].value));
+        }
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+
+        // Belt local transfers appear at a transfer tick and clear at a quiet tick during 8x playback
+        const belt_ev = prod_rec.events.find(e => (e.kind === 'pickup' && e.source?.startsWith('belt:')) || (e.kind === 'drop' && e.sink?.startsWith('belt:')))!;
+        const belt_id = belt_ev.kind === 'pickup' ? belt_ev.source! : belt_ev.sink!;
+        const belt_key = prod_picture.keys.get(belt_id)![0];
+        let belt_quiet_tick = -1;
+        for (let t = belt_ev.tick + 10; t < prod_rec.end_tick; t++) {
+            const st = entityStateAt(prod_index, belt_key, t);
+            if (st.kind === 'belt' && st.transfers.length === 0) { belt_quiet_tick = t; break; }
+        }
+        expect(belt_quiet_tick).toBeGreaterThan(belt_ev.tick);
+        const prod_tick_in = document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')!;
+        fireEvent.change(prod_tick_in, { target: { value: '0' } });
+        fireEvent.keyDown(prod_tick_in, { key: 'Enter' });
+        clickEntity(prod_picture, belt_key);
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        act(() => { flushFrames(0, 1); flushFrames((belt_ev.tick + 0.25) / 0.48, 1); });
+        raf_now += 10;
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe(String(belt_ev.tick));
+        expect(document.querySelector('[data-panel-tick]')?.textContent).toBe(`Tick ${belt_ev.tick}`);
+        expect(document.querySelectorAll('[data-panel-events] li').length).toBeGreaterThan(0);
+        // Advance to belt_quiet_tick + 0.25 (accounting for the 10ms gap already added to raf_now)
+        act(() => { flushFrames((belt_quiet_tick - belt_ev.tick) / 0.48 - 10, 1); });
+        expect(document.querySelector('[data-panel-tick]')?.textContent).toBe(`Tick ${belt_quiet_tick}`);
+        expect(document.querySelectorAll('[data-panel-events] li')).toHaveLength(0);
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+        prod_view.unmount();
+
+        // 2. Real buffer-chest scaffold (LDS): chest stock and local transfer events at 8x
+        const { profile, template, bonuses } = allResearch as engine.ImportInputs['research'];
+        const chest_inputs: engine.ImportInputs = { research: { profile, template, bonuses }, answers: {}, setpoint: { copies: 1 } };
+        const chest_bp = ldsChestScaffold.trim();
+        const chest_pasted = engine.importBlueprint(chest_bp, chest_inputs, factorio_data);
+        if (chest_pasted.kind === 'problem') throw new Error(chest_pasted.problem);
+        const chest_build = engine.layoutBuildOfPaste(
+            chest_bp, { ...chest_inputs, setpoint: { copies: 1, item: chest_pasted.suggested_target!.target.item } }, chest_pasted, factorio_data, { items_per_second: 40 },
+        );
+        if ('kind' in chest_build) throw new Error(chest_build.problem);
+        const chest_read = engine.readLayoutBuild(chest_build, factorio_data);
+        if (chest_read.kind !== 'read' || chest_read.status !== 'ready') throw new Error(chest_read.kind);
+        const chest_picture = buildPictureOf(keptPictureOf({ build: chest_build, read: chest_read }))!;
+        const chestSpy = installRealRecordingSpy();
+        await openLayoutReplay({ config: chest_read.config, build_picture: chest_picture });
+        fireEvent.click(screen.getByRole('button', { name: 'Plan' }));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Play' })).not.toHaveProperty('disabled', true));
+        act(() => flushFrames(16));
+        const chest_rec = await chestSpy.mock.results.at(-1)!.value as engine.TimelineRecording;
+        const chest_index = createLayoutReplayIndex(chest_picture, chest_rec, chest_read.config);
+        const chest_row = chest_rec.entities.find(e => e.type === 'chest' && e.signals.some(s => s.group === 'inventory'))!;
+        const chest_key = chest_picture.keys.get(chest_row.id)![0];
+        const chest_t0 = entityStateAt(chest_index, chest_key, 0);
+        let chest_changed_tick = -1;
+        let changed_stock_id = '';
+        for (let t = 1; t < chest_rec.end_tick; t++) {
+            const st = entityStateAt(chest_index, chest_key, t);
+            if (chest_t0.kind === 'recorded' && st.kind === 'recorded' && st.transfers.length > 0) {
+                const moved = st.inventory.find((s, i) => s.value !== chest_t0.inventory[i]?.value);
+                if (moved) {
+                    chest_changed_tick = t;
+                    changed_stock_id = moved.id;
+                    break;
+                }
+            }
+        }
+        expect(chest_changed_tick).toBeGreaterThan(0);
+
+        clickEntity(chest_picture, chest_key);
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Replay speed' }));
+        fireEvent.click(screen.getByRole('option', { name: '8×' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        act(() => { flushFrames(0, 1); flushFrames((chest_changed_tick + 0.25) / 0.48, 1); });
+        raf_now += 10;
+        const expected_chest = entityStateAt(chest_index, chest_key, chest_changed_tick);
+        expect(expected_chest.kind).toBe('recorded');
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe(String(chest_changed_tick));
+        expect(document.querySelector('[data-panel-tick]')?.textContent).toBe(`Tick ${chest_changed_tick}`);
+        if (expected_chest.kind === 'recorded') {
+            const stock = expected_chest.inventory.find(s => s.id === changed_stock_id)!;
+            expect(document.querySelector(`[data-panel-stock="${stock.id}"]`)?.textContent).toContain(String(stock.value));
+            expect(document.querySelectorAll('[data-panel-events] li').length).toBe(expected_chest.transfers.length);
+        }
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    });
+
+    it('keeps a pointer-selected entity and its surroundings in view when opening the desktop panel narrows the stage', async () => {
+        installRealRecordingSpy();
+        const chem = chemicalSample();
+        stage_initial_size = { width: 1000, height: 600 };
+        await openLayoutReplay({ config: chem.config, build_picture: chem.picture });
+
+        const surface = document.querySelector<HTMLElement>('[data-layout-replay] [data-route-surface]')!;
+        vi.spyOn(surface, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, 1000, 600));
+        const fit = routeFitOf(chem.picture.scene.bounds, { width: 1000, height: 600 })!;
+        // Zoom in via real Zoom in button (ZOOM_STEP = 1.25 about canvas centre (500, 300)) until scale >= 24 px/tile
+        const zoom_btn = screen.getByRole('button', { name: 'Zoom in' });
+        const zoom_steps = Math.max(1, Math.ceil(Math.log(1 / fit.camera.zoom) / Math.log(1.25)));
+        for (let i = 0; i < zoom_steps; i++) fireEvent.click(zoom_btn);
+        // Pick an inserter and drag the canvas so it sits ~40 px from the left edge, then click it by pointer (no keyboard ring)
+        const ins_key = chem.picture.keys.get('inserter:1')![0];
+        const ins = chem.picture.scene.by_key.get(ins_key)!;
+        const ins_cx = (ins.rect.min_x + ins.rect.max_x) / 2;
+        const ins_cy = (ins.rect.min_y + ins.rect.max_y) / 2;
+        const readDrawnSelectionRect = () => {
+            const marks = [...document.querySelectorAll<HTMLCanvasElement>('[data-layout-replay] canvas')][1];
+            const rect_calls = contexts.get(marks)!.calls.filter(([n]) => n === 'rect');
+            const last = rect_calls.at(-1);
+            expect(last, 'expected selection outline rect on marks canvas').toBeDefined();
+            const [x, y, w, h] = last![1] as number[];
+            return { x, y, w, h };
+        };
+        const zoom_factor = Math.pow(1.25, zoom_steps);
+        const scale = fit.camera.zoom * zoom_factor * LAYOUT_TILE_PX;
+        const current_x = 500 + (fit.camera.x - 500) * zoom_factor + ins_cx * scale;
+        const current_y = 300 + (fit.camera.y - 300) * zoom_factor + ins_cy * scale;
+        // Drag canvas so inserter lands at (40, 300)
+        fireEvent.pointerDown(surface, { clientX: 500, clientY: 300, button: 0, pointerId: 2 });
+        fireEvent.pointerMove(surface, { clientX: 500 + (40 - current_x), clientY: 300 + (300 - current_y), button: 0, pointerId: 2 });
+        fireEvent.pointerUp(surface, { clientX: 500 + (40 - current_x), clientY: 300 + (300 - current_y), button: 0, pointerId: 2 });
+
+        // Click the inserter at (40, 300) by pointer -> opens 336 px desktop side panel -> stage resizes 1000 -> 664
+        fireEvent.pointerDown(surface, { clientX: 40, clientY: 300, button: 0, pointerId: 3 });
+        fireEvent.pointerUp(surface, { clientX: 40, clientY: 300, button: 0, pointerId: 3 });
+        expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(ins_key);
+
+        act(() => emitResize(664, 600));
+        const left_drawn = readDrawnSelectionRect();
+        expect(left_drawn.x).toBeGreaterThanOrEqual(40);
+        expect(left_drawn.x + left_drawn.w).toBeLessThanOrEqual(624);
+
+        // Close panel (664 -> 1000), drag inserter to 40 px from right edge (960, 300), click by pointer, resize 1000 -> 664
+        fireEvent.click(screen.getByRole('button', { name: 'Close entity panel' }));
+        act(() => emitResize(1000, 600));
+        const now_x = left_drawn.x + left_drawn.w / 2 + (1000 - 664) / 2;
+        const now_y = left_drawn.y + left_drawn.h / 2;
+        fireEvent.pointerDown(surface, { clientX: 500, clientY: 300, button: 0, pointerId: 4 });
+        fireEvent.pointerMove(surface, { clientX: 500 + (960 - now_x), clientY: 300 + (300 - now_y), button: 0, pointerId: 4 });
+        fireEvent.pointerUp(surface, { clientX: 500 + (960 - now_x), clientY: 300 + (300 - now_y), button: 0, pointerId: 4 });
+
+        fireEvent.pointerDown(surface, { clientX: 960, clientY: 300, button: 0, pointerId: 5 });
+        fireEvent.pointerUp(surface, { clientX: 960, clientY: 300, button: 0, pointerId: 5 });
+        expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(ins_key);
+
+        act(() => emitResize(664, 600));
+        const right_drawn = readDrawnSelectionRect();
+        expect(right_drawn.x).toBeGreaterThanOrEqual(40);
+        expect(right_drawn.x + right_drawn.w).toBeLessThanOrEqual(624);
     });
 
     it('switches overlay filters, opens Legend, layers Escape cleanly, ignores single-letter/number keys, keeps last tick on Play, and docks panel below bar on narrow/phone', async () => {
@@ -1045,6 +1272,24 @@ describe('LayoutReplay in TimingResults', () => {
         expect(document.querySelector('[data-replay-panel]')).not.toBeNull();
         expect(document.querySelector('[data-compare-chip]')).not.toBeNull();
 
+        // Escape while focus is on the Clocks rail (permanent listbox) must still close the entity panel first, keeping Compare active
+        const clock_option = document.querySelector<HTMLElement>('[role="listbox"] [role="option"]')!;
+        expect(clock_option).not.toBeNull();
+        act(() => { clock_option.focus(); });
+        fireEvent.keyDown(clock_option, { key: 'Escape' });
+        expect(document.querySelector('[data-replay-panel]')).toBeNull();
+        expect(document.querySelector('[data-compare-chip]')).not.toBeNull();
+
+        // A second Escape on the Clocks rail (panel already closed) now clears Compare
+        fireEvent.keyDown(clock_option, { key: 'Escape' });
+        expect(document.querySelector('[data-compare-chip]')).toBeNull();
+
+        // Re-open Compare and verify Escape on body also closes the entity panel while keeping Compare
+        fireEvent.click(document.querySelector('[data-compare-button]')!);
+        fireEvent.click(screen.getByRole('menuitem'));
+        expect(document.querySelector('[data-compare-chip]')).not.toBeNull();
+        clickEntity(cable_picture, machine_key);
+        expect(document.querySelector('[data-replay-panel]')).not.toBeNull();
         fireEvent.keyDown(document.body, { key: 'Escape' });
         expect(document.querySelector('[data-replay-panel]')).toBeNull();
         expect(document.querySelector('[data-compare-chip]')).not.toBeNull();

@@ -451,11 +451,22 @@ describe('entityStateAt against real layout builds and recordings', () => {
             expect(drill_state.inventory.some(s => s.kind === 'buffer')).toBe(true);
             expect(drill_state.note).toMatch(/mining-progress/i);
         }
-        const belt_transfer_ev = prod_rec.events.find(ev => (ev.kind === 'pickup' || ev.kind === 'drop') && (ev.source?.startsWith('belt:') || ev.sink?.startsWith('belt:')))!;
-        const belt_id = belt_transfer_ev.source?.startsWith('belt:') ? belt_transfer_ev.source : belt_transfer_ev.sink!;
+        const belt_transfer_ev = prod_rec.events.find(ev => (ev.kind === 'pickup' && ev.source?.startsWith('belt:')) || (ev.kind === 'drop' && ev.sink?.startsWith('belt:')))!;
+        const belt_id = belt_transfer_ev.kind === 'pickup' ? belt_transfer_ev.source! : belt_transfer_ev.sink!;
         const belt_state = entityStateAt(prod_index, prod_picture.keys.get(belt_id)![0], belt_transfer_ev.tick);
         expect(belt_state.kind).toBe('belt');
         if (belt_state.kind === 'belt') expect(belt_state.transfers.length).toBeGreaterThan(0);
+
+        // Local transfer scoping: a drop belongs only to its sink, never its source; a pickup belongs only to its source, never its sink.
+        const remote_drop = prod_rec.events.find(ev => ev.kind === 'drop' && ev.source && ev.sink && ev.source !== ev.sink && prod_picture.keys.has(ev.source) && prod_picture.keys.has(ev.sink))!;
+        const src_at_drop = entityStateAt(prod_index, prod_picture.keys.get(remote_drop.source!)![0], remote_drop.tick);
+        const sink_at_drop = entityStateAt(prod_index, prod_picture.keys.get(remote_drop.sink!)![0], remote_drop.tick);
+        if (src_at_drop.kind === 'recorded' || src_at_drop.kind === 'belt') {
+            expect(src_at_drop.transfers.some(ev => ev === remote_drop)).toBe(false);
+        }
+        if (sink_at_drop.kind === 'recorded' || sink_at_drop.kind === 'belt') {
+            expect(sink_at_drop.transfers.some(ev => ev === remote_drop)).toBe(true);
+        }
 
         const agri_picture = buildPictureOf(keptPictureOf({ build: agri.build, read: agri.read }))!;
         const agri_rec = engine.recordSimulationTimeline({
