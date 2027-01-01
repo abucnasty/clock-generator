@@ -6,7 +6,7 @@ import { quiet } from "../generate-blueprint-test-helpers";
 import * as planning from "../plan/unclocked-run-build";
 import { clock_run_proof } from "../assessment";
 import * as pickupStarts from "./moving-pickup-phase-starts";
-import { AS_BUILT_START_PHASES } from "./trial-core";
+import { AS_BUILT_START_PHASES, withStartPhaseProof } from "./trial-core";
 import { completedAsBuiltCheck, runAsBuiltCheck } from "./trial-as-built";
 import { FREE_RUNNING_CHECK_TICKS } from "./trial-long-run";
 
@@ -218,5 +218,13 @@ describe("deferred moving pickup phase starts", () => {
         expect(failed.check.counters).toBeUndefined();
         expect(failed.check.results_taken).toBeUndefined();
         expect(failed.check[clock_run_proof]?.part).toBe("first_span");
+        expect(failed.check.start_phases_proven).toBeUndefined();
+        expect(failed.check.unresolved_start_phases).toBeUndefined();
+
+        // Pickup failure after exhaustive start proof also clears start_phases_proven and unresolved_start_phases.
+        const proved_failed = withStartPhaseProof(true, () => completedAsBuiltCheck(config, windows, 24, quiet, to_long, 1));
+        expect(proved_failed.check).toMatchObject({ holds: false, start_phases_checked: 1, failed_pickup_phases: { "inserter:1": [2, 0] } });
+        expect(proved_failed.check.start_phases_proven).toBeUndefined();
+        expect(proved_failed.check.unresolved_start_phases).toBeUndefined();
     }, 120_000);
 });

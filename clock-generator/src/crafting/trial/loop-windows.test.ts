@@ -123,5 +123,42 @@ describe("loop windows", () => {
                 expect(verified).toHaveBeenCalled();
             });
         });
+
+        it("never discards a winning underlying run when a reused phase holds long-run at a worse cost but fails starts", () => {
+            const config = { entities: [], setpoint: { item_name: "iron-plate", items_per_second: 1 } } as unknown as Config;
+            const proposal = new Map([["inserter:5", { windows: [OpenRange.from(0, 3)], items: [itemRef("iron-plate")], phase_slot: 16 }]]);
+            vi.spyOn(loopWindows, "loopInserterWindows").mockReturnValue(proposal);
+            vi.spyOn(loopWindows, "inLoopInserterWindows").mockReturnValue(new Map());
+
+            let primed = false;
+            vi.spyOn(trialAsBuilt, "verifiedCheck").mockImplementation((kind, _cfg, cand, _c, _l, _p, _r, _t, _pa, _pc, _sd, _sw, through) => {
+                const start = cand.get("inserter:5")?.[0]?.start_inclusive ?? -1;
+                if (!primed) return fakeRun(start === 8, 200);
+                // After priming: no placement passes full starts, though phase 8 would hold long-run at 180.
+                if (kind === "loop" && through === "long-run" && start === 8) return fakeRun(true, 180, 1);
+                return fakeRun(false, 180);
+            });
+            const completed = vi.spyOn(trialAsBuilt, "completedAsBuiltCheck").mockImplementation(() => fakeRun(false, 180, 1));
+            const onDiscard = vi.fn();
+
+            withReusedOutOfLoopPhases(() => {
+                const first = trialWithLoopWindows(config, new Map(), 48, fakeRun(true, 200), 12, quiet);
+                expect(first?.windows.get("inserter:5")?.[0]?.start_inclusive).toBe(8);
+                primed = true;
+
+                // Underlying run beats incumbent (120 < 150): must not defer-discard or call onDiscard.
+                const result = trialWithLoopWindows(config, new Map([["inserter:1", [OpenRange.from(0, 2)]]]), 48,
+                    fakeRun(true, 120), 12, quiet, undefined, false, true, {}, { fewer_wake_ups_than: 150, onDiscard });
+                expect(result).toBeNull();
+                expect(onDiscard).not.toHaveBeenCalled();
+
+                // Even when underlying run cannot win (200 >= 150) and own is empty, completion runs and falls back without onDiscard.
+                const result_no_own = trialWithLoopWindows(config, new Map([["inserter:1", [OpenRange.from(0, 2)]]]), 48,
+                    fakeRun(true, 200), 12, quiet, undefined, false, true, {}, { fewer_wake_ups_than: 150, onDiscard });
+                expect(result_no_own).toBeNull();
+                expect(completed).toHaveBeenCalledTimes(1);
+                expect(onDiscard).not.toHaveBeenCalled();
+            });
+        });
     });
 });

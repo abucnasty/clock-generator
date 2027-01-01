@@ -68,7 +68,29 @@ function outOfLoopReuseKey(
         start_phases,
         pickup_phase_cycles,
         swings,
-        Array.from(proposal, ([id, it]) => [id, it.phase_slot ?? null]),
+        Array.from(proposal, ([id, it]) => [id, it.phase_slot ?? null, it.windows.map(r => [r.start_inclusive, r.end_inclusive])]),
+    ]);
+}
+
+function exactOutOfLoopPlaceKey(
+    config: TrialConfig,
+    windows: Map<string, OpenRange[]>,
+    proposal: Map<string, OutOfLoopWindows>,
+    window_cycle_ticks: number,
+    start_phases: number,
+    pickup_phase_cycles: boolean,
+    swings: FractionalSwings,
+): string | null {
+    return canonicalKey([
+        "out-of-loop-place",
+        config,
+        config[trial_wiring]?.memo_key,
+        window_cycle_ticks,
+        start_phases,
+        pickup_phase_cycles,
+        swings,
+        Array.from(windows, ([id, ranges]) => [id, ranges.map(r => [r.start_inclusive, r.end_inclusive])]),
+        Array.from(proposal, ([id, it]) => [id, it.phase_slot ?? null, it.windows.map(r => [r.start_inclusive, r.end_inclusive])]),
     ]);
 }
 
@@ -127,17 +149,8 @@ function placedOutOfLoopWindows(
         return picked === null ? null : String(picked);
     };
     const memo = currentRunMemo();
-    const exact_key = memo === undefined ? null : canonicalKey([
-        "out-of-loop-place",
-        config,
-        config[trial_wiring]?.memo_key,
-        window_cycle_ticks,
-        start_phases,
-        pickup_phase_cycles,
-        swings,
-        Array.from(windows, ([id, ranges]) => [id, ranges.map(r => [r.start_inclusive, r.end_inclusive])]),
-        Array.from(proposal, ([id, it]) => [id, it.phase_slot ?? null, it.windows.map(r => [r.start_inclusive, r.end_inclusive])]),
-    ]);
+    const exact_key = memo === undefined ? null
+        : exactOutOfLoopPlaceKey(config, windows, proposal, window_cycle_ticks, start_phases, pickup_phase_cycles, swings);
     const raw = memo === undefined || exact_key === null ? search() : memo.judgement(exact_key, search);
     const picked = raw === null ? null : Number(raw);
     return { placed: picked === null ? proposal : at(picked), picked };
@@ -244,18 +257,25 @@ export function trialWithLoopWindows(
     const proposal = loopInserterWindows(config, window_cycle_ticks, run.stock, logger);
     const place_phases = Math.min(start_phases, AS_BUILT_START_PHASES);
     const slot = Math.max(0, ...Array.from(proposal.values(), it => it.phase_slot ?? 0));
+    const memo = currentRunMemo();
+    const exact_key = slot > 0 && memo !== undefined
+        ? exactOutOfLoopPlaceKey(config, windows, proposal, window_cycle_ticks, place_phases, pickup_phase_cycles, swings)
+        : null;
+    const has_exact_memo = exact_key !== null && memo?.hasJudgement(exact_key) === true;
     const reuse_key = slot > 0 && reused_out_of_loop_phases !== undefined
         ? outOfLoopReuseKey(config, proposal, window_cycle_ticks, place_phases, pickup_phase_cycles, swings)
         : null;
-    const hinted_phase = reuse_key === null ? undefined : reused_out_of_loop_phases?.get(reuse_key);
+    const hinted_phase = has_exact_memo || reuse_key === null ? undefined : reused_out_of_loop_phases?.get(reuse_key);
+    const run_can_win = fewer_wake_ups_than === undefined
+        || (run.check.holds && (run.check.wake_ups?.wake_ups_per_minute ?? Infinity) < fewer_wake_ups_than);
     let hint_failed = false;
     if (hinted_phase !== undefined) {
         const hinted = proposalAt(proposal, hinted_phase, window_cycle_ticks);
         const hinted_windows = withProposal(windows, hinted);
         const item_names = new Map(Array.from(hinted, ([inserter_id, it]) => [inserter_id, it.items]));
-        // When `fewer_wake_ups_than` is set, defer the reused phase's shifted and moving-pickup starts until either
-        // `in_loop` accepts (which runs its own full starts + pickups + margin) or `hinted_run` itself can win.
-        const defer_hint = in_loop && fewer_wake_ups_than !== undefined;
+        // When neither `run` nor a discarded `in_loop` can beat `fewer_wake_ups_than`, defer the reused phase's
+        // shifted and moving-pickup starts until either `in_loop` accepts or `hinted_run` itself is completed.
+        const defer_hint = in_loop && fewer_wake_ups_than !== undefined && !run_can_win;
         const hinted_run = defer_hint
             ? withFindProductionTrial(() => verifiedCheck("loop", config, hinted_windows, window_cycle, logger, start_phases,
                 (n, total) => report?.(`Checking the enable windows out of the loop, clock start ${n}/${total}`), LOOP_WINDOW_CHECK_TICKS, undefined,
@@ -267,14 +287,13 @@ export function trialWithLoopWindows(
             kept = { ...hinted_run, windows: hinted_windows, in_loop_ids: [], item_names };
         } else if (defer_hint && hinted_run.check.holds) {
             const hint_kept: KeptLoop = { ...hinted_run, windows: hinted_windows, in_loop_ids: [], item_names };
-            const hint_can_win = (hinted_run.check.wake_ups?.wake_ups_per_minute ?? Infinity) < fewer_wake_ups_than;
             const own_res = tryInLoop(hint_kept);
             if (own_res.kind === "kept") {
                 logger.log(`Loop enable windows placed one a hand: reused at ${hinted_phase}`);
                 logger.log("Loop enable windows: kept");
                 return resultOf(own_res.kept);
             }
-            if (own_res.kind === "discarded" || !hint_can_win) {
+            if (own_res.kind === "discarded") {
                 withdrawFindCheck(hinted_run.check, "dropped");
                 shortcuts?.onDiscard?.();
                 return null;

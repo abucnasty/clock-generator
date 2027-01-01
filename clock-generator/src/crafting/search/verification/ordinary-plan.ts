@@ -186,7 +186,8 @@ function observedStarts(plan: OrdinaryPlan, observation: OrdinaryObservation | D
     const offsets = trace.judged_offsets;
     const n = offsets.length;
     if (pickup) {
-        if (check.holds || check.start_phases_checked !== 1 || check.failed_start_offset !== undefined) return "different";
+        if (check.holds || check.start_phases_checked !== 1 || check.failed_start_offset !== undefined
+            || check.start_phases_proven !== undefined || check.unresolved_start_phases !== undefined) return "different";
         if (trace.mode === "sampled" && !same(offsets, expected)) return "different";
         const pickups = comparePickups(plan, trace, pickup);
         return pickups === "matched" ? "failed" : pickups;

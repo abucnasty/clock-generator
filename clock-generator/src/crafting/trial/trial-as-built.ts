@@ -398,6 +398,8 @@ function afterTheLongRun(
                 delete check.full_output_chests;
                 delete check.export_shortfalls;
                 delete check.failed_start_offset;
+                delete check.start_phases_proven;
+                delete check.unresolved_start_phases;
                 if (trace) delete trace.interval;
                 check.start_phases_checked = 1;
                 check[clock_run_proof] = { part: "first_span", status: "sampled", window_cycles: firstSpanCycles(result.stability_check) };
