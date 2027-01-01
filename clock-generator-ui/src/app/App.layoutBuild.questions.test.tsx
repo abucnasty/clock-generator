@@ -340,7 +340,7 @@ it('raises belt-conflict when two joined belts disagree, announces it, and holds
     await waitFor(() => expect(questionEl('belt-addition:')).not.toBeNull(), SLOW);
 });
 
-it('hides answered questions with Updating while reading, and clears Updating if the read fails or is refused', async () => {
+it('shows Updating with no count while reading, keeps the last finished list pale without mixing live edits, and settles on refusal', async () => {
     const build = buildFromEntities([
         at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'electronic-circuit' }),
         ...belts(10, 4, -0.5, -1.5),
@@ -357,16 +357,18 @@ it('hides answered questions with Updating while reading, and clears Updating if
     const releases: (() => void)[] = [];
     beforeRead = () => new Promise<void>(resolve => { releases.push(resolve); });
     await click(within(document.querySelector<HTMLElement>('[data-layout-question="lane-item:10:1"]')!).getByRole('button', { name: /Copper cable/i }));
-    // Answered question is gone from open immediately, Updating… shows, and Header drops from 2 to 1 in lockstep
-    expect(document.querySelector('[data-layout-question="lane-item:10:1"]')).toBeNull();
+    // Header shows Updating… with no number; Panel keeps the last finished list pale under Updating…; Generate is disabled
     expect(document.querySelector('[data-layout-updating]')).not.toBeNull();
-    await waitFor(() => expect(header().getByText(/1 problem/i)).toBeTruthy(), SLOW);
+    expect(document.querySelector('[data-layout-stale="true"]')).not.toBeNull();
+    expect(document.querySelector('[data-layout-question="lane-item:10:1"]')).not.toBeNull();
+    expect(generateButton().disabled).toBe(true);
+    await waitFor(() => expect(header().getByText('Updating…')).toBeTruthy(), SLOW);
+    expect(header().queryByText(/\d+\s+problem/i)).toBeNull();
 
-    // Answer the final blocking question while the read is still held: only Updating… shows, never a fabricated "The build is not complete"
+    // Answer the final blocking question while the read is still held: never fabricates "The build is not complete"
     await click(within(document.querySelector<HTMLElement>('[data-layout-question="lane-item:10:2"]')!).getByRole('button', { name: /Iron plate/i }));
-    expect(document.querySelector('[data-layout-question]')).toBeNull();
     expect(document.querySelector('[data-layout-updating]')).not.toBeNull();
-    await waitFor(() => expect(header().queryByText(/problem/i)).toBeNull(), SLOW);
+    expect(header().getByText('Updating…')).toBeTruthy();
     expect(issuesBox()?.textContent).not.toContain('The build is not complete');
 
     // If the held read comes back refused, Updating… clears, stale questions do not reappear, and Header & Panel agree on 1 problem
@@ -374,12 +376,13 @@ it('hides answered questions with Updating while reading, and clears Updating if
     beforeRead = async () => {};
     await act(async () => { for (const release of releases) release(); });
     await waitFor(() => expect(document.querySelector('[data-layout-updating]')).toBeNull(), SLOW);
+    expect(document.querySelector('[data-layout-stale="true"]')).toBeNull();
     expect(issuesBox()?.textContent).toContain('Simulated read refusal.');
     expect(document.querySelector('[data-layout-question]')).toBeNull();
     expect(header().getByText(/1 problem/i)).toBeTruthy();
 });
 
-it('keeps two rapid answers out of the open list while reading, shows a feed conflict when the final read returns one, and shows an edit refusal reason', async () => {
+it('keeps the last finished list pale across two rapid answers, shows a feed conflict when the final read returns one, and shows an edit refusal reason', async () => {
     // Two open questions: drill-ore (20) + lane-item (10:1, 10:2)
     const build = buildFromEntities([
         at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'electronic-circuit' }),
@@ -402,14 +405,14 @@ it('keeps two rapid answers out of the open list while reading, shows a feed con
     await click(within(questionEl('drill-ore:')!).getByRole('button', { name: /Drill 1 mines/i }));
     await click(await waitFor(() => screen.getByRole('button', { name: /^Iron ore/i }), SLOW));
     await click(screen.getByRole('button', { name: 'Apply' }));
-    expect(questionEl('drill-ore:')).toBeNull();
     expect(document.querySelector('[data-layout-updating]')).not.toBeNull();
+    expect(document.querySelector('[data-layout-stale="true"]')).not.toBeNull();
+    await waitFor(() => expect(header().getByText('Updating…')).toBeTruthy(), SLOW);
 
-    // Answer second question before the first read finishes: neither may reappear as open
+    // Answer second question before the first read finishes: Updating… stays without jumping
     await click(within(document.querySelector<HTMLElement>('[data-layout-question="lane-item:10:1"]')!).getByRole('button', { name: /Copper cable/i }));
-    expect(questionEl('drill-ore:')).toBeNull();
-    expect(document.querySelector('[data-layout-question="lane-item:10:1"]')).toBeNull();
     expect(document.querySelector('[data-layout-updating]')).not.toBeNull();
+    expect(header().getByText('Updating…')).toBeTruthy();
 
     // Simulate the final read returning a feed_conflict on lane-item:10:1 while drill-ore is settled
     const realFinal = async (query: Extract<EngineQuery, { kind: 'layout-read' }>) => {

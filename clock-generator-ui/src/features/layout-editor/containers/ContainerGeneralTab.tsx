@@ -14,7 +14,6 @@ import { useConfigurationState } from '@/features/configuration';
 import { useGameNames, useItemStackSizes } from '@/hooks/useGameNames';
 import { sharedDrillSlotsRows, sharedItemSlotsRows } from '@/utils/advisory';
 import {
-    isBufferChest,
     isRocketSilo,
     type InfinityChestFormData,
 } from '@/utils/configForm/formData';
@@ -26,15 +25,13 @@ import { EntityIcon } from '../EntityIcon';
 import { useFieldDraft } from '../inserters/inserterDrafts';
 import { RowEntityLink } from '../machines/MachineEntityLink';
 import {
-    chestInfinityRowsOf,
-    chestRequestRowsOf,
-    chestSlotFilterRowsOf,
     editInfinityRow,
     editRequestRow,
     editSlotFilters,
     rawRecordDisplayOf,
 } from '../model/chestFilters';
 import type { EditorEntity } from '../model/entities';
+import { shownChestOf } from '../model/entityShown';
 import { overrideFieldId, overridesOf } from '../model/overrides';
 import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
 import { stateEdit } from '../model/statements';
@@ -422,7 +419,6 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
     const stack_sizes = useItemStackSizes();
     const disabled = view === 'diagram';
     const category = containerCategoryOf(entity.prototype);
-    const row = chestRowOf(entity, facts);
     const max_slots = prototypeSlotCountOf(entity.prototype, entity.quality, edit_data);
     const unused = unusedChestFieldsOf(entity, facts);
     const is_unsupplied = facts.unsupplied_chests.has(entity.entity_number);
@@ -432,25 +428,20 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
         const names = Object.keys(stack_sizes);
         return names.length > 0 ? new Set(names) : undefined;
     }, [stack_sizes]);
+    const shown = useMemo(
+        () => shownChestOf(entity, build, facts, known_items),
+        [entity, build, facts, known_items],
+    );
 
     const raw_display = useMemo(
         () => rawRecordDisplayOf(build, entity.entity_number),
         [build, entity.entity_number],
     );
-    const request_rows = useMemo(
-        () => category === 'requester' ? chestRequestRowsOf(build, entity.entity_number, known_items) : null,
-        [category, build, entity.entity_number, known_items],
-    );
-    const infinity_rows = useMemo(
-        () => category === 'infinity' ? chestInfinityRowsOf(build, entity.entity_number) : null,
-        [category, build, entity.entity_number],
-    );
-    const slot_filter_rows = useMemo(
-        () => isSlotVehicleCategory(category) ? chestSlotFilterRowsOf(build, entity.entity_number) : null,
-        [category, build, entity.entity_number],
-    );
+    const request_rows = category === 'requester' ? shown.requests : null;
+    const infinity_rows = category === 'infinity' ? shown.infinity : null;
+    const slot_filter_rows = isSlotVehicleCategory(category) ? shown.slot_filters : null;
 
-    const inferred_buffer_item = row !== null && isBufferChest(row) ? row.item_filter : null;
+    const inferred_buffer_item = shown.buffer_item_filter;
     const grid_chest = useMemo(
         () => slot_filter_rows !== null ? slotContainerForGrid(entity, slot_filter_rows.counted) : null,
         [entity, slot_filter_rows],

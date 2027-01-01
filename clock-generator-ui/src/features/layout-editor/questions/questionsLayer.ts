@@ -150,10 +150,45 @@ function paintUnassignedPill({ ctx }: PictureSurface, unassigned: number, entity
     ctx.fillText(text, left + pill_w * 0.5, top + pill_h * 0.5 + 0.5);
 }
 
+/** Draws a top-left muted pill on the picture while a newer read is awaited (no stale count) */
+function paintUpdatingPill({ ctx }: PictureSurface) {
+    const text = 'Updating…';
+    const font_size = 12;
+    ctx.font = `bold ${font_size}px sans-serif`;
+    const pill_h = 24;
+    const pill_w = measurePillWidth(ctx, text, font_size, 76);
+    const left = 12, top = 12;
+    drawRoundedRect(ctx, left, top, pill_w, pill_h, pill_h * 0.5);
+    ctx.fillStyle = 'rgba(220, 224, 232, 0.92)';
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, left + pill_w * 0.5, top + pill_h * 0.5 + 0.5);
+}
+
 /** Always-on picture layer marking ground-pickup inserters (blue dashed + `i`) and blocking questions/problems (amber + counted badges) */
 export function questionsLayerOf(editor: Editor): PictureLayer | null {
     const { facts, build_state, entities, entityOf, scene } = editor;
     const ground_keys = new Set(groundPickupNotesOf(facts.notes, entityOf).map(({ entity }) => entity.key));
+
+    if (build_state?.kind === 'reading') {
+        return {
+            key: 'questions',
+            paint(surface) {
+                for (const key of ground_keys) {
+                    const item = scene.by_key.get(key);
+                    if (item !== undefined) paintGroundMark(surface, item.rect);
+                }
+            },
+            paintOver(surface) {
+                paintUpdatingPill(surface);
+            },
+        };
+    }
 
     const issue_frames = new Set<string>();
     const entity_counts = new Map<string, { questions: number; problems: number }>();

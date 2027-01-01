@@ -3,18 +3,16 @@ import { Box, Typography } from '@mui/material';
 import { entityLabel } from 'clock-generator/light';
 import { useConfigurationState } from '@/features/configuration';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
-import { inferInserterItems } from '@/utils/inferInserterItems';
 import { BLACKLIST_NOTE } from '@/utils/inserterFilters';
-import { nearLaneItems } from '@/utils/nearLane';
 import { pickupTypeLabel, pickupTypeOf, unsupportedPickupOf } from '@/utils/pickupGeometry';
 import { countOf } from '@/utils/undoSnapshot';
 import { useBuildEditor } from '../editorPart';
-import { rowsOf, type EditorEntity } from '../model/entities';
-import { inserterFiltersOriginOf } from '../model/resolved';
+import type { EditorEntity } from '../model/entities';
+import { shownInserterOf } from '../model/entityShown';
 import { Facts, Items, ItemWith } from '../tables/cells';
 import { RowEntityLink } from '../machines/MachineEntityLink';
 import { InserterFrontEndSupplyField } from './InserterFields';
-import { inserterRowOf, type InserterEntity } from './inserterState';
+import type { InserterEntity } from './inserterState';
 
 const isInserter = (entity: EditorEntity): entity is InserterEntity => entity.kind === 'inserter';
 
@@ -23,17 +21,11 @@ function SingleInserterConnections({ entity }: { entity: InserterEntity }) {
     const single = useMemo(() => [entity], [entity]);
     const { getRecipeInfo } = useConfigurationState();
     const crafting_machines = useCraftingMachines();
-    const row = inserterRowOf(entity, facts);
-    const read_rows = useMemo(
-        () => row === null ? null : (entity.row !== null ? rowsOf(entities) : facts.whole_rows),
-        [row, entity.row, entities, facts.whole_rows],
+    const shown = useMemo(
+        () => shownInserterOf(entity, entities, facts, getRecipeInfo, crafting_machines),
+        [entity, entities, facts, getRecipeInfo, crafting_machines],
     );
-    const inferred = useMemo(() => {
-        if (row === null || read_rows === null) return [];
-        return inferInserterItems(row, read_rows.machines, read_rows.belts, read_rows.chests, getRecipeInfo, read_rows.inserters, crafting_machines, read_rows.drills);
-    }, [row, read_rows, getRecipeInfo, crafting_machines]);
-
-    const moves = inserterFiltersOriginOf(entity, row, inferred);
+    const { row, moves, near_lane_items: lanes } = shown;
     const moves_value = moves.items.length > 0
         ? <Box component="span" sx={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
             <Items items={moves.items} />
@@ -66,7 +58,6 @@ function SingleInserterConnections({ entity }: { entity: InserterEntity }) {
     }
 
     const { source, sink } = row;
-    const lanes = read_rows === null ? null : nearLaneItems(source, read_rows.belts);
     const near_item = lanes?.[(source.near_lane ?? 1) - 1];
 
     return <Box sx={{ display: 'grid', gap: 1.5 }}>

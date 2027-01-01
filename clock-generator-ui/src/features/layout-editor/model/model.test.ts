@@ -102,31 +102,43 @@ it('asks for whole copies', () => {
 });
 
 it.each([
-    ['answer', true],
-    ['answer', false],
-    ['edit', true],
-    ['edit', false],
-    ['undo', true],
-    ['undo', false],
-    ['research', true],
-    ['research', false],
-] as const)('while waiting for a newer read (%s, known problems: %s), shows only certain problems and never invents "The build is not complete"', (_reason, has_known) => {
-    const form = read(cableBuild());
-    const partial_read: engine.PartialBuildRead = { ...(form._layout!.read as engine.LayoutBuildRead), status: 'partial', missing: [] };
-    const known_issues = has_known
-        ? [{ text: 'Items per Second is more than the machines can make (at most 1/s)', target: { kind: 'target-rate' as const }, field_target: { kind: 'target-rate' as const }, blocks_generation: true }]
+    ['edit', 'empty'],
+    ['edit', 'problems'],
+    ['answer', 'empty'],
+    ['answer', 'problems'],
+    ['delete', 'empty'],
+    ['delete', 'problems'],
+    ['undo', 'empty'],
+    ['undo', 'problems'],
+    ['research', 'empty'],
+    ['research', 'problems'],
+] as const)('while awaiting a newer read (%s, previous list: %s), shows Updating… with no number, keeps previous snapshot unmixed, and never invents "The build is not complete"', (reason, previous_kind) => {
+    const base = read(cableBuild());
+    const partial_read: engine.PartialBuildRead = { ...(base._layout!.read as engine.LayoutBuildRead), status: 'partial', missing: [] };
+    const previous_problems = previous_kind === 'problems'
+        ? [{ key: 'note:machine:no-recipe:1', kind: 'problem' as const, text: 'Choose a recipe for Machine 1.', target: { kind: 'layout-entity' as const, entity_number: 1 }, entity_number: 1, mention_name: 'Machine 1' }]
         : [];
-    const while_reading = buildStateOf({ build: form._layout!.build, read: partial_read }, form.setpoint, known_issues, { reading: true });
-    if (has_known) {
-        expect(while_reading).toMatchObject({
-            kind: 'problems',
-            problems: [expect.objectContaining({ text: 'Items per Second is more than the machines can make (at most 1/s)' })],
-        });
-    } else {
-        expect(while_reading).toEqual({ kind: 'reading' });
+    // On delete, entity 1 is gone from the live build (another entity remains so the build is not empty)
+    const live_build = reason === 'delete'
+        ? { ...base._layout!.build, entities: base._layout!.build.entities.filter(e => e.entity_number !== 1) }
+        : base._layout!.build;
+    const while_reading = buildStateOf({ build: live_build, read: partial_read }, base.setpoint, [], {
+        reading: true,
+        previous: previous_problems,
+    });
+    expect(while_reading.kind).toBe('reading');
+    expect(buildStateText(while_reading)).toBe('Updating…');
+    if (while_reading.kind === 'reading') {
+        expect(while_reading.previous).toHaveLength(previous_problems.length);
+        if (previous_kind === 'problems') {
+            expect(while_reading.previous![0].text).toBe('Choose a recipe for Machine 1.');
+            // A line whose entity is gone is not a link; otherwise its link stays
+            expect(while_reading.previous![0].target).toEqual(reason === 'delete' ? null : { kind: 'layout-entity', entity_number: 1 });
+            expect(while_reading.previous![0].entity_number).toBe(reason === 'delete' ? null : 1);
+        }
     }
     // Only a finished read that is not ready and names no problem produces the fallback sentence
-    const finished = buildStateOf({ build: form._layout!.build, read: partial_read }, form.setpoint, [], { reading: false });
+    const finished = buildStateOf({ build: base._layout!.build, read: partial_read }, base.setpoint, [], { reading: false });
     expect(finished).toMatchObject({
         kind: 'problems',
         problems: [expect.objectContaining({ key: 'read:incomplete', text: 'The build is not complete: the clock generator cannot use it as it is.' })],

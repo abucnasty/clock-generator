@@ -7,7 +7,7 @@ import type { BeltConflict, BuildFacts, BuildQuestion } from '../model/facts';
 import { beltConflictHeading, conflictValueText, unusedFieldLabel } from './formatConflict';
 import { questionsLayerOf } from './questionsLayer';
 import {
-    allQuestionsOf, collectIssues, groundPickupNotesOf, partitionQuestions, snapshotQuestions,
+    allQuestionsOf, collectIssues, groundPickupNotesOf,
 } from './questionState';
 
 const itemLabel = (item: { name: string; quality?: string } | string) =>
@@ -100,48 +100,10 @@ describe('questionState ordering, pending transitions, and read errors', () => {
         expect(ordered.map(q => q.blocks)).toEqual([true, true, true, false]);
     });
 
-    it('moves answered questions to pending while reading, restores them on Undo or failed/refused read, and brings back feed conflicts', () => {
-        const drill_unanswered = makeEntity({ entity_number: 20, kind: 'drill', stated: {} });
-        const drill_answered = makeEntity({ entity_number: 20, kind: 'drill', stated: { ore: itemRef('iron-ore') } });
-        const facts_current = makeFacts({ questions: [drill_q], read_state: 'current' });
-        const snapshot = snapshotQuestions([drill_q], n => n === 20 ? drill_unanswered : null, facts_current.beltOf);
-
-        // while next read is in flight, answered question is pending (not open)
-        const while_reading = partitionQuestions([drill_q], makeFacts({ questions: [drill_q], read_state: 'reading' }), n => n === 20 ? drill_answered : null, snapshot);
-        expect(while_reading.open).toEqual([]);
-        expect(while_reading.pending.map(q => q.key)).toEqual(['drill-ore:20']);
-
-        // Undo before read arrives restores it to open immediately
-        const after_undo = partitionQuestions([drill_q], makeFacts({ questions: [drill_q], read_state: 'reading' }), n => n === 20 ? drill_unanswered : null, snapshot);
-        expect(after_undo.open.map(q => q.key)).toEqual(['drill-ore:20']);
-        expect(after_undo.pending).toEqual([]);
-
-        // If the read fails or is refused after an answer, Updating clears and stale questions do not reappear alongside the refusal
+    it('clears questions when a finished read failed, was refused, or had a problem', () => {
         for (const read_state of ['failed', 'refused', 'problem'] as const) {
-            const after_fail = partitionQuestions([drill_q], makeFacts({ questions: [drill_q], read_state, read_error: 'Read failed.' }), n => n === 20 ? drill_answered : null, snapshot);
-            expect(after_fail.pending).toEqual([]);
-            expect(after_fail.open).toEqual([]);
+            expect(allQuestionsOf(makeFacts({ questions: [drill_q], read_state, read_error: 'Read failed.' }), () => null)).toEqual([]);
         }
-
-        // If a later current read returns the same question with a feed conflict, refreshing the snapshot shows it open again
-        const belt_entity = makeEntity({ entity_number: 30, kind: 'belt' });
-        const conflict_q: BuildQuestion = { ...belt_q, feed_conflict: { entity_number: 99, item: itemRef('copper-plate'), source: 'inserter' } };
-        const beltOf: BuildFacts['beltOf'] = () => ({
-            line: 30, tiles: [30], flow_direction: [],
-            lanes: [{ lane: 1, at: 0, stated: { item: [{ value: itemRef('iron-plate'), tiles: [30] }] } }, { lane: 2, at: 1, stated: {} }],
-        });
-        const next_facts = makeFacts({ questions: [conflict_q], read_state: 'current', beltOf });
-        const next_snapshot = snapshotQuestions([conflict_q], n => n === 30 ? belt_entity : null, beltOf);
-        const reopened = partitionQuestions([conflict_q], next_facts, n => n === 30 ? belt_entity : null, next_snapshot);
-        expect(reopened.open.map(q => q.key)).toEqual(['lane-item:30:1']);
-        expect(reopened.pending).toEqual([]);
-    });
-
-    it('drops a question immediately if its entity was deleted before the read completes', () => {
-        const snapshot = new Map([['drill-ore:20', 'null']]);
-        const result = partitionQuestions([drill_q], makeFacts({ questions: [drill_q], read_state: 'reading' }), () => null, snapshot);
-        expect(result.open).toEqual([]);
-        expect(result.pending).toEqual([]);
     });
 });
 
@@ -180,14 +142,17 @@ describe('collectIssues, ground pickups, unused statements, and future stated bl
             itemLabel,
         });
         expect(issues.problems.map(p => p.text)).toEqual([
+            'Choose a recipe for Machine 999.',
             expect.stringContaining('Requester chest 77'),
             'Belt 1, lane 1 is stated with stacks of 4, but only fast-inserter feeds it, which lays single items.',
         ]);
-        // Requester chest 77 is gone, so it has no entity link target or mentions
+        // Machine 999 and Requester chest 77 are gone, so they have no entity link target or mentions
         expect(issues.problems[0].entity_number).toBeNull();
         expect(issues.problems[0].mentions).toEqual([]);
+        expect(issues.problems[1].entity_number).toBeNull();
+        expect(issues.problems[1].mentions).toEqual([]);
         // Stated blocker for Belt 1 keeps its entity link
-        expect(issues.problems[1].entity_number).toBe(10);
+        expect(issues.problems[2].entity_number).toBe(10);
         // A refused read surfaces only the read error (matching Header's count)
         const refused = collectIssues({
             entities: [inserter, belt],

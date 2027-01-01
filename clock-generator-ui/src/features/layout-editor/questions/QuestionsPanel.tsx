@@ -122,7 +122,7 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
         }
     }, [reveal, revealed_index, editor.facts.read_state]);
 
-    const updating = editor.facts.read_state === 'reading';
+    const updating = editor.build_state.kind === 'reading' || editor.facts.read_state === 'reading';
     const total_notes = unused_notes.length + notes_and_warnings.length;
     const has_anything = open_questions.length > 0 || updating || problems.length > 0 || ground_notes.length > 0 || total_notes > 0;
     const focused_in_panel = useRef(false);
@@ -131,17 +131,24 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) focused_in_panel.current = false;
     };
     useLayoutEffect(() => {
-        if (has_anything || empty_text !== null || !focused_in_panel.current) return;
-        focused_in_panel.current = false;
+        if (!focused_in_panel.current) return;
         const active = document.activeElement;
         if (active === null || active === document.body || !active.isConnected) {
-            document.querySelector<HTMLElement>('[data-route-diagram]')?.focus({ preventScroll: true });
+            if (!has_anything && empty_text === null) {
+                focused_in_panel.current = false;
+                document.querySelector<HTMLElement>('[data-route-diagram]')?.focus({ preventScroll: true });
+            } else {
+                document.getElementById(ELEMENT_IDS.layoutIssues)?.focus({ preventScroll: true });
+            }
         }
-    }, [has_anything, empty_text]);
+    });
 
     if (!has_anything && empty_text === null) return null;
 
     const handleAnswer = (edit: LayoutEdit) => {
+        if (focused_in_panel.current) {
+            document.getElementById(ELEMENT_IDS.layoutIssues)?.focus({ preventScroll: true });
+        }
         editor.edit(edit);
     };
 
@@ -166,6 +173,7 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
             <Typography variant="body2" color="textSecondary">Updating…</Typography>
         </Box>}
 
+        <Box data-layout-stale={updating ? 'true' : undefined} sx={{ opacity: updating ? 0.55 : 1, transition: updating ? 'opacity 150ms ease 200ms' : 'none' }}>
         {open_questions.length > 0 && <Box component="section" aria-label="Open questions">
             <Box sx={{ px: 1.5, py: 0.75, bgcolor: 'var(--studio-bar)', borderBottom: '1px solid var(--studio-frame)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
                 <Typography component="h3" variant="subtitle2" sx={{ fontWeight: 700 }}>
@@ -247,6 +255,7 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
                 </Box>}
             </>}
         </Box>}
+        </Box>
         </>}
     </Box>;
 }

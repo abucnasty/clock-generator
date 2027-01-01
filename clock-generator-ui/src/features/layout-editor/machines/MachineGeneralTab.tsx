@@ -12,12 +12,13 @@ import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { useGameNames } from '@/hooks/useGameNames';
 import type { MachineFormData } from '@/utils/configForm/formData';
 import { machineRecipeElementId } from '@/utils/firstProblem';
-import { burnsFuel, craftingMachineOf } from '@/utils/machinePrototype';
+import { craftingMachineOf } from '@/utils/machinePrototype';
 import { formatNumberText } from '@/utils/numberText';
 import { useEditor } from '../editorPart';
 import type { EntityOf } from '../model/entities';
+import { shownMachineOf } from '../model/entityShown';
 import { overridesOf } from '../model/overrides';
-import { calculatedValueOf, calculatedValueOr, resolvedFieldOf } from '../model/resolved';
+import { calculatedValueOf, calculatedValueOr } from '../model/resolved';
 import { recipeEdit, stateEdit } from '../model/statements';
 import { OverrideField, UsedForTheClock } from '../OverrideField';
 import { SetpointWarningSlot } from './SetpointWarningSlot';
@@ -30,19 +31,20 @@ export function MachineGeneralTab({ entity }: { entity: EntityOf<'machine'> }) {
     const { engine_config, recipe_names, getRecipeInfo } = useConfigurationState();
     const crafting_machines = useCraftingMachines();
     const { recipeLabel } = useGameNames();
-    const prod_field = resolvedFieldOf(entity, facts, 'productivity');
-    const speed_field = resolvedFieldOf(entity, facts, 'crafting_speed');
-    const energy_field = resolvedFieldOf(entity, facts, 'energy_consumption_bonus');
+    const shown = useMemo(() => shownMachineOf(entity, facts, crafting_machines), [entity, facts, crafting_machines]);
+    const {
+        row,
+        is_furnace,
+        is_burner,
+        recipe,
+        speed_field,
+        productivity_field: prod_field,
+        energy_field,
+    } = shown;
 
-    const { prototype, quality, stated, row } = entity;
-    const is_furnace = craftingMachineOf(crafting_machines, prototype)?.type === 'furnace';
+    const { prototype, quality, stated } = entity;
     const circuit_options = facts.circuit_recipes.get(entity.entity_number);
     const is_circuit_recipe = circuit_options !== undefined || facts.blockers.missing_circuit_recipes.includes(entity.entity_number);
-    // Non-furnace recipes come from the open build so edits show immediately; fixed-recipe machines
-    // (such as captive-biter-spawner) fall back to the current read's row without reviving stale edits.
-    const recipe = is_furnace ? (row?.recipe ?? null)
-        : (stated.recipe ?? (facts.read_state === 'current' && row?.prototype === prototype ? row.recipe : null));
-    const is_burner = burnsFuel({ prototype }, crafting_machines);
     const stated_fuel = stated.fuel;
     const needs_auto_fuel = is_burner && stated_fuel === undefined && row !== null && hasAutomaticFuel(row, crafting_machines);
     const auto_fuels = useMachineRowFuels(engine_config, needs_auto_fuel)?.fuels;

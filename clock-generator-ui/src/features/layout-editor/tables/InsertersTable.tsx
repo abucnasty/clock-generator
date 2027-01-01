@@ -3,39 +3,28 @@ import { Box, Typography } from '@mui/material';
 import { useConfigurationState } from '@/features/configuration';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { useGameNames } from '@/hooks/useGameNames';
-import { inferInserterItems } from '@/utils/inferInserterItems';
 import { BLACKLIST_NOTE } from '@/utils/inserterFilters';
 import { inserterTimingLabels } from '@/utils/inserterMetadata';
-import { nearLaneItems } from '@/utils/nearLane';
 import { FRONT_END_SUPPLY_LABELS, isFrontPickup, pickupTypeLabel, pickupTypeOf, unsupportedPickupOf } from '@/utils/pickupGeometry';
 import { useBuildEditor } from '../editorPart';
-import { hasHandOverride } from '../inserters/inserterState';
 import { listedOf, type EntityOf } from '../model/entities';
-import { calculatedValueOf, hasStaleReadType, inserterFiltersOriginOf, readHandOf, resolvedFieldOf } from '../model/resolved';
+import { shownInserterOf, type ShownInserter } from '../model/entityShown';
+import { calculatedValueOf } from '../model/resolved';
 import { EndOf, EntityTile, Facts, Items, ItemWith, Quiet } from './cells';
 import { EntityTable, type EntityColumn } from './EntityTable';
 import { OverrideValue } from './OverrideValue';
-import { useReadBuild } from './useReadBuild';
 import { useRuleFacts } from './useRuleFacts';
-import { enabledText, textOr } from './values';
+import { textOr } from './values';
 
 type Inserter = EntityOf<'inserter'>;
-type InserterRow = NonNullable<Inserter['row']>;
 
 const LEFT_OUT = 'Left out of the clock';
 
 const handText = (hand: number | null) => hand === null ? 'unavailable' : String(hand);
 
 /** Each hand moves these, by its filters or by what its two ends have in common; works even when left out of the clock */
-function Moved({ entity, row }: { entity: Inserter; row: InserterRow | null }) {
-    const { machines, belts, chests, inserters, drills } = useReadBuild();
-    const { getRecipeInfo } = useConfigurationState();
-    const crafting_machines = useCraftingMachines();
-    const inferred = useMemo(
-        () => row === null ? [] : inferInserterItems(row, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills),
-        [row, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills],
-    );
-    const moves = inserterFiltersOriginOf(entity, row, inferred);
+function Moved({ shown }: { shown: ShownInserter }) {
+    const { moves } = shown;
     const text = moves.items.length > 0 ? moves.label : moves.empty_label;
     return <Box component="span" sx={{ display: 'inline-flex', verticalAlign: 'middle', alignItems: 'center', gap: 1 }}>
         {moves.items.length > 0 && <Items items={moves.items} />}
@@ -44,83 +33,88 @@ function Moved({ entity, row }: { entity: Inserter; row: InserterRow | null }) {
 }
 
 function InserterDetails({ entity }: { entity: Inserter }) {
-    const { facts } = useBuildEditor();
-    const { row } = entity;
+    const { entities, facts } = useBuildEditor();
+    const { getRecipeInfo } = useConfigurationState();
+    const crafting_machines = useCraftingMachines();
     const { itemLabel } = useGameNames();
-    const { belts } = useReadBuild();
     const ruleFacts = useRuleFacts('inserter');
-    const supply = resolvedFieldOf(entity, facts, 'front_end_supply');
-    const hand_res = resolvedFieldOf(entity, facts, 'override_stack_size');
-    const enable_res = resolvedFieldOf(entity, facts, 'enable_control');
-    const hand = readHandOf(entity, facts) ?? hand_res.value;
-    if (row === null) {
-        const labels = inserterTimingLabels({ prototype: entity.prototype, quality: entity.quality ?? 'normal' }, itemLabel);
+    const shown = shownInserterOf(entity, entities, facts, getRecipeInfo, crafting_machines);
+    const labels = inserterTimingLabels(shown.row ?? { prototype: entity.prototype, quality: entity.quality ?? 'normal' }, itemLabel);
+    const hand_origin = shown.hand_is_set ? 'set' : 'automatic';
+    if (shown.source === null || shown.sink === null) {
         return <Box sx={{ display: 'grid', gap: 1 }}>
             <Typography variant="body2">{LEFT_OUT}.</Typography>
             <Facts facts={[
                 ['Type', labels.type],
                 ['Quality', labels.quality],
-                supply.is_stated && supply.value !== null && ['Front-end supply', `${FRONT_END_SUPPLY_LABELS[supply.value]}, set`],
-                (hand !== null || hand_res.is_stated) && ['Hand size', `${handText(hand)}, ${hasHandOverride(entity) ? 'set' : 'automatic'}`],
-                enable_res.is_stated && ['Enabled', `${enabledText({ overrides: enable_res.value ? { enable_control: enable_res.value } : undefined })}, set`],
+                shown.supply_field.is_stated && shown.supply_field.value !== null && ['Front-end supply', `${FRONT_END_SUPPLY_LABELS[shown.supply_field.value]}, set`],
+                (shown.hand !== null || shown.hand_field.is_stated) && ['Hand size', `${handText(shown.hand)}, ${hand_origin}`],
+                shown.enable_field.is_stated && shown.enabled_text !== null && ['Enabled', `${shown.enabled_text}, set`],
             ]} />
         </Box>;
     }
-    const { source, sink } = row;
-    const labels = inserterTimingLabels(row, itemLabel);
-    const lanes = nearLaneItems(source, belts);
-    const near = lanes?.[(source.near_lane ?? 1) - 1];
-    return <Facts facts={[
-        ['Type', labels.type],
-        ['Quality', labels.quality],
-        source.type === 'belt' && ['Picks up from', pickupTypeLabel(pickupTypeOf(source), unsupportedPickupOf(source))],
-        source.type === 'belt' && isFrontPickup(source) && ['Front-end supply', supply.value ? `${FRONT_END_SUPPLY_LABELS[supply.value]}, ${supply.is_stated ? 'set' : 'automatic'}` : 'Not set'],
-        lanes !== null && ['Nearest lane of the belt', source.near_lane === undefined ? 'Not set' : <>Lane {source.near_lane}: {near ? <ItemWith item={near} /> : 'empty'}</>],
-        sink.drop !== undefined && ['Drops on', `${sink.drop.lane === undefined ? 'either lane' : `lane ${sink.drop.lane}`}, position ${sink.drop.position}`],
-        ['Hand size', `${handText(hand)}, ${hasHandOverride(entity) ? 'set' : 'automatic'}`],
-        ...ruleFacts(row),
-    ]} />;
+    const { source, sink } = shown;
+    const near = shown.near_lane_items?.[(source.near_lane ?? 1) - 1];
+    return <Box sx={{ display: 'grid', gap: 1 }}>
+        {!shown.in_clock && <Typography variant="body2">{LEFT_OUT}.</Typography>}
+        <Facts facts={[
+            ['Type', labels.type],
+            ['Quality', labels.quality],
+            source.type === 'belt' && ['Picks up from', pickupTypeLabel(pickupTypeOf(source), unsupportedPickupOf(source))],
+            source.type === 'belt' && isFrontPickup(source) && ['Front-end supply', shown.supply_field.value ? `${FRONT_END_SUPPLY_LABELS[shown.supply_field.value]}, ${shown.supply_field.is_stated ? 'set' : 'automatic'}` : 'Not set'],
+            shown.near_lane_items !== null && ['Nearest lane of the belt', source.near_lane === undefined ? 'Not set' : <>Lane {source.near_lane}: {near ? <ItemWith item={near} /> : 'empty'}</>],
+            sink.drop !== undefined && ['Drops on', `${sink.drop.lane === undefined ? 'either lane' : `lane ${sink.drop.lane}`}, position ${sink.drop.position}`],
+            ['Hand size', `${handText(shown.hand)}, ${hand_origin}`],
+            ...(shown.clocked_row !== null ? ruleFacts(shown.clocked_row) : []),
+        ]} />
+    </Box>;
 }
 
 /** What the lead of an inserter says under its number while the last check refused it */
-function InserterLead({ inserter }: { inserter: Inserter }) {
+function InserterLead({ inserter, clocked_id }: { inserter: Inserter; clocked_id: number | null }) {
     const { itemLabel } = useGameNames();
     const { refused_inserter_ids } = useConfigurationState();
     const labels = inserterTimingLabels({ prototype: inserter.prototype, quality: inserter.quality ?? 'normal' }, itemLabel);
     return <><EntityTile entity={inserter} /><span>{labels.type}
-        {inserter.row !== null && refused_inserter_ids.has(inserter.row.id) && <Box component="span" sx={{ display: 'block', fontSize: 13, color: 'error.main' }}>Refused by the last check</Box>}
+        {clocked_id !== null && refused_inserter_ids.has(clocked_id) && <Box component="span" sx={{ display: 'block', fontSize: 13, color: 'error.main' }}>Refused by the last check</Box>}
     </span></>;
 }
 
-const lead = { header: 'Inserter', cell: (inserter: Inserter) => <InserterLead inserter={inserter} /> };
-
 export function InsertersTable() {
     const { entities, facts } = useBuildEditor();
+    const { getRecipeInfo } = useConfigurationState();
+    const crafting_machines = useCraftingMachines();
     const inserters = useMemo(() => listedOf(entities, ['inserter']) as Inserter[], [entities]);
+    const shown_map = useMemo(
+        () => new Map(inserters.map(inserter => [inserter.entity_number, shownInserterOf(inserter, entities, facts, getRecipeInfo, crafting_machines)])),
+        [inserters, entities, facts, getRecipeInfo, crafting_machines],
+    );
+    const lead = useMemo(() => ({
+        header: 'Inserter',
+        cell: (inserter: Inserter) => <InserterLead inserter={inserter} clocked_id={shown_map.get(inserter.entity_number)?.clocked_id ?? null} />,
+    }), [shown_map]);
     const columns = useMemo((): EntityColumn<Inserter>[] => [
-        { key: 'from', header: 'From', cell: ({ row }) => row === null ? <Quiet>{LEFT_OUT}</Quiet> : <EndOf end={row.source} /> },
-        { key: 'items', header: 'Items', cell: inserter => <Moved entity={inserter} row={inserter.row} /> },
-        { key: 'to', header: 'To', cell: ({ row }) => row === null ? '—' : <EndOf end={row.sink} /> },
+        { key: 'from', header: 'From', cell: inserter => {
+            const shown = shown_map.get(inserter.entity_number)!;
+            return !shown.in_clock || shown.source === null ? <Quiet>{LEFT_OUT}</Quiet> : <EndOf end={shown.source} />;
+        } },
+        { key: 'items', header: 'Items', cell: inserter => <Moved shown={shown_map.get(inserter.entity_number)!} /> },
+        { key: 'to', header: 'To', cell: inserter => {
+            const shown = shown_map.get(inserter.entity_number)!;
+            return !shown.in_clock || shown.sink === null ? '—' : <EndOf end={shown.sink} />;
+        } },
         { key: 'hand', header: 'Hand size', align: 'right', cell: inserter => {
-            if (inserter.row === null && hasStaleReadType(inserter, facts)) return '—';
-            const resolved = resolvedFieldOf(inserter, facts, 'override_stack_size');
-            const hand = readHandOf(inserter, facts) ?? resolved.value;
-            if (hand === null && inserter.row === null && !resolved.is_stated) return '—';
-            const calc = calculatedValueOf(resolved);
-            return <OverrideValue entity={inserter} name="override_stack_size" label="Hand size" value={handText(hand)} calculated={textOr(calc ?? undefined, String)} />;
+            const shown = shown_map.get(inserter.entity_number)!;
+            if (shown.stale_type) return '—';
+            if (shown.hand === null && !shown.in_clock && !shown.hand_field.is_stated) return '—';
+            const calc = calculatedValueOf(shown.hand_field);
+            return <OverrideValue entity={inserter} name="override_stack_size" label="Hand size" value={handText(shown.hand)} calculated={textOr(calc ?? undefined, String)} />;
         } },
         { key: 'enabled', header: 'Enabled', cell: inserter => {
-            if (inserter.row === null && hasStaleReadType(inserter, facts)) return '—';
-            const resolved_enable = resolvedFieldOf(inserter, facts, 'enable_control');
-            if (inserter.row === null && !resolved_enable.is_stated) return '—';
-            const calc_enable = resolved_enable.calculated.kind === 'calculated'
-                ? enabledText({ overrides: resolved_enable.calculated.value ? { enable_control: resolved_enable.calculated.value } : undefined })
-                : null;
-            const value = inserter.row !== null
-                ? enabledText(inserter.row)
-                : enabledText({ overrides: resolved_enable.value ? { enable_control: resolved_enable.value } : undefined });
-            return <OverrideValue entity={inserter} name="enable_control" label="Enabled" value={value} calculated={calc_enable} />;
+            const shown = shown_map.get(inserter.entity_number)!;
+            if (shown.stale_type || shown.enabled_text === null) return '—';
+            return <OverrideValue entity={inserter} name="enable_control" label="Enabled" value={shown.enabled_text} calculated={shown.calculated_enabled_text} />;
         } },
-    ], [facts]);
+    ], [shown_map]);
     return <EntityTable label="Inserters" entities={inserters} lead={lead} columns={columns} details={InserterDetails} min_width={680} />;
 }

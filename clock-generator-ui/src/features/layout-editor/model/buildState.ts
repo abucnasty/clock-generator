@@ -30,8 +30,8 @@ export interface LayoutProblem extends Problem {
 
 export type BuildState =
     | { kind: 'empty' }
-    /** Not known yet: the first read of the build is not in */
-    | { kind: 'reading' }
+    /** Awaiting a read: Header and Picture badge show "Updating…" with no count; Panel keeps `previous` pale under "Updating…" */
+    | { kind: 'reading'; previous?: readonly LayoutProblem[] }
     /** Why the build has no clock yet, and where each is changed */
     | { kind: 'problems'; problems: readonly LayoutProblem[] }
     | { kind: 'ready' };
@@ -50,9 +50,10 @@ export interface BuildStateOptions {
     itemLabel?: (item: ItemRef | string) => string;
     entities?: readonly EditorEntity[];
     all_validation_issues?: readonly BuildValidationIssue[];
-    pending_question_keys?: ReadonlySet<string>;
-    /** True while the page is waiting for a newer read than the one passed in `read` (edit, answer, undo, research). */
+    /** True while the page is waiting for a newer read (edit, answer, delete, undo, research). */
     reading?: boolean;
+    /** Snapshot of problems from the last finished read, kept pale in the panel while reading without mixing with the live build. */
+    previous?: readonly LayoutProblem[];
 }
 
 const WHOLE_COPIES = 'Copies must be a whole number. To clock a part of a copy, paste the whole build and set Copies to 1.';
@@ -139,8 +140,16 @@ interface BlockingSource {
     setpoint: Parameters<typeof layoutTakesSetpoint>[0] & { item: unknown };
     validation_problems: readonly BuildStateValidationItem[];
     itemLabel: (item: ItemRef | string) => string;
-    pending_question_keys?: ReadonlySet<string>;
 }
+
+/** Strips links for any entity no longer present in the live build so deleted entities render as plain text while reading. */
+const withoutGoneLinks = (problems: readonly LayoutProblem[], hasEntity: (entity_number: number) => boolean): LayoutProblem[] =>
+    problems.map(problem => {
+        if (problem.entity_number === null || hasEntity(problem.entity_number)) return problem;
+        const copy: LayoutProblem = { ...problem, entity_number: null, target: null };
+        delete copy.mention_name;
+        return copy;
+    });
 
 function blockingStateFrom(source: BlockingSource): BuildState {
     if (source.is_empty) return { kind: 'empty' };
@@ -168,8 +177,7 @@ function blockingStateFrom(source: BlockingSource): BuildState {
     // 1. Open blocking questions — one item per question so Header, Panel, and Picture agree
     for (const question of source.questions) {
         if (!question.blocks) continue;
-        if (!source.hasEntity(question.subject.entity_number)) continue;
-        if (source.pending_question_keys?.has(question.key)) continue;
+        const live = source.hasEntity(question.subject.entity_number);
         const text = question.kind === 'belt-conflict'
             ? beltConflictHeading(question)
             : questionText(question, item => source.itemLabel(item));
@@ -178,35 +186,35 @@ function blockingStateFrom(source: BlockingSource): BuildState {
             kind: 'question',
             question_key: question.key,
             text,
-            target: { kind: 'layout-issues', entity_number: question.subject.entity_number },
-            entity_number: question.subject.entity_number,
+            target: live ? { kind: 'layout-issues', entity_number: question.subject.entity_number } : null,
+            entity_number: live ? question.subject.entity_number : null,
         });
     }
     for (const entity_number of source.blockers.missing_circuit_recipes) {
-        if (!source.hasEntity(entity_number)) continue;
+        const live = source.hasEntity(entity_number);
         const question_key = `circuit-recipe:${entity_number}`;
-        if (source.pending_question_keys?.has(question_key)) continue;
         add({
             key: `question:${question_key}`,
             kind: 'question',
             question_key,
             text: IMPORT_CAUSE_WORDS.missingCircuitRecipe(source.shownNumber(entity_number)),
-            target: { kind: 'layout-issues', entity_number },
-            entity_number,
+            target: live ? { kind: 'layout-issues', entity_number } : null,
+            entity_number: live ? entity_number : null,
         });
     }
 
     // 2. Read blockers and missing-recipe notes
     for (const { code, entity_number } of source.notes) {
-        if (!NO_RECIPE.has(code) || !source.hasEntity(entity_number)) continue;
+        if (!NO_RECIPE.has(code)) continue;
+        const live = source.hasEntity(entity_number);
         const name = source.machineName(entity_number);
         add({
             key: `note:${code}:${entity_number}`,
             kind: 'problem',
             text: code === 'machine:no-recipe' ? `Choose a recipe for ${name}.` : `Nothing shows yet what ${name} makes.`,
-            target: { kind: 'layout-entity', entity_number },
-            entity_number,
-            mention_name: name,
+            target: live ? { kind: 'layout-entity', entity_number } : null,
+            entity_number: live ? entity_number : null,
+            ...(live && { mention_name: name }),
         });
     }
     for (const blocker of source.blockers.requester_blockers) {
@@ -320,9 +328,11 @@ function blockingStateFrom(source: BlockingSource): BuildState {
         }
     }
 
+    // While awaiting a newer read, never mix the live build into the problem list or invent "The build is not complete"
+    if (source.read_state === 'reading') {
+        return { kind: 'reading', previous: found };
+    }
     if (found.length > 0) return { kind: 'problems', problems: found };
-    // While waiting for a newer read (for any reason), never invent "The build is not complete" or prematurely show Ready
-    if (source.read_state === 'reading') return { kind: 'reading' };
     if (!source.read_ready) {
         return {
             kind: 'problems',
@@ -349,35 +359,41 @@ export function buildStateOf(
     options: BuildStateOptions = {},
 ): BuildState {
     if (build.entities.length === 0) return { kind: 'empty' };
+    const live = new Set(build.entities.map(({ entity_number }) => entity_number));
+    if (options.reading && options.previous !== undefined) {
+        return { kind: 'reading', previous: withoutGoneLinks(options.previous, entity_number => live.has(entity_number)) };
+    }
     if (read === null) return { kind: 'reading' };
     if (read.kind === 'failed') {
-        return blockingStateFrom({
+        const failed = blockingStateFrom({
             is_empty: false, read_state: 'failed', read_error: `The build could not be read: ${read.message}`, read_ready: false,
             notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
             has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false,
             hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', entityNumberOf: () => null,
             setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel,
         });
+        return options.reading ? { kind: 'reading', previous: failed.kind === 'problems' ? failed.problems : [] } : failed;
     }
     if (read.kind === 'refused') {
-        return blockingStateFrom({
+        const refused = blockingStateFrom({
             is_empty: false, read_state: 'refused', read_error: read.reason, read_ready: false,
             notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
             has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false,
             hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', entityNumberOf: () => null,
             setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel,
         });
+        return options.reading ? { kind: 'reading', previous: refused.kind === 'problems' ? refused.problems : [] } : refused;
     }
     if (read.kind === 'problem') {
-        return blockingStateFrom({
+        const problem = blockingStateFrom({
             is_empty: false, read_state: 'problem', read_error: BLUEPRINT_PROMPTS[read.problem].text, read_ready: false,
             notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
             has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false,
             hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', entityNumberOf: () => null,
             setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel,
         });
+        return options.reading ? { kind: 'reading', previous: problem.kind === 'problems' ? problem.problems : [] } : problem;
     }
-    const live = new Set(build.entities.map(({ entity_number }) => entity_number));
     const shownNumber = (entity_number: number) =>
         read.numbers.machines[entity_number] ?? read.numbers.chests[entity_number] ?? read.numbers.inserters[entity_number]
         ?? read.numbers.belts[entity_number] ?? read.numbers.drills[entity_number] ?? entity_number;
@@ -413,7 +429,6 @@ export function buildStateOf(
         setpoint,
         validation_problems: problems,
         itemLabel: options.itemLabel ?? defaultLabel,
-        pending_question_keys: options.pending_question_keys,
     });
 }
 
@@ -425,7 +440,6 @@ export function buildStateFromFacts({
     validation_issues,
     setpoint,
     itemLabel,
-    pending_question_keys,
 }: {
     entities: readonly EditorEntity[];
     entityOf: (n: number) => EditorEntity | null;
@@ -433,7 +447,6 @@ export function buildStateFromFacts({
     validation_issues: readonly BuildValidationIssue[];
     setpoint: { item?: unknown; items_per_second?: Parameters<typeof layoutTakesSetpoint>[0]['items_per_second']; copies: number };
     itemLabel: (item: ItemRef | string) => string;
-    pending_question_keys?: ReadonlySet<string>;
 }): BuildState {
     const has_blockers = facts.questions.some(q => q.blocks)
         || facts.blockers.missing_circuit_recipes.length > 0
@@ -464,12 +477,12 @@ export function buildStateFromFacts({
         },
         validation_problems: validation_issues,
         itemLabel,
-        pending_question_keys,
     });
 }
 
 /** The words of the state in the app bar; null where there is nothing to say */
 export function buildStateText(state: BuildState): string | null {
     if (state.kind === 'problems') return countOf(state.problems.length, 'problem', 'problems');
+    if (state.kind === 'reading') return 'Updating…';
     return state.kind === 'ready' ? 'Ready' : null;
 }

@@ -27,7 +27,7 @@ import type { ChoiceStorage } from './pictureLayers/pictureChoices';
 import { useMachineRates, useSetpointLimits } from './pictureLayers/useMachineRates';
 import { usePictureCamera } from './pictureLayers/usePictureCamera';
 import { usePictureChoices } from './pictureLayers/usePictureChoices';
-import { allQuestionsOf, partitionQuestions, snapshotQuestions } from './questions/questionState';
+import { allQuestionsOf } from './questions/questionState';
 
 /** The open build and its edits, as the form gives them */
 export interface EditedLayout {
@@ -87,45 +87,36 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const entityOf = useCallback((entity_number: number) => by_number.get(entity_number) ?? null, [by_number]);
     const facts = useBuildFacts(build, read, layout.read);
 
-    // Single active question partition shared by Panel, Header, Issues tab, Picture, and entity marks
-    const all_questions = useMemo(() => allQuestionsOf(facts, entityOf), [facts, entityOf]);
-    const [question_snapshot, setQuestionSnapshot] = useState<{
-        facts_questions: typeof facts.questions;
-        missing: readonly number[];
-        map: ReadonlyMap<string, string>;
-    } | null>(null);
-    let active_snapshot = question_snapshot;
-    if (
-        facts.read_state === 'current'
-        && (question_snapshot === null || question_snapshot.facts_questions !== facts.questions || question_snapshot.missing !== facts.blockers.missing_circuit_recipes)
-    ) {
-        active_snapshot = {
-            facts_questions: facts.questions,
-            missing: facts.blockers.missing_circuit_recipes,
-            map: snapshotQuestions(all_questions, entityOf, facts.beltOf),
-        };
-        setQuestionSnapshot(active_snapshot);
+    // Snapshot of the last finished read's questions and build state — never mixed with the live build while awaiting a newer read
+    const open_questions = useMemo(() => allQuestionsOf(facts, entityOf), [facts, entityOf]);
+    const [last_settled_state, setLastSettledState] = useState<BuildState | null>(null);
+    const settled_state = useMemo((): BuildState | null => {
+        if (isEmptyBuild(build)) return { kind: 'empty' };
+        if (layout.read === null) return null;
+        return buildStateOf(
+            { build, read: layout.read },
+            rows.setpoint,
+            validation_issues,
+            { itemLabel, entities, all_validation_issues: validation_issues },
+        );
+    }, [build, layout.read, rows.setpoint, validation_issues, itemLabel, entities]);
+    if (isEmptyBuild(build)) {
+        if (last_settled_state !== null) setLastSettledState(null);
+    } else if (settled_state !== null && settled_state !== last_settled_state) {
+        setLastSettledState(settled_state);
     }
-    const read_snapshot = useMemo(() => active_snapshot?.map ?? new Map<string, string>(), [active_snapshot]);
-    const { open: open_questions, pending: pending_questions } = useMemo(
-        () => partitionQuestions(all_questions, facts, entityOf, read_snapshot),
-        [all_questions, facts, entityOf, read_snapshot],
-    );
-    const pending_question_keys = useMemo(
-        () => new Set(pending_questions.map(question => question.key)),
-        [pending_questions],
-    );
 
     const effective_read = layout.read ?? last?.read ?? null;
-    const build_state = useMemo((): BuildState => buildStateOf(
+    const build_state = useMemo((): BuildState => settled_state ?? buildStateOf(
         { build, read: effective_read },
         rows.setpoint,
         validation_issues,
         {
-            itemLabel, entities, all_validation_issues: validation_issues, pending_question_keys,
-            reading: layout.read === null,
+            itemLabel, entities, all_validation_issues: validation_issues,
+            reading: true,
+            previous: last_settled_state?.kind === 'problems' ? last_settled_state.problems : [],
         },
-    ), [build, effective_read, layout.read, rows.setpoint, validation_issues, itemLabel, entities, pending_question_keys]);
+    ), [settled_state, build, effective_read, rows.setpoint, validation_issues, itemLabel, entities, last_settled_state]);
     useLayoutEffect(() => {
         publishBuildState({ build, setpoint: rows.setpoint, validation_issues, state: build_state });
     }, [build, rows.setpoint, validation_issues, build_state]);

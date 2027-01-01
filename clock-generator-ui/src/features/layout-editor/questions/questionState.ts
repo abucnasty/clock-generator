@@ -9,7 +9,7 @@ import type { NamedEntity } from '@/utils/entityMentions';
 import type { FocusTarget } from '@/utils/firstProblem';
 import { buildStateFromFacts, type BuildState } from '../model/buildState';
 import type { EditorEntity } from '../model/entities';
-import type { BeltConflict, BuildFacts, BuildQuestion } from '../model/facts';
+import type { BuildFacts, BuildQuestion } from '../model/facts';
 import { entityOfTarget } from '../model/showTarget';
 import { unusedFieldLabel } from './formatConflict';
 
@@ -82,92 +82,6 @@ function orderQuestions(questions: readonly QuestionEntry[]): QuestionEntry[] {
     return [...questions.filter(question => question.blocks), ...questions.filter(question => !question.blocks)];
 }
 
-/**
- * Snapshot of the live stated value behind a question. Comparing the current build's snapshot to the snapshot taken when
- * `facts` arrived tells whether the user has already answered (or cleared) this question while the next read is in flight.
- */
-function questionStatedSignature(
-    question: QuestionEntry,
-    entityOf: (n: number) => EditorEntity | null,
-    beltOf: BuildFacts['beltOf'],
-): string {
-    const entity = entityOf(questionEntityNumber(question));
-    if (entity === null) return 'gone';
-    if (question.kind === 'circuit-recipe') {
-        return entity.kind === 'machine' ? JSON.stringify(entity.stated.recipe ?? null) : 'none';
-    }
-    switch (question.kind) {
-        case 'drill-ore':
-            return entity.kind === 'drill' ? JSON.stringify(entity.stated.ore ?? null) : 'none';
-        case 'output-end':
-            return entity.kind === 'belt' ? JSON.stringify(entity.stated.output_end ?? null) : 'none';
-        case 'lane-item': {
-            const lane = beltOf(entity)?.lanes[(question.subject.lane ?? 1) - 1];
-            return JSON.stringify(lane?.stated.item?.map(entry => entry.value) ?? []);
-        }
-        case 'lane-export': {
-            const lane = beltOf(entity)?.lanes[(question.subject.lane ?? 1) - 1];
-            return JSON.stringify(lane?.stated.secondary_setpoint?.map(entry => entry.value) ?? []);
-        }
-        case 'lane-sharing': {
-            const belt = beltOf(entity);
-            return JSON.stringify(belt?.lanes.map(lane => lane.stated.sharing?.map(entry => entry.value) ?? []) ?? []);
-        }
-        case 'belt-conflict':
-            return conflictSignature(question, beltOf(entity));
-    }
-}
-
-function conflictSignature(question: BeltConflict, belt: ReturnType<BuildFacts['beltOf']>): string {
-    if (belt === null) return 'none';
-    if (question.field === 'flow_direction') {
-        return belt.flow_direction.length <= 1 ? `settled:${JSON.stringify(belt.flow_direction[0]?.value ?? null)}` : `conflict:${belt.flow_direction.length}`;
-    }
-    const stated = belt.lanes[(question.subject.lane ?? 1) - 1].stated[question.field] ?? [];
-    return stated.length <= 1 ? `settled:${JSON.stringify(stated[0]?.value ?? null)}` : `conflict:${stated.length}`;
-}
-
-/** Captures the stated signatures of every question at the moment `facts` arrives */
-export function snapshotQuestions(
-    questions: readonly QuestionEntry[],
-    entityOf: (n: number) => EditorEntity | null,
-    beltOf: BuildFacts['beltOf'],
-): ReadonlyMap<string, string> {
-    return new Map(questions.map(question => [question.key, questionStatedSignature(question, entityOf, beltOf)]));
-}
-
-/**
- * Splits `questions` into those still open and those already answered in the live build while the next read runs.
- * When the read has failed or been refused, questions are never hidden behind an "Updating…" state.
- */
-export function partitionQuestions(
-    questions: readonly QuestionEntry[],
-    facts: BuildFacts,
-    entityOf: (n: number) => EditorEntity | null,
-    read_snapshot: ReadonlyMap<string, string>,
-): { open: QuestionEntry[]; pending: QuestionEntry[] } {
-    if (facts.read_state === 'failed' || facts.read_state === 'refused' || facts.read_state === 'problem') {
-        return { open: [], pending: [] };
-    }
-    const open: QuestionEntry[] = [];
-    const pending: QuestionEntry[] = [];
-    const is_reading = facts.read_state === 'reading';
-    for (const question of questions) {
-        const entity = entityOf(questionEntityNumber(question));
-        if (entity === null) continue;
-        if (is_reading) {
-            const now = questionStatedSignature(question, entityOf, facts.beltOf);
-            const at_read = read_snapshot.get(question.key);
-            if (at_read !== undefined && now !== at_read) {
-                pending.push(question);
-                continue;
-            }
-        }
-        open.push(question);
-    }
-    return { open, pending };
-}
-
 /** Ground-pickup / drop / both inserters still present in the build */
 export function groundPickupNotesOf(notes: readonly ImportNote[], entityOf: (n: number) => EditorEntity | null): GroundPickupItem[] {
     const seen = new Set<number>();
@@ -237,7 +151,12 @@ export function collectIssues({ entities, entityOf, facts, build_state, validati
             ? undefined
             : { name, entity: { entity_number: entity.entity_number } };
     const state = build_state ?? buildStateFromFacts({ entities, entityOf, facts, validation_issues, setpoint, itemLabel });
-    const problems: IssueItem[] = state.kind !== 'problems' ? [] : state.problems
+    const raw_problems = state.kind === 'problems'
+        ? state.problems
+        : state.kind === 'reading'
+            ? (state.previous ?? [])
+            : [];
+    const problems: IssueItem[] = raw_problems
         .filter(problem => problem.kind === 'problem')
         .map(problem => {
             const entity = problem.entity_number === null ? null : entityOf(problem.entity_number);

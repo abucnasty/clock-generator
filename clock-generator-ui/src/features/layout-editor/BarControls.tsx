@@ -35,11 +35,12 @@ export function BuildStateButton() {
     if (text === null) return null;
     const problems = state.kind === 'problems' ? state.problems : [];
     const notes = state.kind === 'ready' ? validation_issues.filter(issue => !issue.blocks_generation) : [];
-    const colour = state.kind === 'ready' ? 'var(--studio-holds)' : 'var(--studio-warning)';
+    const colour = state.kind === 'ready' ? 'var(--studio-holds)' : state.kind === 'reading' ? 'text.secondary' : 'var(--studio-warning)';
+    const text_colour = state.kind === 'ready' ? 'text.primary' : state.kind === 'reading' ? 'text.secondary' : colour;
     const items: readonly { text: string; target: typeof problems[number]['target']; question_key?: string }[] = [...problems, ...notes];
     return <>
         <Button id={focusIdOf({ kind: 'validation-panel' })} size="small" color="inherit" aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => { setToTarget(false); setAnchor(event.currentTarget); }}
-            disabled={items.length === 0} sx={{ textTransform: 'none', fontWeight: 700, minWidth: 0, '&, &.Mui-disabled': { color: state.kind === 'ready' ? 'text.primary' : colour } }}>
+            disabled={items.length === 0} sx={{ textTransform: 'none', fontWeight: 700, minWidth: 0, '&, &.Mui-disabled': { color: text_colour } }}>
             <Box component="span" aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: colour, mr: 0.75 }} />
             <span id={ELEMENT_IDS.blockReason}>{text}</span>
         </Button>
