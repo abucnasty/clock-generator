@@ -42,6 +42,8 @@ export interface BuildLibrary {
     removeRefused: (id: string) => void;
     /** True while a conflict on the page holds back an edit, so the open build has to stay */
     isEditHeld: () => boolean;
+    /** True when another tab has saved a different version of the open build (raised or in storage now) */
+    hasOtherTabChange: () => boolean;
     /** The one status banner derived from the whole sync state. */
     banner: BuildSyncBanner;
     /** Another tab saving this build */

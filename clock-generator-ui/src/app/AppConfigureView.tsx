@@ -74,7 +74,7 @@ export function AppConfigureView() {
             <IntroCard
                 onPaste={() => build_entry_ref.current?.pasteFromFactorio()}
                 onTryExample={() => build_entry_ref.current?.openExamples()}
-                onBuildByHand={handleBuildByHand}
+                onBuildByHand={layout === null ? handleBuildByHand : undefined}
                 onBuildInLayout={library.writable ? handleBuildInLayout : undefined}
                 onDismiss={dismissIntro}
             />

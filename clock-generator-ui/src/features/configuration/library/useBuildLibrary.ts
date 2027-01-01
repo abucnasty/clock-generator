@@ -21,6 +21,7 @@ import {
     LOADED_OTHER_TAB_MESSAGE,
     NEW_BUILD_ANNOUNCEMENT,
     NEW_BUILD_NOT_SAVED_MESSAGE,
+    OPENED_BESIDE_MESSAGE,
     openedBuildAnnouncement,
     renameBuild,
     renamedAnnouncement,
@@ -162,7 +163,7 @@ export function useBuildLibrary({
         }
     }, [blockIfEditHeld, retireConversion, stopImport, saveDeparture, cancelRestore, library, withdrawUndo, handleBuildSwitched, titleOf]);
     /** Opens a build in the Layout view beside the open one; false, and says why, when that one has to stay open */
-    const openBeside = useCallback((form: ConfigFormData, name: string | null): boolean => {
+    const openBeside = useCallback((form: ConfigFormData, name: string | null, notice?: string): boolean => {
         if (blockIfEditHeld()) return false;
         saveDeparture();
         const added = library.addSavedBuild(form, name);
@@ -173,8 +174,9 @@ export function useBuildLibrary({
         forgetBuild(added.id);
         withdrawUndo();
         handleBuildSwitched(NEW_BUILD_ANNOUNCEMENT);
+        notify({ severity: notice ? 'warning' : 'info', text: notice ? `${OPENED_BESIDE_MESSAGE} ${notice}` : OPENED_BESIDE_MESSAGE });
         return true;
-    }, [blockIfEditHeld, saveDeparture, library, warnBlockedSwitch, forgetBuild, withdrawUndo, handleBuildSwitched]);
+    }, [blockIfEditHeld, saveDeparture, library, warnBlockedSwitch, forgetBuild, withdrawUndo, handleBuildSwitched, notify]);
     const handleDuplicateBuild = useCallback(() => {
         if (blockIfEditHeld()) return;
         saveDeparture();

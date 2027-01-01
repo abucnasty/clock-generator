@@ -11,13 +11,12 @@ import type { BeltFormData, ConfigFormData } from '@/utils/configForm/formData';
 import { emptyLayoutForm, NO_ROWS_KEY, rowsWaitOf } from '@/utils/configForm/layoutForm';
 import { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import { useRegionOrbits } from '@/hooks/useRegionOrbits';
-import { useAnnounce, useNotify } from '@/hooks/useMessages';
+import { useAnnounce } from '@/hooks/useMessages';
 import { EditingDialogContext } from '@/controls/editingDialogs';
 import { useUndo } from '@/hooks/useUndo';
-import { OPENED_BESIDE_MESSAGE } from '@/utils/buildLibrary';
 import { UNDO_EMPTY_LAYOUT_MESSAGE } from '@/utils/undoSnapshot';
 import { BuildSectionsContext } from '@/hooks/useBuildSection';
-import { isEmptyLayout, isUntouchedForm, serializeConfig } from '@/features/configuration/build/savedBuild';
+import { isEmptyLayout, isUntouchedForm, sameSavedBuild, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { page_local } from '@/hooks/browserStorage';
 import { ConfigImportExport, type BuildEntryHandle, type IncomingBuild, type ToolsMenuItem } from '@/features/import';
 import { outputChestIssues } from '@/utils/outputChestIssues';
@@ -418,7 +417,6 @@ function App() {
     // is known, with "Its clocks are back." when they are, so one message says both. Good for the render right after the
     // switch only
     const announce = useAnnounce();
-    const notify = useNotify();
     const switch_message_ref = useRef<string | ((restored: boolean) => void) | null>(null);
     const mounted_ref = useRef(false);
     useEffect(() => {
@@ -580,11 +578,7 @@ function App() {
     // One rule: a touched build stays whenever a Layout build is open or incoming (the new one opens beside it);
     // an untouched build, or form over form, takes the new one in place with Undo.
     const openIncomingBuild = useCallback((incoming: IncomingBuild): boolean => {
-        if (!isUntouchedNow() && (layout !== null || incoming.kind === 'layout')) {
-            if (!openBeside(incoming.form, incoming.name)) return false;
-            notify({ severity: incoming.notice ? 'warning' : 'info', text: incoming.notice ? `${OPENED_BESIDE_MESSAGE} ${incoming.notice}` : OPENED_BESIDE_MESSAGE });
-            return true;
-        }
+        if (!isUntouchedNow() && (layout !== null || incoming.kind === 'layout')) return openBeside(incoming.form, incoming.name, incoming.notice);
         const { name: name_before } = library.current_meta;
         const renames = incoming.name !== null && incoming.name !== name_before;
         const next_view: BuildView | undefined = incoming.kind === 'layout' ? 'layout' : layout !== null ? 'list' : undefined;
@@ -600,16 +594,17 @@ function App() {
         if (incoming.name !== null) library.renameBuild(incoming.name);
         handleBuildReplaced(next_view);
         return true;
-    }, [isUntouchedNow, layout, openBeside, notify, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced]);
+    }, [isUntouchedNow, layout, openBeside, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced]);
     const handleBuildInLayout = useCallback(() => {
         if (blockIfEditHeld()) return;
-        if (layout !== null && isUntouchedNow()) {
+        const fresh = emptyLayout();
+        if (library.hasOtherTabChange()) { if (openBeside(fresh, null)) closeIntro(); return; }
+        if (layout !== null && isUntouchedNow() && sameSavedBuild(config, fresh)) {
             if (view !== 'configure' || configView !== 'layout') patchContext({ view: 'configure', configView: 'layout' });
-            closeIntro();
-            return;
+            return closeIntro();
         }
-        if (openIncomingBuild({ kind: 'layout', form: emptyLayout(), name: null, message: UNDO_EMPTY_LAYOUT_MESSAGE })) closeIntro();
-    }, [blockIfEditHeld, layout, isUntouchedNow, view, configView, patchContext, openIncomingBuild, emptyLayout, closeIntro]);
+        if (openIncomingBuild({ kind: 'layout', form: fresh, name: null, message: UNDO_EMPTY_LAYOUT_MESSAGE })) closeIntro();
+    }, [blockIfEditHeld, emptyLayout, library, openBeside, closeIntro, layout, isUntouchedNow, config, view, configView, patchContext, openIncomingBuild]);
     const target_rate = typeof config.setpoint.items_per_second === 'number'
         ? formatNumberText(config.setpoint.items_per_second)
         : rateText(config.setpoint.items_per_second);

@@ -2258,3 +2258,115 @@ it('protects a held-back edit after Reset to empty, refuses New build on full st
     const new_item = menuItem('New build').closest('[role="menuitem"]')!;
     expect(new_item.getAttribute('aria-disabled')).toBe('true');
 });
+
+it('opens a new Layout build beside another tab\'s save instead of overwriting or keeping an untouched build', async () => {
+    const other_form = JSON.stringify(withConfigFormat({
+        setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 10, copies: 2 },
+        machines: [{ id: 1, recipe: itemRef('iron-gear-wheel'), productivity: 0, crafting_speed: 1 }],
+        inserters: [], belts: [], chests: [],
+    }));
+    const other_layout = JSON.stringify(cableBuild());
+
+    // (a) Untouched blank form with raised conflict event + Your builds > New build
+    await openPage();
+    const id_a = tabBuild(), key_a = buildKey(id_a);
+    localStorage.setItem(key_a, other_form);
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: key_a, newValue: other_form })); });
+    await waitFor(() => expect(message()).toContain(CHANGED_ELSEWHERE_MESSAGE), SLOW);
+    await openNew('New build');
+    await waitFor(() => expect(tabBuild()).not.toBe(id_a), SLOW);
+    expect(editor()?.getAttribute('data-layout-editor')).toBe('layout');
+    expect(localStorage.getItem(key_a)).toBe(other_form);
+    expect(message()).toContain(OPENED_BESIDE_MESSAGE);
+
+    // (b) Untouched blank form where another tab saved without event yet + introduction card Layout button
+    cleanup();
+    localStorage.clear();
+    sessionStorage.clear();
+    await openPage();
+    const id_b = tabBuild(), key_b = buildKey(id_b);
+    localStorage.setItem(key_b, other_form);
+    await click(layoutButton());
+    await waitFor(() => expect(tabBuild()).not.toBe(id_b), SLOW);
+    expect(editor()?.getAttribute('data-layout-editor')).toBe('layout');
+    expect(localStorage.getItem(key_b)).toBe(other_form);
+    expect(message()).toContain(OPENED_BESIDE_MESSAGE);
+
+    // (c) Untouched empty Layout with raised conflict event, and without event yet: must open beside, not keep id
+    for (const emit_event of [true, false]) {
+        cleanup();
+        localStorage.clear();
+        sessionStorage.clear();
+        await openPage();
+        await openNew('New build');
+        await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
+        const id_c = tabBuild(), key_c = buildKey(id_c);
+        localStorage.setItem(key_c, other_layout);
+        if (emit_event) {
+            act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: key_c, newValue: other_layout })); });
+            await waitFor(() => expect(message()).toContain(CHANGED_ELSEWHERE_MESSAGE), SLOW);
+        }
+        await openNew('New build');
+        await waitFor(() => expect(tabBuild()).not.toBe(id_c), SLOW);
+        expect(editor()?.getAttribute('data-layout-editor')).toBe('layout');
+        expect(localStorage.getItem(key_c)).toBe(other_layout);
+        expect(message()).toContain(OPENED_BESIDE_MESSAGE);
+        // placing an entity in the new build leaves the other tab's build untouched byte for byte
+        await act(async () => { page.layout!.edit(build => placeEntities([{ name: 'iron-chest', position: { x: 0.5, y: 0.5 } }])(build, edit_data)); });
+        await waitFor(() => expect(saved().entities).toHaveLength(1), SLOW);
+        expect(localStorage.getItem(key_c)).toBe(other_layout);
+    }
+});
+
+it('replaces an unnamed empty Layout build with changed settings on New build and restores them on Undo', async () => {
+    await openPage();
+    await openNew('New build');
+    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
+    const id = tabBuild();
+
+    const copies = screen.getByLabelText<HTMLInputElement>(/^Copies/);
+    await act(async () => { fireEvent.change(copies, { target: { value: '4' } }); fireEvent.blur(copies); });
+    await act(async () => { page.updateSetpoint!('items_per_second', 12); });
+    // place an entity to reach Advanced, toggle it, then remove the entity so the build is empty again with settings left over
+    await act(async () => { page.layout!.edit(build => placeEntities([{ name: 'iron-chest', position: { x: 0.5, y: 0.5 } }])(build, edit_data)); });
+    await waitFor(() => expect(saved().entities).toHaveLength(1), SLOW);
+    await click(inEditor().getByText('Advanced'));
+    await act(async () => { fireEvent.click(inEditor().getByRole('switch', { name: /fewer wakeups/i })); });
+    await act(async () => { page.layout!.edit(build => removeEntities([1])(build, edit_data)); });
+    await waitFor(() => expect(saved()).toMatchObject({
+        format: '3.0',
+        entities: [],
+        setpoint: { item: null, items_per_second: 12, copies: 4 },
+        advanced: { search_for_fewer_wake_ups: true },
+    }), SLOW);
+
+    await openNew('New build');
+    await waitFor(() => expect(saved()).toMatchObject({ format: '3.0', entities: [], setpoint: { item: null, items_per_second: 1, copies: 1 } }), SLOW);
+    expect(message()).toContain(UNDO_EMPTY_LAYOUT_MESSAGE);
+    expect(tabBuild()).toBe(id);
+    expect(editor()?.getAttribute('data-layout-editor')).toBe('layout');
+    expect(saved().advanced).toBeUndefined();
+
+    await click(await offeredUndo());
+    await waitFor(() => expect(saved()).toMatchObject({
+        setpoint: { item: null, items_per_second: 12, copies: 4 },
+        advanced: { search_for_fewer_wake_ups: true },
+    }), SLOW);
+});
+
+it('omits Build by hand from the introduction card while a Layout build is open, and keeps it on a form build', async () => {
+    await openPage();
+    const card = () => document.querySelector<HTMLElement>('#intro-card')!;
+    expect(within(card()).getByRole('button', { name: 'Build by hand' })).toBeTruthy();
+    expect(card().textContent).toContain('Build by hand');
+
+    await openNew('New build');
+    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
+    await getStarted();
+    expect(card()).not.toBeNull();
+    expect(within(card()).getByRole('button', { name: 'Paste from Factorio' })).toBeTruthy();
+    expect(within(card()).getByRole('button', { name: 'Try an example' })).toBeTruthy();
+    expect(within(card()).getByRole('button', { name: 'Build in the Layout view' })).toBeTruthy();
+    expect(within(card()).queryByRole('button', { name: 'Build by hand' })).toBeNull();
+    expect(card().textContent).not.toContain('Build by hand');
+});
