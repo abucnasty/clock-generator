@@ -91,4 +91,67 @@ describe('the labels of the belts', () => {
             expect(covered, wordsOf(label)[0]).toEqual([]);
         }
     });
+
+    it('shows per-lane rates, totals, dashes, and per-copy tags when lane rates are on', () => {
+        const two_items: BeltLanes = [{ items: [itemRef('advanced-circuit')] }, { items: [itemRef('sulfur')] }];
+        const same_item: BeltLanes = [{ items: [itemRef('coal')] }, { items: [itemRef('coal')] }];
+        const rated = routeSceneOf({
+            pieces: [
+                { ...piece(1, 0.5, 0.5, 4, 1), lanes: two_items },
+                { ...piece(2, 0.5, 4.5, 4, 2), lanes: same_item },
+                { ...piece(3, 0.5, 8.5, 4, 3), lanes: same_item },
+                { ...piece(4, 0.5, 12.5, 4, 4), lanes: same_item },
+            ],
+            lines: [
+                { first: 1, place: 1, rates: { lanes: [90, 30], total: null, scope: 'whole', lane_scopes: ['whole', 'whole'] } },
+                { first: 2, place: 2, rates: { lanes: [null, null], total: 60, scope: 'whole', lane_scopes: ['whole', 'whole'] } },
+                { first: 3, place: 3, rates: null },
+                { first: 4, place: 4, rates: { lanes: [10, null], total: null, scope: 'per_copy', lane_scopes: ['per_copy', 'whole'] } },
+            ],
+        });
+        const look = { ...DEFAULT_LOOK, belts: { ...DEFAULT_LOOK.belts, rates: true } };
+        expect(labelsOf(rated, 24, { look }).map(wordsOf)).toEqual([
+            ['B1', 'L1', 'advanced-circuit', '90/s', 'L2', 'sulfur', '30/s'],
+            ['B2', 'total', '60/s'],
+            ['B3', '—'],
+            ['B4', 'L1', 'coal', '10/s (1 copy)', 'L2', 'coal', '—'],
+        ]);
+        // Far zoom (overview) and narrow phone mid-zoom omit rate numbers so labels stay readable
+        expect(labelsOf(rated, 5, { look }).map(wordsOf)).toEqual([
+            ['B1', 'advanced-circuit'],
+            ['B2', 'coal'],
+            ['B3', 'coal'],
+            ['B4', 'coal'],
+        ]);
+        const phone_mid = beltLabelsOf({ scene: rated, camera: { x: 100, y: 100, zoom: 10 / LAYOUT_TILE_PX }, size: { width: 390, height: 320 }, look, lod: routeLodOf(10) });
+        expect(phone_mid.flatMap(wordsOf).some(w => w.includes('/s') || w === '—')).toBe(false);
+        const phone_detail = beltLabelsOf({ scene: rated, camera: { x: 100, y: 100, zoom: 24 / LAYOUT_TILE_PX }, size: { width: 390, height: 320 }, look, lod: routeLodOf(24) });
+        expect(phone_detail.flatMap(wordsOf)).toContain('90/s');
+    });
+
+    it('shows no lane rate numbers on a stretch before a side feed when only upstream stubs are in view', () => {
+        // Mirrors B3: piece 40 (east, gear on L2) -> piece 44 (south) side-loads into piece 45 (east, L1=gear, L2=steel).
+        const merged = routeSceneOf({
+            pieces: [
+                { ...piece(40, 0.5, 0.5, 4, 40, { outputs: [44] }), lanes: [{ items: [] }, { items: [itemRef('iron-gear-wheel')] }] },
+                { ...piece(44, 1.5, 0.5, 8, 40, { inputs: [40], outputs: [45] }), lanes: [{ items: [] }, { items: [itemRef('iron-gear-wheel')] }] },
+                { ...piece(45, 1.5, 1.5, 4, 40, { inputs: [44] }), lanes: [{ items: [itemRef('iron-gear-wheel')] }, { items: [itemRef('steel-plate')] }] },
+            ],
+            lines: [{ first: 40, place: 3, rates: { lanes: [60, 60], total: null, scope: 'whole', lane_scopes: ['whole', 'whole'] } }],
+        });
+        const look = { ...DEFAULT_LOOK, belts: { ...DEFAULT_LOOK.belts, rates: true } };
+        // Merged downstream piece 45 in view: shows both lane rates with the merged lane items
+        expect(labelsOf(merged, 24, { look }).map(wordsOf)).toEqual([
+            ['B3', 'L1', 'iron-gear-wheel', '60/s', 'L2', 'steel-plate', '60/s'],
+        ]);
+        // Pan so only upstream stub piece 40 is in view (piece 45 is off-screen below y=100): omits lane rate numbers
+        const stubs_only = beltLabelsOf({
+            scene: merged,
+            camera: { x: 200, y: 90, zoom: 24 / LAYOUT_TILE_PX },
+            size: { width: 400, height: 110 },
+            look,
+            lod: routeLodOf(24),
+        });
+        expect(stubs_only.map(wordsOf)).toEqual([['B3']]);
+    });
 });

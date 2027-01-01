@@ -3,6 +3,7 @@ import { Box, Button, Checkbox, FormControlLabel, Popover, Radio, RadioGroup, Ty
 import ArrowDropDown from '@mui/icons-material/ArrowDropDown';
 import Layers from '@mui/icons-material/Layers';
 import { FactorioIcon } from '@/controls/FactorioIcon';
+import { useConfigurationState } from '@/features/configuration';
 import { POPOVER_MS } from '@/theme/tokens';
 import type { PictureLook } from '@/utils/layoutLook';
 import { entriesOf, useEditor, useEditorParts } from '../editorPart';
@@ -12,7 +13,7 @@ import { RateSwitch } from './RateSwitch';
 type Choice<Value extends string> = readonly [value: Value, label: string, count?: number];
 
 const BELTS: readonly Choice<keyof PictureLook['belts']>[] = [
-    ['items', 'Belt contents'], ['direction', 'Direction'], ['links', 'Underground links'], ['numbers', 'Belt numbers'], ['colours', 'Route colors'], ['stacks', 'Stack sizes'],
+    ['items', 'Belt contents'], ['direction', 'Direction'], ['links', 'Underground links'], ['numbers', 'Belt numbers'], ['colours', 'Route colors'], ['stacks', 'Stack sizes'], ['rates', 'Lane rates at target'],
 ];
 const MACHINES: readonly Choice<keyof PictureLook['machines']>[] = [['modules', 'Modules'], ['speed', 'Crafting speed'], ['productivity', 'Productivity'], ['rate', 'Items per second']];
 const INSERTERS: readonly Choice<'drops' | 'pickups'>[] = [['drops', 'Drop arrows'], ['pickups', 'Pickup points']];
@@ -44,6 +45,7 @@ function OneOf<Value extends string>({ label, choices, value, onChange }: { labe
 
 function LayerChoices({ with_rates }: { with_rates: boolean }) {
     const { look, setLook, scene, selection, entities, layers_on, toggleLayer, resetLayers } = useEditor();
+    const copies = useConfigurationState().config.setpoint.copies ?? 1;
     const { belts, machines, inserters } = look;
     const others = entriesOf(useEditorParts(), part => part.layers).flatMap(({ key, label }): Choice<string>[] => label === undefined ? [] : [[key, label]]);
     const beacons = scene.boxes.filter(({ kind }) => kind === 'beacon');
@@ -55,6 +57,11 @@ function LayerChoices({ with_rates }: { with_rates: boolean }) {
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: '1fr 1fr' }, columnGap: 3 }}>
             <Section title="Belts" icon="transport-belt">
                 <Switches choices={BELTS} on={key => belts[key]} onToggle={key => setLook({ ...look, belts: { ...belts, [key]: !belts[key] } })} />
+                {belts.rates && (
+                    <Typography variant="caption" color="textSecondary" sx={{ display: 'block', pl: 3.5, pb: 0.5 }}>
+                        {copies > 1 ? `Whole belt (${copies} copies; per-copy lanes show 1 copy)` : 'Whole belt (items/s)'}
+                    </Typography>
+                )}
             </Section>
             <div>
                 <Section title="Machines" icon="assembling-machine-3">

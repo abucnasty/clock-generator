@@ -46,3 +46,11 @@ it('answers layout-setpoint-limits over the worker boundary', async () => {
     const over = await ask({ kind: 'layout-setpoint-limits', config: high });
     expect(over.limited.map(({ kind, id }) => `${kind}:${id}`)).toEqual(['machine:1']);
 });
+
+it('answers layout-belt-target-rates over the worker boundary', async () => {
+    const read = await ask({ kind: 'layout-read', build: cable.build() });
+    if (read.kind !== 'read' || !('config' in read)) throw new Error(JSON.stringify(read));
+    const rates = await ask({ kind: 'layout-belt-target-rates', config: read.config });
+    expect(rates.length).toBeGreaterThan(0);
+    expect(rates[0].belt_id).toBe(1);
+});

@@ -1,5 +1,5 @@
 import { sameItem } from 'clock-generator/light';
-import { laneTracksOf, type PieceTrack } from '@/utils/layoutBeltArt';
+import { isSideFeedEdge, laneTracksOf, type PieceTrack } from '@/utils/layoutBeltArt';
 import { inserterEndsOf } from '@/utils/layoutEntityArt';
 import type { Point } from '@/utils/layoutPainter';
 import { footprintOf, queryRouteScene, type RoutePiece, type RouteScene, type SceneInserter, type SceneItem, type TileRect, type UndergroundLink } from '@/utils/layoutRouteScene';
@@ -54,14 +54,6 @@ export function beltLaneAt(piece: RoutePiece, point: Point): Lane | null {
         return Math.hypot(x - point.x, y - point.y);
     })));
     return Math.abs(first - second) < 0.04 ? null : first < second ? 1 : 2;
-}
-
-/** Whether a piece runs from the side into a straight belt or an underground end, where its items change lanes. Mirrors the edges of the import's `world.ts`. */
-function isSideFeedEdge(from: RoutePiece, to: RoutePiece): boolean {
-    if (from.kind === 'splitter' || to.kind === 'splitter' || to.kind === 'loader') return false;
-    if (from.kind === 'underground' && from.end === 'input') return false;
-    if (to.kind === 'belt' && (to.shape === 'left' || to.shape === 'right')) return false;
-    return (from.direction - to.direction) % 8 !== 0;
 }
 
 /** The pieces that a lane keeps its number on, from one piece in both directions, and the side feed where it ends. A belt that joins from the side ends nothing here */

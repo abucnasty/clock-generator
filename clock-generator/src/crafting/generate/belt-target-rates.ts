@@ -1,0 +1,264 @@
+import assert from "../../common/assert";
+import { assertInserterCoverage } from "../../config/inserter-coverage-validator";
+import { validateCopies } from "../../config/copies-validator";
+import { laneLoadsWithSides, type LaneLoad } from "../../config/lane-capacity-validator";
+import { endsOfDrops } from "../../config/output-lines-plan";
+import { assertOutputTransferGenerationSupported } from "../../config/output-transfer-generation";
+import type { Config } from "../../config/schema";
+import { isPositiveRate } from "../../config/setpoint-rate";
+import { assertRecipesKnown } from "../../config/unknown-recipe";
+import { Entity, handSizeFor } from "../../entities";
+import { outputLineOf } from "../../entities/belt/join/output-line";
+import { laneFactsOfConfig } from "../../entities/traits/build-traits";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
+import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
+import { TargetProductionRate } from "./target-production-rate";
+
+export type BeltTargetRateScope = "whole" | "per_copy";
+
+export interface BeltTargetRate {
+    readonly belt_id: number;
+    /**
+     * Items per second carried by `[lane 1, lane 2]` in `config.belts` lane order.
+     * `null` when the lane is empty, has no known rate, or only the combined belt total is known.
+     */
+    readonly lanes: readonly [number | null, number | null];
+    /** Combined items per second across both lanes when the split between them is undecided; `null` otherwise. */
+    readonly total: number | null;
+    /** Scope of the belt's reported numbers (`"per_copy"` when `copies > 1` and every rated lane is per-copy, else `"whole"`). */
+    readonly scope: BeltTargetRateScope;
+    /** Per-lane scope for `[lane 1, lane 2]` when `copies > 1` (`"per_copy"` for per-copy lanes, `"whole"` for shared lanes). */
+    readonly lane_scopes: readonly [BeltTargetRateScope, BeltTargetRateScope];
+}
+
+interface SideRates {
+    readonly l1: number | null;
+    readonly l2: number | null;
+    readonly total: number | null;
+}
+
+const EPS = 1e-9;
+
+function maxNonNull(a: number | null, b: number | null): number | null {
+    if (a === null) return b;
+    if (b === null) return a;
+    return Math.max(a, b);
+}
+
+/**
+ * Resolves a single direction (`drop` or `take`) from `LaneLoad[]` on one belt, scaling each lane by its copy factor.
+ */
+function ratesFromLoads(
+    loads: readonly LaneLoad[],
+    mult: readonly [number, number],
+): SideRates {
+    const one = (lane: 1 | 2) => loads.find(load => load.lanes.length === 1 && load.lanes[0] === lane);
+    const l1_load = one(1);
+    const l2_load = one(2);
+    const both = loads.find(load => load.lanes.length === 2);
+    const l1_raw = l1_load?.items_per_second.toDecimal() ?? 0;
+    const l2_raw = l2_load?.items_per_second.toDecimal() ?? 0;
+    const both_raw = both?.items_per_second.toDecimal() ?? 0;
+    const undecided = both === undefined ? 0 : both_raw - l1_raw - l2_raw;
+
+    if (undecided > EPS) {
+        if (mult[0] !== mult[1]) return { l1: null, l2: null, total: null };
+        return { l1: null, l2: null, total: both_raw * mult[0] };
+    }
+    if (l1_load === undefined && l2_load === undefined) {
+        return { l1: null, l2: null, total: null };
+    }
+    return {
+        l1: l1_load !== undefined ? l1_raw * mult[0] : null,
+        l2: l2_load !== undefined ? l2_raw * mult[1] : null,
+        total: null,
+    };
+}
+
+interface OutputLineBeltDrops {
+    l1: number;
+    l2: number;
+    both: number;
+    ambiguous_belt: boolean;
+    drop_count: number;
+}
+
+/**
+ * Static terminal-lane drop totals from `config.output_lines` (`outputLineOf` + `endsOfDrops`), already summed over all
+ * copies present in `output_lines`. A belt with any fallback drop is omitted so callers fall back to `laneLoadsWithSides`.
+ */
+function outputLineDropsByBelt(config: Config, cycle: OutputCyclePlan): Map<number, OutputLineBeltDrops> {
+    const result = new Map<number, OutputLineBeltDrops>();
+    if (config.output_lines === undefined || !("lines" in config.output_lines)) return result;
+    const output_line = outputLineOf(config);
+    if (output_line === null || output_line.drops.size === 0 || output_line.terminal_lanes.length === 0) return result;
+
+    const seconds = cycle.total_duration_ticks.divide(60);
+    const inserter_rate = new Map<number, number>();
+    for (const transfer of cycle.entity_transfer_map.values()) {
+        if (!Entity.isInserter(transfer.entity)) continue;
+        let rate = 0;
+        for (const item of transfer.item_transfers) {
+            rate += item.transfer_count.multiply(handSizeFor(transfer.entity, item.item_name)).divide(seconds).toDecimal();
+        }
+        inserter_rate.set(transfer.entity.entity_id.number, rate);
+    }
+
+    const fallback_belts = new Set<number>();
+    for (const fb of output_line.fallbacks) {
+        const ins = config.inserters.find((it, idx) => (it.id ?? idx + 1) === fb.inserter);
+        if (ins?.sink.type === "belt") fallback_belts.add(ins.sink.id);
+    }
+    const ol_inserters = new Set([...output_line.drops.values()].map(drop => drop.inserter));
+    for (const [idx, ins] of config.inserters.entries()) {
+        const id = ins.id ?? idx + 1;
+        if (ins.sink.type === "belt" && !ol_inserters.has(id)) {
+            fallback_belts.add(ins.sink.id);
+        }
+    }
+
+    const shut = new Set(output_line.layout.lines.filter(line => line.end === "shut").map(line => line.id));
+    const terminal_by_line = new Map(output_line.terminal_lanes.map(lane => [lane.line, lane]));
+    const reached = endsOfDrops({ line: output_line, drops: [...output_line.drops.values()] });
+
+    const entryOf = (belt_id: number): OutputLineBeltDrops => {
+        let entry = result.get(belt_id);
+        if (entry === undefined) {
+            entry = { l1: 0, l2: 0, both: 0, ambiguous_belt: false, drop_count: 0 };
+            result.set(belt_id, entry);
+        }
+        return entry;
+    };
+
+    for (const drop of output_line.drops.values()) {
+        const rate = inserter_rate.get(drop.inserter) ?? 0;
+        if (!(rate > 0)) continue;
+        const ends = (reached.get(`${drop.inserter}/${drop.copy}`) ?? []).filter(end => !shut.has(end));
+        const terminals = ends.map(end => terminal_by_line.get(end)).filter(term => term !== undefined);
+        if (terminals.length === 0) continue;
+        const belts = [...new Set(terminals.map(term => term.belt))];
+        if (belts.length > 1) {
+            for (const belt_id of belts) entryOf(belt_id).ambiguous_belt = true;
+            continue;
+        }
+        const entry = entryOf(belts[0]);
+        entry.drop_count += 1;
+        const lanes = [...new Set(terminals.map(term => term.lane))];
+        if (lanes.length === 1 && lanes[0] === 1) entry.l1 += rate;
+        else if (lanes.length === 1 && lanes[0] === 2) entry.l2 += rate;
+        else entry.both += rate;
+    }
+
+    for (const belt_id of fallback_belts) result.delete(belt_id);
+    return result;
+}
+
+/**
+ * Combines drop and take rates on one belt into what the belt's lanes carry in all.
+ *
+ * When drops and takes on a lane disagree (such as exports, by-products, or outside supply), the lane reports the
+ * larger of the two; if an undecided belt total on one side exceeds the resolved lane sum on the other, only that
+ * belt total is reported.
+ */
+function combineDirections(drops: SideRates, takes: SideRates): SideRates {
+    const drop_has_lanes = drops.l1 !== null || drops.l2 !== null;
+    const take_has_lanes = takes.l1 !== null || takes.l2 !== null;
+
+    if (drop_has_lanes && take_has_lanes) {
+        return { l1: maxNonNull(drops.l1, takes.l1), l2: maxNonNull(drops.l2, takes.l2), total: null };
+    }
+    if (drop_has_lanes && takes.total !== null) {
+        const drop_sum = (drops.l1 ?? 0) + (drops.l2 ?? 0);
+        return takes.total > drop_sum + EPS
+            ? { l1: null, l2: null, total: takes.total }
+            : drops;
+    }
+    if (take_has_lanes && drops.total !== null) {
+        const take_sum = (takes.l1 ?? 0) + (takes.l2 ?? 0);
+        return drops.total > take_sum + EPS
+            ? { l1: null, l2: null, total: drops.total }
+            : takes;
+    }
+    if (drop_has_lanes) return drops;
+    if (take_has_lanes) return takes;
+    if (drops.total !== null || takes.total !== null) {
+        return { l1: null, l2: null, total: maxNonNull(drops.total, takes.total) };
+    }
+    return { l1: null, l2: null, total: null };
+}
+
+/**
+ * Steady-state items per second carried by each belt and lane of `config` at its target setpoint, running the target
+ * transfer plan (`OutputCyclePlan.forRates`) once and reusing `laneLoadsWithSides` and static `output_lines` routing
+ * (`outputLineOf`, `endsOfDrops`).
+ */
+export function computeBeltTargetRates(config: Config): BeltTargetRate[] {
+    assertRecipesKnown(config);
+    assertOutputTransferGenerationSupported(config);
+    validateCopies(config);
+    assert(isPositiveRate(config.setpoint.items_per_second), "Set a positive setpoint to see at-target rates.");
+    assertInserterCoverage(config);
+
+    const registry = createEntityRegistryFromConfig(config);
+    const target = TargetProductionRate.fromConfig(config.setpoint);
+    const cycle = OutputCyclePlan.forRates(target, registry, config);
+    const { loads, side_loads } = laneLoadsWithSides(config, cycle);
+    const facts = laneFactsOfConfig(config);
+    const ol_drops = outputLineDropsByBelt(config, cycle);
+    const copies = config.setpoint.copies;
+
+    return config.belts.map(belt => {
+        const lane_info = facts.lanesOf(belt.id);
+        const lane_scopes: readonly [BeltTargetRateScope, BeltTargetRateScope] = [
+            copies > 1 && lane_info[0]?.sharing === "per_copy" ? "per_copy" : "whole",
+            copies > 1 && lane_info[1]?.sharing === "per_copy" ? "per_copy" : "whole",
+        ];
+        const mult: readonly [number, number] = [
+            lane_scopes[0] === "per_copy" ? 1 : copies,
+            lane_scopes[1] === "per_copy" ? 1 : copies,
+        ];
+
+        const ol = ol_drops.get(belt.id);
+        let drops: SideRates;
+        if (ol !== undefined) {
+            if (ol.ambiguous_belt) {
+                drops = { l1: null, l2: null, total: null };
+            } else if (ol.both > EPS) {
+                drops = { l1: null, l2: null, total: ol.l1 + ol.l2 + ol.both };
+            } else {
+                drops = {
+                    l1: ol.l1 > EPS ? ol.l1 : null,
+                    l2: ol.l2 > EPS ? ol.l2 : null,
+                    total: null,
+                };
+            }
+        } else {
+            drops = ratesFromLoads(
+                side_loads.filter(load => load.belt_id === belt.id && load.kind === "drop"),
+                mult,
+            );
+        }
+
+        const takes = ratesFromLoads(
+            loads.filter(load => load.belt_id === belt.id && load.kind === "take"),
+            mult,
+        );
+
+        const combined = combineDirections(drops, takes);
+        const rated_scopes: BeltTargetRateScope[] = [];
+        if (combined.l1 !== null) rated_scopes.push(lane_scopes[0]);
+        if (combined.l2 !== null) rated_scopes.push(lane_scopes[1]);
+        if (combined.total !== null) rated_scopes.push(lane_scopes[0]);
+        const scope: BeltTargetRateScope = rated_scopes.length > 0 && rated_scopes.every(s => s === "per_copy")
+            ? "per_copy"
+            : "whole";
+
+        return {
+            belt_id: belt.id,
+            lanes: [combined.l1, combined.l2],
+            total: combined.total,
+            scope,
+            lane_scopes,
+        };
+    });
+}

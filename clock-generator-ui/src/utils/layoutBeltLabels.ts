@@ -1,10 +1,10 @@
 import { LAYOUT_TILE_PX } from './layoutBounds';
-import { showsItems, UNKNOWN_ITEM } from './layoutBeltArt';
+import { preSideFeedPiecesOf, showsItems, UNKNOWN_ITEM } from './layoutBeltArt';
 import { beltColour } from './layoutColours';
 import type { PictureLook } from './layoutLook';
-import { dot, INK, lanesOf, paintPlate, paintText, paintThing, RUN, type PicturePictures, type Point, type RouteAnswer, type RouteLod } from './layoutPainter';
+import { dot, INK, lanesOf, paintPlate, paintText, paintThing, rateText, RUN, type PicturePictures, type Point, type RouteAnswer, type RouteLod } from './layoutPainter';
 import type { RouteCamera, ViewBox, ViewSize } from './layoutRouteCamera';
-import type { RoutePiece, RouteScene } from './layoutRouteScene';
+import type { BeltSceneRate, RoutePiece, RouteScene } from './layoutRouteScene';
 
 type Thing = { name: string; quality?: string };
 /** What stands in a label, from its left edge: words, or a picture about its centre */
@@ -19,8 +19,10 @@ export interface BeltLabel extends ViewBox {
     leader: { from: Point; to: Point } | null;
 }
 
-const TEXT = '#f3f6fc', QUIET_TEXT = '#aab6c8', EDGE = '#93a2b5';
+const TEXT = '#f3f6fc', QUIET_TEXT = '#aab6c8', RATE_TEXT = '#93c5fd', EDGE = '#93a2b5';
 const ICON = 15, ROW = 18, PAD = 6;
+/** Below this picture width, rate numbers are shown only at detail zoom so labels stay readable on phone screens. */
+const NARROW_RATE_PX = 480;
 /** The distances from its belt that a label is tried at, and so many tiles of the belt */
 const GAPS = [3, 16, 32, 51, 74, 100, 135, 171], TRIED_TILES = 12;
 /** The room between two labels, and to the edge of the view */
@@ -28,7 +30,18 @@ const CLEAR = 2, EDGE_ROOM = 3;
 /** At most so many items of a lane; the rest is a number */
 const LANE_ICONS = 3;
 
-interface NumberedBelt { first: number; place: number; tiles: RoutePiece[]; lanes: readonly [Thing[], Thing[]] | null; not_known: readonly [boolean, boolean]; shows: boolean; stacks: readonly [number | null, number | null] }
+interface NumberedBelt {
+    first: number;
+    place: number;
+    tiles: RoutePiece[];
+    /** Tiles on the downstream stretch after any internal side feed; on upstream stubs, lanes do not match the numbered belt. */
+    main_tiles: RoutePiece[];
+    lanes: readonly [Thing[], Thing[]] | null;
+    not_known: readonly [boolean, boolean];
+    shows: boolean;
+    stacks: readonly [number | null, number | null];
+    rates?: BeltSceneRate | null;
+}
 /** The tiles of the beacons are apart: a label keeps clear of them only while they are drawn with their modules */
 interface LabelGround { belts: NumberedBelt[]; taken: Set<number>; beacons: Set<number>; machines: Set<number> }
 
@@ -53,20 +66,24 @@ function groundOf(scene: RouteScene): LabelGround {
         const run = RUN[piece.direction];
         return piece.kind === 'belt' && (piece.shape ?? 'straight') === 'straight' && run !== undefined && line_at.get(tileKey(Math.floor(piece.x - run[0]), Math.floor(piece.y - run[1]))) !== piece.line;
     };
-    const belts = [...scene.lines.values()].flatMap(({ first, place, stacks = [null, null] }): NumberedBelt[] => {
+    const belts = [...scene.lines.values()].flatMap(({ first, place, stacks = [null, null], rates }): NumberedBelt[] => {
         // a splitter beside a belt is a line of its own, and no belt
         const pieces = (scene.by_line.get(first) ?? []).filter(piece => piece.kind !== 'splitter');
         if (pieces.length === 0) return [];
+        const pre_side_feed = preSideFeedPiecesOf(pieces);
         const start = pieces.find(isStart) ?? pieces[0];
+        const ordered = [start, ...pieces.filter(piece => piece !== start)];
+        const main_tiles = ordered.filter(piece => !pre_side_feed.has(piece.entity_number));
+        const lane_source = main_tiles.length > 0 ? main_tiles : pieces;
         const lanes = ([0, 1] as const).map(lane => {
             const things = new Map<string, Thing>();
-            for (const piece of pieces) for (const item of piece.lanes?.[lane].items ?? []) things.set(`${item.name} ${item.quality}`, item);
+            for (const piece of lane_source) for (const item of piece.lanes?.[lane].items ?? []) things.set(`${item.name} ${item.quality}`, item);
             return [...things.values()];
         });
-        const open = ([0, 1] as const).map(lane => pieces.some(piece => piece.lanes?.[lane].not_known === true));
-        const known = pieces.some(piece => piece.lanes !== undefined);
-        return [{ first, place, tiles: [start, ...pieces.filter(piece => piece !== start)], lanes: known ? [lanes[0], lanes[1]] : null, not_known: [open[0], open[1]],
-            shows: pieces.some(showsItems), stacks }];
+        const open = ([0, 1] as const).map(lane => lane_source.some(piece => piece.lanes?.[lane].not_known === true));
+        const known = lane_source.some(piece => piece.lanes !== undefined);
+        return [{ first, place, tiles: ordered, main_tiles, lanes: known ? [lanes[0], lanes[1]] : null, not_known: [open[0], open[1]],
+            shows: pieces.some(showsItems), stacks, ...(rates !== undefined && { rates }) }];
     });
     const ground = { belts, taken, beacons, machines };
     grounds.set(scene, ground);
@@ -84,11 +101,26 @@ interface BeltLabelInput {
     obstacles?: readonly ViewBox[];
 }
 
+function formatBeltRate(value: number, scope: 'whole' | 'per_copy'): string {
+    const base = rateText({ value });
+    return scope === 'per_copy' ? `${base} (1 copy)` : base;
+}
+
 /** What a label says, and how large that makes it */
-function contentsOf({ place, tiles, lanes, not_known, shows, stacks }: NumberedBelt, { look, lod, answers }: BeltLabelInput): { parts: LabelPart[]; width: number; height: number } | null {
+function contentsOf(
+    { place, tiles, lanes, not_known, shows, stacks, rates }: NumberedBelt,
+    { look, lod, answers }: BeltLabelInput,
+    show_rates: boolean,
+): { parts: LabelPart[]; width: number; height: number } | null {
     const answered = lanes === null ? lanesOf(tiles[0], answers) : undefined;
     // the belt shows its items itself, but from afar, or where no tile of it is long enough
     const with_items = look.belts.items && (lod !== 'detail' || !shows);
+    const active_rates = show_rates && look.belts.rates && rates !== undefined ? rates : undefined;
+    const has_lane_rates = active_rates !== undefined && active_rates !== null
+        && (active_rates.lanes[0] !== null || active_rates.lanes[1] !== null);
+    const has_total_rate = active_rates !== undefined && active_rates !== null && active_rates.total !== null;
+    const has_dash_rate = active_rates === null;
+
     const parts: LabelPart[] = [];
     let right = PAD;
     if (look.belts.numbers) {
@@ -97,36 +129,61 @@ function contentsOf({ place, tiles, lanes, not_known, shows, stacks }: NumberedB
         right += text.length * 7.4 + 3;
     }
     const start = right;
+    const per_lane_detail = look.belts.stacks || has_lane_rates;
     const rows = ([0, 1] as const).map(lane => {
-        const items = !with_items && !look.belts.stacks ? [] : lanes?.[lane] ?? answered?.[lane].items ?? [];
+        const items = !with_items && !per_lane_detail ? [] : lanes?.[lane] ?? answered?.[lane].items ?? [];
         const open = not_known[lane] || answered?.[lane].not_known === true;
         const empty = (lanes?.[lane] ?? answered?.[lane].items)?.length === 0 && !open;
         const stack = look.belts.stacks && !empty ? stacks[lane] : null;
-        return { lane, items: look.belts.items ? items : [], open: open && with_items, stack };
-    }).filter(row => row.items.length > 0 || row.open || row.stack !== null);
-    const stacked = look.belts.stacks && rows.length > 0;
+        const lane_rate = has_lane_rates ? active_rates.lanes[lane] : null;
+        const lane_dash = has_lane_rates && !empty && lane_rate === null;
+        const lane_scope = has_lane_rates ? active_rates.lane_scopes[lane] : 'whole';
+        return { lane, items: look.belts.items ? items : [], open: open && with_items, stack, lane_rate, lane_dash, lane_scope };
+    }).filter(row => row.items.length > 0 || row.open || row.stack !== null || row.lane_rate !== null || row.lane_dash);
+    const stacked = per_lane_detail && rows.length > 0;
     const saidOf = ({ items, open }: (typeof rows)[number]) => JSON.stringify([items.map(({ name, quality = 'normal' }) => [name, quality]), open]);
     // two lanes with the same on them are said once
     if (!stacked && rows.length === 2 && saidOf(rows[0]) === saidOf(rows[1])) rows.pop();
+
+    const extra_footer = stacked && (has_total_rate || has_dash_rate);
+    const total_rows = stacked ? rows.length + (extra_footer ? 1 : 0) : 1;
     let widest = right;
-    rows.forEach(({ lane, items, open, stack }, index) => {
-        const y = stacked ? (index - (rows.length - 1) / 2) * (ROW - 1) : 0;
+    const addWords = (text: string, y: number, colour: string, size = 11, factor = 0.58) => {
+        parts.push({ x: right, y, text, size, colour });
+        right += text.length * size * factor + 3;
+    };
+
+    rows.forEach(({ lane, items, open, stack, lane_rate, lane_dash, lane_scope }, index) => {
+        const y = stacked ? (index - (total_rows - 1) / 2) * (ROW - 1) : 0;
         if (stacked) right = start;
-        const words = (text: string, colour: string, size = 11) => {
-            parts.push({ x: right, y, text, size, colour });
-            right += text.length * size * 0.56 + 3;
-        };
-        if (stacked) words(`L${lane + 1}`, QUIET_TEXT);
+        if (stacked) addWords(`L${lane + 1}`, y, QUIET_TEXT);
         for (const thing of items.slice(0, LANE_ICONS)) {
             parts.push({ x: right + ICON / 2, y, thing });
             right += ICON + 2;
         }
-        if (items.length > LANE_ICONS) words(`+${items.length - LANE_ICONS}`, QUIET_TEXT);
-        if (open) words('?', UNKNOWN_ITEM, 13);
-        if (stack !== null) words(`×${stack}`, TEXT);
+        if (items.length > LANE_ICONS) addWords(`+${items.length - LANE_ICONS}`, y, QUIET_TEXT);
+        if (open) addWords('?', y, UNKNOWN_ITEM, 13);
+        if (stack !== null) addWords(`×${stack}`, y, TEXT);
+        if (lane_rate !== null) addWords(formatBeltRate(lane_rate, lane_scope), y, RATE_TEXT);
+        else if (lane_dash) addWords('—', y, QUIET_TEXT);
         widest = Math.max(widest, right);
     });
-    return parts.length === 0 ? null : { parts, width: Math.round(widest + PAD - 2), height: stacked && rows.length > 1 ? 2 * ROW + 2 : ROW + 2 };
+
+    if (has_total_rate) {
+        const y = extra_footer ? (rows.length - (total_rows - 1) / 2) * (ROW - 1) : 0;
+        if (extra_footer) right = start;
+        addWords('total', y, QUIET_TEXT, 11, 0.45);
+        addWords(formatBeltRate(active_rates.total!, active_rates.scope), y, RATE_TEXT);
+        widest = Math.max(widest, right);
+    } else if (has_dash_rate) {
+        const y = extra_footer ? (rows.length - (total_rows - 1) / 2) * (ROW - 1) : 0;
+        if (extra_footer) right = start;
+        addWords('—', y, QUIET_TEXT);
+        widest = Math.max(widest, right);
+    }
+
+    const height = total_rows > 1 ? total_rows * ROW + 2 : ROW + 2;
+    return parts.length === 0 ? null : { parts, width: Math.round(widest + PAD - 2), height };
 }
 
 /** Compact overview label: belt number and at most one representative item. */
@@ -194,6 +251,7 @@ export function beltLabelsOf(input: BeltLabelInput): BeltLabel[] {
             return [];
         });
     }
+    const rates_fit_viewport = size.width >= NARROW_RATE_PX || lod === 'detail';
     const meetsTile = (box: ViewBox, has: (tile: number) => boolean) => {
         const x1 = (box.left + box.width + 1 - camera.x) / scale, y1 = (box.top + box.height + 1 - camera.y) / scale;
         for (let x = Math.floor((box.left - 1 - camera.x) / scale); x < x1; x++) for (let y = Math.floor((box.top - 1 - camera.y) / scale); y < y1; y++) if (has(tileKey(x, y))) return true;
@@ -204,11 +262,17 @@ export function beltLabelsOf(input: BeltLabelInput): BeltLabel[] {
         return !meetsTile(box, tile => taken.has(tile) || (look.beacons === 'all' && beacons.has(tile)));
     };
     return belts.flatMap((belt): BeltLabel[] => {
-        const contents = contentsOf(belt, input);
+        const inView = (list: readonly RoutePiece[]) => list
+            .map(({ x, y, direction }) => ({ x: x * scale + camera.x, y: y * scale + camera.y, direction }))
+            .filter(({ x, y }) => x >= 0 && x <= size.width && y >= 0 && y <= size.height);
+        const visible_main = inView(belt.main_tiles);
+        const visible = visible_main.length > 0 ? visible_main : inView(belt.tiles);
+        if (visible.length === 0) return [];
+        // On a stretch before a side feed (only upstream stubs visible), physical lanes do not match the numbered belt: omit lane rates.
+        const show_rates = rates_fit_viewport && visible_main.length > 0;
+        const contents = contentsOf(belt, input, show_rates);
         if (contents === null) return [];
         const { parts, width, height } = contents;
-        const visible = belt.tiles.map(({ x, y, direction }) => ({ x: x * scale + camera.x, y: y * scale + camera.y, direction })).filter(({ x, y }) => x >= 0 && x <= size.width && y >= 0 && y <= size.height);
-        if (visible.length === 0) return [];
         const every = Math.max(1, Math.ceil(visible.length / TRIED_TILES));
         const tried = visible.filter((_, index) => index % every === 0);
         const labelAt = (left: number, top: number, leader: BeltLabel['leader']): BeltLabel[] => {

@@ -295,8 +295,8 @@ export function outputLinesLimitOf(config: Config, loads: readonly OutputLinesLo
  * either-lane belt are read. From one transfer plan. Only the checked lanes read `side_loads`; the refusal, the lanes exactly
  * full and the suggested target keep `laneLoads`, which reads a drop that names no lane as on every lane it can use.
  */
-export function laneLoadsWithSides(config: Config): { loads: LaneLoad[]; side_loads: LaneLoad[] } {
-    const flows = laneFlowsOf(config);
+export function laneLoadsWithSides(config: Config, cycle?: OutputCyclePlan): { loads: LaneLoad[]; side_loads: LaneLoad[] } {
+    const flows = laneFlowsOf(config, undefined, cycle);
     const line_belts = lineBeltsOf(config, plannedOutputLinesOf(config));
     const readsEitherOnly = (belt_id: number) => line_belts.has(belt_id) || isEitherLaneBelt(config.inserters, belt_id);
     return { loads: loadsOf(flows, config),

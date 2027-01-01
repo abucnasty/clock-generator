@@ -344,3 +344,39 @@ export function paintLinks(painter: Painter, links: readonly UndergroundLink[]) 
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
 }
+
+/** Whether a piece runs from the side into a straight belt or an underground end, where its items change lanes. Mirrors the edges of the import's `world.ts`. */
+export function isSideFeedEdge(from: RoutePiece, to: RoutePiece): boolean {
+    if (from.kind === 'splitter' || to.kind === 'splitter' || to.kind === 'loader') return false;
+    if (from.kind === 'underground' && from.end === 'input') return false;
+    if (to.kind === 'belt' && (to.shape === 'left' || to.shape === 'right')) return false;
+    return (from.direction - to.direction) % 8 !== 0;
+}
+
+/**
+ * Entity numbers of pieces on a belt line that lie upstream of an internal side-feed edge within `pieces`:
+ * on those stretches, physical lanes 1 and 2 are not the lanes of the merged numbered belt.
+ */
+export function preSideFeedPiecesOf(pieces: readonly RoutePiece[]): ReadonlySet<number> {
+    const by_number = new Map(pieces.map(piece => [piece.entity_number, piece]));
+    const pre = new Set<number>();
+    const pending: number[] = [];
+    for (const piece of pieces) {
+        for (const next_number of piece.outputs ?? []) {
+            const next = by_number.get(next_number);
+            if (next !== undefined && isSideFeedEdge(piece, next)) pending.push(piece.entity_number);
+        }
+    }
+    for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
+        if (pre.has(current)) continue;
+        pre.add(current);
+        const piece = by_number.get(current);
+        if (piece === undefined) continue;
+        if (piece.partner !== undefined && by_number.has(piece.partner)) pending.push(piece.partner);
+        for (const prev_number of piece.inputs ?? []) {
+            const prev = by_number.get(prev_number);
+            if (prev !== undefined && !isSideFeedEdge(prev, piece)) pending.push(prev_number);
+        }
+    }
+    return pre;
+}

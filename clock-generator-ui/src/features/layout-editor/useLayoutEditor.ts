@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BuildView } from '@/components/BuildPanel';
-import { removeEntities, turnEntities, type EditData, type EditOutcome, type LayoutEdit } from 'clock-generator/light';
+import { isPositiveRate, removeEntities, turnEntities, type EditData, type EditOutcome, type LayoutEdit } from 'clock-generator/light';
 import type { Config, LayoutBuild, LayoutBuildRead, TargetRefusal } from 'clock-generator/browser';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { useGameNames } from '@/hooks/useGameNames';
@@ -26,6 +26,7 @@ import { readHandOf } from './model/resolved';
 import { canUseCommand, canUseTool, useIsNarrow } from './narrow';
 import { beltLaneAt, LANE_CLICK_TILE_PX } from './pictureLayers/beltRoute';
 import type { ChoiceStorage } from './pictureLayers/pictureChoices';
+import { useBeltTargetRates } from './pictureLayers/useBeltTargetRates';
 import { useMachineRates, useSetpointLimits } from './pictureLayers/useMachineRates';
 import { usePictureCamera } from './pictureLayers/usePictureCamera';
 import { usePictureChoices } from './pictureLayers/usePictureChoices';
@@ -127,9 +128,14 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const { rate_view, setRateView, look, setLook, layers_on, toggleLayer, resetLayers } = usePictureChoices(storage, layers);
     const { rates, rates_error } = useMachineRates(entities, config, rate_view);
     const setpoint_limits = useSetpointLimits(entities, config);
+    const belt_rates_ready = facts.read_ready === true
+        && open_questions.length === 0
+        && config.setpoint.item !== null
+        && isPositiveRate(config.setpoint.items_per_second);
+    const belt_rates = useBeltTargetRates(config, belt_rates_ready, look.belts.rates);
     const scene = useMemo(() => {
         // The picture shows the last complete read, whole and unchanged, until the next one is in.
-        const input = entitySceneInputOf({ build, read, read_build: last?.build, rates, crafting_machines });
+        const input = entitySceneInputOf({ build, read, read_build: last?.build, rates, belt_rates, crafting_machines });
         const details = new Map(entities.map(entity => {
             const { speed: _speed, productivity: _productivity, hand: _hand, overridden: _overridden, ...rest } = input.details.get(entity.entity_number) ?? {};
             void [_speed, _productivity, _hand, _overridden];
@@ -153,7 +159,7 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
             }];
         }));
         return entitySceneOf({ ...input, details });
-    }, [build, read, last, entities, facts, rates, crafting_machines]);
+    }, [build, read, last, entities, facts, rates, belt_rates, crafting_machines]);
 
     const [chosen, setChosen] = useState(NOTHING);
     // an entity that an edit or Undo took away is not selected; the choice comes back with it

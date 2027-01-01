@@ -21,5 +21,7 @@ export function answerLayoutQuery(query: LayoutQuery, engine: WorkerClockGenerat
             return engine.editDataOf(data);
         case 'layout-setpoint-limits':
             return engine.setpointLimitsOf(query.config);
+        case 'layout-belt-target-rates':
+            return engine.computeBeltTargetRates(query.config);
     }
 }

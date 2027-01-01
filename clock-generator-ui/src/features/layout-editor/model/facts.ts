@@ -78,6 +78,8 @@ export interface BuildFacts {
     research_bonuses: ResearchBonuses | null;
     /** Whether the read of the current build is in, still running, failed or refused */
     read_state: BuildReadState;
+    /** Whether the current read is complete and ready (not partial, reading, failed, refused or empty) */
+    read_ready?: boolean;
     /** Plain reason when `read_state` is `failed`, `refused` or `problem`; null otherwise */
     read_error: string | null;
     /** What no answer to a question settles and what keeps the build from a clock, as `pasteBlockers` words it */
@@ -162,13 +164,13 @@ function questionOf(question: LayoutBuildRead['questions'][number]): BuildQuesti
     return { kind: 'belt-conflict', key, subject, field: contractFieldOf(field), values, blocks: true };
 }
 
-function readStatusOf(raw_read: LayoutRead | null, is_empty = false): { read_state: BuildReadState; read_error: string | null } {
-    if (is_empty) return { read_state: 'current', read_error: null };
-    if (raw_read === null) return { read_state: 'reading', read_error: null };
-    if (raw_read.kind === 'read') return { read_state: 'current', read_error: null };
-    if (raw_read.kind === 'failed') return { read_state: 'failed', read_error: `The build could not be read: ${raw_read.message}` };
-    if (raw_read.kind === 'refused') return { read_state: 'refused', read_error: raw_read.reason };
-    return { read_state: 'problem', read_error: BLUEPRINT_PROMPTS[raw_read.problem].text };
+function readStatusOf(raw_read: LayoutRead | null, is_empty = false): { read_state: BuildReadState; read_ready: boolean; read_error: string | null } {
+    if (is_empty) return { read_state: 'current', read_ready: false, read_error: null };
+    if (raw_read === null) return { read_state: 'reading', read_ready: false, read_error: null };
+    if (raw_read.kind === 'read') return { read_state: 'current', read_ready: raw_read.status === 'ready', read_error: null };
+    if (raw_read.kind === 'failed') return { read_state: 'failed', read_ready: false, read_error: `The build could not be read: ${raw_read.message}` };
+    if (raw_read.kind === 'refused') return { read_state: 'refused', read_ready: false, read_error: raw_read.reason };
+    return { read_state: 'problem', read_ready: false, read_error: BLUEPRINT_PROMPTS[raw_read.problem].text };
 }
 
 function unsuppliedChestsOf(read: LayoutBuildRead | null): ReadonlySet<number> {
@@ -334,7 +336,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
     const beacons = read?.beacons ?? [];
     const reached_by = new Map<number, number[]>();
     for (const { entity_number, reaches } of beacons) for (const reached of reaches) reached_by.set(reached, [...reached_by.get(reached) ?? [], entity_number]);
-    const { read_state, read_error } = readStatusOf(raw_read, is_empty);
+    const { read_state, read_ready, read_error } = readStatusOf(raw_read, is_empty);
     return {
         questions: (read?.questions ?? []).map(questionOf),
         notes,
@@ -344,6 +346,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         single_item_lanes,
         research_bonuses: research?.bonuses ?? null,
         read_state,
+        read_ready,
         read_error,
         blockers: { missing_circuit_recipes, requester_blockers, silo_blockers, paste_causes, stated_contradictions },
         circuit_recipes: new Map(circuit_recipe_choices.map(({ entity_number, options }) => [entity_number, options])),
