@@ -77,6 +77,7 @@ describe('RouteOverlay moving arrows', () => {
 
     afterEach(() => {
         vi.unstubAllGlobals();
+        vi.restoreAllMocks();
     });
 
     it('schedules no animation frames when nothing is highlighted or motion is turned off', () => {
@@ -119,5 +120,27 @@ describe('RouteOverlay moving arrows', () => {
         });
         expect(raf).toHaveBeenCalledTimes(2);
         expect(container.querySelector('[data-route-arrows]')).not.toBeNull();
+    });
+
+    it('takes the arrows away while the view moves, and brings them back once it stands still', () => {
+        const drawn: string[] = [];
+        const context = new Proxy({}, { get: (_, name) => () => { drawn.push(String(name)); }, set: () => true });
+        vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
+        const shownWith = (x: number) => <EditorContext.Provider value={{ ...makeEditor(belt, new Set(['moving-arrows'])), shown_camera: { x, y: 100, zoom: 1 } }}><RouteOverlay /></EditorContext.Provider>;
+        const { rerender } = render(shownWith(100));
+        /** Whether the next frame draws arrows */
+        const arrowsAt = (now: number) => {
+            drawn.length = 0;
+            raf.mock.lastCall![0](now);
+            return drawn.includes('stroke');
+        };
+        expect(arrowsAt(1000)).toBe(true);
+        rerender(shownWith(110));
+        expect(arrowsAt(1016)).toBe(false);
+        expect(arrowsAt(1100)).toBe(false);
+        rerender(shownWith(120));
+        expect(arrowsAt(1150)).toBe(false);
+        expect(arrowsAt(1300)).toBe(false);
+        expect(arrowsAt(1350)).toBe(true);
     });
 });

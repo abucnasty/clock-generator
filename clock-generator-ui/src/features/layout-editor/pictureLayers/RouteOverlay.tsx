@@ -13,6 +13,8 @@ import { beltKeyOf, beltTraceRouteOf, trackPointAt, type BeltTraceRoute, type La
 
 const { light: ROUTE, dark: UNDER } = LAYOUT_MARKS.selection;
 const MOTION_PERIOD_MS = 1250;
+/** The arrows are away while the view moves, which leaves each frame to the picture, and come back once it has stood still this long */
+const STILL_MS = 200;
 
 function traceTrack(ctx: CanvasRenderingContext2D, { from, to, via }: PieceTrack, camera: RouteCamera, scale: number) {
     ctx.moveTo(from.x * scale + camera.x, from.y * scale + camera.y);
@@ -328,6 +330,8 @@ export function RouteOverlay() {
         let last_width = 0;
         let last_height = 0;
         let context: CanvasRenderingContext2D | null = null;
+        let last_camera = latest.current.camera;
+        let moved_at = -Infinity;
         const paint = (now: number) => {
             frame = requestAnimationFrame(paint);
             const { route: cur_route, active_tracks: cur_tracks, camera: cur_camera, picture_size: cur_size } = latest.current;
@@ -340,6 +344,10 @@ export function RouteOverlay() {
             }
             if (context === null) return;
             if (dirty !== null) context.clearRect(dirty.x, dirty.y, dirty.w, dirty.h);
+            dirty = null;
+            if (cur_camera !== last_camera) moved_at = now;
+            last_camera = cur_camera;
+            if (now - moved_at < STILL_MS) return;
             const phase = (now % MOTION_PERIOD_MS) / MOTION_PERIOD_MS;
             dirty = paintRouteArrows(context, cur_route, cur_tracks, cur_camera, cur_size, phase);
         };
