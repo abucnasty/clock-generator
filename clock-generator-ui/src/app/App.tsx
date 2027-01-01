@@ -474,8 +474,17 @@ function App() {
     const offerUndoOfBuild = useCallback((message: string, options?: Parameters<typeof offerUndo>[1], source_key?: string) => {
         const key = source_key ?? config_key_ref.current;
         replaced_key_ref.current = key === NO_ROWS_KEY ? null : key;
-        return offerUndo(message, { ...options, onUndo: () => clearForBuildChange('undo'), onExpire: discardDroppedResults });
-    }, [offerUndo, clearForBuildChange, discardDroppedResults]);
+        const view_before = configView;
+        return offerUndo(message, {
+            ...options,
+            revert: options?.revert ?? (before => replaceConfig(before)),
+            onUndo: () => {
+                resetForReplacement({ configView: view_before });
+                clearForBuildChange('undo');
+            },
+            onExpire: discardDroppedResults,
+        });
+    }, [offerUndo, clearForBuildChange, discardDroppedResults, replaceConfig, resetForReplacement, configView]);
     const handleBuildReplaced = useCallback((config_view?: BuildView) => {
         resetForReplacement(config_view && { configView: config_view });
         clearForBuildChange();
@@ -554,18 +563,18 @@ function App() {
         const { name: name_before } = library.current_meta;
         const renames = incoming.name !== null && incoming.name !== name_before;
         const next_view: BuildView | undefined = incoming.kind === 'layout' ? 'layout' : layout !== null ? 'list' : undefined;
-        const keeps_view = next_view === undefined || next_view === configView;
-        offerUndoOfBuild(incoming.notice ? `${incoming.message} ${incoming.notice}` : incoming.message, !renames && keeps_view ? undefined : { revert: before => {
-            if (renames) library.renameBuild(name_before);
-            replaceConfig(before);
-            patchContext({ configView });
-        } });
+        offerUndoOfBuild(incoming.notice ? `${incoming.message} ${incoming.notice}` : incoming.message, {
+            revert: before => {
+                if (renames) library.renameBuild(name_before);
+                replaceConfig(before);
+            },
+        });
         if (incoming.apply) incoming.apply();
         else replaceConfig(incoming.form);
         if (incoming.name !== null) library.renameBuild(incoming.name);
         handleBuildReplaced(next_view);
         return true;
-    }, [isUntouchedNow, layout, openBeside, notify, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced, configView, patchContext]);
+    }, [isUntouchedNow, layout, openBeside, notify, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced]);
     const handleBuildInLayout = useCallback(() => {
         if (layout !== null && isUntouchedNow()) {
             closeIntro();
