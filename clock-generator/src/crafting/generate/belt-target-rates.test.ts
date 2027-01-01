@@ -2,25 +2,52 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { encodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
+import { knownDropLandingsOf, preSideFeedPiecesOf } from "../../common/belt-stretch";
 import type { Config } from "../../config/schema";
 import type { FactorioData } from "../../data/factorio-data-types";
 import { itemRef } from "../../data/item-ref";
-import { importBlueprint, type ImportInputs } from "../../import";
+import { Entity, handSizeFor } from "../../entities";
+import { importBlueprint, type ImportBuild, type ImportInputs } from "../../import";
 import { researchTemplateOf, setBeltAdditions } from "../../light";
 import { editDataOf } from "../../stored-build/edit-data";
 import { storedBuildOfPaste } from "../../stored-build/of-paste";
 import { readStoredBuild } from "../../stored-build/read";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
+import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { computeBeltTargetRates, type BeltTargetRate } from "./belt-target-rates";
+import { TargetProductionRate } from "./target-production-rate";
 
 const ALL_FINITE = researchTemplateOf("all-finite-research")!;
 const RESEARCH = { profile: ALL_FINITE.name, template: "all-finite-research" as const, bonuses: ALL_FINITE.bonuses };
 const SAMPLES_DIR = path.resolve(__dirname, "../../../resources/config-samples");
 const CHEM_FULL_BP = path.resolve(__dirname, "../../../tests/game/builds/chemical-science-240-shared-foundry-full-build.blueprint");
-
+const GRENADE_FULL_BP = path.resolve(SAMPLES_DIR, "intermediates/grenade/grenade-240-fills-belt-exactly-full-build.blueprint");
+const GRENADE_ANSWERS = path.resolve(SAMPLES_DIR, "intermediates/grenade/grenade-240-fills-belt-exactly-build.answers");
 const DATA_PATH = path.resolve(__dirname, "../../../resources/data-filtered.json");
 const FACTORIO_DATA = JSON.parse(fs.readFileSync(DATA_PATH, "utf8")) as FactorioData;
 
-function readPasteConfig(text: string, inputs: ImportInputs, items_per_second: Config["setpoint"]["items_per_second"]): Config {
+const NINE_EXAMPLES = [
+    "science/logistic/logistic-240.json",
+    "science/automation/automation-240.json",
+    "science/utility/utility-120.json",
+    "science/chemical/chemical-240-shared-foundry.json",
+    "science/electromagnetic/electromagnetic-330.json",
+    "science/military/military-240.json",
+    "science/production/production-120-two-belts.json",
+    "science/metallurgic/metallurgic-45.json",
+    "science/agricultural/agricultural-250.json",
+] as const;
+
+interface RealRead {
+    readonly config: Config;
+    readonly build: ImportBuild;
+}
+
+function readPaste(
+    text: string,
+    inputs: ImportInputs,
+    items_per_second: Config["setpoint"]["items_per_second"],
+): RealRead {
     const pasted = importBlueprint(text.trim(), inputs, FACTORIO_DATA);
     if (pasted.kind !== "build") throw new Error(`importBlueprint failed: ${pasted.problem}`);
     const stored = storedBuildOfPaste(text.trim(), inputs, pasted, FACTORIO_DATA, { items_per_second });
@@ -30,15 +57,15 @@ function readPasteConfig(text: string, inputs: ImportInputs, items_per_second: C
     if (read.kind !== "read" || read.status !== "ready") {
         throw new Error(`readStoredBuild not ready: ${read.kind}`);
     }
-    return read.config;
+    return { config: read.config, build: read.build };
 }
 
-function readExampleConfig(relative_sample: string): Config {
+function readExample(relative_sample: string): RealRead {
     const bp_text = fs.readFileSync(path.join(SAMPLES_DIR, relative_sample.replace(/\.json$/, "-build.blueprint")), "utf8");
     const answers = JSON.parse(fs.readFileSync(path.join(SAMPLES_DIR, relative_sample.replace(/\.json$/, "-build.answers")), "utf8")) as ImportInputs & {
         setpoint: { items_per_second: Config["setpoint"]["items_per_second"] };
     };
-    return readPasteConfig(bp_text, answers, answers.setpoint.items_per_second);
+    return readPaste(bp_text, answers, answers.setpoint.items_per_second);
 }
 
 function byBelt(rates: readonly BeltTargetRate[]): Map<number, BeltTargetRate> {
@@ -48,12 +75,13 @@ function byBelt(rates: readonly BeltTargetRate[]): Map<number, BeltTargetRate> {
 describe("computeBeltTargetRates", () => {
     it("matches every belt lane of the full 831-entity chemical science build at 240/s", () => {
         const bp_text = fs.readFileSync(CHEM_FULL_BP, "utf8");
-        const config = readPasteConfig(
+        const read = readPaste(
             bp_text,
             { research: RESEARCH, answers: {}, setpoint: { item: itemRef("chemical-science-pack"), copies: 1 } },
             240,
         );
-        const rates = byBelt(computeBeltTargetRates(config));
+        const landings = knownDropLandingsOf(read.build.layout);
+        const rates = byBelt(computeBeltTargetRates(read.config, landings));
         expect(rates.size).toBe(6);
 
         expect(rates.get(1)!.lanes[0]).toBeCloseTo(90, 9);
@@ -81,9 +109,8 @@ describe("computeBeltTargetRates", () => {
         expect(rates.get(6)!.total).toBeNull();
     });
 
-    it("counts a machine once when two output arms drop onto the same belt (same lane and opposite lanes)", () => {
-        // Infinity chest drops iron-plate onto B1 lane 1 (south arm dir=8 -> drops north onto lane 1 of east belt).
-        // Machine 3 makes iron-gear-wheel at 10/s (needs 20 iron-plate/s); two arms north of B2 drop onto B2 lane 2.
+    it("counts a machine once when two output arms drop onto one belt (same lane and opposite lanes on unmodified real reads)", () => {
+        // Infinity chest drops iron-plate onto B1 lane 1; machine makes 10 gears/s; two arms drop onto B2 lane 2.
         const same_lane_bp = encodeBlueprintFileBrowser({
             blueprint: {
                 item: "blueprint",
@@ -103,53 +130,71 @@ describe("computeBeltTargetRates", () => {
                 ],
             },
         } as never);
-        const same_lane = readPasteConfig(
+        const same_lane = readPaste(
             same_lane_bp,
-            {
-                research: RESEARCH,
-                answers: {},
-                setpoint: { item: itemRef("iron-gear-wheel"), copies: 1 },
-            },
+            { research: RESEARCH, answers: {}, setpoint: { item: itemRef("iron-gear-wheel"), copies: 1 } },
             10,
         );
-        const same_rates = byBelt(computeBeltTargetRates(same_lane));
+        const same_rates = byBelt(computeBeltTargetRates(same_lane.config, knownDropLandingsOf(same_lane.build.layout)));
         expect(same_rates.get(1)!.lanes[0]).toBeCloseTo(20, 9);
         expect(same_rates.get(1)!.lanes[1]).toBeNull();
         expect(same_rates.get(2)!.lanes[0]).toBeNull();
         expect(same_rates.get(2)!.lanes[1]).toBeCloseTo(10, 9);
         expect(same_rates.get(2)!.total).toBeNull();
 
-        // With the two output arms dropping onto opposite lanes of B2, each lane carries half (5/s each, 10/s total).
-        const b2_arms = same_lane.inserters.filter(ins => ins.sink.type === "belt" && ins.sink.id === 2);
-        expect(b2_arms).toHaveLength(2);
-        const second_arm_id = b2_arms[1].id;
-        const opposite_lane: Config = {
-            ...same_lane,
-            belts: same_lane.belts.map(belt => belt.id === 2
-                ? { ...belt, lanes: [{ ingredient: itemRef("iron-gear-wheel"), stack_size: 4 }, { ingredient: itemRef("iron-gear-wheel"), stack_size: 4 }] }
-                : belt),
-            inserters: same_lane.inserters.map(ins => ins.id === second_arm_id
-                ? { ...ins, direction: 8 }
-                : ins),
-        };
-        const opp_rates = byBelt(computeBeltTargetRates(opposite_lane));
-        expect(opp_rates.get(2)!.lanes[0]).toBeCloseTo(5, 9);
-        expect(opp_rates.get(2)!.lanes[1]).toBeCloseTo(5, 9);
-        expect(opp_rates.get(2)!.total).toBeNull();
+        // Unmodified real read: two bulk output arms of one machine drop onto opposite lanes of one bent belt
+        // (arm at (2,0) facing west drops inline onto L2; arm at (0,2) facing north drops from side onto L1).
+        const opposite_lane_bp = encodeBlueprintFileBrowser({
+            blueprint: {
+                item: "blueprint",
+                version: 562949954076673,
+                entities: [
+                    { entity_number: 1, name: "assembling-machine-3", position: { x: 0.5, y: 0.5 }, recipe: "iron-gear-wheel" },
+                    { entity_number: 2, name: "infinity-chest", position: { x: 0.5, y: -2.5 }, infinity_settings: { filters: [{ name: "iron-plate", count: 100, mode: "at-least", index: 1 }] } },
+                    { entity_number: 3, name: "bulk-inserter", position: { x: 0.5, y: -1.5 }, direction: 0 },
+                    { entity_number: 4, name: "bulk-inserter", position: { x: 2.5, y: 0.5 }, direction: 12 },
+                    { entity_number: 5, name: "bulk-inserter", position: { x: 0.5, y: 2.5 }, direction: 0 },
+                    { entity_number: 6, name: "turbo-transport-belt", position: { x: 3.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 7, name: "turbo-transport-belt", position: { x: 4.5, y: 0.5 }, direction: 8 },
+                    { entity_number: 8, name: "turbo-transport-belt", position: { x: 4.5, y: 1.5 }, direction: 8 },
+                    { entity_number: 9, name: "turbo-transport-belt", position: { x: 4.5, y: 2.5 }, direction: 8 },
+                    { entity_number: 10, name: "turbo-transport-belt", position: { x: 4.5, y: 3.5 }, direction: 12 },
+                    { entity_number: 11, name: "turbo-transport-belt", position: { x: 3.5, y: 3.5 }, direction: 12 },
+                    { entity_number: 12, name: "turbo-transport-belt", position: { x: 2.5, y: 3.5 }, direction: 12 },
+                    { entity_number: 13, name: "turbo-transport-belt", position: { x: 1.5, y: 3.5 }, direction: 12 },
+                    { entity_number: 14, name: "turbo-transport-belt", position: { x: 0.5, y: 3.5 }, direction: 12 },
+                ],
+            },
+        } as never);
+        const opposite_lane = readPaste(
+            opposite_lane_bp,
+            { research: RESEARCH, answers: {}, setpoint: { item: itemRef("iron-gear-wheel"), copies: 1 } },
+            2,
+        );
+        expect(opposite_lane.build.layout.drop_lanes.map(d => d.line).sort()).toEqual([1, 2]);
+        // Without read drop landings, the config alone cannot place the inline drop and collapses to total 2/s.
+        const without_landings = byBelt(computeBeltTargetRates(opposite_lane.config));
+        expect(without_landings.get(1)!.lanes).toEqual([null, null]);
+        expect(without_landings.get(1)!.total).toBeCloseTo(2, 9);
+        // With known landings from the read, both lanes resolve to 1/s each.
+        const landings = knownDropLandingsOf(opposite_lane.build.layout);
+        expect(landings.map(l => l.lane).sort()).toEqual([1, 2]);
+        const with_landings = byBelt(computeBeltTargetRates(opposite_lane.config, landings));
+        expect(with_landings.get(1)!.lanes[0]).toBeCloseTo(1, 9);
+        expect(with_landings.get(1)!.lanes[1]).toBeCloseTo(1, 9);
+        expect(with_landings.get(1)!.total).toBeNull();
     });
 
     it("reports a belt total when the split between lanes is undecided (same-item input and splitter-merged output)", () => {
-        const metallurgic = readExampleConfig("science/metallurgic/metallurgic-45.json");
-        const met_rates = byBelt(computeBeltTargetRates(metallurgic));
-        // B1 carries tungsten-ore on both lanes; B2 carries coal on both lanes
+        const metallurgic = readExample("science/metallurgic/metallurgic-45.json");
+        const met_rates = byBelt(computeBeltTargetRates(metallurgic.config, knownDropLandingsOf(metallurgic.build.layout)));
         expect(met_rates.get(1)!.lanes).toEqual([null, null]);
         expect(met_rates.get(1)!.total).toBeCloseTo(111.6, 9);
         expect(met_rates.get(2)!.lanes).toEqual([null, null]);
         expect(met_rates.get(2)!.total).toBeCloseTo(18, 9);
 
-        // logistic-science B2 has 10 direct drops plus 1 drop from B3 routed through a splitter onto B2 L1+L2 -> total 240/s
-        const logistic = readExampleConfig("science/logistic/logistic-240.json");
-        const log_rates = byBelt(computeBeltTargetRates(logistic));
+        const logistic = readExample("science/logistic/logistic-240.json");
+        const log_rates = byBelt(computeBeltTargetRates(logistic.config, knownDropLandingsOf(logistic.build.layout)));
         expect(log_rates.get(1)!.lanes[0]).toBeCloseTo(120, 9);
         expect(log_rates.get(1)!.lanes[1]).toBeCloseTo(120, 9);
         expect(log_rates.get(2)!.lanes).toEqual([null, null]);
@@ -158,8 +203,8 @@ describe("computeBeltTargetRates", () => {
         expect(log_rates.get(3)!.lanes[1]).toBeCloseTo(240 / 11, 9);
     });
 
-    it("scales shared belts by copies and keeps per-copy belts at one copy for two copies", () => {
-        // Two-item automation-science build so B1 lanes are distinct (L1: copper-plate, L2: iron-gear-wheel) and B2 is output.
+    it("scales shared belts by copies, keeps per-copy belts at one copy, and matches arms across two physical copies", () => {
+        // Explicit 2-copy build with one shared input belt (B1) and one per-copy output belt (B2).
         const bp_text = encodeBlueprintFileBrowser({
             blueprint: {
                 item: "blueprint",
@@ -173,7 +218,7 @@ describe("computeBeltTargetRates", () => {
                 ],
             },
         } as never);
-        const two_copies = readPasteConfig(
+        const two_copies = readPaste(
             bp_text,
             {
                 research: RESEARCH,
@@ -187,20 +232,55 @@ describe("computeBeltTargetRates", () => {
             },
             20,
         );
-        const rates = byBelt(computeBeltTargetRates(two_copies));
-        // Target 20 packs/s across 2 copies = 10/s per copy -> 10 copper-plate/s and 10 iron-gear-wheel/s per copy.
-        // B1 is shared -> whole belt carries 20/s on each lane; B2 is per_copy -> each copy's belt carries 10/s.
+        const rates = byBelt(computeBeltTargetRates(two_copies.config, knownDropLandingsOf(two_copies.build.layout)));
         expect(rates.get(1)!.lanes[0]).toBeCloseTo(20, 9);
         expect(rates.get(1)!.lanes[1]).toBeCloseTo(20, 9);
         expect(rates.get(1)!.scope).toBe("whole");
         expect(rates.get(2)!.lanes[1]).toBeCloseTo(10, 9);
         expect(rates.get(2)!.scope).toBe("per_copy");
+
+        // Cut 1 repeated science unit from the multi-unit chemical science blueprint at copies=2:
+        // `build.whole` holds all 32 drops of the full blueprint while `build.layout.inserter_lines` holds the 1 modeled unit's arms.
+        const chem_bp = fs.readFileSync(CHEM_FULL_BP, "utf8").trim();
+        const whole_import = importBlueprint(chem_bp, { research: RESEARCH, answers: {} }, FACTORIO_DATA);
+        if (whole_import.kind !== "build") throw new Error(whole_import.problem);
+        const science_unit = whole_import.units.find(unit => whole_import.parts[1].units.includes(unit.key))!;
+        const selection = [...science_unit.machines, ...science_unit.drills, ...science_unit.chests, ...science_unit.inserters];
+        const cut_inputs: ImportInputs = {
+            research: RESEARCH,
+            answers: {
+                "lane-sharing:3": "shared",
+                "lane-sharing:8": "shared",
+                "lane-sharing:56": "shared",
+                "lane-sharing:58": "shared",
+                "lane-sharing:77": "shared",
+            },
+            selection,
+            setpoint: { item: itemRef("chemical-science-pack"), copies: 2 },
+        };
+        const cut_import = importBlueprint(chem_bp, cut_inputs, FACTORIO_DATA);
+        if (cut_import.kind !== "build") throw new Error(cut_import.problem);
+        const cut_stored = storedBuildOfPaste(chem_bp, cut_inputs, cut_import, FACTORIO_DATA, { items_per_second: 80 });
+        if ("kind" in cut_stored) throw new Error(cut_stored.problem);
+        const cut_read = readStoredBuild(cut_stored, FACTORIO_DATA);
+        if (cut_read.kind !== "read" || cut_read.status !== "ready") {
+            throw new Error(`cut read not ready: ${cut_read.kind} ${cut_read.kind === "read" ? JSON.stringify(cut_read.questions.map(q => q.key)) : ""}`);
+        }
+        expect(cut_read.config.setpoint.copies).toBe(2);
+        expect(cut_read.build.whole).toBeTruthy();
+        expect(cut_read.build.whole!.layout.drop_lanes.length).toBeGreaterThan(cut_read.build.layout.drop_lanes.length);
+        const cut_landings = knownDropLandingsOf(cut_read.build.layout, cut_read.build.whole?.layout);
+        // Only the modeled unit's non-pre-side-feed drops are matched (8 chest->belt drops on B1/B2, none of the side-loaded B6 stubs).
+        expect(cut_landings).toHaveLength(8);
+        const cut_rates = byBelt(computeBeltTargetRates(cut_read.config, cut_landings));
+        // 80 chem science/s across 2 copies -> 20 crafts/s -> 60 adv-circuit (30/belt), 20 sulfur (10/belt), 40/s per output lane on B5/B6.
+        expect(cut_rates.get(1)!.lanes[0]).toBeCloseTo(30, 9);
+        expect(cut_rates.get(1)!.lanes[1]).toBeCloseTo(10, 9);
+        expect(cut_rates.get(2)!.lanes[0]).toBeCloseTo(10, 9);
+        expect(cut_rates.get(2)!.lanes[1]).toBeCloseTo(30, 9);
     });
 
     it("reports the larger rate when drops exceed internal takes (export belt)", () => {
-        // Machine 3 makes iron-gear-wheel onto B2 lane 2; infinity chest drops copper-plate onto B2 lane 1.
-        // Machine 7 makes 4 automation-science-pack/s (takes 4 copper/s and 4 gears/s from B2), while B2 lane 2
-        // also exports 10 gears/s -> B2 lane 2 drops = 14/s > takes = 4/s -> reports 14/s.
         const gear_bp = encodeBlueprintFileBrowser({
             blueprint: {
                 item: "blueprint",
@@ -237,8 +317,114 @@ describe("computeBeltTargetRates", () => {
         const config = read.config;
         const lane2 = config.belts.find(belt => belt.id === 2)!.lanes[1];
         expect("consumption_per_second" in lane2 ? lane2.consumption_per_second : undefined).toBe(10);
-        const rates = byBelt(computeBeltTargetRates(config));
+        const rates = byBelt(computeBeltTargetRates(config, knownDropLandingsOf(read.build.layout)));
         expect(rates.get(2)!.lanes[0]).toBeCloseTo(4, 9);
         expect(rates.get(2)!.lanes[1]).toBeCloseTo(14, 9);
+    });
+
+    it("agrees with drop_lanes on resolved stretches and conserves belt totals across all 9 examples and both large builds", () => {
+        const grenade_answers = JSON.parse(fs.readFileSync(GRENADE_ANSWERS, "utf8")) as ImportInputs & {
+            setpoint: { items_per_second: Config["setpoint"]["items_per_second"] };
+        };
+        const builds: { name: string; read: RealRead }[] = [
+            ...NINE_EXAMPLES.map(sample => ({ name: sample, read: readExample(sample) })),
+            {
+                name: "chemical-science-240-full",
+                read: readPaste(
+                    fs.readFileSync(CHEM_FULL_BP, "utf8"),
+                    { research: RESEARCH, answers: {}, setpoint: { item: itemRef("chemical-science-pack"), copies: 1 } },
+                    240,
+                ),
+            },
+            {
+                name: "grenade-240-full",
+                read: readPaste(
+                    fs.readFileSync(GRENADE_FULL_BP, "utf8"),
+                    grenade_answers,
+                    grenade_answers.setpoint.items_per_second,
+                ),
+            },
+        ];
+
+        for (const { name, read } of builds) {
+            const { config, build } = read;
+            const landings = knownDropLandingsOf(build.layout);
+            const landing_by_id = new Map(landings.map(l => [l.inserter_id, l.lane]));
+            const rates = byBelt(computeBeltTargetRates(config, landings));
+            const baseline = byBelt(computeBeltTargetRates(config));
+
+            // Compute exact per-inserter drop rates from the target transfer plan once for this build.
+            const registry = createEntityRegistryFromConfig(config);
+            const cycle = OutputCyclePlan.forRates(TargetProductionRate.fromConfig(config.setpoint), registry, config);
+            const seconds = cycle.total_duration_ticks.divide(60);
+            const inserter_rate = new Map<number, number>();
+            for (const transfer of cycle.entity_transfer_map.values()) {
+                if (!Entity.isInserter(transfer.entity)) continue;
+                let total = 0;
+                for (const item of transfer.item_transfers) {
+                    total += item.transfer_count.multiply(handSizeFor(transfer.entity, item.item_name)).divide(seconds).toDecimal();
+                }
+                inserter_rate.set(transfer.entity.entity_id.number, total);
+            }
+
+            // 1. Every known landing on a non-pre-side-feed stretch of a config belt lands in that lane's number
+            //    (or its belt's total when another drop/take on the same belt has an undecided split).
+            const pieces = build.layout.route_pieces ?? [];
+            const pieces_by_line = new Map<number, typeof pieces>();
+            const piece_by_number = new Map(pieces.map(piece => [piece.entity_number, piece]));
+            for (const piece of pieces) {
+                const list = pieces_by_line.get(piece.line);
+                if (list === undefined) pieces_by_line.set(piece.line, [piece]);
+                else list.push(piece);
+            }
+            const pre_side_feed = new Set<number>();
+            for (const list of pieces_by_line.values()) for (const n of preSideFeedPiecesOf(list)) pre_side_feed.add(n);
+            const arm_by_entity = new Map(build.layout.inserter_lines.filter(a => !a.held_back && a.sink_line !== null).map(a => [a.entity_number, a]));
+            const line_by_first = new Map(build.layout.lines.map(l => [l.first, l]));
+            const expected_drop_on_lane = new Map<string, number>();
+
+            for (const drop of build.layout.drop_lanes) {
+                if (drop.line !== 1 && drop.line !== 2) continue;
+                const arm = arm_by_entity.get(drop.inserter);
+                if (arm === undefined || arm.sink_line === null) continue;
+                const piece = piece_by_number.get(drop.piece);
+                if (piece === undefined || (piece.kind !== "belt" && piece.kind !== "underground")) continue;
+                if (piece.line !== arm.sink_line || pre_side_feed.has(drop.piece)) continue;
+                const line = line_by_first.get(arm.sink_line);
+                if (line === undefined || line.belt === null || line.lane_lines === null) continue;
+                const idx = line.lane_lines.indexOf(drop.line);
+                if (idx !== 0 && idx !== 1) continue;
+                const expected_lane = (idx + 1) as 1 | 2;
+                expect(landing_by_id.get(arm.id), `${name} arm ${arm.id}`).toBe(expected_lane);
+                const ins = config.inserters.find((it, i) => (it.id ?? i + 1) === arm.id);
+                if (ins?.sink.type === "belt" && ins.sink.id === line.belt) {
+                    const rate = inserter_rate.get(arm.id) ?? 0;
+                    const mult = config.setpoint.copies > 1 && config.belts.find(b => b.id === line.belt)?.lanes[idx]?.sharing === "per_copy"
+                        ? 1 : config.setpoint.copies;
+                    const key = `${line.belt}:${idx}`;
+                    expected_drop_on_lane.set(key, (expected_drop_on_lane.get(key) ?? 0) + rate * mult);
+                }
+            }
+
+            for (const [key, dropped] of expected_drop_on_lane) {
+                if (!(dropped > 1e-9)) continue;
+                const [belt_id, lane_idx] = key.split(":").map(Number);
+                const entry = rates.get(belt_id)!;
+                if (entry.total !== null) {
+                    expect(entry.total, `${name} B${belt_id} total >= drop`).toBeGreaterThanOrEqual(dropped - 1e-6);
+                } else {
+                    expect(entry.lanes[lane_idx], `${name} B${belt_id} lane ${lane_idx + 1}`).not.toBeNull();
+                    expect(entry.lanes[lane_idx]!, `${name} B${belt_id} lane ${lane_idx + 1} >= drop`).toBeGreaterThanOrEqual(dropped - 1e-6);
+                }
+            }
+
+            // 2. For every belt, its resolved lane numbers add up to the belt's total flow (never losing or inventing items).
+            for (const belt of config.belts) {
+                const entry = rates.get(belt.id)!;
+                const base = baseline.get(belt.id)!;
+                const sumOf = (r: BeltTargetRate) => r.total !== null ? r.total : (r.lanes[0] ?? 0) + (r.lanes[1] ?? 0);
+                expect(sumOf(entry), `${name} B${belt.id} lane sum matches belt total`).toBeCloseTo(sumOf(base), 6);
+            }
+        }
     });
 });

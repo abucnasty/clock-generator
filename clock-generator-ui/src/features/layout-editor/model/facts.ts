@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { isBlockingQuestion, type ImportList, type ItemRef, type LabelKind, type LayoutEdit, type RecipeRef } from 'clock-generator/light';
+import { isBlockingQuestion, knownDropLandingsOf, type BeltDropLanding, type ImportList, type ItemRef, type LabelKind, type LayoutEdit, type RecipeRef } from 'clock-generator/light';
 import type { Config, DropLane, ImportBuild, ImportCutLane, ImportEntity, ImportNote, ImportQuestion, ImportSpeed, LayoutBuild, LayoutBuildRead, ResearchBonuses, StatedValue } from 'clock-generator/browser';
 import { BLUEPRINT_PROMPTS, type BlueprintNoteValues } from '@/utils/blueprintPaste';
 import { configToFormData } from '@/utils/configForm/configMapping';
@@ -151,6 +151,8 @@ export interface BuildFacts {
     unpaired_output_entrances: ReadonlySet<number>;
     /** The belt piece that each inserter drops on and its lane there, in the whole build, also while questions are open */
     drop_lanes: readonly DropLane[];
+    /** Known drop landings (`inserter_id`, `lane`) of the modeled unit on resolved belt stretches without side feeds */
+    drop_landings?: readonly BeltDropLanding[];
 }
 
 const LIST_OF: Readonly<Partial<Record<EditorEntity['kind'], ImportSpeed['list']>>> = { machine: 'machines', drill: 'drills', chest: 'chests' };
@@ -390,6 +392,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         },
         unpaired_output_entrances,
         drop_lanes: (whole?.layout ?? layout)?.drop_lanes ?? [],
+        drop_landings: layout === undefined ? [] : knownDropLandingsOf(layout, whole?.layout),
     };
 }
 

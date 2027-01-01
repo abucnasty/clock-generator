@@ -1,5 +1,5 @@
-import { sameItem } from 'clock-generator/light';
-import { isSideFeedEdge, laneTracksOf, type PieceTrack } from '@/utils/layoutBeltArt';
+import { isSideFeedEdge, sameItem } from 'clock-generator/light';
+import { laneTracksOf, type PieceTrack } from '@/utils/layoutBeltArt';
 import { inserterEndsOf } from '@/utils/layoutEntityArt';
 import type { Point } from '@/utils/layoutPainter';
 import { footprintOf, queryRouteScene, type RoutePiece, type RouteScene, type SceneInserter, type SceneItem, type TileRect, type UndergroundLink } from '@/utils/layoutRouteScene';

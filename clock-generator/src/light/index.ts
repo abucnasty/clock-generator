@@ -202,5 +202,7 @@ export { PLACES as STATED_PLACES } from "../build/edits/places";
 export type { StatedOfEntity, StatedOfLane } from "../build/edits/places";
 export type { Edited, EditOutcome, LayoutEdit } from "../build/edits/records";
 export type { BeltNotice, EditBeaconData, EditBeaconQuality, EditData, EditPrototype, EditRefusal, EditRefusalCode, TileStep } from "../build/edits/types";
+export { isSideFeedEdge, knownDropLandingsOf, preSideFeedPiecesOf } from "../common/belt-stretch";
+export type { BeltDropLanding, BeltStretchPiece } from "../common/belt-stretch";
 export { setValues } from "../build/edits/values";
 export type { EntityValues } from "../build/edits/values";

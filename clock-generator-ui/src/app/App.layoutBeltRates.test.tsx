@@ -228,3 +228,45 @@ it('starts off, shows per-lane numbers, a total and a dash when on, updates on e
     expect(document.querySelector('[data-belt-rates-scope]')).toBeNull();
     expect(labelWords(editor()).flat().some(word => word.includes('/s') || word === '—')).toBe(false);
 });
+
+it('shows per-lane rates on an unmodified real build whose two output arms drop onto opposite lanes (inline and side)', async () => {
+    const bp = {
+        blueprint: {
+            item: 'blueprint',
+            version: 562949954076673,
+            entities: [
+                { entity_number: 1, name: 'assembling-machine-3', position: { x: 0.5, y: 0.5 }, recipe: 'iron-gear-wheel' },
+                { entity_number: 2, name: 'infinity-chest', position: { x: 0.5, y: -2.5 }, infinity_settings: { filters: [{ name: 'iron-plate', count: 100, mode: 'at-least', index: 1 }] } },
+                { entity_number: 3, name: 'bulk-inserter', position: { x: 0.5, y: -1.5 }, direction: 0 },
+                { entity_number: 4, name: 'bulk-inserter', position: { x: 2.5, y: 0.5 }, direction: 12 },
+                { entity_number: 5, name: 'bulk-inserter', position: { x: 0.5, y: 2.5 }, direction: 0 },
+                { entity_number: 6, name: 'turbo-transport-belt', position: { x: 3.5, y: 0.5 }, direction: 4 },
+                { entity_number: 7, name: 'turbo-transport-belt', position: { x: 4.5, y: 0.5 }, direction: 8 },
+                { entity_number: 8, name: 'turbo-transport-belt', position: { x: 4.5, y: 1.5 }, direction: 8 },
+                { entity_number: 9, name: 'turbo-transport-belt', position: { x: 4.5, y: 2.5 }, direction: 8 },
+                { entity_number: 10, name: 'turbo-transport-belt', position: { x: 4.5, y: 3.5 }, direction: 12 },
+                { entity_number: 11, name: 'turbo-transport-belt', position: { x: 3.5, y: 3.5 }, direction: 12 },
+                { entity_number: 12, name: 'turbo-transport-belt', position: { x: 2.5, y: 3.5 }, direction: 12 },
+                { entity_number: 13, name: 'turbo-transport-belt', position: { x: 1.5, y: 3.5 }, direction: 12 },
+                { entity_number: 14, name: 'turbo-transport-belt', position: { x: 0.5, y: 3.5 }, direction: 12 },
+            ],
+            wires: [],
+        },
+    } as unknown as Parameters<typeof engine.encodeBlueprintFileBrowser>[0];
+    const text = engine.encodeBlueprintFileBrowser(bp);
+    const inputs: ImportInputs = {
+        research: base_inputs.research,
+        answers: {},
+        setpoint: { item: itemRef('iron-gear-wheel'), copies: 1 },
+    };
+    const pasted = engine.importBlueprint(text, inputs, factorio_data);
+    if (pasted.kind !== 'build') throw new Error(pasted.problem);
+    const built = engine.layoutBuildOfPaste(text, inputs, pasted, factorio_data, { items_per_second: 2 });
+    if ('kind' in built) throw new Error(built.problem);
+
+    const { editor } = await openBuild(built);
+    await toggleLaneRates(true);
+    await waitFor(() => expect(document.querySelector('[data-belt-rates-scope]')).not.toBeNull(), SLOW);
+
+    expect(labelWords(editor())).toContainEqual(['B1', 'L1', 'iron-gear-wheel', '1/s', 'L2', 'iron-gear-wheel', '1/s']);
+});

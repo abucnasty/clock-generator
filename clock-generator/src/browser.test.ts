@@ -117,6 +117,7 @@ describe("the light entry", () => {
             "common/assert.ts",
             "common/beacon-area.ts",
             "common/belt-pickup-layout.ts",
+            "common/belt-stretch.ts",
             "common/compare-by.ts",
             "common/connected-components.ts",
             "common/enable-control-types.ts",

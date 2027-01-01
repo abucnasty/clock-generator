@@ -132,7 +132,7 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
         && open_questions.length === 0
         && config.setpoint.item !== null
         && isPositiveRate(config.setpoint.items_per_second);
-    const belt_rates = useBeltTargetRates(config, belt_rates_ready, look.belts.rates);
+    const belt_rates = useBeltTargetRates(config, facts.drop_landings ?? [], belt_rates_ready, look.belts.rates);
     const scene = useMemo(() => {
         // The picture shows the last complete read, whole and unchanged, until the next one is in.
         const input = entitySceneInputOf({ build, read, read_build: last?.build, rates, belt_rates, crafting_machines });

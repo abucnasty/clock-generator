@@ -1,5 +1,6 @@
+import { preSideFeedPiecesOf } from 'clock-generator/light';
 import { LAYOUT_TILE_PX } from './layoutBounds';
-import { preSideFeedPiecesOf, showsItems, UNKNOWN_ITEM } from './layoutBeltArt';
+import { showsItems, UNKNOWN_ITEM } from './layoutBeltArt';
 import { beltColour } from './layoutColours';
 import type { PictureLook } from './layoutLook';
 import { dot, INK, lanesOf, paintPlate, paintText, paintThing, rateText, RUN, type PicturePictures, type Point, type RouteAnswer, type RouteLod } from './layoutPainter';
@@ -36,6 +37,8 @@ interface NumberedBelt {
     tiles: RoutePiece[];
     /** Tiles on the downstream stretch after any internal side feed; on upstream stubs, lanes do not match the numbered belt. */
     main_tiles: RoutePiece[];
+    /** True for a splitter-only numbered line: hidden normally, shown with its dash while lane rates are on. */
+    splitter_only: boolean;
     lanes: readonly [Thing[], Thing[]] | null;
     not_known: readonly [boolean, boolean];
     shows: boolean;
@@ -67,8 +70,11 @@ function groundOf(scene: RouteScene): LabelGround {
         return piece.kind === 'belt' && (piece.shape ?? 'straight') === 'straight' && run !== undefined && line_at.get(tileKey(Math.floor(piece.x - run[0]), Math.floor(piece.y - run[1]))) !== piece.line;
     };
     const belts = [...scene.lines.values()].flatMap(({ first, place, stacks = [null, null], rates }): NumberedBelt[] => {
-        // a splitter beside a belt is a line of its own, and no belt
-        const pieces = (scene.by_line.get(first) ?? []).filter(piece => piece.kind !== 'splitter');
+        // a splitter beside a belt is a line of its own: omitted normally, kept so lane rates can mark it with a dash
+        const all_pieces = scene.by_line.get(first) ?? [];
+        const belt_pieces = all_pieces.filter(piece => piece.kind !== 'splitter');
+        const splitter_only = belt_pieces.length === 0;
+        const pieces = splitter_only ? all_pieces : belt_pieces;
         if (pieces.length === 0) return [];
         const pre_side_feed = preSideFeedPiecesOf(pieces);
         const start = pieces.find(isStart) ?? pieces[0];
@@ -82,7 +88,7 @@ function groundOf(scene: RouteScene): LabelGround {
         });
         const open = ([0, 1] as const).map(lane => lane_source.some(piece => piece.lanes?.[lane].not_known === true));
         const known = lane_source.some(piece => piece.lanes !== undefined);
-        return [{ first, place, tiles: ordered, main_tiles, lanes: known ? [lanes[0], lanes[1]] : null, not_known: [open[0], open[1]],
+        return [{ first, place, tiles: ordered, main_tiles, splitter_only, lanes: known ? [lanes[0], lanes[1]] : null, not_known: [open[0], open[1]],
             shows: pieces.some(showsItems), stacks, ...(rates !== undefined && { rates }) }];
     });
     const ground = { belts, taken, beacons, machines };
@@ -224,6 +230,7 @@ export function beltLabelsOf(input: BeltLabelInput): BeltLabel[] {
         const overview_gaps = [10, 22, 36, 52];
         const overview_dirs = [[0, -1], [0, 1], [-1, 0], [1, 0]] as const;
         return belts.flatMap((belt): BeltLabel[] => {
+            if (belt.splitter_only) return [];
             const contents = overviewContentsOf(belt, input);
             if (contents === null) return [];
             const { parts, width, height } = contents;
@@ -270,6 +277,7 @@ export function beltLabelsOf(input: BeltLabelInput): BeltLabel[] {
         if (visible.length === 0) return [];
         // On a stretch before a side feed (only upstream stubs visible), physical lanes do not match the numbered belt: omit lane rates.
         const show_rates = rates_fit_viewport && visible_main.length > 0;
+        if (belt.splitter_only && !(show_rates && look.belts.rates && belt.rates !== undefined)) return [];
         const contents = contentsOf(belt, input, show_rates);
         if (contents === null) return [];
         const { parts, width, height } = contents;

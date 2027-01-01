@@ -127,6 +127,24 @@ describe('the labels of the belts', () => {
         expect(phone_mid.flatMap(wordsOf).some(w => w.includes('/s') || w === '—')).toBe(false);
         const phone_detail = beltLabelsOf({ scene: rated, camera: { x: 100, y: 100, zoom: 24 / LAYOUT_TILE_PX }, size: { width: 390, height: 320 }, look, lod: routeLodOf(24) });
         expect(phone_detail.flatMap(wordsOf)).toContain('90/s');
+
+        // A splitter-only numbered line (no config belt) is omitted normally and at far zoom, but gets a dash with lane rates on
+        const with_splitter = routeSceneOf({
+            pieces: [
+                { ...piece(1, 0.5, 0.5, 4, 1), lanes: two_items },
+                piece(30, 6, 0.5, 4, 30, { kind: 'splitter', width: 1, height: 2, shape: undefined }),
+            ],
+            lines: [
+                { first: 1, place: 1, rates: { lanes: [60, 60], total: null, scope: 'whole', lane_scopes: ['whole', 'whole'] } },
+                { first: 30, place: 7, rates: null },
+            ],
+        });
+        expect(labelsOf(with_splitter, 24).map(wordsOf)).toEqual([['B1']]);
+        expect(labelsOf(with_splitter, 24, { look }).map(wordsOf)).toEqual([
+            ['B1', 'L1', 'advanced-circuit', '60/s', 'L2', 'sulfur', '60/s'],
+            ['B7', '—'],
+        ]);
+        expect(labelsOf(with_splitter, 5, { look }).map(wordsOf)).toEqual([['B1', 'advanced-circuit']]);
     });
 
     it('shows no lane rate numbers on a stretch before a side feed when only upstream stubs are in view', () => {

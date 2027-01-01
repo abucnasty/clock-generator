@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import type { BeltTargetRate, Config } from 'clock-generator/browser';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { BeltDropLanding, BeltTargetRate, Config } from 'clock-generator/browser';
 import { useConfigSnapshot } from '@/hooks/useConfigSnapshot';
 import { askEngine } from '@/worker/engineClient';
 
@@ -18,11 +18,14 @@ interface BeltRatesState {
  */
 export function useBeltTargetRates(
     config: Config,
+    drop_landings: readonly BeltDropLanding[],
     ready: boolean,
     wanted: boolean,
 ): ReadonlyMap<number, BeltTargetRate> | null {
     const active = wanted && ready;
-    const { key, config: asked } = useConfigSnapshot(config);
+    const { key: config_key, config: asked } = useConfigSnapshot(config);
+    const landings_key = useMemo(() => JSON.stringify(drop_landings), [drop_landings]);
+    const key = `${config_key}|${landings_key}`;
     const [result, setResult] = useState<BeltRatesState | null>(null);
     const was_active = useRef(false);
 
@@ -35,7 +38,7 @@ export function useBeltTargetRates(
         was_active.current = true;
         let live = true;
         const timer = setTimeout(() => {
-            void askEngine({ kind: 'layout-belt-target-rates', config: asked }).then(
+            void askEngine({ kind: 'layout-belt-target-rates', config: asked, ...(drop_landings.length > 0 && { drop_landings }) }).then(
                 list => {
                     if (live) setResult({ key, rates: new Map(list.map(entry => [entry.belt_id, entry])) });
                 },
@@ -45,7 +48,7 @@ export function useBeltTargetRates(
             );
         }, delay);
         return () => { live = false; clearTimeout(timer); };
-    }, [active, asked, key]);
+    }, [active, asked, drop_landings, key]);
 
     if (!active) return null;
     return result?.key === key ? result.rates : null;

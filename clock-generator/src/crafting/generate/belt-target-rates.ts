@@ -1,4 +1,5 @@
 import assert from "../../common/assert";
+import type { BeltDropLanding } from "../../common/belt-stretch";
 import { assertInserterCoverage } from "../../config/inserter-coverage-validator";
 import { validateCopies } from "../../config/copies-validator";
 import { laneLoadsWithSides, type LaneLoad } from "../../config/lane-capacity-validator";
@@ -85,9 +86,15 @@ interface OutputLineBeltDrops {
 
 /**
  * Static terminal-lane drop totals from `config.output_lines` (`outputLineOf` + `endsOfDrops`), already summed over all
- * copies present in `output_lines`. A belt with any fallback drop is omitted so callers fall back to `laneLoadsWithSides`.
+ * copies present in `output_lines`. For each drop landing directly on its terminal belt, a known landing from the read
+ * is applied first, then `endsOfDrops`. A belt with any fallback drop is omitted so callers fall back to
+ * `laneLoadsWithSides`.
  */
-function outputLineDropsByBelt(config: Config, cycle: OutputCyclePlan): Map<number, OutputLineBeltDrops> {
+function outputLineDropsByBelt(
+    config: Config,
+    cycle: OutputCyclePlan,
+    landing_by_inserter?: ReadonlyMap<number, 1 | 2>,
+): Map<number, OutputLineBeltDrops> {
     const result = new Map<number, OutputLineBeltDrops>();
     if (config.output_lines === undefined || !("lines" in config.output_lines)) return result;
     const output_line = outputLineOf(config);
@@ -104,17 +111,19 @@ function outputLineDropsByBelt(config: Config, cycle: OutputCyclePlan): Map<numb
         inserter_rate.set(transfer.entity.entity_id.number, rate);
     }
 
+    const sink_belt_of = new Map<number, number>();
+    for (const [idx, ins] of config.inserters.entries()) {
+        if (ins.sink.type === "belt") sink_belt_of.set(ins.id ?? idx + 1, ins.sink.id);
+    }
+
     const fallback_belts = new Set<number>();
     for (const fb of output_line.fallbacks) {
-        const ins = config.inserters.find((it, idx) => (it.id ?? idx + 1) === fb.inserter);
-        if (ins?.sink.type === "belt") fallback_belts.add(ins.sink.id);
+        const belt_id = sink_belt_of.get(fb.inserter);
+        if (belt_id !== undefined) fallback_belts.add(belt_id);
     }
     const ol_inserters = new Set([...output_line.drops.values()].map(drop => drop.inserter));
-    for (const [idx, ins] of config.inserters.entries()) {
-        const id = ins.id ?? idx + 1;
-        if (ins.sink.type === "belt" && !ol_inserters.has(id)) {
-            fallback_belts.add(ins.sink.id);
-        }
+    for (const [id, belt_id] of sink_belt_of) {
+        if (!ol_inserters.has(id)) fallback_belts.add(belt_id);
     }
 
     const shut = new Set(output_line.layout.lines.filter(line => line.end === "shut").map(line => line.id));
@@ -141,8 +150,14 @@ function outputLineDropsByBelt(config: Config, cycle: OutputCyclePlan): Map<numb
             for (const belt_id of belts) entryOf(belt_id).ambiguous_belt = true;
             continue;
         }
-        const entry = entryOf(belts[0]);
+        const belt_id = belts[0];
+        const entry = entryOf(belt_id);
         entry.drop_count += 1;
+        // 1. Known landing from the read when dropping directly onto this terminal belt's own stretch.
+        const known = sink_belt_of.get(drop.inserter) === belt_id ? landing_by_inserter?.get(drop.inserter) : undefined;
+        if (known === 1) { entry.l1 += rate; continue; }
+        if (known === 2) { entry.l2 += rate; continue; }
+        // 2. Otherwise static output-line routing (`endsOfDrops`).
         const lanes = [...new Set(terminals.map(term => term.lane))];
         if (lanes.length === 1 && lanes[0] === 1) entry.l1 += rate;
         else if (lanes.length === 1 && lanes[0] === 2) entry.l2 += rate;
@@ -187,12 +202,31 @@ function combineDirections(drops: SideRates, takes: SideRates): SideRates {
     return { l1: null, l2: null, total: null };
 }
 
+function landingMapOf(drop_landings: readonly BeltDropLanding[] | undefined): ReadonlyMap<number, 1 | 2> | undefined {
+    if (drop_landings === undefined || drop_landings.length === 0) return undefined;
+    const map = new Map<number, 1 | 2>();
+    const conflicted = new Set<number>();
+    for (const { inserter_id, lane } of drop_landings) {
+        if (conflicted.has(inserter_id)) continue;
+        const prev = map.get(inserter_id);
+        if (prev !== undefined && prev !== lane) {
+            map.delete(inserter_id);
+            conflicted.add(inserter_id);
+        } else {
+            map.set(inserter_id, lane);
+        }
+    }
+    return map.size > 0 ? map : undefined;
+}
+
 /**
  * Steady-state items per second carried by each belt and lane of `config` at its target setpoint, running the target
  * transfer plan (`OutputCyclePlan.forRates`) once and reusing `laneLoadsWithSides` and static `output_lines` routing
- * (`outputLineOf`, `endsOfDrops`).
+ * (`outputLineOf`, `endsOfDrops`). For each drop, lanes resolve in order: known landing from the read on a stretch
+ * whose lanes are the belt's own (`drop_landings`), else static `output_lines` routing, else the config drop side,
+ * else undecided (reported as a belt total).
  */
-export function computeBeltTargetRates(config: Config): BeltTargetRate[] {
+export function computeBeltTargetRates(config: Config, drop_landings?: readonly BeltDropLanding[]): BeltTargetRate[] {
     assertRecipesKnown(config);
     assertOutputTransferGenerationSupported(config);
     validateCopies(config);
@@ -202,9 +236,10 @@ export function computeBeltTargetRates(config: Config): BeltTargetRate[] {
     const registry = createEntityRegistryFromConfig(config);
     const target = TargetProductionRate.fromConfig(config.setpoint);
     const cycle = OutputCyclePlan.forRates(target, registry, config);
-    const { loads, side_loads } = laneLoadsWithSides(config, cycle);
+    const landing_by_inserter = landingMapOf(drop_landings);
+    const { loads, side_loads } = laneLoadsWithSides(config, cycle, landing_by_inserter);
     const facts = laneFactsOfConfig(config);
-    const ol_drops = outputLineDropsByBelt(config, cycle);
+    const ol_drops = outputLineDropsByBelt(config, cycle, landing_by_inserter);
     const copies = config.setpoint.copies;
 
     return config.belts.map(belt => {
