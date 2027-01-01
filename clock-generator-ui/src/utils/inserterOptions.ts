@@ -29,7 +29,7 @@ export function entityOptionsOf(machines: MachineFormData[], belts: BeltFormData
             const empty_label = removes_unfiltered ? 'Removes all incoming items' : isBufferChest(c) ? 'No item filter'
                 : isContainerChest(c) ? 'No items inferred' : 'No filters';
             return { type: TargetType.CHEST, id: c.id, label: chestLabel(c),
-                icon: isInfinityChest(c) ? 'infinity-chest' : isContainerChest(c) ? c.type : 'steel-chest',
+                icon: isInfinityChest(c) ? 'infinity-chest' : isContainerChest(c) ? c.type : c.prototype ?? 'steel-chest',
                 ingredient_icons: items.length ? items : undefined,
                 sublabel: items.length ? undefined : empty_label,
                 item_suffix: items.length && removes_unfiltered ? 'removes unfiltered items' : undefined };

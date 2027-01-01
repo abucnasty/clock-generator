@@ -237,11 +237,11 @@ describe('the messages', () => {
     it('names selected rows in each bulk action', () => {
         for (const { ids } of [{ ids: [4] }, { ids: [2, 5, 6, 7] }]) {
             const rows = selectionLabel(ids);
-            expect(describeBulkEdit('stack', ids, 12)).toBe(`Set Stack size to 12 on ${rows}.`);
-            expect(describeBulkEdit('stack', ids)).toBe(`Set Stack size to Automatic on ${rows}.`);
+            expect(describeBulkEdit('stack', ids, 12)).toBe(`Set Hand size to 12 on ${rows}.`);
+            expect(describeBulkEdit('stack', ids)).toBe(`Set Hand size to Automatic on ${rows}.`);
             expect(describeBulkEdit('filters', ids)).toBe(`Set the filters of ${rows}.`);
             expect(describeBulkEdit('auto-filters', ids)).toBe(`${rows} now use automatic filters.`);
-            expect(describeBulkEdit('rule', ids, 'Clocked 0–7')).toBe(`Set the enable rule of ${rows} to Clocked 0–7.`);
+            expect(describeBulkEdit('rule', ids, 'Clocked 0–7')).toBe(`Set the Enabled override of ${rows} to Clocked 0–7.`);
         }
     });
 
@@ -253,8 +253,8 @@ describe('the messages', () => {
     });
 
     it('name a configuration file, a reset and an example in the words of the menu', () => {
-        expect(UNDO_IMPORT_MESSAGE).toBe('Configuration file opened.');
-        expect(UNDO_RESET_MESSAGE).toBe('Configuration reset.');
+        expect(UNDO_IMPORT_MESSAGE).toBe('Build file opened.');
+        expect(UNDO_RESET_MESSAGE).toBe('Build reset.');
         expect(exampleUndoMessage({ item: fixtureItem('logistic-science-pack') }, item => item.name)).toBe('Example loaded: Logistic science pack.');
     });
 });

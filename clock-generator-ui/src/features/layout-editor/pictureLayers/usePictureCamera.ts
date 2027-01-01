@@ -18,8 +18,14 @@ export function usePictureCamera(ref: RefObject<Editor>, selection: ReadonlySet<
     /** Shows the whole build as it is now. Below `md` it returns to automatic fit so rotating keeps the whole build in view. */
     const showWhole = useCallback(() => {
         setFollowing(false);
-        const { scene, picture_size, narrow } = ref.current;
-        setCamera(narrow ? null : routeFitOf(scene.bounds, picture_size)?.camera ?? null);
+        const { scene, picture_size, narrow, picture } = ref.current;
+        if (narrow) {
+            const handle = picture();
+            if (handle?.fit) handle.fit();
+            else setCamera(null);
+        } else {
+            setCamera(routeFitOf(scene.bounds, picture_size)?.camera ?? null);
+        }
     }, [ref, setCamera]);
     useRowDoubleClick(focusSelection);
     return { focusSelection, following, setFollowing, showWhole };

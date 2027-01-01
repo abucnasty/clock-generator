@@ -3,5 +3,7 @@
 <map>
   <title>Clock generator: user guide</title>
   <topicref href="paste-a-blueprint.md" format="mdita" type="task"/>
+  <topicref href="edit-in-the-layout-view.md" format="mdita" type="task"/>
+  <topicref href="build-in-the-layout-view.md" format="mdita" type="task"/>
   <topicref href="clock-blueprint-parts.md" format="mdita" type="reference"/>
 </map>

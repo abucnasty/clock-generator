@@ -1,4 +1,4 @@
-import { Alert, Box, Button, Tooltip, Typography, type SxProps, type Theme } from '@mui/material';
+import { Alert, Box, Button, Typography, type SxProps, type Theme } from '@mui/material';
 import { ActionLink } from '@/controls/ActionLink';
 import { Option, type ItemRef } from 'clock-generator/light';
 import type { ReactNode } from 'react';
@@ -9,7 +9,7 @@ import { GroundInserterList } from '@/components/AdvisoryLine';
 import { useGameNames } from '@/hooks/useGameNames';
 import { LinkedText } from '@/components/questions/PictureLink';
 import { CLOCK_CAUSES_HEADING, connectedName, groundInserterName, groundInsertersGuidance, groundInsertersHeading, IMPORT_CAUSES_HEADING } from '@/utils/blueprintPaste';
-import { CLOCK_CAUSES_ID, GROUND_INSERTERS_ID, IMPORT_CAUSES_ID, IMPORT_LINE_ID, IMPORT_PROGRESS_ID, type BlueprintChange } from './pendingImport';
+import { CLOCK_CAUSES_ID, GROUND_INSERTERS_ID, IMPORT_CAUSES_ID, IMPORT_LINE_ID, IMPORT_PROGRESS_ID, LAYOUT_HINT_ID, type BlueprintChange } from './pendingImport';
 import { PASTE_INTO_LAYOUT } from '@/utils/wayIn';
 import { DENSE_ALERT } from './denseAlert';
 import type { ImportPreviewState } from './useImportPreviewState';
@@ -82,7 +82,7 @@ function showCause(code: string, openFirst: (() => void) | null) {
 export function ImportActions({ state, handleConfirmImport, handleEditInLayout, slot, first_blocker }: {
     state: ImportPreviewState; handleConfirmImport: () => void; handleEditInLayout?: () => void; slot?: ReactNode; first_blocker?: { current: (() => void) | null };
 }) {
-    const { import_causes, later_progress, pending_import, can_import, layout_paste, import_errors, force_full_import } = state;
+    const { import_causes, later_progress, pending_import, can_import, layout_paste, layout_hint, import_errors, force_full_import } = state;
     const first = import_causes[0];
     return <>
         {/* the first cause beside the button it keeps off: the one cause said twice */}
@@ -94,10 +94,9 @@ export function ImportActions({ state, handleConfirmImport, handleEditInLayout, 
             {later_progress.text}
         </Typography>}
         {slot}
-        {handleEditInLayout && layout_paste !== null && <Tooltip title={layout_paste ? '' : PASTE_INTO_LAYOUT.whole}>
-            {/* a button that is off takes no pointer: the hint is on its wrapper */}
-            <span><Button onClick={handleEditInLayout} variant="outlined" color="inherit" disabled={!can_import || !layout_paste}>{PASTE_INTO_LAYOUT.button}</Button></span>
-        </Tooltip>}
+        {handleEditInLayout && layout_hint !== null && <Typography id={LAYOUT_HINT_ID} variant="caption" color="textSecondary" sx={{ mr: 1, flexBasis: { xs: '100%', md: 'auto' }, maxWidth: { md: 300 } }}>{layout_hint}</Typography>}
+        {handleEditInLayout && layout_paste !== null && <Button onClick={handleEditInLayout} variant="outlined" color="inherit" disabled={!can_import || !layout_paste}
+            aria-describedby={layout_hint === null ? undefined : LAYOUT_HINT_ID}>{PASTE_INTO_LAYOUT.button}</Button>}
         <Button
             id="confirm-factorio-import"
             onClick={handleConfirmImport}

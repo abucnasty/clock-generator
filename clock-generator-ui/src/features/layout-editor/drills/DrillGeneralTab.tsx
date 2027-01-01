@@ -279,11 +279,11 @@ function DrillEnabledOverrideField({ entity, unused }: { entity: DrillEntity; un
         </ButtonBase>
         {is_set && <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 1, alignItems: 'baseline', mt: 0.25 }}>
             <Typography id={status_id} variant="caption" sx={{ color: 'info.main', fontWeight: 700 }}>
-                Override{has_calculated_auto && <Box component="span" sx={VISUALLY_HIDDEN}>, calculated Auto</Box>}
+                Override{has_calculated_auto && <Box component="span" sx={VISUALLY_HIDDEN}>, calculated Automatic</Box>}
             </Typography>
             <ActionLink variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }}
                 onClick={() => edit(stateEdit([entity.entity_number], { enable_control: undefined }))}>
-                {has_calculated_auto ? 'Reset to Auto' : 'Reset'}
+                {has_calculated_auto ? 'Reset to Automatic' : 'Reset'}
             </ActionLink>
         </Box>}
         {unused && <Typography data-unused-field="enable_control" variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.25 }}>
@@ -361,11 +361,11 @@ function DrillGeneralBody({ entity }: { entity: DrillEntity }) {
             </Typography>}
             {entity.stated.ore === undefined && raw_display.unknown_ore === null ? (
                 <Typography variant="caption" color="textSecondary">
-                    {row?.mined_item_name ? 'Automatic · From what this drill feeds' : 'Not stated · Choose an ore or connect a target'}
+                    {row?.mined_item_name ? 'Automatic · From what this drill feeds' : 'Not set · Choose an ore or connect a target'}
                 </Typography>
             ) : (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                    <Typography variant="caption" color="textSecondary">Stated by hand</Typography>
+                    <Typography variant="caption" color="textSecondary">Set by hand</Typography>
                     <ActionLink variant="caption" sx={{ fontWeight: 600 }}
                         onClick={() => edit(stateEdit([entity.entity_number], { ore: undefined }))}>
                         Use automatic ore

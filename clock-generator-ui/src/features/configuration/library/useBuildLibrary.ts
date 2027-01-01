@@ -47,10 +47,8 @@ interface BuildLibraryShell {
     forgetBuild: (id: string) => void;
     withdrawUndo: () => void;
     afterReset: () => void;
-    /** What a new build in the Layout view starts with */
-    emptyLayout: () => ConfigFormData;
     offerUndoOfBuild: (message: string, options?: OfferUndoOptions) => ((suffix?: string) => void) | undefined;
-    clearForBuildChange: (reason?: 'undo') => void;
+    clearForBuildChange: () => void;
     handleBuildReplaced: () => void;
     handleBuildSwitched: (message: string | ((restored: boolean) => void)) => void;
 }
@@ -60,7 +58,7 @@ export type BuildLibraryControls = ReturnType<typeof useBuildLibrary>;
 /** Your builds: the switcher, rename, delete with Undo, another tab's save and an opened share link */
 export function useBuildLibrary({
     library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, saveDeparture,
-    cancelRestore, forgetBuild, withdrawUndo, afterReset, emptyLayout, offerUndoOfBuild,
+    cancelRestore, forgetBuild, withdrawUndo, afterReset, offerUndoOfBuild,
     clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
 }: BuildLibraryShell) {
     const announce = useAnnounce();
@@ -125,7 +123,6 @@ export function useBuildLibrary({
         handleBuildSwitched(NEW_BUILD_ANNOUNCEMENT);
         return true;
     }, [saveDeparture, library, notify, forgetBuild, withdrawUndo, handleBuildSwitched]);
-    const handleNewLayout = useCallback(() => { openBeside(emptyLayout(), null); }, [openBeside, emptyLayout]);
     const handleDuplicateBuild = useCallback(() => {
         saveDeparture();
         const copy = library.duplicateBuild();
@@ -149,9 +146,8 @@ export function useBuildLibrary({
         announce(renamedAnnouncement(titleOf(id, renamed)));
     }, [library, automatic_name, closeRename, announce, titleOf]);
     const restoreBuild = useCallback((snapshot: Parameters<BuildLibrary['restore']>[0]) => {
-        clearForBuildChange('undo');
         library.restore(snapshot);
-    }, [clearForBuildChange, library]);
+    }, [library]);
 
     // Delete offers Undo, which brings the build back and opens it
     const handleDeleteBuild = useCallback(async () => {
@@ -235,14 +231,13 @@ export function useBuildLibrary({
         handleBuildSwitched((back) => complete?.(back ? ANNOUNCEMENTS.itsClocksBack : undefined));
     }, [saveDeparture, forgetBuild, shared, library, shared_replaces_blank, sharedTitle, offerUndoOfBuild, handleBuildSwitched, restoreBuild]);
 
-    const switcher: ComponentProps<typeof BuildSwitcher> = {
+    const switcher: Omit<ComponentProps<typeof BuildSwitcher>, 'onNewLayout'> = {
         ref: switcher_ref,
         builds: switcher_builds,
         current_id: library.current_id,
         current_title,
         onOpen: handleOpenBuild,
         onNew: handleNewBuild,
-        onNewLayout: handleNewLayout,
         onDuplicate: handleDuplicateBuild,
         onRename: handleRenameBuild,
         onDelete: handleDeleteBuild,

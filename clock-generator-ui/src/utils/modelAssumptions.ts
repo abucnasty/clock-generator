@@ -80,7 +80,7 @@ export function modeledDetails(clock: ClockAlternativeView, itemLabel: (item: It
         ...facts.machineFuel.map(fuel => `${machine(fuel.machineId)}: fuel ${nameInSentence(itemLabel(fuel.fuel))}.`),
         // only overrides that are there: an empty set says nothing
         // the start is said above, once (modeledStartText)
-        ...(Object.keys(explicit).length > 0 ? [`Explicit run overrides: ${JSON.stringify(explicit)}.`] : []),
+        ...(Object.keys(explicit).length > 0 ? [`Run overrides that you set: ${JSON.stringify(explicit)}.`] : []),
     ];
 }
 

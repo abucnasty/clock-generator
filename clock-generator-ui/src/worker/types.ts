@@ -660,10 +660,10 @@ export interface QueryRequest {
 
 /** The message a `config-file` query fails with when the file's format is not read: the worker's errors carry a message only */
 export const REFUSED_CONFIG_ERRORS: Readonly<Record<FormatProblem, string>> = {
-    old: 'The configuration has no format key: it was made before this format.',
-    newer: 'The configuration has a format newer than this site reads.',
-    draft: 'The configuration is a draft from a preview.',
-    wrong: 'The configuration has a format that no version writes.',
+    old: 'The build has no format key: it was made before this format.',
+    newer: 'The build has a format newer than this site reads.',
+    draft: 'The build is a draft from a preview.',
+    wrong: 'The build has a format that no version writes.',
 };
 
 

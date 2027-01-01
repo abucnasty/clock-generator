@@ -17,6 +17,7 @@ import { encodeShareLink } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { DEFAULT_LOOK } from '@/utils/layoutLook';
+import { PASTE_INTO_LAYOUT } from '@/utils/wayIn';
 import { buildKey, LIBRARY_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
@@ -142,12 +143,16 @@ it('opens a file of a build saved as its entities under its name, takes it back,
     await openFile(JSON.stringify(file));
     await waitFor(() => expect(header().getByText('Cable line')).toBeTruthy(), SLOW);
     await click(header().getByLabelText('More options'));
-    await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Save configuration file'));
+    await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Save build file'));
     const written = await blobs[0].text();
     expect(JSON.parse(written)).toEqual(file);
     expect(Object.keys(JSON.parse(written) as object).slice(0, 2)).toEqual(['format', 'name']);
 
     // an edit ends the offer to put the build before the file back: the build has its own Undo from here on
+    cleanup();
+    localStorage.clear();
+    sessionStorage.clear();
+    await openPage();
     await openFile(JSON.stringify(cableBuild(2)));
     await offeredUndo();
     await setSpeed(99);
@@ -232,14 +237,26 @@ it('lets Generate ask again for a read that failed, once its message is gone', a
     expect(message()).not.toContain('could not be read');
 });
 
-it('takes the name back also when the opened file holds the same build', async () => {
+it('takes the name back on Undo, and opens a second layout file beside the first', async () => {
     await openPage();
-    for (const name of ['Cable one', 'Cable two']) {
-        await openFile(JSON.stringify({ ...cableBuild(), name }));
-        await waitFor(() => expect(header().getByText(name)).toBeTruthy(), SLOW);
-    }
-    await click(await offeredUndo());
+    await openFile(JSON.stringify({ ...cableBuild(), name: 'Cable one' }));
     await waitFor(() => expect(header().getByText('Cable one')).toBeTruthy(), SLOW);
+    const first_id = tabBuild();
+    await openFile(JSON.stringify({ ...cableBuild(), name: 'Cable two' }));
+    await waitFor(() => expect(header().getByText('Cable two')).toBeTruthy(), SLOW);
+    expect(tabBuild()).not.toBe(first_id);
+    expect(message()).toContain('Opened as a new build.');
+    // Fresh untouched page: opening a named layout file and undoing restores the previous build name
+    cleanup();
+    localStorage.clear();
+    sessionStorage.clear();
+    await openPage();
+    const before_name = header().queryByText('Cable one');
+    expect(before_name).toBeNull();
+    await openFile(JSON.stringify({ ...cableBuild(), name: 'Cable one' }));
+    await waitFor(() => expect(header().getByText('Cable one')).toBeTruthy(), SLOW);
+    await click(await offeredUndo());
+    await waitFor(() => expect(header().queryByText('Cable one')).toBeNull(), SLOW);
 });
 
 it.each([['saved as its entities', () => cableBuild(2)], ['saved as its rows', () => ({ format: 2, setpoint: cableBuild().setpoint, machines: [], inserters: [], belts: [], chests: [] })]])(
@@ -299,7 +316,7 @@ it('starts a build in the Layout view or in the form, as the user chooses, and R
     await openFile(JSON.stringify(cableBuild()));
     await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
     await click(header().getByLabelText('More options'));
-    await click(menuItem('Reset configuration'));
+    await click(menuItem('Reset build'));
     expect(saved()).toMatchObject({ format: '3.0', entities: [], research: cableBuild().research });
     await click(await offeredUndo());
     await waitFor(() => expect(saved()).toEqual(cableBuild()), SLOW);
@@ -316,8 +333,11 @@ it('opens a paste in the Layout view, where an edit changes its rows, and Undo o
     const machines = within(document.querySelector<HTMLElement>('[role="dialog"]')!).getAllByRole('checkbox').find(box => /machines/i.test(box.closest('label')?.textContent ?? ''))!;
     await click(machines);
     expect(edit().disabled).toBe(true);
+    // the reason is on the page, not only where a pointer rests
+    expect(screen.getByText(PASTE_INTO_LAYOUT.whole).id).toBe(edit().getAttribute('aria-describedby'));
     await click(machines);
     await waitFor(() => expect(edit().disabled).toBe(false), SLOW);
+    expect(screen.queryByText(PASTE_INTO_LAYOUT.whole)).toBeNull();
     await click(edit());
     await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
     expect(editor()).not.toBeNull();
@@ -1340,12 +1360,12 @@ it('keeps what is stated of a lane with its tile while belts are drawn beside it
     await clickPicture(now(), [3.5, -2.5], [3.5, -4.5]);
     await isRead();
     expect(statedAt(now().entities.at(-1)!.entity_number)).toEqual(stated);
-    await waitFor(() => expect(message()).toContain('The end of lane 1 is stated as "Dead end". That now counts for the whole of Belt'), SLOW);
+    await waitFor(() => expect(message()).toContain('The end of lane 1 is set to "Dead end". That now counts for the whole of Belt'), SLOW);
     // the bar removes the tile in the middle, which leaves two belts
     await act(async () => { now().takeTool(null); });
     await act(async () => { now().select([11]); });
     await click(button('Remove'));
-    expect(message()).toMatch(/The supply rate of lane 1 is now stated for .* too\. Check whether/);
+    expect(message()).toMatch(/The supply rate of lane 1 is now set for .* too\. Check whether/);
 });
 
 it('keeps two rates that a drag joins, and tells of an end that a turned belt joins and of an underground belt that is parted', async () => {
@@ -1365,7 +1385,7 @@ it('keeps two rates that a drag joins, and tells of an end that a turned belt jo
     expect(message()).toBe('');
     // a click turns the belt before the stated one, and places nothing new
     await clickPicture(now(), [-5.5, 9.5]);
-    await waitFor(() => expect(message()).toContain('The end of lane 1 is stated as "Dead end". That now counts for the whole of Belt'), SLOW);
+    await waitFor(() => expect(message()).toContain('The end of lane 1 is set to "Dead end". That now counts for the whole of Belt'), SLOW);
     expect(statedAt(-5.5, 9.5).lane_end).toMatchObject([{ value: 'dead_end' }]);
     await act(async () => { now().takeTool(`place:${UNDERGROUND}`); });
     for (let turn = 0; turn < 5; turn++) await pressKey('r');
@@ -1380,7 +1400,7 @@ it('tells once of a stated end that counts for a belt that it did not count for 
     for (const [x, y] of [[-5.5, 7.5], [-2.5, 9.5], [-5.5, 11.5]]) await act(async () => { now().edit(setBeltAdditions(numberAt(x, y), { lane_1: { lane_end: 'dead_end' } })); });
     await isRead();
     expect(message()).toBe('');
-    const TOLD = /The end of lane 1 is stated as "Dead end"\. That now counts for the whole of Belt/g;
+    const TOLD = /The end of lane 1 is set to "Dead end"\. That now counts for the whole of Belt/g;
     const told = async (times: number) => {
         await waitFor(() => expect(message().match(TOLD) ?? []).toHaveLength(times), SLOW);
         for (const close of screen.queryAllByRole('button', { name: /close|dismiss/i })) await click(close);
@@ -1422,7 +1442,7 @@ it('tells nothing of a stated end where a belt only gets longer before it, and t
     expect(message()).toBe('');
     // past the end, and over the whole belt the other way, which then ends at the other side
     const told = async () => {
-        await waitFor(() => expect(message()).toContain('The end of lane 2 is stated as "Dead end". That now counts for the whole of Belt'), SLOW);
+        await waitFor(() => expect(message()).toContain('The end of lane 2 is set to "Dead end". That now counts for the whole of Belt'), SLOW);
         await click(screen.getByRole('button', { name: 'Close' }));
         await waitFor(() => expect(message()).toBe(''), SLOW);
     };
@@ -1557,6 +1577,100 @@ it('warns about the example (not a file) when the build is edited while a Layout
     expect(message()).not.toMatch(/\bfile\b/i);
     expect(message()).not.toMatch(/\breplace\b/i);
     expect(recordIn(saved(), 1).overrides).toMatchObject({ crafting_speed: 12.5 });
+});
+
+it('keeps form over form replacing in place with Undo as on master', async () => {
+    const form_file = withConfigFormat({
+        setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 10, copies: 1 },
+        machines: [{ id: 1, recipe: itemRef('iron-gear-wheel'), productivity: 0, crafting_speed: 1 }],
+        inserters: [], belts: [], chests: [],
+    });
+    const touched_form = await openTouchedForm();
+    await openFile(JSON.stringify(form_file));
+    await waitFor(() => expect(message()).toContain('Build file opened.'), SLOW);
+    expect(tabBuild()).toBe(touched_form.id);
+    await click(await offeredUndo());
+    await waitFor(() => expect(localStorage.getItem(buildKey(touched_form.id))).toBe(touched_form.text), SLOW);
+});
+
+it('replaces an empty Layout when Research changed inside it and restores it on Undo', async () => {
+    const layout_file = { ...cableBuild(2), name: 'Second layout' };
+    await openPage();
+    await click(layoutButton());
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    await act(async () => { fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Research' }), { button: 0 }); });
+    await click(await screen.findByRole('option', { name: /^No research/ }));
+    await waitFor(() => expect((saved().research as { profile?: string })?.profile).toBe('No research'), SLOW);
+    const researched_id = tabBuild();
+    await openFile(JSON.stringify(layout_file));
+    await waitFor(() => expect(saved()).toMatchObject({ entities: layout_file.entities }), SLOW);
+    expect(tabBuild()).toBe(researched_id);
+    await click(await offeredUndo());
+    await waitFor(() => expect((saved().research as { profile?: string })?.profile).toBe('No research'), SLOW);
+});
+
+it('replaces an empty Layout when Research changed only in the paste chooser', async () => {
+    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
+    await openPage();
+    await click(layoutButton());
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    const paste_empty_id = tabBuild();
+    await click(header().getByText('Paste from Factorio'));
+    const paste_dialog = await screen.findByRole('dialog');
+    await act(async () => { fireEvent.mouseDown(within(paste_dialog).getByRole('combobox', { name: 'Research profile' }), { button: 0 }); });
+    await click(await screen.findByRole('option', { name: /^No research/ }));
+    const edit_btn = screen.getByText('Edit in the Layout view', { selector: 'button' }) as HTMLButtonElement;
+    await waitFor(() => expect(edit_btn.disabled).toBe(false), SLOW);
+    await click(edit_btn);
+    await waitFor(() => expect(saved()).toMatchObject({ entities: expect.arrayContaining([expect.anything()]) }), SLOW);
+    expect(tabBuild()).toBe(paste_empty_id);
+    await offeredUndo();
+});
+
+it.each([
+    ['empty', 'replace', async () => {}],
+    ['only research changed', 'replace', async () => {
+        await act(async () => { fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Research' }), { button: 0 }); });
+        await click(await screen.findByRole('option', { name: /^No research/ }));
+        await waitFor(() => expect((saved().research as { profile?: string })?.profile).toBe('No research'), SLOW);
+    }],
+    ['only copies changed', 'replace', async () => {
+        await act(async () => { page.updateSetpoint!('copies', 3); });
+        await waitFor(() => expect(saved()).toMatchObject({ setpoint: { copies: 3 } }), SLOW);
+    }],
+    ['item set', 'beside', async () => {
+        await act(async () => { page.updateSetpoint!('item', itemRef('copper-cable')); });
+        await waitFor(() => expect(saved()).toMatchObject({ setpoint: { item: itemRef('copper-cable') } }), SLOW);
+    }],
+    ['one entity', 'beside', async () => {
+        await act(async () => { page.layout!.edit(build => placeEntities([{ name: 'iron-chest', position: { x: 0.5, y: 0.5 } }])(build, edit_data)); });
+        await waitFor(() => expect((saved().entities as unknown[]).length).toBe(1), SLOW);
+    }],
+    ['all entities removed', 'replace', async () => {
+        await act(async () => { page.layout!.edit(build => placeEntities([{ name: 'iron-chest', position: { x: 0.5, y: 0.5 } }])(build, edit_data)); });
+        await waitFor(() => expect((saved().entities as unknown[]).length).toBe(1), SLOW);
+        await act(async () => { page.layout!.edit(build => removeEntities([1])(build, edit_data)); });
+        await waitFor(() => expect((saved().entities as unknown[]).length).toBe(0), SLOW);
+    }],
+    ['named', 'beside', async () => {
+        await act(async () => { page.renameBuild!('Keep me'); });
+        await waitFor(() => expect(header().getByText('Keep me')).toBeTruthy(), SLOW);
+    }],
+] as const)('treats an open Layout build as empty or kept (%s -> %s)', async (_label, outcome, prepare) => {
+    await openPage();
+    await click(layoutButton());
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    await prepare();
+    const before_id = tabBuild();
+    await openFile(JSON.stringify(cableBuild()));
+    if (outcome === 'beside') {
+        await waitFor(() => expect(tabBuild()).not.toBe(before_id), SLOW);
+        expect(message()).toContain('Opened as a new build.');
+    } else {
+        await waitFor(() => expect(saved()).toMatchObject({ entities: cableBuild().entities }), SLOW);
+        expect(tabBuild()).toBe(before_id);
+        await offeredUndo();
+    }
 });
 
 it('shows the engine refusal when a Layout example is refused, and connection error only when fetch fails', async () => {

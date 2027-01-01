@@ -49,7 +49,7 @@ it.each(['List', 'dialog'])('%s offers only another inserter’s non-Auto rule t
         : configured(<EntityEditDialog open entity_type="inserter" entity_id={1} onClose={vi.fn()} />,
             { config: build({ machines: common.machines, inserters: rows, chests: common.chests }) }));
     if (view === 'List') await user.click(screen.getByRole('button', { name: 'Entity details for Inserter 1' }));
-    await user.click(screen.getByRole('tab', { name: /^Enable control override/ }));
+    await user.click(screen.getByRole('tab', { name: /^Enabled override/ }));
     await user.click(screen.getByRole('combobox', { name: 'Copy from another inserter' }));
     const choices = screen.getAllByRole('option');
     expect(choices).toHaveLength(1);
@@ -73,8 +73,8 @@ it.each([
     expect(slotNames()).toEqual(slots);
     expect(slotPictures()).toEqual(pictures);
     // nothing to infer from a machine without recipe data
-    expect([screen.queryByText('No items inferred. Choose an item to set an explicit filter.'), useAutomatic()].map(Boolean)).toEqual([!explicit, explicit]);
-    expect(screen.queryByText('Filters · Explicit')).toBeNull();
+    expect([screen.queryByText('No items inferred. Choose an item to set a filter.'), useAutomatic()].map(Boolean)).toEqual([!explicit, explicit]);
+    expect(screen.queryByText('Filters · Set')).toBeNull();
 });
 
 it('shows the exclusions and explains how the blacklist works', () => {
@@ -206,7 +206,7 @@ it('says an imported drop that names no lane may land on either lane', () => {
 
 it('keeps advanced stack settings out of the default workbench view, in Entity details', async () => {
     const { user } = showForm({ source: { type: 'belt', id: 1 } });
-    const advanced = () => [screen.queryByRole('spinbutton', { name: 'Stack size' }), screen.queryByRole('combobox', { name: 'Picks up from, Inserter 2' }),
+    const advanced = () => [screen.queryByRole('spinbutton', { name: 'Hand size' }), screen.queryByRole('combobox', { name: 'Picks up from, Inserter 2' }),
         screen.queryByRole('combobox', { name: 'Nearest lane of the belt, Inserter 2' })];
     expect(advanced()).toEqual([null, null, null]);
     await user.click(screen.getByRole('button', { name: 'Entity details for Inserter 2' }));
@@ -266,7 +266,7 @@ describe("Editor layouts", () => {
         expect(screen.getByRole('button', { name: 'Route actions' })).toBeDefined();
         for (const [role, name] of ROUTE) expect(screen.getByRole(role, { name })).toBeDefined();
         const general = within(screen.getByRole('region', { name: 'General settings' }));
-        expect(general.getByRole('spinbutton', { name: 'Stack size' })).toBeDefined();
+        expect(general.getByRole('spinbutton', { name: 'Hand size' })).toBeDefined();
         for (const [role, name] of ROUTE) expect(general.queryByRole(role, { name })).toBeNull();
     });
 
@@ -274,8 +274,8 @@ describe("Editor layouts", () => {
         showEditor('stacked');
         expect(screen.queryByRole('region', { name: 'General settings' })).toBeNull();
         for (const [role, name] of ROUTE) expect(screen.getByRole(role, { name })).toBeDefined();
-        expect(screen.getByText('Explicit · Set by hand')).toBeDefined();
-        expect(screen.getByRole('spinbutton', { name: 'Stack size' })).toBeDefined();
+        expect(screen.getByText('Set by hand')).toBeDefined();
+        expect(screen.getByRole('spinbutton', { name: 'Hand size' })).toBeDefined();
     });
 });
 
@@ -356,11 +356,11 @@ describe("Inserter type and quality", () => {
         it('retires matched List rules and commits only a pending choice despite a conflicting refresh', async () => {
             const { user, onUpdate, refresh } = showRows([inserter(2)]);
             await user.click(screen.getByRole('button', { name: 'Entity details for Inserter 2' }));
-            await user.click(screen.getByRole('tab', { name: 'Enable control override' }));
+            await user.click(screen.getByRole('tab', { name: 'Enabled override' }));
             await user.click(screen.getByRole('radio', { name: /^Always on/ }));
             refresh([inserter(2, { overrides: { enable_control: { mode: 'ALWAYS' } } })]);
             refresh([inserter(2)]);
-            expect(screen.getByRole<HTMLInputElement>('radio', { name: /^Auto/ }).checked).toBe(true);
+            expect(screen.getByRole<HTMLInputElement>('radio', { name: /^Automatic/ }).checked).toBe(true);
             const always = screen.getByRole('radio', { name: /^Always on/ });
             await user.click(always);
             refresh([inserter(2, { overrides: { animation: { pickup_duration_ticks: 4 }, enable_control: { mode: 'CLOCKED', ranges: [] } } })]);
@@ -375,7 +375,7 @@ describe("Inserter type and quality", () => {
             const general = within(screen.getByRole('tabpanel', { name: 'General' }));
             expect(general.getByRole('combobox', { name: 'Type, Inserter 2' })).toBeDefined();
             expect(general.getByRole('combobox', { name: 'Quality, Inserter 2' })).toBeDefined();
-            expect(general.getByRole('spinbutton', { name: 'Stack size' })).toBeDefined();
+            expect(general.getByRole('spinbutton', { name: 'Hand size' })).toBeDefined();
             await pick(user, type(), 'Fast inserter');
             expect(onUpdate.mock.calls).toEqual([[1, { prototype: 'fast-inserter' }]]);
         });
@@ -431,7 +431,7 @@ describe("Inserter type and quality", () => {
     });
 });
 
-describe("Stack size overrides", () => {
+describe("Hand size overrides", () => {
     type Value = Pick<InserterFormData, 'prototype' | 'stack_size'>;
     const automatic: Value = { prototype: undefined, stack_size: undefined };
     const unknown: Value = { prototype: 'modded-inserter', stack_size: undefined };
@@ -442,8 +442,8 @@ describe("Stack size overrides", () => {
         const view = render(control(value, onChange));
         return { ...view, onChange, user: userEvent.setup(), rerender: (next: Value) => view.rerender(control(next, onChange)) };
     }
-    const checkbox = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Override stack size, Inserter 3' });
-    const number = () => screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Stack size' });
+    const checkbox = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Override hand size, Inserter 3' });
+    const number = () => screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Hand size' });
     const shows = (checked: boolean, value: string, disabled: boolean) =>
         expect({ checked: checkbox().checked, value: number().value, disabled: number().disabled }).toEqual({ checked, value, disabled });
 

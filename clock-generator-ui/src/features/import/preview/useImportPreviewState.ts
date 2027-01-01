@@ -15,6 +15,7 @@ import { formDataToConfig, withMachineValues } from '@/utils/configForm/configMa
 import { remapGroundInserters } from '@/utils/configForm/repeatedUnitConversion';
 import { namesOfEnds, namesOfRefusal, type NamedEntity } from '@/utils/entityMentions';
 import { pictureOf } from '@/utils/questionLayoutFeed';
+import { PASTE_INTO_LAYOUT } from '@/utils/wayIn';
 import { lineUnderHand, pictureNumberOf, toEntityNumber, type MessageEntity } from '@/utils/selectionIds';
 import { leftOutLine, noteText } from '@/utils/blueprintPaste';
 import { pasteBlockers, selectedPasteCauses, type PasteState } from '@/utils/pasteBlockers';
@@ -206,6 +207,9 @@ export function useImportPreviewState({ current_form, current_target, item_names
     const layout_paste = blueprint === undefined || pending_import?.reduction ? null
         : blueprint.selection.length === 0 && blueprint.product === undefined && !selected_plan && import_selections.target
             && selected_preview !== null && replacesWholeBuild(selected_preview);
+    // what keeps a blueprint that has been read out of the Layout view
+    const layout_hint = layout_paste !== false || selected_preview === null ? null
+        : blueprint?.selection.length === 0 && (pasted?.products?.length ?? 0) > 1 ? PASTE_INTO_LAYOUT.products : PASTE_INTO_LAYOUT.whole;
     // the clock generator's refusals of the inserters of the build after import, asked again whenever that build changes
     const refusal_config = (() => {
         if (!pending_import || import_causes.some(cause => cause.code === 'nothing' || cause.code === 'product')) return null;
@@ -339,7 +343,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
         simplification_config, simplification_key, structure, plan_as, checking_plan, plan_preview, setpoint_prompt,
         default_copy_plan, selected_plan, awaited, copy_fallback_reason, kept_of, candidate,
         selected_incoming, selected_selections, selected_preview,
-        import_causes, can_import, importedForm, pasteToStore, layout_paste,
+        import_causes, can_import, importedForm, pasteToStore, layout_paste, layout_hint,
         notes_shown_as_causes, ground_inserters, connectedEntity, crossingNames, requester_notes, clock_causes,
         import_errors, later_progress, left_out, displayed_setpoint, imported_copies, asked_copies,
         pasted, paste_setpoint_refusal, show_paste_setpoint_refusal,

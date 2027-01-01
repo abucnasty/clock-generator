@@ -302,7 +302,7 @@ if (part === 'main') it('takes the rows and the blueprint of a second paste, and
     await undo();
     expect(saved()).toEqual(first);
 
-    await choose('More options', 'Reset configuration');
+    await choose('More options', 'Reset build');
     expectNothingStored(saved());
     await undo();
     expect(saved()).toEqual(first);

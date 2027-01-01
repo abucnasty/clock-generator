@@ -66,7 +66,7 @@ const UNUSED_FIELD_LABELS: Readonly<Record<string, string>> = {
     productivity: 'productivity',
     energy_consumption_bonus: 'energy consumption bonus',
     speed_bonus: 'speed bonus',
-    enable_control: 'enable control',
+    enable_control: 'Enabled override',
     front_end_supply: 'front-end supply',
     contents: 'starting contents',
     remove_cargo: 'remove cargo',

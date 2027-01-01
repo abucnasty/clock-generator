@@ -72,19 +72,19 @@ export function ConfigImportExportMenu({
                 <ListItemIcon>
                     <Upload fontSize="small" />
                 </ListItemIcon>
-                <ListItemText>Open configuration file…</ListItemText>
+                <ListItemText>Open build file…</ListItemText>
             </MenuItem>
             <MenuItem onClick={handleMenuExport} disabled={!config}>
                 <ListItemIcon>
                     <Download fontSize="small" />
                 </ListItemIcon>
-                <ListItemText>Save configuration file</ListItemText>
+                <ListItemText>Save build file</ListItemText>
             </MenuItem>
             <MenuItem onClick={handleMenuCopyConfiguration} disabled={!config}>
                 <ListItemIcon>
                     <ContentCopy fontSize="small" />
                 </ListItemIcon>
-                <ListItemText>Copy configuration</ListItemText>
+                <ListItemText>Copy build as text</ListItemText>
             </MenuItem>
             {onOpenResearchProfiles && <MenuItem onClick={handleMenuResearchProfiles}>
                 <ListItemIcon>
@@ -147,7 +147,7 @@ export function ConfigImportExportMenu({
                 <ListItemIcon sx={{ color: 'inherit' }}>
                     <RestartAlt fontSize="small" />
                 </ListItemIcon>
-                <ListItemText>Reset configuration</ListItemText>
+                <ListItemText>Reset build</ListItemText>
             </MenuItem>
         </Menu>
     );

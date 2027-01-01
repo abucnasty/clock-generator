@@ -524,7 +524,7 @@ it('edits mining drill type, ore, speed bonus, productivity, and Auto enable rul
     expect(drillOf(now(), 1).stated).toMatchObject({ speed_bonus: 0.5, productivity: 30 });
 
     // Enable rule starts as Auto, can be changed to Always on via modal, and Reset to Auto clears it
-    const enabled_btn = inSettings().getByRole('button', { name: 'Enabled: Auto' });
+    const enabled_btn = inSettings().getByRole('button', { name: 'Enabled: Automatic' });
     await click(enabled_btn);
     const modal = await screen.findByRole('dialog');
     await click(within(modal).getByRole('radio', { name: /Always on/i }));
@@ -540,7 +540,7 @@ it('edits mining drill type, ore, speed bonus, productivity, and Auto enable rul
     await waitFor(() => expect(document.activeElement).toBe(inSettings().getByRole('button', { name: 'Enabled: Always on' })), SLOW);
 
     // Reset Enabled back to Auto
-    await click(inSettings().getByRole('button', { name: 'Reset to Auto' }));
+    await click(inSettings().getByRole('button', { name: 'Reset to Automatic' }));
     expect(drillOf(now(), 1).stated.enable_control).toBeUndefined();
 
     // Unfinished draft text ("-") survives entity switch and is pruned on Undo
@@ -1411,7 +1411,7 @@ it.each([
             await check('remove_cargo -> false', r => expect(r.remove_cargo).toBe(false));
             await click(inSettings().getByRole('button', { name: 'Remove continuously' }));
             await check('remove_cargo -> true', r => expect(r.remove_cargo).toBe(true));
-            await click(inSettings().getByRole('button', { name: 'Auto' }));
+            await click(inSettings().getByRole('button', { name: 'Automatic' }));
             await check('remove_cargo -> auto', r => expect(r.remove_cargo).toBeUndefined());
             await click(inSettings().getByRole('button', { name: 'Mark as empty' }));
             await check('contents -> empty', r => expect(r.contents).toEqual([]));
@@ -1467,13 +1467,13 @@ it.each([
             await check('productivity -> 30%', r => expect(ovOf(r)?.productivity).toBe(30));
             await click(within(document.getElementById('layout-override-productivity')!).getByRole('button', { name: /Reset/ }));
             await check('productivity -> reset', r => expect(ovOf(r)?.productivity).toBeUndefined());
-            await click(inSettings().getByRole('button', { name: 'Enabled: Auto' }));
+            await click(inSettings().getByRole('button', { name: 'Enabled: Automatic' }));
             const modal = await screen.findByRole('dialog');
             await click(within(modal).getByRole('radio', { name: /Always on/i }));
             await click(within(modal).getByRole('button', { name: 'Save' }));
             await check('enable_control -> Always on', r => expect(ovOf(r)?.enable_control).toMatchObject({ mode: 'ALWAYS' }));
-            await click(inSettings().getByRole('button', { name: 'Reset to Auto' }));
-            await check('enable_control -> Auto', r => expect(ovOf(r)?.enable_control).toBeUndefined());
+            await click(inSettings().getByRole('button', { name: 'Reset to Automatic' }));
+            await check('enable_control -> Automatic', r => expect(ovOf(r)?.enable_control).toBeUndefined());
             await click(inSettings().getByRole('button', { name: 'Use automatic ore' }));
             await check('ore -> automatic (unanswered asks drill-ore question)', r => expect(r.ore).toBeUndefined(), /Open question:.*mines/i);
         },

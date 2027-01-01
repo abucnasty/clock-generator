@@ -20,9 +20,9 @@ export function editedMeanwhileMessage(source: 'file' | 'example'): string {
     return 'The file was not opened, because the build was changed while the file was read. Open it again to replace the build.';
 }
 
-export const CONFIG_COPIED_MESSAGE = 'Configuration copied.';
+export const CONFIG_COPIED_MESSAGE = 'Build copied as text.';
 
-export const CONFIG_COPY_FAILED_MESSAGE = 'Could not copy the configuration. Check your clipboard permissions and try again.';
+export const CONFIG_COPY_FAILED_MESSAGE = 'Could not copy the build. Check your clipboard permissions and try again.';
 
 export const EXAMPLE_FAILED_MESSAGE = 'Could not load the example. Check your connection and try again.';
 
@@ -53,7 +53,7 @@ export function leftOutOverridesNotice(overrides: Config['overrides'] | undefine
     return `Left out ${names}, which the Layout view does not hold.`;
 }
 
-/** The configuration text shared by Save configuration file and Copy configuration. */
+/** The configuration text shared by Save build file and Copy configuration. */
 export function configurationFileText(config: Config, layout?: LayoutBuildFile | null): string {
     if (layout) {
         const { format, name: _name, ...build } = layout.build;
@@ -104,6 +104,17 @@ export interface BuildEntryHandle {
 }
 
 
+/** A build arriving from a file, example, paste, or empty-layout action. */
+export interface IncomingBuild {
+    kind: 'layout' | 'form';
+    form: ConfigFormData;
+    name: string | null;
+    message: string;
+    notice?: string;
+    /** Runs instead of replacing with `form` when the incoming build takes the open build's place. */
+    apply?: () => void;
+}
+
 export interface ConfigImportExportProps {
     profile_storage: StorageLike;
     onEntryStart?: () => void;
@@ -117,8 +128,8 @@ export interface ConfigImportExportProps {
     onImport: (config: Config, prototypeSource?: 'sample') => void;
     /** Given while the open build is saved as its entities: Save and Copy then write it and not `config` */
     layout_build?: LayoutBuildFile | null;
-    /** Puts an opened file of such a build in place, with its name (null: it has none) and the message of its Undo */
-    onOpenLayout?: (form: ConfigFormData, name: string | null, undo_message: string, notice?: string) => void;
+    /** Receives an incoming build (layout or form) so the shell can keep a touched build open beside it or replace with Undo. */
+    onOpenIncoming?: (incoming: IncomingBuild) => void;
     /** Watches the open build from the choice of a file on: whether it is saved as its entities, and whether it was edited since */
     watchEdits?: () => { is_layout: boolean; wasEdited: () => boolean };
     /** Commits a selected paste as one form edit, preserving retained raw fields and row identity. */

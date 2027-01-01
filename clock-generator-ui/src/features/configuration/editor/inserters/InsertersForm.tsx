@@ -108,7 +108,7 @@ const InserterRow = memo(function InserterRow({ refused, value, index, onUpdate,
                 </>}
                 route_actions={<EntityRowActions kind="inserter" id={value.id} label={label} index={index} count={count} onDuplicate={onDuplicate} onDelete={onRemove} />}
                 rowSettings={fields => <EntitySettings action_container_id={settingsSlotId('inserter', value.id)} label={label} request={details_request}
-                tabs={[{ label: 'Enable control override', content:
+                tabs={[{ label: 'Enabled override', content:
                     <EnableControlFormContent key={rule.revision} onDraftChange={rule.setRule} entity_type="inserter" entity_id={value.id}
                         current_override={value.overrides?.enable_control} source_type={value.source.type} sink_type={value.sink.type}
                         available_items={itemsAround(value, editor.machines, editor.belts, editor.chests, editor.getRecipeInfo, editor.inserters, crafting_machines, editor.drills)}
@@ -141,8 +141,8 @@ function InsertersFormComponent({
         updateInsertersUndoable,
     } = useConfigurationActions();
     const { itemLabel, recipeLabel } = useGameNames();
-    const typeText = (row: InserterFormData) => `Type: ${row.prototype === undefined ? 'Automatic' : 'Explicit'} ${inserterTimingLabels(row, itemLabel).type}`;
-    const qualityText = (row: InserterFormData) => `Quality: ${row.quality === undefined ? 'Automatic' : 'Explicit'} ${inserterTimingLabels(row, itemLabel).quality}`;
+    const typeText = (row: InserterFormData) => `Type: ${inserterTimingLabels(row, itemLabel).type} (${row.prototype === undefined ? 'automatic' : 'set'})`;
+    const qualityText = (row: InserterFormData) => `Quality: ${inserterTimingLabels(row, itemLabel).quality} (${row.quality === undefined ? 'automatic' : 'set'})`;
     const common_type = inserters.length > 0 && inserters.every(row => row.prototype === inserters[0].prototype);
     const common_quality = inserters.length > 0 && inserters.every(row => row.quality === inserters[0].quality);
     const common_metadata = inserters.length === 0 ? [] : [common_type ? typeText(inserters[0]) : null, common_quality ? qualityText(inserters[0]) : null].filter(Boolean);
@@ -160,7 +160,7 @@ function InsertersFormComponent({
         focusAdded: context ? () => context.requestFocus(inserters.at(-1)?._uuid, 'source') : undefined,
         labelOf: row => entityLabel('inserter', row.id), onRemove: removeInserter, onDuplicate: duplicateInserter,
         duplicateRefusal: (row, label) => row.sink.drop === undefined ? null
-            : `${label} cannot be duplicated: its imported drop position belongs to one inserter. Edit and reopen the configuration file to supply another position.`,
+            : `${label} cannot be duplicated: its imported drop position belongs to one inserter. Edit and reopen the build file to supply another position.`,
     });
     const [selecting, setSelecting] = useState(false);
     const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
@@ -206,17 +206,17 @@ function InsertersFormComponent({
             help={{ label: 'About inserters', content: <>
                 <Typography variant="body2" sx={{ mb: 1 }}>
                     Edit each inserter's source, item filters and destination in one row. Drag the handle or use Move up and Move down to rearrange inserters.
-                    Automatic filters follow the source and destination; clearing the last explicit filter returns to Automatic.
-                    Open Entity details to edit an inserter's stack size and enable rule, or use Bulk edit for several inserters.
+                    Automatic filters follow the source and destination; clearing the last filter returns to Automatic.
+                    Open Entity details to edit an inserter's hand size and Enabled override, or use Bulk edit for several inserters.
                 </Typography>
                 {common_metadata.length > 0 && <Typography variant="body2" sx={{ mb: 1 }}>All {inserters.length} inserters: {common_metadata.join(' · ')}.</Typography>}
                 {(missing_types > 0 || missing_qualities > 0) && <Typography variant="body2" sx={{ mb: 1 }}>
                     Timing defaults: {missing_types} missing type → Stack inserter; {missing_qualities} missing quality → Legendary.
                 </Typography>}
-                {automatic_stacks > 0 && <Typography variant="body2" sx={{ mb: 1 }}>Automatic stack capacity uses all capacity research ({automatic_stacks} of {inserters.length} inserters). Explicit values stay set by hand.</Typography>}
+                {automatic_stacks > 0 && <Typography variant="body2" sx={{ mb: 1 }}>An automatic hand size uses all capacity research ({automatic_stacks} of {inserters.length} inserters). Values that you set stay as they are.</Typography>}
                 {(automatic_filters === inserters.length || automatic_rules === inserters.length) && inserters.length > 0 && <Typography variant="body2">
                     {automatic_filters === inserters.length && 'All filters: Automatic, from source and destination. '}
-                    {automatic_rules === inserters.length && 'All enable rules: Auto.'}
+                    {automatic_rules === inserters.length && 'All Enabled overrides: Automatic.'}
                 </Typography>}
             </> }}
             actions={(
