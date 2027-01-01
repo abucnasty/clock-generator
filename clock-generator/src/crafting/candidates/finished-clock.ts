@@ -1,4 +1,3 @@
-import { pushTo } from '../../common/group-by';
 import type { OpenRange } from '../../data-types';
 import { subtickClockForWindowCycle } from '../../common/subtick-window-cycle';
 import { checkedClock, clockBeltOf, clockOfPlan, clockWindowsForExport, runClockCheck } from '../plan/unclocked-run';
@@ -11,7 +10,7 @@ import { createSignalPerInserterBlueprint, type ClockSchedule, type SubtickClock
 import type { AlwaysOnReason } from '../clock/enable-control-router';
 import { reasonOf, type MakerReason } from '../run-log/maker-log';
 import { withTickPurpose } from '../run-log/tick-ledger';
-import { MARGIN_SHIFT_TICKS, shiftedWindows } from './margin-shift';
+import { equalWindowGroups, marginMoves, shiftedWindows, windowGroupKey } from './margin-shift';
 
 
 /**
@@ -49,18 +48,10 @@ export function marginFailureOf(plan: UnclockedRun, windows: Map<string, OpenRan
     const holdsOn = (on: Map<string, OpenRange[]>) =>
         withTickPurpose("margin_check", () => runClockOnBuild(plan.config, on, window_cycle_ticks, plan.logger, swings).stability_check.holds, { claim: true });
     if (!holdsOn(windows)) return { check: "as_placed" };
-    const groups = new Map<string, string[]>();
-    for (const [id, ranges] of windows) {
-        const key = ranges.map(range => `${range.start_inclusive}-${range.end_inclusive}`).join(",");
-        pushTo(groups, key, id);
-    }
-    for (const [key, ids] of groups) {
-        for (const ticks of [-MARGIN_SHIFT_TICKS, MARGIN_SHIFT_TICKS]) {
-            const moved = new Map(windows);
-            for (const id of ids) moved.set(id, shiftedWindows(windows.get(id)!, ticks, window_cycle_ticks));
-            if (!holdsOn(moved)) {
-                return { check: "shifted", shift_ticks: ticks, windows: key, inserters: ids };
-            }
+    const groups = equalWindowGroups(windows);
+    for (const move of marginMoves(windows, groups.values(), (ranges, ticks) => shiftedWindows(ranges, ticks, window_cycle_ticks))) {
+        if (!holdsOn(move.windows)) {
+            return { check: "shifted", shift_ticks: move.shift_ticks, windows: windowGroupKey(windows.get(move.ids[0])!), inserters: [...move.ids] };
         }
     }
     return null;

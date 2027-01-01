@@ -1,6 +1,5 @@
 import { completedAsBuiltCheck, verifiedCheck, type AsBuiltRun } from "./trial-as-built";
 import type { ItemRef } from '../../data/item-ref';
-import { pushTo } from '../../common/group-by';
 import { windowCycleTicks, type WindowCycle } from '../../common/subtick-window-cycle';
 import type { Config } from '../../config';
 import { OpenRange } from '../../data-types';
@@ -15,6 +14,7 @@ import { positionStep, rotateRanges, withWindowsLengthened } from '../clock/cloc
 import { windowRecords } from '../installation';
 import { inLoopInserterWindows, loopInserterWindows, type OutOfLoopWindows } from '../candidates/loop-windows';
 import { loopStockShortOf } from '../candidates/loop-stock-bound';
+import { equalWindowGroups, marginMoves } from '../candidates/margin-shift';
 import { AS_BUILT_START_PHASES } from './trial-core';
 import { trial_wiring, type BlueprintGenerationResult, type FractionalSwings, type TrialConfig } from '../plan/unclocked-run-types';
 import { type AsBuiltStabilityCheck } from "../assessment";
@@ -386,34 +386,24 @@ function marginOfLoopWindows(
     report?: (detail: string) => void,
 ): string | null {
     const span = Number.isInteger(window_cycle_ticks) ? window_cycle_ticks : Math.ceil(window_cycle_ticks);
-    const groups = new Map<string, string[]>();
-    for (const id of inserter_ids) {
+    const groups = equalWindowGroups(windows, inserter_ids.filter(id => {
         const ranges = windows.get(id);
-        if (ranges === undefined || ranges.reduce((sum, range) => sum + range.end_inclusive - range.start_inclusive + 1, 0) >= Math.floor(window_cycle_ticks)) {
-            continue;
-        }
-        const key = ranges.map(range => `${range.start_inclusive}-${range.end_inclusive}`).join(",");
-        pushTo(groups, key, id);
-    }
+        return ranges !== undefined && !(ranges.reduce((sum, range) => sum + range.end_inclusive - range.start_inclusive + 1, 0) >= Math.floor(window_cycle_ticks));
+    }));
+    const shift = (ranges: OpenRange[], ticks: number) => OpenRange.reduceRanges(ranges.flatMap(range => {
+        const first = mod(range.start_inclusive + ticks, span);
+        const last = first + range.end_inclusive - range.start_inclusive;
+        return last < span ? [OpenRange.from(first, last)] : [OpenRange.from(first, span - 1), OpenRange.from(0, last - span)];
+    }));
     // the first move that does not hold ends the margin: the moves made are at most two a set of identical windows
     const most_moves = 2 * groups.size;
-    let move = 0;
-    for (const ids of groups.values()) {
-        for (const ticks of [-1, 1]) {
-            report?.(`Checking the loop's enable windows moved a tick, margin move ${++move} of at most ${most_moves}`);
-            const moved = new Map(windows);
-            for (const id of ids) {
-                moved.set(id, OpenRange.reduceRanges(windows.get(id)!.flatMap(range => {
-                    const first = mod(range.start_inclusive + ticks, span);
-                    const last = first + range.end_inclusive - range.start_inclusive;
-                    return last < span ? [OpenRange.from(first, last)] : [OpenRange.from(first, span - 1), OpenRange.from(0, last - span)];
-                })));
-            }
-            const check = verifiedCheck("screen", config, moved, window_cycle_ticks, logger, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS,
-                undefined, pickup_phase_cycles, "hands", swings).check;
-            if (!check.holds || check.failed_start_offset !== undefined) {
-                return `the enable windows of ${ids.join(", ")} do not hold moved ${ticks > 0 ? "+" : ""}${ticks} tick`;
-            }
+    let move_number = 0;
+    for (const move of marginMoves(windows, groups.values(), shift)) {
+        report?.(`Checking the loop's enable windows moved a tick, margin move ${++move_number} of at most ${most_moves}`);
+        const check = verifiedCheck("screen", config, move.windows, window_cycle_ticks, logger, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS,
+            undefined, pickup_phase_cycles, "hands", swings).check;
+        if (!check.holds || check.failed_start_offset !== undefined) {
+            return `the enable windows of ${move.ids.join(", ")} do not hold moved ${move.shift_ticks > 0 ? "+" : ""}${move.shift_ticks} tick`;
         }
     }
     return null;

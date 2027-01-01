@@ -25,6 +25,7 @@ import { closeWindowMerges, deciderGroupsOf, keepsDeciderGroups, windowMap } fro
 import { beltInputs, canCloseWindow, closingOccurrences, endsAt, hasLateOpenings, proposeTightenedWindows, rangesOf, withLateOpenings } from './tighten-verified-clock-proposals';
 import { hasStockTheClockDoesNotSet } from '../wake-ups/wake-ups-from-starts';
 import { ordinaryTightening, screenTightening, tighteningScreen, type KeepTightening } from '../search/ordinary/tightening';
+import { marginMoves } from '../candidates/margin-shift';
 
 
 
@@ -160,14 +161,12 @@ export function marginOf(baseline: SerializableClockWindows, windows: Serializab
 export function editedGroupsHoldMargin(config: Config, windows: SerializableClockWindows, groups: readonly string[][],
     period: number, logger: Logger, swings: FractionalSwings): boolean {
     const baseline = windowMap(windows);
-    return groups.every(ids => [-1, 1].every(shift => {
-        const moved = new Map(baseline);
-        for (const id of ids) {
-            moved.set(id, OpenRange.reduceRanges(rotateRanges(baseline.get(id)!, period + shift, period)));
-        }
-        return withTickPurpose("margin_check", () =>
-            runClockOnBuild(config, moved, period, logger, { ...swings, factorio_states: false }).stability_check.holds);
-    }));
+    for (const move of marginMoves(baseline, groups, (ranges, ticks) => OpenRange.reduceRanges(rotateRanges(ranges, period + ticks, period)))) {
+        const holds = withTickPurpose("margin_check", () =>
+            runClockOnBuild(config, move.windows, period, logger, { ...swings, factorio_states: false }).stability_check.holds);
+        if (!holds) return false;
+    }
+    return true;
 }
 
 
