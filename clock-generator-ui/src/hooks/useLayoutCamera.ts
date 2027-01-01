@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { makeCanvas } from '../utils/layoutCanvas';
 import { locatorViewportOf, routeLocatorOf } from '../utils/layoutRouteCanvas';
-import { clearOfCovers, routeFitOf, zoomAbout, type RouteCamera, type ViewBox } from '../utils/layoutRouteCamera';
+import { clearOfCovers, panIntoView, routeFitOf, zoomAbout, type RouteCamera, type ViewBox } from '../utils/layoutRouteCamera';
 import type { RouteScene, TileRect } from '../utils/layoutRouteScene';
 
 /** A view narrower than this, as on a phone, has the compact locator */
@@ -263,17 +263,25 @@ export function useLayoutCamera({ scene, height, view: owned, onViewChange, onSi
         return [{ left: size.width - CORNER_INSET_PX - width, top: size.height - CORNER_INSET_PX - height, width, height }];
     }, [locator, size.width, size.height]);
     const zoom_buttons = useRef<HTMLDivElement | null>(null);
+    const coversAt = (at: RouteCamera): ViewBox[] => {
+        const buttons = zoom_slot ? null : zoom_buttons.current;
+        const bcr = buttons ? buttons.getBoundingClientRect() : null;
+        const width = buttons?.offsetWidth || bcr?.width || 0;
+        const height = buttons?.offsetHeight || bcr?.height || 0;
+        return [...(height > 0 ? [{ left: CORNER_INSET_PX, top: size.height - CORNER_INSET_PX - height, width, height }] : []),
+            ...(locator !== null && locatorViewportOf(scene, locator, at, size) !== null ? locator_box : [])];
+    };
     /** A camera moved on so that neither the zoom buttons nor the locator it shows cover `rect` */
     const uncovered = (camera: RouteCamera, rect: TileRect): RouteCamera => {
-        const coversAt = (at: RouteCamera): ViewBox[] => {
-            const buttons = zoom_slot ? null : zoom_buttons.current;
-            const width = buttons?.offsetWidth ?? 0, height = buttons?.offsetHeight ?? 0;
-            return [...(height > 0 ? [{ left: CORNER_INSET_PX, top: size.height - CORNER_INSET_PX - height, width, height }] : []),
-                ...(locator !== null && locatorViewportOf(scene, locator, at, size) !== null ? locator_box : [])];
-        };
         const moved = clearOfCovers(camera, rect, size, coversAt(camera));
         // the move itself can bring the locator in
         return moved === camera ? camera : clearOfCovers(moved, rect, size, coversAt(moved));
+    };
+    /** Smallest pan (no zoom change) so `rect` clears the stage edges by `margin` and every visible cover (zoom buttons, locator). */
+    const showInView = (at: RouteCamera, rect: TileRect, margin = 24): RouteCamera => {
+        const first = panIntoView(at, rect, size, margin, coversAt(at));
+        if (first === at) return at;
+        return panIntoView(first, rect, size, margin, coversAt(first));
     };
 
     // the wheel zooms about the pointer; a listener of its own, as React's is passive and the page would scroll
@@ -289,7 +297,7 @@ export function useLayoutCamera({ scene, height, view: owned, onViewChange, onSi
     }, [frame, camera, min_zoom, setView]);
 
     return {
-        frame, setFrame, measured, size, camera, min_zoom, view, setView, zoomStep, uncovered, zoom_buttons, locator, viewport,
+        frame, setFrame, measured, size, camera, min_zoom, view, setView, zoomStep, uncovered, showInView, zoom_buttons, locator, viewport,
         page_place_ref, hold_screen_place,
         /** The locator's box while it is shown */
         obstacles: viewport === null ? NO_BOXES : locator_box,

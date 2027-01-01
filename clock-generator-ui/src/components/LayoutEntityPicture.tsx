@@ -10,7 +10,7 @@ import { LAYOUT_MARKS } from '../utils/layoutColours';
 import { DEFAULT_LOOK, type PictureLook } from '../utils/layoutLook';
 import type { RouteAnswer } from '../utils/layoutPainter';
 import { paintSceneItems, paintSelectedBeacons, paintSelectedEnds, type RoutePaintOptions } from '../utils/layoutRouteCanvas';
-import { cameraTo, firstSubjectOf, nearestSubjectOf, nextSubjectOf, panToShow, placedIn, visibleTiles, zoomAbout, type RouteCamera, type ViewSize } from '../utils/layoutRouteCamera';
+import { cameraTo, firstSubjectOf, nearestSubjectOf, nextSubjectOf, placedIn, visibleTiles, zoomAbout, type RouteCamera, type ViewSize } from '../utils/layoutRouteCamera';
 import { footprintOf, queryRouteScene, type RouteScene, type SceneItem, type TileRect } from '../utils/layoutRouteScene';
 import { selectTool } from '../utils/layoutSelectTool';
 import type { PictureHandle, PictureLayer, PictureSurface, PictureTool, ToolPointer, ToolSession } from '../utils/layoutTools';
@@ -55,6 +55,8 @@ interface LayoutEntityPictureProps {
     hold_fit?: boolean;
     /** Shift a fixed camera on resize so the same world point stays centred */
     keep_center_on_resize?: boolean;
+    /** Keep a single selected entity's footprint inside stage edges and clear of covers (locator, zoom buttons) once per selection or stage resize */
+    keep_selection_in_view?: boolean;
     /** Hold each square at its page position across non-window frame moves/resizes (editor picture only) */
     hold_screen_place?: boolean;
     /** The locator is a map that moves the view and shows the selection */
@@ -125,10 +127,10 @@ const RING = [{ colour: FOCUS_RING, width: 3 }];
  * layers and tools (utils/layoutTools.ts). It draws on up to three canvases, so that each is drawn only for what changed:
  * the entities, then what stands still over them (layers, selection, tool, focus), then the layers that move.
  */
-export function LayoutEntityPicture({ scene, selection, quiet_selection = false, onSelectionChange, onSelectSame, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onSizeChange, onFitted, zoom_slot, show_locator = true, hide_fit = false, slot_only = false, hold_fit = true, keep_center_on_resize = false, hold_screen_place = false, map = false, removal = null, onRemovalHandled, ref }: LayoutEntityPictureProps) {
+export function LayoutEntityPicture({ scene, selection, quiet_selection = false, onSelectionChange, onSelectSame, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onSizeChange, onFitted, zoom_slot, show_locator = true, hide_fit = false, slot_only = false, hold_fit = true, keep_center_on_resize = false, keep_selection_in_view = false, hold_screen_place = false, map = false, removal = null, onRemovalHandled, ref }: LayoutEntityPictureProps) {
     const icons = useRouteIcons();
     const at = useLayoutCamera({ scene, height, view: owned, onViewChange, onSizeChange, zoom_slot, hold_fit, show_locator, keep_center_on_resize, hold_screen_place });
-    const { frame, size, camera, min_zoom, view, setView, zoomStep, uncovered, page_place_ref } = at;
+    const { frame, measured, size, camera, min_zoom, view, setView, zoomStep, showInView, page_place_ref } = at;
     const labels = useBeltLabels({ scene, at, look, answers, zoom_slot });
     const options = useMemo((): Shown => ({ ...icons, look, labels, answers }), [icons, look, labels, answers]);
     const locator_moves = useMemo(() => map ? { marked: [...selection].flatMap(key => scene.by_key.get(key) ?? []) } : undefined, [map, selection, scene]);
@@ -293,7 +295,7 @@ export function LayoutEntityPicture({ scene, selection, quiet_selection = false,
         const { scene, size } = shown.current;
         const place = placedIn(scene, { key });
         if (place === null) return false;
-        const to = uncovered(cameraTo(view, place, scene.bounds, size, PAN_MARGIN), place.near);
+        const to = showInView(cameraTo(view, place, scene.bounds, size, PAN_MARGIN), place.near, PAN_MARGIN);
         if (to !== view) setView(to);
         trail.current.presses = [];
         setFocusKey(key);
@@ -395,9 +397,30 @@ export function LayoutEntityPicture({ scene, selection, quiet_selection = false,
         return () => cancelAnimationFrame(request);
     }, [has_moving]);
 
-    // what the ring is on stays in view when focus, zoom, or the window size changes; a non-window frame change keeps squares in place
+    // Keep the keyboard ring (and, when `keep_selection_in_view` is set, a single selected entity) inside stage edges and clear of covers via one shared function.
     const kept = useRef<{ ring: TileRect; camera: RouteCamera; size: ViewSize; place_key: string; win_key: string } | null>(null);
+    const kept_selection = useRef<{ key: string | null; rect: TileRect | null; width: number; height: number }>({ key: null, rect: null, width: 0, height: 0 });
+    const single_selected_key = useMemo(() => {
+        if (!keep_selection_in_view || selection.size !== 1) return null;
+        for (const key of selection) if (scene.by_key.has(key)) return key;
+        return null;
+    }, [keep_selection_in_view, selection, scene]);
     useLayoutEffect(() => {
+        if (keep_selection_in_view) {
+            const target_key = ring !== null ? (by_keys && focus ? focus.key : '__cursor__') : single_selected_key;
+            const target_rect = ring ?? (single_selected_key !== null ? scene.by_key.get(single_selected_key)?.rect ?? null : null);
+            if (measured === null || target_rect === null) {
+                kept_selection.current = { key: target_key, rect: target_rect, width: size.width, height: size.height };
+                return;
+            }
+            const prev = kept_selection.current;
+            const same_target = prev.key === target_key && (ring === null || prev.rect === target_rect);
+            if (same_target && prev.width === size.width && prev.height === size.height) return;
+            kept_selection.current = { key: target_key, rect: target_rect, width: size.width, height: size.height };
+            const next = showInView(camera, target_rect, PAN_MARGIN);
+            if (next !== camera) setView(next);
+            return;
+        }
         const place_now = page_place_ref.current;
         const place_key = place_now ? `${place_now.left},${place_now.top}` : '';
         const win_key = `${window.innerWidth},${window.innerHeight}`;
@@ -407,18 +430,17 @@ export function LayoutEntityPicture({ scene, selection, quiet_selection = false,
             kept.current = { ring, camera, size, place_key, win_key };
             return;
         }
-        const inside = panToShow(camera, ring, size, RING_ROOM);
-        const clear = uncovered(inside, ring);
-        if (clear === camera) {
+        const check = showInView(camera, ring, RING_ROOM);
+        if (check === camera) {
             kept.current = { ring, camera, size, place_key, win_key };
             return;
         }
-        const next = inside === camera ? clear : uncovered(panToShow(camera, ring, size, PAN_MARGIN), ring);
+        const next = showInView(camera, ring, PAN_MARGIN);
         kept.current = { ring, camera: next, size, place_key, win_key };
         setView(next);
-    // `uncovered` follows from the scene, the camera and the size
+    // `showInView` follows from the scene, the camera and the size
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [ring, camera, size, scene]);
+    }, [keep_selection_in_view, ring, by_keys, focus, single_selected_key, measured, camera, size, scene]);
 
     // ---- the pointer
     const pointerOf = (event: PointerEvent<HTMLDivElement>, phase: ToolPointer['phase']): ToolPointer => {

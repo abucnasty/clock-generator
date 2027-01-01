@@ -19,7 +19,8 @@ import { cableLayout } from '@/test/layoutBuild';
 import { recordingContext } from '@/test/routeScenes';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { buildPictureOf, keptPictureOf, type BuildPicture } from '@/utils/layoutBuildPicture';
-import { routeFitOf } from '@/utils/layoutRouteCamera';
+import { routeLocatorOf } from '@/utils/layoutRouteCanvas';
+import { panIntoView, routeFitOf } from '@/utils/layoutRouteCamera';
 import * as client from '@/worker/timelineClient';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { buildExampleLayout, type ExampleAnswers } from '../../../../scripts/example-layout';
@@ -1137,7 +1138,7 @@ describe('LayoutReplay in TimingResults', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
     });
 
-    it('keeps a pointer-selected entity and its surroundings in view when opening the desktop panel narrows the stage', async () => {
+    it('keeps a pointer-selected entity clear of edges, locator, and zoom buttons on panel resize, without moving when already clear or fighting manual pans', async () => {
         installRealRecordingSpy();
         const chem = chemicalSample();
         stage_initial_size = { width: 1000, height: 600 };
@@ -1145,12 +1146,17 @@ describe('LayoutReplay in TimingResults', () => {
 
         const surface = document.querySelector<HTMLElement>('[data-layout-replay] [data-route-surface]')!;
         vi.spyOn(surface, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, 1000, 600));
+        // Give the bottom-left zoom controls real dimensions (32 x 104) so cover clearance is exercised in happy-dom
+        const zoom_cover = document.querySelector<HTMLElement>('[data-layout-replay] [data-picture-cover]')!;
+        Object.defineProperty(zoom_cover, 'offsetWidth', { value: 32, configurable: true });
+        Object.defineProperty(zoom_cover, 'offsetHeight', { value: 104, configurable: true });
+        vi.spyOn(zoom_cover, 'getBoundingClientRect').mockReturnValue(new DOMRect(8, 488, 32, 104));
+
         const fit = routeFitOf(chem.picture.scene.bounds, { width: 1000, height: 600 })!;
         // Zoom in via real Zoom in button (ZOOM_STEP = 1.25 about canvas centre (500, 300)) until scale >= 24 px/tile
         const zoom_btn = screen.getByRole('button', { name: 'Zoom in' });
         const zoom_steps = Math.max(1, Math.ceil(Math.log(1 / fit.camera.zoom) / Math.log(1.25)));
         for (let i = 0; i < zoom_steps; i++) fireEvent.click(zoom_btn);
-        // Pick an inserter and drag the canvas so it sits ~40 px from the left edge, then click it by pointer (no keyboard ring)
         const ins_key = chem.picture.keys.get('inserter:1')![0];
         const ins = chem.picture.scene.by_key.get(ins_key)!;
         const ins_cx = (ins.rect.min_x + ins.rect.max_x) / 2;
@@ -1163,42 +1169,112 @@ describe('LayoutReplay in TimingResults', () => {
             const [x, y, w, h] = last![1] as number[];
             return { x, y, w, h };
         };
+        const overlaps = (a: { x: number; y: number; w: number; h: number }, b: { left: number; top: number; width: number; height: number }) =>
+            a.x + a.w > b.left && a.x < b.left + b.width && a.y + a.h > b.top && a.y < b.top + b.height;
+
         const zoom_factor = Math.pow(1.25, zoom_steps);
         const scale = fit.camera.zoom * zoom_factor * LAYOUT_TILE_PX;
         const current_x = 500 + (fit.camera.x - 500) * zoom_factor + ins_cx * scale;
         const current_y = 300 + (fit.camera.y - 300) * zoom_factor + ins_cy * scale;
-        // Drag canvas so inserter lands at (40, 300)
+
+        // 1. Left edge (40, 300) -> panel opens (1000 -> 664) -> stays inside [24, 640]
         fireEvent.pointerDown(surface, { clientX: 500, clientY: 300, button: 0, pointerId: 2 });
         fireEvent.pointerMove(surface, { clientX: 500 + (40 - current_x), clientY: 300 + (300 - current_y), button: 0, pointerId: 2 });
         fireEvent.pointerUp(surface, { clientX: 500 + (40 - current_x), clientY: 300 + (300 - current_y), button: 0, pointerId: 2 });
-
-        // Click the inserter at (40, 300) by pointer -> opens 336 px desktop side panel -> stage resizes 1000 -> 664
         fireEvent.pointerDown(surface, { clientX: 40, clientY: 300, button: 0, pointerId: 3 });
         fireEvent.pointerUp(surface, { clientX: 40, clientY: 300, button: 0, pointerId: 3 });
         expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(ins_key);
-
         act(() => emitResize(664, 600));
         const left_drawn = readDrawnSelectionRect();
-        expect(left_drawn.x).toBeGreaterThanOrEqual(40);
-        expect(left_drawn.x + left_drawn.w).toBeLessThanOrEqual(624);
+        expect(left_drawn.x).toBeGreaterThanOrEqual(22);
+        expect(left_drawn.x + left_drawn.w).toBeLessThanOrEqual(642);
 
-        // Close panel (664 -> 1000), drag inserter to 40 px from right edge (960, 300), click by pointer, resize 1000 -> 664
+        // 2. Manual pan afterward wins (does not snap back) and playing never pans
+        const before_manual = readDrawnSelectionRect();
+        fireEvent.pointerDown(surface, { clientX: 300, clientY: 300, button: 0, pointerId: 4 });
+        fireEvent.pointerMove(surface, { clientX: 160, clientY: 250, button: 0, pointerId: 4 });
+        fireEvent.pointerUp(surface, { clientX: 160, clientY: 250, button: 0, pointerId: 4 });
+        const after_manual = readDrawnSelectionRect();
+        expect(after_manual.x).toBeCloseTo(before_manual.x - 140, 0);
+        expect(after_manual.y).toBeCloseTo(before_manual.y - 50, 0);
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        act(() => { flushFrames(0, 1); flushFrames(200, 1); });
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+        expect(readDrawnSelectionRect().x).toBeCloseTo(after_manual.x, 0);
+
+        // 3. Selection already clear in the centre does not move at all
         fireEvent.click(screen.getByRole('button', { name: 'Close entity panel' }));
         act(() => emitResize(1000, 600));
-        const now_x = left_drawn.x + left_drawn.w / 2 + (1000 - 664) / 2;
-        const now_y = left_drawn.y + left_drawn.h / 2;
-        fireEvent.pointerDown(surface, { clientX: 500, clientY: 300, button: 0, pointerId: 4 });
-        fireEvent.pointerMove(surface, { clientX: 500 + (960 - now_x), clientY: 300 + (300 - now_y), button: 0, pointerId: 4 });
-        fireEvent.pointerUp(surface, { clientX: 500 + (960 - now_x), clientY: 300 + (300 - now_y), button: 0, pointerId: 4 });
-
-        fireEvent.pointerDown(surface, { clientX: 960, clientY: 300, button: 0, pointerId: 5 });
-        fireEvent.pointerUp(surface, { clientX: 960, clientY: 300, button: 0, pointerId: 5 });
-        expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(ins_key);
-
+        const after_close_x = after_manual.x + after_manual.w / 2 + (1000 - 664) / 2;
+        const after_close_y = after_manual.y + after_manual.h / 2;
+        fireEvent.pointerDown(surface, { clientX: 500, clientY: 300, button: 0, pointerId: 5 });
+        fireEvent.pointerMove(surface, { clientX: 500 + (500 - after_close_x), clientY: 300 + (260 - after_close_y), button: 0, pointerId: 5 });
+        fireEvent.pointerUp(surface, { clientX: 500 + (500 - after_close_x), clientY: 300 + (260 - after_close_y), button: 0, pointerId: 5 });
+        fireEvent.pointerDown(surface, { clientX: 500, clientY: 260, button: 0, pointerId: 6 });
+        fireEvent.pointerUp(surface, { clientX: 500, clientY: 260, button: 0, pointerId: 6 });
+        const clear_rect = readDrawnSelectionRect();
+        expect(clear_rect.x + clear_rect.w / 2).toBeCloseTo(500, 0);
+        expect(clear_rect.y + clear_rect.h / 2).toBeCloseTo(260, 0);
         act(() => emitResize(664, 600));
-        const right_drawn = readDrawnSelectionRect();
-        expect(right_drawn.x).toBeGreaterThanOrEqual(40);
-        expect(right_drawn.x + right_drawn.w).toBeLessThanOrEqual(624);
+        const clear_after_resize = readDrawnSelectionRect();
+        expect(clear_after_resize.x + clear_after_resize.w / 2).toBeCloseTo(500 - 168, 0);
+        expect(clear_after_resize.y + clear_after_resize.h / 2).toBeCloseTo(260, 0);
+
+        // 4. Behind the opaque overview locator after panel opens (chemical science cropped, entity lands at (602, 540) behind bottom-right locator)
+        const locator_dim = routeLocatorOf(chem.picture.scene, () => ({ canvas: document.createElement('canvas'), context: recordingContext() as unknown as CanvasRenderingContext2D }), false)!;
+        const locator_box = {
+            left: 664 - 8 - (locator_dim.width + 2),
+            top: 600 - 8 - (locator_dim.height + 2),
+            width: locator_dim.width + 2,
+            height: locator_dim.height + 2,
+        };
+        const target_loc_x = locator_box.left + locator_box.width / 2 + 168;
+        const target_loc_y = locator_box.top + locator_box.height / 2;
+        fireEvent.click(screen.getByRole('button', { name: 'Close entity panel' }));
+        act(() => emitResize(1000, 600));
+        const pre_loc_x = clear_after_resize.x + clear_after_resize.w / 2 + 168;
+        const pre_loc_y = clear_after_resize.y + clear_after_resize.h / 2;
+        fireEvent.pointerDown(surface, { clientX: 500, clientY: 300, button: 0, pointerId: 7 });
+        fireEvent.pointerMove(surface, { clientX: 500 + (target_loc_x - pre_loc_x), clientY: 300 + (target_loc_y - pre_loc_y), button: 0, pointerId: 7 });
+        fireEvent.pointerUp(surface, { clientX: 500 + (target_loc_x - pre_loc_x), clientY: 300 + (target_loc_y - pre_loc_y), button: 0, pointerId: 7 });
+        fireEvent.pointerDown(surface, { clientX: target_loc_x, clientY: target_loc_y, button: 0, pointerId: 8 });
+        fireEvent.pointerUp(surface, { clientX: target_loc_x, clientY: target_loc_y, button: 0, pointerId: 8 });
+        act(() => emitResize(664, 600));
+        const cleared_locator = readDrawnSelectionRect();
+        expect(overlaps(cleared_locator, locator_box)).toBe(false);
+        expect(cleared_locator.x).toBeGreaterThanOrEqual(22);
+        expect(cleared_locator.x + cleared_locator.w).toBeLessThanOrEqual(642);
+
+        // 5. Behind the bottom-left zoom buttons after panel opens (lands at (24, 540) inside zoom box [8..40, 488..592])
+        const zoom_box = { left: 8, top: 488, width: 32, height: 104 };
+        fireEvent.click(screen.getByRole('button', { name: 'Close entity panel' }));
+        act(() => emitResize(1000, 600));
+        const pre_zoom_x = cleared_locator.x + cleared_locator.w / 2 + 168;
+        const pre_zoom_y = cleared_locator.y + cleared_locator.h / 2;
+        const target_zoom_x = 24 + 168;
+        const target_zoom_y = 540;
+        fireEvent.pointerDown(surface, { clientX: 500, clientY: 300, button: 0, pointerId: 9 });
+        fireEvent.pointerMove(surface, { clientX: 500 + (target_zoom_x - pre_zoom_x), clientY: 300 + (target_zoom_y - pre_zoom_y), button: 0, pointerId: 9 });
+        fireEvent.pointerUp(surface, { clientX: 500 + (target_zoom_x - pre_zoom_x), clientY: 300 + (target_zoom_y - pre_zoom_y), button: 0, pointerId: 9 });
+        fireEvent.pointerDown(surface, { clientX: target_zoom_x, clientY: target_zoom_y, button: 0, pointerId: 10 });
+        fireEvent.pointerUp(surface, { clientX: target_zoom_x, clientY: target_zoom_y, button: 0, pointerId: 10 });
+        act(() => emitResize(664, 600));
+        const cleared_zoom = readDrawnSelectionRect();
+        expect(overlaps(cleared_zoom, zoom_box)).toBe(false);
+        expect(cleared_zoom.x).toBeGreaterThanOrEqual(22);
+        expect(cleared_zoom.y + cleared_zoom.h).toBeLessThanOrEqual(578);
+
+        // 6. Footprint larger than the free area: centres in the largest cover-free area with no loop and no zoom change
+        const huge_rect = { min_x: 0, min_y: 0, max_x: 20, max_y: 18 };
+        const huge_cam = { x: -300, y: -200, zoom: 1.5 };
+        const centered = panIntoView(huge_cam, huge_rect, { width: 664, height: 600 }, 24, [zoom_box, locator_box]);
+        expect(centered.zoom).toBe(huge_cam.zoom);
+        // Largest free area above the bottom covers (y = 0..488, width 664) has centre (332, 244)
+        const huge_scale = centered.zoom * LAYOUT_TILE_PX;
+        expect(((huge_rect.min_x + huge_rect.max_x) / 2) * huge_scale + centered.x).toBeCloseTo(332, 0);
+        expect(((huge_rect.min_y + huge_rect.max_y) / 2) * huge_scale + centered.y).toBeCloseTo(244, 0);
+        // Calling again on the centred result is a fixed point (no loop)
+        expect(panIntoView(centered, huge_rect, { width: 664, height: 600 }, 24, [zoom_box, locator_box])).toBe(centered);
     });
 
     it('switches overlay filters, opens Legend, layers Escape cleanly, ignores single-letter/number keys, keeps last tick on Play, and docks panel below bar on narrow/phone', async () => {
@@ -1283,6 +1359,19 @@ describe('LayoutReplay in TimingResults', () => {
         // A second Escape on the Clocks rail (panel already closed) now clears Compare
         fireEvent.keyDown(clock_option, { key: 'Escape' });
         expect(document.querySelector('[data-compare-chip]')).toBeNull();
+
+        // With entity panel open AND Compare menu open, moving focus out of the menu (e.g. Shift+Tab to ClockRail)
+        // and pressing Escape closes ONLY the Compare menu; a second Escape closes the entity panel.
+        clickEntity(cable_picture, machine_key);
+        expect(document.querySelector('[data-replay-panel]')).not.toBeNull();
+        fireEvent.click(document.querySelector('[data-compare-button]')!);
+        expect(screen.getByRole('menu')).toBeDefined();
+        act(() => { clock_option.focus(); });
+        fireEvent.keyDown(clock_option, { key: 'Escape' });
+        expect(screen.queryByRole('menu')).toBeNull();
+        expect(document.querySelector('[data-replay-panel]')).not.toBeNull();
+        fireEvent.keyDown(clock_option, { key: 'Escape' });
+        expect(document.querySelector('[data-replay-panel]')).toBeNull();
 
         // Re-open Compare and verify Escape on body also closes the entity panel while keeping Compare
         fireEvent.click(document.querySelector('[data-compare-button]')!);
