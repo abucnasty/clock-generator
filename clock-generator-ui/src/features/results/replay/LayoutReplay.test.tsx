@@ -1388,12 +1388,19 @@ describe('LayoutReplay in TimingResults', () => {
         expect(framed_after_enter.y + 4).toBeGreaterThanOrEqual(23.5);
         expect(framed_after_enter.y + framed_after_enter.h - 4).toBeLessThanOrEqual(stage_h - 23.5);
 
-        // Mid-press stage resize waits until release; click still hits the press-start entity;
-        // if the user drags instead, manual drag wins and queued resize move is dropped.
+        // Mid-press stage resize waits until release; click still hits the press-start entity,
+        // and release frames it back inside the narrowed 664 px right margin.
         for (let i = 0; i < up_back.steps; i++) fireEvent.keyDown(frame, { key: 'ArrowDown' });
         const press_ring = lastRect();
-        const px = press_ring.x + press_ring.w / 2;
+        const ring_cx = press_ring.x + press_ring.w / 2;
         const py = press_ring.y + press_ring.h / 2;
+        const px = 760;
+        const shift_x = px - ring_cx;
+        fireEvent.pointerDown(surface, { clientX: 300, clientY: 180, button: 0, pointerId: 22 });
+        fireEvent.pointerMove(surface, { clientX: 300 + shift_x, clientY: 180, button: 0, pointerId: 22 });
+        fireEvent.pointerUp(surface, { clientX: 300 + shift_x, clientY: 180, button: 0, pointerId: 22 });
+        expect(px + (press_ring.w - 8) / 2).toBeGreaterThan(664 - 22);
+
         fireEvent.pointerDown(surface, { clientX: px, clientY: py, button: 0, pointerId: 23 });
         // Resize arrives while pointer is held down -> must NOT move camera before release
         stage_w = 664;
