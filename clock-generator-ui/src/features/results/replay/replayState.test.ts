@@ -4,6 +4,12 @@ import { installRunBackend, type TimelineEvent } from 'clock-generator/browser';
 import factorioDataRaw from 'clock-generator/resources/data-filtered.json?raw';
 import accumulatorScaffold from 'clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.scaffold?raw';
 import chemicalScaffold from 'clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.scaffold?raw';
+import automationBlueprint from 'clock-generator/resources/config-samples/science/automation/automation-240-build.blueprint?raw';
+import automationAnswers from 'clock-generator/resources/config-samples/science/automation/automation-240-build.answers?raw';
+import productionBlueprint from 'clock-generator/resources/config-samples/science/production/production-120-two-belts-build.blueprint?raw';
+import productionAnswers from 'clock-generator/resources/config-samples/science/production/production-120-two-belts-build.answers?raw';
+import agriculturalBlueprint from 'clock-generator/resources/config-samples/science/agricultural/agricultural-250-build.blueprint?raw';
+import agriculturalAnswers from 'clock-generator/resources/config-samples/science/agricultural/agricultural-250-build.answers?raw';
 import carChestConfigRaw from 'clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.json?raw';
 import circuitChestConfigRaw from 'clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-belt-chest.json?raw';
 import allResearch from 'clock-generator/test-data/import/parts/all-research.json';
@@ -12,6 +18,7 @@ import { installBrowserSimulatorForTests } from '@/test/browserSimulator';
 import { cableLayout } from '@/test/layoutBuild';
 import { buildPictureOf, keptPictureOf } from '@/utils/layoutBuildPicture';
 import { timelineValueAt } from '@/utils/timelineInspection';
+import { buildExampleLayout, type ExampleAnswers } from '../../../../scripts/example-layout';
 import { armAngleAt, createLayoutReplayIndex, entityStateAt, inserterRotationTicks } from './replayState';
 
 installBrowserSimulatorForTests(installRunBackend);
@@ -343,7 +350,7 @@ describe('entityStateAt against real layout builds and recordings', () => {
         }
 
         const chem = runSample(chemicalScaffold, 40);
-        const counts = { recorded: 0, belt: 0, 'outside-supply': 0, 'other-section': 0, 'not-clocked': 0 };
+        const counts = { recorded: 0, belt: 0, 'outside-supply': 0, 'other-section': 0, 'not-clocked': 0, unrecorded: 0 };
         for (const item of chem.picture.scene.items) {
             const state = entityStateAt(chem.index, item.key, 0);
             if (state.kind === 'recorded') counts.recorded++;
@@ -354,10 +361,124 @@ describe('entityStateAt against real layout builds and recordings', () => {
         expect(counts.belt).toBeGreaterThan(20);
         expect(counts['outside-supply']).toBeGreaterThan(0);
         expect(counts['not-clocked']).toBeGreaterThan(0);
+        // On a whole build with no section cut, no entity may be misclassified as `other-section`.
+        expect(counts['other-section']).toBe(0);
+        expect(counts.unrecorded).toBe(0);
         for (const event of chem.recording.events.filter(e => e.kind === 'pickup' || e.kind === 'drop')) {
             const key = chem.picture.keys.get(event.entity_id)![0];
             const state = entityStateAt(chem.index, key, event.tick);
             expect(state.kind === 'recorded' && state.arm_angle).toBe(event.kind === 'pickup' ? 0 : 1);
+        }
+    });
+
+    it('proves only withoutOutsideSupply drops config entities from a recording and classifies every unrecorded reason cleanly', () => {
+        const rowIdsOf = (config: engine.Config) => new Set([
+            ...config.machines.map(m => `machine:${m.id}`),
+            ...config.inserters.map((ins, i) => `inserter:${ins.id ?? i + 1}`),
+            ...config.belts.map(b => `belt:${b.id}`),
+            ...(config.chests ?? []).map(c => `chest:${c.id}`),
+            ...(config.drills?.configs ?? []).map(d => `drill:${d.id}`),
+        ]);
+
+        const auto = buildExampleLayout('automation-science', automationBlueprint, JSON.parse(automationAnswers) as ExampleAnswers, factorio_data);
+        const prod = buildExampleLayout('production-science', productionBlueprint, JSON.parse(productionAnswers) as ExampleAnswers, factorio_data);
+        const agri = buildExampleLayout('agriculture-science', agriculturalBlueprint, JSON.parse(agriculturalAnswers) as ExampleAnswers, factorio_data);
+
+        for (const [label, built] of [['automation', auto], ['production', prod], ['agriculture', agri]] as const) {
+            const config_ids = rowIdsOf(built.read.config);
+            const clocked_ids = rowIdsOf(engine.withoutOutsideSupply(engine.normalizePickupCaptureConfig(built.read.config) as engine.Config));
+            const expected_dropped = [...config_ids].filter(id => !clocked_ids.has(id)).sort();
+            const recording = engine.recordSimulationTimeline({
+                config: built.read.config, mode: 'plan', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
+            });
+            const recorded_ids = new Set(recording.entities.map(e => e.id));
+            const actual_dropped = [...config_ids].filter(id => !recorded_ids.has(id)).sort();
+            expect(actual_dropped, label).toEqual(expected_dropped);
+            expect(actual_dropped.every(id => id.startsWith('inserter:') || id.startsWith('chest:')), label).toBe(true);
+
+            const picture = buildPictureOf(keptPictureOf({ build: built.build, read: built.read }))!;
+            const index = createLayoutReplayIndex(picture, recording, built.read.config);
+            const outside_keys = picture.scene.items.filter(item => {
+                const st = entityStateAt(index, item.key, 0);
+                return st.kind === 'unrecorded' && st.reason === 'outside-supply';
+            }).map(item => picture.rows.get(item.key)!).sort();
+            expect(outside_keys, `${label} outside-supply`).toEqual(expected_dropped);
+        }
+
+        // Legacy saved picture (without `outside_section`): non-belt, non-outside-supply unrecorded entities return `unrecorded`, never `not-clocked`.
+        const auto_kept = keptPictureOf({ build: auto.build, read: auto.read })!;
+        const legacy_kept = { ...auto_kept };
+        delete legacy_kept.outside_section;
+        const legacy_picture = buildPictureOf(legacy_kept)!;
+        const auto_rec = engine.recordSimulationTimeline({
+            config: auto.read.config, mode: 'plan', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
+        });
+        const legacy_index = createLayoutReplayIndex(legacy_picture, auto_rec, auto.read.config);
+        const legacy_reasons = new Set(legacy_picture.scene.items.map(item => {
+            const st = entityStateAt(legacy_index, item.key, 0);
+            return st.kind === 'unrecorded' ? st.reason : st.kind;
+        }));
+        expect(legacy_reasons.has('unrecorded')).toBe(true);
+        expect(legacy_reasons.has('not-clocked')).toBe(false);
+        expect(legacy_reasons.has('other-section')).toBe(false);
+        expect(legacy_reasons.has('outside-supply')).toBe(true);
+        expect(legacy_reasons.has('belt')).toBe(true);
+
+        // Sectioned build: a belt piece inside `outside_section` reports `other-section`, never `belt`.
+        const first_machine = auto.build.entities.find(e => e.kind === 'machine')!.entity_number;
+        const sectioned_auto: engine.LayoutBuild = { ...auto.build, setpoint: { ...auto.build.setpoint, items_per_second: 20 }, section: { entities: [first_machine] } };
+        const sectioned_read = engine.readLayoutBuild(sectioned_auto, factorio_data);
+        if (sectioned_read.kind !== 'read' || sectioned_read.status !== 'ready') throw new Error(sectioned_read.kind);
+        const sectioned_pic = buildPictureOf(keptPictureOf({ build: sectioned_auto, read: sectioned_read }))!;
+        const sectioned_rec = engine.recordSimulationTimeline({
+            config: sectioned_read.config, mode: 'plan', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
+        });
+        const sectioned_idx = createLayoutReplayIndex(sectioned_pic, sectioned_rec, sectioned_read.config);
+        const other_belt = sectioned_pic.scene.items.find(item => item.kind === 'piece' && sectioned_pic.outside_section!.has(item.key));
+        if (other_belt) expect(entityStateAt(sectioned_idx, other_belt.key, 0)).toEqual({ kind: 'unrecorded', row_id: null, reason: 'other-section' });
+
+        // Real drill (production), real burner fuel/MJ (agriculture), and all machine event kinds + connected belt transfers.
+        const prod_picture = buildPictureOf(keptPictureOf({ build: prod.build, read: prod.read }))!;
+        const prod_rec = engine.recordSimulationTimeline({
+            config: prod.read.config, mode: 'plan', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
+        });
+        const prod_index = createLayoutReplayIndex(prod_picture, prod_rec, prod.read.config);
+        const drill_key = prod_picture.keys.get('drill:1')![0];
+        const drill_state = entityStateAt(prod_index, drill_key, 10);
+        expect(drill_state.kind).toBe('recorded');
+        if (drill_state.kind === 'recorded') {
+            expect(drill_state.entity_type).toBe('drill');
+            expect(drill_state.inventory.some(s => s.kind === 'buffer')).toBe(true);
+            expect(drill_state.note).toMatch(/mining-progress/i);
+        }
+        const belt_transfer_ev = prod_rec.events.find(ev => (ev.kind === 'pickup' && ev.source?.startsWith('belt:')) || (ev.kind === 'drop' && ev.sink?.startsWith('belt:')))!;
+        const belt_id = belt_transfer_ev.kind === 'pickup' ? belt_transfer_ev.source! : belt_transfer_ev.sink!;
+        const belt_state = entityStateAt(prod_index, prod_picture.keys.get(belt_id)![0], belt_transfer_ev.tick);
+        expect(belt_state.kind).toBe('belt');
+        if (belt_state.kind === 'belt') expect(belt_state.transfers.length).toBeGreaterThan(0);
+
+        // Local transfer scoping: a drop belongs only to its sink, never its source; a pickup belongs only to its source, never its sink.
+        const remote_drop = prod_rec.events.find(ev => ev.kind === 'drop' && ev.source && ev.sink && ev.source !== ev.sink && prod_picture.keys.has(ev.source) && prod_picture.keys.has(ev.sink))!;
+        const src_at_drop = entityStateAt(prod_index, prod_picture.keys.get(remote_drop.source!)![0], remote_drop.tick);
+        const sink_at_drop = entityStateAt(prod_index, prod_picture.keys.get(remote_drop.sink!)![0], remote_drop.tick);
+        if (src_at_drop.kind === 'recorded' || src_at_drop.kind === 'belt') {
+            expect(src_at_drop.transfers.some(ev => ev === remote_drop)).toBe(false);
+        }
+        if (sink_at_drop.kind === 'recorded' || sink_at_drop.kind === 'belt') {
+            expect(sink_at_drop.transfers.some(ev => ev === remote_drop)).toBe(true);
+        }
+
+        const agri_picture = buildPictureOf(keptPictureOf({ build: agri.build, read: agri.read }))!;
+        const agri_rec = engine.recordSimulationTimeline({
+            config: agri.read.config, mode: 'plan', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
+        });
+        const agri_index = createLayoutReplayIndex(agri_picture, agri_rec, agri.read.config);
+        const craft_ev = agri_rec.events.find(ev => ev.kind === 'craft-start' || ev.kind === 'craft-complete' || ev.kind === 'productivity-payout')!;
+        const burner_state = entityStateAt(agri_index, agri_picture.keys.get(craft_ev.entity_id)![0], craft_ev.tick);
+        expect(burner_state.kind).toBe('recorded');
+        if (burner_state.kind === 'recorded') {
+            expect(burner_state.fuel.some(f => f.unit === 'MJ' && typeof f.value === 'number' && f.value > 0)).toBe(true);
+            expect(burner_state.events.some(ev => ev.kind === craft_ev.kind)).toBe(true);
         }
     });
 });
