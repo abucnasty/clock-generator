@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { makeCanvas } from '../utils/layoutCanvas';
 import { locatorViewportOf, routeLocatorOf } from '../utils/layoutRouteCanvas';
 import { clearOfCovers, panIntoView, routeFitOf, zoomAbout, type RouteCamera, type ViewBox } from '../utils/layoutRouteCamera';
@@ -64,10 +64,12 @@ interface LayoutCameraInput {
     keep_center_on_resize?: boolean;
     /** Hold each square at its page position across non-window frame moves/resizes by deriving the drawn camera from an anchor */
     hold_screen_place?: boolean;
+    /** When true, ResizeObserver updates `measured` without shifting `view` (keeps camera frozen during a pointer press or pinch) */
+    freeze_view_ref?: RefObject<boolean>;
 }
 
 /** Where a picture of a build stands: its measured size, its camera with Fit, the wheel, and what lies over its corners */
-export function useLayoutCamera({ scene, height, view: owned, onViewChange, onSizeChange, zoom_slot, hold_fit = false, show_locator = true, keep_center_on_resize = false, hold_screen_place = false }: LayoutCameraInput) {
+export function useLayoutCamera({ scene, height, view: owned, onViewChange, onSizeChange, zoom_slot, hold_fit = false, show_locator = true, keep_center_on_resize = false, hold_screen_place = false, freeze_view_ref }: LayoutCameraInput) {
     const [frame, setFrame] = useState<HTMLDivElement | null>(null);
     const [measured, setMeasured] = useState<{ width: number; height: number } | null>(null);
     const [place, setPlace] = useState<PagePlace | null>(null);
@@ -102,10 +104,10 @@ export function useLayoutCamera({ scene, height, view: owned, onViewChange, onSi
         }
     }
 
-    const live = useRef({ view: view ?? null, bounds, size, onViewChange, onSizeChange, keep_center_on_resize, controlled });
+    const live = useRef({ view: view ?? null, bounds, size, onViewChange, onSizeChange, keep_center_on_resize, controlled, freeze_view_ref });
     useLayoutEffect(() => {
         anchor_ref.current = active_anchor;
-        live.current = { view: view ?? null, bounds, size, onViewChange, onSizeChange, keep_center_on_resize, controlled };
+        live.current = { view: view ?? null, bounds, size, onViewChange, onSizeChange, keep_center_on_resize, controlled, freeze_view_ref };
     });
 
     // When hold_screen_place is on, the drawn camera is derived from the anchor and current page place with no write-back.
@@ -129,7 +131,7 @@ export function useLayoutCamera({ scene, height, view: owned, onViewChange, onSi
             setMeasured(next);
             const cur = live.current;
             cur.onSizeChange?.(next);
-            if (cur.keep_center_on_resize && cur.view !== null && prev !== null && (prev.width !== next.width || prev.height !== next.height)) {
+            if (cur.keep_center_on_resize && !cur.freeze_view_ref?.current && cur.view !== null && prev !== null && (prev.width !== next.width || prev.height !== next.height)) {
                 const recentered = {
                     zoom: cur.view.zoom,
                     x: cur.view.x + (next.width - prev.width) / 2,

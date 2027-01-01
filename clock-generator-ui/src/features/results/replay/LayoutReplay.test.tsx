@@ -1277,6 +1277,117 @@ describe('LayoutReplay in TimingResults', () => {
         expect(panIntoView(centered, huge_rect, { width: 664, height: 600 }, 24, [zoom_box, locator_box])).toBe(centered);
     });
 
+    it('handles mixed keyboard focus -> pointer click, focus -> zoom -> Enter, and mid-press resize without selecting the wrong entity', async () => {
+        installRealRecordingSpy();
+        const chem = chemicalSample();
+        stage_initial_size = { width: 1000, height: 360 };
+        await openLayoutReplay({ config: chem.config, build_picture: chem.picture });
+
+        const surface = document.querySelector<HTMLElement>('[data-layout-replay] [data-route-surface]')!;
+        const frame = document.querySelector<HTMLElement>('[data-layout-replay] [data-route-diagram]')!;
+        let stage_w = 1000;
+        const stage_h = 360;
+        vi.spyOn(surface, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, stage_w, stage_h));
+
+        const reading_order = [...chem.picture.scene.items]
+            .map((item, order) => ({ item, order, cx: (item.rect.min_x + item.rect.max_x) / 2, cy: (item.rect.min_y + item.rect.max_y) / 2 }))
+            .sort((a, b) => a.cy - b.cy || a.cx - b.cx || a.order - b.order);
+        const top_item = reading_order[0].item;
+        const far_item = reading_order.at(-1)!.item;
+        const top_idx = 0;
+        const far_idx = reading_order.length - 1;
+        expect(far_item.rect.min_y - top_item.rect.min_y).toBeGreaterThanOrEqual(20);
+
+        // Zoom in until scale >= 24 px/tile
+        const fit = routeFitOf(chem.picture.scene.bounds, { width: stage_w, height: stage_h })!;
+        const zoom_btn = screen.getByRole('button', { name: 'Zoom in' });
+        const zoom_steps = Math.max(1, Math.ceil(Math.log(1 / fit.camera.zoom) / Math.log(1.25)));
+        for (let i = 0; i < zoom_steps; i++) fireEvent.click(zoom_btn);
+
+        const marks = () => [...document.querySelectorAll<HTMLCanvasElement>('[data-layout-replay] canvas')][1];
+        const lastRect = () => {
+            const rect_calls = contexts.get(marks())!.calls.filter(([n]) => n === 'rect');
+            const last = rect_calls.at(-1);
+            expect(last, 'expected drawn rect on marks canvas').toBeDefined();
+            const [x, y, w, h] = last![1] as number[];
+            return { x, y, w, h };
+        };
+
+        // Select top_item (entity:23) via keyboard navigation + Enter
+        act(() => { frame.focus(); });
+        for (let i = 0; i <= top_idx; i++) fireEvent.keyDown(frame, { key: 'PageDown' });
+        fireEvent.keyDown(frame, { key: 'Enter' });
+        expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(top_item.key);
+
+        // Sequence 1 (Review 3): PageDown to distant far_item (entity:31) without Enter, then click its visible centre
+        for (let i = top_idx; i < far_idx; i++) fireEvent.keyDown(frame, { key: 'PageDown' });
+        expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(top_item.key);
+        const far_ring = lastRect();
+        const click_x = far_ring.x + far_ring.w / 2;
+        const click_y = far_ring.y + far_ring.h / 2;
+        expect(click_x).toBeGreaterThan(20);
+        expect(click_x).toBeLessThan(stage_w - 20);
+        expect(click_y).toBeGreaterThan(20);
+        expect(click_y).toBeLessThan(stage_h - 20);
+
+        fireEvent.pointerDown(surface, { clientX: click_x, clientY: click_y, button: 0, pointerId: 21 });
+        fireEvent.pointerUp(surface, { clientX: click_x, clientY: click_y, button: 0, pointerId: 21 });
+        expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(far_item.key);
+
+        // Sequence 2 (Review 3): with far_item selected, PageUp back to top_item (ring on top_item),
+        // zoom in with '+' until top_item leaves the viewport, then press Enter -> top_item must be framed
+        act(() => { frame.focus(); });
+        for (let i = far_idx; i > top_idx; i--) fireEvent.keyDown(frame, { key: 'PageUp' });
+        expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(far_item.key);
+        // Pan top_item near the top edge, then zoom '+' about centre so top_item leaves the viewport above y < 0
+        const before_drag = lastRect();
+        fireEvent.pointerDown(surface, { clientX: 500, clientY: 180, button: 0, pointerId: 22 });
+        fireEvent.pointerMove(surface, { clientX: 500, clientY: 180 + (30 - (before_drag.y + before_drag.h / 2)), button: 0, pointerId: 22 });
+        fireEvent.pointerUp(surface, { clientX: 500, clientY: 180 + (30 - (before_drag.y + before_drag.h / 2)), button: 0, pointerId: 22 });
+        // Re-focus top_item's ring by navigating off and back? No: top_item is already focused_key!
+        // Restore ring without moving: Tab back into frame (onEnter sets by_keys) OR keep focus on top_item via PageDown+PageUp then zoom directly from its already-off-centre position:
+        act(() => { frame.focus(); });
+        fireEvent.keyDown(frame, { key: 'PageDown' });
+        fireEvent.keyDown(frame, { key: 'PageUp' });
+        // top_item is near top edge (y ~ 24 because it came from below); zoom '+' several times so it leaves above y < 0
+        for (let i = 0; i < 6; i++) fireEvent.keyDown(frame, { key: '+' });
+        const zoomed_ring = lastRect();
+        expect(zoomed_ring.y + zoomed_ring.h).toBeLessThan(20);
+        // Press Enter -> selection changes far_item -> top_item; even though ring already stood on top_item, it must now be framed!
+        fireEvent.keyDown(frame, { key: 'Enter' });
+        expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(top_item.key);
+        const framed_after_enter = lastRect();
+        // Focus ring is drawn with 4 px padding outside the entity's footprint (`PAN_MARGIN = 24` -> ring top >= 20)
+        expect(framed_after_enter.y + 4).toBeGreaterThanOrEqual(23.5);
+        expect(framed_after_enter.y + framed_after_enter.h - 4).toBeLessThanOrEqual(stage_h - 23.5);
+
+        // Sequence 3 (Pointer press rule): mid-press stage resize waits until release; click still hits press-start entity;
+        // if the user drags instead, manual drag wins and queued resize move is dropped.
+        for (let i = top_idx; i < far_idx; i++) fireEvent.keyDown(frame, { key: 'PageDown' });
+        const press_ring = lastRect();
+        const px = press_ring.x + press_ring.w / 2;
+        const py = press_ring.y + press_ring.h / 2;
+        fireEvent.pointerDown(surface, { clientX: px, clientY: py, button: 0, pointerId: 23 });
+        // Resize arrives while pointer is held down -> must NOT move camera before release
+        stage_w = 664;
+        act(() => emitResize(664, stage_h));
+        fireEvent.pointerUp(surface, { clientX: px, clientY: py, button: 0, pointerId: 23 });
+        expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(far_item.key);
+        const after_press_resize = lastRect();
+        expect(after_press_resize.x).toBeGreaterThanOrEqual(22);
+        expect(after_press_resize.x + after_press_resize.w).toBeLessThanOrEqual(664 - 22);
+
+        // Drag during mid-press resize drops the queued move and keeps the user's manual drag
+        const drag_start_rect = lastRect();
+        fireEvent.pointerDown(surface, { clientX: 300, clientY: 180, button: 0, pointerId: 24 });
+        stage_w = 600;
+        act(() => emitResize(600, stage_h));
+        fireEvent.pointerMove(surface, { clientX: 300 - 400, clientY: 180, button: 0, pointerId: 24 });
+        fireEvent.pointerUp(surface, { clientX: 300 - 400, clientY: 180, button: 0, pointerId: 24 });
+        const after_drag_resize = lastRect();
+        expect(after_drag_resize.x).toBeCloseTo(drag_start_rect.x - 400, 0);
+    });
+
     it('switches overlay filters, opens Legend, layers Escape cleanly, ignores single-letter/number keys, keeps last tick on Play, and docks panel below bar on narrow/phone', async () => {
         installRealRecordingSpy();
         const clock_a = clockOf({ id: 'clock-a' });
