@@ -339,7 +339,7 @@ const beltOf = (entity: EditorEntity | null): EntityOf<'belt'> | null => entity?
 
 /** The whole way of a belt (or one followed lane) with what stands at it: of the one pointed at, else the selected one */
 export function RouteOverlay() {
-    const { scene, entities, entityOf, facts, look, pointed, selected, tool, picture_size, shown_camera: camera } = useEditor();
+    const { scene, entities, entityOf, facts, layers_on, pointed, selected, tool, picture_size, shown_camera: camera } = useEditor();
     const place = useRef<HTMLSpanElement>(null);
     const canvas = useRef<HTMLCanvasElement>(null);
     const arrows_canvas = useRef<HTMLCanvasElement>(null);
@@ -359,7 +359,7 @@ export function RouteOverlay() {
     const route = useMemo(() => belt === null ? null : beltTraceRouteOf(scene, entities, belt, lane, facts), [scene, entities, key, lane, facts]);
     const active_tracks = useMemo(() => route === null ? [] : activeTracksOf(route), [route]);
     const other_tracks = useMemo(() => route === null || route.lane === null ? [] : tracksForLane(route.pieces, route.lane === 1 ? 2 : 1), [route]);
-    const show_arrows = route !== null && look.belts.motion;
+    const show_arrows = route !== null && (layers_on?.has('moving-arrows') ?? true);
     const zoom_shows_arrows = camera !== null && camera.zoom * LAYOUT_TILE_PX >= 6;
     const animate_arrows = show_arrows && zoom_shows_arrows && !reduced_motion && !page_hidden && !dragging;
 

@@ -116,9 +116,8 @@ describe('beltTargetRatesOf', () => {
     it('renders lane rates, totals, and dashes in belt labels only when enabled and not in overview', () => {
         const piece: RoutePiece = { entity_number: 1, line: 1, kind: 'belt', x: 0.5, y: 0.5, width: 1, height: 1, direction: 4, lanes: [{ items: [iron] }, { items: [copper] }] };
         const scene = routeSceneOf({ pieces: [piece], lines: [{ first: 1, place: 1 }] });
-        const look = { ...DEFAULT_LOOK, belts: { ...DEFAULT_LOOK.belts, lane_rates: true } };
         const words = (scale: number, belt_rates: Parameters<typeof beltLabelsOf>[0]['belt_rates']) =>
-            beltLabelsOf({ scene, camera: { x: 200, y: 200, zoom: scale / LAYOUT_TILE_PX }, size: { width: 800, height: 600 }, look, lod: routeLodOf(scale), belt_rates })
+            beltLabelsOf({ scene, camera: { x: 200, y: 200, zoom: scale / LAYOUT_TILE_PX }, size: { width: 800, height: 600 }, look: DEFAULT_LOOK, show_lane_rates: true, lod: routeLodOf(scale), belt_rates })
                 .map(label => label.parts.map(part => 'text' in part ? part.text : part.thing.name));
 
         expect(words(24, new Map([[1, { kind: 'lanes', lane1: 2.5, lane2: null }]]))).toEqual([['B1', 'L1', 'iron-plate', '2.5/s', 'L2', 'copper-plate', '—']]);

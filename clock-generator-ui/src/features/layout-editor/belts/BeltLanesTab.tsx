@@ -604,20 +604,22 @@ export function BeltLanesTab({ entity }: { entity: EditorEntity }) {
 }
 
 function BeltLanesBody({ entity }: { entity: BeltEntity }) {
-    const { entities, facts, scene, look, belt_rates } = useBuildEditor();
+    const { entities, facts, scene, layers_on, belt_rates } = useBuildEditor();
     const { item_names_composite, config } = useConfigurationState();
     const belt = facts.beltOf(entity);
     const row = beltRowOf(entity, facts);
     const unused = unusedBeltFlagsOf(entity, belt, facts);
     const active_lane_facts = useBeltLaneFacts(entity, row);
     const row_status = beltNoRowReason(entity, belt, row, facts);
-    const belt_key = beltKeyOf(scene, entity);
+    const has_scene = scene !== undefined;
+    const belt_key = has_scene ? beltKeyOf(scene, entity) : null;
     const traced_lane = useTracedLane(belt_key);
     const trace = useMemo(
-        () => beltTraceRouteOf(scene, entities, entity, traced_lane, facts),
-        [scene, entities, entity, traced_lane, facts],
+        () => has_scene ? beltTraceRouteOf(scene, entities, entity, traced_lane, facts) : null,
+        [has_scene, scene, entities, entity, traced_lane, facts],
     );
-    const lane_rate = look.belts.lane_rates && belt !== null ? (belt_rates.get(belt.line) ?? { kind: 'unknown' as const }) : null;
+    const show_lane_rates = layers_on?.has('lane-rates') === true;
+    const lane_rate = show_lane_rates && belt !== null ? (belt_rates?.get(belt.line) ?? { kind: 'unknown' as const }) : null;
     const lane_rate_text = lane_rate === null ? ''
         : lane_rate.kind === 'combined' ? ` · ${formatBeltRate(lane_rate.total)} at target across both lanes`
             : lane_rate.kind === 'lanes' && traced_lane !== null
@@ -635,33 +637,35 @@ function BeltLanesBody({ entity }: { entity: BeltEntity }) {
     }
 
     return <Box sx={{ display: 'grid', gap: 1.5, pt: 1 }}>
-        <Box sx={{ display: 'grid', gap: 0.5, pb: 1, borderBottom: '1px solid var(--studio-frame)' }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
-                <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary' }}>Follow</Typography>
-                <Box role="group" aria-label="Follow belt lane" sx={{ display: 'inline-flex', gap: 0.5 }}>
-                    {follow_choices.map(([choice, label]) => {
-                        const active = traced_lane === choice;
-                        return (
-                            <Button
-                                key={label}
-                                size="small"
-                                variant={active ? 'contained' : 'outlined'}
-                                color={active ? 'primary' : 'inherit'}
-                                aria-pressed={active}
-                                onClick={() => setTracedLane(belt_key, choice)}
-                                sx={{ minWidth: 0, px: 1, py: 0.25, fontSize: 12.5, textTransform: 'none' }}
-                            >
-                                {label}
-                            </Button>
-                        );
-                    })}
+        {trace !== null && (
+            <Box sx={{ display: 'grid', gap: 0.5, pb: 1, borderBottom: '1px solid var(--studio-frame)' }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
+                    <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary' }}>Follow</Typography>
+                    <Box role="group" aria-label="Follow belt lane" sx={{ display: 'inline-flex', gap: 0.5 }}>
+                        {follow_choices.map(([choice, label]) => {
+                            const active = traced_lane === choice;
+                            return (
+                                <Button
+                                    key={label}
+                                    size="small"
+                                    variant={active ? 'contained' : 'outlined'}
+                                    color={active ? 'primary' : 'inherit'}
+                                    aria-pressed={active}
+                                    onClick={() => setTracedLane(belt_key, choice)}
+                                    sx={{ minWidth: 0, px: 1, py: 0.25, fontSize: 12.5, textTransform: 'none' }}
+                                >
+                                    {label}
+                                </Button>
+                            );
+                        })}
+                    </Box>
                 </Box>
+                <Typography variant="caption" color="textSecondary">
+                    {trace.inserter_count} {trace.inserter_count === 1 ? 'inserter' : 'inserters'} · {trace.machine_count} {trace.machine_count === 1 ? 'machine' : 'machines'}{lane_rate_text}
+                    {traced_lane !== null && trace.uncertain_count > 0 ? ' · Dashed outlines show uncertain pickups.' : ''}
+                </Typography>
             </Box>
-            <Typography variant="caption" color="textSecondary">
-                {trace.inserter_count} {trace.inserter_count === 1 ? 'inserter' : 'inserters'} · {trace.machine_count} {trace.machine_count === 1 ? 'machine' : 'machines'}{lane_rate_text}
-                {traced_lane !== null && trace.uncertain_count > 0 ? ' · Dashed outlines show uncertain pickups.' : ''}
-            </Typography>
-        </Box>
+        )}
         {facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
         {row_status !== null && (
             <Typography variant={row === null ? 'body2' : 'caption'} color="textSecondary">

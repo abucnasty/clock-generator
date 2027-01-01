@@ -124,10 +124,11 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     useEffect(() => () => publishBuildState(null), []);
     const layers = useMemo(() => entriesOf(parts, part => part.layers), [parts]);
     const { rate_view, setRateView, look, setLook, layers_on, toggleLayer, resetLayers } = usePictureChoices(storage, layers);
-    const { rates, target_outputs, rates_error } = useMachineRates(entities, config, rate_view, look.belts.lane_rates);
+    const show_lane_rates = layers_on.has('lane-rates');
+    const { rates, target_outputs, rates_error } = useMachineRates(entities, config, rate_view, show_lane_rates);
     const belt_rates = useMemo(
-        () => look.belts.lane_rates ? beltTargetRatesOf(entities, facts, target_outputs) : new Map(),
-        [look.belts.lane_rates, entities, facts, target_outputs],
+        () => show_lane_rates ? beltTargetRatesOf(entities, facts, target_outputs) : new Map(),
+        [show_lane_rates, entities, facts, target_outputs],
     );
     const setpoint_limits = useSetpointLimits(entities, config);
     const scene = useMemo(() => {

@@ -2,7 +2,7 @@
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { itemRef } from 'clock-generator/light';
-import { DEFAULT_LOOK, type PictureLook } from '@/utils/layoutLook';
+import { DEFAULT_LOOK } from '@/utils/layoutLook';
 import { routeSceneOf, type RoutePiece } from '@/utils/layoutRouteScene';
 import { EditorContext, type Editor } from '../editorPart';
 import type { EntityOf } from '../model/entities';
@@ -32,7 +32,7 @@ const belt: EntityOf<'belt'> = {
     row: { id: 1, lanes: [{ ingredient: itemRef('iron-plate'), stack_size: 1 }, { ingredient: null, stack_size: 1 }] } as unknown as EntityOf<'belt'>['row'],
 };
 
-function makeEditor(selected: EntityOf<'belt'> | null, look: PictureLook): Editor {
+function makeEditor(selected: EntityOf<'belt'> | null, layers_on: ReadonlySet<string>): Editor {
     const base_scene = routeSceneOf({ pieces: [piece], lines: [{ first: 1, place: 1 }] });
     const by_key = new Map(base_scene.by_key);
     by_key.set(belt.key, base_scene.by_key.get('piece:1')!);
@@ -45,7 +45,8 @@ function makeEditor(selected: EntityOf<'belt'> | null, look: PictureLook): Edito
             beltOf: () => ({ line: 1, tiles: [1], flow_direction: [], lanes: [{ lane: 1, at: 0, stated: {} }, { lane: 2, at: 1, stated: {} }] }),
             whole_rows: null,
         },
-        look,
+        look: DEFAULT_LOOK,
+        layers_on,
         pointed: new Set(),
         selected,
         tool: null,
@@ -84,16 +85,15 @@ describe('RouteOverlay moving arrows', () => {
 
     it('schedules no animation frames when nothing is highlighted or motion is turned off', () => {
         const { container, rerender } = render(
-            <EditorContext.Provider value={makeEditor(null, DEFAULT_LOOK)}>
+            <EditorContext.Provider value={makeEditor(null, new Set(['moving-arrows']))}>
                 <RouteOverlay />
             </EditorContext.Provider>,
         );
         expect(raf).not.toHaveBeenCalled();
         expect(container.querySelector('[data-route-arrows]')).toBeNull();
 
-        const off_look: PictureLook = { ...DEFAULT_LOOK, belts: { ...DEFAULT_LOOK.belts, motion: false } };
         rerender(
-            <EditorContext.Provider value={makeEditor(belt, off_look)}>
+            <EditorContext.Provider value={makeEditor(belt, new Set())}>
                 <RouteOverlay />
             </EditorContext.Provider>,
         );
@@ -103,7 +103,7 @@ describe('RouteOverlay moving arrows', () => {
 
     it('stops animating when reduced motion is requested or the page is hidden', () => {
         const { container } = render(
-            <EditorContext.Provider value={makeEditor(belt, DEFAULT_LOOK)}>
+            <EditorContext.Provider value={makeEditor(belt, new Set(['moving-arrows']))}>
                 <RouteOverlay />
             </EditorContext.Provider>,
         );

@@ -87,8 +87,9 @@ interface BeltLabelInput {
     look: PictureLook;
     lod: RouteLod;
     answers?: ReadonlyMap<number, RouteAnswer>;
-    /** Target rates keyed by belt line `first`, shown when `look.belts.lane_rates` is enabled. */
+    /** Target rates keyed by belt line `first`, shown when `show_lane_rates` is enabled. */
     belt_rates?: ReadonlyMap<number, BeltTargetRate>;
+    show_lane_rates?: boolean;
     /** What lies over the view: the zoom buttons and the locator */
     obstacles?: readonly ViewBox[];
 }
@@ -97,12 +98,11 @@ const formatLaneRate = (rate: number | null | undefined): string =>
     rate === null || rate === undefined ? '—' : `${formatNumberText(rate, { max_decimals: 2 })}/s`;
 
 /** What a label says, and how large that makes it */
-function contentsOf({ first, place, tiles, lanes, not_known, shows, stacks }: NumberedBelt, { look, lod, answers, belt_rates }: BeltLabelInput): { parts: LabelPart[]; width: number; height: number } | null {
+function contentsOf({ first, place, tiles, lanes, not_known, shows, stacks }: NumberedBelt, { look, lod, answers, belt_rates, show_lane_rates = false }: BeltLabelInput): { parts: LabelPart[]; width: number; height: number } | null {
     const answered = lanes === null ? lanesOf(tiles[0], answers) : undefined;
     // the belt shows its items itself, but from afar, or where no tile of it is long enough
     const with_items = look.belts.items && (lod !== 'detail' || !shows);
-    const show_rates = look.belts.lane_rates;
-    const belt_rate = show_rates ? belt_rates?.get(first) ?? { kind: 'unknown' } : null;
+    const belt_rate = show_lane_rates ? belt_rates?.get(first) ?? { kind: 'unknown' } : null;
     const parts: LabelPart[] = [];
     let right = PAD;
     if (look.belts.numbers) {
@@ -114,7 +114,7 @@ function contentsOf({ first, place, tiles, lanes, not_known, shows, stacks }: Nu
     const is_combined = belt_rate?.kind === 'combined';
     const is_unknown_rate = belt_rate?.kind === 'unknown';
     const rows = ([0, 1] as const).map(lane => {
-        const items = !with_items && !look.belts.stacks && !show_rates ? [] : lanes?.[lane] ?? answered?.[lane].items ?? [];
+        const items = !with_items && !look.belts.stacks && !show_lane_rates ? [] : lanes?.[lane] ?? answered?.[lane].items ?? [];
         const open = not_known[lane] || answered?.[lane].not_known === true;
         const empty = (lanes?.[lane] ?? answered?.[lane].items)?.length === 0 && !open;
         const stack = look.belts.stacks && !empty ? stacks[lane] : null;

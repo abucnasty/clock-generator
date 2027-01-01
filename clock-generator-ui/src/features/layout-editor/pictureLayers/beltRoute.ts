@@ -1,4 +1,4 @@
-import { sameItem, type ItemRef } from 'clock-generator/light';
+import { isItemRef, sameItem, type ItemRef } from 'clock-generator/light';
 import { laneTracksOf, type PieceTrack } from '@/utils/layoutBeltArt';
 import type { Point } from '@/utils/layoutPainter';
 import type { RoutePiece, RouteScene, TileRect, UndergroundLink } from '@/utils/layoutRouteScene';
@@ -191,7 +191,7 @@ export function beltTraceRouteOf(
     for (const entry of connections.outgoing_inserters) {
         if (lane_known_empty) continue;
         const row = inserter_row_by_id.get(entry.ref.id);
-        const filters = row?.filters?.filter((item): item is ItemRef => typeof item === 'object' && item !== null && 'name' in item) ?? [];
+        const filters = row?.filters?.filter(isItemRef) ?? [];
         if (filters.length > 0 && row?.filter_mode !== 'blacklist') {
             const hits_lane = matchesAny(lane_info.items, filters);
             const hits_other = matchesAny(other_info.items, filters);

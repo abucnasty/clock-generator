@@ -1,4 +1,4 @@
-import { sameItem, type ItemRef } from 'clock-generator/light';
+import { isItemRef, sameItem, type ItemRef } from 'clock-generator/light';
 import type { BeltTargetRate } from '@/utils/layoutBeltLabels';
 import type { EditorEntity } from '../model/entities';
 import type { BuildFacts } from '../model/facts';
@@ -15,7 +15,7 @@ function inserterOutputEntry(
     outputs: readonly { item_name: ItemRef; rate_per_second: number }[],
 ): { item_name: ItemRef; rate_per_second: number } | null {
     if (outputs.length === 1) return outputs[0];
-    const filters = inserter.filters?.filter((item): item is ItemRef => typeof item === 'object' && item !== null && 'name' in item) ?? [];
+    const filters = inserter.filters?.filter(isItemRef) ?? [];
     if (filters.length === 0 || inserter.filter_mode === 'blacklist') return null;
     const matched = outputs.filter(entry => filters.some(filter => sameItem(filter, entry.item_name)));
     return matched.length === 1 ? matched[0] : null;

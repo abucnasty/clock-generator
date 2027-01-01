@@ -11,13 +11,13 @@ import { CORNER_INSET_PX, type LayoutCamera } from './useLayoutCamera';
 const ZOOM_BUTTONS = { width: 34, height: 126 };
 
 /** The labels of the belts in view, placed anew when the scene, the camera or what they say changes, clear of what lies over the picture */
-export function useBeltLabels({ scene, at, look, answers, belt_rates, zoom_slot }: {
-    scene: RouteScene; at: Pick<LayoutCamera, 'camera' | 'size' | 'obstacles'>; look: PictureLook; answers?: ReadonlyMap<number, RouteAnswer>; belt_rates?: ReadonlyMap<number, BeltTargetRate>; zoom_slot?: HTMLElement | null;
+export function useBeltLabels({ scene, at, look, answers, belt_rates, show_lane_rates = false, zoom_slot }: {
+    scene: RouteScene; at: Pick<LayoutCamera, 'camera' | 'size' | 'obstacles'>; look: PictureLook; answers?: ReadonlyMap<number, RouteAnswer>; belt_rates?: ReadonlyMap<number, BeltTargetRate>; show_lane_rates?: boolean; zoom_slot?: HTMLElement | null;
 }) {
     const { camera, size, obstacles } = at;
     const slotted = Boolean(zoom_slot);
     return useMemo(() => beltLabelsOf({
-        scene, camera, size, look, answers, belt_rates, lod: routeLodOf(camera.zoom * LAYOUT_TILE_PX),
+        scene, camera, size, look, answers, belt_rates, show_lane_rates, lod: routeLodOf(camera.zoom * LAYOUT_TILE_PX),
         obstacles: slotted ? obstacles : [...obstacles, { left: CORNER_INSET_PX, top: size.height - CORNER_INSET_PX - ZOOM_BUTTONS.height, ...ZOOM_BUTTONS }],
-    }), [scene, camera, size, look, answers, belt_rates, obstacles, slotted]);
+    }), [scene, camera, size, look, answers, belt_rates, show_lane_rates, obstacles, slotted]);
 }

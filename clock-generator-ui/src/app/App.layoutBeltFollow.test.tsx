@@ -139,7 +139,7 @@ it('toggles moving arrows and lane rates in Layers, persists across reload, and 
     };
 
     const now = await openBuild(gear_build);
-    await click(screen.getByRole('button', { name: 'Layers', exact: true }));
+    await click(screen.getByRole('button', { name: 'Layers' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Layers' }));
     const motion = dialog.getByRole('checkbox', { name: 'Moving arrows' }) as HTMLInputElement;
     const lane_rates = dialog.getByRole('checkbox', { name: 'Lane rates at target' }) as HTMLInputElement;
@@ -149,21 +149,21 @@ it('toggles moving arrows and lane rates in Layers, persists across reload, and 
     await click(motion);
     await click(lane_rates);
     await waitFor(() => {
-        expect(now().look.belts.motion).toBe(false);
-        expect(now().look.belts.lane_rates).toBe(true);
+        expect(now().layers_on.has('moving-arrows')).toBe(false);
+        expect(now().layers_on.has('lane-rates')).toBe(true);
     }, SLOW);
 
     // Reload keeps the saved choices
     const reloaded = await reloadPage();
-    expect(reloaded().look.belts.motion).toBe(false);
-    expect(reloaded().look.belts.lane_rates).toBe(true);
+    expect(reloaded().layers_on.has('moving-arrows')).toBe(false);
+    expect(reloaded().layers_on.has('lane-rates')).toBe(true);
 
     // Reset layers restores defaults (moving arrows on, lane rates off)
-    await click(screen.getByRole('button', { name: 'Layers', exact: true }));
+    await click(screen.getByRole('button', { name: 'Layers' }));
     await click(within(screen.getByRole('dialog', { name: 'Layers' })).getByRole('button', { name: 'Reset layers' }));
     await waitFor(() => {
-        expect(reloaded().look.belts.motion).toBe(true);
-        expect(reloaded().look.belts.lane_rates).toBe(false);
+        expect(reloaded().layers_on.has('moving-arrows')).toBe(true);
+        expect(reloaded().layers_on.has('lane-rates')).toBe(false);
     }, SLOW);
 });
 
@@ -187,7 +187,7 @@ it('follows Lane 1 and Lane 2 from belt settings by keyboard and shows generator
 
     const now = await openBuild(gear_build);
     // Turn on lane rates layer
-    await click(screen.getByRole('button', { name: 'Layers', exact: true }));
+    await click(screen.getByRole('button', { name: 'Layers' }));
     await click(within(screen.getByRole('dialog', { name: 'Layers' })).getByRole('checkbox', { name: 'Lane rates at target' }));
     await user.keyboard('{Escape}');
 
