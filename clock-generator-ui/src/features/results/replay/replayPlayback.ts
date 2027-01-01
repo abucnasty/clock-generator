@@ -20,7 +20,10 @@ export function useReducedMotion(): boolean {
     return useSyncExternalStore(subscribeReduced, readReduced, () => false);
 }
 
-interface HudNodes { readout: Element | null; thumb: HTMLElement | null; fill: HTMLElement | null; slider: Element | null; input: HTMLInputElement | null }
+interface HudNodes {
+    readout: Element | null; thumb: HTMLElement | null; fill: HTMLElement | null; slider: Element | null;
+    live_tick: Element | null; prev_btn: HTMLButtonElement | null; next_btn: HTMLButtonElement | null;
+}
 const HUD_CACHE = new WeakMap<HTMLElement, HudNodes>();
 function hudNodesOf(bar: HTMLElement): HudNodes {
     let nodes = HUD_CACHE.get(bar);
@@ -30,15 +33,25 @@ function hudNodesOf(bar: HTMLElement): HudNodes {
             thumb: bar.querySelector<HTMLElement>('[data-replay-thumb]'),
             fill: bar.querySelector<HTMLElement>('[data-replay-fill]'),
             slider: bar.querySelector('[role="slider"]'),
-            input: bar.querySelector<HTMLInputElement>('[data-tick-input]'),
+            live_tick: null,
+            prev_btn: bar.querySelector<HTMLButtonElement>('[data-replay-prev-transfer]'),
+            next_btn: bar.querySelector<HTMLButtonElement>('[data-replay-next-transfer]'),
         };
         HUD_CACHE.set(bar, nodes);
     }
+    if (!nodes.live_tick?.isConnected) nodes.live_tick = bar.querySelector('[data-replay-live-tick]');
     return nodes;
 }
 
-/** Updates readout, tick input and scrubber DOM nodes directly at 60 fps without React re-renders. */
-export function useReplayHud(end_tick: number) {
+function setButtonDisabled(button: HTMLButtonElement | null, disabled: boolean) {
+    if (!button || button.disabled === disabled) return;
+    button.disabled = disabled;
+    button.tabIndex = disabled ? -1 : 0;
+    button.classList.toggle('Mui-disabled', disabled);
+}
+
+/** Updates readout, live tick text, scrubber and transfer-button disabled states at 60 fps without React re-renders. */
+export function useReplayHud(end_tick: number, first_transfer: number | null, last_transfer: number | null, disabled: boolean) {
     const [bar, setBar] = useState<HTMLElement | null>(null);
     const sync = useCallback((frac_tick: number) => {
         if (!bar) return;
@@ -46,11 +59,13 @@ export function useReplayHud(end_tick: number) {
         const pct = end_tick > 0 ? `${(shown / end_tick) * 100}%` : '0%';
         const nodes = hudNodesOf(bar);
         if (nodes.readout) nodes.readout.textContent = `${shown} / ${end_tick} · ${secondsText(shown)}`;
+        if (nodes.live_tick) nodes.live_tick.textContent = String(shown);
         if (nodes.thumb) nodes.thumb.style.left = pct;
         if (nodes.fill) nodes.fill.style.width = pct;
         nodes.slider?.setAttribute('aria-valuenow', String(shown));
-        if (nodes.input && document.activeElement !== nodes.input) nodes.input.value = String(shown);
-    }, [bar, end_tick]);
+        setButtonDisabled(nodes.prev_btn, disabled || first_transfer === null || shown <= first_transfer);
+        setButtonDisabled(nodes.next_btn, disabled || last_transfer === null || shown >= last_transfer);
+    }, [bar, end_tick, first_transfer, last_transfer, disabled]);
     return { setBar, sync };
 }
 
@@ -88,6 +103,15 @@ interface UseReplayPlaybackArgs {
     active: boolean; identity: string; picture: unknown; end_tick: number; disabled: boolean; reduced_motion: boolean; tick: number; onTick(tick: number): void;
 }
 
+function advanceHead(head: Playhead, now: number): number {
+    if (!head.playing) return head.tick;
+    const total = head.end_tick + 1;
+    if (total <= 1) return 0;
+    const next = (head.origin_tick + Math.max(0, now - head.origin_ms) * 60 * head.speed / 1000) % total;
+    head.tick = next;
+    return next;
+}
+
 /**
  * Owns replay transport: zero-rerender 60 fps playhead while playing, calm discrete stepping under reduced motion,
  * automatic pause on `visibilitychange`, and reset to tick 0 on result replacement.
@@ -109,7 +133,7 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
 
     const pause = useCallback(() => {
         if (!playing) return;
-        const settled = Math.max(0, Math.min(end_tick, Math.floor(head_ref.current.tick)));
+        const settled = Math.max(0, Math.min(end_tick, Math.floor(advanceHead(head_ref.current, performance.now()))));
         Object.assign(head_ref.current, { playing: false, tick: settled, origin_tick: settled });
         setPlaying(false);
         onTick(settled);
@@ -138,12 +162,14 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
 
     useEffect(() => {
         const head = head_ref.current;
-        if (!playing) { head.playing = false; return; }
-        if (!reduced_motion) {
-            Object.assign(head, { playing: true, origin_ms: performance.now(), origin_tick: head.tick, speed, end_tick });
-            return () => { head.playing = false; };
-        }
-        head.playing = false;
+        if (!playing || reduced_motion) { head.playing = false; return; }
+        Object.assign(head, { playing: true, origin_ms: performance.now(), origin_tick: head.tick, end_tick });
+        return () => { head.playing = false; };
+    }, [playing, end_tick, reduced_motion]);
+
+    useEffect(() => {
+        const head = head_ref.current;
+        if (!playing || !reduced_motion) return;
         const step_ms = speed < 1 ? Math.round(REDUCED_STEP_MS / speed) : REDUCED_STEP_MS;
         const delta = speed < 1 ? 1 : Math.max(1, Math.round(speed));
         const id = window.setInterval(() => {
@@ -152,19 +178,14 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
             onTick(next);
         }, step_ms);
         return () => window.clearInterval(id);
-    }, [playing, end_tick, reduced_motion, speed, span, onTick]);
+    }, [playing, reduced_motion, speed, span, onTick]);
 
-    const tickAt = useCallback((now: number) => {
-        const head = head_ref.current;
-        if (!head.playing) return head.tick;
-        const total = head.end_tick + 1;
-        if (total <= 1) return 0;
-        const next = (head.origin_tick + Math.max(0, now - head.origin_ms) * 60 * head.speed / 1000) % total;
-        head.tick = next;
-        return next;
-    }, []);
+    const tickAt = useCallback((now: number) => advanceHead(head_ref.current, now), []);
 
-    const liveTick = useCallback(() => playing ? Math.floor(head_ref.current.tick) : safe_tick, [playing, safe_tick]);
+    const liveTick = useCallback(() => {
+        if (!playing) return safe_tick;
+        return Math.max(0, Math.min(end_tick, Math.floor(advanceHead(head_ref.current, performance.now()))));
+    }, [playing, safe_tick, end_tick]);
 
     const togglePlay = useCallback(() => {
         if (!can_play) return;
@@ -175,7 +196,7 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
 
     const step = useCallback((by: number) => {
         if (!can_play) return;
-        const base = playing ? Math.floor(head_ref.current.tick) : safe_tick;
+        const base = playing ? Math.floor(advanceHead(head_ref.current, performance.now())) : safe_tick;
         head_ref.current.playing = false;
         setPlaying(false);
         commit(mod(base + by, span));
@@ -189,7 +210,11 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
     }, [disabled, commit]);
 
     const setSpeed = useCallback((next: number) => {
-        if (playing && !reduced_motion) Object.assign(head_ref.current, { origin_tick: head_ref.current.tick, origin_ms: performance.now() });
+        const now = performance.now();
+        if (playing && !reduced_motion) {
+            const current = advanceHead(head_ref.current, now);
+            Object.assign(head_ref.current, { origin_tick: current, origin_ms: now, tick: current });
+        }
         head_ref.current.speed = next;
         setSpeedState(next);
     }, [playing, reduced_motion]);

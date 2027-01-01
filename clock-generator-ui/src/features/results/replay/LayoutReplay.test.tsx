@@ -206,23 +206,25 @@ describe('LayoutReplay in TimingResults', () => {
         fireEvent.keyDown(slider, { key: 'End' });
         expect(tick_input.value).toBe(String(real_recording.end_tick));
 
-        // Play mounts moving canvas, updates readout/slider/tick input live on rAF, and slider ArrowRight steps from live tick (30 -> 31)
+        // Play mounts moving canvas, replaces NumberField with read-only live tick, and slider ArrowRight steps from live tick (30 -> 31)
         fireEvent.keyDown(slider, { key: 'Home' });
         fireEvent.click(screen.getByRole('button', { name: 'Play' }));
         expect(document.querySelector('[data-picture-moving]')).not.toBeNull();
+        expect(document.querySelector('[data-layout-replay] [data-tick-input]')).toBeNull();
+        expect(screen.queryByRole('spinbutton', { name: 'Tick' })).toBeNull();
         act(() => flushFrames(500, 1));
         expect(document.querySelector('[data-replay-readout]')?.textContent).toContain(`30 / ${real_recording.end_tick}`);
-        expect(tick_input.value).toBe('30');
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('30');
         expect(slider.getAttribute('aria-valuenow')).toBe('30');
         fireEvent.keyDown(slider, { key: 'ArrowRight' });
         expect(document.querySelector('[data-picture-moving]')).toBeNull();
-        expect(tick_input.value).toBe('31');
+        expect(document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')?.value).toBe('31');
 
         // Pointer scrub matches thumb track coordinates 1-to-1 (clicking at 60 / end_tick lands on 60, not 61)
         vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, real_recording.end_tick, 18));
         fireEvent.pointerDown(slider, { button: 0, pointerId: 1, clientX: 60 });
         fireEvent.pointerUp(slider, { button: 0, pointerId: 1, clientX: 60 });
-        expect(tick_input.value).toBe('60');
+        expect(document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')?.value).toBe('60');
 
         // Speed SelectField changes playback rate (2x advances 60 ticks in 500 ms)
         fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Replay speed' }));
@@ -231,7 +233,111 @@ describe('LayoutReplay in TimingResults', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Play' }));
         act(() => flushFrames(500, 1));
         fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
-        expect(tick_input.value).toBe('60');
+        expect(document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')?.value).toBe('60');
+    });
+
+    it('keeps every bar control, ARIA value, disabled state, speed change and focus consistent during smooth play', async () => {
+        const real_recording = engine.recordSimulationTimeline({
+            config: cable_config, mode: 'clock', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
+        });
+        const index = createLayoutReplayIndex(cable_picture, real_recording, cable_config);
+        const end_tick = real_recording.end_tick;
+        const first_transfer = index.flow.transferTicks[0];
+        const last_transfer = index.flow.transferTicks.at(-1)!;
+        expect(first_transfer).toBeGreaterThan(0);
+        expect(last_transfer).toBeLessThan(end_tick);
+
+        installRealRecordingSpy();
+        await openLayoutReplay();
+
+        const slider = screen.getByRole('slider', { name: 'Replay tick slider' });
+        const prev_btn = screen.getByRole('button', { name: 'Previous transfer' }) as HTMLButtonElement;
+        const next_btn = screen.getByRole('button', { name: 'Next transfer' }) as HTMLButtonElement;
+        const step_back = screen.getByRole('button', { name: 'Step back one tick' }) as HTMLButtonElement;
+        const step_fwd = screen.getByRole('button', { name: 'Step forward one tick' }) as HTMLButtonElement;
+        const play_btn = document.querySelector<HTMLButtonElement>('[data-replay-play]')!;
+
+        // Starting from Tick field (Enter moves focus to Play/Pause, then Play keeps focus on Play/Pause)
+        const tick_input_start = document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')!;
+        act(() => { tick_input_start.focus(); });
+        fireEvent.keyDown(tick_input_start, { key: 'Enter' });
+        expect(document.activeElement).toBe(play_btn);
+        fireEvent.click(play_btn);
+        expect(document.activeElement).toBe(play_btn);
+        expect(screen.queryByRole('spinbutton')).toBeNull();
+
+        // At start (tick 0, before first_transfer): prev disabled, next & step buttons enabled
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('0');
+        expect(slider.getAttribute('aria-valuenow')).toBe('0');
+        expect(prev_btn.disabled).toBe(true);
+        expect(next_btn.disabled).toBe(false);
+        expect(step_back.disabled).toBe(false);
+        expect(step_fwd.disabled).toBe(false);
+
+        // After 500 ms at 1x -> tick 30 (middle): all controls & ARIA match 30, both transfer buttons enabled
+        act(() => flushFrames(500, 1));
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('30');
+        expect(document.querySelector('[data-replay-readout]')?.textContent).toContain(`30 / ${end_tick}`);
+        expect(slider.getAttribute('aria-valuenow')).toBe('30');
+        expect(prev_btn.disabled).toBe(false);
+        expect(next_btn.disabled).toBe(false);
+        expect(step_back.disabled).toBe(false);
+        expect(step_fwd.disabled).toBe(false);
+
+        // Changing speed mid-play (1x -> 2x at tick 30) continues smoothly without jumping back
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Replay speed' }));
+        fireEvent.click(screen.getByRole('option', { name: '2×' }));
+        act(() => flushFrames(250, 1));
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('60');
+        expect(slider.getAttribute('aria-valuenow')).toBe('60');
+
+        // Advance past last_transfer to the end of the period: next disabled, prev & step buttons enabled
+        const ticks_to_end = end_tick - 60;
+        act(() => flushFrames((ticks_to_end / (60 * 2)) * 1000, 1));
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe(String(end_tick));
+        expect(slider.getAttribute('aria-valuenow')).toBe(String(end_tick));
+        expect(prev_btn.disabled).toBe(false);
+        expect(next_btn.disabled).toBe(true);
+        expect(step_back.disabled).toBe(false);
+        expect(step_fwd.disabled).toBe(false);
+
+        // Reset to 1x and verify each step/transfer button acts on the live tick 30 after 500 ms from tick 0
+        fireEvent.click(play_btn);
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Replay speed' }));
+        fireEvent.click(screen.getByRole('option', { name: '1×' }));
+        const playTo30 = () => {
+            fireEvent.keyDown(slider, { key: 'Home' });
+            fireEvent.click(play_btn);
+            act(() => flushFrames(500, 1));
+            expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('30');
+        };
+
+        playTo30();
+        fireEvent.click(step_fwd);
+        expect(document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')?.value).toBe('31');
+
+        playTo30();
+        fireEvent.click(step_back);
+        expect(document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')?.value).toBe('29');
+
+        playTo30();
+        const expected_prev = index.flow.transferTicks.filter(t => t < 30).at(-1)!;
+        fireEvent.click(prev_btn);
+        expect(document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')?.value).toBe(String(expected_prev));
+
+        playTo30();
+        const expected_next = index.flow.transferTicks.find(t => t > 30)!;
+        fireEvent.click(next_btn);
+        expect(document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')?.value).toBe(String(expected_next));
+
+        // Play started from another control (slider via Space) keeps focus on that control
+        act(() => { slider.focus(); });
+        fireEvent.keyDown(slider, { key: ' ' });
+        expect(document.querySelector('[data-picture-moving]')).not.toBeNull();
+        expect(document.activeElement).toBe(slider);
+        fireEvent.keyDown(slider, { key: ' ' });
+        expect(document.querySelector('[data-picture-moving]')).toBeNull();
+        expect(document.activeElement).toBe(slider);
     });
 
     it('scopes keyboard shortcuts to focused replay and keeps Space on buttons as that button key', async () => {
