@@ -20,7 +20,7 @@ positions what each inserter takes and where it puts it.
 
 2. Click **New build**.
 
-   An empty grid opens. If the open build is not empty, it stays in **Your builds**. If it is an empty build of the form, the grid takes its place and **Undo** brings it back. An empty build of the Layout view stays open.
+   An empty grid opens. If the open build has a name or changes, it stays in **Your builds**. On an unnamed, unchanged build of the form, the grid takes its place and **Undo** brings it back. An unnamed empty build of the Layout view stays open and shows its grid.
 
    To start with an example, click **Try an example…** in the ⋮ menu and choose **Layout view**. To start with a blueprint, see
    [Edit a pasted blueprint in the Layout view](edit-in-the-layout-view.md).
