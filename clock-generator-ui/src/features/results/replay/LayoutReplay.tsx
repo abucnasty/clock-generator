@@ -5,7 +5,7 @@ import Pause from '@mui/icons-material/Pause';
 import PlayArrow from '@mui/icons-material/PlayArrow';
 import SkipNext from '@mui/icons-material/SkipNext';
 import SkipPrevious from '@mui/icons-material/SkipPrevious';
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import type { Config, TimelineRecording } from 'clock-generator/browser';
 import { LayoutEntityPicture } from '@/components/LayoutEntityPicture';
 import { NumberField } from '@/controls/NumberField';
@@ -64,9 +64,10 @@ export function LayoutReplay({ active, picture, config, recording, status, error
     const scrub = useReplayScrub(end_tick, disabled ? undefined : playback.seek);
     const prev_disabled = disabled || first_transfer === null || (!playback.moving && playback.tick <= first_transfer);
     const next_disabled = disabled || last_transfer === null || (!playback.moving && playback.tick >= last_transfer);
-    useEffect(() => {
-        if (playback.moving) syncHud(playback.tick);
-    }, [playback.moving, playback.tick, syncHud]);
+    // Synchronously keep the live HUD DOM on the single last-painted tick across any re-render during smooth play (e.g. speed change).
+    useLayoutEffect(() => {
+        if (playback.moving) syncHud(playback.liveTick());
+    });
 
     const togglePlayPreservingFocus = useCallback(() => {
         if (!playback.playing && !reduced_motion && document.activeElement?.closest('[data-replay-tick-slot]')) {

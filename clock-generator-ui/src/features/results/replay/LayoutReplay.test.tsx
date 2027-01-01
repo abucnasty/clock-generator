@@ -212,7 +212,8 @@ describe('LayoutReplay in TimingResults', () => {
         expect(document.querySelector('[data-picture-moving]')).not.toBeNull();
         expect(document.querySelector('[data-layout-replay] [data-tick-input]')).toBeNull();
         expect(screen.queryByRole('spinbutton', { name: 'Tick' })).toBeNull();
-        act(() => flushFrames(500, 1));
+        // First painted frame anchors clock at 0 with zero jump; second frame 500 ms later advances to 30
+        act(() => { flushFrames(0, 1); flushFrames(500, 1); });
         expect(document.querySelector('[data-replay-readout]')?.textContent).toContain(`30 / ${real_recording.end_tick}`);
         expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('30');
         expect(slider.getAttribute('aria-valuenow')).toBe('30');
@@ -231,7 +232,7 @@ describe('LayoutReplay in TimingResults', () => {
         fireEvent.click(screen.getByRole('option', { name: '2×' }));
         fireEvent.keyDown(slider, { key: 'Home' });
         fireEvent.click(screen.getByRole('button', { name: 'Play' }));
-        act(() => flushFrames(500, 1));
+        act(() => { flushFrames(0, 1); flushFrames(500, 1); });
         fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
         expect(document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')?.value).toBe('60');
     });
@@ -274,8 +275,8 @@ describe('LayoutReplay in TimingResults', () => {
         expect(step_back.disabled).toBe(false);
         expect(step_fwd.disabled).toBe(false);
 
-        // After 500 ms at 1x -> tick 30 (middle): all controls & ARIA match 30, both transfer buttons enabled
-        act(() => flushFrames(500, 1));
+        // After anchor + 500 ms at 1x -> tick 30 (middle): all controls & ARIA match 30, both transfer buttons enabled
+        act(() => { flushFrames(0, 1); flushFrames(500, 1); });
         expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('30');
         expect(document.querySelector('[data-replay-readout]')?.textContent).toContain(`30 / ${end_tick}`);
         expect(slider.getAttribute('aria-valuenow')).toBe('30');
@@ -284,10 +285,14 @@ describe('LayoutReplay in TimingResults', () => {
         expect(step_back.disabled).toBe(false);
         expect(step_fwd.disabled).toBe(false);
 
-        // Changing speed mid-play (1x -> 2x at tick 30) continues smoothly without jumping back
+        // Changing speed mid-play (1x -> 2x at tick 30): HUD stays at 30 immediately, next frame anchors with zero jump, then 250 ms -> 60
         fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Replay speed' }));
         fireEvent.click(screen.getByRole('option', { name: '2×' }));
-        act(() => flushFrames(250, 1));
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('30');
+        expect(slider.getAttribute('aria-valuenow')).toBe('30');
+        act(() => { flushFrames(16, 1); });
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('30');
+        act(() => { flushFrames(250, 1); });
         expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('60');
         expect(slider.getAttribute('aria-valuenow')).toBe('60');
 
@@ -315,7 +320,7 @@ describe('LayoutReplay in TimingResults', () => {
         const playTo30 = () => {
             fireEvent.keyDown(slider, { key: 'Home' });
             fireEvent.click(play_btn);
-            act(() => flushFrames(500, 1));
+            act(() => { flushFrames(0, 1); flushFrames(500, 1); });
             expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('30');
         };
 
@@ -593,7 +598,7 @@ describe('LayoutReplay in TimingResults', () => {
 
         // 1. Leave Layout replay by switching to Enable windows while playing at live tick 30
         fireEvent.click(screen.getByRole('button', { name: 'Play' }));
-        act(() => flushFrames(500, 1));
+        act(() => { flushFrames(0, 1); flushFrames(500, 1); });
         expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('30');
         fireEvent.click(screen.getByRole('button', { name: 'Enable windows' }));
         expect(document.querySelector('[data-on-now]')?.textContent).toContain('On at tick 30');
@@ -607,7 +612,7 @@ describe('LayoutReplay in TimingResults', () => {
 
         // 2. Leave Results tab (active: true -> false -> true) while playing from tick 30 -> 60
         fireEvent.click(screen.getByRole('button', { name: 'Play' }));
-        act(() => flushFrames(500, 1));
+        act(() => { flushFrames(0, 1); flushFrames(500, 1); });
         expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('60');
         rerender(<TimingResults active={false} alternatives={[clockOf()]} selected_index={0} onSelect={() => {}} recommended_index={0}
             config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />);
@@ -616,5 +621,130 @@ describe('LayoutReplay in TimingResults', () => {
         expect(document.querySelector('[data-picture-moving]')).toBeNull();
         expect(screen.getByRole('button', { name: 'Play' })).toBeDefined();
         expect(document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')?.value).toBe('60');
+    });
+
+    it.each([
+        { label: '8x mid-period (tick 48)', speed: '8×', speed_num: 8, paint_ms: 100, expected_shown: 48, gap_ms: 10 },
+        { label: '8x near wrap (tick 119)', speed: '8×', speed_num: 8, paint_ms: 248, expected_shown: 119, gap_ms: 10 },
+        { label: '1x mid-period (tick 48)', speed: '1×', speed_num: 1, paint_ms: 800, expected_shown: 48, gap_ms: 20 },
+        { label: '1x near wrap (tick 119)', speed: '1×', speed_num: 1, paint_ms: 1984, expected_shown: 119, gap_ms: 20 },
+    ])('every command between painted frames acts on the last-painted tick ($label)', async ({ speed, speed_num, paint_ms, expected_shown, gap_ms }) => {
+        const real_recording = engine.recordSimulationTimeline({
+            config: cable_config, mode: 'clock', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
+        });
+        const index = createLayoutReplayIndex(cable_picture, real_recording, cable_config);
+        const end_tick = real_recording.end_tick;
+        const clock_a = clockOf({ id: 'clock-a' });
+        const clock_b = clockOf({ id: 'clock-b', simulationDurationTicks: 180, cycleTicks: 180 });
+        installRealRecordingSpy();
+
+        const view = await openLayoutReplay({ alternatives: [clock_a, clock_b] });
+
+        const playToShownWithGap = () => {
+            // Ensure we are back on Layout replay, paused at 0, at requested speed
+            if (!document.querySelector('[data-layout-replay]')) {
+                fireEvent.click(screen.getByRole('button', { name: 'Layout replay' }));
+            }
+            const slider = screen.getByRole('slider', { name: 'Replay tick slider' });
+            fireEvent.keyDown(slider, { key: 'Home' });
+            fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Replay speed' }));
+            fireEvent.click(screen.getByRole('option', { name: speed }));
+            fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+            // Frame 1 anchors at 0; Frame 2 paints `expected_shown`; then wall clock advances `gap_ms` with NO frame painted.
+            act(() => { flushFrames(0, 1); flushFrames(paint_ms, 1); });
+            raf_now += gap_ms;
+            expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe(String(expected_shown));
+            expect(slider.getAttribute('aria-valuenow')).toBe(String(expected_shown));
+            return slider;
+        };
+
+        const shownInput = () => Number(document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')!.value);
+        const prev_expected = index.flow.transferTicks.filter(t => t < expected_shown).at(-1)!;
+        const next_expected = index.flow.transferTicks.find(t => t > expected_shown) ?? null;
+
+        // 1. Pause
+        playToShownWithGap();
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+        expect(shownInput()).toBe(expected_shown);
+
+        // 2. Step back one tick
+        playToShownWithGap();
+        fireEvent.click(screen.getByRole('button', { name: 'Step back one tick' }));
+        expect(shownInput()).toBe((expected_shown - 1 + end_tick + 1) % (end_tick + 1));
+
+        // 3. Step forward one tick
+        playToShownWithGap();
+        fireEvent.click(screen.getByRole('button', { name: 'Step forward one tick' }));
+        expect(shownInput()).toBe((expected_shown + 1) % (end_tick + 1));
+
+        // 4. Slider ArrowLeft
+        const slider_left = playToShownWithGap();
+        fireEvent.keyDown(slider_left, { key: 'ArrowLeft' });
+        expect(shownInput()).toBe(Math.max(0, expected_shown - 1));
+
+        // 5. Slider ArrowRight
+        const slider_right = playToShownWithGap();
+        fireEvent.keyDown(slider_right, { key: 'ArrowRight' });
+        expect(shownInput()).toBe(Math.min(end_tick, expected_shown + 1));
+
+        // 6. Previous transfer
+        playToShownWithGap();
+        fireEvent.click(screen.getByRole('button', { name: 'Previous transfer' }));
+        expect(shownInput()).toBe(prev_expected);
+
+        // 7. Next transfer (when available before last transfer)
+        if (next_expected !== null) {
+            playToShownWithGap();
+            fireEvent.click(screen.getByRole('button', { name: 'Next transfer' }));
+            expect(shownInput()).toBe(next_expected);
+        }
+
+        // 8. Hiding the page commits the shown tick and resumes cleanly with zero jump on the first frame
+        playToShownWithGap();
+        Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+        act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+        expect(shownInput()).toBe(expected_shown);
+        Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+        act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        act(() => flushFrames(50, 1)); // First frame after resume anchors at expected_shown with zero jump
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe(String(expected_shown));
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+
+        // 9. Switching speed keeps the shown tick immediately and anchors time anew on the next frame without jumping
+        const next_speed = speed_num === 8 ? '1×' : '2×';
+        const next_speed_num = speed_num === 8 ? 1 : 2;
+        playToShownWithGap();
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Replay speed' }));
+        fireEvent.click(screen.getByRole('option', { name: next_speed }));
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe(String(expected_shown));
+        act(() => flushFrames(20, 1)); // Anchor frame at new speed: zero jump
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe(String(expected_shown));
+        act(() => flushFrames(Math.ceil((2 / (60 * next_speed_num)) * 1000), 1)); // +2 ticks at new speed
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe(String((expected_shown + 2) % end_tick));
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+
+        // 10. Switching view to Enable windows commits the shown tick and stays paused on return
+        playToShownWithGap();
+        fireEvent.click(screen.getByRole('button', { name: 'Enable windows' }));
+        expect(document.querySelector('[data-on-now]')?.textContent).toContain(`On at tick ${expected_shown}`);
+        expect(document.querySelector('[data-play]')?.textContent).toBe('Play');
+        fireEvent.click(screen.getByRole('button', { name: 'Layout replay' }));
+        expect(shownInput()).toBe(expected_shown);
+
+        // 11. Leaving and returning to Results tab (`active` false -> true) commits the shown tick and stays paused
+        playToShownWithGap();
+        view.rerender(<TimingResults active={false} alternatives={[clock_a, clock_b]} selected_index={0} onSelect={() => {}} recommended_index={0}
+            config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />);
+        view.rerender(<TimingResults active alternatives={[clock_a, clock_b]} selected_index={0} onSelect={() => {}} recommended_index={0}
+            config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />);
+        expect(shownInput()).toBe(expected_shown);
+
+        // 12. Switching to another clock stops and resets to tick 0
+        playToShownWithGap();
+        view.rerender(<TimingResults active alternatives={[clock_a, clock_b]} selected_index={1} onSelect={() => {}} recommended_index={0}
+            config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />);
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Play' })).not.toHaveProperty('disabled', true));
+        expect(shownInput()).toBe(0);
     });
 });
