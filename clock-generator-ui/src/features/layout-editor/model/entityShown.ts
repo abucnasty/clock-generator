@@ -32,6 +32,7 @@ import {
     inserterFiltersOriginOf,
     readHandOf,
     resolvedFieldOf,
+    settledValueOf,
     type InserterFiltersOrigin,
     type ResolvedFieldValue,
     type ResolvedValueTypes,
@@ -89,12 +90,11 @@ export function shownChestOf(
 
     const is_infinity = entity.prototype === 'infinity-chest' || (row !== null && isInfinityChest(row));
     const is_rocket_silo = entity.prototype === 'rocket-silo' || (row !== null && isRocketSilo(row));
+    const silo_row = row !== null && isRocketSilo(row) ? row : null;
     const live_contents = entity.stated.contents ?? [];
     const live_slot_filters = slot_filters.counted;
-    const live_remove_cargo = remove_cargo_field.is_stated || remove_cargo_field.calculated.kind === 'calculated'
-        ? Boolean(remove_cargo_field.value)
-        : (row !== null && isRocketSilo(row) ? Boolean(row.remove_cargo) : false);
-    const live_recipe_quality = entity.stated.recipe_quality ?? (row !== null && isRocketSilo(row) ? row.recipe_quality : undefined);
+    const live_remove_cargo = Boolean(settledValueOf(remove_cargo_field, silo_row !== null ? Boolean(silo_row.remove_cargo) : false));
+    const live_recipe_quality = entity.stated.recipe_quality ?? silo_row?.recipe_quality;
     const live_quality = isItemQuality(entity.quality) ? entity.quality : (row !== null && 'quality' in row ? row.quality : undefined);
 
     const requested_items: readonly ItemRef[] = stale_type
@@ -116,18 +116,18 @@ export function shownChestOf(
 
     const speed_value = stale_type
         ? null
-        : (crafting_speed.value ?? (row !== null && isRocketSilo(row) ? (row.crafting_speed ?? 1) : null));
+        : settledValueOf(crafting_speed, silo_row !== null ? (silo_row.crafting_speed ?? 1) : null, is_rocket_silo ? 1 : null);
     const productivity_value = stale_type
         ? null
-        : (productivity.value ?? (row !== null && isRocketSilo(row) ? (row.productivity ?? 0) : null));
+        : settledValueOf(productivity, silo_row !== null ? (silo_row.productivity ?? 0) : null, is_rocket_silo ? 0 : null);
 
     const container_summary: ContainerChestFormData | null = stale_type || row === null || !isContainerChest(row)
         ? null
         : isRocketSilo(row)
             ? {
                 ...row,
-                crafting_speed: speed_value ?? row.crafting_speed,
-                productivity: productivity_value ?? row.productivity,
+                crafting_speed: speed_value ?? undefined,
+                productivity: productivity_value ?? undefined,
                 recipe_quality: live_recipe_quality,
                 remove_cargo: live_remove_cargo,
                 contents: live_contents.map(({ item, count }) => ({ item, count })),
@@ -253,9 +253,7 @@ export function shownInserterOf(
     const enable_field = resolvedFieldOf(entity, facts, 'enable_control');
     const enable_control: ShownEnableControl = stale_type
         ? undefined
-        : enable_field.is_stated || enable_field.calculated.kind === 'calculated'
-            ? (enable_field.value ?? undefined)
-            : row?.overrides?.enable_control;
+        : (settledValueOf(enable_field, row?.overrides?.enable_control) ?? undefined);
     const enabled_text = stale_type
         ? null
         : enable_control !== undefined || row !== null
@@ -327,15 +325,15 @@ export function shownMachineOf(
     const energy_field = resolvedFieldOf(entity, facts, 'energy_consumption_bonus');
     const fuel_field = resolvedFieldOf(entity, facts, 'fuel');
 
-    const speed = stale_type ? null : (speed_field.value ?? row?.crafting_speed ?? null);
-    const productivity = stale_type ? null : (productivity_field.value ?? row?.productivity ?? null);
+    const speed = stale_type ? null : settledValueOf(speed_field, row?.crafting_speed);
+    const productivity = stale_type ? null : settledValueOf(productivity_field, row?.productivity);
     const energy = stale_type
         ? null
-        : energy_field.is_stated || energy_field.calculated.kind === 'calculated'
-            ? (energy_field.value ?? (burnsFuel({ prototype: entity.prototype }, crafting_machines) ? 0 : null))
-            : row !== null && burnsFuel(row, crafting_machines)
-                ? (row.energy_consumption_bonus ?? 0)
-                : null;
+        : settledValueOf(
+            energy_field,
+            row !== null && burnsFuel(row, crafting_machines) ? (row.energy_consumption_bonus ?? 0) : null,
+            is_burner ? 0 : null,
+        );
 
     return {
         row,
@@ -386,14 +384,12 @@ export function shownDrillOf(entity: EntityOf<'drill'>, facts: RowFacts): ShownD
     const productivity_field = resolvedFieldOf(entity, facts, 'productivity');
     const enable_field = resolvedFieldOf(entity, facts, 'enable_control');
 
-    const ore = stale_type ? null : (ore_field.value ?? row?.mined_item_name ?? null);
-    const speed_bonus = stale_type ? null : (speed_field.value ?? row?.speed_bonus ?? null);
-    const productivity = stale_type ? null : (productivity_field.value ?? row?.productivity ?? null);
+    const ore = stale_type ? null : settledValueOf(ore_field, row?.mined_item_name);
+    const speed_bonus = stale_type ? null : settledValueOf(speed_field, row?.speed_bonus);
+    const productivity = stale_type ? null : settledValueOf(productivity_field, row?.productivity);
     const enable_control: ShownEnableControl = stale_type
         ? undefined
-        : enable_field.is_stated || enable_field.calculated.kind === 'calculated'
-            ? (enable_field.value ?? undefined)
-            : row?.overrides?.enable_control;
+        : (settledValueOf(enable_field, row?.overrides?.enable_control) ?? undefined);
     const enabled_text = stale_type
         ? null
         : enable_control !== undefined || row !== null
@@ -462,7 +458,12 @@ export function shownBeltOf(entity: EntityOf<'belt'>, facts: RowFacts): ShownBel
     const stale_type = hasStaleReadType(entity, facts);
     const stated_belt = facts.beltOf(entity);
     const flow_field = resolvedFieldOf(entity, facts, 'flow_direction');
-    const flow_direction = stale_type ? null : (flow_field.value ?? row?.flow_direction ?? null);
+    const flow_direction = stale_type
+        ? null
+        // Keep the row's direction while joined belt tiles state conflicting directions.
+        : (stated_belt?.flow_direction.length ?? 0) > 1
+            ? (row?.flow_direction ?? null)
+            : settledValueOf(flow_field, row?.flow_direction);
 
     const makeLane = (at: 0 | 1): ShownBeltLane => {
         const lane_num = (stated_belt?.lanes.find(entry => entry.at === at)?.lane ?? (at + 1)) as 1 | 2;
@@ -473,26 +474,24 @@ export function shownBeltOf(entity: EntityOf<'belt'>, facts: RowFacts): ShownBel
         const supply_field = resolvedFieldOf(entity, facts, 'supply_rate', lane_num);
         const sharing_field = resolvedFieldOf(entity, facts, 'sharing', lane_num);
         const secondary_field = resolvedFieldOf(entity, facts, 'secondary_setpoint', lane_num);
-        const settled = <Value,>(field: ResolvedFieldValue<Value>, fallback: Value | null | undefined): Value | null =>
-            field.is_stated || field.calculated.kind === 'calculated' ? field.value : (field.value ?? fallback ?? null);
         return {
             at,
             lane_num,
             row_lane,
             item_field,
-            item: stale_type ? null : settled(item_field, row_lane?.ingredient),
+            item: stale_type ? null : settledValueOf(item_field, row_lane?.ingredient),
             stack_field,
-            stack_size: stale_type ? null : settled(stack_field, row_lane?.stack_size),
+            stack_size: stale_type ? null : settledValueOf(stack_field, row_lane?.stack_size),
             end_field,
-            end_kind: settled(end_field, row_lane?.lane_end?.kind) ?? undefined,
+            end_kind: settledValueOf(end_field, row_lane?.lane_end?.kind) ?? undefined,
             has_row_end: row_lane?.lane_end !== undefined,
             supply_field,
-            supply_rate: settled(supply_field, row_lane?.supply_rate) ?? undefined,
+            supply_rate: settledValueOf(supply_field, row_lane?.supply_rate) ?? undefined,
             has_row_supply: row_lane?.supply_rate !== undefined,
             sharing_field,
-            sharing: settled(sharing_field, row_lane?.sharing) ?? undefined,
+            sharing: settledValueOf(sharing_field, row_lane?.sharing) ?? undefined,
             secondary_field,
-            consumption_per_second: settled(secondary_field, row_lane?.consumption_per_second) ?? undefined,
+            consumption_per_second: settledValueOf(secondary_field, row_lane?.consumption_per_second) ?? undefined,
         };
     };
 
