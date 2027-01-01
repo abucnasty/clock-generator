@@ -77,6 +77,8 @@ export interface PictureHandle {
     say(text: string, onSaid?: () => void): void;
     /** Draws the tool and the layers anew, within the event that is handled, so the next frame shows it */
     redraw(): void;
+    /** Re-fits the picture to the current frame and clears any shift anchor */
+    fit?(): void;
 }
 
 /** A tool while it is in use. What it holds stays in it; it calls `redraw` when what it paints has changed */

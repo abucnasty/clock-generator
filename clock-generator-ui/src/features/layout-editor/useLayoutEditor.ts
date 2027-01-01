@@ -137,7 +137,7 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const camera = cameras[view] ?? null;
     const setCamera = useCallback((next: RouteCamera | null) => setCameras(each => ({ ...each, [view]: next })), [view]);
     const [fitted, setFitted] = useState<RouteCamera | null>(null);
-    const shown_camera = camera ?? fitted;
+    const shown_camera = fitted ?? camera;
     const [picture_size, setPictureSize] = useState({ width: 800, height: 600 });
     const picture_ref = useRef<PictureHandle | null>(null);
     const picture = useCallback(() => picture_ref.current, []);

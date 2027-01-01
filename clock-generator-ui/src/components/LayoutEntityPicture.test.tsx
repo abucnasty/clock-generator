@@ -31,9 +31,17 @@ beforeEach(() => {
     vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => frames.push(run));
     vi.stubGlobal('cancelAnimationFrame', () => { frames = []; });
     vi.stubGlobal('ResizeObserver', class {
-        constructor(run: (entries: unknown[]) => void) { resize = (width, height) => run([{ contentRect: { width, height } }]); }
-        observe() {}
-        disconnect() {}
+        targets: Element[] = [];
+        run: (entries: unknown[]) => void;
+        constructor(run: (entries: unknown[]) => void) {
+            this.run = run;
+            resize = (width, height) => {
+                const target = this.targets.find(el => el.hasAttribute('data-route-diagram')) ?? this.targets[0];
+                this.run([{ target, contentRect: { width, height } }]);
+            };
+        }
+        observe(target: Element) { this.targets.push(target); }
+        disconnect() { this.targets = []; }
     });
 });
 afterEach(() => {
@@ -58,7 +66,7 @@ const VIEW: RouteCamera = { x: 40, y: 40, zoom: 1 };
 const names: Record<string, string> = { box: 'Box', piece: 'Belt', inserter: 'Inserter' };
 const labelOf = (item: SceneItem) => `${names[item.kind]} ${item.key.split(':')[1]}`;
 
-interface Setup { tool?: PictureTool; layers?: readonly PictureLayer[]; view?: RouteCamera | null }
+interface Setup { tool?: PictureTool; layers?: readonly PictureLayer[]; view?: RouteCamera | null; hold_screen_place?: boolean; onViewChange?: (next: RouteCamera | null) => void; onFitted?: (camera: RouteCamera) => void }
 function open({ entities = ENTITIES, ...first }: Setup & { entities?: PlacedEntity[] } = {}) {
     const scene = entitySceneOf({ entities });
     const ref = createRef<PictureHandle>();
@@ -69,8 +77,9 @@ function open({ entities = ENTITIES, ...first }: Setup & { entities?: PlacedEnti
         const [view, setView] = useState(now.view);
         const [selection, setSelection] = useState(now.selection);
         change = next => setSetup(old => ({ ...old, ...next }));
-        return <LayoutEntityPicture ref={ref} scene={scene} selection={selection} labelOf={labelOf} tool={setup.tool} layers={setup.layers} height={400} view={view}
-            onSelectionChange={next => { now.selection = next; setSelection(next); }} onViewChange={next => { now.view = next; setView(next); }} />;
+        return <LayoutEntityPicture ref={ref} scene={scene} selection={selection} labelOf={labelOf} tool={setup.tool} layers={setup.layers} height={400} view={view} hold_screen_place={setup.hold_screen_place}
+            onFitted={setup.onFitted}
+            onSelectionChange={next => { now.selection = next; setSelection(next); }} onViewChange={next => { now.view = next; setView(next); first.onViewChange?.(next); }} />;
     }
     const { container } = show(<Page />);
     const diagram = container.querySelector<HTMLElement>('[data-route-diagram]')!;
@@ -216,8 +225,195 @@ describe('the entity in focus', () => {
             fireEvent(page.diagram, wheel);
         }
         expect(isInView(page, FOURTH, 800, 400)).toBe(true);
-        act(() => resize!(330, 260));
-        expect(isInView(page, FOURTH, 330, 260)).toBe(true);
+        const prev_w = window.innerWidth, prev_h = window.innerHeight;
+        try {
+            Object.assign(window, { innerWidth: 330, innerHeight: 260 });
+            act(() => resize!(330, 260));
+            expect(isInView(page, FOURTH, 330, 260)).toBe(true);
+        } finally {
+            Object.assign(window, { innerWidth: prev_w, innerHeight: prev_h });
+        }
+    });
+
+    it('anchors squares to their page place on non-window changes, ignores scroll and hidden frames, and refits on window resize', () => {
+        const rect = { left: 408, top: 93, width: 872, height: 631 };
+        const scroll = { y: 0 };
+        const prev_w = window.innerWidth, prev_h = window.innerHeight;
+        const orig_scroll_y = Object.getOwnPropertyDescriptor(window, 'scrollY');
+        const onViewChange = vi.fn();
+        Object.assign(window, { innerWidth: 1280, innerHeight: 800 });
+        Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scroll.y });
+        const origBcr = Element.prototype.getBoundingClientRect;
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            if (this.hasAttribute('data-route-diagram') || this.hasAttribute('data-route-surface')) {
+                return { left: rect.left, top: rect.top, width: rect.width, height: rect.height, right: rect.left + rect.width, bottom: rect.top + rect.height, x: rect.left, y: rect.top, toJSON: () => ({}) } as DOMRect;
+            }
+            return origBcr.call(this);
+        });
+        try {
+            const page = open({ view: null, hold_screen_place: true, onViewChange });
+            act(() => resize!(rect.width, rect.height));
+            const initial = page.picture.current!.camera();
+            const screen_x = rect.left + 1.5 * initial.zoom * LAYOUT_TILE_PX + initial.x;
+            const screen_y = rect.top + 1.5 * initial.zoom * LAYOUT_TILE_PX + initial.y;
+
+            // Two rapid non-window frame shifts before React commits do not double-count or write back to view
+            act(() => {
+                rect.top = 133; rect.height = 591;
+                resize!(rect.width, rect.height);
+                rect.top = 185; rect.height = 539;
+                resize!(rect.width, rect.height);
+            });
+            const shifted = page.picture.current!.camera();
+            expect(shifted.zoom).toBe(initial.zoom);
+            expect(rect.left + 1.5 * shifted.zoom * LAYOUT_TILE_PX + shifted.x).toBeCloseTo(screen_x, 5);
+            expect(rect.top + 1.5 * shifted.zoom * LAYOUT_TILE_PX + shifted.y).toBeCloseTo(screen_y, 5);
+            expect(onViewChange).not.toHaveBeenCalled();
+
+            // Returning the frame to its original page place returns the exact original camera
+            act(() => {
+                rect.top = 93; rect.height = 631;
+                resize!(rect.width, rect.height);
+            });
+            expect(page.picture.current!.camera()).toEqual(initial);
+
+            // Scrolling moves rect.top and scrollY by opposite amounts so page place is unchanged
+            scroll.y = 200;
+            rect.top = -107;
+            act(() => resize!(rect.width, rect.height));
+            expect(page.picture.current!.camera()).toEqual(initial);
+
+            // Hidden frame (display: none -> zero rect) changes nothing, even while scrolled
+            const saved_w = rect.width, saved_h = rect.height;
+            rect.width = 0; rect.height = 0;
+            act(() => resize!(0, 0));
+            expect(page.picture.current!.camera()).toEqual(initial);
+            scroll.y = 0;
+            rect.left = 408; rect.top = 93; rect.width = saved_w; rect.height = saved_h;
+            act(() => resize!(rect.width, rect.height));
+            expect(page.picture.current!.camera()).toEqual(initial);
+
+            // Window size change / phone rotation still refits when the user has not moved the picture
+            Object.assign(window, { innerWidth: 844, innerHeight: 390 });
+            rect.width = 436; rect.height = 297;
+            act(() => resize!(rect.width, rect.height));
+            expect(page.picture.current!.camera().zoom).not.toBe(initial.zoom);
+            expect(onViewChange).not.toHaveBeenCalled();
+
+            // Calling fit() while view is already null re-anchors to the current frame and keeps auto-refit active
+            const before_fit_shift = page.picture.current!.camera();
+            act(() => {
+                rect.top = 19;
+                resize!(rect.width, rect.height);
+            });
+            expect(page.picture.current!.camera().y).toBeCloseTo(before_fit_shift.y + 74, 5);
+            act(() => { page.picture.current!.fit?.(); });
+            expect(page.picture.current!.camera()).toEqual(before_fit_shift);
+            Object.assign(window, { innerWidth: 390, innerHeight: 844 });
+            rect.width = 390; rect.height = 338;
+            act(() => resize!(rect.width, rect.height));
+            expect(page.picture.current!.camera().zoom).not.toBe(before_fit_shift.zoom);
+
+            // Keyboard cursor ring visible while frame shrinks does not auto-pan
+            page.press('ArrowRight');
+            const before_shrink = page.picture.current!.camera();
+            act(() => {
+                rect.top = 240; rect.height = 120;
+                resize!(rect.width, rect.height);
+            });
+            const after_shrink = page.picture.current!.camera();
+            expect(after_shrink.zoom).toBe(before_shrink.zoom);
+            expect(rect.top + 1.5 * after_shrink.zoom * LAYOUT_TILE_PX + after_shrink.y)
+                .toBeCloseTo(19 + 1.5 * before_shrink.zoom * LAYOUT_TILE_PX + before_shrink.y, 5);
+        } finally {
+            Object.assign(window, { innerWidth: prev_w, innerHeight: prev_h });
+            if (orig_scroll_y) Object.defineProperty(window, 'scrollY', orig_scroll_y);
+            else Reflect.deleteProperty(window, 'scrollY');
+        }
+    });
+
+    it('keeps the frame shift when the focused entity was already in view and when a middle-button drag is held', () => {
+        const rect = { left: 0, top: 93, width: 800, height: 400 };
+        const prev_w = window.innerWidth, prev_h = window.innerHeight;
+        Object.assign(window, { innerWidth: 1280, innerHeight: 800 });
+        const origBcr = Element.prototype.getBoundingClientRect;
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            if (this.hasAttribute('data-route-diagram') || this.hasAttribute('data-route-surface')) {
+                return { left: rect.left, top: rect.top, width: rect.width, height: rect.height, right: rect.left + rect.width, bottom: rect.top + rect.height, x: rect.left, y: rect.top, toJSON: () => ({}) } as DOMRect;
+            }
+            return origBcr.call(this);
+        });
+        const onFitted = vi.fn();
+        try {
+            const page = open({ view: { x: 40, y: 40, zoom: 1 }, hold_screen_place: true, onFitted });
+            act(() => resize!(rect.width, rect.height));
+            // Box 1 is already in view at (40, 40); ArrowRight returns early without panning
+            page.press('ArrowRight');
+            expect(page.picture.current!.camera()).toEqual({ x: 40, y: 40, zoom: 1 });
+            // Move the frame down 40 px: compensation must stick instead of auto-panning back, and onFitted reports drawn camera
+            act(() => {
+                rect.top = 133;
+                resize!(rect.width, rect.height);
+            });
+            expect(page.picture.current!.camera()).toEqual({ x: 40, y: 0, zoom: 1 });
+            expect(onFitted).toHaveBeenLastCalledWith({ x: 40, y: 0, zoom: 1 });
+
+            // Hold middle button while frame moves down another 40 px, then move 1 px right
+            fireEvent.pointerDown(page.surface, { clientX: 200, clientY: 200, button: 1, pointerId: 1 });
+            act(() => {
+                rect.top = 173;
+                resize!(rect.width, rect.height);
+            });
+            expect(page.picture.current!.camera()).toEqual({ x: 40, y: -40, zoom: 1 });
+            fireEvent.pointerMove(page.surface, { clientX: 201, clientY: 200, button: 1, pointerId: 1 });
+            fireEvent.pointerUp(page.surface, { clientX: 201, clientY: 200, button: 1, pointerId: 1 });
+            expect(page.picture.current!.camera()).toEqual({ x: 41, y: -40, zoom: 1 });
+
+            // Two-finger pinch held still while the frame moves down 30 px must not double-count the shift
+            fireEvent.pointerDown(page.surface, { clientX: 100, clientY: 200, pointerType: 'touch', pointerId: 10 });
+            fireEvent.pointerDown(page.surface, { clientX: 300, clientY: 200, pointerType: 'touch', pointerId: 11 });
+            act(() => {
+                rect.top = 203;
+                resize!(rect.width, rect.height);
+            });
+            expect(page.picture.current!.camera()).toEqual({ x: 41, y: -70, zoom: 1 });
+            fireEvent.pointerMove(page.surface, { clientX: 100, clientY: 200, pointerType: 'touch', pointerId: 10 });
+            expect(page.picture.current!.camera()).toEqual({ x: 41, y: -70, zoom: 1 });
+            fireEvent.pointerUp(page.surface, { clientX: 100, clientY: 200, pointerType: 'touch', pointerId: 10 });
+            fireEvent.pointerUp(page.surface, { clientX: 300, clientY: 200, pointerType: 'touch', pointerId: 11 });
+        } finally {
+            Object.assign(window, { innerWidth: prev_w, innerHeight: prev_h });
+        }
+    });
+
+    it('keeps the drawn shift on window resize after a user move without keep_center_on_resize', () => {
+        const rect = { left: 0, top: 93, width: 800, height: 400 };
+        const prev_w = window.innerWidth, prev_h = window.innerHeight;
+        Object.assign(window, { innerWidth: 1280, innerHeight: 800 });
+        const origBcr = Element.prototype.getBoundingClientRect;
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            if (this.hasAttribute('data-route-diagram') || this.hasAttribute('data-route-surface')) {
+                return { left: rect.left, top: rect.top, width: rect.width, height: rect.height, right: rect.left + rect.width, bottom: rect.top + rect.height, x: rect.left, y: rect.top, toJSON: () => ({}) } as DOMRect;
+            }
+            return origBcr.call(this);
+        });
+        try {
+            const page = open({ view: { x: 40, y: 40, zoom: 1 }, hold_screen_place: true });
+            act(() => resize!(rect.width, rect.height));
+            // Non-window shift moves the frame down 40 px so drawn camera is y: 0
+            act(() => {
+                rect.top = 133;
+                resize!(rect.width, rect.height);
+            });
+            expect(page.picture.current!.camera()).toEqual({ x: 40, y: 0, zoom: 1 });
+            // Window resize must preserve the drawn camera (y: 0) rather than reverting to cur.view (y: 40)
+            Object.assign(window, { innerWidth: 1100, innerHeight: 750 });
+            rect.top = 150;
+            act(() => resize!(rect.width, rect.height));
+            expect(page.picture.current!.camera()).toEqual({ x: 40, y: 0, zoom: 1 });
+        } finally {
+            Object.assign(window, { innerWidth: prev_w, innerHeight: prev_h });
+        }
     });
 
     it('comes into view with each step, also one after a step that moved the view', () => {

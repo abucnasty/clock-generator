@@ -400,6 +400,36 @@ if (part === 'main') it('cannot mark a clock shown after a new mount moved to a 
     expect(touch).not.toHaveBeenCalled();
 });
 
+if (part === 'main') it('shows no clock of the opened file after Undo, before or after a reload', async () => {
+    const { page_results: markers } = await vi.importActual<typeof import('./pageResults')>('./pageResults');
+    vi.spyOn(page_results, 'writeShownMarker').mockImplementation(markers.writeShownMarker);
+    await generateAndStoreClock();
+    const stored_gear = JSON.parse(localStorage.getItem(buildKey(activeBuild()!))!);
+    // Import the file once and generate so its normalized key is in the store
+    await importFile(stored_gear, 'gear.json');
+    await screen.findByText('Build file opened.');
+    await generate();
+    await waitFor(() => expect(markers.readShownMarker()).not.toBeNull(), { timeout: 5000 });
+    const file_key = markers.readShownMarker()!;
+    // Switch to a blank build with no clocks, open the file that HAS stored clocks, then Undo
+    await switchBuild('New build');
+    expect(markers.readShownMarker()).toBeNull();
+    await importFile(stored_gear, 'gear.json');
+    await screen.findByText('Build file opened.');
+    await waitFor(() => expect(markers.readShownMarker()).toBe(file_key), { timeout: 5000 });
+    await showResults();
+    expect(clockName()).not.toBeNull();
+    await undo();
+    await waitFor(() => expect(clockName()).toBeNull());
+    expect(markers.readShownMarker()).toBeNull();
+    expect(screen.queryByRole('button', { name: /copy old clock/i })).toBeNull();
+    // After a reload the restored build still has no clocks from the undone file
+    cleanup();
+    await mountApp();
+    expect(clockName()).toBeNull();
+    expect(markers.readShownMarker()).toBeNull();
+});
+
 if (part === 'main') it('keeps the saved Results view until the startup retry resolves', async () => {
     const kept = await generateAndStoreClock();
     cleanup();

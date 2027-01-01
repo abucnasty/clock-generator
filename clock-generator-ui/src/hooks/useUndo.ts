@@ -19,6 +19,8 @@ const UNDO_HINT = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAge
 const FOCUS_FALLBACK = '[data-focus-fallback] [aria-pressed="true"]';
 
 interface UndoCallbacks {
+    /** Runs right before the snapshot is put back when the user accepts Undo. */
+    onUndo?: () => void;
     revert?: (snapshot: ConfigFormData) => void;
     /** Release what was set aside when this offer expires without being accepted. */
     onExpire?: () => void;
@@ -123,6 +125,7 @@ export function useUndo(
             if (return_ref.current) return_ref.current.undone = true;
             undone_form_ref.current = outcome.form;
             retire(true);
+            current.onUndo?.();
             if (current.revert) current.revert(outcome.form);
             else setConfig(outcome.form);
         };
@@ -158,7 +161,7 @@ export function useUndo(
             return_ref.current = record;
             // before the saved build is loaded, the form is the default one, which is not the player's to go back to
             const entry = createUndoEntry(++counter_ref.current, text, form, is_loaded_ref.current && options?.without_undo !== true);
-            return show({ ...entry, revert: options?.revert, onExpire: options?.onExpire }, record, options?.defer_announcement);
+            return show({ ...entry, onUndo: options?.onUndo, revert: options?.revert, onExpire: options?.onExpire }, record, options?.defer_announcement);
         };
 
         const registerEditor = () => {
