@@ -90,7 +90,7 @@ it('keeps every part of a build saved as its entities through an edit, a reload,
     expect(speed(page)).toBe(12.5);
 
     let copy = '';
-    act(() => { copy = page.result.current.library.duplicateBuild().id; });
+    act(() => { copy = page.result.current.library.duplicateBuild()!.id; });
     await settle();
     expect(stored(copy)).toEqual(edited);
     expect(speed(page)).toBe(12.5);

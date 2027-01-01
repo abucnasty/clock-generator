@@ -13,6 +13,7 @@ import {
     buildFileName,
     buildTitles,
     CHANGED_ELSEWHERE_MESSAGE,
+    CHANGED_ELSEWHERE_UNSAVED_MESSAGE,
     cleanName,
     deletedBuildMessage,
     duplicatedAnnouncement,
@@ -104,6 +105,7 @@ export function useBuildLibrary({
     const handleNewBuild = useCallback(() => {
         saveDeparture();
         const added = library.newBuild();
+        if (added === null) return;
         forgetBuild(added.id);
         withdrawUndo();
         handleBuildSwitched(NEW_BUILD_ANNOUNCEMENT);
@@ -126,6 +128,7 @@ export function useBuildLibrary({
     const handleDuplicateBuild = useCallback(() => {
         saveDeparture();
         const copy = library.duplicateBuild();
+        if (copy === null) return;
         forgetBuild(copy.id);
         withdrawUndo();
         handleBuildSwitched(duplicatedAnnouncement(titleOf(copy.id, copy)));
@@ -175,14 +178,14 @@ export function useBuildLibrary({
 
     // another tab saved this build: one warning per episode, whose action loads that tab's version (with Undo)
     const conflict_status = library.conflict.status;
-    const { loadOtherTabVersion, closeConflict } = library;
+    const { loadOtherTabVersion, closeConflict, hasUnsavedEdit } = library;
     const conflict_message_ref = useRef<number | null>(null);
     useEffect(() => {
         if (conflict_status === 'raised' && conflict_message_ref.current === null) {
             conflict_message_ref.current = notify({
                 severity: 'warning',
                 duration_ms: null,
-                text: CHANGED_ELSEWHERE_MESSAGE,
+                text: hasUnsavedEdit() ? CHANGED_ELSEWHERE_UNSAVED_MESSAGE : CHANGED_ELSEWHERE_MESSAGE,
                 action: {
                     label: LOAD_OTHER_TAB_LABEL,
                     onClick: () => {
@@ -203,7 +206,7 @@ export function useBuildLibrary({
             dismiss(conflict_message_ref.current);
             conflict_message_ref.current = null;
         }
-    }, [conflict_status, notify, dismiss, loadOtherTabVersion, closeConflict, offerUndoOfBuild, handleBuildReplaced, focusSwitcher, stopImport]);
+    }, [conflict_status, notify, dismiss, loadOtherTabVersion, closeConflict, hasUnsavedEdit, offerUndoOfBuild, handleBuildReplaced, focusSwitcher, stopImport]);
 
     // a share link: asked first, then added as a new build (or in the place of an empty one), with Undo
     const shared = useSharedBuildLink(is_initialized);

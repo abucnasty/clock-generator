@@ -144,7 +144,7 @@ function App() {
         resetConfig,
     } = useConfigForm(page_builds);
 
-    const { offerUndo, withdrawUndo, registerEditor, isEditing } = useUndo(config, replaceConfig, is_config_loaded, library.current_id);
+    const { offerUndo, withdrawUndo, registerEditor, isEditing } = useUndo(config, replaceConfig, is_config_loaded, library.current_id, library.suppressAutoUndo);
     const fixUnavailable = useCallback((fix: InserterFixOption, issue?: InserterCoverageIssue) => inserterFixProblem({ belts: config.belts, inserters: config.inserters }, fix, issue), [config.belts, config.inserters]);
 
     const emptyLayout = useCallback(() => emptyLayoutForm(startingResearch()), []);

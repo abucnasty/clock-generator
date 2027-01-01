@@ -18,7 +18,7 @@ import { startWorker } from '@/test/simulationWorker';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { DEFAULT_LOOK } from '@/utils/layoutLook';
 import { PASTE_INTO_LAYOUT } from '@/utils/wayIn';
-import { buildKey, CHANGED_ELSEWHERE_MESSAGE, DELETED_ELSEWHERE_MESSAGE, LIBRARY_KEY, NEW_BUILD_NOT_SAVED_MESSAGE, SAVED_AGAIN_MESSAGE, STORAGE_FULL_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { buildKey, CHANGED_ELSEWHERE_MESSAGE, CHANGED_ELSEWHERE_UNSAVED_MESSAGE, DELETED_ELSEWHERE_MESSAGE, LIBRARY_KEY, NEW_BUILD_NOT_SAVED_MESSAGE, SAVED_AGAIN_MESSAGE, STORAGE_FULL_MESSAGE, TAB_BUILD_KEY, UNSAVED_BUILD_STAYS_MESSAGE } from '@/utils/buildLibrary';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
@@ -1051,12 +1051,15 @@ it('holds an edit when another tab saved newer content without warning yet, and 
     // Tab A writes v2 with no storage event delivered yet
     localStorage.setItem(key, v2);
     await act(async () => { now().edit(setEntityAdditions([1], { crafting_speed: 2 })); });
-    await waitFor(() => expect(message()).toContain(CHANGED_ELSEWHERE_MESSAGE), SLOW);
+    await waitFor(() => expect(message()).toContain(CHANGED_ELSEWHERE_UNSAVED_MESSAGE), SLOW);
     expect(localStorage.getItem(key)).toBe(v2);
     // A no-op re-emit with the same serialized build (such as a field blur) must not overwrite v2
     await act(async () => { page.updateSetpoint!('items_per_second', own.setpoint.items_per_second); });
     expect(localStorage.getItem(key)).toBe(v2);
-    // Unsaved edit held back also blocks opening a new build
+    // Unsaved edit held back also blocks opening a new build (both Layout beside and New build)
+    await openNew('New build');
+    await waitFor(() => expect(message()).toContain(UNSAVED_BUILD_STAYS_MESSAGE), SLOW);
+    expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe(id);
     await openNew('New build in the Layout view');
     await waitFor(() => expect(message()).toContain(NEW_BUILD_NOT_SAVED_MESSAGE), SLOW);
     expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe(id);
@@ -1064,12 +1067,70 @@ it('holds an edit when another tab saved newer content without warning yet, and 
     localStorage.setItem(key, v3);
     await act(async () => { now().edit(setEntityAdditions([1], { crafting_speed: 3 })); });
     expect(localStorage.getItem(key)).toBe(v3);
-    await waitFor(() => expect(message()).toContain(CHANGED_ELSEWHERE_MESSAGE), SLOW);
+    await waitFor(() => expect(message()).toContain(CHANGED_ELSEWHERE_UNSAVED_MESSAGE), SLOW);
     // Next edit with warning covering v3 saves over it and unblocks New build
     await act(async () => { now().edit(setEntityAdditions([1], { crafting_speed: 4 })); });
     await waitFor(() => expect(recordIn(saved(), 1).overrides).toMatchObject({ crafting_speed: 4 }), SLOW);
     await openNew('New build in the Layout view');
     await waitFor(() => expect(sessionStorage.getItem(TAB_BUILD_KEY)).not.toBe(id), SLOW);
+});
+
+it('keeps another tab\'s newer build and name when Undo restores a deleted build', async () => {
+    await openCable();
+    const id = sessionStorage.getItem(TAB_BUILD_KEY)!, key = buildKey(id);
+    const own = JSON.parse(localStorage.getItem(key)!) as LayoutBuild;
+    const index_before = JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { version: number; builds: { id: string; name: string | null }[] };
+    await openNew('Delete build');
+    expect(localStorage.getItem(key)).toBeNull();
+    // Another tab saves 15 under the deleted ID and relists it with a new name
+    const theirs = JSON.stringify({ ...own, setpoint: { ...own.setpoint, items_per_second: 15 } });
+    localStorage.setItem(key, theirs);
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify({
+        ...index_before,
+        builds: index_before.builds.map((build) => (build.id === id ? { ...build, name: 'Other tab name' } : build)),
+    }));
+    await click(await offeredUndo());
+    await waitFor(() => expect(message()).toContain(CHANGED_ELSEWHERE_UNSAVED_MESSAGE), SLOW);
+    expect(localStorage.getItem(key)).toBe(theirs);
+    expect(listedBuild(id)).toMatchObject({ name: 'Other tab name' });
+});
+
+it('rolls back both the build text and the index when updating a listed build\'s item fails on the list', async () => {
+    await openPage();
+    await click(layoutButton());
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    const id = sessionStorage.getItem(TAB_BUILD_KEY)!, key = buildKey(id);
+    const text_before = localStorage.getItem(key)!;
+    const index_before = localStorage.getItem(LIBRARY_KEY)!;
+    const full = fullStorageFor(LIBRARY_KEY);
+    await act(async () => { page.updateSetpoint!('item', itemRef('iron-gear-wheel')); });
+    await waitFor(() => expect(message()).toContain(STORAGE_FULL_MESSAGE), SLOW);
+    expect(localStorage.getItem(key)).toBe(text_before);
+    expect(localStorage.getItem(LIBRARY_KEY)).toBe(index_before);
+    full.mockRestore();
+    // Next edit sees storage unchanged and saves cleanly without a self-conflict
+    await act(async () => { page.updateSetpoint!('copies', 2); });
+    await waitFor(() => expect(saved()).toMatchObject({ setpoint: { item: itemRef('iron-gear-wheel'), copies: 2 } }), SLOW);
+    expect(listedBuild(id)).toMatchObject({ item: itemRef('iron-gear-wheel') });
+    expect(message()).not.toContain(CHANGED_ELSEWHERE_MESSAGE);
+    expect(message()).not.toContain(STORAGE_FULL_MESSAGE);
+});
+
+it('clears the conflict warning when another tab reverts the build, and ignores stale events behind storage', async () => {
+    await openCable();
+    const id = sessionStorage.getItem(TAB_BUILD_KEY)!, key = buildKey(id);
+    const original = localStorage.getItem(key)!;
+    const v2 = JSON.stringify({ ...JSON.parse(original), setpoint: { ...JSON.parse(original).setpoint, items_per_second: 15 } });
+    // Change 4 -> 15 -> 4
+    localStorage.setItem(key, v2);
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key, newValue: v2 })); });
+    await waitFor(() => expect(message()).toContain(CHANGED_ELSEWHERE_MESSAGE), SLOW);
+    localStorage.setItem(key, original);
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key, newValue: original })); });
+    await waitFor(() => expect(message()).not.toContain(CHANGED_ELSEWHERE_MESSAGE), SLOW);
+    // Late stale v2 event arriving while storage already holds original must not raise a conflict
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key, newValue: v2 })); });
+    expect(message()).not.toContain(CHANGED_ELSEWHERE_MESSAGE);
 });
 
 /** Opens the page again, as a reload does, and gives the editor of the build that the tab kept */

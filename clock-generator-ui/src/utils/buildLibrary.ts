@@ -445,6 +445,8 @@ export function decideBuildSync(state: BuildSyncState, stored: StoredBuildStatus
 
 export const BUILDS_HEADING = 'Your builds';
 export const CHANGED_ELSEWHERE_MESSAGE = 'This build was changed in another tab. Your next edit here will save over that change.';
+export const CHANGED_ELSEWHERE_UNSAVED_MESSAGE = 'This build was changed in another tab, so your latest edit here is not saved. Your next edit here will save over that change.';
+export const UNSAVED_BUILD_STAYS_MESSAGE = 'Your latest edit is not saved yet, so this build stays open. Save it again or load the other tab\'s version first.';
 export const LOAD_OTHER_TAB_LABEL = "Load the other tab's version";
 export const LOADED_OTHER_TAB_MESSAGE = 'Loaded the version from the other tab.';
 export const DELETED_ELSEWHERE_MESSAGE = 'This build was deleted in another tab. It is still open here, and your next edit saves it again.';
