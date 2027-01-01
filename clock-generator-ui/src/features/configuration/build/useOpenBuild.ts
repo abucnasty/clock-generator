@@ -158,15 +158,14 @@ export function useOpenBuild(storage: BuildStorage) {
     }), [storage]);
 
     const applySync = useCallback((decision: BuildSyncDecision, failed: boolean) => {
-        const next = failed ? decision.on_failure.state : decision.next;
-        const notice = failed ? decision.on_failure.notice : decision.notice;
+        const next = failed ? decision.on_failure : decision.next;
         sync_ref.current = next;
         if (next.conflict !== conflict_ref.current) {
             conflict_ref.current = next.conflict;
             setConflictState(next.conflict);
         }
         setBanner(buildSyncBanner(next));
-        if (notice === 'saved-again') notify({ text: SAVED_AGAIN_MESSAGE });
+        if (!failed && decision.notice === 'saved-again') notify({ text: SAVED_AGAIN_MESSAGE });
     }, [notify]);
 
     /** The index to show: as given, with this tab's build kept while it is open here after another tab deleted it */
@@ -459,7 +458,10 @@ export function useOpenBuild(storage: BuildStorage) {
         const form_text = serializeConfig(form_ref.current);
         const decision = decideBuildSync(sync_ref.current, readStoredStatus(), { kind: 'rename', form_text });
         if (decision.write === 'text-then-index') {
-            return saveTextAndIndex(own.id, form_text, decision, () => commitIndex((saved) => upsertBuild(saved, { ...own, name }), { force: true }));
+            // the item too: an edit that could not be saved never reached the list
+            const { item } = form_ref.current.setpoint;
+            return saveTextAndIndex(own.id, form_text, decision, () => commitIndex((saved) =>
+                upsertBuild(saved, { ...(saved.builds.find((build) => build.id === own.id) ?? own), name, item }), { force: true }));
         }
         const ok = commitIndex((saved) => renameIndexBuild(saved, own.id, name));
         applySync(decision, !ok);

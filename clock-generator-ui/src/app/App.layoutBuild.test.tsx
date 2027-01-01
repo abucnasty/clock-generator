@@ -1160,6 +1160,43 @@ it('updates an open conflict banner to unsaved when a newer edit is held back, a
     await waitFor(() => expect(page.layout!.build.setpoint.items_per_second).toBe(16), SLOW);
 });
 
+it.each([
+    ['the list could not be written after a deletion in another tab, which then brings the build back', 'failed'],
+    ['another tab had saved newer content, which it then takes back', 'held'],
+])('saves an edit together with a new name where %s', async (_when, why) => {
+    await openCable();
+    const id = sessionStorage.getItem(TAB_BUILD_KEY)!, key = buildKey(id);
+    const own = localStorage.getItem(key)!, index = localStorage.getItem(LIBRARY_KEY)!;
+    const edit = () => act(async () => { page.updateSetpoint!('item', itemRef('iron-gear-wheel')); });
+    if (why === 'failed') {
+        deleteElsewhere();
+        const full = fullStorageFor(LIBRARY_KEY);
+        await edit();
+        await waitFor(() => expect(message()).toContain(STORAGE_FULL_MESSAGE), SLOW);
+        full.mockRestore();
+    } else {
+        localStorage.setItem(key, JSON.stringify({ ...JSON.parse(own), setpoint: { ...JSON.parse(own).setpoint, items_per_second: 15 } }));
+        await edit();
+        await waitFor(() => expect(message()).toContain(CHANGED_ELSEWHERE_UNSAVED_MESSAGE), SLOW);
+    }
+    restoreElsewhere(key, index, [own]);
+    expect(localStorage.getItem(key)).toBe(own);
+    // without room for the list the new name leaves storage as it is, and says so
+    const full = fullStorageFor(LIBRARY_KEY);
+    await act(async () => { page.renameBuild!('Kept name'); });
+    await waitFor(() => expect(message()).toContain(STORAGE_FULL_MESSAGE), SLOW);
+    expect(localStorage.getItem(key)).toBe(own);
+    expect(localStorage.getItem(LIBRARY_KEY)).toBe(index);
+    full.mockRestore();
+    await act(async () => { page.renameBuild!('Kept name'); });
+    expect(saved().setpoint.item).toEqual(itemRef('iron-gear-wheel'));
+    expect(listedBuild(id)).toMatchObject({ name: 'Kept name', item: itemRef('iron-gear-wheel') });
+    await waitFor(() => expect(message()).not.toContain(STORAGE_FULL_MESSAGE), SLOW);
+    await reload();
+    expect(header().getByText('Kept name')).toBeTruthy();
+    expect(page.layout!.build.setpoint.item).toEqual(itemRef('iron-gear-wheel'));
+});
+
 /** Opens the page again, as a reload does, and gives the editor of the build that the tab kept */
 async function reload() {
     cleanup();

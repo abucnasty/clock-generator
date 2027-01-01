@@ -370,14 +370,13 @@ export interface BuildSyncState {
 export const INITIAL_BUILD_SYNC: BuildSyncState = { last_text: null, deleted_elsewhere: false, storage_full: false, unsaved_edit: false, conflict: NO_CONFLICT };
 
 export type BuildSyncAction = { kind: 'edit'; text: string } | { kind: 'rename'; form_text: string } | { kind: 'nothing'; form_text: string };
-export type BuildSyncNotice = 'none' | 'deleted-elsewhere' | 'saved-again' | 'storage-full' | 'dismiss-deleted';
 
 export interface BuildSyncDecision {
-    stored: StoredBuildStatus;
     write: 'none' | 'index' | 'text-then-index';
     next: BuildSyncState;
-    notice: BuildSyncNotice;
-    on_failure: { state: BuildSyncState; notice: 'storage-full' };
+    notice: 'none' | 'saved-again';
+    /** The state after a write that failed: storage is as before the try */
+    on_failure: BuildSyncState;
 }
 
 /** Classifies what is stored NOW against what this tab last read and whether it had already seen a deletion. */
@@ -398,50 +397,38 @@ export function storedBuildStatus(input: {
 /**
  * Decides what to write, the next sync flags, and which message stands from what is stored NOW
  * and what this tab is doing (edit, new name, or nothing such as an event from another tab).
+ * A new name saves an edit that is not saved yet too, unless another tab stored something newer.
  */
 export function decideBuildSync(state: BuildSyncState, stored: StoredBuildStatus, action: BuildSyncAction): BuildSyncDecision {
-    const make = (write: BuildSyncDecision['write'], next: BuildSyncState, notice: BuildSyncNotice, on_fail = next): BuildSyncDecision =>
-        ({ stored, write, next, notice, on_failure: { state: { ...on_fail, storage_full: true }, notice: 'storage-full' } });
-    const present_same = stored.kind === 'same' || (stored.kind === 'brought-back' && stored.same);
-    const present_newer = stored.kind === 'newer' || (stored.kind === 'brought-back' && !stored.same);
-    const brought_back = stored.kind === 'brought-back';
-    const stored_text = stored.kind === 'newer' || stored.kind === 'brought-back' ? stored.text : state.last_text;
-    const cleared_deleted: BuildSyncNotice = brought_back || state.deleted_elsewhere ? 'dismiss-deleted' : 'none';
-    const shown = buildSyncBanner(state);
-    const warned = present_newer && shown.kind === 'conflict' && shown.stored_text === stored_text;
+    const make = (write: BuildSyncDecision['write'], next: BuildSyncState, on_fail = next, notice: BuildSyncDecision['notice'] = 'none'): BuildSyncDecision =>
+        ({ write, next, notice, on_failure: { ...on_fail, storage_full: true } });
+    const text = action.kind === 'edit' ? action.text : action.form_text;
+    const saved: BuildSyncState = { ...INITIAL_BUILD_SYNC, last_text: text };
 
     if (stored.kind === 'gone') {
-        if (action.kind === 'nothing') {
-            return make('none', { ...state, deleted_elsewhere: true, conflict: NO_CONFLICT }, state.deleted_elsewhere ? 'none' : 'deleted-elsewhere');
-        }
-        const text = action.kind === 'edit' ? action.text : action.form_text;
-        const fail: BuildSyncState = { ...state, deleted_elsewhere: true, conflict: NO_CONFLICT, ...(action.kind === 'edit' && { unsaved_edit: true }) };
-        return make('text-then-index', { last_text: text, deleted_elsewhere: false, storage_full: false, unsaved_edit: false, conflict: NO_CONFLICT }, state.last_text !== null ? 'saved-again' : 'none', fail);
+        const deleted: BuildSyncState = { ...state, deleted_elsewhere: true, conflict: NO_CONFLICT };
+        if (action.kind === 'nothing') return make('none', deleted);
+        return make('text-then-index', saved, { ...deleted, unsaved_edit: action.kind === 'edit' || state.unsaved_edit }, state.last_text !== null ? 'saved-again' : 'none');
     }
 
-    if (action.kind === 'edit') {
-        // Only overwrite newer stored content when the warning on screen already covers this exact stored text.
-        if (present_newer && !warned) {
-            return make('none', { last_text: state.last_text, deleted_elsewhere: false, storage_full: false, unsaved_edit: true, conflict: { status: 'raised', text: stored_text! } }, cleared_deleted);
-        }
-        return make('text-then-index', { last_text: action.text, deleted_elsewhere: false, storage_full: false, unsaved_edit: false, conflict: NO_CONFLICT }, cleared_deleted, { ...state, deleted_elsewhere: false, unsaved_edit: true });
+    const newer_text = stored.kind === 'newer' || (stored.kind === 'brought-back' && !stored.same) ? stored.text : null;
+    const stored_text = newer_text ?? state.last_text;
+    const unsaved_edit = action.kind === 'edit' || (state.unsaved_edit && stored_text !== text);
+    const banner = buildSyncBanner(state);
+    // only the warning on screen for this exact stored text allows an edit to save over it
+    const warned = newer_text !== null && banner.kind === 'conflict' && banner.stored_text === newer_text;
+
+    if (action.kind !== 'nothing' && unsaved_edit && (newer_text === null || (action.kind === 'edit' && warned))) {
+        return make('text-then-index', saved, { ...state, deleted_elsewhere: false, unsaved_edit: true });
     }
 
-    const unsaved_edit = state.unsaved_edit && stored_text !== action.form_text;
-    const conflict = present_newer
-        ? warned
-            ? state.conflict
-            : action.kind === 'rename'
-                ? { status: 'raised' as const, text: stored_text! }
-                : nextConflict(state.conflict, { kind: 'event', text: stored_text! })
-        : action.kind === 'nothing' && unsaved_edit && !state.storage_full && stored_text !== null
-            ? { status: 'raised' as const, text: stored_text }
-            : NO_CONFLICT;
-    const notice: BuildSyncNotice = brought_back ? 'dismiss-deleted' : present_same ? cleared_deleted : 'none';
-    if (action.kind === 'rename') {
-        return make('index', { last_text: state.last_text, deleted_elsewhere: false, storage_full: false, unsaved_edit, conflict }, notice);
-    }
-    return make('none', { last_text: state.last_text, deleted_elsewhere: false, storage_full: unsaved_edit ? state.storage_full : false, unsaved_edit, conflict }, notice);
+    const storage_full = action.kind === 'nothing' && unsaved_edit && state.storage_full;
+    // an edit that was held back stays announced after the newer text went: with the text stored now, or as deleted
+    const held = newer_text === null && unsaved_edit && !storage_full;
+    const conflict: ConflictState = newer_text !== null
+        ? warned ? state.conflict : action.kind === 'nothing' ? nextConflict(state.conflict, { kind: 'event', text: newer_text }) : { status: 'raised', text: newer_text }
+        : held && stored_text !== null ? { status: 'raised', text: stored_text } : NO_CONFLICT;
+    return make(action.kind === 'rename' ? 'index' : 'none', { last_text: state.last_text, deleted_elsewhere: held && stored_text === null, storage_full, unsaved_edit, conflict });
 }
 
 /**
