@@ -350,6 +350,97 @@ export function nextConflict(
     return state.status === 'none' ? state : NO_CONFLICT;
 }
 
+/** What storage holds right now for the open build, compared with what this tab last read. */
+export type StoredBuildStatus =
+    | { kind: 'same' }
+    | { kind: 'newer'; text: string }
+    | { kind: 'gone' }
+    | { kind: 'brought-back'; text: string; same: boolean };
+
+export interface BuildSyncState {
+    /** The text this tab last read or wrote for this build; null before its first save. */
+    last_text: string | null;
+    deleted_elsewhere: boolean;
+    storage_full: boolean;
+    /** An edit made here is not yet durably saved (write failed or held back by a newer stored text). */
+    unsaved_edit: boolean;
+    conflict: ConflictState;
+}
+
+export const INITIAL_BUILD_SYNC: BuildSyncState = { last_text: null, deleted_elsewhere: false, storage_full: false, unsaved_edit: false, conflict: NO_CONFLICT };
+
+export type BuildSyncAction = { kind: 'edit'; text: string } | { kind: 'rename'; form_text: string } | { kind: 'nothing'; form_text: string };
+export type BuildSyncNotice = 'none' | 'deleted-elsewhere' | 'saved-again' | 'storage-full' | 'dismiss-deleted';
+
+export interface BuildSyncDecision {
+    stored: StoredBuildStatus;
+    write: 'none' | 'index' | 'text-then-index';
+    next: BuildSyncState;
+    notice: BuildSyncNotice;
+    on_failure: { state: BuildSyncState; notice: 'storage-full' };
+}
+
+/** Classifies what is stored NOW against what this tab last read and whether it had already seen a deletion. */
+export function storedBuildStatus(input: {
+    stored_text: string | null;
+    stored_index: LibraryIndex | null;
+    active_id: string;
+    last_text: string | null;
+    was_deleted: boolean;
+}): StoredBuildStatus {
+    const listed = input.stored_index === null ? input.stored_text !== null : input.stored_index.builds.some((build) => build.id === input.active_id);
+    if (input.stored_text === null) return input.last_text === null && listed ? { kind: 'same' } : { kind: 'gone' };
+    if (!listed) return { kind: 'gone' };
+    const same = input.stored_text === input.last_text;
+    return input.was_deleted ? { kind: 'brought-back', text: input.stored_text, same } : same ? { kind: 'same' } : { kind: 'newer', text: input.stored_text };
+}
+
+/**
+ * Decides what to write, the next sync flags, and which message stands from what is stored NOW
+ * and what this tab is doing (edit, new name, or nothing such as an event from another tab).
+ */
+export function decideBuildSync(state: BuildSyncState, stored: StoredBuildStatus, action: BuildSyncAction): BuildSyncDecision {
+    const make = (write: BuildSyncDecision['write'], next: BuildSyncState, notice: BuildSyncNotice, on_fail = next): BuildSyncDecision =>
+        ({ stored, write, next, notice, on_failure: { state: { ...on_fail, storage_full: true }, notice: 'storage-full' } });
+    const present_same = stored.kind === 'same' || (stored.kind === 'brought-back' && stored.same);
+    const present_newer = stored.kind === 'newer' || (stored.kind === 'brought-back' && !stored.same);
+    const brought_back = stored.kind === 'brought-back';
+    const stored_text = stored.kind === 'newer' || stored.kind === 'brought-back' ? stored.text : state.last_text;
+    const cleared_deleted: BuildSyncNotice = brought_back || state.deleted_elsewhere ? 'dismiss-deleted' : 'none';
+    const warned = present_newer && state.conflict.status !== 'none' && state.conflict.text === stored_text;
+
+    if (stored.kind === 'gone') {
+        if (action.kind === 'nothing') {
+            return make('none', { ...state, deleted_elsewhere: true, conflict: NO_CONFLICT }, state.deleted_elsewhere ? 'none' : 'deleted-elsewhere');
+        }
+        const text = action.kind === 'edit' ? action.text : action.form_text;
+        const fail: BuildSyncState = { ...state, deleted_elsewhere: true, conflict: NO_CONFLICT, ...(action.kind === 'edit' && { unsaved_edit: true }) };
+        return make('text-then-index', { last_text: text, deleted_elsewhere: false, storage_full: false, unsaved_edit: false, conflict: NO_CONFLICT }, state.last_text !== null ? 'saved-again' : 'none', fail);
+    }
+
+    if (action.kind === 'edit') {
+        // Only overwrite newer stored content when the warning on screen already covers this exact stored text.
+        if (present_newer && !warned) {
+            return make('none', { last_text: state.last_text, deleted_elsewhere: false, storage_full: false, unsaved_edit: true, conflict: { status: 'raised', text: stored_text! } }, cleared_deleted);
+        }
+        return make('text-then-index', { last_text: action.text, deleted_elsewhere: false, storage_full: false, unsaved_edit: false, conflict: NO_CONFLICT }, cleared_deleted, { ...state, deleted_elsewhere: false, unsaved_edit: true });
+    }
+
+    const unsaved_edit = state.unsaved_edit && stored_text !== action.form_text;
+    const conflict = present_newer
+        ? warned
+            ? state.conflict
+            : action.kind === 'rename'
+                ? { status: 'raised' as const, text: stored_text! }
+                : nextConflict(state.conflict, { kind: 'event', text: stored_text! })
+        : NO_CONFLICT;
+    const notice: BuildSyncNotice = brought_back ? 'dismiss-deleted' : present_same ? cleared_deleted : 'none';
+    if (action.kind === 'rename') {
+        return make('index', { last_text: state.last_text, deleted_elsewhere: false, storage_full: false, unsaved_edit, conflict }, notice);
+    }
+    return make('none', { last_text: state.last_text, deleted_elsewhere: false, storage_full: unsaved_edit ? state.storage_full : false, unsaved_edit, conflict }, notice);
+}
+
 // ---- the words, in one place
 
 export const BUILDS_HEADING = 'Your builds';
@@ -357,6 +448,7 @@ export const CHANGED_ELSEWHERE_MESSAGE = 'This build was changed in another tab.
 export const LOAD_OTHER_TAB_LABEL = "Load the other tab's version";
 export const LOADED_OTHER_TAB_MESSAGE = 'Loaded the version from the other tab.';
 export const DELETED_ELSEWHERE_MESSAGE = 'This build was deleted in another tab. It is still open here, and your next edit saves it again.';
+export const SAVED_AGAIN_MESSAGE = 'This build is saved in this browser again.';
 export const STORAGE_FULL_MESSAGE = "This browser's storage is full, so your latest changes are not saved. Delete builds you no longer need, or save this one to a file.";
 export const NEW_BUILD_ANNOUNCEMENT = 'New build made.';
 export const NEW_BUILD_NOT_SAVED_MESSAGE = 'This browser could not save a new build, so the open one stays. Delete builds you no longer need, or save this one to a file.';

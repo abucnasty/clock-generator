@@ -26,8 +26,8 @@ export interface BuildLibrary {
     addSavedBuild: (form: ConfigFormData, name: string | null) => BuildMeta | null;
     /** Opens a copy of the open build; gives its row */
     duplicateBuild: () => BuildMeta;
-    /** Null names it after its target recipe */
-    renameBuild: (name: string | null) => void;
+    /** Null names it after its target recipe. Returns false when saving the new name failed. */
+    renameBuild: (name: string | null) => boolean;
     /**
      * Removes the open build and opens the most recently opened other one, or a new blank one; gives the removed row,
      * and the id of the blank build made in its place (which an Undo removes again). Null when superseded.

@@ -140,8 +140,9 @@ export function useBuildLibrary({
         const typed = cleanName(text);
         const name = typed === automatic_name ? null : typed;
         const id = library.current_id;
-        library.renameBuild(name);
+        const saved = library.renameBuild(name);
         closeRename();
+        if (!saved) return;
         const renamed = renameBuild({ version: 1, builds: [library.current_meta] }, id, name).builds[0];
         announce(renamedAnnouncement(titleOf(id, renamed)));
     }, [library, automatic_name, closeRename, announce, titleOf]);

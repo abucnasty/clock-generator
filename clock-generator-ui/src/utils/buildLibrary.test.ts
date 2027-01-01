@@ -11,6 +11,8 @@ import {
     classifyStorageEvent,
     cleanName,
     copyName,
+    decideBuildSync,
+    INITIAL_BUILD_SYNC,
     LEGACY_BUILD_KEY,
     LIBRARY_KEY,
     mostRecent,
@@ -24,14 +26,19 @@ import {
     removeBuild,
     renameBuild,
     setBuildItem,
+    storedBuildStatus,
     TAB_BUILD_KEY,
     touchBuild,
     UNTITLED_BUILD,
     upsertBuild,
     type BuildMeta,
+    type BuildSyncAction,
+    type BuildSyncDecision,
+    type BuildSyncState,
     type ConflictState,
     type LibraryIndex,
     type StorageLike,
+    type StoredBuildStatus,
 } from './buildLibrary';
 
 describe('older saved build messages', () => {
@@ -340,5 +347,83 @@ describe('nextConflict', () => {
             }
         }
         expect(nextConflict(NO_CONFLICT, { kind: 'saved-here' })).toBe(NO_CONFLICT);
+    });
+});
+
+describe('storedBuildStatus', () => {
+    const listed_index = indexOf(meta('abc'));
+    const empty_index = indexOf();
+
+    it.each<[string, Parameters<typeof storedBuildStatus>[0], StoredBuildStatus]>([
+        ['same as last read', { stored_text: 'v1', stored_index: listed_index, active_id: 'abc', last_text: 'v1', was_deleted: false }, { kind: 'same' }],
+        ['newer in storage', { stored_text: 'v2', stored_index: listed_index, active_id: 'abc', last_text: 'v1', was_deleted: false }, { kind: 'newer', text: 'v2' }],
+        ['gone: text missing', { stored_text: null, stored_index: listed_index, active_id: 'abc', last_text: 'v1', was_deleted: false }, { kind: 'gone' }],
+        ['gone: unlisted', { stored_text: 'v1', stored_index: empty_index, active_id: 'abc', last_text: 'v1', was_deleted: false }, { kind: 'gone' }],
+        ['gone: storage cleared', { stored_text: null, stored_index: null, active_id: 'abc', last_text: 'v1', was_deleted: false }, { kind: 'gone' }],
+        ['brought back identical', { stored_text: 'v1', stored_index: listed_index, active_id: 'abc', last_text: 'v1', was_deleted: true }, { kind: 'brought-back', text: 'v1', same: true }],
+        ['brought back newer', { stored_text: 'v2', stored_index: listed_index, active_id: 'abc', last_text: 'v1', was_deleted: true }, { kind: 'brought-back', text: 'v2', same: false }],
+        ['new build listed before first write', { stored_text: null, stored_index: listed_index, active_id: 'abc', last_text: null, was_deleted: false }, { kind: 'same' }],
+        ['new build unlisted before first write', { stored_text: null, stored_index: empty_index, active_id: 'abc', last_text: null, was_deleted: false }, { kind: 'gone' }],
+        ['unreadable index with stored text kept', { stored_text: 'v2', stored_index: null, active_id: 'abc', last_text: 'v1', was_deleted: false }, { kind: 'newer', text: 'v2' }],
+    ])('%s', (_label, input, expected) => {
+        expect(storedBuildStatus(input)).toEqual(expected);
+    });
+});
+
+describe('decideBuildSync rule table', () => {
+    const base = (over: Partial<BuildSyncState> = {}): BuildSyncState => ({ ...INITIAL_BUILD_SYNC, last_text: 'v1', ...over });
+    const goneState = (over: Partial<BuildSyncState> = {}) => base({ deleted_elsewhere: true, ...over });
+
+    type Row = {
+        label: string;
+        state: BuildSyncState;
+        stored: StoredBuildStatus;
+        action: BuildSyncAction;
+        write: BuildSyncDecision['write'];
+        notice: BuildSyncDecision['notice'];
+        next: Partial<BuildSyncState>;
+        fail: Partial<BuildSyncState>;
+    };
+
+    const rows: Row[] = [
+        // same
+        { label: 'same + edit', state: base(), stored: { kind: 'same' }, action: { kind: 'edit', text: 'e1' }, write: 'text-then-index', notice: 'none', next: { last_text: 'e1', deleted_elsewhere: false, storage_full: false, unsaved_edit: false, conflict: NO_CONFLICT }, fail: { last_text: 'v1', deleted_elsewhere: false, storage_full: true, unsaved_edit: true } },
+        { label: 'same + rename', state: base(), stored: { kind: 'same' }, action: { kind: 'rename', form_text: 'v1' }, write: 'index', notice: 'none', next: { last_text: 'v1', deleted_elsewhere: false, storage_full: false, unsaved_edit: false, conflict: NO_CONFLICT }, fail: { last_text: 'v1', storage_full: true, unsaved_edit: false } },
+        { label: 'same + nothing clears stale conflict', state: base({ conflict: { status: 'raised', text: 'v2' } }), stored: { kind: 'same' }, action: { kind: 'nothing', form_text: 'v1' }, write: 'none', notice: 'none', next: { deleted_elsewhere: false, conflict: NO_CONFLICT }, fail: { storage_full: true } },
+        // newer
+        { label: 'newer + edit (unwarned) holds edit and raises conflict', state: base(), stored: { kind: 'newer', text: 'v2' }, action: { kind: 'edit', text: 'e1' }, write: 'none', notice: 'none', next: { last_text: 'v1', deleted_elsewhere: false, storage_full: false, unsaved_edit: true, conflict: { status: 'raised', text: 'v2' } }, fail: { storage_full: true, unsaved_edit: true } },
+        { label: 'newer + edit (warned for older v2, v3 stored) holds edit and raises v3', state: base({ conflict: { status: 'raised', text: 'v2' }, unsaved_edit: true }), stored: { kind: 'newer', text: 'v3' }, action: { kind: 'edit', text: 'e1' }, write: 'none', notice: 'none', next: { last_text: 'v1', unsaved_edit: true, conflict: { status: 'raised', text: 'v3' } }, fail: { storage_full: true, unsaved_edit: true } },
+        { label: 'newer + edit (warned for exact v2, raised) saves over', state: base({ conflict: { status: 'raised', text: 'v2' }, unsaved_edit: true }), stored: { kind: 'newer', text: 'v2' }, action: { kind: 'edit', text: 'e2' }, write: 'text-then-index', notice: 'none', next: { last_text: 'e2', deleted_elsewhere: false, storage_full: false, unsaved_edit: false, conflict: NO_CONFLICT }, fail: { last_text: 'v1', storage_full: true, unsaved_edit: true, conflict: { status: 'raised', text: 'v2' } } },
+        { label: 'newer + edit (warned for exact v2, quiet) saves over', state: base({ conflict: { status: 'quiet', text: 'v2' } }), stored: { kind: 'newer', text: 'v2' }, action: { kind: 'edit', text: 'e2' }, write: 'text-then-index', notice: 'none', next: { last_text: 'e2', storage_full: false, unsaved_edit: false, conflict: NO_CONFLICT }, fail: { last_text: 'v1', storage_full: true, unsaved_edit: true } },
+        { label: 'newer + rename keeps newer content and raises conflict', state: base(), stored: { kind: 'newer', text: 'v2' }, action: { kind: 'rename', form_text: 'v1' }, write: 'index', notice: 'none', next: { last_text: 'v1', deleted_elsewhere: false, storage_full: false, unsaved_edit: false, conflict: { status: 'raised', text: 'v2' } }, fail: { last_text: 'v1', storage_full: true, conflict: { status: 'raised', text: 'v2' } } },
+        { label: 'newer + rename updates conflict text when v3 replaced v2', state: base({ conflict: { status: 'raised', text: 'v2' } }), stored: { kind: 'newer', text: 'v3' }, action: { kind: 'rename', form_text: 'v1' }, write: 'index', notice: 'none', next: { last_text: 'v1', conflict: { status: 'raised', text: 'v3' } }, fail: { storage_full: true } },
+        { label: 'newer + nothing raises conflict once', state: base(), stored: { kind: 'newer', text: 'v2' }, action: { kind: 'nothing', form_text: 'v1' }, write: 'none', notice: 'none', next: { conflict: { status: 'raised', text: 'v2' } }, fail: { storage_full: true } },
+        // gone
+        { label: 'gone + edit saves again', state: goneState(), stored: { kind: 'gone' }, action: { kind: 'edit', text: 'e1' }, write: 'text-then-index', notice: 'saved-again', next: { last_text: 'e1', deleted_elsewhere: false, storage_full: false, unsaved_edit: false, conflict: NO_CONFLICT }, fail: { last_text: 'v1', deleted_elsewhere: true, storage_full: true, unsaved_edit: true, conflict: NO_CONFLICT } },
+        { label: 'gone + rename saves form text again', state: goneState(), stored: { kind: 'gone' }, action: { kind: 'rename', form_text: 'v1' }, write: 'text-then-index', notice: 'saved-again', next: { last_text: 'v1', deleted_elsewhere: false, storage_full: false, unsaved_edit: false, conflict: NO_CONFLICT }, fail: { last_text: 'v1', deleted_elsewhere: true, storage_full: true, unsaved_edit: false, conflict: NO_CONFLICT } },
+        { label: 'gone + edit on brand-new build skips saved-again', state: { ...INITIAL_BUILD_SYNC }, stored: { kind: 'gone' }, action: { kind: 'edit', text: 'e1' }, write: 'text-then-index', notice: 'none', next: { last_text: 'e1', deleted_elsewhere: false, unsaved_edit: false }, fail: { last_text: null, deleted_elsewhere: true, storage_full: true, unsaved_edit: true } },
+        { label: 'gone + nothing warns once', state: base(), stored: { kind: 'gone' }, action: { kind: 'nothing', form_text: 'v1' }, write: 'none', notice: 'deleted-elsewhere', next: { deleted_elsewhere: true, conflict: NO_CONFLICT }, fail: { deleted_elsewhere: true, storage_full: true } },
+        { label: 'gone + nothing repeats quietly', state: goneState(), stored: { kind: 'gone' }, action: { kind: 'nothing', form_text: 'v1' }, write: 'none', notice: 'none', next: { deleted_elsewhere: true, conflict: NO_CONFLICT }, fail: { deleted_elsewhere: true, storage_full: true } },
+        // brought back (same)
+        { label: 'brought back same + edit saves and dismisses deleted', state: goneState(), stored: { kind: 'brought-back', text: 'v1', same: true }, action: { kind: 'edit', text: 'e1' }, write: 'text-then-index', notice: 'dismiss-deleted', next: { last_text: 'e1', deleted_elsewhere: false, storage_full: false, unsaved_edit: false, conflict: NO_CONFLICT }, fail: { last_text: 'v1', deleted_elsewhere: false, storage_full: true, unsaved_edit: true } },
+        { label: 'brought back same + rename after failed rename clears full and unsaved', state: goneState({ storage_full: true, unsaved_edit: false }), stored: { kind: 'brought-back', text: 'v1', same: true }, action: { kind: 'rename', form_text: 'v1' }, write: 'index', notice: 'dismiss-deleted', next: { deleted_elsewhere: false, storage_full: false, unsaved_edit: false, conflict: NO_CONFLICT }, fail: { deleted_elsewhere: false, storage_full: true, unsaved_edit: false } },
+        { label: 'brought back same + rename after failed edit keeps unsaved when text differs', state: goneState({ storage_full: true, unsaved_edit: true }), stored: { kind: 'brought-back', text: 'v1', same: true }, action: { kind: 'rename', form_text: 'e1' }, write: 'index', notice: 'dismiss-deleted', next: { deleted_elsewhere: false, storage_full: false, unsaved_edit: true, conflict: NO_CONFLICT }, fail: { deleted_elsewhere: false, storage_full: true, unsaved_edit: true } },
+        { label: 'brought back same + nothing clears deleted and failed rename', state: goneState({ storage_full: true, unsaved_edit: false }), stored: { kind: 'brought-back', text: 'v1', same: true }, action: { kind: 'nothing', form_text: 'v1' }, write: 'none', notice: 'dismiss-deleted', next: { deleted_elsewhere: false, storage_full: false, unsaved_edit: false, conflict: NO_CONFLICT }, fail: { storage_full: true } },
+        { label: 'brought back same + nothing clears unsaved when form matches stored', state: goneState({ storage_full: true, unsaved_edit: true }), stored: { kind: 'brought-back', text: 'e1', same: true }, action: { kind: 'nothing', form_text: 'e1' }, write: 'none', notice: 'dismiss-deleted', next: { deleted_elsewhere: false, storage_full: false, unsaved_edit: false, conflict: NO_CONFLICT }, fail: { storage_full: true } },
+        { label: 'brought back same + nothing keeps unsaved edit when form differs', state: goneState({ storage_full: true, unsaved_edit: true }), stored: { kind: 'brought-back', text: 'v1', same: true }, action: { kind: 'nothing', form_text: 'e1' }, write: 'none', notice: 'dismiss-deleted', next: { deleted_elsewhere: false, storage_full: true, unsaved_edit: true, conflict: NO_CONFLICT }, fail: { storage_full: true, unsaved_edit: true } },
+        // brought back (newer)
+        { label: 'brought back newer + edit (unwarned) holds edit and raises conflict', state: goneState(), stored: { kind: 'brought-back', text: 'v2', same: false }, action: { kind: 'edit', text: 'e1' }, write: 'none', notice: 'dismiss-deleted', next: { last_text: 'v1', deleted_elsewhere: false, storage_full: false, unsaved_edit: true, conflict: { status: 'raised', text: 'v2' } }, fail: { deleted_elsewhere: false, storage_full: true, unsaved_edit: true } },
+        { label: 'brought back newer + edit (warned for exact v2) saves over', state: goneState({ conflict: { status: 'raised', text: 'v2' } }), stored: { kind: 'brought-back', text: 'v2', same: false }, action: { kind: 'edit', text: 'e2' }, write: 'text-then-index', notice: 'dismiss-deleted', next: { last_text: 'e2', deleted_elsewhere: false, storage_full: false, unsaved_edit: false, conflict: NO_CONFLICT }, fail: { last_text: 'v1', deleted_elsewhere: false, storage_full: true, unsaved_edit: true } },
+        { label: 'brought back newer + rename keeps newer content and raises conflict', state: goneState(), stored: { kind: 'brought-back', text: 'v2', same: false }, action: { kind: 'rename', form_text: 'v1' }, write: 'index', notice: 'dismiss-deleted', next: { last_text: 'v1', deleted_elsewhere: false, storage_full: false, unsaved_edit: false, conflict: { status: 'raised', text: 'v2' } }, fail: { deleted_elsewhere: false, storage_full: true } },
+        { label: 'brought back newer + nothing raises conflict and clears deleted', state: goneState(), stored: { kind: 'brought-back', text: 'v2', same: false }, action: { kind: 'nothing', form_text: 'v1' }, write: 'none', notice: 'dismiss-deleted', next: { deleted_elsewhere: false, storage_full: false, unsaved_edit: false, conflict: { status: 'raised', text: 'v2' } }, fail: { deleted_elsewhere: false, storage_full: true } },
+    ];
+
+    it.each(rows)('$label', ({ state, stored, action, write, notice, next, fail }) => {
+        const decision = decideBuildSync(state, stored, action);
+        expect(decision.write).toBe(write);
+        expect(decision.notice).toBe(notice);
+        expect(decision.next).toMatchObject(next);
+        expect(decision.on_failure.notice).toBe('storage-full');
+        expect(decision.on_failure.state).toMatchObject(fail);
     });
 });

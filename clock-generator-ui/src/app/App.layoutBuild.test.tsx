@@ -18,7 +18,7 @@ import { startWorker } from '@/test/simulationWorker';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { DEFAULT_LOOK } from '@/utils/layoutLook';
 import { PASTE_INTO_LAYOUT } from '@/utils/wayIn';
-import { buildKey, LIBRARY_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { buildKey, CHANGED_ELSEWHERE_MESSAGE, DELETED_ELSEWHERE_MESSAGE, LIBRARY_KEY, NEW_BUILD_NOT_SAVED_MESSAGE, SAVED_AGAIN_MESSAGE, STORAGE_FULL_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
@@ -108,6 +108,11 @@ afterEach(() => {
 
 const header = () => within(document.querySelector('header')!);
 const click = (element: Element) => act(async () => { fireEvent.click(element); });
+/** Chooses `name` in the menu of the open build */
+const openNew = async (name: string) => {
+    await click(document.querySelector('header h1 ~ [aria-haspopup="menu"], header h1 ~ * [aria-haspopup="menu"]')!);
+    await click(menuItem(name));
+};
 const saved = () => JSON.parse(localStorage.getItem(buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!)) ?? '{}') as LayoutBuild;
 const generateButton = () => header().getByText('Generate', { selector: 'button' }) as HTMLButtonElement;
 const message = () => document.querySelector('[data-message]')?.textContent ?? '';
@@ -303,10 +308,6 @@ it('starts a build in the Layout view or in the form, as the user chooses, and R
     expect(saved()).toMatchObject({ format: '3.0', entities: [], setpoint: { item: null } });
     expect(message()).toContain('Empty layout opened.');
 
-    const openNew = async (name: string) => {
-        await click(document.querySelector('header h1 ~ [aria-haspopup="menu"], header h1 ~ * [aria-haspopup="menu"]')!);
-        await click(menuItem(name));
-    };
     await openNew('New build');
     await waitFor(() => expect(editor()).toBeNull(), SLOW);
     await openNew('New build in the Layout view');
@@ -921,6 +922,154 @@ it('keeps a half-typed rate while the settings or the List take its place, and a
     expect(page.layout!.build.setpoint).toMatchObject({ items_per_second: 4, counts: 'destroyed' });
     await act(async () => { fireEvent.change(rate(), { target: { value: '7/2' } }); });
     expect(page.layout!.build.setpoint).toMatchObject({ items_per_second: { numerator: 7, denominator: 2 }, counts: 'destroyed' });
+});
+
+/** Another tab deletes the open build: its text and its line in the list */
+function deleteElsewhere() {
+    const id = sessionStorage.getItem(TAB_BUILD_KEY)!, key = buildKey(id), text = localStorage.getItem(key);
+    const index = JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: { id: string }[] };
+    localStorage.removeItem(key);
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify({ ...index, builds: index.builds.filter(build => build.id !== id) }));
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key, oldValue: text, newValue: null })); });
+    expect(message()).toContain(DELETED_ELSEWHERE_MESSAGE);
+    return { id, key };
+}
+const listedBuild = (id: string) => (JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: { id: string; name: string | null }[] }).builds.find(build => build.id === id);
+
+/** The browser has no room for what is saved under `full_key` */
+function fullStorageFor(full_key: string) {
+    const setItem = localStorage.setItem.bind(localStorage);
+    return vi.spyOn(localStorage, 'setItem').mockImplementation((name, value) => {
+        if (name === full_key) throw new Error('quota exceeded');
+        setItem(name, value);
+    });
+}
+
+/** Another tab brings back the build that it deleted, and then saves each of `texts` */
+function restoreElsewhere(key: string, index: string, texts: readonly string[]) {
+    for (const [name, value] of [[key, texts[0]], [LIBRARY_KEY, index], ...texts.slice(1).map(text => [key, text])]) {
+        localStorage.setItem(name, value);
+        act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: name, newValue: value })); });
+    }
+}
+
+it('takes the message of a build deleted in another tab away when an edit saves the build again', async () => {
+    const now = await openCable();
+    const { id } = deleteElsewhere();
+    act(() => { now().edit(removeEntities([cableBuild().entities[0].entity_number])); });
+    await waitFor(() => expect(message()).toContain(SAVED_AGAIN_MESSAGE), SLOW);
+    expect(saved().entities).toHaveLength(cableBuild().entities.length - 1);
+    expect(listedBuild(id)).toBeDefined();
+});
+
+it.each([
+    ['an edit', 'its text'], ['an edit', 'the list'], ['a new name', 'its text'], ['a new name', 'the list'],
+])('after a deletion in another tab, leaves storage empty when %s cannot save %s, and the next one saves again', async (by, part) => {
+    const now = await openCable();
+    const { id, key } = deleteElsewhere();
+    let speed = 2;
+    const change = () => act(async () => {
+        if (by === 'an edit') now().edit(setEntityAdditions([1], { crafting_speed: speed++ }));
+        else page.renameBuild!('Cable kept');
+    });
+    const full = fullStorageFor(part === 'the list' ? LIBRARY_KEY : key);
+    await change();
+    await waitFor(() => expect(message()).toContain(STORAGE_FULL_MESSAGE), SLOW);
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(listedBuild(id)).toBeUndefined();
+    full.mockRestore();
+    await change();
+    await waitFor(() => expect(message()).toContain(SAVED_AGAIN_MESSAGE), SLOW);
+    expect(localStorage.getItem(key)).not.toBeNull();
+    expect(listedBuild(id)).toMatchObject({ name: by === 'an edit' ? null : 'Cable kept' });
+});
+
+it('warns and keeps the old name when renaming a listed build cannot write the list', async () => {
+    await openCable();
+    const id = sessionStorage.getItem(TAB_BUILD_KEY)!;
+    const before = listedBuild(id)?.name ?? null;
+    const full = fullStorageFor(LIBRARY_KEY);
+    await act(async () => { page.renameBuild!('Blocked name'); });
+    await waitFor(() => expect(message()).toContain(STORAGE_FULL_MESSAGE), SLOW);
+    expect(listedBuild(id)?.name ?? null).toBe(before);
+    expect(header().queryByText('Blocked name')).toBeNull();
+    full.mockRestore();
+    await act(async () => { page.renameBuild!('Saved name'); });
+    expect(listedBuild(id)).toMatchObject({ name: 'Saved name' });
+    expect(header().getByText('Saved name')).toBeTruthy();
+    expect(message()).not.toContain(STORAGE_FULL_MESSAGE);
+});
+
+it.each([
+    ['nothing', 'changes'], ['its text', 'changes'], ['the list', 'changes'], ['its text', 'leaves'], ['the list', 'leaves'],
+])('where %s could not be saved after a deletion in another tab, which then brings the build back and %s it, a new name keeps its content and a new build opens', async (part, then) => {
+    await openCable();
+    const own = localStorage.getItem(buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!))!, index = localStorage.getItem(LIBRARY_KEY)!;
+    const { id, key } = deleteElsewhere();
+    if (part !== 'nothing') {
+        const full = fullStorageFor(part === 'the list' ? LIBRARY_KEY : key);
+        await act(async () => { page.renameBuild!('Cable kept'); });
+        expect(message()).toContain(STORAGE_FULL_MESSAGE);
+        full.mockRestore();
+    }
+    const newer = JSON.stringify({ ...JSON.parse(own), setpoint: { ...JSON.parse(own).setpoint, items_per_second: 7 } });
+    const texts = then === 'changes' ? [own, newer] : [own];
+    restoreElsewhere(key, index, texts);
+    await act(async () => { page.renameBuild!('Cable kept'); });
+    expect(localStorage.getItem(key)).toBe(texts.at(-1));
+    expect(listedBuild(id)).toMatchObject({ name: 'Cable kept' });
+    expect(message()).not.toContain(SAVED_AGAIN_MESSAGE);
+    await openNew('New build in the Layout view');
+    await waitFor(() => expect(sessionStorage.getItem(TAB_BUILD_KEY)).not.toBe(id), SLOW);
+    expect(localStorage.getItem(key)).toBe(texts.at(-1));
+});
+
+it.each(['its text', 'the list'])('keeps the build open while an edit whose %s could not be saved is on the page alone, also after another tab brought the build back', async (part) => {
+    const now = await openCable();
+    const own = localStorage.getItem(buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!))!, index = localStorage.getItem(LIBRARY_KEY)!;
+    const { id, key } = deleteElsewhere();
+    const full = fullStorageFor(part === 'the list' ? LIBRARY_KEY : key);
+    await act(async () => { now().edit(setEntityAdditions([1], { crafting_speed: 2 })); });
+    await waitFor(() => expect(message()).toContain(STORAGE_FULL_MESSAGE), SLOW);
+    full.mockRestore();
+    restoreElsewhere(key, index, [own]);
+    await openNew('New build in the Layout view');
+    await waitFor(() => expect(message()).toContain(NEW_BUILD_NOT_SAVED_MESSAGE), SLOW);
+    expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe(id);
+    await act(async () => { now().edit(setEntityAdditions([1], { crafting_speed: 3 })); });
+    await waitFor(() => expect(localStorage.getItem(key)).not.toBe(own), SLOW);
+    await openNew('New build in the Layout view');
+    await waitFor(() => expect(sessionStorage.getItem(TAB_BUILD_KEY)).not.toBe(id), SLOW);
+});
+
+it('holds an edit when another tab saved newer content without warning yet, and overwrites only after warning for that exact text', async () => {
+    const now = await openCable();
+    const id = sessionStorage.getItem(TAB_BUILD_KEY)!, key = buildKey(id);
+    const own = JSON.parse(localStorage.getItem(key)!) as LayoutBuild;
+    const v2 = JSON.stringify({ ...own, setpoint: { ...own.setpoint, items_per_second: 7 } });
+    const v3 = JSON.stringify({ ...own, setpoint: { ...own.setpoint, items_per_second: 9 } });
+    // Tab A writes v2 with no storage event delivered yet
+    localStorage.setItem(key, v2);
+    await act(async () => { now().edit(setEntityAdditions([1], { crafting_speed: 2 })); });
+    await waitFor(() => expect(message()).toContain(CHANGED_ELSEWHERE_MESSAGE), SLOW);
+    expect(localStorage.getItem(key)).toBe(v2);
+    // A no-op re-emit with the same serialized build (such as a field blur) must not overwrite v2
+    await act(async () => { page.updateSetpoint!('items_per_second', own.setpoint.items_per_second); });
+    expect(localStorage.getItem(key)).toBe(v2);
+    // Unsaved edit held back also blocks opening a new build
+    await openNew('New build in the Layout view');
+    await waitFor(() => expect(message()).toContain(NEW_BUILD_NOT_SAVED_MESSAGE), SLOW);
+    expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe(id);
+    // Tab A writes v3 before Tab B's next edit (warning only covered v2)
+    localStorage.setItem(key, v3);
+    await act(async () => { now().edit(setEntityAdditions([1], { crafting_speed: 3 })); });
+    expect(localStorage.getItem(key)).toBe(v3);
+    await waitFor(() => expect(message()).toContain(CHANGED_ELSEWHERE_MESSAGE), SLOW);
+    // Next edit with warning covering v3 saves over it and unblocks New build
+    await act(async () => { now().edit(setEntityAdditions([1], { crafting_speed: 4 })); });
+    await waitFor(() => expect(recordIn(saved(), 1).overrides).toMatchObject({ crafting_speed: 4 }), SLOW);
+    await openNew('New build in the Layout view');
+    await waitFor(() => expect(sessionStorage.getItem(TAB_BUILD_KEY)).not.toBe(id), SLOW);
 });
 
 /** Opens the page again, as a reload does, and gives the editor of the build that the tab kept */
