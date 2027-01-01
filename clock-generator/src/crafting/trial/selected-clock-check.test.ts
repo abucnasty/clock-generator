@@ -238,6 +238,17 @@ describe("the check of a clock that makes its target and leaves an export belt s
         expect(check).toHaveProperty("loss.export_shortfalls", [short(expect.closeTo(2 * 60 / 90, 2), 2)]);
     });
 
+    it.each([0, 0.1373])("gives the rate of one that makes more than its target, with a productivity of %d", async productivity => {
+        // machine 1 makes two gears a window cycle where one is the target
+        const { config, windows, ...clock } = await exportClock({ taken: 3, productivity });
+        const twice = (...starts: [number, number][]) => starts.map(([start, end]) => ({ start, end }));
+        const clock_windows = { ...Object.fromEntries([...windows].map(([id, ranges]) => [id, ranges.map(range => ({ start: range.start_inclusive, end: range.end_inclusive }))])),
+            "inserter:1": twice([12, 17], [57, 62]), "inserter:2": twice([1, 8], [46, 53]) };
+        const check = checkFinishedClock(config, { ...clock, clock_windows, wired_inserters: [1, 2, 3, 4, 5], planned: { terminal_swing_count: 1 } }, quiet);
+        expect(check).toMatchObject({ answer: "falls_short", loss: { start: "judged", expected_output_items: 1, output_items_per_window_cycle: expect.closeTo(2, 2),
+            items_per_second: expect.closeTo(2 * 60 / 90, 2), rate_off_target: expect.closeTo(60 / 90, 2), export_shortfalls: [{ belt_id: 1 }] } });
+    });
+
     it.each([0, 0.1373])("keeps one whose belt gets what is taken off it, with a productivity of %d", async productivity => {
         expect(checkSelectedClock(await exportClock({ taken: 2 / 3, productivity }), quiet)).toEqual({ answer: "holds" });
     });

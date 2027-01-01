@@ -264,8 +264,10 @@ export function lossFrom(clock: CheckedClock, start: CheckedStart, logger: Logge
             const export_shortfalls = exported.length === 0 ? [] : exportLossesThatGoOn(exported, { ticks: cycles / counter.scale * counter.ticks, lead_ticks: counter.ticks },
                 recount(cycles - counter.scale, 2 * cycles + counter.scale, { machine_stock: true, stock_detail: "hands" }).machine_stock!);
             if (export_shortfalls.length > 0) {
+                // a dip that passes, or what a hand on the edge of the count moves, is no other rate; a surplus is
+                const output_items_per_window_cycle = expected_output_items - (missing < -allowed ? missing / cycles : 0);
                 logger.log(`Longer run ${at}: an export belt gets less than is taken off it over ${2 * cycles} periods, and the loss goes on`);
-                return { start: start.build, clock_tick, expected_output_items, output_items_per_window_cycle: expected_output_items, export_shortfalls };
+                return { start: start.build, clock_tick, expected_output_items, output_items_per_window_cycle, export_shortfalls };
             }
             logger.log(`Longer run ${at}: it fell short, and the loss does not go on`);
             return null;
