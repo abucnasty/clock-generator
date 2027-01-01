@@ -1,4 +1,4 @@
-import { laneHandRoomTrial, trialWithLoopWindows } from "../trial/trial-windows";
+import { laneHandRoomTrial, trialWithLoopWindows, type OutOfLoopPhaseReuse } from "../trial/trial-windows";
 import { completedAsBuiltCheck, verifiedCheck, type AsBuiltRun } from "../trial/trial-as-built";
 import { itemLabel } from '../../data/item-ref';
 import type { ItemRef } from '../../data/item-ref';
@@ -622,10 +622,12 @@ type ClockCheckExtras = Pick<ClockExportExtras, "search" | "left_open" | "valida
     through?: "long-run";
     /** Caller discards any clock that does not hold or does not have fewer wake-ups a minute than this */
     fewer_wake_ups_than?: number;
+    /** Explicit reused out-of-loop phase state handed only to ghost-wakeup round checks */
+    out_of_loop_phase_reuse?: OutOfLoopPhaseReuse;
 };
 
 export function checkedClock(plan: UnclockedRun, clock: PlannedClock, windows: Map<string, OpenRange[]>,
-    options: GenerateClockOptions, extras: undefined, discardAfterLongRun: (wakeups: number) => boolean): BlueprintGenerationResult | null;
+    options: GenerateClockOptions, extras: ClockCheckExtras | undefined, discardAfterLongRun: (wakeups: number) => boolean): BlueprintGenerationResult | null;
 
 export function checkedClock(plan: UnclockedRun, clock: PlannedClock, windows: Map<string, OpenRange[]>,
     options: GenerateClockOptions, extras: ClockCheckExtras & { fewer_wake_ups_than: number }): BlueprintGenerationResult | null;
@@ -677,8 +679,13 @@ export function checkedClock(
             let discarded = false;
             const looped = withWitnessDeciderOrder(witness, () => trialWithLoopWindows(config, windows, window_cycle, as_built_run, AS_BUILT_START_PHASES,
                 logger, options.onProgressDetail, false, options.loop_windows !== "out-of-loop", swings,
-                defer_starts || extras.fewer_wake_ups_than !== undefined
-                    ? { start_phases_deferred: defer_starts, fewer_wake_ups_than: extras.fewer_wake_ups_than, onDiscard: () => { discarded = true; } }
+                defer_starts || extras.fewer_wake_ups_than !== undefined || extras.out_of_loop_phase_reuse !== undefined
+                    ? {
+                        start_phases_deferred: defer_starts,
+                        fewer_wake_ups_than: extras.fewer_wake_ups_than,
+                        out_of_loop_phase_reuse: extras.out_of_loop_phase_reuse,
+                        onDiscard: () => { discarded = true; },
+                    }
                     : undefined));
             if (discarded) {
                 withdrawFindCheck(as_built_run.check, "dropped");

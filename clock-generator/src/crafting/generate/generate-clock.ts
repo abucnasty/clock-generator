@@ -21,7 +21,7 @@ import { ArithmeticWindowsNotApplicable, batchedSwingsWindowsByArithmetic } from
 import { estimatedOutputSwings } from "../plan/output-swing-estimate";
 import { disturbanceTrialVerdictOf } from "../trial/trial";
 import { startPhaseProofOn, withStartPhaseProof } from "../trial/trial-core";
-import { withReusedOutOfLoopPhases } from "../trial/trial-windows";
+import { newOutOfLoopPhaseReuse } from "../trial/trial-windows";
 import { OpenRange } from "../../data-types";
 import { primitiveRoundRobinPollingOptionsSupported, verifiedPrimitiveRoundRobinPollingClock } from "../candidates/round-robin-polling-primitive-verified";
 import type { PrimitiveRoundRobinPollingAttemptReport } from "../candidates/round-robin-polling-primitive-policy";
@@ -408,8 +408,11 @@ function withoutGhostWakeUps(made: MadeClocks, primary: BlueprintGenerationResul
         return { ...options, onProgressDetail: detail => report(`${of_round}: ${detail}`) };
     };
     const checkClock = checkDraft ?? (check_hands ? checkedTaktClock : checkedClock);
+    const phase_reuse = newOutOfLoopPhaseReuse();
+    const takeReused = () => { const used = phase_reuse.reused; phase_reuse.reused = false; return used; };
     const checked = (shaped_windows: Map<string, OpenRange[]>, fewer_wake_ups_than?: number) => tryTaktRetry(plan,
-        () => checkClock(ownPlan(), clock, shaped_windows, roundOptions(), fewer_wake_ups_than !== undefined ? { fewer_wake_ups_than } : undefined));
+        () => checkClock(ownPlan(), clock, shaped_windows, roundOptions(),
+            { out_of_loop_phase_reuse: phase_reuse, ...(fewer_wake_ups_than !== undefined && { fewer_wake_ups_than }) }));
     const fewer = (it: BlueprintGenerationResult, than: BlueprintGenerationResult) => (it.stability_check.as_built?.holds ?? false)
         && wakeUps(it) !== undefined && wakeUps(than) !== undefined && wakeUps(it)! < wakeUps(than)!;
     // every window shaped at once; where that does not hold or wake fewer, the windows of one inserter at a time, kept
@@ -418,43 +421,41 @@ function withoutGhostWakeUps(made: MadeClocks, primary: BlueprintGenerationResul
     const moved: GhostWindow[] = [];
     // A callback in the original check can change the inputs or register for progress before a retry begins.
     let unobserved_since_original = trialIsUnobserved?.() === true;
-    withReusedOutOfLoopPhases(takeReused => {
-        const all = checked(shaped.windows);
-        const all_reused = takeReused();
-        if (all !== null && fewer(all, primary)) {
-            best = all;
-            best_windows = shaped.windows;
-            best_reused_phase = all_reused;
-            moved.push(...shaped.shaped);
-        } else {
-            plan.logger.log(`Enable windows shaped against ${ghosts.length} ghost wakeups (${textOf(shaped.shaped)}): not used, `
-                + (all?.stability_check.as_built?.holds ? `${wakeUps(all)?.toFixed(2)} against ${wakeUps(primary)?.toFixed(2)} wakeups a minute` : "it does not hold as built"));
-            if (inserters.length > 1) for (const id of inserters) {
-                const own = new Map(best_windows);
-                own.set(id, shaped.windows.get(id)!);
-                const kept_wakeups = wakeUps(best);
-                unobserved_since_original &&= trialIsUnobserved?.() === true;
-                const previous_wakeups = !check_hands && all !== null
-                    && unobserved_since_original && kept_wakeups !== undefined && Number.isFinite(kept_wakeups)
-                    ? repeatedGhostTrialWakeups(plan, options, all, shaped.windows, own) : undefined;
-                const one = previous_wakeups === undefined || kept_wakeups === undefined ? checked(own, kept_wakeups)
-                    : checkedClock(ownPlan(), clock, own, roundOptions(), undefined, wakeups => {
-                        unobserved_since_original &&= trialIsUnobserved?.() === true;
-                        return unobserved_since_original && wakeups === previous_wakeups && wakeups >= kept_wakeups;
-                    });
-                const one_reused = takeReused();
-                const shaped_of = shaped.shaped.filter(it => it.inserter_id === id);
-                if (one !== null && fewer(one, best)) {
-                    best = one;
-                    best_windows = own;
-                    best_reused_phase = one_reused;
-                    moved.push(...shaped_of);
-                } else {
-                    plan.logger.log(`Enable windows of ${id} shaped against ghost wakeups (${textOf(shaped_of)}): not used`);
-                }
+    const all = checked(shaped.windows);
+    const all_reused = takeReused();
+    if (all !== null && fewer(all, primary)) {
+        best = all;
+        best_windows = shaped.windows;
+        best_reused_phase = all_reused;
+        moved.push(...shaped.shaped);
+    } else {
+        plan.logger.log(`Enable windows shaped against ${ghosts.length} ghost wakeups (${textOf(shaped.shaped)}): not used, `
+            + (all?.stability_check.as_built?.holds ? `${wakeUps(all)?.toFixed(2)} against ${wakeUps(primary)?.toFixed(2)} wakeups a minute` : "it does not hold as built"));
+        if (inserters.length > 1) for (const id of inserters) {
+            const own = new Map(best_windows);
+            own.set(id, shaped.windows.get(id)!);
+            const kept_wakeups = wakeUps(best);
+            unobserved_since_original &&= trialIsUnobserved?.() === true;
+            const previous_wakeups = !check_hands && all !== null
+                && unobserved_since_original && kept_wakeups !== undefined && Number.isFinite(kept_wakeups)
+                ? repeatedGhostTrialWakeups(plan, options, all, shaped.windows, own) : undefined;
+            const one = previous_wakeups === undefined || kept_wakeups === undefined ? checked(own, kept_wakeups)
+                : checkedClock(ownPlan(), clock, own, roundOptions(), { out_of_loop_phase_reuse: phase_reuse }, wakeups => {
+                    unobserved_since_original &&= trialIsUnobserved?.() === true;
+                    return unobserved_since_original && wakeups === previous_wakeups && wakeups >= kept_wakeups;
+                });
+            const one_reused = takeReused();
+            const shaped_of = shaped.shaped.filter(it => it.inserter_id === id);
+            if (one !== null && fewer(one, best)) {
+                best = one;
+                best_windows = own;
+                best_reused_phase = one_reused;
+                moved.push(...shaped_of);
+            } else {
+                plan.logger.log(`Enable windows of ${id} shaped against ghost wakeups (${textOf(shaped_of)}): not used`);
             }
         }
-    });
+    }
     if (best === primary) return primary;
     // Where the kept round reused an out-of-loop phase, run one full placement search for its windows; full search wins on a tie.
     if (best_reused_phase) {

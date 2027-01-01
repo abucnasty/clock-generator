@@ -11,7 +11,7 @@ import { OpenRange } from "../../data-types";
 import { quiet } from "../generate-blueprint-test-helpers";
 import * as trialAsBuilt from "./trial-as-built";
 import * as trial from "./trial";
-import { trialWithLoopWindows, withReusedOutOfLoopPhases } from "./trial-windows";
+import { newOutOfLoopPhaseReuse, trialWithLoopWindows } from "./trial-windows";
 import type { StockRecording } from "../wake-ups/machine-stock";
 import { ConfigSchema, type Config } from "../../config";
 import * as ghostWakeUps from "../wake-ups/wake-ups";
@@ -104,29 +104,31 @@ describe("loop windows", () => {
             });
             const completed = vi.spyOn(trialAsBuilt, "completedAsBuiltCheck").mockImplementation(() => fakeRun(false, 120, 1));
 
-            withReusedOutOfLoopPhases(() => {
-                const base = fakeRun(true, 200);
-                // First call runs the grid search and caches phase 8.
-                const first = trialWithLoopWindows(config, new Map(), 48, base, 12, quiet);
-                expect(first?.windows.get("inserter:5")?.[0]?.start_inclusive).toBe(8);
-                expect(screen_starts).toEqual([0, 4, 8, 12]);
+            const phase_reuse = newOutOfLoopPhaseReuse();
+            const base = fakeRun(true, 200);
+            // First call runs the grid search and caches phase 8.
+            const first = trialWithLoopWindows(config, new Map(), 48, base, 12, quiet, undefined, false, true, {},
+                { out_of_loop_phase_reuse: phase_reuse });
+            expect(first?.windows.get("inserter:5")?.[0]?.start_inclusive).toBe(8);
+            expect(screen_starts).toEqual([0, 4, 8, 12]);
 
-                // Second call reuses phase 8 via long-run only; in_loop discards on wakeups >= 150, so completion is skipped.
-                screen_starts.length = 0;
-                mode = "discard-in-loop";
-                const discarded = trialWithLoopWindows(config, new Map(), 48, base, 12, quiet, undefined, false, true, {}, { fewer_wake_ups_than: 150 });
-                expect(discarded).toBeNull();
-                expect(screen_starts).toEqual([]);
-                expect(completed).not.toHaveBeenCalled();
+            // Second call reuses phase 8 via long-run only; in_loop discards on wakeups >= 150, so completion is skipped.
+            screen_starts.length = 0;
+            mode = "discard-in-loop";
+            const discarded = trialWithLoopWindows(config, new Map(), 48, base, 12, quiet, undefined, false, true, {},
+                { fewer_wake_ups_than: 150, out_of_loop_phase_reuse: phase_reuse });
+            expect(discarded).toBeNull();
+            expect(screen_starts).toEqual([]);
+            expect(completed).not.toHaveBeenCalled();
 
-                // Third call: hinted_run (120) can beat 150 and in_loop fails, so completion runs; completion fails and falls back to phase 12.
-                mode = "complete-fail";
-                const fallback = trialWithLoopWindows(config, new Map(), 48, base, 12, quiet, undefined, false, true, {}, { fewer_wake_ups_than: 150 });
-                expect(completed).toHaveBeenCalledTimes(1);
-                expect(screen_starts).toEqual([0, 4, 8, 12]);
-                expect(fallback?.windows.get("inserter:5")?.[0]?.start_inclusive).toBe(12);
-                expect(verified).toHaveBeenCalled();
-            });
+            // Third call: hinted_run (120) can beat 150 and in_loop fails, so completion runs; completion fails and falls back to phase 12.
+            mode = "complete-fail";
+            const fallback = trialWithLoopWindows(config, new Map(), 48, base, 12, quiet, undefined, false, true, {},
+                { fewer_wake_ups_than: 150, out_of_loop_phase_reuse: phase_reuse });
+            expect(completed).toHaveBeenCalledTimes(1);
+            expect(screen_starts).toEqual([0, 4, 8, 12]);
+            expect(fallback?.windows.get("inserter:5")?.[0]?.start_inclusive).toBe(12);
+            expect(verified).toHaveBeenCalled();
         });
 
         it("never discards a winning underlying run when a reused phase holds long-run at a worse cost but fails starts", () => {
@@ -146,24 +148,26 @@ describe("loop windows", () => {
             const completed = vi.spyOn(trialAsBuilt, "completedAsBuiltCheck").mockImplementation(() => fakeRun(false, 180, 1));
             const onDiscard = vi.fn();
 
-            withReusedOutOfLoopPhases(() => {
-                const first = trialWithLoopWindows(config, new Map(), 48, fakeRun(true, 200), 12, quiet);
-                expect(first?.windows.get("inserter:5")?.[0]?.start_inclusive).toBe(8);
-                primed = true;
+            const phase_reuse = newOutOfLoopPhaseReuse();
+            const first = trialWithLoopWindows(config, new Map(), 48, fakeRun(true, 200), 12, quiet, undefined, false, true, {},
+                { out_of_loop_phase_reuse: phase_reuse });
+            expect(first?.windows.get("inserter:5")?.[0]?.start_inclusive).toBe(8);
+            primed = true;
 
-                // Underlying run beats incumbent (120 < 150): must not defer-discard or call onDiscard.
-                const result = trialWithLoopWindows(config, new Map([["inserter:1", [OpenRange.from(0, 2)]]]), 48,
-                    fakeRun(true, 120), 12, quiet, undefined, false, true, {}, { fewer_wake_ups_than: 150, onDiscard });
-                expect(result).toBeNull();
-                expect(onDiscard).not.toHaveBeenCalled();
+            // Underlying run beats incumbent (120 < 150): must not defer-discard or call onDiscard.
+            const result = trialWithLoopWindows(config, new Map([["inserter:1", [OpenRange.from(0, 2)]]]), 48,
+                fakeRun(true, 120), 12, quiet, undefined, false, true, {},
+                { fewer_wake_ups_than: 150, out_of_loop_phase_reuse: phase_reuse, onDiscard });
+            expect(result).toBeNull();
+            expect(onDiscard).not.toHaveBeenCalled();
 
-                // Even when underlying run cannot win (200 >= 150) and own is empty, completion runs and falls back without onDiscard.
-                const result_no_own = trialWithLoopWindows(config, new Map([["inserter:1", [OpenRange.from(0, 2)]]]), 48,
-                    fakeRun(true, 200), 12, quiet, undefined, false, true, {}, { fewer_wake_ups_than: 150, onDiscard });
-                expect(result_no_own).toBeNull();
-                expect(completed).toHaveBeenCalledTimes(1);
-                expect(onDiscard).not.toHaveBeenCalled();
-            });
+            // Even when underlying run cannot win (200 >= 150) and own is empty, completion runs and falls back without onDiscard.
+            const result_no_own = trialWithLoopWindows(config, new Map([["inserter:1", [OpenRange.from(0, 2)]]]), 48,
+                fakeRun(true, 200), 12, quiet, undefined, false, true, {},
+                { fewer_wake_ups_than: 150, out_of_loop_phase_reuse: phase_reuse, onDiscard });
+            expect(result_no_own).toBeNull();
+            expect(completed).toHaveBeenCalledTimes(1);
+            expect(onDiscard).not.toHaveBeenCalled();
         });
     });
 
@@ -418,6 +422,67 @@ describe("loop windows", () => {
             expect(second.stability_check.as_built?.wake_ups?.wake_ups_per_minute).toBe(120);
             expect(second.clock_windows["inserter:3"]?.[0]?.start).toBe(4);
             expect(stage_screens[1]).toEqual([0, 4, 8]);
+        });
+
+        it.each([
+            { label: "nested from logger on tie (150 vs 150)", trigger: "logger" as const, cost_4: 150, cost_8: 150 },
+            { label: "nested from onProgressDetail on cost difference (120 vs 180)", trigger: "progress" as const, cost_4: 120, cost_8: 180 },
+        ])("isolates phase reuse across a nested generation called from a callback: $label", ({ trigger, cost_4, cost_8 }) => {
+            const { config, shapeOf } = setupGhostHarness();
+            vi.spyOn(loopWindows, "inLoopInserterWindows").mockReturnValue(new Map());
+
+            const screens_by_depth: number[][] = [[], []];
+            let depth = 0;
+            vi.spyOn(trialAsBuilt, "verifiedCheck").mockImplementation((kind, _cfg, cand, _c, _l, _p, report) => {
+                report?.(1, 12);
+                const shape = shapeOf(cand);
+                const phase = cand.get("inserter:3")?.[0]?.start_inclusive ?? -1;
+                if (kind === "check") return fakeRun(true, shape === "i1" ? 190 : 250);
+                if (shape === "primary") return fakeRun(phase === 8, 200);
+                if (shape === "both") return fakeRun(phase === 8, 210);
+                if (shape === "i1") {
+                    if (kind === "screen") {
+                        screens_by_depth[depth].push(phase);
+                        return fakeRun(phase === 0 || phase === 4 || phase === 8, 200);
+                    }
+                    if (phase === 4) return fakeRun(true, cost_4);
+                    if (phase === 8) return fakeRun(true, cost_8);
+                }
+                return fakeRun(false, 250);
+            });
+
+            let nested: ReturnType<typeof generateClockForConfig> | undefined;
+            const runNestedOnce = () => {
+                if (nested !== undefined) return;
+                depth = 1;
+                try {
+                    nested = generateClockForConfig(config, { verify_as_built: true, logger: quiet });
+                } finally {
+                    depth = 0;
+                }
+            };
+            const outer_logger = {
+                ...quiet,
+                log(msg: string) {
+                    if (trigger === "logger" && msg.includes("not used")) runNestedOnce();
+                },
+            };
+            const outer = generateClockForConfig(config, {
+                verify_as_built: true,
+                logger: outer_logger,
+                onProgressDetail: detail => {
+                    if (trigger === "progress" && detail.startsWith("Ghost round 2")) runNestedOnce();
+                },
+            });
+
+            expect(nested).toBeDefined();
+            // Both outer and nested generations run their final full placement search on i1 and pick phase 4 at cost_4.
+            expect(nested!.stability_check.as_built?.wake_ups?.wake_ups_per_minute).toBe(cost_4);
+            expect(nested!.clock_windows["inserter:3"]?.[0]?.start).toBe(4);
+            expect(screens_by_depth[1]).toEqual([0, 4, 8]);
+            expect(outer.stability_check.as_built?.wake_ups?.wake_ups_per_minute).toBe(cost_4);
+            expect(outer.clock_windows["inserter:3"]?.[0]?.start).toBe(4);
+            expect(screens_by_depth[0]).toEqual([0, 4, 8]);
         });
     });
 });
