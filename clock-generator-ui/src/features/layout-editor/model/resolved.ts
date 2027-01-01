@@ -73,7 +73,7 @@ type RowFacts = Pick<BuildFacts, 'whole_row_index' | 'held_back_rows'> & Partial
 type ResolvedFacts = Pick<BuildFacts, 'stated_map' | 'belt_line_of' | 'whole_row_index' | 'held_back_rows' | 'beltOf'> & Partial<Pick<BuildFacts, 'held_back_belts' | 'read_entity_type_of' | 'inserter_hands'>>;
 
 /** True when the last read had a different entity prototype at this entity number (reused highest number or type change). */
-const hasStaleReadType = (entity: EditorEntity, facts: Pick<RowFacts, 'read_entity_type_of'>): boolean => {
+export const hasStaleReadType = (entity: EditorEntity, facts: Pick<RowFacts, 'read_entity_type_of'>): boolean => {
     const prev = facts.read_entity_type_of?.get(entity.entity_number);
     return prev !== undefined && prev !== entity.prototype;
 };
@@ -350,8 +350,8 @@ export interface InserterFiltersOrigin {
     origin: InserterFilterOrigin;
     /** Consistent short origin label shared across General, Connections, and List */
     label: 'Automatic' | 'Set' | 'Block list' | 'No filter (set by hand)';
-    /** Shown when `items` is empty so a user-set mode (like Block list) is never replaced with "No items inferred" */
-    empty_label: 'No items inferred' | 'None (Block list)' | 'No filter (set by hand)';
+    /** Shown when `items` is empty so the origin stays visible whether automatic, blocked, or cleared */
+    empty_label: 'Automatic · No items inferred' | 'None (Block list)' | 'No filter (set by hand)' | 'Set';
 }
 
 /**
@@ -371,8 +371,8 @@ export function inserterFiltersOriginOf(
     }
     if (stated !== undefined) {
         if (stated.length === 0) return { items: [], origin: 'set-empty', label: 'No filter (set by hand)', empty_label: 'No filter (set by hand)' };
-        return { items: [...stated], origin: 'set', label: 'Set', empty_label: 'No items inferred' };
+        return { items: [...stated], origin: 'set', label: 'Set', empty_label: 'Set' };
     }
     const items = inferred.length > 0 ? [...inferred] : (row?.filters?.filter(isItemRef) ?? []);
-    return { items, origin: 'automatic', label: 'Automatic', empty_label: 'No items inferred' };
+    return { items, origin: 'automatic', label: 'Automatic', empty_label: 'Automatic · No items inferred' };
 }

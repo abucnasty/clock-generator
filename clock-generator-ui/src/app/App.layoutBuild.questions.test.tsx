@@ -353,19 +353,26 @@ it('hides answered questions with Updating while reading, and clears Updating if
     await waitFor(() => expect(document.querySelector('[data-layout-question="lane-item:10:1"]')).not.toBeNull(), SLOW);
     await waitFor(() => expect(header().getByText(/2 problems/i)).toBeTruthy(), SLOW);
 
-    // Hold the next read while answering lane 1
-    let release!: () => void;
-    beforeRead = () => new Promise(resolve => { release = resolve; });
+    // Hold the next read while answering lane 1 and then lane 2 (the final blocking question)
+    const releases: (() => void)[] = [];
+    beforeRead = () => new Promise<void>(resolve => { releases.push(resolve); });
     await click(within(document.querySelector<HTMLElement>('[data-layout-question="lane-item:10:1"]')!).getByRole('button', { name: /Copper cable/i }));
     // Answered question is gone from open immediately, Updating… shows, and Header drops from 2 to 1 in lockstep
     expect(document.querySelector('[data-layout-question="lane-item:10:1"]')).toBeNull();
     expect(document.querySelector('[data-layout-updating]')).not.toBeNull();
     await waitFor(() => expect(header().getByText(/1 problem/i)).toBeTruthy(), SLOW);
 
+    // Answer the final blocking question while the read is still held: only Updating… shows, never a fabricated "The build is not complete"
+    await click(within(document.querySelector<HTMLElement>('[data-layout-question="lane-item:10:2"]')!).getByRole('button', { name: /Iron plate/i }));
+    expect(document.querySelector('[data-layout-question]')).toBeNull();
+    expect(document.querySelector('[data-layout-updating]')).not.toBeNull();
+    await waitFor(() => expect(header().queryByText(/problem/i)).toBeNull(), SLOW);
+    expect(issuesBox()?.textContent).not.toContain('The build is not complete');
+
     // If the held read comes back refused, Updating… clears, stale questions do not reappear, and Header & Panel agree on 1 problem
     overrideRead = async () => ({ kind: 'refused', reason: 'Simulated read refusal.' });
     beforeRead = async () => {};
-    await act(async () => { release(); });
+    await act(async () => { for (const release of releases) release(); });
     await waitFor(() => expect(document.querySelector('[data-layout-updating]')).toBeNull(), SLOW);
     expect(issuesBox()?.textContent).toContain('Simulated read refusal.');
     expect(document.querySelector('[data-layout-question]')).toBeNull();

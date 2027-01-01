@@ -12,7 +12,7 @@ import { burnsFuel, craftingMachineOf, fuelsOf, machineSpeedText } from '@/utils
 import { formatNumberText } from '@/utils/numberText';
 import { useBuildEditor } from '../editorPart';
 import { listedOf, type EntityOf } from '../model/entities';
-import { calculatedValueOr, resolvedFieldOf } from '../model/resolved';
+import { calculatedValueOr, hasStaleReadType, resolvedFieldOf } from '../model/resolved';
 import { RateSwitch } from '../pictureLayers/RateSwitch';
 import { EndOf, Facts } from './cells';
 import { EntityTable, type EntityColumn } from './EntityTable';
@@ -43,10 +43,15 @@ function MachineDetails({ entity }: { entity: Machine }) {
     const { output_transfers, output_generation_issues, output_transfers_loading, getRecipeInfo } = useConfigurationState();
     const selectInserter = useSelectInserter();
     const { row } = entity;
-    if (row === null) return <Typography variant="body2">Choose a recipe to see what it takes and makes.</Typography>;
+    const fuel_res = resolvedFieldOf(entity, build_facts, 'fuel');
+    if (row === null) {
+        return <Box sx={{ display: 'grid', gap: 1 }}>
+            <Typography variant="body2">Choose a recipe to see what it takes and makes.</Typography>
+            {fuel_res.is_stated && <Facts facts={[['Fuel', <FuelChoice key="fuel" set={fuel_res.value ?? undefined} />]]} />}
+        </Box>;
+    }
     const recipe = row.recipe === null ? null : getRecipeInfo(row.recipe);
     const facts = figures?.facts ?? null;
-    const fuel_res = resolvedFieldOf(entity, build_facts, 'fuel');
     const known = craftingMachineOf(crafting_machines, row.prototype);
     // until the engine has named the fuel, an inserter that brings one is not without a use
     const mayBeFuel = (item: ItemRef) => facts === null && !fuel_res.is_stated && (known === undefined || fuelsOf(row, crafting_machines).includes(item.name));
@@ -98,14 +103,20 @@ export function MachinesTable() {
     const { lead, columns: compared, figuresOf } = useMachineColumns(machines);
     const columns = useMemo((): EntityColumn<Machine>[] => {
         const [flow, ...rest] = compared;
-        const burners = machines.some(({ row }) => row !== null && burnsFuel(row, crafting_machines));
+        const burners = machines.some(machine =>
+            (machine.row !== null && burnsFuel(machine.row, crafting_machines))
+            || resolvedFieldOf(machine, facts, 'energy_consumption_bonus').is_stated);
         return [
             { ...flow, cell: machine => <>{flow.cell(machine)}<RouteNote machine={machine} /></> },
             ...rest,
             ...(burners ? [{ key: 'energy', header: 'Energy', title: 'Energy consumption', align: 'right', cell: machine => {
-                if (machine.row === null || !burnsFuel(machine.row, crafting_machines)) return '—';
+                if (machine.row === null && hasStaleReadType(machine, facts)) return '—';
                 const resolved = resolvedFieldOf(machine, facts, 'energy_consumption_bonus');
-                return <OverrideValue entity={machine} name="energy_consumption_bonus" label="Energy consumption" value={percentText(machine.row.energy_consumption_bonus ?? 0)}
+                const val = machine.row !== null && burnsFuel(machine.row, crafting_machines)
+                    ? (machine.row.energy_consumption_bonus ?? 0)
+                    : (resolved.is_stated ? resolved.value : null);
+                if (val === null) return '—';
+                return <OverrideValue entity={machine} name="energy_consumption_bonus" label="Energy consumption" value={percentText(val)}
                     calculated={textOr(calculatedValueOr(resolved, 0) ?? undefined, percentText)} />;
             } } satisfies EntityColumn<Machine>] : []),
             { key: 'load', header: 'Load', title: 'Share of the most it can make that the setpoint needs. Shown for the rates at target.', align: 'right', cell: machine => {

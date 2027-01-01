@@ -117,14 +117,15 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     );
 
     const effective_read = layout.read ?? last?.read ?? null;
-    const build_state = useMemo((): BuildState => {
-        const next = buildStateOf({ build, read: effective_read }, rows.setpoint, validation_issues, {
+    const build_state = useMemo((): BuildState => buildStateOf(
+        { build, read: effective_read },
+        rows.setpoint,
+        validation_issues,
+        {
             itemLabel, entities, all_validation_issues: validation_issues, pending_question_keys,
-        });
-        // While a freshly answered question's read is still in flight, do not flash Ready before the new read settles
-        if (layout.read === null && next.kind === 'ready' && pending_question_keys.size > 0) return { kind: 'reading' };
-        return next;
-    }, [build, effective_read, layout.read, rows.setpoint, validation_issues, itemLabel, entities, pending_question_keys]);
+            reading: layout.read === null,
+        },
+    ), [build, effective_read, layout.read, rows.setpoint, validation_issues, itemLabel, entities, pending_question_keys]);
     useLayoutEffect(() => {
         publishBuildState({ build, setpoint: rows.setpoint, validation_issues, state: build_state });
     }, [build, rows.setpoint, validation_issues, build_state]);
@@ -310,10 +311,10 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     }, [redo, keepFocus]);
     const tool = active_held?.key ?? null;
     const build_editor = useMemo((): BuildEditor => ({
-        view, narrow, build, facts, build_state, open_questions, pending_questions, entities, entityOf, scene, selection, select, selected, pointed, point,
+        view, narrow, build, facts, build_state, open_questions, entities, entityOf, scene, selection, select, selected, pointed, point,
         edit, tryEdit, edit_data, undo: undoWithFocus, redo: redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
         rate_view, setRateView, rates, rates_error, setpoint_limits, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab,
-    }), [view, narrow, build, facts, build_state, open_questions, pending_questions, entities, entityOf, scene, selection, select, selected, pointed, point, edit, tryEdit, edit_data, undoWithFocus, redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
+    }), [view, narrow, build, facts, build_state, open_questions, entities, entityOf, scene, selection, select, selected, pointed, point, edit, tryEdit, edit_data, undoWithFocus, redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
         rate_view, setRateView, rates, rates_error, setpoint_limits, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab]);
     const editor = useMemo((): Editor => ({ ...build_editor, camera, shown_camera }), [build_editor, camera, shown_camera]);
     useLayoutEffect(() => { current.current = editor; });

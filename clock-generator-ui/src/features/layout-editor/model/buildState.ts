@@ -51,6 +51,8 @@ export interface BuildStateOptions {
     entities?: readonly EditorEntity[];
     all_validation_issues?: readonly BuildValidationIssue[];
     pending_question_keys?: ReadonlySet<string>;
+    /** True while the page is waiting for a newer read than the one passed in `read` (edit, answer, undo, research). */
+    reading?: boolean;
 }
 
 const WHOLE_COPIES = 'Copies must be a whole number. To clock a part of a copy, paste the whole build and set Copies to 1.';
@@ -142,7 +144,6 @@ interface BlockingSource {
 
 function blockingStateFrom(source: BlockingSource): BuildState {
     if (source.is_empty) return { kind: 'empty' };
-    if (source.read_state === 'reading') return { kind: 'reading' };
     if ((source.read_state === 'failed' || source.read_state === 'refused' || source.read_state === 'problem') && source.read_error !== null) {
         return {
             kind: 'problems',
@@ -320,6 +321,8 @@ function blockingStateFrom(source: BlockingSource): BuildState {
     }
 
     if (found.length > 0) return { kind: 'problems', problems: found };
+    // While waiting for a newer read (for any reason), never invent "The build is not complete" or prematurely show Ready
+    if (source.read_state === 'reading') return { kind: 'reading' };
     if (!source.read_ready) {
         return {
             kind: 'problems',
@@ -385,7 +388,7 @@ export function buildStateOf(
     });
     return blockingStateFrom({
         is_empty: false,
-        read_state: 'current',
+        read_state: options.reading ? 'reading' : 'current',
         read_error: null,
         read_ready: read.status === 'ready',
         notes: read.build.notes,

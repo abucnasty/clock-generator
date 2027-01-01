@@ -6,7 +6,7 @@ import { CHEST_TYPE_LABELS, isBufferChest, isContainerChest, isInfinityChest, is
 import { useBuildEditor } from '../editorPart';
 import { inserterCountsOf, listedOf, type EntityOf } from '../model/entities';
 import { overridesOf } from '../model/overrides';
-import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
+import { calculatedValueOf, hasStaleReadType, resolvedFieldOf } from '../model/resolved';
 import { useEntityWords } from '../useEntityWords';
 import { EntityTile, Facts, Items, ItemWith, Quiet } from './cells';
 import { EntityTable, type EntityColumn } from './EntityTable';
@@ -74,9 +74,20 @@ export function ChestsTable() {
         { key: 'items', header: 'Items', cell: chest => <ChestItems chest={chest} /> },
         { key: 'settings', header: 'Settings', cell: chest => {
             const { row } = chest;
-            if (row === null) return '—';
             const resolved_speed = resolvedFieldOf(chest, facts, 'crafting_speed');
             const resolved_prod = resolvedFieldOf(chest, facts, 'productivity');
+            if (row === null) {
+                if (hasStaleReadType(chest, facts)) return '—';
+                const stated_overrides = [
+                    resolved_speed.is_stated && resolved_speed.value !== null && <Box key="crafting_speed" component="span" sx={{ display: 'block' }}>
+                        <OverrideValue entity={chest} name="crafting_speed" label="Crafting speed" value={timesText(resolved_speed.value)} calculated={textOr(calculatedValueOf(resolved_speed) ?? undefined, timesText)} />
+                    </Box>,
+                    resolved_prod.is_stated && resolved_prod.value !== null && <Box key="productivity" component="span" sx={{ display: 'block' }}>
+                        <OverrideValue entity={chest} name="productivity" label="Productivity" value={percentText(resolved_prod.value)} calculated={textOr(calculatedValueOf(resolved_prod) ?? undefined, percentText)} />
+                    </Box>,
+                ].filter(Boolean);
+                return stated_overrides.length > 0 ? <><Quiet>Left out of the clock</Quiet>{stated_overrides}</> : '—';
+            }
             return <>
                 <ChestSettings row={row} />
                 {isRocketSilo(row) && overridesOf(chest).map(({ name, label }) => <Box key={name} component="span" sx={{ display: 'block' }}>

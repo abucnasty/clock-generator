@@ -68,7 +68,7 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
     const { itemLabel } = useGameNames();
     const announce = useAnnounce();
 
-    const { open_questions, pending_questions } = editor;
+    const { open_questions } = editor;
     const { problems, ground_notes, unused_notes, notes_and_warnings } = useMemo(() => collectIssues({
         entities: editor.entities,
         entityOf: editor.entityOf,
@@ -122,7 +122,7 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
         }
     }, [reveal, revealed_index, editor.facts.read_state]);
 
-    const updating = editor.facts.read_state === 'reading' && pending_questions.length > 0;
+    const updating = editor.facts.read_state === 'reading';
     const total_notes = unused_notes.length + notes_and_warnings.length;
     const has_anything = open_questions.length > 0 || updating || problems.length > 0 || ground_notes.length > 0 || total_notes > 0;
     const focused_in_panel = useRef(false);

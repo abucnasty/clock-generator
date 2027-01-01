@@ -10,7 +10,7 @@ import { formatNumberText } from '@/utils/numberText';
 import { EntityIcon } from '../EntityIcon';
 import { useBuildEditor } from '../editorPart';
 import { inserterCountsOf, listedOf, type EntityOf } from '../model/entities';
-import { resolvedFieldOf } from '../model/resolved';
+import { hasStaleReadType, resolvedFieldOf } from '../model/resolved';
 import { Facts, ItemWith, Quiet } from './cells';
 import { EntityTable, type EntityColumn } from './EntityTable';
 
@@ -29,15 +29,57 @@ function LaneCell({ lane }: { lane: Lane | undefined }) {
     return <ItemWith item={lane.ingredient}><span aria-hidden><GameName id={lane.ingredient} with_quality_pip /></span><Quiet>{`×${lane.stack_size}`}</Quiet></ItemWith>;
 }
 
+function LeftOutLaneCell({ belt, lane }: { belt: Belt; lane: 1 | 2 }) {
+    const { facts } = useBuildEditor();
+    if (hasStaleReadType(belt, facts)) return <>—</>;
+    const item_res = resolvedFieldOf(belt, facts, 'item', lane);
+    const stack_res = resolvedFieldOf(belt, facts, 'stack_size', lane);
+    if (!item_res.is_stated && !stack_res.is_stated) return <>—</>;
+    if (item_res.value !== null) {
+        return <ItemWith item={item_res.value}>
+            <span aria-hidden><GameName id={item_res.value} with_quality_pip /></span>
+            {stack_res.value !== null && <Quiet>{`×${stack_res.value}`}</Quiet>}
+        </ItemWith>;
+    }
+    return <Quiet>{item_res.is_stated ? 'empty · set' : `×${stack_res.value}`}</Quiet>;
+}
+
 /** What each lane does at its end, brings and is shared with */
 function BeltDetails({ entity }: { entity: Belt }) {
     const { row } = entity;
     const { facts } = useBuildEditor();
     const { itemLabel } = useGameNames();
     const { lane_facts, config: { setpoint: { copies } } } = useConfigurationState();
-    if (row === null) return <Typography variant="body2">No inserter reaches this belt.</Typography>;
-    const strategy = BELT_STRATEGIES.find(({ value }) => value === (row.strategy ?? 'normal'))!;
     const flow = resolvedFieldOf(entity, facts, 'flow_direction');
+    if (row === null) {
+        const flow_label = FLOW_DIRECTIONS.find(({ value }) => value === flow.value)?.label;
+        const lane_blocks = ([1, 2] as const).map(lane_num => {
+            const item_res = resolvedFieldOf(entity, facts, 'item', lane_num);
+            const stack_res = resolvedFieldOf(entity, facts, 'stack_size', lane_num);
+            const end_res = resolvedFieldOf(entity, facts, 'lane_end', lane_num);
+            const supply_res = resolvedFieldOf(entity, facts, 'supply_rate', lane_num);
+            const sharing_res = resolvedFieldOf(entity, facts, 'sharing', lane_num);
+            const secondary_res = resolvedFieldOf(entity, facts, 'secondary_setpoint', lane_num);
+            const entries = [
+                item_res.is_stated && ['Item', item_res.value ? <GameName key="item" id={item_res.value} /> : <>empty <Quiet>set</Quiet></>] as const,
+                stack_res.is_stated && stack_res.value !== null && ['Stack size', <>{stack_res.value} <Quiet>override</Quiet></>] as const,
+                end_res.is_stated && [LANE_FACT_COPY.laneEnd, byOrigin(true, end_res.value ? LANE_FACT_COPY.ends[end_res.value] : undefined)] as const,
+                supply_res.is_stated && ['Supply rate', byOrigin(true, supply_res.value === null ? undefined : perSecond(supply_res.value))] as const,
+                sharing_res.is_stated && [LANE_FACT_COPY.sharing, byOrigin(true, sharing_res.value ? LANE_FACT_COPY.sharings[sharing_res.value] : undefined)] as const,
+                secondary_res.is_stated && ['Consumed', byOrigin(true, secondary_res.value === null ? undefined : perSecond(secondary_res.value))] as const,
+            ].filter((entry): entry is Exclude<typeof entry, false> => entry !== false);
+            return entries.length === 0 ? null : <Box key={lane_num} component="section" aria-label={`Lane ${lane_num}`}>
+                <Typography component="h4" variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>Lane {lane_num}</Typography>
+                <Facts facts={entries} />
+            </Box>;
+        }).filter(block => block !== null);
+        return <Box sx={{ display: 'grid', gap: 1.5 }}>
+            <Typography variant="body2">No inserter reaches this belt.</Typography>
+            {flow.is_stated && <Facts facts={[['Flow direction', byOrigin(true, flow_label)]]} />}
+            {lane_blocks.length > 0 && <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))' }}>{lane_blocks}</Box>}
+        </Box>;
+    }
+    const strategy = BELT_STRATEGIES.find(({ value }) => value === (row.strategy ?? 'normal'))!;
     const flow_label = FLOW_DIRECTIONS.find(({ value }) => value === (flow.value ?? row.flow_direction))?.label;
     const stated_belt = facts.beltOf(entity);
     return <Box sx={{ display: 'grid', gap: 2 }}>
@@ -108,8 +150,8 @@ export function BeltsTable() {
     const belts = useMemo(() => listedOf(entities, ['belt']) as Belt[], [entities]);
     const countOf = useMemo(() => inserterCountsOf(entities), [entities]);
     const columns = useMemo((): EntityColumn<Belt>[] => [
-        { key: 'lane-1', header: 'Lane 1', cell: ({ row }) => row === null ? '—' : <LaneCell lane={row.lanes[0]} /> },
-        { key: 'lane-2', header: 'Lane 2', cell: ({ row }) => row === null ? '—' : <LaneCell lane={row.lanes[1]} /> },
+        { key: 'lane-1', header: 'Lane 1', cell: belt => belt.row === null ? <LeftOutLaneCell belt={belt} lane={1} /> : <LaneCell lane={belt.row.lanes[0]} /> },
+        { key: 'lane-2', header: 'Lane 2', cell: belt => belt.row === null ? <LeftOutLaneCell belt={belt} lane={2} /> : <LaneCell lane={belt.row.lanes[1]} /> },
         { key: 'role', header: 'Used as', cell: belt => <BeltRole belt={belt} /> },
         { key: 'inserters', header: 'Inserters', title: 'How many take from it or drop on it', align: 'right', cell: belt => countOf(belt) },
     ], [countOf]);

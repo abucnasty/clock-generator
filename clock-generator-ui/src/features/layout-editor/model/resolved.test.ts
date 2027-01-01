@@ -560,17 +560,153 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
             stated: {},
         } as unknown as Extract<EditorEntity, { kind: 'inserter' }>;
 
-        expect(inserterFiltersOriginOf(base, base.row, [iron])).toEqual({ items: [iron], origin: 'automatic', label: 'Automatic', empty_label: 'No items inferred' });
-        expect(inserterFiltersOriginOf(base, base.row, [])).toEqual({ items: [iron], origin: 'automatic', label: 'Automatic', empty_label: 'No items inferred' });
+        expect(inserterFiltersOriginOf(base, base.row, [iron])).toEqual({ items: [iron], origin: 'automatic', label: 'Automatic', empty_label: 'Automatic · No items inferred' });
+        expect(inserterFiltersOriginOf(base, base.row, [])).toEqual({ items: [iron], origin: 'automatic', label: 'Automatic', empty_label: 'Automatic · No items inferred' });
 
         const with_filter = { ...base, stated: { filters: [copper] } } as typeof base;
-        expect(inserterFiltersOriginOf(with_filter, base.row, [iron])).toEqual({ items: [copper], origin: 'set', label: 'Set', empty_label: 'No items inferred' });
+        expect(inserterFiltersOriginOf(with_filter, base.row, [iron])).toEqual({ items: [copper], origin: 'set', label: 'Set', empty_label: 'Set' });
 
         const with_block = { ...base, stated: { filters: [copper], filter_mode: 'blacklist' as const } } as typeof base;
         expect(inserterFiltersOriginOf(with_block, base.row, [iron, copper])).toEqual({ items: [iron], origin: 'blacklist', label: 'Block list', empty_label: 'None (Block list)' });
         // blocking the sole available item leaves items empty while keeping the Block list origin visible
         expect(inserterFiltersOriginOf(with_block, base.row, [copper])).toEqual({ items: [], origin: 'blacklist', label: 'Block list', empty_label: 'None (Block list)' });
 
-        expect(inserterFiltersOriginOf(base, base.row, [iron])).toEqual({ items: [iron], origin: 'automatic', label: 'Automatic', empty_label: 'No items inferred' });
+        expect(inserterFiltersOriginOf(base, base.row, [iron])).toEqual({ items: [iron], origin: 'automatic', label: 'Automatic', empty_label: 'Automatic · No items inferred' });
+    });
+
+    it.each([
+        ['inserter filters (allow list)', 'in', 'set'],
+        ['inserter filters (allow list)', 'left-out', 'set'],
+        ['inserter filters (block list)', 'in', 'blacklist'],
+        ['inserter filters (block list)', 'left-out', 'blacklist'],
+        ['inserter filters (cleared)', 'in', 'set-empty'],
+        ['inserter filters (cleared)', 'left-out', 'set-empty'],
+        ['inserter filters (automatic)', 'in', 'automatic'],
+        ['inserter filters (automatic)', 'left-out', 'automatic'],
+        ['inserter override_stack_size', 'in', 'stated'],
+        ['inserter override_stack_size', 'left-out', 'stated'],
+        ['inserter front_end_supply', 'in', 'stated'],
+        ['inserter front_end_supply', 'left-out', 'stated'],
+        ['inserter enable_control', 'in', 'stated'],
+        ['inserter enable_control', 'left-out', 'stated'],
+        ['machine crafting_speed', 'in', 'stated'],
+        ['machine crafting_speed', 'left-out', 'stated'],
+        ['machine productivity', 'in', 'stated'],
+        ['machine productivity', 'left-out', 'stated'],
+        ['machine fuel', 'in', 'stated'],
+        ['machine fuel', 'left-out', 'stated'],
+        ['machine energy_consumption_bonus', 'in', 'stated'],
+        ['machine energy_consumption_bonus', 'left-out', 'stated'],
+        ['drill ore', 'in', 'stated'],
+        ['drill ore', 'left-out', 'stated'],
+        ['drill speed_bonus', 'in', 'stated'],
+        ['drill speed_bonus', 'left-out', 'stated'],
+        ['drill productivity', 'in', 'stated'],
+        ['drill productivity', 'left-out', 'stated'],
+        ['belt flow_direction', 'in', 'stated'],
+        ['belt flow_direction', 'left-out', 'stated'],
+        ['belt lane item', 'in', 'stated'],
+        ['belt lane item', 'left-out', 'stated'],
+        ['belt lane stack_size', 'in', 'stated'],
+        ['belt lane stack_size', 'left-out', 'stated'],
+        ['rocket-silo crafting_speed', 'in', 'stated'],
+        ['rocket-silo crafting_speed', 'left-out', 'stated'],
+    ] as const)('reports origin from the entity whether in the clock or left out: %s (%s)', (setting, presence, expected) => {
+        const iron = itemRef('iron-plate');
+        const coal = itemRef('coal');
+        const ore = itemRef('iron-ore');
+        const empty_facts = {
+            stated_map: new Map(),
+            belt_line_of: new Map(),
+            inserter_hands: new Map(),
+            read_entity_type_of: new Map(),
+            whole_rows: null,
+            whole_row_index: null,
+            held_back_rows: null,
+            held_back_belts: new Map(),
+            beltOf: () => ({
+                line: 1, tiles: [1],
+                flow_direction: [{ value: 4 as const, tiles: [1] }],
+                lanes: [
+                    { lane: 1 as const, at: 0 as const, stated: { item: [{ value: iron, tiles: [1] }], stack_size: [{ value: 2, tiles: [1] }] } },
+                    { lane: 2 as const, at: 1 as const, stated: {} },
+                ] as const,
+            }),
+        };
+        const withRow = <T extends Record<string, unknown>>(row: T): T | null => presence === 'in' ? row : null;
+
+        if (setting.startsWith('inserter filters')) {
+            const stated = expected === 'set' ? { filters: [iron] }
+                : expected === 'blacklist' ? { filters: [iron], filter_mode: 'blacklist' as const }
+                    : expected === 'set-empty' ? { filters: [] }
+                        : {};
+            const row = withRow({ id: 1, _uuid: 'u1', source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, filters: [iron] });
+            const entity = {
+                key: 'entity:1', label: 'Inserter 1', id: 1, kind: 'inserter', prototype: 'stack-inserter',
+                placed: { entity_number: 1, name: 'stack-inserter', position: { x: 0.5, y: 0.5 } },
+                row, stated,
+            } as unknown as Extract<EditorEntity, { kind: 'inserter' }>;
+            const origin = inserterFiltersOriginOf(entity, entity.row, presence === 'in' ? [iron] : []);
+            expect(origin.origin).toBe(expected);
+            if (expected === 'blacklist') expect(origin.empty_label).toBe('None (Block list)');
+            if (expected === 'set-empty') expect(origin.empty_label).toBe('No filter (set by hand)');
+            if (expected === 'automatic') expect(origin.empty_label).toBe('Automatic · No items inferred');
+            return;
+        }
+        if (setting.startsWith('inserter ')) {
+            const field = setting.slice('inserter '.length) as 'override_stack_size' | 'front_end_supply' | 'enable_control';
+            const value = field === 'override_stack_size' ? 4 : field === 'front_end_supply' ? 'continuous' : { mode: 'always' as const };
+            const entity = {
+                key: 'entity:1', label: 'Inserter 1', id: 1, kind: 'inserter', prototype: 'stack-inserter',
+                placed: { entity_number: 1, name: 'stack-inserter', position: { x: 0.5, y: 0.5 } },
+                row: withRow({ id: 1, _uuid: 'u1', source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 4 }),
+                stated: { [field]: value },
+            } as unknown as EditorEntity;
+            expect(resolvedFieldOf(entity, empty_facts, field)).toMatchObject({ is_stated: true, value });
+            return;
+        }
+        if (setting.startsWith('machine ')) {
+            const field = setting.slice('machine '.length) as 'crafting_speed' | 'productivity' | 'fuel' | 'energy_consumption_bonus';
+            const value = field === 'crafting_speed' ? 5 : field === 'productivity' ? 40 : field === 'fuel' ? coal : 25;
+            const entity = {
+                key: 'entity:2', label: 'Machine 1', id: 1, kind: 'machine', prototype: 'stone-furnace',
+                placed: { entity_number: 2, name: 'stone-furnace', position: { x: 0.5, y: 0.5 } },
+                row: withRow({ id: 1, _uuid: 'u2', prototype: 'stone-furnace', recipe: { name: 'iron-plate', quality: 'normal' }, crafting_speed: 5, productivity: 40, fuel: coal, energy_consumption_bonus: 25 }),
+                stated: { [field]: value },
+            } as unknown as EditorEntity;
+            expect(resolvedFieldOf(entity, empty_facts, field)).toMatchObject({ is_stated: true, value });
+            return;
+        }
+        if (setting.startsWith('drill ')) {
+            const field = setting.slice('drill '.length) as 'ore' | 'speed_bonus' | 'productivity';
+            const value = field === 'ore' ? ore : field === 'speed_bonus' ? 1.5 : 50;
+            const entity = {
+                key: 'entity:3', label: 'Drill 1', id: 1, kind: 'drill', prototype: 'electric-mining-drill',
+                placed: { entity_number: 3, name: 'electric-mining-drill', position: { x: 0.5, y: 0.5 } },
+                row: withRow({ id: 1, _uuid: 'u3', mined_item_name: ore, speed_bonus: 1.5, productivity: 50 }),
+                stated: { [field]: value },
+            } as unknown as EditorEntity;
+            expect(resolvedFieldOf(entity, empty_facts, field)).toMatchObject({ is_stated: true, value });
+            return;
+        }
+        if (setting.startsWith('belt ')) {
+            const entity = {
+                key: 'entity:4', label: 'Belt 1', id: 1, kind: 'belt', prototype: 'turbo-transport-belt',
+                placed: { entity_number: 4, name: 'turbo-transport-belt', position: { x: 0.5, y: 0.5 } },
+                row: withRow({ id: 1, _uuid: 'u4', flow_direction: 4, lanes: [{ ingredient: iron, stack_size: 2 }, { ingredient: null, stack_size: 1 }] }),
+                stated: {},
+            } as unknown as EditorEntity;
+            if (setting === 'belt flow_direction') expect(resolvedFieldOf(entity, empty_facts, 'flow_direction')).toMatchObject({ is_stated: true, value: 4 });
+            else if (setting === 'belt lane item') expect(resolvedFieldOf(entity, empty_facts, 'item', 1)).toMatchObject({ is_stated: true, value: iron });
+            else expect(resolvedFieldOf(entity, empty_facts, 'stack_size', 1)).toMatchObject({ is_stated: true, value: 2 });
+            return;
+        }
+        const silo = {
+            key: 'entity:5', label: 'Rocket silo 1', id: 1, kind: 'chest', prototype: 'rocket-silo',
+            placed: { entity_number: 5, name: 'rocket-silo', position: { x: 0.5, y: 0.5 } },
+            row: withRow({ id: 1, _uuid: 'u5', type: 'rocket-silo', crafting_speed: 3 }),
+            stated: { crafting_speed: 3 },
+        } as unknown as EditorEntity;
+        expect(resolvedFieldOf(silo, empty_facts, 'crafting_speed')).toMatchObject({ is_stated: true, value: 3 });
     });
 });

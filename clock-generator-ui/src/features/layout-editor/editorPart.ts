@@ -147,8 +147,6 @@ export interface Editor {
     build_state: BuildState;
     /** Active open questions (already excluding pending answers while reading and stale questions on read refusal) */
     open_questions: readonly QuestionEntry[];
-    /** Questions answered in the live build while the next read is still in flight */
-    pending_questions: readonly QuestionEntry[];
     /** In the order of the build */
     entities: readonly EditorEntity[];
     entityOf: (entity_number: number) => EditorEntity | null;

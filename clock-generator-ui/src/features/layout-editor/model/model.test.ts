@@ -101,6 +101,38 @@ it('asks for whole copies', () => {
         .toMatchObject({ kind: 'problems', problems: [{ text: expect.stringContaining('whole number'), target: { kind: 'target-copies' } }] });
 });
 
+it.each([
+    ['answer', true],
+    ['answer', false],
+    ['edit', true],
+    ['edit', false],
+    ['undo', true],
+    ['undo', false],
+    ['research', true],
+    ['research', false],
+] as const)('while waiting for a newer read (%s, known problems: %s), shows only certain problems and never invents "The build is not complete"', (_reason, has_known) => {
+    const form = read(cableBuild());
+    const partial_read: engine.PartialBuildRead = { ...(form._layout!.read as engine.LayoutBuildRead), status: 'partial', missing: [] };
+    const known_issues = has_known
+        ? [{ text: 'Items per Second is more than the machines can make (at most 1/s)', target: { kind: 'target-rate' as const }, field_target: { kind: 'target-rate' as const }, blocks_generation: true }]
+        : [];
+    const while_reading = buildStateOf({ build: form._layout!.build, read: partial_read }, form.setpoint, known_issues, { reading: true });
+    if (has_known) {
+        expect(while_reading).toMatchObject({
+            kind: 'problems',
+            problems: [expect.objectContaining({ text: 'Items per Second is more than the machines can make (at most 1/s)' })],
+        });
+    } else {
+        expect(while_reading).toEqual({ kind: 'reading' });
+    }
+    // Only a finished read that is not ready and names no problem produces the fallback sentence
+    const finished = buildStateOf({ build: form._layout!.build, read: partial_read }, form.setpoint, [], { reading: false });
+    expect(finished).toMatchObject({
+        kind: 'problems',
+        problems: [expect.objectContaining({ key: 'read:incomplete', text: 'The build is not complete: the clock generator cannot use it as it is.' })],
+    });
+});
+
 const machinesAt = (places: readonly (readonly [x: number, y: number, recipe?: string])[]) => places.map(([x, y, name = 'iron-gear-wheel'], at) => ({
     kind: 'machine', id: at + 1, entity_number: at + 1, key: `${at + 1}`, label: `Machine ${at + 1}`, placed: { entity_number: at + 1, name: 'assembling-machine-3', position: { x, y } }, row: { recipe: { name, quality: 'normal' } },
 }) as unknown as EditorEntity);

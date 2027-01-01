@@ -8,7 +8,7 @@ import { speedBonusPercent } from '@/utils/drillsSection';
 import { MIN_DRILL_SPEED_BONUS } from '../drills/drillState';
 import { useBuildEditor } from '../editorPart';
 import { listedOf, type EntityOf } from '../model/entities';
-import { calculatedValueOf, calculatedValueOr, resolvedFieldOf } from '../model/resolved';
+import { calculatedValueOf, calculatedValueOr, hasStaleReadType, resolvedFieldOf } from '../model/resolved';
 import { EndOf, EntityTile, Facts, ItemWith, Quiet } from './cells';
 import { EntityTable, type EntityColumn } from './EntityTable';
 import { OverrideValue } from './OverrideValue';
@@ -30,8 +30,13 @@ function DrillDetails({ entity }: { entity: Drill }) {
     const ruleFacts = useRuleFacts('drill');
     const selectInserter = useSelectInserter();
     const { output_transfers, output_transfers_loading } = useConfigurationState();
-    if (row === null) return <Typography variant="body2">The clock leaves this drill out.</Typography>;
     const ore = resolvedFieldOf(entity, facts, 'ore');
+    if (row === null) {
+        return <Box sx={{ display: 'grid', gap: 1 }}>
+            <Typography variant="body2">The clock leaves this drill out.</Typography>
+            {ore.value !== null && <Facts facts={[['Mined resource', <><GameName key="ore" id={ore.value} /> {!ore.is_stated && <Quiet>automatic</Quiet>}</>]]} />}
+        </Box>;
+    }
     return <Box sx={{ display: 'grid', gap: 2 }}>
         <Facts facts={[
             ...(ore.value !== null ? [['Mined resource', <><GameName key="ore" id={ore.value} /> {!ore.is_stated && <Quiet>automatic</Quiet>}</>] as const] : []),
@@ -61,25 +66,38 @@ export function DrillsTable() {
     const { entities, facts } = useBuildEditor();
     const drills = useMemo(() => listedOf(entities, ['drill']) as Drill[], [entities]);
     const columns = useMemo((): EntityColumn<Drill>[] => [
-        { key: 'mines', header: 'Mines', cell: ({ row }) => row?.mined_item_name ? <ItemWith item={row.mined_item_name}><span aria-hidden><GameName id={row.mined_item_name} with_quality_pip /></span></ItemWith> : 'Not selected' },
+        { key: 'mines', header: 'Mines', cell: drill => {
+            if (drill.row === null && hasStaleReadType(drill, facts)) return 'Not selected';
+            const ore = resolvedFieldOf(drill, facts, 'ore');
+            const item = drill.row?.mined_item_name ?? ore.value;
+            return item ? <ItemWith item={item}><span aria-hidden><GameName id={item} with_quality_pip /></span></ItemWith> : 'Not selected';
+        } },
         { key: 'into', header: 'Drops into', cell: ({ row }) => row === null ? '—' : <><EndOf end={row.target} /><DrillRouteNote id={row.id} /></> },
         { key: 'speed', header: 'Speed bonus', align: 'right', cell: drill => {
-            if (drill.row === null) return '—';
+            if (drill.row === null && hasStaleReadType(drill, facts)) return '—';
             const resolved = resolvedFieldOf(drill, facts, 'speed_bonus');
-            return <OverrideValue entity={drill} name="speed_bonus" label="Speed bonus" value={bonusText(Math.max(MIN_DRILL_SPEED_BONUS, drill.row.speed_bonus))} calculated={textOr(calculatedValueOf(resolved) ?? undefined, bonusText)} />;
+            const val = drill.row?.speed_bonus ?? resolved.value;
+            if (val === null) return '—';
+            return <OverrideValue entity={drill} name="speed_bonus" label="Speed bonus" value={bonusText(Math.max(MIN_DRILL_SPEED_BONUS, val))} calculated={textOr(calculatedValueOf(resolved) ?? undefined, bonusText)} />;
         } },
         { key: 'productivity', header: 'Productivity', align: 'right', cell: drill => {
-            if (drill.row === null) return '—';
+            if (drill.row === null && hasStaleReadType(drill, facts)) return '—';
             const resolved = resolvedFieldOf(drill, facts, 'productivity');
-            return <OverrideValue entity={drill} name="productivity" label="Productivity" value={percentText(drill.row.productivity)} calculated={textOr(calculatedValueOf(resolved) ?? undefined, percentText)} />;
+            const val = drill.row?.productivity ?? resolved.value;
+            if (val === null) return '—';
+            return <OverrideValue entity={drill} name="productivity" label="Productivity" value={percentText(val)} calculated={textOr(calculatedValueOf(resolved) ?? undefined, percentText)} />;
         } },
         { key: 'enabled', header: 'Enabled', cell: drill => {
-            if (drill.row === null) return '—';
+            if (drill.row === null && hasStaleReadType(drill, facts)) return '—';
             const resolved_enable = resolvedFieldOf(drill, facts, 'enable_control');
+            if (drill.row === null && !resolved_enable.is_stated) return '—';
             const calc_enable = resolved_enable.calculated.kind === 'calculated'
                 ? enabledText({ overrides: calculatedValueOr(resolved_enable, undefined) ? { enable_control: calculatedValueOr(resolved_enable, undefined)! } : undefined })
                 : null;
-            return <OverrideValue entity={drill} name="enable_control" label="Enabled" value={enabledText(drill.row)} calculated={calc_enable} />;
+            const value = drill.row !== null
+                ? enabledText(drill.row)
+                : enabledText({ overrides: resolved_enable.value ? { enable_control: resolved_enable.value } : undefined });
+            return <OverrideValue entity={drill} name="enable_control" label="Enabled" value={value} calculated={calc_enable} />;
         } },
     ], [facts]);
     return <EntityTable label="Drills" entities={drills} lead={lead} columns={columns} details={DrillDetails} min_width={620} />;
