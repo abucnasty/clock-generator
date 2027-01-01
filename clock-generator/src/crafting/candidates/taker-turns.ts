@@ -1,7 +1,16 @@
+import { mod } from "../../data-types/fraction";
 import { itemLabel } from "../../data/item-ref";
 import { sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { handSizeFor, Inserter, Machine } from "../../entities";
+
+/** A metered taker's turns, evenly spaced: the service interval and the turn folded on it; null where they are not */
+export function turnOf(turns: readonly { start: number }[] | undefined, period: number): { service_ticks: number; turn: number } | null {
+    if (turns === undefined || turns.length === 0) return null;
+    const service_ticks = period / turns.length;
+    if (!Number.isSafeInteger(service_ticks) || !turns.every((turn, i) => turn.start === turns[0].start + i * service_ticks)) return null;
+    return { service_ticks, turn: mod(turns[0].start, service_ticks) };
+}
 
 /**
  * What a machine can give the inserters that take one of its products in a window, by arithmetic: what it made in the

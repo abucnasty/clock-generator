@@ -8,7 +8,7 @@ import { unclockedRun } from "../plan/unclocked-run-build";
 import { dropSpacing, dropTieBreak } from "../../config/drop-spacing";
 import { roundRobinPollingWindows, perHandWindows } from "./round-robin-polling";
 import { RoundRobinPollingNotApplicable, roundRobinPollingCycles, roundRobinPollingPlan, heldAtTurn, roomAtTurn, TurnWithoutRoom } from "./round-robin-polling-plan";
-import { outputAtWindow, turnOffsets } from "./taker-turns";
+import { outputAtWindow, turnOf, turnOffsets } from "./taker-turns";
 import { EntityId, Inserter, Machine } from "../../entities";
 
 /** The run of the build's unclocked plan, leaving the windows to the test. */
@@ -400,6 +400,21 @@ describe("the takers of a machine into machines of other recipes", () => {
         expect(turnOffsets(foundry, { name: "iron-plate", quality: "normal" }, [[into_1], [into_2]], 54, 18)).toBeNull();
         expect(lines).toEqual(["Turns at machine:3 (iron-plate, 2 turns, an enable window of 18 ticks every 54): 32 against 93.52 it can give, together; "
             + "29.52 with the 1.19 a tick the takers into other recipes take, in turns (the decision would flip; reported only)"]);
+    });
+});
+
+describe("turnOf", () => {
+    it("returns the service interval and folded turn for evenly spaced turns", () => {
+        expect(turnOf([{ start: 18 }, { start: 126 }, { start: 234 }], 324)).toEqual({ service_ticks: 108, turn: 18 });
+        expect(turnOf([{ start: -5 }, { start: 15 }], 40)).toEqual({ service_ticks: 20, turn: 15 });
+        expect(turnOf([{ start: 0 }], 12)).toEqual({ service_ticks: 12, turn: 0 });
+    });
+
+    it("returns null for missing, empty, fractional-interval or uneven turns", () => {
+        expect(turnOf(undefined, 100)).toBeNull();
+        expect(turnOf([], 100)).toBeNull();
+        expect(turnOf([{ start: 0 }, { start: 33 }, { start: 66 }], 100)).toBeNull();
+        expect(turnOf([{ start: 0 }, { start: 51 }], 100)).toBeNull();
     });
 });
 

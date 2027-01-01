@@ -103,11 +103,9 @@ function swingOf(inserter: Inserter, registry: ReadableEntityRegistry): WalkSwin
 
 /** Windows in clock positions from walk ticks: each range the ticks the inserter acts in, less the latency */
 function positions(first: number, last: number, window_cycle_ticks: number): OpenRange[] {
-    const start = mod(first - WINDOW_LATENCY_TICKS, window_cycle_ticks);
     const length = last - first + 1;
     if (length >= window_cycle_ticks) return [OpenRange.from(0, window_cycle_ticks - 1)];
-    const end = start + length - 1;
-    return end < window_cycle_ticks ? [OpenRange.from(start, end)] : [OpenRange.from(start, window_cycle_ticks - 1), OpenRange.from(0, end - window_cycle_ticks)];
+    return OpenRange.wrappedFromStartAndDuration(first - WINDOW_LATENCY_TICKS, length, window_cycle_ticks);
 }
 
 /** Times a batch of output windows is lengthened to the hands the stock walk saw come late, before it is given up */

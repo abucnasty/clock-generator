@@ -493,7 +493,7 @@ function repeatedGhostTrialWakeups(plan: UnclockedRun, options: GenerateClockOpt
         const [old_id, old_windows] = earlier[index];
         return id === old_id && windows.length === old_windows.length && windows.every((range, at) => {
             const { start_inclusive: start, end_inclusive: end } = range;
-            return Number.isInteger(start) && Number.isInteger(end) && start >= 0 && end >= start && end < ticks
+            return OpenRange.isValidInSpan(start, end, ticks)
                 && Object.is(start, old_windows[at].start_inclusive) && Object.is(end, old_windows[at].end_inclusive);
         });
     })) return undefined;

@@ -1,6 +1,8 @@
 // This step makes windows only by moving a window the clock already has, never from observed picks.
 import { Entity, EntityId, type Inserter } from "../../entities";
 import { mod } from "../../data-types/fraction";
+import { OpenRange } from "../../data-types/open-range";
+import { turnOf } from "./taker-turns";
 import type { SerializableClockWindows } from "../clock/clock";
 import type { UnclockedRun } from "../plan/unclocked-run-build";
 import { costKey } from "../search";
@@ -46,7 +48,7 @@ export function enabledTicks(ranges: readonly Range[] | undefined, period: numbe
     if (ranges === undefined) return null;
     const on = new Array<boolean>(period).fill(false);
     for (const range of ranges) {
-        if (!Number.isInteger(range.start) || !Number.isInteger(range.end) || range.start < 0 || range.end >= period || range.start > range.end) return null;
+        if (!OpenRange.isValidInSpan(range.start, range.end, period)) return null;
         for (let tick = range.start; tick <= range.end; tick++) on[tick] = true;
     }
     return on;
@@ -96,14 +98,6 @@ export function repeatedRun(run: CircularRun, service_ticks: number, period: num
         for (let k = 0; k < run.length; k++) on[(base + run.start + k) % period] = true;
     }
     return rangesOf(on);
-}
-
-/** A metered taker's turns, evenly spaced: the service interval and the turn folded on it; null where they are not */
-export function turnOf(turns: readonly Range[] | undefined, period: number): { service_ticks: number; turn: number } | null {
-    if (turns === undefined || turns.length === 0) return null;
-    const service_ticks = period / turns.length;
-    if (!Number.isSafeInteger(service_ticks) || !turns.every((turn, i) => turn.start === turns[0].start + i * service_ticks)) return null;
-    return { service_ticks, turn: mod(turns[0].start, service_ticks) };
 }
 
 /**

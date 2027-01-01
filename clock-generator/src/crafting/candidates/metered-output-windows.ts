@@ -8,6 +8,7 @@ import type { SerializableClockWindows } from "../clock/clock";
 import type { UnclockedRun } from "../plan/unclocked-run-build";
 import type { AsBuiltRun } from "../trial/trial-as-built";
 import { MARGIN_SHIFT_TICKS } from "./margin-shift";
+import { turnOf } from "./taker-turns";
 
 type Range = { start: number; end: number };
 type Unproved = "unsupported_route" | "no_stock_witness" | "service_not_balanced" | "no_idle_gap" | "joint_check_failed";
@@ -73,24 +74,22 @@ export function meteredOutputWindows(plan: UnclockedRun, windows: SerializableCl
             retain("unsupported_route");
             continue;
         }
-        if (ranges.some(range => range.start < 0 || range.end >= period || range.start > range.end
-            || !Number.isInteger(range.start) || !Number.isInteger(range.end))) {
+        if (ranges.some(range => !OpenRange.isValidInSpan(range.start, range.end, period))) {
             retain("unsupported_route");
             continue;
         }
-        const union = OpenRange.reduceRanges(ranges.map(range => OpenRange.from(range.start, range.end)));
-        if (union.length !== 1 || union[0].start_inclusive !== 0 || union[0].end_inclusive !== period - 1) {
+        if (!OpenRange.coversWholeSpan(ranges.map(range => OpenRange.from(range.start, range.end)), period)) {
             decisions[id] = { kind: "already_bounded" };
             continue;
         }
 
         const hand = transfer.items_per_count;
-        const turns = windows[feeding[0].entity_id.id] ?? [];
-        const service = period / turns.length;
-        if (!Number.isSafeInteger(service) || !turns.every((turn, i) => turn.start === turns[0].start + i * service)) {
+        const taker = turnOf(windows[feeding[0].entity_id.id], period);
+        if (taker === null) {
             retain("unsupported_route");
             continue;
         }
+        const service = taker.service_ticks;
         const held = stock?.inserters.find(series => series.inserter_id === id)?.held;
         const source = stockSeriesOf(stock?.machines.find(series => series.machine_id === arm.source.entity_id.id)?.outputs, item);
         const from = check.first_judged_tick, origin = check.clock_tick_at_first_judged, cycles = check.long_run_cycle_window_cycles;
