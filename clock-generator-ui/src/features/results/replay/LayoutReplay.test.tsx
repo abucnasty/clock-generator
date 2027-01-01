@@ -3,6 +3,12 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
 import { installRunBackend, type RecordTimelineRequest } from 'clock-generator/browser';
 import chemicalScaffold from 'clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.scaffold?raw';
+import automationBlueprint from 'clock-generator/resources/config-samples/science/automation/automation-240-build.blueprint?raw';
+import automationAnswers from 'clock-generator/resources/config-samples/science/automation/automation-240-build.answers?raw';
+import productionBlueprint from 'clock-generator/resources/config-samples/science/production/production-120-two-belts-build.blueprint?raw';
+import productionAnswers from 'clock-generator/resources/config-samples/science/production/production-120-two-belts-build.answers?raw';
+import agriculturalBlueprint from 'clock-generator/resources/config-samples/science/agricultural/agricultural-250-build.blueprint?raw';
+import agriculturalAnswers from 'clock-generator/resources/config-samples/science/agricultural/agricultural-250-build.answers?raw';
 import allResearch from 'clock-generator/test-data/import/parts/all-research.json';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installBrowserSimulatorForTests } from '@/test/browserSimulator';
@@ -10,10 +16,14 @@ import { AUTOMATION_240, viewOf } from '@/test/checkedLanesFixtures';
 import { pageWidth, show } from '@/test/fixtures';
 import { cableLayout } from '@/test/layoutBuild';
 import { recordingContext } from '@/test/routeScenes';
-import { buildPictureOf, keptPictureOf } from '@/utils/layoutBuildPicture';
+import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
+import { buildPictureOf, keptPictureOf, type BuildPicture } from '@/utils/layoutBuildPicture';
+import { routeFitOf } from '@/utils/layoutRouteCamera';
 import * as client from '@/worker/timelineClient';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
+import { buildExampleLayout, type ExampleAnswers } from '../../../../scripts/example-layout';
 import { TimingResults } from '../timing/TimingResults';
+import { timelineStateLabel } from '../timing/timelinePresentation';
 import { createLayoutReplayIndex, entityStateAt } from './replayState';
 
 installBrowserSimulatorForTests(installRunBackend);
@@ -482,9 +492,13 @@ describe('LayoutReplay in TimingResults', () => {
     });
 
     it('handles a section build cleanly and classifies entities outside the active section as other-section', async () => {
-        const chem = chemicalSample();
-        const first_machine = chem.build.entities.find(e => e.kind === 'machine')!;
-        const sectioned_build: engine.LayoutBuild = { ...chem.build, section: { entities: [first_machine.entity_number] } };
+        const auto = buildExampleLayout('automation-science', automationBlueprint, JSON.parse(automationAnswers) as ExampleAnswers, factorio_data);
+        const first_unit_entity = auto.build.entities.find(e => e.kind === 'machine')!.entity_number;
+        const sectioned_build: engine.LayoutBuild = {
+            ...auto.build,
+            setpoint: { ...auto.build.setpoint, items_per_second: 20 },
+            section: { entities: [first_unit_entity] },
+        };
         const sectioned_read = engine.readLayoutBuild(sectioned_build, factorio_data);
         if (sectioned_read.kind !== 'read' || sectioned_read.status !== 'ready') throw new Error(sectioned_read.kind);
         const sectioned_picture = buildPictureOf(keptPictureOf({ build: sectioned_build, read: sectioned_read }))!;
@@ -746,5 +760,331 @@ describe('LayoutReplay in TimingResults', () => {
             config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />);
         await waitFor(() => expect(screen.getByRole('button', { name: 'Play' })).not.toHaveProperty('disabled', true));
         expect(shownInput()).toBe(0);
+    });
+
+    const clickEntity = (picture: BuildPicture, key: string) => {
+        const item = picture.scene.by_key.get(key)!;
+        const fit = routeFitOf(picture.scene.bounds, { width: 900, height: 600 })!;
+        const surface = document.querySelector<HTMLElement>('[data-layout-replay] [data-route-surface]')!;
+        const cx = ((item.rect.min_x + item.rect.max_x) / 2) * fit.camera.zoom * LAYOUT_TILE_PX + fit.camera.x;
+        const cy = ((item.rect.min_y + item.rect.max_y) / 2) * fit.camera.zoom * LAYOUT_TILE_PX + fit.camera.y;
+        fireEvent.pointerDown(surface, { clientX: cx, clientY: cy, button: 0, pointerId: 1 });
+        fireEvent.pointerUp(surface, { clientX: cx, clientY: cy, button: 0, pointerId: 1 });
+    };
+
+    it('opens the entity panel for machine, inserter, drill, chest and belt with exact entityStateAt values across real builds', async () => {
+        installRealRecordingSpy();
+
+        // 1. Production science build: real drill, chest, machine, inserter, and belt
+        const prod = buildExampleLayout('production-science', productionBlueprint, JSON.parse(productionAnswers) as ExampleAnswers, factorio_data);
+        const prod_picture = buildPictureOf(keptPictureOf({ build: prod.build, read: prod.read }))!;
+        const prod_rec = engine.recordSimulationTimeline({
+            config: prod.read.config, mode: 'clock', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
+        });
+        const prod_index = createLayoutReplayIndex(prod_picture, prod_rec, prod.read.config);
+
+        const view = await openLayoutReplay({ config: prod.read.config, build_picture: prod_picture });
+        const tickInput = () => document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')!;
+        const seekTo = (t: number) => {
+            fireEvent.change(tickInput(), { target: { value: String(t) } });
+            fireEvent.keyDown(tickInput(), { key: 'Enter' });
+        };
+
+        // Drill
+        const drill_key = prod_picture.keys.get('drill:1')![0];
+        seekTo(12);
+        clickEntity(prod_picture, drill_key);
+        const drill_panel = document.querySelector('[data-replay-panel]')!;
+        expect(drill_panel.getAttribute('data-replay-panel-entity')).toBe(drill_key);
+        const drill_st = entityStateAt(prod_index, drill_key, 12);
+        expect(drill_st.kind).toBe('recorded');
+        if (drill_st.kind === 'recorded') {
+            expect(drill_panel.textContent).toContain('Tick 12');
+            expect(drill_panel.textContent).toContain(timelineStateLabel(drill_st.state!));
+            expect(drill_panel.textContent).toContain('does not simulate a mining-progress bar');
+        }
+
+        // Inserter at a real pickup tick
+        const ins_pickup = prod_rec.events.find(e => e.kind === 'pickup')!;
+        const ins_key = prod_picture.keys.get(ins_pickup.entity_id)![0];
+        seekTo(ins_pickup.tick);
+        clickEntity(prod_picture, ins_key);
+        const ins_panel = document.querySelector('[data-replay-panel]')!;
+        expect(ins_panel.textContent).toContain(`Tick ${ins_pickup.tick}`);
+        expect(ins_panel.textContent).toContain('At pickup');
+        expect(ins_panel.textContent).toContain('Worked out from recorded pickups and drops');
+        expect(ins_panel.textContent).toContain('Picked up');
+
+        // Belt at a real transfer tick
+        const belt_ev = prod_rec.events.find(e => (e.kind === 'pickup' || e.kind === 'drop') && (e.source?.startsWith('belt:') || e.sink?.startsWith('belt:')))!;
+        const belt_id = belt_ev.source?.startsWith('belt:') ? belt_ev.source : belt_ev.sink!;
+        const belt_key = prod_picture.keys.get(belt_id)![0];
+        seekTo(belt_ev.tick);
+        clickEntity(prod_picture, belt_key);
+        const belt_panel = document.querySelector('[data-replay-panel]')!;
+        expect(belt_panel.querySelector('[data-panel-reason="belt"]')).not.toBeNull();
+        expect(belt_panel.textContent).toContain('Items on belts are not recorded');
+        expect(belt_panel.querySelectorAll('[data-panel-events] li').length).toBeGreaterThan(0);
+
+        view.unmount();
+
+        // 2. Agricultural burner build: machine (fuel items + burning MJ + craft/bonus + events) and recorded chest
+        const agri = buildExampleLayout('agriculture-science', agriculturalBlueprint, JSON.parse(agriculturalAnswers) as ExampleAnswers, factorio_data);
+        const agri_picture = buildPictureOf(keptPictureOf({ build: agri.build, read: agri.read }))!;
+        const agri_rec = engine.recordSimulationTimeline({
+            config: agri.read.config, mode: 'clock', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
+        });
+        const agri_index = createLayoutReplayIndex(agri_picture, agri_rec, agri.read.config);
+        const craft_ev = agri_rec.events.find(e => e.kind === 'craft-start' || e.kind === 'craft-complete' || e.kind === 'produce')!;
+        const burner_key = agri_picture.keys.get(craft_ev.entity_id)![0];
+        await openLayoutReplay({ config: agri.read.config, build_picture: agri_picture });
+        seekTo(craft_ev.tick);
+        clickEntity(agri_picture, burner_key);
+        const burner_panel = document.querySelector('[data-replay-panel]')!;
+        const burner_st = entityStateAt(agri_index, burner_key, craft_ev.tick);
+        expect(burner_st.kind).toBe('recorded');
+        if (burner_st.kind === 'recorded') {
+            expect(burner_panel.textContent).toContain(`Tick ${craft_ev.tick}`);
+            expect(burner_panel.textContent).toContain(timelineStateLabel(burner_st.state!));
+            expect(burner_panel.textContent).toContain('MJ');
+            expect(burner_panel.querySelectorAll('[data-panel-events] li').length).toBeGreaterThan(0);
+        }
+
+        // Recorded chest on agricultural build
+        const rec_chest = agri_rec.entities.find(e => e.type === 'chest')!;
+        const chest_key = agri_picture.keys.get(rec_chest.id)![0];
+        clickEntity(agri_picture, chest_key);
+        const chest_panel = document.querySelector('[data-replay-panel]')!;
+        expect(chest_panel.getAttribute('data-replay-panel-entity')).toBe(chest_key);
+        expect(chest_panel.querySelector('[data-panel-recorded="chest"]')).not.toBeNull();
+    });
+
+    it('explains every unrecorded reason with certainty on whole, sectioned, and legacy saved pictures', async () => {
+        installRealRecordingSpy();
+        const chem = chemicalSample();
+        const chem_rec = engine.recordSimulationTimeline({
+            config: chem.config, mode: 'clock', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
+        });
+        const chem_index = createLayoutReplayIndex(chem.picture, chem_rec, chem.config);
+
+        // Whole chemical build: outside-supply inserter + beacon (not-clocked)
+        const outside_item = chem.picture.scene.items.find(item => {
+            const st = entityStateAt(chem_index, item.key, 0);
+            return st.kind === 'unrecorded' && st.reason === 'outside-supply';
+        })!;
+        const beacon_item = chem.picture.scene.items.find(item => item.kind === 'box' && item.box.kind === 'beacon')!;
+        const whole_view = await openLayoutReplay({ config: chem.config, build_picture: chem.picture });
+        clickEntity(chem.picture, outside_item.key);
+        expect(document.querySelector('[data-panel-reason]')?.getAttribute('data-panel-reason')).toBe('outside-supply');
+        expect(document.querySelector('[data-replay-panel]')?.textContent).toContain('Outside supply');
+
+        clickEntity(chem.picture, beacon_item.key);
+        expect(document.querySelector('[data-panel-reason]')?.getAttribute('data-panel-reason')).toBe('not-clocked');
+        expect(document.querySelector('[data-replay-panel]')?.textContent).toContain('Not part of the clock');
+        whole_view.unmount();
+
+        // Sectioned multi-unit build (automation-science): entity in another section says "Not in the clocked section"
+        const auto = buildExampleLayout('automation-science', automationBlueprint, JSON.parse(automationAnswers) as ExampleAnswers, factorio_data);
+        const first_unit_entity = auto.build.entities.find(e => e.kind === 'machine')!.entity_number;
+        const sectioned_build: engine.LayoutBuild = {
+            ...auto.build,
+            setpoint: { ...auto.build.setpoint, items_per_second: 20 },
+            section: { entities: [first_unit_entity] },
+        };
+        const sectioned_read = engine.readLayoutBuild(sectioned_build, factorio_data);
+        if (sectioned_read.kind !== 'read' || sectioned_read.status !== 'ready') throw new Error(sectioned_read.kind);
+        const sectioned_picture = buildPictureOf(keptPictureOf({ build: sectioned_build, read: sectioned_read }))!;
+        const other_section_key = [...sectioned_picture.outside_section!].find(k => sectioned_picture.scene.by_key.get(k)?.kind === 'box')!;
+        const sec_view = await openLayoutReplay({ config: sectioned_read.config, build_picture: sectioned_picture });
+        clickEntity(sectioned_picture, other_section_key);
+        expect(document.querySelector('[data-panel-reason]')?.getAttribute('data-panel-reason')).toBe('other-section');
+        expect(document.querySelector('[data-replay-panel]')?.textContent).toContain('Not in the clocked section');
+        sec_view.unmount();
+
+        // Legacy saved picture (without `outside_section`): says only that this clock has no recording of it
+        const auto_kept = keptPictureOf({ build: auto.build, read: auto.read })!;
+        const legacy_kept = { ...auto_kept };
+        delete legacy_kept.outside_section;
+        const legacy_picture = buildPictureOf(legacy_kept)!;
+        const legacy_beacon = legacy_picture.scene.items.find(item => item.kind === 'box' && item.box.kind === 'beacon')!;
+        await openLayoutReplay({ config: auto.read.config, build_picture: legacy_picture });
+        clickEntity(legacy_picture, legacy_beacon.key);
+        expect(document.querySelector('[data-panel-reason]')?.getAttribute('data-panel-reason')).toBe('unrecorded');
+        expect(document.querySelector('[data-replay-panel]')?.textContent).toContain('This clock has no recording of this entity');
+        expect(document.querySelector('[data-replay-panel]')?.textContent).not.toContain('Not part of the clock');
+    });
+
+    it('keeps the open panel in lockstep with the canvas at 8x between painted frames and across mid-play switches', async () => {
+        installRealRecordingSpy();
+        const real_recording = engine.recordSimulationTimeline({
+            config: cable_config, mode: 'clock', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
+        });
+        const index = createLayoutReplayIndex(cable_picture, real_recording, cable_config);
+        const machine_key = cable_picture.keys.get('machine:1')![0];
+        const inserter_key = cable_picture.keys.get('inserter:1')![0];
+
+        await openLayoutReplay();
+        clickEntity(cable_picture, machine_key);
+        expect(document.querySelector('[data-panel-tick]')?.textContent).toBe('Tick 0');
+
+        // Play at 8x to tick 48, then advance wall clock 10ms without painting another frame
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Replay speed' }));
+        fireEvent.click(screen.getByRole('option', { name: '8×' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        act(() => { flushFrames(0, 1); flushFrames(100, 1); });
+        raf_now += 10;
+
+        const expected_machine = entityStateAt(index, machine_key, 48);
+        expect(expected_machine.kind).toBe('recorded');
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('48');
+        expect(document.querySelector('[data-panel-tick]')?.textContent).toBe('Tick 48');
+        if (expected_machine.kind === 'recorded') {
+            expect(document.querySelector('[data-panel-state-label]')?.textContent).toBe(timelineStateLabel(expected_machine.state!));
+            expect(document.querySelector('[data-panel-craft-val]')?.textContent).toContain(`${Math.round(expected_machine.craft! * 100) / 100}`);
+        }
+
+        // Mid-play filter switch at tick 48 (+10ms gap) must NEVER flash Tick 0
+        fireEvent.click(screen.getByRole('button', { name: 'States' }));
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('48');
+        expect(document.querySelector('[data-panel-tick]')?.textContent).toBe('Tick 48');
+
+        // Mid-play entity switch to Inserter 1 at tick 48 (+10ms gap) immediately shows Tick 48 and its state
+        clickEntity(cable_picture, inserter_key);
+        const expected_ins = entityStateAt(index, inserter_key, 48);
+        expect(expected_ins.kind).toBe('recorded');
+        expect(document.querySelector('[data-panel-tick]')?.textContent).toBe('Tick 48');
+        if (expected_ins.kind === 'recorded') {
+            expect(document.querySelector('[data-panel-state-label]')?.textContent).toBe(timelineStateLabel(expected_ins.state!));
+        }
+
+        // Pause commits 48 everywhere
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+        expect(document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')?.value).toBe('48');
+        expect(document.querySelector('[data-panel-tick]')?.textContent).toBe('Tick 48');
+
+        // Regression: playing from a tick with events across a tick with no events and pausing must not break React reconciliation
+        const transfer_ev = real_recording.events.find(e => e.entity_id === 'inserter:1' && (e.kind === 'pickup' || e.kind === 'drop'))!;
+        const tick_in = document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')!;
+        fireEvent.change(tick_in, { target: { value: String(transfer_ev.tick) } });
+        fireEvent.keyDown(tick_in, { key: 'Enter' });
+        expect(document.querySelectorAll('[data-panel-events] li').length).toBeGreaterThan(0);
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        act(() => { flushFrames(0, 1); flushFrames(500, 1); });
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+        expect(document.querySelector('[data-replay-panel]')).not.toBeNull();
+    });
+
+    it('switches overlay filters, opens Legend, layers Escape cleanly, ignores single-letter/number keys, keeps last tick on Play, and docks panel below bar on narrow/phone', async () => {
+        installRealRecordingSpy();
+        const clock_a = clockOf({ id: 'clock-a' });
+        const clock_b = clockOf({ id: 'clock-b', simulationDurationTicks: 180, cycleTicks: 180 });
+        const { unmount } = await openLayoutReplay({ alternatives: [clock_a, clock_b] });
+
+        // Start comparing clock B so we can test Escape order: Legend -> Panel -> Compare
+        fireEvent.click(document.querySelector('[data-compare-button]')!);
+        fireEvent.click(screen.getByRole('menuitem'));
+        expect(document.querySelector('[data-compare-chip]')).not.toBeNull();
+
+        // Single-letter/number keys (1-4, l, f, c) do not change filter or open Legend
+        const root = document.querySelector<HTMLElement>('[data-layout-replay]')!;
+        for (const key of ['1', '2', '3', '4', 'l', 'f', 'c']) fireEvent.keyDown(root, { key });
+        expect(screen.getByRole('button', { name: 'Everything' }).getAttribute('aria-pressed')).toBe('true');
+        expect(screen.queryByRole('dialog', { name: 'Layout replay legend' })).toBeNull();
+
+        // Filters toggle cleanly via button clicks and change canvas output
+        const chem = chemicalSample();
+        const chem_rec = engine.recordSimulationTimeline({
+            config: chem.config, mode: 'plan', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
+        });
+        const chem_index = createLayoutReplayIndex(chem.picture, chem_rec, chem.config);
+        const { layoutReplayLayer } = await import('./replayLayer');
+        const paintWithFilter = (f: 'everything' | 'states' | 'hands' | 'inventories') => {
+            const ctx = recordingContext();
+            const scale = 36;
+            const layer = layoutReplayLayer(chem_index, () => 20, { moving: false, reduced_motion: false, filter: f });
+            layer.paint({
+                ctx: ctx as unknown as CanvasRenderingContext2D,
+                scene: chem.picture.scene,
+                camera: { zoom: scale / 24, x: 200, y: 200 },
+                width: 800, height: 800, scale, now: 0,
+                at: ({ x, y }) => ({ x: x * scale + 200, y: y * scale + 200 }),
+                boxOf: rect => ({ x: rect.min_x * scale + 200, y: rect.min_y * scale + 200, width: (rect.max_x - rect.min_x) * scale, height: (rect.max_y - rect.min_y) * scale }),
+                inView: () => chem.picture.scene.items,
+                drawItems: () => {},
+                icon: () => null,
+            });
+            return ctx.calls;
+        };
+        const all_calls = paintWithFilter('everything');
+        const states_calls = paintWithFilter('states');
+        const hands_calls = paintWithFilter('hands');
+        const inv_calls = paintWithFilter('inventories');
+        expect(all_calls.filter(([n]) => n === 'fillText').length).toBeGreaterThan(0);
+        expect(states_calls.filter(([n]) => n === 'fillText').length).toBe(0);
+        expect(hands_calls.filter(([n]) => n === 'fillRect').length).toBe(0);
+        expect(inv_calls.filter(([n]) => n === 'fillRect').length).toBe(0);
+        expect(inv_calls.filter(([n]) => n === 'fillText').length).toBeGreaterThan(0);
+
+        for (const label of ['States', 'Hands', 'Inventories', 'Everything']) {
+            fireEvent.click(screen.getByRole('button', { name: label }));
+            expect(screen.getByRole('button', { name: label }).getAttribute('aria-pressed')).toBe('true');
+        }
+
+        // Open entity panel + Legend -> Escape closes Legend first, second Escape closes panel while keeping Compare active
+        const machine_key = cable_picture.keys.get('machine:1')![0];
+        clickEntity(cable_picture, machine_key);
+        expect(document.querySelector('[data-replay-panel]')).not.toBeNull();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Legend' }));
+        const dialog = screen.getByRole('dialog', { name: 'Layout replay legend' });
+        expect(dialog.textContent).toContain('Working');
+        expect(dialog.textContent).toContain('worked out from recorded pickups and drops');
+
+        fireEvent.keyDown(dialog, { key: 'Escape' });
+        expect(screen.queryByRole('dialog', { name: 'Layout replay legend' })).toBeNull();
+        expect(document.querySelector('[data-replay-panel]')).not.toBeNull();
+        expect(document.querySelector('[data-compare-chip]')).not.toBeNull();
+
+        fireEvent.keyDown(document.body, { key: 'Escape' });
+        expect(document.querySelector('[data-replay-panel]')).toBeNull();
+        expect(document.querySelector('[data-compare-chip]')).not.toBeNull();
+
+        // Play from the last tick (120) retains 120 on the first frame; Pause keeps 120; elapsed time wraps cleanly
+        const slider = screen.getByRole('slider', { name: 'Replay tick slider' });
+        fireEvent.keyDown(slider, { key: 'End' });
+        expect(document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')?.value).toBe('120');
+        clickEntity(cable_picture, machine_key);
+        expect(document.querySelector('[data-panel-tick]')?.textContent).toBe('Tick 120');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('120');
+        expect(document.querySelector('[data-panel-tick]')?.textContent).toBe('Tick 120');
+        act(() => flushFrames(0, 1));
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('120');
+        expect(document.querySelector('[data-panel-tick]')?.textContent).toBe('Tick 120');
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+        expect(document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')?.value).toBe('120');
+
+        // Playing past the first frame wraps from 120 into the period (e.g. +500ms at 1x = tick 30)
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        act(() => { flushFrames(0, 1); flushFrames(500, 1); });
+        expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('30');
+        expect(document.querySelector('[data-panel-tick]')?.textContent).toBe('Tick 30');
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+
+        // Short-window scrollability on desktop
+        expect(getComputedStyle(root).overflowY).toBe('auto');
+        unmount();
+
+        // Phone (390px) and narrow desktop (1024px): panel sits below the transport bar
+        for (const width of [390, 1024]) {
+            pageWidth(width);
+            const narrow_view = await openLayoutReplay();
+            clickEntity(cable_picture, machine_key);
+            const bar = document.querySelector('[data-replay-bar]')!;
+            const panel = document.querySelector('[data-replay-panel]')!;
+            expect(bar.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING, `width ${width}`).toBeTruthy();
+            narrow_view.unmount();
+        }
     });
 });

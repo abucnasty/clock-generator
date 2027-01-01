@@ -212,6 +212,7 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
             return head.tick;
         }
         const elapsed = Math.max(0, now - head.anchor.ms);
+        if (elapsed === 0) return head.tick;
         // Tick 0 is the state before tick 1 and `end_tick` is after the last tick, so a period of N ticks repeats mod N.
         head.tick = (head.anchor.tick + elapsed * 60 * speed / 1000) % loop_period;
         return head.tick;
@@ -220,10 +221,10 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
     const togglePlay = useCallback(() => {
         if (!can_play) return;
         if (playing) { pause(); return; }
-        head_ref.current.tick = safe_tick % loop_period;
+        head_ref.current.tick = safe_tick;
         head_ref.current.anchor = null;
         setPlaying(true);
-    }, [can_play, loop_period, playing, pause, safe_tick]);
+    }, [can_play, playing, pause, safe_tick]);
 
     const step = useCallback((by: number) => {
         if (!can_play) return;

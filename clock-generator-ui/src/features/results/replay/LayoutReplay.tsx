@@ -1,44 +1,89 @@
-import { Box, Button, IconButton, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { Box, Button, IconButton, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import FastForward from '@mui/icons-material/FastForward';
 import FastRewind from '@mui/icons-material/FastRewind';
 import Pause from '@mui/icons-material/Pause';
 import PlayArrow from '@mui/icons-material/PlayArrow';
 import SkipNext from '@mui/icons-material/SkipNext';
 import SkipPrevious from '@mui/icons-material/SkipPrevious';
-import { useCallback, useLayoutEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Config, TimelineRecording } from 'clock-generator/browser';
 import { LayoutEntityPicture } from '@/components/LayoutEntityPicture';
 import { NumberField } from '@/controls/NumberField';
 import { SelectField } from '@/controls/SelectField';
 import { useGameNames } from '@/hooks/useGameNames';
 import { entityLabelIn } from '@/utils/entityLabel';
+import { escapeIsAbove } from '@/utils/escapeOrder';
 import { adjacentTransfer } from '@/utils/flowReplay';
 import type { BuildPicture } from '@/utils/layoutBuildPicture';
 import { pinnedOf } from '@/utils/layoutClockLayers';
 import { DEFAULT_LOOK, type PictureLook } from '@/utils/layoutLook';
 import type { SceneItem } from '@/utils/layoutRouteScene';
+import { selectTool } from '@/utils/layoutSelectTool';
+import type { PictureTool } from '@/utils/layoutTools';
 import { secondsText } from '@/utils/numberText';
+import { ReplayInspector } from './ReplayInspector';
+import { syncReplayPanel } from './replayPanelSync';
 import { layoutReplayLayer } from './replayLayer';
+import { ReplayLegendDialog } from './ReplayLegendDialog';
 import { REPLAY_SPEEDS, useReducedMotion, useReplayHud, useReplayPlayback, useReplayScrub } from './replayPlayback';
-import { createLayoutReplayIndex } from './replayState';
+import { createLayoutReplayIndex, type ReplayFilter } from './replayState';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 const NOTHING: ReadonlySet<string> = new Set();
 const nameOf = (item: SceneItem) => item.kind === 'box' ? item.box.name : item.kind === 'piece' ? item.piece.name : item.kind === 'inserter' ? item.inserter.name : undefined;
 const NOTICE_BOX = { bgcolor: 'var(--studio-panel)', border: '1px solid var(--studio-edge)', borderRadius: '6px', boxShadow: '0 4px 14px color-mix(in srgb, var(--studio-shadow) 45%, transparent)' } as const;
+const FILTER_OPTIONS: readonly { value: ReplayFilter; label: string }[] = [
+    { value: 'everything', label: 'Everything' },
+    { value: 'states', label: 'States' },
+    { value: 'hands', label: 'Hands' },
+    { value: 'inventories', label: 'Inventories' },
+];
+
+/** Selects one entity at a time (including unrecorded entities and belts) so the entity panel stays focused. */
+function replaySelectTool(): PictureTool {
+    const selecting = selectTool();
+    return {
+        ...selecting, key: 'replay-select', selects_one: true,
+        start(picture) {
+            const session = selecting.start(picture);
+            return {
+                ...session,
+                pointer: event => session.pointer?.({ ...event, shift: false, ctrl: false }),
+                key: ({ key, shift, ctrl }) => (ctrl && key.toLowerCase() === 'a') || (shift && /^(Arrow|Page|Enter$| $)/.test(key)),
+            };
+        },
+    };
+}
 
 interface LayoutReplayProps {
     active: boolean; picture: BuildPicture; config: Config | null; recording: TimelineRecording | null;
     status: 'idle' | 'loading' | 'ready' | 'error'; error: string | null; identity: string; tick: number; onTick(tick: number): void; clock_label?: string;
 }
 
-/** Replay on the layout picture: turning arms, machine states, progress, inventories and bottom transport bar. */
+/** Replay on the layout picture: turning arms, machine states, progress, inventories, entity panel, filters, legend, and bottom transport bar. */
 export function LayoutReplay({ active, picture, config, recording, status, error, identity, tick, onTick, clock_label }: LayoutReplayProps) {
     const { iconLabel, recipeLabel, itemLabel } = useGameNames();
     const reduced_motion = useReducedMotion();
-    const narrow = useMediaQuery(useTheme().breakpoints.down('md'), { noSsr: true });
+    const theme = useTheme();
+    const narrow = useMediaQuery(theme.breakpoints.down('md'), { noSsr: true });
+    const side_panel = useMediaQuery(theme.breakpoints.up('lg'), { noSsr: true });
     const [selection, setSelection] = useState<ReadonlySet<string>>(NOTHING);
+    const [prev_picture, setPrevPicture] = useState(picture);
+    if (prev_picture !== picture) {
+        setPrevPicture(picture);
+        if (selection.size > 0) setSelection(NOTHING);
+    }
+    const [filter, setFilter] = useState<ReplayFilter>('everything');
+    const [legend_open, setLegendOpen] = useState(false);
     const [play_button, setPlayButton] = useState<HTMLButtonElement | null>(null);
+    const [panel_el, setPanelEl] = useState<HTMLElement | null>(null);
+    const root_ref = useRef<HTMLDivElement | null>(null);
+
+    const selected_key = useMemo(() => {
+        for (const key of selection) if (picture.scene.by_key.has(key)) return key;
+        return null;
+    }, [selection, picture.scene]);
+    const select_one_tool = useMemo(() => replaySelectTool(), []);
 
     const index = useMemo(() => recording ? createLayoutReplayIndex(picture, recording, config) : null, [picture, recording, config]);
     const end_tick = recording?.end_tick ?? 0;
@@ -54,19 +99,33 @@ export function LayoutReplay({ active, picture, config, recording, status, error
     }, [index, end_tick]);
 
     const { setBar, sync: syncHud } = useReplayHud(end_tick, first_transfer, last_transfer, disabled);
+    const chests = config?.chests;
+    const panel_formatters = useMemo(() => ({ chests, itemLabel }), [chests, itemLabel]);
+    const syncPanel = useCallback(
+        (frac_tick: number, force = false) => syncReplayPanel(panel_el, index, selected_key, frac_tick, panel_formatters, force),
+        [panel_el, index, selected_key, panel_formatters],
+    );
+    const onFrame = useCallback((frac_tick: number) => {
+        syncHud(frac_tick);
+        syncPanel(frac_tick, false);
+    }, [syncHud, syncPanel]);
+
     const look = useMemo<PictureLook>(() => index ? { ...DEFAULT_LOOK, inserters: { ...DEFAULT_LOOK.inserters, hidden_arms: index.recorded_inserter_keys } } : DEFAULT_LOOK, [index]);
     const static_tick = playback.moving ? -1 : playback.tick;
     const layers = useMemo(() => {
         void static_tick;
-        return index ? [layoutReplayLayer(index, playback.tickAt, { moving: playback.moving, reduced_motion, onFrame: syncHud })] : [];
-    }, [index, playback.moving, playback.tickAt, reduced_motion, syncHud, static_tick]);
+        return index ? [layoutReplayLayer(index, playback.tickAt, { moving: playback.moving, reduced_motion, filter, onFrame })] : [];
+    }, [index, playback.moving, playback.tickAt, reduced_motion, filter, onFrame, static_tick]);
 
     const scrub = useReplayScrub(end_tick, disabled ? undefined : playback.seek);
     const prev_disabled = disabled || first_transfer === null || (!playback.moving && playback.tick <= first_transfer);
     const next_disabled = disabled || last_transfer === null || (!playback.moving && playback.tick >= last_transfer);
-    // Synchronously keep the live HUD DOM on the single last-painted tick across any re-render during smooth play (e.g. speed change).
+    // Synchronously keep the live HUD and entity panel DOM on the single last-painted tick across any re-render during smooth play.
     useLayoutEffect(() => {
-        if (playback.moving) syncHud(playback.liveTick());
+        if (!playback.moving) return;
+        const live = playback.liveTick();
+        syncHud(live);
+        syncPanel(live, true);
     });
 
     const togglePlayPreservingFocus = useCallback(() => {
@@ -82,7 +141,6 @@ export function LayoutReplay({ active, picture, config, recording, status, error
         if (target !== null) playback.seek(target);
     };
 
-    const chests = config?.chests;
     const labelOf = useCallback((item: SceneItem) => {
         const entity = pinnedOf(picture, new Set([item.key])), name = nameOf(item);
         const made = item.kind === 'box' ? item.box.corner : undefined;
@@ -90,9 +148,33 @@ export function LayoutReplay({ active, picture, config, recording, status, error
             made && (made.recipe ? recipeLabel(made.name) : itemLabel(made.name))].filter(Boolean).join(', ');
     }, [picture, chests, iconLabel, recipeLabel, itemLabel]);
 
+    const closePanel = useCallback(() => setSelection(NOTHING), []);
+
+    // Escape closes the open entity panel even if focus moved outside the replay canvas, unless a dialog or menu is above it.
+    useEffect(() => {
+        if (!active || selected_key === null) return;
+        const onWindowEscape = (event: globalThis.KeyboardEvent) => {
+            if (event.key !== 'Escape' || event.defaultPrevented) return;
+            if (escapeIsAbove(event, root_ref.current) || document.querySelector('[role="dialog"]:not([data-build-dock]), .MuiPopover-root, [role="menu"]')) return;
+            event.preventDefault();
+            event.stopPropagation();
+            setSelection(NOTHING);
+        };
+        window.addEventListener('keydown', onWindowEscape, true);
+        return () => window.removeEventListener('keydown', onWindowEscape, true);
+    }, [active, selected_key]);
+
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-        if (event.defaultPrevented || disabled) return;
+        if (event.defaultPrevented) return;
         const target = event.target as HTMLElement;
+        if (target.closest('[role="dialog"]')) return;
+        if (event.key === 'Escape' && selected_key !== null && !escapeIsAbove(event.nativeEvent, root_ref.current)) {
+            event.preventDefault();
+            event.stopPropagation();
+            setSelection(NOTHING);
+            return;
+        }
+        if (disabled) return;
         if (target.closest('input,textarea,[role="combobox"],[role="listbox"],[role="menu"],[role="option"]')) return;
         if (event.key === ' ') {
             if (target.closest('button,a[href],summary,[role="button"]')) return;
@@ -130,22 +212,46 @@ export function LayoutReplay({ active, picture, config, recording, status, error
         error,
     ].filter((text): text is string => Boolean(text));
 
-    return (
-        <Box component="section" aria-label="Layout replay" data-layout-replay="" tabIndex={-1} onKeyDown={onKeyDown}
-            sx={{ flex: narrow ? 'none' : 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: narrow ? 'visible' : 'hidden', outline: 'none' }}>
-            <Box sx={{ position: 'relative', flex: narrow ? 'none' : 1, height: narrow ? 440 : undefined, minHeight: narrow ? 420 : 220, minWidth: 0 }}>
-                <LayoutEntityPicture scene={picture.scene} selection={selection} onSelectionChange={setSelection}
-                    labelOf={labelOf} layers={layers} look={look} height="100%" show_locator={!narrow} />
+    const inspector = selected_key !== null && (
+        <ReplayInspector onPanelRef={setPanelEl} picture={picture} config={config} index={index} status={status} error={error}
+            entity_key={selected_key} tick={playback.tick} variant={side_panel ? 'side' : 'bottom'} onClose={closePanel} />
+    );
 
-                {notices.length > 0 && (
-                    <Box data-replay-notices="" role="status" sx={{ position: 'absolute', left: 12, top: 10, zIndex: 4, display: 'flex', flexWrap: 'wrap', gap: 0.6, maxWidth: 'calc(100% - 24px)', pointerEvents: 'none' }}>
-                        {notices.map(text => (
-                            <Box key={text} sx={{ ...NOTICE_BOX, px: 1, py: 0.35, pointerEvents: 'auto' }}>
-                                <Typography variant="caption" sx={{ fontSize: 12, fontWeight: 600, color: text === error ? 'var(--studio-danger)' : 'var(--studio-title)' }}>{text}</Typography>
-                            </Box>
-                        ))}
-                    </Box>
-                )}
+    return (
+        <Box ref={root_ref} component="section" aria-label="Layout replay" data-layout-replay="" tabIndex={-1} onKeyDown={onKeyDown}
+            sx={{ flex: narrow ? 'none' : 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflowY: narrow ? 'visible' : 'auto', outline: 'none' }}>
+            <Box data-replay-top-bar="" sx={{
+                flexShrink: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75, px: 1.15, py: 0.5,
+                bgcolor: 'var(--studio-panel)', borderBottom: '1px solid var(--studio-edge)',
+            }}>
+                <ToggleButtonGroup size="small" exclusive value={filter} aria-label="Replay overlay filter" data-replay-filters=""
+                    onChange={(_, next: ReplayFilter | null) => { if (next) setFilter(next); }}
+                    sx={{ flexWrap: 'wrap', '& .MuiToggleButton-root': { py: 0.15, px: 0.85, fontSize: 11.5, lineHeight: 1.35, textTransform: 'none' } }}>
+                    {FILTER_OPTIONS.map(opt => <ToggleButton key={opt.value} value={opt.value}>{opt.label}</ToggleButton>)}
+                </ToggleButtonGroup>
+                <Button size="small" variant="outlined" color="inherit" onClick={() => setLegendOpen(true)} data-replay-legend-button=""
+                    sx={{ ml: 'auto', py: 0.15, px: 0.9, fontSize: 11.5, fontWeight: 600, borderColor: 'var(--studio-control)', color: 'var(--studio-text)' }}>
+                    Legend
+                </Button>
+            </Box>
+
+            <Box sx={{ display: 'flex', flex: narrow ? 'none' : '1 1 0', minHeight: narrow ? undefined : 180, minWidth: 0, overflow: narrow ? 'visible' : 'hidden' }}>
+                <Box sx={{ position: 'relative', flex: 1, height: narrow ? 440 : undefined, minHeight: narrow ? 420 : 180, minWidth: 0 }}>
+                    <LayoutEntityPicture scene={picture.scene} selection={selection} onSelectionChange={setSelection}
+                        labelOf={labelOf} tool={select_one_tool} layers={layers} look={look} height="100%"
+                        show_locator={!narrow} keep_center_on_resize />
+
+                    {notices.length > 0 && (
+                        <Box data-replay-notices="" role="status" sx={{ position: 'absolute', left: 12, top: 10, zIndex: 4, display: 'flex', flexWrap: 'wrap', gap: 0.6, maxWidth: 'calc(100% - 24px)', pointerEvents: 'none' }}>
+                            {notices.map(text => (
+                                <Box key={text} sx={{ ...NOTICE_BOX, px: 1, py: 0.35, pointerEvents: 'auto' }}>
+                                    <Typography variant="caption" sx={{ fontSize: 12, fontWeight: 600, color: text === error ? 'var(--studio-danger)' : 'var(--studio-title)' }}>{text}</Typography>
+                                </Box>
+                            ))}
+                        </Box>
+                    )}
+                </Box>
+                {side_panel && inspector}
             </Box>
 
             <Box ref={setBar} data-replay-bar="" sx={{
@@ -211,6 +317,10 @@ export function LayoutReplay({ active, picture, config, recording, status, error
                     Belt items are not recorded. Arm turns come from recorded pickups and drops.
                 </Typography>
             </Box>
+
+            {!side_panel && inspector}
+
+            <ReplayLegendDialog open={legend_open} onClose={() => setLegendOpen(false)} recording={recording} />
         </Box>
     );
 }

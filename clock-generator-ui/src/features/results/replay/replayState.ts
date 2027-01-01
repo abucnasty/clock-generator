@@ -1,8 +1,8 @@
-import { isItemRef, type ItemRef } from 'clock-generator/light';
+import { isItemRef, ItemMap, type ItemRef } from 'clock-generator/light';
 import type { Config, TimelineEntity, TimelineEvent, TimelineRecording, TimelineSeries, TimelineValue } from 'clock-generator/browser';
-import { flowReplayEvents, flowReplayIndex, flowReplaySnapshot } from '@/utils/flowReplay';
+import { flowReplayIndex, flowReplaySnapshot } from '@/utils/flowReplay';
 import type { BuildPicture } from '@/utils/layoutBuildPicture';
-import { timelineValueAt } from '@/utils/timelineInspection';
+import { timelineValueAt, upperBound } from '@/utils/timelineInspection';
 
 /** Base rotation speeds from game data (verified against the simulator in replayState.test.ts). */
 const ROTATION_SPEEDS: Readonly<Record<string, number>> = {
@@ -124,17 +124,31 @@ export function armAngleAt(
     return swingBetween(prev, runs[lo], turn_span, tick, sink_waits);
 }
 
-export interface ReplayStock { kind: 'input' | 'output' | 'fuel' | 'stock'; item?: ItemRef; value: TimelineValue; unit: string }
-type UnrecordedReason = 'outside-supply' | 'other-section' | 'not-clocked';
+export type ReplayFilter = 'everything' | 'states' | 'hands' | 'inventories';
+
+export interface ReplayStock {
+    id: string;
+    label: string;
+    kind: 'input' | 'output' | 'fuel' | 'stock' | 'buffer';
+    item?: ItemRef;
+    value: TimelineValue;
+    unit: string;
+    limit?: number;
+}
+
+export type UnrecordedReason = 'outside-supply' | 'other-section' | 'not-clocked' | 'unrecorded';
 
 export type LayoutEntityReplayState =
     | {
         kind: 'recorded'; row_id: string; entity_type: Exclude<TimelineEntity['type'], 'belt'>;
-        state?: string; enabled?: boolean; craft?: number; bonus?: number; produced?: number;
-        hand?: number; hand_item: ItemRef | null; arm_angle?: number;
-        inventory: ReplayStock[]; fuel: ReplayStock[]; events: TimelineEvent[];
+        state?: string; enabled?: boolean; craft?: number; bonus?: number; has_bonus: boolean;
+        produced?: number; pending?: number;
+        hand?: number; hand_limit?: number; hand_item: ItemRef | null; arm_angle?: number;
+        source?: string; sink?: string; recipe?: string; note?: string;
+        inventory: ReplayStock[]; fuel: ReplayStock[];
+        events: TimelineEvent[]; transfers: TimelineEvent[];
     }
-    | { kind: 'belt'; row_id: string; items: ItemRef[] }
+    | { kind: 'belt'; row_id: string | null; items: ItemRef[]; note?: string; transfers: TimelineEvent[] }
     | { kind: 'unrecorded'; row_id: string | null; reason: UnrecordedReason };
 
 interface ArmMeta {
@@ -145,6 +159,15 @@ interface ArmMeta {
     start_at_drop: boolean;
 }
 
+interface EntityExtras {
+    bonus?: TimelineSeries;
+    has_bonus: boolean;
+    pending?: TimelineSeries;
+    inventory: readonly TimelineSeries[];
+    fuel: readonly TimelineSeries[];
+    hand_items: readonly ItemRef[];
+}
+
 export interface LayoutReplayIndex {
     recording: TimelineRecording;
     flow: ReturnType<typeof flowReplayIndex>;
@@ -153,7 +176,9 @@ export interface LayoutReplayIndex {
     recorded_inserter_keys: ReadonlySet<string>;
     config_rows: ReadonlySet<string>;
     arms: ReadonlyMap<string, ArmMeta>;
-    extras: ReadonlyMap<string, { bonus?: TimelineSeries; inventory: readonly TimelineSeries[]; fuel: readonly TimelineSeries[] }>;
+    extras: ReadonlyMap<string, EntityExtras>;
+    all_events: readonly TimelineEvent[];
+    all_event_ticks: readonly number[];
 }
 
 const isState = (value: TimelineValue | undefined, name: string) => !isItemRef(value) && value === name;
@@ -177,6 +202,8 @@ function firstDropWaitTick(
 /** Builds the replay lookup index once per `(picture, recording, config)` triple. */
 export function createLayoutReplayIndex(picture: BuildPicture, recording: TimelineRecording, config: Config | null): LayoutReplayIndex {
     const flow = flowReplayIndex(recording);
+    const all_events = [...recording.events].sort((a, b) => a.tick - b.tick);
+    const all_event_ticks = all_events.map(ev => ev.tick);
     const config_rows = new Set<string>();
     const specs = new Map<string, { prototype?: string; quality?: string }>();
     if (config) {
@@ -193,18 +220,27 @@ export function createLayoutReplayIndex(picture: BuildPicture, recording: Timeli
         if (list) list.push(ev); else by_ins.set(ev.entity_id, [ev]);
     }
     const arms = new Map<string, ArmMeta>();
-    const extras = new Map<string, { bonus?: TimelineSeries; inventory: readonly TimelineSeries[]; fuel: readonly TimelineSeries[] }>();
+    const extras = new Map<string, EntityExtras>();
     for (const entity of recording.entities) {
         const inventory: TimelineSeries[] = [], fuel: TimelineSeries[] = [];
-        let bonus: TimelineSeries | undefined, hand_signal: TimelineSeries | undefined, state_signal: TimelineSeries | undefined;
+        let bonus: TimelineSeries | undefined, pending: TimelineSeries | undefined;
+        let hand_signal: TimelineSeries | undefined, hand_item_signal: TimelineSeries | undefined, state_signal: TimelineSeries | undefined;
         for (const s of entity.signals) {
             if (s.id === 'bonus') bonus = s;
+            else if (s.id === 'pending') pending = s;
             else if (s.id === 'hand') hand_signal = s;
+            else if (s.id === 'hand-item') hand_item_signal = s;
             else if (s.id === 'state') state_signal = s;
             else if (s.group === 'inventory') inventory.push(s);
             else if (s.group === 'fuel') fuel.push(s);
         }
-        extras.set(entity.id, { bonus, inventory, fuel });
+        const has_bonus = bonus !== undefined && (bonus.ticks.length > 1 || bonus.values.some(v => !isItemRef(v) && typeof v === 'number' && v > 0));
+        const seen_hand = new ItemMap<boolean>();
+        for (const item of entity.items) seen_hand.set(item, true);
+        if (hand_item_signal) {
+            for (const v of hand_item_signal.values) if (isItemRef(v)) seen_hand.set(v, true);
+        }
+        extras.set(entity.id, { bonus, has_bonus, pending, inventory, fuel, hand_items: [...seen_hand.keys()] });
         if (entity.type === 'inserter') {
             const spec = specs.get(entity.id);
             const rotation_ticks = inserterRotationTicks(spec?.prototype, spec?.quality);
@@ -246,38 +282,67 @@ export function createLayoutReplayIndex(picture: BuildPicture, recording: Timeli
         recorded_keys.add(key);
         if (entry.entity.type === 'inserter') recorded_inserter_keys.add(key);
     }
-    return { recording, flow, picture, recorded_keys, recorded_inserter_keys, config_rows, arms, extras };
+    return { recording, flow, picture, recorded_keys, recorded_inserter_keys, config_rows, arms, extras, all_events, all_event_ticks };
 }
 
 const stockKindOf = (s: TimelineSeries): ReplayStock['kind'] =>
-    s.group === 'fuel' ? 'fuel' : s.id.startsWith('input:') ? 'input' : s.id.startsWith('output:') ? 'output' : 'stock';
+    s.group === 'fuel' ? 'fuel' : s.id === 'buffer' ? 'buffer' : s.id.startsWith('input:') ? 'input' : s.id.startsWith('output:') ? 'output' : 'stock';
+
+function eventsAtTick(index: LayoutReplayIndex, tick: number): TimelineEvent[] {
+    const start = upperBound(index.all_event_ticks, tick - 1);
+    const end = upperBound(index.all_event_ticks, tick);
+    return start < end ? index.all_events.slice(start, end) : [];
+}
 
 /**
- * Source of truth for "what is the state of entity X at tick T", read by both the canvas layer and text readouts.
+ * Source of truth for "what is the state of entity X at tick T", read by both the canvas layer and the entity panel.
  * Fractional `tick` values sample step signals at `floor(tick)` while turning inserter arms smoothly.
  */
 export function entityStateAt(index: LayoutReplayIndex, entity_key: string, tick: number): LayoutEntityReplayState {
+    const item = index.picture.scene.by_key?.get(entity_key);
     const row_id = index.picture.rows.get(entity_key) ?? null;
-    if (row_id === null) return { kind: 'unrecorded', row_id: null, reason: 'not-clocked' };
-    const entry = index.flow.entities.get(row_id);
-    if (entry === undefined) {
-        return { kind: 'unrecorded', row_id, reason: index.config_rows.has(row_id) ? 'outside-supply' : index.config_rows.size > 0 ? 'other-section' : 'not-clocked' };
-    }
-    if (entry.entity.type === 'belt') return { kind: 'belt', row_id, items: entry.entity.items };
-
     const clamped = Math.max(0, Math.min(index.recording.end_tick, tick));
     const discrete_tick = Math.floor(clamped);
-    const snapshot = flowReplaySnapshot(index.flow, row_id, discrete_tick);
-    const extra = index.extras.get(row_id);
-    const arm = entry.entity.type === 'inserter' ? index.arms.get(row_id) : undefined;
+    const entry = row_id === null ? undefined : index.flow.entities.get(row_id);
+
+    if (entry === undefined) {
+        if (index.picture.outside_section?.has(entity_key)) return { kind: 'unrecorded', row_id, reason: 'other-section' };
+        if (item?.kind === 'piece') return { kind: 'belt', row_id, items: [], transfers: [] };
+        if (row_id !== null && index.config_rows.has(row_id)) {
+            if ((row_id.startsWith('inserter:') || row_id.startsWith('chest:')) && index.recording.entities.length > 0) {
+                return { kind: 'unrecorded', row_id, reason: 'outside-supply' };
+            }
+            return { kind: 'unrecorded', row_id, reason: 'unrecorded' };
+        }
+        if (row_id !== null && index.config_rows.size === 0) return { kind: 'unrecorded', row_id, reason: 'unrecorded' };
+        if (index.picture.outside_section == null) return { kind: 'unrecorded', row_id, reason: 'unrecorded' };
+        return { kind: 'unrecorded', row_id, reason: 'not-clocked' };
+    }
+
+    const tick_events = eventsAtTick(index, discrete_tick);
+    if (entry.entity.type === 'belt') {
+        const transfers = tick_events.filter(ev => (ev.kind === 'pickup' || ev.kind === 'drop') && (ev.source === row_id || ev.sink === row_id));
+        return { kind: 'belt', row_id: row_id!, items: entry.entity.items, note: entry.entity.note, transfers };
+    }
+
+    const snapshot = flowReplaySnapshot(index.flow, row_id!, discrete_tick);
+    const extra = index.extras.get(row_id!);
+    const arm = entry.entity.type === 'inserter' ? index.arms.get(row_id!) : undefined;
     const bonus_raw = extra?.bonus ? timelineValueAt(extra.bonus, discrete_tick) : undefined;
-    const toStock = (s: TimelineSeries): ReplayStock => ({ kind: stockKindOf(s), item: s.item, value: timelineValueAt(s, discrete_tick) ?? 0, unit: s.unit });
+    const pending_raw = extra?.pending ? timelineValueAt(extra.pending, discrete_tick) : undefined;
+    const toStock = (s: TimelineSeries): ReplayStock => ({
+        id: s.id, label: s.label, kind: stockKindOf(s), item: s.item, value: timelineValueAt(s, discrete_tick) ?? 0, unit: s.unit, limit: s.limit,
+    });
+    const own_events = tick_events.filter(ev => ev.entity_id === row_id);
+    const transfers = entry.entity.type === 'inserter' ? [] : tick_events.filter(ev => (ev.kind === 'pickup' || ev.kind === 'drop') && (ev.source === row_id || ev.sink === row_id));
 
     return {
-        kind: 'recorded', row_id, entity_type: entry.entity.type,
+        kind: 'recorded', row_id: row_id!, entity_type: entry.entity.type,
         state: snapshot.state, enabled: snapshot.enabled, craft: snapshot.craft, produced: snapshot.produced,
         bonus: !isItemRef(bonus_raw) && typeof bonus_raw === 'number' ? bonus_raw : undefined,
-        hand: snapshot.hand, hand_item: snapshot.hand_item,
+        has_bonus: extra?.has_bonus ?? false,
+        pending: !isItemRef(pending_raw) && typeof pending_raw === 'number' ? pending_raw : undefined,
+        hand: snapshot.hand, hand_limit: arm && arm.hand_limit > 0 ? arm.hand_limit : undefined, hand_item: snapshot.hand_item,
         arm_angle: arm && armAngleAt(arm.runs, arm.rotation_ticks, clamped, {
             period: index.recording.end_tick,
             wrap: !index.recording.truncated,
@@ -286,8 +351,10 @@ export function entityStateAt(index: LayoutReplayIndex, entity_key: string, tick
             rest_at_drop: arm.sink_can_wait_at_drop && (snapshot.hand ?? 0) > 0
                 && (snapshot.state === 'waiting_for_space_in_destination' || (arm.hand_limit > 0 && (snapshot.hand ?? 0) >= arm.hand_limit)),
         }),
+        source: entry.entity.source, sink: entry.entity.sink, recipe: entry.entity.recipe, note: entry.entity.note,
         inventory: (extra?.inventory ?? []).map(toStock),
         fuel: (extra?.fuel ?? []).map(toStock),
-        events: flowReplayEvents(index.flow, discrete_tick, discrete_tick).filter(ev => ev.entity_id === row_id),
+        events: own_events,
+        transfers,
     };
 }
