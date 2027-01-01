@@ -7,6 +7,7 @@ import { FactorioIcon } from '@/controls/FactorioIcon';
 import { useGameNames } from '@/hooks/useGameNames';
 
 const INTRO = 'Pick a sample build to see how the tool works. Your current build is not lost: Undo brings it back, or the example opens beside it.';
+const INTRO_DELETED = 'Pick a sample build to see how the tool works. The build open now was deleted in another tab and is not in Your builds.';
 const UNAVAILABLE = 'Examples are not available right now.';
 
 interface ExamplesDialogProps {
@@ -14,13 +15,15 @@ interface ExamplesDialogProps {
     onClose: () => void;
     /** True when the host can open an example in the Layout view */
     allow_layout?: boolean;
+    /** True when the open build was already deleted in another tab */
+    open_build_deleted?: boolean;
 }
 
 /**
  * "Try an example": the sample builds, one per science pack, read from the list the copy script writes. Open while
  * mounted, so each opening reads the list again and starts with the form chosen.
  */
-export function ExamplesDialog({ onPick, onClose, allow_layout = false }: ExamplesDialogProps) {
+export function ExamplesDialog({ onPick, onClose, allow_layout = false, open_build_deleted = false }: ExamplesDialogProps) {
     const { itemLabel } = useGameNames();
     const mode_label_id = useId();
     // null while the list loads
@@ -53,7 +56,7 @@ export function ExamplesDialog({ onPick, onClose, allow_layout = false }: Exampl
     return (
         <AppDialog onClose={onClose} title="Try an example" cancel="Cancel">
             <Typography variant="body2" sx={{ mb: 1 }}>
-                {INTRO}
+                {open_build_deleted ? INTRO_DELETED : INTRO}
             </Typography>
             {can_open_layout && (
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5, mb: 1 }}>
