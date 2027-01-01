@@ -179,23 +179,25 @@ const ARM_CELL_PX = 132, ARM_TILES = 1.8;
 const ARM = '#e0c060', DROP = '#ffca24', DROP_EDGE = '#141210';
 
 /** An inserter with its arm; `ends` are its arrow and ring, drawn by themselves over what they point at */
-export function paintInserter(painter: Painter, item: SceneInserter, marks: SceneMarks = {}) {
+export function paintInserter(painter: Painter, item: SceneInserter, marks: SceneMarks = {}, hide_arm = false) {
     const { ctx, unit, lod, sx, sy, look, pictures } = painter;
     const x = sx(item.x), y = sy(item.y);
     const set = marks.overridden !== undefined;
     paintPlate(painter, x - 13 * unit, y - 13 * unit, 26 * unit, 26 * unit, 5 * unit, '#252c31', set ? OVERRIDE : '#667482', Math.max(1, (set ? 3 : 1.3) * unit));
-    const row = ARM_ROWS.indexOf(item.name ?? ''), run = item.direction === null ? undefined : RUN[item.direction];
-    const sheet = row < 0 || run === undefined ? null : pictures.arms?.() ?? null;
-    if (sheet !== null) {
-        const size = ARM_TILES * painter.scale;
-        ctx.drawImage(sheet, item.direction! / 4 * ARM_CELL_PX, row * ARM_CELL_PX, ARM_CELL_PX, ARM_CELL_PX, x - size / 2, y - size / 2, size, size);
-    } else if (run !== undefined) {
-        ctx.strokeStyle = ARM;
-        ctx.lineWidth = Math.max(1, 2.5 * unit);
-        ctx.beginPath();
-        ctx.moveTo(x + run[0] * 13 * unit, y + run[1] * 13 * unit);
-        ctx.lineTo(x - run[0] * 13 * unit, y - run[1] * 13 * unit);
-        ctx.stroke();
+    if (!hide_arm) {
+        const row = ARM_ROWS.indexOf(item.name ?? ''), run = item.direction === null ? undefined : RUN[item.direction];
+        const sheet = row < 0 || run === undefined ? null : pictures.arms?.() ?? null;
+        if (sheet !== null) {
+            const size = ARM_TILES * painter.scale;
+            ctx.drawImage(sheet, item.direction! / 4 * ARM_CELL_PX, row * ARM_CELL_PX, ARM_CELL_PX, ARM_CELL_PX, x - size / 2, y - size / 2, size, size);
+        } else if (run !== undefined) {
+            ctx.strokeStyle = ARM;
+            ctx.lineWidth = Math.max(1, 2.5 * unit);
+            ctx.beginPath();
+            ctx.moveTo(x + run[0] * 13 * unit, y + run[1] * 13 * unit);
+            ctx.lineTo(x - run[0] * 13 * unit, y - run[1] * 13 * unit);
+            ctx.stroke();
+        }
     }
     if (lod === 'detail' && look.inserters.label !== 'none') paintInserterLabel(painter, item, x, y);
     if (set) paintOverridden(painter, x + 10.5 * unit, y - 10.5 * unit, 5 * unit);

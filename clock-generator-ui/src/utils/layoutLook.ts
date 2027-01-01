@@ -21,6 +21,8 @@ export interface PictureLook {
         /** The ring at the place it picks up from. A selected inserter always has it */
         pickups: boolean;
         label: 'none' | 'filters' | 'numbers' | 'hand';
+        /** Inserter keys whose still arm is omitted because a replay layer draws the moving arm */
+        hidden_arms?: ReadonlySet<string>;
     };
     machines: { rate: boolean; modules: boolean; speed: boolean; productivity: boolean };
     /** The beacons drawn with their modules: those that reach a selected machine, all, or none. Every other one is a faint outline */

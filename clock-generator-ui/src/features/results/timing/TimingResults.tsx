@@ -47,6 +47,8 @@ import { PrismCostDetails } from './PrismCostDetails';
 import { LONGER_CHECK_TONE, longerCheckDisplayOf, prismEstimateText, prismUncertaintyDisplayOf } from '../rankingModelDisplay';
 import { LayoutDock } from './LayoutDock';
 import { FlowReplay } from './FlowReplay';
+import { LayoutReplay } from '../replay/LayoutReplay';
+import { timelineRecordingKey } from '@/worker/timelineClient';
 import { SelectField } from '@/controls/SelectField';
 import type { BuildPicture } from '@/utils/layoutBuildPicture';
 import { DEFAULT_INSPECTION, type TimelineInspection } from '@/utils/timelineInspection';
@@ -311,32 +313,36 @@ export function TimingResults(props: TimingResultsProps) {
     const known = useMemo(() => knownItemsOf(alternatives), [alternatives]);
     const rankOf = (index: number | null) => index === null ? undefined : table.rows.find(clock => clock.index === index)?.rank;
 
-    const is_flow = view === 'flow';
-    const recording_choice = view === 'activity' || is_flow;
-    const needs_recording = recording_choice || view === 'transfers';
+    const has_build_picture = props.build_picture != null;
+    const active_view: TimingView = view === 'replay' && !has_build_picture ? 'windows' : view;
+    const is_flow = active_view === 'flow';
+    const is_replay = active_view === 'replay';
+    const recording_choice = active_view === 'activity' || is_flow || is_replay;
+    const needs_recording = recording_choice || active_view === 'transfers';
     const mode = recording_choice ? recording_mode : 'clock';
     const request_a = useMemo(() => A ? timelineRequestFor(config, A, mode) : null, [config, A, mode]);
+    const request_a_key = useMemo(() => request_a ? timelineRecordingKey(request_a) : '', [request_a]);
     const { data: rec_a, error: recording_error_a, status: status_a } = useTimelineRecording(request_a);
     const request_b = useMemo(() => B ? timelineRequestFor(config, B, mode) : null, [config, B, mode]);
     const { data: rec_b, error: recording_error_b, status: status_b } = useTimelineRecording(request_b);
     const no_rec_a = !rec_a && status_a !== 'loading', no_rec_b = !rec_b && status_b !== 'loading';
-    const recording_errors = needs_recording && !is_flow ? { a: recording_error_a, b: recording_error_b } : null;
+    const recording_errors = needs_recording && !is_flow && !is_replay ? { a: recording_error_a, b: recording_error_b } : null;
 
     const WA = Math.max(1, Math.ceil(A ? windowCycleTicksOf(A) : 1));
     const WB = Math.max(1, Math.ceil(B ? windowCycleTicksOf(B) : WA));
     // a view of a recording runs to the end of the recording: in planning mode that is the end of the exact ticks
-    const endOf = (clock: ClockAlternativeView, ticks: number, recording: typeof rec_a) => is_flow && recording ? recording.end_tick + 1
+    const endOf = (clock: ClockAlternativeView, ticks: number, recording: typeof rec_a) => (is_flow || is_replay) && recording ? recording.end_tick + 1
         : needs_recording ? Math.max(1, Math.ceil(recordedTicksOf(clock, mode))) : ticks;
     const end = Math.max(A ? endOf(A, WA, rec_a) : WA, B ? endOf(B, WB, rec_b) : 0);
     const longest_tick_time = useMemo(() => secondsText(end - 1, { fixed_decimals: true }), [end]);
     // a rounded clock has the same number of parts in its shorter period
     const cycle = A?.cycleTicks && A.cycleTicks < A.simulationDurationTicks ? A.cycleTicks * (windowCycleTicksOf(A) / A.simulationDurationTicks) : WA;
-    const cycle_index = view === 'cycles' ? Math.floor(Math.min(tick, end - 1) / cycle) : 0;
+    const cycle_index = active_view === 'cycles' ? Math.floor(Math.min(tick, end - 1) / cycle) : 0;
     const start = cycle_index * cycle;
-    const stop = view === 'cycles' ? Math.min(end, start + cycle) : end;
+    const stop = active_view === 'cycles' ? Math.min(end, start + cycle) : end;
     const domain = useMemo(() => ({ start: Math.floor(start), end: Math.ceil(stop) }), [start, stop]);
 
-    const data_view = view === 'cycles' || view === 'flow' ? 'windows' : view;
+    const data_view = active_view === 'cycles' || is_flow || is_replay ? 'windows' : active_view;
     const rows_a = useMemo(() => {
         if (!A) return [];
         return tiledRows(rowsOf(data_view, config, A, styles, rec_a, itemLabel, known, no_rec_a, mode), windowCycleTicksOf(A), domain);
@@ -354,8 +360,9 @@ export function TimingResults(props: TimingResultsProps) {
     const published = useRef(0);
     const transport_ref = useRef<HTMLDivElement>(null);
     useEffect(() => { if (tick !== published.current) { pos.current = tick; published.current = tick; } }, [tick]);
+
     useEffect(() => {
-        if (!playing || !active) return;
+        if (!playing || !active || is_replay) return;
         const origin = { time: performance.now(), tick: pos.current };
         let frame = 0;
         const step = (time: number) => {
@@ -368,7 +375,7 @@ export function TimingResults(props: TimingResultsProps) {
         };
         frame = requestAnimationFrame(step);
         return () => cancelAnimationFrame(frame);
-    }, [active, playing, speed, end]);
+    }, [active, playing, is_replay, speed, end]);
     if (tick >= end && tick !== 0) setTickState(0);
 
     useEffect(() => {
@@ -377,6 +384,7 @@ export function TimingResults(props: TimingResultsProps) {
             const target = event.target as HTMLElement;
             if (event.defaultPrevented || document.querySelector('[role="dialog"]:not([data-build-dock])')) return;
             if (event.key === 'Escape' && compare_id !== null && !target.closest('.MuiPopover-root,[role="menu"]')) { setCompareId(null); return; }
+            if (is_replay) return;
             if (target.closest('input,textarea,[role="combobox"],[role="listbox"] input')) return;
             if (event.key === ' ' && !target.closest('button,summary,a[href],[role="option"],[role="button"],[data-prism-table-scroller],[data-prism-scroll-region]')) { event.preventDefault(); setPlaying(value => !value); }
             if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !target.closest('[role="listbox"],[role="menu"],[role="group"],[data-prism-table-scroller],[data-prism-scroll-region]')) {
@@ -388,7 +396,7 @@ export function TimingResults(props: TimingResultsProps) {
         };
         window.addEventListener('keydown', keys);
         return () => window.removeEventListener('keydown', keys);
-    }, [active, compare_id, end]);
+    }, [active, compare_id, end, is_replay]);
 
     const changes = useMemo(() => A ? changesFor(rows_a, A, domain, mode) : [], [A, domain, rows_a, mode]);
     const changes_b = useMemo(() => B && rows_b ? changesFor([...rows_b.values()], B, domain, mode) : [], [B, domain, rows_b, mode]);
@@ -451,12 +459,12 @@ export function TimingResults(props: TimingResultsProps) {
     ].map(text => nameIdsInText(names, text)) : [];
 
     const all_rows = [...rows_a, ...(rows_b ? [...rows_b.values()] : [])];
-    const shown_colors = new Set(all_rows.flatMap(row => view === 'activity' ? [] : row.bars).map(bar => bar.styles[0]?.color));
+    const shown_colors = new Set(all_rows.flatMap(row => active_view === 'activity' ? [] : row.bars).map(bar => bar.styles[0]?.color));
     const shown_items = [...styles.entries()].filter(([, style]) => shown_colors.has(style.color));
-    const ghost = view === 'activity' || view === 'cycles';
-    const windows_view = view === 'windows' || view === 'cycles';
+    const ghost = active_view === 'activity' || active_view === 'cycles';
+    const windows_view = active_view === 'windows' || active_view === 'cycles';
     const split = windows_view && all_rows.some(row => row.bars.some(bar => bar.idle));
-    const unrecorded = (view === 'activity' || view === 'transfers') && all_rows.some(row => row.recorded_end !== undefined && row.recorded_end < domain.end);
+    const unrecorded = (active_view === 'activity' || active_view === 'transfers') && all_rows.some(row => row.recorded_end !== undefined && row.recorded_end < domain.end);
     const item = (key: string, style: ItemChartStyle, label: string | ItemRef) => <Box component="li" key={key} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.45 }}>
         {swatch('none', timingPaint(style))}
         {isItemRef(label) && <ItemIcon item={label} size={13} alt="" />}
@@ -465,11 +473,11 @@ export function TimingResults(props: TimingResultsProps) {
         </Typography>
     </Box>;
     const sample = shown_items[0]?.[1];
-    const legend = <Box component="ul" aria-label={view === 'activity' ? 'State legend' : 'Item legend'} sx={{
+    const legend = <Box component="ul" aria-label={active_view === 'activity' ? 'State legend' : 'Item legend'} sx={{
         listStyle: 'none', m: 0, px: 1.15, py: 0.4, bgcolor: 'var(--studio-ruler)', borderBottom: '1px solid var(--studio-rule)',
         display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.25,
     }} data-legend="">
-        {view === 'activity'
+        {active_view === 'activity'
             ? [...new Set([...(rec_a?.entities ?? []), ...(rec_b?.entities ?? [])].filter(entity => entity.type === 'inserter' || entity.type === 'machine' || entity.type === 'drill').flatMap(entity => entity.signals.find(signal => signal.id === 'state')?.values.filter((value): value is string => !isItemRef(value) && typeof value === 'string') ?? []))].map(state =>
                 item(state, timelineStateStyle(state), timelineStateLabel(state)))
             : <>
@@ -480,7 +488,7 @@ export function TimingResults(props: TimingResultsProps) {
                         <b style={{ color: 'var(--studio-detail)' }}>Window</b>{split ? ': solid swing, striped idle' : ''} (repeats)
                     </Typography>
                 </Box>}
-                {view === 'transfers' && shown_items.length > 0 && <Box component="li" data-legend-recorded="" title="Pickup to drop of each inserter across one period">
+                {active_view === 'transfers' && shown_items.length > 0 && <Box component="li" data-legend-recorded="" title="Pickup to drop of each inserter across one period">
                     <Typography variant="caption" sx={{ color: 'var(--studio-quiet)', fontSize: 11.5 }}><b style={{ color: 'var(--studio-detail)' }}>Recorded transfers</b> (1 period)</Typography>
                 </Box>}
                 {rows_a.some(row => row.note === 'Always on') && sample && item('always', { ...sample, pattern: 'diagonal' }, 'Always on')}
@@ -497,8 +505,8 @@ export function TimingResults(props: TimingResultsProps) {
         const span = (key: 'x' | 'y') => Math.max(...points.map(point => point[key])) - Math.min(...points.map(point => point[key]));
         return span('y') > span('x');
     })();
-    const dock_beside = narrow ? false : wide || (build_shown && tall_build);
-    const dock_under = narrow ? build_shown : !wide && build_shown && !tall_build;
+    const dock_beside = is_replay ? false : narrow ? false : wide || (build_shown && tall_build);
+    const dock_under = is_replay ? false : narrow ? build_shown : !wide && build_shown && !tall_build;
     const dock = config && (dock_beside || dock_under) && createPortal(<LayoutDock config={config} build_picture={props.build_picture ?? null} install={A.install ?? null} on={on_now} hover={hover} onHover={setHover} pinned={pinned}
         onPin={pin} title="Build · Layout" fold_legend={!wide} onPlayerSlot={holdPlayer} />, dock_host);
     const flow_highlight = hover && hover.from === 'chart' ? hover.rows : undefined;
@@ -566,31 +574,32 @@ export function TimingResults(props: TimingResultsProps) {
         </Typography>
     </Box>;
 
+    const view_keys = (Object.keys(VIEW_NAMES) as TimingView[]).filter(key => key !== 'replay' || has_build_picture);
     const transport = <Box ref={transport_ref} data-transport="" role="toolbar" aria-label="Timeline controls" sx={{
         ...PANEL, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.5, px: 0.85, pt: 1.25, pb: 0.55, mb: 0.65, flexShrink: 0,
     }}>
-        <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, value: TimingView | null) => value && setView(value)} aria-label="Timeline view"
+        <ToggleButtonGroup size="small" exclusive value={active_view} onChange={(_, value: TimingView | null) => { if (value) { if (value === 'replay') setPlaying(false); setView(value); } }} aria-label="Timeline view"
             sx={{ [down]: { flexWrap: 'wrap', '& .MuiToggleButtonGroup-grouped': { borderLeft: '1px solid var(--studio-control)', ml: 0 } } }}>
-            {(Object.keys(VIEW_NAMES) as TimingView[]).map(key => (
+            {view_keys.map(key => (
                 <ToggleButton key={key} value={key} sx={{ py: 0.2, px: 0.65, fontSize: wide ? 13 : 11.5, lineHeight: 1.35, whiteSpace: 'nowrap' }}>
                     {VIEW_NAMES[key]}
                 </ToggleButton>
             ))}
         </ToggleButtonGroup>
 
-        {player}
-        {player_slot && createPortal(player, player_slot)}
+        {!is_replay && player}
+        {!is_replay && player_slot && createPortal(player, player_slot)}
 
         <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.55, ml: 'auto', flexWrap: 'wrap' }}>
-            <SelectField label="Group by" value={group_by} options={['route', 'item', 'none']} render={value => GROUP_LABELS[value]}
+            {!is_replay && <SelectField label="Group by" value={group_by} options={['route', 'item', 'none']} render={value => GROUP_LABELS[value]}
                 onChange={value => { setGroupBy(value); setOpen(new Set()); }}
-                sx={{ width: 124, '& .MuiSelect-select': { py: 0.3, pl: 0.85, fontSize: 11.5 }, '& label': { fontSize: 16, fontWeight: 600 } }} />
+                sx={{ width: 124, '& .MuiSelect-select': { py: 0.3, pl: 0.85, fontSize: 11.5 }, '& label': { fontSize: 16, fontWeight: 600 } }} />}
             {B && tags ? <Chip size="small" data-compare-chip="" title={[tags.b + ': ' + strategyNameOf(B), outputSwingDetail(B)].filter(Boolean).join(' · ')}
                 sx={{ borderColor: OTHER, color: OTHER, bgcolor: 'color-mix(in srgb, var(--studio-other) 12%, transparent)', fontWeight: 600, height: 26, maxWidth: wide ? 178 : 100, '& .MuiChip-label': { px: 0.85, fontSize: 11.5 } }} variant="outlined"
                 label={wide ? `${tags.b}: ${strategyNameOf(B)}` : `vs ${tags.b}`}
                 onDelete={() => setCompareId(null)} deleteIcon={<Close aria-label="Stop comparing (Esc)" />} />
                 : active && table.rows.length > 1 && <CompareMenu rows={table.rows} selected_index={selected_index} onPick={compareClock} />}
-            {!wide && <Button size="small" variant={build_shown ? 'contained' : 'outlined'} color={build_shown ? 'primary' : 'inherit'} onClick={() => setBuildShown(!build_shown)} aria-pressed={build_shown} data-build-toggle=""
+            {!wide && !is_replay && <Button size="small" variant={build_shown ? 'contained' : 'outlined'} color={build_shown ? 'primary' : 'inherit'} onClick={() => setBuildShown(!build_shown)} aria-pressed={build_shown} data-build-toggle=""
                 sx={{ py: 0.25, px: 0.9, fontSize: 11.5, fontWeight: 600, borderColor: 'var(--studio-control)' }}>
                 {build_shown ? 'Hide build' : 'Show build'}
             </Button>}
@@ -602,10 +611,10 @@ export function TimingResults(props: TimingResultsProps) {
         <b style={{ color: 'var(--studio-title)' }}>{on_now.length ? enabledText(on_now) : 'none'}</b>
         {always_on.length > 0 && <Box component="span" sx={{ color: 'var(--studio-muted)', fontSize: 12 }}> ({enabledNumbers(always_on, drills).toLowerCase()} always on)</Box>}
         {B && tags && <Box component="span" sx={{ color: OTHER, fontWeight: 600 }}> · {tags.b}: {on_now_b.length ? enabledText(on_now_b) : 'none'}</Box>}
-        {view === 'cycles' && <Box component="span" sx={{ color: 'var(--studio-muted)', fontSize: 12 }} data-cycle-now=""> · Part {cycle_index + 1}/{Math.floor((end - 1) / cycle) + 1} ({domain.start}–{domain.end}t)</Box>}
+        {active_view === 'cycles' && <Box component="span" sx={{ color: 'var(--studio-muted)', fontSize: 12 }} data-cycle-now=""> · Part {cycle_index + 1}/{Math.floor((end - 1) / cycle) + 1} ({domain.start}–{domain.end}t)</Box>}
     </Typography>;
 
-    const chart = <TimingChart overview={overview} inserters={config?.inserters} view={view} groups={groups} other={view === 'flow' ? null : rows_b} other_mode={ghost ? 'ghost' : 'outline'} tags={tags}
+    const chart = <TimingChart overview={overview} inserters={config?.inserters} view={active_view} groups={groups} other={is_flow ? null : rows_b} other_mode={ghost ? 'ghost' : 'outline'} tags={tags}
         domain={domain} tick={tick} missed={missed} missed_b={missed_b} hover={hover ?? pinned_hover} onHover={setHover} open={open}
         onToggle={toggle}
         onSeek={seek}
@@ -666,7 +675,7 @@ export function TimingResults(props: TimingResultsProps) {
 
             <Box data-timing-canvas="" sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', bgcolor: 'var(--studio-canvas)', border: '1px solid var(--studio-edge)', borderRadius: '6px', overflow: 'hidden', [down]: { flex: 'none' } }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 1.15, py: 0.4, bgcolor: 'var(--studio-band)', borderBottom: '1px solid var(--studio-rule)', minWidth: 0, [down]: { flexWrap: 'wrap', rowGap: 0.5 } }}>
-                    <Box sx={{ flex: 1, minWidth: 0, [down]: { flexBasis: '100%' } }}>{now_line}</Box>
+                    <Box sx={{ flex: 1, minWidth: 0, [down]: { flexBasis: '100%' } }}>{!is_replay && now_line}</Box>
                     <Box component="ul" aria-label="Tests of this clock" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', gap: 0.75, flexShrink: 0, [down]: { flexWrap: 'wrap', flexShrink: 1 } }}>
                         {tests.map(box => {
                             const passed = box.state === 'passed';
@@ -702,7 +711,11 @@ export function TimingResults(props: TimingResultsProps) {
                     {text_parts.map(text => <Typography key={text} variant="body2" sx={{ fontSize: 12.5, color: 'var(--studio-detail)' }}>{text}</Typography>)}
                 </Box>}
                 <Box data-timing-view="" sx={{ flex: dock_under ? '0 1 auto' : 1, maxHeight: dock_under ? '56%' : undefined, minHeight: 0, display: 'flex', flexDirection: 'column', ...(is_flow ? { overflowY: 'auto' } : {}), [down]: { flex: 'none', maxHeight: 'none' } }}>
-                    {is_flow ? <>
+                    {is_replay && props.build_picture ? (
+                        <LayoutReplay active={active} picture={props.build_picture} config={config} recording={rec_a} status={status_a} error={recording_error_a}
+                            identity={request_a_key} tick={tick} onTick={setTick}
+                            clock_label={B && tags ? `${tags.a}: ${strategyNameOf(A)}` : undefined} />
+                    ) : is_flow ? <>
                         <TickScrubberRuler domain={domain} tick={tick} onSeek={seek} columns={narrow ? 'minmax(0, 1fr)' : '190px minmax(0, 1fr) 6px'} label="Recording · ticks"
                             left_controls={<ChangeButtons overview={overview} tick={tick} onSeek={seek} />}
                             profile={(changes.length > 0 && <EnableProfile changes={changes} start={domain.start} end={domain.end} drills={drills} />) || undefined} />
