@@ -70,12 +70,18 @@ function sampleTrack({ from, to, via }: PieceTrack, t: number) {
     };
 }
 
-function paintRouteArrows(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, camera: RouteCamera, size: ViewSize, phase: number) {
+interface DirtyRect { x: number; y: number; w: number; h: number }
+
+function paintRouteArrows(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, tracks: readonly PieceTrack[], camera: RouteCamera, size: ViewSize, phase: number): DirtyRect | null {
     const scale = camera.zoom * LAYOUT_TILE_PX;
-    if (scale < 6) return;
+    if (scale < 6) return null;
     const unit = scale / 32;
     const pad = scale;
-    const tracks = activeTracksOf(route);
+    let min_x = Infinity;
+    let min_y = Infinity;
+    let max_x = -Infinity;
+    let max_y = -Infinity;
+    let drew = false;
     ctx.beginPath();
     for (const track of tracks) {
         const sample = sampleTrack(track, phase);
@@ -94,15 +100,23 @@ function paintRouteArrows(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, 
         ctx.moveTo(px - ux * back - nx * wing, py - uy * back - ny * wing);
         ctx.lineTo(px + ux * ahead, py + uy * ahead);
         ctx.lineTo(px - ux * back + nx * wing, py - uy * back + ny * wing);
+        const r = Math.max(back, ahead, wing) + 4 * unit;
+        if (px - r < min_x) min_x = px - r;
+        if (py - r < min_y) min_y = py - r;
+        if (px + r > max_x) max_x = px + r;
+        if (py + r > max_y) max_y = py + r;
+        drew = true;
     }
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(1.5, 4.5 * unit);
-    ctx.strokeStyle = UNDER;
-    ctx.stroke();
-    ctx.lineWidth = Math.max(1, 2.5 * unit);
-    ctx.strokeStyle = '#ffffff';
-    ctx.stroke();
+    if (drew) {
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = Math.max(1.5, 4.5 * unit);
+        ctx.strokeStyle = UNDER;
+        ctx.stroke();
+        ctx.lineWidth = Math.max(1, 2.5 * unit);
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+    }
 
     if (route.links.length > 0) {
         ctx.beginPath();
@@ -110,6 +124,11 @@ function paintRouteArrows(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, 
             const { x1, y1, x2, y2 } = linkEndpoints(from, to, route.lane, camera, scale);
             ctx.moveTo(x1, y1);
             ctx.lineTo(x2, y2);
+            min_x = Math.min(min_x, x1 - 4, x2 - 4);
+            min_y = Math.min(min_y, y1 - 4, y2 - 4);
+            max_x = Math.max(max_x, x1 + 4, x2 + 4);
+            max_y = Math.max(max_y, y1 + 4, y2 + 4);
+            drew = true;
         }
         ctx.setLineDash([8, 6]);
         ctx.lineDashOffset = -phase * 28;
@@ -119,10 +138,17 @@ function paintRouteArrows(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, 
         ctx.setLineDash([]);
         ctx.lineDashOffset = 0;
     }
+
+    if (!drew) return null;
+    const x = Math.max(0, Math.floor(min_x));
+    const y = Math.max(0, Math.floor(min_y));
+    const right = Math.min(size.width, Math.ceil(max_x));
+    const bottom = Math.min(size.height, Math.ceil(max_y));
+    return right > x && bottom > y ? { x, y, w: right - x, h: bottom - y } : null;
 }
 
-function paintRoute(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, camera: RouteCamera, size: ViewSize, static_arrows: boolean) {
-    const { pieces, rects, links, gates, beside_certain, beside_uncertain, lane } = route;
+function paintRoute(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, active_tracks: readonly PieceTrack[], other_tracks: readonly PieceTrack[], camera: RouteCamera, size: ViewSize, static_arrows: boolean) {
+    const { rects, links, gates, beside_certain, beside_uncertain, lane } = route;
     const scale = camera.zoom * LAYOUT_TILE_PX;
     const unit = scale / 32;
     const pathOf = (list: readonly TileRect[], pad: number) => {
@@ -145,14 +171,12 @@ function paintRoute(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, camera
         ctx.globalAlpha = 1;
     } else {
         // Dim the other lane so the followed lane stands out
-        const other_tracks = tracksForLane(pieces, lane === 1 ? 2 : 1);
         ctx.beginPath();
         for (const track of other_tracks) traceTrack(ctx, track, camera, scale);
         ctx.globalAlpha = 0.62;
         stroked(Math.max(2, 13 * unit), LAYOUT_GROUND);
 
         // Highlight the followed lane along straight belts, bends, undergrounds, and splitters
-        const active_tracks = tracksForLane(pieces, lane);
         ctx.beginPath();
         for (const track of active_tracks) traceTrack(ctx, track, camera, scale);
         ctx.globalAlpha = 0.5;
@@ -189,7 +213,7 @@ function paintRoute(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, camera
     }
 
     if (static_arrows) {
-        paintRouteArrows(ctx, route, camera, size, 0.5);
+        paintRouteArrows(ctx, route, active_tracks, camera, size, 0.5);
     }
 }
 
@@ -313,32 +337,45 @@ export function RouteOverlay() {
     // another piece of the same belt has the same route
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const route = useMemo(() => belt === null ? null : beltTraceRouteOf(scene, entities, belt, lane, facts), [scene, entities, key, lane, facts]);
+    const active_tracks = useMemo(() => route === null ? [] : activeTracksOf(route), [route]);
+    const other_tracks = useMemo(() => route === null || route.lane === null ? [] : tracksForLane(route.pieces, route.lane === 1 ? 2 : 1), [route]);
     const show_arrows = route !== null && look.belts.motion;
-    const animate_arrows = show_arrows && !reduced_motion && !page_hidden;
+    const zoom_shows_arrows = camera !== null && camera.zoom * LAYOUT_TILE_PX >= 6;
+    const animate_arrows = show_arrows && zoom_shows_arrows && !reduced_motion && !page_hidden;
 
     useLayoutEffect(() => {
         const context = canvas.current === null ? null : contextOf(canvas.current, picture_size);
         if (context === null || route === null || camera === null) return;
         context.clearRect(0, 0, picture_size.width, picture_size.height);
-        paintRoute(context, route, camera, picture_size, show_arrows && !animate_arrows);
-    }, [route, camera, picture_size, show_arrows, animate_arrows]);
+        paintRoute(context, route, active_tracks, other_tracks, camera, picture_size, show_arrows && !animate_arrows);
+    }, [route, active_tracks, other_tracks, camera, picture_size, show_arrows, animate_arrows]);
 
-    const latest = useRef({ route, camera, picture_size });
+    const latest = useRef({ route, active_tracks, camera, picture_size });
     useLayoutEffect(() => {
-        latest.current = { route, camera, picture_size };
+        latest.current = { route, active_tracks, camera, picture_size };
     });
 
     useEffect(() => {
         if (!animate_arrows) return;
         let frame = 0;
+        let dirty: DirtyRect | null = null;
+        let last_width = 0;
+        let last_height = 0;
+        let context: CanvasRenderingContext2D | null = null;
         const paint = (now: number) => {
             frame = requestAnimationFrame(paint);
-            const { route: cur_route, camera: cur_camera, picture_size: cur_size } = latest.current;
-            const context = arrows_canvas.current === null ? null : contextOf(arrows_canvas.current, cur_size);
-            if (context === null || cur_route === null || cur_camera === null) return;
-            context.clearRect(0, 0, cur_size.width, cur_size.height);
+            const { route: cur_route, active_tracks: cur_tracks, camera: cur_camera, picture_size: cur_size } = latest.current;
+            if (arrows_canvas.current === null || cur_route === null || cur_camera === null) return;
+            if (context === null || last_width !== cur_size.width || last_height !== cur_size.height) {
+                context = contextOf(arrows_canvas.current, cur_size);
+                last_width = cur_size.width;
+                last_height = cur_size.height;
+                dirty = null;
+            }
+            if (context === null) return;
+            if (dirty !== null) context.clearRect(dirty.x, dirty.y, dirty.w, dirty.h);
             const phase = (now % MOTION_PERIOD_MS) / MOTION_PERIOD_MS;
-            paintRouteArrows(context, cur_route, cur_camera, cur_size, phase);
+            dirty = paintRouteArrows(context, cur_route, cur_tracks, cur_camera, cur_size, phase);
         };
         frame = requestAnimationFrame(paint);
         return () => cancelAnimationFrame(frame);

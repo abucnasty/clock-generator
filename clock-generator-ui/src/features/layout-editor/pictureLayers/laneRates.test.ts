@@ -122,8 +122,8 @@ describe('beltTargetRatesOf', () => {
                 .map(label => label.parts.map(part => 'text' in part ? part.text : part.thing.name));
 
         expect(words(24, new Map([[1, { kind: 'lanes', lane1: 2.5, lane2: null }]]))).toEqual([['B1', 'L1', 'iron-plate', '2.5/s', 'L2', 'copper-plate', '—']]);
-        expect(words(24, new Map([[1, { kind: 'combined', total: 4.5 }]]))).toEqual([['B1', '4.5/s total']]);
-        expect(words(24, new Map([[1, { kind: 'unknown' }]]))).toEqual([['B1', '—']]);
+        expect(words(24, new Map([[1, { kind: 'combined', total: 4.5 }]]))).toEqual([['B1', 'iron-plate', 'copper-plate', '4.5/s total']]);
+        expect(words(24, new Map([[1, { kind: 'unknown' }]]))).toEqual([['B1', 'iron-plate', 'copper-plate', '—']]);
         expect(words(5, new Map([[1, { kind: 'lanes', lane1: 2.5, lane2: 4 }]]))).toEqual([['B1', 'iron-plate']]);
     });
 });
