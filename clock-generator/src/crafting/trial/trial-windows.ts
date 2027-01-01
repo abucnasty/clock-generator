@@ -4,6 +4,7 @@ import { pushTo } from '../../common/group-by';
 import { windowCycleTicks, type WindowCycle } from '../../common/subtick-window-cycle';
 import type { Config } from '../../config';
 import { OpenRange } from '../../data-types';
+import { mod } from '../../data-types/fraction';
 import type { Logger } from '../../common/logger';
 import type { StockRecording } from '../wake-ups/machine-stock';
 import { withFindProductionTrial, withdrawFindCheck } from '../run-log/find-production-preview';
@@ -402,8 +403,11 @@ function marginOfLoopWindows(
             report?.(`Checking the loop's enable windows moved a tick, margin move ${++move} of at most ${most_moves}`);
             const moved = new Map(windows);
             for (const id of ids) {
-                moved.set(id, OpenRange.reduceRanges(windows.get(id)!.flatMap(range =>
-                    OpenRange.wrappedFromStartAndDuration(range.start_inclusive + ticks, range.end_inclusive - range.start_inclusive + 1, span))));
+                moved.set(id, OpenRange.reduceRanges(windows.get(id)!.flatMap(range => {
+                    const first = mod(range.start_inclusive + ticks, span);
+                    const last = first + range.end_inclusive - range.start_inclusive;
+                    return last < span ? [OpenRange.from(first, last)] : [OpenRange.from(first, span - 1), OpenRange.from(0, last - span)];
+                })));
             }
             const check = verifiedCheck("screen", config, moved, window_cycle_ticks, logger, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS,
                 undefined, pickup_phase_cycles, "hands", swings).check;
