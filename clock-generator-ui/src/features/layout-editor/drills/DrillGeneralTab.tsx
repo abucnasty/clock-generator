@@ -21,6 +21,7 @@ import { useBuildEditor } from '../editorPart';
 import { useFieldDraft } from '../inserters/inserterDrafts';
 import { rawRecordDisplayOf } from '../model/chestFilters';
 import type { EditorEntity } from '../model/entities';
+import { shownDrillOf } from '../model/entityShown';
 import { overrideFieldId, overridesOf } from '../model/overrides';
 import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
 import { stateEdit } from '../model/statements';
@@ -302,10 +303,11 @@ function DrillGeneralBody({ entity }: { entity: DrillEntity }) {
     const { build, edit, facts, view } = useBuildEditor();
     const { mined_item_names } = useConfigurationState();
     const { itemLabel } = useGameNames();
-    const calc_speed_bonus = calculatedValueOf(resolvedFieldOf(entity, facts, 'speed_bonus'));
-    const calc_productivity = calculatedValueOf(resolvedFieldOf(entity, facts, 'productivity'));
+    const shown = shownDrillOf(entity, facts);
+    const calc_speed_bonus = calculatedValueOf(shown.speed_field);
+    const calc_productivity = calculatedValueOf(shown.productivity_field);
     const disabled = view === 'diagram';
-    const row = drillRowOf(entity, facts);
+    const { row } = shown;
     const unused = unusedDrillFieldsOf(entity, facts);
     const raw_display = useMemo(() => rawRecordDisplayOf(build, entity.entity_number), [build, entity.entity_number]);
 
@@ -316,7 +318,7 @@ function DrillGeneralBody({ entity }: { entity: DrillEntity }) {
         [entity.prototype, itemLabel],
     );
 
-    const shown_ore = entity.stated.ore ?? row?.mined_item_name ?? null;
+    const shown_ore = shown.ore;
     const quality = entity.quality !== undefined && isItemQuality(entity.quality)
         ? entity.quality
         : raw_display.unknown_quality !== null ? undefined : 'normal';

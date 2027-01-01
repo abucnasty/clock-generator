@@ -7,8 +7,10 @@ import type { RouteCamera } from '@/utils/layoutRouteCamera';
 import type { RouteScene, SceneBox } from '@/utils/layoutRouteScene';
 import type { PictureHandle, PictureLayer, PictureTool } from '@/utils/layoutTools';
 import type { EditorEntity, SettingsKind } from './model/entities';
+import type { BuildState } from './model/buildState';
 import type { BuildFacts } from './model/facts';
 import type { SetpointLimitsView } from './pictureLayers/useMachineRates';
+import type { QuestionEntry } from './questions/questionState';
 
 /**
  * How the Layout view is extended without a change to it. A part fills the fields that it needs, in its own file in
@@ -141,6 +143,10 @@ export interface Editor {
     build: LayoutBuild;
     /** What the last read says beside the rows; it can be of the build before the last edit */
     facts: BuildFacts;
+    /** Single source of truth for blocking problems and open blocking questions of this build */
+    build_state: BuildState;
+    /** Active open questions (already excluding pending answers while reading and stale questions on read refusal) */
+    open_questions: readonly QuestionEntry[];
     /** In the order of the build */
     entities: readonly EditorEntity[];
     entityOf: (entity_number: number) => EditorEntity | null;

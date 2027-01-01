@@ -33,6 +33,7 @@ export function QuestionCard({ question, item_names, mined_item_names, onAnswer 
     const editor = useBuildEditor();
     const { itemLabel } = useGameNames();
     const entity_number = questionEntityNumber(question);
+    const entity_present = editor.entityOf(entity_number) !== null;
     const read_only = editor.view === 'diagram';
     const has_conflict = question.kind === 'lane-item' && question.feed_conflict !== undefined;
     const state = has_conflict ? 'conflict' : question.blocks ? 'open' : 'default';
@@ -44,7 +45,9 @@ export function QuestionCard({ question, item_names, mined_item_names, onAnswer 
             : questionText(question, itemLabel);
     const subject_label = question.kind === 'circuit-recipe' ? question.label : question.subject.label;
 
-    const controls = <QuestionControls question={question} title={title} item_names={item_names} mined_item_names={mined_item_names} onAnswer={onAnswer} />;
+    const controls = entity_present
+        ? <QuestionControls question={question} title={title} item_names={item_names} mined_item_names={mined_item_names} onAnswer={onAnswer} />
+        : null;
 
     return <Box role="group" tabIndex={-1} aria-label={title} data-layout-question={question.key} data-blocking={question.blocks ? 'true' : 'false'}
         sx={{

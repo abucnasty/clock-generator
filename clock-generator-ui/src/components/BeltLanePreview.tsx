@@ -1,12 +1,17 @@
 import { Box } from '@mui/material';
-import type { BeltFormData } from '@/utils/configForm/formData';
+import type { ItemRef } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
 import { ItemIcon } from '@/controls/FactorioIcon';
 
 const FRAMES: Record<string, number> = { 'transport-belt': 16, 'fast-transport-belt': 32, 'express-transport-belt': 32, 'turbo-transport-belt': 64 };
 
+interface BeltLanePreviewData {
+    type: string;
+    lanes: readonly { ingredient: ItemRef | null; stack_size: number }[];
+}
+
 /** A static eastbound tile: the two item rows are placed on the actual game belt surface. */
-export function BeltLanePreview({ belt }: { belt: BeltFormData }) {
+export function BeltLanePreview({ belt }: { belt: BeltLanePreviewData }) {
     const { itemLabel } = useGameNames();
     const description = belt.lanes.map((lane, index) => `Lane ${index + 1}: ${lane.ingredient ? itemLabel(lane.ingredient) : 'empty'}, stack ${lane.stack_size}`).join('; ');
     return <Box component="span" role="img" aria-label={description} sx={{ position: 'relative', display: 'inline-block', width: 44, height: 39.6, overflow: 'hidden' }}>

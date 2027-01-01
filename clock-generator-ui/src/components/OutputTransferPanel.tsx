@@ -8,7 +8,7 @@ import type { MachineTargetRate, OutputTransferGenerationIssue, OutputTransferSu
 import { useGameNames } from '../hooks/useGameNames';
 import { isInfinityChest, type ChestFormData, type BeltBufferBuild } from '@/utils/configForm/formData';
 import { entityLabelIn } from '../utils/entityLabel';
-import { formatNumberText, formatRateText } from '../utils/numberText';
+import { formatNumberText, formatRateText, maxRateText } from '../utils/numberText';
 import { GameName } from '@/controls/GameName';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { PanelSection } from './Panel';
@@ -65,7 +65,7 @@ export function OutputTransferPanel({ summary, chests, inserters = [], belts, fa
                     <ItemIcon item={item} size={26} alt="" />
                     <Box sx={{ minWidth: 0 }}>
                         <Typography variant="body2" sx={{ fontWeight: 600 }}><GameName id={item} with_quality_pip /></Typography>
-                        {fact && <Typography variant="caption" color="textSecondary" component="div">{fact.stochastic ? 'Expected ' : ''}{formatNumberText(fact.amount_per_craft)} per craft · {fact.stochastic ? 'Expected capacity' : 'Capacity'}: {formatRateText(fact.rate_per_second, { product_kind: fact.product_kind })}</Typography>}
+                        {fact && <Typography variant="caption" color="textSecondary" component="div">{fact.stochastic ? 'Expected ' : ''}{formatNumberText(fact.amount_per_craft)} per craft · {fact.stochastic ? 'Expected capacity' : 'Capacity'}: {maxRateText(fact.rate_per_second, undefined, fact.product_kind === 'fluid')}</Typography>}
                         <Typography variant="body2" color="textSecondary">Output routes unavailable</Typography>
                     </Box>
                 </Box>;
@@ -106,7 +106,7 @@ export function OutputTransferPanel({ summary, chests, inserters = [], belts, fa
                     <Typography variant="body2" sx={{ fontWeight: 600 }}><GameName id={result.item_name} with_quality_pip /></Typography>
                     {fact && <Typography variant="caption" color="textSecondary" component="div">
                         {fact.stochastic ? 'Expected ' : ''}{formatNumberText(fact.amount_per_craft)} per craft · {at_target_rate === undefined
-                            ? `${fact.stochastic ? 'Expected capacity' : 'Capacity'}: ${formatRateText(fact.rate_per_second, { product_kind: fact.product_kind })}`
+                            ? `${fact.stochastic ? 'Expected capacity' : 'Capacity'}: ${maxRateText(fact.rate_per_second, undefined, fact.product_kind === 'fluid')}`
                             : `${fact.stochastic ? 'Expected at target' : 'At target'}: ${formatRateText(at_target_rate, { product_kind: fact.product_kind })}`}
                     </Typography>}
                     {at_target && fact && at_target_rate === undefined && <Typography variant="caption" color="textSecondary" component="div">Rate at the setpoint unavailable</Typography>}

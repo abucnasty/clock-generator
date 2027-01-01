@@ -3,7 +3,9 @@ import type { BuildView } from '@/components/BuildPanel';
 import { removeEntities, turnEntities, type EditData, type EditOutcome, type LayoutEdit } from 'clock-generator/light';
 import type { Config, LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
+import { useGameNames } from '@/hooks/useGameNames';
 import { useNotify } from '@/hooks/useMessages';
+import type { BuildValidationIssue } from '@/utils/buildValidation';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import { editedTo, type LayoutChange } from '@/utils/configForm/layoutForm';
 import type { LayoutRead } from '@/worker/layoutTypes';
@@ -14,8 +16,10 @@ import type { RouteCamera } from '@/utils/layoutRouteCamera';
 import type { PictureHandle } from '@/utils/layoutTools';
 import { countOf } from '@/utils/undoSnapshot';
 import { entriesOf, type BuildEditor, type Editor, type EditorPart, type HeldTool } from './editorPart';
+import { buildStateOf, type BuildState } from './model/buildState';
+import { publishBuildState } from './model/buildStateStore';
 import { editorEntitiesOf, firstOfEach, type SettingsKind } from './model/entities';
-import { readEntityTypeMapOf, useBuildFacts } from './model/facts';
+import { isEmptyBuild, readEntityTypeMapOf, useBuildFacts } from './model/facts';
 import { overridesOf } from './model/overrides';
 import { readHandOf } from './model/resolved';
 import { canUseCommand, canUseTool, useIsNarrow } from './narrow';
@@ -23,6 +27,7 @@ import type { ChoiceStorage } from './pictureLayers/pictureChoices';
 import { useMachineRates, useSetpointLimits } from './pictureLayers/useMachineRates';
 import { usePictureCamera } from './pictureLayers/usePictureCamera';
 import { usePictureChoices } from './pictureLayers/usePictureChoices';
+import { allQuestionsOf } from './questions/questionState';
 
 /** The open build and its edits, as the form gives them */
 export interface EditedLayout {
@@ -55,6 +60,10 @@ function useEditData(): EditData | null {
 /** The last read with rows and the build that it is of. The build is read anew after each edit, and what is shown must not go meanwhile. */
 function useLastRead(build: LayoutBuild, read: LayoutRead | null): { read: LayoutBuildRead; build: LayoutBuild } | null {
     const [last, setLast] = useState<{ read: LayoutBuildRead; build: LayoutBuild } | null>(null);
+    if (isEmptyBuild(build)) {
+        if (last !== null) setLast(null);
+        return null;
+    }
     if (read?.kind !== 'read' || read === last?.read) return last;
     const now = { read, build };
     setLast(now);
@@ -62,20 +71,56 @@ function useLastRead(build: LayoutBuild, read: LayoutRead | null): { read: Layou
 }
 
 /** The state of the Layout view: the entities of the open build with their rows, the selection, the tool in hand and the picture */
-export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, config: Config, storage: ChoiceStorage, parts: readonly EditorPart[], view: BuildView) {
+export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, config: Config, validation_issues: readonly BuildValidationIssue[], storage: ChoiceStorage, parts: readonly EditorPart[], view: BuildView, coverage_pending = false, coverage_failed = false) {
     const { build, edit: change, passEditsThrough, undo, redo, can_undo, can_redo } = layout;
     const narrow = useIsNarrow();
     const notify = useNotify();
     const crafting_machines = useCraftingMachines();
+    const { itemLabel } = useGameNames();
     const edit_data = useEditData();
     const last = useLastRead(build, layout.read);
     const read = last?.read ?? null;
     const { machines, inserters, belts, chests, drills } = rows;
     const read_entity_type_of = useMemo(() => readEntityTypeMapOf(read), [read]);
     const entities = useMemo(() => editorEntitiesOf(build, { machines, inserters, belts, chests, drills }, read_entity_type_of), [build, machines, inserters, belts, chests, drills, read_entity_type_of]);
-    const facts = useBuildFacts(build, read, layout.read);
     const by_number = useMemo(() => new Map(entities.map(entity => [entity.entity_number, entity])), [entities]);
     const entityOf = useCallback((entity_number: number) => by_number.get(entity_number) ?? null, [by_number]);
+    const facts = useBuildFacts(build, read, layout.read);
+
+    // Snapshot of the last finished read's questions and build state — stays in Updating… until both read and coverage settle
+    const open_questions = useMemo(() => allQuestionsOf(facts, entityOf), [facts, entityOf]);
+    const [last_settled_state, setLastSettledState] = useState<BuildState | null>(null);
+    const settled_state = useMemo((): BuildState | null => {
+        if (isEmptyBuild(build)) return { kind: 'empty' };
+        if (layout.read === null || coverage_pending) return null;
+        return buildStateOf(
+            { build, read: layout.read },
+            rows.setpoint,
+            validation_issues,
+            { itemLabel, entities, all_validation_issues: validation_issues, coverage_failed },
+        );
+    }, [build, layout.read, coverage_pending, coverage_failed, rows.setpoint, validation_issues, itemLabel, entities]);
+    if (isEmptyBuild(build)) {
+        if (last_settled_state !== null) setLastSettledState(null);
+    } else if (settled_state !== null && settled_state !== last_settled_state) {
+        setLastSettledState(settled_state);
+    }
+
+    const effective_read = layout.read ?? last?.read ?? null;
+    const build_state = useMemo((): BuildState => settled_state ?? buildStateOf(
+        { build, read: effective_read },
+        rows.setpoint,
+        validation_issues,
+        {
+            itemLabel, entities, all_validation_issues: validation_issues,
+            reading: true,
+            previous: last_settled_state?.kind === 'problems' ? last_settled_state.problems : [],
+        },
+    ), [settled_state, build, effective_read, rows.setpoint, validation_issues, itemLabel, entities, last_settled_state]);
+    useLayoutEffect(() => {
+        publishBuildState({ build, setpoint: rows.setpoint, validation_issues, state: build_state });
+    }, [build, rows.setpoint, validation_issues, build_state]);
+    useEffect(() => () => publishBuildState(null), []);
     const layers = useMemo(() => entriesOf(parts, part => part.layers), [parts]);
     const { rate_view, setRateView, look, setLook, layers_on, toggleLayer, resetLayers } = usePictureChoices(storage, layers);
     const { rates, rates_error } = useMachineRates(entities, config, rate_view);
@@ -257,10 +302,10 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     }, [redo, keepFocus]);
     const tool = active_held?.key ?? null;
     const build_editor = useMemo((): BuildEditor => ({
-        view, narrow, build, facts, entities, entityOf, scene, selection, select, selected, pointed, point,
+        view, narrow, build, facts, build_state, open_questions, entities, entityOf, scene, selection, select, selected, pointed, point,
         edit, tryEdit, edit_data, undo: undoWithFocus, redo: redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
         rate_view, setRateView, rates, rates_error, setpoint_limits, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab,
-    }), [view, narrow, build, facts, entities, entityOf, scene, selection, select, selected, pointed, point, edit, tryEdit, edit_data, undoWithFocus, redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
+    }), [view, narrow, build, facts, build_state, open_questions, entities, entityOf, scene, selection, select, selected, pointed, point, edit, tryEdit, edit_data, undoWithFocus, redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
         rate_view, setRateView, rates, rates_error, setpoint_limits, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab]);
     const editor = useMemo((): Editor => ({ ...build_editor, camera, shown_camera }), [build_editor, camera, shown_camera]);
     useLayoutEffect(() => { current.current = editor; });

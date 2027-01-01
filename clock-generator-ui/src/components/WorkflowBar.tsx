@@ -41,7 +41,8 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
     const {
         is_loading, generation_failed, progress_store, invalid_rate = false, primary_action, busy, checking, check_status,
         checked_for_generate, chip, blueprint_string, selected_label, selected_line, selected_id, selected_recommended,
-        selection_quiet, rate_warning, copy_label, stale_for, copied, problems, refused, note, start_here, running,
+        selection_quiet, rate_warning, copy_label, stale_for, copied, problems, refused, layout_blocked_reason = null,
+        layout_read_failed = false, note, start_here, running,
         last_stop, restored_id, pick_gone,
     } = useGenerationState();
     const { generate: onGenerate, checkOnly: onCheckOnly, copy: onCopy, goToProblem: onGoToProblem, cancel: onCancel } = useGenerationActions();
@@ -275,7 +276,14 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                     {has_state && <Box sx={{ display: { xs: 'inline-flex', sm: 'contents' }, order: { xs: 8, sm: 0 } }}>{chip_node}</Box>}
                     {/* the note under the buttons says where they go instead of checking; it describes both, and is their
                         tooltip too. Above the buttons, so that the tooltip does not cover the note it repeats */}
-                    <Tooltip title={note?.text ?? CHECK_TEXT.checkOnlyTooltip} arrow describeChild placement="top" slotProps={{ popper: { disablePortal: true } }}>
+                    <Tooltip
+                        title={has_state
+                            ? (layout_blocked_reason === 'empty' ? CHECK_TEXT.layoutCheckEmptyTooltip
+                                : layout_blocked_reason === 'reading' ? CHECK_TEXT.layoutUpdatingTooltip
+                                    : layout_blocked_reason === 'problems' || layout_read_failed || invalid_rate ? CHECK_TEXT.layoutCheckBlockedTooltip
+                                        : note?.text ?? CHECK_TEXT.checkOnlyTooltip)
+                            : (note?.text ?? CHECK_TEXT.checkOnlyTooltip)}
+                        arrow describeChild placement="top" slotProps={{ popper: { disablePortal: true } }}>
                         {/* a disabled button fires no events, so the tooltip listens on the wrapper */}
                         <Box component="span" sx={{ display: { xs: 'none', lg: 'inline-flex' } }}>
                             <Button
@@ -287,15 +295,23 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                                     pressed_at_ref.current = performance.now();
                                     onCheckOnly();
                                 }}
-                                disabled={busy || invalid_rate}
-                                aria-describedby={note ? ELEMENT_IDS.blockReason : undefined}
+                                disabled={busy || invalid_rate || layout_blocked_reason !== null || layout_read_failed}
+                                aria-describedby={note || layout_blocked_reason === 'problems' || layout_read_failed ? ELEMENT_IDS.blockReason : undefined}
                                 startIcon={checking === 'check-only' ? <CircularProgress size={16} color="inherit" aria-hidden /> : undefined}
                             >
                                 {checking === 'check-only' ? CHECK_TEXT.checking : CHECK_TEXT.checkOnly}
                             </Button>
                         </Box>
                     </Tooltip>
-                    <Tooltip title={refused ? CHECK_TEXT.generateRefusedTooltip : note?.text ?? (invalid_rate ? CHECK_TEXT.generateRefusedTooltip : CHECK_TEXT.generateTooltip)} arrow describeChild placement="top" slotProps={{ popper: { disablePortal: true } }}>
+                    <Tooltip
+                        title={has_state
+                            ? (layout_read_failed ? CHECK_TEXT.layoutReadFailedTooltip
+                                : layout_blocked_reason === 'empty' ? CHECK_TEXT.layoutEmptyTooltip
+                                    : layout_blocked_reason === 'reading' ? CHECK_TEXT.layoutUpdatingTooltip
+                                        : refused || invalid_rate || layout_blocked_reason === 'problems' ? CHECK_TEXT.layoutGenerateRefusedTooltip
+                                            : note?.text ?? CHECK_TEXT.generateTooltip)
+                            : (refused ? CHECK_TEXT.generateRefusedTooltip : note?.text ?? (invalid_rate ? CHECK_TEXT.generateRefusedTooltip : CHECK_TEXT.generateTooltip))}
+                        arrow describeChild placement="top" slotProps={{ popper: { disablePortal: true } }}>
                         <Box component="span" sx={{ display: { xs: 'inline-flex', sm: 'inline' }, order: { xs: 3, sm: 0 }, '& .MuiButton-root': { whiteSpace: 'nowrap' } }}>
                             {/* filled only when it is the next step (generateFilled); a blank build has problems, so there
                                 the next step is the recipe (or the intro card's Paste) and Generate is outlined */}
@@ -305,9 +321,10 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                                 size="small"
                                 onClick={onGenerate}
                                 color={generate_filled ? 'secondary' : 'inherit'}
-                                // refused, or a rate that cannot be used: the count chip beside the buttons says what, and the tooltip why it is off
-                                disabled={busy || refused || invalid_rate}
-                                aria-describedby={note || refused || invalid_rate ? ELEMENT_IDS.blockReason : undefined}
+                                // refused, or a rate that cannot be used: the count chip beside the buttons says what, and the tooltip why it is off;
+                                // after a failed read or coverage check in Layout, Generate stays on to try again
+                                disabled={busy || (!layout_read_failed && (refused || invalid_rate)) || layout_blocked_reason !== null}
+                                aria-describedby={note || refused || invalid_rate || layout_blocked_reason === 'problems' || layout_read_failed ? ELEMENT_IDS.blockReason : undefined}
                                 startIcon={is_loading || checking === 'generate' ? <CircularProgress size={16} color="inherit" aria-hidden /> : undefined}
                             >
                                 {is_loading ? CHECK_TEXT.generating : checking === 'generate' ? CHECK_TEXT.checking : CHECK_TEXT.generate}

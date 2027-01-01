@@ -173,9 +173,35 @@ export function shownNumberText(args: {
     return formatNumberText(value, { max_decimals, locale });
 }
 
-/** The most a machine can make: "max 22.97/s" */
+/** Display-only nudge prevents a binary representation of 0.29 rounding down to 0.28. */
+const FLOOR_EPSILON = 1e-9;
+
+/** `rate` rounded down: to 2 decimals, or under 0.01 to 2 significant digits. 0 where it is not above 0. */
+function roundedDown(rate: number): number {
+    if (!(rate > 0)) return 0;
+    const decimals = rate >= 0.01 ? 2 : 1 - Math.floor(Math.log10(rate));
+    const scale = 10 ** decimals;
+    // the nudge keeps 0.29, held as 0.28999…, at 0.29
+    return Math.floor(rate * scale + FLOOR_EPSILON) / scale;
+}
+
+/** The numeric part of an upper limit, rounded down like `maxRateText`. */
+export function maxRateValue(rate: number, locale?: Intl.LocalesArgument): string {
+    // every digit left: rounding again would print 0.0099 as 0.01
+    return formatNumberText(roundedDown(rate), { locale, max_decimals: ALL_DECIMALS });
+}
+
+/**
+ * An upper limit as the page prints it: "252.65/s" for 252.656…, rounded down so that a target typed in from it is
+ * never more than the machines make.
+ */
+export function maxRateText(rate: number, locale?: Intl.LocalesArgument, fluid = false): string {
+    return `${maxRateValue(rate, locale)}${fluid ? ' fluid/s' : '/s'}`;
+}
+
+/** The most a machine can make: "max 22.96/s", rounded down like every upper limit */
 export function maxRateLabel(rate: number, locale?: Intl.LocalesArgument, product_kind?: 'fluid'): string {
-    return `max ${formatRateText(rate, { locale, product_kind })}`;
+    return `max ${maxRateText(rate, locale, product_kind === 'fluid')}`;
 }
 
 /** The button that sets a rate, which it names with every digit: "Use 121/s" */

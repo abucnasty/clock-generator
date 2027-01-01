@@ -160,7 +160,8 @@ function questionOf(question: LayoutBuildRead['questions'][number]): BuildQuesti
     return { kind: 'belt-conflict', key, subject, field: contractFieldOf(field), values, blocks: true };
 }
 
-function readStatusOf(raw_read: LayoutRead | null): { read_state: BuildReadState; read_error: string | null } {
+function readStatusOf(raw_read: LayoutRead | null, is_empty = false): { read_state: BuildReadState; read_error: string | null } {
+    if (is_empty) return { read_state: 'current', read_error: null };
     if (raw_read === null) return { read_state: 'reading', read_error: null };
     if (raw_read.kind === 'read') return { read_state: 'current', read_error: null };
     if (raw_read.kind === 'failed') return { read_state: 'failed', read_error: `The build could not be read: ${raw_read.message}` };
@@ -257,7 +258,7 @@ export function readEntityTypeMapOf(read: LayoutBuildRead | null): ReadonlyMap<n
     return new Map(entities.map(({ entity_number, name }) => [entity_number, name]));
 }
 
-function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): Omit<BuildFacts, 'beltOf' | 'has_section' | 'circuit_filters' | 'circuit_requests'> {
+function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null = read, is_empty = false): Omit<BuildFacts, 'beltOf' | 'has_section' | 'circuit_filters' | 'circuit_requests'> {
     const {
         notes = [], ignored = [], shared_lanes = [], single_item_lanes = [], research, units = [], parts = [], products = [], speeds = [], selection,
         circuit_recipe_choices = [], missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], paste_causes = [],
@@ -331,7 +332,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
     const beacons = read?.beacons ?? [];
     const reached_by = new Map<number, number[]>();
     for (const { entity_number, reaches } of beacons) for (const reached of reaches) reached_by.set(reached, [...reached_by.get(reached) ?? [], entity_number]);
-    const { read_state, read_error } = readStatusOf(raw_read);
+    const { read_state, read_error } = readStatusOf(raw_read, is_empty);
     return {
         questions: (read?.questions ?? []).map(questionOf),
         notes,
@@ -396,22 +397,29 @@ const circuitRequestNumbersIn = (build: LayoutBuild): number[] =>
         .filter(record => entityKindOf(record.prototype) === 'chest' && record.circuit_set?.requests === true)
         .map(record => record.entity_number);
 
+/** Whether the open build has no entities on the grid (new empty layout or all entities removed). */
+export const isEmptyBuild = (build: LayoutBuild): boolean => build.entities.length === 0;
+
 /** The facts of a build by its last read, which can be of the build before the last edit; what the belts state is of the build itself */
 export function factsOf(build: LayoutBuild, read: LayoutBuildRead | null): BuildFacts {
+    const is_empty = build.entities.length === 0;
+    const effective = is_empty ? null : read;
     return {
-        ...readFactsOf(read),
+        ...readFactsOf(effective, effective, is_empty),
         circuit_filters: new Map(circuitFilterEntriesIn(build)),
         circuit_requests: new Set(circuitRequestNumbersIn(build)),
         has_section: hasSectionIn(build),
-        beltOf: beltFinderOf(statedBeltsOf(beltStatementsIn(build), read)),
+        beltOf: beltFinderOf(statedBeltsOf(beltStatementsIn(build), effective)),
     };
 }
 const beltFinderOf = (belts: ReadonlyMap<number, StatedBelt>): BuildFacts['beltOf'] => ({ entity_number }) => belts.get(entity_number) ?? null;
 
 /** `factsOf`, with the same object until something in it is new */
 export function useBuildFacts(build: LayoutBuild, read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): BuildFacts {
-    const of_read = useMemo(() => readFactsOf(read), [read]);
-    const status = useMemo(() => readStatusOf(raw_read), [raw_read]);
+    const is_empty = build.entities.length === 0;
+    const effective_read = is_empty ? null : read;
+    const of_read = useMemo(() => readFactsOf(effective_read, effective_read, is_empty), [effective_read, is_empty]);
+    const status = useMemo(() => readStatusOf(raw_read, is_empty), [raw_read, is_empty]);
     const has_section = hasSectionIn(build);
     const circuit_entries = useMemo(() => JSON.stringify(circuitFilterEntriesIn(build)), [build]);
     const circuit_filters = useMemo(
@@ -425,7 +433,7 @@ export function useBuildFacts(build: LayoutBuild, read: LayoutBuildRead | null, 
     );
     // an edit gives a new build, and most of them state nothing new of a belt
     const statements = useMemo(() => JSON.stringify(beltStatementsIn(build)), [build]);
-    const beltOf = useMemo(() => beltFinderOf(statedBeltsOf(JSON.parse(statements) as ReturnType<typeof beltStatementsIn>, read)), [statements, read]);
+    const beltOf = useMemo(() => beltFinderOf(statedBeltsOf(JSON.parse(statements) as ReturnType<typeof beltStatementsIn>, effective_read)), [statements, effective_read]);
     return useMemo(() => ({ ...of_read, ...status, circuit_filters, circuit_requests, has_section, beltOf }), [of_read, status, circuit_filters, circuit_requests, has_section, beltOf]);
 }
 

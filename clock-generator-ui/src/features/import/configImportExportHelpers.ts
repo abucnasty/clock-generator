@@ -113,6 +113,8 @@ export interface IncomingBuild {
     notice?: string;
     /** Runs instead of replacing with `form` when the incoming build takes the open build's place. */
     apply?: () => void;
+    /** Runs when Undo takes back this replacement (e.g. restoring the previous research profile after a paste). */
+    onUndo?: () => void;
 }
 
 export interface ConfigImportExportProps {
@@ -129,7 +131,7 @@ export interface ConfigImportExportProps {
     /** Given while the open build is saved as its entities: Save and Copy then write it and not `config` */
     layout_build?: LayoutBuildFile | null;
     /** Receives an incoming build (layout or form) so the shell can keep a touched build open beside it or replace with Undo. */
-    onOpenIncoming?: (incoming: IncomingBuild) => void;
+    onOpenIncoming?: (incoming: IncomingBuild) => boolean | void;
     /** Watches the open build from the choice of a file on: whether it is saved as its entities, and whether it was edited since */
     watchEdits?: () => { is_layout: boolean; wasEdited: () => boolean };
     /** Commits a selected paste as one form edit, preserving retained raw fields and row identity. */
@@ -138,7 +140,7 @@ export interface ConfigImportExportProps {
     /** Called after Open, Paste, an example or Reset replaced the build, so the clocks and the check of the old one go */
     onBuildReplaced: () => void;
     /** Call just before the build is replaced, so the app can snapshot it for Undo; the message says what happened */
-    onUndoable: (message: string) => void;
+    onUndoable: (message: string, options?: { revert?: (before: ConfigFormData) => void }) => void;
     /** "Getting started": shows the intro card again */
     onShowIntro: () => void;
     /**

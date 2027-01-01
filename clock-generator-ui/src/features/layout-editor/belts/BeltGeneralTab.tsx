@@ -13,6 +13,7 @@ import { useBuildEditor } from '../editorPart';
 import { canUseCommand } from '../narrow';
 import { flipLoaderTypeEdit } from '../model/belts';
 import type { EditorEntity } from '../model/entities';
+import { shownBeltOf } from '../model/entityShown';
 import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
 import { stateEdit } from '../model/statements';
 import { Facts } from '../tables/cells';
@@ -23,7 +24,6 @@ import {
     beltOverrideFieldId,
     beltPieceKindOf,
     beltRoleOf,
-    beltRowOf,
     beltStrategyLabelOf,
     beltTierOptionsOf,
     lineTierOf,
@@ -67,7 +67,9 @@ function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
     const disabled = view === 'diagram';
 
     const belt = facts.beltOf(entity);
-    const row = beltRowOf(entity, facts);
+    const shown = shownBeltOf(entity, facts);
+    const { row, flow_direction } = shown;
+    const flow_calc_resolved = calculatedValueOf(shown.flow_field);
     const unused = unusedBeltFlagsOf(entity, belt, facts);
     const piece_kind = beltPieceKindOf(entity.prototype);
     const row_status = beltNoRowReason(entity, belt, row, facts);
@@ -80,10 +82,6 @@ function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
         () => lineTierOf(entity, facts.beltOf(entity), entities, edit_data),
         [entity, facts, entities, edit_data],
     );
-    const line_tiles = useMemo(
-        () => belt?.tiles ?? [entity.entity_number],
-        [belt?.tiles, entity.entity_number],
-    );
     const tier_options = useMemo(
         () => beltTierOptionsOf(
             entity,
@@ -92,9 +90,9 @@ function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
             edit_data,
             wanted => edit_data === null ? null : wanted(build, edit_data),
             itemLabel,
-            line_tiles,
+            facts.beltOf(entity)?.tiles ?? [entity.entity_number],
         ),
-        [entity, current_tier, entities, edit_data, build, itemLabel, line_tiles],
+        [entity, current_tier, entities, edit_data, build, itemLabel, facts],
     );
     const disabled_tiers = tier_options.filter(option => option.disabled_reason !== null);
     const tier_values = useMemo(() => tier_options.map(option => option.value), [tier_options]);
@@ -104,10 +102,9 @@ function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
     const flow_conflict = beltConflictFor(facts, belt, 'flow_direction');
     const flow_is_set = flow_values.length === 1;
     const flow_value = flow_is_set ? flow_values[0].value as FlowDirectionValue : undefined;
-    const flow_resolved = resolvedFieldOf(entity, facts, 'flow_direction');
     const flow_calc = flow_is_set
-        ? calculatedValueOf(flow_resolved)
-        : row?.flow_direction ?? null;
+        ? flow_calc_resolved
+        : flow_direction;
     const flow_calc_label = flowLabelOf(flow_calc);
     const output_end_calc = calculatedValueOf(resolvedFieldOf(entity, facts, 'output_end'));
 

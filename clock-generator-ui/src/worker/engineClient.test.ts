@@ -80,4 +80,32 @@ describe('askEngine', () => {
         const { askEngine } = await freshEngineClient();
         await expect(askEngine({ kind: 'lookups' })).rejects.toThrow('HTTP 404');
     });
+
+    it('sends the compiled core once to the query worker on preflight queries so paste, limits and Generate agree', async () => {
+        const fake_core = { module: 'fake-wasm' as unknown as WebAssembly.Module };
+        const loadCore = vi.fn(async () => fake_core);
+        vi.doMock('./coreClient', () => ({ generationCore: loadCore }));
+        const { askEngine } = await freshEngineClient();
+
+        void askEngine({ kind: 'lookups' });
+        await settle();
+        const first_query = FakeWorker.last.requests.at(-1);
+        expect(first_query).toMatchObject({ type: 'query', query: { kind: 'lookups' } });
+        expect('core' in first_query! && first_query.core).toBeFalsy();
+        expect(loadCore).not.toHaveBeenCalled();
+
+        void askEngine({ kind: 'target-rate-max', config: {} as never });
+        await settle();
+        const second_query = FakeWorker.last.requests.at(-1);
+        expect(second_query).toMatchObject({ type: 'query', query: { kind: 'target-rate-max' }, core: fake_core });
+        expect(loadCore).toHaveBeenCalledTimes(1);
+
+        // Subsequent preflight query does not resend core
+        void askEngine({ kind: 'pasted-blueprint', text: '0e', inputs: {} as never });
+        await settle();
+        const third_query = FakeWorker.last.requests.at(-1);
+        expect(third_query).toMatchObject({ type: 'query', query: { kind: 'pasted-blueprint' } });
+        expect('core' in third_query! && third_query.core).toBeFalsy();
+        vi.doUnmock('./coreClient');
+    });
 });

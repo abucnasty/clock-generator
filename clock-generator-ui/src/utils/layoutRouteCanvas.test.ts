@@ -6,6 +6,7 @@ import { ROUTE_GRID_TILES, queryRouteScene, routeSceneOf, stretchOf, underground
 import { laneTracksOf, pieceTrackOf } from './layoutBeltArt';
 import { entityKey, entitySceneOf, type EntityDetails } from './layoutEntityScene';
 import { DEFAULT_LOOK, type PictureLook } from './layoutLook';
+import { rateText } from './layoutPainter';
 import { paintRouteScene, paintSelectedBeacons, paintSelectedEnds, routeLocatorOf, routeLodOf, locatorViewportOf, type RoutePaintOptions } from './layoutRouteCanvas';
 import { clearOfCovers, frameStretchOf, lanePickable, laneOfPick, nextSubjectOf, panToShow, placeCallouts, routeFitOf, routeSubjectsOf } from './layoutRouteCamera';
 
@@ -370,10 +371,14 @@ describe('what the look asks for', () => {
         return { calls: context.calls, texts: of('fillText').map(([text]) => text), pictures: of('drawImage').map(([image]) => (image as { name?: string }).name ?? 'arm'), images: of('drawImage') };
     };
 
-    it('shows by itself the product with its rate, the arm of the inserter and the items on their lane', () => {
+    it('shows by itself the product with its rate, the arm of the inserter, dim beacon icons, and the items on their lane', () => {
         const { texts, pictures, images } = paint(DEFAULT_LOOK);
         expect(texts).toEqual(['≤10.91/s', '1']);
-        expect(new Set(pictures)).toEqual(new Set(['copper-cable', 'arm', 'iron-ore']));
+        expect(new Set(pictures)).toEqual(new Set(['copper-cable', 'arm', 'beacon', 'iron-ore']));
+        expect(pictures).not.toContain('efficiency-module');
+        // upper limits round down (0.15625 -> ≤0.15/s), matching setpoint warnings
+        expect(rateText({ value: 0.15625, most: true })).toBe('≤0.15/s');
+        expect(rateText({ value: 0.15625, most: false })).toBe('0.16/s');
         // the row of the long-handed inserter and the column of one that picks up in the west
         expect(images.find(([image]) => image === arms)?.slice(1, 5)).toEqual([3 * 132, 2 * 132, 132, 132]);
         // lane 1 is on the left looking the way the belt runs: east of the middle of a belt that runs south

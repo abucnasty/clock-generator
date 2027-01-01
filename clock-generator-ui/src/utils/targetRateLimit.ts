@@ -2,7 +2,7 @@ import { sameItem, type ItemRef, compareRateToCapacity, isAboveCapacity, isPosit
 import type { Ratio, SetpointRate } from 'clock-generator/light';
 import { copiesProblem } from './copiesProblem';
 import type { SerializableMachineFacts } from 'clock-generator/browser';
-import { ALL_DECIMALS, formatNumberText } from './numberText';
+import { maxRateText } from './numberText';
 import type { TargetCounts } from './targetCounts';
 import type { InserterFormData, MachineFormData } from './configForm/formData';
 
@@ -188,27 +188,6 @@ export function isTargetAboveMax(items_per_second: SetpointRate, copies: number,
         // The existing Check/Generate worker reports its validation error without losing the imported or saved form.
         return false;
     }
-}
-
-/** Display-only nudge prevents a binary representation of 0.29 rounding down to 0.28. */
-const EPSILON = 1e-9;
-
-/** `rate` rounded down: to 2 decimals, or under 0.01 to 2 significant digits. 0 where it is not above 0 */
-function roundedDown(rate: number): number {
-    if (!(rate > 0)) return 0;
-    const decimals = rate >= 0.01 ? 2 : 1 - Math.floor(Math.log10(rate));
-    const scale = 10 ** decimals;
-    // the nudge keeps 0.29, held as 0.28999…, at 0.29
-    return Math.floor(rate * scale + EPSILON) / scale;
-}
-
-/**
- * A most as the page prints it: "252.65/s" for 252.656…, rounded down so that a target typed in from it is never more
- * than the machines make
- */
-export function maxRateText(rate: number, locale?: Intl.LocalesArgument, fluid = false): string {
-    // every digit left: rounding again would print 0.0099 as 0.01
-    return `${formatNumberText(roundedDown(rate), { locale, max_decimals: ALL_DECIMALS })}${fluid ? ' fluid/s' : '/s'}`;
 }
 
 /**

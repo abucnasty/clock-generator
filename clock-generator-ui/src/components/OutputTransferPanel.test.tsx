@@ -139,6 +139,16 @@ it('shows the fluid unit for each fluid product, even while route data is pendin
     expect(product('Advanced circuit').getByText(ADVANCED_RATE)).toBeDefined();
 });
 
+it('floors output capacity rates while keeping ordinary rounding at target', () => {
+    const outputs = [{ ...facts.outputs![0], rate_per_second: 0.15625 }];
+    const summary = transfer(null, result('electronic-circuit', 'none', 'covered'));
+    showPanel({ summary, facts: { ...facts, outputs } });
+    expect(product('Electronic circuit').getByText('3 per craft · Capacity: 0.15/s')).toBeDefined();
+    cleanup();
+    showPanel({ summary, facts: { ...facts, outputs }, target_rate: { machine_id: 7, output_rate_per_second: 0.15625, crafting_share: 1, outputs: [{ item_name: fixtureItem('electronic-circuit'), rate_per_second: 0.15625 }] } });
+    expect(product('Electronic circuit').getByText('3 per craft · At target: 0.16/s')).toBeDefined();
+});
+
 
 /** Machine 2, a recycler of copper cable, places its results into chest 1, which takes none of them */
 const cable_transfer: OutputTransferSummary = { source: { type: 'machine', id: 2 }, mechanism: 'result-placement', status: 'known', physical_target: { type: 'chest', id: 1 },

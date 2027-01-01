@@ -3,17 +3,16 @@ import { Box, Typography } from '@mui/material';
 import { entityLabel } from 'clock-generator/light';
 import { useConfigurationState } from '@/features/configuration';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
-import { inferInserterItems } from '@/utils/inferInserterItems';
-import { BLACKLIST_NOTE, filtersLabel, usesAutomaticFilters } from '@/utils/inserterFilters';
-import { nearLaneItems } from '@/utils/nearLane';
+import { BLACKLIST_NOTE } from '@/utils/inserterFilters';
 import { pickupTypeLabel, pickupTypeOf, unsupportedPickupOf } from '@/utils/pickupGeometry';
 import { countOf } from '@/utils/undoSnapshot';
 import { useBuildEditor } from '../editorPart';
-import { rowsOf, type EditorEntity } from '../model/entities';
+import type { EditorEntity } from '../model/entities';
+import { shownInserterOf } from '../model/entityShown';
 import { Facts, Items, ItemWith } from '../tables/cells';
 import { RowEntityLink } from '../machines/MachineEntityLink';
 import { InserterFrontEndSupplyField } from './InserterFields';
-import { effectiveMovedItemsOf, inserterRowOf, type InserterEntity } from './inserterState';
+import type { InserterEntity } from './inserterState';
 
 const isInserter = (entity: EditorEntity): entity is InserterEntity => entity.kind === 'inserter';
 
@@ -22,28 +21,35 @@ function SingleInserterConnections({ entity }: { entity: InserterEntity }) {
     const single = useMemo(() => [entity], [entity]);
     const { getRecipeInfo } = useConfigurationState();
     const crafting_machines = useCraftingMachines();
-    const row = inserterRowOf(entity, facts);
-    const read_rows = useMemo(
-        () => row === null ? null : (entity.row !== null ? rowsOf(entities) : facts.whole_rows),
-        [row, entity.row, entities, facts.whole_rows],
+    const shown = useMemo(
+        () => shownInserterOf(entity, entities, facts, getRecipeInfo, crafting_machines),
+        [entity, entities, facts, getRecipeInfo, crafting_machines],
     );
-    const inferred = useMemo(() => {
-        if (row === null || read_rows === null) return [];
-        return inferInserterItems(row, read_rows.machines, read_rows.belts, read_rows.chests, getRecipeInfo, read_rows.inserters, crafting_machines, read_rows.drills);
-    }, [row, read_rows, getRecipeInfo, crafting_machines]);
+    const { row, moves, near_lane_items: lanes } = shown;
+    const moves_value = moves.items.length > 0
+        ? <Box component="span" sx={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
+            <Items items={moves.items} />
+            <Typography component="span" variant="caption" color="textSecondary" title={moves.origin === 'blacklist' ? BLACKLIST_NOTE : undefined}>
+                {moves.label}
+            </Typography>
+        </Box>
+        : <Typography component="span" variant="caption" color="textSecondary" title={moves.origin === 'blacklist' ? BLACKLIST_NOTE : undefined}>
+            {moves.empty_label}
+        </Typography>;
 
     const ground = facts.ground_inserters.get(entity.entity_number);
     if (row === null) {
         return <Box sx={{ display: 'grid', gap: 1.5 }}>
             {facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
-            {ground !== undefined && <Facts facts={[
-                ground.end === 'pickup' || ground.end === 'both'
+            <Facts facts={[
+                ground !== undefined && (ground.end === 'pickup' || ground.end === 'both'
                     ? ['Takes from', 'Ground']
-                    : ground.connected !== undefined && ['Takes from', <RowEntityLink target={ground.connected} fallback={entityLabel(ground.connected.type, ground.connected.id)} />],
-                ground.end === 'drop' || ground.end === 'both'
+                    : ground.connected !== undefined && ['Takes from', <RowEntityLink target={ground.connected} fallback={entityLabel(ground.connected.type, ground.connected.id)} />]),
+                ground !== undefined && (ground.end === 'drop' || ground.end === 'both'
                     ? ['Drops into', 'Ground']
-                    : ground.connected !== undefined && ['Drops into', <RowEntityLink target={ground.connected} fallback={entityLabel(ground.connected.type, ground.connected.id)} />],
-            ]} />}
+                    : ground.connected !== undefined && ['Drops into', <RowEntityLink target={ground.connected} fallback={entityLabel(ground.connected.type, ground.connected.id)} />]),
+                ['Moves', moves_value],
+            ]} />
             <Typography variant="body2" color="textSecondary">
                 Left out of the clock. What an inserter takes from and drops into follows from where it stands in the layout.
             </Typography>
@@ -52,10 +58,7 @@ function SingleInserterConnections({ entity }: { entity: InserterEntity }) {
     }
 
     const { source, sink } = row;
-    const lanes = read_rows === null ? null : nearLaneItems(source, read_rows.belts);
     const near_item = lanes?.[(source.near_lane ?? 1) - 1];
-    const moved_items = effectiveMovedItemsOf(row.filters, row.filter_mode, inferred);
-    const filter_caption = filtersLabel(row, 'Automatic', 'Explicit');
 
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
         {facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
@@ -67,14 +70,7 @@ function SingleInserterConnections({ entity }: { entity: InserterEntity }) {
                 : <>Lane {source.near_lane}: {near_item ? <ItemWith item={near_item} /> : 'empty'}</>],
             ['Drops into', <RowEntityLink target={sink} fallback={entityLabel(sink.type, sink.id)} />],
             sink.drop !== undefined && ['Drops on', `${sink.drop.lane === undefined ? 'either lane' : `lane ${sink.drop.lane}`}, position ${sink.drop.position}`],
-            ['Moves', moved_items.length > 0
-                ? <Box component="span" sx={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
-                    <Items items={moved_items} />
-                    <Typography component="span" variant="caption" color="textSecondary" title={filter_caption === 'Blacklist' ? BLACKLIST_NOTE : undefined}>
-                        {usesAutomaticFilters(row.filters) ? 'Automatic' : filter_caption}
-                    </Typography>
-                </Box>
-                : 'No items inferred'],
+            ['Moves', moves_value],
         ]} />
         <InserterFrontEndSupplyField entities={single} />
         <Typography variant="caption" color="textSecondary">
