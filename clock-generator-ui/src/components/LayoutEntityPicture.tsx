@@ -8,6 +8,7 @@ import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import { contextOf, makeCanvas } from '../utils/layoutCanvas';
 import { LAYOUT_MARKS } from '../utils/layoutColours';
 import { DEFAULT_LOOK, type PictureLook } from '../utils/layoutLook';
+import type { BeltTargetRate } from '../utils/layoutBeltLabels';
 import type { RouteAnswer } from '../utils/layoutPainter';
 import { paintSceneItems, paintSelectedBeacons, paintSelectedEnds, type RoutePaintOptions } from '../utils/layoutRouteCanvas';
 import { cameraTo, firstSubjectOf, nearestSubjectOf, nextSubjectOf, panToShow, placedIn, visibleTiles, zoomAbout, type RouteCamera, type ViewSize } from '../utils/layoutRouteCamera';
@@ -31,6 +32,8 @@ interface LayoutEntityPictureProps {
     /** What is drawn over the build. Keep the list and its layers while they stay the same: a new list is drawn again */
     layers?: readonly PictureLayer[];
     answers?: ReadonlyMap<number, RouteAnswer>;
+    /** Target rates keyed by belt line `first`, shown when `look.belts.lane_rates` is enabled */
+    belt_rates?: ReadonlyMap<number, BeltTargetRate>;
     /** What is shown of the entities. Keep the object while it stays the same: a new one is drawn anew */
     look?: PictureLook;
     height: number | string;
@@ -121,11 +124,11 @@ const RING = [{ colour: FOCUS_RING, width: 3 }];
  * layers and tools (utils/layoutTools.ts). It draws on up to three canvases, so that each is drawn only for what changed:
  * the entities, then what stands still over them (layers, selection, tool, focus), then the layers that move.
  */
-export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSelectSame, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onSizeChange, onFitted, zoom_slot, show_locator = true, hide_fit = false, slot_only = false, hold_fit = true, keep_center_on_resize = false, hold_screen_place = false, map = false, removal = null, onRemovalHandled, ref }: LayoutEntityPictureProps) {
+export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSelectSame, labelOf, tool = null, layers = NO_LAYERS, answers, belt_rates, look = DEFAULT_LOOK, height, view: owned, onViewChange, onSizeChange, onFitted, zoom_slot, show_locator = true, hide_fit = false, slot_only = false, hold_fit = true, keep_center_on_resize = false, hold_screen_place = false, map = false, removal = null, onRemovalHandled, ref }: LayoutEntityPictureProps) {
     const icons = useRouteIcons();
     const at = useLayoutCamera({ scene, height, view: owned, onViewChange, onSizeChange, zoom_slot, hold_fit, show_locator, keep_center_on_resize, hold_screen_place });
     const { frame, size, camera, min_zoom, view, setView, zoomStep, uncovered, page_place_ref } = at;
-    const labels = useBeltLabels({ scene, at, look, answers, zoom_slot });
+    const labels = useBeltLabels({ scene, at, look, answers, belt_rates, zoom_slot });
     const options = useMemo((): Shown => ({ ...icons, look, labels, answers }), [icons, look, labels, answers]);
     const locator_moves = useMemo(() => map ? { marked: [...selection].flatMap(key => scene.by_key.get(key) ?? []) } : undefined, [map, selection, scene]);
     const [spoken, setSpoken] = useState('');

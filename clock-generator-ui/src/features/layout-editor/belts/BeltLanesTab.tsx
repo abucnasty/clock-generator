@@ -604,7 +604,7 @@ export function BeltLanesTab({ entity }: { entity: EditorEntity }) {
 }
 
 function BeltLanesBody({ entity }: { entity: BeltEntity }) {
-    const { entities, facts, scene } = useBuildEditor();
+    const { entities, facts, scene, look, belt_rates } = useBuildEditor();
     const { item_names_composite, config } = useConfigurationState();
     const belt = facts.beltOf(entity);
     const row = beltRowOf(entity, facts);
@@ -617,6 +617,12 @@ function BeltLanesBody({ entity }: { entity: BeltEntity }) {
         () => beltTraceRouteOf(scene, entities, entity, traced_lane, facts),
         [scene, entities, entity, traced_lane, facts],
     );
+    const lane_rate = look.belts.lane_rates && belt !== null ? (belt_rates.get(belt.line) ?? { kind: 'unknown' as const }) : null;
+    const lane_rate_text = lane_rate === null ? ''
+        : lane_rate.kind === 'combined' ? ` · ${formatBeltRate(lane_rate.total)} at target across both lanes`
+            : lane_rate.kind === 'lanes' && traced_lane !== null
+                ? ` · ${(traced_lane === 1 ? lane_rate.lane1 : lane_rate.lane2) === null ? '—' : `${formatBeltRate((traced_lane === 1 ? lane_rate.lane1 : lane_rate.lane2)!)} at target`}`
+                : lane_rate.kind === 'unknown' ? ' · — at target' : '';
 
     const follow_choices: readonly [TracedLane, string][] = [[null, 'Whole belt'], [1, 'Lane 1'], [2, 'Lane 2']];
 
@@ -652,7 +658,7 @@ function BeltLanesBody({ entity }: { entity: BeltEntity }) {
                 </Box>
             </Box>
             <Typography variant="caption" color="textSecondary">
-                {trace.inserter_count} {trace.inserter_count === 1 ? 'inserter' : 'inserters'} · {trace.machine_count} {trace.machine_count === 1 ? 'machine' : 'machines'}
+                {trace.inserter_count} {trace.inserter_count === 1 ? 'inserter' : 'inserters'} · {trace.machine_count} {trace.machine_count === 1 ? 'machine' : 'machines'}{lane_rate_text}
                 {traced_lane !== null && trace.uncertain_count > 0 ? ' · Dashed outlines show uncertain pickups.' : ''}
             </Typography>
         </Box>

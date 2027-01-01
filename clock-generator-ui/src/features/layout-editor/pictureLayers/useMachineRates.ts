@@ -6,7 +6,7 @@ import type { SceneBox } from '@/utils/layoutRouteScene';
 import { askEngine } from '@/worker/engineClient';
 import type { RateView } from '../editorPart';
 import type { EditorEntity } from '../model/entities';
-import { askTargetRates, type RatesByMachine } from './machineRates';
+import { askTargetRates, type OutputsByMachine, type RatesByMachine } from './machineRates';
 
 export type MachineRate = NonNullable<SceneBox['rate']>;
 
@@ -26,6 +26,7 @@ export interface SetpointLimitsView {
 /** A setpoint that is being typed asks once */
 const TYPING_MS = 180;
 const NONE: RatesByMachine = new Map();
+const NO_OUTPUTS: OutputsByMachine = new Map();
 const NO_LIMITS: SetpointLimitsView = {
     by_entity: new Map(),
     pool_peers: new Map(),
@@ -44,11 +45,12 @@ const EMPTY_SETPOINT_LIMITS: SetpointLimits = {
 interface TargetState {
     readonly key: string;
     readonly rates: RatesByMachine;
+    readonly outputs: OutputsByMachine;
     readonly error: string | null;
 }
 
 /** The rates at the setpoint and any engine refusal reason, asked while they are shown. */
-function useTargetRates(config: Config, wanted: boolean): { rates: RatesByMachine; error: string | null } {
+function useTargetRates(config: Config, wanted: boolean): { rates: RatesByMachine; outputs: OutputsByMachine; error: string | null } {
     const { key, config: asked } = useConfigSnapshot(config);
     const [result, setResult] = useState<TargetState | null>(null);
     useEffect(() => {
@@ -56,13 +58,13 @@ function useTargetRates(config: Config, wanted: boolean): { rates: RatesByMachin
         let live = true;
         const timer = setTimeout(() => {
             void askTargetRates(asked).then(answer => {
-                if (live) setResult({ key, rates: answer.rates, error: answer.error });
+                if (live) setResult({ key, rates: answer.rates, outputs: answer.outputs, error: answer.error });
             });
         }, TYPING_MS);
         return () => { live = false; clearTimeout(timer); };
     }, [asked, key, wanted]);
-    if (!wanted) return { rates: NONE, error: null };
-    return result?.key === key ? { rates: result.rates, error: result.error } : { rates: NONE, error: null };
+    if (!wanted) return { rates: NONE, outputs: NO_OUTPUTS, error: null };
+    return result?.key === key ? { rates: result.rates, outputs: result.outputs, error: result.error } : { rates: NONE, outputs: NO_OUTPUTS, error: null };
 }
 
 /**
@@ -132,17 +134,18 @@ export function useSetpointLimits(
     }, [wanted, result, key, entities]);
 }
 
-/** Items per second of each machine by its entity number, plus any engine reason when target rates are unavailable. */
-export function useMachineRates(entities: readonly EditorEntity[], config: Config, view: RateView): {
+/** Items per second of each machine by its entity number, plus target outputs and any engine reason when target rates are unavailable. */
+export function useMachineRates(entities: readonly EditorEntity[], config: Config, view: RateView, want_outputs = false): {
     rates: ReadonlyMap<number, MachineRate>;
+    target_outputs: OutputsByMachine;
     rates_error: string | null;
 } {
     const machines = useMemo(() => entities.flatMap(entity => entity.kind === 'machine' && entity.row !== null ? [{ entity_number: entity.entity_number, row: entity.row }] : []), [entities]);
     const facts = useFactsOfMachines(useMemo(() => machines.map(({ row }) => row), [machines]));
-    const target = useTargetRates(config, view === 'target' && machines.length > 0);
+    const target = useTargetRates(config, (view === 'target' || want_outputs) && machines.length > 0);
     const rates = useMemo(() => new Map(machines.flatMap(({ entity_number, row }): [number, MachineRate][] => {
         const value = view === 'target' ? target.rates.get(row.id) : facts.get(row.id)?.output_rate_per_second;
         return value === undefined ? [] : [[entity_number, { value, ...(view === 'max' && { most: true }) }]];
     })), [machines, facts, target.rates, view]);
-    return { rates, rates_error: view === 'target' ? target.error : null };
+    return { rates, target_outputs: target.outputs, rates_error: view === 'target' ? target.error : null };
 }

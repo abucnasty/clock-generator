@@ -1,3 +1,4 @@
+import { formatNumberText } from './numberText';
 import { LAYOUT_TILE_PX } from './layoutBounds';
 import { showsItems, UNKNOWN_ITEM } from './layoutBeltArt';
 import { beltColour } from './layoutColours';
@@ -73,6 +74,12 @@ function groundOf(scene: RouteScene): LabelGround {
     return ground;
 }
 
+/** Target flow rate for a belt's physical lanes, using only generator-supplied machine output rates. */
+export type BeltTargetRate =
+    | { kind: 'lanes'; lane1: number | null; lane2: number | null }
+    | { kind: 'combined'; total: number }
+    | { kind: 'unknown' };
+
 interface BeltLabelInput {
     scene: RouteScene;
     camera: RouteCamera;
@@ -80,15 +87,22 @@ interface BeltLabelInput {
     look: PictureLook;
     lod: RouteLod;
     answers?: ReadonlyMap<number, RouteAnswer>;
+    /** Target rates keyed by belt line `first`, shown when `look.belts.lane_rates` is enabled. */
+    belt_rates?: ReadonlyMap<number, BeltTargetRate>;
     /** What lies over the view: the zoom buttons and the locator */
     obstacles?: readonly ViewBox[];
 }
 
+const formatLaneRate = (rate: number | null | undefined): string =>
+    rate === null || rate === undefined ? '—' : `${formatNumberText(rate, { max_decimals: 2 })}/s`;
+
 /** What a label says, and how large that makes it */
-function contentsOf({ place, tiles, lanes, not_known, shows, stacks }: NumberedBelt, { look, lod, answers }: BeltLabelInput): { parts: LabelPart[]; width: number; height: number } | null {
+function contentsOf({ first, place, tiles, lanes, not_known, shows, stacks }: NumberedBelt, { look, lod, answers, belt_rates }: BeltLabelInput): { parts: LabelPart[]; width: number; height: number } | null {
     const answered = lanes === null ? lanesOf(tiles[0], answers) : undefined;
     // the belt shows its items itself, but from afar, or where no tile of it is long enough
     const with_items = look.belts.items && (lod !== 'detail' || !shows);
+    const show_rates = look.belts.lane_rates;
+    const belt_rate = show_rates ? belt_rates?.get(first) ?? { kind: 'unknown' } : null;
     const parts: LabelPart[] = [];
     let right = PAD;
     if (look.belts.numbers) {
@@ -97,19 +111,23 @@ function contentsOf({ place, tiles, lanes, not_known, shows, stacks }: NumberedB
         right += text.length * 7.4 + 3;
     }
     const start = right;
+    const is_combined = belt_rate?.kind === 'combined';
+    const is_unknown_rate = belt_rate?.kind === 'unknown';
     const rows = ([0, 1] as const).map(lane => {
-        const items = !with_items && !look.belts.stacks ? [] : lanes?.[lane] ?? answered?.[lane].items ?? [];
+        const items = !with_items && !look.belts.stacks && !show_rates ? [] : lanes?.[lane] ?? answered?.[lane].items ?? [];
         const open = not_known[lane] || answered?.[lane].not_known === true;
         const empty = (lanes?.[lane] ?? answered?.[lane].items)?.length === 0 && !open;
         const stack = look.belts.stacks && !empty ? stacks[lane] : null;
-        return { lane, items: look.belts.items ? items : [], open: open && with_items, stack };
-    }).filter(row => row.items.length > 0 || row.open || row.stack !== null);
-    const stacked = look.belts.stacks && rows.length > 0;
+        const rate = belt_rate?.kind === 'lanes' ? (lane === 0 ? belt_rate.lane1 : belt_rate.lane2) : null;
+        const show_lane_dash = belt_rate?.kind === 'lanes' && rate === null && !empty;
+        return { lane, items: look.belts.items ? items : [], open: open && with_items, stack, rate, show_lane_dash };
+    }).filter(row => row.items.length > 0 || row.open || row.stack !== null || row.rate !== null || row.show_lane_dash);
+    const stacked = (look.belts.stacks || belt_rate?.kind === 'lanes') && rows.length > 0;
     const saidOf = ({ items, open }: (typeof rows)[number]) => JSON.stringify([items.map(({ name, quality = 'normal' }) => [name, quality]), open]);
     // two lanes with the same on them are said once
     if (!stacked && rows.length === 2 && saidOf(rows[0]) === saidOf(rows[1])) rows.pop();
     let widest = right;
-    rows.forEach(({ lane, items, open, stack }, index) => {
+    rows.forEach(({ lane, items, open, stack, rate, show_lane_dash }, index) => {
         const y = stacked ? (index - (rows.length - 1) / 2) * (ROW - 1) : 0;
         if (stacked) right = start;
         const words = (text: string, colour: string, size = 11) => {
@@ -124,8 +142,18 @@ function contentsOf({ place, tiles, lanes, not_known, shows, stacks }: NumberedB
         if (items.length > LANE_ICONS) words(`+${items.length - LANE_ICONS}`, QUIET_TEXT);
         if (open) words('?', UNKNOWN_ITEM, 13);
         if (stack !== null) words(`×${stack}`, TEXT);
+        if (rate !== null) words(formatLaneRate(rate), TEXT);
+        else if (show_lane_dash) words('—', QUIET_TEXT);
         widest = Math.max(widest, right);
     });
+    if (is_combined) {
+        const text = `${formatLaneRate(belt_rate.total)} total`;
+        parts.push({ x: widest + 2, y: 0, text, size: 11, colour: TEXT });
+        widest += text.length * 11 * 0.56 + 5;
+    } else if (is_unknown_rate) {
+        parts.push({ x: widest + 2, y: 0, text: '—', size: 11, colour: QUIET_TEXT });
+        widest += 11;
+    }
     return parts.length === 0 ? null : { parts, width: Math.round(widest + PAD - 2), height: stacked && rows.length > 1 ? 2 * ROW + 2 : ROW + 2 };
 }
 

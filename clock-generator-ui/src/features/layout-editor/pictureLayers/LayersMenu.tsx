@@ -12,7 +12,7 @@ import { RateSwitch } from './RateSwitch';
 type Choice<Value extends string> = readonly [value: Value, label: string, count?: number];
 
 const BELTS: readonly Choice<keyof PictureLook['belts']>[] = [
-    ['items', 'Belt contents'], ['direction', 'Direction'], ['links', 'Underground links'], ['numbers', 'Belt numbers'], ['colours', 'Route colors'], ['stacks', 'Stack sizes'], ['motion', 'Moving arrows'],
+    ['items', 'Belt contents'], ['direction', 'Direction'], ['links', 'Underground links'], ['numbers', 'Belt numbers'], ['colours', 'Route colors'], ['stacks', 'Stack sizes'], ['motion', 'Moving arrows'], ['lane_rates', 'Lane rates at target'],
 ];
 const MACHINES: readonly Choice<keyof PictureLook['machines']>[] = [['modules', 'Modules'], ['speed', 'Crafting speed'], ['productivity', 'Productivity'], ['rate', 'Items per second']];
 const INSERTERS: readonly Choice<'drops' | 'pickups'>[] = [['drops', 'Drop arrows'], ['pickups', 'Pickup points']];
