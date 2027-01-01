@@ -241,13 +241,19 @@ export function useBuildLibrary({
 
     // a share link: asked first, then added as a new build (or in the place of an empty one), with Undo
     const shared = useSharedBuildLink(is_initialized);
+    const shared_place_note = shared.pending !== null
+        ? sharedPlaceNote(
+            is_untouched && library.current_meta.name === null && !library.hasOtherTabChange(),
+            current_title,
+            library.isDeletedElsewhere(),
+        )
+        : null;
     // kept while the dialog closes, so its text does not go blank
-    const [shared_shown, setSharedShown] = useState<SharedBuild | null>(null);
-    if (shared.pending !== null && shared.pending !== shared_shown) {
-        setSharedShown(shared.pending);
+    const [shared_shown, setSharedShown] = useState<{ build: SharedBuild; place_note: string } | null>(null);
+    if (shared.pending !== null && shared_place_note !== null
+        && (shared.pending !== shared_shown?.build || shared_place_note !== shared_shown.place_note)) {
+        setSharedShown({ build: shared.pending, place_note: shared_place_note });
     }
-    const shared_replaces_blank = is_untouched && library.current_meta.name === null && !library.hasOtherTabChange();
-    const shared_deleted_elsewhere = library.banner.kind === 'deleted' || library.isDeletedElsewhere();
     const sharedTitle = useCallback((build: SharedBuild) => build.name
         ?? (build.config.setpoint.item === null ? UNTITLED_BUILD : itemTitle(build.config.setpoint.item, itemLabel)), [itemLabel]);
     const handleOpenShared = useCallback(() => {
@@ -299,9 +305,9 @@ export function useBuildLibrary({
         },
         shared: {
             open: shared.pending !== null,
-            title: shared_shown ? sharedTitle(shared_shown) : '',
-            summary: shared_shown ? sharedBuildSummary(shared_shown.config, itemLabel, { withItem: shared_shown.name !== null }) : '',
-            place_note: sharedPlaceNote(shared_replaces_blank, current_title, shared_deleted_elsewhere),
+            title: shared_shown ? sharedTitle(shared_shown.build) : '',
+            summary: shared_shown ? sharedBuildSummary(shared_shown.build.config, itemLabel, { withItem: shared_shown.build.name !== null }) : '',
+            place_note: shared_place_note ?? shared_shown?.place_note ?? '',
             onOpen: handleOpenShared,
             onCancel: shared.cancel,
         },

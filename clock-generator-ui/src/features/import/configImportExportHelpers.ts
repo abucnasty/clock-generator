@@ -136,8 +136,6 @@ export interface ConfigImportExportProps {
     onOpenIncoming?: (incoming: IncomingBuild) => boolean | void;
     /** Watches the open build from the choice of a file on: whether it is saved as its entities, and whether it was edited since */
     watchEdits?: () => { is_layout: boolean; wasEdited: () => boolean };
-    /** True when the open build is known to have been deleted in another tab */
-    open_build_deleted?: boolean;
     /** Live storage check for whether the open build was deleted in another tab */
     isOpenBuildDeleted?: () => boolean;
     /** Commits a selected paste as one form edit, preserving retained raw fields and row identity. */

@@ -428,6 +428,147 @@ describe('deleted elsewhere does not falsely say the previous build stays in You
         }
     });
 
+    it.each([true, false] as const)('Try an example updates when another tab restores a deleted build while the dialog is open (told=%s)', async (told) => {
+        const start_id = 'saved-open';
+        const text = otherTabText();
+        const index_with = JSON.stringify({
+            version: 1,
+            builds: [{ id: start_id, name: 'My build', item: itemRef('steel-plate'), createdAt: 1, openedAt: 1 }],
+        });
+        localStorage.setItem(buildKey(start_id), text);
+        localStorage.setItem(LIBRARY_KEY, index_with);
+        sessionStorage.setItem(TAB_BUILD_KEY, start_id);
+        await mountApp();
+
+        // Another tab deletes the open build
+        localStorage.removeItem(buildKey(start_id));
+        localStorage.setItem(LIBRARY_KEY, JSON.stringify({ version: 1, builds: [] }));
+        if (told) {
+            act(() => {
+                window.dispatchEvent(new StorageEvent('storage', { key: buildKey(start_id), oldValue: text, newValue: null, storageArea: window.localStorage }));
+            });
+            await waitFor(() => expect(messageText()).toContain(DELETED_ELSEWHERE_MESSAGE), SLOW);
+        }
+
+        const layout_json = JSON.stringify(cableBuild());
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+            if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(MANIFEST) };
+            if (url.includes('layout')) return { ok: true, status: 200, text: async () => layout_json };
+            return { ok: true, status: 200, text: async () => grenadeSample };
+        }));
+        await click(header().getByLabelText('More options'));
+        await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Try an example…'));
+        const dialog = await screen.findByRole('dialog', { name: 'Try an example' }, SLOW);
+        expect(dialog.textContent).toContain('was deleted in another tab');
+        await within(dialog).findByRole('button', { name: /Grenade/ }, SLOW);
+
+        // Another tab clicks Undo, restoring the build text and index while the dialog stays open
+        localStorage.setItem(buildKey(start_id), text);
+        localStorage.setItem(LIBRARY_KEY, index_with);
+        act(() => {
+            window.dispatchEvent(new StorageEvent('storage', { key: buildKey(start_id), oldValue: null, newValue: text, storageArea: window.localStorage }));
+            window.dispatchEvent(new StorageEvent('storage', { key: LIBRARY_KEY, oldValue: JSON.stringify({ version: 1, builds: [] }), newValue: index_with, storageArea: window.localStorage }));
+        });
+
+        await waitFor(() => {
+            expect(dialog.textContent).not.toContain('was deleted in another tab');
+            expect(dialog.textContent).not.toContain('is not in Your builds');
+            expect(dialog.textContent).toContain('Your current build is not lost');
+        }, SLOW);
+
+        await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
+        await click(within(dialog).getByRole('button', { name: /Grenade/ }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
+        await waitFor(() => expect(activeBuildId()).not.toBe(start_id), SLOW);
+
+        expect(localStorage.getItem(buildKey(start_id))).toBe(text);
+        expect(messageText()).toContain(OPENED_BESIDE_MESSAGE);
+    });
+
+    it.each([true, false] as const)('shared link dialog updates when another tab restores a deleted build while the dialog is open (told=%s)', async (told) => {
+        const start_id = 'saved-open';
+        const text = otherTabText();
+        const index_with = JSON.stringify({
+            version: 1,
+            builds: [{ id: start_id, name: 'My build', item: itemRef('steel-plate'), createdAt: 1, openedAt: 1 }],
+        });
+        localStorage.setItem(buildKey(start_id), text);
+        localStorage.setItem(LIBRARY_KEY, index_with);
+        sessionStorage.setItem(TAB_BUILD_KEY, start_id);
+        await mountApp();
+
+        // Another tab deletes the open build
+        localStorage.removeItem(buildKey(start_id));
+        localStorage.setItem(LIBRARY_KEY, JSON.stringify({ version: 1, builds: [] }));
+        if (told) {
+            act(() => {
+                window.dispatchEvent(new StorageEvent('storage', { key: buildKey(start_id), oldValue: text, newValue: null, storageArea: window.localStorage }));
+            });
+            await waitFor(() => expect(messageText()).toContain(DELETED_ELSEWHERE_MESSAGE), SLOW);
+        }
+
+        const parsed = ConfigSchema.parse(JSON.parse(grenadeSample));
+        const link = await encodeShareLink({ name: 'Shared Grenade', config: parsed }, '');
+        act(() => {
+            window.history.replaceState(null, '', link);
+            window.dispatchEvent(new HashChangeEvent('hashchange'));
+        });
+        const dialog = await screen.findByRole('dialog', {}, SLOW);
+        expect(dialog.textContent).toContain('was deleted in another tab');
+
+        // Another tab clicks Undo while the shared dialog stays open
+        localStorage.setItem(buildKey(start_id), text);
+        localStorage.setItem(LIBRARY_KEY, index_with);
+        act(() => {
+            window.dispatchEvent(new StorageEvent('storage', { key: buildKey(start_id), oldValue: null, newValue: text, storageArea: window.localStorage }));
+            window.dispatchEvent(new StorageEvent('storage', { key: LIBRARY_KEY, oldValue: JSON.stringify({ version: 1, builds: [] }), newValue: index_with, storageArea: window.localStorage }));
+        });
+
+        await waitFor(() => {
+            expect(dialog.textContent).not.toContain('was deleted in another tab');
+            expect(dialog.textContent).toContain('stays as it is');
+        }, SLOW);
+
+        await click(within(dialog).getByRole('button', { name: 'Open build' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
+        await waitFor(() => expect(activeBuildId()).not.toBe(start_id), SLOW);
+        expect(localStorage.getItem(buildKey(start_id))).toBe(text);
+    });
+
+    it('Try an example updates when another tab deletes the open build while the dialog is open', async () => {
+        const start_id = 'saved-open';
+        const text = otherTabText();
+        const index_with = JSON.stringify({
+            version: 1,
+            builds: [{ id: start_id, name: 'My build', item: itemRef('steel-plate'), createdAt: 1, openedAt: 1 }],
+        });
+        localStorage.setItem(buildKey(start_id), text);
+        localStorage.setItem(LIBRARY_KEY, index_with);
+        sessionStorage.setItem(TAB_BUILD_KEY, start_id);
+        await mountApp();
+
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+            if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(MANIFEST) };
+            return { ok: true, status: 200, text: async () => grenadeSample };
+        }));
+        await click(header().getByLabelText('More options'));
+        await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Try an example…'));
+        const dialog = await screen.findByRole('dialog', { name: 'Try an example' }, SLOW);
+        expect(dialog.textContent).toContain('Your current build is not lost');
+
+        // Another tab deletes the open build while the dialog stays open
+        localStorage.removeItem(buildKey(start_id));
+        localStorage.setItem(LIBRARY_KEY, JSON.stringify({ version: 1, builds: [] }));
+        act(() => {
+            window.dispatchEvent(new StorageEvent('storage', { key: buildKey(start_id), oldValue: text, newValue: null, storageArea: window.localStorage }));
+        });
+
+        await waitFor(() => {
+            expect(dialog.textContent).not.toContain('Your current build is not lost');
+            expect(dialog.textContent).toContain('was deleted in another tab');
+        }, SLOW);
+    });
+
     it.each(['card-layout', 'shared'] as const)('refuses cleanly on full storage when %s opens beside another tab build', async (way) => {
         const start_id = await setupUntouchedBuild('form');
         const tab_a_text = saveFromOtherTab(start_id, false);
