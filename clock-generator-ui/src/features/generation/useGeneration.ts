@@ -41,6 +41,10 @@ export interface GenerationState extends Pick<WorkflowSnapshot,
     layout_blocked_reason?: 'empty' | 'reading' | 'problems' | null;
     /** In the Layout view, the last read failed: Generate stays on to read again while Check only stays off */
     layout_read_failed?: boolean;
+    /** An incoming build (example, file, paste, or saved build) is currently being read: Generate and Check only are off */
+    incoming_loading?: boolean;
+    /** True once an incoming load has lasted past the flicker delay and should show its toolbar status */
+    incoming_loading_visible?: boolean;
     /** Guidance for an empty build; validation details stay in the panel. */
     note: Problem | null;
     /** Nothing has been entered yet: the note is the next step, not a problem, and there is no count */

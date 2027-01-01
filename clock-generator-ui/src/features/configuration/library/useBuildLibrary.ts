@@ -45,6 +45,8 @@ interface BuildLibraryShell {
     retireConversion: () => void;
     /** Before a build is checked for opening: an import that still waits would write into the build being left */
     stopImport: () => void;
+    /** Marks an asynchronous build switch/delete/reload in the shared incoming-load state; returns an idempotent release handle. */
+    beginIncomingLoad?: () => () => void;
     saveDeparture: () => void;
     cancelRestore: () => void;
     forgetBuild: (id: string) => void;
@@ -61,7 +63,7 @@ export type BuildLibraryControls = ReturnType<typeof useBuildLibrary>;
 
 /** Your builds: the switcher, rename, delete with Undo, another tab's save and an opened share link */
 export function useBuildLibrary({
-    library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, saveDeparture,
+    library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, beginIncomingLoad, saveDeparture,
     cancelRestore, forgetBuild, withdrawUndo, emptyLayout, closeIntro, offerUndoOfBuild,
     clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
 }: BuildLibraryShell) {
@@ -110,12 +112,13 @@ export function useBuildLibrary({
                 label: LOAD_OTHER_TAB_LABEL,
                 onClick: () => {
                     stopImport();
-                    loadOtherTabVersion(() => offerUndoOfBuild(LOADED_OTHER_TAB_MESSAGE)).then((loaded) => {
+                    const endLoad = beginIncomingLoad?.() ?? (() => {});
+                    void loadOtherTabVersion(() => offerUndoOfBuild(LOADED_OTHER_TAB_MESSAGE)).then((loaded) => {
                         if (loaded) {
                             handleBuildReplaced();
                             focusSwitcher();
                         }
-                    });
+                    }).finally(endLoad);
                 },
             },
             onClose: () => {
@@ -128,7 +131,7 @@ export function useBuildLibrary({
         });
         holder.id = id;
         banner_message_ref.current = id;
-    }, [notify, loadOtherTabVersion, closeConflict, offerUndoOfBuild, handleBuildReplaced, focusSwitcher, stopImport]);
+    }, [notify, loadOtherTabVersion, closeConflict, offerUndoOfBuild, handleBuildReplaced, focusSwitcher, stopImport, beginIncomingLoad]);
     const warnBlockedSwitch = useCallback((text: string) => {
         if (library.conflict.status !== 'none') showConflictBanner(text);
         else notify({ severity: 'warning', text });
@@ -157,11 +160,16 @@ export function useBuildLibrary({
         stopImport();
         saveDeparture();
         cancelRestore();
-        if (await library.openBuild(id)) {
-            withdrawUndo();
-            handleBuildSwitched(openedBuildAnnouncement(titleOf(id)));
+        const endLoad = beginIncomingLoad?.() ?? (() => {});
+        try {
+            if (await library.openBuild(id)) {
+                withdrawUndo();
+                handleBuildSwitched(openedBuildAnnouncement(titleOf(id)));
+            }
+        } finally {
+            endLoad();
         }
-    }, [isEditHeld, warnBlockedSwitch, retireConversion, stopImport, saveDeparture, cancelRestore, library, withdrawUndo, handleBuildSwitched, titleOf]);
+    }, [isEditHeld, warnBlockedSwitch, retireConversion, stopImport, beginIncomingLoad, saveDeparture, cancelRestore, library, withdrawUndo, handleBuildSwitched, titleOf]);
     /** Opens a build in the Layout view beside the open one; false, and says why, when that one has to stay open */
     const openBeside = useCallback((form: ConfigFormData, name: string | null): boolean => {
         if (isEditHeld()) {
@@ -221,22 +229,27 @@ export function useBuildLibrary({
         stopImport();
         saveDeparture();
         cancelRestore();
-        const deleted = library.current_meta;
-        // Only offer Undo and clear this build's results if the checked deletion is still current.
-        let deleting: ReturnType<typeof library.deleteBuild> | null = null;
-        deleting = library.deleteBuild(() => {
-            offerUndoOfBuild(deletedBuildMessage(current_title), {
-                revert: (form) => {
-                    void deleting?.then(result => {
-                        if (result) restoreBuild({ meta: deleted, form, remove_id: result.made_id ?? undefined });
-                    });
-                },
+        const endLoad = beginIncomingLoad?.() ?? (() => {});
+        try {
+            const deleted = library.current_meta;
+            // Only offer Undo and clear this build's results if the checked deletion is still current.
+            let deleting: ReturnType<typeof library.deleteBuild> | null = null;
+            deleting = library.deleteBuild(() => {
+                offerUndoOfBuild(deletedBuildMessage(current_title), {
+                    revert: (form) => {
+                        void deleting?.then(result => {
+                            if (result) restoreBuild({ meta: deleted, form, remove_id: result.made_id ?? undefined });
+                        });
+                    },
+                });
+                forgetBuild(deleted.id);
+                clearForBuildChange();
             });
-            forgetBuild(deleted.id);
-            clearForBuildChange();
-        });
-        await deleting;
-    }, [retireConversion, stopImport, saveDeparture, cancelRestore, forgetBuild, library, current_title, offerUndoOfBuild, clearForBuildChange, restoreBuild]);
+            await deleting;
+        } finally {
+            endLoad();
+        }
+    }, [retireConversion, stopImport, beginIncomingLoad, saveDeparture, cancelRestore, forgetBuild, library, current_title, offerUndoOfBuild, clearForBuildChange, restoreBuild]);
 
     // a share link: asked first, then added as a new build (or in the place of an empty one), with Undo
     const shared = useSharedBuildLink(is_initialized);

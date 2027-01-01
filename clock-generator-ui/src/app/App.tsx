@@ -13,6 +13,7 @@ import { useRegionOrbits } from '@/hooks/useRegionOrbits';
 import { useAnnounce, useNotify } from '@/hooks/useMessages';
 import { EditingDialogContext } from '@/controls/editingDialogs';
 import { useUndo } from '@/hooks/useUndo';
+import { useIncomingBuildLoad } from '@/hooks/useIncomingBuildLoad';
 import { OPENED_BESIDE_MESSAGE } from '@/utils/buildLibrary';
 import { UNDO_EMPTY_LAYOUT_MESSAGE } from '@/utils/undoSnapshot';
 import { BuildSectionsContext } from '@/hooks/useBuildSection';
@@ -142,7 +143,10 @@ function App() {
         resetConfig,
     } = useConfigForm(page_builds);
 
-    const { offerUndo, withdrawUndo, registerEditor, isEditing } = useUndo(config, replaceConfig, is_config_loaded, library.current_id);
+    const build_entry_ref = useRef<BuildEntryHandle>(null);
+    const retirePendingEntry = useCallback(() => build_entry_ref.current?.retireEntry(), []);
+    const { offerUndo, withdrawUndo, registerEditor, isEditing } = useUndo(config, replaceConfig, is_config_loaded, library.current_id, retirePendingEntry);
+    const incoming_load = useIncomingBuildLoad();
     const fixUnavailable = useCallback((fix: InserterFixOption, issue?: InserterCoverageIssue) => inserterFixProblem({ belts: config.belts, inserters: config.inserters }, fix, issue), [config.belts, config.inserters]);
 
     const emptyLayout = useCallback(() => emptyLayoutForm(startingResearch()), []);
@@ -158,7 +162,6 @@ function App() {
     );
     const is_untouched = isUntouchedNow();
     const { visible: intro_visible, builtByHand, dismiss: dismissIntro, buildByHand, close: closeIntro, show: showIntro, afterReset } = useIntroCard(blank_build);
-    const build_entry_ref = useRef<BuildEntryHandle>(null);
     const handleBuildByHand = useCallback(() => {
         // the card goes first: focus then moves to the recipe, which takes its place at the top
         flushSync(() => buildByHand());
@@ -533,6 +536,7 @@ function App() {
         generation_recovery, conversion_recovery, conversion_is_next_step, handleConvertRepeatedUnit,
     } = useCheckAndRun({
         config, engine_config, config_key, rows_wait, readRowsAgain, is_initialized, is_running,
+        incoming_loading: incoming_load.loading, incoming_loading_visible: incoming_load.visible, isIncomingLoading: incoming_load.isLoading,
         run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, coverage_query, coverage_attempt: retry_state.coverage, rate_attempt: retry_state.rate, wait_again: retry_state.wait, retryQueries, checked_plan,
         chest_issues, output_generation_issues, game_names,
         resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand: builtByHand, blueprint_string,
@@ -566,7 +570,7 @@ function App() {
 
     const stopImport = useCallback(() => build_entry_ref.current?.stopImport(), []);
     const builds = useBuildLibrary({
-        library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, saveDeparture,
+        library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, beginIncomingLoad: incoming_load.begin, saveDeparture,
         cancelRestore, forgetBuild, withdrawUndo, emptyLayout, closeIntro, offerUndoOfBuild,
         clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
     });
@@ -672,6 +676,7 @@ function App() {
                         <ConfigImportExport
                             profile_storage={page_local}
                             onEntryStart={conversion_pending ? retireConversion : undefined}
+                            onBeginIncomingLoad={incoming_load.begin}
                             current_form={config}
                             ref={build_entry_ref}
                             config={exportable_config}
@@ -704,7 +709,8 @@ function App() {
                                         selected_line: selected_clock ? familyCopyOf(selected_clock)?.line ?? null : null, selected_id: selected_clock?.id ?? null,
                                         selected_recommended: selected_clock !== undefined && selected_alternative_index === recommended_index,
                                         selection_quiet: false, rate_warning: workflow_rate_warning, copy_label: workflow_label,
-                                        stale_for, copied: workflow_copied, problems, refused, layout_blocked_reason, layout_read_failed, note,
+                                        stale_for, copied: workflow_copied, problems, refused, layout_blocked_reason, layout_read_failed,
+                                        incoming_loading: incoming_load.loading, incoming_loading_visible: incoming_load.visible, note,
                                         start_here: blank_build && problems.length > 0, running: is_running || checking_for !== null || conversion_pending,
                                         last_stop, restored_id, pick_gone: pick_gone?.label ?? null,
                                     }}

@@ -1,0 +1,511 @@
+// @vitest-environment happy-dom
+import { planAdmission } from '@/test/planAdmission';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import * as engine from 'clock-generator/browser';
+import { ConfigSchema, type ConfigValidation } from 'clock-generator/browser';
+import { itemRef } from 'clock-generator/light';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
+import grenadeSample from 'clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
+import App from './App';
+import { MessageProvider } from '@/components/Messages';
+import { serializeConfig } from '@/features/configuration/build/savedBuild';
+import { core_assets } from '@/test/coreWasm';
+import { belt, build, infinityChest, inserter, machine } from '@/test/fixtures';
+import { cableLayout } from '@/test/layoutBuild';
+import { buildKey, LEGACY_BUILD_KEY, LIBRARY_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { CHECK_TEXT } from '@/utils/checkThenGenerate';
+import { parseFormConfig } from '@/utils/configForm/formConfig';
+import type { EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
+
+vi.setConfig({ testTimeout: 30_000 });
+const { build: cableBuild, text: cable_text } = cableLayout(engine);
+const SLOW = { timeout: 10_000 };
+
+const VALIDATION: ConfigValidation = {
+    counts: 'made',
+    output_swings_per_cycle: 2,
+    cycle_ticks: 60,
+    used_lcm: 1,
+    window_cycle_ticks: 60,
+    transfer_plan: { entities: [], computed_lcm: 1 },
+};
+
+let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
+let queryGate: ((query: EngineQuery) => Promise<void> | void) | undefined;
+const validate_calls: string[] = [];
+const plan_calls: string[] = [];
+
+vi.mock('@/utils/previewBuild', () => ({ IS_PREVIEW_BUILD: false }));
+vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
+vi.mock('@/worker/engineClient', () => ({
+    askEngine: async (query: EngineQuery) => {
+        if (queryGate) await queryGate(query);
+        if (query.kind === 'config-file') {
+            const read = parseFormConfig(ConfigSchema, query.config);
+            if (!read.success) throw read.error;
+            return read.data;
+        }
+        if (query.kind === 'saved-config') {
+            const { format: _f, ...form } = query.config as Record<string, unknown>;
+            void _f;
+            return { problem: null, form };
+        }
+        if (
+            query.kind === 'lookups'
+            || query.kind === 'layout-read'
+            || query.kind === 'pasted-blueprint'
+            || query.kind === 'stored-blueprint'
+            || query.kind === 'layout-of-paste'
+            || query.kind === 'inserter-coverage'
+            || query.kind === 'target-rate-max'
+            || query.kind === 'machine-facts'
+        ) {
+            return queryWorker(query);
+        }
+        return new Promise(() => {});
+    },
+    createSimulationWorker: () => {
+        const port = {
+            onmessage: null as null | ((event: { data: WorkerResponse }) => void),
+            onerror: null,
+            terminate() {},
+            postMessage(message: WorkerRequest) {
+                const send = (data: WorkerResponse) => {
+                    if (message.type === 'plan' && data.type === 'planned') data.admission = planAdmission(message);
+                    if ('ticket' in message && 'runId' in data) Object.assign(data, { ticket: message.ticket });
+                    queueMicrotask(() => port.onmessage?.({ data }));
+                };
+                if (message.type === 'initialize') send({ type: 'initialized' });
+                if (message.type === 'validate') {
+                    validate_calls.push(message.config.setpoint.item.name);
+                    send({ type: 'validated', requestId: message.requestId, validation: VALIDATION });
+                }
+                if (message.type === 'plan') {
+                    plan_calls.push(message.config.setpoint.item.name);
+                }
+            },
+        };
+        return port;
+    },
+    loadFactorioData: async () => '{}',
+}));
+vi.mock('./pageResults', () => ({
+    page_results: {
+        open: async () => ({ entries: () => [], put: async () => {}, updateMatching: async () => false, setPick: async () => {} }),
+        readShownMarker: () => null, writeShownMarker: () => {},
+    },
+}));
+
+beforeAll(async () => {
+    const responses = new Map<number | undefined, WorkerResponse>();
+    const port = {
+        postMessage: (response: WorkerResponse) => responses.set('requestId' in response ? response.requestId : undefined, response),
+        onmessage: null as null | ((event: { data: WorkerRequest }) => Promise<void>),
+    };
+    vi.stubGlobal('self', port);
+    try {
+        await import('@/worker/simulation.worker');
+    } finally {
+        vi.unstubAllGlobals();
+    }
+    worker = async data => {
+        const key = 'requestId' in data ? data.requestId : undefined;
+        await port.onmessage!({ data });
+        const response = responses.get(key);
+        if (!response) throw new Error(`No worker response for ${data.type}`);
+        responses.delete(key);
+        return response;
+    };
+    expect(await worker({ type: 'initialize', factorioData, core: core_assets })).toEqual({ type: 'initialized' });
+});
+
+let next_query_id = 0;
+async function queryWorker<K extends EngineQuery['kind']>(query: Extract<EngineQuery, { kind: K }>): Promise<EngineAnswers[K]> {
+    const response = await worker({ type: 'query', requestId: --next_query_id, query });
+    if (response.type !== 'answer') throw new Error(JSON.stringify(response));
+    return response.answer as EngineAnswers[K];
+}
+
+const MANIFEST = [
+    {
+        id: 'grenade',
+        file: 'grenade.json',
+        item: itemRef('grenade'),
+        items_per_second: 240,
+        copies: 1,
+        machines: 1,
+        inserters: 2,
+        belts: 1,
+        chests: 1,
+        layout: { file: 'grenade-layout.json', copies: 1, machines: 1, inserters: 2, belts: 1, chests: 1 },
+    },
+    {
+        id: 'copper-cable',
+        file: 'copper-cable.json',
+        item: itemRef('copper-cable'),
+        items_per_second: 4,
+        copies: 1,
+        machines: 1,
+        inserters: 2,
+        belts: 2,
+        chests: 0,
+        layout: { file: 'copper-cable-layout.json', copies: 1, machines: 1, inserters: 2, belts: 2, chests: 0 },
+    },
+];
+
+function saveGearBuild() {
+    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(build({
+        machines: [machine(1)], belts: [belt(1)], chests: [infinityChest(1)],
+        inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }), inserter(2)],
+    })));
+}
+
+const header = () => within(document.querySelector('header')!);
+const click = (el: Element) => act(async () => { fireEvent.click(el); });
+const genBtn = () => header().getByText('Generate', { selector: 'button' }) as HTMLButtonElement;
+const checkBtn = () => header().getByText('Check only', { selector: 'button' }) as HTMLButtonElement;
+const describedText = (el: HTMLElement) => {
+    const ids = (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+    return ids.map(id => document.getElementById(id)?.textContent ?? '').join(' ');
+};
+
+async function mountApp() {
+    render(<MessageProvider><App /></MessageProvider>);
+    await waitFor(() => expect(header().queryByText('Generate', { selector: 'button' })).not.toBeNull(), SLOW);
+}
+
+async function openExamplesFromMenu() {
+    await click(header().getByLabelText('More options'));
+    await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Try an example…'));
+    return screen.findByRole('dialog', { name: 'Try an example' });
+}
+
+beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    queryGate = undefined;
+    validate_calls.length = 0;
+    plan_calls.length = 0;
+});
+
+afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
+
+describe('incoming build loading disables Generate and Check only with a shared reason', () => {
+    it('blocks Generate and Check only while a form example loads from a ready build, shows why to screen readers, and runs once after arrival', async () => {
+        let releaseFetch!: (text: string) => void;
+        let releaseConfigFile: (() => void) | null = null;
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+            if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(MANIFEST) };
+            return { ok: true, status: 200, text: () => new Promise<string>(r => { releaseFetch = r; }) };
+        }));
+        queryGate = async (q) => {
+            if (q.kind === 'config-file') await new Promise<void>(r => { releaseConfigFile = r; });
+        };
+
+        saveGearBuild();
+        await mountApp();
+        expect(genBtn().disabled).toBe(false);
+        expect(checkBtn().disabled).toBe(false);
+
+        const dialog = await openExamplesFromMenu();
+        await click(await within(dialog).findByRole('button', { name: /Grenade/ }));
+        await waitFor(() => expect(releaseFetch).toBeTypeOf('function'), SLOW);
+
+        // Immediately disabled (0 ms), with accessible description explaining why, and no run of the old build
+        expect(genBtn().disabled).toBe(true);
+        expect(checkBtn().disabled).toBe(true);
+        expect(describedText(genBtn())).toContain(CHECK_TEXT.loadingBuildTooltip);
+        expect(describedText(checkBtn())).toContain(CHECK_TEXT.loadingBuildTooltip);
+        await click(genBtn());
+        await click(checkBtn());
+        expect(validate_calls).toEqual([]);
+        expect(plan_calls).toEqual([]);
+
+        // Visible status badge appears for a slow load with role="status"
+        await waitFor(() => expect(header().getByRole('status').textContent).toContain(CHECK_TEXT.loadingBuild), SLOW);
+
+        // Still disabled while engine checks the fetched config-file
+        await act(async () => { releaseFetch(grenadeSample); });
+        await waitFor(() => expect(releaseConfigFile).toBeTypeOf('function'), SLOW);
+        expect(genBtn().disabled).toBe(true);
+        expect(checkBtn().disabled).toBe(true);
+
+        // Once loaded, indicator clears, buttons re-enable, and one press starts exactly one run of Grenade
+        await act(async () => { releaseConfigFile!(); });
+        await waitFor(() => expect((document.getElementById('target-item') as HTMLInputElement)?.value).toContain('Grenade'), SLOW);
+        expect(genBtn().disabled).toBe(false);
+        expect(checkBtn().disabled).toBe(false);
+        expect(header().queryByRole('status')).toBeNull();
+
+        await click(genBtn());
+        await waitFor(() => expect(plan_calls).toEqual(['grenade']), SLOW);
+        expect(validate_calls).toEqual(['grenade']);
+    });
+
+    it('keeps Generate and Check only off continuously across fetch, layout-read, and first live queries for a Layout example, then runs once', async () => {
+        const layout_json = JSON.stringify(cableBuild());
+        let releaseFetch!: (text: string) => void;
+        let releaseLayoutRead: (() => void) | null = null;
+        let releaseCoverage: (() => void) | null = null;
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+            if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(MANIFEST) };
+            return { ok: true, status: 200, text: () => new Promise<string>(r => { releaseFetch = r; }) };
+        }));
+        queryGate = async (q) => {
+            if (q.kind === 'layout-read') await new Promise<void>(r => { releaseLayoutRead = r; });
+            if (q.kind === 'inserter-coverage') await new Promise<void>(r => { releaseCoverage = r; });
+        };
+
+        saveGearBuild();
+        await mountApp();
+        const dialog = await openExamplesFromMenu();
+        await within(dialog).findByRole('button', { name: /Copper cable/ });
+        await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
+        await click(within(dialog).getByRole('button', { name: /Copper cable/ }));
+        await waitFor(() => expect(releaseFetch).toBeTypeOf('function'), SLOW);
+
+        // Phase A: fetch held back
+        expect(genBtn().disabled).toBe(true);
+        expect(checkBtn().disabled).toBe(true);
+        expect(describedText(genBtn())).toContain(CHECK_TEXT.loadingBuildTooltip);
+
+        // Phase B: layout-read inside importConfigText held back
+        await act(async () => { releaseFetch(layout_json); });
+        await waitFor(() => expect(releaseLayoutRead).toBeTypeOf('function'), SLOW);
+        expect(genBtn().disabled).toBe(true);
+        expect(checkBtn().disabled).toBe(true);
+
+        // Phase C: opened in Layout view, first live queries still pending -> seamlessly stays disabled
+        await act(async () => { releaseLayoutRead!(); });
+        await waitFor(() => expect(releaseCoverage).toBeTypeOf('function'), SLOW);
+        expect(genBtn().disabled).toBe(true);
+        expect(checkBtn().disabled).toBe(true);
+        expect(validate_calls).toEqual([]);
+        expect(plan_calls).toEqual([]);
+
+        // Phase D: settled -> Generate enabled, one press starts exactly one run of copper-cable
+        queryGate = undefined;
+        await act(async () => { releaseCoverage!(); });
+        await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
+        await click(genBtn());
+        await waitFor(() => expect(plan_calls).toEqual(['copper-cable']), SLOW);
+        expect(validate_calls).toEqual(['copper-cable']);
+    });
+
+    it('blocks Generate and Check only while Open build file and Paste from Factorio are reading, and does not flicker on instant loads', async () => {
+        saveGearBuild();
+        await mountApp();
+
+        // 1. Open build file held back
+        let releaseFile!: (text: string) => void;
+        const slow_file = { name: 'grenade.json', text: () => new Promise<string>(r => { releaseFile = r; }) } as unknown as File;
+        const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+        await act(async () => { fireEvent.change(input, { target: { files: [slow_file] } }); });
+        await waitFor(() => expect(releaseFile).toBeTypeOf('function'), SLOW);
+        expect(genBtn().disabled).toBe(true);
+        expect(checkBtn().disabled).toBe(true);
+        // Immediately after start (before delay threshold), no visible badge has flickered in yet
+        expect(document.querySelector('[data-incoming-load-status]')).toBeNull();
+        // Resolve right away -> finishes without ever showing the status badge
+        await act(async () => { releaseFile(grenadeSample); });
+        await waitFor(() => expect((document.getElementById('target-item') as HTMLInputElement)?.value).toContain('Grenade'), SLOW);
+        expect(genBtn().disabled).toBe(false);
+        expect(document.querySelector('[data-incoming-load-status]')).toBeNull();
+
+        // 2. Paste from Factorio held back in clipboard and then pasted-blueprint worker
+        let releaseClip!: (text: string) => void;
+        vi.spyOn(navigator.clipboard, 'readText').mockImplementation(() => new Promise<string>(r => { releaseClip = r; }));
+        let releasePasteWorker: (() => void) | null = null;
+        queryGate = async (q) => {
+            if (q.kind === 'pasted-blueprint') await new Promise<void>(r => { releasePasteWorker = r; });
+        };
+
+        await click(header().getByText('Paste from Factorio', { selector: 'button' }));
+        await waitFor(() => expect(releaseClip).toBeTypeOf('function'), SLOW);
+        expect(genBtn().disabled).toBe(true);
+        expect(checkBtn().disabled).toBe(true);
+
+        await act(async () => { releaseClip(cable_text); });
+        await waitFor(() => expect(releasePasteWorker).toBeTypeOf('function'), SLOW);
+        expect(genBtn().disabled).toBe(true);
+        expect(checkBtn().disabled).toBe(true);
+        expect(validate_calls).toEqual([]);
+        expect(plan_calls).toEqual([]);
+
+        // Once confirm dialog opens, loading ends; cancelling brings buttons back cleanly
+        queryGate = undefined;
+        await act(async () => { releasePasteWorker!(); });
+        const confirm_dlg = await screen.findByRole('dialog');
+        await click(within(confirm_dlg).getByRole('button', { name: 'Cancel' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
+        expect(genBtn().disabled).toBe(false);
+        expect(checkBtn().disabled).toBe(false);
+    });
+
+    it('restores Generate and Check only after failed, replaced, undone, retired, stopped, and switcher-switched loads', async () => {
+        let mode: 'fail' | 'hang' | 'ok' = 'fail';
+        let releaseHung: ((text: string) => void) | null = null;
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+            if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(MANIFEST) };
+            if (mode === 'fail') return { ok: false, status: 500, text: async () => '' };
+            if (mode === 'hang') return { ok: true, status: 200, text: () => new Promise<string>(r => { releaseHung = r; }) };
+            return { ok: true, status: 200, text: async () => grenadeSample };
+        }));
+
+        saveGearBuild();
+        await mountApp();
+
+        // 1. Failed example fetch restores buttons for the open build
+        let dialog = await openExamplesFromMenu();
+        await click(await within(dialog).findByRole('button', { name: /Grenade/ }));
+        await waitFor(() => expect(document.querySelector('[data-message]')?.textContent).toContain('Could not load the example'), SLOW);
+        expect(genBtn().disabled).toBe(false);
+        expect(checkBtn().disabled).toBe(false);
+
+        // 2. Replaced load: hung load #1 superseded by load #2 which succeeds -> buttons return even while #1 never settles
+        mode = 'hang';
+        dialog = await openExamplesFromMenu();
+        await click(await within(dialog).findByRole('button', { name: /Copper cable/ }));
+        await waitFor(() => expect(releaseHung).toBeTypeOf('function'), SLOW);
+        expect(genBtn().disabled).toBe(true);
+
+        mode = 'ok';
+        dialog = await openExamplesFromMenu();
+        await click(await within(dialog).findByRole('button', { name: /Grenade/ }));
+        await waitFor(() => expect((document.getElementById('target-item') as HTMLInputElement)?.value).toContain('Grenade'), SLOW);
+        expect(genBtn().disabled).toBe(false);
+        expect(checkBtn().disabled).toBe(false);
+
+        // 3. UNDO while a newer load is hung -> retires the hung load and restores buttons immediately
+        const undo_btn = await screen.findByRole('button', { name: 'Undo' }, SLOW);
+        mode = 'hang';
+        releaseHung = null;
+        dialog = await openExamplesFromMenu();
+        await click(await within(dialog).findByRole('button', { name: /Copper cable/ }));
+        await waitFor(() => expect(releaseHung).toBeTypeOf('function'), SLOW);
+        expect(genBtn().disabled).toBe(true);
+
+        await click(undo_btn);
+        await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
+        expect(checkBtn().disabled).toBe(false);
+
+        // 4. Failed clipboard read restores buttons
+        vi.spyOn(navigator.clipboard, 'readText').mockRejectedValue(new Error('denied'));
+        await click(header().getByText('Paste from Factorio', { selector: 'button' }));
+        const paste_dlg = await screen.findByRole('dialog');
+        expect(genBtn().disabled).toBe(false);
+        await click(within(paste_dlg).getByRole('button', { name: 'Cancel' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
+
+        // 5. stopImport during stored-blueprint wait restores buttons when dialog input changes
+        vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
+        let releaseStored: (() => void) | null = null;
+        queryGate = async (q) => {
+            if (q.kind === 'stored-blueprint') await new Promise<void>(r => { releaseStored = r; });
+        };
+        await click(header().getByText('Paste from Factorio', { selector: 'button' }));
+        const confirm_dlg = await screen.findByRole('dialog');
+        const import_btn = within(confirm_dlg).getByRole('button', { name: 'Import Selected' }) as HTMLButtonElement;
+        await waitFor(() => expect(import_btn.disabled).toBe(false), SLOW);
+        await click(import_btn);
+        await waitFor(() => expect(releaseStored).toBeTypeOf('function'), SLOW);
+        expect(genBtn().disabled).toBe(true);
+
+        // Editing a field inside the confirm dialog fires onChange -> stopImport() -> buttons come back
+        const rate_input = within(confirm_dlg).getByLabelText(/Items per Second/i);
+        await act(async () => { fireEvent.change(rate_input, { target: { value: '12' } }); });
+        await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
+        await click(within(confirm_dlg).getByRole('button', { name: 'Cancel' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
+
+        // 6. Switching saved builds via BuildSwitcher disables Generate while saved-config is checked, then restores it
+        queryGate = undefined;
+        const active_id = sessionStorage.getItem(TAB_BUILD_KEY)!;
+        const other_id = 'other-saved-build';
+        const other_text = serializeConfig(build({
+            machines: [machine(1)], belts: [belt(1)], chests: [infinityChest(1)],
+            inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }), inserter(2)],
+        }));
+        localStorage.setItem(buildKey(other_id), other_text);
+        const index = JSON.parse(localStorage.getItem(LIBRARY_KEY)!);
+        index.builds.push({ id: other_id, name: 'Other build', item: itemRef('iron-gear-wheel'), createdAt: 1, openedAt: 1 });
+        localStorage.setItem(LIBRARY_KEY, JSON.stringify(index));
+        expect(active_id).not.toBe(other_id);
+
+        // Re-mount so switcher sees both builds, with saved-config gated on the switch
+        cleanup();
+        await mountApp();
+        let releaseSavedCheck: (() => void) | null = null;
+        queryGate = async (q) => {
+            if (q.kind === 'saved-config') await new Promise<void>(r => { releaseSavedCheck = r; });
+        };
+        const switcher_btn = header().getByRole('button', { name: /Switch build|Untitled|Iron gear/i });
+        await click(switcher_btn);
+        await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Other build'));
+        await waitFor(() => expect(releaseSavedCheck).toBeTypeOf('function'), SLOW);
+        expect(genBtn().disabled).toBe(true);
+        expect(checkBtn().disabled).toBe(true);
+        await act(async () => { releaseSavedCheck!(); });
+        await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
+        expect(checkBtn().disabled).toBe(false);
+    });
+
+    it('disables Generate on a blank build until the example arrives, and restores buttons on ordinary edit Undo and Reset', async () => {
+        let releaseFetch!: (text: string) => void;
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+            if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(MANIFEST) };
+            return { ok: true, status: 200, text: () => new Promise<string>(r => { releaseFetch = r; }) };
+        }));
+
+        await mountApp();
+        await click(screen.getByRole('button', { name: 'Try an example' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Try an example' });
+        await click(await within(dialog).findByRole('button', { name: /Grenade/ }));
+        await waitFor(() => expect(releaseFetch).toBeTypeOf('function'), SLOW);
+        expect(genBtn().disabled).toBe(true);
+        expect(checkBtn().disabled).toBe(true);
+
+        // Once the example arrives, Generate enables and one press runs Grenade
+        await act(async () => { releaseFetch(grenadeSample); });
+        await waitFor(() => expect((document.getElementById('target-item') as HTMLInputElement)?.value).toContain('Grenade'), SLOW);
+        expect(genBtn().disabled).toBe(false);
+        await click(genBtn());
+        await waitFor(() => expect(plan_calls).toEqual(['grenade']), SLOW);
+        await click(header().getByRole('button', { name: CHECK_TEXT.cancel }));
+        await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
+
+        // Make an ordinary edit (change target rate) so an ordinary edit Undo is offered, then start a hung load and press Undo
+        await click(screen.getByRole('button', { name: 'Configure' }));
+        const rate_input = document.getElementById('target-items-per-second') as HTMLInputElement;
+        await act(async () => { fireEvent.change(rate_input, { target: { value: '120' } }); });
+        const edit_undo = await screen.findByRole('button', { name: 'Undo' }, SLOW);
+
+        releaseFetch = undefined as unknown as (text: string) => void;
+        const dlg2 = await openExamplesFromMenu();
+        await click(await within(dlg2).findByRole('button', { name: /Copper cable/ }));
+        await waitFor(() => expect(releaseFetch).toBeTypeOf('function'), SLOW);
+        expect(genBtn().disabled).toBe(true);
+
+        await click(edit_undo);
+        await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
+        expect(checkBtn().disabled).toBe(false);
+
+        // Start another hung load and retire it via Reset build
+        releaseFetch = undefined as unknown as (text: string) => void;
+        const dlg3 = await openExamplesFromMenu();
+        await click(await within(dlg3).findByRole('button', { name: /Copper cable/ }));
+        await waitFor(() => expect(releaseFetch).toBeTypeOf('function'), SLOW);
+        expect(genBtn().disabled).toBe(true);
+
+        await click(header().getByLabelText('More options'));
+        await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Reset build'));
+        await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
+        expect(checkBtn().disabled).toBe(false);
+    });
+});

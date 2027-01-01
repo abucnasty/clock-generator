@@ -6,6 +6,7 @@ import { useRef, useState, useCallback, useImperativeHandle, useLayoutEffect } f
 import type { Config, ImportInputs } from 'clock-generator/browser';
 import { readConfigFile } from '@/utils/configForm/formConfig';
 import { useDismissMessage, useNotify } from '@/hooks/useMessages';
+import { useIncomingLoadSlot } from '@/hooks/useIncomingBuildLoad';
 import { useGameNames } from '@/hooks/useGameNames';
 import { countOf, describePaste, exampleUndoMessage, UNDO_IMPORT_MESSAGE, UNDO_RESET_MESSAGE } from '@/utils/undoSnapshot';
 import { isBuildFile } from '@/utils/sidecarExport';
@@ -45,6 +46,7 @@ export function ConfigImportExport({
     ref,
     profile_storage,
     onEntryStart,
+    onBeginIncomingLoad,
     config,
     current_form,
     target: current_target,
@@ -96,6 +98,8 @@ export function ConfigImportExport({
     const entry_request_ref = useRef(0);
     // the press of Import that waits for its stored blueprint, with what it imports; null once anything stops it
     const waiting_import_ref = useRef<{ state: string } | null>(null);
+    const entry_load = useIncomingLoadSlot(onBeginIncomingLoad);
+    const waiting_load = useIncomingLoadSlot(onBeginIncomingLoad);
     useLayoutEffect(() => () => { entry_request_ref.current++; waiting_import_ref.current = null; }, []);
     const paste_busy_ref = useRef(false);
     const prompt_count_ref = useRef(0);
@@ -104,14 +108,15 @@ export function ConfigImportExport({
         const session = entry_request_ref.current;
         setPasteDialog(current => ({ prompt, id, session: current?.session ?? session }));
     }, []);
-    const stopImport = useCallback(() => { waiting_import_ref.current = null; }, []);
+    const stopImport = useCallback(() => { waiting_import_ref.current = null; waiting_load.release(); }, [waiting_load]);
     const retireEntry = useCallback(() => {
         entry_request_ref.current++;
+        entry_load.release();
         stopImport();
         paste_busy_ref.current = false;
         setPasteDialog(null);
         reset();
-    }, [reset, stopImport]);
+    }, [entry_load, reset, stopImport]);
     // what had the focus when the confirm dialog opened, for it to go back to; see handleConfirmExited
     const confirm_opener_ref = useRef<Element | null>(null);
     const [examples_open, setExamplesOpen] = useState(false);
@@ -438,34 +443,31 @@ export function ConfigImportExport({
 
     const openBuild = useCallback(async (read: () => Promise<string>, example?: ExampleBuild) => {
         const request = beginEntry();
+        const endLoad = entry_load.start();
         const watch = watchEdits?.();
-        let content: string;
         try {
-            content = await read();
-        } catch (error) {
-            if (request !== entry_request_ref.current) return;
-            console.error(example ? 'Example error:' : 'Open build file error:', error);
-            error_id_ref.current = notify({ severity: 'error', text: example ? EXAMPLE_FAILED_MESSAGE : openFileProblem(error) });
-            return;
-        }
-        if (request !== entry_request_ref.current) return;
-        try {
-            if (example) {
-                await importConfigText(request, content, exampleUndoMessage(example, itemLabel), watch, 'sample');
-            } else if (!isJsonText(content)) {
-                const prompt = await startPaste(content, request);
-                if (request === entry_request_ref.current && prompt) showPastePrompt(prompt);
-            } else if (isSidecarExportText(content)) {
-                setRefused({ kind: 'sidecar' });
-            } else {
-                await importConfigText(request, content, UNDO_IMPORT_MESSAGE, watch);
+            let content: string;
+            try { content = await read(); } catch (error) {
+                if (request !== entry_request_ref.current) return;
+                console.error(example ? 'Example error:' : 'Open build file error:', error);
+                error_id_ref.current = notify({ severity: 'error', text: example ? EXAMPLE_FAILED_MESSAGE : openFileProblem(error) });
+                return;
             }
-        } catch (error) {
             if (request !== entry_request_ref.current) return;
-            console.error(example ? 'Example error:' : 'Open build file error:', error);
-            error_id_ref.current = notify({ severity: 'error', text: example ? exampleOpenProblem(error) : openFileProblem(error) });
-        }
-    }, [beginEntry, watchEdits, itemLabel, startPaste, importConfigText, notify, showPastePrompt]);
+            try {
+                if (example) await importConfigText(request, content, exampleUndoMessage(example, itemLabel), watch, 'sample');
+                else if (!isJsonText(content)) {
+                    const prompt = await startPaste(content, request);
+                    if (request === entry_request_ref.current && prompt) showPastePrompt(prompt);
+                } else if (isSidecarExportText(content)) setRefused({ kind: 'sidecar' });
+                else await importConfigText(request, content, UNDO_IMPORT_MESSAGE, watch);
+            } catch (error) {
+                if (request !== entry_request_ref.current) return;
+                console.error(example ? 'Example error:' : 'Open build file error:', error);
+                error_id_ref.current = notify({ severity: 'error', text: example ? exampleOpenProblem(error) : openFileProblem(error) });
+            }
+        } finally { endLoad(); }
+    }, [beginEntry, entry_load, watchEdits, itemLabel, startPaste, importConfigText, notify, showPastePrompt]);
 
     const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
@@ -478,37 +480,36 @@ export function ConfigImportExport({
     // the clipboard is read in the click itself: a browser refuses a read after an await or a timer
     const handlePasteFromFactorio = useCallback(() => {
         const request = beginEntry();
+        const endLoad = entry_load.start();
         let reading: Promise<string>;
-        try {
-            reading = navigator.clipboard.readText();
-        } catch (error) {
-            // no clipboard API: a page not served over https, or an old browser
-            reading = Promise.reject(error);
-        }
-        reading.then(
+        try { reading = navigator.clipboard.readText(); } catch (error) { reading = Promise.reject(error); }
+        void reading.then(
             async (text) => {
                 if (request !== entry_request_ref.current) return;
                 const prompt = await startPaste(text, request);
                 if (request === entry_request_ref.current && prompt) showPastePrompt(prompt);
             },
             () => { if (request === entry_request_ref.current) showPastePrompt(PASTE_PROMPTS.unreadable); },
-        );
-    }, [beginEntry, startPaste, showPastePrompt]);
+        ).finally(endLoad);
+    }, [beginEntry, entry_load, startPaste, showPastePrompt]);
 
     // a paste into the dialog's box, or Continue; one at a time
     const handlePasteSubmit = useCallback(async (text: string) => {
         if (paste_busy_ref.current) return;
         paste_busy_ref.current = true;
         const request = ++entry_request_ref.current;
-        const prompt = await startPaste(text, request);
-        if (request !== entry_request_ref.current) return;
-        paste_busy_ref.current = false;
-        if (prompt) {
-            showPastePrompt(prompt);
-        } else {
-            setPasteDialog(null);
+        const endLoad = entry_load.start();
+        try {
+            const prompt = await startPaste(text, request);
+            if (request !== entry_request_ref.current) return;
+            paste_busy_ref.current = false;
+            if (prompt) showPastePrompt(prompt);
+            else setPasteDialog(null);
+        } finally {
+            if (request === entry_request_ref.current) paste_busy_ref.current = false;
+            endLoad();
         }
-    }, [startPaste, showPastePrompt]);
+    }, [entry_load, startPaste, showPastePrompt]);
 
     const handleClosePasteDialog = retireEntry;
 
@@ -556,12 +557,11 @@ export function ConfigImportExport({
         if (paste !== null) {
             const waiting = { state: stateOf(now) };
             waiting_import_ref.current = waiting;
+            const endWait = waiting_load.start();
             try {
                 const blueprint = await askEngine({ kind: 'stored-blueprint', text: paste.text, removed_entities: paste.removed_entities });
                 next = { ...imported, pasted_build: { blueprint, ...(paste.changed && { changed: true }) } };
-            } catch (error) {
-                console.error('Stored blueprint error:', error);
-            }
+            } catch (error) { console.error('Stored blueprint error:', error); } finally { endWait(); }
             // the dialog was edited or closed, or the user went to another build, meanwhile
             if (waiting_import_ref.current !== waiting) return;
         }
@@ -600,13 +600,11 @@ export function ConfigImportExport({
         const { setpoint, overrides } = now.imported;
         const waiting = { state: stateOf(now) };
         waiting_import_ref.current = waiting;
+        const endWait = waiting_load.start();
         const opened = await askEngine({
             kind: 'layout-of-paste', text: session.text, inputs: importInputs(session, setpoint),
             choices: { items_per_second: setpoint.items_per_second, counts: setpoint.counts, advanced: overrides, machines: session.overrides },
-        }).catch((error: unknown) => {
-            console.error('Layout of a paste error:', error);
-            return null;
-        });
+        }).catch((error: unknown) => { console.error('Layout of a paste error:', error); return null; }).finally(endWait);
         if (waiting_import_ref.current !== waiting) return;
         stopImport();
         if (opened === null || 'kind' in opened) {
