@@ -64,7 +64,9 @@ function savedBuilds() {
 
 /** Another tab saves `form` over the open build */
 const changedElsewhere = (form: ConfigFormData) => act(() => {
-    window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: buildKey(latest().library.current_id), newValue: JSON.stringify({ format: 2, ...form }) }));
+    const key = buildKey(latest().library.current_id), text = JSON.stringify({ format: 2, ...form });
+    localStorage.setItem(key, text);
+    window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key, newValue: text }));
 });
 
 /** Starts up on the saved build, its check waiting, while another tab saves it with 4 copies, which starts loading */
@@ -83,7 +85,7 @@ describe('async build loading ownership', () => {
         if (outcome === 'failed') initial.reject(new Error('Old worker failure'));
         await tick();
         expect(latest().is_loaded).toBe(false);
-        expect(localStorage.getItem(buildKey('default'))).toBe(JSON.stringify({ format: 2, ...saved }));
+        expect(localStorage.getItem(buildKey('default'))).toBe(JSON.stringify({ format: 2, ...withCopies(saved, 4) }));
         expect(latest().load_error).toBeNull();
         expect(latest().load_notice).toBeNull();
         newer.resolve(null);

@@ -12,8 +12,8 @@ import { ANNOUNCEMENTS } from '@/utils/workflowAnnouncement';
 import {
     buildFileName,
     buildTitles,
-    CHANGED_ELSEWHERE_MESSAGE,
     cleanName,
+    DELETED_ELSEWHERE_MESSAGE,
     deletedBuildMessage,
     duplicatedAnnouncement,
     itemTitle,
@@ -24,6 +24,8 @@ import {
     openedBuildAnnouncement,
     renameBuild,
     renamedAnnouncement,
+    STORAGE_FULL_MESSAGE,
+    UNSAVED_BUILD_STAYS_MESSAGE,
     UNTITLED_BUILD,
     type BuildMeta,
 } from '@/utils/buildLibrary';
@@ -90,8 +92,65 @@ export function useBuildLibrary({
     const switcher_ref = useRef<HTMLButtonElement>(null);
     const focusSwitcher = useCallback(() => switcher_ref.current?.focus(), []);
 
+    // Single effect showing the one status banner derived from the whole sync state (storage full > conflict > deleted).
+    const { banner, loadOtherTabVersion, closeConflict, isEditHeld } = library;
+    const banner_kind = banner.kind;
+    const banner_text = banner.kind === 'conflict' ? banner.text : null;
+    const banner_stored_text = banner.kind === 'conflict' ? banner.stored_text : null;
+    const banner_message_ref = useRef<number | null>(null);
+    const showConflictBanner = useCallback((text: string) => {
+        const holder: { id: number | null } = { id: null };
+        const id = notify({
+            severity: 'warning',
+            duration_ms: null,
+            text,
+            action: {
+                label: LOAD_OTHER_TAB_LABEL,
+                onClick: () => {
+                    stopImport();
+                    loadOtherTabVersion(() => offerUndoOfBuild(LOADED_OTHER_TAB_MESSAGE)).then((loaded) => {
+                        if (loaded) {
+                            handleBuildReplaced();
+                            focusSwitcher();
+                        }
+                    });
+                },
+            },
+            onClose: () => {
+                // Ignore close callbacks fired when replacing an older conflict banner with a newer banner.
+                if (holder.id !== null && banner_message_ref.current === holder.id) {
+                    banner_message_ref.current = null;
+                    closeConflict();
+                }
+            },
+        });
+        holder.id = id;
+        banner_message_ref.current = id;
+    }, [notify, loadOtherTabVersion, closeConflict, offerUndoOfBuild, handleBuildReplaced, focusSwitcher, stopImport]);
+    const warnBlockedSwitch = useCallback((text: string) => {
+        if (library.conflict.status !== 'none') showConflictBanner(text);
+        else notify({ severity: 'warning', text });
+    }, [library.conflict.status, showConflictBanner, notify]);
+    useEffect(() => {
+        if (banner_kind === 'storage-full') {
+            banner_message_ref.current = notify({ severity: 'warning', text: STORAGE_FULL_MESSAGE });
+        } else if (banner_kind === 'conflict' && banner_text !== null) {
+            showConflictBanner(banner_text);
+        } else if (banner_kind === 'deleted') {
+            banner_message_ref.current = notify({ severity: 'warning', text: DELETED_ELSEWHERE_MESSAGE });
+        } else if (banner_message_ref.current !== null) {
+            const id = banner_message_ref.current;
+            banner_message_ref.current = null;
+            dismiss(id);
+        }
+    }, [banner_kind, banner_text, banner_stored_text, notify, showConflictBanner, dismiss]);
+
     // opening another build ends any Undo offer (the form is replaced, as by an edit), and its clocks go
     const handleOpenBuild = useCallback(async (id: string) => {
+        if (isEditHeld()) {
+            warnBlockedSwitch(UNSAVED_BUILD_STAYS_MESSAGE);
+            return;
+        }
         retireConversion();
         stopImport();
         saveDeparture();
@@ -100,8 +159,12 @@ export function useBuildLibrary({
             withdrawUndo();
             handleBuildSwitched(openedBuildAnnouncement(titleOf(id)));
         }
-    }, [retireConversion, stopImport, saveDeparture, cancelRestore, library, withdrawUndo, handleBuildSwitched, titleOf]);
+    }, [isEditHeld, warnBlockedSwitch, retireConversion, stopImport, saveDeparture, cancelRestore, library, withdrawUndo, handleBuildSwitched, titleOf]);
     const handleNewBuild = useCallback(() => {
+        if (isEditHeld()) {
+            warnBlockedSwitch(UNSAVED_BUILD_STAYS_MESSAGE);
+            return;
+        }
         saveDeparture();
         const added = library.newBuild();
         forgetBuild(added.id);
@@ -109,27 +172,35 @@ export function useBuildLibrary({
         handleBuildSwitched(NEW_BUILD_ANNOUNCEMENT);
         // blank: the intro card shows again, unless it was closed
         afterReset();
-    }, [saveDeparture, forgetBuild, library, withdrawUndo, handleBuildSwitched, afterReset]);
+    }, [isEditHeld, warnBlockedSwitch, saveDeparture, forgetBuild, library, withdrawUndo, handleBuildSwitched, afterReset]);
     /** Opens a build in the Layout view beside the open one; false, and says why, when that one has to stay open */
     const openBeside = useCallback((form: ConfigFormData, name: string | null): boolean => {
+        if (isEditHeld()) {
+            warnBlockedSwitch(UNSAVED_BUILD_STAYS_MESSAGE);
+            return false;
+        }
         saveDeparture();
         const added = library.addSavedBuild(form, name);
         if (added === null) {
-            notify({ severity: 'warning', text: NEW_BUILD_NOT_SAVED_MESSAGE });
+            warnBlockedSwitch(NEW_BUILD_NOT_SAVED_MESSAGE);
             return false;
         }
         forgetBuild(added.id);
         withdrawUndo();
         handleBuildSwitched(NEW_BUILD_ANNOUNCEMENT);
         return true;
-    }, [saveDeparture, library, notify, forgetBuild, withdrawUndo, handleBuildSwitched]);
+    }, [isEditHeld, saveDeparture, library, warnBlockedSwitch, forgetBuild, withdrawUndo, handleBuildSwitched]);
     const handleDuplicateBuild = useCallback(() => {
+        if (isEditHeld()) {
+            warnBlockedSwitch(UNSAVED_BUILD_STAYS_MESSAGE);
+            return;
+        }
         saveDeparture();
         const copy = library.duplicateBuild();
         forgetBuild(copy.id);
         withdrawUndo();
         handleBuildSwitched(duplicatedAnnouncement(titleOf(copy.id, copy)));
-    }, [saveDeparture, forgetBuild, library, withdrawUndo, handleBuildSwitched, titleOf]);
+    }, [isEditHeld, warnBlockedSwitch, saveDeparture, forgetBuild, library, withdrawUndo, handleBuildSwitched, titleOf]);
     // a new dialog for each opening, so its field starts from the name
     const [renaming, setRenaming] = useState({ key: 0, open: false });
     const handleRenameBuild = useCallback(() => setRenaming((state) => ({ key: state.key + 1, open: true })), []);
@@ -140,8 +211,9 @@ export function useBuildLibrary({
         const typed = cleanName(text);
         const name = typed === automatic_name ? null : typed;
         const id = library.current_id;
-        library.renameBuild(name);
+        const saved = library.renameBuild(name);
         closeRename();
+        if (!saved) return;
         const renamed = renameBuild({ version: 1, builds: [library.current_meta] }, id, name).builds[0];
         announce(renamedAnnouncement(titleOf(id, renamed)));
     }, [library, automatic_name, closeRename, announce, titleOf]);
@@ -171,38 +243,6 @@ export function useBuildLibrary({
         });
         await deleting;
     }, [retireConversion, stopImport, saveDeparture, cancelRestore, forgetBuild, library, current_title, offerUndoOfBuild, clearForBuildChange, restoreBuild]);
-
-    // another tab saved this build: one warning per episode, whose action loads that tab's version (with Undo)
-    const conflict_status = library.conflict.status;
-    const { loadOtherTabVersion, closeConflict } = library;
-    const conflict_message_ref = useRef<number | null>(null);
-    useEffect(() => {
-        if (conflict_status === 'raised' && conflict_message_ref.current === null) {
-            conflict_message_ref.current = notify({
-                severity: 'warning',
-                duration_ms: null,
-                text: CHANGED_ELSEWHERE_MESSAGE,
-                action: {
-                    label: LOAD_OTHER_TAB_LABEL,
-                    onClick: () => {
-                        stopImport();
-                        loadOtherTabVersion(() => offerUndoOfBuild(LOADED_OTHER_TAB_MESSAGE)).then((loaded) => {
-                            if (loaded) {
-                                handleBuildReplaced();
-                                // the message and its button are gone: focus goes to the switcher
-                                focusSwitcher();
-                            }
-                        });
-                    },
-                },
-                onClose: closeConflict,
-            });
-        } else if (conflict_status === 'none' && conflict_message_ref.current !== null) {
-            // ended here (an edit, another build): the warning goes, as its action would now throw that away
-            dismiss(conflict_message_ref.current);
-            conflict_message_ref.current = null;
-        }
-    }, [conflict_status, notify, dismiss, loadOtherTabVersion, closeConflict, offerUndoOfBuild, handleBuildReplaced, focusSwitcher, stopImport]);
 
     // a share link: asked first, then added as a new build (or in the place of an empty one), with Undo
     const shared = useSharedBuildLink(is_initialized);
