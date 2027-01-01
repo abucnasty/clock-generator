@@ -132,7 +132,7 @@ export function useReplayPlayback({ active, identity, picture, end_tick, disable
     const safe_tick = Math.max(0, Math.min(end_tick, Math.round(tick)));
     const head_ref = useRef<Playhead>({ playing: false, origin_ms: 0, origin_tick: safe_tick, speed: 1, end_tick, tick: safe_tick });
     const on_tick_ref = useRef(onTick);
-    on_tick_ref.current = onTick;
+    useEffect(() => { on_tick_ref.current = onTick; }, [onTick]);
 
     const commit = useCallback((next: number) => {
         const clamped = Math.max(0, Math.min(end_tick, Math.round(next)));

@@ -156,6 +156,8 @@ export interface LayoutReplayIndex {
     extras: ReadonlyMap<string, { bonus?: TimelineSeries; inventory: readonly TimelineSeries[]; fuel: readonly TimelineSeries[] }>;
 }
 
+const isState = (value: TimelineValue | undefined, name: string) => !isItemRef(value) && value === name;
+
 function firstDropWaitTick(
     state_signal: TimelineSeries | undefined, hand_signal: TimelineSeries | undefined, min_tick: number, before_tick: number,
 ): number | undefined {
@@ -164,7 +166,7 @@ function firstDropWaitTick(
         const t = state_signal.ticks[i];
         if (t < min_tick) continue;
         if (t >= before_tick) break;
-        if (state_signal.values[i] === 'waiting_for_space_in_destination') {
+        if (isState(state_signal.values[i], 'waiting_for_space_in_destination')) {
             const held = hand_signal ? timelineValueAt(hand_signal, t) : 0;
             if (!isItemRef(held) && typeof held === 'number' && held > 0) return t;
         }
@@ -233,7 +235,7 @@ export function createLayoutReplayIndex(picture: BuildPicture, recording: Timeli
             const hand_0 = hand_signal ? timelineValueAt(hand_signal, 0) : 0;
             const state_0 = state_signal ? timelineValueAt(state_signal, 0) : undefined;
             const start_at_drop = sink_can_wait_at_drop && !isItemRef(hand_0) && typeof hand_0 === 'number' && hand_0 > 0
-                && state_0 === 'waiting_for_space_in_destination';
+                && isState(state_0, 'waiting_for_space_in_destination');
             arms.set(entity.id, { runs, rotation_ticks, sink_can_wait_at_drop, hand_limit, start_at_drop });
         }
     }
