@@ -181,7 +181,7 @@ it('shows the current-best tooltip only while Copy is copying the current best c
     expect(screen.queryByRole('tooltip')).toBeNull();
 });
 
-it('disables Check only and Generate immediately during an incoming load, explains why to screen readers, and replaces build_state once visible', () => {
+it('disables Check only and Generate immediately during an incoming load, explains why to screen readers, and announces once when visible', () => {
     const props = { ...bar(), build_state: <span data-testid="layout-ready">Ready</span> };
     const view = show(<Bar {...props} incoming_loading incoming_loading_visible={false} />);
 
@@ -191,12 +191,25 @@ it('disables Check only and Generate immediately during an incoming load, explai
         const ids = (button.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
         expect(ids.map(id => document.getElementById(id)?.textContent ?? '').join(' ')).toContain(CHECK_TEXT.loadingBuildTooltip);
     }
-    // Before the flicker delay passes, no visible status badge appears yet and layout state does not jump
+    // Before the flicker delay passes, no visible status badge appears yet, nothing is announced, and layout state does not jump
+    expect(document.querySelector('[data-incoming-load-status]')).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
+    expect(view.announce).not.toHaveBeenCalled();
     expect(screen.getByTestId('layout-ready')).toBeTruthy();
 
-    // Once visible, the toolbar shows Loading build… in place of the old layout state
+    // Once visible, the toolbar shows Loading build… without a conditional role="status" and announces once
     view.rerender(<Bar {...props} incoming_loading incoming_loading_visible />);
-    expect(screen.getByRole('status').textContent).toContain(CHECK_TEXT.loadingBuild);
+    const status = document.querySelector('[data-incoming-load-status]');
+    expect(status?.textContent).toContain(CHECK_TEXT.loadingBuild);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(view.announce).toHaveBeenCalledTimes(1);
+    expect(view.announce).toHaveBeenCalledWith(CHECK_TEXT.loadingBuild);
     expect(screen.queryByTestId('layout-ready')).toBeNull();
+
+    // Staying visible across rerenders does not repeat the announcement; a second shown load announces once again
+    view.rerender(<Bar {...props} incoming_loading incoming_loading_visible />);
+    expect(view.announce).toHaveBeenCalledTimes(1);
+    view.rerender(<Bar {...props} incoming_loading={false} incoming_loading_visible={false} />);
+    view.rerender(<Bar {...props} incoming_loading incoming_loading_visible />);
+    expect(view.announce).toHaveBeenCalledTimes(2);
 });
