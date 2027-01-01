@@ -167,10 +167,13 @@ describe('the grey mark of a clock with no lane check (text.secondary) in the cl
 describe('timing colours', () => {
     const series = ['blue', 'skyBlue', 'orange', 'yellow', 'green', 'vermillion', 'reddishPurple', 'neutral'];
 
-    it('pairs slate and warm stone surfaces with the same timing variables', () => {
+    it('pairs neutral dark and warm stone surfaces with the same timing variables', () => {
         const dark = tokensFor('dark');
         const light = tokensFor('light');
-        expect(dark.surface).toMatchObject({ page: '#0f1217', panel: '#161a22', inset: '#0a0d12' });
+        expect(dark.surface).toMatchObject({ page: '#000000', panel: '#121212', inset: '#080808' });
+        expect(dark.studio['--studio-panel']).toBe(dark.surface.panel);
+        expect(dark.studio['--studio-accent']).toBe('#fca300');
+        expect(dark.control.focus).toBe(dark.studio['--studio-accent']);
         expect(light.surface).toMatchObject({ page: '#d8d5ce', panel: '#ffffff' });
         expect(Object.keys(dark.studio).sort()).toEqual(Object.keys(light.studio).sort());
         expect(dark.studio).not.toHaveProperty('--studio-series-filter');

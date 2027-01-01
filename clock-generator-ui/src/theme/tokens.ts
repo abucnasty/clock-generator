@@ -9,29 +9,29 @@
 
 /** The dark theme's elevation overlay is off, so each surface is drawn exactly */
 export const SURFACE = {
-    /** The body behind the cards — deep obsidian slate so panels and charts read cleanly */
-    page: '#0f1217',
+    /** The body behind the cards — black so panels and charts read cleanly */
+    page: '#000000',
     /** A card's or dialog's title bar, an accordion's summary */
-    titleBar: '#1d232e',
+    titleBar: '#202020',
     /** The app bar and the workflow bar */
-    bar: '#141820',
+    bar: '#0e0e0e',
     /** An entity row inside a card */
-    row: '#1a202a',
+    row: '#191919',
     /** A card's body, dialogs, menus, popovers, messages, the footer */
-    panel: '#161a22',
+    panel: '#121212',
     /** Item and filter slots, the blueprint text box */
-    inset: '#0a0d12',
+    inset: '#080808',
 } as const;
 
 /** What the surfaces become under the pointer */
 const SURFACE_HOVER = {
-    row: '#242c39',
-    panel: '#1f2531',
+    row: '#2b2b2b',
+    panel: '#252525',
 } as const;
 
 /** Each role's fill, its hover (`dark`), a lighter shade, and the text on any of the three */
 export const ROLE = {
-    orange: { main: '#ffab1a', light: '#ffc14d', dark: '#c77f00', on: '#000000' },
+    orange: { main: '#fca300', light: '#ffc14d', dark: '#c77f00', on: '#000000' },
     green: { main: '#47c985', light: '#6ee0a4', dark: '#34a368', on: '#000000' },
     yellow: { main: '#ffd84d', light: '#ffe37a', dark: '#bfa026', on: '#000000' },
     red: { main: '#ff6e6e', light: '#ff8f8f', dark: '#d94c4c', on: '#000000' },
@@ -39,9 +39,9 @@ export const ROLE = {
 } as const;
 
 export const TEXT = {
-    primary: '#f3f6fc',
-    secondary: '#a9b4c7',
-    disabled: 'rgba(169, 180, 199, 0.5)',
+    primary: '#f5f5f5',
+    secondary: '#b5b5b5',
+    disabled: 'rgba(181, 181, 181, 0.5)',
     /**
      * Words in the danger colour (a field's problem, Discard, the red chips): the lighter red, 4.5:1 or more on every
      * surface and on a hovered grey. `ROLE.red.main` stays for fills, borders and icons
@@ -57,13 +57,13 @@ export const POPOVER_MS = 200;
 
 export const CONTROL = {
     /** Inputs, outlined buttons and chips, slots */
-    border: '#647189',
+    border: '#747474',
     /** A switch's track while it is off */
-    trackOff: '#647189',
+    trackOff: '#747474',
     /** The frame of cards, menus and dialogs: decoration (their text says what they are), so not held to 3:1 */
-    edge: '#2b3342',
+    edge: '#333333',
     /** The keyboard focus ring, drawn outside the control on the surface around it */
-    focus: '#ffab1a',
+    focus: ROLE.orange.main,
     /** The focus ring inside a filled alert, on the role's dark fill, where the orange is too close (1.3 to 2.2:1) */
     focusOnFill: '#000000',
 } as const;
@@ -80,49 +80,49 @@ export type ResolvedColorScheme = 'light' | 'dark';
 /** Studio surfaces and ink, paired as dark / light. The layout's lit badge and
  * text drawn directly over item patterns keep the same backing in both modes. */
 const STUDIO = {
-    'panel': ['#161b24', '#ffffff'],
-    'rail': ['#151921', '#fbfaf7'],
-    'canvas': ['#141820', '#f6f5f1'],
-    'inset': ['#101319', '#eceae3'],
-    'ruler': ['#12161e', '#f4f2ec'],
-    'track': ['#07090d', '#ffffff'],
-    'track-edge': ['#1e2432', '#bbb7ae'],
-    'grid': ['#263042', '#c5c1b9'],
-    'stripe': ['#748298', '#766e60'],
+    'panel': [SURFACE.panel, '#ffffff'],
+    'rail': [SURFACE.bar, '#fbfaf7'],
+    'canvas': [SURFACE.page, '#f6f5f1'],
+    'inset': [SURFACE.inset, '#eceae3'],
+    'ruler': [SURFACE.panel, '#f4f2ec'],
+    'track': ['#060606', '#ffffff'],
+    'track-edge': ['#242424', '#bbb7ae'],
+    'grid': ['#303030', '#c5c1b9'],
+    'stripe': ['#858585', '#766e60'],
     'stripe-alt': ['#1a1a1a', '#f4f2ec'],
-    'head': ['#133236', '#d5ebe5'],
-    'bar': ['#1b202b', '#ece9e2'],
-    'band': ['#191f2a', '#efede7'],
-    'group': ['#202e3b', '#e1e9eb'],
-    'badge': ['#222836', '#ddd9cf'],
-    'hover': ['#222a38', '#dedacf'],
-    'rule': ['#262e3d', '#ccc8be'],
-    'edge': ['#2b3445', '#bbb7ad'],
-    'frame': ['#323d52', '#aaa69b'],
-    'strong-edge': ['#3a465c', '#958f81'],
-    'control': ['#7888a2', '#615d54'],
+    'head': [SURFACE.titleBar, '#d5ebe5'],
+    'bar': [SURFACE.row, '#ece9e2'],
+    'band': ['#1c1c1c', '#efede7'],
+    'group': ['#242424', '#e1e9eb'],
+    'badge': ['#282828', '#ddd9cf'],
+    'hover': [SURFACE_HOVER.row, '#dedacf'],
+    'rule': ['#2d2d2d', '#ccc8be'],
+    'edge': [CONTROL.edge, '#bbb7ad'],
+    'frame': ['#414141', '#aaa69b'],
+    'strong-edge': ['#505050', '#958f81'],
+    'control': ['#898989', '#615d54'],
     'value': ['#ffffff', '#1d1d1b'],
-    'title': ['#f3f6fc', '#24231f'],
-    'text': ['#e6edf8', '#292823'],
-    'detail': ['#d8e1f0', '#34332d'],
-    'label': ['#cbd5e6', '#403e38'],
-    'secondary': ['#a9b4c7', '#46443d'],
-    'quiet': ['#9aa7bc', '#514e46'],
-    'muted': ['#8f9db3', '#56534b'],
-    'minor': ['#7e8da6', '#615d54'],
-    'accent': ['#ffab1a', '#854600'],
+    'title': [TEXT.primary, '#24231f'],
+    'text': ['#ededed', '#292823'],
+    'detail': ['#e1e1e1', '#34332d'],
+    'label': ['#d5d5d5', '#403e38'],
+    'secondary': [TEXT.secondary, '#46443d'],
+    'quiet': ['#a8a8a8', '#514e46'],
+    'muted': ['#a0a0a0', '#56534b'],
+    'minor': ['#969696', '#615d54'],
+    'accent': [ROLE.orange.main, '#854600'],
     'other': ['#6cb6ff', '#005782'],
     'other-text': ['#8ac5ff', '#004c74'],
     'other-value': ['#cfe6ff', '#003e60'],
-    'on-accent': ['#0b0d12', '#ffffff'],
-    'miss': ['#ff6e6e', '#a52326'],
-    'danger': ['#ff8f8f', '#941d22'],
+    'on-accent': [ROLE.orange.on, '#ffffff'],
+    'miss': [ROLE.red.main, '#a52326'],
+    'danger': [TEXT.error, '#941d22'],
     'holds': ['#5dd895', '#195b30'],
-    'success': ['#47c985', '#226231'],
-    'warning': ['#ffd84d', '#665500'],
+    'success': [ROLE.green.main, '#226231'],
+    'warning': [ROLE.yellow.main, '#665500'],
     'active': ['#f0e442', '#625400'],
-    'neutral': ['#9caab8', '#596574'],
-    'thumb': ['#8294b0', '#635f56'],
+    'neutral': ['#ababab', '#596574'],
+    'thumb': ['#969696', '#635f56'],
     'shadow': ['#000000', '#332d1f'],
     'overlay': ['#ffffff', '#332d1f'],
     'pulse': ['#69e0d0', '#00695e'],
