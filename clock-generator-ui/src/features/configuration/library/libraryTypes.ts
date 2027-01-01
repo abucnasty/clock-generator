@@ -48,7 +48,7 @@ export interface BuildLibrary {
     conflict: ConflictState;
     /** Loads the other tab's version, calling `beforeApply` just before (for Undo); false when it could not */
     loadOtherTabVersion: (beforeApply: () => void) => Promise<boolean>;
-    /** Invalidates any in-flight saved-build load (open, delete, other-tab reload) and releases its loading indicator. */
-    retireLoad: () => void;
+    /** Invalidates any in-flight saved-build load (open, delete, other-tab reload) and releases its loading indicator. Pass `{ complete_startup: false }` when a replacement/delete will finish startup itself. */
+    retireLoad: (options?: { complete_startup?: boolean }) => void;
     closeConflict: () => void;
 }

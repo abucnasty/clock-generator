@@ -318,7 +318,8 @@ describe('incoming build loading disables Generate and Check only with a shared 
         expect(genBtn().disabled).toBe(false);
         expect(document.querySelector('[data-incoming-load-status]')).toBeNull();
 
-        // 2. Paste from Factorio held back in clipboard and then pasted-blueprint worker
+        // 2. Paste from Factorio: a pending clipboard permission prompt (readText unresolved) leaves the open build usable with no loading status;
+        //    once the text arrives, Generate and Check only disable while the blueprint is read until the confirm dialog opens.
         let releaseClip!: (text: string) => void;
         vi.spyOn(navigator.clipboard, 'readText').mockImplementation(() => new Promise<string>(r => { releaseClip = r; }));
         let releasePasteWorker: (() => void) | null = null;
@@ -328,13 +329,17 @@ describe('incoming build loading disables Generate and Check only with a shared 
 
         await click(header().getByText('Paste from Factorio', { selector: 'button' }));
         await waitFor(() => expect(releaseClip).toBeTypeOf('function'), SLOW);
-        expect(genBtn().disabled).toBe(true);
-        expect(checkBtn().disabled).toBe(true);
+        await act(async () => { await new Promise(r => setTimeout(r, 200)); });
+        expect(genBtn().disabled).toBe(false);
+        expect(checkBtn().disabled).toBe(false);
+        expect(header().queryByRole('status')).toBeNull();
+        expect(document.querySelector('[data-incoming-load-status]')).toBeNull();
 
         await act(async () => { releaseClip(cable_text); });
         await waitFor(() => expect(releasePasteWorker).toBeTypeOf('function'), SLOW);
         expect(genBtn().disabled).toBe(true);
         expect(checkBtn().disabled).toBe(true);
+        expect(describedText(genBtn())).toContain(CHECK_TEXT.loadingBuildTooltip);
         expect(validate_calls).toEqual([]);
         expect(plan_calls).toEqual([]);
 

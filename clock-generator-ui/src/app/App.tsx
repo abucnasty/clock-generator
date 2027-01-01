@@ -489,7 +489,7 @@ function App() {
     const clearForBuildChange = useCallback((reason?: 'undo') => {
         cancelRestore();
         retire_conversion_ref.current();
-        retireLoad();
+        retireLoad({ complete_startup: false });
         build_entry_ref.current?.retireEntry();
         replacement_revision_ref.current++;
         const form_key = replaced_key_ref.current ?? undefined;

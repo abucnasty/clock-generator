@@ -117,17 +117,29 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
     // each change of the build counts a revision; the rows and numbers that the worker reads from it are no change of it
     const matchesBuildMutation = useCallback((expected: BuildMutationSnapshot): boolean =>
         expected.build_id === id_ref.current && expected.revision === revision_ref.current, []);
-    const commitBuildReplacement = useCallback((expected: BuildMutationSnapshot, next: ConfigFormData, beforeCommit: () => void): boolean => {
-        if (!matchesBuildMutation(expected)) return false;
-        // This callback runs once in the continuation, never in a replayable React updater.
+    /** Invalidates any in-flight explicit load and releases its loading slot, with explicit handling of parked startup completion. */
+    const clearPendingLoad = useCallback((startup: 'keep' | 'complete' | 'discard') => {
         load_intent_ref.current++;
         pending_load_ref.current = null;
         load_slot.release();
+        if (startup === 'discard') {
+            initial_completion_ref.current = null;
+        } else if (startup === 'complete') {
+            const complete = initial_completion_ref.current;
+            initial_completion_ref.current = null;
+            complete?.();
+        }
+    }, [load_slot]);
+
+    const commitBuildReplacement = useCallback((expected: BuildMutationSnapshot, next: ConfigFormData, beforeCommit: () => void): boolean => {
+        if (!matchesBuildMutation(expected)) return false;
+        // This callback runs once in the continuation, never in a replayable React updater.
         beforeCommit();
         form_ref.current = next;
         setCurrent({ id: expected.build_id, form: next, revision: ++revision_ref.current });
+        clearPendingLoad('complete');
         return true;
-    }, [matchesBuildMutation, load_slot]);
+    }, [matchesBuildMutation, clearPendingLoad]);
 
     // Two opens can begin on the same form revision. Only the latest intent may publish its answer.
     const beginLoad = useCallback((track = false) => {
@@ -147,11 +159,9 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         initial_completion_ref.current = null;
         complete?.();
     }, [load_slot]);
-    const retireLoad = useCallback(() => {
-        load_intent_ref.current++;
-        pending_load_ref.current = null;
-        load_slot.release();
-    }, [load_slot]);
+    const retireLoad = useCallback((options?: { complete_startup?: boolean }) => {
+        clearPendingLoad(options?.complete_startup === false ? 'keep' : 'complete');
+    }, [clearPendingLoad]);
     useEffect(() => () => { load_intent_ref.current++; }, []);
 
     const setConflict = useCallback((next: (state: ConflictState) => ConflictState) => {
@@ -205,10 +215,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
 
     /** Opens a build in this tab: the form and its id change together, and any warning about the build before goes */
     const show = useCallback((next: Omit<OpenBuild, 'revision'>, text: string | null) => {
-        load_intent_ref.current++;
-        pending_load_ref.current = null;
-        load_slot.release();
-        initial_completion_ref.current = null;
+        clearPendingLoad('discard');
         setIsLoaded(true);
         setLoadError(null);
         id_ref.current = next.id;
@@ -220,7 +227,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         setBanner({ kind: 'none' });
         setCurrent({ ...next, revision });
         setConflict((state) => nextConflict(state, { kind: 'switched' }));
-    }, [setConflict, load_slot]);
+    }, [setConflict, clearPendingLoad]);
 
     useEffect(() => {
         if (stored === null || (stored.config === null && stored.layout === null)) {
@@ -232,7 +239,8 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
             if (!alive) return;
             if (!matchesBuildMutation(load.owner)) { setIsLoaded(true); return; }
             const finish = () => {
-                if (!alive || !matchesBuildMutation(load.owner)) return;
+                if (!alive) return;
+                if (!matchesBuildMutation(load.owner)) { setIsLoaded(true); return; }
                 pending_load_ref.current = null;
                 apply();
             };
@@ -345,12 +353,10 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         const form = typeof action === 'function' ? action(previous) : action;
         // the rows of a build saved as its entities are read from it: an edit of a row alone would be gone with the next read
         if (form === previous || (form._layout !== undefined && form._layout === previous._layout)) return;
-        load_intent_ref.current++;
-        pending_load_ref.current = null;
-        load_slot.release();
         form_ref.current = form;
         setCurrent({ id: id_ref.current, form, revision: ++revision_ref.current });
-    }, [load_slot]);
+        clearPendingLoad('complete');
+    }, [clearPendingLoad]);
 
     // no step and no revision: the build says what it said before
     const showRead = useCallback((form: ConfigFormData) => {

@@ -445,11 +445,11 @@ export function ConfigImportExport({
         return null;
     }, [startBlueprintPaste]);
 
-    const beginEntry = useCallback(() => {
-        const endLoad = entry_load.start();
+    const beginEntry = useCallback((track_load = true) => {
+        const endLoad = track_load ? entry_load.start() : (() => {});
         onEntryStart?.();
         closeLastError();
-        retireEntry(true);
+        retireEntry(track_load);
         return { request: entry_request_ref.current, endLoad };
     }, [entry_load, onEntryStart, closeLastError, retireEntry]);
 
@@ -488,20 +488,27 @@ export function ConfigImportExport({
         void openBuild(() => file.text());
     };
 
-    // the clipboard is read in the click itself: a browser refuses a read after an await or a timer
+    // the clipboard is read in the click itself: a browser refuses a read after an await or a timer;
+    // the loading mark starts only once the text has arrived so an unanswered permission prompt leaves the open build usable
     const handlePasteFromFactorio = useCallback(() => {
-        const { request, endLoad } = beginEntry();
+        const { request } = beginEntry(false);
         let reading: Promise<string>;
         try { reading = navigator.clipboard.readText(); } catch (error) { reading = Promise.reject(error); }
         void reading.then(
             async (text) => {
                 if (request !== entry_request_ref.current) return;
-                const prompt = await startPaste(text, request);
-                if (request === entry_request_ref.current && prompt) showPastePrompt(prompt);
+                const endLoad = entry_load.start();
+                onEntryStart?.();
+                try {
+                    const prompt = await startPaste(text, request);
+                    if (request === entry_request_ref.current && prompt) showPastePrompt(prompt);
+                } finally {
+                    endLoad();
+                }
             },
             () => { if (request === entry_request_ref.current) showPastePrompt(PASTE_PROMPTS.unreadable); },
-        ).finally(endLoad);
-    }, [beginEntry, startPaste, showPastePrompt]);
+        );
+    }, [beginEntry, entry_load, onEntryStart, startPaste, showPastePrompt]);
 
     // a paste into the dialog's box, or Continue; one at a time
     const handlePasteSubmit = useCallback(async (text: string) => {
