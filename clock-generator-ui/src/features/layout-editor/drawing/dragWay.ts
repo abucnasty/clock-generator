@@ -1,10 +1,12 @@
+import { mod } from 'clock-generator/light';
+
 /** A tile, by its upper left corner */
 export interface Tile { x: number; y: number }
 
 /** The four ways that a belt can run, as the game numbers them */
 export type Way = 0 | 4 | 8 | 12;
 const RUN: Readonly<Record<Way, readonly [number, number]>> = { 0: [0, -1], 4: [1, 0], 8: [0, 1], 12: [-1, 0] };
-export const turned = (way: Way, quarters: number): Way => (((way + 4 * quarters) % 16 + 16) % 16) as Way;
+export const turned = (way: Way, quarters: number): Way => mod(way + 4 * quarters, 16) as Way;
 export const stepped = ({ x, y }: Tile, way: Way, far = 1): Tile => ({ x: x + RUN[way][0] * far, y: y + RUN[way][1] * far });
 
 /** A tile of a drag, and the way that a belt on it runs. `from` is the way that the drag came to it; null for its first tile */

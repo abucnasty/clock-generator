@@ -14,6 +14,7 @@ import { recordsIn, type StatedRecord } from './statements';
 
 /** All supported inserter prototypes have 5 filter slots. */
 export const MAX_INSERTER_FILTERS = 5;
+const LIST_FORMAT = new Intl.ListFormat('en');
 
 /** One counting filter row of an inserter, with its exact 0-based place in `record.filters` and stored `index`. */
 export interface CountedInserterFilterRow {
@@ -87,9 +88,7 @@ const fullReason = (entries: readonly FullTarget[]): string => {
             ? `${labels[0]} has no free filter slot (${MAX_INSERTER_FILTERS} of ${MAX_INSERTER_FILTERS} used). Remove a filter first.`
             : `${labels[0]} does not have enough free filter slots (${single.needed} needed, ${single.available} available). Remove a row first.`;
     }
-    const joined = labels.length === 2
-        ? `${labels[0]} and ${labels[1]}`
-        : `${labels.slice(0, -1).join(', ')}, and ${labels[labels.length - 1]}`;
+    const joined = LIST_FORMAT.format(labels);
     return `${joined} do not have enough free filter slots (${MAX_INSERTER_FILTERS} total). Remove a filter first.`;
 };
 

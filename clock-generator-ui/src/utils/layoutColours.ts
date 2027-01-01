@@ -1,3 +1,4 @@
+import { mod } from 'clock-generator/light';
 import { SURFACE } from '../theme/tokens';
 
 /**
@@ -8,7 +9,7 @@ const BELT_COLOURS = ['#2a9db3', '#96702a', '#8166b2', '#e8741a', '#316bef', '#4
 /** The tint of what stands between the regions (index 0), then of each region by its number */
 export const REGION_COLOURS = ['#e1e1e1', '#cde1fa', '#fde2be', '#d8f0d0', '#f0d4ec'];
 
-export const beltColour = (id: number): string => BELT_COLOURS[((id % BELT_COLOURS.length) + BELT_COLOURS.length) % BELT_COLOURS.length];
+export const beltColour = (id: number): string => BELT_COLOURS[mod(id, BELT_COLOURS.length)];
 
 /** The tint of region `region` from 1, repeating after four; region 0 is what stands between the regions */
 export const regionColour = (region: number): string => REGION_COLOURS[region === 0 ? 0 : ((region - 1) % (REGION_COLOURS.length - 1)) + 1];

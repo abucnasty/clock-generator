@@ -1,4 +1,4 @@
-import { copyEntities, moveEntities } from 'clock-generator/light';
+import { copyEntities, mod, moveEntities } from 'clock-generator/light';
 import { sceneItemOf, type PlacedEntity } from '@/utils/layoutEntityScene';
 import type { SceneItem, TileRect } from '@/utils/layoutRouteScene';
 import { selectTool } from '@/utils/layoutSelectTool';
@@ -86,7 +86,7 @@ function groupTool({ key, label, copies }: { key: string; label: string; copies:
             };
             return {
                 turn: (by = 1) => {
-                    quarters = ((quarters + by) % 4 + 4) % 4;
+                    quarters = mod(quarters + by, 4);
                     redraw();
                     announceTurn?.(by > 0 ? 'Turned clockwise' : 'Turned counter-clockwise');
                 },

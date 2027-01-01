@@ -1,5 +1,6 @@
 import { ofKind, type BuildEntity } from './build-entity';
 import type { BeltPickupLayout } from '../common/belt-pickup-layout';
+import { mod } from '../data-types/fraction';
 import { runsWithoutBendLimits } from '../entities/inserter/metadata/inserter-spec';
 import { GRID, isNumber } from './inserter-ends';
 import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, tileOf } from './world';
@@ -640,7 +641,7 @@ export function laneEnds(world: BuildWorld, read: ReadonlyMap<number, BuildEntit
             if (next.direction === piece.direction) {
                 if (next.end !== "input") return both("unknown", "unread");
                 if (hasOtherInput(world, next, piece)) return both("unknown", "game");
-            } else if (((next.direction - piece.direction) % 8 + 8) % 8 === 4) {
+            } else if (mod(next.direction - piece.direction, 8) === 4) {
                 // a side load into an underground piece: the lane that reaches the hood stops, the other goes on. Its end is
                 // followed past an entrance that nothing else runs into
                 const downstream = next.direction === (piece.direction + 4) % 16 ? 2 : 1;

@@ -1,3 +1,4 @@
+import { mod } from 'clock-generator/light';
 import { TILE_GRID_SHADE } from '../theme/tileGrid';
 import { LAYOUT_TILE_PX } from './layoutBounds';
 import { paintLinks, paintPieces } from './layoutBeltArt';
@@ -167,7 +168,7 @@ function paintChecker(ctx: CanvasRenderingContext2D, view: TileRect, scale: numb
     ctx.fillStyle = TILE_GRID_SHADE;
     for (let ty = y0; ty < y1; ty++) {
         // the lighter square is where the tile's two numbers add to an odd one
-        for (let tx = (((x0 + ty) % 2) + 2) % 2 === 1 ? x0 : x0 + 1; tx < x1; tx += 2) {
+        for (let tx = mod(x0 + ty, 2) === 1 ? x0 : x0 + 1; tx < x1; tx += 2) {
             ctx.fillRect(tx * scale + camera.x, ty * scale + camera.y, scale, scale);
         }
     }
