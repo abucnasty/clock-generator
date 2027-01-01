@@ -116,10 +116,10 @@ export function shownChestOf(
 
     const speed_value = stale_type
         ? null
-        : settledValueOf(crafting_speed, silo_row !== null ? (silo_row.crafting_speed ?? 1) : null);
+        : settledValueOf(crafting_speed, silo_row !== null ? (silo_row.crafting_speed ?? 1) : null, is_rocket_silo ? 1 : null);
     const productivity_value = stale_type
         ? null
-        : settledValueOf(productivity, silo_row !== null ? (silo_row.productivity ?? 0) : null);
+        : settledValueOf(productivity, silo_row !== null ? (silo_row.productivity ?? 0) : null, is_rocket_silo ? 0 : null);
 
     const container_summary: ContainerChestFormData | null = stale_type || row === null || !isContainerChest(row)
         ? null
@@ -458,7 +458,12 @@ export function shownBeltOf(entity: EntityOf<'belt'>, facts: RowFacts): ShownBel
     const stale_type = hasStaleReadType(entity, facts);
     const stated_belt = facts.beltOf(entity);
     const flow_field = resolvedFieldOf(entity, facts, 'flow_direction');
-    const flow_direction = stale_type ? null : settledValueOf(flow_field, row?.flow_direction);
+    const flow_direction = stale_type
+        ? null
+        // Keep the row's direction while joined belt tiles state conflicting directions.
+        : (stated_belt?.flow_direction.length ?? 0) > 1
+            ? (row?.flow_direction ?? null)
+            : settledValueOf(flow_field, row?.flow_direction);
 
     const makeLane = (at: 0 | 1): ShownBeltLane => {
         const lane_num = (stated_belt?.lanes.find(entry => entry.at === at)?.lane ?? (at + 1)) as 1 | 2;

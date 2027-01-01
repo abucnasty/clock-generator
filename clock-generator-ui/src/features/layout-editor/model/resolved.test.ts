@@ -920,6 +920,36 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
         expect(shownBeltOf(stale_belt, factsOf(stale_belt_build, stated.read)).flow_direction).toBeNull();
     });
 
+    it('preserves the row direction when joined belt tiles state conflicting directions', () => {
+        const separate = applyEdits(
+            emptyBuild(),
+            placeEntities([
+                at('turbo-transport-belt', 20.5, 1.5, { direction: 4 }),
+                at('turbo-transport-belt', 22.5, 1.5, { direction: 4 }),
+                at('stack-inserter', 23.5, 1.5, { direction: 12 }),
+                at('steel-chest', 24.5, 1.5),
+            ]),
+        );
+        const first_belt = separate.entities.find(e => e.prototype === 'turbo-transport-belt' && e.position.x === 20.5)!.entity_number;
+        const second_belt = separate.entities.find(e => e.prototype === 'turbo-transport-belt' && e.position.x === 22.5)!.entity_number;
+        const joined = applyEdits(
+            separate,
+            setBeltAdditions(first_belt, { flow_direction: 8, lane_1: { item: itemRef('iron-plate') }, lane_2: { item: null } }),
+            setBeltAdditions(second_belt, { flow_direction: 12 }),
+            placeEntities([at('turbo-transport-belt', 21.5, 1.5, { direction: 4 })]),
+        );
+        const state = readOf(joined);
+        const belt = state.entities.find((e): e is Extract<EditorEntity, { kind: 'belt' }> => e.entity_number === first_belt && e.kind === 'belt')!;
+        expect(belt.row?.flow_direction).toBe(4);
+        expect(resolvedFieldOf(belt, state.facts, 'flow_direction')).toEqual({
+            value: null,
+            calculated: { kind: 'none' },
+            is_stated: true,
+            state: 'waiting',
+        });
+        expect(shownBeltOf(belt, state.facts).flow_direction).toBe(4);
+    });
+
     it('clears a drill ore across pending, failed, and completed reads and respects a calculated empty ore', () => {
         const unstated = readOf(held_drill_build);
         const unstated_drill = unstated.entities.find((e): e is Extract<EditorEntity, { kind: 'drill' }> => e.entity_number === held_drill_num && e.kind === 'drill')!;
@@ -998,7 +1028,7 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
         expect(shown_silo_pending.container_summary && 'remove_cargo' in shown_silo_pending.container_summary ? shown_silo_pending.container_summary.remove_cargo : null).toBe(false);
         expect(shownChestOf(silo_pending_ent, silo_cleared_build, { ...silo_pending.facts, read_state: 'failed' }).speed_value).toBe(1);
 
-        // When rocket silo speed/productivity has calculated: { kind: 'calculated', value: null }, neither speed_value/productivity_value nor container_summary revives stale row overrides.
+        // When rocket silo speed/productivity has calculated: { kind: 'calculated', value: null }, speed_value, productivity_value, and container_summary fall back to silo defaults (1 and 0) rather than reviving stale row overrides (3 and 20).
         const silo_null_map = new Map(silo_pending.facts.stated_map);
         silo_null_map.set(`entity:${setup.silo}:crafting_speed`, {
             entity_number: setup.silo, field: 'crafting_speed', value: 3, state: 'used', calculated: { kind: 'calculated', value: null },
@@ -1007,10 +1037,10 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
             entity_number: setup.silo, field: 'productivity', value: 20, state: 'used', calculated: { kind: 'calculated', value: null },
         });
         const shown_silo_calc_null = shownChestOf(silo_pending_ent, silo_cleared_build, { ...silo_pending.facts, stated_map: silo_null_map });
-        expect(shown_silo_calc_null.speed_value).toBeNull();
-        expect(shown_silo_calc_null.productivity_value).toBeNull();
-        expect(shown_silo_calc_null.container_summary && 'crafting_speed' in shown_silo_calc_null.container_summary ? shown_silo_calc_null.container_summary.crafting_speed : 'missing').toBeUndefined();
-        expect(shown_silo_calc_null.container_summary && 'productivity' in shown_silo_calc_null.container_summary ? shown_silo_calc_null.container_summary.productivity : 'missing').toBeUndefined();
+        expect(shown_silo_calc_null.speed_value).toBe(1);
+        expect(shown_silo_calc_null.productivity_value).toBe(0);
+        expect(shown_silo_calc_null.container_summary && 'crafting_speed' in shown_silo_calc_null.container_summary ? shown_silo_calc_null.container_summary.crafting_speed : null).toBe(1);
+        expect(shown_silo_calc_null.container_summary && 'productivity' in shown_silo_calc_null.container_summary ? shown_silo_calc_null.container_summary.productivity : null).toBe(0);
 
         // Reused entity number with a different prototype in the previous read drops stale silo values.
         const silo_stale_types = new Map(silo_stated_read.facts.read_entity_type_of);
