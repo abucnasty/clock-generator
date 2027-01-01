@@ -136,11 +136,13 @@ export function shownChestOf(
                 const quality = row.type === ChestType.CARGO_WAGON ? (live_quality ?? row.quality) : undefined;
                 const total = containerSlotCount(row.type === ChestType.CARGO_WAGON ? { type: row.type, quality } : { type: row.type });
                 const by_slot = new Map<number, SlotFilterFormData>(
-                    live_slot_filters.map(({ slot, item, blocked }) => [slot, blocked ? { slot, blocked: true } : { slot, item }]),
+                    live_slot_filters
+                        .filter(({ slot }) => slot >= 1 && slot <= total)
+                        .map(({ slot, item, blocked }) => [slot, blocked ? { slot, blocked: true } : { slot, item }]),
                 );
                 if (row.type === ChestType.CARGO_WAGON && entity.stated.slot_limit !== undefined) {
                     for (let slot = entity.stated.slot_limit + 1; slot <= total; slot++) {
-                        if (!by_slot.has(slot)) by_slot.set(slot, { slot, blocked: true });
+                        by_slot.set(slot, { slot, blocked: true });
                     }
                 }
                 return {

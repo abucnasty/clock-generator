@@ -340,7 +340,7 @@ function App() {
     const coverage_current = live_coverage?.key === config_key && live_coverage.attempt === coverage_attempt;
     const checked_coverage = coverage_current ? live_coverage.value : null;
     const coverage_pending = is_initialized && rows_wait === null && !(coverage_current && live_coverage.settled);
-    const coverage_failed = is_initialized && rows_wait === null && coverage_current && live_coverage.settled && live_coverage.failed;
+    const coverage_failed = layout !== null && is_initialized && rows_wait === null && coverage_current && live_coverage.settled && live_coverage.failed;
     const { transfers: output_transfers, generationIssues: output_generation_issues, updating: output_transfers_loading } = useOutputTransfers(engine_config, is_initialized);
     // asked only while the Layout view or the install dialog is open: they are the ones that tint the regions
     const [install_open, setInstallOpen] = useState(false);

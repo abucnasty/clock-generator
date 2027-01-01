@@ -18,6 +18,7 @@ import { cableLayout } from '@/test/layoutBuild';
 import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
 import { entitySceneInputOf } from '@/utils/layoutEntityDetails';
 import { editorEntitiesOf, type EditorEntity } from './entities';
+import { slotCounts } from '@/utils/containerSlotFilters';
 import { shownBeltOf, shownChestOf, shownDrillOf, shownInserterOf, shownMachineOf } from './entityShown';
 import { chooseSectionEdit, factsOf, type BuildFacts } from './facts';
 import { calculatedValueOf, calculatedValueOr, entityRowOf, inserterFiltersOriginOf, resolvedFieldOf, type ResolvedEntityField, type ResolvedFieldValue, type ResolvedLaneField } from './resolved';
@@ -829,5 +830,22 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
         expect(shown_wagon.details_lists.find(list => list.name === 'Starts with')?.lines).toEqual([{ item: itemRef('iron-ore'), text: '25 in slot 1' }]);
         expect(shown_wagon.container_summary?.contents).toEqual([{ slot: 1, item: itemRef('iron-ore'), count: 25 }]);
         expect(shown_wagon.container_summary && 'slot_filters' in shown_wagon.container_summary ? shown_wagon.container_summary.slot_filters : null).toEqual([]);
+
+        // Legendary wagon with slot_limit 10 and saved filter in slot 12: effective summary counts 0 filtered and 90 blocked, while details keeps the saved filter
+        const bar_wagon_build = {
+            ...cleared_build,
+            entities: [{ entity_number: 7, kind: 'chest' as const, prototype: 'cargo-wagon', quality: 'legendary' as const, position: { x: 30, y: 0 }, inventory: { bar: 10, filters: [{ index: 12, name: 'iron-ore', quality: 'normal', comparator: '=' }] } }],
+        };
+        const bar_wagon = {
+            kind: 'chest', entity_number: 7, key: 'entity:7', id: 3, label: 'Chest 3',
+            prototype: 'cargo-wagon', quality: 'legendary',
+            placed: { entity_number: 7, name: 'cargo-wagon', quality: 'legendary', position: { x: 30, y: 0 } },
+            stated: { slot_limit: 10, slot_filters: [{ slot: 12, item: itemRef('iron-ore') }] },
+            row: { id: 3, _uuid: 'c3', type: 'cargo-wagon', quality: 'legendary', slot_filters: [], contents: [] },
+        } as unknown as Extract<EditorEntity, { kind: 'chest' }>;
+        const shown_bar_wagon = shownChestOf(bar_wagon, bar_wagon_build, empty_facts);
+        const bar_filters = shown_bar_wagon.container_summary && 'slot_filters' in shown_bar_wagon.container_summary ? shown_bar_wagon.container_summary.slot_filters ?? [] : [];
+        expect(slotCounts(bar_filters, 100)).toEqual({ filtered: 0, blocked: 90, free: 10 });
+        expect(shown_bar_wagon.details_lists.find(list => list.name === 'Slot filters')?.lines).toEqual([{ item: itemRef('iron-ore'), text: 'slot 12' }]);
     });
 });

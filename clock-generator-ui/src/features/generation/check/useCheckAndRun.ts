@@ -274,7 +274,7 @@ export function useCheckAndRun({
         cancelRestore();
         // read at the press: a conversion starting in the same frame has not rendered yet
         if (rows_wait === 'failed') readRowsAgain();
-        if (coverage_failed) {
+        if (layout_state !== null && coverage_failed) {
             retryCoverage?.();
             return { kind: 'wait' } as D;
         }
@@ -282,7 +282,7 @@ export function useCheckAndRun({
         // running the build accepts it: an Undo offered before this press ends here, once (not when the check's own generation starts later)
         if (startsRun(decision)) withdrawUndo();
         return decision;
-    }, [cancelRestore, is_initialized, rows_wait, readRowsAgain, coverage_failed, retryCoverage, generating, check_status, check_crashed, withdrawUndo]);
+    }, [cancelRestore, is_initialized, rows_wait, readRowsAgain, layout_state, coverage_failed, retryCoverage, generating, check_status, check_crashed, withdrawUndo]);
 
     /**
      * What Generate and Search deeper share: go to the first problem, or to the reason the last check failed; or check

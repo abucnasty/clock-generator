@@ -185,13 +185,18 @@ function roundedDown(rate: number): number {
     return Math.floor(rate * scale + FLOOR_EPSILON) / scale;
 }
 
+/** The numeric part of an upper limit, rounded down like `maxRateText`. */
+export function maxRateValue(rate: number, locale?: Intl.LocalesArgument): string {
+    // every digit left: rounding again would print 0.0099 as 0.01
+    return formatNumberText(roundedDown(rate), { locale, max_decimals: ALL_DECIMALS });
+}
+
 /**
  * An upper limit as the page prints it: "252.65/s" for 252.656…, rounded down so that a target typed in from it is
  * never more than the machines make.
  */
 export function maxRateText(rate: number, locale?: Intl.LocalesArgument, fluid = false): string {
-    // every digit left: rounding again would print 0.0099 as 0.01
-    return `${formatNumberText(roundedDown(rate), { locale, max_decimals: ALL_DECIMALS })}${fluid ? ' fluid/s' : '/s'}`;
+    return `${maxRateValue(rate, locale)}${fluid ? ' fluid/s' : '/s'}`;
 }
 
 /** The most a machine can make: "max 22.96/s", rounded down like every upper limit */

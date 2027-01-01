@@ -1159,6 +1159,52 @@ it('surfaces a retryable failure instead of Ready when inserter-coverage rejects
         await waitFor(() => expect(screen.getByText(/has no inserter taking iron gear wheel out/i)).toBeTruthy(), SLOW);
         expect(header().getByText('1 problem')).toBeTruthy();
         expect(generateButton().disabled).toBe(true);
+
+        // Even with an excessive setpoint rate, failed coverage keeps Generate enabled to retry only coverage, then leaves the rate blocking Generate
+        fail_coverage = true;
+        let validate_calls = 0;
+        worker = async request => {
+            if (request.type === 'validate') validate_calls++;
+            if (request.type === 'query' && request.query.kind === 'inserter-coverage' && fail_coverage) {
+                return { type: 'query-failed', requestId: request.requestId, message: 'coverage worker failed' };
+            }
+            return origWorker(request);
+        };
+        const high_rate = cableBuild();
+        high_rate.setpoint = { ...high_rate.setpoint!, items_per_second: 99999 };
+        cleanup();
+        await openBuild(high_rate);
+        await waitFor(() => expect(screen.getByText('Connections could not be checked. Press Generate to try again.')).toBeTruthy(), SLOW);
+        expect(generateButton().disabled).toBe(false);
+
+        fail_coverage = false;
+        await click(generateButton());
+        await waitFor(() => expect(screen.queryByText('Connections could not be checked. Press Generate to try again.')).toBeNull(), SLOW);
+        expect(validate_calls).toBe(0);
+        expect(generateButton().disabled).toBe(true);
+
+        // In the Form view, a failed coverage query never intercepts Check only or Generate
+        fail_coverage = true;
+        const form_build = {
+            format: 2,
+            setpoint: { item: { name: 'iron-gear-wheel', quality: 'normal' }, items_per_second: 1, copies: 1 },
+            machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' }, prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],
+            chests: [
+                { id: 1, type: 'infinity-chest', item_filter: [{ item_name: { name: 'iron-plate', quality: 'normal' }, request_count: 200 }], remove_unfiltered_items: false },
+                { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
+            ],
+            belts: [],
+            inserters: [
+                { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 16 },
+                { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 }, stack_size: 16 },
+            ],
+        };
+        await openFile(JSON.stringify(form_build));
+        await waitFor(() => expect(document.querySelector('[data-layout-editor]')).toBeNull(), SLOW);
+        // Wait for the debounced coverage query (200 ms) to reject
+        await new Promise(resolve => setTimeout(resolve, 300));
+        await click(header().getByText('Check only', { selector: 'button' }));
+        await waitFor(() => expect(validate_calls).toBe(1), SLOW);
     } finally {
         worker = origWorker;
         err.mockRestore();

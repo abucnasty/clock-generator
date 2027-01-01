@@ -321,9 +321,10 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                                 size="small"
                                 onClick={onGenerate}
                                 color={generate_filled ? 'secondary' : 'inherit'}
-                                // refused, or a rate that cannot be used: the count chip beside the buttons says what, and the tooltip why it is off
-                                disabled={busy || refused || invalid_rate || layout_blocked_reason !== null}
-                                aria-describedby={note || refused || invalid_rate || layout_blocked_reason === 'problems' ? ELEMENT_IDS.blockReason : undefined}
+                                // refused, or a rate that cannot be used: the count chip beside the buttons says what, and the tooltip why it is off;
+                                // after a failed read or coverage check in Layout, Generate stays on to try again
+                                disabled={busy || (!layout_read_failed && (refused || invalid_rate)) || layout_blocked_reason !== null}
+                                aria-describedby={note || refused || invalid_rate || layout_blocked_reason === 'problems' || layout_read_failed ? ELEMENT_IDS.blockReason : undefined}
                                 startIcon={is_loading || checking === 'generate' ? <CircularProgress size={16} color="inherit" aria-hidden /> : undefined}
                             >
                                 {is_loading ? CHECK_TEXT.generating : checking === 'generate' ? CHECK_TEXT.checking : CHECK_TEXT.generate}

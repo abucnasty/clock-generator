@@ -5,6 +5,7 @@ import { computeMachineFacts, FactorioDataService, type SerializableMachineFacts
 import { expect, it } from 'vitest';
 import { show } from '@/test/fixtures';
 import { MachineFactsAccordion } from './MachineFactsAccordion';
+import { MachineProductionSummary } from './MachineProductionSummary';
 
 FactorioDataService.initialize(JSON.parse(data));
 
@@ -33,4 +34,17 @@ it('rounds maximum output, input and fuel rates down, while keeping ordinary rou
     cleanup();
     show(<MachineFactsAccordion machine_id={1} facts={facts} inline target_rate={{ machine_id: 1, output_rate_per_second: 0.15625, crafting_share: 1, outputs: [{ item_name: facts.output_item, rate_per_second: 0.15625 }] }} />);
     expect(screen.getAllByText(/^0\.16\/s/).length).toBeGreaterThanOrEqual(2);
+
+    // Form MachineProductionSummary agrees with MachineFactsAccordion at Max (0.15/s) and keeps ordinary rounding at target (0.16/s)
+    cleanup();
+    show(<MachineProductionSummary facts={facts} />);
+    expect(screen.getByRole('img', { name: /0\.15\/s/ })).toBeDefined();
+    expect(screen.getByRole('img', { name: /maximum consumption 0\.78 per second/ })).toBeDefined();
+    expect(screen.getByRole('img', { name: /0\.15 per second while crafting/ })).toBeDefined();
+    expect(screen.queryByText(/0\.16\/s/)).toBeNull();
+
+    cleanup();
+    show(<MachineProductionSummary facts={facts} at_target target_rate={{ machine_id: 1, output_rate_per_second: 0.15625, crafting_share: 1, outputs: [{ item_name: facts.output_item, rate_per_second: 0.15625 }] }} />);
+    expect(screen.getByRole('img', { name: /0\.16\/s/ })).toBeDefined();
+    expect(screen.getByRole('img', { name: /0\.16 per second averaged at target/ })).toBeDefined();
 });
