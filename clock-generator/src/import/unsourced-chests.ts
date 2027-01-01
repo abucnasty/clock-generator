@@ -13,7 +13,7 @@ import type { FactorioData } from "../data/factorio-data-types";
 import { ItemSet, type ItemQuality, type ItemRef } from "../data/item-ref";
 import { byNumber, own } from "./assemble-data";
 import { ofKind, type BuildEntity } from "./build-entity";
-import { filterLetsThrough, recipeItems, resolveInserterFilters, type BuildFlows, type FlowsData } from "./flows-helpers";
+import { filterLetsThrough, recipeItems, requestsOf, resolveInserterFilters, type BuildFlows, type FlowsData } from "./flows-helpers";
 import type { BuildGeometry } from "./geometry-paths";
 import type { UnsourcedChest } from "./outcome";
 import { withSlotsBehindRedBarBlocked } from "./wagon-red-bar";
@@ -92,12 +92,17 @@ export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_ches
     }
 
     const blocked_requesters = new Set(flows.requester_blockers.map(blocker => blocker.entity_number));
+    const item_names = new Set(Object.keys(data.item));
     const containers = new Map<number, SupplyContainer>();
     for (const placed of world.entities) {
         if (placed.kind !== "chest" || placed.prototype === "linked-container") continue;
         const n = placed.entity_number;
-        if (no_slot_chests.has(n) || throttle_chests.has(n) || omitted_supply_chests.has(n)) continue;
+        if (throttle_chests.has(n) || omitted_supply_chests.has(n)) continue;
         if (blocked_requesters.has(n)) continue;
+        if (no_slot_chests.has(n)) {
+            containers.set(n, { supply: { kind: "sourced", mayEnter: () => false }, accepts_any: false });
+            continue;
+        }
         const entity = entity_of.get(n);
         if (entity === undefined) continue;
         if (entity.kind === "chest" && entity.circuit_set?.requests !== undefined) continue;
@@ -112,6 +117,14 @@ export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_ches
             const supply = supplyOfChest(effective, containerSlots);
             containers.set(n, { supply, accepts_any: chestAcceptsAny(effective, supply) });
             continue;
+        }
+        if (placed.prototype === "logistic-container" && entity.prototype === "requester-chest") {
+            const chest_entity = ofKind(entity, "chest");
+            const requested = chest_entity !== undefined ? requestsOf(chest_entity, item_names) : undefined;
+            if (requested instanceof ItemSet && requested.size > 0) {
+                containers.set(n, { supply: { kind: "itself", gives: requested }, accepts_any: false });
+                continue;
+            }
         }
         if (placed.prototype === "infinity-container") {
             const infinity = ofKind(entity, "chest")?.infinity;
@@ -155,8 +168,6 @@ export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_ches
         ...geometry.ends.flatMap((end): SupplyMove[] => {
             if (end.source === null || end.sink === null) return [];
             if (omitted_supplies.has(end.inserter) || throttle_inserters.has(end.inserter)) return [];
-            if (end.source.target === "chest" && no_slot_chests.has(end.source.entity_number)) return [];
-            if (end.sink.target === "chest" && no_slot_chests.has(end.sink.entity_number)) return [];
 
             const from = end.source.target === "chest" ? end.source.entity_number : null;
             const to = end.sink.target === "chest" ? end.sink.entity_number : null;

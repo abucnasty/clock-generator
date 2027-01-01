@@ -101,3 +101,14 @@ export function inserterFilterRowStanding(row: SlotFilterRowInput): InserterFilt
     if ((row.comparator ?? "=") !== "=") return { kind: "blocks", reason: "comparator" };
     return { kind: "counts", item: decoded };
 }
+
+/** User-facing refusal text for one unsourced, loader-only-fed, or removing container. */
+export function containerSupplyMessage(name: string, kind: "sourced" | "nothing", loader_fed?: boolean): string {
+    if (kind === "nothing") {
+        return `${name} is emptied, but it removes what it gets and supplies nothing. Set a count above 0 for the item it shall supply, or remove the inserter that empties it.`;
+    }
+    if (loader_fed) {
+        return `${name} is emptied, and only a loader fills it. Loaders are not modelled as a supply. Replace the loader with an inserter, or use an infinity chest that supplies its item.`;
+    }
+    return `${name} is emptied, and nothing in the build puts items into it. Add an inserter, a drill or a recycler that fills it, or use an infinity chest that supplies its item.`;
+}

@@ -12,7 +12,8 @@ import { readStoredBuild } from "../stored-build/read";
 import { assertBuildChecks } from "../crafting/plan/unclocked-run-build";
 import { validateConfig } from "../crafting/plan/validate-config";
 import { ConfigSchema, type Config } from "./schema";
-import { containerSupplyMessage, infinitySupply, supplyOfChest, unsourcedContainers, unsourcedContainersProblem } from "./container-supply";
+import { containerSupplyMessage } from "./chest-filters";
+import { infinitySupply, supplyOfChest, unsourcedContainers, unsourcedContainersProblem } from "./container-supply";
 import { assertInsertersInScope } from "./inserter-scope";
 
 const DATA = JSON.parse(readFileSync(path.resolve(__dirname, "../../resources/data-filtered.json"), "utf8")) as FactorioData;
@@ -506,5 +507,81 @@ describe("import marks unsourced and removing containers as incomplete", () => {
         if (ready_read.status === "ready") {
             expect(() => validateConfig(ready_read.config)).not.toThrow();
         }
+    });
+
+    it("refuses a container whose feeder whitelist excludes every item from its upstream source", () => {
+        const only = (name: string): Raw => ({
+            use_filters: true, filter_mode: "whitelist",
+            filters: [{ index: 1, name, quality: "normal", comparator: "=" }],
+        });
+        const filtered_out = readBlueprint([
+            stock(60, -1.5, 1.5, "copper-plate"),
+            arm(9, -0.5, 1.5, only("iron-plate")),
+            at(50, "car", 0.5, 1.5, { orientation: 0 }),
+            arm(10, 1.5, 1.5),
+            gearsMachine(3.5),
+            arm(12, 5.5, 1.5),
+            voidSink(52, 6.5),
+        ]);
+        expect(filtered_out.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "sourced" }]);
+        expect(filtered_out.read.status).toBe("partial");
+        const car_id = filtered_out.read.numbers.chests[50];
+        const cfg = ConfigSchema.parse({
+            setpoint: { item: GEAR, items_per_second: 1, copies: 1 },
+            machines: filtered_out.build.machines,
+            belts: filtered_out.build.belts,
+            chests: filtered_out.build.chests,
+            inserters: filtered_out.build.inserters,
+        });
+        expect(() => assertBuildChecks(cfg)).toThrow(containerSupplyMessage(`Car ${car_id}`, "sourced"));
+    });
+
+    it("refuses an emptied steel chest with bar 0 while keeping its no-slots note", () => {
+        const bar_zero = readBlueprint([
+            at(50, "steel-chest", 0.5, 1.5, { bar: 0 }),
+            arm(10, 1.5, 1.5),
+            gearsMachine(3.5),
+            arm(12, 5.5, 1.5),
+            voidSink(52, 6.5),
+        ]);
+        expect(bar_zero.build.notes).toContainEqual(expect.objectContaining({ code: "chest:no-slots", entity_number: 50 }));
+        expect(bar_zero.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "sourced" }]);
+        expect(bar_zero.read.status).toBe("partial");
+    });
+
+    it("treats an unlisted requester chest with active requests as supplying itself", () => {
+        const requester = (n: number, x: number, y: number, items: string[]) => at(n, "requester-chest", x, y, {
+            request_filters: {
+                sections: [{
+                    index: 1,
+                    filters: items.map((name, i) => ({ index: i + 1, name, quality: "normal", comparator: "=", count: 100 })),
+                }],
+            },
+        });
+
+        // Active copper requester whose arm into a gear assembler is left out beside a real iron supply.
+        const beside_iron = readBlueprint([
+            stock(60, 0.5, 1.5, "iron-plate"),
+            arm(10, 1.5, 1.5),
+            requester(50, 3.5, -1.5, ["copper-plate"]),
+            at(11, "stack-inserter", 3.5, -0.5, { direction: 0, quality: "legendary" }),
+            gearsMachine(3.5),
+            arm(12, 5.5, 1.5),
+            voidSink(52, 6.5),
+        ]);
+        expect(beside_iron.build.unsourced_chests).toBeUndefined();
+        expect(beside_iron.read.status).toBe("ready");
+
+        // Active iron + copper requester unloading onto a belt.
+        const onto_belt = readBlueprint([
+            requester(50, 0.5, 1.5, ["iron-plate", "copper-plate"]),
+            arm(10, 1.5, 1.5),
+            ...north(100, 2.5),
+            arm(11, 3.5, 1.5),
+            gearsMachine(5.5),
+            arm(12, 7.5, 1.5),
+            voidSink(52, 8.5),
+        ]);
+        expect(onto_belt.build.unsourced_chests).toBeUndefined();
     });
 });

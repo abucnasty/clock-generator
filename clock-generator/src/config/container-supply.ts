@@ -3,6 +3,7 @@ import { FactorioDataService } from "../data/factorio-data-service";
 import { ItemSet, itemRef, type ItemRef } from "../data/item-ref";
 import { beltPickupItemsOf, filterRowsOf } from "./belt-buffer";
 import { chestAcceptsItem, type ContainerSlotsLookup } from "./chest-acceptance";
+import { containerSupplyMessage } from "./chest-filters";
 import { filtersExclude } from "./inserter-filters";
 import { recipeForItemTransfers } from "./output-transfer";
 import type { BeltConfig, ChestConfig } from "./schema";
@@ -91,10 +92,7 @@ export interface UnsourcedContainer {
 function itemsEnter(entry: SupplyContainer, items: readonly ItemRef[] | undefined): boolean {
     const { supply } = entry;
     if (supply.kind !== "sourced") return false;
-    // Empty `items` comes from an empty belt or inserter filter, not from the container's own slots;
-    // leave those to the belt-pickup, coverage, and feasibility checks, while still checking whether
-    // the container's slots accept anything at all (all slots blocked / red bar 0).
-    if (items !== undefined && items.length > 0) return items.some(item => supply.mayEnter(item));
+    if (items !== undefined) return items.some(item => supply.mayEnter(item));
     return entry.accepts_any !== false;
 }
 
@@ -192,13 +190,6 @@ export function unsourcedContainers(
     }));
 }
 
-/** User-facing refusal text for one unsourced or removing container. */
-export function containerSupplyMessage(name: string, kind: "sourced" | "nothing"): string {
-    return kind === "nothing"
-        ? `${name} is emptied, but it removes what it gets and supplies nothing. Set a count above 0 for the item it shall supply, or remove the inserter that empties it.`
-        : `${name} is emptied, and nothing in the build puts items into it. Add an inserter, a drill or a recycler that fills it, or use an infinity chest that supplies its item.`;
-}
-
 interface ContainerSupplyInserter {
     source: { type: string; id: number };
     sink: { type: string; id: number };
@@ -270,7 +261,8 @@ export function unsourcedContainersProblem(config: ContainerSupplyConfig): strin
             const lets = inserterFilterPredicate(inserter);
             let items: readonly ItemRef[] | undefined;
             if (inserter.source.type === "belt") {
-                if (config.belts?.some(belt => belt.id === inserter.source.id)) {
+                const belt = config.belts?.find(entry => entry.id === inserter.source.id);
+                if (belt?.lanes.some(lane => lane.ingredient !== null)) {
                     items = beltPickupItemsOf(config, inserter);
                 }
             } else if (inserter.source.type === "machine") {

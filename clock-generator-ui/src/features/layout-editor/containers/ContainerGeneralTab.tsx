@@ -468,6 +468,7 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
     const non_normal_inferred = inferred_buffer_item !== null && inferred_buffer_item.quality !== 'normal';
     const can_requester = canSwitchToRequester(entity.prototype);
     const can_infinity = canSwitchToInfinity(entity.prototype);
+    const has_at_most_rows = infinity_rows?.rows.some(entry => entry.mode === 'at-most') === true;
     const unsupplied_text = is_loader_fed
         ? (can_infinity
             ? 'A loader fills this chest, which is not modelled as a supply in the clock. Replace the loader with an incoming inserter, drill, or recycler, or change Type to an infinity chest with stock above 0.'
@@ -476,7 +477,9 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
             ? 'Inserters take from it, and it has no active requested item or incoming supply. Add a requested item, or add an incoming inserter, drill, or recycler.'
             : category === 'infinity'
                 ? unsourced_chest?.kind === 'nothing'
-                    ? 'Inserters take from it, but it removes what it gets and supplies nothing. Set a count above 0 for the item it shall supply, or remove the inserter that empties it.'
+                    ? has_at_most_rows
+                        ? 'Inserters take from it, but it removes what it gets and supplies nothing. Clear the "at most" filter and add the item again with a count above 0, or remove the inserter that empties it.'
+                        : 'Inserters take from it, but it removes what it gets and supplies nothing. Set a count above 0 for the item it shall supply, or remove the inserter that empties it.'
                     : 'Inserters take from it, and no filter maintains stock above 0. Set a stock above 0, or add an incoming supply.'
                 : can_requester && !non_normal_inferred
                     ? 'Inserters take from it, and nothing puts items in. Add an incoming inserter, drill, or recycler, or change Type to a requester chest and add a requested item.'
@@ -607,9 +610,10 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
             <Typography variant="caption" color="textSecondary">
                 Stock above 0 (&ldquo;at least&rdquo; or &ldquo;exactly&rdquo;) supplies that item; 0 or &ldquo;at most&rdquo; supplies nothing. With removal off and no filters, a belt pickup uses it as a 48-slot buffer.
             </Typography>
-            {infinity_rows.rows.some(entry => entry.mode === 'at-most') && <Typography data-at-most-infinity="" variant="caption" color="textSecondary">
-                Mode &ldquo;at most&rdquo; (supplies nothing):{' '}
+            {has_at_most_rows && <Typography data-at-most-infinity="" variant="caption" color="textSecondary">
+                Mode &ldquo;at most&rdquo; supplies nothing (editing its count keeps &ldquo;at most&rdquo;):{' '}
                 {infinity_rows.rows.filter(entry => entry.mode === 'at-most').map(entry => `${itemLabel(entry.item)}: at most ${entry.count}`).join('; ')}.
+                {' '}Clear that filter and add the item again with a count above 0 to supply it.
             </Typography>}
             {infinity_rows.ignored.length > 0 && <Typography data-ignored-infinity="" variant="caption" color="textSecondary">
                 Not counted and kept untouched:{' '}

@@ -208,7 +208,12 @@ describe("a shared result hand that a check of the build refuses", () => {
         ["a chest that is not in the build, which leaves the feasibility pass without a graph",
             () => build({ inserters: [inserter(8, chest(99), chest(15), carries("coal"))] }), "99 does not exist"],
         ["a target that the build also puts into its supply, which leaves no machine to destroy it",
-            () => fromBufferChest(build({ inserters: [inserter(8, chest(14), chest(11), carries(CIRCUIT))], shared: BULK })), "No machine takes electronic-circuit in from outside the build"],
+            () => fromBufferChest(build({
+                machines: [recycler(1, CIRCUIT), { id: 2, recipe: itemRef(CIRCUIT), productivity: 0, crafting_speed: 1.25 }],
+                chests: [infinityChest(12, RESULTS)],
+                inserters: [inserter(9, chest(12), machine(2)), inserter(8, machine(2), chest(11), carries(CIRCUIT))],
+                shared: BULK,
+            })), "No machine takes electronic-circuit in from outside the build"],
     ])("%s", (_, configOf, text) => {
         for (const [, enter] of ways_in) expect(refusedBy(() => enter(configOf())).message).toContain(text);
     });

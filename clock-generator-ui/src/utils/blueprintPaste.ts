@@ -1,4 +1,4 @@
-import { isItemQuality, itemLabel as defaultItemLabel, type ItemRef, entityLabel, laneStack } from "clock-generator/light";
+import { containerSupplyMessage, isItemQuality, itemLabel as defaultItemLabel, type ItemRef, entityLabel, laneStack } from "clock-generator/light";
 import type { ImportBuild, ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, OutputEndAnswer, ResearchBonuses } from 'clock-generator/browser';
 import { beltLaneLabel, chestLabel, entityLabelIn, nameInSentence, sentenceStart } from './entityLabel';
 import { asksCopyOffset, copyOffsetShown } from './copyOffset';
@@ -491,11 +491,7 @@ export const IMPORT_CAUSE_WORDS = {
         `${name} is set to "Automatic requests from space platforms", so inserters and mining drills cannot load its cargo. Switch the setting off in Factorio, then copy the blueprint again.`,
     layoutAutomaticSilo: (name: string) =>
         `${name} is set to "Automatic requests from space platforms", so inserters and mining drills cannot load its cargo. Uncheck "Automatic requests from space platforms" in its settings.`,
-    unsourcedChest: (name: string, kind: 'sourced' | 'nothing', loader_fed?: boolean) => kind === 'nothing'
-        ? `${name} is emptied, but it removes what it gets and supplies nothing. Set a count above 0 for the item it shall supply, or remove the inserter that empties it.`
-        : loader_fed
-            ? `${name} is emptied, and only a loader fills it. Loaders are not modelled as a supply. Replace the loader with an inserter, or use an infinity chest that supplies its item.`
-            : `${name} is emptied, and nothing in the build puts items into it. Add an inserter, a drill or a recycler that fills it, or use an infinity chest that supplies its item.`,
+    unsourcedChest: containerSupplyMessage,
     missingCircuitRecipe: (number: number) =>
         `${entityLabel('machine', number)} gets its recipe from the circuit network. Choose a fixed recipe for the model before importing.`,
     product: 'This blueprint has more than one product. Choose one as the setpoint.',
