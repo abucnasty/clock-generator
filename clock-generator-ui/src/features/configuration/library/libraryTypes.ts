@@ -44,6 +44,8 @@ export interface BuildLibrary {
     isEditHeld: () => boolean;
     /** True when storage now holds different text for the open build than this tab last read or wrote, whether told yet or not */
     hasOtherTabChange: () => boolean;
+    /** True when the open build was deleted in another tab, whether told yet or not */
+    isDeletedElsewhere: () => boolean;
     /** The one status banner derived from the whole sync state. */
     banner: BuildSyncBanner;
     /** Another tab saving this build */

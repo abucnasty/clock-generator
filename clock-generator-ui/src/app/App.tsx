@@ -637,6 +637,8 @@ function App() {
                             layout_build={layout_file}
                             onOpenIncoming={openIncomingBuild}
                             watchEdits={watchEdits}
+                            open_build_deleted={library.banner.kind === 'deleted'}
+                            isOpenBuildDeleted={library.isDeletedElsewhere}
                             onApplyPaste={replaceConfig}
                             onReset={handleReset}
                             onBuildReplaced={handleBuildReplaced}

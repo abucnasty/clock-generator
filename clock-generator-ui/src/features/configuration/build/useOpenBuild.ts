@@ -415,6 +415,11 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         const status = readStoredStatus();
         return status.kind === 'newer' || (status.kind === 'brought-back' && !status.same);
     }, [readStoredStatus]);
+    const isDeletedElsewhere = useCallback((): boolean => {
+        const status = readStoredStatus();
+        if (status.kind !== 'gone') return false;
+        return sync_ref.current.deleted_elsewhere || storage.readIndex() !== null;
+    }, [readStoredStatus, storage]);
 
     const openBuild = useCallback(async (id: string) => {
         const load = beginLoad(true);
@@ -506,10 +511,22 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
 
     const restore = useCallback(({ meta, form, remove_id }: { meta: BuildMeta; form: ConfigFormData; remove_id?: string }) => {
         if (remove_id !== undefined) storage.removeBuild(remove_id);
-        // Seed last_text from storage now so returning to a build that is already stored matches as in master.
-        show({ id: meta.id, form }, storage.readBuild(meta.id));
-        commitIndex((saved) => upsertBuild(remove_id === undefined ? saved : removeBuild(saved, remove_id), { ...meta, openedAt: Date.now() }));
-    }, [storage, show, commitIndex]);
+        const stored_text = storage.readBuild(meta.id);
+        const form_text = serializeConfig(form);
+        // On an in-place Undo (`remove_id === undefined`), `stored_text === last_text` is this tab's own replacement and must be reverted;
+        // otherwise a `stored_text` that differs from `form_text` came from another tab and must not be overwritten.
+        const other_tab_saved = stored_text !== null && stored_text !== form_text
+            && (remove_id !== undefined || stored_text !== sync_ref.current.last_text);
+        show({ id: meta.id, form }, other_tab_saved ? form_text : stored_text);
+        commitIndex((saved) => {
+            const without_added = remove_id === undefined ? saved : removeBuild(saved, remove_id);
+            const existing = other_tab_saved ? without_added.builds.find((build) => build.id === meta.id) : undefined;
+            return upsertBuild(without_added, { ...(existing ?? meta), openedAt: Date.now() });
+        });
+        if (other_tab_saved) {
+            applySync(decideBuildSync(sync_ref.current, readStoredStatus(), { kind: 'nothing', form_text }), false);
+        }
+    }, [storage, show, commitIndex, applySync, readStoredStatus]);
 
     const loadOtherTabVersion = useCallback(async (beforeApply: () => void) => {
         const episode = conflict_ref.current;
@@ -576,12 +593,13 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         removeRefused,
         isEditHeld,
         hasOtherTabChange,
+        isDeletedElsewhere,
         banner,
         conflict,
         loadOtherTabVersion,
         retireLoad,
         closeConflict,
-    }), [index.builds, writable, current.id, current_meta, openBuild, addSavedBuild, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, isEditHeld, hasOtherTabChange, banner, conflict, loadOtherTabVersion, retireLoad, closeConflict]);
+    }), [index.builds, writable, current.id, current_meta, openBuild, addSavedBuild, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, isEditHeld, hasOtherTabChange, isDeletedElsewhere, banner, conflict, loadOtherTabVersion, retireLoad, closeConflict]);
 
     return {
         config: current.form, setConfig, resetConfig, readAgain, captureBuildMutation, commitBuildReplacement,

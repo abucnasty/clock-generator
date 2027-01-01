@@ -54,6 +54,8 @@ export function ConfigImportExport({
     layout_build,
     onOpenIncoming,
     watchEdits,
+    open_build_deleted = false,
+    isOpenBuildDeleted,
     onApplyPaste,
     onReset,
     onBuildReplaced,
@@ -135,7 +137,7 @@ export function ConfigImportExport({
     }, [entry_load, reset, stopWaitingImport]);
     // what had the focus when the confirm dialog opened, for it to go back to; see handleConfirmExited
     const confirm_opener_ref = useRef<Element | null>(null);
-    const [examples_open, setExamplesOpen] = useState(false);
+    const [examples_open, setExamplesOpen] = useState<'closed' | 'open' | 'open-deleted'>('closed');
 
     const handleExport = useCallback(() => {
         if (!config) return;
@@ -550,7 +552,7 @@ export function ConfigImportExport({
     const handleClosePasteDialog = useCallback(() => retireEntry(), [retireEntry]);
 
     const handlePickExample = (example: ExampleBuild, mode: ExampleMode = 'form') => {
-        setExamplesOpen(false);
+        setExamplesOpen('closed');
         const file = exampleFile(example, mode);
         void openBuild(async () => {
             const response = await fetch(`/examples/${file}`);
@@ -559,8 +561,8 @@ export function ConfigImportExport({
         }, example);
     };
 
-    const openExamples = useCallback(() => setExamplesOpen(true), []);
-    const handleCloseExamples = useCallback(() => setExamplesOpen(false), []);
+    const openExamples = useCallback(() => setExamplesOpen(isOpenBuildDeleted?.() ? 'open-deleted' : 'open'), [isOpenBuildDeleted]);
+    const handleCloseExamples = useCallback(() => setExamplesOpen('closed'), []);
 
     useImperativeHandle(ref, () => ({ pasteFromFactorio: handlePasteFromFactorio, openExamples, retireEntry: () => retireEntry(), stopImport }), [handlePasteFromFactorio, openExamples, retireEntry, stopImport]);
 
@@ -776,7 +778,7 @@ export function ConfigImportExport({
                     onClose={handleClosePasteDialog}
                 />
             )}
-            {examples_open && <ExamplesDialog onPick={handlePickExample} onClose={handleCloseExamples} allow_layout={onOpenIncoming !== undefined} />}
+            {examples_open !== 'closed' && <ExamplesDialog onPick={handlePickExample} onClose={handleCloseExamples} allow_layout={onOpenIncoming !== undefined} open_build_deleted={open_build_deleted || examples_open === 'open-deleted'} />}
             <RefusedConfigDialog refused={refused} onPaste={handlePasteFromFactorio} onClose={closeRefused} />
         </>
     );

@@ -247,26 +247,31 @@ export function useBuildLibrary({
         setSharedShown(shared.pending);
     }
     const shared_replaces_blank = is_untouched && library.current_meta.name === null && !library.hasOtherTabChange();
+    const shared_deleted_elsewhere = library.banner.kind === 'deleted' || library.isDeletedElsewhere();
     const sharedTitle = useCallback((build: SharedBuild) => build.name
         ?? (build.config.setpoint.item === null ? UNTITLED_BUILD : itemTitle(build.config.setpoint.item, itemLabel)), [itemLabel]);
     const handleOpenShared = useCallback(() => {
         const build = shared.accept();
         if (!build) return;
+        const form = configToFormData(build.config);
+        if (library.hasOtherTabChange()) {
+            const opened = openBeside(form, build.name);
+            if (opened !== null) notify({ severity: 'info', text: openedBesideMessage(opened.previous_stays) });
+            return;
+        }
         saveDeparture();
         const previous = library.current_meta;
-        const replace_id = is_untouched && library.current_meta.name === null && !library.hasOtherTabChange()
-            ? previous.id
-            : undefined;
+        const replace_id = is_untouched && library.current_meta.name === null ? previous.id : undefined;
         // the build the link added, which its Undo takes out again (none when it took the empty build's place)
         const added: { id?: string } = {};
         const complete = offerUndoOfBuild(sharedOpenedMessage(sharedTitle(build)), {
             defer_announcement: true,
-            revert: (form) => restoreBuild({ meta: previous, form, remove_id: replace_id === undefined ? added.id : undefined }),
+            revert: (before) => restoreBuild({ meta: previous, form: before, remove_id: replace_id === undefined ? added.id : undefined }),
         });
-        added.id = library.addBuild(configToFormData(build.config), build.name, { replace_id }).id;
+        added.id = library.addBuild(form, build.name, { replace_id }).id;
         forgetBuild(added.id);
         handleBuildSwitched((back) => complete?.(back ? ANNOUNCEMENTS.itsClocksBack : undefined));
-    }, [saveDeparture, forgetBuild, shared, library, is_untouched, sharedTitle, offerUndoOfBuild, handleBuildSwitched, restoreBuild]);
+    }, [saveDeparture, forgetBuild, shared, library, openBeside, notify, is_untouched, sharedTitle, offerUndoOfBuild, handleBuildSwitched, restoreBuild]);
 
     const switcher: ComponentProps<typeof BuildSwitcher> = {
         ref: switcher_ref,
@@ -296,7 +301,7 @@ export function useBuildLibrary({
             open: shared.pending !== null,
             title: shared_shown ? sharedTitle(shared_shown) : '',
             summary: shared_shown ? sharedBuildSummary(shared_shown.config, itemLabel, { withItem: shared_shown.name !== null }) : '',
-            place_note: sharedPlaceNote(shared_replaces_blank, current_title),
+            place_note: sharedPlaceNote(shared_replaces_blank, current_title, shared_deleted_elsewhere),
             onOpen: handleOpenShared,
             onCancel: shared.cancel,
         },

@@ -241,7 +241,11 @@ async function runWayIn(way: WayIn) {
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
         return;
     }
-    // card-layout
+    // card-layout: open Getting started when the intro card is not already shown (e.g. Layout or filled build)
+    if (!screen.queryByRole('button', { name: 'Build in the Layout view' })) {
+        await click(header().getByLabelText('More options'));
+        await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Getting started'));
+    }
     await click(screen.getByRole('button', { name: 'Build in the Layout view' }));
 }
 
@@ -260,10 +264,7 @@ afterEach(() => {
 const OTHER_TAB_CASES: readonly { way: WayIn; start: 'form' | 'layout'; told: boolean }[] = [
     ...(['paste-form', 'paste-layout', 'file-form', 'file-layout', 'example-form', 'example-layout', 'shared', 'card-layout'] as const).flatMap(way =>
         ([true, false] as const).flatMap(told =>
-            (['form', 'layout'] as const)
-                // On an untouched Layout build, the intro card's "Build in the Layout view" is not applicable (already an empty Layout).
-                .filter(start => !(way === 'card-layout' && start === 'layout'))
-                .map(start => ({ way, start, told })),
+            (['form', 'layout'] as const).map(start => ({ way, start, told })),
         ),
     ),
 ];
@@ -281,9 +282,46 @@ describe('do not overwrite another tab build when an untouched build is replaced
         expect(localStorage.getItem(buildKey(start_id))).toBe(tab_a_text);
         const index = JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: { id: string; item: { name: string } | null }[] };
         expect(index.builds.find(b => b.id === start_id)?.item?.name).toBe('steel-plate');
-        if (way !== 'shared') {
-            expect(messageText()).toContain(OPENED_BESIDE_MESSAGE);
-        }
+        expect(messageText()).toContain(OPENED_BESIDE_MESSAGE);
+    });
+
+    it('keeps another tab save intact even when pressing Undo after opening a shared link', async () => {
+        const start_id = await setupUntouchedBuild('form');
+        // No other tab save yet -> shared link replaces in place or adds with Undo. Seed a saved build first so shared adds beside with Undo.
+        cleanup();
+        localStorage.clear();
+        sessionStorage.clear();
+        const saved_id = 'shared-undo-base';
+        const initial_text = serializeConfig(build({
+            setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 10, copies: 1 },
+            machines: [machine(1)], belts: [belt(1)], chests: [infinityChest(1)],
+            inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }), inserter(2)],
+        }));
+        localStorage.setItem(buildKey(saved_id), initial_text);
+        localStorage.setItem(LIBRARY_KEY, JSON.stringify({
+            version: 1,
+            builds: [{ id: saved_id, name: 'Original', item: itemRef('iron-gear-wheel'), createdAt: 1, openedAt: 1 }],
+        }));
+        sessionStorage.setItem(TAB_BUILD_KEY, saved_id);
+        await mountApp();
+        expect(activeBuildId()).toBe(saved_id);
+        expect(start_id).toBeTruthy();
+
+        await runWayIn('shared');
+        await waitFor(() => expect(activeBuildId()).not.toBe(saved_id), SLOW);
+
+        // Another tab edits and saves `saved_id` while the shared link is open in this tab
+        const tab_a_text = saveFromOtherTab(saved_id, false);
+
+        // Pressing Undo returns to `saved_id` without overwriting Tab A's saved bytes or index entry
+        const undo_btn = within(document.querySelector<HTMLElement>('[data-message]')!).getByRole('button', { name: 'Undo' });
+        await click(undo_btn);
+        await waitFor(() => expect(activeBuildId()).toBe(saved_id), SLOW);
+        await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+        expect(localStorage.getItem(buildKey(saved_id))).toBe(tab_a_text);
+        const index = JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: { id: string; item: { name: string } | null }[] };
+        expect(index.builds.find(b => b.id === saved_id)?.item?.name).toBe('steel-plate');
     });
 
     it.each(['paste-form', 'paste-layout', 'file-form', 'file-layout', 'example-form', 'example-layout', 'shared', 'card-layout'] as const)(
@@ -318,10 +356,10 @@ describe('do not overwrite another tab build when an untouched build is replaced
 });
 
 describe('deleted elsewhere does not falsely say the previous build stays in Your builds', () => {
-    const BESIDE_WAYS = ['new-build', 'paste-layout', 'file-layout', 'example-layout'] as const;
+    const BESIDE_WAYS = ['new-build', 'paste-layout', 'file-layout', 'example-layout', 'card-layout', 'shared'] as const;
     const DELETE_CASES = BESIDE_WAYS.flatMap(way => ([true, false] as const).map(told => ({ way, told })));
 
-    it.each(DELETE_CASES)('$way after another tab deleted the open build (told=$told) says it was deleted in another tab', async ({ way, told }) => {
+    it.each(DELETE_CASES)('$way after another tab deleted the open build (told=$told) says nothing false in dialog or banner', async ({ way, told }) => {
         const start_id = 'saved-open';
         const text = otherTabText();
         localStorage.setItem(buildKey(start_id), text);
@@ -345,6 +383,37 @@ describe('deleted elsewhere does not falsely say the previous build stays in You
         if (way === 'new-build') {
             await click(header().getByRole('button', { name: /Build: My build/i }));
             await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('New build'));
+        } else if (way === 'example-layout') {
+            const layout_json = JSON.stringify(cableBuild());
+            vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+                if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(MANIFEST) };
+                if (url.includes('layout')) return { ok: true, status: 200, text: async () => layout_json };
+                return { ok: true, status: 200, text: async () => grenadeSample };
+            }));
+            await click(header().getByLabelText('More options'));
+            await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Try an example…'));
+            const dialog = await screen.findByRole('dialog', { name: 'Try an example' }, SLOW);
+            // Dialog itself must not falsely promise the deleted build is not lost
+            expect(dialog.textContent).not.toContain('Your current build is not lost');
+            expect(dialog.textContent).toContain('was deleted in another tab');
+            await within(dialog).findByRole('button', { name: /Grenade/ }, SLOW);
+            await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
+            await click(within(dialog).getByRole('button', { name: /Grenade/ }));
+            await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
+            await waitFor(() => expect((document.getElementById('target-items-per-second') as HTMLInputElement)?.value).toBe('4'), SLOW);
+        } else if (way === 'shared') {
+            const parsed = ConfigSchema.parse(JSON.parse(grenadeSample));
+            const link = await encodeShareLink({ name: 'Shared Grenade', config: parsed }, '');
+            act(() => {
+                window.history.replaceState(null, '', link);
+                window.dispatchEvent(new HashChangeEvent('hashchange'));
+            });
+            const dialog = await screen.findByRole('dialog', {}, SLOW);
+            // Shared-link dialog must not falsely promise the deleted build stays as it is
+            expect(dialog.textContent).not.toContain('stays as it is');
+            expect(dialog.textContent).toContain('was deleted in another tab');
+            await click(within(dialog).getByRole('button', { name: 'Open build' }));
+            await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
         } else {
             await runWayIn(way);
         }
@@ -353,24 +422,29 @@ describe('deleted elsewhere does not falsely say the previous build stays in You
         expect(localStorage.getItem(buildKey(start_id))).toBeNull();
         const index = JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: { id: string }[] };
         expect(index.builds.some(b => b.id === start_id)).toBe(false);
-        expect(messageText()).toContain(OPENED_AFTER_DELETE_MESSAGE);
-        expect(messageText()).not.toContain('stays in Your builds');
+        if (way !== 'shared') {
+            expect(messageText()).toContain(OPENED_AFTER_DELETE_MESSAGE);
+            expect(messageText()).not.toContain('stays in Your builds');
+        }
     });
 
-    it('refuses cleanly on full storage when opening beside another tab build', async () => {
+    it.each(['card-layout', 'shared'] as const)('refuses cleanly on full storage when %s opens beside another tab build', async (way) => {
         const start_id = await setupUntouchedBuild('form');
         const tab_a_text = saveFromOtherTab(start_id, false);
         const setItem = localStorage.setItem.bind(localStorage);
-        vi.spyOn(localStorage, 'setItem').mockImplementation((k, v) => {
+        const spy = vi.spyOn(localStorage, 'setItem').mockImplementation((k, v) => {
             if (k === LEGACY_BUILD_KEY || k.startsWith('clock-generator-build:') || k === LIBRARY_KEY) throw new DOMException('quota', 'QuotaExceededError');
             setItem(k, v);
         });
+        try {
+            await runWayIn(way);
+            await act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
-        await runWayIn('card-layout');
-        await act(async () => { await Promise.resolve(); await Promise.resolve(); });
-
-        expect(activeBuildId()).toBe(start_id);
-        expect(localStorage.getItem(buildKey(start_id))).toBe(tab_a_text);
-        expect(messageText()).toContain(NEW_BUILD_NOT_SAVED_MESSAGE);
+            expect(activeBuildId()).toBe(start_id);
+            expect(localStorage.getItem(buildKey(start_id))).toBe(tab_a_text);
+            expect(messageText()).toContain(NEW_BUILD_NOT_SAVED_MESSAGE);
+        } finally {
+            spy.mockRestore();
+        }
     });
 });
