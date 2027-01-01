@@ -141,10 +141,11 @@ function observedStarts(plan: OrdinaryPlan, observation: OrdinaryObservation | D
 
     const first = check.first_check_failed === true;
     const pickup = check.failed_pickup_phases;
-    const reuse = !first && prior?.plan.ticks === ticks;
+    const early = first || !!pickup;
+    const reuse = !early && prior?.plan.ticks === ticks;
     if (trace.reused_long_run !== reuse || (first && (prior || trace.pickups.length || pickup))
-        || (first && (reduced || trace.interval || trace.mode !== "initial"))
-        || (check.holds && (first || !!pickup || check.failed_start_offset !== undefined))) return "different";
+        || (early && (reduced || trace.interval || trace.mode !== "initial"))
+        || (check.holds && (early || check.failed_start_offset !== undefined))) return "different";
     if (trace.mode !== "exhaustive" && trace.mode !== "retained"
         && (trace.exhaustive || check.start_phases_proven !== undefined || check.unresolved_start_phases !== undefined)) return "different";
 
@@ -161,16 +162,12 @@ function observedStarts(plan: OrdinaryPlan, observation: OrdinaryObservation | D
     if (trace.mode !== "retained" && trace.exhaustive_requested !== plan.request.prove_start_phases) return "different";
     // Even a failed capture enters afterTheLongRun. Only a holding capture returns before it.
     if (trace.mode === "initial") {
-        if (check.holds || !same(trace.judged_offsets, [0]) || check.start_phases_checked !== 1
-            || (!first && !pickup && (!plan.strict || reuse || reduced))) return "different";
-        if (pickup) {
-            if (check.failed_start_offset !== undefined) return "different";
-            const pickups = comparePickups(plan, trace, pickup);
-            return pickups === "matched" ? "failed" : pickups;
-        }
-        if (check.failed_start_offset !== 0 || (first && trace.pickups.length !== 0)
-            || (!first && trace.pickups.length !== 0 && comparePickups(plan, trace) !== "matched")) return "different";
-        return "failed";
+        if (check.holds || !same(trace.judged_offsets, [0]) || check.failed_start_offset !== 0
+            || check.start_phases_checked !== 1 || (!early && (!plan.strict || reuse || reduced))) return "different";
+        if (first) return "failed";
+        if (!pickup && trace.pickups.length === 0) return "failed";
+        const pickups = comparePickups(plan, trace, pickup);
+        return pickups === "matched" ? "failed" : pickups;
     }
     if (trace.mode === "retained") {
         const pickups = comparePickups(plan, trace);
@@ -185,13 +182,6 @@ function observedStarts(plan: OrdinaryPlan, observation: OrdinaryObservation | D
     }
     const offsets = trace.judged_offsets;
     const n = offsets.length;
-    if (pickup) {
-        if (check.holds || check.start_phases_checked !== 1 || check.failed_start_offset !== undefined
-            || check.start_phases_proven !== undefined || check.unresolved_start_phases !== undefined) return "different";
-        if (trace.mode === "sampled" && !same(offsets, expected)) return "different";
-        const pickups = comparePickups(plan, trace, pickup);
-        return pickups === "matched" ? "failed" : pickups;
-    }
     if (!n || check.start_phases_checked !== n || (!check.holds && check.failed_start_offset !== offsets[n - 1])) return "different";
     if (trace.mode === "exhaustive") {
         const length = counter?.window_cycle_ticks ?? period;

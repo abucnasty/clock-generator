@@ -208,9 +208,11 @@ describe("deferred moving pickup phase starts", () => {
         });
         const failed = completedAsBuiltCheck(config, windows, 24, quiet, to_long, 1);
         expect(pickups).toHaveBeenCalledTimes(1);
+        expect(failed.stock).toBeUndefined();
         expect(failed.check).toMatchObject({
             holds: false,
             failed_pickup_phases: { "inserter:1": [2, 0] },
+            failed_start_offset: 0,
             start_phases_checked: 1,
             pickup_phase_starts_checked: 1,
         });
@@ -221,9 +223,10 @@ describe("deferred moving pickup phase starts", () => {
         expect(failed.check.start_phases_proven).toBeUndefined();
         expect(failed.check.unresolved_start_phases).toBeUndefined();
 
-        // Pickup failure after exhaustive start proof also clears start_phases_proven and unresolved_start_phases.
+        // Pickup failure after exhaustive start proof also restores pre-long-run check state with no stock.
         const proved_failed = withStartPhaseProof(true, () => completedAsBuiltCheck(config, windows, 24, quiet, to_long, 1));
-        expect(proved_failed.check).toMatchObject({ holds: false, start_phases_checked: 1, failed_pickup_phases: { "inserter:1": [2, 0] } });
+        expect(proved_failed.stock).toBeUndefined();
+        expect(proved_failed.check).toMatchObject({ holds: false, start_phases_checked: 1, failed_start_offset: 0, failed_pickup_phases: { "inserter:1": [2, 0] } });
         expect(proved_failed.check.start_phases_proven).toBeUndefined();
         expect(proved_failed.check.unresolved_start_phases).toBeUndefined();
     }, 120_000);

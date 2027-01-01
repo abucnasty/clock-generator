@@ -1,11 +1,17 @@
+import fs from "fs";
+import path from "path";
 import {afterEach, expect, test, vi} from "vitest";
 import {OpenRange} from "../../../src/data-types";
+import { clock_run_proof } from "../../../src/crafting/assessment";
 import { FREE_RUNNING_CHECK_TICKS } from "../../../src/crafting/trial/trial-long-run";
 import { runAsBuiltCheck } from "../../../src/crafting/trial/trial-as-built";
-import { runClockOnBuild } from "../../../src/crafting/trial/trial-core";
+import { AS_BUILT_START_PHASES, runClockOnBuild } from "../../../src/crafting/trial/trial-core";
 import * as planning from "../../../src/crafting/plan/unclocked-run-build";
+import { timeStudyWindowsClock } from "../../../src/crafting/candidates/time-study-windows";
+import { importBlueprint, layoutBuildOfPaste, readLayoutBuild } from "../../../src/browser/index";
 import {SerializableClockWindows} from "../../../src/crafting/clock/clock";
 import {configOfLanePhaseControl, readControls, type LanePhaseConfig} from "../../game/builds/clock-controls";
+import {frontClockConfig, frontEntranceClockCases} from "../../game/builds/front-clock-fixtures";
 
 interface NativeControl {
     config: LanePhaseConfig;
@@ -130,4 +136,84 @@ test.each([{own: true}, {own: false}])("a lane start that fails over its cycle g
     // its output and repeat are those of the cycle that ends in 60
     expect(check).toMatchObject({holds: false, failed_pickup_phases: expect.any(Object), actual_output_items: 60, repeat_window_cycles: 1});
     expect(check.export_shortfalls).toBe(own ? lane : cycle);
+});
+
+test("a deferred moving-pickup failure reproduces the complete pre-long-run check object field for field across three failing builds", () => {
+    const toWindows = (serializable: SerializableClockWindows) => new Map(Object.entries(serializable).map(([id, ranges]) =>
+        [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
+    const assertWholeCheck = (
+        run: ReturnType<typeof runAsBuiltCheck>,
+        expected_check: Record<string, unknown>,
+    ) => {
+        expect(run.stock).toBeUndefined();
+        expect(Object.keys(run.check).sort()).toEqual(Object.keys(expected_check).sort());
+        expect(run.check).toStrictEqual({
+            ...expected_check,
+            [clock_run_proof]: { part: "first_span", status: "sampled", window_cycles: 1 },
+        });
+    };
+
+    // 1. over_hood_turbo_trace (belt-pickup-phases native control)
+    const native_config = { ...configOfLanePhaseControl(native.config), overrides: { ...native.config.overrides, terminal_swing_count: native.terminal_swings } };
+    const native_run = runAsBuiltCheck(native_config, toWindows(native.clock_windows), native.period, quiet, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS);
+    assertWholeCheck(native_run, {
+        holds: false,
+        actual_output_items: 60.8,
+        start_phases_checked: 1,
+        repeat_window_cycles: 5,
+        repeat_output_items: 304,
+        pickup_phase_starts_checked: 1,
+        target_production: { valid: false, shortfall: 16, output_items_per_window_cycle: 60.8, evidence: "repeating-cycle" },
+        output_basis: "long-run mean",
+        failed_pickup_phases: { "inserter:2": [0, 4] },
+        failed_start_offset: 0,
+    });
+
+    // 2. front-entrance-turbo-mirrored-moving-different-items (backward_scheduling_2 windows)
+    const front_variant = frontEntranceClockCases("different-items").find(it => it.name === "front-entrance-turbo-mirrored-moving-different-items")!;
+    const front_base = frontClockConfig(front_variant);
+    if (front_base instanceof Promise) throw new Error("Expected synchronous entrance config");
+    const front_config = { ...front_base, overrides: { ...front_base.overrides, terminal_swing_count: 1 } };
+    const front_windows = toWindows({ "inserter:1": [{ start: 52, end: 52 }], "inserter:2": [{ start: 2, end: 43 }] });
+    const front_run = runAsBuiltCheck(front_config, front_windows, 160, quiet, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS);
+    assertWholeCheck(front_run, {
+        holds: false,
+        actual_output_items: 0,
+        start_phases_checked: 1,
+        repeat_window_cycles: undefined,
+        repeat_output_items: undefined,
+        pickup_phase_starts_checked: 1,
+        target_production: { valid: false, shortfall: 16, output_items_per_window_cycle: 0, evidence: "sample" },
+        output_basis: "one period",
+        failed_pickup_phases: { "inserter:2": [0, 4] },
+        failed_start_offset: 0,
+    });
+
+    // 3. military-science Layout build (time_study_windows)
+    const resources = path.resolve(__dirname, "../../../resources");
+    const data = JSON.parse(fs.readFileSync(path.join(resources, "data-filtered.json"), "utf8"));
+    const stem = path.join(resources, "config-samples/science/military/military-240");
+    const blueprint_text = fs.readFileSync(`${stem}-build.blueprint`, "utf8").trim();
+    const answers = JSON.parse(fs.readFileSync(`${stem}-build.answers`, "utf8"));
+    const pasted = importBlueprint(blueprint_text, answers, data);
+    if (pasted.kind !== "build") throw new Error(`Expected military layout build: ${pasted.problem}`);
+    const layout = layoutBuildOfPaste(blueprint_text, answers, pasted, data, { items_per_second: answers.setpoint.items_per_second });
+    if ("kind" in layout) throw new Error(`Expected military layout paste: ${layout.problem}`);
+    const read = readLayoutBuild(layout, data);
+    if (read.kind !== "read" || read.status !== "ready") throw new Error(`Expected ready military layout: ${read.kind}`);
+    const time_study = timeStudyWindowsClock(read.config, { logger: quiet, verify_as_built: true });
+    const military_run = runAsBuiltCheck(read.config, toWindows(time_study.clock_windows), time_study.simulation_duration.ticks,
+        quiet, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS, undefined, true);
+    assertWholeCheck(military_run, {
+        holds: false,
+        actual_output_items: 320,
+        start_phases_checked: 1,
+        repeat_window_cycles: 4,
+        repeat_output_items: 1280,
+        pickup_phase_starts_checked: 1,
+        target_production: { valid: false, shortfall: 1280, output_items_per_window_cycle: 320, evidence: "repeating-cycle" },
+        output_basis: "long-run mean",
+        failed_pickup_phases: { "inserter:1": [0, 4] },
+        failed_start_offset: 0,
+    });
 });
