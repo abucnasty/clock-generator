@@ -407,7 +407,8 @@ export function decideBuildSync(state: BuildSyncState, stored: StoredBuildStatus
     const brought_back = stored.kind === 'brought-back';
     const stored_text = stored.kind === 'newer' || stored.kind === 'brought-back' ? stored.text : state.last_text;
     const cleared_deleted: BuildSyncNotice = brought_back || state.deleted_elsewhere ? 'dismiss-deleted' : 'none';
-    const warned = present_newer && state.conflict.status !== 'none' && state.conflict.text === stored_text;
+    const shown = buildSyncBanner(state);
+    const warned = present_newer && shown.kind === 'conflict' && shown.stored_text === stored_text;
 
     if (stored.kind === 'gone') {
         if (action.kind === 'nothing') {
@@ -433,7 +434,9 @@ export function decideBuildSync(state: BuildSyncState, stored: StoredBuildStatus
             : action.kind === 'rename'
                 ? { status: 'raised' as const, text: stored_text! }
                 : nextConflict(state.conflict, { kind: 'event', text: stored_text! })
-        : NO_CONFLICT;
+        : action.kind === 'nothing' && unsaved_edit && !state.storage_full && stored_text !== null
+            ? { status: 'raised' as const, text: stored_text }
+            : NO_CONFLICT;
     const notice: BuildSyncNotice = brought_back ? 'dismiss-deleted' : present_same ? cleared_deleted : 'none';
     if (action.kind === 'rename') {
         return make('index', { last_text: state.last_text, deleted_elsewhere: false, storage_full: false, unsaved_edit, conflict }, notice);

@@ -446,3 +446,52 @@ describe('buildSyncBanner', () => {
         expect(buildSyncBanner(state)).toEqual(expected);
     });
 });
+
+it('decideBuildSync satisfies overwrite and unsaved-banner invariants across all state combinations', () => {
+    const conflicts: ConflictState[] = [
+        NO_CONFLICT,
+        { status: 'raised', text: 'v2' },
+        { status: 'quiet', text: 'v2' },
+        { status: 'raised', text: 'other' },
+        { status: 'quiet', text: 'other' },
+    ];
+    const stored_cases: StoredBuildStatus[] = [
+        { kind: 'same' },
+        { kind: 'newer', text: 'v2' },
+        { kind: 'gone' },
+        { kind: 'brought-back', text: 'v1', same: true },
+        { kind: 'brought-back', text: 'v2', same: false },
+    ];
+    const actions: BuildSyncAction[] = [
+        { kind: 'edit', text: 'e1' },
+        { kind: 'rename', form_text: 'e1' },
+        { kind: 'rename', form_text: 'v1' },
+        { kind: 'nothing', form_text: 'e1' },
+        { kind: 'nothing', form_text: 'v1' },
+    ];
+    let checked = 0;
+    for (const storage_full of [false, true]) {
+        for (const conflict of conflicts) {
+            for (const unsaved_edit of [false, true]) {
+                for (const deleted_elsewhere of [false, true]) {
+                    const state: BuildSyncState = { last_text: 'v1', storage_full, conflict, unsaved_edit, deleted_elsewhere };
+                    const before_banner = buildSyncBanner(state);
+                    for (const stored of stored_cases) {
+                        const present_newer = stored.kind === 'newer' || (stored.kind === 'brought-back' && !stored.same);
+                        for (const action of actions) {
+                            const decision = decideBuildSync(state, stored, action);
+                            checked++;
+                            if (present_newer && decision.write === 'text-then-index') {
+                                expect(before_banner, JSON.stringify({ state, stored, action })).toMatchObject({ kind: 'conflict', stored_text: stored.text });
+                            }
+                            if (decision.write === 'none' && decision.next.unsaved_edit) {
+                                expect(buildSyncBanner(decision.next).kind, JSON.stringify({ state, stored, action })).not.toBe('none');
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    expect(checked).toBe(1000);
+});

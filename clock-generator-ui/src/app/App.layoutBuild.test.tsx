@@ -1075,21 +1075,24 @@ it('holds an edit when another tab saved newer content without warning yet, and 
     await waitFor(() => expect(sessionStorage.getItem(TAB_BUILD_KEY)).not.toBe(id), SLOW);
 });
 
-it('shows storage full instead of conflict when renaming hits quota during a conflict, and restores the conflict banner once storage works', async () => {
-    await openCable();
+it('shows storage full instead of conflict when renaming hits quota during a conflict, and holds the next edit until conflict is shown', async () => {
+    const now = await openCable();
     const id = sessionStorage.getItem(TAB_BUILD_KEY)!, key = buildKey(id);
     const original = JSON.parse(localStorage.getItem(key)!) as LayoutBuild;
     const v15 = JSON.stringify({ ...original, setpoint: { ...original.setpoint, items_per_second: 15 } });
-    // Remote saves 15 -> conflict active; rename hits full list write -> storage full wins over conflict
+    // Remote saves 15 -> conflict active; rename hits full list write -> storage full hides conflict
     localStorage.setItem(key, v15);
     const full = fullStorageFor(LIBRARY_KEY);
     await act(async () => { page.renameBuild!('Blocked rename'); });
     await waitFor(() => expect(message()).toContain(STORAGE_FULL_MESSAGE), SLOW);
     full.mockRestore();
-    // Next rename succeeds -> storage_full clears and the conflict banner reappears automatically
-    await act(async () => { page.renameBuild!('Saved rename'); });
-    await waitFor(() => expect(message()).toContain(CHANGED_ELSEWHERE_MESSAGE), SLOW);
+    // An edit while storage full hid the conflict must NOT overwrite 15; it shows the unsaved conflict banner instead
+    await act(async () => { now().edit(setEntityAdditions([1], { crafting_speed: 2 })); });
+    expect(localStorage.getItem(key)).toBe(v15);
+    await waitFor(() => expect(message()).toContain(CHANGED_ELSEWHERE_UNSAVED_MESSAGE), SLOW);
     expect(screen.getByRole('button', { name: LOAD_OTHER_TAB_LABEL })).toBeTruthy();
+    // Next rename keeps 15 and saves the name
+    await act(async () => { page.renameBuild!('Saved rename'); });
     expect(localStorage.getItem(key)).toBe(v15);
     expect(listedBuild(id)).toMatchObject({ name: 'Saved rename' });
 });
