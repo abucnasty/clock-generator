@@ -21,6 +21,8 @@ interface LayoutEntityPictureProps {
     scene: RouteScene;
     /** The keys of the selected entities. One that is not in the scene is not drawn */
     selection: ReadonlySet<string>;
+    /** Draws the selection thin and grey, where something laid over the picture has to stand out from it */
+    quiet_selection?: boolean;
     /** `at`: where it was clicked, in tiles; left out where the keys, a box, or a click with Shift or Ctrl selected */
     onSelectionChange(selection: ReadonlySet<string>, at?: { x: number; y: number }): void;
     /** Called when selecting the same non-empty selection again (for example tapping an already-selected entity) */
@@ -115,6 +117,7 @@ function outlined({ ctx, boxOf }: PictureSurface, rects: readonly TileRect[], pa
     }
 }
 const SELECTED = [{ colour: LAYOUT_MARKS.selection.dark, width: 7 }, { colour: LAYOUT_MARKS.selection.light, width: 4 }];
+const QUIET_SELECTED = [{ colour: LAYOUT_MARKS.selection.dark, width: 3 }, { colour: '#93a2b5', width: 1.5 }];
 const RING = [{ colour: FOCUS_RING, width: 3 }];
 
 /**
@@ -122,7 +125,7 @@ const RING = [{ colour: FOCUS_RING, width: 3 }];
  * layers and tools (utils/layoutTools.ts). It draws on up to three canvases, so that each is drawn only for what changed:
  * the entities, then what stands still over them (layers, selection, tool, focus), then the layers that move.
  */
-export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSelectSame, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onSizeChange, onFitted, zoom_slot, show_locator = true, hide_fit = false, slot_only = false, hold_fit = true, keep_center_on_resize = false, hold_screen_place = false, map = false, removal = null, onRemovalHandled, ref }: LayoutEntityPictureProps) {
+export function LayoutEntityPicture({ scene, selection, quiet_selection = false, onSelectionChange, onSelectSame, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onSizeChange, onFitted, zoom_slot, show_locator = true, hide_fit = false, slot_only = false, hold_fit = true, keep_center_on_resize = false, hold_screen_place = false, map = false, removal = null, onRemovalHandled, ref }: LayoutEntityPictureProps) {
     const icons = useRouteIcons();
     const at = useLayoutCamera({ scene, height, view: owned, onViewChange, onSizeChange, zoom_slot, hold_fit, show_locator, keep_center_on_resize, hold_screen_place });
     const { frame, size, camera, min_zoom, view, setView, zoomStep, uncovered, page_place_ref } = at;
@@ -190,7 +193,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSel
     const trail = useRef<{ presses: { from: string; arrow: string }[]; selection: ReadonlySet<string> }>({ presses: [], selection });
 
     // what the handle, the session and a repaint read: always the last picture on the page
-    const shown = useRef({ scene, selection, camera, size, layers, ring, options, spoken });
+    const shown = useRef({ scene, selection, quiet_selection, camera, size, layers, ring, options, spoken });
     /** Has a screen reader read this. Words repeated immediately get a trailing space; during cursor hover they wait until movement stops. */
     const sayNow = useCallback((text: string, onSaid?: () => void) => {
         setSpoken(text === shown.current.spoken ? `${text}\u00a0` : text);
@@ -225,11 +228,11 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSel
     }, [removal, scene.items.length, focus, labelOf, clearCursorSay, sayNow, onRemovalHandled]);
     const session = useRef<ToolSession>({});
     /** What stands still of a selection of many as it was last drawn: a drag would draw hundreds of beacons, outlines and ends again for each step */
-    const still = useRef<{ of: Pick<typeof shown.current, 'scene' | 'selection' | 'camera' | 'size' | 'options' | 'layers'>; canvases: HTMLCanvasElement[] } | null>(null);
+    const still = useRef<{ of: Pick<typeof shown.current, 'scene' | 'selection' | 'quiet_selection' | 'camera' | 'size' | 'options' | 'layers'>; canvases: HTMLCanvasElement[] } | null>(null);
     const paintMarks = useCallback((again = false) => {
         const context = marks.current === null ? null : contextOf(marks.current, shown.current.size);
         if (context === null) return;
-        const { scene, selection, camera, size, layers, ring, options } = shown.current;
+        const { scene, selection, quiet_selection, camera, size, layers, ring, options } = shown.current;
         context.clearRect(0, 0, size.width, size.height);
         const surface = surfaceOf(context, scene, camera, size, options, performance.now());
         const paint = (it: { paint?(surface: PictureSurface): void }) => {
@@ -248,11 +251,11 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSel
         };
         const below = (ctx: CanvasRenderingContext2D) => paintSelectedBeacons(ctx, scene, selection, camera, options);
         const above = (ctx: CanvasRenderingContext2D) => {
-            outlined(surfaceOf(ctx, scene, camera, size, options, 0), [...selection].flatMap(key => scene.by_key.get(key)?.rect ?? []), 1, SELECTED);
+            outlined(surfaceOf(ctx, scene, camera, size, options, 0), [...selection].flatMap(key => scene.by_key.get(key)?.rect ?? []), 1, quiet_selection ? QUIET_SELECTED : SELECTED);
             paintSelectedEnds(ctx, scene, selection, camera, options);
         };
         const kept = still.current?.of;
-        if (kept?.scene !== scene || kept.selection !== selection || kept.camera !== camera || kept.size !== size || kept.options !== options || kept.layers !== layers) still.current = null;
+        if (kept?.scene !== scene || kept.selection !== selection || kept.quiet_selection !== quiet_selection || kept.camera !== camera || kept.size !== size || kept.options !== options || kept.layers !== layers) still.current = null;
         const width = Math.ceil(size.width), height = Math.ceil(size.height);
         if (again && still.current === null && selection.size > 1) {
             // one canvas where no layer is drawn between the two
@@ -263,7 +266,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSel
                 part(made.context);
                 return [made.canvas];
             });
-            if (canvases.length === parts.length) still.current = { of: { scene, selection, camera, size, options, layers }, canvases };
+            if (canvases.length === parts.length) still.current = { of: { scene, selection, quiet_selection, camera, size, options, layers }, canvases };
         }
         if (still.current === null) {
             below(context);
@@ -351,7 +354,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSel
 
     // before the tool starts and before anything is painted
     useLayoutEffect(() => {
-        shown.current = { scene, selection, camera, size, layers, ring, options, spoken };
+        shown.current = { scene, selection, quiet_selection, camera, size, layers, ring, options, spoken };
         actions.current = { select, selectAndShow, fit };
     });
     useLayoutEffect(() => {
@@ -367,7 +370,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSel
         };
     }, [used, handle, paintMarks, letGo]);
     useLayoutEffect(() => { onFitted?.(camera); }, [camera, onFitted]);
-    useLayoutEffect(() => paintMarks(), [paintMarks, scene, selection, camera, size, layers, ring, options]);
+    useLayoutEffect(() => paintMarks(), [paintMarks, scene, selection, quiet_selection, camera, size, layers, ring, options]);
 
     // the layers that move: each frame draws them alone
     const has_moving = layers.some(layer => layer.moving);

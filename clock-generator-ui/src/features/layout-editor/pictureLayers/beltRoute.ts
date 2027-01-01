@@ -17,9 +17,9 @@ export interface BeltTraceRoute {
     gates: readonly TileRect[];
     /** The inserters that use it, and the machines and chests at their other ends */
     beside_certain: readonly TileRect[];
-    /** Those of them that may use the other lane instead */
+    /** Those of them that may use the other lane instead, or nothing of this belt */
     beside_uncertain: readonly TileRect[];
-    /** Where one lane ends because it runs into a belt from the side, or is fed from there */
+    /** Where one lane ends because it runs into a belt from the side */
     stops: readonly Point[];
     /** Null for the whole belt */
     lane: Lane | null;
@@ -43,6 +43,9 @@ export function trackPointAt({ from, to, via = { x: (from.x + to.x) / 2, y: (fro
     };
 }
 
+/** At fewer pixels for each tile a click does not say which lane it means: half a belt is then less than 6 pixels wide */
+export const LANE_CLICK_TILE_PX = 12;
+
 /** The lane of a belt or an underground end that is nearest to a point; null on its centre line, and for a splitter or a loader */
 export function beltLaneAt(piece: RoutePiece, point: Point): Lane | null {
     if (piece.kind !== 'belt' && piece.kind !== 'underground') return null;
@@ -61,7 +64,7 @@ function isSideFeedEdge(from: RoutePiece, to: RoutePiece): boolean {
     return (from.direction - to.direction) % 8 !== 0;
 }
 
-/** The pieces that a lane keeps its number on, from one piece in both directions, and the side feeds where it ends */
+/** The pieces that a lane keeps its number on, from one piece in both directions, and the side feed where it ends. A belt that joins from the side ends nothing here */
 function stretchWithoutSideFeeds(pieces: readonly RoutePiece[], start: number): Pick<BeltTraceRoute, 'pieces' | 'stops'> {
     const by_number = new Map(pieces.map(piece => [piece.entity_number, piece]));
     const reached = new Set<number>();
@@ -75,14 +78,15 @@ function stretchWithoutSideFeeds(pieces: readonly RoutePiece[], start: number): 
         const edges = [...(piece.outputs ?? []).map(next => [piece, by_number.get(next)]), ...(piece.inputs ?? []).map(before => [by_number.get(before), piece])];
         for (const [from, to] of edges) {
             if (from === undefined || to === undefined) continue;
-            if (isSideFeedEdge(from, to)) stops.set(`${from.entity_number}:${to.entity_number}`, { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 });
-            else pending.push(from.entity_number, to.entity_number);
+            if (isSideFeedEdge(from, to)) {
+                if (from === piece) stops.set(`${from.entity_number}:${to.entity_number}`, { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 });
+            } else pending.push(from.entity_number, to.entity_number);
         }
     }
     return { pieces: pieces.filter(piece => reached.has(piece.entity_number)), stops: [...stops.values()] };
 }
 
-/** How an arm uses a lane: for certain, or perhaps the other lane instead. Null where it does not use it */
+/** How an arm uses a lane: for certain, or perhaps the other lane or nothing instead. Null where it does not use it */
 type LaneUse = 'certain' | 'uncertain' | null;
 
 /** The belt piece, machine or chest at an arm's end: what holds the point, else what reaches into its tile, as a narrow vehicle does */
@@ -92,7 +96,7 @@ function standsAt(scene: RouteScene, { x, y }: Point): SceneItem | undefined {
     return within(0) ?? within(0.49);
 }
 
-/** By what the piece under the pickup can have on its two lanes, and what the filters let through */
+/** By what the piece under the pickup can have on its two lanes, and what the filters let through: filters that are not known make nothing certain */
 function pickupUseOf({ lanes }: RoutePiece, lane: Lane, filters: SceneInserter['filters']): LaneUse {
     if (lanes === undefined) return 'uncertain';
     const [own, other] = [lanes[lane - 1], lanes[2 - lane]].map(({ items, not_known }) => {
@@ -100,7 +104,7 @@ function pickupUseOf({ lanes }: RoutePiece, lane: Lane, filters: SceneInserter['
         return { takes, nothing: !takes && not_known !== true };
     });
     if (own.nothing) return null;
-    return own.takes && other.nothing ? 'certain' : 'uncertain';
+    return own.takes && other.nothing && filters?.not_known !== true ? 'certain' : 'uncertain';
 }
 
 /** The inserters that use a lane of these pieces, and the machines and chests at their other ends, each with whether that is certain */
@@ -136,7 +140,7 @@ function summaryOf(lane: Lane, users: ReadonlyMap<SceneItem, boolean>, stops: bo
     return [
         `Lane ${lane}: ${countOf(item => item.kind === 'inserter', 'inserter')}`,
         countOf(item => item.kind === 'box' && item.box.kind === 'machine', 'machine'),
-        ...([...users.values()].includes(false) ? ['Dashed outlines may use the other lane.'] : []),
+        ...([...users.values()].includes(false) ? ['Dashed outlines may not use this lane.'] : []),
         ...(stops ? ['Stopped at side feed.'] : []),
     ].join(' · ');
 }
@@ -144,7 +148,7 @@ function summaryOf(lane: Lane, users: ReadonlyMap<SceneItem, boolean>, stops: bo
 /**
  * The way of a whole belt, or of one lane of it from the piece that was chosen: the one source of the picture and the
  * settings. Who uses a lane comes from the picture and the last read alone, so an open question hides nothing. A lane ends
- * at a side feed. Drills are not in it, since the read does not say on which piece one drops.
+ * where its belt runs into another from the side. Drills are not in it, since the read does not say on which piece one drops.
  */
 export function beltTraceRouteOf(scene: RouteScene, entities: readonly EditorEntity[], belt: EntityOf<'belt'>, lane: Lane | null, { drop_lanes }: Pick<BuildFacts, 'drop_lanes'>): BeltTraceRoute {
     const key = beltKeyOf(scene, belt);

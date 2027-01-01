@@ -301,6 +301,21 @@ it('follows the other lane of the same piece by a click, and no lane after a cli
     expect(tracedLane()).toBeNull();
 });
 
+it.each([[11.9, null], [12, '1']] as const)('a click on a lane where a tile is %s pixels wide follows lane %s, and always selects the belt', async (tile_px, lane) => {
+    const now = await openBuild(turnedBuild());
+    await selectBelt(now, 5);
+    await follow(2);
+    await act(async () => { now().setCamera({ ...now().shown_camera!, zoom: tile_px / LAYOUT_TILE_PX }); });
+    const { surface, pointAt } = overPicture(now);
+    const pointer = { ...pointAt(2.72, 0.5), button: 0, pointerId: 1, pointerType: 'mouse' };
+    await act(async () => {
+        fireEvent.pointerDown(surface, { ...pointer, buttons: 1 });
+        fireEvent.pointerUp(surface, { ...pointer, buttons: 0 });
+    });
+    expect([now().selected?.entity_number, tracedLane()]).toEqual([5, lane]);
+    expect(document.querySelector('[data-belt-route]')).not.toBeNull();
+});
+
 /** Two belts to the east, one under the other; belt 1 is the upper one */
 const twoBelts = () => gearBuild([0.5, 1.5].map(y => at('turbo-transport-belt', 0.5, y, { direction: 4 })));
 /** What the picture shows, by the belt and the lane, and what the settings say */
@@ -379,12 +394,15 @@ it('names who uses a lane while a question is open, stops at a side feed, and st
     expect(now().open_questions.length).toBeGreaterThan(0);
 
     await selectBelt(now, 5);
-    expect(await follow(1)).toBe('Lane 1: 0 inserters · 0 machines · Stopped at side feed.');
-    expect(await follow(2)).toBe('Lane 2: 1 inserter · 1 machine · Stopped at side feed.');
+    // a belt joins this one from the side, and its own lanes run on
+    expect(await follow(1)).toBe('Lane 1: 0 inserters · 0 machines');
+    expect(document.querySelector('[data-belt-side-feed-stop]')).toBeNull();
+    expect(await follow(2)).toBe('Lane 2: 1 inserter · 1 machine');
     await selectBelt(now, 1);
     expect(await follow(1)).toBe('Lane 1: 0 inserters · 0 machines · Stopped at side feed.');
     const feeder = 'Lane 2: 1 inserter · 1 machine · Stopped at side feed.';
     expect(await follow(2)).toBe(feeder);
+    expect(document.querySelector('[data-belt-side-feed-stop]')).not.toBeNull();
 
     // the pointer on the belt that this one feeds, which is the same belt by its number
     const { surface, pointAt } = overPicture(now);
@@ -430,5 +448,5 @@ it.each([['exit', 4.5, 4], ['entrance', 1.5, 3]] as const)('stops a lane at a si
     await selectBelt(now, 1);
     expect(await follow(2)).toBe('Lane 2: 1 inserter · 1 machine · Stopped at side feed.');
     await selectBelt(now, receiver);
-    expect(await follow(2)).toBe('Lane 2: 0 inserters · 0 machines · Stopped at side feed.');
+    expect(await follow(2)).toBe('Lane 2: 0 inserters · 0 machines');
 });

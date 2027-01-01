@@ -61,7 +61,7 @@ function ownDetailsOf(entity: PicturedRecord): EntityDetails {
         const set = entity.circuit_set?.filters;
         const items = set ?? rows.flatMap(row => row.kind === 'counts' ? [row.item] : []);
         const not_known = set === null || (set === undefined && rows.some(row => row.kind === 'blocks'));
-        return { ...(items.length > 0 && { filters: { items, ...(filter_mode === 'blacklist' && { excludes: true }), ...(not_known && { not_known }) } }), ...(override_stack_size !== undefined && { hand: override_stack_size }) };
+        return { ...((items.length > 0 || not_known) && { filters: { items, ...(filter_mode === 'blacklist' && { excludes: true }), ...(not_known && { not_known }) } }), ...(override_stack_size !== undefined && { hand: override_stack_size }) };
     }
     const [held] = kind === 'chest' ? listOf(entity.infinity_settings?.filters).flatMap(itemOf) : [];
     const modules = modulesOf(entity);

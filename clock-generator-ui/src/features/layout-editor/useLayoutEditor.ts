@@ -15,6 +15,7 @@ import { entityKey, entitySceneOf } from '@/utils/layoutEntityScene';
 import type { RouteCamera } from '@/utils/layoutRouteCamera';
 import type { PictureHandle } from '@/utils/layoutTools';
 import { countOf } from '@/utils/undoSnapshot';
+import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { entriesOf, type BuildEditor, type Editor, type EditorPart, type HeldTool } from './editorPart';
 import { buildStateOf, SETTLED_LAYOUT_WAIT, type BuildState, type LayoutWait } from './model/buildState';
 import { publishBuildState } from './model/buildStateStore';
@@ -23,7 +24,7 @@ import { isEmptyBuild, readEntityTypeMapOf, useBuildFacts } from './model/facts'
 import { overridesOf } from './model/overrides';
 import { readHandOf } from './model/resolved';
 import { canUseCommand, canUseTool, useIsNarrow } from './narrow';
-import { beltLaneAt } from './pictureLayers/beltRoute';
+import { beltLaneAt, LANE_CLICK_TILE_PX } from './pictureLayers/beltRoute';
 import type { ChoiceStorage } from './pictureLayers/pictureChoices';
 import { useMachineRates, useSetpointLimits } from './pictureLayers/useMachineRates';
 import { usePictureCamera } from './pictureLayers/usePictureCamera';
@@ -318,10 +319,13 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
 
     // the picture has its entities by key
     const selected_keys = useMemo(() => new Set([...selection].map(entityKey)), [selection]);
-    /** A click on a lane of a belt also follows that lane from there; one between the lanes shows the whole belt */
+    /** A click on a lane of a belt also follows that lane from there; one between the lanes, or on a belt too small to aim at a lane, shows the whole belt */
     const followClicked = useCallback(([key]: ReadonlySet<string>, at?: { x: number; y: number }) => {
-        const item = current.current.scene.by_key.get(key);
-        if (at !== undefined && item?.kind === 'piece') followLane(item.piece.entity_number, beltLaneAt(item.piece, at));
+        const { scene, shown_camera } = current.current;
+        const item = scene.by_key.get(key);
+        if (at === undefined || item?.kind !== 'piece') return;
+        const is_aimed = shown_camera !== null && shown_camera.zoom * LAYOUT_TILE_PX >= LANE_CLICK_TILE_PX;
+        followLane(item.piece.entity_number, is_aimed ? beltLaneAt(item.piece, at) : null);
     }, [followLane]);
     const selectKeys = useCallback((keys: ReadonlySet<string>, at?: { x: number; y: number }) => {
         select(current.current.entities.filter(({ key }) => keys.has(key)).map(({ entity_number }) => entity_number));

@@ -63,7 +63,7 @@ it('shows only counting blueprint inserter filters in index order, matching the 
         filter_mode: 'blacklist',
         filters: [{ index: 1, name: 'iron-plate', quality: 'rare', comparator: '>=' }],
     });
-    expect(entitySceneInputOf({ build: only_ignored, read: null }).details.get(2)?.filters).toBeUndefined();
+    expect(entitySceneInputOf({ build: only_ignored, read: null }).details.get(2)?.filters).toEqual({ items: [], excludes: true, not_known: true });
 });
 
 it('adds the numbers, the speeds, the hands, the reach of a beacon and what is on each lane from the read', () => {

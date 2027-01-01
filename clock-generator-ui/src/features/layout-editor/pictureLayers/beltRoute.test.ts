@@ -4,7 +4,7 @@ import type { LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
 import { itemRef, placeEntities, type LayoutEdit, type NewEntity } from 'clock-generator/light';
 import { buildExampleLayout, exampleAnswersPath, exampleBlueprintPath, type ExampleAnswers } from '../../../../scripts/example-layout.ts';
 import { EXAMPLES } from '../../../../scripts/examples.ts';
-import { allowsItem, beltReadOf, cableLayout, carriesItems, makesRecipe, withRecord } from '@/test/layoutBuild';
+import { allowsItem, beltReadOf, cableLayout, carriesItems, makesRecipe, withCircuits, withRecord } from '@/test/layoutBuild';
 import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
 import { entitySceneInputOf } from '@/utils/layoutEntityDetails';
 import { entitySceneOf } from '@/utils/layoutEntityScene';
@@ -69,6 +69,17 @@ const CASES: Case[] = [
         name: 'a filter row that is not read says nothing of the other lane',
         build: withRecord(built(taker, carriesItems(1, iron, copper)), 2, { use_filters: true, filters: [{ index: 1, name: 'iron-plate', comparator: '=' }, { index: 2, name: 'copper-plate', quality: 'normal', comparator: '>' }] }),
         solid: none, dashed: [[2, 3], [2, 3]],
+    },
+    { name: 'filters that a circuit sets, beside an empty lane', build: withCircuits(built(taker, carriesItems(1, iron, null)), 2, ['filters']), solid: none, dashed: [[2, 3], []] },
+    {
+        name: 'one filter row, which is not read, beside an empty lane',
+        build: withRecord(built(taker, carriesItems(1, iron, null)), 2, { use_filters: true, filters: [{ index: 1, name: 'copper-plate', quality: 'normal', comparator: '>' }] }),
+        solid: none, dashed: [[2, 3], []],
+    },
+    {
+        name: 'a filter row that is read and one that is not, beside an empty lane',
+        build: withRecord(built(taker, carriesItems(1, null, iron)), 2, { use_filters: true, filters: [{ index: 1, name: 'iron-plate', comparator: '=' }, { index: 2, name: 'copper-plate', quality: 'normal', comparator: '>' }] }),
+        solid: none, dashed: [[], [2, 3]],
     },
     {
         name: 'each pickup by its own tile: nothing is on the belt before the drop on tile 3',

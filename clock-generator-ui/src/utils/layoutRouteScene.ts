@@ -26,7 +26,7 @@ export interface SceneMarks {
 export type SceneInserter = LayoutInserter & {
     /** Its prototype, whose arm is drawn */
     name?: string;
-    /** The items its filters name; `excludes`: it takes all others. `not_known`: a circuit sets them, or a row is none that the import reads, so it can take more */
+    /** The items its filters name; `excludes`: it takes all others. `not_known`: a circuit sets them, or a row is none that the import reads, so it can take more, or less; `items` can be empty then */
     filters?: { items: readonly ItemRef[]; excludes?: boolean; not_known?: true };
     /** How many items its hand takes */
     hand?: number;
