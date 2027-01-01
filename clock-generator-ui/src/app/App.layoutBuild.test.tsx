@@ -928,6 +928,15 @@ it('takes the message of a build deleted in another tab away when an edit saves 
     expect(listedBuild(id)).toBeDefined();
 });
 
+/** The browser has no room for what is saved under `full_key` */
+function fullStorageFor(full_key: string) {
+    const setItem = localStorage.setItem.bind(localStorage);
+    return vi.spyOn(localStorage, 'setItem').mockImplementation((name, value) => {
+        if (name === full_key) throw new Error('quota exceeded');
+        setItem(name, value);
+    });
+}
+
 it.each([
     ['an edit', 'its text'], ['an edit', 'the list'], ['a new name', 'its text'], ['a new name', 'the list'],
 ])('after a deletion in another tab, warns when %s cannot save %s, and the next one saves the build again', async (by, part) => {
@@ -938,12 +947,7 @@ it.each([
         if (by === 'an edit') now().edit(setEntityAdditions([1], { crafting_speed: speed++ }));
         else page.renameBuild!('Cable kept');
     });
-    const full_key = part === 'the list' ? LIBRARY_KEY : key;
-    const setItem = localStorage.setItem.bind(localStorage);
-    const full = vi.spyOn(localStorage, 'setItem').mockImplementation((name, value) => {
-        if (name === full_key) throw new Error('quota exceeded');
-        setItem(name, value);
-    });
+    const full = fullStorageFor(part === 'the list' ? LIBRARY_KEY : key);
     await change();
     await waitFor(() => expect(message()).toContain(STORAGE_FULL_MESSAGE), SLOW);
     // the list never names a build whose text is not saved
@@ -953,6 +957,29 @@ it.each([
     await waitFor(() => expect(message()).toContain(SAVED_AGAIN_MESSAGE), SLOW);
     expect(localStorage.getItem(key)).not.toBeNull();
     expect(listedBuild(id)).toMatchObject({ name: by === 'an edit' ? null : 'Cable kept' });
+});
+
+it.each(['nothing', 'its text', 'the list'])('keeps what another tab saved after it brought the build back, when the build gets a name here and %s could not be saved before', async (part) => {
+    await openCable();
+    const own = localStorage.getItem(buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!))!;
+    const index = JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: { id: string }[] };
+    const { id, key } = deleteElsewhere();
+    if (part !== 'nothing') {
+        const full = fullStorageFor(part === 'the list' ? LIBRARY_KEY : key);
+        await act(async () => { page.renameBuild!('Cable kept'); });
+        expect(message()).toContain(STORAGE_FULL_MESSAGE);
+        full.mockRestore();
+    }
+    // the other tab: Undo of the deletion, then an edit
+    const newer = JSON.stringify({ ...JSON.parse(own), setpoint: { ...JSON.parse(own).setpoint, items_per_second: 7 } });
+    for (const [name, value] of [[key, own], [LIBRARY_KEY, JSON.stringify(index)], [key, newer]]) {
+        localStorage.setItem(name, value);
+        act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: name, newValue: value })); });
+    }
+    await act(async () => { page.renameBuild!('Cable kept'); });
+    expect(localStorage.getItem(key)).toBe(newer);
+    expect(listedBuild(id)).toMatchObject({ name: 'Cable kept' });
+    expect(message()).not.toContain(SAVED_AGAIN_MESSAGE);
 });
 
 /** Opens the page again, as a reload does, and gives the editor of the build that the tab kept */

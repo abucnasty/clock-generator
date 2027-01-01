@@ -171,6 +171,16 @@ export function useOpenBuild(storage: BuildStorage) {
     }, [storage, writable, showIndex]);
 
     /**
+     * Ends the mark of a deletion once another tab has the build back, its text and its line in the list: what is saved is
+     * then that tab's, and only an edit here may save over it.
+     */
+    const noticeRestored = useCallback(() => {
+        const id = id_ref.current;
+        if (!deleted_elsewhere_ref.current || storage.readBuild(id) === null) return;
+        if (storage.readIndex()?.builds.some((build) => build.id === id)) deleted_elsewhere_ref.current = false;
+    }, [storage]);
+
+    /**
      * Lists this tab's build again after another tab deleted it, once its own text is saved. While the list cannot be
      * saved, a reload would not find the build: it stays marked as deleted, so the next edit or name tries again.
      */
@@ -259,6 +269,7 @@ export function useOpenBuild(storage: BuildStorage) {
     // not written again (one less write, and no storage event in the other tabs)
     useEffect(() => {
         if (!is_loaded) return;
+        noticeRestored();
         // Each change by the user is written once, over whatever is saved. After a load, a read or a fallback to the defaults
         // the page writes on its own, and never over what another tab saved or deleted since.
         if (current.revision === written_revision_ref.current
@@ -290,10 +301,11 @@ export function useOpenBuild(storage: BuildStorage) {
             // the menu names a build after its target recipe without reading it: the index keeps a copy
             commitIndex((saved) => setBuildItem(saved, current.id, item));
         }
-    }, [current, is_loaded, storage, notify, setConflict, commitIndex, listAgain]);
+    }, [current, is_loaded, storage, notify, setConflict, commitIndex, listAgain, noticeRestored]);
 
     // the other tabs: the browser tells every tab of this site but the one that wrote
     useEffect(() => storage.subscribeOtherTabs((event) => {
+        noticeRestored();
         const saved = event.key === null ? storage.indexNow(index_ref.current) : index_ref.current;
         const change = classifyStorageEvent(event, { active_id: id_ref.current, last_text: last_text_ref.current, index: saved });
         if (change === 'ignore') return;
@@ -308,7 +320,7 @@ export function useOpenBuild(storage: BuildStorage) {
             notify({ severity: 'warning', text: DELETED_ELSEWHERE_MESSAGE });
         }
         showIndex(storage.indexNow(index_ref.current));
-    }), [storage, notify, setConflict, showIndex]);
+    }), [storage, notify, setConflict, showIndex, noticeRestored]);
 
     /** Keeps the id: every edit, Undo and the form's own helpers go through it */
     const setConfig = useCallback<Dispatch<SetStateAction<ConfigFormData>>>((action) => {
@@ -426,6 +438,7 @@ export function useOpenBuild(storage: BuildStorage) {
 
     const renameBuild = useCallback((name: string | null) => {
         const own = ownMeta();
+        noticeRestored();
         if (deleted_elsewhere_ref.current) {
             // deleted in another tab: naming it keeps it, as an edit does
             const text = serializeConfig(form_ref.current);
@@ -440,7 +453,7 @@ export function useOpenBuild(storage: BuildStorage) {
             return;
         }
         commitIndex((saved) => renameIndexBuild(saved, own.id, name));
-    }, [ownMeta, storage, notify, commitIndex, listAgain, showIndex]);
+    }, [ownMeta, storage, notify, commitIndex, listAgain, noticeRestored, showIndex]);
 
     const deleteBuild = useCallback(async (beforeApply?: () => void) => {
         const load = beginLoad();

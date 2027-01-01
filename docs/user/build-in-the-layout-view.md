@@ -43,7 +43,8 @@ positions what each inserter takes and where it puts it.
    Your hand is then empty, and the entity is selected. To put more of the same entity, hold **Shift** and click each square. Then
    press **Escape** to put it away.
 
-   An underground belt stays in your hand. Click the entrance, then the exit, and press **Escape**.
+   A belt or an underground belt stays in your hand. For an underground belt, click the entrance, then the exit. Press **Escape** to
+   put it away.
 
 4. To draw a belt, choose a belt in the same row. Then hold the mouse button and drag.
 
