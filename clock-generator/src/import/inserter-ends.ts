@@ -1,7 +1,8 @@
 /**
  * What stands where an inserter takes from and drops into. The import and the page's picture both ask it here, so this file
- * loads no game data: only world.ts, for the light entry.
+ * loads no game data, for the light entry.
  */
+import { mod } from '../data-types/fraction';
 import { kindOfType, prototypeVectorOf, tileOf, turnedVector, type BuildWorld, type PlacedEntity, type Point, type Tile } from './world';
 import type { Corners, EndEntity, GeometryRow, TargetKind, VehicleBox } from './geometry-paths';
 
@@ -27,7 +28,7 @@ const TILE_MARGIN = 0.01;
 function turnOf(orientation: number): { c: number; s: number } {
     const quarters = orientation * 4;
     if (Number.isInteger(quarters)) {
-        const q = ((quarters % 4) + 4) % 4;
+        const q = mod(quarters, 4);
         return [{ c: 1, s: 0 }, { c: 0, s: 1 }, { c: -1, s: 0 }, { c: 0, s: -1 }][q];
     }
     const a = 2 * Math.PI * orientation;

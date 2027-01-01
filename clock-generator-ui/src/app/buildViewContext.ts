@@ -4,6 +4,7 @@ import type { ResultDetail } from '@/features/results/selection';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { CATEGORY_COLORS, DRILL_STATUS_COLORS, INSERTER_STATUS_COLORS, MACHINE_STATUS_COLORS } from '@/components/colors';
 import { validInspection, type TimelineInspection } from '@/utils/timelineInspection';
+import { sortedJson } from '@/utils/sortedJson';
 
 // a view saved before the clocks were a list keeps `comparison` (the table's columns and fold) and the section
 // 'comparison-open': both are dropped as unknown, so the page opens with the list and the compare table closed
@@ -100,15 +101,10 @@ function entityOf(form: ConfigFormData, kind: SelectorEntityType, id: number) {
     const entities = kind === 'machine' ? form.machines : kind === 'inserter' ? form.inserters : kind === 'belt' ? form.belts : kind === 'chest' ? form.chests : form.drills?.configs ?? [];
     return entities.find(entity => entity.id === id);
 }
-/** Canonical entity signature, excluding the regenerated UI identity. */
-function canonical(value: unknown): unknown {
-    if (Array.isArray(value)) return value.map(canonical);
-    if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).filter(([key]) => key !== '_uuid').sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => [key, canonical(item)]));
-    return value;
-}
+/** Entity signature without the regenerated UI identity. */
 export function selectBuildEntity(form: ConfigFormData, selection: EntitySelection | null): BuildEntitySelection | null {
     const entity = selection && entityOf(form, selection.kind, selection.id);
-    return entity && selection ? { ...selection, signature: JSON.stringify(canonical(entity)) } : null;
+    return entity && selection ? { ...selection, signature: sortedJson(entity, ['_uuid'])! } : null;
 }
 export function restoreBuildViewContext(value: BuildViewContext, form: ConfigFormData, has_results: boolean, has_fuel: boolean, insight_ids: readonly string[] = []): BuildViewContext {
     const identity_matches = value.entityConfigKey === serializeConfig(form);

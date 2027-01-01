@@ -16,7 +16,7 @@ import { useClockTable } from '../table/useClockTable';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useEventCallback } from '@mui/material/utils';
-import { isItemRef, PRISM_RANKING_MODEL, RANKING_MODEL, type ItemRef, type PrismPickUncertainty, type RankingModelId } from 'clock-generator/light';
+import { isItemRef, mod, PRISM_RANKING_MODEL, RANKING_MODEL, type ItemRef, type PrismPickUncertainty, type RankingModelId } from 'clock-generator/light';
 import type { Config, SharedLaneCause } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { useGameNames } from '@/hooks/useGameNames';
@@ -383,7 +383,7 @@ export function TimingResults(props: TimingResultsProps) {
                 event.preventDefault();
                 setPlaying(false);
                 const by = (event.key === 'ArrowLeft' ? -1 : 1) * (event.shiftKey ? 15 : 1);
-                setTickState(value => ((value + by) % end + end) % end);
+                setTickState(value => mod(value + by, end));
             }
         };
         window.addEventListener('keydown', keys);

@@ -81,4 +81,24 @@ describe('per-build working context', () => {
         const renumbered = { ...reloaded, machines: [reloaded.machines[0], { ...reloaded.machines[0], id: 2 }] };
         expect(restoreBuildViewContext(saved, renumbered, true, true).entity).toBeNull();
     });
+
+    it('fixes the stored entity signature byte for byte, excluding _uuid at every depth and dropping undefined properties', () => {
+        const form = createDefaultConfig();
+        const machine = {
+            ...form.machines[0],
+            id: 7,
+            _uuid: 'top-uuid',
+            recipe: { name: 'iron-gear-wheel', quality: 'normal' as const },
+            productivity: 50,
+            crafting_speed: 1.25,
+            prototype: 'assembling-machine-3',
+            energy_consumption_bonus: undefined,
+            position: { x: 2, y: 1, _uuid: 'nested-uuid' },
+            extra: [{ _uuid: 'array-uuid', z: 1, a: 2, missing: undefined }, undefined, 'kept'],
+        };
+        const with_machine = { ...form, machines: [machine as typeof form.machines[number]] };
+        expect(selectBuildEntity(with_machine, { kind: 'machine', id: 7 })?.signature).toBe(
+            '{"crafting_speed":1.25,"extra":[{"a":2,"z":1},null,"kept"],"id":7,"position":{"x":2,"y":1},"productivity":50,"prototype":"assembling-machine-3","quality":"normal","recipe":{"name":"iron-gear-wheel","quality":"normal"}}',
+        );
+    });
 });

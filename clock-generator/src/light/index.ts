@@ -105,7 +105,7 @@ export { CONFIG_FORMAT, configFormatMessage, configFormatProblem, RETIRED_PERIOD
 export type { ConfigFormatProblem, RetiredPeriodSetting } from "../config/format";
 export { BUILD_FORMAT, buildFormatOf } from "../build/format";
 export type { BuildFormat } from "../build/format";
-export { fraction } from "../data-types/fraction";
+export { fraction, mod } from "../data-types/fraction";
 export { followResearch, followRowNumbers } from "../config/row-numbers";
 export { remapSplitterFeeds } from "../config/splitter-feeds";
 export { fluidSetpointProductOf, modeledFluidProducts, reasonString, refusalOfPickIn } from "../config/setpoint-refusal";

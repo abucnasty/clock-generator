@@ -1,4 +1,4 @@
-import { editInOneStep, placeEntities } from 'clock-generator/light';
+import { editInOneStep, mod, placeEntities } from 'clock-generator/light';
 import { entityKey, sceneItemOf, type PlacedEntity } from '@/utils/layoutEntityScene';
 import { queryRouteScene, type TileRect } from '@/utils/layoutRouteScene';
 import { entityKindOf, facesFreely, tileSizeOf, type EntityKind } from '@/utils/layoutSizes';
@@ -114,7 +114,7 @@ export function placeTool(name: string, group?: EditorTool['group']): EditorTool
             return {
                 ...(turns && { turn: (by = 1) => {
                     const cycle = has_ends ? 8 : 4;
-                    quarters = ((quarters + by) % cycle + cycle) % cycle;
+                    quarters = mod(quarters + by, cycle);
                     redraw();
                     const { is_exit } = placementOf(last_point);
                     const end = has_ends ? `, ${END_WORDS[kind][is_exit ? 'output' : 'input'].toLowerCase()}` : '';
