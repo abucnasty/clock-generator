@@ -11,9 +11,10 @@ import type { BeltFormData, ConfigFormData } from '@/utils/configForm/formData';
 import { emptyLayoutForm, NO_ROWS_KEY, rowsWaitOf } from '@/utils/configForm/layoutForm';
 import { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import { useRegionOrbits } from '@/hooks/useRegionOrbits';
-import { useAnnounce } from '@/hooks/useMessages';
+import { useAnnounce, useNotify } from '@/hooks/useMessages';
 import { EditingDialogContext } from '@/controls/editingDialogs';
 import { useUndo } from '@/hooks/useUndo';
+import { OPENED_BESIDE_MESSAGE } from '@/utils/buildLibrary';
 import { UNDO_EMPTY_LAYOUT_MESSAGE } from '@/utils/undoSnapshot';
 import { BuildSectionsContext } from '@/hooks/useBuildSection';
 import { isEmptyLayout, isUntouchedForm, serializeConfig } from '@/features/configuration/build/savedBuild';
@@ -417,6 +418,7 @@ function App() {
     // is known, with "Its clocks are back." when they are, so one message says both. Good for the render right after the
     // switch only
     const announce = useAnnounce();
+    const notify = useNotify();
     const switch_message_ref = useRef<string | ((restored: boolean) => void) | null>(null);
     const mounted_ref = useRef(false);
     useEffect(() => {
@@ -571,14 +573,18 @@ function App() {
     const stopImport = useCallback(() => build_entry_ref.current?.stopImport(), []);
     const builds = useBuildLibrary({
         library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, saveDeparture,
-        cancelRestore, forgetBuild, withdrawUndo, offerUndoOfBuild,
+        cancelRestore, forgetBuild, withdrawUndo, emptyLayout, closeIntro, offerUndoOfBuild,
         clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
     });
     const { openBeside } = builds;
     // One rule: a touched build stays whenever a Layout build is open or incoming (the new one opens beside it);
     // an untouched build, or form over form, takes the new one in place with Undo.
     const openIncomingBuild = useCallback((incoming: IncomingBuild): boolean => {
-        if (!isUntouchedNow() && (layout !== null || incoming.kind === 'layout')) return openBeside(incoming.form, incoming.name, incoming.notice);
+        if (!isUntouchedNow() && (layout !== null || incoming.kind === 'layout')) {
+            if (!openBeside(incoming.form, incoming.name)) return false;
+            notify({ severity: incoming.notice ? 'warning' : 'info', text: incoming.notice ? `${OPENED_BESIDE_MESSAGE} ${incoming.notice}` : OPENED_BESIDE_MESSAGE });
+            return true;
+        }
         const { name: name_before } = library.current_meta;
         const renames = incoming.name !== null && incoming.name !== name_before;
         const next_view: BuildView | undefined = incoming.kind === 'layout' ? 'layout' : layout !== null ? 'list' : undefined;
@@ -594,7 +600,7 @@ function App() {
         if (incoming.name !== null) library.renameBuild(incoming.name);
         handleBuildReplaced(next_view);
         return true;
-    }, [isUntouchedNow, layout, openBeside, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced]);
+    }, [isUntouchedNow, layout, openBeside, notify, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced]);
     const handleBuildInLayout = useCallback(() => {
         if (layout !== null && isUntouchedNow()) {
             closeIntro();
@@ -602,9 +608,6 @@ function App() {
         }
         if (openIncomingBuild({ kind: 'layout', form: emptyLayout(), name: null, message: UNDO_EMPTY_LAYOUT_MESSAGE })) closeIntro();
     }, [layout, isUntouchedNow, openIncomingBuild, emptyLayout, closeIntro]);
-    const handleNewBuild = useCallback(() => {
-        if (openBeside(emptyLayout(), null)) closeIntro();
-    }, [openBeside, emptyLayout, closeIntro]);
     const target_rate = typeof config.setpoint.items_per_second === 'number'
         ? formatNumberText(config.setpoint.items_per_second)
         : rateText(config.setpoint.items_per_second);
@@ -725,7 +728,7 @@ function App() {
                                                 <Typography variant="subtitle1" component="h1" sx={theme => ({ minWidth: 0, fontWeight: 600, [theme.breakpoints.down('md')]: { fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } })}>
                                                     Clock Generator
                                                 </Typography>
-                                                <BuildSwitcher {...builds.switcher} onNew={handleNewBuild} />
+                                                <BuildSwitcher {...builds.switcher} />
                                             </Box>
                                         }
                                         view={view}

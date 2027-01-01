@@ -2297,7 +2297,7 @@ it('protects a held-back edit (touched and untouched), refuses New build on full
     const blank_text = localStorage.getItem(buildKey(blank_id))!;
     const blank_index = localStorage.getItem(LIBRARY_KEY)!;
     const blank_keys = buildKeys();
-    const full_blank = fullStorageFor(k => k !== buildKey(blank_id));
+    const fullBlank = fullStorageFor(k => k !== buildKey(blank_id));
     await openNew('New build');
     await waitFor(() => expect(message()).toContain(NEW_BUILD_NOT_SAVED_MESSAGE), SLOW);
     expect(tabBuild()).toBe(blank_id);
@@ -2305,7 +2305,7 @@ it('protects a held-back edit (touched and untouched), refuses New build on full
     expect(localStorage.getItem(buildKey(blank_id))).toBe(blank_text);
     expect(localStorage.getItem(LIBRARY_KEY)).toBe(blank_index);
     expect(buildKeys()).toEqual(blank_keys);
-    full_blank.mockRestore();
+    fullBlank.mockRestore();
 
     // (4) Full storage on an untouched empty Layout (index write fails -> newly saved build text rolled back)
     await openNew('New build');
@@ -2314,7 +2314,7 @@ it('protects a held-back edit (touched and untouched), refuses New build on full
     const empty_layout_text = localStorage.getItem(buildKey(empty_layout_id))!;
     const empty_layout_index = localStorage.getItem(LIBRARY_KEY)!;
     const empty_layout_keys = buildKeys();
-    const full_index = fullStorageFor(LIBRARY_KEY);
+    const fullIndex = fullStorageFor(LIBRARY_KEY);
     await openNew('New build');
     await waitFor(() => expect(message()).toContain(NEW_BUILD_NOT_SAVED_MESSAGE), SLOW);
     expect(tabBuild()).toBe(empty_layout_id);
@@ -2322,7 +2322,7 @@ it('protects a held-back edit (touched and untouched), refuses New build on full
     expect(localStorage.getItem(buildKey(empty_layout_id))).toBe(empty_layout_text);
     expect(localStorage.getItem(LIBRARY_KEY)).toBe(empty_layout_index);
     expect(buildKeys()).toEqual(empty_layout_keys);
-    full_index.mockRestore();
+    fullIndex.mockRestore();
 
     // (5) Full storage on a touched form build
     cleanup();
@@ -2331,7 +2331,7 @@ it('protects a held-back edit (touched and untouched), refuses New build on full
     const full_form = await openTouchedForm();
     const form_index = localStorage.getItem(LIBRARY_KEY)!;
     const form_keys = buildKeys();
-    const full_f = fullStorageFor(k => k !== buildKey(full_form.id));
+    const fullForm = fullStorageFor(k => k !== buildKey(full_form.id));
     await openNew('New build');
     await waitFor(() => expect(message()).toContain(NEW_BUILD_NOT_SAVED_MESSAGE), SLOW);
     expect(tabBuild()).toBe(full_form.id);
@@ -2339,7 +2339,7 @@ it('protects a held-back edit (touched and untouched), refuses New build on full
     expect(localStorage.getItem(buildKey(full_form.id))).toBe(full_form.text);
     expect(localStorage.getItem(LIBRARY_KEY)).toBe(form_index);
     expect(buildKeys()).toEqual(form_keys);
-    full_f.mockRestore();
+    fullForm.mockRestore();
 
     // (6) Full storage on a touched Layout build with generated clocks on Results: page, text, list and results all stay intact
     cleanup();
@@ -2354,7 +2354,7 @@ it('protects a held-back edit (touched and untouched), refuses New build on full
     const results_text = localStorage.getItem(buildKey(results_id))!;
     const results_index = localStorage.getItem(LIBRARY_KEY)!;
     const results_keys = buildKeys();
-    const full_results = fullStorageFor(LIBRARY_KEY);
+    const fullResults = fullStorageFor(LIBRARY_KEY);
     await openNew('New build');
     await waitFor(() => expect(message()).toContain(NEW_BUILD_NOT_SAVED_MESSAGE), SLOW);
     expect(tabBuild()).toBe(results_id);
@@ -2363,7 +2363,7 @@ it('protects a held-back edit (touched and untouched), refuses New build on full
     expect(localStorage.getItem(buildKey(results_id))).toBe(results_text);
     expect(localStorage.getItem(LIBRARY_KEY)).toBe(results_index);
     expect(buildKeys()).toEqual(results_keys);
-    full_results.mockRestore();
+    fullResults.mockRestore();
 
     // (7) Newer version of the build list at startup disables New build
     cleanup();

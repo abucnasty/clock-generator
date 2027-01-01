@@ -49,6 +49,8 @@ interface BuildLibraryShell {
     cancelRestore: () => void;
     forgetBuild: (id: string) => void;
     withdrawUndo: () => void;
+    emptyLayout: () => ConfigFormData;
+    closeIntro: () => void;
     offerUndoOfBuild: (message: string, options?: OfferUndoOptions) => ((suffix?: string) => void) | undefined;
     clearForBuildChange: () => void;
     handleBuildReplaced: () => void;
@@ -60,7 +62,7 @@ export type BuildLibraryControls = ReturnType<typeof useBuildLibrary>;
 /** Your builds: the switcher, rename, delete with Undo, another tab's save and an opened share link */
 export function useBuildLibrary({
     library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, saveDeparture,
-    cancelRestore, forgetBuild, withdrawUndo, offerUndoOfBuild,
+    cancelRestore, forgetBuild, withdrawUndo, emptyLayout, closeIntro, offerUndoOfBuild,
     clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
 }: BuildLibraryShell) {
     const announce = useAnnounce();
@@ -131,11 +133,6 @@ export function useBuildLibrary({
         if (library.conflict.status !== 'none') showConflictBanner(text);
         else notify({ severity: 'warning', text });
     }, [library.conflict.status, showConflictBanner, notify]);
-    const blockIfEditHeld = useCallback((): boolean => {
-        if (!isEditHeld()) return false;
-        warnBlockedSwitch(UNSAVED_BUILD_STAYS_MESSAGE);
-        return true;
-    }, [isEditHeld, warnBlockedSwitch]);
     useEffect(() => {
         if (banner_kind === 'storage-full') {
             banner_message_ref.current = notify({ severity: 'warning', text: STORAGE_FULL_MESSAGE });
@@ -152,7 +149,10 @@ export function useBuildLibrary({
 
     // opening another build ends any Undo offer (the form is replaced, as by an edit), and its clocks go
     const handleOpenBuild = useCallback(async (id: string) => {
-        if (blockIfEditHeld()) return;
+        if (isEditHeld()) {
+            warnBlockedSwitch(UNSAVED_BUILD_STAYS_MESSAGE);
+            return;
+        }
         retireConversion();
         stopImport();
         saveDeparture();
@@ -161,30 +161,40 @@ export function useBuildLibrary({
             withdrawUndo();
             handleBuildSwitched(openedBuildAnnouncement(titleOf(id)));
         }
-    }, [blockIfEditHeld, retireConversion, stopImport, saveDeparture, cancelRestore, library, withdrawUndo, handleBuildSwitched, titleOf]);
+    }, [isEditHeld, warnBlockedSwitch, retireConversion, stopImport, saveDeparture, cancelRestore, library, withdrawUndo, handleBuildSwitched, titleOf]);
     /** Opens a build in the Layout view beside the open one; false, and says why, when that one has to stay open */
-    const openBeside = useCallback((form: ConfigFormData, name: string | null, notice?: string): boolean => {
-        if (blockIfEditHeld()) return false;
+    const openBeside = useCallback((form: ConfigFormData, name: string | null): boolean => {
+        if (isEditHeld()) {
+            warnBlockedSwitch(UNSAVED_BUILD_STAYS_MESSAGE);
+            return false;
+        }
+        saveDeparture();
         const added = library.addSavedBuild(form, name);
         if (added === null) {
             warnBlockedSwitch(NEW_BUILD_NOT_SAVED_MESSAGE);
             return false;
         }
-        saveDeparture();
         forgetBuild(added.id);
         withdrawUndo();
         handleBuildSwitched(NEW_BUILD_ANNOUNCEMENT);
-        notify({ severity: notice ? 'warning' : 'info', text: notice ? `${OPENED_BESIDE_MESSAGE} ${notice}` : OPENED_BESIDE_MESSAGE });
         return true;
-    }, [blockIfEditHeld, library, warnBlockedSwitch, saveDeparture, forgetBuild, withdrawUndo, handleBuildSwitched, notify]);
+    }, [isEditHeld, saveDeparture, library, warnBlockedSwitch, forgetBuild, withdrawUndo, handleBuildSwitched]);
+    const handleNewBuild = useCallback(() => {
+        if (!openBeside(emptyLayout(), null)) return;
+        notify({ severity: 'info', text: OPENED_BESIDE_MESSAGE });
+        closeIntro();
+    }, [openBeside, emptyLayout, notify, closeIntro]);
     const handleDuplicateBuild = useCallback(() => {
-        if (blockIfEditHeld()) return;
+        if (isEditHeld()) {
+            warnBlockedSwitch(UNSAVED_BUILD_STAYS_MESSAGE);
+            return;
+        }
         saveDeparture();
         const copy = library.duplicateBuild();
         forgetBuild(copy.id);
         withdrawUndo();
         handleBuildSwitched(duplicatedAnnouncement(titleOf(copy.id, copy)));
-    }, [blockIfEditHeld, saveDeparture, forgetBuild, library, withdrawUndo, handleBuildSwitched, titleOf]);
+    }, [isEditHeld, warnBlockedSwitch, saveDeparture, forgetBuild, library, withdrawUndo, handleBuildSwitched, titleOf]);
     // a new dialog for each opening, so its field starts from the name
     const [renaming, setRenaming] = useState({ key: 0, open: false });
     const handleRenameBuild = useCallback(() => setRenaming((state) => ({ key: state.key + 1, open: true })), []);
@@ -255,12 +265,13 @@ export function useBuildLibrary({
         handleBuildSwitched((back) => complete?.(back ? ANNOUNCEMENTS.itsClocksBack : undefined));
     }, [saveDeparture, forgetBuild, shared, library, shared_replaces_blank, sharedTitle, offerUndoOfBuild, handleBuildSwitched, restoreBuild]);
 
-    const switcher: Omit<ComponentProps<typeof BuildSwitcher>, 'onNew'> = {
+    const switcher: ComponentProps<typeof BuildSwitcher> = {
         ref: switcher_ref,
         builds: switcher_builds,
         current_id: library.current_id,
         current_title,
         onOpen: handleOpenBuild,
+        onNew: handleNewBuild,
         onDuplicate: handleDuplicateBuild,
         onRename: handleRenameBuild,
         onDelete: handleDeleteBuild,
