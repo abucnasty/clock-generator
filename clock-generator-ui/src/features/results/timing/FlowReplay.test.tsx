@@ -275,3 +275,48 @@ it('says that the drops of a drill and the results of a recycler are not recorde
     expect(shown('inserter:1', recycler)).toContain(none);
     expect(shown('inserter:2')).toContain(none);
 });
+
+it('loops Flow replay playback after exactly one period on a real recording', async () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    try {
+        const engine = await import('clock-generator/browser');
+        engine.FactorioDataService.initialize(JSON.parse(factorioData));
+        const real_config = engine.parseConfigFromJson(agricultureConfig);
+        const period = 120;
+        const real_rec = engine.recordSimulationTimeline({
+            config: real_config, mode: 'plan', window_cycle_ticks: period, terminal_swing_count: 1, windows: {},
+        });
+        expect(real_rec.end_tick).toBe(period);
+        vi.mocked(useTimelineRecording).mockImplementation(request => request
+            ? { status: 'ready', data: real_rec, error: null }
+            : { status: 'idle', data: null, error: null });
+        const clock = {
+            ...viewsOf(AUTOMATION_240)[0],
+            cycleTicks: period,
+            simulationDurationTicks: period,
+            roundedWindowCycleTicks: period,
+            stateTransitionHistory: { total_duration_ticks: period, entities: [], reasons: [] },
+            clockWindows: { 'inserter:1': [{ start: 0, end: 4 }] },
+        };
+        show(<TimingResults active config={real_config} alternatives={[clock]} selected_index={0} onSelect={() => {}}
+            recommended_index={0} running={false} details={null} search={null} pending={[]} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Flow replay' }));
+        const tick = () => Number(document.querySelector<HTMLInputElement>('[data-tick-input]')!.value);
+        const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+        // Manual stepping still reaches end_tick (120)
+        expect(screen.getByRole('slider', { name: 'Playhead tick scrubber' }).getAttribute('aria-valuemax')).toBe(String(period));
+
+        // Playing at 1x (60 ticks/s) wraps at exactly 120 ticks (2000 ms), not 121
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        advance(1984);
+        expect(tick()).toBe(period - 1);
+        advance(16);
+        expect(tick()).toBe(0);
+        // After a second full period it lands on tick 0 again with no 1-tick drift
+        advance(2000);
+        expect(tick()).toBe(0);
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    } finally {
+        vi.useRealTimers();
+    }
+});

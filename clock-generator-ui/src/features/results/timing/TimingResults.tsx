@@ -334,6 +334,11 @@ export function TimingResults(props: TimingResultsProps) {
     const endOf = (clock: ClockAlternativeView, ticks: number, recording: typeof rec_a) => (is_flow || is_replay) && recording ? recording.end_tick + 1
         : needs_recording ? Math.max(1, Math.ceil(recordedTicksOf(clock, mode))) : ticks;
     const end = Math.max(A ? endOf(A, WA, rec_a) : WA, B ? endOf(B, WB, rec_b) : 0);
+    // tick 0 is the baseline before tick 1 and end_tick is after the last tick, so Flow playback repeats after end_tick ticks
+    const loopOf = (clock: ClockAlternativeView, ticks: number, recording: typeof rec_a) => is_flow && recording
+        ? Math.max(1, recording.end_tick)
+        : endOf(clock, ticks, recording);
+    const loop_end = Math.max(A ? loopOf(A, WA, rec_a) : WA, B ? loopOf(B, WB, rec_b) : 0);
     const longest_tick_time = useMemo(() => secondsText(end - 1, { fixed_decimals: true }), [end]);
     // a rounded clock has the same number of parts in its shorter period
     const cycle = A?.cycleTicks && A.cycleTicks < A.simulationDurationTicks ? A.cycleTicks * (windowCycleTicksOf(A) / A.simulationDurationTicks) : WA;
@@ -366,16 +371,17 @@ export function TimingResults(props: TimingResultsProps) {
         const origin = { time: performance.now(), tick: pos.current };
         let frame = 0;
         const step = (time: number) => {
-            const t = origin.tick + Math.max(0, time - origin.time) * 60 * speed / 1000;
+            const elapsed = Math.max(0, time - origin.time);
+            const t = origin.tick + elapsed * 60 * speed / 1000;
             pos.current = t;
-            const shown = Math.floor(t) % end;
+            const shown = elapsed === 0 && origin.tick < end ? Math.floor(origin.tick) : Math.floor(t) % loop_end;
             if (shown !== published.current) { published.current = shown; setTickState(shown); }
             if (transport_ref.current) transport_ref.current.dataset.played = (t - origin.tick).toFixed(2);
             frame = requestAnimationFrame(step);
         };
         frame = requestAnimationFrame(step);
         return () => cancelAnimationFrame(frame);
-    }, [active, playing, is_replay, speed, end]);
+    }, [active, playing, is_replay, speed, end, loop_end]);
     if (tick >= end && tick !== 0) setTickState(0);
 
     useEffect(() => {

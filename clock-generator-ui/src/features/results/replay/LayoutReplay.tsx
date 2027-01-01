@@ -22,7 +22,7 @@ import { selectTool } from '@/utils/layoutSelectTool';
 import type { PictureTool } from '@/utils/layoutTools';
 import { secondsText } from '@/utils/numberText';
 import { ReplayInspector } from './ReplayInspector';
-import { syncReplayPanel } from './replayPanelSync';
+import { dockPanelScrollTop, syncReplayPanel } from './replayPanelSync';
 import { layoutReplayLayer } from './replayLayer';
 import { ReplayLegendDialog } from './ReplayLegendDialog';
 import { REPLAY_SPEEDS, useReducedMotion, useReplayHud, useReplayPlayback, useReplayScrub } from './replayPlayback';
@@ -101,6 +101,8 @@ export function LayoutReplay({ active, picture, config, recording, status, error
     const [panel_el, setPanelEl] = useState<HTMLElement | null>(null);
     const root_ref = useRef<HTMLDivElement | null>(null);
     const opened_by_picture_key_ref = useRef(false);
+    const pending_panel_reveal_ref = useRef(false);
+    const panel_variant = side_panel ? 'side' : narrow ? 'phone' : 'dock';
 
     const selected_key = useMemo(() => {
         for (const key of selection) if (picture.scene.by_key.has(key)) return key;
@@ -172,21 +174,54 @@ export function LayoutReplay({ active, picture, config, recording, status, error
     }, [picture, chests, iconLabel, recipeLabel, itemLabel]);
 
     const handleSelectionChange = useCallback((next: ReadonlySet<string>, at?: { x: number; y: number }) => {
-        if (next.size > 0) {
+        let next_key: string | null = null;
+        for (const key of next) {
+            if (picture.scene.by_key.has(key)) { next_key = key; break; }
+        }
+        if (next_key !== null) {
             opened_by_picture_key_ref.current = at === undefined && document.activeElement?.closest('[data-route-diagram]') !== null;
+            if (panel_variant === 'dock' && selected_key === null) {
+                pending_panel_reveal_ref.current = true;
+            }
         } else {
             opened_by_picture_key_ref.current = false;
+            pending_panel_reveal_ref.current = false;
         }
         setSelection(next);
-    }, []);
+    }, [picture.scene, panel_variant, selected_key]);
 
     const closePanel = useCallback(() => {
         const to_picture = opened_by_picture_key_ref.current;
         opened_by_picture_key_ref.current = false;
+        pending_panel_reveal_ref.current = false;
         setSelection(NOTHING);
         const diagram = to_picture ? root_ref.current?.querySelector<HTMLElement>('[data-route-diagram]') : null;
         (diagram ?? root_ref.current)?.focus({ preventScroll: true });
     }, []);
+
+    // Reveal the docked panel's head and first rows once on the opening selection event, without moving the outer page.
+    useLayoutEffect(() => {
+        if (!pending_panel_reveal_ref.current) return;
+        if (panel_variant !== 'dock' || selected_key === null) {
+            pending_panel_reveal_ref.current = false;
+            return;
+        }
+        if (!panel_el || !root_ref.current) return;
+        pending_panel_reveal_ref.current = false;
+        const scroller = root_ref.current;
+        const scroller_rect = scroller.getBoundingClientRect();
+        const panel_rect = panel_el.getBoundingClientRect();
+        const next_top = dockPanelScrollTop(
+            { scroll_top: scroller.scrollTop, client_height: scroller.clientHeight, scroll_height: scroller.scrollHeight, top: scroller_rect.top, bottom: scroller_rect.bottom },
+            { top: panel_rect.top, bottom: panel_rect.bottom, height: panel_rect.height },
+        );
+        if (next_top === null) return;
+        if (typeof scroller.scrollTo === 'function') {
+            scroller.scrollTo({ top: next_top, behavior: reduced_motion ? 'auto' : 'smooth' });
+        } else {
+            scroller.scrollTop = next_top;
+        }
+    }, [panel_el, panel_variant, selected_key, reduced_motion]);
 
     // Escape closes the open entity panel even if focus moved outside the replay canvas (e.g. the clock rail), unless a dialog or popup is above it.
     useEffect(() => {
@@ -250,7 +285,6 @@ export function LayoutReplay({ active, picture, config, recording, status, error
         error,
     ].filter((text): text is string => Boolean(text));
 
-    const panel_variant = side_panel ? 'side' : narrow ? 'phone' : 'dock';
     const inspector = selected_key !== null && (
         <ReplayInspector onPanelRef={setPanelEl} picture={picture} config={config} index={index} status={status} error={error}
             entity_key={selected_key} tick={playback.tick} variant={panel_variant} onClose={closePanel} />

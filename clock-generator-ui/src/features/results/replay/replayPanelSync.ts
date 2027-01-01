@@ -233,3 +233,36 @@ export function syncReplayPanel(
     ];
     syncEventNodes(nodes.events_list, nodes.events_empty, event_lines);
 }
+
+export interface VerticalScrollMetrics {
+    scroll_top: number;
+    client_height: number;
+    scroll_height: number;
+    top: number;
+    bottom: number;
+}
+
+/**
+ * Smallest `scrollTop` for the replay scroll container so a docked panel's head and first rows
+ * sit inside the visible area, or `null` when already in sight or the container cannot scroll.
+ */
+export function dockPanelScrollTop(
+    scroller: VerticalScrollMetrics,
+    panel: { top: number; bottom: number; height: number },
+    min_visible_px = 160,
+): number | null {
+    const max_scroll = Math.max(0, scroller.scroll_height - scroller.client_height);
+    if (max_scroll <= 0) return null;
+    const needed_height = Math.min(panel.height, Math.max(0, scroller.client_height), min_visible_px);
+    const target_bottom = Math.min(panel.bottom, panel.top + needed_height);
+    if (panel.top >= scroller.top && target_bottom <= scroller.bottom) return null;
+    let delta = 0;
+    if (panel.top < scroller.top) {
+        delta = panel.top - scroller.top;
+    } else if (target_bottom > scroller.bottom) {
+        delta = Math.min(target_bottom - scroller.bottom, panel.top - scroller.top);
+    }
+    if (Math.abs(delta) < 1) return null;
+    const next = Math.max(0, Math.min(max_scroll, Math.round(scroller.scroll_top + delta)));
+    return Math.abs(next - scroller.scroll_top) < 1 ? null : next;
+}
