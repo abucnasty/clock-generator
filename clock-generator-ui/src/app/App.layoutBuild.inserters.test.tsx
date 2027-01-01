@@ -1124,7 +1124,7 @@ it('keeps picture scene, List, settings, and Reset controls in agreement with ov
     await clickView('Layout');
 
     // 3. Hand size: capped override (20) shows effective cap on picture & List and "Counts as <cap>" in settings;
-    //    deferred edit from settled 2 to 8 (or calc_hand) shows new value in settings at once while picture & List keep 2 until the read returns, then all agree
+    //    deferred edit from settled 2 to 8 (or calc_hand) shows new value in settings and List at once while picture keeps 2 until the read returns, then all agree
     await act(async () => { now().select([inserter.entity_number]); });
     await act(async () => { now().edit(setValues([inserter.entity_number], { override_stack_size: 20 })); });
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
@@ -1152,11 +1152,11 @@ it('keeps picture scene, List, settings, and Reset controls in agreement with ov
         });
         expect((inSettings().getByLabelText(/^Hand size/) as HTMLInputElement).value).toBe(String(next_hand));
         expect(document.getElementById('layout-settings')?.querySelector('[data-capped-hand-size]')).toBeNull();
-        // Last complete read stays whole on picture and List until the next read returns.
+        // Last complete read stays whole on picture; List follows the side panel immediately.
         expect(sceneItemOf(inserter.entity_number)?.hand).toBe(2);
         await clickView('List');
         await click(screen.getByRole('button', { name: /^Inserters \(/ }));
-        expect(within(screen.getByRole('table', { name: 'Inserters' })).getByLabelText(new RegExp(`^Hand size · Calculated ${calc_hand} · Override 2$`))).toBeTruthy();
+        expect(within(screen.getByRole('table', { name: 'Inserters' })).getByLabelText(new RegExp(`^Hand size · Calculated ${calc_hand} · Override ${next_hand}$`))).toBeTruthy();
         await clickView('Layout');
     } finally {
         release();
@@ -1405,20 +1405,21 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
     try {
         // 2a. Change stack 2 -> 3, item -> copper-plate, clear supply_rate 12/s, hand 2 -> 4, enable ALWAYS
         //     While read is held back, Picture keeps the last complete read whole and unchanged;
-        //     Settings and List share `entityShown`, so what the user gave comes first in both
-        //     (while inserter hand size in List keeps `readHandOf` from the last read).
+        //     Settings and List share `entityShown`, so what the user gave comes first in both.
         await act(async () => {
             now().edit(setValues([live_ins.entity_number], { override_stack_size: 4 }));
             now().edit(setEntityAdditions([live_ins.entity_number], { enable_control: { mode: EnableControlMode.ALWAYS } }));
             setBeltLane(belt_line.first, orig_phys, { stack_size: 3, supply_rate: undefined, item: itemRef('copper-plate') });
         });
         expect(now().scene.lines.get(belt_line.first)?.stacks?.[orig_phys - 1]).toBe(2);
+        const live_scene_ins = now().scene.items.find(it => it.key === live_ins.key);
+        expect(live_scene_ins?.kind === 'inserter' ? live_scene_ins.inserter.hand : undefined).toBe(2);
 
         await clickView('List');
         await click(screen.getByRole('button', { name: /^Inserters \(/ }));
         const ins_table = screen.getByRole('table', { name: 'Inserters' });
         await click(within(ins_table).getAllByRole('button', { name: /^Details of Inserter/ })[0]);
-        expect(ins_table.textContent).toContain('2, set');
+        expect(ins_table.textContent).toContain('4, set');
         expect(ins_table.textContent).toContain('On all the time.');
         expect(ins_table.textContent).toContain('Not wired to the clock: no combinator.');
 
@@ -1544,10 +1545,10 @@ function holdRead(): { answer: () => void; fail: () => void } {
 }
 
 it.each([
-    { stated: 'nothing', size: undefined, stack: '16', bulk: '12' },
-    { stated: 'a hand below the capacity', size: 4, stack: '4', bulk: '4' },
-    { stated: 'a hand above the capacity', size: 20, stack: '16', bulk: '12' },
-])('shows the hand of the last read in the picture and in the List where the build states $stated', async ({ size, stack, bulk }) => {
+    { stated: 'nothing', size: undefined, stack: '16', bulk: '12', origin: 'automatic' },
+    { stated: 'a hand below the capacity', size: 4, stack: '4', bulk: '4', origin: 'set' },
+    { stated: 'a hand above the capacity', size: 20, stack: '16', bulk: '12', origin: 'set' },
+])('shows the hand of the last read in the picture and the settled hand in the List where the build states $stated', async ({ size, stack, bulk, origin }) => {
     const build = placedBuild([
         placedAt('infinity-chest', -1.5, 1.5), placedAt('stack-inserter', -0.5, 1.5, 12), placedAt('assembling-machine-3', 1.5, 1.5), placedAt('stack-inserter', 3.5, 1.5, 12), placedAt('steel-chest', 4.5, 1.5),
         placedAt('infinity-chest', -1.5, 20.5), placedAt('stack-inserter', -0.5, 20.5, 12), placedAt('assembling-machine-3', 1.5, 20.5), placedAt('stack-inserter', 3.5, 20.5, 12), placedAt('steel-chest', 4.5, 20.5),
@@ -1567,29 +1568,102 @@ it.each([
     expect(now().facts.held_back_rows!.inserters.has(inserterOf(now(), held_back).id!)).toBe(true);
     expect(now().facts.ground_inserters.has(on_ground)).toBe(true);
 
-    await openList('Inserters');
-    const both = () => numbers.map(number => {
-        const item = now().scene.by_key.get(`entity:${number}`);
-        return { picture: String(item?.kind === 'inserter' ? item.inserter.hand : 'no inserter'), list: listCell('Inserters', number, 'Hand size') };
-    });
-    const as = (of_stack: string, of_bulk: string) => [of_stack, of_stack, of_stack, of_bulk].map(hand => ({ picture: hand, list: hand }));
-    expect(both()).toEqual(as(stack, bulk));
+    const handDetailOf = async (entity_number: number): Promise<string> => {
+        const table = screen.getByRole('table', { name: 'Inserters' });
+        const row = table.querySelector(`[data-entity-row="entity:${entity_number}"]`) as HTMLElement;
+        const toggle = within(row).getByRole('button', { name: /^Details of / });
+        if (toggle.getAttribute('aria-expanded') !== 'true') await click(toggle);
+        const detail_row = row.nextElementSibling as HTMLElement;
+        const dt = [...detail_row.querySelectorAll('dt')].find(el => el.textContent?.trim() === 'Hand size');
+        return dt?.nextElementSibling?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    };
+    const panelHandOf = async (entity_number: number): Promise<string> => {
+        await act(async () => { now().select([entity_number]); });
+        return (inSettings().getByRole('spinbutton', { name: 'Hand size' }) as HTMLInputElement).value;
+    };
 
-    const waiting = holdRead();
+    await openList('Inserters');
+    const snapshot = async () => {
+        const out = [];
+        for (const number of numbers) {
+            const item = now().scene.by_key.get(`entity:${number}`);
+            out.push({
+                picture: String(item?.kind === 'inserter' ? item.inserter.hand : 'no inserter'),
+                list: listCell('Inserters', number, 'Hand size'),
+                detail: await handDetailOf(number),
+            });
+        }
+        return out;
+    };
+    const expectSnapshot = (
+        pic_stack: string, pic_bulk: string,
+        list_stack: string, list_bulk: string,
+        detail_origin: 'automatic' | 'set',
+    ) => [
+        { picture: pic_stack, list: list_stack, detail: `${list_stack}, ${detail_origin}` },
+        { picture: pic_stack, list: list_stack, detail: `${list_stack}, ${detail_origin}` },
+        { picture: pic_stack, list: list_stack, detail: `${list_stack}, ${detail_origin}` },
+        { picture: pic_bulk, list: list_bulk, detail: `${list_bulk}, ${detail_origin}` },
+    ];
+    expect(await snapshot()).toEqual(expectSnapshot(stack, bulk, stack, bulk, origin as 'automatic' | 'set'));
+
+    // Set or replace below capacity (-> 3): List & side panel show 3 immediately while picture keeps last read
+    const pending_low = holdRead();
     await clickView('Layout');
     await state(3);
-    await openList('Inserters');
     expect(now().facts.read_state).toBe('reading');
-    expect(both()).toEqual(as(stack, bulk));
-    await act(async () => { waiting.fail(); });
+    expect(await panelHandOf(with_row)).toBe('3');
+    expect(await panelHandOf(on_ground)).toBe('3');
+    await openList('Inserters');
+    expect(await snapshot()).toEqual(expectSnapshot(stack, bulk, '3', '3', 'set'));
+    await act(async () => { pending_low.fail(); });
     await isRead('failed');
-    expect(both()).toEqual(as(stack, bulk));
+    expect(await snapshot()).toEqual(expectSnapshot(stack, bulk, '3', '3', 'set'));
 
+    // Set or replace above capacity (-> 20): List caps to 16/12 while side panel shows 20 (capped note) and picture keeps last read
+    const pending_high = holdRead();
+    await clickView('Layout');
+    await state(20);
+    expect(now().facts.read_state).toBe('reading');
+    expect(await panelHandOf(with_row)).toBe('20');
+    expect(inSettings().getByText(/Counts as 16/)).not.toBeNull();
+    expect(await panelHandOf(on_ground)).toBe('20');
+    expect(inSettings().getByText(/Counts as 12/)).not.toBeNull();
+    await openList('Inserters');
+    expect(await snapshot()).toEqual(expectSnapshot(stack, bulk, '16', '12', 'set'));
+    await act(async () => { pending_high.fail(); });
+    await isRead('failed');
+    expect(await snapshot()).toEqual(expectSnapshot(stack, bulk, '16', '12', 'set'));
+
+    // Clear (-> undefined): List & side panel show researched 16/12 immediately while picture keeps last read
+    const pending_clear = holdRead();
+    await clickView('Layout');
+    await state(undefined);
+    expect(now().facts.read_state).toBe('reading');
+    expect(await panelHandOf(with_row)).toBe('16');
+    expect(await panelHandOf(on_ground)).toBe('12');
+    await openList('Inserters');
+    expect(await snapshot()).toEqual(expectSnapshot(stack, bulk, '16', '12', 'automatic'));
+    await act(async () => { pending_clear.fail(); });
+    await isRead('failed');
+    expect(await snapshot()).toEqual(expectSnapshot(stack, bulk, '16', '12', 'automatic'));
+
+    // After a successful read, picture, List cell, List details, and side panel all agree
     await clickView('Layout');
     await state(5);
     await isRead('current');
+    expect(await panelHandOf(with_row)).toBe('5');
+    expect(await panelHandOf(on_ground)).toBe('5');
     await openList('Inserters');
-    expect(both()).toEqual(as('5', '5'));
+    expect(await snapshot()).toEqual(expectSnapshot('5', '5', '5', '5', 'set'));
+
+    await clickView('Layout');
+    await state(undefined);
+    await isRead('current');
+    expect(await panelHandOf(with_row)).toBe('16');
+    expect(await panelHandOf(on_ground)).toBe('12');
+    await openList('Inserters');
+    expect(await snapshot()).toEqual(expectSnapshot('16', '12', '16', '12', 'automatic'));
 });
 
 it('takes nothing from the last read for an entity whose type changed, in the picture and in the List', async () => {

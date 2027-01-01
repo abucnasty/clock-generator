@@ -314,9 +314,9 @@ export function resolvedFieldOf(
 }
 
 /**
- * The hand size that counts by the last read, for List and picture: of the inserter's row, also held back or outside the
- * chosen section, else what that read had stated for it, never above the capacity of its type. Null where that read says
- * nothing of it.
+ * The hand size that counts by the last read, for the picture (and as fallback when nothing is calculated): of the
+ * inserter's row, also held back or outside the chosen section, else what that read had stated for it, never above the
+ * capacity of its type. Null where that read says nothing of it.
  */
 export function readHandOf(entity: EditorEntity, facts: RowFacts & Pick<BuildFacts, 'stated_map' | 'inserter_hands'>): number | null {
     if (entity.kind !== 'inserter' || hasStaleReadType(entity, facts)) return null;
