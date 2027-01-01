@@ -491,38 +491,6 @@ function addDrillDrops(
 }
 
 /**
- * Multi-copy shared-drop rule: lane numbers of drops are for one copy only (or per-copy lanes). Where `copies > 1`
- * shares a belt, drops onto it are reported as one belt total — never split by lane — unless the two lanes hold
- * different items (where a combined total is meaningless, returning a dash).
- */
-function collapseSharedMultiCopyDrops(
-    belt: BeltConfig,
-    raw_drops: SideRates,
-    lane_scopes: readonly [BeltTargetRateScope, BeltTargetRateScope],
-    copies: number,
-): { readonly drops: SideRates; readonly collapsed_to_total: boolean } {
-    if (!(copies > 1)) return { drops: raw_drops, collapsed_to_total: false };
-    const has_drop = raw_drops.total !== null || raw_drops.l1 !== null || raw_drops.l2 !== null;
-    if (!has_drop) return { drops: EMPTY_SIDE, collapsed_to_total: false };
-    const shared_belt = lane_scopes[0] === "whole" || lane_scopes[1] === "whole";
-    if (!shared_belt) return { drops: raw_drops, collapsed_to_total: false };
-    const l0 = belt.lanes[0]?.ingredient ?? null;
-    const l1 = belt.lanes[1]?.ingredient ?? null;
-    if (l0 !== null && l1 !== null && !sameItem(l0, l1)) {
-        return { drops: EMPTY_SIDE, collapsed_to_total: false };
-    }
-    if (lane_scopes[0] !== lane_scopes[1]) {
-        return { drops: EMPTY_SIDE, collapsed_to_total: false };
-    }
-    const sum = raw_drops.total !== null
-        ? raw_drops.total
-        : (raw_drops.l1 ?? 0) + (raw_drops.l2 ?? 0);
-    return sum > EPS
-        ? { drops: { l1: null, l2: null, total: sum }, collapsed_to_total: true }
-        : { drops: EMPTY_SIDE, collapsed_to_total: false };
-}
-
-/**
  * Steady-state items per second carried by each belt and lane of `config` at its target setpoint, running the target
  * transfer plan (`OutputCyclePlan.forRates`) once and reusing `laneLoadsWithSides` and static `output_lines` routing
  * (`outputLineOf`, `endsOfDrops`).
@@ -532,9 +500,11 @@ function collapseSharedMultiCopyDrops(
  * for ways in, `isExitBalanceComplete` for ways out); missing hints, missing belt connections, unknown neighbours,
  * self-loops, or uncounted arms/drills/recyclers/loaders return a dash (`null`) by default.
  *
- * Multi-copy shared-drop scope: lane numbers of drops are for one copy only (or `per_copy` lanes). Where `copies > 1`
- * shares a belt, drops onto it are collapsed to one belt total (or a dash if the two lanes hold different items).
- * Belts that are only taken from keep per-lane numbers by lane item.
+ * Multi-copy shared-drop scope: lane numbers of drops are for one copy only (one copy, whole build chosen, or
+ * `per_copy` lanes). Where `copies > 1` shares a belt that copies drop onto, the belt is collapsed to one total (never
+ * lane numbers, whether it holds one item or two, including buffer belts): the larger of complete entry total and
+ * complete exit total, or a dash if neither side is complete. Belts that are only taken from keep per-lane numbers by
+ * lane item.
  *
  * Drop-lane resolution (for one copy or `per_copy` lanes): known landing on a stretch whose lanes are the belt's own,
  * else the only lane listing the item, else static `output_lines` routing, else the config drop side (never on a
@@ -649,7 +619,6 @@ export function computeBeltTargetRates(config: Config, hints?: BeltRateHints): B
                 drill_drops_by_lane.get(laneKeyOf(belt.id, 1)) ?? 0,
                 mult,
             );
-        const { drops: scoped_drops, collapsed_to_total } = collapseSharedMultiCopyDrops(belt, raw_drops, lane_scopes, copies);
         const isEntryComplete = (lane_index: 0 | 1): boolean => isEntryBalanceComplete({
             belt,
             lane_index,
@@ -665,7 +634,6 @@ export function computeBeltTargetRates(config: Config, hints?: BeltRateHints): B
             has_uncounted_drop_inserter: uncounted_drop_lanes.has(laneKeyOf(belt.id, lane_index)),
             output_lines_ambiguous_belt: ol?.ambiguous_belt ?? false,
         });
-        const drops = filterSideCompleteness(scoped_drops, isEntryComplete(0), isEntryComplete(1));
 
         const raw_takes = ratesFromLoads(
             loads.filter(load => load.belt_id === belt.id && load.kind === "take"),
@@ -680,18 +648,34 @@ export function computeBeltTargetRates(config: Config, hints?: BeltRateHints): B
             copies,
             has_uncounted_take_inserter: uncounted_take_lanes.has(laneKeyOf(belt.id, lane_index)),
         });
-        const takes = filterSideCompleteness(raw_takes, isExitComplete(0), isExitComplete(1));
 
-        const combined = collapsed_to_total && drops.total !== null
-            ? {
-                l1: null,
-                l2: null,
-                total: maxNonNull(
-                    drops.total,
-                    takes.total ?? (takes.l1 !== null || takes.l2 !== null ? (takes.l1 ?? 0) + (takes.l2 ?? 0) : null),
-                ),
-            }
-            : combineDirections(drops, takes);
+        // Single decision before combining drops and takes: a shared belt dropped onto by multiplied copies reports one
+        // whole-belt total (never lane numbers, for one item or two, including buffer belts).
+        const has_raw_drop = raw_drops.total !== null || raw_drops.l1 !== null || raw_drops.l2 !== null;
+        const collapsed_shared_drops = copies > 1 && has_raw_drop && (lane_scopes[0] === "whole" || lane_scopes[1] === "whole");
+        const combined: SideRates = collapsed_shared_drops
+            ? (() => {
+                const same_scope = lane_scopes[0] === lane_scopes[1];
+                const drops_sum = raw_drops.total !== null
+                    ? raw_drops.total
+                    : (raw_drops.l1 ?? 0) + (raw_drops.l2 ?? 0);
+                const drops_total = same_scope && isEntryComplete(0) && isEntryComplete(1) && drops_sum > EPS
+                    ? drops_sum
+                    : null;
+                const takes_sum = raw_takes.total !== null
+                    ? raw_takes.total
+                    : raw_takes.l1 !== null || raw_takes.l2 !== null
+                        ? (raw_takes.l1 ?? 0) + (raw_takes.l2 ?? 0)
+                        : null;
+                const takes_total = same_scope && isExitComplete(0) && isExitComplete(1) && takes_sum !== null && takes_sum > EPS
+                    ? takes_sum
+                    : null;
+                return { l1: null, l2: null, total: maxNonNull(drops_total, takes_total) };
+            })()
+            : combineDirections(
+                filterSideCompleteness(raw_drops, isEntryComplete(0), isEntryComplete(1)),
+                filterSideCompleteness(raw_takes, isExitComplete(0), isExitComplete(1)),
+            );
         const rated_scopes: BeltTargetRateScope[] = [];
         if (combined.l1 !== null) rated_scopes.push(lane_scopes[0]);
         if (combined.l2 !== null) rated_scopes.push(lane_scopes[1]);

@@ -40,6 +40,9 @@ describe('the labels of the belts', () => {
         expect(labelsOf(same, 10).map(wordsOf)).toEqual([['B1', 'coal']]);
         const look = { ...DEFAULT_LOOK, belts: { ...DEFAULT_LOOK.belts, stacks: true } };
         expect(labelsOf(same, 10, { look }).map(wordsOf)).toEqual([['B1', 'L1', 'coal', '×4', 'L2', 'coal', '×4']]);
+        // Exact width and placement with stacks on and rates off must match master (0.56 text width factor)
+        const [placed] = beltLabelsOf({ scene: same, camera: { x: 81, y: 200, zoom: 10 / LAYOUT_TILE_PX }, size, look, lod: routeLodOf(10) });
+        expect({ left: placed.left, top: placed.top, width: placed.width }).toEqual({ left: 3, top: 186, width: 75 });
     });
 
     it('gives the stack size of each lane when it is asked for', () => {

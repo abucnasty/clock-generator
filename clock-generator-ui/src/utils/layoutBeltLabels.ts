@@ -165,7 +165,7 @@ function contentsOf(
     const extra_footer = stacked && (has_total_rate || has_dash_rate);
     const total_rows = stacked ? rows.length + (extra_footer ? 1 : 0) : 1;
     let widest = right;
-    const addWords = (text: string, y: number, colour: string, size = 11, factor = 0.58) => {
+    const addWords = (text: string, y: number, colour: string, size = 11, factor = 0.56) => {
         parts.push({ x: right, y, text, size, colour });
         right += text.length * size * factor + 3;
     };
@@ -181,7 +181,7 @@ function contentsOf(
         if (items.length > LANE_ICONS) addWords(`+${items.length - LANE_ICONS}`, y, QUIET_TEXT);
         if (open) addWords('?', y, UNKNOWN_ITEM, 13);
         if (stack !== null) addWords(`×${stack}`, y, TEXT);
-        if (lane_rate !== null) addWords(formatBeltRate(lane_rate, lane_scope), y, RATE_TEXT);
+        if (lane_rate !== null) addWords(formatBeltRate(lane_rate, lane_scope), y, RATE_TEXT, 11, 0.58);
         else if (lane_dash) addWords('—', y, QUIET_TEXT);
         widest = Math.max(widest, right);
     });
@@ -190,7 +190,7 @@ function contentsOf(
         const y = extra_footer ? (rows.length - (total_rows - 1) / 2) * (ROW - 1) : 0;
         if (extra_footer) right = start;
         addWords('total', y, QUIET_TEXT, 11, 0.45);
-        addWords(formatBeltRate(active_rates.total!, active_rates.scope), y, RATE_TEXT);
+        addWords(formatBeltRate(active_rates.total!, active_rates.scope), y, RATE_TEXT, 11, 0.58);
         widest = Math.max(widest, right);
     } else if (has_dash_rate) {
         const y = extra_footer ? (rows.length - (total_rows - 1) / 2) * (ROW - 1) : 0;

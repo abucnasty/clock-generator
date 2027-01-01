@@ -540,36 +540,120 @@ describe("computeBeltTargetRates", () => {
         expect(pair_rates.get(2)!.total).toBeCloseTo(2, 9);
         expect(pair_rates.get(2)!.scope).toBe("whole");
 
-        // A shared multi-copy drop belt holding two different items shows a dash (a combined total of two items says little).
-        const mixed_shared_bp = encodeBlueprintFileBrowser({
+        // A shared multi-copy drop belt holding two different items collapses to one combined belt total (never lane numbers).
+        // Repro 6A: full chemical science at 240/s, copies=2, shared lines 3, 8, 40, 56, 58, 77 -> B3 carries 30 gears/s +
+        // 30 steel/s per copy = total 120/s (B1/B2/B4/B5 input-only belts keep per-lane numbers; B6 collapses to total 240/s).
+        const chem_2_copies = readPaste(
+            fs.readFileSync(CHEM_FULL_BP, "utf8").trim(),
+            {
+                research: RESEARCH,
+                answers: {
+                    "lane-sharing:3": "shared",
+                    "lane-sharing:8": "shared",
+                    "lane-sharing:40": "shared",
+                    "lane-sharing:56": "shared",
+                    "lane-sharing:58": "shared",
+                    "lane-sharing:77": "shared",
+                },
+                setpoint: { item: itemRef("chemical-science-pack"), copies: 2 },
+            },
+            240,
+        );
+        const chem_2_rates = byBelt(computeBeltTargetRates(chem_2_copies.config, beltRateHintsOf(chem_2_copies.build)));
+        expect(chem_2_rates.get(3)!.lanes).toEqual([null, null]);
+        expect(chem_2_rates.get(3)!.total).toBeCloseTo(120, 9);
+        expect(chem_2_rates.get(3)!.scope).toBe("whole");
+        expect(chem_2_rates.get(6)!.lanes).toEqual([null, null]);
+        expect(chem_2_rates.get(6)!.total).toBeCloseTo(240, 9);
+        // B1 and B2 are buffer belts (dropped onto and taken from) -> collapsed to total 120/s each
+        expect(chem_2_rates.get(1)!.lanes).toEqual([null, null]);
+        expect(chem_2_rates.get(1)!.total).toBeCloseTo(120, 9);
+        expect(chem_2_rates.get(2)!.lanes).toEqual([null, null]);
+        expect(chem_2_rates.get(2)!.total).toBeCloseTo(120, 9);
+        // Input-only shared belts (B4, B5) keep per-lane numbers by item
+        expect(chem_2_rates.get(4)!.lanes[0]).toBeCloseTo(30, 9);
+        expect(chem_2_rates.get(4)!.lanes[1]).toBeCloseTo(30, 9);
+        expect(chem_2_rates.get(5)!.lanes[0]).toBeCloseTo(30, 9);
+        expect(chem_2_rates.get(5)!.lanes[1]).toBeCloseTo(30, 9);
+
+        // Repro 6B: two-item shared buffer belt at copies=2 (north drops iron-gear-wheel, south drops copper-plate,
+        // eastbound belt extends to x=4 feeding an automation-science-pack assembler -> B1 receives and supplies 1/s of
+        // each per copy = total 4/s, never lane numbers via takes; B2 drops total 2/s).
+        const mixed_buffer_bp = encodeBlueprintFileBrowser({
             blueprint: {
                 item: "blueprint",
                 version: 562949954076673,
                 entities: [
                     { entity_number: 1, name: "turbo-transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
-                    { entity_number: 2, name: "infinity-chest", position: { x: 0.5, y: -5.5 }, infinity_settings: { filters: [{ name: "iron-plate", count: 100, mode: "at-least", index: 1 }] } },
-                    { entity_number: 3, name: "bulk-inserter", position: { x: 0.5, y: -4.5 }, direction: 0 },
-                    { entity_number: 4, name: "assembling-machine-3", position: { x: 0.5, y: -2.5 }, recipe: "iron-gear-wheel" },
-                    { entity_number: 5, name: "bulk-inserter", position: { x: 0.5, y: -0.5 }, direction: 0 },
-                    { entity_number: 6, name: "infinity-chest", position: { x: 0.5, y: 6.5 }, infinity_settings: { filters: [{ name: "copper-plate", count: 100, mode: "at-least", index: 1 }] } },
-                    { entity_number: 7, name: "bulk-inserter", position: { x: 0.5, y: 5.5 }, direction: 8 },
-                    { entity_number: 8, name: "assembling-machine-3", position: { x: 0.5, y: 3.5 }, recipe: "copper-cable" },
-                    { entity_number: 9, name: "bulk-inserter", position: { x: 0.5, y: 1.5 }, direction: 8 },
+                    { entity_number: 2, name: "turbo-transport-belt", position: { x: 1.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 3, name: "turbo-transport-belt", position: { x: 2.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 4, name: "turbo-transport-belt", position: { x: 3.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 5, name: "turbo-transport-belt", position: { x: 4.5, y: 0.5 }, direction: 4 },
+                    // North: iron-plate infinity chest -> gear assembler -> drops onto B1
+                    { entity_number: 6, name: "infinity-chest", position: { x: 0.5, y: -5.5 }, infinity_settings: { filters: [{ name: "iron-plate", count: 100, mode: "at-least", index: 1 }] } },
+                    { entity_number: 7, name: "bulk-inserter", position: { x: 0.5, y: -4.5 }, direction: 0 },
+                    { entity_number: 8, name: "assembling-machine-3", position: { x: 0.5, y: -2.5 }, recipe: "iron-gear-wheel" },
+                    { entity_number: 9, name: "bulk-inserter", position: { x: 0.5, y: -0.5 }, direction: 0 },
+                    // South: copper-ore infinity chest -> electric furnace -> drops copper-plate onto B1
+                    { entity_number: 10, name: "infinity-chest", position: { x: 0.5, y: 6.5 }, infinity_settings: { filters: [{ name: "copper-ore", count: 100, mode: "at-least", index: 1 }] } },
+                    { entity_number: 11, name: "bulk-inserter", position: { x: 0.5, y: 5.5 }, direction: 8 },
+                    { entity_number: 12, name: "electric-furnace", position: { x: 0.5, y: 3.5 } },
+                    { entity_number: 13, name: "bulk-inserter", position: { x: 0.5, y: 1.5 }, direction: 8 },
+                    // Downstream consumer at x=4: picks both items from B1 -> automation-science-pack -> B2
+                    { entity_number: 14, name: "bulk-inserter", position: { x: 4.5, y: 1.5 }, direction: 0 },
+                    { entity_number: 15, name: "assembling-machine-3", position: { x: 4.5, y: 3.5 }, recipe: "automation-science-pack" },
+                    { entity_number: 16, name: "bulk-inserter", position: { x: 4.5, y: 5.5 }, direction: 0 },
+                    { entity_number: 17, name: "turbo-transport-belt", position: { x: 4.5, y: 6.5 }, direction: 4 },
                 ],
             },
         } as never);
-        const mixed_shared = readPaste(
-            mixed_shared_bp,
+        const mixed_buffer = readPaste(
+            mixed_buffer_bp,
             {
                 research: RESEARCH,
-                answers: { "lane-sharing:1": "shared" },
-                setpoint: { item: itemRef("iron-gear-wheel"), copies: 2 },
+                answers: {
+                    "lane-sharing:1": "shared",
+                    "lane-sharing:17": "shared",
+                },
+                setpoint: { item: itemRef("automation-science-pack"), copies: 2 },
             },
             2,
         );
-        const mixed_rates = byBelt(computeBeltTargetRates(mixed_shared.config, beltRateHintsOf(mixed_shared.build)));
-        expect(mixed_rates.get(1)!.lanes).toEqual([null, null]);
-        expect(mixed_rates.get(1)!.total).toBeNull();
+        const mixed_buf_hints = beltRateHintsOf(mixed_buffer.build);
+        const mixed_buf_rates = byBelt(computeBeltTargetRates(mixed_buffer.config, mixed_buf_hints));
+        expect(mixed_buf_rates.get(1)!.lanes).toEqual([null, null]);
+        expect(mixed_buf_rates.get(1)!.total).toBeCloseTo(4, 9);
+        expect(mixed_buf_rates.get(1)!.scope).toBe("whole");
+        expect(mixed_buf_rates.get(2)!.lanes).toEqual([null, null]);
+        expect(mixed_buf_rates.get(2)!.total).toBeCloseTo(2, 9);
+
+        // When entry is incomplete on the collapsed shared buffer belt (stated supply on L1) and both exits are dead-end,
+        // the complete exit total (4/s) is reported (never lane numbers); when exit is also incomplete (infinite), dash.
+        const buf_b1_supply: Config = {
+            ...mixed_buffer.config,
+            belts: mixed_buffer.config.belts.map(b => b.id === 1
+                ? { ...b, lanes: [{ ...b.lanes[0], supply_rate: 10 }, b.lanes[1]] } as typeof b
+                : b),
+        };
+        const buf_exit_only = byBelt(computeBeltTargetRates(buf_b1_supply, mixed_buf_hints));
+        expect(buf_exit_only.get(1)!.lanes).toEqual([null, null]);
+        expect(buf_exit_only.get(1)!.total).toBeCloseTo(4, 9);
+
+        const buf_neither_complete: Config = {
+            ...buf_b1_supply,
+            belts: buf_b1_supply.belts.map(b => b.id === 1
+                ? {
+                    ...b,
+                    lanes: [
+                        { ...b.lanes[0], lane_end: { kind: "infinite" as const } },
+                        { ...b.lanes[1], lane_end: { kind: "infinite" as const } },
+                    ],
+                } as typeof b
+                : b),
+        };
+        const buf_dash = byBelt(computeBeltTargetRates(buf_neither_complete, mixed_buf_hints));
+        expect(buf_dash.get(1)!.lanes).toEqual([null, null]);
+        expect(buf_dash.get(1)!.total).toBeNull();
 
         // Cutting 1 of 6 unequal units from the 831-entity chemical science blueprint (five 9-machine units + one
         // 5-machine unit, so `part.copies` is undefined) at copies=2 leaves uncounted units on shared belts -> dashes.
