@@ -242,7 +242,7 @@ export function trialWithLoopWindows(
         const fallback_can_win = fewer_wake_ups_than === undefined
             || (fallback.check.holds && (fallback.check.wake_ups?.wake_ups_per_minute ?? Infinity) < fewer_wake_ups_than);
         const own_run = fallback_can_win ? checkOf(with_own, "of the loop")
-            : withFindProductionTrial(() => verifiedCheck("loop", config, with_own, window_cycle, logger, start_phases,
+            : withFindProductionTrial(() => verifiedCheck("check", config, with_own, window_cycle, logger, start_phases,
                 (n, total) => report?.(`Checking the enable windows of the loop, clock start ${n}/${total}`), LOOP_WINDOW_CHECK_TICKS, undefined,
                 pickup_phase_cycles, "wake-ups", swings, wakeups => wakeups >= fewer_wake_ups_than));
         if (own_run === null) return { kind: "discarded" };
@@ -280,13 +280,13 @@ export function trialWithLoopWindows(
         const hinted = proposalAt(proposal, hinted_phase, window_cycle_ticks);
         const hinted_windows = withProposal(windows, hinted);
         const item_names = new Map(Array.from(hinted, ([inserter_id, it]) => [inserter_id, it.items]));
-        // When neither `run` nor a discarded `in_loop` can beat `fewer_wake_ups_than`, defer the reused phase's
-        // shifted and moving-pickup starts until either `in_loop` accepts or `hinted_run` itself is completed.
+        // When neither `run` nor a discarded `in_loop` can beat `fewer_wake_ups_than`, stop the reused phase
+        // after its long run ("long-run") and defer its shifted starts until either `in_loop` accepts or `hinted_run` is completed.
         const defer_hint = in_loop && fewer_wake_ups_than !== undefined && !run_can_win;
         const hinted_run = defer_hint
             ? withFindProductionTrial(() => verifiedCheck("loop", config, hinted_windows, window_cycle, logger, start_phases,
                 (n, total) => report?.(`Checking the enable windows out of the loop, clock start ${n}/${total}`), LOOP_WINDOW_CHECK_TICKS, undefined,
-                pickup_phase_cycles, "wake-ups", swings, "long-run-before-pickups"))
+                pickup_phase_cycles, "wake-ups", swings, "long-run"))
             : checkOf(hinted_windows, "out of the loop");
         if (!defer_hint && passesAsBefore(hinted_run.check)) {
             logger.log(`Loop enable windows placed one a hand: reused at ${hinted_phase}`);
@@ -308,8 +308,7 @@ export function trialWithLoopWindows(
                 return null;
             }
             const completed = withFindProductionTrial(() => completedAsBuiltCheck(config, hinted_windows, window_cycle_ticks, logger,
-                hinted_run, start_phases, LOOP_WINDOW_CHECK_TICKS, swings, pickup_phase_cycles,
-                (n, total) => report?.(`Checking the enable windows out of the loop, clock start ${n}/${total}`)));
+                hinted_run, start_phases, LOOP_WINDOW_CHECK_TICKS, swings));
             if (passesAsBefore(completed.check)) {
                 logger.log(`Loop enable windows placed one a hand: reused at ${hinted_phase}`);
                 logger.log("Loop enable windows: kept");

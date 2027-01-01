@@ -66,8 +66,7 @@ function same(a: readonly number[], b: readonly number[]) {
 }
 
 function comparePickups(plan: OrdinaryPlan, trace: StartTrace, failed?: AsBuiltStabilityCheck["failed_pickup_phases"]) {
-    const reused = !!plan.prior && (!plan.strict || plan.prior.plan.strict)
-        && !(plan.pass.kind === "continue" && plan.prior.trace.pickups.length === 0);
+    const reused = !!plan.prior && (!plan.strict || plan.prior.plan.strict);
     if ((failed && (reused || !trace.pickups.length)) || trace.pickups.some(p => p.reused !== reused)) return "different";
     if (!plan.proposal.pickups) return "unknown";
     let index = 0;
@@ -114,8 +113,9 @@ function observedStarts(plan: OrdinaryPlan, observation: OrdinaryObservation | D
         || (!plan.strict && trace.interval !== undefined)) return "different";
     if (!run) {
         if (trace.mode !== "discarded" || prior || !plan.strict || !pass.discard_after_long_run
-            || !["screen", "merge", "check", "loop"].includes(pass.kind) || !onlyZero(trace) || trace.reused_long_run
-            || trace.pickups.length !== 0) return "different";
+            || !["screen", "merge", "check"].includes(pass.kind) || !onlyZero(trace) || trace.reused_long_run) return "different";
+        const pickups = comparePickups(plan, trace);
+        if (pickups !== "matched") return pickups;
         return trace.interval ? "discarded" : "unknown";
     }
     const check = run.check;
@@ -151,13 +151,10 @@ function observedStarts(plan: OrdinaryPlan, observation: OrdinaryObservation | D
         && (trace.exhaustive || check.start_phases_proven !== undefined || check.unresolved_start_phases !== undefined)) return "different";
 
     if (trace.mode === "long_run_only") {
-        if (!["capture", "check", "planned", "loop"].includes(pass.kind) || !plan.strict || !check.holds || !onlyZero(trace)
+        if (pass.kind !== "capture" || !plan.strict || !check.holds || !onlyZero(trace)
             || check.start_phases_checked !== 1) return "different";
-        if (pass.kind === "capture") {
-            const pickups = comparePickups(plan, trace);
-            return pickups === "matched" ? "long_run_only" : pickups;
-        }
-        return trace.pickups.length === 0 ? "long_run_only" : "different";
+        const pickups = comparePickups(plan, trace);
+        return pickups === "matched" ? "long_run_only" : pickups;
     }
     if (pass.kind === "capture" && (check.holds || trace.mode !== "initial")) return "different";
     if (trace.effective_phases !== (reduced ? AS_BUILT_START_PHASES : phases)) return "different";

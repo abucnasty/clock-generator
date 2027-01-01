@@ -87,7 +87,7 @@ describe("loop windows", () => {
                 const has_in_loop = cand.has("inserter:6");
                 if (mode === "discard-in-loop") {
                     if (!has_in_loop) {
-                        expect(through).toBe("long-run-before-pickups");
+                        expect(through).toBe("long-run");
                         return fakeRun(true, 180, 1);
                     }
                     // LongRunDiscard returns true when wakeups >= fewer_wake_ups_than (150).
@@ -96,7 +96,7 @@ describe("loop windows", () => {
                     return fakeRun(true, 160);
                 }
                 if (mode === "complete-fail") {
-                    if (!has_in_loop && through === "long-run-before-pickups") return fakeRun(true, 120, 1);
+                    if (!has_in_loop && through === "long-run") return fakeRun(true, 120, 1);
                     if (has_in_loop) return fakeRun(false, 200);
                     return fakeRun(start === 12, 110);
                 }
@@ -140,7 +140,7 @@ describe("loop windows", () => {
                 const start = cand.get("inserter:5")?.[0]?.start_inclusive ?? -1;
                 if (!primed) return fakeRun(start === 8, 200);
                 // After priming: no placement passes full starts, though phase 8 would hold long-run at 180.
-                if (kind === "loop" && through === "long-run-before-pickups" && start === 8) return fakeRun(true, 180, 1);
+                if (kind === "loop" && through === "long-run" && start === 8) return fakeRun(true, 180, 1);
                 return fakeRun(false, 180);
             });
             const completed = vi.spyOn(trialAsBuilt, "completedAsBuiltCheck").mockImplementation(() => fakeRun(false, 180, 1));
@@ -290,7 +290,7 @@ describe("loop windows", () => {
                 const shape = shapeOf(cand);
                 const phase = cand.get("inserter:3")?.[0]?.start_inclusive ?? -1;
                 const is_in_loop = cand.get("inserter:2")?.[0]?.start_inclusive === 2 && cand.get("inserter:2")?.[0]?.end_inclusive === 5;
-                if (kind === "check") return fakeRun(true, 250);
+                if (kind === "check" && typeof through !== "function") return fakeRun(true, 250);
                 if (shape === "primary") return fakeRun(phase === 8, 200);
                 if (shape === "both") return fakeRun(phase === 8, 210);
                 if (shape === "i1") {
@@ -304,7 +304,7 @@ describe("loop windows", () => {
                     if (phase === 8) {
                         // Hinted phase 8 holds long-run and with in_loop passes at 160 (< 200), but fails full starts without in_loop.
                         if (is_in_loop) return fakeRun(true, 160);
-                        if (through === "long-run-before-pickups") return fakeRun(true, 180, 1);
+                        if (through === "long-run") return fakeRun(true, 180, 1);
                         return fakeRun(false, 180);
                     }
                     if (phase === 4) return fakeRun(!is_in_loop, 120);

@@ -283,19 +283,18 @@ it("validates a counter proof that stopped at the first failing physical tick", 
     expect(compareStarts(plan, row)).toBe("different");
 });
 
-it("requires a strict nullable screen with pickups deferred before discard", () => {
+it("requires a strict nullable screen with complete pickups before discard", () => {
     const plan = api.ordinaryPlan(request, "full", { kind: "screen", ticks: 36000, phases: 12, discard_after_long_run: true },
         { ...proposal, pickups: () => [new Map([["arm", [1,2] as const]])] });
     const trace = observation(plan, { ...sample, ...early, mode: "discarded", interval: { first_tick: 1, end_tick: 100 },
-        pickups: [] }).trace;
+        pickups: [{ phases: { arm: [1,2] }, reused: false }] }).trace;
     const row = { plan, trace, run: null };
     expect(compareStarts(plan, row)).toBe("discarded");
     trace.exhaustive_requested = false;
     expect(compareStarts(plan, row)).toBe("different");
     trace.exhaustive_requested = undefined;
-    trace.pickups = [{ phases: { arm: [1,2] }, reused: false }];
-    expect(compareStarts(plan, row)).toBe("different");
     trace.pickups = [];
+    expect(compareStarts(plan, row)).toBe("different");
     const quick = api.ordinaryPlan(request, "find", { kind: "quick", discard_after_long_run: true }, proposal);
     expect(compareStarts(quick, { plan: quick, run: null, trace: { ...trace, long_run_ticks: 0 } })).toBe("different");
 });

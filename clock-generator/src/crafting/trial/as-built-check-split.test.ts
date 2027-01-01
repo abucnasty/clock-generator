@@ -4,9 +4,7 @@ import { loadConfigFromFile } from "../../config/loader";
 import { OpenRange } from "../../data-types";
 import { quiet } from "../generate-blueprint-test-helpers";
 import * as planning from "../plan/unclocked-run-build";
-import { clock_run_proof } from "../assessment";
-import * as pickupStarts from "./moving-pickup-phase-starts";
-import { AS_BUILT_START_PHASES, withStartPhaseProof } from "./trial-core";
+import { AS_BUILT_START_PHASES } from "./trial-core";
 import { completedAsBuiltCheck, runAsBuiltCheck } from "./trial-as-built";
 import { FREE_RUNNING_CHECK_TICKS } from "./trial-long-run";
 
@@ -171,85 +169,5 @@ describe.each([{ orbit: false }, { orbit: true }])("the fields a clock-only chec
         expect(check.fluid_balance).toBe(fluid_balance);
         expect(check.full_output_chests).toBe(full_output_chests);
         expect(check.export_shortfalls).toBe(export_shortfalls);
-    }, 120_000);
-});
-
-describe("deferred moving pickup phase starts", () => {
-    afterEach(() => vi.restoreAllMocks());
-
-    it("defers moving pickup starts past long-run / discard and clears long-run fields on pickup failure", async () => {
-        const config = await processingUnit();
-        const windows = windowsOf(CLOCKS[0][1]);
-        const phase = new Map([["inserter:1", [2, 0] as const]]);
-        const pickups = vi.spyOn(pickupStarts, "movingPickupPhaseStarts").mockImplementation(function* () {
-            yield phase;
-        });
-
-        let fail_pickup = false;
-        const original = planning.runBuild;
-        vi.spyOn(planning, "runBuild").mockImplementation((prepared, options) => {
-            if (options?.moving_pickup_phases !== undefined) {
-                const run = original(prepared, { ...options, moving_pickup_phases: undefined });
-                return fail_pickup ? { ...run, stability_check: { ...run.stability_check, holds: false, actual_output_items: 0 } } : run;
-            }
-            return original(prepared, options);
-        });
-
-        // Ordinary `through: "long-run"` still runs moving pickup starts before stopping.
-        const eager = runAsBuiltCheck(config, windows, 24, quiet, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS, undefined, false,
-            "loop-windows", {}, "long-run");
-        expect(eager.check.holds).toBe(true);
-        expect(pickups).toHaveBeenCalledTimes(1);
-        pickups.mockClear();
-
-        // Stopped at long-run before pickups: moving pickup starts are not run yet.
-        const to_long = runAsBuiltCheck(config, windows, 24, quiet, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS, undefined, false,
-            "loop-windows", {}, "long-run-before-pickups");
-        expect(to_long.check.holds).toBe(true);
-        expect(pickups).not.toHaveBeenCalled();
-
-        // Discarded after long-run: moving pickup starts are not run.
-        const discarded = runAsBuiltCheck(config, windows, 24, quiet, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS, undefined, false,
-            "loop-windows", {}, () => true);
-        expect(discarded).toBeNull();
-        expect(pickups).not.toHaveBeenCalled();
-
-        // When pickups pass on completion, deferred shifted starts run and report progress through `report`.
-        const reported_pass: [number, number][] = [];
-        const completed_pass = completedAsBuiltCheck(config, windows, 24, quiet, to_long, 2, FREE_RUNNING_CHECK_TICKS, {}, false,
-            (checked, total) => reported_pass.push([checked, total]));
-        expect(pickups).toHaveBeenCalledTimes(1);
-        expect(reported_pass).toEqual([[2, 2]]);
-        expect(completed_pass.check.holds).toBe(true);
-        pickups.mockClear();
-
-        // When a moving pickup start fails on completion, it runs before shifted starts (none run) and restores the pre-long-run snapshot.
-        fail_pickup = true;
-        const reported_fail: [number, number][] = [];
-        const failed = completedAsBuiltCheck(config, windows, 24, quiet, to_long, 2, FREE_RUNNING_CHECK_TICKS, {}, false,
-            (checked, total) => reported_fail.push([checked, total]));
-        expect(pickups).toHaveBeenCalledTimes(1);
-        expect(reported_fail).toEqual([]);
-        expect(failed.stock).toBeUndefined();
-        expect(failed.check).toMatchObject({
-            holds: false,
-            failed_pickup_phases: { "inserter:1": [2, 0] },
-            failed_start_offset: 0,
-            start_phases_checked: 1,
-            pickup_phase_starts_checked: 1,
-        });
-        expect(failed.check.wake_ups).toBeUndefined();
-        expect(failed.check.counters).toBeUndefined();
-        expect(failed.check.results_taken).toBeUndefined();
-        expect(failed.check[clock_run_proof]?.part).toBe("first_span");
-        expect(failed.check.start_phases_proven).toBeUndefined();
-        expect(failed.check.unresolved_start_phases).toBeUndefined();
-
-        // Pickup failure before exhaustive start proof also restores pre-long-run check state with no stock.
-        const proved_failed = withStartPhaseProof(true, () => completedAsBuiltCheck(config, windows, 24, quiet, to_long, 1));
-        expect(proved_failed.stock).toBeUndefined();
-        expect(proved_failed.check).toMatchObject({ holds: false, start_phases_checked: 1, failed_start_offset: 0, failed_pickup_phases: { "inserter:1": [2, 0] } });
-        expect(proved_failed.check.start_phases_proven).toBeUndefined();
-        expect(proved_failed.check.unresolved_start_phases).toBeUndefined();
     }, 120_000);
 });
