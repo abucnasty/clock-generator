@@ -28,6 +28,7 @@ import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { buildExampleLayout, type ExampleAnswers } from '../../../../scripts/example-layout';
 import { TimingResults } from '../timing/TimingResults';
 import { timelineStateLabel } from '../timing/timelinePresentation';
+import { dockPanelScrollTop } from './replayPanelSync';
 import { createLayoutReplayIndex, entityStateAt } from './replayState';
 
 installBrowserSimulatorForTests(installRunBackend);
@@ -1652,7 +1653,7 @@ describe('LayoutReplay in TimingResults', () => {
     });
 
     it('names the main product on multi-product recipes and renders threshold limits separately from hard capacities', async () => {
-        installRealRecordingSpy();
+        const recSpy = installRealRecordingSpy();
         const rf = buildExampleLayout('rocket-fuel', rocketFuelBlueprint, JSON.parse(rocketFuelAnswers) as ExampleAnswers, factorio_data);
         const rf_picture = buildPictureOf(keptPictureOf({ build: rf.build, read: rf.read }))!;
         const rf_config = rf.read.config;
@@ -1661,16 +1662,16 @@ describe('LayoutReplay in TimingResults', () => {
         const multi_machine = rf_config.machines.find(m => m.recipe.name === 'jellynut-processing')!;
         expect(multi_machine).toBeDefined();
         const multi_key = rf_picture.keys.get(`machine:${multi_machine.id}`)![0];
-        const ins_key = rf_picture.keys.get(`inserter:${rf_config.inserters[0].id ?? 1}`)![0];
 
         const view = await openLayoutReplay({ config: rf_config, build_picture: rf_picture });
+        const rf_rec = await recSpy.mock.results.at(-1)!.value as engine.TimelineRecording;
         clickEntity(rf_picture, multi_key);
         const panel = document.querySelector('[data-replay-panel]')!;
-        // Point 5: names the main product in both Made since tick 0 and Awaiting output room
+        // Multi-product recipes name the main product in both Made since tick 0 and Awaiting output room
         expect(panel.textContent).toContain('Made since tick 0 (jelly)');
         expect(panel.textContent).toContain('Awaiting output room (jelly)');
 
-        // Point 6: ingredients, fuel, and outputs show count alone plus quiet threshold text (never "a / b")
+        // Ingredients, fuel, and outputs show count alone plus quiet threshold text (never "a / b")
         const stock_notes = [...panel.querySelectorAll('[data-panel-stock-note]')].map(el => el.textContent);
         expect(stock_notes.some(t => /^inserters stop at \d/.test(t ?? ''))).toBe(true);
         expect(stock_notes.some(t => /^inputs stop at \d/.test(t ?? ''))).toBe(true);
@@ -1678,37 +1679,152 @@ describe('LayoutReplay in TimingResults', () => {
             expect(el.textContent).not.toContain('/');
         }
 
-        // Hand keeps "a / b" when holding items (advance to a tick where the inserter holds items)
-        clickEntity(rf_picture, ins_key);
-        const rf_rec = engine.recordSimulationTimeline({
-            config: rf_config, mode: 'plan', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
-        });
+        // Hand keeps "a / b" when holding items, verified on a real pickup from the page's own recording
         const rf_index = createLayoutReplayIndex(rf_picture, rf_rec, rf_config);
-        let held_tick = 0;
-        for (let t = 0; t <= rf_rec.end_tick; t++) {
-            const st = entityStateAt(rf_index, ins_key, t);
-            if (st.kind === 'recorded' && (st.hand ?? 0) > 0 && st.hand_limit !== undefined) { held_tick = t; break; }
-        }
-        const slider = screen.getByRole('slider', { name: 'Replay tick slider' });
-        for (let t = 0; t < held_tick; t++) fireEvent.keyDown(slider, { key: 'ArrowRight' });
-        if (held_tick > 0) {
-            expect(document.querySelector('[data-panel-hand-count]')?.textContent).toContain('/');
+        const pickup = rf_rec.events.find(ev => {
+            if (ev.kind !== 'pickup') return false;
+            const key = rf_picture.keys.get(ev.entity_id)?.[0];
+            if (!key) return false;
+            const st = entityStateAt(rf_index, key, ev.tick);
+            return st.kind === 'recorded' && (st.hand ?? 0) > 0 && st.hand_limit !== undefined;
+        });
+        expect(pickup).toBeDefined();
+        const ins_key = rf_picture.keys.get(pickup!.entity_id)![0];
+        const ins_st = entityStateAt(rf_index, ins_key, pickup!.tick);
+        expect(ins_st.kind).toBe('recorded');
+        clickEntity(rf_picture, ins_key);
+        const tick_input = document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')!;
+        fireEvent.change(tick_input, { target: { value: String(pickup!.tick) } });
+        fireEvent.keyDown(tick_input, { key: 'Enter' });
+        const hand_held = document.querySelector<HTMLElement>('[data-panel-hand-held]')!;
+        const hand_empty = document.querySelector<HTMLElement>('[data-panel-hand-empty]')!;
+        expect(hand_held.hidden).toBe(false);
+        expect(hand_empty.hidden).toBe(true);
+        if (ins_st.kind === 'recorded') {
+            expect(document.querySelector('[data-panel-hand-count]')?.textContent).toBe(`${ins_st.hand} / ${ins_st.hand_limit}`);
         }
         view.unmount();
 
         // Finite buffer chest keeps "a / b" because its limit is physical chest capacity
         const lds = ldsSample();
         const chest_picture = lds.picture;
-        const chest_rec = engine.recordSimulationTimeline({
-            config: lds.config, mode: 'plan', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
-        });
-        const chest_row = chest_rec.entities.find(e => e.type === 'chest' && e.signals.some(s => s.group === 'inventory' && s.limit !== undefined))!;
-        const chest_key = chest_picture.keys.get(chest_row.id)![0];
         const lds_view = await openLayoutReplay({ config: lds.config, build_picture: chest_picture });
+        const chest_rec = await recSpy.mock.results.at(-1)!.value as engine.TimelineRecording;
+        const chest_row = chest_rec.entities.find(e => e.type === 'chest' && e.signals.some(s => s.group === 'inventory' && s.limit !== undefined))!;
+        expect(chest_row).toBeDefined();
+        const chest_key = chest_picture.keys.get(chest_row.id)![0];
         clickEntity(chest_picture, chest_key);
         const chest_stocks = [...document.querySelectorAll('[data-panel-stock]')];
         expect(chest_stocks.length).toBeGreaterThan(0);
         expect(chest_stocks.some(el => el.textContent?.includes('/'))).toBe(true);
         lds_view.unmount();
+    });
+
+    it('scrolls the docked panel head and first rows into sight once on open, respects reduced motion, and leaves user and page scroll alone', async () => {
+        // Pure geometry decision checks
+        expect(dockPanelScrollTop(
+            { scroll_top: 0, client_height: 298, scroll_height: 514, top: 464, bottom: 762 },
+            { top: 754, bottom: 978, height: 224 },
+        )).toBe(152);
+        expect(dockPanelScrollTop(
+            { scroll_top: 152, client_height: 298, scroll_height: 514, top: 464, bottom: 762 },
+            { top: 602, bottom: 826, height: 224 },
+        )).toBeNull();
+        expect(dockPanelScrollTop(
+            { scroll_top: 0, client_height: 520, scroll_height: 514, top: 242, bottom: 762 },
+            { top: 538, bottom: 762, height: 224 },
+        )).toBeNull();
+
+        installRealRecordingSpy();
+        pageWidth(1024, 800);
+        let reduced = false;
+        const origMatchMedia = window.matchMedia.bind(window);
+        const reduced_listeners = new Set<() => void>();
+        vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
+            if (query === '(prefers-reduced-motion: reduce)') {
+                return {
+                    get matches() { return reduced; },
+                    media: query,
+                    addEventListener: (_type: string, fn: () => void) => { reduced_listeners.add(fn); },
+                    removeEventListener: (_type: string, fn: () => void) => { reduced_listeners.delete(fn); },
+                    addListener: () => {},
+                    removeListener: () => {},
+                    onchange: null,
+                    dispatchEvent: () => true,
+                } as unknown as MediaQueryList;
+            }
+            return origMatchMedia(query);
+        });
+        const windowScrollSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+        const first_key = cable_picture.keys.get('machine:1')![0];
+        const second_key = cable_picture.keys.get('inserter:1')![0];
+        const view = await openLayoutReplay();
+
+        const root = document.querySelector<HTMLElement>('[data-layout-replay]')!;
+        let root_scroll_top = 0;
+        let panel_hidden_below = true;
+        Object.defineProperty(root, 'clientHeight', { get: () => 298, configurable: true });
+        Object.defineProperty(root, 'scrollHeight', { get: () => (document.querySelector('[data-replay-panel]') ? 514 : 298), configurable: true });
+        Object.defineProperty(root, 'scrollTop', { get: () => root_scroll_top, set: (v: number) => { root_scroll_top = v; }, configurable: true });
+        vi.spyOn(root, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 464, 700, 298));
+        const rootScrollSpy = vi.spyOn(root, 'scrollTo').mockImplementation(((arg?: ScrollToOptions | number, y?: number) => {
+            root_scroll_top = typeof arg === 'number' ? (y ?? 0) : (arg?.top ?? 0);
+        }) as typeof root.scrollTo);
+
+        const origGetRect = HTMLElement.prototype.getBoundingClientRect;
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+            if (this.hasAttribute('data-replay-panel')) {
+                const top = panel_hidden_below ? 754 - root_scroll_top : 540 - root_scroll_top;
+                return new DOMRect(0, top, 700, 224);
+            }
+            return origGetRect.call(this);
+        });
+
+        // 1. Opening the docked panel scrolls once by the smallest amount with smooth behavior
+        clickEntity(cable_picture, first_key);
+        expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-variant')).toBe('dock');
+        expect(rootScrollSpy).toHaveBeenCalledTimes(1);
+        expect(rootScrollSpy).toHaveBeenLastCalledWith({ top: 152, behavior: 'smooth' });
+        expect(windowScrollSpy).not.toHaveBeenCalled();
+
+        // 2. Playing and switching to another entity while open never re-scroll (even if the user scrolled back up)
+        root_scroll_top = 0;
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+        act(() => flushFrames(200, 4));
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+        clickEntity(cable_picture, second_key);
+        expect(rootScrollSpy).toHaveBeenCalledTimes(1);
+        expect(root_scroll_top).toBe(0);
+
+        // 3. Closing and reopening under prefers-reduced-motion uses behavior: 'auto'
+        fireEvent.click(screen.getByRole('button', { name: 'Close entity panel' }));
+        act(() => {
+            reduced = true;
+            for (const fn of reduced_listeners) fn();
+        });
+        clickEntity(cable_picture, first_key);
+        expect(rootScrollSpy).toHaveBeenCalledTimes(2);
+        expect(rootScrollSpy).toHaveBeenLastCalledWith({ top: 152, behavior: 'auto' });
+
+        // 4. Reopening when already in sight does not scroll
+        fireEvent.click(screen.getByRole('button', { name: 'Close entity panel' }));
+        root_scroll_top = 0;
+        panel_hidden_below = false;
+        clickEntity(cable_picture, first_key);
+        expect(rootScrollSpy).toHaveBeenCalledTimes(2);
+
+        // 5. Phone width never scrolls the outer page or replay container
+        fireEvent.click(screen.getByRole('button', { name: 'Close entity panel' }));
+        panel_hidden_below = true;
+        act(() => {
+            reduced = false;
+            for (const fn of reduced_listeners) fn();
+        });
+        pageWidth(390, 844);
+        clickEntity(cable_picture, first_key);
+        expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-variant')).toBe('phone');
+        expect(rootScrollSpy).toHaveBeenCalledTimes(2);
+        expect(windowScrollSpy).not.toHaveBeenCalled();
+        view.unmount();
     });
 });
