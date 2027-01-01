@@ -772,6 +772,34 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
         expect(shown_reset_inserter.enable_control).toBeUndefined();
         expect(shown_reset_inserter.enabled_text).toBe('Automatic');
 
+        // Inserter hand size in shownInserterOf uses resolvedFieldOf (settledValueOf), never above capacity,
+        // and falls back to readHandOf only when nothing is calculated.
+        const handEntry = (value: number, calculated: { kind: 'calculated'; value: number } | { kind: 'none' }) => ({
+            entity_number: 3, field: 'override_stack_size', value, state: 'used' as const, calculated,
+        }) as unknown as BuildFacts['stated_map'] extends ReadonlyMap<string, infer V> ? V : never;
+        const hand_facts: BuildFacts = {
+            ...empty_facts,
+            stated_map: new Map([['entity:3:override_stack_size', handEntry(4, { kind: 'calculated', value: 16 })]]),
+        };
+        const row_with_hand = { ...inserter.row!, stack_size: 4 };
+        expect(shownInserterOf({ ...inserter, stated: {}, row: row_with_hand }, [inserter], hand_facts, () => null, { machines: [], fuels: [] } as never).hand).toBe(16);
+        expect(shownInserterOf({ ...inserter, stated: { override_stack_size: 3 }, row: row_with_hand }, [inserter], hand_facts, () => null, { machines: [], fuels: [] } as never).hand).toBe(3);
+        expect(shownInserterOf({ ...inserter, stated: { override_stack_size: 20 }, row: row_with_hand }, [inserter], hand_facts, () => null, { machines: [], fuels: [] } as never).hand).toBe(16);
+        expect(shownInserterOf({ ...inserter, stated: { override_stack_size: 0 }, row: row_with_hand }, [inserter], hand_facts, () => null, { machines: [], fuels: [] } as never).hand).toBe(16);
+        // When nothing is calculated yet (ground inserter with unknown type capacity), clearing falls back to readHandOf.
+        const uncalculated_facts: BuildFacts = {
+            ...empty_facts,
+            stated_map: new Map([['entity:3:override_stack_size', handEntry(4, { kind: 'none' })]]),
+        };
+        const ground_inserter = { ...inserter, stated: {}, row: null };
+        expect(shownInserterOf(ground_inserter, [ground_inserter], uncalculated_facts, () => null, { machines: [], fuels: [] } as never).hand).toBe(4);
+        // Stale read type shows null hand size.
+        const stale_hand_facts: BuildFacts = {
+            ...hand_facts,
+            read_entity_type_of: new Map([[3, 'fast-inserter']]),
+        };
+        expect(shownInserterOf({ ...inserter, stated: {}, row: row_with_hand }, [inserter], stale_hand_facts, () => null, { machines: [], fuels: [] } as never).hand).toBeNull();
+
         const belt_facts: BuildFacts = {
             ...empty_facts,
             beltOf: () => ({
