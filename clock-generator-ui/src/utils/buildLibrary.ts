@@ -454,6 +454,14 @@ export function buildSyncBanner(state: BuildSyncState): BuildSyncBanner {
     return { kind: 'none' };
 }
 
+/**
+ * An edit is held back while its conflict stands on the page: the open build stays until the user edits again or loads
+ * the other tab's version. Full storage keeps no build open, since deleting another one means opening it first.
+ */
+export function isEditHeldByConflict(state: BuildSyncState): boolean {
+    return state.unsaved_edit && buildSyncBanner(state).kind === 'conflict';
+}
+
 // ---- the words, in one place
 
 export const BUILDS_HEADING = 'Your builds';

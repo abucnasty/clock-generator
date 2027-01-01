@@ -20,12 +20,12 @@ export interface BuildLibrary {
     current_meta: BuildMeta;
     /** Checks and opens a saved build; false when invalid or superseded by a newer action */
     openBuild: (id: string) => Promise<boolean>;
-    /** Opens a new blank build; null when an unsaved edit keeps the open build here */
-    newBuild: () => BuildMeta | null;
+    /** Opens a new blank build; gives its row */
+    newBuild: () => BuildMeta;
     /** Opens `form` as a new build once it is saved and listed; null, with the open build left as it is, when it cannot be */
     addSavedBuild: (form: ConfigFormData, name: string | null) => BuildMeta | null;
-    /** Opens a copy of the open build; null when an unsaved edit keeps the open build here */
-    duplicateBuild: () => BuildMeta | null;
+    /** Opens a copy of the open build; gives its row */
+    duplicateBuild: () => BuildMeta;
     /** Null names it after its target recipe. Returns false when saving the new name failed. */
     renameBuild: (name: string | null) => boolean;
     /**
@@ -42,8 +42,8 @@ export interface BuildLibrary {
     refused: ReadonlyMap<string, RefusedBuild>;
     /** Removes a listed build that is not read; it is not the open one */
     removeRefused: (id: string) => void;
-    /** True when this tab has an edit that is not durably saved. */
-    hasUnsavedEdit: () => boolean;
+    /** True while a conflict on the page holds back an edit, so the open build has to stay */
+    isEditHeld: () => boolean;
     /** The one status banner derived from the whole sync state. */
     banner: BuildSyncBanner;
     /** Another tab saving this build */

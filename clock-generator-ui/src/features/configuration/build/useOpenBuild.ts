@@ -1,7 +1,7 @@
 import { sameItem } from 'clock-generator/light';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { askEngine } from '@/worker/engineClient';
-import { buildFileName, buildKey, buildSyncBanner, buildTitles, classifyStorageEvent, copyName, decideBuildSync, INITIAL_BUILD_SYNC, LIBRARY_KEY, mostRecent, nextConflict, NO_CONFLICT, otherTabProblemMessage, REFUSED_BUILD_DOWNLOAD, refusedOpenNotice, refusedStartNotice, removeBuild, renameBuild as renameIndexBuild, SAVED_AGAIN_MESSAGE, setBuildItem, storedBuildStatus, touchBuild, UNSAVED_BUILD_STAYS_MESSAGE, upsertBuild, type BuildMeta, type BuildSyncBanner, type BuildSyncDecision, type BuildSyncState, type ConflictState, type LibraryIndex, UNTITLED_BUILD } from '@/utils/buildLibrary';
+import { buildFileName, buildKey, buildSyncBanner, buildTitles, classifyStorageEvent, copyName, decideBuildSync, INITIAL_BUILD_SYNC, isEditHeldByConflict, LIBRARY_KEY, mostRecent, nextConflict, NO_CONFLICT, otherTabProblemMessage, REFUSED_BUILD_DOWNLOAD, refusedOpenNotice, refusedStartNotice, removeBuild, renameBuild as renameIndexBuild, SAVED_AGAIN_MESSAGE, setBuildItem, storedBuildStatus, touchBuild, upsertBuild, type BuildMeta, type BuildSyncBanner, type BuildSyncDecision, type BuildSyncState, type ConflictState, type LibraryIndex, UNTITLED_BUILD } from '@/utils/buildLibrary';
 import { useNotify } from '@/hooks/useMessages';
 import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
 import { emptyLayoutForm, layoutBuildOfText, layoutForm, readLayoutAgain, withLayoutRead } from '@/utils/configForm/layoutForm';
@@ -393,36 +393,28 @@ export function useOpenBuild(storage: BuildStorage) {
         return index_ref.current.builds.find((build) => build.id === id) ?? newBuildMeta(id, form_ref.current, null, 0);
     }, []);
 
-    const hasUnsavedEdit = useCallback(() => sync_ref.current.unsaved_edit, []);
+    const isEditHeld = useCallback(() => isEditHeldByConflict(sync_ref.current), []);
 
     const openBuild = useCallback(async (id: string) => {
-        if (sync_ref.current.unsaved_edit) {
-            if (conflict_ref.current.status === 'none') notify({ severity: 'warning', text: UNSAVED_BUILD_STAYS_MESSAGE });
-            return false;
-        }
         const load = beginLoad();
         const loaded = await loadBuild(id, () => isCurrentLoad(load));
         if (loaded === null || !isCurrentLoad(load)) { finishLoad(load); return false; }
         show({ id, form: loaded.form }, loaded.text);
         commitIndex((saved) => touchBuild(saved, id, Date.now()));
         return true;
-    }, [notify, beginLoad, isCurrentLoad, finishLoad, loadBuild, show, commitIndex]);
+    }, [beginLoad, isCurrentLoad, finishLoad, loadBuild, show, commitIndex]);
 
     const newBuild = useCallback(() => {
-        if (sync_ref.current.unsaved_edit) {
-            if (conflict_ref.current.status === 'none') notify({ severity: 'warning', text: UNSAVED_BUILD_STAYS_MESSAGE });
-            return null;
-        }
         const form = createDefaultConfig();
         const meta = newBuildMeta(crypto.randomUUID(), form, null, Date.now());
         show({ id: meta.id, form }, null);
         commitIndex((saved) => upsertBuild(saved, meta));
         return meta;
-    }, [notify, show, commitIndex]);
+    }, [show, commitIndex]);
 
     const addSavedBuild = useCallback((form: ConfigFormData, name: string | null) => {
-        // the last changes of the open build are on the page alone while an edit is unsaved
-        if (!writable || sync_ref.current.unsaved_edit) return null;
+        // the last changes of the open build are on the page alone while the storage is full
+        if (!writable || (sync_ref.current.storage_full && sync_ref.current.unsaved_edit)) return null;
         const meta = newBuildMeta(crypto.randomUUID(), form, name, Date.now());
         const text = serializeConfig(form);
         if (storage.saveBuild(meta.id, text) === 'failed') return null;
@@ -438,10 +430,6 @@ export function useOpenBuild(storage: BuildStorage) {
     }, [writable, storage, show, showIndex]);
 
     const duplicateBuild = useCallback(() => {
-        if (sync_ref.current.unsaved_edit) {
-            if (conflict_ref.current.status === 'none') notify({ severity: 'warning', text: UNSAVED_BUILD_STAYS_MESSAGE });
-            return null;
-        }
         const source = ownMeta();
         const { _layout: layout } = form_ref.current;
         // fresh _uuids, through the saved text, and no steps of the source
@@ -451,7 +439,7 @@ export function useOpenBuild(storage: BuildStorage) {
         show({ id: meta.id, form }, null);
         commitIndex((saved) => upsertBuild(saved, meta));
         return meta;
-    }, [notify, ownMeta, show, commitIndex]);
+    }, [ownMeta, show, commitIndex]);
 
     const renameBuild = useCallback((name: string | null): boolean => {
         const own = ownMeta();
@@ -571,12 +559,12 @@ export function useOpenBuild(storage: BuildStorage) {
         restore,
         refused,
         removeRefused,
-        hasUnsavedEdit,
+        isEditHeld,
         banner,
         conflict,
         loadOtherTabVersion,
         closeConflict,
-    }), [index.builds, writable, current.id, current_meta, openBuild, newBuild, addSavedBuild, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, hasUnsavedEdit, banner, conflict, loadOtherTabVersion, closeConflict]);
+    }), [index.builds, writable, current.id, current_meta, openBuild, newBuild, addSavedBuild, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, isEditHeld, banner, conflict, loadOtherTabVersion, closeConflict]);
 
     return {
         config: current.form, setConfig, resetConfig, readAgain, captureBuildMutation, commitBuildReplacement,
