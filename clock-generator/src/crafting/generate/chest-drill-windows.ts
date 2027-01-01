@@ -236,9 +236,7 @@ function rangesInWindowCycle(start: number, end: number, whole_window_cycle: num
     if (length >= whole_window_cycle) {
         return [OpenRange.from(0, whole_window_cycle - 1)];
     }
-    const from = mod(start, whole_window_cycle);
-    const to = from + length - 1;
-    return to < whole_window_cycle ? [OpenRange.from(from, to)] : [OpenRange.from(from, whole_window_cycle - 1), OpenRange.from(0, to - whole_window_cycle)];
+    return OpenRange.wrappedFromStartAndDuration(start, length, whole_window_cycle);
 }
 
 /** What a replay of a drill's windows against its chest's takers found */

@@ -7,6 +7,7 @@ import { costKey } from "../search";
 import { targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";
 import type { AsBuiltRun } from "../trial/trial-as-built";
 import { outputServiceWindow } from "./metered-output-windows";
+import { turnOf } from "./taker-turns";
 
 type Range = { start: number; end: number };
 
@@ -124,21 +125,20 @@ export function meteredInputWindows(plan: UnclockedRun, windows: SerializableClo
         const rotation = arm.animation.rotation.ticks;
         if (!transfer || transfer.item_transfers.length === 0 || transfer.item_transfers.some(it => !sink.inputs.has(it.item_name))
             || !ranges?.length || !Number.isSafeInteger(rotation) || rotation < 1
-            || ranges.some(range => range.start < 0 || range.end >= period || range.start > range.end || !Number.isInteger(range.start) || !Number.isInteger(range.end))) {
+            || ranges.some(range => !OpenRange.isValidInSpan(range.start, range.end, period))) {
             retain("unsupported_route");
             continue;
         }
-        const union = OpenRange.reduceRanges(ranges.map(range => OpenRange.from(range.start, range.end)));
-        if (union.length !== 1 || union[0].start_inclusive !== 0 || union[0].end_inclusive !== period - 1) {
+        if (!OpenRange.coversWholeSpan(ranges.map(range => OpenRange.from(range.start, range.end)), period)) {
             decisions[id] = { kind: "already_bounded" };
             continue;
         }
-        const turns = windows[feeding[0].entity_id.id] ?? [];
-        const service = period / turns.length;
-        if (!Number.isSafeInteger(service) || !turns.every((turn, i) => turn.start === turns[0].start + i * service)) {
+        const taker = turnOf(windows[feeding[0].entity_id.id], period);
+        if (taker === null) {
             retain("unsupported_route");
             continue;
         }
+        const service = taker.service_ticks;
         const held = stock?.inserters.find(series => series.inserter_id === id)?.held;
         const from = check.first_judged_tick, origin = check.clock_tick_at_first_judged, cycles = check.long_run_cycle_window_cycles;
         if (!check.long_run_proven || !held || from === undefined || origin === undefined || !cycles || from + cycles * period > held.length) {

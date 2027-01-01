@@ -18,6 +18,17 @@ export class OpenRange {
         return last < span ? [OpenRange.from(first, last)] : [OpenRange.from(first, span - 1), OpenRange.from(0, last - span)];
     }
 
+    /** Whether `[start, end]` is a whole-tick inclusive window inside `[0, span)`. */
+    public static isValidInSpan(start: number, end: number, span: number): boolean {
+        return Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start <= end && end < span;
+    }
+
+    /** Whether these inclusive ranges unite to cover `[0, span - 1]` with no gap or overshoot. */
+    public static coversWholeSpan(ranges: readonly OpenRange[], span: number): boolean {
+        const union = OpenRange.reduceRanges([...ranges]);
+        return union.length === 1 && union[0].start_inclusive === 0 && union[0].end_inclusive === span - 1;
+    }
+
     public static reduceRanges(ranges: OpenRange[], overlap_threshold: number = 1): OpenRange[] {
         if (ranges.length === 0) {
             return [];

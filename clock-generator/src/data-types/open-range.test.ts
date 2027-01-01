@@ -14,6 +14,41 @@ describe("OpenRange", () => {
         expect(range.end_inclusive).toBe(10);
     })
 
+    describe("::isValidInSpan", () => {
+        test.each([
+            { start: 0, end: 0, span: 1, expected: true },
+            { start: 0, end: 9, span: 10, expected: true },
+            { start: 3, end: 7, span: 10, expected: true },
+            { start: 0, end: 9, span: 9.5, expected: true },
+            { start: -1, end: 2, span: 10, expected: false },
+            { start: 0, end: 10, span: 10, expected: false },
+            { start: 5, end: 4, span: 10, expected: false },
+            { start: 0.5, end: 2, span: 10, expected: false },
+            { start: 0, end: 2.5, span: 10, expected: false },
+            { start: 0, end: 0, span: 0, expected: false },
+            { start: NaN, end: 2, span: 10, expected: false },
+            { start: 0, end: 2, span: NaN, expected: false },
+        ])("returns $expected for [$start, $end] in span $span", ({ start, end, span, expected }) => {
+            expect(OpenRange.isValidInSpan(start, end, span)).toBe(expected);
+        });
+    });
+
+    describe("::coversWholeSpan", () => {
+        test.each([
+            { ranges: [[0, 9]], span: 10, expected: true },
+            { ranges: [[5, 9], [0, 4]], span: 10, expected: true },
+            { ranges: [[0, 6], [4, 9]], span: 10, expected: true },
+            { ranges: [], span: 10, expected: false },
+            { ranges: [[1, 9]], span: 10, expected: false },
+            { ranges: [[0, 8]], span: 10, expected: false },
+            { ranges: [[0, 3], [5, 9]], span: 10, expected: false },
+            { ranges: [[0, 10]], span: 10, expected: false },
+            { ranges: [[-1, 9]], span: 10, expected: false },
+        ])("returns $expected for $ranges over span $span", ({ ranges, span, expected }) => {
+            expect(OpenRange.coversWholeSpan(ranges.map(([start, end]) => OpenRange.from(start, end)), span)).toBe(expected);
+        });
+    });
+
     describe("::wrappedFromStartAndDuration", () => {
         test.each([
             { start: -2, ticks: 4, span: 10, expected: [[8, 9], [0, 1]] },
