@@ -48,12 +48,9 @@ const saved_state = vi.hoisted(() => ({ current: null as { results: KeptResults;
 let failPlan: ((message?: string) => void) | undefined;
 let finishProof: (() => void) | undefined;
 const planBuild = vi.fn<(request: Extract<WorkerRequest, { type: 'plan' }>) => void>();
-/** Called for each worker the page makes */
-const workerMade = vi.fn();
-const preview_build = vi.hoisted(() => ({ IS_PREVIEW_BUILD: false }));
 const validateBuild = vi.fn((request: Validate) => worker(request));
 
-vi.mock('@/utils/previewBuild', () => preview_build);
+vi.mock('@/utils/previewBuild', () => ({ IS_PREVIEW_BUILD: false }));
 vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
 vi.mock('@/worker/engineClient', () => ({
     askEngine: async (query: EngineQuery) => {
@@ -73,7 +70,6 @@ vi.mock('@/worker/engineClient', () => ({
         return new Promise(() => {});
     },
     createSimulationWorker: () => {
-        workerMade();
         const port = {
             onmessage: null as null | ((event: { data: WorkerResponse }) => void),
             onerror: null,
@@ -174,8 +170,6 @@ beforeEach(() => {
     validate = request => ({ type: 'validated', requestId: request.requestId, validation: VALIDATION });
     validateBuild.mockClear();
     planBuild.mockClear();
-    workerMade.mockClear();
-    preview_build.IS_PREVIEW_BUILD = false;
     saveClock.mockClear();
     saved_state.current = null;
     failPlan = undefined;
