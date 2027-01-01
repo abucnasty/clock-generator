@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import automationScaffold from 'clock-generator/resources/config-samples/science/automation/automation-240.scaffold?raw';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild } from 'clock-generator/browser';
 import { copyEntities, itemRef, moveEntities, placeEntities, removeEntities, setBeltAdditions, setEntityAdditions, setValues, turnEntities, withConfigFormat } from 'clock-generator/light';
@@ -18,6 +19,7 @@ import { startWorker } from '@/test/simulationWorker';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { DEFAULT_LOOK } from '@/utils/layoutLook';
 import { buildKey, LIBRARY_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { PROFILES_KEY } from '@/utils/researchProfiles';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
@@ -1600,7 +1602,7 @@ it('keeps a touched Layout build beside every incoming build, replaces an untouc
         '/examples/copper-cable-layout.json': JSON.stringify(layout_file),
     };
     vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: url in files, status: url in files ? 200 : 404, text: async () => files[url] ?? '' })));
-    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
+    const clipboard = vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
     const openExample = async (mode: 'Form' | 'Layout view') => {
         await click(header().getByLabelText('More options'));
         await click(menuItem('Try an example…'));
@@ -1608,6 +1610,11 @@ it('keeps a touched Layout build beside every incoming build, replaces an untouc
         await within(dialog).findByRole('button', { name: /Copper cable/ });
         if (mode === 'Layout view') await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
         await click(within(dialog).getByRole('button', { name: /Copper cable/ }));
+    };
+    const openNewLayoutMenu = async () => {
+        const switcher = document.querySelector<HTMLElement>('header [aria-haspopup="menu"]')!;
+        await click(switcher);
+        await click(menuItem('New build in the Layout view'));
     };
 
     // Touched Layout build stays in the builds list with its edit for every incoming kind
@@ -1629,25 +1636,32 @@ it('keeps a touched Layout build beside every incoming build, replaces an untouc
         ['layout example', () => openExample('Layout view')],
         ['form example', () => openExample('Form')],
         ['paste in Layout', async () => {
+            clipboard.mockResolvedValue(cable_text);
             await click(header().getByText('Paste from Factorio'));
             const edit = () => screen.getByText('Edit in the Layout view', { selector: 'button' }) as HTMLButtonElement;
             await waitFor(() => expect(edit().disabled).toBe(false), SLOW);
             await click(edit());
         }],
-        ['empty layout', async () => {
-            const switcher = document.querySelector<HTMLElement>('header [aria-haspopup="menu"]')!;
-            await click(switcher);
-            await click(menuItem('New build in the Layout view'));
+        ['picked section', async () => {
+            clipboard.mockResolvedValue(automationScaffold);
+            await click(header().getByText('Paste from Factorio'));
+            const dialog = await screen.findByRole('dialog');
+            await click(within(dialog).getByRole('button', { name: /^Import settings/ }));
+            await click(within(dialog).getByRole('button', { name: 'Change the section to clock' }));
+            const sec = await within(dialog).findByRole('radio', { name: /^Section 2: / }, SLOW);
+            await click(sec);
+            const imp = screen.getByText<HTMLButtonElement>('Import Selected', { selector: 'button' });
+            await waitFor(() => expect(imp.disabled).toBe(false), SLOW);
+            await click(imp);
         }],
+        ['empty layout', openNewLayoutMenu],
     ];
     for (const [label, trigger] of ways) {
         const before = await openTouchedLayout();
         await trigger();
         await waitFor(() => expect(tabBuild(), label).not.toBe(before.id), SLOW);
         expect(localStorage.getItem(buildKey(before.id)), label).toBe(before.text);
-        if (label !== 'empty layout') {
-            expect(message(), label).toContain('Opened as a new build.');
-        }
+        expect(message(), label).toContain('Opened as a new build.');
     }
 
     // Touched form over incoming form still replaces with Undo (master behavior)
@@ -1661,20 +1675,68 @@ it('keeps a touched Layout build beside every incoming build, replaces an untouc
     await click(await offeredUndo());
     await waitFor(() => expect(localStorage.getItem(buildKey(touched_form.id))).toBe(touched_form.text), SLOW);
 
-    // Untouched Layout build is replaced with Undo by a form file, layout file, and examples
+    // Renamed empty Layout counts as touched and stays beside an incoming file
     cleanup();
     localStorage.clear();
     sessionStorage.clear();
     await openPage();
     await click(layoutButton());
     await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
-    const untouched_id = tabBuild();
-    await openFile(JSON.stringify(form_file));
-    await waitFor(() => expect(editor()).toBeNull(), SLOW);
-    expect(tabBuild()).toBe(untouched_id);
-    expect(message()).toContain('Configuration file opened.');
-    await click(await offeredUndo());
+    const renamed_id = tabBuild();
+    await act(async () => { page.renameBuild!('Keep me'); });
+    await openFile(JSON.stringify(layout_file));
+    await waitFor(() => expect(tabBuild()).not.toBe(renamed_id), SLOW);
+    expect(message()).toContain('Opened as a new build.');
+
+    // Empty Layout created after changing the starting research profile without reloading is still untouched
+    cleanup();
+    localStorage.clear();
+    sessionStorage.clear();
+    await openPage();
+    localStorage.setItem(PROFILES_KEY, JSON.stringify({ version: 1, profiles: [], lastUsed: 'no-research' }));
+    await click(layoutButton());
     await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    const reprofiled_id = tabBuild();
+    await openFile(JSON.stringify(layout_file));
+    await waitFor(() => expect(saved()).toMatchObject({ entities: layout_file.entities }), SLOW);
+    expect(tabBuild()).toBe(reprofiled_id);
+    await offeredUndo();
+
+    // Untouched Layout build is replaced in place with Undo by each way
+    const untouched_ways = ways.filter(([label]) => label !== 'empty layout');
+    for (const [label, trigger] of untouched_ways) {
+        cleanup();
+        localStorage.clear();
+        sessionStorage.clear();
+        await openPage();
+        await click(layoutButton());
+        await waitFor(() => expect(editor(), label).not.toBeNull(), SLOW);
+        const untouched_id = tabBuild();
+        await trigger();
+        await waitFor(async () => expect((await offeredUndo()), label).toBeTruthy(), SLOW);
+        expect(tabBuild(), label).toBe(untouched_id);
+        await click(await offeredUndo());
+        await waitFor(() => expect(editor(), label).not.toBeNull(), SLOW);
+    }
+    // Menu "New build in the Layout view" over an untouched form replaces in place with Undo
+    cleanup();
+    localStorage.clear();
+    sessionStorage.clear();
+    await openPage();
+    const form_untouched_id = tabBuild();
+    await openNewLayoutMenu();
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    expect(tabBuild()).toBe(form_untouched_id);
+    await click(await offeredUndo());
+    await waitFor(() => expect(editor()).toBeNull(), SLOW);
+    // Over an untouched empty Layout, it keeps the same build without offering a no-op Undo
+    await click(layoutButton());
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    const menu_untouched_id = tabBuild();
+    await openNewLayoutMenu();
+    await waitFor(() => expect(message()).toContain('Empty layout opened.'), SLOW);
+    expect(tabBuild()).toBe(menu_untouched_id);
+    expect(within(document.querySelector<HTMLElement>('[data-message]')!).queryByRole('button', { name: 'Undo' })).toBeNull();
 });
 
 it('shows the engine refusal when a Layout example is refused, and connection error only when fetch fails', async () => {

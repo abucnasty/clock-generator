@@ -67,7 +67,7 @@ export function useLayoutCamera({ scene, height, view: owned, onViewChange, onSi
     const user_moved_ref = useRef(view !== null);
     const internal_view_ref = useRef(false);
     const prev_view_ref = useRef(view);
-    const frame_shift_seq_ref = useRef(0);
+    const frame_shift_ref = useRef({ seq: 0, dx: 0, dy: 0 });
     const live = useRef({ view: view ?? null, camera, bounds, onViewChange, onSizeChange, keep_center_on_resize, controlled });
     useLayoutEffect(() => {
         if (view !== prev_view_ref.current) {
@@ -130,9 +130,13 @@ export function useLayoutCamera({ scene, height, view: owned, onViewChange, onSi
                 snapshot_ref.current = { rect: next_rect, win: next_win, scroll_height: next_scroll_height, camera: next_camera };
             } else {
                 // Non-window frame move or resize: keep zoom and each square's screen position.
-                frame_shift_seq_ref.current++;
                 const dx = next_rect.left - prev.rect.left;
                 const dy = next_rect.top - prev.rect.top;
+                frame_shift_ref.current = {
+                    seq: frame_shift_ref.current.seq + 1,
+                    dx: frame_shift_ref.current.dx + dx,
+                    dy: frame_shift_ref.current.dy + dy,
+                };
                 const next_camera: RouteCamera = {
                     zoom: prev.camera.zoom,
                     x: prev.camera.x - dx,
@@ -243,7 +247,7 @@ export function useLayoutCamera({ scene, height, view: owned, onViewChange, onSi
 
     return {
         frame, setFrame, measured, size, camera, min_zoom, view, setView, zoomStep, uncovered, zoom_buttons, locator, viewport,
-        frame_shift_seq_ref,
+        frame_shift_ref,
         /** The locator's box while it is shown */
         obstacles: viewport === null ? NO_BOXES : locator_box,
     };

@@ -243,7 +243,7 @@ describe('the entity in focus', () => {
         Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, get: () => scroll.height });
         const origBcr = Element.prototype.getBoundingClientRect;
         vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-            if (this.hasAttribute('data-route-diagram')) {
+            if (this.hasAttribute('data-route-diagram') || this.hasAttribute('data-route-surface')) {
                 return { left: rect.left, top: rect.top, width: rect.width, height: rect.height, right: rect.left + rect.width, bottom: rect.top + rect.height, x: rect.left, y: rect.top, toJSON: () => ({}) } as DOMRect;
             }
             return origBcr.call(this);
@@ -297,6 +297,58 @@ describe('the entity in focus', () => {
             Object.assign(window, { innerWidth: prev_w, innerHeight: prev_h });
             if (orig_scroll_height) Object.defineProperty(document.documentElement, 'scrollHeight', orig_scroll_height);
             else Reflect.deleteProperty(document.documentElement, 'scrollHeight');
+        }
+    });
+
+    it('keeps the frame shift when the focused entity was already in view and when a middle-button drag is held', () => {
+        const rect = { left: 0, top: 93, width: 800, height: 400 };
+        const prev_w = window.innerWidth, prev_h = window.innerHeight;
+        Object.assign(window, { innerWidth: 1280, innerHeight: 800 });
+        const origBcr = Element.prototype.getBoundingClientRect;
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            if (this.hasAttribute('data-route-diagram') || this.hasAttribute('data-route-surface')) {
+                return { left: rect.left, top: rect.top, width: rect.width, height: rect.height, right: rect.left + rect.width, bottom: rect.top + rect.height, x: rect.left, y: rect.top, toJSON: () => ({}) } as DOMRect;
+            }
+            return origBcr.call(this);
+        });
+        try {
+            const page = open({ view: { x: 40, y: 40, zoom: 1 } });
+            act(() => resize!(rect.width, rect.height));
+            // Box 1 is already in view at (40, 40); ArrowRight returns early without panning
+            page.press('ArrowRight');
+            expect(page.picture.current!.camera()).toEqual({ x: 40, y: 40, zoom: 1 });
+            // Move the frame down 40 px: compensation must stick instead of auto-panning back
+            act(() => {
+                rect.top = 133;
+                resize!(rect.width, rect.height);
+            });
+            expect(page.picture.current!.camera()).toEqual({ x: 40, y: 0, zoom: 1 });
+
+            // Hold middle button while frame moves down another 40 px, then move 1 px right
+            fireEvent.pointerDown(page.surface, { clientX: 200, clientY: 200, button: 1, pointerId: 1 });
+            act(() => {
+                rect.top = 173;
+                resize!(rect.width, rect.height);
+            });
+            expect(page.picture.current!.camera()).toEqual({ x: 40, y: -40, zoom: 1 });
+            fireEvent.pointerMove(page.surface, { clientX: 201, clientY: 200, button: 1, pointerId: 1 });
+            fireEvent.pointerUp(page.surface, { clientX: 201, clientY: 200, button: 1, pointerId: 1 });
+            expect(page.picture.current!.camera()).toEqual({ x: 41, y: -40, zoom: 1 });
+
+            // Two-finger pinch held still while the frame moves down 30 px must not double-count the shift
+            fireEvent.pointerDown(page.surface, { clientX: 100, clientY: 200, pointerType: 'touch', pointerId: 10 });
+            fireEvent.pointerDown(page.surface, { clientX: 300, clientY: 200, pointerType: 'touch', pointerId: 11 });
+            act(() => {
+                rect.top = 203;
+                resize!(rect.width, rect.height);
+            });
+            expect(page.picture.current!.camera()).toEqual({ x: 41, y: -70, zoom: 1 });
+            fireEvent.pointerMove(page.surface, { clientX: 100, clientY: 200, pointerType: 'touch', pointerId: 10 });
+            expect(page.picture.current!.camera()).toEqual({ x: 41, y: -70, zoom: 1 });
+            fireEvent.pointerUp(page.surface, { clientX: 100, clientY: 200, pointerType: 'touch', pointerId: 10 });
+            fireEvent.pointerUp(page.surface, { clientX: 300, clientY: 200, pointerType: 'touch', pointerId: 11 });
+        } finally {
+            Object.assign(window, { innerWidth: prev_w, innerHeight: prev_h });
         }
     });
 

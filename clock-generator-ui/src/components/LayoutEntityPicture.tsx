@@ -122,7 +122,7 @@ const RING = [{ colour: FOCUS_RING, width: 3 }];
 export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSelectSame, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onSizeChange, onFitted, zoom_slot, show_locator = true, hide_fit = false, slot_only = false, hold_fit = true, keep_center_on_resize = false, map = false, removal = null, onRemovalHandled, ref }: LayoutEntityPictureProps) {
     const icons = useRouteIcons();
     const at = useLayoutCamera({ scene, height, view: owned, onViewChange, onSizeChange, zoom_slot, hold_fit, show_locator, keep_center_on_resize });
-    const { frame, size, camera, min_zoom, view, setView, zoomStep, uncovered, frame_shift_seq_ref } = at;
+    const { frame, size, camera, min_zoom, view, setView, zoomStep, uncovered, frame_shift_ref } = at;
     const labels = useBeltLabels({ scene, at, look, answers, zoom_slot });
     const options = useMemo((): Shown => ({ ...icons, look, labels, answers }), [icons, look, labels, answers]);
     const locator_moves = useMemo(() => map ? { marked: [...selection].flatMap(key => scene.by_key.get(key) ?? []) } : undefined, [map, selection, scene]);
@@ -312,7 +312,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSel
     }));
     useImperativeHandle(ref, () => handle, [handle]);
 
-    const press = useRef<{ x: number; y: number; camera: RouteCamera; pointer: number; element: HTMLElement; taken: boolean; moved: boolean; drag_from: number } | null>(null);
+    const press = useRef<{ x: number; y: number; camera: RouteCamera; shift: { dx: number; dy: number }; pointer: number; element: HTMLElement; taken: boolean; moved: boolean; drag_from: number } | null>(null);
     const touch_pointers = useRef(new Map<number, { x: number; y: number }>());
     const pinch = useRef<{ distance: number; mid: { x: number; y: number }; camera: RouteCamera } | null>(null);
     const touch_watch = useRef<AbortController | null>(null);
@@ -390,7 +390,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSel
     // what the ring is on stays in view when focus, zoom, or the window size changes; a non-window frame change keeps squares in place
     const kept = useRef<{ ring: TileRect; camera: RouteCamera; size: ViewSize; shift_seq: number } | null>(null);
     useLayoutEffect(() => {
-        const shift_seq = frame_shift_seq_ref.current;
+        const shift_seq = frame_shift_ref.current.seq;
         if (ring === null || (ring === kept.current?.ring && camera === kept.current.camera && size === kept.current.size)) return;
         const frame_only_change = ring === kept.current?.ring && shift_seq !== kept.current?.shift_seq;
         if (frame_only_change) {
@@ -399,7 +399,10 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSel
         }
         const inside = panToShow(camera, ring, size, RING_ROOM);
         const clear = uncovered(inside, ring);
-        if (clear === camera) return;
+        if (clear === camera) {
+            kept.current = { ring, camera, size, shift_seq };
+            return;
+        }
         const next = inside === camera ? clear : uncovered(panToShow(camera, ring, size, PAN_MARGIN), ring);
         kept.current = { ring, camera: next, size, shift_seq };
         setView(next);
@@ -449,7 +452,8 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSel
         now(() => {
             setByKeys(false);
             const taken = event.button === 0 && session.current.pointer?.(pointerOf(event, 'down')) === true;
-            press.current = { x, y, camera: shown.current.camera, pointer, element, taken, moved: event.button === 1, drag_from };
+            const { dx, dy } = frame_shift_ref.current;
+            press.current = { x, y, camera: shown.current.camera, shift: { dx, dy }, pointer, element, taken, moved: event.button === 1, drag_from };
         });
         if (event.button === 1) event.preventDefault();
         try { element.setPointerCapture?.(pointer); } catch { /* no capture where the pointer is gone */ }
@@ -478,7 +482,8 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSel
         const dx = event.clientX - held.x, dy = event.clientY - held.y;
         if (!held.moved && Math.hypot(dx, dy) < held.drag_from) return;
         held.moved = true;
-        now(() => setView({ ...held.camera, x: held.camera.x + dx, y: held.camera.y + dy }));
+        const shift = frame_shift_ref.current;
+        now(() => setView({ ...held.camera, x: held.camera.x - (shift.dx - held.shift.dx) + dx, y: held.camera.y - (shift.dy - held.shift.dy) + dy }));
     };
     const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
         if (event.pointerType === 'touch') {
