@@ -21,6 +21,7 @@ import { OpenRange } from "../data-types";
 export { config_paths } from "../config/config-paths";
 export { loadConfigFromFile, parseConfig } from "../config/loader";
 export { closedWindowsOfClock } from "../config/outside-supply";
+export { carriedItemsOf } from "../entities/traits/build-traits";
 
 /**
  * The engine functions that the worker tests replace with spies or call directly.
