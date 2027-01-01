@@ -10,21 +10,40 @@ const COMPACT_LOCATOR_BELOW_PX = 560;
 export const CORNER_INSET_PX = 8, LOCATOR_BORDER_PX = 1;
 const NO_BOXES: ViewBox[] = [];
 
-interface FrameRect { left: number; top: number; width: number; height: number }
-interface WindowSize { width: number; height: number }
-interface FrameSnapshot { rect: FrameRect; win: WindowSize; scroll_height: number; camera: RouteCamera }
+interface PagePlace { left: number; top: number }
+interface ViewSize { width: number; height: number }
+interface CameraAnchor { camera: RouteCamera; place: PagePlace; size: ViewSize; win: ViewSize; user_moved: boolean }
 
-const readWindow = (): WindowSize => ({ width: window.innerWidth, height: window.innerHeight });
-const readScrollHeight = (): number => document.documentElement?.scrollHeight ?? 0;
+const readWindow = (): ViewSize => ({ width: window.innerWidth, height: window.innerHeight });
 
-function readFrameRect(frame: HTMLElement, entry?: ResizeObserverEntry): FrameRect | null {
+function readFrameSize(frame: HTMLElement, entry?: ResizeObserverEntry): ViewSize | null {
     const bcr = frame.getBoundingClientRect();
-    if (bcr.width > 0 && bcr.height > 0) return { left: bcr.left, top: bcr.top, width: bcr.width, height: bcr.height };
+    if (bcr.width > 0 && bcr.height > 0) return { width: bcr.width, height: bcr.height };
     if (entry && entry.contentRect.width > 0 && entry.contentRect.height > 0) {
-        return { left: bcr.left, top: bcr.top, width: entry.contentRect.width, height: entry.contentRect.height };
+        return { width: entry.contentRect.width, height: entry.contentRect.height };
     }
     return null;
 }
+
+/** Frame position in page coordinates; returns null while hidden (display: none or zero box). */
+export function readPagePlace(frame: HTMLElement, entry?: ResizeObserverEntry): PagePlace | null {
+    const bcr = frame.getBoundingClientRect();
+    if (bcr.width > 0 && bcr.height > 0) return { left: bcr.left + window.scrollX, top: bcr.top + window.scrollY };
+    if (entry && entry.contentRect.width > 0 && entry.contentRect.height > 0) {
+        return { left: bcr.left + window.scrollX, top: bcr.top + window.scrollY };
+    }
+    return null;
+}
+
+function shiftedBy(anchor: CameraAnchor, place: PagePlace): RouteCamera {
+    const dx = place.left - anchor.place.left;
+    const dy = place.top - anchor.place.top;
+    if (dx === 0 && dy === 0) return anchor.camera;
+    return { zoom: anchor.camera.zoom, x: anchor.camera.x - dx, y: anchor.camera.y - dy };
+}
+
+const centerOf = (size: ViewSize): RouteCamera => ({ x: size.width / 2, y: size.height / 2, zoom: 1 });
+const samePlace = (a: PagePlace | null, b: PagePlace): boolean => a !== null && a.left === b.left && a.top === b.top;
 
 interface LayoutCameraInput {
     scene: RouteScene;
@@ -43,12 +62,16 @@ interface LayoutCameraInput {
     show_locator?: boolean;
     /** Shift a fixed camera on window resize so the same world point stays centred */
     keep_center_on_resize?: boolean;
+    /** Hold each square at its page position across non-window frame moves/resizes by deriving the drawn camera from an anchor */
+    hold_screen_place?: boolean;
 }
 
 /** Where a picture of a build stands: its measured size, its camera with Fit, the wheel, and what lies over its corners */
-export function useLayoutCamera({ scene, height, view: owned, onViewChange, onSizeChange, zoom_slot, hold_fit = false, show_locator = true, keep_center_on_resize = false }: LayoutCameraInput) {
+export function useLayoutCamera({ scene, height, view: owned, onViewChange, onSizeChange, zoom_slot, hold_fit = false, show_locator = true, keep_center_on_resize = false, hold_screen_place = false }: LayoutCameraInput) {
     const [frame, setFrame] = useState<HTMLDivElement | null>(null);
     const [measured, setMeasured] = useState<{ width: number; height: number } | null>(null);
+    const [place, setPlace] = useState<PagePlace | null>(null);
+    const [anchor, setAnchor] = useState<CameraAnchor | null>(null);
     const fallback_height = typeof height === 'number' ? height : 600;
     const size = useMemo(() => ({ width: measured?.width || 800, height: measured?.height || fallback_height }), [measured, fallback_height]);
     // the camera: the owner's where it keeps one, else this view's; null is Fit
@@ -61,91 +84,123 @@ export function useLayoutCamera({ scene, height, view: owned, onViewChange, onSi
     const bounds = hold_fit ? held_bounds : scene.bounds;
     const fit = useMemo(() => routeFitOf(bounds, size), [bounds, size]);
     // where nothing is placed, the origin is in the middle
-    const camera = useMemo(() => view ?? fit?.camera ?? { x: size.width / 2, y: size.height / 2, zoom: 1 }, [view, fit, size]);
+    const raw_camera = useMemo(() => view ?? fit?.camera ?? centerOf(size), [view, fit, size]);
 
-    const snapshot_ref = useRef<FrameSnapshot | null>(null);
-    const user_moved_ref = useRef(view !== null);
-    const internal_view_ref = useRef(false);
-    const prev_view_ref = useRef(view);
-    const frame_shift_ref = useRef({ seq: 0, dx: 0, dy: 0 });
-    const live = useRef({ view: view ?? null, camera, bounds, onViewChange, onSizeChange, keep_center_on_resize, controlled });
-    useLayoutEffect(() => {
-        if (view !== prev_view_ref.current) {
-            prev_view_ref.current = view;
-            if (!internal_view_ref.current) user_moved_ref.current = view !== null;
-            internal_view_ref.current = false;
+    const prev_size_ref = useRef<ViewSize | null>(null);
+    const anchor_ref = useRef<CameraAnchor | null>(null);
+    const page_place_ref = useRef<PagePlace | null>(null);
+    const [prev_view, setPrevView] = useState(view);
+
+    // Sync anchor immediately during render when an external owner changes `view` (for example Focus or Fit commands).
+    let active_anchor = anchor;
+    if (view !== prev_view) {
+        setPrevView(view);
+        if (hold_screen_place && place !== null) {
+            const next_cam = view ?? fit?.camera ?? centerOf(size);
+            active_anchor = { camera: next_cam, place, size, win: readWindow(), user_moved: view !== null };
+            setAnchor(active_anchor);
         }
-        live.current = { view: view ?? null, camera, bounds, onViewChange, onSizeChange, keep_center_on_resize, controlled };
-        if (snapshot_ref.current !== null) snapshot_ref.current.camera = camera;
+    }
+
+    const live = useRef({ view: view ?? null, bounds, size, onViewChange, onSizeChange, keep_center_on_resize, controlled });
+    useLayoutEffect(() => {
+        anchor_ref.current = active_anchor;
+        live.current = { view: view ?? null, bounds, size, onViewChange, onSizeChange, keep_center_on_resize, controlled };
     });
 
-    const applyView = useCallback((next: RouteCamera | null) => {
-        internal_view_ref.current = true;
-        live.current.view = next;
-        live.current.onViewChange?.(next);
-        if (!live.current.controlled) setOwnView(next);
-    }, []);
+    // When hold_screen_place is on, the drawn camera is derived from the anchor and current page place with no write-back.
+    // Below md while untouched (!hold_fit && !user_moved), live bound changes (Remove/Undo) refit at the anchored frame size.
+    const camera = useMemo(() => {
+        if (!hold_screen_place || place === null || active_anchor === null) return raw_camera;
+        const base = !active_anchor.user_moved && !hold_fit
+            ? (routeFitOf(bounds, active_anchor.size)?.camera ?? centerOf(active_anchor.size))
+            : active_anchor.camera;
+        return shiftedBy({ ...active_anchor, camera: base }, place);
+    }, [hold_screen_place, hold_fit, bounds, place, active_anchor, raw_camera]);
 
+    // Standard mode (paste dialog, results, dock): keep exact pre-change ResizeObserver behavior on the frame alone.
     useEffect(() => {
-        if (!frame || typeof ResizeObserver === 'undefined') return;
+        if (hold_screen_place || !frame || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(([entry]) => {
+            const next = { width: entry.contentRect.width, height: entry.contentRect.height };
+            if (next.width <= 0 || next.height <= 0) return;
+            const prev = prev_size_ref.current;
+            prev_size_ref.current = next;
+            setMeasured(next);
+            const cur = live.current;
+            cur.onSizeChange?.(next);
+            if (cur.keep_center_on_resize && cur.view !== null && prev !== null && (prev.width !== next.width || prev.height !== next.height)) {
+                const recentered = {
+                    zoom: cur.view.zoom,
+                    x: cur.view.x + (next.width - prev.width) / 2,
+                    y: cur.view.y + (next.height - prev.height) / 2,
+                };
+                live.current.view = recentered;
+                cur.onViewChange?.(recentered);
+                if (!cur.controlled) setOwnView(recentered);
+            }
+        });
+        observer.observe(frame);
+        return () => observer.disconnect();
+    }, [hold_screen_place, frame]);
+
+    // Anchored mode (editor picture): track the frame's page position (rect + scroll) and window size without scroll listeners.
+    useEffect(() => {
+        if (!hold_screen_place || !frame || typeof ResizeObserver === 'undefined') return;
         const syncFrame = (entries?: ResizeObserverEntry[]) => {
             const own_entry = entries?.find(entry => entry.target === frame);
-            const next_rect = readFrameRect(frame, own_entry);
-            if (next_rect === null) return;
+            const next_place = readPagePlace(frame, own_entry);
+            const next_size = readFrameSize(frame, own_entry);
+            // Hidden frame (for example display: none on another tab): no place, change nothing.
+            if (next_place === null || next_size === null) return;
             const next_win = readWindow();
-            const next_scroll_height = readScrollHeight();
-            const next_size = { width: next_rect.width, height: next_rect.height };
             const cur = live.current;
-            const prev = snapshot_ref.current;
+            const prev_anchor = anchor_ref.current;
+            const prev_place = page_place_ref.current;
+            page_place_ref.current = next_place;
 
-            if (prev === null) {
-                const initial_camera = cur.view ?? routeFitOf(cur.bounds, next_size)?.camera ?? { x: next_size.width / 2, y: next_size.height / 2, zoom: 1 };
-                snapshot_ref.current = { rect: next_rect, win: next_win, scroll_height: next_scroll_height, camera: initial_camera };
+            if (prev_anchor === null) {
+                const initial_cam = cur.view ?? routeFitOf(cur.bounds, next_size)?.camera ?? centerOf(next_size);
+                const next_anchor: CameraAnchor = { camera: initial_cam, place: next_place, size: next_size, win: next_win, user_moved: cur.view !== null };
+                anchor_ref.current = next_anchor;
+                prev_size_ref.current = next_size;
                 setMeasured(next_size);
+                setPlace(next_place);
+                setAnchor(next_anchor);
                 cur.onSizeChange?.(next_size);
                 return;
             }
 
-            const size_changed = prev.rect.width !== next_rect.width || prev.rect.height !== next_rect.height;
-            const pos_changed = prev.rect.left !== next_rect.left || prev.rect.top !== next_rect.top;
-            const win_changed = prev.win.width !== next_win.width || prev.win.height !== next_win.height;
-            if (!size_changed && !pos_changed && !win_changed) {
-                prev.scroll_height = next_scroll_height;
-                return;
-            }
+            const win_changed = prev_anchor.win.width !== next_win.width || prev_anchor.win.height !== next_win.height;
+            const prev_size = prev_size_ref.current ?? prev_anchor.size;
+            const size_changed = prev_size.width !== next_size.width || prev_size.height !== next_size.height;
+            prev_size_ref.current = next_size;
 
             if (win_changed) {
-                let next_camera = prev.camera;
-                if (user_moved_ref.current && cur.keep_center_on_resize && cur.view !== null && size_changed) {
-                    next_camera = {
-                        zoom: cur.view.zoom,
-                        x: cur.view.x + (next_rect.width - prev.rect.width) / 2,
-                        y: cur.view.y + (next_rect.height - prev.rect.height) / 2,
+                let next_anchor: CameraAnchor;
+                if (!prev_anchor.user_moved) {
+                    const next_fit = routeFitOf(cur.bounds, next_size)?.camera ?? centerOf(next_size);
+                    next_anchor = { camera: next_fit, place: next_place, size: next_size, win: next_win, user_moved: false };
+                } else if (cur.keep_center_on_resize && size_changed) {
+                    const drawn = shiftedBy(prev_anchor, prev_place ?? prev_anchor.place);
+                    const recentered: RouteCamera = {
+                        zoom: drawn.zoom,
+                        x: drawn.x + (next_size.width - prev_size.width) / 2,
+                        y: drawn.y + (next_size.height - prev_size.height) / 2,
                     };
-                    applyView(next_camera);
-                } else if (!user_moved_ref.current && size_changed) {
-                    next_camera = routeFitOf(cur.bounds, next_size)?.camera ?? { x: next_size.width / 2, y: next_size.height / 2, zoom: 1 };
-                    if (cur.view !== null) applyView(null);
+                    next_anchor = { camera: recentered, place: next_place, size: next_size, win: next_win, user_moved: true };
+                    live.current.view = recentered;
+                    setPrevView(recentered);
+                    cur.onViewChange?.(recentered);
+                    if (!cur.controlled) setOwnView(recentered);
+                } else {
+                    next_anchor = { camera: cur.view ?? prev_anchor.camera, place: next_place, size: next_size, win: next_win, user_moved: true };
                 }
-                snapshot_ref.current = { rect: next_rect, win: next_win, scroll_height: next_scroll_height, camera: next_camera };
-            } else {
-                // Non-window frame move or resize: keep zoom and each square's screen position.
-                const dx = next_rect.left - prev.rect.left;
-                const dy = next_rect.top - prev.rect.top;
-                frame_shift_ref.current = {
-                    seq: frame_shift_ref.current.seq + 1,
-                    dx: frame_shift_ref.current.dx + dx,
-                    dy: frame_shift_ref.current.dy + dy,
-                };
-                const next_camera: RouteCamera = {
-                    zoom: prev.camera.zoom,
-                    x: prev.camera.x - dx,
-                    y: prev.camera.y - dy,
-                };
-                snapshot_ref.current = { rect: next_rect, win: next_win, scroll_height: next_scroll_height, camera: next_camera };
-                applyView(next_camera);
+                anchor_ref.current = next_anchor;
+                setAnchor(next_anchor);
             }
 
+            setPlace(prev => (samePlace(prev, next_place) ? prev : next_place));
             if (size_changed) {
                 setMeasured(next_size);
                 cur.onSizeChange?.(next_size);
@@ -168,46 +223,33 @@ export function useLayoutCamera({ scene, height, view: owned, onViewChange, onSi
         if (header) targets.add(header);
         for (const target of targets) observer.observe(target);
 
-        const onScroll = (event: Event) => {
-            const target = event.target;
-            if (target !== document && target !== window && !(target instanceof Node && target.contains(frame))) return;
-            const prev = snapshot_ref.current;
-            if (prev === null) return;
-            const next_scroll_height = readScrollHeight();
-            // A scroll caused by the page shrinking keeps the previous rect so syncFrame sees the real screen shift.
-            if (next_scroll_height !== prev.scroll_height) return;
-            const next_rect = readFrameRect(frame);
-            if (next_rect !== null) prev.rect = next_rect;
-        };
         const onWindowResize = () => syncFrame();
-        window.addEventListener('scroll', onScroll, { passive: true, capture: true });
         window.addEventListener('resize', onWindowResize);
         return () => {
             observer.disconnect();
-            window.removeEventListener('scroll', onScroll, { capture: true });
             window.removeEventListener('resize', onWindowResize);
         };
-    }, [frame, applyView]);
+    }, [hold_screen_place, frame]);
 
     const min_zoom = fit?.min_zoom ?? 0.1;
     const setView = useCallback((next: RouteCamera | null) => {
-        if (next === null) {
-            setHeldBounds(scene.bounds);
-            user_moved_ref.current = false;
-        } else {
-            user_moved_ref.current = true;
+        if (next === null) setHeldBounds(scene.bounds);
+        if (hold_screen_place && frame !== null) {
+            const current_place = readPagePlace(frame) ?? page_place_ref.current;
+            if (current_place !== null) {
+                page_place_ref.current = current_place;
+                const next_cam = next ?? routeFitOf(scene.bounds, size)?.camera ?? centerOf(size);
+                const next_anchor: CameraAnchor = { camera: next_cam, place: current_place, size, win: readWindow(), user_moved: next !== null };
+                anchor_ref.current = next_anchor;
+                setAnchor(next_anchor);
+                setPlace(prev => (samePlace(prev, current_place) ? prev : current_place));
+            }
         }
-        if (snapshot_ref.current !== null && frame !== null) {
-            const rect = readFrameRect(frame);
-            if (rect !== null) snapshot_ref.current.rect = rect;
-            snapshot_ref.current.win = readWindow();
-            snapshot_ref.current.scroll_height = readScrollHeight();
-            snapshot_ref.current.camera = next ?? routeFitOf(scene.bounds, size)?.camera ?? { x: size.width / 2, y: size.height / 2, zoom: 1 };
-        }
+        setPrevView(next);
         live.current.view = next;
         onViewChange?.(next);
         if (!controlled) setOwnView(next);
-    }, [onViewChange, controlled, scene, frame, size]);
+    }, [hold_screen_place, onViewChange, controlled, scene, frame, size]);
     const zoomStep = (factor: number) => setView(zoomAbout(camera, factor, { x: size.width / 2, y: size.height / 2 }, min_zoom));
 
     // a view as narrow as a phone has the compact locator, and the belt's labels keep clear of it
@@ -247,7 +289,7 @@ export function useLayoutCamera({ scene, height, view: owned, onViewChange, onSi
 
     return {
         frame, setFrame, measured, size, camera, min_zoom, view, setView, zoomStep, uncovered, zoom_buttons, locator, viewport,
-        frame_shift_ref,
+        page_place_ref, hold_screen_place,
         /** The locator's box while it is shown */
         obstacles: viewport === null ? NO_BOXES : locator_box,
     };

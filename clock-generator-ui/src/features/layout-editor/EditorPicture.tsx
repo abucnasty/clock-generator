@@ -117,7 +117,7 @@ export function EditorPicture({ state: { picture_ref, held, selected_keys, selec
             sx={{ position: 'relative', flex: { xs: '0 0 auto', md: 1 }, height: { xs: '40dvh', md: 'auto' }, minHeight: { xs: 240, md: 0 }, overflow: 'hidden', '& > div:first-of-type': { border: 0, borderRadius: 0 } }}>
             <LayoutEntityPicture ref={picture_ref} scene={scene} selection={selected_keys} onSelectionChange={selectKeys} onSelectSame={reopenSettings} labelOf={labelOf} tool={held?.tool} layers={layers} look={look}
                 height="100%" view={camera} onViewChange={setCamera} onSizeChange={setPictureSize} onFitted={setFitted} map={!narrow} show_locator={!narrow}
-                zoom_slot={narrow ? zoom_slot : undefined} hide_fit={narrow} slot_only={narrow} hold_fit={!narrow} keep_center_on_resize={narrow} removal={removal} onRemovalHandled={clearRemoval} />
+                zoom_slot={narrow ? zoom_slot : undefined} hide_fit={narrow} slot_only={narrow} hold_fit={!narrow} keep_center_on_resize={narrow} hold_screen_place removal={removal} onRemovalHandled={clearRemoval} />
             <Box sx={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
                 {entriesOf(parts, part => part.overlays).map(overlay => <overlay.content key={overlay.key} />)}
                 {!narrow && buttons.length > 0 && <Box role="group" aria-label="What the picture shows" data-picture-cover="" sx={{ position: 'absolute', left: 56, bottom: 8, display: 'flex', pointerEvents: 'auto', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>

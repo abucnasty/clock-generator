@@ -66,7 +66,7 @@ const VIEW: RouteCamera = { x: 40, y: 40, zoom: 1 };
 const names: Record<string, string> = { box: 'Box', piece: 'Belt', inserter: 'Inserter' };
 const labelOf = (item: SceneItem) => `${names[item.kind]} ${item.key.split(':')[1]}`;
 
-interface Setup { tool?: PictureTool; layers?: readonly PictureLayer[]; view?: RouteCamera | null }
+interface Setup { tool?: PictureTool; layers?: readonly PictureLayer[]; view?: RouteCamera | null; hold_screen_place?: boolean; onViewChange?: (next: RouteCamera | null) => void }
 function open({ entities = ENTITIES, ...first }: Setup & { entities?: PlacedEntity[] } = {}) {
     const scene = entitySceneOf({ entities });
     const ref = createRef<PictureHandle>();
@@ -77,8 +77,8 @@ function open({ entities = ENTITIES, ...first }: Setup & { entities?: PlacedEnti
         const [view, setView] = useState(now.view);
         const [selection, setSelection] = useState(now.selection);
         change = next => setSetup(old => ({ ...old, ...next }));
-        return <LayoutEntityPicture ref={ref} scene={scene} selection={selection} labelOf={labelOf} tool={setup.tool} layers={setup.layers} height={400} view={view}
-            onSelectionChange={next => { now.selection = next; setSelection(next); }} onViewChange={next => { now.view = next; setView(next); }} />;
+        return <LayoutEntityPicture ref={ref} scene={scene} selection={selection} labelOf={labelOf} tool={setup.tool} layers={setup.layers} height={400} view={view} hold_screen_place={setup.hold_screen_place}
+            onSelectionChange={next => { now.selection = next; setSelection(next); }} onViewChange={next => { now.view = next; setView(next); first.onViewChange?.(next); }} />;
     }
     const { container } = show(<Page />);
     const diagram = container.querySelector<HTMLElement>('[data-route-diagram]')!;
@@ -234,13 +234,14 @@ describe('the entity in focus', () => {
         }
     });
 
-    it('keeps squares at the same screen place and zoom on non-window frame changes, rapid shifts, and scroll', () => {
+    it('anchors squares to their page place on non-window changes, ignores scroll and hidden frames, and refits on window resize', () => {
         const rect = { left: 408, top: 93, width: 872, height: 631 };
-        const scroll = { height: 800 };
+        const scroll = { y: 0 };
         const prev_w = window.innerWidth, prev_h = window.innerHeight;
-        const orig_scroll_height = Object.getOwnPropertyDescriptor(document.documentElement, 'scrollHeight');
+        const orig_scroll_y = Object.getOwnPropertyDescriptor(window, 'scrollY');
+        const onViewChange = vi.fn();
         Object.assign(window, { innerWidth: 1280, innerHeight: 800 });
-        Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, get: () => scroll.height });
+        Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scroll.y });
         const origBcr = Element.prototype.getBoundingClientRect;
         vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
             if (this.hasAttribute('data-route-diagram') || this.hasAttribute('data-route-surface')) {
@@ -249,13 +250,13 @@ describe('the entity in focus', () => {
             return origBcr.call(this);
         });
         try {
-            const page = open({ view: null });
+            const page = open({ view: null, hold_screen_place: true, onViewChange });
             act(() => resize!(rect.width, rect.height));
             const initial = page.picture.current!.camera();
             const screen_x = rect.left + 1.5 * initial.zoom * LAYOUT_TILE_PX + initial.x;
             const screen_y = rect.top + 1.5 * initial.zoom * LAYOUT_TILE_PX + initial.y;
 
-            // Two rapid non-window frame shifts before React commits do not double-count
+            // Two rapid non-window frame shifts before React commits do not double-count or write back to view
             act(() => {
                 rect.top = 133; rect.height = 591;
                 resize!(rect.width, rect.height);
@@ -266,6 +267,37 @@ describe('the entity in focus', () => {
             expect(shifted.zoom).toBe(initial.zoom);
             expect(rect.left + 1.5 * shifted.zoom * LAYOUT_TILE_PX + shifted.x).toBeCloseTo(screen_x, 5);
             expect(rect.top + 1.5 * shifted.zoom * LAYOUT_TILE_PX + shifted.y).toBeCloseTo(screen_y, 5);
+            expect(onViewChange).not.toHaveBeenCalled();
+
+            // Returning the frame to its original page place returns the exact original camera
+            act(() => {
+                rect.top = 93; rect.height = 631;
+                resize!(rect.width, rect.height);
+            });
+            expect(page.picture.current!.camera()).toEqual(initial);
+
+            // Scrolling moves rect.top and scrollY by opposite amounts so page place is unchanged
+            scroll.y = 200;
+            rect.top = -107;
+            act(() => resize!(rect.width, rect.height));
+            expect(page.picture.current!.camera()).toEqual(initial);
+
+            // Hidden frame (display: none -> zero rect) changes nothing, even while scrolled
+            const saved_w = rect.width, saved_h = rect.height;
+            rect.width = 0; rect.height = 0;
+            act(() => resize!(0, 0));
+            expect(page.picture.current!.camera()).toEqual(initial);
+            scroll.y = 0;
+            rect.left = 408; rect.top = 93; rect.width = saved_w; rect.height = saved_h;
+            act(() => resize!(rect.width, rect.height));
+            expect(page.picture.current!.camera()).toEqual(initial);
+
+            // Window size change / phone rotation still refits when the user has not moved the picture
+            Object.assign(window, { innerWidth: 844, innerHeight: 390 });
+            rect.width = 436; rect.height = 297;
+            act(() => resize!(rect.width, rect.height));
+            expect(page.picture.current!.camera().zoom).not.toBe(initial.zoom);
+            expect(onViewChange).not.toHaveBeenCalled();
 
             // Keyboard cursor ring visible while frame shrinks does not auto-pan
             page.press('ArrowRight');
@@ -277,26 +309,11 @@ describe('the entity in focus', () => {
             const after_shrink = page.picture.current!.camera();
             expect(after_shrink.zoom).toBe(before_shrink.zoom);
             expect(rect.top + 1.5 * after_shrink.zoom * LAYOUT_TILE_PX + after_shrink.y)
-                .toBeCloseTo(240 - 55 + 1.5 * before_shrink.zoom * LAYOUT_TILE_PX + before_shrink.y, 5);
-
-            // User scroll (scrollHeight unchanged) moves the square with the page without shifting camera
-            const before_scroll = page.picture.current!.camera();
-            rect.top = 140;
-            fireEvent.scroll(document);
-            act(() => resize!(rect.width, rect.height));
-            expect(page.picture.current!.camera()).toEqual(before_scroll);
-
-            // Height-clamped scroll (scrollHeight changed) does not cancel real frame shift
-            scroll.height = 760;
-            rect.top = 180;
-            fireEvent.scroll(document);
-            act(() => resize!(rect.width, rect.height));
-            const after_clamp = page.picture.current!.camera();
-            expect(after_clamp.y).toBeCloseTo(before_scroll.y - 40, 5);
+                .toBeCloseTo(93 + 1.5 * before_shrink.zoom * LAYOUT_TILE_PX + before_shrink.y, 5);
         } finally {
             Object.assign(window, { innerWidth: prev_w, innerHeight: prev_h });
-            if (orig_scroll_height) Object.defineProperty(document.documentElement, 'scrollHeight', orig_scroll_height);
-            else Reflect.deleteProperty(document.documentElement, 'scrollHeight');
+            if (orig_scroll_y) Object.defineProperty(window, 'scrollY', orig_scroll_y);
+            else Reflect.deleteProperty(window, 'scrollY');
         }
     });
 
@@ -312,7 +329,7 @@ describe('the entity in focus', () => {
             return origBcr.call(this);
         });
         try {
-            const page = open({ view: { x: 40, y: 40, zoom: 1 } });
+            const page = open({ view: { x: 40, y: 40, zoom: 1 }, hold_screen_place: true });
             act(() => resize!(rect.width, rect.height));
             // Box 1 is already in view at (40, 40); ArrowRight returns early without panning
             page.press('ArrowRight');

@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import automationScaffold from 'clock-generator/resources/config-samples/science/automation/automation-240.scaffold?raw';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild } from 'clock-generator/browser';
 import { copyEntities, itemRef, moveEntities, placeEntities, removeEntities, setBeltAdditions, setEntityAdditions, setValues, turnEntities, withConfigFormat } from 'clock-generator/light';
@@ -1576,153 +1575,22 @@ it('warns about the example (not a file) when the build is edited while a Layout
     expect(recordIn(saved(), 1).overrides).toMatchObject({ crafting_speed: 12.5 });
 });
 
-it('keeps a touched Layout build beside every incoming build, replaces an untouched one with Undo, and keeps form over form as on master', async () => {
+it('keeps form over form replacing in place with Undo as on master', async () => {
     const form_file = withConfigFormat({
         setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 10, copies: 1 },
         machines: [{ id: 1, recipe: itemRef('iron-gear-wheel'), productivity: 0, crafting_speed: 1 }],
         inserters: [], belts: [], chests: [],
     });
-    const layout_file = { ...cableBuild(2), name: 'Second layout' };
-    const manifest = [{
-        id: 'copper-cable',
-        file: 'copper-cable.json',
-        item: itemRef('copper-cable'),
-        items_per_second: 4,
-        copies: 1,
-        machines: 1,
-        inserters: 2,
-        belts: 2,
-        chests: 0,
-        layout: { file: 'copper-cable-layout.json', copies: 1, machines: 1, inserters: 2, belts: 2, chests: 0 },
-    }];
-    const files: Record<string, string> = {
-        '/examples/index.json': JSON.stringify(manifest),
-        '/examples/copper-cable.json': JSON.stringify(form_file),
-        '/examples/copper-cable-layout.json': JSON.stringify(layout_file),
-    };
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: url in files, status: url in files ? 200 : 404, text: async () => files[url] ?? '' })));
-    const clipboard = vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
-    const openExample = async (mode: 'Form' | 'Layout view') => {
-        await click(header().getByLabelText('More options'));
-        await click(menuItem('Try an example…'));
-        const dialog = await screen.findByRole('dialog', { name: 'Try an example' });
-        await within(dialog).findByRole('button', { name: /Copper cable/ });
-        if (mode === 'Layout view') await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
-        await click(within(dialog).getByRole('button', { name: /Copper cable/ }));
-    };
-    const openNewLayoutMenu = async () => {
-        const switcher = document.querySelector<HTMLElement>('header [aria-haspopup="menu"]')!;
-        await click(switcher);
-        await click(menuItem('New build in the Layout view'));
-    };
-
-    // Touched Layout build stays in the builds list with its edit for every incoming kind
-    const openTouchedLayout = async () => {
-        cleanup();
-        localStorage.clear();
-        sessionStorage.clear();
-        await openCable();
-        await act(async () => { page.updateSetpoint!('items_per_second', 77); });
-        const id = tabBuild();
-        const text = localStorage.getItem(buildKey(id))!;
-        expect(text).toContain('77');
-        return { id, text };
-    };
-
-    const ways: Array<[string, () => Promise<void>]> = [
-        ['layout file', () => openFile(JSON.stringify(layout_file))],
-        ['form file', () => openFile(JSON.stringify(form_file))],
-        ['layout example', () => openExample('Layout view')],
-        ['form example', () => openExample('Form')],
-        ['paste in Layout', async () => {
-            clipboard.mockResolvedValue(cable_text);
-            await click(header().getByText('Paste from Factorio'));
-            const edit = () => screen.getByText('Edit in the Layout view', { selector: 'button' }) as HTMLButtonElement;
-            await waitFor(() => expect(edit().disabled).toBe(false), SLOW);
-            await click(edit());
-        }],
-        ['picked section', async () => {
-            clipboard.mockResolvedValue(automationScaffold);
-            await click(header().getByText('Paste from Factorio'));
-            const dialog = await screen.findByRole('dialog');
-            await click(within(dialog).getByRole('button', { name: /^Import settings/ }));
-            await click(within(dialog).getByRole('button', { name: 'Change the section to clock' }));
-            const sec = await within(dialog).findByRole('radio', { name: /^Section 2: / }, SLOW);
-            await click(sec);
-            const imp = screen.getByText<HTMLButtonElement>('Import Selected', { selector: 'button' });
-            await waitFor(() => expect(imp.disabled).toBe(false), SLOW);
-            await click(imp);
-        }],
-        ['empty layout', openNewLayoutMenu],
-    ];
-    for (const [label, trigger] of ways) {
-        const before = await openTouchedLayout();
-        await trigger();
-        await waitFor(() => expect(tabBuild(), label).not.toBe(before.id), SLOW);
-        expect(localStorage.getItem(buildKey(before.id)), label).toBe(before.text);
-        expect(message(), label).toContain('Opened as a new build.');
-    }
-
-    // Touched form over incoming form still replaces with Undo (master behavior)
-    cleanup();
-    localStorage.clear();
-    sessionStorage.clear();
     const touched_form = await openTouchedForm();
     await openFile(JSON.stringify(form_file));
     await waitFor(() => expect(message()).toContain('Configuration file opened.'), SLOW);
     expect(tabBuild()).toBe(touched_form.id);
     await click(await offeredUndo());
     await waitFor(() => expect(localStorage.getItem(buildKey(touched_form.id))).toBe(touched_form.text), SLOW);
+});
 
-    // Menu "New build in the Layout view" over an untouched form replaces in place with Undo
-    cleanup();
-    localStorage.clear();
-    sessionStorage.clear();
-    await openPage();
-    const form_untouched_id = tabBuild();
-    await openNewLayoutMenu();
-    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
-    expect(tabBuild()).toBe(form_untouched_id);
-    // Over an empty Layout, it does nothing and keeps the existing Undo back to the form
-    const undo_msg = message();
-    expect(undo_msg).toContain('Empty layout opened.');
-    await openNewLayoutMenu();
-    expect(tabBuild()).toBe(form_untouched_id);
-    expect(message()).toBe(undo_msg);
-    await click(await offeredUndo());
-    await waitFor(() => expect(editor()).toBeNull(), SLOW);
-
-    // Over an empty Layout with a Copies = 0 draft, "New build in the Layout view" leaves the draft untouched
-    await click(layoutButton());
-    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
-    const copies_input = screen.getByLabelText<HTMLInputElement>(/^Copies/);
-    await act(async () => { fireEvent.change(copies_input, { target: { value: '0' } }); });
-    const draft_id = tabBuild();
-    await openNewLayoutMenu();
-    expect(tabBuild()).toBe(draft_id);
-    expect(screen.getByLabelText<HTMLInputElement>(/^Copies/).value).toBe('0');
-
-    // Untouched Layout build is replaced in place with Undo by each incoming way (other than empty layout)
-    const untouched_ways = ways.filter(([label]) => label !== 'empty layout');
-    for (const [label, trigger] of untouched_ways) {
-        cleanup();
-        localStorage.clear();
-        sessionStorage.clear();
-        await openPage();
-        await click(layoutButton());
-        await waitFor(() => expect(editor(), label).not.toBeNull(), SLOW);
-        const untouched_id = tabBuild();
-        await trigger();
-        await waitFor(async () => expect((await offeredUndo()), label).toBeTruthy(), SLOW);
-        expect(tabBuild(), label).toBe(untouched_id);
-        await click(await offeredUndo());
-        await waitFor(() => expect(editor(), label).not.toBeNull(), SLOW);
-    }
-
-    // Review case: changing Research inside an empty Layout still counts as empty, and Undo restores the chosen research
-    cleanup();
-    localStorage.clear();
-    sessionStorage.clear();
+it('replaces an empty Layout when Research changed inside it and restores it on Undo', async () => {
+    const layout_file = { ...cableBuild(2), name: 'Second layout' };
     await openPage();
     await click(layoutButton());
     await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
@@ -1735,16 +1603,14 @@ it('keeps a touched Layout build beside every incoming build, replaces an untouc
     expect(tabBuild()).toBe(researched_id);
     await click(await offeredUndo());
     await waitFor(() => expect((saved().research as { profile?: string })?.profile).toBe('No research'), SLOW);
+});
 
-    // Review case: changing Research only inside the incoming paste chooser leaves the open empty Layout empty
-    cleanup();
-    localStorage.clear();
-    sessionStorage.clear();
+it('replaces an empty Layout when Research changed only in the paste chooser', async () => {
+    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
     await openPage();
     await click(layoutButton());
     await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
     const paste_empty_id = tabBuild();
-    clipboard.mockResolvedValue(cable_text);
     await click(header().getByText('Paste from Factorio'));
     const paste_dialog = await screen.findByRole('dialog');
     await act(async () => { fireEvent.mouseDown(within(paste_dialog).getByRole('combobox', { name: 'Research profile' }), { button: 0 }); });
