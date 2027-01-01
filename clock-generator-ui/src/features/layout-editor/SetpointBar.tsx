@@ -22,9 +22,15 @@ import { useTypedStep } from './useTypedStep';
 
 /** The setpoint of the build above the register, with the research beside the copies */
 export function SetpointBar({ research, rate_draft }: { research: ReactNode; rate_draft: [RateDraft, (draft: RateDraft) => void] }) {
-    const { config, machines_max, item_names_composite, eligible_outputs, destroyed_item_names, setpoint_reason } = useConfigurationState();
+    const { config, machines_max, item_names_composite, eligible_outputs, destroyed_item_names, checked_coverage } = useConfigurationState();
     const { updateSetpoint } = useConfigurationActions();
     const { names } = useGameNames();
+    const target_refusal = checked_coverage?.targetRefusal;
+    const target_error = target_refusal?.kind === 'fluid-quality'
+        ? target_refusal.message
+        : target_refusal?.kind === 'reason'
+            ? setpointRefusalWords(target_refusal.reason, names)
+            : undefined;
     const { facts, entities } = useBuildEditor();
     const rate_step = useTypedStep('rate'), copies_step = useTypedStep('copies');
     const { item, items_per_second, copies } = config.setpoint;
@@ -43,7 +49,7 @@ export function SetpointBar({ research, rate_draft }: { research: ReactNode; rat
     return <Box component="section" aria-label="Setpoint" sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 1.25, alignItems: 'start', p: 1.5, bgcolor: 'var(--studio-ruler)', borderBottom: '1px solid var(--studio-frame)' }}>
         {nothing_made ? <Typography variant="body2" sx={{ gridColumn: '1 / -1' }}>Choose a recipe to set the item</Typography> : <>
             <ItemPickerField input_id={ELEMENT_IDS.targetItem} sx={{ minWidth: 0, gridColumn: 'span 3' }} options={item_names_composite} allow_fluids={made} priority={priority}
-                value={item} onChange={value => updateSetpoint('item', value)} error_text={setpoint_reason ? setpointRefusalWords(setpoint_reason, names) : undefined}
+                value={item} onChange={value => updateSetpoint('item', value)} error_text={target_error}
                 label="Item" required input_aria_label={TARGET_ITEM_NAME} />
             <Box onBlur={rate_step.endStep} sx={{ display: 'grid', gridColumn: 'span 2', minWidth: 0 }}>
                 <SetpointRateField value={items_per_second} copies={copies} fluid={fluid} draft_state={rate_draft} onChange={value => updateSetpoint('items_per_second', value, rate_step.joins)}

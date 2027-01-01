@@ -64,8 +64,9 @@ blueprint.
     A note tells what the site did not read, or what the blueprint cannot show. The mark **please check** shows a value
     that the site did not check in the game.
 
-12. Make sure that each part you want is selected. Then click **Import Selected**. The import replaces
-    the build on the site. To keep a part of it, untick that part.
+12. Make sure that each part you want is selected. Then click **Import Selected**. Over a build of the form, the
+    import replaces the build on the site. To keep a part of it, untick that part. Over a build of the Layout
+    view, the import opens as a new build beside it.
 
     To edit the entities at their positions, click **Edit in the Layout view** and not **Import Selected**. This
     button takes the full blueprint. Thus, select all the parts, with **Setpoint**, and plan the whole build. See

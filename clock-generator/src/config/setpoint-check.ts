@@ -32,6 +32,33 @@ function memoOutputOf(): (recipe: string) => SetpointOutput | null {
     };
 }
 
+export type SetpointSchemaRefusal =
+    | { kind: "fluid-quality"; message: string }
+    | { kind: "reason"; reason: SetpointReason };
+
+/** Single source of truth for ConfigSchema's setpoint item refusals, in schema order. */
+export function setpointSchemaRefusalOf(config: {
+    setpoint?: { item: ItemRef; counts?: TargetCounts };
+    machines: readonly MachineRecipe[];
+    fluid_topology?: FluidTopology;
+}): SetpointSchemaRefusal | null {
+    if (!FactorioDataService.isAvailable() || config.setpoint === undefined) return null;
+    const { item, counts } = config.setpoint;
+    const recipes = config.machines.map(machine => machine.recipe.name);
+    const fluid = FactorioDataService.isFluid(item.name);
+    if (fluid && item.quality !== "normal") {
+        return { kind: "fluid-quality", message: `Fluid "${FactorioDataService.prototypeDisplayName(item.name)}" has no quality; use normal.` };
+    }
+    const invalid_item = !fluid && !FactorioDataService.isItem(item.name);
+    const recipe = invalid_item && counts !== "destroyed" && recipes.includes(item.name)
+        ? FactorioDataService.findRecipe(item.name) : undefined;
+    const reason = invalid_item
+        ? unsupportedFluidRefusalOf(recipe, item) ?? { code: "not-an-item-or-fluid" as const, name: item.name }
+        : refusalOfFluidSetpoint(item, counts, recipes, config.fluid_topology)
+            ?? (counts === "destroyed" ? null : refusalOfSetpoint(item, config.machines));
+    return reason === null ? null : { kind: "reason", reason };
+}
+
 /**
  * The refusal of an item picked among the outputs of the recipes of a build (in machine order): `not-counted-yet` with the
  * output the engine counts, or null. Applies to a setpoint that counts the item made.
