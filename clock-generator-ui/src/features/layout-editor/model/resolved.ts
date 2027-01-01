@@ -341,6 +341,19 @@ export const calculatedValueOf = <Value>(resolved: ResolvedFieldValue<Value>): V
 export const calculatedValueOr = <Value>(resolved: ResolvedFieldValue<Value>, when_null: Value): Value | null =>
     resolved.calculated.kind === 'calculated' ? (resolved.calculated.value ?? when_null) : null;
 
+/**
+ * Shown value of a resolved field: stated value, else calculated value (including a calculated `null`), else `fallback`
+ * from the last read's row only while nothing is calculated yet. When settled with `null`, returns `when_null`.
+ */
+export const settledValueOf = <Value>(
+    field: ResolvedFieldValue<Value>,
+    fallback: Value | null | undefined,
+    when_null: Value | null = null,
+): Value | null =>
+    field.is_stated || field.calculated.kind === 'calculated'
+        ? (field.value ?? when_null)
+        : (field.value ?? fallback ?? null);
+
 export type InserterFilterOrigin = 'automatic' | 'set' | 'blacklist' | 'set-empty';
 
 export interface InserterFiltersOrigin {

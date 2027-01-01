@@ -17,6 +17,8 @@ import stoneBrickDrillScaffold from 'clock-generator/resources/config-samples/sm
 import { cableLayout } from '@/test/layoutBuild';
 import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
 import { entitySceneInputOf } from '@/utils/layoutEntityDetails';
+import { withBurnerFuels } from '@/worker/burnerFuels';
+import type { CraftingMachineData } from '@/worker/types';
 import { editorEntitiesOf, type EditorEntity } from './entities';
 import { slotCounts } from '@/utils/containerSlotFilters';
 import { shownBeltOf, shownChestOf, shownDrillOf, shownInserterOf, shownMachineOf } from './entityShown';
@@ -26,6 +28,10 @@ import { overridesOf } from './overrides';
 import { stateEdit } from './statements';
 
 const factorio_data = JSON.parse(dataJson) as FactorioData;
+const crafting_machines: CraftingMachineData = {
+    machines: withBurnerFuels(Object.values(factorio_data.crafting_machine), factorio_data.item_prototype),
+    recipeCategories: Object.fromEntries(Object.values(factorio_data.recipe).map(recipe => [recipe.name, recipe.categories])),
+};
 const { edit_data, inputs } = cableLayout(engine);
 engine.FactorioDataService.initialize(factorio_data);
 
@@ -847,5 +853,226 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
         const bar_filters = shown_bar_wagon.container_summary && 'slot_filters' in shown_bar_wagon.container_summary ? shown_bar_wagon.container_summary.slot_filters ?? [] : [];
         expect(slotCounts(bar_filters, 100)).toEqual({ filtered: 0, blocked: 90, free: 10 });
         expect(shown_bar_wagon.details_lists.find(list => list.name === 'Slot filters')?.lines).toEqual([{ item: itemRef('iron-ore'), text: 'slot 12' }]);
+    });
+
+    it('does not revive a stale row flow_direction when a belt direction is cleared while the read runs or fails', () => {
+        // Output belt fed by an inserter with no pickup inserters has calculated flow_direction null.
+        const with_output_belt = applyEdits(
+            emptyBuild(),
+            placeEntities([
+                at('infinity-chest', 0.5, 4.5),
+                at('stack-inserter', 0.5, 3.5, { direction: 8 }),
+                at('assembling-machine-3', 0.5, 1.5, { recipe: 'iron-gear-wheel' }),
+                at('stack-inserter', 0.5, -0.5, { direction: 8 }),
+                at('turbo-transport-belt', 0.5, -1.5, { direction: 4 }),
+            ]),
+        );
+        const inf = with_output_belt.entities.find(e => e.prototype === 'infinity-chest')!.entity_number;
+        const output_belt = with_output_belt.entities.find(e => e.prototype === 'turbo-transport-belt')!.entity_number;
+        const base = {
+            ...applyEdits(
+                with_output_belt,
+                setValues([inf], {
+                    infinity_settings: { filters: [{ name: 'iron-plate', count: 100, mode: 'exactly', index: 1 }], remove_unfiltered_items: false },
+                }),
+            ),
+            setpoint: { ...with_output_belt.setpoint, item: itemRef('iron-gear-wheel') },
+        };
+
+        const stated = readOf(applyEdits(base, setBeltAdditions(output_belt, { flow_direction: 12 })));
+        const stated_belt = stated.entities.find((e): e is Extract<EditorEntity, { kind: 'belt' }> => e.entity_number === output_belt && e.kind === 'belt')!;
+        expect(stated_belt.row?.flow_direction).toBe(12);
+        expect(resolvedFieldOf(stated_belt, stated.facts, 'flow_direction')).toEqual({
+            value: 12,
+            calculated: { kind: 'calculated', value: null },
+            is_stated: true,
+            state: 'used',
+        });
+        expect(shownBeltOf(stated_belt, stated.facts).flow_direction).toBe(12);
+
+        // Clear flow_direction while the build still holds the previous read (read running or failed).
+        const cleared_build = applyEdits(stated.build, setBeltAdditions(output_belt, { flow_direction: undefined }));
+        const pending_form = layoutForm(cleared_build, stated.read);
+        const pending_entities = editorEntitiesOf(cleared_build, pending_form, stated.facts.read_entity_type_of);
+        const pending_facts = factsOf(cleared_build, stated.read);
+        const pending_belt = pending_entities.find((e): e is Extract<EditorEntity, { kind: 'belt' }> => e.entity_number === output_belt && e.kind === 'belt')!;
+        expect(pending_belt.row?.flow_direction).toBe(12);
+
+        const shown_reading = shownBeltOf(pending_belt, { ...pending_facts, read_state: 'reading' });
+        expect(shown_reading.flow_field).toEqual({
+            value: null,
+            calculated: { kind: 'calculated', value: null },
+            is_stated: false,
+            state: null,
+        });
+        expect(shown_reading.flow_direction).toBeNull();
+        expect(shownBeltOf(pending_belt, { ...pending_facts, read_state: 'failed' }).flow_direction).toBeNull();
+
+        const after_read = readOf(cleared_build);
+        const after_belt = after_read.entities.find((e): e is Extract<EditorEntity, { kind: 'belt' }> => e.entity_number === output_belt && e.kind === 'belt')!;
+        expect(shownBeltOf(after_belt, after_read.facts).flow_direction).toBeNull();
+
+        // Stale type drops the direction even when the previous read had one
+        const stale_belt_build = applyEdits(stated.build, stateEdit([output_belt], { prototype: 'express-transport-belt' }));
+        const stale_belt_form = layoutForm(stale_belt_build, stated.read);
+        const stale_belt_entities = editorEntitiesOf(stale_belt_build, stale_belt_form, stated.facts.read_entity_type_of);
+        const stale_belt = stale_belt_entities.find((e): e is Extract<EditorEntity, { kind: 'belt' }> => e.entity_number === output_belt && e.kind === 'belt')!;
+        expect(shownBeltOf(stale_belt, factsOf(stale_belt_build, stated.read)).flow_direction).toBeNull();
+    });
+
+    it('clears a drill ore across pending, failed, and completed reads and respects a calculated empty ore', () => {
+        const unstated = readOf(held_drill_build);
+        const unstated_drill = unstated.entities.find((e): e is Extract<EditorEntity, { kind: 'drill' }> => e.entity_number === held_drill_num && e.kind === 'drill')!;
+        expect(shownDrillOf(unstated_drill, unstated.facts).ore).toBeNull();
+
+        const stated = readOf(applyEdits(held_drill_build, setEntityAdditions([held_drill_num], { ore: itemRef('stone') })));
+        const stated_drill = stated.entities.find((e): e is Extract<EditorEntity, { kind: 'drill' }> => e.entity_number === held_drill_num && e.kind === 'drill')!;
+        expect(shownDrillOf(stated_drill, stated.facts).ore).toEqual(itemRef('stone'));
+        expect(resolvedFieldOf(stated_drill, stated.facts, 'ore').calculated).toEqual({ kind: 'none' });
+
+        // Flow-derived ore has calculated: none in read.stated, so clearing while reading/failed keeps the last row until the next read finishes.
+        const cleared_build = applyEdits(stated.build, setEntityAdditions([held_drill_num], { ore: undefined }));
+        const pending_form = layoutForm(cleared_build, stated.read);
+        const pending_entities = editorEntitiesOf(cleared_build, pending_form, stated.facts.read_entity_type_of);
+        const pending_facts = factsOf(cleared_build, stated.read);
+        const pending_drill = pending_entities.find((e): e is Extract<EditorEntity, { kind: 'drill' }> => e.entity_number === held_drill_num && e.kind === 'drill')!;
+        expect(shownDrillOf(pending_drill, { ...pending_facts, read_state: 'reading' }).ore).toEqual(itemRef('stone'));
+        expect(shownDrillOf(pending_drill, { ...pending_facts, read_state: 'failed' }).ore).toEqual(itemRef('stone'));
+
+        // If calculated were explicitly empty ({ kind: 'calculated', value: null }), shownDrillOf does not revive row.mined_item_name.
+        const calc_empty_map = new Map(pending_facts.stated_map);
+        calc_empty_map.set(`entity:${held_drill_num}:ore`, {
+            entity_number: held_drill_num,
+            field: 'ore',
+            value: itemRef('stone'),
+            state: 'used',
+            calculated: { kind: 'calculated', value: null },
+        });
+        expect(shownDrillOf(pending_drill, { ...pending_facts, stated_map: calc_empty_map }).ore).toBeNull();
+
+        const after_read = readOf(cleared_build);
+        const after_drill = after_read.entities.find((e): e is Extract<EditorEntity, { kind: 'drill' }> => e.entity_number === held_drill_num && e.kind === 'drill')!;
+        expect(shownDrillOf(after_drill, after_read.facts).ore).toBeNull();
+
+        const stale_build = applyEdits(stated.build, stateEdit([held_drill_num], { prototype: 'electric-mining-drill' }));
+        const stale_form = layoutForm(stale_build, stated.read);
+        const stale_entities = editorEntitiesOf(stale_build, stale_form, stated.facts.read_entity_type_of);
+        const stale_drill = stale_entities.find((e): e is Extract<EditorEntity, { kind: 'drill' }> => e.entity_number === held_drill_num && e.kind === 'drill')!;
+        expect(shownDrillOf(stale_drill, factsOf(stale_build, stated.read)).stale_type).toBe(true);
+        expect(shownDrillOf(stale_drill, factsOf(stale_build, stated.read)).ore).toBeNull();
+    });
+
+    it('uses one settled-value rule for rocket silo, machine, drill, inserter, and belt lane fields across read states', () => {
+        const pendingOf = (edited: LayoutBuild, prev: ReturnType<typeof readOf>) => {
+            const form = layoutForm(edited, prev.read);
+            return {
+                entities: editorEntitiesOf(edited, form, prev.facts.read_entity_type_of),
+                facts: factsOf(edited, prev.read),
+            };
+        };
+
+        // --- Rocket silo: speed, productivity, remove_cargo ---
+        const no_silo_research_base: LayoutBuild = {
+            ...ready_base,
+            research: {
+                ...ready_base.research,
+                bonuses: { ...ready_base.research.bonuses, recipes: {} },
+            },
+        };
+        const silo_base = readOf(no_silo_research_base);
+        const silo_unstated = silo_base.entities.find((e): e is Extract<EditorEntity, { kind: 'chest' }> => e.entity_number === setup.silo && e.kind === 'chest')!;
+        const shown_silo_base = shownChestOf(silo_unstated, silo_base.build, silo_base.facts);
+        expect(shown_silo_base.speed_value).toBe(1);
+        expect(shown_silo_base.productivity_value).toBe(0);
+        expect(shown_silo_base.container_summary && 'remove_cargo' in shown_silo_base.container_summary ? shown_silo_base.container_summary.remove_cargo : null).toBe(false);
+
+        const silo_stated_read = readOf(applyEdits(no_silo_research_base, setEntityAdditions([setup.silo], { crafting_speed: 3, productivity: 20, remove_cargo: true })));
+        const silo_cleared_build = applyEdits(silo_stated_read.build, setEntityAdditions([setup.silo], { crafting_speed: undefined, productivity: undefined, remove_cargo: undefined }));
+        const silo_pending = pendingOf(silo_cleared_build, silo_stated_read);
+        const silo_pending_ent = silo_pending.entities.find((e): e is Extract<EditorEntity, { kind: 'chest' }> => e.entity_number === setup.silo && e.kind === 'chest')!;
+        const shown_silo_pending = shownChestOf(silo_pending_ent, silo_cleared_build, { ...silo_pending.facts, read_state: 'reading' });
+        expect(shown_silo_pending.speed_value).toBe(1);
+        expect(shown_silo_pending.productivity_value).toBe(0);
+        expect(shown_silo_pending.container_summary && 'crafting_speed' in shown_silo_pending.container_summary ? shown_silo_pending.container_summary.crafting_speed : null).toBe(1);
+        expect(shown_silo_pending.container_summary && 'productivity' in shown_silo_pending.container_summary ? shown_silo_pending.container_summary.productivity : null).toBe(0);
+        expect(shown_silo_pending.container_summary && 'remove_cargo' in shown_silo_pending.container_summary ? shown_silo_pending.container_summary.remove_cargo : null).toBe(false);
+        expect(shownChestOf(silo_pending_ent, silo_cleared_build, { ...silo_pending.facts, read_state: 'failed' }).speed_value).toBe(1);
+
+        // When rocket silo speed/productivity has calculated: { kind: 'calculated', value: null }, neither speed_value/productivity_value nor container_summary revives stale row overrides.
+        const silo_null_map = new Map(silo_pending.facts.stated_map);
+        silo_null_map.set(`entity:${setup.silo}:crafting_speed`, {
+            entity_number: setup.silo, field: 'crafting_speed', value: 3, state: 'used', calculated: { kind: 'calculated', value: null },
+        });
+        silo_null_map.set(`entity:${setup.silo}:productivity`, {
+            entity_number: setup.silo, field: 'productivity', value: 20, state: 'used', calculated: { kind: 'calculated', value: null },
+        });
+        const shown_silo_calc_null = shownChestOf(silo_pending_ent, silo_cleared_build, { ...silo_pending.facts, stated_map: silo_null_map });
+        expect(shown_silo_calc_null.speed_value).toBeNull();
+        expect(shown_silo_calc_null.productivity_value).toBeNull();
+        expect(shown_silo_calc_null.container_summary && 'crafting_speed' in shown_silo_calc_null.container_summary ? shown_silo_calc_null.container_summary.crafting_speed : 'missing').toBeUndefined();
+        expect(shown_silo_calc_null.container_summary && 'productivity' in shown_silo_calc_null.container_summary ? shown_silo_calc_null.container_summary.productivity : 'missing').toBeUndefined();
+
+        // Reused entity number with a different prototype in the previous read drops stale silo values.
+        const silo_stale_types = new Map(silo_stated_read.facts.read_entity_type_of);
+        silo_stale_types.set(setup.silo, 'steel-chest');
+        const silo_stale_ent = silo_stated_read.entities.find((e): e is Extract<EditorEntity, { kind: 'chest' }> => e.entity_number === setup.silo && e.kind === 'chest')!;
+        const shown_silo_stale = shownChestOf(silo_stale_ent, silo_stated_read.build, { ...silo_stated_read.facts, read_entity_type_of: silo_stale_types });
+        expect(shown_silo_stale.stale_type).toBe(true);
+        expect(shown_silo_stale.speed_value).toBeNull();
+        expect(shown_silo_stale.productivity_value).toBeNull();
+        expect(shown_silo_stale.container_summary).toBeNull();
+
+        // --- Machine (burner & electric): speed, productivity, energy ---
+        const before_read_entities = editorEntitiesOf(ready_base, layoutForm(ready_base, null));
+        const before_read_burner = before_read_entities.find((e): e is Extract<EditorEntity, { kind: 'machine' }> => e.entity_number === setup.burner && e.kind === 'machine')!;
+        expect(shownMachineOf(before_read_burner, factsOf(ready_base, null), crafting_machines).energy).toBeNull();
+
+        const burner_base_ent = silo_base.entities.find((e): e is Extract<EditorEntity, { kind: 'machine' }> => e.entity_number === setup.burner && e.kind === 'machine')!;
+        const assembler_base_ent = silo_base.entities.find((e): e is Extract<EditorEntity, { kind: 'machine' }> => e.entity_number === setup.assembler && e.kind === 'machine')!;
+        const base_burner_shown = shownMachineOf(burner_base_ent, silo_base.facts, crafting_machines);
+        expect(base_burner_shown.energy).toBe(0);
+        expect(shownMachineOf(assembler_base_ent, silo_base.facts, crafting_machines).energy).toBeNull();
+
+        const machine_stated = readOf(applyEdits(ready_base, setEntityAdditions([setup.burner], { crafting_speed: 9.5, productivity: 40, energy_consumption_bonus: 50 })));
+        const machine_cleared_build = applyEdits(machine_stated.build, setEntityAdditions([setup.burner], { crafting_speed: undefined, productivity: undefined, energy_consumption_bonus: undefined }));
+        const machine_pending = pendingOf(machine_cleared_build, machine_stated);
+        const burner_pending = machine_pending.entities.find((e): e is Extract<EditorEntity, { kind: 'machine' }> => e.entity_number === setup.burner && e.kind === 'machine')!;
+        const shown_burner_pending = shownMachineOf(burner_pending, { ...machine_pending.facts, read_state: 'reading' }, crafting_machines);
+        expect(shown_burner_pending.speed).toBe(base_burner_shown.speed);
+        expect(shown_burner_pending.productivity).toBe(base_burner_shown.productivity);
+        expect(shown_burner_pending.energy).toBe(0);
+        expect(shownMachineOf(burner_pending, { ...machine_pending.facts, read_state: 'failed' }, crafting_machines).energy).toBe(0);
+
+        const machine_stale_build = applyEdits(machine_stated.build, stateEdit([setup.burner], { prototype: 'stone-furnace' }));
+        const machine_stale = pendingOf(machine_stale_build, machine_stated);
+        const burner_stale = machine_stale.entities.find((e): e is Extract<EditorEntity, { kind: 'machine' }> => e.entity_number === setup.burner && e.kind === 'machine')!;
+        const shown_burner_stale = shownMachineOf(burner_stale, machine_stale.facts, crafting_machines);
+        expect(shown_burner_stale.speed).toBeNull();
+        expect(shown_burner_stale.productivity).toBeNull();
+        expect(shown_burner_stale.energy).toBeNull();
+
+        // --- Drill: speed_bonus, productivity, enable_control ---
+        const drill_base_ent = silo_base.entities.find((e): e is Extract<EditorEntity, { kind: 'drill' }> => e.entity_number === setup.drill && e.kind === 'drill')!;
+        const drill_base_shown = shownDrillOf(drill_base_ent, silo_base.facts);
+        const drill_stated = readOf(applyEdits(ready_base, setEntityAdditions([setup.drill], {
+            speed_bonus: 0.5, productivity: 30, enable_control: { mode: EnableControlMode.ALWAYS },
+        })));
+        const drill_cleared_build = applyEdits(drill_stated.build, setEntityAdditions([setup.drill], {
+            speed_bonus: undefined, productivity: undefined, enable_control: undefined,
+        }));
+        const drill_pending = pendingOf(drill_cleared_build, drill_stated);
+        const drill_pending_ent = drill_pending.entities.find((e): e is Extract<EditorEntity, { kind: 'drill' }> => e.entity_number === setup.drill && e.kind === 'drill')!;
+        const shown_drill_pending = shownDrillOf(drill_pending_ent, { ...drill_pending.facts, read_state: 'reading' });
+        expect(shown_drill_pending.speed_bonus).toBe(drill_base_shown.speed_bonus);
+        expect(shown_drill_pending.productivity).toBe(drill_base_shown.productivity);
+        expect(shown_drill_pending.enable_control).toBeUndefined();
+        expect(shown_drill_pending.enabled_text).toBe('Automatic');
+
+        // --- Belt lane: supply_rate cleared while reading does not revive stale row supply_rate ---
+        const belt_stated = readOf(applyEdits(ready_base, setBeltAdditions(setup.belt, { lane_1: { supply_rate: 15 } })));
+        const belt_cleared_build = applyEdits(belt_stated.build, setBeltAdditions(setup.belt, { lane_1: { supply_rate: undefined } }));
+        const belt_pending = pendingOf(belt_cleared_build, belt_stated);
+        const belt_pending_ent = belt_pending.entities.find((e): e is Extract<EditorEntity, { kind: 'belt' }> => e.entity_number === setup.belt && e.kind === 'belt')!;
+        expect(shownBeltOf(belt_pending_ent, { ...belt_pending.facts, read_state: 'reading' }).lanes[0].supply_rate).toBeUndefined();
     });
 });
