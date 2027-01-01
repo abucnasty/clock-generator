@@ -165,18 +165,18 @@ export function useBuildLibrary({
     /** Opens a build in the Layout view beside the open one; false, and says why, when that one has to stay open */
     const openBeside = useCallback((form: ConfigFormData, name: string | null, notice?: string): boolean => {
         if (blockIfEditHeld()) return false;
-        saveDeparture();
         const added = library.addSavedBuild(form, name);
         if (added === null) {
             warnBlockedSwitch(NEW_BUILD_NOT_SAVED_MESSAGE);
             return false;
         }
+        saveDeparture();
         forgetBuild(added.id);
         withdrawUndo();
         handleBuildSwitched(NEW_BUILD_ANNOUNCEMENT);
         notify({ severity: notice ? 'warning' : 'info', text: notice ? `${OPENED_BESIDE_MESSAGE} ${notice}` : OPENED_BESIDE_MESSAGE });
         return true;
-    }, [blockIfEditHeld, saveDeparture, library, warnBlockedSwitch, forgetBuild, withdrawUndo, handleBuildSwitched, notify]);
+    }, [blockIfEditHeld, library, warnBlockedSwitch, saveDeparture, forgetBuild, withdrawUndo, handleBuildSwitched, notify]);
     const handleDuplicateBuild = useCallback(() => {
         if (blockIfEditHeld()) return;
         saveDeparture();
@@ -291,5 +291,5 @@ export function useBuildLibrary({
         onExited: focusSwitcher,
     };
 
-    return { current_title, switcher, dialogs, openBeside, blockIfEditHeld };
+    return { current_title, switcher, dialogs, openBeside };
 }

@@ -394,11 +394,6 @@ export function useOpenBuild(storage: BuildStorage) {
     }, []);
 
     const isEditHeld = useCallback(() => isEditHeldByConflict(sync_ref.current), []);
-    const hasOtherTabChange = useCallback(() => {
-        if (sync_ref.current.conflict.status !== 'none') return true;
-        const status = readStoredStatus();
-        return status.kind === 'newer' || (status.kind === 'brought-back' && !status.same);
-    }, [readStoredStatus]);
 
     const openBuild = useCallback(async (id: string) => {
         const load = beginLoad();
@@ -556,12 +551,11 @@ export function useOpenBuild(storage: BuildStorage) {
         refused,
         removeRefused,
         isEditHeld,
-        hasOtherTabChange,
         banner,
         conflict,
         loadOtherTabVersion,
         closeConflict,
-    }), [index.builds, writable, current.id, current_meta, openBuild, addSavedBuild, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, isEditHeld, hasOtherTabChange, banner, conflict, loadOtherTabVersion, closeConflict]);
+    }), [index.builds, writable, current.id, current_meta, openBuild, addSavedBuild, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, isEditHeld, banner, conflict, loadOtherTabVersion, closeConflict]);
 
     return {
         config: current.form, setConfig, resetConfig, readAgain, captureBuildMutation, commitBuildReplacement,

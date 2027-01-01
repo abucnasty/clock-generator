@@ -82,9 +82,12 @@ type Outcome = 'replace' | 'beside' | 'noop';
 const openFile = (text: string) => act(async () => {
     fireEvent.change(document.querySelector<HTMLInputElement>('input[type="file"]')!, { target: { files: [new File([text], 'build.json')] } });
 });
-const openNewLayoutMenu = async () => {
-    await click(document.querySelector<HTMLElement>('header [aria-haspopup="menu"]')!);
-    await click(menuItem('New build'));
+const openBuildInLayoutCard = async () => {
+    if (!screen.queryByText('Build in the Layout view', { selector: 'button' })) {
+        await click(header().getByLabelText('More options'));
+        await click(menuItem('Getting started'));
+    }
+    await click(layoutButton());
 };
 
 async function openPage() {
@@ -217,7 +220,7 @@ it.each(CELLS)('incoming %s over %s -> %s', async (way, open, expected) => {
         await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
         await click(within(dialog).getByRole('button', { name: /Copper cable/ }));
     } else if (way === 'empty layout') {
-        await openNewLayoutMenu();
+        await openBuildInLayoutCard();
     } else if (way === 'shared link') {
         window.history.replaceState(null, '', share_hash);
         await act(async () => { window.dispatchEvent(new Event('hashchange')); });

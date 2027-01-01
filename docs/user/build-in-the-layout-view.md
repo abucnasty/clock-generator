@@ -20,7 +20,7 @@ positions what each inserter takes and where it puts it.
 
 2. Click **New build**.
 
-   An empty grid opens. A named build, a changed form, or a grid with entities or a setpoint item stays in **Your builds**. Otherwise, the new grid takes its place and **Undo** brings the old build back. An unchanged empty build of the Layout view stays open and shows its grid.
+   An empty grid opens. The build that was open stays in **Your builds**.
 
    To start with an example, click **Try an example…** in the ⋮ menu and choose **Layout view**. To start with a blueprint, see
    [Edit a pasted blueprint in the Layout view](edit-in-the-layout-view.md).
@@ -149,7 +149,7 @@ Press **?** in the picture to see this list on the site. A shortcut does not wor
 
 The build is in **Your builds**, in this browser. To keep it in a file, use **Save build file** in the ⋮ menu. **Open build file…** opens it again.
 
-A build of the form still opens in the form. **New build** in **Your builds** opens the Layout view. On an empty build of the form, **Build by hand** on the introduction card keeps the form open.
+A build of the form still opens in the form. **New build** in **Your builds** opens the Layout view. On a build of the form, **Build by hand** on the introduction card keeps the form open.
 
 ## Related information
 

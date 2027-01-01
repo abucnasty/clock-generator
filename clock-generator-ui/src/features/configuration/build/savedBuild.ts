@@ -157,14 +157,9 @@ export function serializeConfig(config: ConfigFormData): string {
 }
 
 
-/** Whether two builds have the same saved text, ignoring object key order */
-export function sameSavedBuild(a: ConfigFormData, b: ConfigFormData): boolean {
-    return sortedJson(JSON.parse(serializeConfig(a))) === sortedJson(JSON.parse(serializeConfig(b)));
-}
-
 /** Whether a form is saved as a fresh one is, so that nothing of the user's is lost when another build takes its place */
 export function isUntouchedForm(form: ConfigFormData): boolean {
-    return form._layout === undefined && sameSavedBuild(form, createDefaultConfig());
+    return form._layout === undefined && sortedJson(JSON.parse(serializeConfig(form))) === sortedJson(JSON.parse(serializeConfig(createDefaultConfig())));
 }
 
 /** Whether a Layout build is empty: it has no entities and no setpoint item */

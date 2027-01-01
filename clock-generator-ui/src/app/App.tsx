@@ -16,7 +16,7 @@ import { EditingDialogContext } from '@/controls/editingDialogs';
 import { useUndo } from '@/hooks/useUndo';
 import { UNDO_EMPTY_LAYOUT_MESSAGE } from '@/utils/undoSnapshot';
 import { BuildSectionsContext } from '@/hooks/useBuildSection';
-import { isEmptyLayout, isUntouchedForm, sameSavedBuild, serializeConfig } from '@/features/configuration/build/savedBuild';
+import { isEmptyLayout, isUntouchedForm, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { page_local } from '@/hooks/browserStorage';
 import { ConfigImportExport, type BuildEntryHandle, type IncomingBuild, type ToolsMenuItem } from '@/features/import';
 import { outputChestIssues } from '@/utils/outputChestIssues';
@@ -574,7 +574,7 @@ function App() {
         cancelRestore, forgetBuild, withdrawUndo, offerUndoOfBuild,
         clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
     });
-    const { openBeside, blockIfEditHeld } = builds;
+    const { openBeside } = builds;
     // One rule: a touched build stays whenever a Layout build is open or incoming (the new one opens beside it);
     // an untouched build, or form over form, takes the new one in place with Undo.
     const openIncomingBuild = useCallback((incoming: IncomingBuild): boolean => {
@@ -596,15 +596,15 @@ function App() {
         return true;
     }, [isUntouchedNow, layout, openBeside, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced]);
     const handleBuildInLayout = useCallback(() => {
-        if (blockIfEditHeld()) return;
-        const fresh = emptyLayout();
-        if (library.hasOtherTabChange()) { if (openBeside(fresh, null)) closeIntro(); return; }
-        if (layout !== null && isUntouchedNow() && sameSavedBuild(config, fresh)) {
-            if (view !== 'configure' || configView !== 'layout') patchContext({ view: 'configure', configView: 'layout' });
-            return closeIntro();
+        if (layout !== null && isUntouchedNow()) {
+            closeIntro();
+            return;
         }
-        if (openIncomingBuild({ kind: 'layout', form: fresh, name: null, message: UNDO_EMPTY_LAYOUT_MESSAGE })) closeIntro();
-    }, [blockIfEditHeld, emptyLayout, library, openBeside, closeIntro, layout, isUntouchedNow, config, view, configView, patchContext, openIncomingBuild]);
+        if (openIncomingBuild({ kind: 'layout', form: emptyLayout(), name: null, message: UNDO_EMPTY_LAYOUT_MESSAGE })) closeIntro();
+    }, [layout, isUntouchedNow, openIncomingBuild, emptyLayout, closeIntro]);
+    const handleNewBuild = useCallback(() => {
+        if (openBeside(emptyLayout(), null)) closeIntro();
+    }, [openBeside, emptyLayout, closeIntro]);
     const target_rate = typeof config.setpoint.items_per_second === 'number'
         ? formatNumberText(config.setpoint.items_per_second)
         : rateText(config.setpoint.items_per_second);
@@ -725,7 +725,7 @@ function App() {
                                                 <Typography variant="subtitle1" component="h1" sx={theme => ({ minWidth: 0, fontWeight: 600, [theme.breakpoints.down('md')]: { fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } })}>
                                                     Clock Generator
                                                 </Typography>
-                                                <BuildSwitcher {...builds.switcher} onNew={handleBuildInLayout} />
+                                                <BuildSwitcher {...builds.switcher} onNew={handleNewBuild} />
                                             </Box>
                                         }
                                         view={view}

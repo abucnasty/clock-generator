@@ -100,7 +100,7 @@ _Avoid_: layout editor (on the site), builder
 **Form**:
 The editor in which the user types the machines, inserters, belts and chests of a build, without their positions. **New build** in
 **Your builds** opens the **Layout view** instead. A saved build of the form still opens in the form, and **Build by hand** on the
-introduction card stays in an open empty form. STE does not approve form (n) for this: a technical noun (STE rule 1.6).
+introduction card stays in an open form. STE does not approve form (n) for this: a technical noun (STE rule 1.6).
 
 **Addition**:
 A fact that the user gives for an entity and that a blueprint cannot hold, such as the lane end of a belt lane or what a drill mines. It is
