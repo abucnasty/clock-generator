@@ -56,6 +56,7 @@ interface UseCheckAndRunArgs {
     validation: ValidationState;
     check_status: CheckStatus;
     checked_coverage: LiveCoverage | null;
+    coverage_pending?: boolean;
     checked_plan: ValidatedResponse['validation'] | null;
     chest_issues: OutputChestIssue[];
     output_generation_issues: ReturnType<typeof useOutputTransfers>['generationIssues'];
@@ -89,7 +90,7 @@ interface UseCheckAndRunArgs {
 /** Check and Generate for the open build: what blocks it, the next step, and the stale-safe repeated-unit conversion. */
 export function useCheckAndRun({
     config, engine_config, config_key, rows_wait, readRowsAgain, is_initialized, is_running,
-    run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, checked_plan,
+    run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, coverage_pending = false, checked_plan,
     chest_issues, output_generation_issues, game_names,
     resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand, blueprint_string,
     results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, isEditing,
@@ -197,8 +198,11 @@ export function useCheckAndRun({
     const problems = useMemo(() => validation_issues.filter(issue => issue.blocks_generation), [validation_issues]);
     const published_layout_state = usePublishedBuildState(config._layout?.build, config.setpoint, validation_issues);
     const layout_state = useMemo(
-        () => config._layout === undefined ? null : (published_layout_state ?? buildStateOf(config._layout, config.setpoint, validation_issues, { itemLabel: item => itemName(game_names, item) })),
-        [config._layout, published_layout_state, config.setpoint, validation_issues, game_names],
+        () => config._layout === undefined ? null : (published_layout_state ?? buildStateOf(config._layout, config.setpoint, validation_issues, {
+            itemLabel: item => itemName(game_names, item),
+            reading: config._layout.read === null || coverage_pending,
+        })),
+        [config._layout, published_layout_state, config.setpoint, validation_issues, game_names, coverage_pending],
     );
     const active_problems = useMemo(
         () => layout_state === null ? problems : layout_state.kind === 'problems' ? [...layout_state.problems] : [],
@@ -210,6 +214,12 @@ export function useCheckAndRun({
     const refused_inserter_ids = useMemo(() => refusedInserterIdsOf(problems), [problems]);
     // the engine's refusal is for the build as the last check saw it: any change to the build takes it away
     const refused = isRefused(problems);
+    // In the Layout view, Generate and Check only follow the single build state; one exception: a failed read keeps Generate on to read again.
+    const layout_read_failed = layout_state !== null && rows_wait === 'failed';
+    const layout_blocked_reason: 'empty' | 'reading' | 'problems' | null =
+        layout_state === null || layout_read_failed || layout_state.kind === 'ready'
+            ? null
+            : layout_state.kind;
 
     // set while a check Generate started runs, which goes on to generate
     const [checking_for, setCheckingFor] = useState<'generate' | null>(null);
@@ -237,8 +247,9 @@ export function useCheckAndRun({
     }, [setPendingConversion]);
     const generating = is_running || checking_for !== null;
     // both buttons are off while a check or a generation runs
-    // and while the rows are not those of the build; after a failed read a press asks for them again
-    const busy = generating || validation.status === 'running' || conversion_pending || rows_wait === 'reading' || rows_wait === 'incomplete';
+    // and while the rows or coverage are not those of the build; after a failed read Generate stays on to read again
+    const busy = generating || validation.status === 'running' || conversion_pending || rows_wait === 'reading' || rows_wait === 'incomplete'
+        || (layout_state !== null && layout_state.kind === 'reading');
     // a running check that Generate did not start shows on Check only
     const checking: 'generate' | 'check-only' | null = conversion_pending ? 'generate' : validation.status === 'running' ? (checking_for ?? 'check-only') : null;
     const note = blank_build ? barNoteOf({ problems: active_problems, busy, check_status, blank: true, entry_route: built_by_hand ? 'manual' : 'routes' }) : null;
@@ -404,7 +415,7 @@ export function useCheckAndRun({
     return {
         target_counts, machines_max, destroyedItemNames, eligibleOutputs, fluid_setpoint,
         setpoint_reason, mined_item_names, validation_issues, problems: active_problems, invalid_rate,
-        refused_inserter_ids, refused, checking_for, conversion_pending, retireConversion,
+        refused_inserter_ids, refused, layout_blocked_reason, layout_read_failed, checking_for, conversion_pending, retireConversion,
         busy, checking, note, primary_action, checked_for_generate,
         handleCancel, handleCheckOnly, handleGenerate, handleSearchDeeper,
         generation_recovery, conversion_recovery, conversion_is_next_step, handleConvertRepeatedUnit,

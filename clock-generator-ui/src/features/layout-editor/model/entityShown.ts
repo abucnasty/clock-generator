@@ -100,11 +100,14 @@ export function shownChestOf(
     const named_items: readonly ItemRef[] = stale_type
         ? []
         : is_infinity
-            ? (infinity.rows.length > 0
-                ? infinity.rows.map(({ item }) => item)
-                : (row !== null && isInfinityChest(row) ? row.item_filter.map(({ item_name }) => item_name).filter((item): item is ItemRef => item !== null) : []))
+            ? infinity.rows.map(({ item }) => item)
             : row !== null
-                ? rowNamedItems(row)
+                ? (slot_filters.counted.length > 0 || contents_field.is_stated
+                    ? [
+                        ...slot_filters.counted.map(({ item }) => item),
+                        ...(contents_field.is_stated ? (contents_field.value ?? []).map(({ item }) => item) : (isContainerChest(row) ? (row.contents ?? []).map(({ item }) => item) : [])),
+                    ].filter((item): item is ItemRef => item !== null)
+                    : rowNamedItems(row))
                 : [
                     ...slot_filters.counted.map(({ item }) => item),
                     ...(contents_field.value ?? []).map(({ item }) => item),
@@ -112,29 +115,35 @@ export function shownChestOf(
 
     const speed_value = stale_type
         ? null
-        : (row !== null && isRocketSilo(row) ? (row.crafting_speed ?? 1) : (crafting_speed.is_stated ? crafting_speed.value : null));
+        : (crafting_speed.value ?? (row !== null && isRocketSilo(row) ? (row.crafting_speed ?? 1) : null));
     const productivity_value = stale_type
         ? null
-        : (row !== null && isRocketSilo(row) ? (row.productivity ?? 0) : (productivity.is_stated ? productivity.value : null));
+        : (productivity.value ?? (row !== null && isRocketSilo(row) ? (row.productivity ?? 0) : null));
 
     const details_lists: ShownChestList[] = stale_type ? [] : is_infinity
         ? [{
             name: 'Filters',
-            lines: (infinity.rows.length > 0
-                ? infinity.rows.map(({ item, count }) => ({ item, text: `stock ${count}` }))
-                : row !== null && isInfinityChest(row)
-                    ? row.item_filter.map(({ item_name, request_count }) => ({ item: item_name, text: `stock ${request_count}` }))
-                    : []),
+            lines: infinity.rows.map(({ item, count }) => ({ item, text: `stock ${count}` })),
         }]
         : is_rocket_silo
             ? [{
                 name: 'Starts with',
-                lines: ((row !== null && isRocketSilo(row) ? row.contents : contents_field.value) ?? []).map(({ item, count }) => ({ item, text: `${count}` })),
+                lines: ((contents_field.is_stated ? contents_field.value : (row !== null && isRocketSilo(row) ? row.contents : contents_field.value)) ?? []).map(({ item, count }) => ({ item, text: `${count}` })),
             }]
             : row !== null && isContainerChest(row)
                 ? [
-                    { name: 'Slot filters', lines: (row.slot_filters ?? []).map(filter => ({ item: 'item' in filter ? filter.item ?? null : null, text: `slot ${filter.slot}${filter.blocked ? ', blocked' : ''}` })) },
-                    { name: 'Starts with', lines: (row.contents ?? []).map(({ item, count, slot }) => ({ item, text: `${count} in slot ${slot}` })) },
+                    {
+                        name: 'Slot filters',
+                        lines: (slot_filters.counted.length > 0
+                            ? slot_filters.counted.map(({ item, slot, blocked }) => ({ item, text: `slot ${slot}${blocked ? ', blocked' : ''}` }))
+                            : (row.slot_filters ?? []).map(filter => ({ item: 'item' in filter ? filter.item ?? null : null, text: `slot ${filter.slot}${filter.blocked ? ', blocked' : ''}` }))),
+                    },
+                    {
+                        name: 'Starts with',
+                        lines: contents_field.is_stated
+                            ? (contents_field.value ?? []).map(entry => ({ item: entry.item, text: 'slot' in entry ? `${entry.count} in slot ${entry.slot}` : `${entry.count}` }))
+                            : (row.contents ?? []).map(({ item, count, slot }) => ({ item, text: `${count} in slot ${slot}` })),
+                    },
                 ]
                 : [
                     ...(slot_filters.counted.length > 0
@@ -213,10 +222,10 @@ export function shownInserterOf(
     const enable_field = resolvedFieldOf(entity, facts, 'enable_control');
     const enabled_text = stale_type
         ? null
-        : row !== null
-            ? describeEnableRule(row.overrides?.enable_control).summary
-            : enable_field.is_stated
-                ? describeEnableRule(enable_field.value ?? undefined).summary
+        : enable_field.is_stated
+            ? describeEnableRule(enable_field.value ?? undefined).summary
+            : row !== null
+                ? describeEnableRule(row.overrides?.enable_control).summary
                 : null;
     const calculated_enabled_text = enable_field.calculated.kind === 'calculated'
         ? describeEnableRule(enable_field.calculated.value ?? undefined).summary
@@ -283,13 +292,15 @@ export function shownMachineOf(
     const energy_field = resolvedFieldOf(entity, facts, 'energy_consumption_bonus');
     const fuel_field = resolvedFieldOf(entity, facts, 'fuel');
 
-    const speed = stale_type ? null : (row?.crafting_speed ?? speed_field.value);
-    const productivity = stale_type ? null : (row?.productivity ?? productivity_field.value);
+    const speed = stale_type ? null : (speed_field.value ?? row?.crafting_speed ?? null);
+    const productivity = stale_type ? null : (productivity_field.value ?? row?.productivity ?? null);
     const energy = stale_type
         ? null
-        : row !== null && burnsFuel(row, crafting_machines)
-            ? (row.energy_consumption_bonus ?? 0)
-            : (energy_field.is_stated ? energy_field.value : null);
+        : energy_field.is_stated
+            ? energy_field.value
+            : row !== null && burnsFuel(row, crafting_machines)
+                ? (row.energy_consumption_bonus ?? 0)
+                : null;
 
     return {
         row,
@@ -339,15 +350,15 @@ export function shownDrillOf(entity: EntityOf<'drill'>, facts: RowFacts): ShownD
     const productivity_field = resolvedFieldOf(entity, facts, 'productivity');
     const enable_field = resolvedFieldOf(entity, facts, 'enable_control');
 
-    const ore = stale_type ? null : (row?.mined_item_name ?? ore_field.value);
-    const speed_bonus = stale_type ? null : (row?.speed_bonus ?? speed_field.value);
-    const productivity = stale_type ? null : (row?.productivity ?? productivity_field.value);
+    const ore = stale_type ? null : (ore_field.value ?? row?.mined_item_name ?? null);
+    const speed_bonus = stale_type ? null : (speed_field.value ?? row?.speed_bonus ?? null);
+    const productivity = stale_type ? null : (productivity_field.value ?? row?.productivity ?? null);
     const enabled_text = stale_type
         ? null
-        : row !== null
-            ? describeEnableRule(row.overrides?.enable_control).summary
-            : enable_field.is_stated
-                ? describeEnableRule(enable_field.value ?? undefined).summary
+        : enable_field.is_stated
+            ? describeEnableRule(enable_field.value ?? undefined).summary
+            : row !== null
+                ? describeEnableRule(row.overrides?.enable_control).summary
                 : null;
     const calculated_enabled_text = enable_field.calculated.kind === 'calculated'
         ? describeEnableRule(enable_field.calculated.value ?? undefined).summary
@@ -427,9 +438,9 @@ export function shownBeltOf(entity: EntityOf<'belt'>, facts: RowFacts): ShownBel
             lane_num,
             row_lane,
             item_field,
-            item: stale_type ? null : (row_lane?.ingredient ?? item_field.value),
+            item: stale_type ? null : (item_field.is_stated ? item_field.value : (item_field.value ?? row_lane?.ingredient ?? null)),
             stack_field,
-            stack_size: stale_type ? null : (row_lane?.stack_size ?? stack_field.value),
+            stack_size: stale_type ? null : (stack_field.value ?? row_lane?.stack_size ?? null),
             end_field,
             end_kind: end_field.value ?? row_lane?.lane_end?.kind,
             has_row_end: row_lane?.lane_end !== undefined,

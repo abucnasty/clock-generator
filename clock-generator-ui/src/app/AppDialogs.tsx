@@ -56,10 +56,10 @@ export function PageProviders({ game_names, search_only_recipes, no_quality_reci
 export function LiveBuildCoverage({ config, ready, onCoverage }: {
     config: Config;
     ready: boolean;
-    onCoverage: (coverage: LiveCoverage | null) => void;
+    onCoverage: (coverage: LiveCoverage | null, settled: boolean) => void;
 }) {
-    const coverage = useInserterValidation(config, ready);
-    useEffect(() => onCoverage(coverage), [coverage, onCoverage]);
+    const { coverage, settled } = useInserterValidation(config, ready);
+    useEffect(() => onCoverage(coverage, settled), [coverage, settled, onCoverage]);
     return null;
 }
 

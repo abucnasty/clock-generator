@@ -325,9 +325,10 @@ function App() {
     const rows_wait = rowsWaitOf(config);
     const config_key = useMemo(() => rows_wait === null ? configKeyOf(engine_config) : NO_ROWS_KEY, [engine_config, rows_wait]);
     const output_lines_key = useMemo(() => JSON.stringify(engine_config.output_lines), [engine_config.output_lines]);
-    const [live_coverage, setLiveCoverage] = useState<{ key: string; value: LiveCoverage | null } | null>(null);
-    const onCoverage = useCallback((value: LiveCoverage | null) => setLiveCoverage({ key: config_key, value }), [config_key]);
+    const [live_coverage, setLiveCoverage] = useState<{ key: string; value: LiveCoverage | null; settled: boolean } | null>(null);
+    const onCoverage = useCallback((value: LiveCoverage | null, settled: boolean) => setLiveCoverage({ key: config_key, value, settled }), [config_key]);
     const checked_coverage = live_coverage?.key === config_key ? live_coverage.value : null;
+    const coverage_pending = is_initialized && rows_wait === null && !(live_coverage?.key === config_key && live_coverage.settled);
     const { transfers: output_transfers, generationIssues: output_generation_issues, updating: output_transfers_loading } = useOutputTransfers(engine_config, is_initialized);
     // asked only while the Layout view or the install dialog is open: they are the ones that tint the regions
     const [install_open, setInstallOpen] = useState(false);
@@ -493,13 +494,13 @@ function App() {
     const {
         target_counts, machines_max, destroyedItemNames, eligibleOutputs, fluid_setpoint,
         setpoint_reason, mined_item_names, validation_issues, problems, invalid_rate,
-        refused_inserter_ids, refused, checking_for, conversion_pending, retireConversion,
+        refused_inserter_ids, refused, layout_blocked_reason, layout_read_failed, checking_for, conversion_pending, retireConversion,
         busy: page_is_busy, checking, note, primary_action, checked_for_generate,
         handleCancel, handleCheckOnly, handleGenerate, handleSearchDeeper,
         generation_recovery, conversion_recovery, conversion_is_next_step, handleConvertRepeatedUnit,
     } = useCheckAndRun({
         config, engine_config, config_key, rows_wait, readRowsAgain, is_initialized, is_running,
-        run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, checked_plan,
+        run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, coverage_pending, checked_plan,
         chest_issues, output_generation_issues, game_names,
         resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand: builtByHand, blueprint_string,
         results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, isEditing,
@@ -583,7 +584,7 @@ function App() {
         check_status, intro_visible, blank_build, build_entry_ref, show_configure_side_layout, show_advanced, advanced_open,
         library, target_counts, machines_max, item_names_composite, eligible_outputs: eligibleOutputs,
         destroyed_item_names: destroyedItemNames, mined_item_names, recipe_names, setpoint_reason,
-        checked_coverage, busy, note, input_ends, lane_facts, drill_configs, validation_issues, output_transfers,
+        checked_coverage, coverage_pending, busy, note, input_ends, lane_facts, drill_configs, validation_issues, output_transfers,
         output_generation_issues, output_transfers_loading, conversion_recovery, conversion_pending, refused_inserter_ids,
         region_orbits, entity_selection: build_context.entity, diagram_detailed: build_context.diagramDetailed, layout_install, replaced_count, getRecipeInfo, fixUnavailable,
         // the edit dialog's belt shows the Lanes fields of the Belts section, with the engine's facts of the belt it edits
@@ -652,7 +653,7 @@ function App() {
                             tools_menu_items={tools_menu_items}
                             onInstall={blueprint_string ? () => setInstallOpen(true) : undefined}
                             onCheckOnly={handleCheckOnly}
-                            check_disabled={busy || invalid_rate}
+                            check_disabled={busy || invalid_rate || layout_blocked_reason !== null || layout_read_failed}
                             onOpenResearchProfiles={() => research[1](true)}
                             item_names={item_names_composite}
                             mined_item_names={mined_item_names}
@@ -666,7 +667,7 @@ function App() {
                                         selected_line: selected_clock ? familyCopyOf(selected_clock)?.line ?? null : null, selected_id: selected_clock?.id ?? null,
                                         selected_recommended: selected_clock !== undefined && selected_alternative_index === recommended_index,
                                         selection_quiet: false, rate_warning: workflow_rate_warning, copy_label: workflow_label,
-                                        stale_for, copied: workflow_copied, problems, refused, note,
+                                        stale_for, copied: workflow_copied, problems, refused, layout_blocked_reason, layout_read_failed, note,
                                         start_here: blank_build && problems.length > 0, running: is_running || checking_for !== null || conversion_pending,
                                         last_stop, restored_id, pick_gone: pick_gone?.label ?? null,
                                     }}

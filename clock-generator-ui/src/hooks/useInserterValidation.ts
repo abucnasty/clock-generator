@@ -30,14 +30,15 @@ function coverageKey(config: Config): string {
     });
 }
 
-/** Check connections after edits settle; never display results belonging to different routes/settings. */
-export function useInserterValidation(config: Config, is_initialized: boolean): LiveCoverage | null {
+/** Check connections after edits settle; reports whether the coverage query for this build has settled (ok or error). */
+export function useInserterValidation(config: Config, is_initialized: boolean): { coverage: LiveCoverage | null; settled: boolean } {
     const key = useMemo(() => coverageKey(config), [config]);
-    return useDelayedEngineQuery({
+    const result = useDelayedEngineQuery({
         key, delay_ms: 200, enabled: is_initialized,
         buildQuery: () => ({ kind: 'inserter-coverage', config }),
         isEqual: (previous, found) => JSON.stringify(previous) === JSON.stringify(found),
         onError: error => console.error('Failed to check inserter coverage:', error),
         keep_on_error: true,
-    }).answer;
+    });
+    return { coverage: result.answer, settled: result.current };
 }

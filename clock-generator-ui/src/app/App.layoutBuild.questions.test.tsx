@@ -742,7 +742,7 @@ it('moves focus from a bar problem or Generate to the setpoint field or issues p
     await click(await waitFor(() => screen.getByRole('button', { name: /more than the machines can make/i }), SLOW));
     await waitFor(() => expect(document.activeElement?.id).toBe('target-items-per-second'), SLOW);
 
-    // Generate with a problem open that keeps Generate enabled (machine without a recipe) focuses its settings
+    // Machine without a recipe disables Generate and Check only; clicking the header problem focuses its settings
     const current_rate_input = document.getElementById('target-items-per-second')!;
     await act(async () => {
         fireEvent.change(current_rate_input, { target: { value: '1' } });
@@ -751,8 +751,10 @@ it('moves focus from a bar problem or Generate to the setpoint field or issues p
     await waitFor(() => expect(header().getByText('Ready')).toBeTruthy(), SLOW);
     await act(async () => { editor().edit(setValues([machine.entity_number], { recipe: undefined })); });
     await waitFor(() => expect(header().getByText(/problem/i)).toBeTruthy(), SLOW);
-    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
-    await click(generateButton());
+    expect(generateButton().disabled).toBe(true);
+    expect((header().getByText('Check only', { selector: 'button' }) as HTMLButtonElement).disabled).toBe(true);
+    await click(header().getByRole('button', { name: /problem/i }));
+    await click(await waitFor(() => screen.getByRole('button', { name: /Choose a recipe/i }), SLOW));
     await waitFor(() => expect(document.activeElement?.id).toBe('layout-settings'), SLOW);
 
     // 2. Refusal naming no entity (validation-issue with no field_target and no entity)
@@ -790,11 +792,8 @@ it('moves focus from a bar problem or Generate to the setpoint field or issues p
         await click(await waitFor(() => screen.getByRole('button', { name: /cannot be scheduled/i }), SLOW));
         await waitFor(() => expect(document.activeElement?.id).toBe('layout-issues'), SLOW);
 
-        // Check only with the refusal open also focuses #layout-issues
-        await act(async () => { editor().select([m2.entity_number]); });
-        await waitFor(() => expect(screen.getByRole('region', { name: /Settings of Machine 1/ })).toBeTruthy(), SLOW);
-        await click(header().getByText('Check only', { selector: 'button' }));
-        await waitFor(() => expect(document.activeElement?.id).toBe('layout-issues'), SLOW);
+        // Check only is also disabled while a refusal stops the clock
+        expect((header().getByText('Check only', { selector: 'button' }) as HTMLButtonElement).disabled).toBe(true);
 
         // In List view, clicking the refusal opens Issues tab and focuses #layout-issues
         await click(header().getByRole('button', { name: 'List' }));

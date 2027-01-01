@@ -18,6 +18,7 @@ import { cableLayout } from '@/test/layoutBuild';
 import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
 import { entitySceneInputOf } from '@/utils/layoutEntityDetails';
 import { editorEntitiesOf, type EditorEntity } from './entities';
+import { shownBeltOf, shownChestOf, shownDrillOf, shownInserterOf, shownMachineOf } from './entityShown';
 import { chooseSectionEdit, factsOf, type BuildFacts } from './facts';
 import { calculatedValueOf, calculatedValueOr, entityRowOf, inserterFiltersOriginOf, resolvedFieldOf, type ResolvedEntityField, type ResolvedFieldValue, type ResolvedLaneField } from './resolved';
 import { overridesOf } from './overrides';
@@ -708,5 +709,89 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
             stated: { crafting_speed: 3 },
         } as unknown as EditorEntity;
         expect(resolvedFieldOf(silo, empty_facts, 'crafting_speed')).toMatchObject({ is_stated: true, value: 3 });
+    });
+
+    it('entityShown helpers always prefer user-stated values over a stale read row (while reading or after a failed read)', () => {
+        const empty_facts: BuildFacts = {
+            ...factsOf(emptyLayoutForm(inputs.research)._layout!.build, null),
+            read_state: 'failed',
+        };
+        const drill = {
+            kind: 'drill', entity_number: 1, key: 'entity:1', id: 1, label: 'Drill 1',
+            prototype: 'electric-mining-drill', quality: 'normal',
+            placed: { entity_number: 1, name: 'electric-mining-drill', position: { x: 0, y: 0 } },
+            stated: { ore: itemRef('copper-ore'), speed_bonus: 5, productivity: 40, enable_control: { mode: EnableControlMode.ALWAYS } },
+            row: { id: 1, _uuid: 'd1', prototype: 'electric-mining-drill', mined_item_name: itemRef('iron-ore'), speed_bonus: 1, productivity: 10, target: { type: 'chest', id: 1 } },
+        } as unknown as Extract<EditorEntity, { kind: 'drill' }>;
+        const shown_drill = shownDrillOf(drill, empty_facts);
+        expect(shown_drill.ore).toEqual(itemRef('copper-ore'));
+        expect(shown_drill.speed_bonus).toBe(5);
+        expect(shown_drill.productivity).toBe(40);
+        expect(shown_drill.enabled_text).toBe('Always on');
+
+        const machine = {
+            kind: 'machine', entity_number: 2, key: 'entity:2', id: 1, label: 'Machine 1',
+            prototype: 'assembling-machine-3', quality: 'normal',
+            placed: { entity_number: 2, name: 'assembling-machine-3', position: { x: 5, y: 0 } },
+            stated: { crafting_speed: 8.5, productivity: 35, energy_consumption_bonus: -20 },
+            row: { id: 1, _uuid: 'm1', prototype: 'assembling-machine-3', quality: 'normal', recipe: null, crafting_speed: 1.25, productivity: 0, energy_consumption_bonus: 0 },
+        } as unknown as Extract<EditorEntity, { kind: 'machine' }>;
+        const shown_machine = shownMachineOf(machine, empty_facts, { machines: [], fuels: [] } as never);
+        expect(shown_machine.speed).toBe(8.5);
+        expect(shown_machine.productivity).toBe(35);
+        expect(shown_machine.energy).toBe(-20);
+
+        const inserter = {
+            kind: 'inserter', entity_number: 3, key: 'entity:3', id: 1, label: 'Inserter 1',
+            prototype: 'stack-inserter', quality: 'normal',
+            placed: { entity_number: 3, name: 'stack-inserter', position: { x: 10, y: 0 } },
+            stated: { enable_control: { mode: EnableControlMode.ALWAYS } },
+            row: { id: 1, _uuid: 'i1', prototype: 'stack-inserter', source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 } },
+        } as unknown as Extract<EditorEntity, { kind: 'inserter' }>;
+        const shown_inserter = shownInserterOf(inserter, [inserter], empty_facts, () => null, { machines: [], fuels: [] } as never);
+        expect(shown_inserter.enabled_text).toBe('Always on');
+
+        const belt_facts: BuildFacts = {
+            ...empty_facts,
+            beltOf: () => ({
+                line: 4,
+                tiles: [4],
+                flow_direction: [],
+                lanes: [
+                    { lane: 1 as const, at: 0, stated: { item: [{ value: null, tiles: [4] }], stack_size: [{ value: 2, tiles: [4] }] } },
+                    { lane: 2 as const, at: 1, stated: { item: [{ value: itemRef('copper-plate'), tiles: [4] }] } },
+                ],
+            }),
+        };
+        const belt = {
+            kind: 'belt', entity_number: 4, key: 'entity:4', id: 1, label: 'Belt 1',
+            prototype: 'turbo-transport-belt', quality: 'normal',
+            placed: { entity_number: 4, name: 'turbo-transport-belt', position: { x: 15, y: 0 } },
+            stated: {},
+            row: {
+                id: 1, _uuid: 'b1', type: 'turbo-transport-belt',
+                lanes: [
+                    { ingredient: itemRef('iron-plate'), stack_size: 4 },
+                    { ingredient: itemRef('iron-ore'), stack_size: 4 },
+                ],
+            },
+        } as unknown as Extract<EditorEntity, { kind: 'belt' }>;
+        const shown_belt = shownBeltOf(belt, belt_facts);
+        expect(shown_belt.lanes[0].item).toBeNull();
+        expect(shown_belt.lanes[0].stack_size).toBe(2);
+        expect(shown_belt.lanes[1].item).toEqual(itemRef('copper-plate'));
+
+        // Cleared infinity chest filter does not fall back to stale row.item_filter
+        const cleared_build = emptyLayoutForm(inputs.research)._layout!.build;
+        const chest = {
+            kind: 'chest', entity_number: 5, key: 'entity:5', id: 1, label: 'Chest 1',
+            prototype: 'infinity-chest', quality: 'normal',
+            placed: { entity_number: 5, name: 'infinity-chest', position: { x: 20, y: 0 } },
+            stated: {},
+            row: { id: 1, _uuid: 'c1', type: 'infinity-chest', item_filter: [{ item_name: itemRef('iron-plate'), request_count: 100 }], remove_unfiltered_items: false },
+        } as unknown as Extract<EditorEntity, { kind: 'chest' }>;
+        const shown_chest = shownChestOf(chest, cleared_build, empty_facts);
+        expect(shown_chest.named_items).toEqual([]);
+        expect(shown_chest.details_lists[0].lines).toEqual([]);
     });
 });

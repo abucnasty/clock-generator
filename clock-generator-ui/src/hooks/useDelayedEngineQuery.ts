@@ -21,7 +21,7 @@ export function useDelayedEngineQuery<Q extends EngineQuery>(options: DelayedQue
     const { key, delay_ms, enabled, keep_key = key, keep_on_error = false } = options;
     const [result, setResult] = useState<
         | { key: string; keep_key: string; status: 'ok'; answer: Answer }
-        | { key: string; keep_key: string; status: 'error'; error: unknown }
+        | { key: string; keep_key: string; status: 'error'; error: unknown; kept_answer: Answer | null }
         | null
     >(null);
     const latest = useRef(options);
@@ -40,7 +40,15 @@ export function useDelayedEngineQuery<Q extends EngineQuery>(options: DelayedQue
                 error => {
                     if (!active) return;
                     latest.current.onError?.(error);
-                    if (!keep_on_error) setResult({ key, keep_key, status: 'error', error });
+                    setResult(previous => ({
+                        key,
+                        keep_key,
+                        status: 'error',
+                        error,
+                        kept_answer: keep_on_error && previous !== null && previous.keep_key === keep_key
+                            ? (previous.status === 'ok' ? previous.answer : previous.kept_answer)
+                            : null,
+                    }));
                 },
             );
         }, delay_ms);
@@ -50,9 +58,9 @@ export function useDelayedEngineQuery<Q extends EngineQuery>(options: DelayedQue
     const current = result !== null && result.key === key && result.keep_key === keep_key;
     const kept = result !== null && result.keep_key === keep_key;
     return {
-        answer: kept && result.status === 'ok' ? result.answer : null,
-        failed: current && result.status === 'error',
-        error: current && result.status === 'error' ? result.error : null,
+        answer: !kept ? null : result.status === 'ok' ? result.answer : result.kept_answer,
+        failed: current && result.status === 'error' && !keep_on_error,
+        error: current && result.status === 'error' && !keep_on_error ? result.error : null,
         current,
     };
 }

@@ -71,7 +71,7 @@ function useLastRead(build: LayoutBuild, read: LayoutRead | null): { read: Layou
 }
 
 /** The state of the Layout view: the entities of the open build with their rows, the selection, the tool in hand and the picture */
-export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, config: Config, validation_issues: readonly BuildValidationIssue[], storage: ChoiceStorage, parts: readonly EditorPart[], view: BuildView) {
+export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, config: Config, validation_issues: readonly BuildValidationIssue[], storage: ChoiceStorage, parts: readonly EditorPart[], view: BuildView, coverage_pending = false) {
     const { build, edit: change, passEditsThrough, undo, redo, can_undo, can_redo } = layout;
     const narrow = useIsNarrow();
     const notify = useNotify();
@@ -87,19 +87,19 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const entityOf = useCallback((entity_number: number) => by_number.get(entity_number) ?? null, [by_number]);
     const facts = useBuildFacts(build, read, layout.read);
 
-    // Snapshot of the last finished read's questions and build state — never mixed with the live build while awaiting a newer read
+    // Snapshot of the last finished read's questions and build state — stays in Updating… until both read and coverage settle
     const open_questions = useMemo(() => allQuestionsOf(facts, entityOf), [facts, entityOf]);
     const [last_settled_state, setLastSettledState] = useState<BuildState | null>(null);
     const settled_state = useMemo((): BuildState | null => {
         if (isEmptyBuild(build)) return { kind: 'empty' };
-        if (layout.read === null) return null;
+        if (layout.read === null || coverage_pending) return null;
         return buildStateOf(
             { build, read: layout.read },
             rows.setpoint,
             validation_issues,
             { itemLabel, entities, all_validation_issues: validation_issues },
         );
-    }, [build, layout.read, rows.setpoint, validation_issues, itemLabel, entities]);
+    }, [build, layout.read, coverage_pending, rows.setpoint, validation_issues, itemLabel, entities]);
     if (isEmptyBuild(build)) {
         if (last_settled_state !== null) setLastSettledState(null);
     } else if (settled_state !== null && settled_state !== last_settled_state) {

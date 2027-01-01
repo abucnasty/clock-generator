@@ -29,7 +29,7 @@ const retarget = (target: Config['machines'][number]['result_target']) => (confi
 
 /** Renders the hook and lets its debounced engine question go out */
 function render(config: Config) {
-    const view = renderHook(({ config }) => useInserterValidation(config, true), { initialProps: { config } });
+    const view = renderHook(({ config }) => useInserterValidation(config, true).coverage, { initialProps: { config } });
     act(() => { vi.advanceTimersByTime(200); });
     return view;
 }
@@ -120,5 +120,17 @@ describe('the live connection check', () => {
         ]) {
             await expectFreshCoverage(change, from, edit);
         }
+    });
+
+    it('reports settled false while coverage is pending and ends on error so Updating cannot hang', async () => {
+        const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+        askEngine.mockRejectedValueOnce(new Error('coverage failed'));
+        const { result, unmount } = renderHook(({ config }) => useInserterValidation(config, true), { initialProps: { config: blacklisting() } });
+        expect(result.current.settled).toBe(false);
+        await act(() => vi.runAllTimersAsync());
+        expect(result.current.settled).toBe(true);
+        expect(result.current.coverage).toBeNull();
+        err.mockRestore();
+        unmount();
     });
 });

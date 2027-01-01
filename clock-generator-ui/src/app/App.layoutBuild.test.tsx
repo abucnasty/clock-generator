@@ -181,7 +181,7 @@ it('puts the clocks out of date at an edit, before its rows are read, and makes 
     await act(async () => { answer(); });
     await waitFor(() => expect(page.layout!.read?.kind).toBe('read'), SLOW);
     expect(stale()).not.toBeNull();
-    expect(generateButton().disabled).toBe(false);
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
 
     await act(async () => { page.layout!.undo(); });
     await waitFor(() => expect(stale()).toBeNull(), SLOW);

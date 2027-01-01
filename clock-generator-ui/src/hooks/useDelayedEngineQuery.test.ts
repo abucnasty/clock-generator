@@ -409,7 +409,7 @@ describe('delayed engine query hooks', () => {
 
         const first = renderHook(() => useInserterValidation(sampleConfig(1), true));
         await act(async () => { vi.advanceTimersByTime(200); });
-        expect(first.result.current).toBeNull();
+        expect(first.result.current).toEqual({ coverage: null, settled: true });
         expect(errorSpy).toHaveBeenCalledTimes(1);
         first.unmount();
 
