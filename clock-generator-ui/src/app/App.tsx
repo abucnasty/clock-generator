@@ -332,15 +332,20 @@ function App() {
     const rows_wait = rowsWaitOf(config);
     const config_key = useMemo(() => rows_wait === null ? configKeyOf(engine_config) : NO_ROWS_KEY, [engine_config, rows_wait]);
     const output_lines_key = useMemo(() => JSON.stringify(engine_config.output_lines), [engine_config.output_lines]);
-    const [coverage_attempt, setCoverageAttempt] = useState(0);
-    const retryCoverage = useCallback(() => setCoverageAttempt(count => count + 1), []);
-    const [live_coverage, setLiveCoverage] = useState<{ key: string; attempt: number; value: LiveCoverage | null; settled: boolean; failed: boolean } | null>(null);
-    const onCoverage = useCallback((value: LiveCoverage | null, settled: boolean, failed: boolean) =>
-        setLiveCoverage({ key: config_key, attempt: coverage_attempt, value, settled, failed }), [config_key, coverage_attempt]);
-    const coverage_current = live_coverage?.key === config_key && live_coverage.attempt === coverage_attempt;
+    const [query_retry, setQueryRetry] = useState<{ key: string; count: number }>({ key: '', count: 0 });
+    const query_attempt = query_retry.key === config_key ? query_retry.count : 0;
+    const retryQueries = useCallback(() => setQueryRetry(prev => ({ key: config_key, count: prev.key === config_key ? prev.count + 1 : 1 })), [config_key]);
+    const [live_coverage, setLiveCoverage] = useState<{ key: string; attempt: number; value: LiveCoverage | null; settled: boolean; failed: boolean; error: unknown } | null>(null);
+    const onCoverage = useCallback((value: LiveCoverage | null, settled: boolean, failed: boolean, error: unknown) =>
+        setLiveCoverage({ key: config_key, attempt: query_attempt, value, settled, failed, error }), [config_key, query_attempt]);
+    const coverage_current = live_coverage?.key === config_key && live_coverage.attempt === query_attempt;
     const checked_coverage = coverage_current ? live_coverage.value : null;
-    const coverage_pending = is_initialized && rows_wait === null && !(coverage_current && live_coverage.settled);
-    const coverage_failed = layout !== null && is_initialized && rows_wait === null && coverage_current && live_coverage.settled && live_coverage.failed;
+    const coverage_query = useMemo(
+        () => coverage_current
+            ? { settled: live_coverage.settled, failed: live_coverage.failed, error: live_coverage.error }
+            : { settled: false, failed: false, error: null },
+        [coverage_current, live_coverage],
+    );
     const { transfers: output_transfers, generationIssues: output_generation_issues, updating: output_transfers_loading } = useOutputTransfers(engine_config, is_initialized);
     // asked only while the Layout view or the install dialog is open: they are the ones that tint the regions
     const [install_open, setInstallOpen] = useState(false);
@@ -512,13 +517,13 @@ function App() {
     const {
         target_counts, machines_max, destroyedItemNames, eligibleOutputs, fluid_setpoint,
         setpoint_reason, mined_item_names, validation_issues, problems, invalid_rate,
-        refused_inserter_ids, refused, layout_blocked_reason, layout_read_failed, checking_for, conversion_pending, retireConversion,
+        refused_inserter_ids, refused, layout_wait, layout_blocked_reason, layout_read_failed, checking_for, conversion_pending, retireConversion,
         busy: page_is_busy, checking, note, primary_action, checked_for_generate,
         handleCancel, handleCheckOnly, handleGenerate, handleSearchDeeper,
         generation_recovery, conversion_recovery, conversion_is_next_step, handleConvertRepeatedUnit,
     } = useCheckAndRun({
         config, engine_config, config_key, rows_wait, readRowsAgain, is_initialized, is_running,
-        run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, coverage_pending, coverage_failed, retryCoverage, checked_plan,
+        run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, coverage_query, query_attempt, retryQueries, checked_plan,
         chest_issues, output_generation_issues, game_names,
         resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand: builtByHand, blueprint_string,
         results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, isEditing,
@@ -608,7 +613,7 @@ function App() {
         check_status, intro_visible, blank_build, build_entry_ref, show_configure_side_layout, show_advanced, advanced_open,
         library, target_counts, machines_max, item_names_composite, eligible_outputs: eligibleOutputs,
         destroyed_item_names: destroyedItemNames, mined_item_names, recipe_names, setpoint_reason,
-        checked_coverage, coverage_pending, coverage_failed, busy, note, input_ends, lane_facts, drill_configs, validation_issues, output_transfers,
+        checked_coverage, layout_wait, busy, note, input_ends, lane_facts, drill_configs, validation_issues, output_transfers,
         output_generation_issues, output_transfers_loading, conversion_recovery, conversion_pending, refused_inserter_ids,
         region_orbits, entity_selection: build_context.entity, diagram_detailed: build_context.diagramDetailed, layout_install, replaced_count, getRecipeInfo, fixUnavailable,
         // the edit dialog's belt shows the Lanes fields of the Belts section, with the engine's facts of the belt it edits
@@ -649,7 +654,7 @@ function App() {
         <EditingDialogContext value={registerEditor}>
         <ConfigurationProvider state={configuration_state} actions={configuration_actions}>
         <PageProviders game_names={game_names} search_only_recipes={search_only_recipes} no_quality_recipes={no_quality_recipes} crafting_machines={crafting_machines} item_stack_sizes={item_stack_sizes} rule_timing={rule_timing}>
-            <LiveBuildCoverage key={output_lines_key} config={engine_config} ready={is_initialized} attempt={coverage_attempt} onCoverage={onCoverage} />
+            <LiveBuildCoverage key={output_lines_key} config={engine_config} ready={is_initialized && rows_wait === null} attempt={query_attempt} onCoverage={onCoverage} />
             <CssBaseline />
             <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', '--footer-height': { xs: '56px', sm: '30px' }, '--preview-bar-height': IS_PREVIEW_BUILD ? `calc(${PREVIEW_BAR_LINE} + env(safe-area-inset-top, 0px))` : '0px' }}>
                 <PreviewBanner />

@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react';
+import { QUERY_LIMIT_MS, QUERY_NO_ANSWER } from '@/hooks/useDelayedEngineQuery';
 import { askEngine } from '@/worker/engineClient';
 import { useDismissMessage, useNotify } from '@/hooks/useMessages';
 import type { LayoutBuild } from 'clock-generator/browser';
 import type { LayoutRead } from '@/worker/layoutTypes';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 
-/** A read takes well under a second; the first one after a crash waits for a new worker and its game data */
-const READ_LIMIT_MS = 30_000;
-const NO_ANSWER = 'the page got no answer.';
 const READ_AGAIN = 'Read again';
 const readFailed = (reason: string) => `The last change is kept, but the build could not be read after it: ${reason}`;
 
@@ -36,9 +34,9 @@ export function useLayoutReads(form: ConfigFormData, form_ref: RefObject<ConfigF
             if (mounted_ref.current && (is_running || read.kind !== 'failed')) applyRead(build, read);
             if (mounted_ref.current && is_running) readNext();
         };
-        const limit = setTimeout(() => end({ kind: 'failed', message: NO_ANSWER }), READ_LIMIT_MS);
+        const limit = setTimeout(() => end({ kind: 'failed', message: QUERY_NO_ANSWER }), QUERY_LIMIT_MS);
         askEngine({ kind: 'layout-read', build }).then(end,
-            error => end({ kind: 'failed', message: error instanceof Error ? error.message : NO_ANSWER }));
+            error => end({ kind: 'failed', message: error instanceof Error ? error.message : QUERY_NO_ANSWER }));
     }, [form_ref, applyRead]);
 
     useEffect(() => {

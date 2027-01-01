@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Config, FoundOrbit, OutputTransferSummary, TargetRateMax } from 'clock-generator/browser';
 import type { LaneRoleOfLane, LiveCoverage } from '../worker/types';
-import { useDelayedEngineQuery } from './useDelayedEngineQuery';
+import { QUERY_LIMIT_MS, QUERY_NO_ANSWER, useDelayedEngineQuery } from './useDelayedEngineQuery';
 import { useInserterValidation } from './useInserterValidation';
 import { useLaneFacts } from './useLaneFacts';
 import { useOutputTransfers } from './useOutputTransfers';
@@ -379,27 +379,27 @@ describe('delayed engine query hooks', () => {
             kind: 'target-rate-max',
             config: expect.objectContaining({ setpoint: expect.objectContaining({ items_per_second: 1 }) }),
         });
-        expect(result.current).toEqual({ max: max_value, current: true });
+        expect(result.current).toEqual({ max: max_value, current: true, failed: false, error: null });
 
         // Rate change keeps max with current: false until settled; error clears max and marks current: true.
         rerender({ config: sampleConfig(2, 1) });
-        expect(result.current).toEqual({ max: max_value, current: false });
+        expect(result.current).toEqual({ max: max_value, current: false, failed: false, error: null });
         await act(async () => { vi.advanceTimersByTime(200); });
-        expect(result.current).toEqual({ max: null, current: true });
+        expect(result.current).toEqual({ max: null, current: true, failed: true, error: expect.any(Error) });
 
         // Restore an answer, start a rate edit on build 1, then change copies (build 2) before it resolves.
         rerender({ config: sampleConfig(3, 1) });
         await act(async () => { vi.advanceTimersByTime(200); });
-        expect(result.current).toEqual({ max: max_value, current: true });
+        expect(result.current).toEqual({ max: max_value, current: true, failed: false, error: null });
 
         rerender({ config: sampleConfig(4, 1) });
-        expect(result.current).toEqual({ max: max_value, current: false });
+        expect(result.current).toEqual({ max: max_value, current: false, failed: false, error: null });
         act(() => { vi.advanceTimersByTime(200); });
 
         rerender({ config: sampleConfig(4, 2) });
-        expect(result.current).toEqual({ max: null, current: false });
+        expect(result.current).toEqual({ max: null, current: false, failed: false, error: null });
         await act(async () => { in_flight.resolve(stale_max); await Promise.resolve(); });
-        expect(result.current).toEqual({ max: null, current: false });
+        expect(result.current).toEqual({ max: null, current: false, failed: false, error: null });
     });
 
     it('useInserterValidation logs active errors and suppresses logging after unmount', async () => {
@@ -409,7 +409,7 @@ describe('delayed engine query hooks', () => {
 
         const first = renderHook(() => useInserterValidation(sampleConfig(1), true));
         await act(async () => { vi.advanceTimersByTime(200); });
-        expect(first.result.current).toEqual({ coverage: null, settled: true, failed: true });
+        expect(first.result.current).toEqual({ coverage: null, settled: true, failed: true, error: expect.any(Error) });
         expect(errorSpy).toHaveBeenCalledTimes(1);
         first.unmount();
 
@@ -418,5 +418,23 @@ describe('delayed engine query hooks', () => {
         second.unmount();
         await act(async () => { pending.reject(new Error('late')); await Promise.resolve(); });
         expect(errorSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('times out a hung query after QUERY_LIMIT_MS and still accepts a late answer', async () => {
+        const hung = deferred<LiveCoverage>();
+        const onError = vi.fn();
+        askEngine.mockReturnValueOnce(hung.promise);
+        const { result } = renderHook(() => useDelayedEngineQuery({
+            key: 'hung', delay_ms: 200, enabled: true, buildQuery: () => ({ kind: 'inserter-coverage', config: sampleConfig(1) }), onError,
+        }));
+        await act(async () => { vi.advanceTimersByTime(200 + QUERY_LIMIT_MS - 1); });
+        expect(result.current.current).toBe(false);
+        await act(async () => { vi.advanceTimersByTime(1); });
+        expect(result.current).toMatchObject({ current: true, failed: true, error: new Error(QUERY_NO_ANSWER) });
+        expect(onError).toHaveBeenCalledTimes(1);
+
+        const late_answer = { issues: [] } as unknown as LiveCoverage;
+        await act(async () => { hung.resolve(late_answer); await Promise.resolve(); });
+        expect(result.current).toEqual({ answer: late_answer, current: true, failed: false, error: null });
     });
 });

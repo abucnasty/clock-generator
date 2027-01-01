@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { askEngine } from '../worker/engineClient';
 import type { EngineAnswers, EngineQuery } from '../worker/types';
 
+/** Same time limit as layout reads: a hung worker ends the waiting state instead of stalling forever. */
+export const QUERY_LIMIT_MS = 30_000;
+export const QUERY_NO_ANSWER = 'the page got no answer.';
+
 interface DelayedQueryOptions<Q extends EngineQuery> {
     key: string;
     delay_ms: number;
@@ -30,29 +34,41 @@ export function useDelayedEngineQuery<Q extends EngineQuery>(options: DelayedQue
     useEffect(() => {
         if (!enabled) return;
         let active = true;
+        let timed_out = false;
+        let limit: ReturnType<typeof setTimeout> | undefined;
+        const fail = (error: unknown) => {
+            latest.current.onError?.(error);
+            setResult(previous => ({
+                key,
+                keep_key,
+                status: 'error',
+                error,
+                kept_answer: keep_on_error && previous !== null && previous.keep_key === keep_key
+                    ? (previous.status === 'ok' ? previous.answer : previous.kept_answer)
+                    : null,
+            }));
+        };
         const timer = setTimeout(() => {
+            limit = setTimeout(() => {
+                if (!active) return;
+                timed_out = true;
+                fail(new Error(QUERY_NO_ANSWER));
+            }, QUERY_LIMIT_MS);
             askEngine(latest.current.buildQuery()).then(
                 answer => {
+                    clearTimeout(limit);
                     if (!active) return;
                     setResult(previous => previous?.status === 'ok' && previous.key === key && previous.keep_key === keep_key
                         && latest.current.isEqual?.(previous.answer, answer) ? previous : { key, keep_key, status: 'ok', answer });
                 },
                 error => {
-                    if (!active) return;
-                    latest.current.onError?.(error);
-                    setResult(previous => ({
-                        key,
-                        keep_key,
-                        status: 'error',
-                        error,
-                        kept_answer: keep_on_error && previous !== null && previous.keep_key === keep_key
-                            ? (previous.status === 'ok' ? previous.answer : previous.kept_answer)
-                            : null,
-                    }));
+                    clearTimeout(limit);
+                    if (!active || timed_out) return;
+                    fail(error);
                 },
             );
         }, delay_ms);
-        return () => { active = false; clearTimeout(timer); };
+        return () => { active = false; clearTimeout(timer); clearTimeout(limit); };
     }, [enabled, key, keep_key, delay_ms, keep_on_error]);
 
     const current = result !== null && result.key === key && result.keep_key === keep_key;

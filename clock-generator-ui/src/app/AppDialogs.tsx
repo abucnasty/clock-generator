@@ -57,10 +57,10 @@ export function LiveBuildCoverage({ config, ready, attempt, onCoverage }: {
     config: Config;
     ready: boolean;
     attempt: number;
-    onCoverage: (coverage: LiveCoverage | null, settled: boolean, failed: boolean) => void;
+    onCoverage: (coverage: LiveCoverage | null, settled: boolean, failed: boolean, error: unknown) => void;
 }) {
-    const { coverage, settled, failed } = useInserterValidation(config, ready, attempt);
-    useEffect(() => onCoverage(coverage, settled, failed), [coverage, settled, failed, onCoverage]);
+    const { coverage, settled, failed, error } = useInserterValidation(config, ready, attempt);
+    useEffect(() => onCoverage(coverage, settled, failed, error), [coverage, settled, failed, error, onCoverage]);
     return null;
 }
 

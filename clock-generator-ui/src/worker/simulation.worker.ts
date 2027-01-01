@@ -461,6 +461,7 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             const copy_gap_needed = clock_generator.copyGapNeededNote(query.config);
             const drop_room = clock_generator.dropRoomNote(query.config);
             const machine_prototypes = clock_generator.machinePrototypeIssues(query.config);
+            const missing_target = clock_generator.missingTargetOf(query.config);
             // the ids are those of the whole text: beside a sentence about a rocket silo they would mark inserters it is not about
             const sink_refusal = clock_generator.beltPickupSinkRefusal(query.config);
             const refusal_inserters = sink_refusal !== null && sink_refusal.message === refusal ? sink_refusal.inserter_ids : [];
@@ -473,6 +474,7 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
                 lanesExactlyFull: screenNote(lanes_exactly_full), lanesExactlyFullInserters: lanes_exactly_full_inserters,
                 copyGapNeeded: screenNote(copy_gap_needed), dropRoom: screenNote(drop_room),
                 machinePrototypes: machine_prototypes.map(issue => ({ ...issue, message: screenText(issue.message) })),
+                ...(missing_target !== null && { missingTarget: missing_target }),
             };
         }
         case 'paste-refusals':

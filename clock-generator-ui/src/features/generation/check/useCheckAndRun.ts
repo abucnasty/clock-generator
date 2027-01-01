@@ -32,7 +32,7 @@ import { useMachinesMax } from '@/hooks/useMachineFacts';
 import { useTargetRateMax } from '@/hooks/useTargetRateMax';
 import { useNotify } from '@/hooks/useMessages';
 import type { BuildMutationSnapshot, useConfigForm } from '@/features/configuration';
-import { buildStateOf, usePublishedBuildState } from '@/features/layout-editor';
+import { buildStateOf, layoutWaitOf, SETTLED_LAYOUT_WAIT, usePublishedBuildState } from '@/features/layout-editor';
 import type { useUndo } from '@/hooks/useUndo';
 import type { UseSimulationWorkerResult, ValidationState } from '../simulationWorkerState';
 
@@ -56,9 +56,9 @@ interface UseCheckAndRunArgs {
     validation: ValidationState;
     check_status: CheckStatus;
     checked_coverage: LiveCoverage | null;
-    coverage_pending?: boolean;
-    coverage_failed?: boolean;
-    retryCoverage?: () => void;
+    coverage_query?: { settled: boolean; failed: boolean; error: unknown };
+    query_attempt?: number;
+    retryQueries?: () => void;
     checked_plan: ValidatedResponse['validation'] | null;
     chest_issues: OutputChestIssue[];
     output_generation_issues: ReturnType<typeof useOutputTransfers>['generationIssues'];
@@ -92,7 +92,7 @@ interface UseCheckAndRunArgs {
 /** Check and Generate for the open build: what blocks it, the next step, and the stale-safe repeated-unit conversion. */
 export function useCheckAndRun({
     config, engine_config, config_key, rows_wait, readRowsAgain, is_initialized, is_running,
-    run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, coverage_pending = false, coverage_failed = false, retryCoverage, checked_plan,
+    run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, coverage_query = { settled: true, failed: false, error: null }, query_attempt = 0, retryQueries, checked_plan,
     chest_issues, output_generation_issues, game_names,
     resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand, blueprint_string,
     results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, isEditing,
@@ -128,7 +128,7 @@ export function useCheckAndRun({
         comes_back: resultComesBack(machine, config.inserters, config.setpoint.item) })), [config.machines, config.inserters, config.setpoint.item]);
     const machines_only_max = useMachinesMax(config.setpoint.item, machines_with_return, target_counts);
     // the engine's own limit, which counts the inserters and belts too, as the check that refuses a target above it does
-    const feasible_max = useTargetRateMax(engine_config, is_initialized);
+    const feasible_max = useTargetRateMax(engine_config, is_initialized && rows_wait === null, query_attempt);
     // a machine with an unknown recipe might make the target: the most the others make says nothing of the build then
     const has_unknown_recipe = config.machines.some(machine => isUnknownRecipe(machine.recipe, crafting_machines));
     const machines_max = useMemo(() => has_unknown_recipe ? null : rateMaxOf(machines_only_max, feasible_max, config.setpoint.items_per_second),
@@ -198,14 +198,26 @@ export function useCheckAndRun({
         lead: issue.lead === undefined ? undefined : nameIdsInText(game_names, issue.lead),
     })), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, config.drills, config._ground_inserters, checked_coverage, checked_plan, chest_issues, machines_max, fluid_setpoint, game_names, refused_validation, error, generation_recovery, output_generation_issues, repeated_copies_text, getRecipeInfo, crafting_machines]);
     const problems = useMemo(() => validation_issues.filter(issue => issue.blocks_generation), [validation_issues]);
+    const layout_wait = useMemo(
+        () => config._layout === undefined ? SETTLED_LAYOUT_WAIT : layoutWaitOf({
+            initialized: is_initialized,
+            rows_wait,
+            coverage: coverage_query,
+            needs_rate_limit: Boolean(engine_config.setpoint.item),
+            rate_limit: feasible_max,
+            repeated: query_attempt > 0,
+        }),
+        [config._layout, is_initialized, rows_wait, coverage_query, engine_config.setpoint.item, feasible_max, query_attempt],
+    );
     const published_layout_state = usePublishedBuildState(config._layout?.build, config.setpoint, validation_issues);
     const layout_state = useMemo(
         () => config._layout === undefined ? null : (published_layout_state ?? buildStateOf(config._layout, config.setpoint, validation_issues, {
             itemLabel: item => itemName(game_names, item),
-            reading: config._layout.read === null || coverage_pending,
-            coverage_failed,
+            reading: config._layout.read === null || layout_wait.pending,
+            query_failures: layout_wait.failures,
+            missing_target: checked_coverage?.missingTarget,
         })),
-        [config._layout, published_layout_state, config.setpoint, validation_issues, game_names, coverage_pending, coverage_failed],
+        [config._layout, published_layout_state, config.setpoint, validation_issues, game_names, layout_wait, checked_coverage?.missingTarget],
     );
     const active_problems = useMemo(
         () => layout_state === null ? problems : layout_state.kind === 'problems' ? [...layout_state.problems] : [],
@@ -217,8 +229,9 @@ export function useCheckAndRun({
     const refused_inserter_ids = useMemo(() => refusedInserterIdsOf(problems), [problems]);
     // the engine's refusal is for the build as the last check saw it: any change to the build takes it away
     const refused = isRefused(problems);
-    // In the Layout view, Generate and Check only follow the single build state; one exception: a failed read or coverage query keeps Generate on to try again.
-    const layout_read_failed = layout_state !== null && (rows_wait === 'failed' || coverage_failed);
+    // In the Layout view, Generate and Check only follow the single build state; one exception: a failed read or live query keeps Generate on to try again.
+    const layout_query_failed = layout_state !== null && layout_wait.failures.length > 0;
+    const layout_read_failed = layout_state !== null && (rows_wait === 'failed' || layout_query_failed);
     const layout_blocked_reason: 'empty' | 'reading' | 'problems' | null =
         layout_state === null || layout_read_failed || layout_state.kind === 'ready'
             ? null
@@ -274,15 +287,15 @@ export function useCheckAndRun({
         cancelRestore();
         // read at the press: a conversion starting in the same frame has not rendered yet
         if (rows_wait === 'failed') readRowsAgain();
-        if (layout_state !== null && coverage_failed) {
-            retryCoverage?.();
+        if (layout_query_failed) {
+            retryQueries?.();
             return { kind: 'wait' } as D;
         }
         const decision = decide({ initialized: is_initialized && rows_wait === null, generating: generating || conversion_pending_ref.current, check_status, problems: issues, last_check_crashed: check_crashed });
         // running the build accepts it: an Undo offered before this press ends here, once (not when the check's own generation starts later)
         if (startsRun(decision)) withdrawUndo();
         return decision;
-    }, [cancelRestore, is_initialized, rows_wait, readRowsAgain, layout_state, coverage_failed, retryCoverage, generating, check_status, check_crashed, withdrawUndo]);
+    }, [cancelRestore, is_initialized, rows_wait, readRowsAgain, layout_query_failed, retryQueries, generating, check_status, check_crashed, withdrawUndo]);
 
     /**
      * What Generate and Search deeper share: go to the first problem, or to the reason the last check failed; or check
@@ -422,7 +435,7 @@ export function useCheckAndRun({
     return {
         target_counts, machines_max, destroyedItemNames, eligibleOutputs, fluid_setpoint,
         setpoint_reason, mined_item_names, validation_issues, problems: active_problems, invalid_rate,
-        refused_inserter_ids, refused, layout_blocked_reason, layout_read_failed, checking_for, conversion_pending, retireConversion,
+        refused_inserter_ids, refused, layout_wait, layout_blocked_reason, layout_read_failed, checking_for, conversion_pending, retireConversion,
         busy, checking, note, primary_action, checked_for_generate,
         handleCancel, handleCheckOnly, handleGenerate, handleSearchDeeper,
         generation_recovery, conversion_recovery, conversion_is_next_step, handleConvertRepeatedUnit,

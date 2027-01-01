@@ -46,14 +46,71 @@ export type BuildStateValidationItem = Problem & {
     inserters?: BuildValidationIssue['inserters'];
 };
 
+/** One failed live query (coverage or rate limit) that Generate can retry. */
+export interface LayoutQueryFailure {
+    kind: 'coverage' | 'rate-limit';
+    message: string;
+    /** True after a retry on the same build also failed, so the error text is shown. */
+    repeated: boolean;
+}
+
+/** Single waiting and query-failure state for everything Generate depends on in the Layout view. */
+export interface LayoutWait {
+    pending: boolean;
+    failures: readonly LayoutQueryFailure[];
+}
+
+export const SETTLED_LAYOUT_WAIT: LayoutWait = { pending: false, failures: [] };
+
+const errorMessageOf = (error: unknown): string =>
+    error instanceof Error && error.message.trim() !== ''
+        ? error.message.trim().replace(/\.+$/, '')
+        : 'the page got no answer';
+
+export function queryFailureText({ kind, message, repeated }: LayoutQueryFailure): string {
+    const what = kind === 'coverage' ? 'Connections' : 'The rate limit';
+    return repeated
+        ? `${what} could not be checked: ${message}. Press Generate to try again.`
+        : `${what} could not be checked. Press Generate to try again.`;
+}
+
+/** Combines read, connection coverage and rate-limit status into one waiting state for the Layout view. */
+export function layoutWaitOf({
+    initialized,
+    rows_wait,
+    coverage,
+    needs_rate_limit,
+    rate_limit,
+    repeated,
+}: {
+    initialized: boolean;
+    rows_wait: 'reading' | 'failed' | 'incomplete' | null;
+    coverage: { settled: boolean; failed: boolean; error: unknown };
+    needs_rate_limit: boolean;
+    rate_limit: { current: boolean; failed: boolean; error: unknown };
+    repeated: boolean;
+}): LayoutWait {
+    if (rows_wait === 'reading') return { pending: true, failures: [] };
+    if (rows_wait === 'failed' || rows_wait === 'incomplete') return SETTLED_LAYOUT_WAIT;
+    if (!initialized || !coverage.settled || (needs_rate_limit && !rate_limit.current)) {
+        return { pending: true, failures: [] };
+    }
+    const failures: LayoutQueryFailure[] = [];
+    if (coverage.failed) failures.push({ kind: 'coverage', message: errorMessageOf(coverage.error), repeated });
+    if (needs_rate_limit && rate_limit.failed) failures.push({ kind: 'rate-limit', message: errorMessageOf(rate_limit.error), repeated });
+    return failures.length === 0 ? SETTLED_LAYOUT_WAIT : { pending: false, failures };
+}
+
 export interface BuildStateOptions {
     itemLabel?: (item: ItemRef | string) => string;
     entities?: readonly EditorEntity[];
     all_validation_issues?: readonly BuildValidationIssue[];
-    /** True while the page is waiting for a newer read (edit, answer, delete, undo, research). */
+    /** True while the page is waiting for a newer read, coverage, or rate limit. */
     reading?: boolean;
-    /** True when the live connection coverage query for this build failed. */
-    coverage_failed?: boolean;
+    /** Failed live queries (coverage or rate limit) that Generate can retry. */
+    query_failures?: readonly LayoutQueryFailure[];
+    /** Target item that no machine matches by the rule Generate uses. */
+    missing_target?: { item: ItemRef | string; counts: 'made' | 'destroyed' };
     /** Snapshot of problems from the last finished read, kept pale in the panel while reading without mixing with the live build. */
     previous?: readonly LayoutProblem[];
 }
@@ -62,7 +119,6 @@ const WHOLE_COPIES = 'Copies must be a whole number. To clock a part of a copy, 
 const NO_RECIPE = new Set(['machine:no-recipe', 'furnace:no-product']);
 const SECTION_NO_MACHINES = 'The chosen section has no machines. Choose another section in Section to clock, or choose Whole build.';
 const ADD_A_MACHINE = 'Add a machine.';
-const COVERAGE_FAILED = 'Connections could not be checked. Press Generate to try again.';
 
 /** Part of a copy is no setpoint of a build in the Layout view; null where the number of copies is whole */
 export const wholeCopiesHint = (copies: number): string | null => copies > 0 && !Number.isInteger(copies) ? WHOLE_COPIES : null;
@@ -130,7 +186,8 @@ interface BlockingSource {
     read_state: BuildReadState;
     read_error: string | null;
     read_ready: boolean;
-    coverage_failed?: boolean;
+    query_failures?: readonly LayoutQueryFailure[];
+    missing_target?: { item: ItemRef | string; counts: 'made' | 'destroyed' };
     notes: readonly ImportNote[];
     questions: readonly BuildQuestion[];
     blockers: BuildFacts['blockers'];
@@ -336,12 +393,26 @@ function blockingStateFrom(source: BlockingSource): BuildState {
     if (source.read_state === 'reading') {
         return { kind: 'reading', previous: found };
     }
-    if (source.coverage_failed) {
+    for (const failure of source.query_failures ?? []) {
         add({
-            key: 'coverage:failed',
+            key: `query:${failure.kind}`,
             kind: 'problem',
-            text: COVERAGE_FAILED,
+            text: queryFailureText(failure),
             target: { kind: 'layout-issues' },
+            entity_number: null,
+        });
+    }
+    if (source.missing_target !== undefined && source.has_machines_in_read) {
+        const name = source.itemLabel(source.missing_target.item);
+        const verb = source.missing_target.counts === 'destroyed' ? 'takes' : 'makes';
+        const suffix = source.missing_target.counts === 'destroyed' ? ` ${name} in from outside to destroy it` : ` ${name}`;
+        add({
+            key: 'setpoint:no-target-machine',
+            kind: 'problem',
+            text: source.has_chosen_section
+                ? `No machine in the chosen section ${verb}${suffix}. Choose another item in Setpoint or another section in Section to clock.`
+                : `No machine ${verb}${suffix}. Choose another item in Setpoint.`,
+            target: { kind: 'target-item' },
             entity_number: null,
         });
     }
@@ -420,7 +491,8 @@ export function buildStateOf(
         read_state: options.reading ? 'reading' : 'current',
         read_error: null,
         read_ready: read.status === 'ready',
-        coverage_failed: options.coverage_failed,
+        query_failures: options.query_failures,
+        missing_target: options.missing_target,
         notes: read.build.notes,
         questions,
         blockers: {
@@ -494,9 +566,32 @@ export function buildStateFromFacts({
     });
 }
 
+/** Formats blocking problem and question counts with the panel's words; uses a shorter form on narrow screens when both appear. */
+export function blockingCountsText(
+    problems: number,
+    questions: number,
+    { compact = false, other = false }: { compact?: boolean; other?: boolean } = {},
+): string {
+    const problem_word = other ? 'other problem' : 'problem';
+    const problem_words = other ? 'other problems' : 'problems';
+    const question_word = other ? 'other question' : 'question';
+    const question_words = other ? 'other questions' : 'questions';
+    if (problems > 0 && questions > 0) {
+        return compact
+            ? `${problems} prob, ${questions} q`
+            : `${countOf(problems, problem_word, problem_words)}, ${countOf(questions, question_word, question_words)}`;
+    }
+    if (questions > 0) return countOf(questions, question_word, question_words);
+    return countOf(problems, problem_word, problem_words);
+}
+
 /** The words of the state in the app bar; null where there is nothing to say */
-export function buildStateText(state: BuildState): string | null {
-    if (state.kind === 'problems') return countOf(state.problems.length, 'problem', 'problems');
+export function buildStateText(state: BuildState, options?: { compact?: boolean }): string | null {
+    if (state.kind === 'problems') {
+        const problems = state.problems.filter(item => item.kind === 'problem').length;
+        const questions = state.problems.length - problems;
+        return blockingCountsText(problems, questions, options);
+    }
     if (state.kind === 'reading') return 'Updating…';
     return state.kind === 'ready' ? 'Ready' : null;
 }

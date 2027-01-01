@@ -64,8 +64,7 @@ export interface ConfigurationState {
     recipe_names: string[];
     setpoint_reason: SetpointReason | null;
     checked_coverage: LiveCoverage | null;
-    coverage_pending?: boolean;
-    coverage_failed?: boolean;
+    layout_wait?: { pending: boolean; failures: readonly { kind: 'coverage' | 'rate-limit'; message: string; repeated: boolean }[] };
     busy: boolean;
     note: Problem | null;
     input_ends: ReturnType<typeof inputLaneEnds>;

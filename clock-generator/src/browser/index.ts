@@ -360,6 +360,7 @@ export type { MachineTargetRate } from '../crafting/generate/machine-target-rate
 export { setpointLimitsOf } from '../crafting/generate/setpoint-limits';
 export type { SetpointLimitPool, SetpointLimitProducer, SetpointLimits } from '../crafting/generate/setpoint-limits';
 export { targetRateMaxOf, type TargetRateMax } from '../crafting/plan/max-rate';
+export { missingTargetOf } from '../crafting/sequence/cycle/target-ends';
 export type { ClockInsight, MachineFactsEntry, SwingComparison } from '../crafting/explain/insights-core';
 export type { DisturbanceTrialVerdict, TrialCount } from '../crafting/trial/disturbance-trial';
 export type { OscillationFacts, OutputReason } from '../crafting/assessment';

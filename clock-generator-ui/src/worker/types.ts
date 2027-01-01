@@ -607,6 +607,8 @@ export interface LiveCoverage {
     dropRoom: string | null;
     /** The engine's warnings for machines whose prototype disagrees with their type or cannot make their recipe; they do not block */
     machinePrototypes: MachinePrototypeIssue[];
+    /** Set when no machine matches the setpoint target by the rule Generate uses */
+    missingTarget?: { item: ItemRef; counts: 'made' | 'destroyed' };
 }
 
 

@@ -351,7 +351,7 @@ it('shows Updating with no count while reading, keeps the last finished list pal
 
     await openBuild(build);
     await waitFor(() => expect(document.querySelector('[data-layout-question="lane-item:10:1"]')).not.toBeNull(), SLOW);
-    await waitFor(() => expect(header().getByText(/2 problems/i)).toBeTruthy(), SLOW);
+    await waitFor(() => expect(header().getByText(/2 questions/i)).toBeTruthy(), SLOW);
 
     // Hold the next read while answering lane 1 and then lane 2 (the final blocking question)
     const releases: (() => void)[] = [];
@@ -502,10 +502,10 @@ it('leads from a problem link to its entity in the picture, works in List Issues
     ], itemRef('electronic-circuit'));
     await openFile(JSON.stringify(q_build));
     await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
-    // In List view, clicking "2 problems" -> individual question entry leads straight to the Issues tab!
+    // In List view, clicking "2 questions" -> individual question entry leads straight to the Issues tab!
     await click(header().getByRole('button', { name: 'List' }));
     await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
-    await click(header().getByRole('button', { name: /2 problems/i }));
+    await click(header().getByRole('button', { name: /2 questions/i }));
     await click(await waitFor(() => screen.getByRole('button', { name: /lane 1 holds/i }), SLOW));
     await waitFor(() => expect(questionEl('lane-item:')).not.toBeNull(), SLOW);
 
@@ -1000,7 +1000,7 @@ it('moves the camera to an offscreen machine when clicking a circuit-recipe prob
     // Layout view: pan away, click circuit-recipe problem -> focuses its question card AND moves camera
     await act(async () => { editor().setCamera({ x: -5000, y: -5000, zoom: 2 }); });
     await waitFor(() => expect(editor().picture()!.camera().x).toBe(-5000), SLOW);
-    await click(header().getByRole('button', { name: /problem/i }));
+    await click(header().getByRole('button', { name: /question/i }));
     await click(await waitFor(() => screen.getByRole('button', { name: /recipe from the circuit network/i }), SLOW));
     await waitFor(() => expect(document.activeElement?.getAttribute('data-layout-question')).toMatch(/^circuit-recipe:/), SLOW);
     await waitFor(() => expect(editor().picture()!.camera().x).not.toBe(-5000), SLOW);
@@ -1010,7 +1010,7 @@ it('moves the camera to an offscreen machine when clicking a circuit-recipe prob
     await waitFor(() => expect(document.querySelector('[data-layout-editor="list"]')).not.toBeNull(), SLOW);
     await act(async () => { editor().setCamera({ x: -5000, y: -5000, zoom: 2 }); });
     await waitFor(() => expect(editor().picture()!.camera().x).toBe(-5000), SLOW);
-    await click(header().getByRole('button', { name: /problem/i }));
+    await click(header().getByRole('button', { name: /question/i }));
     await click(await waitFor(() => screen.getByRole('button', { name: /recipe from the circuit network/i }), SLOW));
     await waitFor(() => expect(document.activeElement?.getAttribute('data-layout-question')).toMatch(/^circuit-recipe:/), SLOW);
     await waitFor(() => expect(editor().picture()!.camera().x).not.toBe(-5000), SLOW);
@@ -1153,6 +1153,10 @@ it('surfaces a retryable failure instead of Ready when inserter-coverage rejects
         expect(generateButton().disabled).toBe(false);
         expect((header().getByText('Check only', { selector: 'button' }) as HTMLButtonElement).disabled).toBe(true);
 
+        // Retry while coverage still fails -> the second failure shows the error text
+        await click(generateButton());
+        await waitFor(() => expect(screen.getByText('Connections could not be checked: coverage worker failed. Press Generate to try again.')).toBeTruthy(), SLOW);
+
         // Allow the retried coverage query to succeed -> Generate retries coverage and surfaces the missing output inserter
         fail_coverage = false;
         await click(generateButton());
@@ -1208,5 +1212,42 @@ it('surfaces a retryable failure instead of Ready when inserter-coverage rejects
     } finally {
         worker = origWorker;
         err.mockRestore();
+    }
+});
+
+it('keeps Updating until target-rate-max settles, and flags a chosen section that does not make the setpoint item', async () => {
+    let release_max!: () => void;
+    let hold_max = true;
+    const origWorker = worker;
+    worker = async request => {
+        if (request.type === 'query' && request.query.kind === 'target-rate-max' && hold_max) {
+            await new Promise<void>(resolve => { release_max = resolve; });
+        }
+        return origWorker(request);
+    };
+    try {
+        await openBuild(cableBuild());
+        await waitFor(() => expect(release_max).toBeDefined(), SLOW);
+        expect(header().getByText('Updating…')).toBeTruthy();
+        expect(header().queryByText('Ready')).toBeNull();
+        expect(generateButton().disabled).toBe(true);
+
+        hold_max = false;
+        await act(async () => { release_max(); });
+        await waitFor(() => expect(header().getByText('Ready')).toBeTruthy(), SLOW);
+        expect(generateButton().disabled).toBe(false);
+
+        const wrong_section = cableBuild();
+        const machine = wrong_section.entities.find(e => e.kind === 'machine')!;
+        wrong_section.section = { entities: [machine.entity_number] };
+        wrong_section.setpoint = { ...wrong_section.setpoint!, item: itemRef('transport-belt') };
+        cleanup();
+        await openBuild(wrong_section);
+        await waitFor(() => expect(screen.getByText('No machine in the chosen section makes Transport belt. Choose another item in Setpoint or another section in Section to clock.')).toBeTruthy(), SLOW);
+        expect(header().getByText('1 problem')).toBeTruthy();
+        expect(header().queryByText('Ready')).toBeNull();
+        expect(generateButton().disabled).toBe(true);
+    } finally {
+        worker = origWorker;
     }
 });

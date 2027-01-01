@@ -16,7 +16,7 @@ import type { RouteCamera } from '@/utils/layoutRouteCamera';
 import type { PictureHandle } from '@/utils/layoutTools';
 import { countOf } from '@/utils/undoSnapshot';
 import { entriesOf, type BuildEditor, type Editor, type EditorPart, type HeldTool } from './editorPart';
-import { buildStateOf, type BuildState } from './model/buildState';
+import { buildStateOf, SETTLED_LAYOUT_WAIT, type BuildState, type LayoutWait } from './model/buildState';
 import { publishBuildState } from './model/buildStateStore';
 import { editorEntitiesOf, firstOfEach, type SettingsKind } from './model/entities';
 import { isEmptyBuild, readEntityTypeMapOf, useBuildFacts } from './model/facts';
@@ -71,7 +71,7 @@ function useLastRead(build: LayoutBuild, read: LayoutRead | null): { read: Layou
 }
 
 /** The state of the Layout view: the entities of the open build with their rows, the selection, the tool in hand and the picture */
-export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, config: Config, validation_issues: readonly BuildValidationIssue[], storage: ChoiceStorage, parts: readonly EditorPart[], view: BuildView, coverage_pending = false, coverage_failed = false) {
+export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, config: Config, validation_issues: readonly BuildValidationIssue[], storage: ChoiceStorage, parts: readonly EditorPart[], view: BuildView, wait: LayoutWait = SETTLED_LAYOUT_WAIT, missing_target?: { item: Config['setpoint']['item']; counts: 'made' | 'destroyed' }) {
     const { build, edit: change, passEditsThrough, undo, redo, can_undo, can_redo } = layout;
     const narrow = useIsNarrow();
     const notify = useNotify();
@@ -87,19 +87,19 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const entityOf = useCallback((entity_number: number) => by_number.get(entity_number) ?? null, [by_number]);
     const facts = useBuildFacts(build, read, layout.read);
 
-    // Snapshot of the last finished read's questions and build state — stays in Updating… until both read and coverage settle
+    // Snapshot of the last finished read's questions and build state — stays in Updating… until read, coverage and rate limit settle
     const open_questions = useMemo(() => allQuestionsOf(facts, entityOf), [facts, entityOf]);
     const [last_settled_state, setLastSettledState] = useState<BuildState | null>(null);
     const settled_state = useMemo((): BuildState | null => {
         if (isEmptyBuild(build)) return { kind: 'empty' };
-        if (layout.read === null || coverage_pending) return null;
+        if (layout.read === null || wait.pending) return null;
         return buildStateOf(
             { build, read: layout.read },
             rows.setpoint,
             validation_issues,
-            { itemLabel, entities, all_validation_issues: validation_issues, coverage_failed },
+            { itemLabel, entities, all_validation_issues: validation_issues, query_failures: wait.failures, missing_target },
         );
-    }, [build, layout.read, coverage_pending, coverage_failed, rows.setpoint, validation_issues, itemLabel, entities]);
+    }, [build, layout.read, wait, missing_target, rows.setpoint, validation_issues, itemLabel, entities]);
     if (isEmptyBuild(build)) {
         if (last_settled_state !== null) setLastSettledState(null);
     } else if (settled_state !== null && settled_state !== last_settled_state) {

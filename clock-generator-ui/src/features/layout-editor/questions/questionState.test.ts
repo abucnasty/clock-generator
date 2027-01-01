@@ -326,6 +326,18 @@ describe('collectIssues, ground pickups, unused statements, and future stated bl
         expect(runLayer([
             { key: 'p0', kind: 'problem', text: 'Build cannot carry 252/s', target: null, entity_number: null },
         ])).toEqual(['! 1 problem']);
+
+        // 2 unassigned questions -> "? 2 questions" pill (never mislabeled as problems)
+        expect(runLayer([
+            { key: 'q1', kind: 'question', text: 'Missing lane 1', target: null, entity_number: null },
+            { key: 'q2', kind: 'question', text: 'Missing lane 2', target: null, entity_number: null },
+        ])).toEqual(['? 2 questions']);
+
+        // 1 unassigned problem + 1 unassigned question -> "! 1 problem, 1 question"
+        expect(runLayer([
+            { key: 'p0', kind: 'problem', text: 'Build cannot carry 252/s', target: null, entity_number: null },
+            { key: 'q1', kind: 'question', text: 'Missing lane 1', target: null, entity_number: null },
+        ])).toEqual(['! 1 problem, 1 question']);
     });
 });
 

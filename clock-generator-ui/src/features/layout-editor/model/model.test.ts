@@ -4,7 +4,7 @@ import type { LayoutBuild } from 'clock-generator/browser';
 import { setValues, type LayoutEdit } from 'clock-generator/light';
 import { cableLayout } from '@/test/layoutBuild';
 import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
-import { buildStateOf, buildStateText, wholeCopiesHint } from './buildState';
+import { blockingCountsText, buildStateOf, buildStateText, layoutWaitOf, queryFailureText, wholeCopiesHint } from './buildState';
 import { editorEntitiesOf, firstOfEach, type EditorEntity } from './entities';
 import { factsOf } from './facts';
 import { itemWayOf } from './itemWay';
@@ -177,9 +177,98 @@ it('states no filter for an inserter whose blueprint has an empty list of them',
 
 it('surfaces a retryable failure instead of Ready when the coverage query fails', () => {
     const form = read(cableBuild());
-    const state = buildStateOf(form._layout!, form.setpoint, [], { coverage_failed: true });
+    const state = buildStateOf(form._layout!, form.setpoint, [], {
+        query_failures: [{ kind: 'coverage', message: 'worker boom', repeated: false }],
+    });
     expect(state).toMatchObject({
         kind: 'problems',
-        problems: [expect.objectContaining({ key: 'coverage:failed', text: 'Connections could not be checked. Press Generate to try again.' })],
+        problems: [expect.objectContaining({ key: 'query:coverage', text: 'Connections could not be checked. Press Generate to try again.' })],
+    });
+    const repeated = buildStateOf(form._layout!, form.setpoint, [], {
+        query_failures: [{ kind: 'coverage', message: 'worker boom', repeated: true }],
+    });
+    expect(repeated).toMatchObject({
+        kind: 'problems',
+        problems: [expect.objectContaining({ key: 'query:coverage', text: 'Connections could not be checked: worker boom. Press Generate to try again.' })],
+    });
+});
+
+it.each([
+    ['read', 'answer', 'ready'],
+    ['read', 'error', 'failed'],
+    ['read', 'timeout', 'failed'],
+    ['coverage', 'answer', 'ready'],
+    ['coverage', 'error', 'failed'],
+    ['coverage', 'timeout', 'failed'],
+    ['rate-limit', 'answer', 'ready'],
+    ['rate-limit', 'error', 'failed'],
+    ['rate-limit', 'timeout', 'failed'],
+] as const)('ends the one waiting state for %s by %s', (part, outcome, expected) => {
+    const message = outcome === 'timeout' ? 'the page got no answer.' : `${part} boom`;
+    const rows_wait = part === 'read' ? (outcome === 'answer' ? null : 'failed') : null;
+    const coverage = part === 'coverage'
+        ? { settled: true, failed: outcome !== 'answer', error: outcome === 'answer' ? null : new Error(message) }
+        : { settled: true, failed: false, error: null };
+    const rate_limit = part === 'rate-limit'
+        ? { current: true, failed: outcome !== 'answer', error: outcome === 'answer' ? null : new Error(message) }
+        : { current: true, failed: false, error: null };
+    const wait = layoutWaitOf({ initialized: true, rows_wait, coverage, needs_rate_limit: true, rate_limit, repeated: outcome === 'error' || outcome === 'timeout' });
+    expect(wait.pending).toBe(false);
+    if (expected === 'ready') {
+        expect(wait.failures).toEqual([]);
+        expect(rows_wait).toBeNull();
+    } else if (part === 'read') {
+        expect(rows_wait).toBe('failed');
+    } else {
+        expect(wait.failures).toHaveLength(1);
+        expect(queryFailureText(wait.failures[0])).toContain(outcome === 'timeout' ? 'the page got no answer' : `${part} boom`);
+    }
+});
+
+it('still waits while rate limit is pending even after read and coverage settle', () => {
+    const wait = layoutWaitOf({
+        initialized: true,
+        rows_wait: null,
+        coverage: { settled: true, failed: false, error: null },
+        needs_rate_limit: true,
+        rate_limit: { current: false, failed: false, error: null },
+        repeated: false,
+    });
+    expect(wait).toEqual({ pending: true, failures: [] });
+});
+
+it('counts problems and questions with panel words in header and compact narrow form', () => {
+    expect(blockingCountsText(0, 2)).toBe('2 questions');
+    expect(blockingCountsText(1, 0)).toBe('1 problem');
+    expect(blockingCountsText(1, 2)).toBe('1 problem, 2 questions');
+    expect(blockingCountsText(1, 2, { compact: true })).toBe('1 prob, 2 q');
+    expect(blockingCountsText(0, 2, { compact: true })).toBe('2 questions');
+    expect(blockingCountsText(1, 0, { other: true })).toBe('1 other problem');
+    expect(blockingCountsText(0, 1, { other: true })).toBe('1 other question');
+    expect(buildStateText({
+        kind: 'problems',
+        problems: [
+            { key: 'p1', kind: 'problem', text: 'p', target: null, entity_number: null },
+            { key: 'q1', kind: 'question', text: 'q1', target: null, entity_number: null },
+            { key: 'q2', kind: 'question', text: 'q2', target: null, entity_number: null },
+        ],
+    })).toBe('1 problem, 2 questions');
+});
+
+it('reports a missing target machine using the item name and section guidance', () => {
+    const form = read(cableBuild());
+    const whole = buildStateOf(form._layout!, form.setpoint, [], {
+        missing_target: { item: { name: 'transport-belt', quality: 'normal' }, counts: 'made' },
+    });
+    expect(whole).toMatchObject({
+        kind: 'problems',
+        problems: [{ key: 'setpoint:no-target-machine', text: 'No machine makes transport-belt. Choose another item in Setpoint.', target: { kind: 'target-item' } }],
+    });
+    const sectioned = buildStateOf({ ...form._layout!, build: { ...form._layout!.build, section: { entities: [1] } } }, form.setpoint, [], {
+        missing_target: { item: { name: 'transport-belt', quality: 'normal' }, counts: 'made' },
+    });
+    expect(sectioned).toMatchObject({
+        kind: 'problems',
+        problems: [{ key: 'setpoint:no-target-machine', text: 'No machine in the chosen section makes transport-belt. Choose another item in Setpoint or another section in Section to clock.', target: { kind: 'target-item' } }],
     });
 });

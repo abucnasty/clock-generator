@@ -1,3 +1,4 @@
+import { FactorioDataService } from "../../../data/factorio-data-service";
 import { itemLabel } from "../../../data/item-ref";
 import { sameItem } from "../../../data/item-ref";
 import { rateDecimal, rateText, type SetpointRate } from "../../../config/setpoint-rate";
@@ -41,6 +42,20 @@ export function targetInsertersOf(machine: Machine, target: TargetItem, registry
 /** The target of a config's `setpoint` */
 export function targetItemOf(setpoint: { item: ItemName; counts?: TargetCounts }): TargetItem {
     return { item: setpoint.item, counts: setpoint.counts ?? "made" };
+}
+
+/**
+ * The setpoint target when no machine matches it by the rule `outputsOfBuild` uses (`targetMachinesOf`).
+ * Null when a machine matches or the config cannot be checked yet (missing data, no machines, no item, or build error).
+ */
+export function missingTargetOf(config: Config): TargetItem | null {
+    if (!FactorioDataService.isAvailable() || config.machines.length === 0 || !config.setpoint?.item) return null;
+    try {
+        const target = targetItemOf(config.setpoint);
+        return targetMachinesOf(target, createEntityRegistryFromConfig(config)).length === 0 ? target : null;
+    } catch {
+        return null;
+    }
 }
 
 /** The inserters where a clock counts the target. Without a registry, inspect one copy of the build. */
