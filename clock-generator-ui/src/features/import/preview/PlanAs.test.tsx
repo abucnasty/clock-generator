@@ -3,7 +3,7 @@ import { itemRef as fixtureItem } from "clock-generator/light";
 import { installBrowserSimulatorForTests } from '@/test/browserSimulator';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installRunBackend, applyResearch, encodeBlueprintFileBrowser, FactorioDataService, planRepeatedUnitConversion, validateConfig, type Config, type RepeatedUnitConversionPlan, type ResearchBlock } from 'clock-generator/browser';
 import { useState } from 'react';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
@@ -202,16 +202,26 @@ describe('values typed in the import dialog', () => {
     let refused_rate: number | null;
     let hold_until: Promise<void> | null;
     let hold_blueprint: Promise<void> | null;
+    const blueprint_texts = new Map<string, string>();
+    const blueprint_answers = new Map<string, ReturnType<typeof workerAnswerOf>>();
+    let timeout_spy: ReturnType<typeof vi.spyOn> | null = null;
     beforeEach(() => {
         window.localStorage.clear();
         imported = vi.fn();
         refused_rate = null;
         hold_until = null;
         hold_blueprint = null;
+        // Skip the 200 ms Plan as debounce in value-retention cases (the dedicated debounce test above uses fake timers).
+        const realSetTimeout = globalThis.setTimeout;
+        timeout_spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: TimerHandler, ms?: number, ...args: unknown[]) =>
+            realSetTimeout(fn, ms === 200 && new Error().stack?.includes('planAsState.ts') ? 0 : ms, ...args)) as typeof globalThis.setTimeout);
         ask.mockImplementation(async (query: EngineQuery) => {
             if (query.kind === 'pasted-blueprint') {
                 if (hold_blueprint) await hold_blueprint;
-                return workerAnswerOf(query.text, query.inputs, query.inputs.research);
+                const key = JSON.stringify([query.text, query.inputs]);
+                const cached = blueprint_answers.get(key) ?? workerAnswerOf(query.text, query.inputs, query.inputs.research);
+                blueprint_answers.set(key, cached);
+                return structuredClone(cached);
             }
             if (query.kind !== 'repeated-unit-conversion') return query.kind === 'paste-refusals' ? [] : null;
             if (hold_until) await hold_until;
@@ -224,10 +234,17 @@ describe('values typed in the import dialog', () => {
                 .map(split => ({ split, kind: 'available', plan: planRepeatedUnitConversion(query.config, { split }), validation: {} })) };
         });
     });
+    afterEach(() => {
+        timeout_spy?.mockRestore();
+        timeout_spy = null;
+    });
 
     const entry: { current: BuildEntryHandle | null } = { current: null };
     async function paste(entities: object[]) {
-        await navigator.clipboard.writeText(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities } } as never));
+        const key = JSON.stringify(entities);
+        const text = blueprint_texts.get(key) ?? encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities } } as never);
+        blueprint_texts.set(key, text);
+        await navigator.clipboard.writeText(text);
         act(() => entry.current!.pasteFromFactorio());
         await screen.findByRole('dialog', { name: 'Confirm Import from Factorio' });
     }

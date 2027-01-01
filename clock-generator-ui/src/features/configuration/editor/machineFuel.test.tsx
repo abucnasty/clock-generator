@@ -20,8 +20,8 @@ import { MachinesForm } from './machines/MachinesForm';
 
 const ask = vi.hoisted(() => vi.fn());
 vi.mock('@/worker/engineClient', () => ({ askEngine: ask }));
-FactorioDataService.initialize(JSON.parse(data));
 const game = JSON.parse(data) as FactorioData;
+FactorioDataService.initialize(game);
 const crafting_machines = {
     machines: withBurnerFuels(Object.values(game.crafting_machine), game.item_prototype ?? {}),
     recipeCategories: Object.fromEntries(Object.values(game.recipe).map(recipe => [recipe.name, recipe.categories])),
@@ -63,8 +63,8 @@ async function openPage(start: object, transfersOf: (config: Config) => EngineAn
         'copper-plate': 'Copper plate', 'steel-furnace': 'Steel furnace', 'electric-furnace': 'Electric furnace' }) });
     await act(async () => {});
     const row = within(screen.getByRole('group', { name: 'Machine 1' }));
-    await user.click(row.getByRole('button', { name: 'Entity details for Machine 1' }));
-    await user.click(row.getByRole('tab', { name: 'Input Routes' }));
+    await act(async () => { fireEvent.click(row.getByRole('button', { name: 'Entity details for Machine 1' })); });
+    await act(async () => { fireEvent.click(row.getByRole('tab', { name: 'Input Routes' })); });
     return { user, row, saved: () => saved, routes: () => within(row.getByRole('tabpanel', { name: 'Input Routes' })) };
 }
 type Page = Awaited<ReturnType<typeof openPage>>;
@@ -74,17 +74,17 @@ const drawn = (id: number) => document.querySelector(`[data-id="inserter-${id}"]
 const listed = ({ row }: Page) => row.queryByRole('img', { name: /^Fuel: / })?.getAttribute('aria-label');
 
 /** Opens the machine from the diagram, with its facts */
-async function openDialog({ user }: Page) {
-    fireEvent.click(document.querySelector('[data-id="machine-1"]')!);
+async function openDialog() {
+    await act(async () => { fireEvent.click(document.querySelector('[data-id="machine-1"]')!); });
     const dialog = within(screen.getByRole('dialog', { name: 'Machine 1' }));
     const facts = await dialog.findByRole('button', { name: /Machine Facts/ });
-    if (facts.getAttribute('aria-expanded') !== 'true') await user.click(facts);
+    if (facts.getAttribute('aria-expanded') !== 'true') await act(async () => { fireEvent.click(facts); });
     return { dialog, fuel: () => dialog.queryByText('Fuel:')?.nextElementSibling?.textContent };
 }
-async function choose({ user }: Page, field: HTMLElement, name: string) {
-    await user.click(field);
-    await user.click(screen.getByRole('button', { name }));
-    await user.click(screen.getByRole('button', { name: 'Apply' }));
+async function choose(field: HTMLElement, name: string) {
+    await act(async () => { fireEvent.click(field); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Apply' })); });
 }
 const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
@@ -138,7 +138,7 @@ it('names the coal of an automatic furnace in the list, the routes, the dialog a
     expect.soft(unassigned(page)).toContain('Copper plate · Configured source connection: Belt 1 → Machine 1 · item not in known inputs');
     expect.soft(unassigned(page)).not.toContain('Coal');
     expect.soft(drawn(1)).toContain('takes iron ore and coal from');
-    const { dialog, fuel } = await openDialog(page);
+    const { dialog, fuel } = await openDialog();
     expect.soft(fuel()).toBe('0.02/s Coal');
     await page.user.hover(dialog.getByText('Fuel:'));
     expect.soft((await screen.findByRole('tooltip')).textContent).toMatch(/crafting0\.0225\/s while crafting$/);
@@ -180,30 +180,30 @@ it('takes a fuel of a higher quality from the picker', async () => {
 it('follows in the dialog the fuel of the list, and the machine of the draft until Cancel', async () => {
     const page = await openPage(furnaceBuild(['iron-ore', 'coal']));
     const start = page.saved();
-    await page.user.click(page.row.getAllByRole('tab')[0]);
+    await act(async () => { fireEvent.click(page.row.getAllByRole('tab')[0]); });
     const field = () => page.row.getByRole('button', { name: 'Fuel, Machine 1' });
-    await choose(page, field(), 'Wood');
-    const wood = await openDialog(page);
+    await choose(field(), 'Wood');
+    const wood = await openDialog();
     expect(wood.fuel()).toBe('0.04/s Wood');
     // Automatic burns coal here, and the electric furnace nothing
-    await choose(page, wood.dialog.getByRole('button', { name: 'Machine' }), 'Electric furnace');
+    await choose(wood.dialog.getByRole('button', { name: 'Machine' }), 'Electric furnace');
     expect(wood.fuel()).toBeUndefined();
-    await choose(page, wood.dialog.getByRole('button', { name: 'Machine' }), 'Steel furnace');
+    await choose(wood.dialog.getByRole('button', { name: 'Machine' }), 'Steel furnace');
     expect(wood.fuel()).toContain('Coal');
     waiting.add('machine-row-fuels');
     await page.user.type(wood.dialog.getByRole('spinbutton', { name: 'Crafting Speed' }), '5{Tab}');
     expect(wood.fuel()).toBeUndefined();
     waiting.clear();
     const chosen = page.saved();
-    await page.user.click(wood.dialog.getByRole('button', { name: 'Cancel' }));
-    await page.user.click(screen.getByRole('button', { name: 'Discard' }));
+    await act(async () => { fireEvent.click(wood.dialog.getByRole('button', { name: 'Cancel' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Discard' })); });
     await closed();
     expect(page.saved()).toBe(chosen);
-    await page.user.click(field());
-    await page.user.click(screen.getByRole('button', { name: 'Clear item' }));
+    await act(async () => { fireEvent.click(field()); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Clear item' })); });
     await closed();
     expect(page.saved()).toBe(start);
-    expect((await openDialog(page)).fuel()).toBe('0.02/s Coal');
+    expect((await openDialog()).fuel()).toBe('0.02/s Coal');
 });
 
 /** The furnace, with wood that comes through two chests */
@@ -229,7 +229,7 @@ it('names the wood that the engine traces through two chests in every place', as
     expect.soft(unassigned(page)).toContain('Coal');
     expect.soft(drawn(1)).toContain('takes iron ore from');
     expect.soft(drawn(5)).toContain('takes wood from');
-    expect((await openDialog(page)).fuel()).toBe('0.04/s Wood');
+    expect((await openDialog()).fuel()).toBe('0.04/s Wood');
 });
 
 it('draws the fuel also where an inserter brings more ingredients than fit', async () => {
@@ -246,5 +246,5 @@ it('leaves an electric furnace without a fuel, with its coal unassigned', async 
     expect(routeOf(page, 'Coal')).toBeUndefined();
     expect(unassigned(page)).toContain('Coal');
     expect(drawn(1)).toContain('takes iron ore from');
-    expect((await openDialog(page)).fuel()).toBeUndefined();
+    expect((await openDialog()).fuel()).toBeUndefined();
 });

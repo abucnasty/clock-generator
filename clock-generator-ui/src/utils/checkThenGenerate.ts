@@ -18,6 +18,8 @@ export const CHECK_TEXT = {
     layoutCheckEmptyTooltip: 'Place a machine first, then press Check only.',
     layoutUpdatingTooltip: 'Wait until the build finishes updating.',
     layoutReadFailedTooltip: 'The build could not be read. Press Generate to try reading it again.',
+    loadingBuild: 'Loading build…',
+    loadingBuildTooltip: 'Wait until the build finishes loading.',
     checkOnlyTooltip: 'Checks that your build can be clocked, without making any clocks.',
     chipPassed: 'Check passed',
     chipFailed: 'Check failed',

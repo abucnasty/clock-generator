@@ -51,6 +51,9 @@ interface UseCheckAndRunArgs {
     readRowsAgain: () => void;
     is_initialized: boolean;
     is_running: boolean;
+    incoming_loading?: boolean;
+    incoming_loading_visible?: boolean;
+    isIncomingLoading?: () => boolean;
     run_stream_logs: boolean;
     error: string | null;
     error_recovery: RepeatedUnitsRecovery | null;
@@ -95,6 +98,7 @@ interface UseCheckAndRunArgs {
 /** Check and Generate for the open build: what blocks it, the next step, and the stale-safe repeated-unit conversion. */
 export function useCheckAndRun({
     config, engine_config, config_key, rows_wait, readRowsAgain, is_initialized, is_running,
+    incoming_loading = false, incoming_loading_visible = incoming_loading, isIncomingLoading,
     run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, coverage_query = { settled: true, failed: false, late: false, error: null }, coverage_attempt = 0, rate_attempt = 0, wait_again = 0, retryQueries, checked_plan,
     chest_issues, output_generation_issues, game_names,
     resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand, blueprint_string,
@@ -266,13 +270,14 @@ export function useCheckAndRun({
         setPendingConversion(false);
     }, [setPendingConversion]);
     const generating = is_running || checking_for !== null;
-    // both buttons are off while a check or a generation runs
+    // both buttons are off while a check, generation, or incoming build load runs
     // and while the rows or coverage are not those of the build; after a failed read Generate stays on to read again
-    const busy = generating || validation.status === 'running' || conversion_pending || rows_wait === 'reading' || rows_wait === 'incomplete'
+    const busy_without_incoming = generating || validation.status === 'running' || conversion_pending || rows_wait === 'reading' || rows_wait === 'incomplete'
         || (layout_state !== null && layout_state.kind === 'reading');
+    const busy = busy_without_incoming || incoming_loading;
     // a running check that Generate did not start shows on Check only
     const checking: 'generate' | 'check-only' | null = conversion_pending ? 'generate' : validation.status === 'running' ? (checking_for ?? 'check-only') : null;
-    const note = blank_build ? barNoteOf({ problems: active_problems, busy, check_status, blank: true, entry_route: built_by_hand ? 'manual' : 'routes' }) : null;
+    const note = blank_build ? barNoteOf({ problems: active_problems, busy: busy_without_incoming || incoming_loading_visible, check_status, blank: true, entry_route: built_by_hand ? 'manual' : 'routes' }) : null;
     // the one filled button of the bar and the card: Generate, or the Copy of the clocks it made
     const primary_action = nextStepOf({
         problem_count: active_problems.length,
@@ -288,6 +293,9 @@ export function useCheckAndRun({
     const [checked_for_generate, setCheckedForGenerate] = useState(false);
 
     const preflight = useCallback(<D extends Parameters<typeof startsRun>[0]>(decide: (input: Parameters<typeof decideGenerate>[0]) => D, issues: Problem[]) => {
+        if (incoming_loading || isIncomingLoading?.()) {
+            return { kind: 'wait' } as D;
+        }
         cancelRestore();
         // read at the press: a conversion starting in the same frame has not rendered yet
         if (rows_wait === 'failed') readRowsAgain();
@@ -299,7 +307,7 @@ export function useCheckAndRun({
         // running the build accepts it: an Undo offered before this press ends here, once (not when the check's own generation starts later)
         if (startsRun(decision)) withdrawUndo();
         return decision;
-    }, [cancelRestore, is_initialized, rows_wait, readRowsAgain, layout_query_failed, layout_wait.failures, retryQueries, generating, check_status, check_crashed, withdrawUndo]);
+    }, [incoming_loading, isIncomingLoading, cancelRestore, is_initialized, rows_wait, readRowsAgain, layout_query_failed, layout_wait.failures, retryQueries, generating, check_status, check_crashed, withdrawUndo]);
 
     /**
      * What Generate and Search deeper share: go to the first problem, or to the reason the last check failed; or check

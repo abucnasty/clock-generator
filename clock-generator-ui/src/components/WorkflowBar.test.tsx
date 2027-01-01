@@ -31,11 +31,11 @@ type BarProps = Parameters<typeof WorkflowBar>[0] & GenerationState
     & { onGenerate: Action; onCheckOnly: Action; onCopy: Action; onGoToProblem: (problem: GenerationState['note'] & object) => void; onCancel: Action };
 
 /** The bar inside the provider the page puts around it, from one flat set of props */
-function Bar({ identity, entry_action, menu, setpoint_summary, hide_start_note, view, onViewChange,
+function Bar({ identity, entry_action, menu, setpoint_summary, hide_start_note, build_state, view, onViewChange,
     onGenerate, onCheckOnly, onCopy, onGoToProblem, onCancel, ...state }: BarProps) {
     return (
         <GenerationProvider state={state} actions={{ generate: onGenerate, checkOnly: onCheckOnly, copy: onCopy, goToProblem: onGoToProblem, cancel: onCancel }}>
-            <WorkflowBar {...{ identity, entry_action, menu, setpoint_summary, hide_start_note, view, onViewChange }} />
+            <WorkflowBar {...{ identity, entry_action, menu, setpoint_summary, hide_start_note, build_state, view, onViewChange }} />
         </GenerationProvider>
     );
 }
@@ -179,4 +179,24 @@ it('shows the current-best tooltip only while Copy is copying the current best c
     await view.user.hover(copy_chosen);
     await new Promise(resolve => setTimeout(resolve, 250));
     expect(screen.queryByRole('tooltip')).toBeNull();
+});
+
+it('disables Check only and Generate immediately during an incoming load, explains why to screen readers, and replaces build_state once visible', () => {
+    const props = { ...bar(), build_state: <span data-testid="layout-ready">Ready</span> };
+    const view = show(<Bar {...props} incoming_loading incoming_loading_visible={false} />);
+
+    for (const name of [CHECK_TEXT.checkOnly, CHECK_TEXT.generate]) {
+        const button = screen.getByText(name).closest('button')!;
+        expect(button.disabled).toBe(true);
+        const ids = (button.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+        expect(ids.map(id => document.getElementById(id)?.textContent ?? '').join(' ')).toContain(CHECK_TEXT.loadingBuildTooltip);
+    }
+    // Before the flicker delay passes, no visible status badge appears yet and layout state does not jump
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByTestId('layout-ready')).toBeTruthy();
+
+    // Once visible, the toolbar shows Loading build… in place of the old layout state
+    view.rerender(<Bar {...props} incoming_loading incoming_loading_visible />);
+    expect(screen.getByRole('status').textContent).toContain(CHECK_TEXT.loadingBuild);
+    expect(screen.queryByTestId('layout-ready')).toBeNull();
 });

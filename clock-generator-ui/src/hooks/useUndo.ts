@@ -61,11 +61,14 @@ export function useUndo(
     setConfig: React.Dispatch<React.SetStateAction<ConfigFormData>>,
     is_loaded: boolean,
     build_id = 'active-build',
+    onAnyUndo?: () => void,
 ) {
     const notify = useNotify();
     const dismiss = useDismissMessage();
     const announce = useAnnounce();
     const announceMessage = useAnnounceMessage();
+    const on_any_undo_ref = useRef(onAnyUndo);
+    useEffect(() => { on_any_undo_ref.current = onAnyUndo; }, [onAnyUndo]);
 
     // read by the handlers, which may run after an await, so they see the form as it is then
     const config_ref = useRef(config);
@@ -125,6 +128,7 @@ export function useUndo(
             if (return_ref.current) return_ref.current.undone = true;
             undone_form_ref.current = outcome.form;
             retire(true);
+            on_any_undo_ref.current?.();
             current.onUndo?.();
             if (current.revert) current.revert(outcome.form);
             else setConfig(outcome.form);
