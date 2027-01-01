@@ -1052,6 +1052,9 @@ it('clears input and output lane_end without stale values while a read is pendin
     const now = await openBuild(single_build);
 
     // Input belt (entity 1, lane 1): clear 'infinite' -> calculated 'dead_end'
+    await openBeltDetails(/^Details of Belt 1\b/);
+    await waitFor(() => expect(document.querySelector('[data-input-lanes]')?.textContent).toContain('1 dead end · 1 infinite'), SLOW);
+    await clickView('Layout');
     await selectEntity(now, 1);
     await openTab('Lanes');
     const lane1 = () => within(document.querySelector('[data-belt-lane="1"]') as HTMLElement);
@@ -1063,10 +1066,12 @@ it('clears input and output lane_end without stale values while a read is pendin
     expect(lane1().getByRole('combobox', { name: 'Lane end, Belt 1, lane 1' }).textContent).toContain('Dead end');
     await openBeltDetails(/^Details of Belt 1\b/);
     expect(beltLaneFactsInDetails(1)['Lane end']).toBe('Dead end automatic');
+    expect(document.querySelector('[data-input-lanes]')?.textContent).toContain('2 dead ends · 0 infinite');
 
     await act(async () => { pending_input.fail(); });
     await waitFor(() => expect(now().facts.read_state).toBe('failed'), SLOW);
     expect(beltLaneFactsInDetails(1)['Lane end']).toBe('Dead end automatic');
+    expect(document.querySelector('[data-input-lanes]')?.textContent).toContain('2 dead ends · 0 infinite');
     await clickView('Layout');
     expect(lane1().getByRole('combobox', { name: 'Lane end, Belt 1, lane 1' }).textContent).toContain('Dead end');
 
@@ -1077,6 +1082,7 @@ it('clears input and output lane_end without stale values while a read is pendin
     expect(lane1().getByRole('combobox', { name: 'Lane end, Belt 1, lane 1' }).textContent).toContain('Dead end');
     await openBeltDetails(/^Details of Belt 1\b/);
     expect(beltLaneFactsInDetails(1)['Lane end']).toBe('Dead end automatic');
+    expect(document.querySelector('[data-input-lanes]')?.textContent).toContain('2 dead ends · 0 infinite');
 
     // Output belt (entity 5, lane 2): clear 'dead_end' -> hidden in List, Not set in Lanes while pending/failed, Infinite default after read
     await clickView('Layout');
@@ -1162,7 +1168,11 @@ it('clears single-copy and multi-copy lane sharing without stale values while a 
         ...multi_base,
         setpoint: { ...multi_base.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 2 },
     });
+    await openBeltDetails(/^Details of Belt 1\b/);
+    await waitFor(() => expect(document.querySelector('[data-belt-role]')?.textContent).toBe('input belt · each copy has its own'), SLOW);
+    await clickView('Layout');
     await selectEntity(now2, 1);
+    expect(inSettings().getByText('input belt · each copy has its own')).not.toBeNull();
     await openTab('Lanes');
     const multiLane1 = () => within(document.querySelector('[data-belt-lane="1"]') as HTMLElement);
     expect(multiLane1().getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toBe('Per copy');
@@ -1171,13 +1181,21 @@ it('clears single-copy and multi-copy lane sharing without stale values while a 
     await act(async () => { now2().edit(setBeltAdditions(1, { lane_1: { sharing: undefined } })); });
     expect(now2().facts.read_state).toBe('reading');
     expect(multiLane1().getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toContain('Shared');
+    await openTab('General');
+    await waitFor(() => expect(inSettings().getByText('input belt · the 2 copies share it')).not.toBeNull(), SLOW);
+    expect(now2().facts.read_state).toBe('reading');
     await openBeltDetails(/^Details of Belt 1\b/);
     expect(beltLaneFactsInDetails(1)['Sharing']).toBe('Shared automatic');
+    expect(document.querySelector('[data-belt-role]')?.textContent).toBe('input belt · the 2 copies share it');
+    expect(now2().facts.read_state).toBe('reading');
 
     await act(async () => { pending_sharing.fail(); });
     await waitFor(() => expect(now2().facts.read_state).toBe('failed'), SLOW);
     expect(beltLaneFactsInDetails(1)['Sharing']).toBe('Shared automatic');
+    expect(document.querySelector('[data-belt-role]')?.textContent).toBe('input belt · the 2 copies share it');
     await clickView('Layout');
+    expect(inSettings().getByText('input belt · the 2 copies share it')).not.toBeNull();
+    await openTab('Lanes');
     expect(multiLane1().getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toContain('Shared');
 
     await act(async () => { now2().edit(setBeltAdditions(1, { lane_1: { supply_rate: 10 } })); });
@@ -1185,6 +1203,40 @@ it('clears single-copy and multi-copy lane sharing without stale values while a 
     await act(async () => { now2().undo(); });
     await waitFor(() => expect(now2().facts.read_state).toBe('current'), SLOW);
     expect(multiLane1().getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toContain('Shared');
+    await openTab('General');
+    await waitFor(() => expect(inSettings().getByText('input belt · the 2 copies share it')).not.toBeNull(), SLOW);
     await openBeltDetails(/^Details of Belt 1\b/);
     expect(beltLaneFactsInDetails(1)['Sharing']).toBe('Shared automatic');
+    expect(document.querySelector('[data-belt-role]')?.textContent).toBe('input belt · the 2 copies share it');
+
+    cleanup();
+    (EDITOR_PARTS as EditorPart[]).length = own_parts;
+
+    // Part C: multi-copy without copy_offset (asked sharing -> calculated: none) keeps last read until reread opens the question
+    const now3 = await openBuild({
+        ...single_base,
+        setpoint: { ...single_base.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 2 },
+    });
+    await openBeltDetails(/^Details of Belt 1\b/);
+    await waitFor(() => expect(document.querySelector('[data-belt-role]')?.textContent).toBe('input belt · each copy has its own'), SLOW);
+    await clickView('Layout');
+    await selectEntity(now3, 1);
+    await openTab('Lanes');
+    const askedLane1 = () => within(document.querySelector('[data-belt-lane="1"]') as HTMLElement);
+    expect(askedLane1().getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toBe('Per copy');
+
+    const pending_asked = holdBeltRead();
+    await act(async () => { now3().edit(setBeltAdditions(1, { lane_1: { sharing: undefined } })); });
+    expect(now3().facts.read_state).toBe('reading');
+    expect(askedLane1().getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toContain('Per copy');
+    await openTab('General');
+    expect(inSettings().getByText('input belt · each copy has its own')).not.toBeNull();
+    await openBeltDetails(/^Details of Belt 1\b/);
+    expect(beltLaneFactsInDetails(1)['Sharing']).toBe('Per copy automatic');
+    expect(document.querySelector('[data-belt-role]')?.textContent).toBe('input belt · each copy has its own');
+
+    await act(async () => { pending_asked.fail(); });
+    await waitFor(() => expect(now3().facts.read_state).toBe('failed'), SLOW);
+    expect(beltLaneFactsInDetails(1)['Sharing']).toBe('Per copy automatic');
+    expect(document.querySelector('[data-belt-role]')?.textContent).toBe('input belt · each copy has its own');
 });

@@ -13,6 +13,7 @@ import { isBufferChest, isContainerChest, isInfinityChest, isRocketSilo } from '
 import { containerSlotCount } from '@/utils/containerSlotFilters';
 import { describeEnableRule } from '@/utils/enableRuleLabel';
 import { inferInserterItems } from '@/utils/inferInserterItems';
+import { beltRoleLine, inputLaneEnds, type FormLaneFact, type FormLaneFacts } from '@/utils/laneFacts';
 import { burnsFuel, craftingMachineOf } from '@/utils/machinePrototype';
 import { nearLaneItems } from '@/utils/nearLane';
 import type { CraftingMachineData, RecipeLookup } from '@/worker/types';
@@ -515,4 +516,52 @@ export function shownBeltOf(entity: EntityOf<'belt'>, facts: RowFacts): ShownBel
         flow_direction,
         lanes: [makeLane(0), makeLane(1)],
     };
+}
+
+/** Effective lane end, applying settled cleared/stated edits over stale read facts while preserving untouched defaults. */
+export function settledLaneEndOf(lane: ShownBeltLane, fallback: FormLaneFact['end']): FormLaneFact['end'] {
+    return lane.end_kind ?? (lane.end_cleared && lane.end_field.calculated.kind === 'calculated' ? undefined : fallback);
+}
+
+/** Effective lane sharing, applying settled cleared/stated edits over stale read facts while preserving untouched defaults. */
+export function settledLaneSharingOf(lane: ShownBeltLane, fallback: FormLaneFact['sharing'] | undefined): FormLaneFact['sharing'] | undefined {
+    return lane.sharing ?? (lane.sharing_cleared && lane.sharing_field.calculated.kind === 'calculated' ? undefined : fallback);
+}
+
+/** Effective reader role line for a belt, shared by List and General so settled sharing edits agree across both. */
+export function shownBeltRoleOf(
+    shown: ShownBelt,
+    belt_id: number | null,
+    lane_facts: FormLaneFacts | null,
+    copies: number,
+): string | null {
+    if (belt_id === null) return null;
+    // an empty lane has the role of the other one, and is nobody's but where the drops of the copies read it
+    return beltRoleLine(shown.lanes.flatMap(lane => {
+        const fact = lane_facts?.of(belt_id, (lane.at + 1) as 1 | 2);
+        if (lane.item === null && !fact?.drop_spacing) return [];
+        if (fact === undefined) return [undefined];
+        const sharing = settledLaneSharingOf(lane, fact.sharing) ?? 'shared';
+        return [{ ...fact, sharing }];
+    }), copies);
+}
+
+/** Input and buffer lane end counts adjusted for settled `lane_end` edits before the next read finishes. */
+export function shownInputLaneEndsOf(
+    shown_belts: Iterable<ShownBelt>,
+    lane_facts: FormLaneFacts | null,
+    input_ends: ReturnType<typeof inputLaneEnds>,
+): ReturnType<typeof inputLaneEnds> {
+    if (lane_facts === null || input_ends === null) return input_ends;
+    const by_clocked_id = new Map<number, ShownBelt>();
+    for (const shown of shown_belts) {
+        if (shown.clocked_id !== null) by_clocked_id.set(shown.clocked_id, shown);
+    }
+    const lanes = lane_facts.lanes.map(fact => {
+        const shown_lane = by_clocked_id.get(fact.belt_id)?.lanes[fact.lane - 1];
+        if (shown_lane === undefined) return fact;
+        const end = settledLaneEndOf(shown_lane, fact.end);
+        return end === fact.end ? fact : { ...fact, end };
+    });
+    return inputLaneEnds({ of: lane_facts.of, lanes });
 }

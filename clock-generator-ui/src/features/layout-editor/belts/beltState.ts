@@ -8,7 +8,6 @@ import {
 } from 'clock-generator/light';
 import { BELT_TYPES, entityTypeLabel } from '@/components/entityTypes';
 import { BELT_STRATEGIES, type BeltFormData } from '@/utils/configForm/formData';
-import { beltRoleLine, type FormLaneFacts } from '@/utils/laneFacts';
 import { entityKindOf } from '@/utils/layoutSizes';
 import { decimalInputToken, formatNumberText } from '@/utils/numberText';
 import { stateBeltFieldEdit, type LaneField, type LaneNumber, type Stated, type StatedBelt } from '../model/belts';
@@ -276,18 +275,6 @@ export function parseBeltStackSize(text: string): ParsedBeltNumber {
         return { kind: 'invalid', message: 'Enter a whole number from 1 to 4.' };
     }
     return { kind: 'valid', value };
-}
-
-/** Effective reader role label (e.g. Input / Output) for a belt row, matching the list table. */
-export function beltRoleOf(row: BeltFormData | null, lane_facts: FormLaneFacts | null, copies: number): string | null {
-    if (row === null) return null;
-    return beltRoleLine(
-        row.lanes.flatMap((lane, at) => {
-            const fact = lane_facts?.of(row.id, (at + 1) as 1 | 2);
-            return lane.ingredient === null && !fact?.drop_spacing ? [] : [fact];
-        }),
-        copies,
-    );
 }
 
 /** Effective strategy label reported by the reader (`Normal`, `Export`, etc.). */

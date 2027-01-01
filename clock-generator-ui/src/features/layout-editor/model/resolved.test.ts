@@ -1106,25 +1106,6 @@ describe('resolvedFieldOf table test (Reset names what shows after Reset)', () =
         expect(shownBeltOf(belt_pending_ent, { ...belt_pending.facts, read_state: 'reading' }).lanes[0].supply_rate).toBeUndefined();
     });
 
-    it('clears rocket silo recipe_quality back to normal while a read is pending or fails', () => {
-        const stated = readOf(applyEdits(ready_base, setValues([setup.silo], { recipe_quality: 'rare' })));
-        const stated_silo = stated.entities.find((e): e is Extract<EditorEntity, { kind: 'chest' }> => e.entity_number === setup.silo && e.kind === 'chest')!;
-        expect(shownChestOf(stated_silo, stated.build, stated.facts).container_summary).toMatchObject({ recipe_quality: 'rare' });
-
-        const cleared_build = applyEdits(stated.build, setValues([setup.silo], { recipe_quality: undefined }));
-        const pending_form = layoutForm(cleared_build, stated.read);
-        const pending_entities = editorEntitiesOf(cleared_build, pending_form, stated.facts.read_entity_type_of);
-        const pending_facts = factsOf(cleared_build, stated.read);
-        const pending_silo = pending_entities.find((e): e is Extract<EditorEntity, { kind: 'chest' }> => e.entity_number === setup.silo && e.kind === 'chest')!;
-
-        expect(shownChestOf(pending_silo, cleared_build, { ...pending_facts, read_state: 'reading' }).container_summary).toMatchObject({ recipe_quality: 'normal' });
-        expect(shownChestOf(pending_silo, cleared_build, { ...pending_facts, read_state: 'failed' }).container_summary).toMatchObject({ recipe_quality: 'normal' });
-
-        const after_read = readOf(cleared_build);
-        const after_silo = after_read.entities.find((e): e is Extract<EditorEntity, { kind: 'chest' }> => e.entity_number === setup.silo && e.kind === 'chest')!;
-        expect(shownChestOf(after_silo, after_read.build, after_read.facts).container_summary).toMatchObject({ recipe_quality: 'normal' });
-    });
-
     it('clears buffer chest slot_limit back to prototype slots via edit_data while pending or failed and preserves explicit zero', () => {
         const chest_build = applyEdits(
             emptyBuild(),

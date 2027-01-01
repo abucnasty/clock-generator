@@ -5,12 +5,20 @@ import { GameName } from '@/controls/GameName';
 import { useConfigurationState } from '@/features/configuration';
 import { useGameNames } from '@/hooks/useGameNames';
 import { BELT_STRATEGIES } from '@/utils/configForm/formData';
-import { FLOW_DIRECTIONS, LANE_FACT_COPY, beltRoleLine, inputLanesText, isSharingShown, isTakenLane, outputBeltSummary } from '@/utils/laneFacts';
+import { FLOW_DIRECTIONS, LANE_FACT_COPY, inputLanesText, isSharingShown, isTakenLane, outputBeltSummary } from '@/utils/laneFacts';
 import { formatNumberText } from '@/utils/numberText';
 import { EntityIcon } from '../EntityIcon';
 import { useBuildEditor } from '../editorPart';
 import { inserterCountsOf, listedOf, type EntityOf } from '../model/entities';
-import { shownBeltOf, type ShownBelt, type ShownBeltLane } from '../model/entityShown';
+import {
+    settledLaneEndOf,
+    settledLaneSharingOf,
+    shownBeltOf,
+    shownBeltRoleOf,
+    shownInputLaneEndsOf,
+    type ShownBelt,
+    type ShownBeltLane,
+} from '../model/entityShown';
 import { Facts, ItemWith, Quiet } from './cells';
 import { EntityTable, type EntityColumn } from './EntityTable';
 
@@ -80,9 +88,9 @@ function BeltDetails({ entity }: { entity: Belt }) {
                 const known = fact?.role !== undefined ? fact : undefined;
                 const end_settled_cleared = lane.end_cleared && lane.end_field.calculated.kind === 'calculated';
                 const sharing_settled_cleared = lane.sharing_cleared && lane.sharing_field.calculated.kind === 'calculated';
-                const end_kind = lane.end_kind ?? (end_settled_cleared ? undefined : known?.end);
+                const end_kind = settledLaneEndOf(lane, known?.end);
                 const supply_val = lane.supply_rate ?? known?.capacity;
-                const sharing_val = lane.sharing ?? (sharing_settled_cleared ? undefined : known?.sharing);
+                const sharing_val = settledLaneSharingOf(lane, known?.sharing);
                 const secondary_val = lane.consumption_per_second;
                 return <Box key={lane.at} component="section" aria-label={`Lane ${lane.at + 1}`}>
                     <Typography component="h4" variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>Lane {lane.at + 1}</Typography>
@@ -105,12 +113,7 @@ function BeltDetails({ entity }: { entity: Belt }) {
 
 function BeltRole({ shown }: { shown: ShownBelt }) {
     const { lane_facts, config: { setpoint: { copies } } } = useConfigurationState();
-    if (shown.clocked_id === null) return <>—</>;
-    // an empty lane has the role of the other one, and is nobody's but where the drops of the copies read it
-    const role = beltRoleLine(shown.lanes.flatMap(lane => {
-        const fact = lane_facts?.of(shown.clocked_id!, (lane.at + 1) as 1 | 2);
-        return lane.item === null && !fact?.drop_spacing ? [] : [fact];
-    }), copies);
+    const role = shownBeltRoleOf(shown, shown.clocked_id, lane_facts, copies);
     return role === null ? <>—</> : <span data-belt-role="">{role}</span>;
 }
 
@@ -128,12 +131,16 @@ function BeltLead({ belt, shown }: { belt: Belt; shown: ShownBelt }) {
 
 export function BeltsTable() {
     const { entities, facts } = useBuildEditor();
-    const { input_ends, config: { output_belt } } = useConfigurationState();
+    const { lane_facts, input_ends, config: { output_belt } } = useConfigurationState();
     const belts = useMemo(() => listedOf(entities, ['belt']) as Belt[], [entities]);
     const countOf = useMemo(() => inserterCountsOf(entities), [entities]);
     const shown_map = useMemo(
         () => new Map(belts.map(belt => [belt.entity_number, shownBeltOf(belt, facts)])),
         [belts, facts],
+    );
+    const effective_input_ends = useMemo(
+        () => shownInputLaneEndsOf(shown_map.values(), lane_facts, input_ends),
+        [shown_map, lane_facts, input_ends],
     );
     const lead = useMemo(() => ({
         header: 'Belt',
@@ -146,8 +153,8 @@ export function BeltsTable() {
         { key: 'inserters', header: 'Inserters', title: 'How many take from it or drop on it', align: 'right', cell: belt => countOf(belt) },
     ], [countOf, shown_map]);
     return <>
-        {input_ends !== null && input_ends.dead_end + input_ends.infinite + input_ends.unknown > 0 && <Typography variant="body2" data-input-lanes="" sx={{ px: 1.5, py: 0.75 }}>
-            <Quiet>{LANE_FACT_COPY.countLabel}</Quiet> {inputLanesText(input_ends)}
+        {effective_input_ends !== null && effective_input_ends.dead_end + effective_input_ends.infinite + effective_input_ends.unknown > 0 && <Typography variant="body2" data-input-lanes="" sx={{ px: 1.5, py: 0.75 }}>
+            <Quiet>{LANE_FACT_COPY.countLabel}</Quiet> {inputLanesText(effective_input_ends)}
         </Typography>}
         <EntityTable label="Belts" entities={belts} lead={lead} columns={columns} details={BeltDetails} min_width={620} />
         {output_belt !== undefined && <Typography variant="body2" sx={{ px: 1.5, py: 1 }}><strong>{LANE_FACT_COPY.outputBeltLabel}</strong> {outputBeltSummary(output_belt)}</Typography>}
