@@ -13,6 +13,7 @@ import type { BuildPicture } from '@/utils/layoutBuildPicture';
 import { pinnedOf } from '@/utils/layoutClockLayers';
 import type { SceneItem } from '@/utils/layoutRouteScene';
 import { timelineStateLabel, timelineStateStyle } from '../timing/timelinePresentation';
+import type { ReplayRecordingState } from './replayCompare';
 import { armPositionLabel, formatEventText, panelItemKey, panelNum, panelRowLabel, stockLimitNote, stockValueText, syncEventNodes, type PanelFormatters } from './replayPanelSync';
 import { entityStateAt, type LayoutEntityReplayState, type LayoutReplayIndex, type ReplayStock, type UnrecordedReason } from './replayState';
 
@@ -60,8 +61,7 @@ interface ReplayInspectorProps {
     picture: BuildPicture;
     config: Config | null;
     index: LayoutReplayIndex | null;
-    status: 'idle' | 'loading' | 'ready' | 'error';
-    error: string | null;
+    recording_state: ReplayRecordingState;
     entity_key: string;
     tick: number;
     variant: 'side' | 'dock' | 'phone';
@@ -69,15 +69,17 @@ interface ReplayInspectorProps {
 }
 
 /** Entity state panel for one selected entity in Layout replay; reads only `entityStateAt`. */
-export function ReplayInspector({ onPanelRef, picture, config, index, status, error, entity_key, tick, variant, onClose }: ReplayInspectorProps) {
+export function ReplayInspector({ onPanelRef, picture, config, index, recording_state, entity_key, tick, variant, onClose }: ReplayInspectorProps) {
     const { iconLabel, itemLabel, recipeLabel } = useGameNames();
     const chests = config?.chests;
     const item = picture.scene.by_key.get(entity_key);
     const pinned = pinnedOf(picture, new Set([entity_key]));
     const proto = itemPrototypeOf(item);
     const title = pinned !== null ? entityLabelIn(chests, pinned.kind, pinned.id) : proto.name ? iconLabel(proto.name) : entity_key;
-    const state: LayoutEntityReplayState | null = index ? entityStateAt(index, entity_key, tick) : null;
-    const shown_tick = index ? Math.max(0, Math.min(index.recording.end_tick, Math.floor(tick))) : Math.max(0, Math.floor(tick));
+    const state: LayoutEntityReplayState | null = recording_state.kind === 'ready' && index ? entityStateAt(index, entity_key, tick) : null;
+    const shown_tick = recording_state.kind === 'ready' && index
+        ? Math.max(0, Math.min(index.recording.end_tick, Math.floor(tick)))
+        : Math.max(0, Math.floor(tick));
     const subtitle = state?.kind === 'recorded' && state.recipe
         ? recipeLabel(state.recipe)
         : item?.kind === 'box' && item.box.corner
@@ -163,17 +165,21 @@ export function ReplayInspector({ onPanelRef, picture, config, index, status, er
             </Box>
 
             <Box sx={{ p: 1.25, flex: 1, minHeight: 0 }}>
-                {status === 'loading' ? (
+                {recording_state.kind === 'loading' ? (
                     <Typography variant="body2" role="status" sx={{ color: 'var(--studio-quiet)', fontSize: 12.5 }}>
                         Recording this clock’s activity…
                     </Typography>
-                ) : error ? (
+                ) : recording_state.kind === 'failed' ? (
                     <Typography variant="body2" role="status" sx={{ color: 'var(--studio-danger)', fontSize: 12.5 }}>
-                        {error}
+                        {recording_state.message}
                     </Typography>
-                ) : state === null ? (
-                    <Typography variant="body2" sx={{ color: 'var(--studio-quiet)', fontSize: 12.5 }}>
-                        No recording loaded.
+                ) : recording_state.kind === 'empty' ? (
+                    <Typography variant="body2" role="status" sx={{ color: 'var(--studio-quiet)', fontSize: 12.5 }}>
+                        Nothing recorded in this period.
+                    </Typography>
+                ) : recording_state.kind === 'missing' || state === null ? (
+                    <Typography variant="body2" role="status" sx={{ color: 'var(--studio-quiet)', fontSize: 12.5 }}>
+                        No recording available for this clock.
                     </Typography>
                 ) : state.kind === 'unrecorded' ? (() => {
                     const copy = unrecordedCopy(state.reason);

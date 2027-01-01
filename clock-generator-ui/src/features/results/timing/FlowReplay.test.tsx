@@ -303,8 +303,10 @@ it('loops Flow replay playback after exactly one period on a real recording', as
         fireEvent.click(screen.getByRole('button', { name: 'Flow replay' }));
         const tick = () => Number(document.querySelector<HTMLInputElement>('[data-tick-input]')!.value);
         const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
-        // Manual stepping still reaches end_tick (120)
+        // Manual stepping still reaches end_tick (120) and readout shows the period (/ 120, not / 121)
         expect(screen.getByRole('slider', { name: 'Playhead tick scrubber' }).getAttribute('aria-valuemax')).toBe(String(period));
+        expect(document.querySelector('[data-transport]')?.textContent).toContain(`/ ${period}`);
+        expect(document.querySelector('[data-transport]')?.textContent).not.toContain(`/ ${period + 1}`);
 
         // Playing at 1x (60 ticks/s) wraps at exactly 120 ticks (2000 ms), not 121
         fireEvent.click(screen.getByRole('button', { name: 'Play' }));
