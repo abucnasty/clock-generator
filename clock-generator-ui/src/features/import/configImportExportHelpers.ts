@@ -120,6 +120,8 @@ export interface IncomingBuild {
 export interface ConfigImportExportProps {
     profile_storage: StorageLike;
     onEntryStart?: () => void;
+    /** Marks an asynchronous incoming build load (example, file, paste) in the app's shared loading state; returns its idempotent release handle. */
+    onBeginIncomingLoad?: () => () => void;
     ref?: Ref<BuildEntryHandle>;
     /** Null disables Save build file */
     config: Config | null;
