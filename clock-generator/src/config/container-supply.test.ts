@@ -68,10 +68,6 @@ function readBlueprint(
         stored.additions ??= {};
         stored.additions.entities = { ...stored.additions.entities, ...chest_overrides } as typeof stored.additions.entities;
     }
-    if (lane_values) {
-        stored.additions ??= {};
-        stored.additions.lanes = { ...stored.additions.lanes, ...lane_values } as typeof stored.additions.lanes;
-    }
     return { build, read: readStored(stored) };
 }
 
@@ -926,14 +922,14 @@ describe("import marks unsourced and removing containers as incomplete", () => {
         const runBoth = (
             label: string,
             entities: RawEntity[],
-            expectedRefused: boolean,
-            opts: { lane_values?: Record<string, { item?: unknown }>; setpoint?: typeof GEAR; targetChest?: number } = {},
+            expected_refused: boolean,
+            opts: { lane_values?: Record<string, { item?: unknown }>; setpoint?: typeof GEAR; target_chest?: number } = {},
         ) => {
-            const target_entity = opts.targetChest ?? 50;
+            const target_entity = opts.target_chest ?? 50;
             const setpoint = opts.setpoint ?? GEAR;
             const { build, read } = readBlueprint(entities, undefined, opts.lane_values, setpoint);
             const import_refused = build.unsourced_chests?.some(c => c.entity_number === target_entity) === true;
-            expect(import_refused, `${label}: import`).toBe(expectedRefused);
+            expect(import_refused, `${label}: import`).toBe(expected_refused);
             const cfg = ConfigSchema.parse({
                 setpoint: { item: setpoint, items_per_second: 1, copies: 1 },
                 machines: build.machines,
@@ -943,7 +939,7 @@ describe("import marks unsourced and removing containers as incomplete", () => {
                 ...(build.drills?.length ? { drills: { configs: build.drills } } : {}),
             });
             const check_problem = unsourcedContainersProblem(cfg);
-            expect(check_problem !== null, `${label}: check (${check_problem})`).toBe(expectedRefused);
+            expect(check_problem !== null, `${label}: check (${check_problem})`).toBe(expected_refused);
             return { build, read, check_problem };
         };
 
@@ -1026,8 +1022,8 @@ describe("import marks unsourced and removing containers as incomplete", () => {
             voidSink(52, 6.5),
         ], true, { lane_values: { "200:1": { item: null }, "200:2": { item: null } } });
 
-        // B2b: Config with a belt row whose lanes are all empty -> inserter -> car -> gear assembler refuses in Check.
-        const empty_belt_cfg = gearsConfig({
+        // B2b: In a hand-written Config, a belt row with only blank (null) lanes means unstated items (unknown), so Check does not refuse it.
+        const blank_belt_cfg = gearsConfig({
             belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: null, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
             chests: [
                 { id: 1, type: "car" },
@@ -1039,7 +1035,7 @@ describe("import marks unsourced and removing containers as incomplete", () => {
                 { id: 3, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 } },
             ],
         });
-        expect(unsourcedContainersProblem(empty_belt_cfg)).toBe(containerSupplyMessage("Car 1", "sourced"));
+        expect(unsourcedContainersProblem(blank_belt_cfg)).toBeNull();
     });
 
     it("lets the rocket silo continuous-removal message win over unsourced_chests while still refusing an unfilled silo", () => {

@@ -353,7 +353,7 @@ export function unsourcedContainersProblem(config: ContainerSupplyConfig): strin
             let items: readonly ItemRef[] | undefined;
             if (inserter.source.type === "belt") {
                 const belt = config.belts?.find(entry => entry.id === inserter.source.id);
-                if (belt !== undefined) {
+                if (belt?.lanes.some(lane => lane.ingredient !== null)) {
                     const raw = belt.lanes.flatMap(lane => lane.ingredient === null ? [] : [lane.ingredient]);
                     const possible = withSpoilResults(raw, spoilOf);
                     items = lets ? possible.filter(lets) : possible;
