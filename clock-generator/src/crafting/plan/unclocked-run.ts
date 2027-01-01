@@ -664,7 +664,7 @@ export function checkedClock(
         // the identical check may have run for the room's trial on exactly these windows (see clockOfPlan)
         const as_built_run = clock.as_built_run !== null && windows === clock.windows ? clock.as_built_run
             : withWitnessDeciderOrder(witness, () => withFindProductionTrial(() => discardAfterLongRun === undefined
-                ? verifiedCheck("check", ...input, defer_starts ? "long-run" : (extras.through ?? "starts"))
+                ? verifiedCheck("check", ...input, defer_starts ? "long-run-before-pickups" : (extras.through ?? "starts"))
                 : verifiedCheck("check", ...input, discardAfterLongRun)));
         if (as_built_run === null) {
             // A discarded retry can still fail to export. Give the caller that error without publishing a partial check.
@@ -696,7 +696,7 @@ export function checkedClock(
                     withdrawFindCheck(as_built_run.check, "dropped");
                     return null;
                 }
-                kept_run = withWitnessDeciderOrder(witness, () => completedClockCheck(plan, windows, as_built_run));
+                kept_run = withWitnessDeciderOrder(witness, () => completedClockCheck(plan, windows, as_built_run, report));
             }
         }
         if (extras.fewer_wake_ups_than !== undefined) {
@@ -731,9 +731,10 @@ function longRunTicksOf(plan: UnclockedRun): number {
  * on the same plan and windows (those `checkedClock` was given, the loop's windows left out). The check is the one a check
  * run through gives.
  */
-export function completedClockCheck(plan: UnclockedRun, windows: Map<string, OpenRange[]>, run: AsBuiltRun): AsBuiltRun {
+export function completedClockCheck(plan: UnclockedRun, windows: Map<string, OpenRange[]>, run: AsBuiltRun,
+    report?: (checked: number, total: number) => void): AsBuiltRun {
     return completedAsBuiltCheck(plan.config, windows, plan.run.duration.ticks, plan.logger, run, AS_BUILT_START_PHASES, longRunTicksOf(plan),
-        fractionalSwingsOf(plan.run.output_cycle_plan, plan.run.duration.exact_ticks));
+        fractionalSwingsOf(plan.run.output_cycle_plan, plan.run.duration.exact_ticks), false, report);
 }
 
 /**

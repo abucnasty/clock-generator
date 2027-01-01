@@ -87,7 +87,7 @@ describe("loop windows", () => {
                 const has_in_loop = cand.has("inserter:6");
                 if (mode === "discard-in-loop") {
                     if (!has_in_loop) {
-                        expect(through).toBe("long-run");
+                        expect(through).toBe("long-run-before-pickups");
                         return fakeRun(true, 180, 1);
                     }
                     // LongRunDiscard returns true when wakeups >= fewer_wake_ups_than (150).
@@ -96,7 +96,7 @@ describe("loop windows", () => {
                     return fakeRun(true, 160);
                 }
                 if (mode === "complete-fail") {
-                    if (!has_in_loop && through === "long-run") return fakeRun(true, 120, 1);
+                    if (!has_in_loop && through === "long-run-before-pickups") return fakeRun(true, 120, 1);
                     if (has_in_loop) return fakeRun(false, 200);
                     return fakeRun(start === 12, 110);
                 }
@@ -140,7 +140,7 @@ describe("loop windows", () => {
                 const start = cand.get("inserter:5")?.[0]?.start_inclusive ?? -1;
                 if (!primed) return fakeRun(start === 8, 200);
                 // After priming: no placement passes full starts, though phase 8 would hold long-run at 180.
-                if (kind === "loop" && through === "long-run" && start === 8) return fakeRun(true, 180, 1);
+                if (kind === "loop" && through === "long-run-before-pickups" && start === 8) return fakeRun(true, 180, 1);
                 return fakeRun(false, 180);
             });
             const completed = vi.spyOn(trialAsBuilt, "completedAsBuiltCheck").mockImplementation(() => fakeRun(false, 180, 1));
@@ -304,7 +304,7 @@ describe("loop windows", () => {
                     if (phase === 8) {
                         // Hinted phase 8 holds long-run and with in_loop passes at 160 (< 200), but fails full starts without in_loop.
                         if (is_in_loop) return fakeRun(true, 160);
-                        if (through === "long-run") return fakeRun(true, 180, 1);
+                        if (through === "long-run-before-pickups") return fakeRun(true, 180, 1);
                         return fakeRun(false, 180);
                     }
                     if (phase === 4) return fakeRun(!is_in_loop, 120);
@@ -318,6 +318,48 @@ describe("loop windows", () => {
             expect(result.clock_windows["inserter:3"]?.[0]?.start).toBe(4);
             expect(result.ghost_wakeup_windows?.map(it => it.inserter_id)).toEqual(["inserter:1"]);
             expect(i1_screens).toEqual([0, 4, 8, 12]);
+        });
+
+        it("prefers the full-search clock on a wake-up tie, judges recovery on that winner, and names the final search in progress", () => {
+            const { config, shapeOf } = setupGhostHarness();
+            vi.spyOn(loopWindows, "inLoopInserterWindows").mockReturnValue(new Map());
+            const judged_phases: number[] = [];
+            vi.spyOn(trial, "disturbanceTrialVerdictOf").mockImplementation((_cfg, res) => {
+                judged_phases.push(res.clock_windows["inserter:3"]?.[0]?.start ?? -1);
+                return { disturbance_trial: { survives: true } } as ReturnType<typeof trial.disturbanceTrialVerdictOf>;
+            });
+
+            const progress: string[] = [];
+            const i1_screens: number[] = [];
+            vi.spyOn(trialAsBuilt, "verifiedCheck").mockImplementation((kind, _cfg, cand, _c, _l, _p, report) => {
+                report?.(1, 12);
+                const shape = shapeOf(cand);
+                const phase = cand.get("inserter:3")?.[0]?.start_inclusive ?? -1;
+                if (kind === "check") return fakeRun(true, shape === "i1" ? 190 : 250);
+                if (shape === "primary") return fakeRun(phase === 8, 200);
+                if (shape === "both") return fakeRun(phase === 8, 210);
+                if (shape === "i1") {
+                    if (kind === "screen") {
+                        i1_screens.push(phase);
+                        return fakeRun(phase === 0 || phase === 4 || phase === 8, 200);
+                    }
+                    // Exact tie: reused phase 8 and full-search middle phase 4 both cost 150 wakeups/min.
+                    if (phase === 4 || phase === 8) return fakeRun(true, 150);
+                }
+                return fakeRun(false, 250);
+            });
+
+            const result = generateClockForConfig(config, {
+                verify_as_built: true,
+                logger: quiet,
+                onProgressDetail: detail => progress.push(detail),
+            });
+            expect(result.stability_check.as_built?.wake_ups?.wake_ups_per_minute).toBe(150);
+            expect(result.clock_windows["inserter:3"]?.[0]?.start).toBe(4);
+            expect(i1_screens).toEqual([0, 4, 8]);
+            // Recovery is judged on the winning full-search clock (phase 4), not the tied reused clock (phase 8).
+            expect(judged_phases).toEqual([4]);
+            expect(progress.some(line => line.startsWith("Ghost final placement:"))).toBe(true);
         });
 
         it("never takes a reused phase hint for primary or withHandRoomInside", () => {

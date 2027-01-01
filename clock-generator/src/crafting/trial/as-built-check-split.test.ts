@@ -185,9 +185,26 @@ describe("deferred moving pickup phase starts", () => {
             yield phase;
         });
 
-        // Stopped at long-run: moving pickup starts are not run yet.
-        const to_long = runAsBuiltCheck(config, windows, 24, quiet, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS, undefined, false,
+        let fail_pickup = false;
+        const original = planning.runBuild;
+        vi.spyOn(planning, "runBuild").mockImplementation((prepared, options) => {
+            if (options?.moving_pickup_phases !== undefined) {
+                const run = original(prepared, { ...options, moving_pickup_phases: undefined });
+                return fail_pickup ? { ...run, stability_check: { ...run.stability_check, holds: false, actual_output_items: 0 } } : run;
+            }
+            return original(prepared, options);
+        });
+
+        // Ordinary `through: "long-run"` still runs moving pickup starts before stopping.
+        const eager = runAsBuiltCheck(config, windows, 24, quiet, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS, undefined, false,
             "loop-windows", {}, "long-run");
+        expect(eager.check.holds).toBe(true);
+        expect(pickups).toHaveBeenCalledTimes(1);
+        pickups.mockClear();
+
+        // Stopped at long-run before pickups: moving pickup starts are not run yet.
+        const to_long = runAsBuiltCheck(config, windows, 24, quiet, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS, undefined, false,
+            "loop-windows", {}, "long-run-before-pickups");
         expect(to_long.check.holds).toBe(true);
         expect(pickups).not.toHaveBeenCalled();
 
@@ -197,17 +214,14 @@ describe("deferred moving pickup phase starts", () => {
         expect(discarded).toBeNull();
         expect(pickups).not.toHaveBeenCalled();
 
-        // When a moving pickup start fails after a holding long run, long-run wakeups/counters/proof are cleared to match failing before long-run.
-        const original = planning.runBuild;
-        vi.spyOn(planning, "runBuild").mockImplementation((prepared, options) => {
-            if (options?.moving_pickup_phases !== undefined) {
-                const run = original(prepared, { ...options, moving_pickup_phases: undefined });
-                return { ...run, stability_check: { ...run.stability_check, holds: false, actual_output_items: 0 } };
-            }
-            return original(prepared, options);
-        });
-        const failed = completedAsBuiltCheck(config, windows, 24, quiet, to_long, 1);
+        // When a moving pickup start fails after a holding long run, long-run wakeups/counters/proof are restored from the pre-long-run snapshot,
+        // and deferred shifted starts report progress through `report`.
+        fail_pickup = true;
+        const reported: [number, number][] = [];
+        const failed = completedAsBuiltCheck(config, windows, 24, quiet, to_long, 2, FREE_RUNNING_CHECK_TICKS, {}, false,
+            (checked, total) => reported.push([checked, total]));
         expect(pickups).toHaveBeenCalledTimes(1);
+        expect(reported).toEqual([[2, 2]]);
         expect(failed.stock).toBeUndefined();
         expect(failed.check).toMatchObject({
             holds: false,

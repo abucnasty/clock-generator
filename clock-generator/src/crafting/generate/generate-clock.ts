@@ -82,14 +82,9 @@ function generatePlannedClockWith(given: Config, given_options: GenerateClockOpt
     const { backoff_count, ...options } = given_options;
     // the build that is clocked: outside supply gets no window (outside-supply.ts)
     const config = withoutOutsideSupply(given);
-    if (config.overrides?.derive_clock_windows) {
-        return timeStudyWindowsClock(config, options, "prefer_planned");
-    }
+    if (config.overrides?.derive_clock_windows) return timeStudyWindowsClock(config, options, "prefer_planned");
     const plan = unclockedRun(config, options);
-    if (plan.run.output_cycle_plan.exhaust !== undefined) {
-        // results that come too rarely for whole hands in a window cycle: their windows are the arithmetic's (exhaust.ts)
-        return exhaustClockOfPlan(plan, options);
-    }
+    if (plan.run.output_cycle_plan.exhaust !== undefined) return exhaustClockOfPlan(plan, options);
     if (options.shared_windows === true) {
         // only the grouped hands' windows with the takers that open together sharing one; where there are none the clock is the
         // plan's, not checked and not holding, so that the output swings back off to the next count
@@ -461,10 +456,13 @@ function withoutGhostWakeUps(made: MadeClocks, primary: BlueprintGenerationResul
         }
     });
     if (best === primary) return primary;
-    // Where the kept round reused an out-of-loop phase, run one full placement search for its windows and keep the better clock.
+    // Where the kept round reused an out-of-loop phase, run one full placement search for its windows; full search wins on a tie.
     if (best_reused_phase) {
-        const full = tryTaktRetry(plan, () => checkClock(ownPlan(), clock, best_windows, options, { fewer_wake_ups_than: wakeUps(best) }));
-        if (full !== null && fewer(full, best)) best = full;
+        const final_options = options.onProgressDetail === undefined ? options
+            : { ...options, onProgressDetail: (detail: string) => options.onProgressDetail!(`Ghost final placement: ${detail}`) };
+        const full = tryTaktRetry(plan, () => checkClock(ownPlan(), clock, best_windows, final_options));
+        if (full !== null && (full.stability_check.as_built?.holds ?? false)
+            && wakeUps(full) !== undefined && wakeUps(best) !== undefined && wakeUps(full)! <= wakeUps(best)!) best = full;
     }
     const survives = (it: BlueprintGenerationResult) => disturbanceTrialVerdictOf(plan.config, it, plan.logger, options.onProgressDetail).disturbance_trial?.survives === true;
     if (!survives(best) && survives(primary)) {

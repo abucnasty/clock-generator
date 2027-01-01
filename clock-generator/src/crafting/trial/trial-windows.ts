@@ -286,7 +286,7 @@ export function trialWithLoopWindows(
         const hinted_run = defer_hint
             ? withFindProductionTrial(() => verifiedCheck("loop", config, hinted_windows, window_cycle, logger, start_phases,
                 (n, total) => report?.(`Checking the enable windows out of the loop, clock start ${n}/${total}`), LOOP_WINDOW_CHECK_TICKS, undefined,
-                pickup_phase_cycles, "wake-ups", swings, "long-run"))
+                pickup_phase_cycles, "wake-ups", swings, "long-run-before-pickups"))
             : checkOf(hinted_windows, "out of the loop");
         if (!defer_hint && passesAsBefore(hinted_run.check)) {
             logger.log(`Loop enable windows placed one a hand: reused at ${hinted_phase}`);
@@ -308,7 +308,8 @@ export function trialWithLoopWindows(
                 return null;
             }
             const completed = withFindProductionTrial(() => completedAsBuiltCheck(config, hinted_windows, window_cycle_ticks, logger,
-                hinted_run, start_phases, LOOP_WINDOW_CHECK_TICKS, swings, pickup_phase_cycles));
+                hinted_run, start_phases, LOOP_WINDOW_CHECK_TICKS, swings, pickup_phase_cycles,
+                (n, total) => report?.(`Checking the enable windows out of the loop, clock start ${n}/${total}`)));
             if (passesAsBefore(completed.check)) {
                 logger.log(`Loop enable windows placed one a hand: reused at ${hinted_phase}`);
                 logger.log("Loop enable windows: kept");

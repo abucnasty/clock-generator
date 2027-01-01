@@ -1,10 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CoordinatedSourcesNotApplicable, partGroups, sourceControlsOf, tiledWindows, upstreamOrder, type GroupedInserter } from "./coordinated-sources-groups";
 import { localChoiceFromStarts, localChoiceStarts, localChoiceWithCopies, onWindowCycles, type LocalChoiceJudge } from "../search/ordinary/coordinated-sources";
 import { EntityRouteError } from "../clock/enable-control-router";
 import { collectingParts, offerPart, partKey, partsWanted, coordinatedSourcesInputOf, type CoordinatedSourcesPart } from "./coordinated-sources-parts";
+import { compositionTrials, countOf } from "./composition-trials";
 import type { ClockStrategy } from "../clock/clock-strategy";
 import { withMakerLog, type MakerLogEvent } from "../run-log/maker-log";
+import { ConfigSchema } from "../../config";
+import * as planning from "../plan/unclocked-run-build";
+import * as pickupStarts from "../trial/moving-pickup-phase-starts";
 
 const window = (start: number, end: number) => ({ start, end });
 
@@ -358,5 +362,47 @@ describe("the strategy of a part", () => {
         const way = part("staged", 24, { "inserter:1": [window(1, 3)] });
         const input = coordinatedSourcesInputOf([{ alternatives: [{ id: "exhaust", strategy: { id: "exhaust", tuning_method: "calculated" } as ClockStrategy }], parts: [alternative, way] }], ["exhaust"]);
         expect(input.parts.map(it => it.strategy)).toEqual([{ id: "exhaust", tuning_method: "calculated" }, { id: "round_robin_polling", tuning_method: "calculated" }]);
+    });
+});
+
+describe("compositionTrials long-run stop with moving pickup starts", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("refuses a part that holds its long run but fails a moving pickup start before admitting or ranking it", () => {
+        const config = ConfigSchema.parse({
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 0.5, copies: 1 },
+            machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: "normal" as const }, crafting_speed: 1, productivity: 0, prototype: "assembling-machine-2" }],
+            belts: [
+                { id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 1 }] },
+            ],
+            chests: [{ type: "infinity-chest", id: 2, item_filter: [], remove_unfiltered_items: true }],
+            inserters: [
+                { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", stack_size: 2 },
+                { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "fast-inserter" },
+            ],
+        });
+        const quiet_logger = { log: () => { }, warn: () => { }, error: () => { }, debug: () => { } };
+        const made = planning.unclockedRun(config, { logger: quiet_logger });
+        const windows = Object.fromEntries(Array.from(made.unslacked_windows, ([id, ranges]) =>
+            [id, ranges.map(r => ({ start: r.start_inclusive, end: r.end_inclusive }))]));
+        const rec = part("recommended", made.run.duration.ticks, windows);
+
+        const phase = new Map([["inserter:1", [2, 0] as const]]);
+        vi.spyOn(pickupStarts, "movingPickupPhaseStarts").mockImplementation(function* () { yield phase; });
+        const original = planning.runBuild;
+        vi.spyOn(planning, "runBuild").mockImplementation((prepared, options) => {
+            if (options?.moving_pickup_phases !== undefined) {
+                const run = original(prepared, { ...options, moving_pickup_phases: undefined });
+                return { ...run, stability_check: { ...run.stability_check, holds: false, actual_output_items: 0 } };
+            }
+            return original(prepared, options);
+        });
+
+        const trials = compositionTrials(config, made, rec);
+        const trial = trials.trialOf(windows, new Map());
+        expect(trial.holds_to_long_run).toBe(false);
+        expect(countOf(trial)).toBeNull();
+        expect(trial.check_to_long_run).toBeUndefined();
+        expect(trial.result.stability_check.as_built?.failed_pickup_phases).toEqual({ "inserter:1": [2, 0] });
     });
 });

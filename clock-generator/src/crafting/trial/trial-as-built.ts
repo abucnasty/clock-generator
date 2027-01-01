@@ -52,11 +52,11 @@ type AsBuiltCheckInputs = [config: Config, decider_windows: Map<string, OpenRang
 /** Told of the wake-ups and the run once the long run holds, before any start phase: true ends the check there */
 type LongRunDiscard = (wakeups: number, run: AsBuiltRun) => boolean;
 
-type CheckThrough = "long-run" | "starts" | LongRunDiscard;
+type CheckThrough = "long-run" | "long-run-before-pickups" | "starts" | LongRunDiscard;
 
 export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through: LongRunDiscard]): AsBuiltRun | null;
 
-export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: "long-run" | "starts"]): AsBuiltRun;
+export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: "long-run" | "long-run-before-pickups" | "starts"]): AsBuiltRun;
 
 export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: CheckThrough]): AsBuiltRun | null {
     return executeAsBuiltCheck(undefined, ...args);
@@ -64,7 +64,7 @@ export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: Check
 
 /** Internal opt-in entry for the verifier. Use instead of, never after, the ordinary call. */
 type Observation<T = AsBuiltRun | null> = { run: T; trace: StartTrace };
-export function observedAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: "long-run" | "starts"]): Observation<AsBuiltRun>;
+export function observedAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: "long-run" | "long-run-before-pickups" | "starts"]): Observation<AsBuiltRun>;
 export function observedAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: CheckThrough]): Observation;
 export function observedAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: CheckThrough]): Observation {
     const [, , cycle, , requested = AS_BUILT_START_PHASES, , ticks = FREE_RUNNING_CHECK_TICKS,
@@ -81,8 +81,10 @@ export function observedAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: 
     return { run, trace };
 }
 
-/** Pre-long-run check snapshot for a check stopped at `through: "long-run"` so deferred pickup failure matches failing before `long_run`. */
+/** Pre-long-run check snapshot for a check stopped before pickups so deferred pickup failure matches failing before `long_run`. */
 const pre_long_run_checks = new WeakMap<AsBuiltStabilityCheck, AsBuiltStabilityCheck>();
+/** Checks stopped with `through: "long-run-before-pickups"` whose moving pickup starts still have to run on completion. */
+const deferred_pickup_checks = new WeakSet<AsBuiltStabilityCheck>();
 
 function initialCheckOf(result: TrialRun, confirmation_cut?: AsBuiltStabilityCheck["confirmation_cut"]): AsBuiltStabilityCheck {
     const check: AsBuiltStabilityCheck = {
@@ -227,8 +229,16 @@ function executeAsBuiltCheck(
         }
     }
     if (through === "long-run" && check.holds) {
+        const failed = runMovingPickupStarts(config, decider_windows, window_cycle_ticks, logger, result, check, pre_check,
+            initial_start_phases, strict, swings, trace, pickup_phase_cycles, reuse_pickups);
+        if (failed !== null) return failed;
+        if (trace) trace.mode = "long_run_only";
+        return { result, check, stock };
+    }
+    if (through === "long-run-before-pickups" && check.holds) {
         if (trace) trace.mode = "long_run_only";
         pre_long_run_checks.set(check, pre_check);
+        deferred_pickup_checks.add(check);
         return { result, check, stock };
     }
     const wakeups = check.wake_ups?.wake_ups_per_minute;
@@ -290,7 +300,7 @@ function startPhaseTotalOf(window_cycle_ticks: number, counter: SubtickWindowCyc
 export function completedAsBuiltCheck(
     config: Config, decider_windows: Map<string, OpenRange[]>, window_cycle_ticks: number, logger: Logger,
     run: AsBuiltRun, start_phases = AS_BUILT_START_PHASES, long_run_ticks = FREE_RUNNING_CHECK_TICKS, swings: FractionalSwings = {},
-    pickup_phase_cycles = false,
+    pickup_phase_cycles = false, report?: (checked: number, total: number) => void,
 ): AsBuiltRun {
     const owner = recording();
     if (owner) {
@@ -303,13 +313,13 @@ export function completedAsBuiltCheck(
                 { kind: "continue", phases: start_phases, ticks: long_run_ticks, wait: activeOutputSwingPass(config)?.wait },
                 prior.plan.proposal, prior);
             const result = observedCompletedAsBuiltCheck(prior, config, decider_windows, window_cycle_ticks,
-                logger, run, start_phases, long_run_ticks, swings, pickup_phase_cycles);
+                logger, run, start_phases, long_run_ticks, swings, pickup_phase_cycles, report);
             if (result.run !== run) recordStarts(plan, result, config, controls, run);
             return result.run;
         }
         owner.emit({ kind: "gap", reason: "unbound continuation" });
     }
-    return finishCheck(undefined, config, decider_windows, window_cycle_ticks, logger, run, start_phases, long_run_ticks, swings, pickup_phase_cycles);
+    return finishCheck(undefined, config, decider_windows, window_cycle_ticks, logger, run, start_phases, long_run_ticks, swings, pickup_phase_cycles, report);
 }
 
 /** Continue only the exact long-run result captured by this attempt. Do not attach an earlier trace by ID. */
@@ -334,7 +344,8 @@ export function observedCompletedAsBuiltCheck(
     const trace: StartTrace = {
         period, long_run_ticks: ticks, pickup_phase_cycles: source.pickup_phase_cycles || pickup_phase_cycles,
         mode: "initial", counter, requested_phases: phases,
-        pickups: [],
+        pickups: source.pickups.map(p => ({ reused: true, phases: p.phases && Object.fromEntries(
+            Object.entries(p.phases).map(([id, pair]) => [id, [pair[0], pair[1]] as const] as const)) })),
         ...(source.interval && { interval: { ...source.interval } }),
         requested_offsets: sampledOffsetsOf(period, counter, phases), judged_offsets: [0],
         reused_first_span: true, reused_long_run: true,
@@ -355,14 +366,71 @@ function finishCheck(
     long_run_ticks: number = FREE_RUNNING_CHECK_TICKS,
     swings: FractionalSwings = {},
     pickup_phase_cycles: boolean = false,
+    report?: (checked: number, total: number) => void,
 ): AsBuiltRun {
     if (!run.check.holds) return run;
     // what follows sets and deletes fields of the check, never inside one
     const check = { ...run.check };
     carryFindPreview(run.check, check);
+    const pickups_deferred = deferred_pickup_checks.has(run.check);
     const pre_check = pre_long_run_checks.get(run.check) ?? initialCheckOf(run.result, run.check.confirmation_cut);
-    return afterTheLongRun(config, withChestDrillWindows(config, decider_windows, window_cycle_ticks), window_cycle_ticks, logger, start_phases, undefined,
-        long_run_ticks, { ...run, check }, swings, undefined, trace, pickup_phase_cycles, false, pre_check, start_phases);
+    return afterTheLongRun(config, withChestDrillWindows(config, decider_windows, window_cycle_ticks), window_cycle_ticks, logger, start_phases, report,
+        long_run_ticks, { ...run, check }, swings, undefined, trace, pickup_phase_cycles, false, pre_check, start_phases, pickups_deferred);
+}
+
+function runMovingPickupStarts(
+    config: Config,
+    decider_windows: Map<string, OpenRange[]>,
+    window_cycle_ticks: number,
+    logger: Logger,
+    result: TrialRun,
+    check: AsBuiltStabilityCheck,
+    pre_check: AsBuiltStabilityCheck,
+    initial_start_phases: number,
+    strict: boolean,
+    swings: FractionalSwings,
+    trace: StartTrace | undefined,
+    pickup_phase_cycles: boolean,
+    reuse_pickups: boolean,
+): AsBuiltRun | null {
+    let checked = 0;
+    for (const phases of movingPickupPhaseStarts(config)) {
+        trace?.pickups.push({
+            phases: Object.fromEntries(Array.from(phases, ([id, pair]) => [id, [pair[0], pair[1]] as const] as const)),
+            reused: reuse_pickups,
+        });
+        checked++;
+        if (reuse_pickups) continue;
+        const shifted = withTickPurpose("start_phase", () => firstClockSpan(config, decider_windows, window_cycle_ticks, logger,
+            { ...swings, moving_pickup_phases: phases, factorio_states: false, ...(pickup_phase_cycles && { disturbance_trial:
+                { loss: { kind: "none" }, window_cycle_ticks, expected_output_items: result.stability_check.expected_output_items } }) }));
+        const judged = overItsCycle(shifted);
+        const amount = strict ? measuredAmountOf(judged) : null;
+        if (!judged.holds || amount?.target_production.valid === false) {
+            withdrawFindCheck(check, "start failed");
+            const failed: AsBuiltStabilityCheck = {
+                ...pre_check,
+                [clock_run_proof]: pre_check[clock_run_proof],
+                pickup_phase_starts_checked: checked,
+            };
+            recordFailure(failed, judged, amount, { failed_pickup_phases: Object.fromEntries(phases) }, {
+                full_output_chests: shifted.stability_check.full_output_chests,
+                export_shortfalls: shifted.stability_check.export_shortfalls ?? judged.export_shortfalls,
+            });
+            failed.failed_start_offset = 0;
+            if (trace) {
+                trace.mode = "initial";
+                trace.reused_long_run = false;
+                trace.judged_offsets = [0];
+                trace.effective_phases = initial_start_phases;
+                delete trace.interval;
+                delete trace.exhaustive;
+            }
+            return { result, check: failed, stock: undefined };
+        }
+    }
+    if (checked > 0) check.pickup_phase_starts_checked = checked;
+    return null;
 }
 
 /**
@@ -386,47 +454,10 @@ function afterTheLongRun(
     reuse_pickups: boolean = false,
     pre_check: AsBuiltStabilityCheck = initialCheckOf(result, check.confirmation_cut),
     initial_start_phases: number = start_phases,
+    run_pickups: boolean = true,
 ): AsBuiltRun {
-    const checkPickups = (): AsBuiltRun | null => {
-        let checked = 0;
-        for (const phases of movingPickupPhaseStarts(config)) {
-            trace?.pickups.push({
-                phases: Object.fromEntries(Array.from(phases, ([id, pair]) => [id, [pair[0], pair[1]] as const] as const)),
-                reused: reuse_pickups,
-            });
-            checked++;
-            if (reuse_pickups) continue;
-            const shifted = withTickPurpose("start_phase", () => firstClockSpan(config, decider_windows, window_cycle_ticks, logger,
-                { ...swings, moving_pickup_phases: phases, factorio_states: false, ...(pickup_phase_cycles && { disturbance_trial:
-                    { loss: { kind: "none" }, window_cycle_ticks, expected_output_items: result.stability_check.expected_output_items } }) }));
-            const judged = overItsCycle(shifted);
-            const amount = strict ? measuredAmountOf(judged) : null;
-            if (!judged.holds || amount?.target_production.valid === false) {
-                withdrawFindCheck(check, "start failed");
-                const failed: AsBuiltStabilityCheck = {
-                    ...pre_check,
-                    [clock_run_proof]: pre_check[clock_run_proof],
-                    pickup_phase_starts_checked: checked,
-                };
-                recordFailure(failed, judged, amount, { failed_pickup_phases: Object.fromEntries(phases) }, {
-                    full_output_chests: shifted.stability_check.full_output_chests,
-                    export_shortfalls: shifted.stability_check.export_shortfalls ?? judged.export_shortfalls,
-                });
-                failed.failed_start_offset = 0;
-                if (trace) {
-                    trace.mode = "initial";
-                    trace.reused_long_run = false;
-                    trace.judged_offsets = [0];
-                    trace.effective_phases = initial_start_phases;
-                    delete trace.interval;
-                    delete trace.exhaustive;
-                }
-                return { result, check: failed, stock: undefined };
-            }
-        }
-        if (checked > 0) check.pickup_phase_starts_checked = checked;
-        return null;
-    };
+    const checkPickups = () => !run_pickups ? null : runMovingPickupStarts(config, decider_windows, window_cycle_ticks, logger, result, check,
+        pre_check, initial_start_phases, strict, swings, trace, pickup_phase_cycles, reuse_pickups);
     const counter = wholeCounterOf(window_cycle_ticks, swings.exact_window_cycle);
     const start_shifts = startShiftsOf(window_cycle_ticks, counter, start_phases);
     const total = startPhaseTotalOf(window_cycle_ticks, counter, start_phases);
@@ -597,7 +628,7 @@ function confirmedBuildOf(config: Config, windows: AsBuiltCheckInputs[1], cycle:
 }
 
 type Kind = OrdinaryPass["kind"];
-export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, through?: "long-run" | "starts"]): AsBuiltRun;
+export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, through?: "long-run" | "long-run-before-pickups" | "starts"]): AsBuiltRun;
 export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, through?: CheckThrough]): AsBuiltRun | null;
 export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, through?: CheckThrough]): AsBuiltRun | null {
     // a screen that fails is dropped by whoever asked for it, so its long run ends where it fails
