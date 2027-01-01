@@ -22,7 +22,7 @@ import { recordingContext } from '@/test/routeScenes';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { buildPictureOf, keptPictureOf, type BuildPicture } from '@/utils/layoutBuildPicture';
 import { routeLocatorOf } from '@/utils/layoutRouteCanvas';
-import { panIntoView, routeFitOf } from '@/utils/layoutRouteCamera';
+import { nextSubjectOf, panIntoView, routeFitOf } from '@/utils/layoutRouteCamera';
 import * as client from '@/worker/timelineClient';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { buildExampleLayout, type ExampleAnswers } from '../../../../scripts/example-layout';
@@ -41,7 +41,12 @@ if (cable_read.kind !== 'read' || cable_read.status !== 'ready') throw new Error
 const cable_config = cable_read.config;
 const cable_picture = buildPictureOf(keptPictureOf({ build: cable_build, read: cable_read }))!;
 
-function chemicalSample() {
+function once<T>(make: () => T): () => T {
+    let cached: T | undefined;
+    return () => (cached ??= make());
+}
+
+const chemicalSample = once(() => {
     const { profile, template, bonuses } = allResearch as engine.ImportInputs['research'];
     const inputs: engine.ImportInputs = { research: { profile, template, bonuses }, answers: {}, setpoint: { copies: 1 } };
     const text = chemicalScaffold.trim();
@@ -54,7 +59,32 @@ function chemicalSample() {
     const read = engine.readLayoutBuild(saved, factorio_data);
     if (read.kind !== 'read' || read.status !== 'ready') throw new Error(read.kind);
     return { build: saved, read, config: read.config, picture: buildPictureOf(keptPictureOf({ build: saved, read }))! };
-}
+});
+
+const productionSample = once(() => {
+    const built = buildExampleLayout('production-science', productionBlueprint, JSON.parse(productionAnswers) as ExampleAnswers, factorio_data);
+    return { ...built, config: built.read.config, picture: buildPictureOf(keptPictureOf({ build: built.build, read: built.read }))! };
+});
+
+const agriculturalSample = once(() => {
+    const built = buildExampleLayout('agriculture-science', agriculturalBlueprint, JSON.parse(agriculturalAnswers) as ExampleAnswers, factorio_data);
+    return { ...built, config: built.read.config, picture: buildPictureOf(keptPictureOf({ build: built.build, read: built.read }))! };
+});
+
+const ldsSample = once(() => {
+    const { profile, template, bonuses } = allResearch as engine.ImportInputs['research'];
+    const chest_inputs: engine.ImportInputs = { research: { profile, template, bonuses }, answers: {}, setpoint: { copies: 1 } };
+    const chest_bp = ldsChestScaffold.trim();
+    const chest_pasted = engine.importBlueprint(chest_bp, chest_inputs, factorio_data);
+    if (chest_pasted.kind === 'problem') throw new Error(chest_pasted.problem);
+    const chest_build = engine.layoutBuildOfPaste(
+        chest_bp, { ...chest_inputs, setpoint: { copies: 1, item: chest_pasted.suggested_target!.target.item } }, chest_pasted, factorio_data, { items_per_second: 40 },
+    );
+    if ('kind' in chest_build) throw new Error(chest_build.problem);
+    const chest_read = engine.readLayoutBuild(chest_build, factorio_data);
+    if (chest_read.kind !== 'read' || chest_read.status !== 'ready') throw new Error(chest_read.kind);
+    return { build: chest_build, read: chest_read, config: chest_read.config, picture: buildPictureOf(keptPictureOf({ build: chest_build, read: chest_read }))! };
+});
 
 const clockOf = (fields: Partial<ClockAlternativeView> = {}, base = viewOf(AUTOMATION_240, 'time_study_windows')): ClockAlternativeView => ({
     ...base,
@@ -678,8 +708,11 @@ describe('LayoutReplay in TimingResults', () => {
             }
             const slider = screen.getByRole('slider', { name: 'Replay tick slider' });
             fireEvent.keyDown(slider, { key: 'Home' });
-            fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Replay speed' }));
-            fireEvent.click(screen.getByRole('option', { name: speed }));
+            const speed_select = screen.getByRole('combobox', { name: 'Replay speed' });
+            if (speed_select.textContent?.trim() !== speed) {
+                fireEvent.mouseDown(speed_select);
+                fireEvent.click(screen.getByRole('option', { name: speed }));
+            }
             fireEvent.click(screen.getByRole('button', { name: 'Play' }));
             // Frame 1 anchors at 0; Frame 2 paints `expected_shown`; then wall clock advances `gap_ms` with NO frame painted.
             act(() => { flushFrames(0, 1); flushFrames(paint_ms, 1); });
@@ -790,17 +823,15 @@ describe('LayoutReplay in TimingResults', () => {
     };
 
     it('opens the entity panel for machine, inserter, drill, chest and belt with exact entityStateAt values across real builds', async () => {
-        installRealRecordingSpy();
+        const recSpy = installRealRecordingSpy();
 
         // 1. Production science build: real drill, chest, machine, inserter, and belt
-        const prod = buildExampleLayout('production-science', productionBlueprint, JSON.parse(productionAnswers) as ExampleAnswers, factorio_data);
-        const prod_picture = buildPictureOf(keptPictureOf({ build: prod.build, read: prod.read }))!;
-        const prod_rec = engine.recordSimulationTimeline({
-            config: prod.read.config, mode: 'clock', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
-        });
-        const prod_index = createLayoutReplayIndex(prod_picture, prod_rec, prod.read.config);
+        const prod = productionSample();
+        const prod_picture = prod.picture;
+        const view = await openLayoutReplay({ config: prod.config, build_picture: prod_picture });
+        const prod_rec = await recSpy.mock.results.at(-1)!.value as engine.TimelineRecording;
+        const prod_index = createLayoutReplayIndex(prod_picture, prod_rec, prod.config);
 
-        const view = await openLayoutReplay({ config: prod.read.config, build_picture: prod_picture });
         const tickInput = () => document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')!;
         const seekTo = (t: number) => {
             fireEvent.change(tickInput(), { target: { value: String(t) } });
@@ -846,15 +877,13 @@ describe('LayoutReplay in TimingResults', () => {
         view.unmount();
 
         // 2. Agricultural burner build: machine (fuel items + burning MJ + craft/bonus + events) and recorded chest
-        const agri = buildExampleLayout('agriculture-science', agriculturalBlueprint, JSON.parse(agriculturalAnswers) as ExampleAnswers, factorio_data);
-        const agri_picture = buildPictureOf(keptPictureOf({ build: agri.build, read: agri.read }))!;
-        const agri_rec = engine.recordSimulationTimeline({
-            config: agri.read.config, mode: 'clock', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
-        });
-        const agri_index = createLayoutReplayIndex(agri_picture, agri_rec, agri.read.config);
+        const agri = agriculturalSample();
+        const agri_picture = agri.picture;
+        await openLayoutReplay({ config: agri.config, build_picture: agri_picture });
+        const agri_rec = await recSpy.mock.results.at(-1)!.value as engine.TimelineRecording;
+        const agri_index = createLayoutReplayIndex(agri_picture, agri_rec, agri.config);
         const craft_ev = agri_rec.events.find(e => e.kind === 'craft-start' || e.kind === 'craft-complete' || e.kind === 'produce')!;
         const burner_key = agri_picture.keys.get(craft_ev.entity_id)![0];
-        await openLayoutReplay({ config: agri.read.config, build_picture: agri_picture });
         seekTo(craft_ev.tick);
         clickEntity(agri_picture, burner_key);
         const burner_panel = document.querySelector('[data-replay-panel]')!;
@@ -1018,15 +1047,14 @@ describe('LayoutReplay in TimingResults', () => {
     });
 
     it('keeps drill, chest and belt panels in 8x lockstep with real recordings across buffer, stock and transfer changes', async () => {
-        installRealRecordingSpy();
+        const recSpy = installRealRecordingSpy();
 
         // 1. Production science: drill buffer + state and belt local transfers at 8x
-        const prod = buildExampleLayout('production-science', productionBlueprint, JSON.parse(productionAnswers) as ExampleAnswers, factorio_data);
-        const prod_picture = buildPictureOf(keptPictureOf({ build: prod.build, read: prod.read }))!;
-        const prod_rec = engine.recordSimulationTimeline({
-            config: prod.read.config, mode: 'clock', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
-        });
-        const prod_index = createLayoutReplayIndex(prod_picture, prod_rec, prod.read.config);
+        const prod = productionSample();
+        const prod_picture = prod.picture;
+        const prod_view = await openLayoutReplay({ config: prod.config, build_picture: prod_picture });
+        const prod_rec = await recSpy.mock.results.at(-1)!.value as engine.TimelineRecording;
+        const prod_index = createLayoutReplayIndex(prod_picture, prod_rec, prod.config);
         const drill_key = prod_picture.keys.get('drill:1')![0];
         const drill_t0 = entityStateAt(prod_index, drill_key, 0);
         let drill_changed_tick = -1;
@@ -1039,7 +1067,6 @@ describe('LayoutReplay in TimingResults', () => {
         }
         expect(drill_changed_tick).toBeGreaterThan(0);
 
-        const prod_view = await openLayoutReplay({ config: prod.read.config, build_picture: prod_picture });
         clickEntity(prod_picture, drill_key);
         fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Replay speed' }));
         fireEvent.click(screen.getByRole('option', { name: '8×' }));
@@ -1085,25 +1112,15 @@ describe('LayoutReplay in TimingResults', () => {
         prod_view.unmount();
 
         // 2. Real buffer-chest scaffold (LDS): chest stock and local transfer events at 8x
-        const { profile, template, bonuses } = allResearch as engine.ImportInputs['research'];
-        const chest_inputs: engine.ImportInputs = { research: { profile, template, bonuses }, answers: {}, setpoint: { copies: 1 } };
-        const chest_bp = ldsChestScaffold.trim();
-        const chest_pasted = engine.importBlueprint(chest_bp, chest_inputs, factorio_data);
-        if (chest_pasted.kind === 'problem') throw new Error(chest_pasted.problem);
-        const chest_build = engine.layoutBuildOfPaste(
-            chest_bp, { ...chest_inputs, setpoint: { copies: 1, item: chest_pasted.suggested_target!.target.item } }, chest_pasted, factorio_data, { items_per_second: 40 },
-        );
-        if ('kind' in chest_build) throw new Error(chest_build.problem);
-        const chest_read = engine.readLayoutBuild(chest_build, factorio_data);
-        if (chest_read.kind !== 'read' || chest_read.status !== 'ready') throw new Error(chest_read.kind);
-        const chest_picture = buildPictureOf(keptPictureOf({ build: chest_build, read: chest_read }))!;
+        const lds = ldsSample();
+        const chest_picture = lds.picture;
         const chestSpy = installRealRecordingSpy();
-        await openLayoutReplay({ config: chest_read.config, build_picture: chest_picture });
+        await openLayoutReplay({ config: lds.config, build_picture: chest_picture });
         fireEvent.click(screen.getByRole('button', { name: 'Plan' }));
         await waitFor(() => expect(screen.getByRole('button', { name: 'Play' })).not.toHaveProperty('disabled', true));
         act(() => flushFrames(16));
         const chest_rec = await chestSpy.mock.results.at(-1)!.value as engine.TimelineRecording;
-        const chest_index = createLayoutReplayIndex(chest_picture, chest_rec, chest_read.config);
+        const chest_index = createLayoutReplayIndex(chest_picture, chest_rec, lds.config);
         const chest_row = chest_rec.entities.find(e => e.type === 'chest' && e.signals.some(s => s.group === 'inventory'))!;
         const chest_key = chest_picture.keys.get(chest_row.id)![0];
         const chest_t0 = entityStateAt(chest_index, chest_key, 0);
@@ -1291,14 +1308,34 @@ describe('LayoutReplay in TimingResults', () => {
         const stage_h = 360;
         vi.spyOn(surface, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, stage_w, stage_h));
 
-        const reading_order = [...chem.picture.scene.items]
-            .map((item, order) => ({ item, order, cx: (item.rect.min_x + item.rect.max_x) / 2, cy: (item.rect.min_y + item.rect.max_y) / 2 }))
-            .sort((a, b) => a.cy - b.cy || a.cx - b.cx || a.order - b.order);
-        const top_item = reading_order[0].item;
-        const far_item = reading_order.at(-1)!.item;
-        const top_idx = 0;
-        const far_idx = reading_order.length - 1;
+        const stops = chem.picture.scene.items.map((item, order) => ({
+            key: item.key,
+            order,
+            x: (item.rect.min_x + item.rect.max_x) / 2,
+            y: (item.rect.min_y + item.rect.max_y) / 2,
+        }));
+        const reading_order = [...stops].sort((a, b) => a.y - b.y || a.x - b.x || a.order - b.order);
+        const top_item = chem.picture.scene.by_key.get(reading_order[0].key)!;
+        const walkUntil = (start_key: string, arrow: 'ArrowDown' | 'ArrowUp', min_dy: number) => {
+            let cur = stops.find(s => s.key === start_key)!;
+            let steps = 0;
+            const start_y = chem.picture.scene.by_key.get(start_key)!.rect.min_y;
+            while (steps < 40) {
+                const next = nextSubjectOf(stops, cur, arrow);
+                if (next === null) break;
+                cur = next;
+                steps += 1;
+                const cur_y = chem.picture.scene.by_key.get(cur.key)!.rect.min_y;
+                if ((arrow === 'ArrowDown' ? cur_y - start_y : start_y - cur_y) >= min_dy) break;
+            }
+            return { item: chem.picture.scene.by_key.get(cur.key)!, steps };
+        };
+        const down_first = walkUntil(top_item.key, 'ArrowDown', 20);
+        const far_item = down_first.item;
         expect(far_item.rect.min_y - top_item.rect.min_y).toBeGreaterThanOrEqual(20);
+        const up_back = walkUntil(far_item.key, 'ArrowUp', 20);
+        const up_item = up_back.item;
+        expect(far_item.rect.min_y - up_item.rect.min_y).toBeGreaterThanOrEqual(20);
 
         // Zoom in until scale >= 24 px/tile
         const fit = routeFitOf(chem.picture.scene.bounds, { width: stage_w, height: stage_h })!;
@@ -1317,12 +1354,12 @@ describe('LayoutReplay in TimingResults', () => {
 
         // Select the first entity in reading order via keyboard navigation and Enter
         act(() => { frame.focus(); });
-        for (let i = 0; i <= top_idx; i++) fireEvent.keyDown(frame, { key: 'PageDown' });
+        fireEvent.keyDown(frame, { key: 'PageDown' });
         fireEvent.keyDown(frame, { key: 'Enter' });
         expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(top_item.key);
 
-        // Move focus to the distant entity at the end of reading order without Enter, then click its visible centre
-        for (let i = top_idx; i < far_idx; i++) fireEvent.keyDown(frame, { key: 'PageDown' });
+        // Move focus down at least 20 tiles without Enter, then click its visible centre
+        for (let i = 0; i < down_first.steps; i++) fireEvent.keyDown(frame, { key: 'ArrowDown' });
         expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(top_item.key);
         const far_ring = lastRect();
         const click_x = far_ring.x + far_ring.w / 2;
@@ -1336,38 +1373,34 @@ describe('LayoutReplay in TimingResults', () => {
         fireEvent.pointerUp(surface, { clientX: click_x, clientY: click_y, button: 0, pointerId: 21 });
         expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(far_item.key);
 
-        // With the distant entity selected, move keyboard focus back to the top entity, zoom '+' until it leaves the viewport, then press Enter
+        // With the distant entity selected, move keyboard focus back north at least 20 tiles (near top edge), zoom '+' until it leaves the viewport, then press Enter
         act(() => { frame.focus(); });
-        for (let i = far_idx; i > top_idx; i--) fireEvent.keyDown(frame, { key: 'PageUp' });
+        for (let i = 0; i < up_back.steps; i++) fireEvent.keyDown(frame, { key: 'ArrowUp' });
         expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(far_item.key);
-        // Pan top_item near the top edge, then zoom '+' about centre so top_item leaves the viewport above y < 0
-        const before_drag = lastRect();
-        fireEvent.pointerDown(surface, { clientX: 500, clientY: 180, button: 0, pointerId: 22 });
-        fireEvent.pointerMove(surface, { clientX: 500, clientY: 180 + (30 - (before_drag.y + before_drag.h / 2)), button: 0, pointerId: 22 });
-        fireEvent.pointerUp(surface, { clientX: 500, clientY: 180 + (30 - (before_drag.y + before_drag.h / 2)), button: 0, pointerId: 22 });
-        // Re-focus top_item's ring by navigating off and back? No: top_item is already focused_key!
-        // Restore ring without moving: Tab back into frame (onEnter sets by_keys) OR keep focus on top_item via PageDown+PageUp then zoom directly from its already-off-centre position:
-        act(() => { frame.focus(); });
-        fireEvent.keyDown(frame, { key: 'PageDown' });
-        fireEvent.keyDown(frame, { key: 'PageUp' });
-        // top_item is near top edge (y ~ 24 because it came from below); zoom '+' several times so it leaves above y < 0
         for (let i = 0; i < 6; i++) fireEvent.keyDown(frame, { key: '+' });
         const zoomed_ring = lastRect();
         expect(zoomed_ring.y + zoomed_ring.h).toBeLessThan(20);
-        // Press Enter -> selection changes far_item -> top_item; even though ring already stood on top_item, it must now be framed!
+        // Press Enter -> selection changes to the focused entity; even though the ring already stood on it, it must now be framed
         fireEvent.keyDown(frame, { key: 'Enter' });
-        expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(top_item.key);
+        expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(up_item.key);
         const framed_after_enter = lastRect();
         // Focus ring is drawn with 4 px padding outside the entity's footprint (`PAN_MARGIN = 24` -> ring top >= 20)
         expect(framed_after_enter.y + 4).toBeGreaterThanOrEqual(23.5);
         expect(framed_after_enter.y + framed_after_enter.h - 4).toBeLessThanOrEqual(stage_h - 23.5);
 
-        // Sequence 3 (Pointer press rule): mid-press stage resize waits until release; click still hits press-start entity;
-        // if the user drags instead, manual drag wins and queued resize move is dropped.
-        for (let i = top_idx; i < far_idx; i++) fireEvent.keyDown(frame, { key: 'PageDown' });
+        // Mid-press stage resize waits until release; click still hits the press-start entity,
+        // and release frames it back inside the narrowed 664 px right margin.
+        for (let i = 0; i < up_back.steps; i++) fireEvent.keyDown(frame, { key: 'ArrowDown' });
         const press_ring = lastRect();
-        const px = press_ring.x + press_ring.w / 2;
+        const ring_cx = press_ring.x + press_ring.w / 2;
         const py = press_ring.y + press_ring.h / 2;
+        const px = 760;
+        const shift_x = px - ring_cx;
+        fireEvent.pointerDown(surface, { clientX: 300, clientY: 180, button: 0, pointerId: 22 });
+        fireEvent.pointerMove(surface, { clientX: 300 + shift_x, clientY: 180, button: 0, pointerId: 22 });
+        fireEvent.pointerUp(surface, { clientX: 300 + shift_x, clientY: 180, button: 0, pointerId: 22 });
+        expect(px + (press_ring.w - 8) / 2).toBeGreaterThan(664 - 22);
+
         fireEvent.pointerDown(surface, { clientX: px, clientY: py, button: 0, pointerId: 23 });
         // Resize arrives while pointer is held down -> must NOT move camera before release
         stage_w = 664;
@@ -1664,24 +1697,14 @@ describe('LayoutReplay in TimingResults', () => {
         view.unmount();
 
         // Finite buffer chest keeps "a / b" because its limit is physical chest capacity
-        const { profile, template, bonuses } = allResearch as engine.ImportInputs['research'];
-        const chest_inputs: engine.ImportInputs = { research: { profile, template, bonuses }, answers: {}, setpoint: { copies: 1 } };
-        const chest_bp = ldsChestScaffold.trim();
-        const chest_pasted = engine.importBlueprint(chest_bp, chest_inputs, factorio_data);
-        if (chest_pasted.kind === 'problem') throw new Error(chest_pasted.problem);
-        const chest_build = engine.layoutBuildOfPaste(
-            chest_bp, { ...chest_inputs, setpoint: { copies: 1, item: chest_pasted.suggested_target!.target.item } }, chest_pasted, factorio_data, { items_per_second: 40 },
-        );
-        if ('kind' in chest_build) throw new Error(chest_build.problem);
-        const chest_read = engine.readLayoutBuild(chest_build, factorio_data);
-        if (chest_read.kind !== 'read' || chest_read.status !== 'ready') throw new Error(chest_read.kind);
-        const chest_picture = buildPictureOf(keptPictureOf({ build: chest_build, read: chest_read }))!;
+        const lds = ldsSample();
+        const chest_picture = lds.picture;
         const chest_rec = engine.recordSimulationTimeline({
-            config: chest_read.config, mode: 'plan', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
+            config: lds.config, mode: 'plan', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
         });
         const chest_row = chest_rec.entities.find(e => e.type === 'chest' && e.signals.some(s => s.group === 'inventory' && s.limit !== undefined))!;
         const chest_key = chest_picture.keys.get(chest_row.id)![0];
-        const lds_view = await openLayoutReplay({ config: chest_read.config, build_picture: chest_picture });
+        const lds_view = await openLayoutReplay({ config: lds.config, build_picture: chest_picture });
         clickEntity(chest_picture, chest_key);
         const chest_stocks = [...document.querySelectorAll('[data-panel-stock]')];
         expect(chest_stocks.length).toBeGreaterThan(0);
