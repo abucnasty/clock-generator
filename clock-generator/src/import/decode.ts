@@ -27,11 +27,13 @@ export type DecodeOutcome =
     | { kind: "problem"; problem: DecodeProblem }
     | { kind: "blueprint"; version: GameVersion | null; entities: BlueprintEntityRead[]; tiles?: BlueprintTile[]; circuit_wires?: true };
 
+export type DecodedBlueprint = Extract<DecodeOutcome, { kind: "blueprint" }>;
+
 export type BlueprintTile = { name: string; position: { x: number; y: number } };
 
 type Json = Record<string, unknown>;
 
-/** A part of the blueprint is not what the game writes; caught in `decodeBlueprint` and never seen outside it */
+/** A part of the blueprint is not what the game writes; caught in `decodeBlueprintJson` and never seen outside it */
 class Refused extends Error {}
 
 const PART = 2 ** 16;
@@ -193,7 +195,8 @@ function readInventoryKey(entity: Json, key: string): InventoryRead | undefined 
     return value === undefined || value === null ? undefined : readInventory(requireRecord(value));
 }
 
-function readEntity(raw: unknown): BlueprintEntityRead {
+/** An entity with the defaults that the game leaves out. It throws where a value is not what the game writes. */
+export function readEntity(raw: unknown): BlueprintEntityRead {
     const entity = requireRecord(raw);
     const position = requireRecord(field(entity, "position"));
     const entity_number = field(entity, "entity_number");
@@ -295,20 +298,37 @@ function wiredOf(wires: unknown): Set<number> {
 export const isCircuitWire = (row: readonly unknown[]): boolean =>
     [row[1], row[3]].some(connector => typeof connector === "number" && connector >= 1 && connector <= 4);
 
-function readBlueprint(blueprint: Json): DecodeOutcome {
-    const version = optional(blueprint, "version", readVersion) ?? null;
+/** What the calculation takes of a blueprint beside its entities. It throws where the version is not one. */
+export function readVersionAndTiles({ version: raw_version, tiles: raw_tiles }: { version?: unknown; tiles?: unknown }): Pick<DecodedBlueprint, "version" | "tiles"> | Extract<DecodeOutcome, { kind: "problem" }> {
+    const version = raw_version === undefined ? null : readVersion(raw_version);
     if (version !== null && version.major < 2) return { kind: "problem", problem: "game-version" };
-    const raw = optional(blueprint, "entities", requireList) ?? [];
-    const wires = field(blueprint, "wires");
-    const wired = wiredOf(wires);
-    const circuit_wires = Array.isArray(wires) && wires.some(row => Array.isArray(row) && isCircuitWire(row));
-    const entities = raw.map(readEntity).map((e) => (wired.has(e.entity_number) ? { ...e, wired: true as const } : e)).sort((a, b) => compareNumbers(a.entity_number, b.entity_number));
-    if (entities.length === 0) return { kind: "problem", problem: "no-entities" };
-    const raw_tiles = field(blueprint, "tiles");
     const tiles = Array.isArray(raw_tiles) ? raw_tiles.filter((tile: unknown): tile is BlueprintTile =>
         isRecord(tile) && typeof tile.name === "string" && isRecord(tile.position)
         && Number.isInteger(tile.position.x) && Number.isInteger(tile.position.y)) : [];
-    return { kind: "blueprint", version, entities, ...(tiles.length > 0 && { tiles }), ...(circuit_wires && { circuit_wires }) };
+    return { version, ...(tiles.length > 0 && { tiles }) };
+}
+
+function readBlueprint(blueprint: Json): DecodeOutcome {
+    const head = readVersionAndTiles({ version: field(blueprint, "version"), tiles: field(blueprint, "tiles") });
+    if ("problem" in head) return head;
+    const raw = optional(blueprint, "entities", requireList) ?? [];
+    const wires = field(blueprint, "wires");
+    const wired = wiredOf(wires);
+    const entities = raw.map(readEntity).sort((a, b) => compareNumbers(a.entity_number, b.entity_number))
+        .map(entity => wired.has(entity.entity_number) ? { ...entity, wired: true as const } : entity);
+    if (entities.length === 0) return { kind: "problem", problem: "no-entities" };
+    const circuit_wires = Array.isArray(wires) && wires.some(row => Array.isArray(row) && isCircuitWire(row));
+    return { kind: "blueprint", ...head, entities, ...(circuit_wires && { circuit_wires }) };
+}
+
+/** The entities of a blueprint as plain JSON, the object that a blueprint string holds under `blueprint`, or the reason it has none. It never throws. */
+export function decodeBlueprintJson(blueprint: unknown): DecodeOutcome {
+    try {
+        return isRecord(blueprint) ? readBlueprint(blueprint) : { kind: "problem", problem: "not-a-blueprint" };
+    } catch {
+        // a blueprint with a part the import does not read
+        return { kind: "problem", problem: "not-a-blueprint" };
+    }
 }
 
 /**
@@ -324,11 +344,9 @@ export function decodeBlueprint(text: string, max_bytes?: number): DecodeOutcome
         if (!isRecord(file)) return { kind: "problem", problem: "not-a-blueprint" };
         if (has(file, "blueprint_book")) return { kind: "problem", problem: "book" };
         if (has(file, "upgrade_planner") || has(file, "deconstruction_planner")) return { kind: "problem", problem: "planner" };
-        const blueprint = field(file, "blueprint");
-        if (!isRecord(blueprint)) return { kind: "problem", problem: "not-a-blueprint" };
-        return readBlueprint(blueprint);
+        return decodeBlueprintJson(field(file, "blueprint"));
     } catch {
-        // a string that does not decode, or a blueprint with a part the import does not read
+        // a string that does not decode
         return { kind: "problem", problem: "not-a-blueprint" };
     }
 }

@@ -7,6 +7,7 @@ import fs from "fs";
 import path from "path";
 import * as pako from "pako";
 import { describe, expect, it } from "vitest";
+import { byKind } from "../../tests/import/by-kind";
 import type { FactorioData } from "../data/factorio-data-types";
 import { geometryDataOf, worldDataOf } from "./assemble-data";
 import { decodeBlueprint } from "./decode";
@@ -36,12 +37,18 @@ const throttle = (n: number, x: number, lane: 1 | 2): Raw[] => [inserter(n, x, l
 /** A real taker: an inserter into a steel chest */
 const taker = (n: number, x: number, lane: 1 | 2): Raw[] => [inserter(n, x, lane), chest(n + 1, x, lane, "steel-chest")];
 
+/** An inserter in line with the belt, in front of its last tile, and the chest it drops into */
+const atEnd = (n: number, extra: Raw = {}, chest_of: Raw = { name: "infinity-chest", infinity_settings: { remove_unfiltered_items: true } }): Raw[] => [
+    { entity_number: n, name: "stack-inserter", position: { x: 6.5, y: 0.5 }, direction: 12, ...extra },
+    { entity_number: n + 1, position: { x: 7.5, y: 0.5 }, ...chest_of },
+];
+
 function throttlesIn(entities: Raw[], lane_lines: readonly (1 | 2)[] = [1, 2]): [number, number, number][] {
     const decoded = decodeBlueprint(pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } }));
     if (decoded.kind !== "blueprint") throw new Error("not a blueprint");
     const world = worldOf(decoded.entities, worldDataOf(DATA));
-    const geometry = geometryOf(world, decoded.entities, geometryDataOf(DATA));
-    return throttlesOf(world, geometry, decoded.entities, () => lane_lines).map((t) => [t.inserter, t.chest, t.lane]);
+    const geometry = geometryOf(world, byKind(decoded.entities), geometryDataOf(DATA));
+    return throttlesOf(world, geometry, byKind(decoded.entities), () => lane_lines).map((t) => [t.inserter, t.chest, t.lane]);
 }
 
 describe("the throttles of a blueprint", () => {
@@ -84,7 +91,14 @@ describe("the throttles of a blueprint", () => {
                 { entity_number: 31, name: "stack-inserter", position: { x: 5.5, y: -2.5 }, direction: 0 }]],
             ["a filtered inserter of a second belt also drops into the chest", [...belts(), ...second, ...throttle(10, 5, 1), { entity_number: 20, name: "stack-inserter", position: { x: 5.5, y: -2.5 }, direction: 0, use_filters: true, filters: [{ index: 1, name: "iron-plate", quality: "normal", comparator: "=" }] }]],
             ["the inserter has a filter", [...belts(), inserter(10, 5, 1, { use_filters: true, filters: [{ index: 1, name: "iron-plate", quality: "normal", comparator: "=" }] }), chest(11, 5, 1)]],
-            ["the pickup has no near lane", [...belts(), { entity_number: 10, name: "stack-inserter", position: { x: 6.5, y: 0.5 }, direction: 12 }, { entity_number: 11, name: "infinity-chest", position: { x: 7.5, y: 0.5 }, infinity_settings: { remove_unfiltered_items: true } }]],
+            ["the pickup has no near lane", [...belts(), { entity_number: 7, name: "transport-belt", position: { x: 6.5, y: 0.5 }, direction: 4 },
+                { entity_number: 10, name: "long-handed-inserter", position: { x: 7.5, y: 0.5 }, direction: 12 }, { entity_number: 11, name: "infinity-chest", position: { x: 9.5, y: 0.5 }, infinity_settings: { remove_unfiltered_items: true } }]],
+            ["the inserter takes from both lanes in front of the belt's last tile", [...belts(), ...atEnd(10)]],
+            ["a mirrored inserter takes from both lanes in front of the belt's last tile", [...belts(), ...atEnd(10, { mirror: true })]],
+            ["a taker in front of the belt's last tile is downstream of lane 1", [...belts(), ...throttle(10, 3, 1), ...atEnd(30, {}, { name: "steel-chest" })]],
+            ["a taker in front of the belt's last tile is downstream of lane 2", [...belts(), ...throttle(10, 3, 2), ...atEnd(30, {}, { name: "steel-chest" })]],
+            ["a mirrored taker in front of the belt's last tile is downstream of lane 1", [...belts(), ...throttle(10, 3, 1), ...atEnd(30, { mirror: true }, { name: "steel-chest" })]],
+            ["a voiding inserter in front of the belt's last tile is downstream", [...belts(), ...throttle(10, 3, 2), ...atEnd(30)]],
             ["a taker of the lane that is not a throttle is downstream", [...belts(), ...throttle(10, 3, 1), ...taker(30, 5, 1)]],
             ["the chest is a steel chest", [...belts(), inserter(10, 5, 1), chest(11, 5, 1, "steel-chest")]],
         ])("%s", (_, entities) => {

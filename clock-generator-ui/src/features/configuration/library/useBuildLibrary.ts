@@ -1,3 +1,4 @@
+import type { ConfigFormData } from '@/utils/configForm/formData';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import type { ItemRef } from 'clock-generator/light';
 import type { BuildSwitcher } from './BuildSwitcher';
@@ -19,12 +20,14 @@ import {
     LOAD_OTHER_TAB_LABEL,
     LOADED_OTHER_TAB_MESSAGE,
     NEW_BUILD_ANNOUNCEMENT,
+    NEW_BUILD_NOT_SAVED_MESSAGE,
     openedBuildAnnouncement,
     renameBuild,
     renamedAnnouncement,
     UNTITLED_BUILD,
     type BuildMeta,
 } from '@/utils/buildLibrary';
+import { downloadText } from '@/utils/downloadText';
 import { sharedBuildSummary, sharedOpenedMessage, sharedPlaceNote, type SharedBuild } from '@/utils/shareLink';
 
 type OfferUndoOptions = Parameters<ReturnType<typeof useUndo>['offerUndo']>[1];
@@ -33,7 +36,8 @@ type OfferUndoOptions = Parameters<ReturnType<typeof useUndo>['offerUndo']>[1];
 interface BuildLibraryShell {
     library: BuildLibrary;
     is_initialized: boolean;
-    blank_build: boolean;
+    /** Whether the open build is as a fresh one, so that another can take its place */
+    is_untouched: boolean;
     itemLabel: (id: string | ItemRef) => string;
     retireConversion: () => void;
     /** Before a build is checked for opening: an import that still waits would write into the build being left */
@@ -44,7 +48,7 @@ interface BuildLibraryShell {
     withdrawUndo: () => void;
     afterReset: () => void;
     offerUndoOfBuild: (message: string, options?: OfferUndoOptions) => ((suffix?: string) => void) | undefined;
-    clearForBuildChange: (reason?: 'undo') => void;
+    clearForBuildChange: () => void;
     handleBuildReplaced: () => void;
     handleBuildSwitched: (message: string | ((restored: boolean) => void)) => void;
 }
@@ -53,7 +57,7 @@ export type BuildLibraryControls = ReturnType<typeof useBuildLibrary>;
 
 /** Your builds: the switcher, rename, delete with Undo, another tab's save and an opened share link */
 export function useBuildLibrary({
-    library, is_initialized, blank_build, itemLabel, retireConversion, stopImport, saveDeparture,
+    library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, saveDeparture,
     cancelRestore, forgetBuild, withdrawUndo, afterReset, offerUndoOfBuild,
     clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
 }: BuildLibraryShell) {
@@ -81,14 +85,7 @@ export function useBuildLibrary({
     const handleDownloadRefused = useCallback((id: string) => {
         const refused = library.refused.get(id);
         if (!refused) return;
-        const url = URL.createObjectURL(new Blob([refused.text], { type: 'application/json' }));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = buildFileName(titles.get(id) ?? UNTITLED_BUILD);
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        downloadText(refused.text, buildFileName(titles.get(id) ?? UNTITLED_BUILD));
     }, [library.refused, titles]);
     const switcher_ref = useRef<HTMLButtonElement>(null);
     const focusSwitcher = useCallback(() => switcher_ref.current?.focus(), []);
@@ -113,6 +110,19 @@ export function useBuildLibrary({
         // blank: the intro card shows again, unless it was closed
         afterReset();
     }, [saveDeparture, forgetBuild, library, withdrawUndo, handleBuildSwitched, afterReset]);
+    /** Opens a build in the Layout view beside the open one; false, and says why, when that one has to stay open */
+    const openBeside = useCallback((form: ConfigFormData, name: string | null): boolean => {
+        saveDeparture();
+        const added = library.addSavedBuild(form, name);
+        if (added === null) {
+            notify({ severity: 'warning', text: NEW_BUILD_NOT_SAVED_MESSAGE });
+            return false;
+        }
+        forgetBuild(added.id);
+        withdrawUndo();
+        handleBuildSwitched(NEW_BUILD_ANNOUNCEMENT);
+        return true;
+    }, [saveDeparture, library, notify, forgetBuild, withdrawUndo, handleBuildSwitched]);
     const handleDuplicateBuild = useCallback(() => {
         saveDeparture();
         const copy = library.duplicateBuild();
@@ -136,9 +146,8 @@ export function useBuildLibrary({
         announce(renamedAnnouncement(titleOf(id, renamed)));
     }, [library, automatic_name, closeRename, announce, titleOf]);
     const restoreBuild = useCallback((snapshot: Parameters<BuildLibrary['restore']>[0]) => {
-        clearForBuildChange('undo');
         library.restore(snapshot);
-    }, [clearForBuildChange, library]);
+    }, [library]);
 
     // Delete offers Undo, which brings the build back and opens it
     const handleDeleteBuild = useCallback(async () => {
@@ -202,7 +211,7 @@ export function useBuildLibrary({
     if (shared.pending !== null && shared.pending !== shared_shown) {
         setSharedShown(shared.pending);
     }
-    const shared_replaces_blank = blank_build && library.current_meta.name === null;
+    const shared_replaces_blank = is_untouched && library.current_meta.name === null;
     const sharedTitle = useCallback((build: SharedBuild) => build.name
         ?? (build.config.setpoint.item === null ? UNTITLED_BUILD : itemTitle(build.config.setpoint.item, itemLabel)), [itemLabel]);
     const handleOpenShared = useCallback(() => {
@@ -222,7 +231,7 @@ export function useBuildLibrary({
         handleBuildSwitched((back) => complete?.(back ? ANNOUNCEMENTS.itsClocksBack : undefined));
     }, [saveDeparture, forgetBuild, shared, library, shared_replaces_blank, sharedTitle, offerUndoOfBuild, handleBuildSwitched, restoreBuild]);
 
-    const switcher: ComponentProps<typeof BuildSwitcher> = {
+    const switcher: Omit<ComponentProps<typeof BuildSwitcher>, 'onNewLayout'> = {
         ref: switcher_ref,
         builds: switcher_builds,
         current_id: library.current_id,
@@ -259,5 +268,5 @@ export function useBuildLibrary({
         onExited: focusSwitcher,
     };
 
-    return { current_title, switcher, dialogs };
+    return { current_title, switcher, dialogs, openBeside };
 }

@@ -31,6 +31,8 @@
   // The files below hold exports that only tests read, or are files that only tests import, each with its reason.
   // A new dead file, or a dead export in a file not listed, fails the check.
   "ignoreIssues": {
+    // The type of each record: the build takes them all as EntityRecord, and an edit names those that it needs
+    "src/entities/*/record.ts": ["types"],
     // The six entries below re-export names that only tests import from them. A re-export that nothing imports still
     // fails `npm run knip`.
     // chestAcceptsItem and the entity schemas

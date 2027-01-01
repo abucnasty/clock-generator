@@ -74,6 +74,21 @@ const PAIRED: Paired[] = [
         },
     },
     {
+        build: "electronic-circuit-2-front-straight-end", paste: () => pastedCase("electronic-circuit-2-front-straight-end"), left_out: { inserter: [1, 2], chest: [1, 2] },
+        output_lines: null, differences: {
+            'machine quality: "normal", sample none': [1],
+            'inserter source.path_position.1: 7.5, sample none': [1],
+            'inserter source.path_position.2: 7.5, sample none': [1],
+            'inserter source.pickup_capture.status: "supported", sample none': [1],
+            'inserter source.pickup_capture.model: "belt", sample none': [1],
+            'inserter source.pickup_capture.model_version: 2, sample none': [1],
+            'inserter source.pickup_capture.entity_type: "transport-belt", sample none': [1],
+            'inserter source.pickup_capture.entity_name: "turbo-transport-belt", sample none': [1],
+            'belt flow_direction: 4, sample none': [1],
+            'chest remove_unfiltered_items: false, sample none': [2],
+        },
+    },
+    {
         build: "metallurgic-45", paste: () => pastedCase("metallurgic-45"), left_out: { inserter: [1, 2, 3, 4, 5, 6, 7, 8], chest: [1, 2, 3, 4, 5, 6, 7, 8] },
         output_lines: null, differences: {
             'machine quality: "legendary", sample none': [1, 2, 3, 4],

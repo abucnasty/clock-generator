@@ -8,21 +8,25 @@ import { type ItemRef, rateText, entityLabel } from 'clock-generator/light';
 import { BackwardSchedulingComparison } from '@/features/comparison';
 import { GenerationProvider, useCheckAndRun, useSimulationWorker } from '@/features/generation';
 import type { BeltFormData, ConfigFormData } from '@/utils/configForm/formData';
+import { emptyLayoutForm, NO_ROWS_KEY, rowsWaitOf } from '@/utils/configForm/layoutForm';
 import { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import { useRegionOrbits } from '@/hooks/useRegionOrbits';
-import { useAnnounce } from '@/hooks/useMessages';
+import { useAnnounce, useNotify } from '@/hooks/useMessages';
 import { EditingDialogContext } from '@/controls/editingDialogs';
 import { useUndo } from '@/hooks/useUndo';
+import { OPENED_BESIDE_MESSAGE } from '@/utils/buildLibrary';
+import { UNDO_EMPTY_LAYOUT_MESSAGE } from '@/utils/undoSnapshot';
 import { BuildSectionsContext } from '@/hooks/useBuildSection';
-import { serializeConfig } from '@/features/configuration/build/savedBuild';
+import { isEmptyLayout, isUntouchedForm, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { page_local } from '@/hooks/browserStorage';
-import { ConfigImportExport, type BuildEntryHandle, type ToolsMenuItem } from '@/features/import';
+import { ConfigImportExport, type BuildEntryHandle, type IncomingBuild, type ToolsMenuItem } from '@/features/import';
 import { outputChestIssues } from '@/utils/outputChestIssues';
 import type { BuildSection, BuildView } from '@/components/BuildPanel';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { ItemIcon } from '@/controls/FactorioIcon';
+import { TouchTargets } from '@/controls/TouchTargets';
 import { formatNumberText } from '@/utils/numberText';
-import { PreviewBanner } from '@/components/PreviewBanner';
+import { PREVIEW_BAR_LINE, PreviewBanner } from '@/components/PreviewBanner';
 import { MessageSlot } from '@/components/Messages';
 import { ResultsProvider, ResultsWorkspace, useClockCopy } from '@/features/results';
 import { WorkflowBar, type WorkflowView } from '@/components/WorkflowBar';
@@ -34,6 +38,7 @@ import { configKeyOf, isStale } from '@/utils/resultsStaleness';
 import { familyCopyOf } from '@/utils/strategyNames';
 import { ANNOUNCEMENTS } from '@/utils/workflowAnnouncement';
 import { useLaneFacts } from '@/hooks/useLaneFacts';
+import { QUERY_LIMIT_MS } from '@/hooks/useDelayedEngineQuery';
 import { draftLaneFactsOf, inputLaneEnds } from '@/utils/laneFacts';
 import { PROGRESS_NAMES } from '@/utils/a11yLabels';
 import { itemName } from '@/utils/gameNames';
@@ -41,7 +46,8 @@ import type { LiveCoverage } from '@/worker/types';
 import { isBlankBuild } from '@/utils/introCard';
 import { IS_PREVIEW_BUILD } from '@/utils/previewBuild';
 import { inserterFixProblem } from '@/utils/configForm/inserterFix';
-import { BuildSwitcher, ConfigurationFocusContext, ConfigurationProvider, useBuildLibrary, useConfigForm, useUndoableActions, useConfigurationFocus, type ConfigurationActions, type ConfigurationState } from '@/features/configuration';
+import { BuildSwitcher, ConfigurationFocusContext, ConfigurationProvider, useBuildLibrary, useConfigForm, useUndoableActions, useConfigurationFocus, type ConfigurationActions, type ConfigurationState, type LayoutEditorHandle } from '@/features/configuration';
+import { BuildStateButton, LayoutViewSwitch } from '@/features/layout-editor';
 import { AppConfigureView } from './AppConfigureView';
 import { AppDialogs, AppFooter, LiveBuildCoverage, PageProviders } from './AppDialogs';
 import { selectBuildEntity } from './buildViewContext';
@@ -49,6 +55,7 @@ import { developerToolsInitial, readDeveloperTools, writeDeveloperTools } from '
 import { page_builds } from './pageBuilds';
 import { page_results } from './pageResults';
 import { sameBuildOpening, useBuildViewContext, type BuildContextReady } from './useBuildViewContext';
+import { startingResearch } from './startingResearch';
 import { useComparisonSwitch } from './useComparisonSwitch';
 import { useIntroCard } from './useIntroCard';
 import { useStartupTimeout } from './useStartupTimeout';
@@ -73,6 +80,7 @@ function App() {
         item_names,
         game_names,
         crafting_machines,
+        item_stack_sizes,
         blueprint_string,
         fuel_view,
         alternatives,
@@ -131,16 +139,27 @@ function App() {
         importConfig,
         engine_config,
         exportable_config,
+        exportable_layout,
+        layout,
         resetConfig,
     } = useConfigForm(page_builds);
 
     const { offerUndo, withdrawUndo, registerEditor, isEditing } = useUndo(config, replaceConfig, is_config_loaded, library.current_id);
     const fixUnavailable = useCallback((fix: InserterFixOption, issue?: InserterCoverageIssue) => inserterFixProblem({ belts: config.belts, inserters: config.inserters }, fix, issue), [config.belts, config.inserters]);
 
+    const emptyLayout = useCallback(() => emptyLayoutForm(startingResearch()), []);
     // nothing entered yet: the intro card shows above Target Output (its ways in are the app bar's), and the bar says
     // where to start instead of counting problems
-    const blank_build = isBlankBuild(config);
-    const { visible: intro_visible, builtByHand, dismiss: dismissIntro, buildByHand, show: showIntro, afterReset } = useIntroCard(blank_build);
+    const blank_build = layout === null && isBlankBuild(config);
+    // a build that is still being read is not known yet, so it is not one to write over; renamed or non-empty builds stay
+    const isUntouchedNow = useCallback(
+        () => is_config_loaded && library.current_meta.name === null && (layout === null
+            ? blank_build && isUntouchedForm(config)
+            : isEmptyLayout(config)),
+        [is_config_loaded, library.current_meta.name, layout, blank_build, config],
+    );
+    const is_untouched = isUntouchedNow();
+    const { visible: intro_visible, builtByHand, dismiss: dismissIntro, buildByHand, close: closeIntro, show: showIntro, afterReset } = useIntroCard(blank_build);
     const build_entry_ref = useRef<BuildEntryHandle>(null);
     const handleBuildByHand = useCallback(() => {
         // the card goes first: focus then moves to the recipe, which takes its place at the top
@@ -227,14 +246,26 @@ function App() {
     );
     const { requestFocus } = configuration_focus;
     // to where the problem is fixed: the Configure view, the List for the machines' fields, and the field itself
+    const layout_editor_ref = useRef<LayoutEditorHandle>(null);
+    const validation_issues_ref = useRef<readonly { id: string; field_target?: FocusTarget; blocks_generation: boolean; target: FocusTarget | null }[]>([]);
+    const is_layout_build = layout !== null;
     const focusTargetOnPage = useCallback((target: FocusTarget) => {
+        if (is_layout_build) {
+            const dest = target.kind === 'validation-issue'
+                ? validation_issues_ref.current.find(({ id }) => id === target.id)?.field_target ?? target
+                : target;
+            // the List has no field of the setpoint, the Diagram none of an entity
+            flushSync(() => patchContext({ view: 'configure', ...((configView === 'diagram' || (configView === 'list' && dest.kind.startsWith('target-'))) && { configView: 'layout' }) }));
+            layout_editor_ref.current?.show(target);
+            return;
+        }
         // shown before the focus moves: a hidden element takes no focus
         flushSync(() => {
             selectSection('all');
             patchContext({ view: 'configure', ...(needsListView(target) && { configView: 'list' }) });
         });
         focusProblemTarget(target);
-    }, [selectSection, patchContext]);
+    }, [is_layout_build, configView, selectSection, patchContext]);
     const goToTarget = useCallback((target: FocusTarget) => {
         // The entity editor may have exited, while its enclosing fullscreen dialog
         // still owns focus. Wait for that modal to release the page as well.
@@ -256,15 +287,21 @@ function App() {
             focusProblemTarget({ kind: 'validation-error' });
     }, [check_error_focus]);
     const goToCheckError = useCallback(() => {
+        if (is_layout_build) {
+            const first = validation_issues_ref.current.find(issue => issue.blocks_generation);
+            goToTarget(first?.target ?? { kind: 'layout-issues' });
+            return;
+        }
         setView('configure');
         setCheckErrorFocus(count => count + 1);
-    }, [setView]);
+    }, [is_layout_build, goToTarget, setView]);
     const focusInserter = useCallback((id: number, action: 'source' | 'pickup' | 'filters') => {
+        if (is_layout_build) return goToTarget({ kind: 'layout-row', type: 'inserter', id });
         closeDiagramFullscreen();
         selectSection('all');
         patchContext({ view: 'configure', configView: 'list' });
         requestFocus(config.inserters.find(row => row.id === id)?._uuid, action);
-    }, [closeDiagramFullscreen, selectSection, patchContext, requestFocus, config.inserters]);
+    }, [is_layout_build, goToTarget, closeDiagramFullscreen, selectSection, patchContext, requestFocus, config.inserters]);
     const reviewPickup = useCallback((id: number) => focusInserter(id, 'pickup'), [focusInserter]);
     const editOutputInserter = useCallback((id: number) => focusInserter(id, 'source'), [focusInserter]);
     const handleInserterFix = useCallback((issue: InserterCoverageIssue, fix: InserterFixOption) => {
@@ -289,12 +326,40 @@ function App() {
         applyResearch(next);
     }, [captureBuildMutation, offerUndo, applyResearch]);
     const changelog = useState(false);
+    const readRowsAgain = useCallback(() => layout?.readAgain(), [layout]);
+    const layout_file = useMemo(() => exportable_layout && { build: exportable_layout, name: library.current_meta.name }, [exportable_layout, library.current_meta.name]);
 
-    const config_key = useMemo(() => configKeyOf(engine_config), [engine_config]);
+    // while the rows are not those of the build as it is now, no clock and no check is of it
+    const rows_wait = rowsWaitOf(config);
+    const config_key = useMemo(() => rows_wait === null ? configKeyOf(engine_config) : NO_ROWS_KEY, [engine_config, rows_wait]);
     const output_lines_key = useMemo(() => JSON.stringify(engine_config.output_lines), [engine_config.output_lines]);
-    const [live_coverage, setLiveCoverage] = useState<{ key: string; value: LiveCoverage | null } | null>(null);
-    const onCoverage = useCallback((value: LiveCoverage | null) => setLiveCoverage({ key: config_key, value }), [config_key]);
-    const checked_coverage = live_coverage?.key === config_key ? live_coverage.value : null;
+    const [query_retry, setQueryRetry] = useState<{ key: string; coverage: number; rate: number; wait: number }>({ key: '', coverage: 0, rate: 0, wait: 0 });
+    const retry_state = query_retry.key === config_key ? query_retry : { key: config_key, coverage: 0, rate: 0, wait: 0 };
+    const retryQueries = useCallback((failures: readonly { kind: 'coverage' | 'rate-limit'; late?: boolean }[]) => {
+        setQueryRetry(prev => {
+            const base = prev.key === config_key ? prev : { key: config_key, coverage: 0, rate: 0, wait: 0 };
+            const coverage_err = failures.some(f => f.kind === 'coverage' && !f.late);
+            const rate_err = failures.some(f => f.kind === 'rate-limit' && !f.late);
+            const any_late = failures.some(f => f.late === true);
+            return {
+                key: config_key,
+                coverage: base.coverage + (coverage_err ? 1 : 0),
+                rate: base.rate + (rate_err ? 1 : 0),
+                wait: base.wait + (any_late ? 1 : 0),
+            };
+        });
+    }, [config_key]);
+    const [live_coverage, setLiveCoverage] = useState<{ key: string; attempt: number; value: LiveCoverage | null; settled: boolean; failed: boolean; late: boolean; error: unknown } | null>(null);
+    const onCoverage = useCallback((value: LiveCoverage | null, settled: boolean, failed: boolean, late: boolean, error: unknown) =>
+        setLiveCoverage({ key: config_key, attempt: retry_state.coverage, value, settled, failed, late, error }), [config_key, retry_state.coverage]);
+    const coverage_current = live_coverage?.key === config_key && live_coverage.attempt === retry_state.coverage;
+    const checked_coverage = coverage_current ? live_coverage.value : null;
+    const coverage_query = useMemo(
+        () => coverage_current
+            ? { settled: live_coverage.settled, failed: live_coverage.failed, late: live_coverage.late, error: live_coverage.error }
+            : { settled: false, failed: false, late: false, error: null },
+        [coverage_current, live_coverage],
+    );
     const { transfers: output_transfers, generationIssues: output_generation_issues, updating: output_transfers_loading } = useOutputTransfers(engine_config, is_initialized);
     // asked only while the Layout view or the install dialog is open: they are the ones that tint the regions
     const [install_open, setInstallOpen] = useState(false);
@@ -331,7 +396,7 @@ function App() {
     );
     // the key of the form as last rendered: a build replaced as a whole still has it when its replacement is handled
     const config_key_ref = useRef(config_key);
-    useEffect(() => {
+    useLayoutEffect(() => {
         config_key_ref.current = config_key;
     }, [config_key]);
 
@@ -353,6 +418,7 @@ function App() {
     // is known, with "Its clocks are back." when they are, so one message says both. Good for the render right after the
     // switch only
     const announce = useAnnounce();
+    const notify = useNotify();
     const switch_message_ref = useRef<string | ((restored: boolean) => void) | null>(null);
     const mounted_ref = useRef(false);
     useEffect(() => {
@@ -387,7 +453,7 @@ function App() {
         switch_message_ref.current = null;
     });
     // likewise a check, except that the switches only the clock search reads leave it current
-    const check_key = useMemo(() => checkKeyOf(engine_config), [engine_config]);
+    const check_key = useMemo(() => rows_wait === null ? checkKeyOf(engine_config) : NO_ROWS_KEY, [engine_config, rows_wait]);
     const check_status = checkStatusOf(validation, check_key);
 
     const clock_copy = useClockCopy({
@@ -420,13 +486,6 @@ function App() {
 
     const retire_conversion_ref = useRef<() => void>(() => {});
     const replaced_key_ref = useRef<string | null>(null);
-    const offerUndoOfBuild = useCallback((message: string, options?: Parameters<typeof offerUndo>[1], source_key?: string) => {
-        replaced_key_ref.current = source_key ?? config_key_ref.current;
-        return offerUndo(message, { ...options, onExpire: discardDroppedResults });
-    }, [offerUndo, discardDroppedResults]);
-
-    // Import, a Paste that replaced something, and Reset land on Configure, where the build's problems are shown. The
-    // clocks are set aside for the Undo offered just before, if any
     const clearForBuildChange = useCallback((reason?: 'undo') => {
         cancelRestore();
         retire_conversion_ref.current();
@@ -437,10 +496,32 @@ function App() {
         clearResults(reason ?? { form_key });
         setReplacedCount((count) => count + 1);
     }, [cancelRestore, clearResults]);
-    const handleBuildReplaced = useCallback(() => {
-        resetForReplacement();
+    const offerUndoOfBuild = useCallback((message: string, options?: Parameters<typeof offerUndo>[1], source_key?: string) => {
+        const key = source_key ?? config_key_ref.current;
+        replaced_key_ref.current = key === NO_ROWS_KEY ? null : key;
+        const view_before = configView;
+        return offerUndo(message, {
+            ...options,
+            revert: options?.revert ?? (before => replaceConfig(before)),
+            onUndo: () => {
+                resetForReplacement({ configView: view_before });
+                clearForBuildChange('undo');
+            },
+            onExpire: discardDroppedResults,
+        });
+    }, [offerUndo, clearForBuildChange, discardDroppedResults, replaceConfig, resetForReplacement, configView]);
+    const handleBuildReplaced = useCallback((config_view?: BuildView) => {
+        resetForReplacement(config_view && { configView: config_view });
         clearForBuildChange();
     }, [resetForReplacement, clearForBuildChange]);
+    // whether the build was edited or renamed since; a file that is still being read does not go over such an edit
+    const watchEdits = useCallback(() => {
+        const { build_id, revision, form, name } = captureBuildMutation();
+        return { is_layout: form._layout !== undefined, wasEdited: () => {
+            const now = captureBuildMutation();
+            return now.build_id !== build_id || now.revision !== revision || now.name !== name;
+        } };
+    }, [captureBuildMutation]);
     // the same for a switch to another build, which says `message` once it is known whether its clocks come back
     const handleBuildSwitched = useCallback((message: string | ((restored: boolean) => void)) => {
         switch_message_ref.current = message;
@@ -450,13 +531,13 @@ function App() {
     const {
         target_counts, machines_max, destroyedItemNames, eligibleOutputs, fluid_setpoint,
         setpoint_reason, mined_item_names, validation_issues, problems, invalid_rate,
-        refused_inserter_ids, refused, checking_for, conversion_pending, retireConversion,
+        refused_inserter_ids, refused, layout_wait, layout_blocked_reason, layout_read_failed, checking_for, conversion_pending, retireConversion,
         busy: page_is_busy, checking, note, primary_action, checked_for_generate,
         handleCancel, handleCheckOnly, handleGenerate, handleSearchDeeper,
         generation_recovery, conversion_recovery, conversion_is_next_step, handleConvertRepeatedUnit,
     } = useCheckAndRun({
-        config, engine_config, config_key, is_initialized, is_running,
-        run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, checked_plan,
+        config, engine_config, config_key, rows_wait, readRowsAgain, is_initialized, is_running,
+        run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, coverage_query, coverage_attempt: retry_state.coverage, rate_attempt: retry_state.rate, wait_again: retry_state.wait, retryQueries, checked_plan,
         chest_issues, output_generation_issues, game_names,
         resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand: builtByHand, blueprint_string,
         results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, isEditing,
@@ -464,6 +545,7 @@ function App() {
         offerUndo, offerUndoOfBuild, onBuildReplaced: handleBuildReplaced,
     });
     useLayoutEffect(() => { retire_conversion_ref.current = retireConversion; }, [retireConversion]);
+    useLayoutEffect(() => { validation_issues_ref.current = validation_issues; }, [validation_issues]);
     // a run beside the comparison would spoil its times
     const busy = page_is_busy || comparison.is_comparing;
     const fixOutputRoute = useCallback((machine_id: number, item: ItemRef) => {
@@ -490,10 +572,42 @@ function App() {
 
     const stopImport = useCallback(() => build_entry_ref.current?.stopImport(), []);
     const builds = useBuildLibrary({
-        library, is_initialized, blank_build, itemLabel, retireConversion, stopImport, saveDeparture,
+        library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, saveDeparture,
         cancelRestore, forgetBuild, withdrawUndo, afterReset, offerUndoOfBuild,
         clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
     });
+    const { openBeside } = builds;
+    // One rule: a touched build stays whenever a Layout build is open or incoming (the new one opens beside it);
+    // an untouched build, or form over form, takes the new one in place with Undo.
+    const openIncomingBuild = useCallback((incoming: IncomingBuild): boolean => {
+        if (!isUntouchedNow() && (layout !== null || incoming.kind === 'layout')) {
+            if (!openBeside(incoming.form, incoming.name)) return false;
+            notify({ severity: incoming.notice ? 'warning' : 'info', text: incoming.notice ? `${OPENED_BESIDE_MESSAGE} ${incoming.notice}` : OPENED_BESIDE_MESSAGE });
+            return true;
+        }
+        const { name: name_before } = library.current_meta;
+        const renames = incoming.name !== null && incoming.name !== name_before;
+        const next_view: BuildView | undefined = incoming.kind === 'layout' ? 'layout' : layout !== null ? 'list' : undefined;
+        offerUndoOfBuild(incoming.notice ? `${incoming.message} ${incoming.notice}` : incoming.message, {
+            revert: before => {
+                incoming.onUndo?.();
+                if (renames) library.renameBuild(name_before);
+                replaceConfig(before);
+            },
+        });
+        if (incoming.apply) incoming.apply();
+        else replaceConfig(incoming.form);
+        if (incoming.name !== null) library.renameBuild(incoming.name);
+        handleBuildReplaced(next_view);
+        return true;
+    }, [isUntouchedNow, layout, openBeside, notify, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced]);
+    const handleBuildInLayout = useCallback(() => {
+        if (layout !== null && isUntouchedNow()) {
+            closeIntro();
+            return;
+        }
+        if (openIncomingBuild({ kind: 'layout', form: emptyLayout(), name: null, message: UNDO_EMPTY_LAYOUT_MESSAGE })) closeIntro();
+    }, [layout, isUntouchedNow, openIncomingBuild, emptyLayout, closeIntro]);
     const target_rate = typeof config.setpoint.items_per_second === 'number'
         ? formatNumberText(config.setpoint.items_per_second)
         : rateText(config.setpoint.items_per_second);
@@ -509,11 +623,11 @@ function App() {
     </> : null;
 
     const configuration_state: ConfigurationState = {
-        view, config_view: configView, section, load_notice, config, engine_config, error, generation_recovery, validation,
+        view, config_view: configView, section, load_notice, config, layout, layout_editor_ref, engine_config, error, generation_recovery, validation,
         check_status, intro_visible, blank_build, build_entry_ref, show_configure_side_layout, show_advanced, advanced_open,
         library, target_counts, machines_max, item_names_composite, eligible_outputs: eligibleOutputs,
         destroyed_item_names: destroyedItemNames, mined_item_names, recipe_names, setpoint_reason,
-        checked_coverage, busy, note, input_ends, lane_facts, drill_configs, validation_issues, output_transfers,
+        checked_coverage, layout_wait, busy, note, input_ends, lane_facts, drill_configs, validation_issues, output_transfers,
         output_generation_issues, output_transfers_loading, conversion_recovery, conversion_pending, refused_inserter_ids,
         region_orbits, entity_selection: build_context.entity, diagram_detailed: build_context.diagramDetailed, layout_install, replaced_count, getRecipeInfo, fixUnavailable,
         // the edit dialog's belt shows the Lanes fields of the Belts section, with the engine's facts of the belt it edits
@@ -522,7 +636,7 @@ function App() {
     const configuration_actions: ConfigurationActions = {
         updateSetpoint, updateOverrides, addMachine, updateMachine, patchMachine, addInserter, updateInserter, addBelt,
         updateBelt, addChest, updateChest, addDrill, updateDrill, undoable, duplicate, updateInsertersUndoable,
-        dismissLoadNotice, handleBuildByHand, dismissIntro, reviewPickup, editOutputInserter, applyResearchProfile,
+        dismissLoadNotice, handleBuildByHand, handleBuildInLayout, dismissIntro, reviewPickup, editOutputInserter, applyResearchProfile,
         setConfigView, chooseSection, setAdvancedOpen, handleInserterFix, goToTarget, handleConvertRepeatedUnit,
         fixOutputRoute, openDiagramFullscreen, handleCheckOnly, selectEntity, setDiagramDetailed,
     };
@@ -553,13 +667,14 @@ function App() {
         <BuildSectionsContext value={section_context}>
         <EditingDialogContext value={registerEditor}>
         <ConfigurationProvider state={configuration_state} actions={configuration_actions}>
-        <PageProviders game_names={game_names} search_only_recipes={search_only_recipes} no_quality_recipes={no_quality_recipes} crafting_machines={crafting_machines} rule_timing={rule_timing}>
-            <LiveBuildCoverage key={output_lines_key} config={engine_config} ready={is_initialized} onCoverage={onCoverage} />
+        <PageProviders game_names={game_names} search_only_recipes={search_only_recipes} no_quality_recipes={no_quality_recipes} crafting_machines={crafting_machines} item_stack_sizes={item_stack_sizes} rule_timing={rule_timing}>
+            <LiveBuildCoverage key={output_lines_key} config={engine_config} ready={is_initialized && rows_wait === null} attempt={retry_state.coverage} limit_ms={layout === null ? undefined : QUERY_LIMIT_MS} wait_again={retry_state.wait} onCoverage={onCoverage} />
             <CssBaseline />
-            <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', '--footer-height': { xs: '56px', sm: '30px' } }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', '--footer-height': { xs: '56px', sm: '30px' }, '--preview-bar-height': IS_PREVIEW_BUILD ? `calc(${PREVIEW_BAR_LINE} + env(safe-area-inset-top, 0px))` : '0px' }}>
                 <PreviewBanner />
                 <AppBar position="sticky" ref={header_ref}>
                     {is_initialized ? (
+                        <TouchTargets active={is_layout_build}>
                         <ConfigImportExport
                             profile_storage={page_local}
                             onEntryStart={conversion_pending ? retireConversion : undefined}
@@ -568,6 +683,9 @@ function App() {
                             config={exportable_config}
                             target={config.setpoint}
                             onImport={importConfig}
+                            layout_build={layout_file}
+                            onOpenIncoming={openIncomingBuild}
+                            watchEdits={watchEdits}
                             onApplyPaste={replaceConfig}
                             onReset={handleReset}
                             onBuildReplaced={handleBuildReplaced}
@@ -578,7 +696,7 @@ function App() {
                             tools_menu_items={tools_menu_items}
                             onInstall={blueprint_string ? () => setInstallOpen(true) : undefined}
                             onCheckOnly={handleCheckOnly}
-                            check_disabled={busy || invalid_rate}
+                            check_disabled={busy || invalid_rate || layout_blocked_reason !== null || layout_read_failed}
                             onOpenResearchProfiles={() => research[1](true)}
                             item_names={item_names_composite}
                             mined_item_names={mined_item_names}
@@ -592,7 +710,7 @@ function App() {
                                         selected_line: selected_clock ? familyCopyOf(selected_clock)?.line ?? null : null, selected_id: selected_clock?.id ?? null,
                                         selected_recommended: selected_clock !== undefined && selected_alternative_index === recommended_index,
                                         selection_quiet: false, rate_warning: workflow_rate_warning, copy_label: workflow_label,
-                                        stale_for, copied: workflow_copied, problems, refused, note,
+                                        stale_for, copied: workflow_copied, problems, refused, layout_blocked_reason, layout_read_failed, note,
                                         start_here: blank_build && problems.length > 0, running: is_running || checking_for !== null || conversion_pending,
                                         last_stop, restored_id, pick_gone: pick_gone?.label ?? null,
                                     }}
@@ -606,19 +724,22 @@ function App() {
                                         setpoint_summary={setpoint_summary}
                                         hide_start_note={intro_visible}
                                         identity={
-                                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center', minWidth: 0 }}>
-                                                <Typography variant="subtitle1" component="h1" sx={{ minWidth: 0, fontWeight: 600 }}>
+                                            <Box sx={{ display: 'flex', flexWrap: { xs: 'nowrap', md: 'wrap' }, gap: 0.5, alignItems: 'center', minWidth: 0 }}>
+                                                <Typography variant="subtitle1" component="h1" sx={theme => ({ minWidth: 0, fontWeight: 600, [theme.breakpoints.down('md')]: { fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } })}>
                                                     Clock Generator
                                                 </Typography>
-                                                <BuildSwitcher {...builds.switcher} />
+                                                <BuildSwitcher {...builds.switcher} onNewLayout={handleBuildInLayout} />
                                             </Box>
                                         }
                                         view={view}
                                         onViewChange={setView}
+                                        view_switch={is_layout_build && view === 'configure' ? <LayoutViewSwitch /> : undefined}
+                                        build_state={is_layout_build ? <BuildStateButton /> : undefined}
                                     />
                                 </GenerationProvider>
                             )}
                         />
+                        </TouchTargets>
                     ) : <Box sx={{ px: 2, py: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
                         <Typography component="h1" variant="subtitle1">Clock Generator</Typography>
                     </Box>}
@@ -626,7 +747,9 @@ function App() {
                     <MessageSlot active={!diagram_fullscreen} />
                 </AppBar>
 
-                <Container component="main" maxWidth={results_active || show_configure_side_layout ? false : 'xl'} sx={{ py: results_active ? 0.75 : 1, px: { xs: 1, sm: 1.25 }, flexGrow: 1 }}>
+                <Container component="main" maxWidth={results_active || show_configure_side_layout || is_layout_build ? false : 'xl'}
+                    // the layout goes to the edges of the page
+                    sx={is_layout_build && !results_active ? { '&&': { p: 0 }, flexGrow: 1 } : { py: results_active ? 0.75 : 1, px: { xs: 1, sm: 1.25 }, flexGrow: 1 }}>
                     {startup_error ? (
                         <Alert severity="error" sx={{ mb: 2 }}>
                             The page could not start: {startup_error}. Reload the page to try again.
@@ -646,7 +769,7 @@ function App() {
                         <Box data-build-view="results" data-build-anchor="results" sx={{ display: results_active ? 'block' : 'none' }}>
                             {IS_PREVIEW_BUILD && comparison.is_on && <BackwardSchedulingComparison config={engine_config} build_key={`${library.current_id} ${config_key}`}
                                 page_is_busy={page_is_busy} blocked_by={(note ?? problems.at(0))?.text ?? null} onRunningChange={comparison.setComparing} />}
-                            <ResultsProvider key={library.current_id} active={results_active} simulation={simulation}
+                            <ResultsProvider key={library.current_id} active={results_active} simulation={simulation} layout={layout}
                                 install={{ open: install_open, build: install_build, orbits: region_orbits, onOpen: () => setInstallOpen(true), onClose: () => setInstallOpen(false) }}
                                 copy={{ label: copy_label, copied, onCopy: () => { cancelRestore(); copy.request(); } }}
                                 search={{ kept_on: config.overrides?.search_for_fewer_wake_ups === true, can_search_deeper: !busy, blocked_by: note, onSearchDeeper: handleSearchDeeper }}

@@ -4,6 +4,7 @@ import { buildKeyOf, itemLabel, type ItemRef, type SetpointRate } from 'clock-ge
 import type { Config } from 'clock-generator/browser';
 import type { TargetCounts } from './targetCounts';
 import { nameInSentence } from './entityLabel';
+import type { KeptBuildPicture } from './layoutBuildPicture';
 
 /** Label of every button that copies the blueprint of clocks made for an earlier build */
 export const STALE_COPY_LABEL = 'Copy old clock…';
@@ -29,6 +30,8 @@ export interface GeneratedFor {
     /** What the rate counts, when it is the item destroyed; none, the item made */
     counts?: TargetCounts;
     generatedAt: number;
+    /** The picture of a build that is edited on its layout, as it was then; none for a build of the form. Kept with the clocks, it may be damaged: read it with `buildPictureOf` */
+    picture?: KeptBuildPicture;
 }
 
 /**

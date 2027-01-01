@@ -3,6 +3,7 @@ import { BELT_PICKUP_LAYOUTS, BeltPickupLayout, isBendPickup, pickupLengthForLay
 import type { LaneEnd } from "../entities/traits/lane-facts";
 import { beltPickupCalibrationOf } from "../entities/inserter/metadata/inserter-spec";
 import { OUT_OF_SCOPE, sideLoadedPickupRefusal } from "./errors";
+import { endGiverOf, statedEndOf } from "./stated-lane";
 
 /** A positive model declaration is required before imported pickup data can drive a simulation. */
 export const BeltPickupCaptureSchema = z.discriminatedUnion("status", [
@@ -134,6 +135,9 @@ export function pickupCaptureProblem(source: PickupSource): string | null {
     return null;
 }
 
+const isCapturedOutOfScope = ({ pickup_capture }: PickupSource): boolean =>
+    pickup_capture?.status === "unsupported" && Object.prototype.hasOwnProperty.call(OUT_OF_SCOPE_CAPTURES, pickup_capture.reason);
+
 /**
  * Source declarations that the engine cannot simulate.
  */
@@ -142,6 +146,8 @@ export function pickupScopeProblem(source: PickupSource): string | null {
     if (source.pickup_supply !== undefined) return sideLoadedPickupRefusal("pickup_supply");
     if (source.pickup_merge !== undefined) return sideLoadedPickupRefusal("pickup_merge");
     if (source.pickup_layout === "front-straight-end") {
+        // no supply makes this pickup supported, so its capture is the reason to give
+        if (isCapturedOutOfScope(source)) return null;
         switch (source.front_end_supply) {
             case "kept_fed": return null;
             case "moving": return "A front pickup from an under-fed belt lane is unsupported.";
@@ -165,11 +171,11 @@ interface JudgedLane {
  * infinite end, an empty lane beside a lane with an item has the end of that lane, and any other lane is a dead end.
  */
 export function pickupLaneEnds(lanes: readonly JudgedLane[]): LaneEnd["kind"][] {
-    const own = (lane: JudgedLane) => lane.lane_end?.kind ?? (lane.consumption_per_second !== undefined ? "infinite" : "dead_end");
-    return lanes.map((lane, index) => {
-        const other = lanes[1 - index];
-        const inherits = !lane.ingredient && lane.lane_end === undefined && lane.consumption_per_second === undefined && other?.ingredient;
-        return own(inherits ? other : lane);
+    // a draft can leave the item out: that lane is empty here
+    const rows = lanes.map(lane => ({ ...lane, ingredient: lane.ingredient || null }));
+    return rows.map((_, index) => {
+        const end = statedEndOf(rows[endGiverOf(rows, index)]);
+        return end === "not_stated" ? "dead_end" : end === "secondary_setpoint" ? "infinite" : end;
     });
 }
 
@@ -211,7 +217,5 @@ export function assertPickupCaptureSupported(id: number, source: PickupSource): 
 export function pickupOutOfScopeProblem(source: PickupSource): string | null {
     const named = pickupScopeProblem(source);
     if (named !== null) return named;
-    const capture = source.type === "belt" ? source.pickup_capture : undefined;
-    return capture?.status === "unsupported" && Object.prototype.hasOwnProperty.call(OUT_OF_SCOPE_CAPTURES, capture.reason)
-        ? pickupCaptureProblem(source) : null;
+    return source.type === "belt" && isCapturedOutOfScope(source) ? pickupCaptureProblem(source) : null;
 }

@@ -10,13 +10,13 @@ import { type ClockAlternative, type ClockAlternativesResult } from "../../src/c
 import { quiet } from "../../src/crafting/generate-blueprint-test-helpers";
 import type { TightenSelectedInput } from "../../src/crafting/generate/tighten-selected-task";
 import { MAX_TIGHTEN_CONFIRMS } from "../../src/crafting/generate/tighten-verified-clock-proposals";
+import { FREE_RUNNING_CHECK_TICKS } from "../../src/crafting/trial/trial-long-run";
 import type { AsBuiltRun } from "../../src/crafting/trial/trial-as-built";
 
 // The built engine calls these modules through the CommonJS exports that Node caches.
 const requireBuilt = createRequire(__filename);
 const routing = requireBuilt("../../dist/crafting/clock/enable-control-router.js") as typeof import("../../src/crafting/clock/enable-control-router");
 const tasks = requireBuilt("../../dist/crafting/alternatives/alternatives-tasks.js") as typeof import("../../src/crafting/alternatives/alternatives-tasks");
-const selected_tasks = requireBuilt("../../dist/crafting/generate/tighten-selected-task.js") as typeof import("../../src/crafting/generate/tighten-selected-task");
 const trials = requireBuilt("../../dist/crafting/trial/trial.js") as typeof import("../../src/crafting/trial/trial");
 const trial_core = requireBuilt("../../dist/crafting/trial/trial-core.js") as typeof import("../../src/crafting/trial/trial-core");
 const verification = requireBuilt("../../dist/crafting/trial/trial-as-built.js") as typeof import("../../src/crafting/trial/trial-as-built");
@@ -36,30 +36,44 @@ export function captureTightenSelectedInput<T>(run: () => T, onUntightened?: (un
     input: TightenSelectedInput | undefined;
 } {
     const project = tasks.tightenSelectedInputOf;
-    const owners = new WeakMap<TightenSelectedInput, ClockAlternative>();
-    const originalTask = selected_tasks.tightenSelectedTaskOf;
+    const owners = new WeakMap<object, ClockAlternative>();
+    const originalTighten = tasks.tightenSelectedOnBuild;
+    const originalPreTighten = tasks.preTightenSelectedOnBuild;
     let untightened: ClockAlternative | undefined;
     let input: TightenSelectedInput | undefined;
+    let saw_selected = false;
     // The planner receives a projection. Follow the exact input back to the rich CLI occurrence.
     const projection = vi.spyOn(tasks, "tightenSelectedInputOf").mockImplementation((clock, wait) => {
         const value = project(clock, wait);
-        if (value) owners.set(value, clock);
+        if (value) owners.set(value.clock_windows, clock);
         return value;
     });
-    const taskSpy = vi.spyOn(selected_tasks, "tightenSelectedTaskOf").mockImplementation((...args) => {
-        const task = originalTask(...args);
-        if (task !== null) {
-            untightened = owners.get(args[0]!.tightenInput!);
-            input = JSON.parse(JSON.stringify(task.input)) as TightenSelectedInput;
+    const tightenSpy = vi.spyOn(tasks, "tightenSelectedOnBuild").mockImplementation((config, task_input, opts) => {
+        // Displaced-clock tightening carries `fewer_wake_ups_than`; ignore it so the selected clock's tightening stays captured.
+        if (task_input.fewer_wake_ups_than === undefined) {
+            saw_selected = true;
+            untightened = owners.get(task_input.clock_windows);
+            input = JSON.parse(JSON.stringify(task_input)) as TightenSelectedInput;
             if (untightened) onUntightened?.(untightened);
         }
-        return task;
+        return originalTighten(config, task_input, opts);
+    });
+    const preSpy = vi.spyOn(tasks, "preTightenSelectedOnBuild").mockImplementation((config, task_input, opts) => {
+        const res = originalPreTighten(config, task_input, opts);
+        // When pre-tighten confirms a 0-wakeup clock and skips composition, it IS the selected clock's tightening.
+        if (!saw_selected && res.run !== null) {
+            untightened = owners.get(task_input.clock_windows);
+            input = JSON.parse(JSON.stringify(task_input)) as TightenSelectedInput;
+            if (untightened) onUntightened?.(untightened);
+        }
+        return res;
     });
     try {
         return { result: run(), untightened, input };
     } finally {
         projection.mockRestore();
-        taskSpy.mockRestore();
+        tightenSpy.mockRestore();
+        preSpy.mockRestore();
     }
 }
 
@@ -104,7 +118,7 @@ export function expectWorkerParityOn(
     // a clock with late openings runs its two passes twice, without them and with them, each pass with its own limit; going back to
     // another clock of the first pass tightens once more
     expect(confirmed.length).toBeLessThanOrEqual(2 * 3 * MAX_TIGHTEN_CONFIRMS);
-    expect(confirmed.every(it => it[8] === undefined)).toBe(true);
+    expect(confirmed.every(it => it[8] === undefined || it[8].long_run_ticks === FREE_RUNNING_CHECK_TICKS)).toBe(true);
     // the second pass reads the stock of the first pass's screen
     expect(captures.length).toBeLessThanOrEqual(1);
     const expected = replacement === null

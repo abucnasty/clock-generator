@@ -33,6 +33,36 @@ function checkAssessment(from, to) {
     }
 }
 
+// The records of a saved build stand below all that calculates with them. Each layer knows the ones before it, the values of a
+// configuration and the game data, also by type. docs/maintainer/entity-records.md says what each layer is for.
+const recordLayers = [
+    { name: "The record of an entity", files: /^src\/entities\/(?:record\/|[^/]+\/record\.ts$)/ },
+    { name: "src/blueprint-io/", files: /^src\/blueprint-io\// },
+    { name: "src/build/", files: /^src\/build\/(?!edits\/)/ },
+    // an edit also asks how the belts of the import join and what its inserters reach; those files load no game data
+    { name: "src/build/edits/", files: /^src\/build\/edits\//, also: /^src\/import\/(?:belt-lines|inserter-ends|outcome|world)\.ts$/ },
+];
+const belowRecords = /^(?:src\/(?:common|config|data)\/|.*node_modules\/|zod$)/;
+function checkRecords(from, to) {
+    const layer = recordLayers.findIndex(({ files }) => files.test(from));
+    if (layer < 0 || belowRecords.test(to) || recordLayers[layer].also?.test(to) || recordLayers.slice(0, layer + 1).some(({ files }) => files.test(to))) return;
+    throw Error(recordLayers[layer].name + " may not import this: " + from + " → " + to);
+}
+
+// A paste and a saved build take one way to their rows, src/resolve/. It knows neither what reads a saved build nor the entry of
+// the import, and of the import only that entry asks it, so no step can call back into it. docs/maintainer/resolved-build.md has the way.
+function checkResolve(from, to) {
+    const above = /^src\/resolve\//.test(from) && /^src\/(?:layout-build|stored-build|browser|light)\/|^src\/import\/index\.ts$/.test(to);
+    const below = /^src\/import\/(?!index\.ts$)/.test(from) && /^src\/resolve\//.test(to);
+    if (above || below) throw Error((above ? "src/resolve/" : "A step of the import") + " may not import this: " + from + " → " + to);
+}
+
+// The steps that calculate rows run only on that way. A type of a step is erased, so any module can name it.
+const rowSteps = /^dist\/import\/(?:assemble(?:-belts|-build|-output-lines)?|flows(?:-lanes|-solve)?|geometry)(?:\.js)?$/;
+function checkRowSteps(from, to) {
+    if (rowSteps.test(to) && !/^dist\/(?:import|resolve)\//.test(from)) throw Error("Only src/resolve/ may run a step that calculates rows: " + from + " → " + to);
+}
+
 // Each file is parsed once, for the area check, the package walk and the export check.
 const parsed = new Map();
 function parse(file) {
@@ -102,7 +132,12 @@ const files = fileNames.filter(file => !/(?:\.d\.ts$|\.test\.tsx?$|\/src\/test\/
 for (const file of files) {
     for (const specifier of imports(file)) {
         const target = resolveImport(specifier, file);
-        check(relative(file), target ? relative(target.resolvedFileName) : specifier);
+        const to = target ? relative(target.resolvedFileName) : specifier;
+        check(relative(file), to);
+        if (path.dirname(project) === root) {
+            checkRecords(relative(file), to);
+            checkResolve(relative(file), to);
+        }
     }
 }
 
@@ -127,6 +162,7 @@ if (path.dirname(project) === root) {
             const base = path.resolve(path.dirname(file), specifier);
             check(relative(file), relative(base));
             checkAssessment(relative(file), relative(base));
+            checkRowSteps(relative(file), relative(base));
             if (base.endsWith(".json") && fs.existsSync(base)) continue;
             const target = [base, base + ".js", path.join(base, "index.js")].find(candidate => outputs.has(candidate));
             if (!target) throw Error("Cannot resolve " + specifier + " from " + relative(file));

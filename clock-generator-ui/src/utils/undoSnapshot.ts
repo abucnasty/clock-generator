@@ -12,8 +12,9 @@ import type { ExampleBuild } from './exampleBuilds';
 // the build is edited, another action offers Undo, or it is closed. The notice after it has one.
 const UNDO_NOTICE_DURATION_MS = 8_000;
 const UNDO_LABEL = 'Undo';
-export const UNDO_RESET_MESSAGE = 'Configuration reset.';
-export const UNDO_IMPORT_MESSAGE = 'Configuration file opened.';
+export const UNDO_RESET_MESSAGE = 'Build reset.';
+export const UNDO_EMPTY_LAYOUT_MESSAGE = 'Empty layout opened.';
+export const UNDO_IMPORT_MESSAGE = 'Build file opened.';
 /** Read out when an editing dialog opening takes the offer away */
 export const UNDO_WITHDRAWN_MESSAGE = 'Undo is no longer offered.';
 /** Read out after an Undo message: the key that undoes too, on a Mac and elsewhere */
@@ -53,6 +54,10 @@ export function createUndoEntry(id: number, message: string, before: ConfigFormD
 
 /** Equal by value: a field that commits on blur may give a new object with the same values */
 export function sameForm(a: ConfigFormData, b: ConfigFormData): boolean {
+    // the rows of a build saved as its entities follow from it, and can still be on their way
+    if (a._layout !== undefined || b._layout !== undefined) {
+        return a._layout?.build === b._layout?.build || JSON.stringify(a._layout?.build) === JSON.stringify(b._layout?.build);
+    }
     return a === b || JSON.stringify(canonicalRate(a)) === JSON.stringify(canonicalRate(b));
 }
 
@@ -231,9 +236,9 @@ export type BulkEditKind = 'stack' | 'filters' | 'auto-filters' | 'rule';
 export function describeBulkEdit(kind: BulkEditKind, ids: number[], detail?: string | number): string {
     const rows = selectionLabel(ids);
     switch (kind) {
-        case 'stack': return `Set Stack size to ${detail ?? 'Automatic'} on ${rows}.`;
+        case 'stack': return `Set Hand size to ${detail ?? 'Automatic'} on ${rows}.`;
         case 'filters': return `Set the filters of ${rows}.`;
         case 'auto-filters': return `${rows} now use automatic filters.`;
-        case 'rule': return `Set the enable rule of ${rows} to ${detail}.`;
+        case 'rule': return `Set the Enabled override of ${rows} to ${detail}.`;
     }
 }

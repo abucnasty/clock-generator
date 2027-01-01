@@ -1,11 +1,11 @@
 import { isItemRef, sameItem, type ItemRef } from '../data/item-ref';
 import { recipeWithItemQuality } from '../entities/machine/recipe/recipe-metadata';
 import type { FactorioData } from '../data/factorio-data-types';
-import type { BlueprintEntityRead, FilterRead } from './blueprint-entities';
+import type { FilterRead } from './blueprint-entities';
+import { entitiesByNumber, ofKind, type BuildEntity } from './build-entity';
 import { burnerFuelsOf } from './burner-fuels';
 import type { DrillBelts } from './drill-belts';
 import type { BuildFlows, FlowsData, FlowsInputs } from './flows-helpers';
-import { geometryOf } from './geometry';
 import { foldedLaneTiesOf, hoodLoadOf, pickupPathOf, type Basis, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem, type PlaceOnPath } from './geometry-paths';
 import type { BeltId, BuildIds, IdsData } from './ids';
 import type { GeometryNoteField, ImportBuild, ImportSpeed, ImportInputs, ImportNote, ImportProduct, LayoutLeftOutDrill, LayoutNotClocked, LeftOutDrillCode, NoteCode, NotClockedCode, QuestionKind, ReadKind, RequesterBlocker } from './outcome';
@@ -95,6 +95,8 @@ export function flowsDataOf(data: FactorioData): FlowsData {
                 ...(burner_fuels.length > 0 && { burner_fuels }),
             }];
         })),
+        rocket_silo_recipes: Object.fromEntries(Object.entries(data.rocket_silo).flatMap(([name, row]) =>
+            row.fixed_recipe === undefined ? [] : [[name, row.fixed_recipe] as const])),
         items: Object.keys(data.item),
     };
 }
@@ -207,9 +209,6 @@ export const byNumber = (a: number, b: number) => a - b;
 
 export const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** The game's filters that block a slot: no item may go into it */
-export const BLOCKING_FILTERS: readonly string[] = ["no-item", "deconstruction-planner"];
-
 export const QUESTION_ORDER: readonly QuestionKind[] = ["drill-ore", "lane-item", "lane-export", "lane-sharing", "output-end"];
 
 export const SPEED_LISTS: readonly ImportSpeed["list"][] = ["machines", "drills", "chests"];
@@ -243,7 +242,7 @@ export function readKindOf(type: string | null): Exclude<ReadKind, "belt"> | nul
 }
 
 
-export const position = (e: BlueprintEntityRead) => ({ x: e.position.x, y: e.position.y });
+export const position = (e: Pick<BuildEntity, "position">) => ({ x: e.position.x, y: e.position.y });
 
 
 /**
@@ -252,9 +251,12 @@ export const position = (e: BlueprintEntityRead) => ({ x: e.position.x, y: e.pos
  * import reads, a furnace the flows name as making nothing known, else any machine), then the numbering rule (the crusher,
  * else any machine).
  */
-export function notClockedOf(world: BuildWorld, entities: readonly BlueprintEntityRead[], flows: BuildFlows, ids: BuildIds): LayoutNotClocked[] {
-    const read = new Set(entities.map((e) => e.entity_number));
-    const with_recipe = new Set(entities.filter((e) => typeof e.recipe === "string" && e.recipe !== "").map((e) => e.entity_number));
+export function notClockedOf(world: BuildWorld, entities: readonly BuildEntity[], flows: BuildFlows, ids: BuildIds): LayoutNotClocked[] {
+    const by_number = entitiesByNumber(entities);
+    const with_recipe = new Set([...by_number.values()].flatMap((e) => {
+        const recipe = ofKind(e, "machine")?.recipe;
+        return typeof recipe === "string" && recipe !== "" ? [e.entity_number] : [];
+    }));
     const rows = new Set(ids.machines.map((m) => m.entity_number));
     const no_data = new Set(ids.problems.flatMap((p) => p.code === "no-machine-data" && p.entity_number !== undefined ? [p.entity_number] : []));
     const wired = new Set(flows.circuit_set.filter((c) => c.sets === "recipe" && c.wired).map((c) => c.entity_number));
@@ -270,7 +272,7 @@ export function notClockedOf(world: BuildWorld, entities: readonly BlueprintEnti
         return crushers.has(n) ? "ids:crusher" : "machine:no-clock";
     };
     return [...world.entities]
-        .filter((e) => e.kind === "machine" && e.prototype !== null && MACHINE_TYPES.includes(e.prototype) && !rows.has(e.entity_number) && read.has(e.entity_number))
+        .filter((e) => e.kind === "machine" && e.prototype !== null && MACHINE_TYPES.includes(e.prototype) && !rows.has(e.entity_number) && by_number.has(e.entity_number))
         .sort((a, b) => a.entity_number - b.entity_number)
         // the name, place and direction of the entity the world keeps, the first of its number
         .map((e) => ({ entity_number: e.entity_number, name: e.name, position: { x: e.position.x, y: e.position.y }, direction: e.direction, code: reasonOf(e.entity_number, e.prototype!) }));
@@ -280,15 +282,27 @@ export function notClockedOf(world: BuildWorld, entities: readonly BlueprintEnti
  * The mining drills that are left out, by entity number, each with its reason: the flows name what is wrong with its place or
  * its data, the ids that its ore or its target has no row. A drill that waits for an answer (`waiting`) is not left out.
  */
-export function leftOutDrillsOf(world: BuildWorld, flows: BuildFlows, ids: BuildIds, waiting: ReadonlySet<number>): LayoutLeftOutDrill[] {
-    const reasons: { entity_number: number; code: LeftOutDrillCode }[] = [
-        ...flows.left_out_drills.map((d) => ({ entity_number: d.entity_number, code: LEFT_OUT_DRILL_NOTES[d.reason] })),
-        ...ids.left_out_drills.filter((d) => !waiting.has(d.entity_number))
-            .map((d) => ({ entity_number: d.entity_number, code: LEFT_OUT_DRILL_ID_NOTES[d.reason] })),
+export function leftOutDrillsOf(
+    world: BuildWorld,
+    flows: BuildFlows,
+    ids: BuildIds,
+    waiting: ReadonlySet<number>,
+    stated_empty_lines?: ReadonlySet<number>,
+    drill_belts?: ReadonlyMap<number, { target?: { line: number } }>,
+): LayoutLeftOutDrill[] {
+    const reasons: { entity_number: number; code: LeftOutDrillCode; reason?: string }[] = [
+        ...flows.left_out_drills.map((d) => ({ entity_number: d.entity_number, code: LEFT_OUT_DRILL_NOTES[d.reason], ...(d.note_reason && { reason: d.note_reason }) })),
+        ...ids.left_out_drills.filter((d) => !waiting.has(d.entity_number)).map((d) => {
+            const line = d.reason === "target-has-no-id" ? drill_belts?.get(d.entity_number)?.target?.line : undefined;
+            const reason = line !== undefined && stated_empty_lines?.has(line)
+                ? "left out: the belt it drops onto has its lanes stated as empty."
+                : undefined;
+            return { entity_number: d.entity_number, code: LEFT_OUT_DRILL_ID_NOTES[d.reason], ...(reason && { reason }) };
+        }),
     ];
-    return reasons.sort((a, b) => a.entity_number - b.entity_number).map(({ entity_number, code }) => {
+    return reasons.sort((a, b) => a.entity_number - b.entity_number).map(({ entity_number, code, reason }) => {
         const { name, position: { x, y }, direction } = world.entity(entity_number)!;
-        return { entity_number, name, position: { x, y }, direction, code };
+        return { entity_number, name, position: { x, y }, direction, code, ...(reason !== undefined && { reason }) };
     });
 }
 
@@ -396,11 +410,10 @@ export function circuitCutSupply(
  * candidate of it), or when labs are its only machines. A lab that no inserter reaches, beside other machines, is not read.
  * Read from the prototype type, so a biolab counts.
  */
-export function labsRefused(world: BuildWorld, entities: readonly BlueprintEntityRead[], data: FactorioData): boolean {
+export function labsRefused(world: BuildWorld, geometry: BuildGeometry): boolean {
     const isLab = (entity_number: number) => world.entity(entity_number)?.prototype === "lab";
     if (!world.entities.some(e => e.prototype === "lab")) return false;
     if (!world.entities.some(e => e.placed && e.kind === "machine" && e.prototype !== "lab")) return true;
-    const geometry = geometryOf(world, entities, geometryDataOf(data));
     return geometry.ends.some(end => [...end.source_candidates, ...end.sink_candidates].some(isLab));
 }
 
@@ -502,8 +515,6 @@ export function unknownRecipeCauses(unknown: ReadonlyMap<number, string>, world:
 export type Cut = Pick<Places, "belt_places" | "drill_places"> & {
     removed: ReadonlySet<number>;
     removed_belt_pieces: ReadonlySet<number>;
-    /** Where anything of the whole paste puts items on its belts */
-    whole_landings: BuildGeometry["landings"];
     /** Read the manual scope before an item is chosen, without asking for non-target export rates. */
     discovering_products: boolean;
     whole_fluid: ImportBuild["fluid_topology"];

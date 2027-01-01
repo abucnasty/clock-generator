@@ -3,12 +3,12 @@ import type { BeltConfig } from '../config';
 import type { ResearchBase } from '../config/research-block';
 import { laneStack } from '../config/research-values';
 import type { FactorioData } from '../data/factorio-data-types';
-import type { BlueprintEntityRead } from './blueprint-entities';
-import { CARDINAL, PHYSICAL_LANES, comesFromOutsideOf, compareText, laneKey, loaderDropLanes, loaderEndsOf, mergedOutlet, nearUnknownFeeder, nextLanes, own, resultDropOf, stepFrom, walkBeltLane } from './flows-helpers';
+import { endTypeOf, type BuildEntity } from './build-entity';
+import { CARDINAL, PHYSICAL_LANES, comesFromOutsideOf, compareText, laneKey, loaderDropLanes, loaderEndsOf, mergedOutlet, nearUnknownFeeder, nextLanes, own, stepFrom, walkBeltLane } from './flows-helpers';
 import type { BuildGeometry } from './geometry-paths';
 import type { BeltId } from './ids';
 import type { ImportInputs, SingleItemLane } from './outcome';
-import { tileOf, type BeltPiece, type BuildWorld, type Tile } from './world';
+import { resultDropOf, tileOf, type BeltPiece, type BuildWorld, type Tile } from './world';
 
 /**
  * The names of the entities that feed a lane of a belt line, by the line's first piece, where each surely lays single
@@ -19,7 +19,7 @@ export type SingleItemFeeders = (line: number, lane: 1 | 2) => readonly string[]
 interface Feeds { names: Set<string>; uncertain: boolean }
 
 /** Reads the whole blueprint: a section of it no longer shows what the rest puts onto its lanes */
-export function singleItemFeedersOf(world: BuildWorld, geometry: BuildGeometry, reads: ReadonlyMap<number, BlueprintEntityRead>, data: FactorioData): SingleItemFeeders {
+export function singleItemFeedersOf(world: BuildWorld, geometry: BuildGeometry, entities: ReadonlyMap<number, BuildEntity>, data: FactorioData): SingleItemFeeders {
     const feeds_at = new Map<string, Feeds>();
     const feed = (piece: BeltPiece, lanes: readonly number[], name: string | null) => {
         for (const lane of lanes) {
@@ -58,7 +58,7 @@ export function singleItemFeedersOf(world: BuildWorld, geometry: BuildGeometry, 
             const certain = lane !== undefined && lane === world.laneOfDrop(result, receiver, true)?.line;
             feed(receiver, certain ? [lane] : PHYSICAL_LANES, certain && drill?.drops_full_belt_stacks !== true ? name : null);
         }
-        if (!entity.placed || !CARDINAL.includes(direction) || (world.piece(entity.entity_number)?.end ?? reads.get(entity.entity_number)?.type) !== 'output') continue;
+        if (!entity.placed || !CARDINAL.includes(direction) || (world.piece(entity.entity_number)?.end ?? endTypeOf(entities.get(entity.entity_number))) !== 'output') continue;
         const ends = loaderEndsOf(world, entity);
         const front = ends && world.piece(world.entityAt(stepFrom(ends.front, direction))?.entity_number ?? 0);
         if (front) feed(front, loaderDropLanes(front, direction), (own(data.loader, name)?.max_belt_stack_size ?? 1) <= 1 ? name : null);
@@ -105,16 +105,53 @@ export function singleItemFeedersOf(world: BuildWorld, geometry: BuildGeometry, 
 }
 
 /** The belts of the research base, with the lanes that no research gives stacks */
-export function beltBaseOf(belts: readonly BeltId[], feeders: SingleItemFeeders): ResearchBase['belts'] {
+export function beltBaseOf(belts: readonly Pick<BeltId, 'id' | 'lines' | 'lane_lines'>[], feeders: SingleItemFeeders): ResearchBase['belts'] {
     return belts.map(({ id, lines, lane_lines }) => {
         const single_item_lanes = (lane_lines ?? []).flatMap((lane, index) => lines.every(line => feeders(line, lane) !== null) ? [index + 1] : []);
         return { id, ...(single_item_lanes.length > 0 && { single_item_lanes }) };
     });
 }
 
+/** The stated stack size of a lane, or undefined if none is stated */
+export const statedStackAt = (lane_values: ImportInputs['lane_values'], line: number, lane: 1 | 2): number | undefined =>
+    lane_values?.[`${line}:${lane}`]?.stack_size;
+
 /** The largest stack that a lane carries, before its belt has a row */
-export const laneStackAt = (feeders: SingleItemFeeders, line: number, lane: 1 | 2, bonuses: ImportInputs['research']['bonuses']): number =>
-    feeders(line, lane) === null ? laneStack(bonuses) : 1;
+export const laneStackAt = (feeders: SingleItemFeeders, line: number, lane: 1 | 2, bonuses: ImportInputs['research']['bonuses'], lane_values?: ImportInputs['lane_values']): number =>
+    statedStackAt(lane_values, line, lane) ?? (feeders(line, lane) === null ? laneStack(bonuses) : 1);
+
+/** Replaces researched lane stack sizes and drill productivities with values stated in the inputs, keeping the research base untouched. */
+export function withStatedPhysical<D extends { productivity: number }, T extends { belts: BeltConfig[]; drills?: { configs: D[] } }>(
+    build: T, ids: { belts: readonly Pick<BeltId, 'first_line' | 'lane_lines'>[]; drills: readonly { entity_number: number }[] },
+    inputs: Pick<ImportInputs, 'lane_values' | 'drill_overrides'>,
+): T {
+    const belts = inputs.lane_values === undefined ? build.belts : build.belts.map((belt, index) => {
+        const { first_line, lane_lines } = ids.belts[index];
+        if (lane_lines === null) {
+            const one = statedStackAt(inputs.lane_values, first_line, 1);
+            const two = statedStackAt(inputs.lane_values, first_line, 2);
+            if (one === undefined || one !== two || belt.lanes.every(lane => lane.stack_size === one)) return belt;
+            return { ...belt, lanes: belt.lanes.map(lane => ({ ...lane, stack_size: one })) } as BeltConfig;
+        }
+        let changed = false;
+        const lanes = belt.lanes.map((lane, place) => {
+            const physical = lane_lines[place];
+            const stack_size = physical === undefined ? undefined : statedStackAt(inputs.lane_values, first_line, physical);
+            if (stack_size === undefined || lane.stack_size === stack_size) return lane;
+            changed = true;
+            return { ...lane, stack_size };
+        });
+        return changed ? { ...belt, lanes } as BeltConfig : belt;
+    });
+    const drills = build.drills === undefined || inputs.drill_overrides === undefined ? build.drills : {
+        ...build.drills,
+        configs: build.drills.configs.map((drill, index) => {
+            const productivity = inputs.drill_overrides?.[ids.drills[index].entity_number]?.productivity;
+            return productivity === undefined || drill.productivity === productivity ? drill : { ...drill, productivity };
+        }),
+    };
+    return { ...build, belts, ...(drills !== undefined && { drills }) };
+}
 
 /** The lanes of the imported belts that carry single items, for the page to name with what feeds them */
 export function singleItemLanesOf(lines: readonly { first: number; place: number; belt: number | null; lane_lines?: readonly (1 | 2)[] | null }[], belts: readonly BeltConfig[], feeders: SingleItemFeeders): SingleItemLane[] {

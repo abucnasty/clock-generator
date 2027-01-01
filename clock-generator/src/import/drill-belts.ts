@@ -8,20 +8,24 @@
 import type { MiningDrillConfig } from "../config";
 import { drillBeltProblems } from "../config/drill-belt";
 import type { FactorioData } from "../data/factorio-data-types";
-import type { BlueprintEntityRead } from "./blueprint-entities";
-import { loaderFeed, nearUnknownFeeder, own, resultDropOf, resultFeed, stepFrom, type DirectFeed, type LeftOutReason } from "./flows-helpers";
+import { itemRef, sameItem } from "../data/item-ref";
+import { drillBeltStatementFailures, type DrillStatedCause } from "./belt-overrides";
+import { endTypeOf, type BuildEntity } from "./build-entity";
+import { loaderFeed, nearUnknownFeeder, own, resultFeed, stepFrom, type DirectFeed, type LeftOutReason } from "./flows-helpers";
 import type { BeltLine, BuildGeometry } from "./geometry-paths";
 import type { DrillTargetId } from "./ids";
-import type { ImportBuild, ImportInputs } from "./outcome";
-import { laneStackAt, type SingleItemFeeders } from "./single-item-lanes";
+import { isBlockingQuestion, type ImportBuild, type ImportInputs } from "./outcome";
+import { laneStackAt, statedStackAt, type SingleItemFeeders } from "./single-item-lanes";
 import type { SpeedResult } from "./speeds";
 import { isCombinator } from "./stored-blueprint";
-import { tileOf, type BeltPiece, type BuildWorld, type PlacedEntity } from "./world";
+import { resultDropOf, tileOf, type BeltPiece, type BuildWorld, type PlacedEntity } from "./world";
 
 /** Where a drill with the shape drops: the belt piece and its lane, the line of the piece, and the one inserter that takes from it */
 export type DrillBeltTarget = { piece: number; lane: 1 | 2; line: number; inserter: number };
 
-export type DrillBelt = { target: DrillBeltTarget; reason?: undefined } | { target?: undefined; reason: LeftOutReason };
+export type DrillBelt =
+    | { target: DrillBeltTarget; reason?: undefined; note_reason?: undefined; stated_causes?: undefined }
+    | { target?: undefined; reason: LeftOutReason; note_reason?: string; stated_causes?: readonly DrillStatedCause[] };
 
 /** By the drill's entity number */
 export type DrillBelts = ReadonlyMap<number, DrillBelt>;
@@ -45,10 +49,10 @@ export const drillTargetRow = (target: DrillTargetId): MiningDrillConfig["target
 interface DrillBeltParts {
     world: BuildWorld;
     geometry: BuildGeometry;
-    entity_of: ReadonlyMap<number, BlueprintEntityRead>;
+    entity_of: ReadonlyMap<number, BuildEntity>;
     speeds: SpeedResult;
     singleItemFeeders: SingleItemFeeders;
-    inputs: Pick<ImportInputs, "research" | "setpoint">;
+    inputs: Pick<ImportInputs, "research" | "setpoint" | "lane_values" | "belt_overrides" | "drill_overrides">;
     data: FactorioData;
 }
 
@@ -61,7 +65,16 @@ const FEEDS_NOTHING: ReadonlySet<string> = new Set(["small-electric-pole", "medi
 
 const isTileCentre = (value: number) => Number.isInteger(value - 0.5);
 
-export function drillBeltsOf({ world, geometry, entity_of, speeds, singleItemFeeders, inputs, data }: DrillBeltParts): DrillBelts {
+interface DrillCause {
+    reason: LeftOutReason;
+    stated: DrillStatedCause | null;
+    text: string;
+}
+
+const drillNoteReason = (causes: readonly Pick<DrillCause, "text">[]): string =>
+    `left out: it drops onto a belt, not taken because of ${causes.map(c => c.text).join(", ")}.`;
+
+export function drillBeltsOf({ world, geometry, entity_of: entities, speeds, singleItemFeeders, inputs, data }: DrillBeltParts): DrillBelts {
     const line_of = new Map(geometry.lines.flatMap(line => line.pieces.map(piece => [piece, line] as const)));
     /** What a drill or a recycler puts onto a belt line, by the entity's number */
     const results = new Map<number, DirectFeed & { line: BeltLine; drill: boolean }>();
@@ -89,7 +102,7 @@ export function drillBeltsOf({ world, geometry, entity_of, speeds, singleItemFee
     const unknown = world.entities.filter(entity => !FEEDS_NOTHING.has(entity.name) && !isCombinator(entity)).filter(entity => entity.prototype === null || without_data.has(entity.entity_number)
         || (entity.prototype === "mining-drill" && own(data["mining-drill"], entity.name) === undefined)).map(entity => tileOf(entity.position));
     for (const entity of world.entities) {
-        const feed = loaderFeed(world, entity, entity_of.get(entity.entity_number)?.type);
+        const feed = loaderFeed(world, entity, endTypeOf(entities.get(entity.entity_number)));
         if (feed !== null && feed.lanes.length > 0) supply(feed.piece.entity_number);
     }
     for (const piece of world.pieces) {
@@ -103,10 +116,88 @@ export function drillBeltsOf({ world, geometry, entity_of, speeds, singleItemFee
 
     const speed_of = new Map(speeds.rows.map(row => [row.entity_number, row]));
     const unread_speeds = new Set(speeds.problems.map(problem => problem.entity_number));
-    const hasNoBonus = (drill: PlacedEntity): boolean => {
-        const row = speed_of.get(drill.entity_number);
-        return row !== undefined && !unread_speeds.has(drill.entity_number) && row.speed_bonus?.toDecimal() === 0
-            && row.productivity.toDecimal() + inputs.research.bonuses.mining_drill_productivity_bonus === 0;
+    const causesOf = (drill: PlacedEntity, line: BeltLine): DrillCause[] => {
+        const number = drill.entity_number;
+        const causes: DrillCause[] = [];
+
+        // 1. Enable control
+        const enable_control = inputs.drill_overrides?.[number]?.enable_control;
+        if (enable_control !== undefined && enable_control.mode !== "ALWAYS") {
+            causes.push({
+                reason: "onto-belt",
+                stated: { on: "entity", at: number, field: "enable_control" },
+                text: `a stated enable control (${enable_control.mode})`,
+            });
+        }
+
+        // 2. Belt and lane statements
+        for (const failure of drillBeltStatementFailures(line.first, inputs.lane_values, inputs.belt_overrides)) {
+            causes.push({ reason: failure.reason, stated: failure.cause, text: failure.text });
+        }
+
+        // 3 & 4. Speed bonus and productivity (each checks both the effective value and the value without its statement;
+        // a stated value that repairs a failing calculated value gives no cause)
+        const row = speed_of.get(number);
+        const speed_unread = row === undefined || unread_speeds.has(number);
+        if (speed_unread) {
+            causes.push({ reason: "belt-bonus", stated: null, text: "a speed or productivity bonus that the site could not read" });
+        } else {
+            const stated_drill = inputs.drill_overrides?.[number];
+            const calc_speed = row.speed_bonus?.toDecimal();
+            const stated_speed = stated_drill?.speed_bonus;
+            const effective_speed = stated_speed ?? calc_speed;
+            if (effective_speed !== 0) {
+                if (stated_speed !== undefined && stated_speed !== 0) {
+                    causes.push({ reason: "belt-bonus", stated: { on: "entity", at: number, field: "speed_bonus" }, text: "a stated speed bonus" });
+                }
+                if (calc_speed !== 0) {
+                    causes.push({ reason: "belt-bonus", stated: null, text: "a speed bonus from modules or beacons" });
+                }
+            }
+
+            const local_prod = row.productivity.toDecimal();
+            const research_prod = inputs.research.bonuses.mining_drill_productivity_bonus;
+            const calc_prod = local_prod + research_prod;
+            const stated_prod = stated_drill?.productivity;
+            const effective_prod = stated_prod ?? calc_prod;
+            if (effective_prod !== 0) {
+                if (stated_prod !== undefined && stated_prod !== 0) {
+                    causes.push({ reason: "belt-bonus", stated: { on: "entity", at: number, field: "productivity" }, text: "a stated productivity" });
+                }
+                if (calc_prod !== 0) {
+                    const source = local_prod !== 0 && research_prod !== 0
+                        ? "modules, beacons and research"
+                        : research_prod !== 0
+                            ? "research"
+                            : "modules or beacons";
+                    causes.push({ reason: "belt-bonus", stated: null, text: `a productivity bonus from ${source}` });
+                }
+            }
+        }
+
+        // 5. Stack of lane 2
+        const stated_stack = statedStackAt(inputs.lane_values, line.first, DROP.lane);
+        const calc_stack = laneStackAt(singleItemFeeders, line.first, DROP.lane, inputs.research.bonuses);
+        const effective_stack = stated_stack ?? calc_stack;
+        if (effective_stack !== FULL_STACK) {
+            if (stated_stack !== undefined && stated_stack !== FULL_STACK) {
+                causes.push({
+                    reason: "belt-stack",
+                    stated: { on: "lane", at: line.first, lane: DROP.lane, field: "stack_size" },
+                    text: `a stated stack size of ${stated_stack} on lane 2`,
+                });
+            }
+            if (calc_stack !== FULL_STACK) {
+                causes.push({ reason: "belt-stack", stated: null, text: `research belt stacks of ${calc_stack} instead of ${FULL_STACK}` });
+            }
+        }
+
+        // 6. Copies
+        if ((inputs.setpoint?.copies ?? 1) !== 1) {
+            causes.push({ reason: "belt-copies", stated: null, text: "a build with more than one copy" });
+        }
+
+        return causes;
     };
     /** Where the drill drops, or null where Check does not accept the shape of the drill, its belt and the belt's inserter */
     const shapeOf = (drill: PlacedEntity, { piece, lanes, line }: DirectFeed & { line: BeltLine }): DrillBeltTarget | null => {
@@ -134,7 +225,7 @@ export function drillBeltsOf({ world, geometry, entity_of, speeds, singleItemFee
         if (pickup?.piece !== last.entity_number || pickup.problem.value !== null || pickup.supply_problem.value !== null
             || pickup.pickup_layout.value !== "side-straight" || pickup.pickup_length.value !== 1 || pickup.near_lane.value !== 2
             || !ends?.every(end => end.value === "dead_end")) return null;
-        const arm = entity_of.get(inserter), read = entity_of.get(drill.entity_number);
+        const arm = entities.get(inserter), read = entities.get(drill.entity_number);
         if (arm === undefined || read === undefined || world.entity(inserter)?.direction !== 0) return null;
         const from = read.position, to = arm.position;
         if (to.x - from.x !== TILES_AFTER_DROP || to.y !== from.y - 2 || ![from.x, from.y, to.x, to.y].every(isTileCentre)) return null;
@@ -145,28 +236,78 @@ export function drillBeltsOf({ world, geometry, entity_of, speeds, singleItemFee
         if (!result.drill) continue;
         const { line } = result;
         const drill = world.entity(number)!;
+        if ((makers_on.get(line) ?? 0) > 1) {
+            found.set(number, { reason: "belt-several-drills" });
+            continue;
+        }
+        if (supplied.has(line)) {
+            found.set(number, { reason: "belt-other-supply" });
+            continue;
+        }
         const target = shapeOf(drill, result);
-        found.set(number, (makers_on.get(line) ?? 0) > 1 ? { reason: "belt-several-drills" }
-            : supplied.has(line) ? { reason: "belt-other-supply" }
-                : target === null ? { reason: "onto-belt" }
-                    : !hasNoBonus(drill) ? { reason: "belt-bonus" }
-                        : laneStackAt(singleItemFeeders, line.first, DROP.lane, inputs.research.bonuses) !== FULL_STACK ? { reason: "belt-stack" }
-                            : (inputs.setpoint?.copies ?? 1) !== 1 ? { reason: "belt-copies" }
-                                : { target });
+        if (target === null) {
+            found.set(number, { reason: "onto-belt" });
+            continue;
+        }
+        const causes = causesOf(drill, line);
+        if (causes.length === 0) {
+            found.set(number, { target });
+            continue;
+        }
+        const stated_causes = causes.flatMap(c => c.stated === null ? [] : [c.stated]);
+        // With no stated cause the note stays as today, so builds with nothing stated do not change.
+        const note_reason = stated_causes.length > 0 ? drillNoteReason(causes) : undefined;
+        found.set(number, {
+            reason: causes[0].reason,
+            ...(note_reason !== undefined && { note_reason }),
+            ...(stated_causes.length > 0 && { stated_causes }),
+        });
     }
     return found;
 }
 
+export interface RefusedBeltDrill {
+    entity_number: number;
+    reason: LeftOutReason;
+    note_reason?: string;
+    stated_causes?: readonly DrillStatedCause[];
+}
+
+const STONE = itemRef("stone");
+
 /**
- * The drills onto a belt that Check refuses in a build with no open question, by entity number: the belt's inserter can be
- * left out for a reason of its own, or an answer can put another item onto the belt.
+ * The drills onto a belt that Check refuses in a build with no open question, by entity number with any stated cause:
+ * the belt's inserter can be left out for a reason of its own, or a stated lane item can put another item onto the belt.
  */
-export function refusedBeltDrills(build: ImportBuild, copies = 1): number[] {
+export function refusedBeltDrills(build: ImportBuild, copies = 1, lane_values?: ImportInputs["lane_values"]): RefusedBeltDrill[] {
     const onto_belts = build.drills.filter(drill => drill.target.type === "belt");
-    if (onto_belts.length === 0 || build.questions.length > 0) return [];
+    if (onto_belts.length === 0 || build.questions.some(isBlockingQuestion)) return [];
     const { belts, inserters } = build;
+    const line_of_belt = new Map(build.layout.lines.flatMap(l => l.belt === null ? [] : [[l.belt, l.first] as const]));
+    const drill_by_id = new Map(onto_belts.map(drill => [drill.id, drill]));
     // each drill alone, as a problem can name the belt or the inserter instead of the drill
     const refused = new Set(onto_belts.filter(drill => drillBeltProblems({ belts, inserters, drills: { configs: [drill] }, setpoint: { copies } }).length > 0)
         .map(drill => drill.id));
-    return build.entities.flatMap(({ entity_number, row }) => row?.list === "drills" && refused.has(row.id) ? [entity_number] : []);
+    return build.entities.flatMap(({ entity_number, row }): RefusedBeltDrill[] => {
+        if (row?.list !== "drills" || !refused.has(row.id)) return [];
+        const drill = drill_by_id.get(row.id);
+        const first = drill?.target.type === "belt" ? line_of_belt.get(drill.target.id) : undefined;
+        const lane1 = first !== undefined ? lane_values?.[`${first}:1`]?.item : undefined;
+        const lane2 = first !== undefined ? lane_values?.[`${first}:2`]?.item : undefined;
+        const causes: { stated: DrillStatedCause | null; text: string }[] = [];
+        if (lane1 !== undefined && lane1 !== null) {
+            causes.push({ stated: { on: "lane", at: first!, lane: 1, field: "item" }, text: "a stated item on lane 1" });
+        }
+        if (lane2 === null) {
+            causes.push({ stated: { on: "lane", at: first!, lane: 2, field: "item" }, text: "lane 2 stated as empty" });
+        } else if (lane2 !== undefined && !sameItem(lane2, STONE)) {
+            causes.push({ stated: { on: "lane", at: first!, lane: 2, field: "item" }, text: "a stated item on lane 2" });
+        }
+        if (drill?.target.type === "belt" && !inserters.some(arm => arm.source.type === "belt" && arm.source.id === drill.target.id)) {
+            causes.push({ stated: null, text: "its belt's pickup inserter being left out" });
+        }
+        const stated_causes = causes.flatMap(c => c.stated === null ? [] : [c.stated]);
+        const note_reason = stated_causes.length > 0 ? drillNoteReason(causes) : undefined;
+        return [{ entity_number, reason: "onto-belt", ...(note_reason !== undefined && { note_reason }), ...(stated_causes.length > 0 && { stated_causes }) }];
+    });
 }

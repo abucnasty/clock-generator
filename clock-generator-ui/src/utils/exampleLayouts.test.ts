@@ -1,9 +1,17 @@
 import { expect, it } from 'vitest';
+import type { FactorioData } from 'clock-generator/browser';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import { loadConfigFromFile } from 'clock-generator/testing';
+import { buildExampleLayout, exampleAnswersPath, exampleBlueprintPath, type ExampleAnswers } from '../../scripts/example-layout.ts';
 import { EXAMPLES } from '../../scripts/examples.ts';
 import { configToFormData } from './configForm/configMapping';
 import { layoutOf, type LayoutLists, type Point } from './layoutOf';
 import { tileSizeOf } from './layoutSizes';
+
+declare const process: { getBuiltinModule(name: 'node:fs'): { readFileSync(file: string, encoding: 'utf8'): string } };
+const { readFileSync } = process.getBuiltinModule('node:fs');
+const FACTORIO_DATA = JSON.parse(factorioData) as FactorioData;
+const samplePath = (relative: string) => new URL(import.meta.resolve(`clock-generator/resources/config-samples/${relative}`)).pathname;
 
 /** Whether a coordinate is on the grid a side of this many tiles sets: a whole tile for an even side, a half tile for an odd one */
 const onGrid = (coordinate: number, side: number): boolean => {
@@ -64,4 +72,27 @@ it('opens each shipped example in Layout with its entities placed and inserter e
         ];
         expect(off, `${id}: entities off the grid of their size`).toEqual([]);
     }
+});
+
+it('builds every shipped example for the Layout view with no open question, status ready, and the form setpoint', async () => {
+    for (const { id, path } of EXAMPLES) {
+        const form = await loadConfigFromFile(samplePath(path));
+        const blueprint_text = readFileSync(samplePath(exampleBlueprintPath(path)), 'utf8');
+        const answers = JSON.parse(readFileSync(samplePath(exampleAnswersPath(path)), 'utf8')) as ExampleAnswers;
+        const { build, read } = buildExampleLayout(id, blueprint_text, answers, FACTORIO_DATA);
+
+        expect(read.status, `${id}: ready status`).toBe('ready');
+        expect(read.build.questions, `${id}: open questions`).toEqual([]);
+        expect(build.setpoint.item, `${id}: setpoint item`).toEqual(form.setpoint.item);
+        expect(build.setpoint.items_per_second, `${id}: setpoint rate`).toEqual(form.setpoint.items_per_second);
+        expect(build.setpoint.counts ?? 'made', `${id}: setpoint counts`).toBe(form.setpoint.counts ?? 'made');
+        expect(build.setpoint.copies, `${id}: layout copies`).toBe(1);
+    }
+});
+
+it('stops when an example Layout build is partial or has an open question', () => {
+    const { id, path } = EXAMPLES[0];
+    const blueprint_text = readFileSync(samplePath(exampleBlueprintPath(path)), 'utf8');
+    const answers = JSON.parse(readFileSync(samplePath(exampleAnswersPath(path)), 'utf8')) as ExampleAnswers;
+    expect(() => buildExampleLayout(id, blueprint_text, { ...answers, answers: {} }, FACTORIO_DATA)).toThrow(/partial|question/i);
 });

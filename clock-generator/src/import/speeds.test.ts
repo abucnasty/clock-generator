@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
+import { byKind } from "../../tests/import/by-kind";
 import Fraction from "../data-types/fraction";
 import type { BlueprintEntityRead, RequestRead } from "./blueprint-entities";
 import { decodeBlueprint } from "./decode";
@@ -56,7 +57,7 @@ const SPEED3: [string, string] = ["speed-module-3", "legendary"];
 const LEGENDARY_BEACON = { quality: "legendary", requests: modulesIn(1, times(2, SPEED3)) };
 
 function solve(entities: BlueprintEntityRead[], data: SpeedData = DATA, world_data: WorldData = WORLD_DATA): SpeedResult {
-    return speedsOf(entities, worldOf(entities, world_data), data);
+    return speedsOf(byKind(entities, world_data), worldOf(entities, world_data), data);
 }
 
 function rowOf(result: SpeedResult, entity_number: number): SpeedRow {
@@ -809,5 +810,78 @@ describe("problems and totality", () => {
         expect(() => solve([entity(1, "assembling-machine-3", 1.5, 1.5), entity(1, "beacon", 6.5, 1.5)])).not.toThrow();
         const bare = { quality: {}, module: {}, beacon: {}, crafting_machine: {}, rocket_silo: {}, "mining-drill": {} } as SpeedData;
         expect(() => solve([entity(1, "assembling-machine-3", 1.5, 1.5), entity(2, "beacon", 6.5, 1.5)], bare)).not.toThrow();
+    });
+});
+
+describe("speed and bonus breakdown parts", () => {
+    it("separates own modules and beacons of mixed qualities so every displayed part adds up to the used speed and productivity", () => {
+        const machine = entity(1, "assembling-machine-3", 1.5, 1.5, {
+            quality: "rare",
+            requests: modulesIn(4, [
+                ["productivity-module-3", "legendary"], ["productivity-module-3", "legendary"],
+                ["speed-module-3", "normal"], ["speed-module-3", "uncommon"],
+            ]),
+        });
+        const normal_beacon = beaconAt(2, 6.5, 1.5, { quality: "normal", requests: modulesIn(1, [["speed-module-3", "normal"], ["speed-module-3", "normal"]]) });
+        const legendary_beacon = beaconAt(3, -3.5, 1.5, { quality: "legendary", requests: modulesIn(1, [["speed-module-3", "legendary"], ["speed-module-3", "legendary"]]) });
+        const row = rowOf(solve([machine, normal_beacon, legendary_beacon]), 1);
+        const { parts } = row;
+
+        expect(parts.base_speed?.toDecimal()).toBe(1.25);
+        expect(parts.quality_multiplier?.toDecimal()).toBe(1.6);
+        expect(parts.quality_speed?.toDecimal()).toBe(2);
+        // Own modules: 2 x legendary prod3 (-15% speed, +25% prod) + 1 x normal speed3 (+50% speed) + 1 x uncommon speed3 (+65% speed)
+        expect(parts.own_modules.map(m => [m.item, m.quality, m.count, m.speed.toDecimal(), m.productivity.toDecimal()])).toEqual([
+            ["productivity-module-3", "legendary", 2, -15, 25],
+            ["speed-module-3", "normal", 1, 50, 0],
+            ["speed-module-3", "uncommon", 1, 65, 0],
+        ]);
+        expect(parts.speed.modules.toDecimal()).toBe(2 * -15 + 50 + 65);
+        expect(parts.productivity.modules.toDecimal()).toBe(50);
+        expect(parts.productivity.beacons.toDecimal()).toBe(0);
+
+        // Two beacons of different qualities share prototype "beacon" with profile 0.7071
+        expect(parts.beacon_prototypes).toHaveLength(1);
+        const proto = parts.beacon_prototypes[0];
+        expect(proto.count).toBe(2);
+        expect(proto.profile).toBe(0.7071);
+        expect(proto.groups.map(g => [g.quality, g.count, g.efficiency.toDecimal(), g.passed.speed.toDecimal()])).toEqual([
+            ["normal", 1, 1.5, 150],
+            ["legendary", 1, 2.5, 625],
+        ]);
+        // (150 + 625) * 0.7071 = 548.0025 -> rounded to 548%
+        expect(proto.given.speed.toDecimal()).toBe(548);
+        expect(parts.speed.beacons.toDecimal()).toBe(548);
+        expect(parts.speed.total.toDecimal()).toBe(85 + 548);
+        expect(row.crafting_speed?.toDecimal()).toBeCloseTo(2 * (1 + 633 / 100), 10);
+    });
+
+    it("records the -80% floor for crafting speed and biochamber energy consumption, and speed_bonus parts for drills", () => {
+        const cryo = entity(1, "cryogenic-plant", 2.5, 2.5, {
+            requests: modulesIn(4, times<[string]>(8, ["productivity-module-3"])),
+        });
+        const cryo_row = rowOf(solve([cryo]), 1);
+        expect(cryo_row.parts.speed.modules.toDecimal()).toBe(-120);
+        expect(cryo_row.parts.speed.min).toBe(-80);
+        expect(cryo_row.parts.speed.total.toDecimal()).toBe(-80);
+        expect(cryo_row.crafting_speed?.toDecimal()).toBeCloseTo(cryo_row.parts.quality_speed!.toDecimal() * 0.2, 10);
+
+        const bio = entity(2, "biochamber", 20.5, 2.5, {
+            requests: modulesIn(4, times<[string]>(3, ["efficiency-module-3"])),
+        });
+        const bio_row = rowOf(solve([bio]), 2);
+        expect(bio_row.parts.energy?.modules.toDecimal()).toBe(-150);
+        expect(bio_row.parts.energy?.min).toBe(-80);
+        expect(bio_row.parts.energy?.total.toDecimal()).toBe(-80);
+        expect(bio_row.energy_consumption_bonus?.toDecimal()).toBe(-80);
+
+        const drill = entity(3, "big-mining-drill", 40.5, 2.5, {
+            requests: modulesIn(2, [["speed-module-3", "legendary"]]),
+        });
+        const drill_row = rowOf(solve([drill]), 3);
+        expect(drill_row.parts.base_speed).toBeUndefined();
+        expect(drill_row.parts.speed.modules.toDecimal()).toBe(125);
+        expect(drill_row.parts.speed.total.toDecimal()).toBe(125);
+        expect(drill_row.speed_bonus?.toDecimal()).toBe(1.25);
     });
 });

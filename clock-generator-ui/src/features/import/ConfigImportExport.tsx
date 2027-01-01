@@ -1,7 +1,7 @@
 import ContentPaste from '@mui/icons-material/ContentPaste';
 import MoreVert from '@mui/icons-material/MoreVert';
 import { Box, Button, Tooltip, IconButton, useMediaQuery, useTheme } from '@mui/material';
-import { configFormatProblem, isItemRef, Option, retiredPeriodSettingsProblem, sameItem, withoutPastedBuild } from 'clock-generator/light';
+import { isItemRef, Option, retiredPeriodSettingsProblem, sameItem, withoutPastedBuild } from 'clock-generator/light';
 import { useRef, useState, useCallback, useImperativeHandle, useLayoutEffect } from 'react';
 import type { Config, ImportInputs } from 'clock-generator/browser';
 import { readConfigFile } from '@/utils/configForm/formConfig';
@@ -9,15 +9,19 @@ import { useDismissMessage, useNotify } from '@/hooks/useMessages';
 import { useGameNames } from '@/hooks/useGameNames';
 import { countOf, describePaste, exampleUndoMessage, UNDO_IMPORT_MESSAGE, UNDO_RESET_MESSAGE } from '@/utils/undoSnapshot';
 import { isBuildFile } from '@/utils/sidecarExport';
-import { INTRO_BUTTONS, openFileProblem, PASTE_PROMPTS, type PastePrompt } from '@/utils/wayIn';
+import { exampleOpenProblem, INTRO_BUTTONS, openFileProblem, PASTE_INTO_LAYOUT, PASTE_PROMPTS, type PastePrompt } from '@/utils/wayIn';
 import { targetToFill } from '@/utils/pasteTarget';
-import type { ExampleBuild } from '@/utils/exampleBuilds';
+import { exampleFile, type ExampleBuild, type ExampleMode } from '@/utils/exampleBuilds';
 import { focusSetpointHeading } from '@/utils/introCard';
+import { configToFormData } from '@/utils/configForm/configMapping';
 import { createDefaultConfig } from '@/utils/configForm/formData';
-import { buildFileName } from '@/utils/buildLibrary';
+import { isLayoutBuild, layoutForm } from '@/utils/configForm/layoutForm';
+import { buildFileName, cleanName } from '@/utils/buildLibrary';
+import { downloadText } from '@/utils/downloadText';
+import { formatProblemOf, formatSentence } from '@/utils/formatProblem';
 import { askEngine } from '@/worker/engineClient';
 import { refusedConfigOf } from '@/worker/types';
-import { RefusedConfigDialog, type RefusedKind } from '@/components/RefusedConfigDialog';
+import { RefusedConfigDialog, type RefusedConfig } from '@/components/RefusedConfigDialog';
 import { ConfigImportConfirmDialog } from './ConfigImportConfirmDialog';
 import { PasteFromFactorioDialog } from './PasteFromFactorioDialog';
 import { useImportPreviewState } from './preview/useImportPreviewState';
@@ -25,7 +29,7 @@ import { ExamplesDialog } from './ExamplesDialog';
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, isJsonText } from '@/utils/blueprintPaste';
 import { openProfileStore, STARTING_TEMPLATE_ID } from '@/utils/researchProfiles';
 import { researchChoiceOf } from '@/utils/researchLine';
-import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, SAVED_MESSAGE, configurationFileText, isSidecarExportText, withRouteGeometry,
+import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, SAVED_MESSAGE, configurationFileText, editedMeanwhileMessage, isSidecarExportText, leftOutOverridesNotice, withRouteGeometry,
     type ConfigImportExportProps } from './configImportExportHelpers';
 import { freshImportSelections, hasCurrentProduct, heldSetpoint, pendingBlueprintImport, withPlanOverrides, type BlueprintChange, type BlueprintSession, type PendingImport } from './preview/pendingImport';
 import { withoutBoundaryAnswers } from '@/components/questions/answers';
@@ -45,6 +49,9 @@ export function ConfigImportExport({
     current_form,
     target: current_target,
     onImport,
+    layout_build,
+    onOpenIncoming,
+    watchEdits,
     onApplyPaste,
     onReset,
     onBuildReplaced,
@@ -111,24 +118,15 @@ export function ConfigImportExport({
 
     const handleExport = useCallback(() => {
         if (!config) return;
-        const json_string = configurationFileText(config);
-        const blob = new Blob([json_string], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = buildFileName(build_title);
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        downloadText(configurationFileText(config, layout_build), buildFileName(build_title));
         notify({ severity: 'success', text: SAVED_MESSAGE });
-    }, [config, build_title, notify]);
+    }, [config, layout_build, build_title, notify]);
 
     const handleCopyConfiguration = useCallback(() => {
         if (!config) return;
         let writing: Promise<void>;
         try {
-            writing = navigator.clipboard.writeText(configurationFileText(config));
+            writing = navigator.clipboard.writeText(configurationFileText(config, layout_build));
         } catch (error) {
             // no clipboard API: a page not served over https, or an old browser
             writing = Promise.reject(error);
@@ -137,57 +135,86 @@ export function ConfigImportExport({
             () => notify({ severity: 'success', text: CONFIG_COPIED_MESSAGE }),
             () => notify({ severity: 'error', text: CONFIG_COPY_FAILED_MESSAGE }),
         );
-    }, [config, notify]);
+    }, [config, layout_build, notify]);
 
     const handleImportClick = useCallback(() => {
         file_input_ref.current?.click();
     }, []);
 
     // a file, paste or example whose configuration the site does not read: the message, with Paste a blueprint
-    const [refused, setRefused] = useState<RefusedKind | null>(null);
+    const [refused, setRefused] = useState<RefusedConfig | null>(null);
     const closeRefused = useCallback(() => setRefused(null), []);
 
     /** Check both success and refusal against the opening that asked for the file. */
-    const importConfigText = useCallback(async (request: number, text: string, undo_message: string, prototype_source?: 'sample') => {
+    const importConfigText = useCallback(async (request: number, text: string, undo_message: string, watch: ReturnType<NonNullable<typeof watchEdits>> | undefined, prototype_source?: 'sample') => {
+        const source = prototype_source === 'sample' ? 'example' : 'file';
+        const tellEdited = () => { error_id_ref.current = notify({ severity: 'warning', text: editedMeanwhileMessage(source) }); };
+        const value = readConfigFile(text);
+        if (onOpenIncoming !== undefined && isLayoutBuild(value)) {
+            const { name, ...build } = value;
+            const read = await askEngine({ kind: 'layout-read', build: value });
+            if (request !== entry_request_ref.current) return;
+            if (read.kind === 'refused') throw new Error(read.reason);
+            if (watch?.wasEdited()) return tellEdited();
+            onOpenIncoming({ kind: 'layout', form: layoutForm(build, read), name: name === undefined ? null : cleanName(name), message: undo_message });
+            return;
+        }
         // values out of bounds are kept, for the form to show; only a broken file is rejected
         let parsed_config: Config;
         try {
-            parsed_config = await askEngine({ kind: 'config-file', config: readConfigFile(text) });
+            parsed_config = await askEngine({ kind: 'config-file', config: value });
         } catch (error) {
             if (request !== entry_request_ref.current) return;
             const refusal = refusedConfigOf(error);
             if (refusal === null) throw error;
-            setRefused(refusal);
+            setRefused({ kind: refusal, sentence: formatSentence(value) });
             return;
         }
         if (request !== entry_request_ref.current) return;
+        if (watch?.is_layout && watch.wasEdited()) return tellEdited();
+        if (onOpenIncoming !== undefined) {
+            onOpenIncoming({
+                kind: 'form',
+                form: configToFormData(parsed_config, prototype_source),
+                name: null,
+                message: undo_message,
+                apply: () => onImport(parsed_config, prototype_source),
+            });
+            return;
+        }
         // its Undo message says what replaced the build
         onUndoable(undo_message);
         onImport(parsed_config, prototype_source);
         onBuildReplaced();
-    }, [onImport, onBuildReplaced, onUndoable]);
+    }, [onImport, onOpenIncoming, onBuildReplaced, onUndoable, notify]);
 
-    // the research profiles, for the chooser of a pasted blueprint; the choice is remembered
+    // the research profiles, for the chooser of a pasted blueprint; the choice is remembered on commit and restored on Undo
     const [profile_store] = useState(() => openProfileStore(profile_storage));
+    const previous_profile_id_ref = useRef<string | null>(null);
     const blueprint_ask_ref = useRef(0);
-    /** Asks the import for the session, with the item and copies of the setpoint that holds after import */
-    const askBlueprint = useCallback((session: Pick<BlueprintSession, 'text' | 'answers' | 'circuit_recipes' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'selection' | 'product' | 'route_pieces'>, { item, copies }: HeldSetpoint) => {
+    /** What the import is asked with for the session: the item and copies are those of the setpoint that holds after import */
+    const importInputs = useCallback((session: Pick<BlueprintSession, 'answers' | 'circuit_recipes' | 'inserter_filters' | 'profile_id' | 'selection' | 'product'>, { item, copies }: HeldSetpoint) => {
         const entry = profile_store.find(session.profile_id) ?? profile_store.find(STARTING_TEMPLATE_ID)!;
         const research: ImportInputs['research'] = researchChoiceOf(entry);
-        return askEngine({ kind: 'pasted-blueprint', text: session.text, inputs: {
+        const inputs: ImportInputs = {
             research, answers: session.answers, setpoint: {
                 ...(item !== null && !(session.selection.length > 0 && session.product !== undefined) && { item }),
                 copies,
             },
             ...(session.circuit_recipes && { circuit_recipes: session.circuit_recipes }),
             ...(Object.keys(session.inserter_filters).length > 0 && { inserterFilters: session.inserter_filters }),
-            // the pieces of this text are kept from its first reply: they are not sent again for each answer
-            ...(session.route_pieces !== undefined && { omitRouteGeometry: true as const }),
             ...(session.selection.length > 0 && { selection: session.selection }),
             ...(isItemRef(session.product) && (session.selection.length > 0
                 ? { sectionProduct: session.product } : { product: session.product })),
-        } });
+        };
+        return inputs;
     }, [profile_store]);
+    const askBlueprint = useCallback((session: Parameters<typeof importInputs>[0] & Pick<BlueprintSession, 'text' | 'route_pieces'>, setpoint: HeldSetpoint) =>
+        askEngine({ kind: 'pasted-blueprint', text: session.text, inputs: {
+            ...importInputs(session, setpoint),
+            // the pieces of this text are kept from its first reply: they are not sent again for each answer
+            ...(session.route_pieces !== undefined && { omitRouteGeometry: true as const }),
+        } }), [importInputs]);
 
     const held = useCallback((session: Pick<BlueprintSession, 'setpoint' | 'product'>, ticked: boolean) =>
         heldSetpoint(session, ticked, current_target), [current_target]);
@@ -247,6 +274,7 @@ export function ConfigImportExport({
         // the profiles as the profiles dialog left them
         profile_store.reload();
         const profile_id = profile_store.startingId();
+        previous_profile_id_ref.current = profile_id;
         // the import replaces the open build: every row starts ticked, and the setpoint starts from the paste's own
         // suggestion, or empty where it has none, at one copy
         const selections = freshImportSelections();
@@ -385,9 +413,9 @@ export function ConfigImportExport({
         } catch {
             value = undefined;
         }
-        const format = isBuildFile(value) ? configFormatProblem(value) : null;
+        const format = isBuildFile(value) ? formatProblemOf(value) : null;
         if (format !== null) {
-            setRefused(format);
+            setRefused({ kind: format, sentence: formatSentence(value) });
             return null;
         }
         // a build file of this format is opened with Open, unless it states a retired setting, which Open refuses too: its
@@ -397,7 +425,7 @@ export function ConfigImportExport({
             const retired = retiredPeriodSettingsProblem(value);
             return retired === null ? PASTE_PROMPTS['build-file'] : { severity: 'warning', text: retired };
         }
-        setRefused('sidecar');
+        setRefused({ kind: 'sidecar' });
         return null;
     }, [startBlueprintPaste]);
 
@@ -410,25 +438,34 @@ export function ConfigImportExport({
 
     const openBuild = useCallback(async (read: () => Promise<string>, example?: ExampleBuild) => {
         const request = beginEntry();
+        const watch = watchEdits?.();
+        let content: string;
         try {
-            const content = await read();
+            content = await read();
+        } catch (error) {
             if (request !== entry_request_ref.current) return;
+            console.error(example ? 'Example error:' : 'Open build file error:', error);
+            error_id_ref.current = notify({ severity: 'error', text: example ? EXAMPLE_FAILED_MESSAGE : openFileProblem(error) });
+            return;
+        }
+        if (request !== entry_request_ref.current) return;
+        try {
             if (example) {
-                await importConfigText(request, content, exampleUndoMessage(example, itemLabel), 'sample');
+                await importConfigText(request, content, exampleUndoMessage(example, itemLabel), watch, 'sample');
             } else if (!isJsonText(content)) {
                 const prompt = await startPaste(content, request);
                 if (request === entry_request_ref.current && prompt) showPastePrompt(prompt);
             } else if (isSidecarExportText(content)) {
-                setRefused('sidecar');
+                setRefused({ kind: 'sidecar' });
             } else {
-                await importConfigText(request, content, UNDO_IMPORT_MESSAGE);
+                await importConfigText(request, content, UNDO_IMPORT_MESSAGE, watch);
             }
         } catch (error) {
             if (request !== entry_request_ref.current) return;
-            console.error(example ? 'Example error:' : 'Open configuration file error:', error);
-            error_id_ref.current = notify({ severity: 'error', text: example ? EXAMPLE_FAILED_MESSAGE : openFileProblem(error) });
+            console.error(example ? 'Example error:' : 'Open build file error:', error);
+            error_id_ref.current = notify({ severity: 'error', text: example ? exampleOpenProblem(error) : openFileProblem(error) });
         }
-    }, [beginEntry, itemLabel, startPaste, importConfigText, notify, showPastePrompt]);
+    }, [beginEntry, watchEdits, itemLabel, startPaste, importConfigText, notify, showPastePrompt]);
 
     const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
@@ -475,10 +512,11 @@ export function ConfigImportExport({
 
     const handleClosePasteDialog = retireEntry;
 
-    const handlePickExample = (example: ExampleBuild) => {
+    const handlePickExample = (example: ExampleBuild, mode: ExampleMode = 'form') => {
         setExamplesOpen(false);
+        const file = exampleFile(example, mode);
         void openBuild(async () => {
-            const response = await fetch(`/examples/${example.file}`);
+            const response = await fetch(`/examples/${file}`);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             return response.text();
         }, example);
@@ -528,12 +566,61 @@ export function ConfigImportExport({
             if (waiting_import_ref.current !== waiting) return;
         }
 
+        const chosen_profile = pending_import?.blueprint?.profile_id;
+        const previous_profile = previous_profile_id_ref.current;
+        const restoreProfile = chosen_profile !== undefined && previous_profile !== null && chosen_profile !== previous_profile
+            ? () => profile_store.select(previous_profile)
+            : undefined;
+
         retireEntry();
 
+        if (onOpenIncoming !== undefined) {
+            if (onOpenIncoming({ kind: 'form', form: next, name: null, message: describePaste(parts), apply: () => onApplyPaste(next), onUndo: restoreProfile }) !== false && chosen_profile !== undefined) {
+                profile_store.select(chosen_profile);
+            }
+            return;
+        }
+        if (chosen_profile !== undefined) profile_store.select(chosen_profile);
         // one Undo for the whole paste, taken before any of it is applied; its message says what was imported
-        onUndoable(describePaste(parts));
+        onUndoable(describePaste(parts), restoreProfile === undefined ? undefined : {
+            revert: before => {
+                restoreProfile();
+                onApplyPaste(before);
+            },
+        });
         onApplyPaste(next);
         onBuildReplaced();
+    };
+
+    /** The paste as a build whose entities are edited, in place of the open build; what was answered and typed goes along */
+    const handleEditInLayout = async () => {
+        const now = importNow();
+        const session = pending_import?.blueprint;
+        if (now === null || !session || onOpenIncoming === undefined || waiting_import_ref.current !== null) return;
+        const { setpoint, overrides } = now.imported;
+        const waiting = { state: stateOf(now) };
+        waiting_import_ref.current = waiting;
+        const opened = await askEngine({
+            kind: 'layout-of-paste', text: session.text, inputs: importInputs(session, setpoint),
+            choices: { items_per_second: setpoint.items_per_second, counts: setpoint.counts, advanced: overrides, machines: session.overrides },
+        }).catch((error: unknown) => {
+            console.error('Layout of a paste error:', error);
+            return null;
+        });
+        if (waiting_import_ref.current !== waiting) return;
+        stopImport();
+        if (opened === null || 'kind' in opened) {
+            error_id_ref.current = notify({ severity: 'error', text: PASTE_INTO_LAYOUT.failed });
+            return;
+        }
+        const previous_profile = previous_profile_id_ref.current;
+        const restoreProfile = previous_profile !== null && session.profile_id !== previous_profile
+            ? () => profile_store.select(previous_profile)
+            : undefined;
+        retireEntry();
+        if (onOpenIncoming({ kind: 'layout', form: layoutForm(opened, null), name: null, message: describePaste(now.parts), notice: leftOutOverridesNotice(overrides, opened.advanced), onUndo: restoreProfile }) !== false) {
+            profile_store.select(session.profile_id);
+        }
     };
 
     const handleCancelImport = retireEntry;
@@ -668,7 +755,7 @@ export function ConfigImportExport({
                     state={preview_state} current_form={current_form} current_target={current_target}
                     profile_store={profile_store} mined_item_names={mined_item_names}
                     names={names} itemLabel={itemLabel} changeBlueprint={changeBlueprint} retryBlueprint={retryBlueprint}
-                    handleConfirmImport={handleConfirmImport} handleCancelImport={handleCancelImport}
+                    handleConfirmImport={handleConfirmImport} handleEditInLayout={onOpenIncoming && handleEditInLayout} handleCancelImport={handleCancelImport}
                     handleConfirmExited={handleConfirmExited}
                     toggleBlueprintTarget={toggleBlueprintTarget}
                 />
@@ -683,8 +770,8 @@ export function ConfigImportExport({
                     onClose={handleClosePasteDialog}
                 />
             )}
-            {examples_open && <ExamplesDialog onPick={handlePickExample} onClose={handleCloseExamples} />}
-            <RefusedConfigDialog kind={refused} onPaste={handlePasteFromFactorio} onClose={closeRefused} />
+            {examples_open && <ExamplesDialog onPick={handlePickExample} onClose={handleCloseExamples} allow_layout={onOpenIncoming !== undefined} />}
+            <RefusedConfigDialog refused={refused} onPaste={handlePasteFromFactorio} onClose={closeRefused} />
         </>
     );
 }

@@ -37,6 +37,10 @@ export interface GenerationState extends Pick<WorkflowSnapshot,
     problems: Problem[];
     /** The engine refused the build as it stands now: Generate is off until the build changes */
     refused: boolean;
+    /** In the Layout view, why Generate/Check only are off from the single build state; null when ready, retrying a failed read, or in the Form */
+    layout_blocked_reason?: 'empty' | 'reading' | 'problems' | null;
+    /** In the Layout view, the last read failed: Generate stays on to read again while Check only stays off */
+    layout_read_failed?: boolean;
     /** Guidance for an empty build; validation details stay in the panel. */
     note: Problem | null;
     /** Nothing has been entered yet: the note is the next step, not a problem, and there is no count */

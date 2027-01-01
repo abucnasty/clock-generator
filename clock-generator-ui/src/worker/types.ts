@@ -1,10 +1,12 @@
-import type { OrdinaryTicket, ConfigFormatProblem, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput, NeighbourClocksInput, SourcesEnd, FinishedClock, RatedClockLoss, SelectedClockCheck, SideLoadedDrop, LaneRole } from 'clock-generator/light';
+import type { OrdinaryTicket, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, PrescreenedTightening, TightenSelectedInput, NeighbourClocksInput, SourcesEnd, FinishedClock, RatedClockLoss, SelectedClockCheck, SideLoadedDrop, LaneRole } from 'clock-generator/light';
 import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import type { CoreTaskCounts } from './coreTally';
 import type { z } from 'zod';
-import type { CheckedGroupedPart, CoordinatedSourcesInput, RegionLayerInput, BeltConfigSchema, ChestConfigSchema, ConfigValidation, InserterCoverageIssue, MachineConfigurationSchema, MachinePrototypeIssue, MiningDrillConfigSchema, Option, ClockAlternativeContext, SmallerTimeStudyAllowanceState, ClockAlternativeTask, ConfirmationCutEvent, NotMadeClock, StableClockOnOffer, ComputeMachineFactsParams, Config, LogMessage, SerializableMachineFacts, MachineTargetRate, TargetRateMax, OutputTransferSummary, FoundOrbit, OutputTransferGenerationIssue, SuggestedTarget, RepeatedUnitConversionPlan, RepeatedUnitConversionReason, RepeatedUnitConversionReasonCode, RepeatedUnitSource, RepeatedUnitStructure, RecordTimelineRequest, TimelineRecording, UncalibratedBeltPickup, ImportBuild, ImportInputs, ImportProblem, ResearchBase, ResearchBlock, ResearchBuild, ResearchChoice, ResearchDifferences, PasteRefusal, RefusedRows } from 'clock-generator/browser';
+import type { CheckedGroupedPart, CoordinatedSourcesInput, RegionLayerInput, BeltConfigSchema, ChestConfigSchema, ConfigValidation, InserterCoverageIssue, MachineConfigurationSchema, MachinePrototypeIssue, MiningDrillConfigSchema, Option, ClockAlternativeContext, SmallerTimeStudyAllowanceState, ClockAlternativeTask, ConfirmationCutEvent, NotMadeClock, StableClockOnOffer, ComputeMachineFactsParams, Config, LogMessage, SerializableMachineFacts, MachineTargetRate, TargetRateMax, TargetRefusal, OutputTransferSummary, FoundOrbit, OutputTransferGenerationIssue, SuggestedTarget, RepeatedUnitConversionPlan, RepeatedUnitConversionReason, RepeatedUnitConversionReasonCode, RepeatedUnitSource, RepeatedUnitStructure, RecordTimelineRequest, TimelineRecording, UncalibratedBeltPickup, ImportBuild, ImportInputs, ImportProblem, ResearchBase, ResearchBlock, ResearchBuild, ResearchChoice, ResearchDifferences, PasteRefusal, RefusedRows } from 'clock-generator/browser';
 import type { GameNames } from '../utils/gameNames';
+import type { LayoutAnswers, LayoutQuery } from './layoutTypes';
+import type { FormatProblem } from '../utils/formatProblem';
 import type { ClockAlternativeRunView, ClockAlternativeView, GenerationAssumptions } from './resultTypes';
 
 /**
@@ -120,6 +122,10 @@ export interface PlanRequest extends GenerationRequest, FindObservationRequest {
 export interface TightenSelectedRequest extends GenerationRequest {
     type: 'tighten-selected';
     input: TightenSelectedInput;
+    /** The clock is the one that Coordinated Sources displaced, not the selected one: the answer names that step */
+    displaced?: true;
+    /** Screen the best pre-composition clock before Coordinated Sources, confirming only a 0-wakeup clock */
+    preTighten?: true;
 }
 
 
@@ -362,6 +368,8 @@ export interface TaskCompletedResponse extends GenerationTicket {
     cuts?: ConfirmationCutEvent[];
     /** The answer to a `check-selected` request, which makes no run */
     check?: SelectedClockCheck<RatedClockLoss>;
+    /** Plain screened checkpoints from `pre-tighten` when no 0-wakeup clock was confirmed */
+    prescreened?: PrescreenedTightening;
 }
 
 
@@ -471,6 +479,8 @@ export interface FactorioLookups {
     hiddenRecipes: string[];
     /** The crafting machines a machine can be, in the data's order, and the crafting categories of every recipe */
     craftingMachines: CraftingMachineData;
+    /** Stack size of each item in the game data */
+    itemStackSizes?: Readonly<Record<string, number>>;
 }
 
 
@@ -555,7 +565,8 @@ export type EngineQuery =
     /** Another research profile put on a build, from the base its research block holds */
     | { kind: 'apply-research'; build: ResearchBuild; base: ResearchBase; choice: ResearchChoice }
     /** The values of a build that were changed by hand since its research was put on, and the rows research leaves alone */
-    | { kind: 'research-differences'; build: ResearchBuild & { research?: ResearchBlock } };
+    | { kind: 'research-differences'; build: ResearchBuild & { research?: ResearchBlock } }
+    | LayoutQuery;
 
 
 /** A lane of a belt of the config and its role, as the engine reads it (the light entry's `laneRolesOf`) */
@@ -596,10 +607,12 @@ export interface LiveCoverage {
     dropRoom: string | null;
     /** The engine's warnings for machines whose prototype disagrees with their type or cannot make their recipe; they do not block */
     machinePrototypes: MachinePrototypeIssue[];
+    /** Authoritative target refusal matching ConfigSchema order before outputsOfBuild. */
+    targetRefusal?: TargetRefusal;
 }
 
 
-export interface EngineAnswers {
+export interface EngineAnswers extends LayoutAnswers {
     'timeline-recording': TimelineRecording;
     'lookups': FactorioLookups;
     /** Null when they cannot be worked out, e.g. for an unknown recipe */
@@ -628,7 +641,7 @@ export interface EngineAnswers {
      * The saved form state, to load in its place, and why it cannot be loaded, or null when it can; `refused` when its
      * format is not read, and then nothing else is checked
      */
-    'saved-config': { problem: string | null; form: unknown; refused?: ConfigFormatProblem };
+    'saved-config': { problem: string | null; form: unknown; refused?: FormatProblem };
     /** The checked build of a file or share link; one whose format is not read fails with `REFUSED_CONFIG_ERRORS`' message */
     'config-file': Config;
     'pasted-blueprint': { kind: 'problem'; problem: ImportProblem } | ({ kind: 'build' } & PastedBlueprint);
@@ -648,14 +661,16 @@ export interface QueryRequest {
 
 
 /** The message a `config-file` query fails with when the file's format is not read: the worker's errors carry a message only */
-export const REFUSED_CONFIG_ERRORS: Readonly<Record<ConfigFormatProblem, string>> = {
-    old: 'The configuration has no format key: it was made before this format.',
-    newer: 'The configuration has a format newer than this site reads.',
+export const REFUSED_CONFIG_ERRORS: Readonly<Record<FormatProblem, string>> = {
+    old: 'The build has no format key: it was made before this format.',
+    newer: 'The build has a format newer than this site reads.',
+    draft: 'The build is a draft from a preview.',
+    wrong: 'The build has a format that no version writes.',
 };
 
 
 /** Why a failed `config-file` query was refused for the file's format; null when it failed for another reason */
-export function refusedConfigOf(error: unknown): ConfigFormatProblem | null {
+export function refusedConfigOf(error: unknown): FormatProblem | null {
     const message = error instanceof Error ? error.message : null;
-    return (Object.keys(REFUSED_CONFIG_ERRORS) as ConfigFormatProblem[]).find(problem => REFUSED_CONFIG_ERRORS[problem] === message) ?? null;
+    return (Object.keys(REFUSED_CONFIG_ERRORS) as FormatProblem[]).find(problem => REFUSED_CONFIG_ERRORS[problem] === message) ?? null;
 }

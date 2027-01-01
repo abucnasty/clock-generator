@@ -21,15 +21,19 @@ interface Props {
     chest: SlotContainerFormData;
     item_names: string[];
     onChange: (filters: SlotFilterFormData[]) => void;
+    /** Exact slot count from game data; falls back to `containerSlotCount(chest)` when omitted. */
+    slot_count?: number;
+    /** Red-bar open slot count on a cargo wagon: slots past this limit are visually tinted as blocked by the limit. */
+    slot_limit?: number;
 }
 
 interface Stroke { from: number; to: number; item: ItemRef }
 const NO_FILTERS: SlotFilterFormData[] = [];
 
 /** Inventory-shaped filters, with Factorio copy/paste gestures and a reusable item brush. */
-export function ContainerFilterGrid({ chest, item_names, onChange }: Props) {
+export function ContainerFilterGrid({ chest, item_names, onChange, slot_count, slot_limit }: Props) {
     const filters = chest.slot_filters ?? NO_FILTERS;
-    const count = containerSlotCount(chest);
+    const count = slot_count ?? containerSlotCount(chest);
     const filter_options = [...new Set([...BLOCKED_SLOT_MARKERS, ...item_names])];
     const block_priority = { label: 'Block slots', items: BLOCKED_SLOT_MARKERS.map(marker => ({ name: marker, quality: 'normal' as const })) };
     const name = chestLabel(chest);
@@ -49,7 +53,12 @@ export function ContainerFilterGrid({ chest, item_names, onChange }: Props) {
     const blocked_slots = new Set(visible_filters.filter(filter => filter.blocked).map(filter => filter.slot));
     const outside = filters.filter(filter => filter.slot < 1 || filter.slot > count || !Number.isInteger(filter.slot));
     const filled = Array.from({ length: count }, (_, i) => i + 1).filter(slot => by_slot.get(slot));
-    const counts = slotCounts(visible_filters, count);
+    const effective_count = slot_limit !== undefined ? Math.min(count, slot_limit) : count;
+    const behind_limit_count = Math.max(0, count - effective_count);
+    const counted_filters = slot_limit !== undefined
+        ? visible_filters.filter(filter => filter.slot >= 1 && filter.slot <= effective_count)
+        : visible_filters;
+    const counts = slotCounts(counted_filters, effective_count);
     const current_slot = Math.min(focus_slot, count);
     const row_start = Math.floor((current_slot - 1) / columns) * columns + 1;
 
@@ -100,7 +109,9 @@ export function ContainerFilterGrid({ chest, item_names, onChange }: Props) {
         containerType: 'inline-size', containerName: 'inventory-filters' }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 1 }}>
             <Typography variant="subtitle2">Filtered slots</Typography>
-            <Typography variant="caption" color="textSecondary">{slotCountsText(counts)}{counts.free > 0 ? ' · Unfiltered slots accept any item' : ''}</Typography>
+            <Typography variant="caption" color="textSecondary">
+                {slotCountsText(counts)}{behind_limit_count > 0 ? ` · ${behind_limit_count} behind limit` : ''}{counts.free > 0 ? ' · Unfiltered slots accept any item' : ''}
+            </Typography>
         </Box>
         <Typography id={help_id} variant="caption" color="textSecondary">
             Choose an item, then click or drag across slots. Middle-click a slot to set its filter, as in the game. Shift + right-click copies;
@@ -134,11 +145,14 @@ export function ContainerFilterGrid({ chest, item_names, onChange }: Props) {
                 const slot = index + 1;
                 const item = by_slot.get(slot);
                 const is_blocked = blocked_slots.has(slot);
-                const description = is_blocked ? 'Blocked' : item ? `${itemLabel(item)} filter` : 'Unfiltered';
+                const behind_limit = slot_limit !== undefined && slot > slot_limit;
+                const description = behind_limit
+                    ? (is_blocked ? 'Behind slot limit (blocked)' : item ? `Behind slot limit (${itemLabel(item)} filter not counted)` : 'Behind slot limit')
+                    : is_blocked ? 'Blocked' : item ? `${itemLabel(item)} filter` : 'Unfiltered';
                 const painted = Boolean(stroke && slot >= Math.min(stroke.from, stroke.to) && slot <= Math.max(stroke.from, stroke.to));
                 return <FilterSlotTrigger key={slot} ref={element => { buttons.current[index] = element; }} open={picker?.slot === slot || painted}
                     tooltip_options={{ disableInteractive: true, enterDelay: 600, disableHoverListener: Boolean(stroke) }}
-                    tooltip={`Slot ${slot}: ${is_blocked ? 'Blocked; inserters cannot fill it' : item ? `${itemLabel(item)} only` : 'Any item'}. Shift + right-click to copy; right-click to clear.`}
+                    tooltip={`Slot ${slot}: ${behind_limit ? 'Behind slot limit; inserters cannot fill it' : is_blocked ? 'Blocked; inserters cannot fill it' : item ? `${itemLabel(item)} only` : 'Any item'}. Shift + right-click to copy; right-click to clear.`}
                     aria-label={`Slot ${slot}: ${description}`}
                     aria-keyshortcuts="Control+c Meta+c Control+v Meta+v Delete"
                     tabIndex={slot === current_slot ? 0 : -1} onFocus={() => setFocusSlot(slot)}
@@ -168,7 +182,7 @@ export function ContainerFilterGrid({ chest, item_names, onChange }: Props) {
                     // drawn as the game draws an empty inventory: a filter as its item faded, a blocked slot tinted red as past the
                     // inventory limit, and no number in the corner, where the game shows a count
                     sx={{ width: '100%', height: 'auto', aspectRatio: '1', touchAction: 'pan-y',
-                        userSelect: 'none', bgcolor: is_blocked ? (theme) => alpha(themeTokens(theme).role.red.main, 0.35) : undefined,
+                        userSelect: 'none', bgcolor: is_blocked || behind_limit ? (theme) => alpha(themeTokens(theme).role.red.main, behind_limit ? 0.25 : 0.35) : undefined,
                         '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: 1, zIndex: 1 } }}>
                     {item && !is_blocked && <Box component="span" aria-hidden sx={{ display: 'flex', opacity: 0.45, filter: 'grayscale(0.4)' }}>
                         <ItemIcon item={item} size={24} alt="" />

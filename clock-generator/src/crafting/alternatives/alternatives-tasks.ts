@@ -11,7 +11,7 @@ import type { InserterCounters } from '../wake-ups/inserter-counters';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { default_logger, type Logger } from '../../common/logger';
 import { isFluidSetpoint } from '../../config/setpoint-check';
-import type { CoordinatedSourcesInput } from '../candidates/coordinated-sources-parts';
+import { type CoordinatedSourcesInput } from '../candidates/coordinated-sources-parts';
 import { coordinatedSourcesClock } from '../candidates/coordinated-sources';
 import { checkedSwingsOf } from '../candidates/round-robin-polling-primitive-policy';
 import type { SourcesEnd } from '../candidates/sources-end';
@@ -25,8 +25,8 @@ import { CodedError, emitMakerLog, heldMakerLog, noteTaktStep, reasonOf, taktSte
 import { ClockWindowCycleLimitError } from '../plan/clock-window-cycle-limit';
 import { outputWitnessClock } from '../plan/takt-output-witness';
 import { witnessRefusal } from '../plan/takt-output-witness-helpers';
-import { canTightenSelected, TIGHTEN_SELECTED_MAKER, type TightenSelectedInput } from '../generate/tighten-selected-task';
-import { tightenInPasses } from '../generate/tighten-verified-clock';
+import { canTightenSelected, TIGHTEN_SELECTED_MAKER, type PrescreenedTightening, type TightenSelectedInput } from '../generate/tighten-selected-task';
+import { preTightenInPasses, tightenInPasses } from '../generate/tighten-verified-clock';
 import { checkFinishedClock, everyStartCheck, type FinishedClock } from '../trial/selected-clock-check';
 import type { SerializableClockWindows } from '../clock/clock';
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible } from './takt-witness-task';
@@ -387,6 +387,11 @@ export function acceptsTightenedClock(selected: TightenSelectedInput, clock: Clo
 
 
 
+export function preTightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, options: GenerateClockOptions,
+    export_count?: number, model: PreferenceModel = openOrdinaryModel()): { run: ClockAlternativeRun | null; prescreened?: PrescreenedTightening } {
+    return withLaneCheckScope("tighten", () => preTightenSelectedOn(model, config, selected, options, export_count));
+}
+
 export function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, options: GenerateClockOptions,
     export_count?: number, model: PreferenceModel = openOrdinaryModel()): ClockAlternativeRun | null {
     // its checks of the shared lanes are the tightening's (lane-check-observer.ts)
@@ -417,49 +422,86 @@ function checksOfSecondTightening(config: Config, checked_as: FinishedClock, log
     };
 }
 
+function makeTightenCallbacks(model: PreferenceModel, config: Config, selected: TightenSelectedInput, options: GenerateClockOptions,
+    export_count?: number) {
+    const logger = options.logger ?? default_logger;
+    const needs_sampled_starts = hasStockTheClockDoesNotSet(createEntityRegistryFromConfig(config));
+    const takt_step = taktStepOf(selected.clock_windows);
+    const export_baseline = { combinators: export_count };
+    let baseline_blueprint = selected.baseline_blueprint;
+    const checks = selected.checked_as && checksOfSecondTightening(config, selected.checked_as, logger);
+    const legacy_export = export_count === undefined && baseline_blueprint === undefined ? export_baseline : undefined;
+    const acceptOf = (result: BlueprintGenerationResult, from: TightenSelectedInput, counted_before: InserterCounters | undefined,
+        uses_slice_three: boolean, skip_merge?: boolean) => {
+        const run = runAlternativeOfWithModel(model, {
+            id: selected.maker, label: selected.label, description: selected.described_as ?? selected.description,
+            strategy: selected.strategy.id ?? "coordinated_sources", beside_sources: selected.beside_sources,
+            tightened_listing: selected.described_as === undefined ? selected : { ...selected, description: undefined },
+            ...(uses_slice_three && { keep_merge_cost: true }), ...(skip_merge && { skip_merge: true }),
+            refusesMerge: checks?.refuses, run: () => result,
+        }, config, logger, options.onProgressDetail, undefined, undefined, undefined, false);
+        const clock = run?.alternatives[0];
+        if (uses_slice_three && baseline_blueprint !== undefined) {
+            export_baseline.combinators = primaryBlueprintInExport(baseline_blueprint)?.entities.length;
+            baseline_blueprint = undefined;
+        }
+        if (clock === undefined || !acceptsTightenedClock(from, clock, needs_sampled_starts, counted_before,
+            uses_slice_three ? export_baseline : undefined)) return null;
+        if (skip_merge) return run;
+        const baseline = selected.merged_baseline;
+        if (uses_slice_three && baseline !== undefined) {
+            // Check the version that will replace the original run's verified merge.
+            // Without M0's as-built counters there is no measured inserter signal limit, so the cost check refuses the edit.
+            const shipped = windowMergeCostOf(run?.merged_windows?.[0] ?? clock);
+            if (!keepsWindowMergeCost(baseline, shipped) || costKey(shipped) >= costKey(baseline)) return null;
+        }
+        const shipped = run?.merged_windows?.[0] ?? clock;
+        if (checks?.holdsFromEveryStart(shipped.result.clock_windows) === false) return null;
+        if (takt_step !== undefined) noteTaktStep(clock.result.clock_windows, takt_step);
+        return run;
+    };
+    const nextOf = (run: ClockAlternativeRun) => tightenSelectedInputOf(run.alternatives[0], selected.output_swing_wait);
+    const wakeOf = (run: ClockAlternativeRun) => clockCost((run.merged_windows?.[0] ?? run.alternatives[0]).ranking) ?? undefined;
+    return { input: { config, selected, options, logger, legacy_export, refuses: checks?.refuses }, acceptOf, nextOf, wakeOf };
+}
+
+function preTightenSelectedOn(model: PreferenceModel, config: Config, selected: TightenSelectedInput, options: GenerateClockOptions,
+    export_count?: number): { run: ClockAlternativeRun | null; prescreened?: PrescreenedTightening } {
+    return timedMaker(TIGHTEN_SELECTED_MAKER, () => withoutShortStartMemo(() => {
+        const { input, acceptOf, nextOf, wakeOf } = makeTightenCallbacks(model, config, selected, options, export_count);
+        try {
+            const { value, prescreened } = preTightenInPasses(input, acceptOf, nextOf, wakeOf);
+            return { run: value, prescreened };
+        } catch (error) {
+            if (error instanceof EntityRouteError) return { run: null };
+            throw error;
+        }
+    }));
+}
+
 function tightenSelectedOn(model: PreferenceModel, config: Config, selected: TightenSelectedInput, options: GenerateClockOptions,
     export_count?: number): ClockAlternativeRun | null {
     return timedMaker(TIGHTEN_SELECTED_MAKER, () => withoutShortStartMemo(() => {
-        const logger = options.logger ?? default_logger;
-        const needs_sampled_starts = hasStockTheClockDoesNotSet(createEntityRegistryFromConfig(config));
-        const takt_step = taktStepOf(selected.clock_windows);
-        const export_baseline = { combinators: export_count };
-        let baseline_blueprint = selected.baseline_blueprint;
-        const checks = selected.checked_as && checksOfSecondTightening(config, selected.checked_as, logger);
+        const { input, acceptOf, nextOf, wakeOf } = makeTightenCallbacks(model, config, selected, options, export_count);
         try {
             // the last clock is held to the selected one, or to the clock its pass started from where that was accepted before (passesOf)
-            const legacy_export = export_count === undefined && baseline_blueprint === undefined ? export_baseline : undefined;
-            return tightenInPasses({ config, selected, options, logger, legacy_export, refuses: checks?.refuses }, (result, from, counted_before, uses_slice_three) => {
-                const run = runAlternativeOfWithModel(model, {
-                    id: selected.maker, label: selected.label, description: selected.described_as ?? selected.description,
-                    strategy: selected.strategy.id ?? "coordinated_sources", beside_sources: selected.beside_sources,
-                    tightened_listing: selected.described_as === undefined ? selected : { ...selected, description: undefined }, ...(uses_slice_three && { keep_merge_cost: true }), refusesMerge: checks?.refuses, run: () => result,
-                }, config, logger, options.onProgressDetail, undefined, undefined, undefined, false);
-                const clock = run?.alternatives[0];
-                if (uses_slice_three && baseline_blueprint !== undefined) {
-                    export_baseline.combinators = primaryBlueprintInExport(baseline_blueprint)?.entities.length;
-                    baseline_blueprint = undefined;
-                }
-                if (clock === undefined || !acceptsTightenedClock(from, clock, needs_sampled_starts, counted_before,
-                    uses_slice_three ? export_baseline : undefined)) return null;
-                const baseline = selected.merged_baseline;
-                if (uses_slice_three && baseline !== undefined) {
-                    // Check the version that will replace the original run's verified merge.
-                    // Without M0's as-built counters there is no measured inserter signal limit, so the cost check refuses the edit.
-                    const shipped = windowMergeCostOf(run?.merged_windows?.[0] ?? clock);
-                    if (!keepsWindowMergeCost(baseline, shipped) || costKey(shipped) >= costKey(baseline)) return null;
-                }
-                const shipped = run?.merged_windows?.[0] ?? clock;
-                if (checks?.holdsFromEveryStart(shipped.result.clock_windows) === false) return null;
-                if (takt_step !== undefined) noteTaktStep(clock.result.clock_windows, takt_step);
-                return run;
-            }, run => tightenSelectedInputOf(run.alternatives[0], selected.output_swing_wait),
-            run => clockCost((run.merged_windows?.[0] ?? run.alternatives[0]).ranking) ?? undefined);
+            return tightenInPasses(input, acceptOf, nextOf, wakeOf);
         } catch (error) {
             if (error instanceof EntityRouteError) return null;
             throw error;
         }
     }));
+}
+
+/** A stateless worker screens the best pre-composition clock, confirming only a 0-wakeup result and returning prescreened checkpoints otherwise. */
+export function runPreTightenTask(configuration: Config, selected: TightenSelectedInput, options: GenerateClockOptions = {}): { run: ClockAlternativeRun | null; prescreened?: PrescreenedTightening } {
+    if (currentRegionScope() !== undefined) return { run: null };
+    return withLaneCheckObserver(options.onLaneCheck, options.logger, () => withRunMemo(() => withBuildFeeders(configuration, () => {
+        const config = withoutOutsideSupply(configuration);
+        return withBuildRegions(buildRegionsOf(config), () => selected.output_swing_wait === undefined
+            ? preTightenSelectedOnBuild(config, selected, options, undefined, openOrdinaryModel())
+            : withOutputWaitEvidence(config, () => preTightenSelectedOnBuild(config, selected, options, undefined, openOrdinaryModel())));
+    }), undefined, undefined, proofRequested(configuration, options)));
 }
 
 

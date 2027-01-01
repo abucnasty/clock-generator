@@ -91,7 +91,7 @@ half a block's packs. The half block's pipe foundry has 5 beacons where the othe
 blueprint), and engine line 3 holds gears on the lane taken first where the config states steel (not confirmed); neither is in
 the config. Two cases in the scaffold recordings, each recorded twice on 2026-11-11 at Factorio 2.1.24:
 
-- **The generated clock** (Coordinated Sources, 1 output swing, 352 ticks): every full copy moved 256 packs and the partial copy 128
+- **The clock generated then** (Coordinated Sources, 1 output swing, 352 ticks; the build has [another clock](#the-clock-that-coordinated-sources-displaced) since): every full copy moved 256 packs and the partial copy 128
   in each of the periods checked, 704 in each row and 1,408 over the build.
 - **The clock it came with** (made by the generator of 0.28.1 for one side of the build): it opens the advanced circuit takers of
   every copy of a side together, and the dead-ended circuit lane refills too late for the third science machine of each side from
@@ -357,7 +357,7 @@ hash is `builtClockIdentity` of the build's blueprint, recomputed by `clock-cont
 - Nine scaffold-recordings builds expect values that belong to one clock (agricultural science having the dips of its five copies
   after its staged start and no difference, agricultural science with backpressure on the belts the same (it is recorded from the
   staged start too), what each of the
-  nine copies of automation science moves, the moved inserters of chemical science with a shared foundry, what each of
+  nine copies of automation science moves, the output of chemical science with a shared foundry, what each of
   the 11 copies of electromagnetic science moves, what each row of military science with grenades moves, what the one copy of
   production science with a drill into the rail assembler moves, what each of the two copies of utility science with
   processing units and low density structures on one belt moves, and the output of iron bacteria cultivation):
@@ -775,9 +775,10 @@ BELT_SPEED_CAPTURE_DIR=.scratch/steel-wagon-new BELT_CLOCK_CALIBRATE=1 \
 ## A clock the build came with: the inserter build on three copies
 
 `inserter-crafting-240-shared-signal-clock.game.test.ts` records the inserter build (`INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK`, 240 a second over three
-copies of 80, [inserter-crafting-240-shared-signal-clock-three-copies.scaffold](inserter-crafting-240-shared-signal-clock-three-copies.scaffold)) twice, with the protocol of the
-families above: 63 untouched periods, the ore cut at periods 66-68, the output blocked at 84-88, the circuits cut at
-104-106, the first 6 periods after a release not judged. The three copies stand in a row; the ore lines stop as the build's
+copies of 80, [inserter-crafting-240-shared-signal-clock-three-copies.scaffold](inserter-crafting-240-shared-signal-clock-three-copies.scaffold)) under the trailing-minute protocol timed in game ticks (`tests/game/helpers/lua/steady.lua`):
+steady state, a baseline of 3,600 ticks judged by net output over whole clock periods, then three losses in turn (ore cut on
+every belt, output loaders removed, circuits cut on every belt), each until the trailing minute falls below the baseline's
+lowest, released and recovered. The three copies stand in a row; the ore lines stop as the build's
 do: past the last copy each side-loads into an underground exit, the near lane stops there and the far lane goes on to two
 furnaces of the build's transport belt foundry (with one more gear assembler), whose drain is held to one belt (240 a second),
 so the furnaces take 53 1/3 ore a second off each far lane (the config states the ore lanes as dead ends past the third copy); the product leaves on two lines into loaders and
@@ -793,32 +794,37 @@ first a fourth furnace at 91.875), and the config is the first.
   wraparound value and the value it starts at), and the harness records it as it records a generated one, cut at its wraps. The
   recorder schema reads a clock that counts from 0 only when the recording names its wraparound value (the harness writes it), and then
   checks every sample against the clock's count, so a missing signal is still refused.
-- `generated-three-copies`: the same blueprint with the hand-made clock's three combinators taken out and the generator's clock
-  for the config (`coordinated_sources`, 72 ticks) wired to the inserters of each copy. The test says the build holds 3
-  copies (`copies: 3`; without it a build is one copy and a machine beyond the config is refused), and the harness finds them
-  from the build's machines and inserters (machines that inserters move items between are one copy; belts, which the copies
-  share, do not join them) and matches each to the config by itself. The inserters the hand-made clock held run free while
-  the build warms up, as an unclocked build's do, so the furnaces have their recipes when the build is matched. The foundry
-  part's machines are in no copy and no inserter joins them to a machine of the config, so they are the build's own.
+- `generated-three-copies`: the same blueprint with the hand-made clock's three combinators taken out and the generator's selected clock
+  for the config (`round_robin_polling_swings_6`, 72 ticks) wired to the inserters of each copy, starting from the backpressure
+  start. The test says the build holds 3 copies (`copies: 3`; without it a build is one copy and a machine beyond the config is
+  refused), and the harness finds them from the build's machines and inserters (machines that inserters move items between are
+  one copy; belts, which the copies share, do not join them) and matches each to the config by itself. The foundry part's
+  machines are in no copy and no inserter joins them to a machine of the config, so they are the build's own.
+- `generated-backed-up-one-copy`: the sample's own one-copy scaffold (80 a second, closed ore and circuit belts with backpressure)
+  with the generator's selected clock for the config with backpressure (`round_robin_polling_swings_6`, 72 ticks).
 
-Both runs also judge each copy by itself: the final machine of each copy, found as the harness finds the copies, makes its 80 a
-second over the baseline's whole periods (its products less the change in its output stock), a copy that the others starve
-on the ore lines they share falls short there even where the build's total does not. Each copy's baseline is kept in
-`per-copy.json` beside the run's summary; it is not part of the native summary. In the game (2026-11-11, Factorio 2.1.24) every
-copy made 4,800 over 3,600 ticks with the generated clock and 4,608 over 3,456 ticks with the hand-made clock.
+The two three-copy runs also judge each copy by itself: the final machine of each copy, found as the harness finds the copies,
+makes its 80 a second over the baseline's whole periods (its products less the change in its output stock); a copy that the
+others starve on the ore lines they share falls short there even where the build's total does not. Each copy's baseline is kept
+in `per-copy.json` beside the run's summary; it is not part of the native summary. In Factorio 2.1.24 every copy made 4,800
+over 3,600 ticks (96 in every 72-tick period, output stock 14 at every period boundary) with the generated clock and 4,608 over
+3,456 ticks with the hand-made clock.
 
-[inserter-crafting-240-shared-signal-clock-controls.json](inserter-crafting-240-shared-signal-clock-controls.json) holds the 2 native summaries, recorded on Factorio 2.1.21 at commit
-`e1c0aadb`. **The hand-made clock gives 864 (288 a copy) in each of 63 periods, as a separate probe measured it, and the
-same recoveries: the ore cut 528, 0, 96 then 864 from the first judged period; the output block 80, 0, 0, 232,
-808 then 864; the circuit cut 184, 0, 356 then 864. The generated clock gives 288 in each of 63 periods of 72 ticks and is
-back at 288 in every judged period after the ore cut and the block, and after the circuit cut in all but the first judged
-period (284).** The cuts are in periods of each clock, so they last 432 ticks for the hand-made clock and 144 for the
-generated one: do not compare the two recoveries tick for tick. Both builds are the three copies on drained lines,
-not the one-copy scaffold of `scaffold-recordings.game.test.ts`. A drop in the first tick of a recording is not seen by it, so
-the compact count of its first period is checked less that drop (the probe counts it).
-`clock-controls.test.ts` pins the generated clock against the record, and `game-runs-hold.test.ts` checks it against its native summary. The hand-made
-clock is tied to its recording by the hash of the clock in the blueprint (`recorded.clock_basis` `built`), and the generated
-one by its pin, as in the other families.
+[inserter-crafting-240-shared-signal-clock-controls.json](inserter-crafting-240-shared-signal-clock-controls.json) holds the 3
+native summaries, recorded in Factorio 2.1.24 (`hand-made-clock-three-copies` at commit `be04cf2a`, repeated unchanged at
+`61b10fafc`; `generated-three-copies` and `generated-backed-up-one-copy` recorded twice each with equal summaries at commit
+`61b10fafc`). Superseded recordings (`coordinated_sources` on three copies and the earlier `round_robin_polling_swings_6` on
+one copy from commit `832813b0`) are kept in
+[inserter-crafting-240-shared-signal-clock-history-controls.json](inserter-crafting-240-shared-signal-clock-history-controls.json).
+**The hand-made clock holds 13,824 over its 3,456 ticks of whole 216-tick periods (steady at tick 7,056) and recovers from all
+three losses (ended at tick 19,654). On three copies, `round_robin_polling_swings_6` holds 14,400 over 3,600 ticks (288 in each
+of 50 periods of 72 ticks, steady at tick 7,200) and recovers from the ore cut (10,800 to 15,305), the output block (15,305 to
+15,377) and the circuit cut (15,377 to 19,368), ending with output stock 48 (lowest 0). On one copy with backpressure, the same clock
+holds 4,800 over 3,600 ticks (96 in each of 50 periods of 72 ticks, steady at tick 7,200) and recovers from the ore cut (10,800
+to 14,650), the output block (14,650 to 14,734) and the circuit cut (14,734 to 18,446), ending with output stock 16 (lowest 0).**
+`clock-controls.test.ts` pins the generated clocks against the record, and `game-runs-hold.test.ts` checks them against their
+native summaries. The hand-made clock is tied to its recording by the hash of the clock in the blueprint (`recorded.clock_basis`
+`built`), and the generated ones by their pins, as in the other families.
 
 ```bash
 BELT_SPEED_CAPTURE_DIR=.scratch/inserter-crafting-240-shared-signal-clock-new BELT_CLOCK_CALIBRATE=1 \
@@ -1515,3 +1521,23 @@ It was recorded once on Factorio 2.1.24, uncached, from the backpressure start a
 The clock before (96, `b321abac`) took 3,889 and 3,792 ticks to recover. Its summary is in the history file of the family, and the `lds-240` rows of [the tables above](#the-clocks-that-a-wait-at-a-container-moved) are of that clock.
 
 What the recording does not show: the wakeups (nobody counted them in the game for this clock; the simulator has 75 a minute, and 225 for the clock before), a second run, another start or other losses.
+
+## The clock that Coordinated Sources displaced
+
+The generator now also shortens the enable windows of the clock that was best before Coordinated Sources ran. With that, chemical science with a shared foundry got another clock.
+It was recorded on Factorio 2.1.24, uncached, in four runs. All four hold.
+
+| Case | Clock (period) | Start | Steady state | Output | Ticks to recover after each release |
+| --- | --- | --- | ---: | --- | --- |
+| `chemical-science-240-shared-foundry`, `-backed-up` (two runs, equal summaries) | Time-Study Windows (352, `e1213a69`) | backpressure start | 7,120 | 2,560 of 2,560 in 10 periods before the losses, and again after them | 4,739, 4,739, 4,739 |
+| `chemical science with a shared foundry` in `scaffold-recordings.game.test.ts` | the same | warm-up | 7,120 | 256 of 256 in each of 11 periods | no losses |
+| the whole build of 5.5 copies in the same file | the same | warm-up | 7,120 | 1,408 of 1,408 in each of 11 periods, each full copy 256 and the partial copy 128 | no losses |
+
+The losses are a cut of sulfur, a blocked output and a cut of advanced circuits. The clock before (`e8b740d3`) took 4,278, 4,101 and 4,068 ticks to recover. Its summaries are in the history file of the family.
+
+**Wakeups a minute.** The game has 0, as the simulator: over the periods of the scaffold runs, and in the runs with losses over 10 periods before the first loss and 10 periods after the last one.
+On the whole build all 120 inserters are counted. While the build fills or gets back from a loss, inserters do wake: in each of the two runs with losses 16 a minute before the steady state, and 30 a minute from the first loss to the last recovery.
+
+The whole build of 5.5 copies had this clock before the change too.
+
+What the recordings do not show: losses on the whole build, another start or other losses.

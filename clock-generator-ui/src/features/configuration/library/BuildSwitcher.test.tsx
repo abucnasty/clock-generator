@@ -11,13 +11,13 @@ const builds = [
 ];
 
 function open(props: Partial<Parameters<typeof BuildSwitcher>[0]> = {}) {
-    const handlers = { onOpen: vi.fn(), onNew: vi.fn(), onDuplicate: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(),
+    const handlers = { onOpen: vi.fn(), onNew: vi.fn(), onNewLayout: vi.fn(), onDuplicate: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(),
         onDownloadRefused: vi.fn(), onRemoveRefused: vi.fn() };
     const shown = show(<BuildSwitcher builds={builds} current_id="a" current_title="Utility science 320" {...handlers} {...props} />);
     return { ...shown, ...handlers };
 }
 
-describe('Your configurations with a build that is no longer supported', () => {
+describe('Your builds with a build that is no longer supported', () => {
     it('lists it as no longer supported, with Download and Remove and no way to open it', async () => {
         const { user } = open();
         await user.click(screen.getByRole('button', { name: 'Build: Utility science 320' }));

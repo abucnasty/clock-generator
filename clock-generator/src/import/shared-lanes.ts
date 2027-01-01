@@ -1,6 +1,8 @@
 /** The lanes that a build imports with one item while the whole blueprint drops others onto them too */
+import { decodedItemRef } from '../config/chest-filters';
 import { ItemSet, sameItem, type ItemRef } from '../data/item-ref';
-import { CARDINAL, PHYSICAL_LANES, decodedItemRef, laneKey, loaderDropLanes, loaderEndsOf, sortedOf, stepFrom, walkBeltLane } from './flows-helpers';
+import { ofKind } from './build-entity';
+import { CARDINAL, PHYSICAL_LANES, laneKey, loaderDropLanes, loaderEndsOf, sortedOf, stepFrom, walkBeltLane } from './flows-helpers';
 import { laneReadPieces, type FlowInserter, type FlowsSolveContext } from './flows-lanes';
 import type { ImportBuild, SharedLane } from './outcome';
 
@@ -17,7 +19,7 @@ export function laneDropsOf(
     const drop = (start: number, lane: number, items: ItemSet) => {
         walkBeltLane(world, world.piece(start)!, lane, new Set(), (key, piece) => {
             // which way a filtered splitter sends an item is not followed
-            if (piece.kind === 'splitter' && reads.get(piece.entity_number)?.filter !== undefined) return false;
+            if (piece.kind === 'splitter' && ofKind(reads.get(piece.entity_number), 'splitter')?.filter !== undefined) return false;
             const at = dropped.get(key) ?? new ItemSet();
             for (const item of items) {
                 if (at.has(item)) continue;
@@ -39,13 +41,13 @@ export function laneDropsOf(
         const filter = filters.get(ins.n);
         const unclear = source.target === 'chest' || (source.target === 'machine' && products(source.entity_number) === null)
             || (filter?.causes.length ?? 0) > 0
-            || (reads.get(ins.n)?.control_behavior?.circuit_set_filters === true && !filter?.items.length);
+            || (reads.get(ins.n)?.circuit_set?.filters !== undefined && !filter?.items.length);
         return items.size === 1 || !unclear ? items : new ItemSet();
     };
 
     // the belt graph links no output loader to its belt, so both of its ends are read from the tiles beside them
     for (const loader of world.entities) {
-        const read = reads.get(loader.entity_number);
+        const read = ofKind(reads.get(loader.entity_number), 'loader');
         const ends = read?.type === 'output' && loader.placed && CARDINAL.includes(loader.direction) ? loaderEndsOf(world, loader) : null;
         if (!read || ends === null || read.filters.some(row => (row.comparator ?? '=') !== '=')) continue;
         const chest = world.entityAt(stepFrom(ends.back, loader.direction, -1))?.entity_number;

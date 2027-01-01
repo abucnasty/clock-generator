@@ -123,7 +123,8 @@ describe("the per-branch clock of a build where the local choice keeps the recom
             const memo = currentRunMemo()!;
             return [memo.shared_lane_check_hits, memo.copies_trial_hits];
         });
-        expect(hits).toEqual([1, 1]);
+        // one hit from Coordinated Sources' listing of the recommended clock, and one from the confirmed tightened clock's post-phase pass
+        expect(hits).toEqual([2, 2]);
     });
 });
 

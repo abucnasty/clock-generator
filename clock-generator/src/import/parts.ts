@@ -6,11 +6,11 @@ import { refusalOfSetpoint } from "../config/setpoint-check";
 import { pastedMachineFacts } from "../config/suggested-target";
 import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
 import { setpointOutputOfRecipe } from "../data/setpoint-output";
-import type { BlueprintEntityRead } from "./blueprint-entities";
-import { burnerFuelsOf } from "./burner-fuels";
+import { entitiesByNumber, ofKind, type BuildEntity } from "./build-entity";
+import { burnerFuelsOf, effectiveBurnerFuels } from "./burner-fuels";
 import { allowedBurnerFuels, filterLetsThrough, knownLaneItem, resolveInserterFilters, type BuildFlows, type InserterFilter } from "./flows-helpers";
 import type { BuildGeometry, InserterEnds } from "./geometry-paths";
-import type { ImportBuild, ImportPart, ImportProduct, ImportUnit } from "./outcome";
+import type { ImportBuild, ImportInputs, ImportPart, ImportProduct, ImportUnit } from "./outcome";
 import type { BeltPiece, BuildWorld } from "./world";
 import { isBeltBuffer } from "../config/belt-buffer";
 import { findRepeatedUnits } from "../config/copies-validator";
@@ -74,10 +74,10 @@ type RouteArm = { inserter: number; from: number; to: number };
 
 /** Proved outgoing routes from the producer, through inserters, belts and single-item buffers. */
 function productRoutes(
-    world: BuildWorld, geometry: BuildGeometry, flows: BuildFlows, entities: readonly BlueprintEntityRead[],
+    world: BuildWorld, geometry: BuildGeometry, flows: BuildFlows, entities: readonly BuildEntity[],
     arms: ReadonlySet<number>, filters: ReturnType<typeof resolveInserterFilters>,
 ) {
-    const reads = new Map(entities.map(entity => [entity.entity_number, entity]));
+    const reads = entitiesByNumber(entities);
     const outgoing = new Map<number, InserterEnds[]>();
     for (const edge of geometry.ends) {
         if (edge.source === null || edge.sink === null || edge.basis !== "game" || !arms.has(edge.inserter)) continue;
@@ -119,7 +119,7 @@ function productRoutes(
                 const { piece, lane } = stack.pop()!;
                 const number = piece.entity_number;
                 const key = `${number}:${lane}`;
-                if (visited.has(key) || (piece.kind === "splitter" && reads.get(number)?.filter !== undefined)) continue;
+                if (visited.has(key) || (piece.kind === "splitter" && ofKind(reads.get(number), "splitter")?.filter !== undefined)) continue;
                 visited.add(key);
                 follow(number, feed, pickups);
                 const next = world.lineAfter(piece);
@@ -144,7 +144,7 @@ function productRoutes(
                 const items = chests.get(sink.entity_number);
                 const next = outgoing.get(sink.entity_number) ?? [];
                 const one_item = items?.length === 1 && sameItem(items[0], item);
-                const infinity = reads.get(sink.entity_number)?.infinity;
+                const infinity = ofKind(reads.get(sink.entity_number), "chest")?.infinity;
                 const voids_item = infinity?.remove_unfiltered_items === true && !infinity.filters.some(filter => filter.item === item.name && filter.quality === item.quality);
                 if ((one_item || voids_item) && !next.some(edge => lets(edge.inserter, item))
                     && (from !== machine || !coproduct || one(edge.inserter, item))) terminal = true;
@@ -163,7 +163,7 @@ function productRoutes(
 /** Eligible main items and proved co-products, before any setpoint rate is ranked. */
 export function terminalProductsOf(
     rows: readonly ProductMachine[], world: BuildWorld, geometry: BuildGeometry, flows: BuildFlows & { internal_items: ItemSet },
-    entities: readonly BlueprintEntityRead[], arms: ReadonlySet<number>, data: FactorioData,
+    entities: readonly BuildEntity[], arms: ReadonlySet<number>, data: FactorioData,
     filters: ReturnType<typeof resolveInserterFilters>,
 ): TerminalProduct[] {
     const routes = productRoutes(world, geometry, flows, entities, arms, filters);
@@ -349,18 +349,20 @@ export type CutLaneRole = { line: number; lane: 1 | 2; role: "takes" | "drops"; 
  * its near lane. A takes lane can show a supply field if its item is known and the selected pickup lets it through.
  */
 export function cutLaneRoles(
-    geometry: BuildGeometry, flows: BuildFlows, entities: readonly BlueprintEntityRead[], data: FactorioData,
+    geometry: BuildGeometry, flows: BuildFlows, entities: readonly BuildEntity[], data: FactorioData,
     selected_inserters: ReadonlySet<number>, filters: ReturnType<typeof resolveInserterFilters> = resolveInserterFilters(entities),
+    machine_fuels?: ImportInputs["machine_fuels"],
 ): CutLaneRole[] {
-    return cutLanesOf(geometry, flows, entities, data, selected_inserters, filters).roles;
+    return cutLanesOf(geometry, flows, entities, data, selected_inserters, filters, machine_fuels).roles;
 }
 
 /** Takes lanes that expose a supply field, as `line:lane`. */
 export function suppliedCutLanes(
-    geometry: BuildGeometry, flows: BuildFlows, entities: readonly BlueprintEntityRead[], data: FactorioData,
+    geometry: BuildGeometry, flows: BuildFlows, entities: readonly BuildEntity[], data: FactorioData,
     selected_inserters: ReadonlySet<number>, filters: ReturnType<typeof resolveInserterFilters> = resolveInserterFilters(entities),
+    machine_fuels?: ImportInputs["machine_fuels"],
 ): Set<string> {
-    return cutLanesOf(geometry, flows, entities, data, selected_inserters, filters).supplied;
+    return cutLanesOf(geometry, flows, entities, data, selected_inserters, filters, machine_fuels).supplied;
 }
 
 /**
@@ -369,12 +371,13 @@ export function suppliedCutLanes(
  * of the burner.
  */
 export function sinkItemsOf(
-    inserter: number, geometry: BuildGeometry, flows: BuildFlows, entities: readonly BlueprintEntityRead[], data: FactorioData,
-    filter: InserterFilter | undefined,
+    inserter: number, geometry: BuildGeometry, flows: BuildFlows, entities: readonly BuildEntity[], data: FactorioData,
+    filter: InserterFilter | undefined, machine_fuels?: ImportInputs["machine_fuels"],
 ): { items: ItemSet; fuels: ItemRef[] } {
     const end = geometry.ends.find(e => e.inserter === inserter)?.sink;
     const found = end?.target === "machine" ? flows.machines.find(m => m.entity_number === end.entity_number) : undefined;
-    const read = end?.target === "machine" ? entities.find(e => e.entity_number === end.entity_number) : undefined;
+    const entity = end?.target === "machine" ? entities.find(e => e.entity_number === end.entity_number) : undefined;
+    const read = ofKind(entity, "machine");
     const recipe = found?.recipe ?? read?.recipe;
     const source = recipe ? data.recipe[recipe] : undefined;
     const quality = found?.quality ?? read?.recipe_quality;
@@ -390,8 +393,8 @@ export function sinkItemsOf(
     const entries = Array.isArray(listed) ? listed : [];
     const items = new ItemSet(entries.map(i => isItemRef(i.name) ? i.name : itemRef(i.name)));
     // Fuels and recipe ingredients use the same effective filter as the lane questions.
-    const machine = end?.target === "machine" ? entities.find(e => e.entity_number === end.entity_number)?.name : undefined;
-    const fuels = machine === undefined ? [] : burnerFuelsOf(data, machine);
+    const machine = entity?.prototype;
+    const fuels = machine === undefined ? [] : [...effectiveBurnerFuels(burnerFuelsOf(data, machine), end?.target === "machine" ? machine_fuels?.[end.entity_number] : undefined)];
     for (const fuel of allowedBurnerFuels(fuels, filter)) items.add(fuel);
     // a chest of one item takes that item where this inserter's own filters let it through
     const held = end?.target === "chest" ? flows.chests.find(c => c.entity_number === end.entity_number)?.items : undefined;
@@ -400,8 +403,9 @@ export function sinkItemsOf(
 }
 
 function cutLanesOf(
-    geometry: BuildGeometry, flows: BuildFlows, entities: readonly BlueprintEntityRead[], data: FactorioData,
+    geometry: BuildGeometry, flows: BuildFlows, entities: readonly BuildEntity[], data: FactorioData,
     selected_inserters: ReadonlySet<number>, filters: ReturnType<typeof resolveInserterFilters>,
+    machine_fuels?: ImportInputs["machine_fuels"],
 ): { roles: CutLaneRole[]; supplied: Set<string> } {
     const supplied = new Set<string>();
     const line_of = new Map(geometry.lines.flatMap(l => l.pieces.map(p => [p, l.first] as const)));
@@ -422,7 +426,7 @@ function cutLanesOf(
         const line = line_of.get(pickup.piece);
         if (line === undefined) continue;
         const filter = filters.get(pickup.inserter);
-        const { items: ingredients, fuels } = sinkItemsOf(pickup.inserter, geometry, flows, entities, data, filter);
+        const { items: ingredients, fuels } = sinkItemsOf(pickup.inserter, geometry, flows, entities, data, filter, machine_fuels);
         let lanes = ([1, 2] as const).filter(lane => {
             const item = itemOf(line, lane);
             return item !== null && ingredients.has(item) && filterLetsThrough(filter, item);

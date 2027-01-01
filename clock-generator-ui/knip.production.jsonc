@@ -2,7 +2,11 @@
   // knip --production (npm run knip:prod): the app without its tests (src/test/**, *.test.*) and tooling (scripts/),
   // so an export that only tests read is reported, unless its own file uses it too. Plain `npm run knip` reads knip.json.
   "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
-  "entry": ["src/globals.d.ts!"],
+  "entry": [
+    "src/globals.d.ts!",
+    // What tools and layers of the layout picture are written with: no part of the Layout view tints or letters an entity yet
+    "src/utils/layoutTools.ts!"
+  ],
   "project": ["**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!", "!src/test/**!", "!scripts/**!"],
   "ignoreDependencies": ["clock-generator"],
   "ignoreExportsUsedInFile": true,
@@ -12,6 +16,12 @@
     "src/components/colors.ts": ["exports"],
     // GenerationState: only WorkflowBar.test.tsx takes it from here, as lint forbids it the file inside the feature
     "src/features/generation/index.ts": ["types"],
+    // rankOrderOf: only tests outside the feature take it from here, as lint forbids them the file inside it
+    "src/features/results/index.ts": ["exports"],
+    // useEditor, EDITOR_PARTS and their types: only App.layoutBuild.test.tsx, which fills each slot, takes them from here
+    "src/features/layout-editor/index.ts": ["exports", "types"],
+    // factsOf: only the tests of the contract read a build without a page. answerEdit and chooseSectionEdit: no tab for questions or sections yet
+    "src/features/layout-editor/model/facts.ts": ["exports"],
     // stopAnnouncer: the test setup resets the announcer with it, and it needs the module's private timers and region
     "src/utils/announcer.ts": ["exports"],
     // clearTimelineRecordingCache: a test empties the cache with it, and it needs the module's private cache

@@ -29,7 +29,7 @@ const retarget = (target: Config['machines'][number]['result_target']) => (confi
 
 /** Renders the hook and lets its debounced engine question go out */
 function render(config: Config) {
-    const view = renderHook(({ config }) => useInserterValidation(config, true), { initialProps: { config } });
+    const view = renderHook(({ config }) => useInserterValidation(config, true).coverage, { initialProps: { config } });
     act(() => { vi.advanceTimersByTime(200); });
     return view;
 }
@@ -120,5 +120,30 @@ describe('the live connection check', () => {
         ]) {
             await expectFreshCoverage(change, from, edit);
         }
+    });
+
+    it('reports failed on error and retries cleanly when attempt increments', async () => {
+        const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+        askEngine.mockRejectedValueOnce(new Error('coverage failed')).mockResolvedValueOnce(refused);
+        const { result, rerender, unmount } = renderHook(
+            ({ config, attempt }) => useInserterValidation(config, true, attempt),
+            { initialProps: { config: blacklisting(), attempt: 0 } },
+        );
+        expect(result.current.settled).toBe(false);
+        expect(result.current.failed).toBe(false);
+        await act(() => vi.runAllTimersAsync());
+        expect(result.current.settled).toBe(true);
+        expect(result.current.failed).toBe(true);
+        expect(result.current.coverage).toBeNull();
+
+        rerender({ config: blacklisting(), attempt: 1 });
+        expect(result.current.settled).toBe(false);
+        expect(result.current.failed).toBe(false);
+        await act(() => vi.runAllTimersAsync());
+        expect(result.current.settled).toBe(true);
+        expect(result.current.failed).toBe(false);
+        expect(result.current.coverage).toEqual(refused);
+        err.mockRestore();
+        unmount();
     });
 });

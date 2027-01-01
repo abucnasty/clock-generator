@@ -1,7 +1,10 @@
-import { canonicalRate, ChestType, configFormatProblem, isItemRef, isRatePair, retiredPeriodSettingsOf, withConfigFormat } from 'clock-generator/light';
+import { canonicalRate, ChestType, isItemRef, isRatePair, retiredPeriodSettingsOf, withConfigFormat } from 'clock-generator/light';
 import { hasFormItemRefs, withFormItemQualities } from '@/utils/configForm/formConfig';
+import type { LayoutBuild } from 'clock-generator/browser';
 import type { BuildMeta, classifyStorageEvent, LibraryIndex, SavedBuildProblem } from '@/utils/buildLibrary';
-import { sanitizePickupPathPositions, type ConfigFormData, type GroundInserterNote } from '@/utils/configForm/formData';
+import { layoutBuildOfText, layoutForm } from '@/utils/configForm/layoutForm';
+import { formatProblemOf } from '@/utils/formatProblem';
+import { createDefaultConfig, sanitizePickupPathPositions, type ConfigFormData, type GroundInserterNote } from '@/utils/configForm/formData';
 
 // A saved build's text and the form it opens as: the format check, the migration of older saved fields, and the text
 // saved back. No storage is read here; whoever holds the storage passes the text in.
@@ -38,11 +41,12 @@ function chestRow(value: unknown): unknown {
 
 
 /**
- * Why a saved build is not read (made before this format, or by a newer version of the site, or stating a setting this
- * version removed), before any other test of it; null when it can be read, or is not a JSON object at all (then it is
+ * Why a saved build is not read (made before this format, by a newer version of the site or by a preview, or stating a
+ * setting this version removed), before any other test of it; null when it can be read, or is not a JSON object at all (then it is
  * not a build). A build that is not read stays listed as it is, to download or remove.
  */
 export function savedFormatProblem(stored: string): SavedBuildProblem | null {
+    if (layoutBuildOfText(stored) !== null) return null;
     let parsed: unknown;
     try {
         parsed = JSON.parse(stored);
@@ -50,7 +54,7 @@ export function savedFormatProblem(stored: string): SavedBuildProblem | null {
         return null;
     }
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
-    return configFormatProblem(parsed) ?? (retiredPeriodSettingsOf(parsed).length > 0 ? 'retired' : null);
+    return formatProblemOf(parsed) ?? (retiredPeriodSettingsOf(parsed).length > 0 ? 'retired' : null);
 }
 
 
@@ -143,10 +147,30 @@ export function withSavedFormat(text: string, form: object): unknown {
 
 /** The form state as saved in localStorage, its `format` first */
 export function serializeConfig(config: ConfigFormData): string {
+    // its rows are read from it each time, and its steps are of this opening
+    if (config._layout !== undefined) return JSON.stringify(config._layout.build);
     // Strip internal _uuid fields — they are UI-only and shouldn't be in the exported config.
     return JSON.stringify(withConfigFormat(canonicalRate(sanitizePickupPathPositions(config))), (key, value) =>
         key === '_uuid' ? undefined : value
     );
+}
+
+
+/** The fields in one order: what the worker gives back of a saved build may have another */
+const inOrder = (text: string): string => JSON.stringify(JSON.parse(text), (_key, value: unknown) => {
+    const record = recordOf(value);
+    return record === null ? value : Object.fromEntries(Object.entries(record).sort(([a], [b]) => (a < b ? -1 : 1)));
+});
+
+/** Whether a form is saved as a fresh one is, so that nothing of the user's is lost when another build takes its place */
+export function isUntouchedForm(form: ConfigFormData): boolean {
+    return form._layout === undefined && inOrder(serializeConfig(form)) === inOrder(serializeConfig(createDefaultConfig()));
+}
+
+/** Whether a Layout build is empty: it has no entities and no setpoint item */
+export function isEmptyLayout(form: ConfigFormData): boolean {
+    const build = form._layout?.build;
+    return build !== undefined && build.entities.length === 0 && build.setpoint.item === null;
 }
 
 
@@ -155,6 +179,8 @@ interface StoredBuild {
     text: string;
     /** Null when it cannot be read as the form state, or is refused */
     config: Record<string, unknown> | null;
+    /** The build when it is saved as its entities, which has no form state until it is read */
+    layout: LayoutBuild | null;
     /** Not read for its format: kept as it is, listed, and never loaded or saved over */
     refused: SavedBuildProblem | null;
 }
@@ -163,7 +189,15 @@ interface StoredBuild {
 export function readStoredBuild(text: string | null): StoredBuild | null {
     if (!text) return null;
     const refused = savedFormatProblem(text);
-    return { text, config: refused === null ? prepareSavedConfig(text) : null, refused };
+    const layout = layoutBuildOfText(text);
+    return { text, config: refused === null && layout === null ? prepareSavedConfig(text) : null, layout, refused };
+}
+
+/** The form that a stored build is exported from while the worker checks it; null when it has not even the parts of one */
+export function uncheckedFormOf(stored: StoredBuild | null): ConfigFormData | null {
+    if (!stored?.layout) return isPreparedForm(stored?.config) ? stored.config : null;
+    const own_values = { setpoint: stored.layout.setpoint, machines: [], inserters: [], belts: [], chests: [] };
+    return isPreparedForm(own_values) ? layoutForm(stored.layout, null) : null;
 }
 
 /** Browser storage port for Your builds; the shell supplies the localStorage/sessionStorage adapter. */
@@ -184,6 +218,8 @@ export interface BuildMutationSnapshot {
     build_id: string;
     revision: number;
     form: ConfigFormData;
+    /** Its name in the list, which is no part of the revision */
+    name: string | null;
 }
 
 

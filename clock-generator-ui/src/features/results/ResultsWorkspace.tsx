@@ -107,7 +107,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace({ longer_check_ac
                             made_by={selected.madeBy}
                             onReviewInserter={props.stale_for === null ? props.onReviewInserter : undefined} />
                     </>}
-                    config={saved} running={props.is_running} onInstall={props.blueprint_string ? props.onInstall : undefined} />
+                    config={saved} build_picture={props.build_picture} running={props.is_running} onInstall={props.blueprint_string ? props.onInstall : undefined} />
             </Box>}
             {list_shown && !selected && <Box sx={{ flex: 1, minHeight: 0, maxWidth: 312 }}>
                 <ClockRail search={search} pending={props.pending_alternatives} generation_stats={generation_stats} no_clock_reason={no_clock_reason} find_previews={props.find_previews}
@@ -120,7 +120,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace({ longer_check_ac
             {selected && <InstallClockDialog open={props.install_open} onClose={props.onInstallClose}
                 selected={selected} blueprint_string={props.blueprint_string} stale_for={props.stale_for}
                 copy_label={props.copy_label} copied={props.copied} onCopy={props.onCopy}
-                build={props.install_build} orbits={props.install_orbits} />}
+                build={props.install_build} build_picture={props.build_picture} orbits={props.install_orbits} />}
 
             {/* Debug logging remains opt-in; timelines are available in the normal workspace. */}
             {props.developer_tools && <DeveloperToolsPanel />}

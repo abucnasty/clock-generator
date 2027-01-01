@@ -19,6 +19,8 @@ const UNDO_HINT = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAge
 const FOCUS_FALLBACK = '[data-focus-fallback] [aria-pressed="true"]';
 
 interface UndoCallbacks {
+    /** Runs right before the snapshot is put back when the user accepts Undo. */
+    onUndo?: () => void;
     revert?: (snapshot: ConfigFormData) => void;
     /** Release what was set aside when this offer expires without being accepted. */
     onExpire?: () => void;
@@ -123,6 +125,7 @@ export function useUndo(
             if (return_ref.current) return_ref.current.undone = true;
             undone_form_ref.current = outcome.form;
             retire(true);
+            current.onUndo?.();
             if (current.revert) current.revert(outcome.form);
             else setConfig(outcome.form);
         };
@@ -158,7 +161,7 @@ export function useUndo(
             return_ref.current = record;
             // before the saved build is loaded, the form is the default one, which is not the player's to go back to
             const entry = createUndoEntry(++counter_ref.current, text, form, is_loaded_ref.current && options?.without_undo !== true);
-            return show({ ...entry, revert: options?.revert, onExpire: options?.onExpire }, record, options?.defer_announcement);
+            return show({ ...entry, onUndo: options?.onUndo, revert: options?.revert, onExpire: options?.onExpire }, record, options?.defer_announcement);
         };
 
         const registerEditor = () => {
@@ -177,6 +180,9 @@ export function useUndo(
         const previous = observed_ref.current;
         observed_ref.current = { config, isLoaded: is_loaded, buildId: build_id };
         if (config === previous.config && build_id === previous.buildId) return;
+        const before = previous.config._layout, layout = config._layout;
+        // the rows that the worker read from the build are no edit: what Undo offers stays
+        if (build_id === previous.buildId && layout !== undefined && before?.past === layout.past && before.future === layout.future) return;
         const current = entry_ref.current;
         // A guarded replacement may capture edits newer than the last React commit. Its explicit
         // snapshot is authoritative even when it differs from the previously observed form.
@@ -190,7 +196,8 @@ export function useUndo(
             entry_ref.current = { ...entry, settled: true };
         };
         if (explicitly_offered) {
-            if (build_id === previous.buildId && sameForm(config, current.before)) {
+            // one with its own way back can have changed more than the form, as the build's name
+            if (current.revert === undefined && build_id === previous.buildId && sameForm(config, current.before)) {
                 withdrawUndo();
                 return;
             }
@@ -203,6 +210,11 @@ export function useUndo(
             return;
         }
         if (sameForm(config, previous.config)) return;
+        // a build saved as its entities has its own Undo and Redo, a step at a time
+        if (before !== undefined && layout !== undefined) {
+            withdrawUndo();
+            return;
+        }
 
         const description = describeConfigEdit(previous.config, config);
         const field = document.activeElement;

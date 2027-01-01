@@ -14,7 +14,7 @@ import { compareItems, isItemRef, ItemSet, type ItemRef } from "../data/item-ref
  * The base order is the entity number: the blueprint keeps no other. A belt id belongs to one line, in the order of
  * the line's smallest piece number. The ids are final only when no question of the flows is open.
  */
-import type { BlueprintEntityRead } from "./blueprint-entities";
+import { entitiesByNumber, ofKind, type BuildEntity } from "./build-entity";
 import type { BuildFlows, LaneFlow } from "./flows-helpers";
 import type { BuildGeometry, BeltLine } from "./geometry-paths";
 import type { BuildWorld, PlacedEntity } from "./world";
@@ -169,7 +169,7 @@ export function numbersMachine(row: IdsMachineData): boolean {
  */
 export function idsOf(
     world: BuildWorld,
-    entities: readonly BlueprintEntityRead[],
+    entities: readonly BuildEntity[],
     geometry: BuildGeometry,
     flows: BuildFlows,
     data: IdsData,
@@ -192,13 +192,13 @@ const areNumbers = (value: unknown): boolean => Array.isArray(value) && value.ev
 const areItems = (value: unknown): boolean => Array.isArray(value) && value.every(isItemRef);
 const isEnd = (value: unknown): boolean => value === null || value === undefined || (isRecord(value) && isNumber(value.entity_number) && (value.target === "machine" || value.target === "belt" || value.target === "chest"));
 
-type Sound = { world: BuildWorld; entities: BlueprintEntityRead[]; geometry: BuildGeometry; flows: BuildFlows; data: IdsData; skipped: IdsProblem[] };
+type Sound = { world: BuildWorld; entities: BuildEntity[]; geometry: BuildGeometry; flows: BuildFlows; data: IdsData; skipped: IdsProblem[] };
 
 /**
  * The input with each malformed entry of a list left out and listed (`bad-entry`, the list's name and the entity number
  * where it has one), or the problems alone where an argument is missing or is no record or list (`bad-input`).
  */
-function soundOf(world: BuildWorld, entities: readonly BlueprintEntityRead[], geometry: BuildGeometry, flows: BuildFlows, data: IdsData): Sound | { problems: IdsProblem[] } {
+function soundOf(world: BuildWorld, entities: readonly BuildEntity[], geometry: BuildGeometry, flows: BuildFlows, data: IdsData): Sound | { problems: IdsProblem[] } {
     const missing: IdsProblem[] = [];
     const need = (ok: boolean, name: string) => {
         if (!ok) missing.push({ code: "bad-input", name });
@@ -241,15 +241,15 @@ function soundOf(world: BuildWorld, entities: readonly BlueprintEntityRead[], ge
     return { world: clean_world, entities: clean_entities, geometry: clean_geometry, flows: clean_flows, data: clean_data, skipped };
 }
 
-function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], geometry: BuildGeometry, flows: BuildFlows, data: IdsData): BuildIds {
+function numbered(world: BuildWorld, entities: readonly BuildEntity[], geometry: BuildGeometry, flows: BuildFlows, data: IdsData): BuildIds {
     const problems: IdsProblem[] = [];
     const differences: IdsDifference[] = [];
     const placed: PlacedEntity[] = [...world.entities].sort((a, b) => a.entity_number - b.entity_number);
-
-    const recipe_of = new Map<number, string>();
-    for (const e of entities) {
-        if (e !== null && typeof e === "object" && isNumber(e.entity_number) && typeof e.recipe === "string" && e.recipe !== "" && !recipe_of.has(e.entity_number)) recipe_of.set(e.entity_number, e.recipe);
-    }
+    const by_number = entitiesByNumber(entities);
+    const hasRecipe = (entity_number: number): boolean => {
+        const recipe = ofKind(by_number.get(entity_number), "machine")?.recipe;
+        return typeof recipe === "string" && recipe !== "";
+    };
     // a machine whose recipe a wired circuit sets gets no row; with no wire, the blueprint's recipe holds
     const circuit_recipe = new Set(flows.circuit_set.filter((c) => c.sets === "recipe" && c.wired === true).map((c) => c.entity_number));
     const furnace_recipe = new Map<number, string>();
@@ -266,7 +266,7 @@ function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], g
             problems.push({ code: "no-machine-data", entity_number: e.entity_number, name: e.name });
             continue;
         }
-        const has_recipe = !circuit_recipe.has(e.entity_number) && (e.prototype === "furnace" ? furnace_recipe.has(e.entity_number) : recipe_of.has(e.entity_number));
+        const has_recipe = !circuit_recipe.has(e.entity_number) && (e.prototype === "furnace" ? furnace_recipe.has(e.entity_number) : hasRecipe(e.entity_number));
         if (!has_recipe) continue;
         if (!numbersMachine({ ...row, type: e.prototype })) {
             // an electric machine that a rule by type and burner alone would number, and the export leaves out by its subgroup
@@ -357,12 +357,12 @@ function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], g
             continue;
         }
 
-        // An unsettled lane can have provisional piece items, and a lane answered with nothing can have a drop on its pieces.
+        // An unsettled lane can have provisional piece items, and a lane settled empty can have a post-pickup drop on its pieces.
         // They cannot name an ingredient of the belt.
         const set = new ItemSet();
         ([1, 2] as const).forEach((lane, i) => {
             const flow = lane_flows[i];
-            if (flow?.unsettled || (flow?.source === "answered" && flow.items.length === 0)) return;
+            if (flow?.unsettled || ((flow?.source === "answered" || flow?.source === "other-lane") && flow.items.length === 0)) return;
             for (const piece of line.pieces) for (const x of piece_items.get(`${piece}:${lane}`) ?? []) set.add(x);
         });
         const lane_item: (ItemRef | null)[] = [null, null];

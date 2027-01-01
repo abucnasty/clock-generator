@@ -1,7 +1,7 @@
 import { invokeNode } from "../search/node-entry";
 import { preparedInvocation, nodeAttempt, nodePass, richListing, type NodeAttempt } from "../search/node-host";
 import { recordPricing, verificationRequest } from "../search/verification/record";
-import { CHECK_SELECTED_LABEL, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, openOrdinaryModel, smallerAfterParent, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, type StableClockOnOffer, SMALLER_TIME_STUDY_MAKER } from "../search";
+import { CHECK_SELECTED_LABEL, DISPLACED_CLOCK_LABEL, DISPLACED_CLOCK_MAKER, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, PRE_TIGHTEN_LABEL, PRE_TIGHTEN_MAKER, openOrdinaryModel, rowsOf, smallerAfterParent, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, type StableClockOnOffer, SMALLER_TIME_STUDY_MAKER } from "../search";
 import { activeOutputSwingPass, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport, outputSwingLimitInsights } from '../generate/output-swing-pass';
 import { outputSwingLimitOf } from '../plan/output-swing-limit';
 import type { Config } from '../../config';
@@ -17,7 +17,7 @@ import { BlueprintGenerationResult, GenerateClockOptions } from '../plan/unclock
 import { freshRunBackend, currentRunMemo, SimulatorExecutionError } from '../plan/run-backend';
 import { withQuietSampledStarts, withRunMemo } from '../plan/run-memo';
 import { stageLogs, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, timedMaker, withMakerLog } from '../run-log/maker-log';
-import { TIGHTEN_SELECTED_MAKER, replaceAlternativeInRuns } from '../generate/tighten-selected-task';
+import { TIGHTEN_SELECTED_MAKER, replaceAlternativeInRuns, type TightenSelectedInput } from '../generate/tighten-selected-task';
 import { TAKT_WITNESS_MAKER } from './takt-witness-task';
 import { resultEvents } from '../run-log/maker-log-events';
 import { withStartPhaseProof } from '../trial/trial-core';
@@ -54,8 +54,7 @@ import { runAlternativeOfWithModel } from './alternatives-run-one';
 import { planClockAlternativesOnBuild, reportClockArrival, runAlternative, runPendingSmallerTimeStudy } from './alternatives-plan';
 import type { ClockArrival } from './alternatives-plan';
 import { checkSelectedOnBuild } from './selected-check-task';
-import { runCoordinatedSourcesOnBuild, runTaktWitnessOnBuild, noteSlot, startDependenceSummary, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
-
+import { noteSlot, preTightenSelectedOnBuild, runCoordinatedSourcesOnBuild, runTaktWitnessOnBuild, startDependenceSummary, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
 
 const REGION_LAYER_DESCRIPTION = "The build has repeated groups of machines. This clock was made for one group alone and is used on every group, "
     + "each group's inserters with the enable windows of the matching inserters of that group.";
@@ -517,8 +516,10 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     };
     let untightened: typeof runs | undefined;
     let neighbours: ClockAlternativeRun[] | undefined;
+    let displaced: ClockAlternativeRun | null | undefined;
+    let pre_tightened: ClockAlternativeRun | null | undefined;
     const settle = () => {
-        ({ runs, untightened } = settleChecks({ runs, untightened, neighbours }, position, clock => {
+        ({ runs, untightened } = settleChecks({ runs, untightened, neighbours, displaced, pre_tightened }, position, clock => {
             current_step = CHECK_SELECTED_LABEL;
             report();
             return checkSelectedOnBuild(config, clock, options);
@@ -582,12 +583,31 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         }
     }
 
+    const pre = pending(PRE_TIGHTEN_MAKER);
+    if (pre?.pre_tighten !== undefined && pre.input !== undefined) {
+        current_step = PRE_TIGHTEN_LABEL;
+        report();
+        const target = rowsOf(runs[position(pre.pre_tighten.slot)])[pre.pre_tighten.offset];
+        const pre_res = withoutFindPreview(() => preTightenSelectedOnBuild(config, pre.input!, { ...options, onProgressDetail: undefined },
+            primaryExportBlueprint(target.result).entities.length, model));
+        pre_tightened = pre_res.run;
+        reply(pre, pre_tightened, undefined, { ...(pre_res.prescreened !== undefined && { prescreened: pre_res.prescreened }) });
+        settle();
+        if (state.pre_tightened?.checked_zero && pre_res.run !== null) {
+            withoutFindPreview(() => reportClockArrival(pre_res.run, onArrival));
+        }
+    }
+
+    const omission = (id: string) => state.omissions.find(o => o.id === id);
+    if (omission(COORDINATED_SOURCES_MAKER)?.reason === "zero-wakeups") {
+        logger.log(`Not searched (${COORDINATED_SOURCES_LABEL}): a checked stable clock already has no wakeups.`);
+    }
+
     const so_far = listWithModel(model, runs, it => it.ranking);
     const ranked_ids = so_far.order.map(index => so_far.alternatives[index].id);
     const fluid = isFluidSetpoint(config);
     const found_before_composition = finding && state.found !== undefined;
     let region_input: ReturnType<typeof regionLayerInputOfWithModel> = null;
-    const omission = (id: string) => state.omissions.find(o => o.id === id);
     // The planner issues any remaining whole-build tasks. Short and tightening have separate reply formats.
     // The step that runs last can be asked for already where no step between makes a ticket
     const isLast = (ticket: { slot: number }) => state.slots.some(slot => slot.slot === ticket.slot && slot.group === "last");
@@ -626,7 +646,9 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     }
 
     if (stagedCaptureOn() && !nested) {
-        if (found_before_composition && !fluid)
+        if (omission(COORDINATED_SOURCES_MAKER)?.reason === "zero-wakeups")
+            noteSlot(COORDINATED_SOURCES_MAKER, "deferred", "a checked stable clock already has no wakeups (noSearchCanBeat)");
+        else if (found_before_composition && !fluid)
             noteSlot(COORDINATED_SOURCES_MAKER, "deferred", "Find already has a qualifying clock");
         else if (!run_slots.includes(COORDINATED_SOURCES_MAKER))
             noteSlot(COORDINATED_SOURCES_MAKER, isExplored("coordinated_sources") ? "excluded" : "inapplicable", fluid ? "a fluid setpoint"
@@ -649,6 +671,15 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     if (finding || options.search_stage === "improve") noteSlot(TIGHTEN_SELECTED_MAKER, "excluded", "this stage leaves clocks untightened");
     else if (currentRegionScope() === undefined && open) noteSlot(TIGHTEN_SELECTED_MAKER, "excluded", "layer 2 does no tightening: tightening belongs to Optimize");
     else if (currentRegionScope() === undefined) {
+        const shorten = (input: TightenSelectedInput, original: ClockAlternative) => {
+            const tightened = withoutFindPreview(() => tightenSelectedOnBuild(config, input, { ...options, onProgressDetail: undefined },
+                primaryExportBlueprint(original.result).entities.length, model));
+            // the clock tightening puts in place of the original: the original stays in the staged pool
+            if (tightened !== null && stagedCaptureOn()) for (const clock of tightened.alternatives) {
+                captureForStaged({ kind: "tightened", maker: TIGHTEN_SELECTED_MAKER, signature: tightened.signature, clock, replaces: original });
+            }
+            return tightened;
+        };
         const tighten = (again: boolean): void => {
             const combined = listedForFind(runs, pass, model, false);
             const selected = combined.alternatives[combined.selected_index];
@@ -657,23 +688,12 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
                 if (!again) noteSlot(TIGHTEN_SELECTED_MAKER, "inapplicable", selected === undefined ? "no clock is selected" : "the selected clock gives no tightening task");
                 return;
             }
-            const input = task.input;
-            const original = selected.result;
-            const count = primaryExportBlueprint(original).entities.length;
-            const tightened = withoutFindPreview(() => tightenSelectedOnBuild(config, input, { ...options, onProgressDetail: undefined }, count, model));
+            const tightened = shorten(task.input, selected);
             if (!again) noteSlot(TIGHTEN_SELECTED_MAKER, "attempted", null, tightened !== null);
-            if (tightened !== null && stagedCaptureOn()) {
-                // the clock tightening puts in place of the selected one: the selected clock stays in the staged pool
-                for (const clock of tightened.alternatives) {
-                    captureForStaged({ kind: "tightened", maker: TIGHTEN_SELECTED_MAKER, signature: tightened.signature, clock, replaces: selected });
-                }
-            }
-            if (tightened !== null) {
-                const replaced = replaceAlternativeInRuns(runs, tightened, selected);
-                if (replaced !== runs) {
-                    withoutFindPreview(() => reportClockArrival(tightened, onArrival));
-                    untightened = runs;
-                }
+            const replaced = tightened === null ? runs : replaceAlternativeInRuns(runs, tightened, selected);
+            if (replaced !== runs) {
+                withoutFindPreview(() => reportClockArrival(tightened, onArrival));
+                untightened = runs;
                 runs = replaced;
             }
             reply(task, tightened);
@@ -686,12 +706,21 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         const task = pending(NEIGHBOUR_CLOCKS_MAKER);
         if (task?.neighbours === undefined) noteSlot(NEIGHBOUR_CLOCKS_MAKER, "inapplicable", "no other setting of Coordinated Sources can save wakeups of the selected clock");
         else {
-            const input = task.neighbours;
             current_step = NEIGHBOUR_CLOCKS_LABEL;
             report();
-            neighbours = withoutFindPreview(() => neighbourClocksOnBuild(model, config, input, options));
+            neighbours = withoutFindPreview(() => neighbourClocksOnBuild(model, config, task.neighbours!, options));
             noteSlot(NEIGHBOUR_CLOCKS_MAKER, "attempted", null, neighbours.length > 0);
             reply(task, null, undefined, { neighbours });
+            settle();
+        }
+        const other = pending(DISPLACED_CLOCK_MAKER);
+        if (other?.displaced !== undefined && other.input !== undefined) {
+            current_step = DISPLACED_CLOCK_LABEL;
+            report();
+            displaced = shorten(other.input, rowsOf(runs[position(other.displaced.slot)])[other.displaced.offset]);
+            reply(other, displaced);
+            settle();
+            if (state.displaced?.clocks.outcomes[0]?.outcome === "taken") withoutFindPreview(() => reportClockArrival(displaced!, onArrival));
         }
     }
 

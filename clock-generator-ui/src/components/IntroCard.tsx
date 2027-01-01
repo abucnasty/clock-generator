@@ -1,3 +1,4 @@
+import ViewQuilt from '@mui/icons-material/ViewQuilt';
 import Build from '@mui/icons-material/Build';
 import Close from '@mui/icons-material/Close';
 import ContentPaste from '@mui/icons-material/ContentPaste';
@@ -9,17 +10,20 @@ import {
     INTRO_BUTTONS,
     INTRO_HEADING,
     INTRO_SENTENCE,
+    INTRO_WAYS,
 } from '../utils/wayIn';
 
 interface IntroCardProps {
     onPaste: () => void;
     onTryExample: () => void;
     onBuildByHand: () => void;
+    /** None while no build can be added */
+    onBuildInLayout?: () => void;
     onDismiss: () => void;
 }
 
 /** The first-visit actions above Target Output. */
-export function IntroCard({ onPaste, onTryExample, onBuildByHand, onDismiss }: IntroCardProps) {
+export function IntroCard({ onPaste, onTryExample, onBuildByHand, onBuildInLayout, onDismiss }: IntroCardProps) {
     // Move focus before the card unmounts so it does not fall to the page.
     const root_ref = useRef<HTMLElement>(null);
     useLayoutEffect(() => {
@@ -66,6 +70,9 @@ export function IntroCard({ onPaste, onTryExample, onBuildByHand, onDismiss }: I
                     <Typography variant="body2" sx={{ color: 'var(--studio-secondary)', lineHeight: 1.5 }}>
                         {INTRO_SENTENCE}
                     </Typography>
+                    <Typography variant="body2" sx={{ color: 'var(--studio-secondary)', lineHeight: 1.5, mt: 0.75 }}>
+                        {INTRO_WAYS}
+                    </Typography>
                 </Box>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.25 }}>
                     <Button variant="contained" color="secondary" size="medium" startIcon={<ContentPaste />} onClick={onPaste}
@@ -79,6 +86,10 @@ export function IntroCard({ onPaste, onTryExample, onBuildByHand, onDismiss }: I
                     <Button variant="text" color="inherit" size="medium" startIcon={<Build fontSize="small" />} onClick={onBuildByHand}
                         sx={{ color: 'var(--studio-secondary)', '&:hover': { color: 'var(--studio-title)' } }}>
                         {INTRO_BUTTONS.byHand}
+                    </Button>
+                    <Button variant="text" color="inherit" size="medium" startIcon={<ViewQuilt fontSize="small" />} onClick={onBuildInLayout} disabled={onBuildInLayout === undefined}
+                        sx={{ color: 'var(--studio-secondary)', '&:hover': { color: 'var(--studio-title)' } }}>
+                        {INTRO_BUTTONS.layout}
                     </Button>
                 </Box>
                 <IconButton size="small" onClick={onDismiss} aria-label={INTRO_BUTTONS.hide} sx={{ color: 'var(--studio-muted)', minWidth: 32, minHeight: 32 }}>

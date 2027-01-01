@@ -9,13 +9,17 @@
  *
  * Tiles, directions and lanes are as in `world.ts`.
  */
-import type { BlueprintEntityRead } from './blueprint-entities';
+import { decodedItemRef } from '../config/chest-filters';
+import { entitiesByNumber, ofKind, type BuildEntity } from './build-entity';
+import { effectiveBurnerFuels } from './burner-fuels';
 import { ITEM_QUALITIES, ItemSet, isItemRef, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { BuildGeometry, InserterEnds } from './geometry-paths';
 import type { LaneFeedConflict, MixedLaneCause, RequesterBlocker } from './outcome';
-import { BeltPiece, BuildWorld, PlacedEntity, Point, tileOf } from './world';
-import { DROP_TILE_REACH, SINK_TYPES, allowedBurnerFuels, compareText, decodedItemRef, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, reaches, requestsOf, resolveInserterFilters, resultDropOf, sortedOf, unprovenLanes, walkBeltLane } from './flows-helpers';
-import type { BuildFlows, CircuitSet, DrillRule, DrillTargetRef, FlowsData, FlowsEntry, FlowsInputs, Found, OreStep, RecyclerFlow, SectionSupplies } from './flows-helpers';
+import { BeltPiece, BuildWorld, PlacedEntity, Point, resultDropOf, tileOf } from './world';
+import { DROP_TILE_REACH, SINK_TYPES, reaches } from './inserter-ends';
+import { extractableChestContents } from './chest-offer';
+import { allowedBurnerFuels, compareText, directFeedsOf, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, requestsOf, resolveInserterFilters, sortedOf, unprovenLanes, walkBeltLane } from './flows-helpers';
+import type { BuildFlows, CircuitSet, DrillRule, DrillTargetRef, FlowsData, FlowsEntry, FlowsInputs, Found, LaneFeed, OreStep, RecyclerFlow, SectionSupplies } from './flows-helpers';
 
 import type { DrillBeltTarget } from './drill-belts';
 import { editorLoaderItems } from "./ee-loader";
@@ -26,7 +30,7 @@ import type { FlowInserter, FlowsSolveContext } from './flows-lanes';
 export function flowsOf(
     world: BuildWorld,
     geometry: BuildGeometry,
-    entities: readonly BlueprintEntityRead[],
+    entities: readonly BuildEntity[],
     inputs: FlowsInputs,
     data: FlowsData,
     filters = resolveInserterFilters(entities),
@@ -38,11 +42,17 @@ export function flowsOf(
     silo_filter_mismatch?: number;
     section_supplies?: SectionSupplies;
     lane_drops: LaneDrops;
+    lane_feeds: LaneFeed[];
+    proven_lane_feeds: ReadonlyMap<string, readonly ItemRef[]>;
+    offered_lane_answers: ReadonlyMap<string, readonly ItemRef[]>;
+    used_stated_lanes: ReadonlySet<string>;
+    used_drill_ores: ReadonlySet<number>;
+    applied_lanes: ReadonlyMap<string, ItemRef | null>;
+    rejected_lanes: ReadonlySet<string>;
     settled_lanes: ReadonlySet<string>;
     settled_outlets: ReadonlyMap<number, number>;
 } {
-    const reads = new Map<number, BlueprintEntityRead>();
-    for (const e of entities) if (!reads.has(e.entity_number)) reads.set(e.entity_number, e);
+    const reads = entitiesByNumber(entities);
     const answers = inputs.answers;
     const setpoint = inputs.setpoint?.item ?? null;
 
@@ -60,10 +70,9 @@ export function flowsOf(
 
     // ------------------------------------------------------------ circuits, filters and recipes in the blueprint
     const circuit_set: CircuitSet[] = [];
-    for (const e of [...reads.values()].sort((a, b) => a.entity_number - b.entity_number)) {
-        const wired = e.wired === true;
-        if (e.control_behavior?.set_recipe === true) circuit_set.push({ entity_number: e.entity_number, sets: "recipe", wired });
-        if (e.control_behavior?.circuit_set_filters === true) circuit_set.push({ entity_number: e.entity_number, sets: "filters", wired });
+    for (const { entity_number, circuit_set: set } of [...reads.values()].sort((a, b) => a.entity_number - b.entity_number)) {
+        if (set?.recipe) circuit_set.push({ entity_number, sets: "recipe", wired: set.recipe.wired });
+        if (set?.filters) circuit_set.push({ entity_number, sets: "filters", wired: set.filters.wired });
     }
     // a machine whose recipe a wired circuit sets: what it makes is the circuit's, which the blueprint cannot show
     const circuit_recipe = new Set(circuit_set.filter((c) => c.sets === "recipe" && c.wired).map((c) => c.entity_number));
@@ -73,7 +82,7 @@ export function flowsOf(
         return filter?.items.length && !filter.blacklist ? new ItemSet(filter.items) : null;
     };
     const lets = (ins: { n: number }, item: ItemRef): boolean => filterLetsThrough(filters.get(ins.n), item);
-    const infinityFilters = (n: number): ItemSet => new ItemSet((reads.get(n)?.infinity?.filters ?? []).flatMap(f => {
+    const infinityFilters = (n: number): ItemSet => new ItemSet((ofKind(reads.get(n), "chest")?.infinity?.filters ?? []).flatMap(f => {
         const key = decodedItemRef(f.item, f.quality);
         return key === undefined ? [] : [key];
     }));
@@ -83,7 +92,7 @@ export function flowsOf(
      */
     const slotFilters = (n: number): ItemSet => {
         const set = infinityFilters(n);
-        const inventory = reads.get(n)?.inventory;
+        const inventory = ofKind(reads.get(n), "vehicle")?.inventory;
         const open = protoOf(n) === "cargo-wagon" ? inventory?.bar ?? Infinity : Infinity;
         for (const f of inventory?.filters ?? []) {
             if (f.index > open) continue;
@@ -96,12 +105,34 @@ export function flowsOf(
     const blueprint_recipes = new Map<number, Found>();
     for (const e of world.entities) {
         if (e.kind !== "machine" && e.prototype !== "rocket-silo") continue;
-        const read = reads.get(e.entity_number);
+        const read = ofKind(reads.get(e.entity_number), "machine", "rocket-silo");
         const recipe = read?.recipe;
         if (recipe === undefined || recipe === "" || circuit_recipe.has(e.entity_number)) continue;
         const quality = ITEM_QUALITIES.find(value => value === read?.recipe_quality) ?? "normal";
         blueprint_recipes.set(e.entity_number, { recipe, how: "blueprint", ...(quality !== "normal" && { quality }) });
     }
+    const hasStatedContents = (n: number): boolean => {
+        const contents = inputs.chest_overrides?.[n]?.contents;
+        if (contents === undefined) return false;
+        const proto = protoOf(n);
+        const is_silo = proto === "rocket-silo";
+        return (is_silo || proto === "car" || proto === "cargo-wagon") && contents.every(entry => ("slot" in entry) === !is_silo);
+    };
+    const statedContents = (n: number): ItemSet => {
+        if (!hasStatedContents(n)) return new ItemSet();
+        const contents = inputs.chest_overrides![n].contents!;
+        if (contents.length === 0) return new ItemSet();
+        const is_silo = protoOf(n) === "rocket-silo";
+        let ingredients: ItemRef[] = [];
+        if (is_silo) {
+            const placed = world.entity(n);
+            const found = blueprint_recipes.get(n);
+            const fixed = found?.recipe ?? (placed === undefined ? undefined : own(data.rocket_silo_recipes ?? {}, placed.name));
+            const quality = found?.quality ?? ITEM_QUALITIES.find(value => value === ofKind(reads.get(n), "rocket-silo")?.recipe_quality) ?? "normal";
+            if (fixed !== undefined) ingredients = [...itemsOf(fixed, "ingredients", quality)];
+        }
+        return new ItemSet(extractableChestContents(contents, ingredients));
+    };
 
     const categoriesOf = (machine: string): Set<string> => new Set(listOf(own(data.crafting_machines, machine)?.crafting_categories));
     /** The recipes of a machine's crafting categories whose one item ingredient is `item` */
@@ -246,7 +277,10 @@ export function flowsOf(
                 const { piece, lane, line } = at_belt.target;
                 drill_lines.add(line);
                 drill_rules.push({ ...base, candidates, ...settleAtBelt(e.name, at_belt.target), target: { kind: "belt", entity_number: piece, lane }, left_out: null });
-            } else drill_rules.push({ ...base, candidates, left_out: sinks.length > 1 ? "two-targets" : belt ? at_belt?.reason ?? "onto-belt" : "no-target" });
+            } else drill_rules.push({
+                ...base, candidates, left_out: sinks.length > 1 ? "two-targets" : belt ? at_belt?.reason ?? "onto-belt" : "no-target",
+                ...(belt && at_belt?.note_reason !== undefined && { note_reason: at_belt.note_reason }),
+            });
             continue;
         }
         const settled = settle(e.name, sinks[0]);
@@ -284,8 +318,8 @@ export function flowsOf(
     const requester_stock = new Map<number, ItemSet>();
     const requester_blockers: RequesterBlocker[] = [];
     for (const n of [...requester_pickups].sort((a, b) => a - b)) {
-        const chest = reads.get(n);
-        if (chest?.name !== "requester-chest" || protoOf(n) !== "logistic-container") continue;
+        const chest = ofKind(reads.get(n), "chest");
+        if (chest?.prototype !== "requester-chest" || protoOf(n) !== "logistic-container") continue;
         const requested = inputs.requester_blockers?.get(n) ?? requestsOf(chest, item_names);
         const has_incoming = incoming.has(n);
         // A requester with no active requests can still act as an ordinary chest on an incoming route.
@@ -312,6 +346,10 @@ export function flowsOf(
     }
     const read_lines = geometry.lines.filter((l) => touched.has(l.first));
     const outlet_of = new Map(read_lines.map(line => [line.first, inputs.settled_outlets?.get(line.first) ?? mergedOutlet(world, line)]));
+    const machineFuels = (entity_number: number, machine_name: string): readonly ItemRef[] =>
+        effectiveBurnerFuels(listOf(own(data.crafting_machines, machine_name)?.burner_fuels), inputs.machine_fuels?.[entity_number]);
+    const hasStatedFuel = (entity_number: number): boolean => inputs.machine_fuels?.[entity_number] !== undefined;
+
     const line_takers = new Map<number, Inserter[]>();
     const fuel_takers = new Map<number, { piece: number; fuels: ItemRef[] }[]>();
     for (const ins of inserters) {
@@ -323,7 +361,7 @@ export function flowsOf(
         takers.push(ins);
         line_takers.set(line, takers);
         if (ins.sink?.target !== "machine") continue;
-        const fuels = allowedBurnerFuels(listOf(own(data.crafting_machines, ins.sink.name)?.burner_fuels), filters.get(ins.n));
+        const fuels = allowedBurnerFuels(machineFuels(ins.sink.entity_number, ins.sink.name), filters.get(ins.n));
         if (fuels.length === 0) continue;
         const fuel = fuel_takers.get(line) ?? [];
         fuel.push({ piece, fuels });
@@ -342,16 +380,20 @@ export function flowsOf(
     const outside_paths = new Set([...inputs.outside_feed_keys ?? outsideFeedPaths(world, geometry, reads, read_lines, resultDrop)]
         .filter(key => !drill_lines.has(Number(key.split(":")[1]))));
     const drills_onto_belts = new Set(drill_rules.flatMap(rule => rule.target?.kind === "belt" ? [rule.entity_number] : []));
-    const unproven_lanes = unprovenLanes(world, geometry, reads, entity => drills_onto_belts.has(entity.entity_number) ? null : resultDrop(entity));
+    const unreadResultDrop = (entity: PlacedEntity) => drills_onto_belts.has(entity.entity_number) ? null : resultDrop(entity);
+    const unproven_lanes = unprovenLanes(world, geometry, reads, unreadResultDrop);
 
     const silo_takers = inserters.filter(ins => ins.source?.target === "belt" && ins.sink?.target === "chest"
         && protoOf(ins.sink.entity_number) === "rocket-silo");
     // A wired recipe leaves the drop's item unknown on every lane it reaches, including on its own line.
     const wired_reach = new Set<string>();
     const wired_reach_other = new Set<string>();
+    const unread_feeds: LaneFeed[] = directFeedsOf(world, geometry.ends, reads, unreadResultDrop)
+        .flatMap(({ piece, lanes }) => lanes.map(lane => ({ piece: piece.entity_number, lane, item: null })));
     for (const d of geometry.drops) {
         const piece = world.piece(d.piece);
         if (!wired_arms.has(d.inserter) || piece === undefined || d.line.value === null) continue;
+        unread_feeds.push({ piece: d.piece, lane: d.line.value % 2 === 1 ? 1 : 2, item: null });
         const from_line = line_of_piece.get(d.piece);
         walkLane(piece, d.line.value, new Set(), (key, reached) => {
             wired_reach.add(key);
@@ -363,7 +405,7 @@ export function flowsOf(
     // an infinity chest with removal off and no filter row that an inserter from a belt drops into: a chest of the one item
     // its feeds bring it, as the engine reads such a chest (config/belt-buffer.ts)
     const belt_chests = world.entities.filter((e) => e.kind === "chest" && protoOf(e.entity_number) === "infinity-container"
-        && reads.get(e.entity_number)?.infinity?.remove_unfiltered_items !== true && infinityFilters(e.entity_number).size === 0
+        && ofKind(reads.get(e.entity_number), "chest")?.infinity?.remove_unfiltered_items !== true && infinityFilters(e.entity_number).size === 0
         && inserters.some((ins) => ins.sink?.target === "chest" && ins.sink.entity_number === e.entity_number && ins.source !== null && world.piece(ins.source.entity_number) !== undefined))
         .map((e) => e.entity_number);
 
@@ -372,10 +414,10 @@ export function flowsOf(
     const solve_ctx: FlowsSolveContext = {
         editor_loader_items: editorLoaderItems(world, geometry, reads),
         world, geometry, data, reads, answers, filters, protoOf, isItem, itemsOf, circuit_set,
-        whitelist, lets, infinityFilters, slotFilters, blueprint_recipes, categoriesOf,
+        whitelist, lets, infinityFilters, slotFilters, hasStatedContents, statedContents, blueprint_recipes, categoriesOf,
         furnaceRecipes, smelters, inserters, wired_arms, incoming, drill_rules, recyclers,
         requester_stock, requesterPickup, line_of_piece, read_lines, outlet_of,
-        drop_basis, line_takers, fuel_takers, walkLane, outside_paths, unproven_lanes, may_settle: inputs.settled_lanes,
+        drop_basis, line_takers, fuel_takers, machineFuels, hasStatedFuel, walkLane, outside_paths, unproven_lanes, may_settle: inputs.settled_lanes,
         silo_takers, wired_reach, wired_reach_other, belt_chests, belt_chest_set,
     };
     const solve = (applied: ReadonlyMap<string, ItemRef | null>, filled: ReadonlyMap<string, ItemRef>, rejected: ReadonlyMap<string, LaneFeedConflict>) =>
@@ -384,6 +426,16 @@ export function flowsOf(
     // an answer counts only for a key that is asked; one answer can make another key appear, so this repeats until none is added.
     // A fill is read from the last run and put on its lane in the next, as an answer is, until the fills it reads are the fills it was given.
     const applied = new Map<string, ItemRef | null>(inputs.supply_items);
+    const answered_outside = new Set<string>();
+    if (inputs.lane_values !== undefined) {
+        for (const lane_key of Object.keys(inputs.lane_values).sort(compareText)) {
+            const item = inputs.lane_values[lane_key]?.item;
+            if (item === undefined) continue;
+            const key = `lane-item:${lane_key}`;
+            applied.set(key, item);
+            if (outside_paths.has(key)) answered_outside.add(key);
+        }
+    }
     /** The conflict with the two items that both reach the lane, read from a run with no answer: an answer may bring an item by a loop */
     const withProvenItems = (key: string, conflict: LaneFeedConflict): LaneFeedConflict => {
         const { proven_feeds } = solve(new Map(), new Map(), new Map());
@@ -400,7 +452,6 @@ export function flowsOf(
         return { ...conflict, both_reach: [one, other] };
     };
     const catalog = new Set(data.items);
-    const answered_outside = new Set<string>();
     const rejected = new Map(inputs.feed_conflicts);
     for (const key of rejected.keys()) applied.delete(key);
     let filled: ReadonlyMap<string, ItemRef> = new Map();
@@ -425,7 +476,11 @@ export function flowsOf(
                 })())
             .sort(compareText);
         const settled = solved.fills.size === filled.size && [...solved.fills].every(([key, item]) => sameItem(filled.get(key), item));
-        const state = JSON.stringify([[...applied], [...solved.fills], added]);
+        const state = JSON.stringify([
+            [...applied].sort((a, b) => compareText(a[0], b[0])),
+            [...solved.fills].sort((a, b) => compareText(a[0], b[0])),
+            added,
+        ]);
         if ((added.length === 0 && settled) || seen.has(state)) {
             return {
                 ...solved.flows,
@@ -435,6 +490,13 @@ export function flowsOf(
                 mixed_lanes: solved.mixed_lanes,
                 silo_filter_mismatch: solved.silo_filter_mismatch,
                 lane_drops: solved.laneDrops(),
+                lane_feeds: [...solved.lane_feeds, ...unread_feeds],
+                proven_lane_feeds: solved.proven_lane_feeds,
+                offered_lane_answers: solved.offered_lane_answers,
+                used_stated_lanes: solved.used_stated_lanes,
+                used_drill_ores: solved.used_drill_ores,
+                applied_lanes: new Map([...applied].filter(([key]) => key.startsWith("lane-item:")).map(([key, value]) => [key.slice("lane-item:".length), value])),
+                rejected_lanes: new Set([...rejected.keys()].filter(key => key.startsWith("lane-item:")).map(key => key.slice("lane-item:".length))),
                 settled_lanes: solved.settled_lanes,
                 settled_outlets: solved.settled_outlets,
                 ...(inputs.find_section_supplies && { section_supplies: solved.sectionSupplies() }),

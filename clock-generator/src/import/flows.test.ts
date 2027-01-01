@@ -2,6 +2,7 @@ import { itemRef as fixtureItem, sameItem, type ItemRef } from '../data/item-ref
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
+import { byKind } from "../../tests/import/by-kind";
 import type { FactorioData } from "../data/factorio-data-types";
 import { flowsDataOf, geometryDataOf, worldDataOf } from './assemble-data';
 import { BlueprintEntityRead } from "./blueprint-entities";
@@ -46,7 +47,7 @@ function decoded(file: string): BlueprintEntityRead[] {
 
 function flowsFor(entities: BlueprintEntityRead[], inputs: FlowsInputs = { answers: {} }): BuildFlows {
     const world = worldOf(entities, WORLD_DATA);
-    return flowsOf(world, geometryOf(world, entities, GEOMETRY_DATA), entities, inputs, DATA);
+    return flowsOf(world, geometryOf(world, byKind(entities), GEOMETRY_DATA), byKind(entities), inputs, DATA);
 }
 
 describe("prototype drop vector targets", () => {
@@ -66,7 +67,7 @@ describe("prototype drop vector targets", () => {
             resources: { ore: { minable: { result: "ore" } } }, recipes: {}, items: ["ore"],
             crafting_machines: { recycler: { type: "furnace", crafting_categories: ["recycling"], ...(vector === undefined ? {} : { vector_to_place_result: vector }) } },
         };
-        return flowsOf(world, geometryOf(world, entities, rows), entities, { answers: {} }, data);
+        return flowsOf(world, geometryOf(world, byKind(entities, rows), rows), byKind(entities, rows), { answers: {} }, data);
     }
 
     for (const [direction, plain, mirrored] of [[0, 100, 104], [4, 101, 105], [8, 102, 101], [12, 103, 106]]) {
@@ -684,15 +685,15 @@ describe("the lanes that rest on a value with no game read", () => {
         ];
         const world = worldOf(entities, WORLD_DATA);
         expect(world.piece(2)?.loader?.chest).toBe(1);
-        const geometry = geometryOf(world, entities, GEOMETRY_DATA);
+        const geometry = geometryOf(world, byKind(entities), GEOMETRY_DATA);
         const feeding: BuildWorld = { ...world, lineAfter: (piece) => (piece.entity_number === 2 ? [world.piece(3)!] : world.lineAfter(piece)) };
-        const flows = flowsOf(feeding, geometry, entities, { answers: {} }, DATA);
+        const flows = flowsOf(feeding, geometry, byKind(entities), { answers: {} }, DATA);
         expect(flows.lanes.map((l) => [l.line, l.lane, l.items, l.source])).toEqual([[3, 1, [fixtureItem("iron-plate")], "drops"], [3, 2, [fixtureItem("iron-plate")], "drops"]]);
         expect(flows.unread).toEqual([{ code: "infinity-loader", entity_number: 3, lane: 1 }, { code: "infinity-loader", entity_number: 3, lane: 2 }]);
         expect(flows.chests).toEqual([{ entity_number: 5, items: [{ name: "iron-plate", quality: "normal" }] }]);
         // with no filters in the chest nothing is fed and nothing is marked
         const bare = entities.map((e) => (e.infinity ? { ...e, infinity: { ...e.infinity, filters: [] } } : e));
-        const none = flowsOf(feeding, geometryOf(worldOf(bare, WORLD_DATA), bare, GEOMETRY_DATA), bare, { answers: {} }, DATA);
+        const none = flowsOf(feeding, geometryOf(worldOf(bare, WORLD_DATA), byKind(bare), GEOMETRY_DATA), byKind(bare), { answers: {} }, DATA);
         expect(none.unread).toEqual([]);
     });
 
@@ -717,7 +718,7 @@ describe("the lanes of the samples that rest on a value with no game read", () =
     function pinDrops(build: string): Pin[] {
         const entities = SCAFFOLD_ENTITIES.get(build)!;
         const world = worldOf(entities, WORLD_DATA);
-        const geometry = geometryOf(world, entities, GEOMETRY_DATA);
+        const geometry = geometryOf(world, byKind(entities), GEOMETRY_DATA);
         const line_of = new Map(geometry.lines.flatMap((l) => l.pieces.map((p) => [p, l.first] as const)));
         return geometry.drops.flatMap((d) => {
             const end = geometry.ends.find((e) => e.inserter === d.inserter)!;
@@ -769,7 +770,7 @@ describe("the lanes of the samples that rest on a value with no game read", () =
     it("carries the mark from logistic 240's two feed belts to both lanes of each row's input over a side load: both pin drops land on lane 1", () => {
         const entities = SCAFFOLD_ENTITIES.get("logistic-240")!;
         const world = worldOf(entities, WORLD_DATA);
-        const geometry = geometryOf(world, entities, GEOMETRY_DATA);
+        const geometry = geometryOf(world, byKind(entities), GEOMETRY_DATA);
         const rows = geometry.lines.filter((l) => l.first === 25 || l.first === 32).flatMap((l) => l.pieces);
         const crossing = world.pieces.flatMap((p) => p.side_loads.filter((s) => rows.includes(s.receiver) && s.lane !== s.passing[0]).map((s) => [p.entity_number, s.receiver, s.lane, s.passing] as const));
         expect(crossing.length).toBeGreaterThan(0);
@@ -788,7 +789,7 @@ describe("the rows' lines against the geometry's", () => {
         for (const build of BUILD_NAMES) {
             const entities = SCAFFOLD_ENTITIES.get(build)!;
             const world = worldOf(entities, WORLD_DATA);
-            const geometry = geometryOf(world, entities, GEOMETRY_DATA);
+            const geometry = geometryOf(world, byKind(entities), GEOMETRY_DATA);
             for (const row of FIXTURE.rows.filter((r) => r.build === build && r.kind === "lane")) {
                 const line = geometry.lines.filter((l) => l.pieces.includes(row.pieces![0]));
                 if (line.length !== 1 || line[0].first !== row.line) {
@@ -810,7 +811,7 @@ describe("no throw", () => {
         const empty = { categories: ["crafting"], ingredients: {}, results: {} } as unknown as FlowsData["recipes"][string];
         const world = worldOf([drill(), machine(2, "recipe-unknown")], WORLD_DATA);
         const entities = [drill(), machine(2, "recipe-unknown")];
-        const flows = flowsOf(world, geometryOf(world, entities, GEOMETRY_DATA), entities, { answers: {} }, { ...DATA, recipes: { ...DATA.recipes, "recipe-unknown": empty } });
+        const flows = flowsOf(world, geometryOf(world, byKind(entities), GEOMETRY_DATA), byKind(entities), { answers: {} }, { ...DATA, recipes: { ...DATA.recipes, "recipe-unknown": empty } });
         expect(flows.questions.map((q) => q.key)).toEqual(["drill-ore:1"]);
     });
 
@@ -818,7 +819,7 @@ describe("no throw", () => {
         const none: FlowsData = { entity_types: {}, mining_drills: {}, resources: {}, recipes: {}, crafting_machines: {}, items: [] };
         const entities = SCAFFOLD_ENTITIES.get("steel")!;
         const world = worldOf(entities, {});
-        const flows = flowsOf(world, geometryOf(world, entities, {}), entities, { answers: { "drill-ore:1": { name: "iron-ore", quality: "normal" } } }, none);
+        const flows = flowsOf(world, geometryOf(world, byKind(entities), {}), byKind(entities), { answers: { "drill-ore:1": { name: "iron-ore", quality: "normal" } } }, none);
         expect(flows.lanes).toEqual([]);
         expect(flows.questions).toEqual([]);
     });
@@ -873,7 +874,10 @@ describe("the other lane of a line that no drop or loader feeds, once one lane i
     const lanesOf = (flows: BuildFlows) => flows.lanes.map((l) => [l.line, l.lane, l.items, l.source]);
     /** The flows with the source of lane 2 left out: the one thing that tells a fill from an answer */
     // a filled lane is marked as filled; apart from that and its source it is as if it were answered
-    const withoutSource = (flows: BuildFlows) => ({ ...flows, lanes: flows.lanes.map(({ filled: _filled, ...l }) => ({ ...l, source: "-" })) });
+    const withoutSource = (flows: BuildFlows & { applied_lanes?: unknown }) => {
+        const { applied_lanes: _applied, ...rest } = flows;
+        return { ...rest, lanes: flows.lanes.map(({ filled: _filled, ...l }) => ({ ...l, source: "-" })) };
+    };
 
     describe("with one item left for it", () => {
         const entities = line("logistic-science-pack");
@@ -955,7 +959,7 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
     const without = (entities: BlueprintEntityRead[], ...numbers: number[]) => entities.filter((e) => !numbers.includes(e.entity_number));
     const flowsWith = (entities: BlueprintEntityRead[], answers: FlowsInputs['answers'] = {}, data: FlowsData = DATA, worldOfBuild: (world: BuildWorld) => BuildWorld = (w) => w) => {
         const world = worldOf(entities, WORLD_DATA);
-        return flowsOf(worldOfBuild(world), geometryOf(world, entities, GEOMETRY_DATA), entities, { answers }, data);
+        return flowsOf(worldOfBuild(world), geometryOf(world, byKind(entities), GEOMETRY_DATA), byKind(entities), { answers }, data);
     };
     const lanesOf = (flows: BuildFlows, line = 10) => flows.lanes.filter((l) => l.line === line).map((l) => [l.lane, l.items, l.source]);
     const INPUTS = ["bioflux", "jelly", "jellynut", "nutrients"].map(name => fixtureItem(name));
@@ -1013,16 +1017,16 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
     it("uses the edited circuit filter for both the question and the cut role", () => {
         const entities = jellynutLine({ ...only("nutrients"), control_behavior: { circuit_set_filters: true } });
         const world = worldOf(entities, WORLD_DATA);
-        const geometry = geometryOf(world, entities, GEOMETRY_DATA);
+        const geometry = geometryOf(world, byKind(entities), GEOMETRY_DATA);
         const solve = (edited?: string[], answers: FlowsInputs['answers'] = {}) => {
-            const filters = resolveInserterFilters(entities, edited === undefined ? undefined : { 41: edited.map(name => fixtureItem(name)) });
-            return { filters, flows: flowsOf(world, geometry, entities, { answers }, DATA, filters) };
+            const filters = resolveInserterFilters(byKind(entities), edited === undefined ? undefined : { 41: edited.map(name => fixtureItem(name)) });
+            return { filters, flows: flowsOf(world, geometry, byKind(entities), { answers }, DATA, filters) };
         };
         expect(laneQuestions(solve().flows).map(q => q.candidates)).toEqual([[{ name: "nutrients", quality: "normal" }], [{ name: "nutrients", quality: "normal" }]]);
         expect(laneQuestions(solve(["jellynut"]).flows)).toEqual([]);
         expect(laneQuestions(solve([]).flows).map(q => q.candidates)).toEqual([[{ name: "jellynut", quality: "normal" }, { name: "nutrients", quality: "normal" }], [{ name: "jellynut", quality: "normal" }, { name: "nutrients", quality: "normal" }]]);
         const { flows, filters } = solve(["nutrients"], { "lane-item:10:2": { name: "nutrients", quality: "normal" } });
-        expect(cutLaneRoles(geometry, flows, entities, RAW, new Set([41]), filters))
+        expect(cutLaneRoles(geometry, flows, byKind(entities), RAW, new Set([41]), filters))
             .toEqual([{ line: 10, lane: 2, item: { name: "nutrients", quality: "normal" }, role: "takes" }]);
     });
 
@@ -1032,13 +1036,13 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
             ...chestFeed(5.5, "nutrients"),
         ];
         const world = worldOf(entities, WORLD_DATA);
-        const geometry = geometryOf(world, entities, GEOMETRY_DATA);
+        const geometry = geometryOf(world, byKind(entities), GEOMETRY_DATA);
         const cut = (edited: string[]) => {
-            const filters = resolveInserterFilters(entities, { 41: edited.map(name => fixtureItem(name)) });
-            const flows = flowsOf(world, geometry, entities, { answers: {} }, DATA, filters);
+            const filters = resolveInserterFilters(byKind(entities), { 41: edited.map(name => fixtureItem(name)) });
+            const flows = flowsOf(world, geometry, byKind(entities), { answers: {} }, DATA, filters);
             expect(knownLaneItem(flows, 10, 1)).toEqual({ name: "nutrients", quality: "normal" });
             const arms = new Set([41]);
-            return { roles: cutLaneRoles(geometry, flows, entities, RAW, arms, filters), supply: suppliedCutLanes(geometry, flows, entities, RAW, arms, filters) };
+            return { roles: cutLaneRoles(geometry, flows, byKind(entities), RAW, arms, filters), supply: suppliedCutLanes(geometry, flows, byKind(entities), RAW, arms, filters) };
         };
         const fuel_role = { line: 10, lane: 1, role: "takes", item: fixtureItem('nutrients') };
         expect(cut(["jellynut"]).roles).not.toContainEqual(fuel_role);
@@ -1120,7 +1124,7 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
             const flows = flowsWith(entities, { "lane-item:10:1": { name: "jellynut-seed", quality: "normal" }, "lane-item:10:2": { name: "nutrients", quality: "normal" } });
             expect(lanesOf(flows)).toEqual([[1, [fixtureItem("jellynut-seed")], "answered"], [2, [fixtureItem("nutrients")], "answered"]]);
             const world = worldOf(entities, WORLD_DATA);
-            const roles = cutLaneRoles(geometryOf(world, entities, GEOMETRY_DATA), flows, entities, RAW, new Set([41, 42, 43, 61]));
+            const roles = cutLaneRoles(geometryOf(world, byKind(entities), GEOMETRY_DATA), flows, byKind(entities), RAW, new Set([41, 42, 43, 61]));
             expect(roles).toEqual([{ line: 10, lane: 1, role: "drops", item: { name: "jellynut-seed", quality: "normal" } }, { line: 10, lane: 2, role: "takes", item: { name: "nutrients", quality: "normal" } }]);
         });
     });
@@ -1233,8 +1237,8 @@ describe("a furnace's recipe read from where its output inserters drop", () => {
         const custom = { ...RAW, item_prototype: { coal: RAW.item_prototype.coal, wood: RAW.item_prototype.wood } } as FactorioData;
         const run = (rows: BlueprintEntityRead[], answers: FlowsInputs['answers'] = {}) => {
             const world = worldOf(rows, WORLD_DATA);
-            const geometry = geometryOf(world, rows, GEOMETRY_DATA);
-            return { geometry, flows: flowsOf(world, geometry, rows, { answers }, flowsDataOf(custom)) };
+            const geometry = geometryOf(world, byKind(rows), GEOMETRY_DATA);
+            return { geometry, flows: flowsOf(world, geometry, byKind(rows), { answers }, flowsDataOf(custom)) };
         };
         expect(asked(run(entities).flows)).toEqual([
             ["lane-item:10:1", [fixtureItem("coal"), fixtureItem("iron-ore"), fixtureItem("wood")]],
@@ -1244,7 +1248,7 @@ describe("a furnace's recipe read from where its output inserters drop", () => {
             ? { ...entity, use_filters: true, filter_mode: "blacklist" as const, filters: [filter("wood", 1)] } : entity);
         const { flows, geometry } = run(filtered, { "lane-item:10:2": { name: "coal", quality: "normal" } });
         expect(asked(flows)).toEqual([["lane-item:10:1", [fixtureItem("coal"), fixtureItem("iron-ore")]]]);
-        expect(cutLaneRoles(geometry, flows, filtered, custom, new Set([12]))).toEqual([{ line: 10, lane: 2, role: "takes", item: { name: "coal", quality: "normal" } }]);
+        expect(cutLaneRoles(geometry, flows, byKind(filtered), custom, new Set([12]))).toEqual([{ line: 10, lane: 2, role: "takes", item: { name: "coal", quality: "normal" } }]);
     });
 
     it("several recipes fit: no recipe, and their ingredients are the input lane's candidates", () => {
@@ -1462,7 +1466,7 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
             ent(12, "steel-chest", -1.5, -0.5)];
         const lanesOf = (entities: BlueprintEntityRead[]) => {
             const world = worldOf(entities, WORLD_DATA);
-            return geometryOf(world, entities, GEOMETRY_DATA).drops.filter((d) => d.inserter === 11).map((d) => d.line.value);
+            return geometryOf(world, byKind(entities), GEOMETRY_DATA).drops.filter((d) => d.inserter === 11).map((d) => d.line.value);
         };
 
         it("gives nothing where that lane has no answer", () => {
@@ -1497,11 +1501,11 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
         it("publishes no item for a chest that two belt items reach, and the selected pickup keeps its near lane", () => {
             const entities = [...build(), ...drill];
             const world = worldOf(entities, WORLD_DATA);
-            const geometry = geometryOf(world, entities, GEOMETRY_DATA);
-            const flows = flowsOf(world, geometry, entities, { answers: { "lane-item:1:1": fixtureItem("iron-ore"), "lane-item:1:2": fixtureItem("copper-ore") }, setpoint: { item: fixtureItem("copper-ore") } }, DATA);
+            const geometry = geometryOf(world, byKind(entities), GEOMETRY_DATA);
+            const flows = flowsOf(world, geometry, byKind(entities), { answers: { "lane-item:1:1": fixtureItem("iron-ore"), "lane-item:1:2": fixtureItem("copper-ore") }, setpoint: { item: fixtureItem("copper-ore") } }, DATA);
             expect(flows.drills.map((d) => [d.target, d.ore?.item])).toEqual([[{ kind: "chest", entity_number: 4 }, fixtureItem('copper-ore')]]);
             expect(chest4(flows)).toBeUndefined();
-            expect(cutLaneRoles(geometry, flows, entities, RAW, new Set([3]))).toEqual([{ line: 1, lane: 1, role: "takes", item: fixtureItem("iron-ore") }]);
+            expect(cutLaneRoles(geometry, flows, byKind(entities), RAW, new Set([3]))).toEqual([{ line: 1, lane: 1, role: "takes", item: fixtureItem("iron-ore") }]);
         });
 
         it("gives nothing where the drill's ore is another item than the belt's", () => {
@@ -1533,7 +1537,7 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
 
         it("gives nothing, and asks that lane of the belt, where only the other lane is answered", () => {
             const world = worldOf(entities, WORLD_DATA);
-            expect(geometryOf(world, entities, GEOMETRY_DATA).drops.filter((d) => d.inserter === 22).map((d) => [d.piece, d.line.value])).toEqual([[21, 1]]);
+            expect(geometryOf(world, byKind(entities), GEOMETRY_DATA).drops.filter((d) => d.inserter === 22).map((d) => [d.piece, d.line.value])).toEqual([[21, 1]]);
             const flows = flowsFor(entities, { answers: { "lane-item:1:2": { name: "iron-ore", quality: "normal" } } });
             expect(flows.questions.map((q) => q.key)).toContain("lane-item:1:1");
             expect(flows.lanes.find((l) => l.line === 1 && l.lane === 1)?.source).not.toBe("other-lane");
@@ -1607,9 +1611,9 @@ describe("the lane a pickup into a chest takes in a cut", () => {
     const copper_arm = [ent(7, "stack-inserter", -0.5, 1.5, { direction: 4, use_filters: true, filters: [filter("copper-plate")] }), ent(8, "steel-chest", -1.5, 1.5)];
     const cutOf = (entities: BlueprintEntityRead[], answers: FlowsInputs['answers'], selected: number[] = [3]) => {
         const world = worldOf(entities, WORLD_DATA);
-        const geometry = geometryOf(world, entities, GEOMETRY_DATA);
-        const flows = flowsOf(world, geometry, entities, { answers }, DATA);
-        return { flows, roles: cutLaneRoles(geometry, flows, entities, RAW, new Set(selected)) };
+        const geometry = geometryOf(world, byKind(entities), GEOMETRY_DATA);
+        const flows = flowsOf(world, geometry, byKind(entities), { answers }, DATA);
+        return { flows, roles: cutLaneRoles(geometry, flows, byKind(entities), RAW, new Set(selected)) };
     };
     const rolesOf = (entities: BlueprintEntityRead[], answers: FlowsInputs['answers'], selected: number[] = [3]) => cutOf(entities, answers, selected).roles;
     const FAR_IRON = { "lane-item:1:1": fixtureItem("copper-plate"), "lane-item:1:2": fixtureItem("iron-plate") };
@@ -1680,14 +1684,14 @@ describe("outside-fed lane graph", () => {
     it.each(["electric-mining-drill", "recycler"])("excludes a direct drop from %s with no known item", name => {
         const entities = [...line, ...taker, ent(30, name, -2.5, 0.5)];
         const world = worldOf(entities, WORLD_DATA);
-        const geometry = geometryOf(world, entities, GEOMETRY_DATA);
+        const geometry = geometryOf(world, byKind(entities), GEOMETRY_DATA);
         const vector_to_place_result = { x: 3.25, y: 0 };
         const data: FlowsData = {
             ...DATA,
             mining_drills: { ...DATA.mining_drills, "electric-mining-drill": { ...DATA.mining_drills["electric-mining-drill"], vector_to_place_result } },
             crafting_machines: { ...DATA.crafting_machines, recycler: { ...DATA.crafting_machines.recycler, vector_to_place_result } },
         };
-        const flows = flowsOf(world, geometry, entities, { answers: {} }, data);
+        const flows = flowsOf(world, geometry, byKind(entities), { answers: {} }, data);
         expect(flows.questions.filter(q => Reflect.get(q, "reason") === "outside-feed").map(q => q.key)).toEqual(["lane-item:1:2"]);
     });
 

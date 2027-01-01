@@ -8,17 +8,19 @@ import { countsOf } from '@/utils/targetCounts';
 import { rateMaxOf, resultComesBack } from '@/utils/targetRateLimit';
 import { buildValidationIssues, isRefused, refusedInserterIdsOf } from '@/utils/buildValidation';
 import { barNoteOf, focusBarNote, focusProblemTarget, PROBLEM_TEXT, problemsOf } from '@/utils/firstProblem';
-import type { FocusTarget } from '@/utils/firstProblem';
+import type { FocusTarget, Problem } from '@/utils/firstProblem';
 import { afterCheck, decideCheckOnly, decideGenerate, startsRun } from '@/utils/checkThenGenerate';
 import type { CheckOutcome, CheckStatus } from '@/utils/checkThenGenerate';
 import { isUnknownRecipe } from '@/utils/machinePrototype';
 import { configKeyOf } from '@/utils/resultsStaleness';
 import { DEEPER_SEARCH_KEPT_ON, withDeeperSearch } from '@/utils/deeperSearch';
+import { keptPictureOf } from '@/utils/layoutBuildPicture';
 import { nextStepOf } from '@/utils/nextStep';
 import { importedAsOneUnitText } from '@/utils/pasteText';
 import { itemName, nameIdsInText } from '@/utils/gameNames';
 import type { GameNames } from '@/utils/gameNames';
 import type { ConfigFormData } from '@/utils/configForm/formData';
+import type { RowsWait } from '@/utils/configForm/layoutForm';
 import { formDataToConfig } from '@/utils/configForm/configMapping';
 import { applyRepeatedUnitConversion } from '@/utils/configForm/repeatedUnitConversion';
 import { askEngine } from '@/worker/engineClient';
@@ -27,11 +29,13 @@ import type { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import type { OutputChestIssue } from '@/utils/outputChestIssues';
 import type { WorkflowView } from '@/components/WorkflowBar';
 import { useMachinesMax } from '@/hooks/useMachineFacts';
+import { QUERY_LIMIT_MS } from '@/hooks/useDelayedEngineQuery';
 import { useTargetRateMax } from '@/hooks/useTargetRateMax';
 import { useNotify } from '@/hooks/useMessages';
 import type { BuildMutationSnapshot, useConfigForm } from '@/features/configuration';
+import { buildStateOf, layoutWaitOf, SETTLED_LAYOUT_WAIT, usePublishedBuildState } from '@/features/layout-editor';
 import type { useUndo } from '@/hooks/useUndo';
-import type { ValidationState } from '../simulationWorkerState';
+import type { UseSimulationWorkerResult, ValidationState } from '../simulationWorkerState';
 
 /** Whether the build is still the one a captured snapshot saw: same opening, revision and form. */
 function sameBuild(a: BuildMutationSnapshot, b: BuildMutationSnapshot): boolean {
@@ -42,6 +46,9 @@ interface UseCheckAndRunArgs {
     config: ConfigFormData;
     engine_config: Config;
     config_key: string;
+    /** Why the rows are not those of the build as it is now; null when they are */
+    rows_wait: RowsWait | null;
+    readRowsAgain: () => void;
     is_initialized: boolean;
     is_running: boolean;
     run_stream_logs: boolean;
@@ -50,6 +57,11 @@ interface UseCheckAndRunArgs {
     validation: ValidationState;
     check_status: CheckStatus;
     checked_coverage: LiveCoverage | null;
+    coverage_query?: { settled: boolean; failed: boolean; late?: boolean; error: unknown };
+    coverage_attempt?: number;
+    rate_attempt?: number;
+    wait_again?: number;
+    retryQueries?: (failures: readonly { kind: 'coverage' | 'rate-limit'; late?: boolean }[]) => void;
     checked_plan: ValidatedResponse['validation'] | null;
     chest_issues: OutputChestIssue[];
     output_generation_issues: ReturnType<typeof useOutputTransfers>['generationIssues'];
@@ -71,7 +83,7 @@ interface UseCheckAndRunArgs {
     isEditing: () => boolean;
     validate: (config: Config) => Promise<CheckOutcome>;
     cancel: () => void;
-    runSimulation: (config: Config, stream_logs: boolean, search_deeper?: boolean) => void;
+    runSimulation: UseSimulationWorkerResult['runSimulation'];
     updateOverrides: ReturnType<typeof useConfigForm>['updateOverrides'];
     captureBuildMutation: () => BuildMutationSnapshot;
     commitBuildReplacement: ReturnType<typeof useConfigForm>['commitBuildReplacement'];
@@ -82,8 +94,8 @@ interface UseCheckAndRunArgs {
 
 /** Check and Generate for the open build: what blocks it, the next step, and the stale-safe repeated-unit conversion. */
 export function useCheckAndRun({
-    config, engine_config, config_key, is_initialized, is_running,
-    run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, checked_plan,
+    config, engine_config, config_key, rows_wait, readRowsAgain, is_initialized, is_running,
+    run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, coverage_query = { settled: true, failed: false, late: false, error: null }, coverage_attempt = 0, rate_attempt = 0, wait_again = 0, retryQueries, checked_plan,
     chest_issues, output_generation_issues, game_names,
     resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand, blueprint_string,
     results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, isEditing,
@@ -98,7 +110,8 @@ export function useCheckAndRun({
     const check_crashed = validation.status === 'invalid' && validation.crashed === true;
     const refused_validation = validation.status === 'invalid' && check_status === 'invalid' && !validation.crashed ? validation : null;
     // A conversion capability belongs to the complete current input, including generation-only settings.
-    const recoveryForBuild = (recovery?: RepeatedUnitsRecovery | null) => recovery?.sourceConfigKey === config_key ? recovery : undefined;
+    // One copy would have rows of its own, which a build saved as its entities cannot take.
+    const recoveryForBuild = (recovery?: RepeatedUnitsRecovery | null) => config._layout === undefined && recovery?.sourceConfigKey === config_key ? recovery : undefined;
     // a build of several identical copies, which Check clocks as given: the Build check note, with one copy where it can be offered
     const repeated_copies = validation.status === 'valid' && check_status === 'valid' ? recoveryForBuild(validation.recovery) : undefined;
     const generation_recovery = recoveryForBuild(error_recovery);
@@ -118,7 +131,7 @@ export function useCheckAndRun({
         comes_back: resultComesBack(machine, config.inserters, config.setpoint.item) })), [config.machines, config.inserters, config.setpoint.item]);
     const machines_only_max = useMachinesMax(config.setpoint.item, machines_with_return, target_counts);
     // the engine's own limit, which counts the inserters and belts too, as the check that refuses a target above it does
-    const feasible_max = useTargetRateMax(engine_config, is_initialized);
+    const feasible_max = useTargetRateMax(engine_config, is_initialized && rows_wait === null, rate_attempt, config._layout === undefined ? undefined : QUERY_LIMIT_MS, wait_again);
     // a machine with an unknown recipe might make the target: the most the others make says nothing of the build then
     const has_unknown_recipe = config.machines.some(machine => isUnknownRecipe(machine.recipe, crafting_machines));
     const machines_max = useMemo(() => has_unknown_recipe ? null : rateMaxOf(machines_only_max, feasible_max, config.setpoint.items_per_second),
@@ -188,11 +201,45 @@ export function useCheckAndRun({
         lead: issue.lead === undefined ? undefined : nameIdsInText(game_names, issue.lead),
     })), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, config.drills, config._ground_inserters, checked_coverage, checked_plan, chest_issues, machines_max, fluid_setpoint, game_names, refused_validation, error, generation_recovery, output_generation_issues, repeated_copies_text, getRecipeInfo, crafting_machines]);
     const problems = useMemo(() => validation_issues.filter(issue => issue.blocks_generation), [validation_issues]);
-    const invalid_rate = problems.some(problem => problem.field_target?.kind === 'target-rate');
+    const layout_wait = useMemo(
+        () => config._layout === undefined ? SETTLED_LAYOUT_WAIT : layoutWaitOf({
+            initialized: is_initialized,
+            rows_wait,
+            coverage: coverage_query,
+            needs_rate_limit: Boolean(engine_config.setpoint.item),
+            rate_limit: feasible_max,
+            repeated: coverage_attempt > 0 || rate_attempt > 0 || wait_again > 0,
+        }),
+        [config._layout, is_initialized, rows_wait, coverage_query, engine_config.setpoint.item, feasible_max, coverage_attempt, rate_attempt, wait_again],
+    );
+    const published_layout_state = usePublishedBuildState(config._layout?.build, config.setpoint, validation_issues);
+    const layout_state = useMemo(
+        () => config._layout === undefined ? null : (published_layout_state ?? buildStateOf(config._layout, config.setpoint, validation_issues, {
+            itemLabel: item => itemName(game_names, item),
+            names: game_names,
+            reading: config._layout.read === null || layout_wait.pending,
+            query_failures: layout_wait.failures,
+            target_refusal: checked_coverage?.targetRefusal,
+        })),
+        [config._layout, published_layout_state, config.setpoint, validation_issues, game_names, layout_wait, checked_coverage?.targetRefusal],
+    );
+    const active_problems = useMemo(
+        () => layout_state === null ? problems : layout_state.kind === 'problems' ? [...layout_state.problems] : [],
+        [layout_state, problems],
+    );
+    const is_empty_layout = config._layout !== undefined && config._layout.build.entities.length === 0;
+    const invalid_rate = !is_empty_layout && problems.some(problem => problem.field_target?.kind === 'target-rate');
     // the inserters the engine's refusal names, live or from the last check: their rows are outlined while it stands
     const refused_inserter_ids = useMemo(() => refusedInserterIdsOf(problems), [problems]);
     // the engine's refusal is for the build as the last check saw it: any change to the build takes it away
     const refused = isRefused(problems);
+    // In the Layout view, Generate and Check only follow the single build state; one exception: a failed read or live query keeps Generate on to try again.
+    const layout_query_failed = layout_state !== null && layout_wait.failures.length > 0;
+    const layout_read_failed = layout_state !== null && (rows_wait === 'failed' || layout_query_failed);
+    const layout_blocked_reason: 'empty' | 'reading' | 'problems' | null =
+        layout_state === null || layout_read_failed || layout_state.kind === 'ready'
+            ? null
+            : layout_state.kind;
 
     // set while a check Generate started runs, which goes on to generate
     const [checking_for, setCheckingFor] = useState<'generate' | null>(null);
@@ -220,13 +267,15 @@ export function useCheckAndRun({
     }, [setPendingConversion]);
     const generating = is_running || checking_for !== null;
     // both buttons are off while a check or a generation runs
-    const busy = generating || validation.status === 'running' || conversion_pending;
+    // and while the rows or coverage are not those of the build; after a failed read Generate stays on to read again
+    const busy = generating || validation.status === 'running' || conversion_pending || rows_wait === 'reading' || rows_wait === 'incomplete'
+        || (layout_state !== null && layout_state.kind === 'reading');
     // a running check that Generate did not start shows on Check only
     const checking: 'generate' | 'check-only' | null = conversion_pending ? 'generate' : validation.status === 'running' ? (checking_for ?? 'check-only') : null;
-    const note = blank_build ? barNoteOf({ problems, busy, check_status, blank: true, entry_route: built_by_hand ? 'manual' : 'routes' }) : null;
+    const note = blank_build ? barNoteOf({ problems: active_problems, busy, check_status, blank: true, entry_route: built_by_hand ? 'manual' : 'routes' }) : null;
     // the one filled button of the bar and the card: Generate, or the Copy of the clocks it made
     const primary_action = nextStepOf({
-        problem_count: problems.length,
+        problem_count: active_problems.length,
         // a generation, with the check Generate starts first; Check only alone leaves fresh clocks the next step
         is_running: generating,
         has_blueprint: blueprint_string !== null,
@@ -238,14 +287,19 @@ export function useCheckAndRun({
     // who started the running or last check, for the announcements: Generate leads on by itself
     const [checked_for_generate, setCheckedForGenerate] = useState(false);
 
-    const preflight = useCallback(<D extends Parameters<typeof startsRun>[0]>(decide: (input: Parameters<typeof decideGenerate>[0]) => D, issues: typeof problems) => {
+    const preflight = useCallback(<D extends Parameters<typeof startsRun>[0]>(decide: (input: Parameters<typeof decideGenerate>[0]) => D, issues: Problem[]) => {
         cancelRestore();
         // read at the press: a conversion starting in the same frame has not rendered yet
-        const decision = decide({ initialized: is_initialized, generating: generating || conversion_pending_ref.current, check_status, problems: issues, last_check_crashed: check_crashed });
+        if (rows_wait === 'failed') readRowsAgain();
+        if (layout_query_failed) {
+            retryQueries?.(layout_wait.failures);
+            return { kind: 'wait' } as D;
+        }
+        const decision = decide({ initialized: is_initialized && rows_wait === null, generating: generating || conversion_pending_ref.current, check_status, problems: issues, last_check_crashed: check_crashed });
         // running the build accepts it: an Undo offered before this press ends here, once (not when the check's own generation starts later)
         if (startsRun(decision)) withdrawUndo();
         return decision;
-    }, [cancelRestore, is_initialized, generating, check_status, check_crashed, withdrawUndo]);
+    }, [cancelRestore, is_initialized, rows_wait, readRowsAgain, layout_query_failed, layout_wait.failures, retryQueries, generating, check_status, check_crashed, withdrawUndo]);
 
     /**
      * What Generate and Search deeper share: go to the first problem, or to the reason the last check failed; or check
@@ -254,7 +308,7 @@ export function useCheckAndRun({
     const runChecked = useCallback((start: (config: Config) => void) => {
         const config = engine_config;
         // a crashed check: Generate checks again instead of going to its error
-        const decision = preflight(decideGenerate, problems);
+        const decision = preflight(decideGenerate, active_problems);
         switch (decision.kind) {
             case 'wait':
                 return;
@@ -281,7 +335,7 @@ export function useCheckAndRun({
                 });
                 return;
         }
-    }, [preflight, engine_config, problems, goToTarget, goToCheckError, validate]);
+    }, [preflight, engine_config, active_problems, goToTarget, goToCheckError, validate]);
 
     // stops the generation, or the check Generate started (whose Generate then does not start)
     const handleCancel = useCallback(() => {
@@ -292,7 +346,7 @@ export function useCheckAndRun({
 
     // checks without moving the page: the result shows as the chip, the alert and the transfer plan
     const handleCheckOnly = useCallback(() => {
-        const live_problems = problems.filter(issue => issue.source !== 'engine');
+        const live_problems = active_problems.filter(issue => issue.source !== 'engine');
         const decision = preflight(decideCheckOnly, live_problems);
         if (decision.kind === 'show-problems') {
             if (blank_build) focusBarNote();
@@ -301,7 +355,7 @@ export function useCheckAndRun({
             setCheckedForGenerate(false);
             validate(engine_config);
         }
-    }, [preflight, problems, validate, engine_config, blank_build, goToTarget]);
+    }, [preflight, active_problems, validate, engine_config, blank_build, goToTarget]);
 
     // After a committed conversion renders, check the converted build once, while it is still the one converted.
     useEffect(() => {
@@ -323,11 +377,12 @@ export function useCheckAndRun({
         });
     }, [cancelRestore, engine_config, validate, captureBuildMutation, isConversionCurrent, goToCheckError]);
 
-    // a checked run: progress and the clocks arrive on Results
+    // a checked run: progress and the clocks arrive on Results, with the picture of a build on its layout as it is now
+    const open_layout = config._layout;
     const runToResults = useCallback((config: Config, search_deeper?: boolean) => {
-        runSimulation(config, run_stream_logs, search_deeper);
+        runSimulation(config, run_stream_logs, search_deeper, open_layout === undefined ? null : keptPictureOf(open_layout));
         showResults();
-    }, [runSimulation, run_stream_logs, showResults]);
+    }, [runSimulation, run_stream_logs, open_layout, showResults]);
     const handleGenerate = useCallback(() => runChecked(config => runToResults(config)), [runChecked, runToResults]);
 
     // only a build that cannot be clocked as it is has the conversion as its next step: one of copies is clocked as given
@@ -383,8 +438,8 @@ export function useCheckAndRun({
     }), [runChecked, offerUndo, updateOverrides, runToResults]);
     return {
         target_counts, machines_max, destroyedItemNames, eligibleOutputs, fluid_setpoint,
-        setpoint_reason, mined_item_names, validation_issues, problems, invalid_rate,
-        refused_inserter_ids, refused, checking_for, conversion_pending, retireConversion,
+        setpoint_reason, mined_item_names, validation_issues, problems: active_problems, invalid_rate,
+        refused_inserter_ids, refused, layout_wait, layout_blocked_reason, layout_read_failed, checking_for, conversion_pending, retireConversion,
         busy, checking, note, primary_action, checked_for_generate,
         handleCancel, handleCheckOnly, handleGenerate, handleSearchDeeper,
         generation_recovery, conversion_recovery, conversion_is_next_step, handleConvertRepeatedUnit,

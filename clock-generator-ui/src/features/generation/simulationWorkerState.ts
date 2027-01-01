@@ -1,5 +1,6 @@
 import { validateAdmission, type Admission, type BrowserInput } from 'clock-generator/search-route';
 import { BrowserAttempt } from './browserAttempt';
+import { heldMatchesWait, type HeldClock } from './heldClock';
 import type { InternalError } from '@/utils/internalError';
 import type { ValidationDiagnostic } from '@/utils/buildValidation';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
@@ -10,6 +11,7 @@ import type { ClockAlternativeRunView, ClockAlternativeView, FuelViewData, Shift
 import { proofClocksOf } from '@/worker/types';
 import { totalTicks, CORE_LOG_PREFIX, coreSummaryOf, type CoreTally, type CoreTaskCounts } from '@/worker/coreTally';
 import type { RunStats } from '@/utils/nerdStats';
+import type { KeptBuildPicture } from '@/utils/layoutBuildPicture';
 import type { GeneratedFor } from '@/utils/resultsStaleness';
 import type { CheckOutcome } from '@/utils/checkThenGenerate';
 import { recommendedIndexOf, type OrdinaryRow, type PickRule } from '@/features/results';
@@ -56,6 +58,8 @@ export interface UseSimulationWorkerResult {
     game_names: GameNames;
     /** The crafting machines a machine can be, and the categories of the recipes they make */
     crafting_machines: CraftingMachineData;
+    /** Stack sizes of all items from the game data */
+    item_stack_sizes: Readonly<Record<string, number>>;
     logs: LogMessage[];
     blueprint_string: string | null;
     transfer_history: SerializableTransferHistory | null;
@@ -110,7 +114,7 @@ export interface UseSimulationWorkerResult {
     /** How far the start has come, for naming the step that failed or did not answer */
     startup: SimulatorStartup;
     /** Generates clocks for `config`; `searchDeeper` runs the slower searches this once, without changing what is recorded */
-    runSimulation: (config: Config, streamLogs: boolean, searchDeeper?: boolean) => void;
+    runSimulation: (config: Config, streamLogs: boolean, searchDeeper?: boolean, picture?: KeptBuildPicture | null) => void;
     /** What the last Generate was for; null when nothing is generated */
     generated_for: GeneratedFor | null;
     /**
@@ -168,7 +172,7 @@ export function workerPoolSize(): number {
 
 type PlanRequest = Extract<WorkerRequest, { type: 'plan' }>;
 
-type PlanWait = PlanRequest['outputSwingWait'];
+export type PlanWait = PlanRequest['outputSwingWait'];
 
 type PlanListing = PlanRequest['outputSwingListing'];
 
@@ -197,6 +201,11 @@ export function generationRequest(places: Pick<WorkerPlaces<Worker, ClockAlterna
     const binding = task ? undefined : { original: generation.original, model: ORDINARY_MODEL_VERSION,
         continuing: generation.attempt.route?.owner };
     return { ...(binding && { binding }), ticket: owned, runId: run_id, config, streamLogs: stream_logs, ...(fillsAreObserved() && { streamFills: true as const }) };
+}
+
+export function taskRunsViewOf(generation: Generation): (ClockAlternativeRunView | null)[] {
+    const held = generation.search?.held_slot;
+    return held === undefined ? generation.runs : generation.runs.map((run, index) => index === held ? null : run);
 }
 
 /** The priced proof a finished generation asked for, with the selected clock it belongs to */
@@ -240,7 +249,12 @@ export interface Generation {
     waiting: ClockAlternativeTask[];
     /** The searches and fallbacks that were not run */
     skipped: ClockAlternativeTask[];
+    composition_deferred: boolean;
     region_deferred: boolean;
+    /** Checked recommendation from a completed default generation for the same build, carried into a deeper search. */
+    held?: HeldClock;
+    /** Previous in-memory held clock before this run started, restored if Cancel brings back the previous results. */
+    previous_held?: HeldClock;
     plan_wait: PlanWait;
     plan_listing: PlanListing;
     /** Primary run first, then ordinary tasks, then the smaller Time Study slot, then composition/region/witness */
@@ -258,6 +272,10 @@ export interface Generation {
     untightened?: (ClockAlternativeRunView | null)[];
     /** The clocks next to the settings of Coordinated Sources, which the planner may take one of */
     neighbours?: ClockAlternativeRunView[];
+    /** The clock that Coordinated Sources displaced, shortened, which the planner may take */
+    displaced?: ClockAlternativeRunView | null;
+    /** The best pre-composition clock shortened to 0 wakeups before Coordinated Sources */
+    pre_tightened?: ClockAlternativeRunView | null;
     /** How many of the planner's changes `runs` has (`followChecks`) */
     followed_changes: number;
     detail?: string;
@@ -514,11 +532,13 @@ function browserInput(g: Generation, record: Admission): BrowserInput {
 }
 
 function prepareSearch(generation: Generation, response: PlannedResponse): OrdinaryState {
+    const held = heldMatchesWait(generation.held, generation.plan_wait) ? generation.held!.planner : undefined;
     const pass = {
         tasks: generation.without_last_step ? response.tasks.filter(task => !task.runs_last) : response.tasks, cycle: response.context.window_cycle_ticks, initial: response.context.initial_task_ids,
         primary_signature: response.primarySignature ?? undefined,
         witness: taktWitnessTaskOf(generation.config, []) ?? undefined,
         output: response.context.output_swing_pass, skipped: response.context.output_swing_skipped,
+        ...(held !== undefined && { held }),
     };
     // continuePass marks only the predecessor status. Keep that write local until commit.
     if (generation.search) {
@@ -552,12 +572,17 @@ export function acceptPlan(generation: Generation, response: PlannedResponse): v
     });
     generation.tasks = tasks;
     generation.smaller_time_study_slot = generation.search.smaller;
-    generation.runs = [null, ...tasks.map(() => null), null];
+    const held_slot = generation.search.held_slot;
+    const held_matches = held_slot !== undefined && heldMatchesWait(generation.held, generation.plan_wait);
+    const held_view = held_matches ? generation.held!.view : null;
+    generation.runs = generation.search.names.map((_, index) => index === held_slot ? held_view : null);
     generation.untightened = undefined;
     generation.neighbours = undefined;
+    generation.displaced = undefined;
+    generation.pre_tightened = undefined;
     generation.followed_changes = 0;
     generation.composition_parts = [];
-    generation.not_made = [[], ...tasks.map(() => []), []];
+    generation.not_made = generation.search.names.map(() => []);
     generation.waiting = tasks.filter(task => task.only_when_needed && !task.coordinated_sources && !task.region_layer);
     generation.primary_pending = true;
 }

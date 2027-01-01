@@ -3,7 +3,7 @@
  * Terms, and the (i) by the clock table's headers) lists these, so this file is the one source; new copy uses these
  * terms, and `insteadOf` lists the words they replace.
  *
- * Kept as they are: tick, UPS, combinator, insertion limit, Sidecar mod, Configure and Results, Generate, Stack size and
+ * Kept as they are: tick, UPS, combinator, insertion limit, Sidecar mod, Configure and Results, Generate, Stack size (of the items on a belt) and
  * "Copy old clock…".
  */
 
@@ -46,9 +46,11 @@ export type GlossaryId =
     | 'start-point'
     | 'copies'
     | 'build'
-    | 'configuration'
-    | 'your-configurations'
+    | 'your-builds'
     | 'layout'
+    | 'layout-view'
+    | 'automatic'
+    | 'value-override'
     | 'not-clocked'
     | 'region'
     | 'section'
@@ -68,6 +70,7 @@ export type GlossaryId =
     | 'recovery'
     | 'simulator'
     | 'hand'
+    | 'hand-size'
     | 'setpoint'
     | 'stable'
     | 'steady-state'
@@ -201,22 +204,24 @@ const GLOSSARY: readonly GlossaryEntry[] = [
     {
         id: 'build',
         term: 'build',
-        definition: 'A group of entities in the game, of any number, that together make one product.',
-        instead_of: 'setup, structure, cell, "build" as a verb',
-    },
-    {
-        id: 'configuration',
-        term: 'configuration',
-        definition: 'A build, with its setpoint, copies and overrides: what the site saves and what clocks are made '
-            + 'for. Saved as a configuration file (Open configuration file…, Save configuration file, Reset configuration).',
-        instead_of: 'config, build file, "build" for what the site saves',
+        definition: 'A group of entities in the game, of any number, that together make one product. On the site, a build also has its '
+            + 'setpoint, its copies and its overrides. The site keeps your builds in this browser. Save build file puts one in a file.',
+        instead_of: 'configuration, config, setup, structure, cell, "build" as a verb',
     },
     {
         id: 'layout',
         term: 'Layout',
         definition: 'A picture of a build from above, drawn from the positions of its entities in the game: its machines, its inserters '
-            + 'with their numbers, and the belts the inserters reach. The third view of the Build card, beside List and Diagram.',
+            + 'with their numbers, and the belts the inserters reach. The third view of a build, beside List and Diagram.',
         instead_of: 'map, floor plan, plan view',
+    },
+    {
+        id: 'layout-view',
+        term: 'Layout view',
+        definition: 'The editor in which you put the entities of a build on a grid, as in the game. The site finds from their positions '
+            + 'what each inserter takes and where it puts it. A build that you start in the Layout view, or open in it from a blueprint or an example, '
+            + 'stays a build of the Layout view. The form is the other editor: there you type the machines, inserters and belts.',
+        instead_of: 'layout editor, builder',
     },
     {
         id: 'not-clocked',
@@ -237,7 +242,8 @@ const GLOSSARY: readonly GlossaryEntry[] = [
     {
         id: 'section',
         term: 'section',
-        definition: 'A piece of a pasted blueprint you can pick to clock. The Layout tints each section. The paste dialog lists its groups or copies.',
+        definition: 'A piece of a build or of a pasted blueprint that you can choose to clock alone. The Layout tints the sections of a paste. '
+            + 'The paste dialog lists the groups or copies of each. The Layout view draws what is left out in pale colors.',
         instead_of: 'part, piece of a paste',
     },
     {
@@ -248,15 +254,15 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         instead_of: 'unit',
     },
     {
-        id: 'your-configurations',
-        term: 'Your configurations',
-        definition: 'The configurations kept in this browser, one per name.',
-        instead_of: 'Your builds, library, saved configs',
+        id: 'your-builds',
+        term: 'Your builds',
+        definition: 'The builds kept in this browser, one per name.',
+        instead_of: 'Your configurations, library, saved configs',
     },
     {
         id: 'share-link',
         term: 'share link',
-        definition: 'A link that carries a configuration; opening it adds the configuration to Your configurations.',
+        definition: 'A link that carries a build; opening it adds the build to Your builds.',
         instead_of: 'permalink, URL',
     },
     {
@@ -296,15 +302,29 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         instead_of: 'default (for a template), preset',
     },
     {
+        id: 'value-override',
+        term: 'override (of a value)',
+        definition: 'A value that you type in place of one that the site calculates, such as the crafting speed of a machine. '
+            + 'The clock uses it, and the layout stays the same. Reset takes it back.',
+        instead_of: 'manual value, custom value, correction',
+    },
+    {
+        id: 'automatic',
+        term: 'Automatic and Set',
+        definition: 'Automatic: the site finds the value from your build, and finds it again after each change. The badge AUTO means the same. '
+            + 'Set: you gave the value, or it is in the blueprint. It stays until you change it or take it back.',
+        instead_of: 'Explicit, stated, inferred (for a value on the page)',
+    },
+    {
         id: 'check',
         term: 'check',
-        definition: 'A test of a configuration that shows whether it can be clocked. It makes no clocks.',
+        definition: 'A test of a build that shows whether it can be clocked. It makes no clocks.',
         instead_of: 'check as a verb, validation, "run a simulation", "re-run the simulation" (in sentences)',
     },
     {
         id: 'enable-rule',
         term: 'Enable Control Strategy override ("override" for short)',
-        definition: 'The setting that overrides the Enable Control Strategy of one inserter or drill. Auto lets the generator '
+        definition: 'The setting that overrides the Enable Control Strategy of one inserter or drill. The site names it Enabled. Automatic lets the generator '
             + 'choose the strategy. Always on and Clocked decide the control instead.',
         instead_of: 'enable rule, rule, enable control, AUTO, ALWAYS, CLOCKED, CONDITIONAL',
     },
@@ -351,8 +371,15 @@ const GLOSSARY: readonly GlossaryEntry[] = [
     {
         id: 'hand',
         term: 'hand',
-        definition: 'The items that an inserter holds, at most its stack size. A drill or a recycler has no hand.',
+        definition: 'The items that an inserter holds, at most its hand size. A drill or a recycler has no hand.',
         instead_of: 'hand for a swing',
+    },
+    {
+        id: 'hand-size',
+        term: 'Hand size',
+        definition: 'The most items that an inserter holds. The site finds it from the type of the inserter and the research profile. '
+            + 'Stack size is another value: how many items lie on one another on a belt lane.',
+        instead_of: 'stack size (of an inserter), stack capacity',
     },
     {
         id: 'setpoint',
@@ -428,7 +455,7 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         term: 'Enable Control Strategy Router ("router" for short)',
         definition: 'The rule above the strategies. It gives each inserter and mining drill of the clock an Enable Control Strategy. '
             + 'Or it gives the reason the entity stays always enabled. There are two: Direct and Coordinated Sources. '
-            + 'An override other than Auto decides the entity\'s control before any strategy.',
+            + 'An override other than Automatic decides the entity\'s control before any strategy.',
     },
     {
         id: 'direct',

@@ -192,6 +192,8 @@ export interface RunStop {
 const BYTES_PER_CHARACTER = 2;
 const BYTES_PER_HISTORY_ENTRY = 100;
 const BYTES_PER_CLOCK = 2048;
+/** An entity of the picture of a build on its layout */
+const BYTES_PER_PICTURED_ENTITY = 512;
 
 const MAX_SAFE_BIG = BigInt(Number.MAX_SAFE_INTEGER);
 const PRISM_PART_IDS = new Set<string>(PRISM_1_0_PRICES.map(rule => rule.id));
@@ -376,8 +378,10 @@ function rankingDataBytes(clock: ClockAlternativeView): number {
  * The size of a kept generation, estimated from what makes it big: the blueprints and the developer timelines. Cheap
  * enough to run at every save.
  */
-export function estimateKeptBytes(results: Pick<KeptResults, 'alternatives'>): number {
-    return results.alternatives.reduce((sum, clock: ClockAlternativeView & Listing) => sum
+export function estimateKeptBytes(results: Pick<KeptResults, 'alternatives'> & Partial<Pick<KeptResults, 'generatedFor'>>): number {
+    // what an earlier visit kept can be damaged, and the clocks are shown all the same
+    const pictured: unknown = results.generatedFor?.picture?.items;
+    return (Array.isArray(pictured) ? pictured.length * BYTES_PER_PICTURED_ENTITY : 0) + results.alternatives.reduce((sum, clock: ClockAlternativeView & Listing) => sum
         + BYTES_PER_CLOCK
         + (clock.blueprintString.length + (clock.occurrence?.length ?? 0) + (clock.output_binding?.length ?? 0)) * BYTES_PER_CHARACTER
         + rankingDataBytes(clock)
@@ -385,6 +389,14 @@ export function estimateKeptBytes(results: Pick<KeptResults, 'alternatives'>): n
             historyEntries(clock.transferHistory)
             + historyEntries(clock.stateTransitionHistory)
         ), 0);
+}
+
+/** The generation without the picture of its build, which goes before anything of the clocks; the same one where it has none */
+export function withoutPicture(results: KeptResults): KeptResults {
+    if (results.generatedFor.picture === undefined) return results;
+    const generated_for = { ...results.generatedFor };
+    delete generated_for.picture;
+    return { ...results, generatedFor: generated_for };
 }
 
 /** The generation without its developer timelines; the blueprints, wake windows and fuel stay */

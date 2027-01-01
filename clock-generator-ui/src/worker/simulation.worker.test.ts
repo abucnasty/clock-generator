@@ -2394,10 +2394,11 @@ if (part === 'main') describe("the format key at the site's doors", () => {
     };
     const failed = async (query: EngineQuery) => refusedConfigOf(new Error(await queryFailure(91, query)));
 
-    it('opens a build file of this format, and refuses one without the key or of a newer format before any check', async () => {
+    it('opens a build file of this format, and refuses one without the key, a draft or a newer format before any check', async () => {
         expect((await openFile({ format: 2, ...build })).setpoint.item).toEqual(fixtureItem("iron-gear-wheel"));
         expect(await failed({ kind: 'config-file', config: build })).toBe('old');
-        expect(await failed({ kind: 'config-file', config: { format: 3, ...build } })).toBe('newer');
+        expect(await failed({ kind: 'config-file', config: { format: 3, ...build } })).toBe('draft');
+        for (const format of [4, '3.1']) expect(await failed({ kind: 'config-file', config: { format, ...build } }), String(format)).toBe('newer');
         // an old file the schema would refuse anyway is still refused for its format
         expect(await failed({ kind: 'config-file', config: { target_output: { recipe: 'iron-gear-wheel' } } })).toBe('old');
         expect(REFUSED_CONFIG_ERRORS.old).not.toBe(REFUSED_CONFIG_ERRORS.newer);
@@ -2445,10 +2446,11 @@ if (part === 'main') describe("the format key at the site's doors", () => {
         }
     });
 
-    it('loads a saved build of this format, and refuses one without the key or of a newer format', async () => {
+    it('loads a saved build of this format, and refuses one without the key, a draft or a newer format', async () => {
         expect(await openSaved({ format: 2, ...build })).toMatchObject({ problem: null });
         expect(await openSaved(build)).toMatchObject({ refused: 'old', form: build });
-        expect(await openSaved({ format: 3, ...build })).toMatchObject({ refused: 'newer' });
+        expect(await openSaved({ format: 3, ...build })).toMatchObject({ refused: 'draft' });
+        for (const format of [4, '3.1']) expect(await openSaved({ format, ...build }), String(format)).toMatchObject({ refused: 'newer' });
     });
 
     it('names the allowed values of a wrong type in a file, as the file has to state them', async () => {

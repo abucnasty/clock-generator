@@ -1,14 +1,15 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, FindPreviewEntry } from 'clock-generator/browser';
-import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, coordinatedSourcesInputOf, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, outputSwingListingOf, proofRequested, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER, type RankingModelId } from 'clock-generator/light';
+import { ordinaryDispatchInput, advanceOrdinary, CHECK_SELECTED_LABEL, CHECK_SELECTED_MAKER, coordinatedSourcesInputOf, DISPLACED_CLOCK_LABEL, DISPLACED_CLOCK_MAKER, NEIGHBOUR_CLOCKS_LABEL, NEIGHBOUR_CLOCKS_MAKER, outputSwingListingOf, PRE_TIGHTEN_LABEL, PRE_TIGHTEN_MAKER, proofRequested, rowsOf, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER, type RankingModelId } from 'clock-generator/light';
 import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest } from '@/worker/types';
 import type { WorkerPlaces } from '@/worker/pool';
 import { outputIdentity, selectionAfterLastStep, type KeptPick, occurrenceOf } from '@/features/results/selection';
 import { defaultSelectionIndexOf, recommendedIndexOf } from '@/features/results';
 import type { KeptResults, ShownResults } from '@/features/results/storage/keptResults';
 import { taskAssessmentOf, withStrategies } from '@/worker/ordinaryTasks';
-import { endCore, followChecks, generationRequest, rankedGeneration, regionInputOf, visibleFindPreviews, withdrawFindPreviews } from './simulationWorkerState';
+import { endCore, followChecks, generationRequest, rankedGeneration, regionInputOf, taskRunsViewOf, visibleFindPreviews, withdrawFindPreviews } from './simulationWorkerState';
 import type { FinishedProof, Generation, ResultsView } from './simulationWorkerState';
+import { captureHeldClock, type HeldClock } from './heldClock';
 import { reportProgress, type GenerationProgressStore } from './progress/generationProgress';
 
 export type GenerationPlaces = WorkerPlaces<Worker, ClockAlternativeTask>;
@@ -18,6 +19,7 @@ export interface DispatchDeps {
     results_view_ref: MutableRefObject<ResultsView>;
     display_model_ref: MutableRefObject<RankingModelId>;
     generation_ref: MutableRefObject<Generation | null>;
+    held_clock_ref: MutableRefObject<HeldClock | undefined>;
     user_selection_ref: MutableRefObject<KeptPick>;
     proof_owners_ref: MutableRefObject<WeakMap<ProofIdentity, Worker>>;
     places: GenerationPlaces;
@@ -50,7 +52,7 @@ export function continueGeneration(deps: DispatchDeps, generation: Generation, w
 
 export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generation): void {
     const {
-        results_view_ref, display_model_ref, generation_ref, user_selection_ref, proof_owners_ref,
+        results_view_ref, display_model_ref, generation_ref, held_clock_ref, user_selection_ref, proof_owners_ref,
         places, finished_proof_ref, progress_store, publishAlternatives,
         setFindPreviews, setIsRunning, updateResults, keepShown, keptResultsOf,
     } = deps;
@@ -72,8 +74,10 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     const omitted = new Set(search.omissions.map(item => item.id));
     generation.skipped = search.omissions.flatMap(item => {
         const task = generation.tasks.find(candidate => candidate.id === item.id);
-        return task && item.id !== TIGHTEN_SELECTED_MAKER ? [task] : [];
+        return task && item.id !== TIGHTEN_SELECTED_MAKER && item.id !== PRE_TIGHTEN_MAKER ? [task] : [];
     });
+    generation.composition_deferred = search.omissions.some(item => item.reason === 'zero-wakeups'
+        && search.slots.some(slot => slot.id === item.id && slot.group === 'composition'));
     generation.region_deferred = search.omissions.some(item => item.status === 'deferred'
         && search.slots.some(slot => slot.id === item.id && slot.group === 'region'));
     generation.waiting = generation.waiting.filter(task => !issued(task.id) && !queued.has(task.id) && !omitted.has(task.id));
@@ -112,6 +116,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             generation.done.clear();
             generation.composition_parts = [];
             generation.skipped = [];
+            generation.composition_deferred = false;
             generation.region_deferred = false;
             withdrawFindPreviews(generation, 'replaced');
             setFindPreviews(visibleFindPreviews(generation));
@@ -144,6 +149,18 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             const task = { id: ticket.id, label: 'Tighten enable windows', only_when_needed: false };
             generation.tasks.push(task);
             dispatched = dispatchTask(places, generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input! }));
+        } else if (ticket.pre_tighten) {
+            const { slot, offset } = ticket.pre_tighten;
+            generation.tightening_target = rowsOf(generation.runs[slot])[offset];
+            const task = { id: PRE_TIGHTEN_MAKER, label: PRE_TIGHTEN_LABEL, only_when_needed: false };
+            generation.tasks.push(task);
+            dispatched = dispatchTask(places, generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input!, preTighten: true }));
+        } else if (ticket.displaced) {
+            const { slot, offset } = ticket.displaced;
+            generation.tightening_target = rowsOf(generation.runs[slot])[offset];
+            const task = { id: DISPLACED_CLOCK_MAKER, label: DISPLACED_CLOCK_LABEL, only_when_needed: false };
+            generation.tasks.push(task);
+            dispatched = dispatchTask(places, generation, task, base => ({ type: 'tighten-selected', ...base, input: ticket.input!, displaced: true }));
         } else if (ticket.finished) {
             const task = { id: CHECK_SELECTED_MAKER, label: CHECK_SELECTED_LABEL, only_when_needed: false };
             generation.tasks.push(task);
@@ -171,7 +188,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
                     ...(generation.find_confirmed.size === 0 && { findPreviewPass: generation.find_pass }),
                     ...assessment,
                     ...(input.find_context && { findContext: input.find_context }),
-                    ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(generation.runs.map(withStrategies),
+                    ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(taskRunsViewOf(generation).map(withStrategies),
                         (({ alternatives, order }) => order.map(index => alternatives[index].id))(rankedGeneration(generation)), generation.composition_parts) }),
                     ...(task.copies_layer === true && { copiesLayer: regionInputOf(generation)! }),
                     ...(task.region_layer === true && { regionLayer: regionInputOf(generation)! }),
@@ -197,8 +214,9 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     }
     generation_ref.current = null;
     const deferred = generation.finding ? search.omissions
-        .filter(item => item.status === 'deferred' && item.id !== TIGHTEN_SELECTED_MAKER).map(item => item.id) : [];
+        .filter(item => item.status === 'deferred' && item.id !== TIGHTEN_SELECTED_MAKER && item.id !== PRE_TIGHTEN_MAKER).map(item => item.id) : [];
     if (generation.finding) updateResults({ find_note: generation.find_note ?? null, deferred_find: deferred });
+    if (!generation.searched_deeper && !generation.finding) held_clock_ref.current = captureHeldClock(generation);
     progress_store.set(null);
     setIsRunning(false);
     if (generation.assumptions) {

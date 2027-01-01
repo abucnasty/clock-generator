@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { afterAll, describe, expect, it } from "vitest";
+import { byKind } from "../../tests/import/by-kind";
 import { BlueprintEntityRead } from "./blueprint-entities";
 import { decodeBlueprint } from "./decode";
 import { geometryOf, pathSharingOf } from "./geometry";
@@ -23,7 +24,7 @@ type Built = { entities: BlueprintEntityRead[]; world: BuildWorld; geometry: Bui
 
 function buildOf(entities: BlueprintEntityRead[]): Built {
     const world = worldOf(entities, DATA);
-    return { entities, world, geometry: geometryOf(world, entities, DATA) };
+    return { entities, world, geometry: geometryOf(world, byKind(entities, DATA), DATA) };
 }
 
 function decoded(text: string): BlueprintEntityRead[] {
@@ -38,7 +39,7 @@ describe("prototype vector endpoints", () => {
     function geometryFor(vector: DataVector | undefined, direction = 0, mirror = false) {
         const entities: BlueprintEntityRead[] = [{ entity_number: 1, name: "arm", position: { x: 10, y: 20 }, direction, mirror, quality: "normal", requests: [], filters: [], use_filters: false }];
         const data: GeometryData & WorldData = { arm: { type: "inserter", tile_width: 2, tile_height: 2, pickup_position: vector, insert_position: vector } };
-        return geometryOf(worldOf(entities, data), entities, data);
+        return geometryOf(worldOf(entities, data), byKind(entities, data), data);
     }
 
     for (const [direction, point] of [
@@ -119,12 +120,11 @@ describe("the pickup rules against the game's reads of 218 cells (measured, game
         throw new Error(`no port value for ${field}`);
     }
 
-    /** Skipped: the tunnel lines of an underground end, a splitter's lines past its first two, and the in-line control's near lane */
+    /** Skipped: the tunnel lines of an underground end and a splitter's lines past its first two */
     function skipOf(row: Row): string | null {
         const line = /^line_length_(\d)$/.exec(row.field);
         if (line && row.layout === "splitter" && Number(line[1]) > 2) return "a splitter's lines 3 to 8";
         if (line && Number(line[1]) > 2) return "an underground end's lines 3 and 4";
-        if (row.field === "near_lane" && row.check === "no reference") return "the in-line control's near lane";
         return null;
     }
 
@@ -137,25 +137,35 @@ describe("the pickup rules against the game's reads of 218 cells (measured, game
         expect(geometry.problems).toEqual([]);
     });
 
-    it("compares every row that has a port value and skips only the three kinds of row that have none", () => {
+    it("compares every row that has a port value and skips only the two kinds of row that have none", () => {
         // a row with no game agreement is compared only where the game or the Sidecar gives the value
         const unreferenced = compared.filter((row) => row.check !== "agree").map((row) => (row.field === "supply_problem" ? "supply_problem" : `${row.layout} ${row.field}`));
-        expect(countBy(unreferenced, (k) => k)).toEqual({ supply_problem: 32, "splitter line_length_1": 8, "splitter line_length_2": 8 });
-        expect(compared).toHaveLength(1894);
-        expect(skipped).toHaveLength(302);
-        expect(skipped.length).toBe(350 - 32 - 16);
+        expect(countBy(unreferenced, (k) => k)).toEqual({ supply_problem: 32, "splitter line_length_1": 8, "splitter line_length_2": 8, "inline-straight-end near_lane": 2 });
+        expect(compared).toHaveLength(1896);
+        expect(skipped).toHaveLength(300);
+        expect(skipped.length).toBe(350 - 32 - 16 - 2);
         expect(countBy(skipped, (row) => skipOf(row)!)).toEqual({
             "an underground end's lines 3 and 4": 252,
             "a splitter's lines 3 to 8": 48,
-            "the in-line control's near lane": 2,
         });
         const per = (rows: Row[]) => countBy(rows, (row) => row.row);
-        expect(per(compared)).toEqual({ "pickups-static": 1144, "pickups-behaviour": 142, "side-loaded-tile": 288, "underground-length": 320 });
+        expect(per(compared)).toEqual({ "pickups-static": 1144, "pickups-behaviour": 144, "side-loaded-tile": 288, "underground-length": 320 });
         expect(per(expected)).toEqual({ "pickups-static": 1320, "pickups-behaviour": 172, "side-loaded-tile": 304, "underground-length": 400 });
     });
 
-    it("gives the expected values, with the later recording replacing the terminal bend capture refusals", () => {
+    it("gives the expected values, with the later recordings replacing the refusals of a terminal bend and of a straight belt's end", () => {
         const expectedValue = (row: Row): string => {
+            if (row.layout === "inline-straight-end") {
+                // The Sidecar refused this pickup, and the fixture has its refusal. The later recordings of the kinds of
+                // belt pickup established it in all four directions. The game read the lane of cells B161 and B162.
+                if (row.field === "near_lane" && row.read === "sidecar") return row.mirrored === "True" ? "2" : "1";
+                return { pickup_length: "1", pickup_layout: "front-straight-end", pickup_problem: "nil" }[row.field] ?? row.expected;
+            }
+            if (row.layout === "side-loaded-both") {
+                // The same pickup, on a last tile that belts also load from the side. The Sidecar refused the pickup before it
+                // looked at the supply. The game read the side belts (the supply_problem_raw rows of the inputs).
+                return { near_lane: "1", pickup_length: "1", pickup_layout: "front-straight-end", pickup_problem: "nil", supply_problem: "side-loaded" }[row.field] ?? row.expected;
+            }
             if (!["left-bend-front", "right-bend-front"].includes(row.layout)) return row.expected;
             // The earlier Sidecar fixture checked its capture policy. The terminal trials
             // established pickups on both turns, with both mirror settings.
@@ -409,6 +419,71 @@ describe("the placement and splitter controls for a bend pickup", () => {
     });
 });
 
+describe("a pickup in line with a straight belt", () => {
+    /** The pickup of an inserter in line with the last of three belts, on the side the belt runs to, and what else stands there */
+    function pickupAfter(direction: number, { prototype = "stack-inserter", tiles = 1, mirror = false }: { prototype?: string; tiles?: number; mirror?: boolean } = {},
+        more: (sketch: Sketch, ahead: (steps: number) => [number, number]) => void = () => {}) {
+        const sketch = new Sketch();
+        const last = sketch.line(0, 0, direction, 3)[2];
+        const { x, y } = sketch.at(last);
+        const [dx, dy] = STEP[direction];
+        const inserter = sketch.put(prototype, x + tiles * dx, y + tiles * dy, (direction + 8) % 16, { mirror });
+        more(sketch, steps => [x + steps * dx, y + steps * dy]);
+        const pickup = sketch.build().geometry.pickups.find(it => it.inserter === inserter);
+        expect(pickup?.piece).toBe(last);
+        return pickup!;
+    }
+    const REFUSED = { near_lane: { value: null }, pickup_length: { value: null }, pickup_layout: { value: null }, problem: { value: "inline" } };
+
+    for (const [name, direction] of [["north", N], ["east", E], ["south", S], ["west", W]] as const) {
+        it.each([
+            ["an inserter", "stack-inserter", 1, false, 1],
+            ["a mirrored inserter", "stack-inserter", 1, true, 2],
+            ["a long-handed inserter", "long-handed-inserter", 2, false, 1],
+            ["a mirrored long-handed inserter", "long-handed-inserter", 2, true, 2],
+        ] as const)(`is read at the end of a belt that runs ${name}, for %s`, (_, prototype, tiles, mirror, near_lane) => {
+            expect(pickupAfter(direction, { prototype, tiles, mirror })).toMatchObject({
+                near_lane: { value: near_lane, basis: "game" }, pickup_length: { value: 1, basis: "game" },
+                pickup_layout: { value: "front-straight-end", basis: "game" }, problem: { value: null, basis: "game" },
+            });
+        });
+    }
+
+    // the long-handed inserter stands past the piece that the belt goes on into
+    it.each<[string, (sketch: Sketch, ahead: (steps: number) => [number, number]) => void]>([
+        ["straight on", (sketch, ahead) => sketch.put("turbo-transport-belt", ...ahead(1), E)],
+        ["into the side of another belt", (sketch, ahead) => {
+            const [x, y] = ahead(1);
+            sketch.put("turbo-transport-belt", x, y - 1, S);
+            sketch.put("turbo-transport-belt", x, y, S);
+        }],
+        ["round a bend", (sketch, ahead) => sketch.put("turbo-transport-belt", ...ahead(1), S)],
+        ["into an underground entrance", (sketch, ahead) => sketch.put("turbo-underground-belt", ...ahead(1), E, { type: "input" })],
+        ["into a splitter", (sketch, ahead) => {
+            const [x, y] = ahead(1);
+            sketch.put("turbo-splitter", x, y + 0.5, E);
+        }],
+    ])("is refused as in line where the belt goes on %s", (_, more) => {
+        expect(pickupAfter(E, { prototype: "long-handed-inserter", tiles: 2 }, more)).toMatchObject(REFUSED);
+    });
+
+    it("is refused as in line where a one-tile loader takes the belt's items", () => {
+        const data: GeometryData & WorldData = { ...DATA, "one-tile-loader": { type: "loader-1x1", tile_width: 1, tile_height: 1 } };
+        const entities = blueprintOf([
+            { name: "turbo-transport-belt", x: 0.5, y: 0.5, direction: E }, { name: "one-tile-loader", x: 1.5, y: 0.5, direction: E, type: "input" },
+            { name: "long-handed-inserter", x: 2.5, y: 0.5, direction: W },
+        ]);
+        expect(geometryOf(worldOf(entities, data), byKind(entities, data), data).pickups).toMatchObject([{ inserter: 3, piece: 1, ...REFUSED }]);
+    });
+
+    it("is refused as in line from behind the first tile", () => {
+        const sketch = new Sketch();
+        const [first] = sketch.line(0, 0, E, 3);
+        const inserter = sketch.put("stack-inserter", -0.5, 0.5, E);
+        expect(sketch.build().geometry.pickups).toMatchObject([{ inserter, piece: first, ...REFUSED }]);
+    });
+});
+
 /** A build turned by quarter turns clockwise about the origin */
 function turnedSpecs(specs: readonly Spec[], quarters: number): Spec[] {
     return specs.map((s) => {
@@ -561,7 +636,7 @@ describe("a bulk inserter beside a parked car and a biochamber", () => {
 
     function endOf(specs: Spec[]) {
         const entities = blueprintOf(specs);
-        return geometryOf(worldOf(entities, data), entities, data).ends[0];
+        return geometryOf(worldOf(entities, data), byKind(entities, data), data).ends[0];
     }
 
     it.each([
@@ -1124,7 +1199,7 @@ describe("copy spacing with unread world entities", () => {
         const data = { ...DATA, "one-tile-loader": { type: "loader-1x1", tile_width: 1, tile_height: 1 } };
         const world = worldOf(read, data);
         expect(world.piece(copies[1].drop)).toBeUndefined();
-        const geometry = geometryOf(world, read, data);
+        const geometry = geometryOf(world, byKind(read, data), data);
         expect(geometry.ends.find((end) => end.sink?.entity_number === copies[1].drop)?.sink?.target).toBe("belt");
         expect(geometry.copy_offset).toEqual({ value: offset, basis: "unread" });
     });
@@ -1143,7 +1218,7 @@ describe("copy spacing with unread world entities", () => {
         const { s, copies } = repeated();
         const { world, entities } = s.build();
         const read = entities.filter((e) => e.entity_number !== copies[1].output);
-        expect(geometryOf(world, read, DATA).copy_offset).toEqual({ value: offset, basis: "unread" });
+        expect(geometryOf(world, byKind(read, DATA), DATA).copy_offset).toEqual({ value: offset, basis: "unread" });
     });
 });
 
@@ -1354,7 +1429,7 @@ describe("flow direction against the hand values of the samples, and the Sidecar
  */
 const BASIS: Record<string, { bases: Basis[]; rule: string; witness: string }> = {
     "ends": { bases: ["game", "unread"], rule: "game: the entity on the point's tile, or a vehicle at a quarter turn; unread: a vehicle at another orientation", witness: "inserter ends against the Sidecar reads of seven sample builds; the car turned by 0.125 (vehicles)" },
-    "pickups.near_lane, pickup_length, pickup_layout, problem": { bases: ["game", "unread"], rule: "game: a layout of the seven, a bend, a splitter or in line (the game check's cases); unread: a pickup the Lua calls unsupported", witness: "the pickup rules against the game's reads of 218 cells" },
+    "pickups.near_lane, pickup_length, pickup_layout, problem": { bases: ["game", "unread"], rule: "game: a layout of the eight, a bend, a splitter or in line (the game check's cases); unread: a pickup the Lua calls unsupported", witness: "the pickup rules against the game's reads of 218 cells" },
     "pickups.supply_problem": { bases: ["game", "unread"], rule: "game: read for a pickup with no problem; else the pickup's basis", witness: "the pickup rules against the game's reads of 218 cells (supply_problem rows)" },
     "drops.line": { bases: ["game", "unread"], rule: "game: a straight belt, or a curve, underground end or splitter drop whose case the game check read; unread: another case", witness: "drop lanes against the game's reads of 88 cells; the basis of a drop's line (12 cases); the splitter drop in four facings" },
     "drops.belt_direction": { bases: ["game"], rule: "game: the piece's direction", witness: "drops against the Sidecar reads of the sample builds (belt_direction)" },

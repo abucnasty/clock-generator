@@ -1,6 +1,6 @@
 import type { SplitterFeed } from "../config";
 import { sameItem } from "../data/item-ref";
-import type { BlueprintEntityRead } from "./blueprint-entities";
+import type { BuildEntity } from "./build-entity";
 import { allowsSplitterFeed, nextLanes, type DropHand } from "./flows-helpers";
 import type { BuildGeometry } from "./geometry-paths";
 import type { BeltId, InserterId } from "./ids";
@@ -9,7 +9,7 @@ import type { BeltPiece, BuildWorld } from "./world";
 /** Routes from each retained filler to the pickup tiles its item can reach after crossing a splitter. */
 export function splitterFeedsOf(
     world: BuildWorld, geometry: BuildGeometry, hands: readonly DropHand[], belts: readonly BeltId[],
-    inserters: readonly InserterId[], entities: ReadonlyMap<number, BlueprintEntityRead>,
+    inserters: readonly InserterId[], entities: ReadonlyMap<number, BuildEntity>,
 ): Map<number, SplitterFeed[]> {
     const feeds = new Map<number, SplitterFeed[]>();
     if (!world.pieces.some(piece => piece.splitter !== null)) return feeds;

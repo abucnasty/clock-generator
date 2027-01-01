@@ -75,12 +75,47 @@ describe("the browser entry", () => {
     });
 });
 
+it("the edits of a build of records reach no package and no game data, since the page's main thread is to load them", () => {
+    const folder = path.join(__dirname, "build", "edits");
+    const edits = fs.readdirSync(folder).filter(file => file.endsWith(".ts") && !file.endsWith(".test.ts"));
+    expect(edits).toContain("values.ts");
+    const reached = edits.flatMap(file => importsReachedFrom(path.join(folder, file)));
+    expect(reached.filter(({ specifier }) => !specifier.startsWith(".") && specifier !== "fp-ts/Option" || specifier.endsWith(".json"))).toEqual([]);
+    expect(reached.filter(({ specifier }) => /\/record$|\/schema/.test(specifier))).toEqual([]);
+});
+
 describe("the light entry", () => {
     it("reaches only a few small modules and no package but fp-ts/Option", () => {
         const files = new Set(importsReachedFrom(path.join(__dirname, "light", "index.ts")).map(({ file, specifier }) =>
             specifier.startsWith(".") ? path.relative(__dirname, resolveSource(path.join(__dirname, file), specifier)) : specifier));
         expect([...files].sort()).toEqual([
+            "blueprint-io/references.ts",
+            "build/edits/additions.ts",
+            "build/edits/beacon-reach.ts",
+            "build/edits/belt-changes.ts",
+            "build/edits/belt-line.ts",
+            "build/edits/belt-statements.ts",
+            "build/edits/carried-belts.ts",
+            "build/edits/draw-belt.ts",
+            "build/edits/edited-build.ts",
+            "build/edits/entities.ts",
+            "build/edits/head.ts",
+            "build/edits/inserter-ends.ts",
+            "build/edits/modules.ts",
+            "build/edits/of-read.ts",
+            "build/edits/one-step.ts",
+            "build/edits/places.ts",
+            "build/edits/records.ts",
+            "build/edits/refusals.ts",
+            "build/edits/room.ts",
+            "build/edits/standing.ts",
+            "build/edits/takers.ts",
+            "build/edits/turn.ts",
+            "build/edits/values.ts",
+            "build/edits/vehicles.ts",
+            "build/format.ts",
             "common/assert.ts",
+            "common/beacon-area.ts",
             "common/belt-pickup-layout.ts",
             "common/compare-by.ts",
             "common/enable-control-types.ts",
@@ -90,6 +125,7 @@ describe("the light entry", () => {
             "common/rule-constants.ts",
             "common/subtick-window-cycle.ts",
             "config/belt-buffer.ts",
+            "config/chest-filters.ts",
             "config/copies-value.ts",
             "config/format.ts",
             "config/inserter-filters.ts",
@@ -104,6 +140,7 @@ describe("the light entry", () => {
             "config/shared-room.ts",
             "config/slot-markers.ts",
             "config/splitter-feeds.ts",
+            "config/stated-lane.ts",
             "crafting/alternatives/copies-layer-task.ts",
             "crafting/alternatives/region-layer-task.ts",
             "crafting/alternatives/staged-capture.ts",
@@ -128,6 +165,7 @@ describe("the light entry", () => {
             "crafting/search/index.ts",
             "crafting/search/models/ordinary.ts",
             "crafting/search/models/prism.ts",
+            "crafting/search/ordinary/displaced-clock.ts",
             "crafting/search/ordinary/gates.ts",
             "crafting/search/ordinary/neighbour-clocks.ts",
             "crafting/search/ordinary/planner.ts",
@@ -147,15 +185,21 @@ describe("the light entry", () => {
             "entities/entity-type.ts",
             "entities/machine/machine-rule.ts",
             "entities/machine/machine-type.ts",
+            "entities/record/hand-value.ts",
+            "entities/record/kinds.ts",
+            "entities/record/refusal.ts",
             "entities/traits/lane-ends.ts",
             "entities/traits/lane-facts.ts",
             "entities/traits/lane-role.ts",
             "entities/traits/prototype-traits.ts",
             "entities/traits/ratio.ts",
             "fp-ts/Option",
+            "import/belt-lines.ts",
             "import/configuration-from-import.ts",
+            "import/inserter-ends.ts",
             "import/outcome.ts",
             "import/research-templates.ts",
+            "import/world.ts",
             "state/entity-status.ts",
             "state/factorio-state-names.ts",
             "state/reason-table.ts",

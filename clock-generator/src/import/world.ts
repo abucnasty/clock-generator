@@ -3,9 +3,10 @@
  *
  * `worldOf` turns the entities of a blueprint and the prototype rows of the game data into footprints, tiles and the
  * graph of belt pieces: curves, underground pairs, splitter sides, loaders, side loads, and the lane a drop lands on.
- * It reads only the game's own keys (`name`, `position`, `direction`, `type` and the splitter priorities) and takes
- * the prototype data as an argument. It is pure and total: the same entities and data give the same world, every
- * list it returns is sorted by a stated key, and an entity it cannot place is a listed problem, never a throw.
+ * It reads only the game's own keys (`name`, `position`, `direction`, `type` and the splitter priorities), or `prototype`
+ * in place of `name`, and takes the prototype data as an argument. It is pure and total: the same entities and data give
+ * the same world, every list it returns is sorted by a stated key, and an entity it cannot place is a listed problem,
+ * never a throw.
  *
  * Tiles are named by their top-left corner, y pointing south. A direction is the game's 16-way number: 0 north, 4 east,
  * 8 south, 12 west. A lane is the transport line of a belt piece: line 1 is its left side and line 2 its right side,
@@ -35,6 +36,12 @@ export type WorldEntity = {
     input_priority?: string;
     output_priority?: string;
 };
+
+/** An entity that has its name in `prototype`, as an entity by its kind has (`BuildEntity`) */
+type PrototypeEntity = Omit<WorldEntity, "name"> & { name?: undefined; prototype: string };
+type AnyWorldEntity = WorldEntity | PrototypeEntity;
+
+const nameOf = (entity: AnyWorldEntity): string => entity.name === undefined ? entity.prototype : entity.name;
 
 /** What the world needs of one prototype: its game type, its size in tiles facing north, and the reach of an underground belt */
 export type PrototypeRow = {
@@ -172,7 +179,7 @@ const MACHINE_TYPES = ["assembling-machine", "furnace", "lab"];
 const BELT_TYPES = ["transport-belt", "underground-belt", "splitter", "loader", "loader-1x1"];
 const CHEST_TYPES = ["container", "logistic-container", "linked-container", "infinity-container", "car", "cargo-wagon", "rocket-silo"];
 /** Vehicles stand anywhere: they are passed through, not placed */
-const OFF_GRID_TYPES = ["car", "cargo-wagon"];
+export const OFF_GRID_TYPES: readonly string[] = ["car", "cargo-wagon"];
 const PIECE_KINDS: Record<string, PieceKind> = {
     "transport-belt": "belt",
     "underground-belt": "underground",
@@ -219,6 +226,14 @@ export function turnedVector(v: Point, direction: number): Point {
     let { x, y } = v;
     for (let k = 0; k < direction / 4; k += 1) [x, y] = [-y, x];
     return { x: x + 0, y: y + 0 };
+}
+
+/** The drop position of a drill or a recycler: its position plus its vector, x negated when mirrored, turned, on the game's grid */
+export function resultDropOf(entity: Pick<PlacedEntity, "position" | "direction" | "mirror">, vector: PrototypeVector | undefined): Point | null {
+    const v = prototypeVectorOf(vector);
+    if (!v || !CARDINAL.includes(entity.direction)) return null;
+    const turned = turnedVector({ x: entity.mirror ? -v.x : v.x, y: v.y }, entity.direction);
+    return { x: entity.position.x + turned.x, y: entity.position.y + turned.y };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
@@ -271,7 +286,7 @@ export type WorldEntityIdentity = {
 };
 
 /** The first valid entry claims its number before the world checks its prototype or footprint. */
-export function admitWorldEntities<T extends WorldEntity>(entities: readonly T[]) {
+export function admitWorldEntities<T extends AnyWorldEntity>(entities: readonly T[]) {
     const kept = new Map<number, { entity: T; order: number }>();
     const counts = new Map<number, number>();
     const duplicates = new Map<number, { kept: WorldEntityIdentity; dropped: WorldEntityIdentity[] }>();
@@ -280,11 +295,12 @@ export function admitWorldEntities<T extends WorldEntity>(entities: readonly T[]
         const raw: unknown = entry;
         const entity = isRecord(raw) ? raw : {};
         const number = isNumber(entity.entity_number) ? entity.entity_number : 0;
-        const name = typeof entity.name === "string" ? entity.name : "";
+        const { name: named = entity.prototype } = entity;
+        const name = typeof named === "string" ? named : "";
         const position = isRecord(entity.position) ? entity.position : {};
         const order = (counts.get(number) ?? 0) + 1;
         counts.set(number, order);
-        if (!isNumber(entity.entity_number) || typeof entity.name !== "string" || !isNumber(position.x) || !isNumber(position.y)) {
+        if (!isNumber(entity.entity_number) || typeof named !== "string" || !isNumber(position.x) || !isNumber(position.y)) {
             invalid.push({ entity_number: number, name });
             continue;
         }
@@ -294,7 +310,7 @@ export function admitWorldEntities<T extends WorldEntity>(entities: readonly T[]
             continue;
         }
         const group = duplicates.get(number) ?? {
-            kept: { name: first.entity.name, position: first.entity.position, order: first.order },
+            kept: { name: nameOf(first.entity), position: first.entity.position, order: first.order },
             dropped: [],
         };
         group.dropped.push({ name, position: { x: position.x, y: position.y }, order });
@@ -303,8 +319,51 @@ export function admitWorldEntities<T extends WorldEntity>(entities: readonly T[]
     return { entities: [...kept.values()].map(({ entity }) => entity), duplicates, invalid };
 }
 
+/** Places one entity onto the grid with its tiles and per-entity problems (`bad-direction`, `unknown-name`, `no-size`, `off-grid`) */
+export function placeWorldEntity(entity: AnyWorldEntity, data: WorldData): { entity: PlacedEntity; problems: WorldProblem[] } {
+    const { entity_number: number, position } = entity;
+    const name = nameOf(entity);
+    const row: PrototypeRow | undefined = Object.prototype.hasOwnProperty.call(data, name) ? data[name] : undefined;
+    const problems: WorldProblem[] = [];
+    let direction = isNumber(entity.direction) ? entity.direction : 0;
+    if (!Number.isInteger(direction) || direction < 0 || direction > 15) {
+        problems.push({ code: "bad-direction", entity_number: number, name });
+        direction = 0;
+    }
+    const made: PlacedEntity = {
+        entity_number: number,
+        name,
+        prototype: row ? row.type : null,
+        kind: row ? kindOfType(row.type) : "none",
+        position: { x: position.x, y: position.y },
+        direction,
+        mirror: entity.mirror === true,
+        placed: false,
+        tiles: [],
+    };
+    if (!row) {
+        problems.push({ code: "unknown-name", entity_number: number, name });
+    } else if (!OFF_GRID_TYPES.includes(row.type)) {
+        const { tile_width: width, tile_height: height } = row;
+        if (!isNumber(width) || !isNumber(height) || !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
+            problems.push({ code: "no-size", entity_number: number, name });
+        } else {
+            const turned = direction === 4 || direction === 12;
+            const [w, h] = turned ? [height, width] : [width, height];
+            const left = made.position.x - w / 2;
+            const top = made.position.y - h / 2;
+            if (!Number.isInteger(left) || !Number.isInteger(top)) problems.push({ code: "off-grid", entity_number: number, name });
+            for (let i = 0; i < w; i += 1) {
+                for (let j = 0; j < h; j += 1) made.tiles.push({ x: Math.floor(left) + i, y: Math.floor(top) + j });
+            }
+            made.placed = true;
+        }
+    }
+    return { entity: made, problems };
+}
+
 /** The world of these entities. `data` holds a row for each entity name the blueprint uses. */
-export function worldOf(entities: readonly WorldEntity[], data: WorldData): BuildWorld {
+export function worldOf(entities: readonly AnyWorldEntity[], data: WorldData): BuildWorld {
     const admission = admitWorldEntities(entities);
     const problems: WorldProblem[] = admission.invalid.map(entity => ({ code: "bad-entity", ...entity }));
     for (const [entity_number, group] of admission.duplicates) {
@@ -314,46 +373,12 @@ export function worldOf(entities: readonly WorldEntity[], data: WorldData): Buil
     const rowOf = (name: string): PrototypeRow | undefined => (Object.prototype.hasOwnProperty.call(data, name) ? data[name] : undefined);
 
     // the entities, each with its kind and tiles
-    const sources = new Map<PlacedEntity, WorldEntity>();
+    const sources = new Map<PlacedEntity, AnyWorldEntity>();
     for (const entity of admission.entities) {
-        const { entity_number: number, name, position } = entity;
-        const row = rowOf(name);
-        let direction = isNumber(entity.direction) ? entity.direction : 0;
-        if (!Number.isInteger(direction) || direction < 0 || direction > 15) {
-            problems.push({ code: "bad-direction", entity_number: number, name });
-            direction = 0;
-        }
-        const made: PlacedEntity = {
-            entity_number: number,
-            name,
-            prototype: row ? row.type : null,
-            kind: row ? kindOfType(row.type) : "none",
-            position: { x: position.x, y: position.y },
-            direction,
-            mirror: entity.mirror === true,
-            placed: false,
-            tiles: [],
-        };
-        if (!row) {
-            problems.push({ code: "unknown-name", entity_number: number, name });
-        } else if (!OFF_GRID_TYPES.includes(row.type)) {
-            const { tile_width: width, tile_height: height } = row;
-            if (!isNumber(width) || !isNumber(height) || !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
-                problems.push({ code: "no-size", entity_number: number, name });
-            } else {
-                const turned = direction === 4 || direction === 12;
-                const [w, h] = turned ? [height, width] : [width, height];
-                const left = made.position.x - w / 2;
-                const top = made.position.y - h / 2;
-                if (!Number.isInteger(left) || !Number.isInteger(top)) problems.push({ code: "off-grid", entity_number: number, name });
-                for (let i = 0; i < w; i += 1) {
-                    for (let j = 0; j < h; j += 1) made.tiles.push({ x: Math.floor(left) + i, y: Math.floor(top) + j });
-                }
-                made.placed = true;
-            }
-        }
-        placed.push(made);
-        sources.set(made, entity);
+        const one = placeWorldEntity(entity, data);
+        problems.push(...one.problems);
+        placed.push(one.entity);
+        sources.set(one.entity, entity);
     }
     placed.sort(byNumber);
 

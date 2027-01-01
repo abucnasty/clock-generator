@@ -8,6 +8,7 @@ import { chestAsModelled } from "./modelled-chest";
 import { outputInserterAcceptsItem, recipeForItemTransfers } from "./output-transfer";
 import type { Config, SlotContainerConfig } from "./schema";
 import { sharedRoomOf, type ContainerRoom, type SharedRoom } from "./shared-room";
+import { statedEndOf } from "./stated-lane";
 import { burns, machineFuelOf } from "./supplied-fuel";
 
 /**
@@ -162,7 +163,7 @@ function neverFills(config: Config, sink: Config["inserters"][number]["sink"], i
     const taken = config.inserters.some(({ source }) => source.type === "belt" && (source.id === belt.id || source.splitter_feeds?.some(feed => feed.belt === belt.id)));
     const facts = laneFactsOfConfig(config);
     return (listed.length > 0 ? listed : lanes).every(({ lane, number }) => facts.of(belt.id, number).lane_end.kind === "infinite"
-        && (!taken || lane.lane_end !== undefined || ("consumption_per_second" in lane && lane.consumption_per_second !== undefined)));
+        && (!taken || statedEndOf(lane) !== "not_stated"));
 }
 
 /**

@@ -116,7 +116,7 @@ describe("the clock search of a build that states its feeders (#737)", () => {
     });
 
     it("judges every clock of a whole generation on the lanes the feeders put the items on, the first one and Coordinated Sources too", () => {
-        generateClockAlternatives(sample, { logger: quiet, onProgress: progress => { seen.step = progress.step; } });
+        generateClockAlternatives({ ...sample, overrides: { ...sample.overrides, search_for_fewer_wake_ups: true } }, { logger: quiet, search_stage: "full", onProgress: progress => { seen.step = progress.step; } });
         expect(seen.steps.map(([step]) => step)).toEqual(expect.arrayContaining([TAKT_BATCHES, COORDINATED_SOURCES_LABEL]));
         expect(seen.steps.filter(([, feeders]) => lanesOf(feeders).join() !== "1/1,1/2")).toEqual([]);
     }, 60_000);

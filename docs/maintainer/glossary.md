@@ -33,7 +33,9 @@ A person who makes clocks with the clock generator.
 _Avoid_: player
 
 **Build**:
-A group of entities in the game, of any number, that together make one product. **Copies** counts identical builds. A noun only
+A group of entities in the game, of any number, that together make one product. **Copies** counts identical builds. The site also calls
+a build what it opens, keeps and saves: the entities with their setpoint, copies and overrides (**Your builds**, **Open build file…**,
+**Save build file**). A noun only
 (STE rule 1.7). The game uses "build" only as a verb. STE does not approve build (n), and its alternative, STRUCTURE,
 is the game's item **Low density structure**. Control theory: the controlled system (IEC 351-49-01).
 _Avoid_: module (the game's module items), blueprint (for a build), setup, structure, cell, build (as a verb), plant
@@ -77,16 +79,43 @@ partial (adj), and gives NOT FULLY.
 _Avoid_: part copy, part (bare)
 
 **Configuration**:
-A build, with its setpoint and overrides: what the generator works from, what the site saves, and what
-clocks are made for. Saved as a configuration file (**Open configuration file…**, **Save configuration file**). The
-game's word for a saved set of settings ("Server configuration").
-_Avoid_: config (bare), build file
+The data of one build that the generator works from: the build with its setpoint and overrides, in the format of the engine
+([fields](configuration-file-fields.md)). A maintainer term: the site and the user guide say **Build** and build file. The game's word for a saved
+set of settings ("Server configuration").
+_Avoid_: config (bare)
 
 **Layout**:
 A picture of a build from above, drawn from the positions of its entities in the game: its machines, its inserters with their
-numbers, and the belts the inserters reach. The third view of the **Build** card, beside **List** and **Diagram**. The game
+numbers, and the belts the inserters reach. The third view of a build, beside **List** and **Diagram**. The game
 uses the word in "Button layout". A noun only.
 _Avoid_: map, floor plan, plan view
+
+**Layout view**:
+The editor in which the user puts the entities of a build on a grid. The site reads from their positions what each inserter takes and where it
+puts it. Its tab has the label **Layout**. A build that starts in the Layout view, or opens in it from a blueprint or an example, is a
+build of the Layout view and is saved in its own format ([Builds of the Layout view](layout-build.md)). The other editor is the **Form**.
+A project technical noun (STE rule 1.6).
+_Avoid_: layout editor (on the site), builder
+
+**Form**:
+The editor in which the user types the machines, inserters, belts and chests of a build, without their positions. The site opens it with
+**New build** and **Build by hand**. STE does not approve form (n) for this: a technical noun (STE rule 1.6).
+
+**Addition**:
+A fact that the user gives for an entity and that a blueprint cannot hold, such as the lane end of a belt lane or what a drill mines. It is
+saved on the record of the entity ([Entity records](entity-records.md)). An addition tells what is true in the game. An
+**Override (of a value)** takes the place of a value that the site calculates. A maintainer term: the site shows both as **Set**.
+_Avoid_: statement (for a value that the user gives)
+
+**Automatic** and **Set**:
+Where a value on the site comes from. Automatic: the site finds it from the build, and finds it again after each change. The short badge is **AUTO**.
+Set: the user gave it, or the blueprint has it. The game uses "Automatic" in **Automatic requests from space platforms**.
+_Avoid_: explicit (for a value on the site), stated (for a value on the site)
+
+**Override (of a value)**:
+A value that the user types in place of one that the site calculates, such as the crafting speed of a machine. The clock uses it,
+and the layout stays the same. **Reset** takes it back. A project technical noun (STE rule 1.6), related to **Enable Control Strategy override**.
+_Avoid_: manual value, custom value, correction
 
 **Not clocked** (provisional):
 A machine of a pasted blueprint that the import gives no row: it has no recipe, the site has no data for it, or the site
@@ -101,7 +130,8 @@ belts. The **Layout** view tints each region. No source has the word for this: i
 _Avoid_: zone, area, section (a **Section** is a different thing)
 
 **Section**:
-One piece of a pasted blueprint, cut at every belt the pieces share, that the user picks to clock alone. The paste dialog
+One piece of a pasted blueprint or of a build of the Layout view, cut at every belt the pieces share, that the user picks to clock alone.
+The Layout view draws the entities that are left out in pale colors. The paste dialog
 lists the sections and the **Layout** tints each one. A box drawn on the layout takes groups or copies from one or more sections.
 Not a **Region**: a region is a copy the generator finds, a section is what the user picks. Not the "parts" of the
 paste dialog's first line, which are the kinds of entity (machines, inserters, belts, chests).
@@ -328,7 +358,7 @@ _Avoid_: clocking strategy, clock type
 How a belt works in the simulation: Normal or Export. It is not an Enable Control Strategy.
 
 **Enable Control Strategy Router** (short form: **router**):
-The rule above the strategies. It gives each inserter and mining drill of the clock an Enable Control Strategy. Or it gives the reason the entity stays always enabled. There are two: Direct and Coordinated Sources. An override other than Auto decides the entity's control before any strategy.
+The rule above the strategies. It gives each inserter and mining drill of the clock an Enable Control Strategy. Or it gives the reason the entity stays always enabled. There are two: Direct and Coordinated Sources. An override other than Automatic decides the entity's control before any strategy.
 
 **Direct**:
 The router that gives every inserter and mining drill of the clock the one chosen strategy. An entity the strategy does not control stays always enabled, with its reason.
@@ -345,7 +375,7 @@ The clock that a local choice ends at. The local choice begins from an initial c
 _Avoid_: end clock, end, improved clock
 
 **Enable Control Strategy override** (short form: **override**):
-The setting that overrides the Enable Control Strategy of one inserter or drill (the configuration's `overrides.enable_control`). Auto lets the generator choose the strategy. Always on and Clocked decide the control instead: the router then gives no strategy.
+The setting that overrides the Enable Control Strategy of one inserter or drill (the configuration's `overrides.enable_control`). Automatic lets the generator choose the strategy. The site names the field **Enabled** and its dialog **Enabled override**. Always on and Clocked decide the control instead: the router then gives no strategy.
 _Avoid_: enable rule, enable control
 
 **Tuning method**:
@@ -397,6 +427,12 @@ _Avoid_: swing plan
 **Hand**:
 The items that an inserter holds. It is the batch of one item transfer. Only an inserter has a hand. The game uses the word: the stack inserter's description says that inserters wait for
 their hand to be full. A full hand is the most that the inserter holds of an item. A technical noun: STE has no entry.
+
+**Hand size**:
+The most items that the hand of an inserter holds. It comes from the type of the inserter and the research profile, and the user can set
+another one. Not **Stack size**: on the site this is the number of items that lie on one another on a belt lane, the game's "belt stack size". The
+game's own words for the hand size are "stack size bonus" and "inserter capacity".
+_Avoid_: stack size (of an inserter), stack capacity
 
 **Swing**:
 One move of an inserter from its pickup to its drop. With it the inserter makes one item transfer. Only an inserter swings. The game's data names the arm swing of an inserter. A loss on a lane

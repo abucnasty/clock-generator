@@ -24,6 +24,10 @@ interface WorkflowBarProps {
     menu?: ReactNode;
     setpoint_summary?: ReactNode;
     hide_start_note?: boolean;
+    /** How the build is shown, where the bar has that choice */
+    view_switch?: ReactNode;
+    /** What the build lacks, in the bar itself; it takes the place of the count of check errors under the bar */
+    build_state?: ReactNode;
     view: WorkflowView;
     onViewChange: (view: WorkflowView) => void;
 }
@@ -33,11 +37,12 @@ interface WorkflowBarProps {
  * and keeps the steps of the workflow (check, generate, copy the blueprint) one click away from either.
  * The workflow's state and actions come from the GenerationProvider around it.
  */
-export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hide_start_note = false, view, onViewChange }: WorkflowBarProps) {
+export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hide_start_note = false, view_switch, build_state, view, onViewChange }: WorkflowBarProps) {
     const {
         is_loading, generation_failed, progress_store, invalid_rate = false, primary_action, busy, checking, check_status,
         checked_for_generate, chip, blueprint_string, selected_label, selected_line, selected_id, selected_recommended,
-        selection_quiet, rate_warning, copy_label, stale_for, copied, problems, refused, note, start_here, running,
+        selection_quiet, rate_warning, copy_label, stale_for, copied, problems, refused, layout_blocked_reason = null,
+        layout_read_failed = false, note, start_here, running,
         last_stop, restored_id, pick_gone,
     } = useGenerationState();
     const { generate: onGenerate, checkOnly: onCheckOnly, copy: onCopy, goToProblem: onGoToProblem, cancel: onCancel } = useGenerationActions();
@@ -180,6 +185,8 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                     )
     );
 
+    const chip_node = chip && !(chip.color === 'error' && problems.length > 0) && <Chip size="small" variant="outlined" label={chip.label} color={chip.color} />;
+    const has_state = build_state !== undefined;
     const progress_node = (is_loading || checking === 'generate') ? (
         <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2, flex: 1, minWidth: 0 }}>
             <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -215,23 +222,25 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
 
     return (
         <Box>
-            <Toolbar variant="dense" sx={{
+            <Toolbar variant="dense" sx={theme => ({
                 display: 'grid', gap: 1, py: 0.65, px: 1.75, minHeight: 46,
-                gridTemplateColumns: { xs: 'minmax(0, 1fr) auto', sm: 'minmax(0, 1fr) auto auto', lg: 'auto auto auto minmax(0, 1fr) auto auto' },
+                gridTemplateColumns: { sm: 'minmax(0, 1fr) auto auto', lg: 'auto auto auto minmax(0, 1fr) auto auto' },
                 gridTemplateAreas: {
-                    xs: '"identity menu" "navigation entry" "actions actions"',
                     sm: '"identity entry menu" "navigation actions actions"',
                     lg: '"identity entry navigation spacer actions menu"',
                 },
-            }}>
-                <Box sx={{ gridArea: 'identity', minWidth: 0 }}>{identity}</Box>
-                <Box sx={{ gridArea: 'entry', justifySelf: 'end' }}>{entry_action}</Box>
+                [theme.breakpoints.down('sm')]: {
+                    display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, py: 0.5, px: 1,
+                },
+            })}>
+                <Box sx={{ gridArea: 'identity', minWidth: 0, flex: { xs: '1 1 0', sm: 'none' }, order: { xs: 1, sm: 0 } }}>{identity}</Box>
+                <Box sx={{ gridArea: 'entry', justifySelf: 'end', order: { xs: 2, sm: 0 } }}>{entry_action}</Box>
                 <ToggleButtonGroup
                     value={view}
                     exclusive
                     onChange={(_, value) => { if (value) onViewChange(value); }}
                     size="small"
-                    sx={{ gridArea: 'navigation', justifySelf: 'start', '& .MuiToggleButton-root': { py: 0.35, px: 1.25, fontSize: 12.5 } }}
+                    sx={{ gridArea: 'navigation', justifySelf: 'start', order: { xs: 6, sm: 0 }, '& .MuiToggleButton-root': { py: 0.35, px: { xs: 0.9, md: 1.25 }, fontSize: 12.5 } }}
                     aria-label="Configure the build or look at its results"
                     // always in the header: where focus goes back to when what it was on has gone
                     data-focus-fallback=""
@@ -256,12 +265,25 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
 
                 {note_in_bar && <Box sx={{ flex: '1 1 0', minWidth: 0 }}>{noteNode(true)}</Box>}
 
+                {/* On narrow screens, start Row 2 after identity, paste, generate and menu. */}
+                <Box aria-hidden sx={{ display: { xs: 'block', sm: 'none' }, flexBasis: '100%', height: 0, order: 5 }} />
+
                 {/* the actions wrap together and stay on the right, instead of one dropping to a row of its own */}
-                <Box sx={{ gridArea: 'actions', display: 'flex', flexWrap: { xs: 'wrap', sm: 'nowrap' }, alignItems: 'center', justifyContent: 'flex-end', gap: 1,
+                <Box sx={{ gridArea: 'actions', display: { xs: 'contents', sm: 'flex' }, flexWrap: { sm: 'nowrap' }, alignItems: 'center', justifyContent: 'flex-end', gap: { sm: 0.5, md: 1 },
                     '& .MuiButton-root': { whiteSpace: 'nowrap' } }}>
+                    {view_switch && <Box sx={{ display: { xs: 'inline-flex', sm: 'contents' }, order: { xs: 7, sm: 0 } }}>{view_switch}</Box>}
+                    {build_state && <Box sx={{ display: { xs: 'inline-flex', sm: 'contents' }, order: { xs: 8, sm: 0 }, '& .MuiButton-root': { whiteSpace: 'nowrap' } }}>{build_state}</Box>}
+                    {has_state && <Box sx={{ display: { xs: 'inline-flex', sm: 'contents' }, order: { xs: 8, sm: 0 } }}>{chip_node}</Box>}
                     {/* the note under the buttons says where they go instead of checking; it describes both, and is their
                         tooltip too. Above the buttons, so that the tooltip does not cover the note it repeats */}
-                    <Tooltip title={note?.text ?? CHECK_TEXT.checkOnlyTooltip} arrow describeChild placement="top" slotProps={{ popper: { disablePortal: true } }}>
+                    <Tooltip
+                        title={has_state
+                            ? (layout_blocked_reason === 'empty' ? CHECK_TEXT.layoutCheckEmptyTooltip
+                                : layout_blocked_reason === 'reading' ? CHECK_TEXT.layoutUpdatingTooltip
+                                    : layout_blocked_reason === 'problems' || layout_read_failed || invalid_rate ? CHECK_TEXT.layoutCheckBlockedTooltip
+                                        : note?.text ?? CHECK_TEXT.checkOnlyTooltip)
+                            : (note?.text ?? CHECK_TEXT.checkOnlyTooltip)}
+                        arrow describeChild placement="top" slotProps={{ popper: { disablePortal: true } }}>
                         {/* a disabled button fires no events, so the tooltip listens on the wrapper */}
                         <Box component="span" sx={{ display: { xs: 'none', lg: 'inline-flex' } }}>
                             <Button
@@ -273,16 +295,24 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                                     pressed_at_ref.current = performance.now();
                                     onCheckOnly();
                                 }}
-                                disabled={busy || invalid_rate}
-                                aria-describedby={note ? ELEMENT_IDS.blockReason : undefined}
+                                disabled={busy || invalid_rate || layout_blocked_reason !== null || layout_read_failed}
+                                aria-describedby={note || layout_blocked_reason === 'problems' || layout_read_failed ? ELEMENT_IDS.blockReason : undefined}
                                 startIcon={checking === 'check-only' ? <CircularProgress size={16} color="inherit" aria-hidden /> : undefined}
                             >
                                 {checking === 'check-only' ? CHECK_TEXT.checking : CHECK_TEXT.checkOnly}
                             </Button>
                         </Box>
                     </Tooltip>
-                    <Tooltip title={refused ? CHECK_TEXT.generateRefusedTooltip : note?.text ?? (invalid_rate ? CHECK_TEXT.generateRefusedTooltip : CHECK_TEXT.generateTooltip)} arrow describeChild placement="top" slotProps={{ popper: { disablePortal: true } }}>
-                        <span>
+                    <Tooltip
+                        title={has_state
+                            ? (layout_read_failed ? CHECK_TEXT.layoutReadFailedTooltip
+                                : layout_blocked_reason === 'empty' ? CHECK_TEXT.layoutEmptyTooltip
+                                    : layout_blocked_reason === 'reading' ? CHECK_TEXT.layoutUpdatingTooltip
+                                        : refused || invalid_rate || layout_blocked_reason === 'problems' ? CHECK_TEXT.layoutGenerateRefusedTooltip
+                                            : note?.text ?? CHECK_TEXT.generateTooltip)
+                            : (refused ? CHECK_TEXT.generateRefusedTooltip : note?.text ?? (invalid_rate ? CHECK_TEXT.generateRefusedTooltip : CHECK_TEXT.generateTooltip))}
+                        arrow describeChild placement="top" slotProps={{ popper: { disablePortal: true } }}>
+                        <Box component="span" sx={{ display: { xs: 'inline-flex', sm: 'inline' }, order: { xs: 3, sm: 0 }, '& .MuiButton-root': { whiteSpace: 'nowrap' } }}>
                             {/* filled only when it is the next step (generateFilled); a blank build has problems, so there
                                 the next step is the recipe (or the intro card's Paste) and Generate is outlined */}
                             <Button
@@ -291,17 +321,18 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                                 size="small"
                                 onClick={onGenerate}
                                 color={generate_filled ? 'secondary' : 'inherit'}
-                                // refused, or a rate that cannot be used: the count chip beside the buttons says what, and the tooltip why it is off
-                                disabled={busy || refused || invalid_rate}
-                                aria-describedby={note || refused || invalid_rate ? ELEMENT_IDS.blockReason : undefined}
+                                // refused, or a rate that cannot be used: the count chip beside the buttons says what, and the tooltip why it is off;
+                                // after a failed read or coverage check in Layout, Generate stays on to try again
+                                disabled={busy || (!layout_read_failed && (refused || invalid_rate)) || layout_blocked_reason !== null}
+                                aria-describedby={note || refused || invalid_rate || layout_blocked_reason === 'problems' || layout_read_failed ? ELEMENT_IDS.blockReason : undefined}
                                 startIcon={is_loading || checking === 'generate' ? <CircularProgress size={16} color="inherit" aria-hidden /> : undefined}
                             >
                                 {is_loading ? CHECK_TEXT.generating : checking === 'generate' ? CHECK_TEXT.checking : CHECK_TEXT.generate}
                             </Button>
-                        </span>
+                        </Box>
                     </Tooltip>
                     {blueprint_string && (
-                        <>
+                        <Box component="span" sx={{ display: { xs: 'inline-flex', sm: 'contents' }, order: { xs: 9, sm: 0 }, '& .MuiButton-root': { whiteSpace: 'nowrap' } }}>
                             {selected_label && !identity && !note_in_bar && (
                                 <Typography
                                     variant="body2"
@@ -340,14 +371,14 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                                     {copied ? 'Copied' : short_copy_label}
                                 </Button>
                             </Tooltip>
-                        </>
+                        </Box>
                     )}
                 </Box>
-                <Box sx={{ gridArea: 'menu', justifySelf: 'end' }}>{menu}</Box>
+                <Box sx={{ gridArea: 'menu', justifySelf: 'end', order: { xs: 4, sm: 0 } }}>{menu}</Box>
             </Toolbar>
-            {(problems.length > 0 && !start_here || chip || blueprint_string && (stale_for || rate_warning)) && (
+            {(!has_state && (problems.length > 0 && !start_here || chip) || blueprint_string && (stale_for || rate_warning)) && (
                 <Box sx={{ px: 2, pb: 1, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-                    {problems.length > 0 && !start_here && (
+                    {!has_state && problems.length > 0 && !start_here && (
                         <Chip
                             size="small"
                             variant="outlined"
@@ -364,14 +395,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                             }}
                         />
                     )}
-                    {chip && !(chip.color === 'error' && problems.length > 0) && (
-                        <Chip
-                            size="small"
-                            variant="outlined"
-                            label={chip.label}
-                            color={chip.color}
-                        />
-                    )}
+                    {!has_state && chip_node}
                     {blueprint_string && (stale_for || rate_warning) && <Typography id={copy_warning_id} variant="body2" color="warning">
                         {stale_for ? STALE_COPY_TOOLTIP : rate_warning}
                     </Typography>}

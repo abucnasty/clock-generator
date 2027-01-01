@@ -24,7 +24,7 @@ import type { InserterHandSeries, StockRecording } from "../wake-ups/machine-sto
 import type { InserterCounters } from "../wake-ups/inserter-counters";
 import { clockWindowsOf, rangesOfWindowPart, windowRangesOf } from "../run-log/timetable";
 import * as unclocked from "../plan/unclocked-run";
-import { editedGroupsHoldMargin, marginOf, tightenInPasses, tightenVerifiedClock } from "./tighten-verified-clock";
+import { editedGroupsHoldMargin, marginOf, preTightenInPasses, tightenInPasses, tightenVerifiedClock } from "./tighten-verified-clock";
 import { canCloseWindow, hasLateOpenings, withLateOpenings, proposeTightenedWindows, repeatClassesOf } from "./tighten-verified-clock-proposals";
 import { costKey } from "../search";
 import { screenTightening } from "../search/ordinary/tightening";
@@ -1402,6 +1402,121 @@ describe("second stock pass", () => {
                 several.mockRestore();
             }
         });
+
+        it("keeps a first-pass checkpoint above the limit when a later pass from it can reach below the limit (live and prescreened)", async () => {
+            // Original has 24 enabled ticks (cost 120). Each pass proposes -1 tick (B: 22 enabled -> 110) and -2 ticks (A: 20 enabled -> 100).
+            // Set limit = 105: A (100 < 105) and its second pass (80/90) fail acceptance; B (110 >= 105) holds, and a second pass from B reaches 100/90 (< 105) and holds.
+            const edits = vi.spyOn(proposals, "proposeTightenedWindows").mockImplementation(({ selected }) =>
+                Object.entries(selected.clock_windows).map(([wid, ranges]) =>
+                    ({ ids: [wid], cands: [1, 2].map(ticks => ranges.map(it => ({ start: it.start, end: it.end - ticks }))) })));
+            const limit = costKey({ wake_ups_per_minute: 105 });
+            try {
+                // Live tightenInPasses path
+                let first_pass = 0;
+                const live = await run(pass => pass === 1 ? ++first_pass === 2 : pass === 2, { decisions: { fewer_wake_ups_than: limit } });
+                expect(live.result).not.toBeNull();
+                expect(5 * enabledOf(live.result!.clock_windows[live.id])).toBeLessThan(105);
+
+                // Prescreened reuse path (preTightenInPasses -> tightenInPasses with prescreened)
+                const fixture = await machineInput(period, 0);
+                const { config, id, inserter_id, stockFor, checkOf, selectedOf, ledger } = fixture;
+                const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, _config, windows) => {
+                    const ranges = windowRangesOf(windows)[id];
+                    return { result: {} as checks.AsBuiltRun["result"], check: checkOf(5 * enabledOf(ranges), true), stock: stockFor(ranges) };
+                });
+                const margin = holdingShifts();
+                const stubs = stubExport(period, [[inserter_id]]);
+                try {
+                    const selected = selectedOf(original, 5 * enabledOf(original));
+                    const pre = preTightenInPasses({ config, selected, options: {}, logger: quiet },
+                        made => made, made => selectedOf(made.clock_windows[id], 5 * enabledOf(made.clock_windows[id])));
+                    expect(pre.value).toBeNull();
+                    expect(pre.prescreened).toBeDefined();
+                    let first_prescreened = 0;
+                    const seen_from: TightenSelectedInput[] = [];
+                    const reused = tightenInPasses(
+                        { config, selected: { ...selected, fewer_wake_ups_than: limit, prescreened: pre.prescreened }, options: {}, logger: quiet },
+                        (made, from) => {
+                            if (!seen_from.includes(from)) seen_from.push(from);
+                            const pass_index = seen_from.indexOf(from);
+                            if (pass_index === 0) return null; // second pass from A refused
+                            if (pass_index === 1) return ++first_prescreened === 2 ? made : null; // A refused, B accepted
+                            return made; // second pass from B accepted
+                        },
+                        made => selectedOf(made.clock_windows[id], 5 * enabledOf(made.clock_windows[id])),
+                    );
+                    expect(reused).not.toBeNull();
+                    expect(5 * enabledOf(reused!.clock_windows[id])).toBeLessThan(105);
+                } finally {
+                    for (const spy of [replay, margin, ...stubs, ledger]) spy.mockRestore();
+                }
+            } finally {
+                edits.mockRestore();
+            }
+        });
+    });
+
+    describe("pre-composition tightening and prescreened reuse", () => {
+        it("returns a 0-wakeup clock directly when pre-tighten reaches 0", async () => {
+            const fixture = await machineInput(period, 0);
+            const { config, id, inserter_id, stockFor, checkOf, selectedOf, ledger } = fixture;
+            const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, _config, windows) => {
+                const ranges = windowRangesOf(windows)[id];
+                const wake = enabledOf(ranges) < enabledOf(original) ? 0 : 5 * enabledOf(ranges);
+                return { result: {} as checks.AsBuiltRun["result"], check: checkOf(wake, true), stock: stockFor(ranges) };
+            });
+            const margin = holdingShifts();
+            const stubs = stubExport(period, [[inserter_id]]);
+            try {
+                const out = preTightenInPasses({ config, selected: selectedOf(original, 5 * enabledOf(original)), options: {}, logger: quiet },
+                    made => made, () => undefined, () => 0);
+                expect(out.value).not.toBeNull();
+                expect(out.prescreened).toBeUndefined();
+            } finally {
+                for (const spy of [replay, margin, ...stubs, ledger]) spy.mockRestore();
+            }
+        });
+
+        it("returns prescreened checkpoints when none reaches 0, and reuses them without re-screening", async () => {
+            const fixture = await machineInput(period, 0);
+            const { config, id, inserter_id, stockFor, checkOf, selectedOf, ledger } = fixture;
+            let pass_two_holds = false;
+            const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, _config, windows) => {
+                const ranges = windowRangesOf(windows)[id];
+                const wake = 5 * enabledOf(ranges);
+                if (ledger.mock.calls.length > 1) pass_two_holds = true;
+                const holds = pass_two_holds || 3 * enabledOf(ranges) >= 2 * enabledOf(original);
+                return { result: {} as checks.AsBuiltRun["result"], check: checkOf(wake, holds), stock: stockFor(ranges) };
+            });
+            const margin = holdingShifts();
+            const stubs = stubExport(period, [[inserter_id]]);
+            try {
+                const selected = selectedOf(original, 5 * enabledOf(original));
+                const pre = preTightenInPasses({ config, selected, options: {}, logger: quiet },
+                    made => made, made => selectedOf(made.clock_windows[id], 5 * enabledOf(made.clock_windows[id])));
+                expect(pre.value).toBeNull();
+                expect(pre.prescreened).toBeDefined();
+                const fewest = pre.prescreened!.fewest_wake_ups!;
+                expect(fewest).toBeGreaterThan(0);
+
+                // When the target bound is at or below fewest_wake_ups, tightenInPasses skips with zero replay calls.
+                replay.mockClear();
+                ledger.mockClear();
+                const skipped = tightenInPasses({ config, selected: { ...selected, fewer_wake_ups_than: fewest, prescreened: pre.prescreened }, options: {}, logger: quiet },
+                    made => made, made => selectedOf(made.clock_windows[id], 5 * enabledOf(made.clock_windows[id])));
+                expect(skipped).toBeNull();
+                expect(replay).not.toHaveBeenCalled();
+
+                // When the target bound allows it, tightenInPasses confirms directly without any stock capture or screening.
+                const confirmed = tightenInPasses({ config, selected: { ...selected, fewer_wake_ups_than: fewest + 1, prescreened: pre.prescreened }, options: {}, logger: quiet },
+                    made => made, made => selectedOf(made.clock_windows[id], 5 * enabledOf(made.clock_windows[id])));
+                expect(confirmed).not.toBeNull();
+                expect(ledger).not.toHaveBeenCalled();
+                expect(replay.mock.calls.every(args => args[5] === trialCore.FULL_CHECK_START_PHASES)).toBe(true);
+            } finally {
+                for (const spy of [replay, margin, ...stubs, ledger]) spy.mockRestore();
+            }
+        });
     });
 
     it("keeps the decisions of the steps that made the windows on the tightened clock", async () => {
@@ -1476,13 +1591,15 @@ describe("late openings in the passes", () => {
     });
 
     it.each([
-        { windows: "far apart", start: 17, confirms: false },
-        { windows: "close enough to be merged", start: 2, confirms: true },
-    ])("with a clock to beat and windows $windows, confirms: $confirms", async ({ start, confirms }) => {
+        { windows: "far apart", start: 17, merged_cost: 0, confirms: false },
+        { windows: "close enough to be merged, but merged clock still has wakeups", start: 2, merged_cost: 120, confirms: false },
+        { windows: "close enough to be merged and merged clock reaches zero", start: 2, merged_cost: 0, confirms: true },
+    ])("with a clock to beat and windows $windows, confirms: $confirms", async ({ start, merged_cost, confirms }) => {
         const config = await loadConfigFromFile(config_paths.ACCUMULATOR_320);
         const windows: SerializableClockWindows = { "inserter:6": [{ start: 1, end: 13 }], "inserter:8": [{ start, end: start + 12 }] };
         const ids = Object.keys(windows);
-        const costOf = (it: SerializableClockWindows) => 5 * ids.reduce((sum, id) => sum + enabledOf(it[id]), 0);
+        const costOf = (it: SerializableClockWindows) => JSON.stringify(it["inserter:6"]) === JSON.stringify(it["inserter:8"])
+            ? merged_cost : 5 * ids.reduce((sum, id) => sum + enabledOf(it[id]), 0);
         const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
             from_tick: period, to_tick: 3 * period, ticks: 2 * period, wake_ups: 2, wake_ups_per_minute: 300, rows: ids.map(id => ledgerRow(id)),
         });
@@ -1494,7 +1611,7 @@ describe("late openings in the passes", () => {
         const margin = holdingShifts();
         const stubs = stubExport(period, [[6], [8]]);
         try {
-            // no clock screens with fewer than 1; a merge after the confirmation may still give one
+            // no clock screens with fewer than 1; a merge after the confirmation may still give one if the merged clock screens below 1
             const selected = { ...coordinatedSelected(period, windows, costOf(windows), [6, 8]), fewer_wake_ups_than: 1 };
             const result = tightenInPasses({ config, selected, options: {}, logger: quiet }, made => made, () => undefined);
             expect(replay.mock.calls.some(([kind]) => kind === "screen")).toBe(true);

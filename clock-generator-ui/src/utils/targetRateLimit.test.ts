@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { configSampleFiles } from 'clock-generator/test-data';
 import { itemRef } from 'clock-generator/light';
 import type { TargetCounts } from './targetCounts';
-import { highestRoundedRate, highestSetpointOf, isTargetAboveMax, machinesMaxOf, maxRateText, rateMaxOf, targetRateLineOf, totalMachineCapacity, type MachinesMax, resultComesBack } from './targetRateLimit';
+import { maxRateText } from './numberText';
+import { highestRoundedRate, highestSetpointOf, isTargetAboveMax, machinesMaxOf, rateMaxOf, targetRateLineOf, totalMachineCapacity, type MachinesMax, resultComesBack } from './targetRateLimit';
 import { installBrowserSimulatorForTests } from '../test/browserSimulator';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import {

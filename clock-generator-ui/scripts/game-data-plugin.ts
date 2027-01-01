@@ -5,7 +5,9 @@
 // served with an older engine's data fails on any section the engine has gained since.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import type { FactorioData } from 'clock-generator/browser';
 import type { Plugin } from 'vite';
+import { buildExampleLayout, exampleAnswersPath, exampleBlueprintPath, type ExampleAnswers } from './example-layout.ts';
 import { EXAMPLES } from './examples.ts';
 
 const DATA = new URL(import.meta.resolve('clock-generator/resources/data-filtered.json'));
@@ -13,25 +15,45 @@ const sample = (path: string) => new URL(import.meta.resolve(`clock-generator/re
 const PUBLIC = new URL('../public/', import.meta.url);
 
 /** The generator's files this copies, which the dev server watches */
-const SOURCES = [DATA, ...EXAMPLES.map(({ path }) => sample(path))].map((url) => fileURLToPath(url));
+const SOURCES = [
+    DATA,
+    ...EXAMPLES.flatMap(({ path }) => [sample(path), sample(exampleBlueprintPath(path)), sample(exampleAnswersPath(path))]),
+].map((url) => fileURLToPath(url));
 
 const count = (list: unknown) => (Array.isArray(list) ? list.length : 0);
 
+function readRequiredSample(path: string): string {
+    const source = sample(path);
+    if (!existsSync(source)) {
+        throw new Error(`game data: the example file ${path} is missing from clock-generator/resources/config-samples/`);
+    }
+    return readFileSync(source, 'utf8');
+}
+
 function copyGameData(): void {
     copyFileSync(DATA, new URL('data-filtered.json', PUBLIC));
+    const data = JSON.parse(readFileSync(DATA, 'utf8')) as FactorioData;
 
     const examples = new URL('examples/', PUBLIC);
     rmSync(examples, { recursive: true, force: true });
     mkdirSync(examples, { recursive: true });
     const manifest = EXAMPLES.map(({ id, path }) => {
-        const source = sample(path);
-        if (!existsSync(source)) {
-            throw new Error(`game data: the example build ${path} is missing from clock-generator/resources/config-samples/`);
-        }
-        const text = readFileSync(source, 'utf8');
+        const text = readRequiredSample(path);
         const config = JSON.parse(text);
         const file = `${id}.json`;
         writeFileSync(new URL(file, examples), text);
+
+        const blueprint_text = readRequiredSample(exampleBlueprintPath(path));
+        const answers = JSON.parse(readRequiredSample(exampleAnswersPath(path))) as ExampleAnswers;
+        const layout = buildExampleLayout(id, blueprint_text, answers, data);
+        const setpointKey = (setpoint: { item: unknown; items_per_second: unknown; counts?: string }) =>
+            JSON.stringify({ item: setpoint.item, items_per_second: setpoint.items_per_second, counts: setpoint.counts ?? 'made' });
+        if (setpointKey(config.setpoint) !== setpointKey(layout.build.setpoint)) {
+            throw new Error(`game data: example layout ${id} setpoint does not match ${path}`);
+        }
+        const layout_file = `${id}-layout.json`;
+        writeFileSync(new URL(layout_file, examples), JSON.stringify(layout.build));
+
         return {
             id,
             file,
@@ -43,6 +65,10 @@ function copyGameData(): void {
             inserters: count(config.inserters),
             belts: count(config.belts),
             chests: count(config.chests),
+            layout: {
+                file: layout_file,
+                ...layout.counts,
+            },
         };
     });
     writeFileSync(new URL('index.json', examples), `${JSON.stringify(manifest, null, 2)}\n`);

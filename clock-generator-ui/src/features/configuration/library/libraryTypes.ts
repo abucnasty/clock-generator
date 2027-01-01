@@ -2,7 +2,7 @@ import type { BuildMeta, ConflictState, SavedBuildProblem } from '@/utils/buildL
 import type { ConfigFormData } from '@/utils/configForm/formData';
 
 
-/** A saved build that is not read for its format, as Your configurations lists it */
+/** A saved build that is not read for its format, as Your builds lists it */
 export interface RefusedBuild {
     problem: SavedBuildProblem;
     /** As saved, for Download */
@@ -22,6 +22,8 @@ export interface BuildLibrary {
     openBuild: (id: string) => Promise<boolean>;
     /** Opens a new blank build; gives its row */
     newBuild: () => BuildMeta;
+    /** Opens `form` as a new build once it is saved and listed; null, with the open build left as it is, when it cannot be */
+    addSavedBuild: (form: ConfigFormData, name: string | null) => BuildMeta | null;
     /** Opens a copy of the open build; gives its row */
     duplicateBuild: () => BuildMeta;
     /** Null names it after its target recipe */

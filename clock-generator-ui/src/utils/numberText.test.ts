@@ -101,8 +101,8 @@ describe('shownNumberText', () => {
 });
 
 describe('maxRateLabel', () => {
-    it('gives the rate to 2 decimals', () => {
-        expect(maxRateLabel(22.96874920527133, locale)).toBe('max 22.97/s');
+    it('rounds the maximum rate down to 2 decimals', () => {
+        expect(maxRateLabel(22.96874920527133, locale)).toBe('max 22.96/s');
     });
 });
 

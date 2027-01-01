@@ -85,9 +85,10 @@ function validateBuildViewContext(value: unknown): BuildViewContext {
         entityConfigKey: text(v.entityConfigKey) ? v.entityConfigKey : null, position };
 }
 export const contextKeyOf = (build_id: string) => `clock-generator-view-context:${build_id}`;
-export function readBuildViewContext(storage: Pick<Storage, 'getItem'> | null, build_id: string): BuildViewContext {
-    try { const saved = storage?.getItem(contextKeyOf(build_id)); return saved && saved.length <= MAX_TEXT ? validateBuildViewContext(JSON.parse(saved)) : defaultBuildViewContext(); }
-    catch { return defaultBuildViewContext(); }
+export function readBuildViewContext(storage: Pick<Storage, 'getItem'> | null, build_id: string, first_view: BuildViewContext['configView'] = 'list'): BuildViewContext {
+    const first = { ...defaultBuildViewContext(), configView: first_view };
+    try { const saved = storage?.getItem(contextKeyOf(build_id)); return saved && saved.length <= MAX_TEXT ? validateBuildViewContext(JSON.parse(saved)) : first; }
+    catch { return first; }
 }
 export function writeBuildViewContext(storage: Pick<Storage, 'setItem'> | null, build_id: string, value: BuildViewContext): void {
     try { storage?.setItem(contextKeyOf(build_id), JSON.stringify(validateBuildViewContext(value))); } catch { /* Navigation still works when storage is blocked/full. */ }

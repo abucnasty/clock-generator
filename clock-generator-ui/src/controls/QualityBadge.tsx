@@ -30,10 +30,11 @@ function QualityBadge({ quality, size, svg }: { quality: string | undefined; siz
 
 /** A quality dropdown, each quality with the game's pip before its name */
 export function QualityField(props: {
-    label?: string; value: Quality | undefined; input_aria_label: string; sx?: SxProps<Theme>;
+    label?: string; value: Quality | undefined; input_aria_label: string; placeholder?: string; sx?: SxProps<Theme>;
 } & ({ automatic: true; onChange: (quality: Quality | undefined) => void } | { automatic?: false; onChange: (quality: Quality) => void })) {
-    const { label = 'Quality', value, input_aria_label, sx } = props;
-    return <SelectField label={label} shrink value={value ?? (props.automatic ? AUTOMATIC : 'normal')}
+    const { label = 'Quality', value, input_aria_label, placeholder, sx } = props;
+    const shown = value ?? (props.automatic ? AUTOMATIC : placeholder !== undefined ? undefined : 'normal');
+    return <SelectField label={label} shrink value={shown} placeholder={placeholder}
         options={props.automatic ? AUTOMATIC_QUALITIES : MACHINE_QUALITIES} input_aria_label={input_aria_label} sx={sx}
         onChange={quality => {
             if (props.automatic) props.onChange(quality === AUTOMATIC ? undefined : quality);

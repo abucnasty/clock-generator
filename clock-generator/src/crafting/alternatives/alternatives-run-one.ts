@@ -613,7 +613,7 @@ export function runAlternativeOfWithModel(
             && output.chest_drills === result.chest_drills && output.always_on_reasons === result.always_on_reasons;
         bindOutputControls(final, planned, same_routes ? routes
             : entityRoutesOf(entity_registry, output, clocked, strategy, definition.beside_sources), clocked);
-        if (recording()) {
+        if (recording() && !definition.skip_merge) {
             const source = tried_as.result;
             const copies_skipped = !tried_as.held || config.overrides?.disturbance_trials_on_copies === false
                 || !!sharedLaneCheck(tried_as)?.losses.length || tried_as.loss.disturbance_trial?.survives !== true;
@@ -651,7 +651,7 @@ export function runAlternativeOfWithModel(
     logger.log(`Clock "${label}": windows=${inserter_window_count} verdict=${exact.verdict} stable=${disturbance_trial?.survives ?? "not tried"} as-built=${as_built?.actual_output_items}/${expected_output_items} planned=${actual_output_items} belt=${clockBeltLabel(belt) || "none"}`);
     if (result.simulation_duration.exact_ticks ? result.simulation_duration.exact_ticks.denominator === 1 : Number.isInteger(window_cycle_ticks)) {
         // A separate pass after the maker's own checks. A rejected merge never changes its verification cache or listing.
-        if (merged || currentRegionScope() !== undefined || exact.verdict !== "stable"
+        if (merged || definition.skip_merge || currentRegionScope() !== undefined || exact.verdict !== "stable"
             || exact.assessment.disturbance_trial?.survives !== true) return list(exact);
         const on = used.planned_on ?? config;
         let kept = exact;

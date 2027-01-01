@@ -4,12 +4,13 @@
  * leave the lane the inserter takes from; an answer above 0 makes that lane an export at that rate.
  *
  * This reads the narrowest shape of a throttle. An inserter is a throttle when it takes from the lane next to it
- * (a near lane is read), has no filter, and drops into an infinity chest with no filter that removes every item; no
- * inserter takes from the chest and no loader reaches it; every inserter that drops into the chest is a throttle too;
- * and no inserter other than a throttle takes from that lane downstream of it, on the same line. Where the line
- * downstream cannot be followed to its end, the inserter is not a throttle.
+ * (a near lane is read, and the inserter is not in front of the last tile of a belt, where it takes from both lanes),
+ * has no filter, and drops into an infinity chest with no filter that removes every item; no inserter takes from the
+ * chest and no loader reaches it; every inserter that drops into the chest is a throttle too; and no inserter other
+ * than a throttle takes from that lane downstream of it, on the same line. Where the line downstream cannot be
+ * followed to its end, the inserter is not a throttle.
  */
-import type { BlueprintEntityRead } from "./blueprint-entities";
+import { entitiesByNumber, ofKind, type BuildEntity } from "./build-entity";
 import type { BeltPickup, BuildGeometry } from "./geometry-paths";
 import type { BeltPiece, BuildWorld } from "./world";
 
@@ -23,6 +24,9 @@ export type Throttle = {
     line: number;
     lane: 1 | 2;
 };
+
+/** The one lane that a pickup takes from; null where it may take from either */
+const laneTakenBy = ({ near_lane, pickup_layout }: BeltPickup): 1 | 2 | null => (pickup_layout.value === "front-straight-end" ? null : near_lane.value);
 
 /** The pieces from `start` downstream to the end of the blueprint's belt, `start` included; null where the way is not one line to an end */
 function downstreamOf(world: BuildWorld, start: BeltPiece): Set<number> | null {
@@ -52,10 +56,10 @@ function downstreamOf(world: BuildWorld, start: BeltPiece): Set<number> | null {
 export function throttlesOf(
     world: BuildWorld,
     geometry: BuildGeometry,
-    entities: readonly BlueprintEntityRead[],
+    entities: readonly BuildEntity[],
     laneLinesOf: (line: number) => readonly (1 | 2)[],
 ): Throttle[] {
-    const read = new Map(entities.map((e) => [e.entity_number, e]));
+    const read = entitiesByNumber(entities);
     const line_of_piece = new Map<number, number>();
     for (const line of geometry.lines) for (const piece of line.pieces) line_of_piece.set(piece, line.first);
     const ends_of = new Map(geometry.ends.map((e) => [e.inserter, e]));
@@ -72,18 +76,18 @@ export function throttlesOf(
     }
 
     const voids = (chest: number): boolean => {
-        const settings = read.get(chest)?.infinity;
+        const settings = ofKind(read.get(chest), "chest")?.infinity;
         return world.entity(chest)?.prototype === "infinity-container" && settings !== undefined && settings.filters.length === 0 && settings.remove_unfiltered_items;
     };
     const unfiltered = (inserter: number): boolean => {
-        const e = read.get(inserter);
+        const e = ofKind(read.get(inserter), "inserter");
         return e !== undefined && !e.use_filters && e.filters.length === 0;
     };
 
     type Candidate = { pickup: BeltPickup; chest: number; line: number; lane: 1 | 2; downstream: Set<number> };
     const candidates: Candidate[] = [];
     for (const pickup of geometry.pickups) {
-        const lane = pickup.near_lane.value;
+        const lane = laneTakenBy(pickup);
         const end = ends_of.get(pickup.inserter);
         const sink = end?.sink;
         const piece = world.piece(pickup.piece);
@@ -103,8 +107,8 @@ export function throttlesOf(
         const inserters = new Set(kept.map((c) => c.pickup.inserter));
         const next = kept.filter((c) => {
             if ((droppers.get(c.chest) ?? []).some((n) => !inserters.has(n))) return false;
-            // a taker of its lane downstream, other than a throttle (a pickup with no near lane may take from either lane)
-            return !geometry.pickups.some((p) => !inserters.has(p.inserter) && c.downstream.has(p.piece) && (p.near_lane.value === null || p.near_lane.value === c.lane));
+            // a taker of its lane downstream, other than a throttle
+            return !geometry.pickups.some((p) => !inserters.has(p.inserter) && c.downstream.has(p.piece) && [null, c.lane].includes(laneTakenBy(p)));
         });
         changed = next.length !== kept.length;
         kept = next;

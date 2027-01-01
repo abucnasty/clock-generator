@@ -345,11 +345,9 @@ function filterModeProblem(inserter: ScopedInserter): string | null {
         + "the items it moves, in the game and paste the blueprint again, or in the configuration";
 }
 
-/**
- * Checks the pickup cell when the build is available and refuses filter modes the source cannot use.
- */
-export function assertInserterInScope(id: number, inserter: ScopedInserter, config?: BeltPickupCellConfig): void {
-    const problem = (config?.belts === undefined ? null : beltPickupKindProblem(config, inserter)) ?? filterModeProblem(inserter);
+/** Refuses filter modes the source cannot use. */
+export function assertInserterInScope(id: number, inserter: ScopedInserter): void {
+    const problem = filterModeProblem(inserter);
     if (problem) throw new Error(`Inserter ${id}: ${problem}`);
 }
 
@@ -744,27 +742,32 @@ export function insertersScopeProblem(config: BeltPickupSinkConfig): string | nu
     return texts.length === 0 ? null : texts.join(" ");
 }
 
-/**
- * The refusal of the first inserter that is out of scope, named by its id, or null when none is. A belt pickup by a
- * prototype or quality the model does not run at all is refused for that.
- */
+/** The refusal of the first inserter that is out of scope, named by its id, or null when none is. */
 function firstInserterProblem(config: BeltPickupSinkConfig): string | null {
     // the whole build's refusal first: a pickup kind's advice (take from this belt with a legendary stack inserter) does not fit an inserter that drops where a belt pickup cannot
     const belt_to_non_machine = beltPickupSinkRefusal(config);
     if (belt_to_non_machine) return belt_to_non_machine.message;
     for (const [index, inserter] of config.inserters.entries()) {
-        const id = inserter.id ?? index + 1;
-        try {
-            const source = inserter.source;
-            const problem = pickupOutOfScopeProblem(source)
-                ?? (source.pickup_layout === "front-straight-end" ? frontEndPickupProblem(inserter, config.belts?.find(belt => belt.id === source.id)) : null)
-                ?? beltPickupKindProblem(config, inserter) ?? filterModeProblem(inserter);
-            if (problem) return pickupProblemOf(id, source, problem);
-        } catch (error) {
-            return `Inserter ${id}: ${error instanceof Error ? error.message : String(error)}`;
-        }
+        const problem = inserterScopeProblem(config, inserter, inserter.id ?? index + 1);
+        if (problem !== null) return problem;
     }
     return null;
+}
+
+/**
+ * Why one inserter is out of scope, named by its id, or null when it is not. A belt pickup by a prototype or quality the
+ * model does not run at all is refused for that.
+ */
+export function inserterScopeProblem(config: BeltPickupSinkConfig, inserter: ScopedInserter, id: number): string | null {
+    try {
+        const source = inserter.source;
+        const problem = pickupOutOfScopeProblem(source)
+            ?? (source.pickup_layout === "front-straight-end" ? frontEndPickupProblem(inserter, config.belts?.find(belt => belt.id === source.id)) : null)
+            ?? beltPickupKindProblem(config, inserter) ?? filterModeProblem(inserter);
+        return problem ? pickupProblemOf(id, source, problem) : null;
+    } catch (error) {
+        return `Inserter ${id}: ${error instanceof Error ? error.message : String(error)}`;
+    }
 }
 
 /**

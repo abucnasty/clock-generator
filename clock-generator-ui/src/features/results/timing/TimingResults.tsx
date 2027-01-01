@@ -48,6 +48,7 @@ import { LONGER_CHECK_TONE, longerCheckDisplayOf, prismEstimateText, prismUncert
 import { LayoutDock } from './LayoutDock';
 import { FlowReplay } from './FlowReplay';
 import { SelectField } from '@/controls/SelectField';
+import type { BuildPicture } from '@/utils/layoutBuildPicture';
 import { DEFAULT_INSPECTION, type TimelineInspection } from '@/utils/timelineInspection';
 import { HOVER, MISS, OTHER, TimingChart, type Hover, type LaneChip } from './TimingChart';
 import { ticks as ticksText, tiledRows, type CompareTags, type Missed } from './chartLogic';
@@ -242,6 +243,8 @@ interface TimingResultsProps {
     /** Optional action rendered inside the selected clock's header controls (supplied by the workspace). */
     longer_check_action?: ReactNode;
     config: Config | null;
+    /** The picture of a build that is edited on its layout, as the clocks were made for it; none: the build is drawn from `config` */
+    build_picture?: BuildPicture | null;
     running: boolean;
     details: ReactNode;
     diagnostics_attention?: boolean;
@@ -496,7 +499,7 @@ export function TimingResults(props: TimingResultsProps) {
     })();
     const dock_beside = narrow ? false : wide || (build_shown && tall_build);
     const dock_under = narrow ? build_shown : !wide && build_shown && !tall_build;
-    const dock = config && (dock_beside || dock_under) && createPortal(<LayoutDock config={config} install={A.install ?? null} on={on_now} hover={hover} onHover={setHover} pinned={pinned}
+    const dock = config && (dock_beside || dock_under) && createPortal(<LayoutDock config={config} build_picture={props.build_picture ?? null} install={A.install ?? null} on={on_now} hover={hover} onHover={setHover} pinned={pinned}
         onPin={pin} title="Build · Layout" fold_legend={!wide} onPlayerSlot={holdPlayer} />, dock_host);
     const flow_highlight = hover && hover.from === 'chart' ? hover.rows : undefined;
     const flow = (clock: ClockAlternativeView, recording: typeof rec_a, error: string | null, not_recorded: boolean, tag?: string, color?: string) => {

@@ -39,8 +39,7 @@ export function configAtSpeed(config: Config, speed: FixtureBeltSpeed): void {
 }
 
 /** Retain complete evidence when requested, including failed assertions; never overwrite another run. */
-export function speedCapture(name: string) {
-    const root = process.env.BELT_SPEED_CAPTURE_DIR;
+export function speedCapture(name: string, root: string | undefined = process.env.BELT_SPEED_CAPTURE_DIR) {
     const directory = root ? path.resolve(root, name) : fs.mkdtempSync(path.join(os.tmpdir(), "belt-speed-"));
     if (root && fs.existsSync(directory) && fs.readdirSync(directory).length) throw new Error("Use a fresh BELT_SPEED_CAPTURE_DIR");
     fs.mkdirSync(directory, {recursive: true});

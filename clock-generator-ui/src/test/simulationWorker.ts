@@ -61,7 +61,7 @@ export function generatedClocks(messages: readonly unknown[], include_tightening
     return (messages.slice(0, -1) as Response[]).flatMap(response => {
         if (response.type === 'primary-completed') return alternativesOf(response.primary);
         if (response.type !== 'task-completed') return [];
-        if (!include_tightening && response.taskId === 'tighten-selected') return [];
+        if (!include_tightening && (response.taskId === 'tighten-selected' || response.taskId === 'pre-tighten')) return [];
         return alternativesOf(response.run);
     });
 }
@@ -78,8 +78,9 @@ export async function expectRebuiltSelection(loadEngine: () => Promise<Engine>, 
     expect(before.tightenInput).toBeDefined();
     const fresh = await startWorker([]);
     const tightened = await rebuildSelection(config, before.tightenInput!, fresh);
-    expect(generation.find(message => (message as TaskCompletedResponse).taskId === 'tighten-selected'))
-        .toMatchObject({ run: tightened });
+    const tighten_reply = generation.find(message => (message as TaskCompletedResponse).taskId === 'tighten-selected')
+        ?? generation.find(message => (message as TaskCompletedResponse).taskId === 'pre-tighten');
+    expect(tighten_reply).toMatchObject({ run: tightened });
     const rebuilt = tightened?.alternatives[0] ?? before;
     const expected = await withCoreBackend(loadEngine, engine => {
         return selectedBeforeLastStep(engine.generateClockAlternatives(config, { logger: { log() {}, warn() {}, error() {}, debug() {} } }));

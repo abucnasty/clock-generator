@@ -1,5 +1,5 @@
 /** The types of the import's one interface, and the codes of its questions and notes */
-import type { ItemRef, RecipeRef } from "../data/item-ref";
+import type { ItemQuality, ItemRef, RecipeRef } from "../data/item-ref";
 import type { BeltConfig, ChestConfig } from "../config/schema";
 import type { InserterConfig, MachineConfiguration, MiningDrillConfig } from "../config";
 import type { ResearchBlock } from "../config/research-block";
@@ -39,7 +39,41 @@ export interface ImportInputs {
     sectionProduct?: ItemRef;
     /** Skip building `layout.route_pieces` on rechecks of a paste whose static route geometry the caller already cached. */
     omitRouteGeometry?: true;
+    /** The numbers of a saved build (layout-build/numbers.ts). Without them the ids count up in the order of the entity numbers. */
+    numbers?: ImportNumbers;
+    /** What a saved build states for a lane, by `<line>:<lane>`. It wins over what the blueprint shows and over an answer. A paste has none. */
+    lane_values?: Readonly<Record<string, {
+        item?: ItemRef | null;
+        sharing?: (typeof SHARING_ANSWERS)[number];
+        stack_size?: number;
+        supply_rate?: number;
+        export_rate?: number;
+        lane_end?: "dead_end" | "infinite" | "unknown";
+    }>>;
+    /** What a saved build states for a belt line, by its first piece entity number. */
+    belt_overrides?: Readonly<Record<number, { flow_direction?: BeltConfig["flow_direction"] }>>;
+    /** What a saved build states for a drill, by blueprint entity number. `productivity` is the total, including research. */
+    drill_overrides?: Readonly<Record<number, { speed_bonus?: number; productivity?: number; enable_control?: NonNullable<MiningDrillConfig["overrides"]>["enable_control"] }>>;
+    /** What a saved build states for a machine, by blueprint entity number. `productivity` is the total, including research. */
+    machine_overrides?: Readonly<Record<number, { crafting_speed?: number; productivity?: number; energy_consumption_bonus?: number }>>;
+    /** What a saved build states as the fuel of a machine, by blueprint entity number. */
+    machine_fuels?: Readonly<Record<number, ItemRef>>;
+    /** What a saved build states for an inserter, by blueprint entity number. */
+    inserter_overrides?: Readonly<Record<number, {
+        enable_control?: NonNullable<InserterConfig["overrides"]>["enable_control"];
+        front_end_supply?: Extract<InserterConfig["source"], { type: "belt" }>["front_end_supply"];
+    }>>;
+    /** What a saved build states for a vehicle or rocket silo, by blueprint entity number. `productivity` is the total, including research. */
+    chest_overrides?: Readonly<Record<number, {
+        contents?: NonNullable<Extract<ChestConfig, { type: "car" }>["contents"]> | NonNullable<Extract<ChestConfig, { type: "rocket-silo" }>["contents"]>;
+        crafting_speed?: number;
+        productivity?: number;
+        remove_cargo?: boolean;
+    }>>;
 }
+
+/** The id of a row by list and blueprint entity number. Each piece of a belt has the id of its belt. */
+export type ImportNumbers = Readonly<Record<ImportList, Readonly<Record<number, number>>>>;
 
 export type QuestionKind = "drill-ore" | "lane-item" | "lane-export" | "lane-sharing" | "output-end";
 
@@ -58,7 +92,8 @@ export interface ImportQuestion {
     kind: QuestionKind;
     /**
      * The entity asked about and its lane. `label` names it by its place in a list that only the blueprint fixes, from 1:
-     * "Drill 2" among the drills, "Belt 3" among the belt lines that inserters reach. It is never a config id. A
+     * "Drill 2" among the drills, "Belt 3" among the belt lines that inserters reach. It is never a config id. In a saved
+     * build the label has the number of the drill or belt from `numbers`, which is also the id of its row. A
      * `lane-export` question also names the item of the lane, and its answer is the number of items a second that leave the lane, as
      * the text of a number above 0. It is asked only once that item is known: not while the lane's item is asked or depends on an
      * answer, and never for an empty lane.
@@ -90,6 +125,7 @@ export const OUTPUT_END_DEFAULT: OutputEndAnswer = "drain";
 /** The fields of the geometry whose value carries a basis, as a note names them */
 export const GEOMETRY_NOTE_FIELDS = [
     "inserter-ends", "pickup", "drop-line", "belt-direction", "side-load-tiles", "belt-type", "lane-end", "flow-direction", "sharing", "copy-offset",
+    "front-end-supply",
 ] as const;
 export type GeometryNoteField = (typeof GEOMETRY_NOTE_FIELDS)[number];
 
@@ -229,7 +265,8 @@ export type LayoutLine = { first: number; place: number; belt: number | null; la
 export type LayoutDrill = { entity_number: number; place: number; drill: number | null };
 /**
  * An inserter of the lists, or one held back, with the first piece of the line at each of its belt ends (null at an end that
- * is not a belt). The id of a held-back inserter follows the largest id of the inserters of the lists.
+ * is not a belt). The id of a held-back inserter follows the largest id of the inserters of the lists. In a saved build it is
+ * the inserter's own number.
  */
 export type LayoutInserterLines = { entity_number: number; id: number; held_back: boolean; source_line: number | null; sink_line: number | null };
 /**
@@ -261,9 +298,9 @@ export type LeftOutDrillCode = Extract<NoteCode, `drill:${string}` | `drill-left
 
 /**
  * A mining drill of the blueprint that the import leaves out: as the blueprint places it, with the code of the one note that
- * gives the reason. A drill whose ore is still asked is not left out.
+ * gives the reason (and `reason` when a stated value took it out). A drill whose ore is still asked is not left out.
  */
-export type LayoutLeftOutDrill = { entity_number: number; name: string; position: { x: number; y: number }; direction: number; code: LeftOutDrillCode };
+export type LayoutLeftOutDrill = { entity_number: number; name: string; position: { x: number; y: number }; direction: number; code: LeftOutDrillCode; reason?: string };
 
 /** What the layout view can draw; nothing of it is written into the configuration */
 export interface ImportLayout {
@@ -277,7 +314,7 @@ export interface ImportLayout {
     lines: LayoutLine[];
     /** By entity number */
     drills: LayoutDrill[];
-    /** By id */
+    /** By id. In a saved build by entity number: those of the lists, then those held back. */
     inserter_lines: LayoutInserterLines[];
     held_back: LayoutHeldBack;
     /** By entity number: every crafting machine that gets no row */
@@ -305,10 +342,58 @@ export interface ImportEntity {
     circuit_filters?: ItemRef[];
 }
 
+/** Effective bonus of one kind of module at one quality, in percent per module. */
+export interface ImportModuleEffect {
+    item: ItemRef;
+    count: number;
+    speed: number;
+    productivity: number;
+    energy: number;
+}
+
+/** One distinct beacon configuration (prototype, quality and module loadout) reaching an entity. */
+export interface ImportBeaconGroup {
+    prototype: string;
+    quality: ItemQuality;
+    count: number;
+    /** Distribution effectivity at this beacon's quality */
+    efficiency: number;
+    /** Modules in each beacon of this group, grouped by item and quality, in percent per module */
+    modules: ImportModuleEffect[];
+    /** Bonus transmitted by one beacon of this group before the beacon-count profile, in percent */
+    passed: { speed: number; productivity: number; energy: number };
+}
+
+/** All beacons of one prototype reaching an entity, with their profile multiplier and post-profile bonus in percent. */
+export interface ImportBeaconPrototype {
+    prototype: string;
+    count: number;
+    profile: number;
+    groups: ImportBeaconGroup[];
+    given: { speed: number; productivity: number; energy: number };
+}
+
+/** Effect bonus parts in percent (`base + modules + beacons`, floored at `min`). */
+export interface ImportEffectBonus {
+    base: number;
+    modules: number;
+    beacons: number;
+    min: number;
+    total: number;
+}
+
+/** Crafting speed breakdown for a machine or rocket silo. */
+export interface ImportCraftingSpeed extends ImportEffectBonus {
+    base_speed: number;
+    quality_multiplier: number;
+    quality_speed: number;
+    crafting_speed: number;
+}
+
 /**
- * What a machine's, a drill's or a rocket silo's values are made of, for the dialog to show beside them. Productivity is in
- * percent: the prototype's own effect, what its modules and the beacons in reach give, and what the research gives; the
- * value written is their sum, held to `cap` (null for a drill, which has none).
+ * What a machine's, a drill's or a rocket silo's values are made of, for the dialog and layout editor to show beside them.
+ * Productivity is in percent: the prototype's own effect, what its modules and the beacons in reach give, and what the
+ * research gives; the value written is their sum, held to `cap` (null for a drill, which has none).
  */
 export interface ImportSpeed {
     list: "machines" | "drills" | "chests";
@@ -317,7 +402,25 @@ export interface ImportSpeed {
     beacons: number;
     /** The modules in its own slots */
     modules: number;
-    productivity: { base: number; modules: number; research: number; cap: number | null };
+    productivity: {
+        base: number;
+        /** Own modules plus beacons */
+        modules: number;
+        own_modules?: number;
+        beacons?: number;
+        research: number;
+        cap: number | null;
+    };
+    /** Crafting speed parts for machines and rocket silos */
+    speed?: ImportCraftingSpeed;
+    /** Speed bonus parts in percent for mining drills */
+    speed_bonus?: ImportEffectBonus;
+    /** Energy consumption bonus parts in percent for nutrient-burning machines */
+    energy?: ImportEffectBonus;
+    /** Own modules grouped by item and quality */
+    own_modules?: ImportModuleEffect[];
+    /** Beacons in reach grouped by prototype, then quality and module loadout */
+    beacon_prototypes?: ImportBeaconPrototype[];
 }
 
 /**
@@ -493,10 +596,21 @@ export interface SiloBlocker {
     drills: number[];
 }
 
+/** A stated value that contradicts what the blueprint proves; the value stays visible and the clock stops with this reason. */
+export interface StatedContradiction {
+    entity_number: number;
+    lane?: 1 | 2;
+    field: "stack_size" | "item" | "fuel";
+    value: number | ItemRef | null;
+    reason: string;
+}
+
 export interface ImportBuild {
     kind: "build";
     /** Apply causes and their evidence from the whole paste, even in a cut view. */
     paste_causes: PasteCause[];
+    /** Stated values that contradict what the blueprint proves; absent when there are none. */
+    stated_contradictions?: StatedContradiction[];
     /** Blueprint entity numbers of wired recipe-setting machines with no stored recipe, across the whole paste. */
     missing_circuit_recipes?: number[];
     /** Whole-paste choices stay editable after an answer or a change of section. */
@@ -505,7 +619,7 @@ export interface ImportBuild {
     requester_blockers?: RequesterBlocker[];
     /** Rocket silos of this selection whose cargo the build cannot load, by entity number; absent where there is none */
     silo_blockers?: SiloBlocker[];
-    /** The five lists, in the configuration's own types, each sorted by id */
+    /** The five lists, in the configuration's own types, each sorted by id. In a saved build each is in the order of the entity numbers, whatever the ids are. */
     machines: MachineConfiguration[];
     drills: MiningDrillConfig[];
     inserters: InserterConfig[];

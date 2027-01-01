@@ -27,7 +27,7 @@ import { BLUEPRINT_FAILED_PROMPT, leftOutRows, notReadText } from '@/utils/bluep
 import { FLUID_SETPOINT_CAPTION, MODELED_FLUID_SETPOINT_CAPTION, NO_TARGET_NOTE, targetToFill } from '@/utils/pasteTarget';
 import { openProfileStore, PROFILES_KEY } from '@/utils/researchProfiles';
 import { researchChoiceOf } from '@/utils/researchLine';
-import { PASTE_PROMPTS } from '@/utils/wayIn';
+import { PASTE_INTO_LAYOUT, PASTE_PROMPTS } from '@/utils/wayIn';
 import molten from 'clock-generator/test-data/import/fluid-setpoint-mock.json';
 import ironFluidChain from 'clock-generator/test-data/import/fluid-rate/iron.json';
 import copperFluidChain from 'clock-generator/test-data/import/fluid-rate/copper.json';
@@ -276,7 +276,7 @@ if (part === 'main') it('shows the Research profiles item after Copy configurati
     const { user } = Render();
     await user.click(screen.getByRole('button', { name: 'More options' }));
     const names = screen.getAllByRole('menuitem').map(item => item.textContent);
-    expect(names.indexOf('Research profiles…')).toBe(names.indexOf('Copy configuration') + 1);
+    expect(names.indexOf('Research profiles…')).toBe(names.indexOf('Copy build as text') + 1);
     expect(names.filter(name => /link/i.test(name ?? ''))).toEqual([]);
     await user.click(screen.getByRole('menuitem', { name: 'Research profiles…' }));
     expect(onOpenResearchProfiles).toHaveBeenCalledTimes(1);
@@ -299,14 +299,14 @@ if (part === 'main') it('copies the exact configuration file text and confirms t
     try {
         await user.click(screen.getByRole('button', { name: 'More options' }));
         const names = screen.getAllByRole('menuitem').map(item => item.textContent);
-        expect(names.indexOf('Copy configuration')).toBe(names.indexOf('Save configuration file') + 1);
-        await user.click(screen.getByRole('menuitem', { name: 'Copy configuration' }));
+        expect(names.indexOf('Copy build as text')).toBe(names.indexOf('Save build file') + 1);
+        await user.click(screen.getByRole('menuitem', { name: 'Copy build as text' }));
 
         expect(writeText).toHaveBeenCalledTimes(1);
-        expect(notify).toHaveBeenCalledWith({ severity: 'success', text: 'Configuration copied.' });
+        expect(notify).toHaveBeenCalledWith({ severity: 'success', text: 'Build copied as text.' });
 
         await user.click(screen.getByRole('button', { name: 'More options' }));
-        await user.click(screen.getByRole('menuitem', { name: 'Save configuration file' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Save build file' }));
         const saved_text = await blobs[0].text();
         expect(writeText).toHaveBeenCalledWith(saved_text);
     } finally {
@@ -326,9 +326,9 @@ if (part === 'main') it('shows a plain error when copying the configuration fail
     </MessageActionsContext.Provider>);
     try {
         await user.click(screen.getByRole('button', { name: 'More options' }));
-        await user.click(screen.getByRole('menuitem', { name: 'Copy configuration' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Copy build as text' }));
         await act(async () => { await Promise.resolve(); });
-        expect(notify).toHaveBeenCalledWith({ severity: 'error', text: 'Could not copy the configuration. Check your clipboard permissions and try again.' });
+        expect(notify).toHaveBeenCalledWith({ severity: 'error', text: 'Could not copy the build. Check your clipboard permissions and try again.' });
     } finally {
         writeText.mockRestore();
     }
@@ -636,6 +636,34 @@ describe('a pasted blueprint', () => {
             expect(calls()).toEqual([1, 1, 1]);
             expect(appliedForm().pasted_build!.blueprint).toBe('reply 1');
         });
+    });
+
+    if (part === 'main') it('keeps the previous research profile on Cancel and restores it on Undo after Import', async () => {
+        const readLastUsed = () => JSON.parse(window.localStorage.getItem(PROFILES_KEY) ?? '{}').lastUsed;
+        expect(readLastUsed()).toBe('no-research');
+        const { user, dialog } = await openPreview(two_units);
+        await act(async () => { fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Research profile' }), { button: 0 }); });
+        await act(async () => { fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: new RegExp(`^${templateOf('all-finite-research')!.name}`) })); });
+        await vi.waitFor(() => expect(lastBlueprintQuery().inputs.research).toMatchObject({ template: 'all-finite-research' }));
+        // changing the profile inside the dialog does not overwrite the stored default before commit
+        expect(readLastUsed()).toBe('no-research');
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(readLastUsed()).toBe('no-research');
+
+        // committing saves the chosen profile, and Undo restores the previous one
+        await pasteText(two_units);
+        const next_dialog = await dialogOpen();
+        await act(async () => { fireEvent.mouseDown(within(next_dialog).getByRole('combobox', { name: 'Research profile' }), { button: 0 }); });
+        await act(async () => { fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: new RegExp(`^${templateOf('all-finite-research')!.name}`) })); });
+        await vi.waitFor(() => expect(lastBlueprintQuery().inputs.research).toMatchObject({ template: 'all-finite-research' }));
+        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        await clickImport();
+        expect(readLastUsed()).toBe('all-finite-research');
+        const undo_options = vi.mocked(props.onUndoable).mock.calls.at(-1)?.[1];
+        expect(undo_options?.revert).toBeTypeOf('function');
+        undo_options!.revert!(props.current_form);
+        expect(readLastUsed()).toBe('no-research');
     });
 
     if (part === 'main') it.each([true, false])('explains the ground chain when clockable rows remain: %s', async clockable => {
@@ -1537,6 +1565,7 @@ describe('a pasted blueprint', () => {
                 instruction: section_instruction,
                 products: ['iron-gear-wheel', 'pipe'],
                 selected: { item: 'pipe', label: 'pipe' },
+                layout_hint: PASTE_INTO_LAYOUT.whole,
             },
             {
                 name: 'whole paste',
@@ -1545,10 +1574,12 @@ describe('a pasted blueprint', () => {
                 instruction,
                 products: ['iron-gear-wheel', 'copper-cable'],
                 selected: { item: 'copper-cable', label: 'copper.cable' },
+                layout_hint: PASTE_INTO_LAYOUT.products,
             },
-        ])('unknown setpoint note for a $name', ({ open, pickerName, instruction: picker_instruction, products, selected }) => {
-            it('omits the unknown setpoint note both before and after a product is chosen', async () => {
+        ])('unknown setpoint note for a $name', ({ open, pickerName, instruction: picker_instruction, products, selected, layout_hint }) => {
+            it('omits the unknown setpoint note and says why the Layout view stays off, both before and after a product is chosen', async () => {
                 setSetpoint(createDefaultConfig().setpoint);
+                props = { ...props, onOpenIncoming: vi.fn(incoming => { incoming.apply?.(); return true; }) };
                 const { user, dialog } = await open();
                 const panel = within(dialog);
                 const picker = within(await panel.findByRole('radiogroup', { name: pickerName }));
@@ -1560,8 +1591,10 @@ describe('a pasted blueprint', () => {
                 expect(radios.every(radio => !radio.checked)).toBe(true);
                 expectImportBlocked();
                 expect(panel.queryByText(NO_TARGET_NOTE)).toBeNull();
+                expect(panel.getByText(layout_hint)).toBeDefined();
 
                 await chooseProduct(user, dialog, picker.getByRole('radio', { name: new RegExp(`^${selected.label}$`, 'i') }), selected.label);
+                expect(panel.getByText(layout_hint)).toBeDefined();
                 const setpoint = inSettings(document.body).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' });
                 expect(setpoint.checked).toBe(true);
                 expect(setpoint.disabled).toBe(true);
@@ -2373,7 +2406,7 @@ describe('a pasted blueprint', () => {
         try {
             const save = async () => {
                 await user.click(await screen.findByRole('button', { name: 'More options' }));
-                await user.click(screen.getByRole('menuitem', { name: 'Save configuration file' }));
+                await user.click(screen.getByRole('menuitem', { name: 'Save build file' }));
                 return blobs.at(-1)!.text();
             };
             rerender({ config });
@@ -4680,7 +4713,7 @@ if (part === 'products') describe('a configuration of another format', () => {
         const { container } = render(<ConfigImportExport {...props} />);
         const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
         fireEvent.change(input, { target: { files: [new File([JSON.stringify(old)], 'build.json')] } });
-        const dialog = await screen.findByRole('dialog', { name: problem === 'old' ? 'This configuration is no longer supported' : 'This configuration was made by a newer version of the site' });
+        const dialog = await screen.findByRole('dialog', { name: problem === 'old' ? 'This build is no longer supported' : 'This build was made by a newer version of the site' });
         expect(within(dialog).getByRole('button', { name: 'Paste a blueprint' })).toBeDefined();
         expect(props.onImport).not.toHaveBeenCalled();
         expect(props.onBuildReplaced).not.toHaveBeenCalled();
@@ -4689,11 +4722,11 @@ if (part === 'products') describe('a configuration of another format', () => {
     it('pasted, is refused for its format without asking the engine', async () => {
         Render();
         await pasteText(JSON.stringify(old));
-        expect(await screen.findByRole('dialog', { name: 'This configuration is no longer supported' })).toBeDefined();
+        expect(await screen.findByRole('dialog', { name: 'This build is no longer supported' })).toBeDefined();
         expect(validate).not.toHaveBeenCalled();
     });
 
-    it('is what Save configuration file writes: the format first, and the file opens again', async () => {
+    it('is what Save build file writes: the format first, and the file opens again', async () => {
         const blobs: Blob[] = [];
         vi.stubGlobal('URL', Object.assign(Object.create(URL), { createObjectURL: (blob: Blob) => { blobs.push(blob); return 'blob:saved'; }, revokeObjectURL: vi.fn() }));
         try {
@@ -4701,7 +4734,7 @@ if (part === 'products') describe('a configuration of another format', () => {
             props = { ...props, config: build as never };
             const { user } = Render();
             await user.click(screen.getByRole('button', { name: 'More options' }));
-            await user.click(screen.getByRole('menuitem', { name: 'Save configuration file' }));
+            await user.click(screen.getByRole('menuitem', { name: 'Save build file' }));
             expect(blobs).toHaveLength(1);
             const saved = JSON.parse(await blobs[0].text()) as Record<string, unknown>;
             expect(Object.keys(saved)[0]).toBe('format');
@@ -4716,7 +4749,7 @@ if (part === 'products') describe('a configuration of another format', () => {
         Render();
         await pasteText(JSON.stringify({ format: 2, ...old }));
         expect(await screen.findByText(PASTE_PROMPTS['build-file'].text)).toBeDefined();
-        expect(screen.queryByRole('dialog', { name: 'This configuration is no longer supported' })).toBeNull();
+        expect(screen.queryByRole('dialog', { name: 'This build is no longer supported' })).toBeNull();
     });
 
     it.each([['lcm', 3, 'LCM Override'], ['ignored_lcm_ingredients', [{ name: 'coal', quality: 'normal' }], 'Exclude from LCM']] as const)(

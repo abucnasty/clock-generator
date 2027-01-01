@@ -1,10 +1,12 @@
-import type { BlueprintEntityRead } from './blueprint-entities';
-import { ITEM_QUALITIES, ItemSet, compareItems, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
+import { inserterFilterRowStanding, isActiveRequestSection, requestRowStanding } from '../config/chest-filters';
+import { endTypeOf, ofKind, type BuildEntity } from './build-entity';
+import { ITEM_QUALITIES, ItemSet, compareItems, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { DrillBelts } from './drill-belts';
 import type { BuildGeometry } from './geometry-paths';
-import type { LaneFeedConflict, LaneItemQuestionReason, MixedLaneCause, PasteFilterCause, RequesterBlocker } from './outcome';
+import { reaches } from './inserter-ends';
+import type { ImportInputs, LaneFeedConflict, LaneItemQuestionReason, MixedLaneCause, PasteFilterCause, RequesterBlocker } from './outcome';
 import type { LaneDrops } from './shared-lanes';
-import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, prototypeVectorOf, tileOf, turnedVector } from './world';
+import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, tileOf, turnedVector } from './world';
 
 /** A vector as the game data writes it: a pair, or an object with x and y */
 export type FlowsVector = PrototypeVector;
@@ -29,6 +31,8 @@ export type FlowsData = {
      * with a burner the items it burns (`burner-fuels.ts`)
      */
     crafting_machines: Readonly<Record<string, { type: string; crafting_categories: readonly string[]; vector_to_place_result?: FlowsVector; burner_fuels?: readonly ItemRef[] }>>;
+    /** Fixed recipe name for each rocket silo prototype, for filtering silo input ingredients from initial contents. */
+    rocket_silo_recipes?: Readonly<Record<string, string>>;
     /** The item catalog, also used to check outside-fed lane answers */
     items: readonly string[];
 };
@@ -54,6 +58,12 @@ export type FlowsInputs = {
     drill_belts?: DrillBelts;
     /** Find external supply inserters the section cannot use. */
     find_section_supplies?: true;
+    /** What a saved build states for a lane, by `<line>:<lane>`. */
+    lane_values?: ImportInputs["lane_values"];
+    /** What a saved build states as the fuel of a machine, by blueprint entity number. */
+    machine_fuels?: ImportInputs["machine_fuels"];
+    /** What a saved build states for a vehicle or rocket silo, by blueprint entity number. */
+    chest_overrides?: ImportInputs["chest_overrides"];
 };
 
 
@@ -131,7 +141,7 @@ export type LeftOutReason = "no-target" | "two-targets" | "onto-belt" | "no-ore-
     | "belt-several-drills" | "belt-other-supply" | "belt-bonus" | "belt-stack" | "belt-copies" | "belt-ore";
 
 /** `target` is there where the drill is left out for its ore alone: the ore is on that belt */
-export type LeftOutDrill = { entity_number: number; name: string; reason: LeftOutReason; target?: DrillTargetRef };
+export type LeftOutDrill = { entity_number: number; name: string; reason: LeftOutReason; target?: DrillTargetRef; note_reason?: string };
 
 
 export type RecyclerFlow = {
@@ -174,6 +184,8 @@ export type BuildFlows = {
     machines: MachineRecipe[];
     /** Each chest with items, by entity number */
     chests: ChestFlow[];
+    /** Stated-contents chests that still have an unknown incoming inserter feed. */
+    unknown_feed_chests?: ReadonlySet<number>;
     /** The known normal items each retained requester pickup can carry. */
     requester_arms?: ReadonlyMap<number, ItemRef[]>;
     /** The drills that have a target, by entity number */
@@ -239,11 +251,6 @@ export type DropHand = { inserter: number; items: ItemRef[] };
 
 // ---------------------------------------------------------------- small helpers
 
-export const SINK_TYPES: readonly string[] = ["assembling-machine", "furnace", "rocket-silo", "container", "logistic-container", "linked-container", "infinity-container", "car", "cargo-wagon"];
-
-/** How far into the tile under a drop an entity's box has to reach for the drop to go into it: 12/256 of a tile */
-export const DROP_TILE_REACH = 12 / 256;
-
 /** A list the data should hold: a value that is no list (the data's empty recipe holds an empty object) reads as empty */
 export const listOf = <T>(value: readonly T[] | undefined | null): readonly T[] => (Array.isArray(value) ? value : []);
 
@@ -256,32 +263,11 @@ export const own = <T>(record: Readonly<Record<string, T>>, key: string): T | un
 export const intersect = (a: ItemSet, b: ItemSet): ItemSet => new ItemSet([...a].filter((x) => b.has(x)));
 
 
-/** Whether a convex polygon reaches into the tile by `reach` on every side (a box that touches the edge of that area counts) */
-export function reaches(polygon: readonly Point[], tile: Tile, reach: number): boolean {
-    const x0 = tile.x + reach, y0 = tile.y + reach, x1 = tile.x + 1 - reach, y1 = tile.y + 1 - reach;
-    const square: Point[] = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
-    for (const shape of [polygon, square]) {
-        for (let i = 0; i < shape.length; i += 1) {
-            const p = shape[i], q = shape[(i + 1) % shape.length];
-            const nx = q.y - p.y, ny = p.x - q.x;
-            const along = (points: readonly Point[]) => points.map((pt) => nx * pt.x + ny * pt.y);
-            const pa = along(polygon), pb = along(square);
-            if (Math.max(...pa) < Math.min(...pb) || Math.max(...pb) < Math.min(...pa)) return false;
-        }
-    }
-    return true;
-}
-
-
 export type Tag = "infinity-loader" | "drop-lane-outside-pin";
 
 export type Found = { how: RecipeHow; recipe: string; via?: ItemRef; quality?: ItemQuality };
 
 
-export function decodedItemRef(item: string, quality: string): ItemRef | undefined {
-    const known = ITEM_QUALITIES.find(value => value === quality);
-    return known === undefined || item === "" || item.includes("/") ? undefined : itemRef(item, known);
-}
 
 
 export const laneKey = (piece: number, lane: number) => `${piece}:${lane}`;
@@ -293,6 +279,7 @@ export type DrillRule = {
     name: string;
     target: DrillTargetRef | null;
     left_out: LeftOutReason | null;
+    note_reason?: string;
     /** Step 1: the item results of the resources the drill can mine */
     candidates: ItemSet;
     /** The candidates that the rule's step 2 or 3 leaves */
@@ -314,9 +301,19 @@ export type Solved = {
     conflicts: ReadonlyMap<string, LaneFeedConflict>;
     /** By lane key, what drops and loaders are proven to bring there; an answer given to the run can stand behind an item */
     proven_feeds: ReadonlyMap<string, ItemSet>;
+    /** By `<line>:<lane>`, the items proven to drop onto each read lane */
+    proven_lane_feeds: ReadonlyMap<string, readonly ItemRef[]>;
+    /** By `<line>:<lane>`, the candidates the unstated drop read offers when several drops land on the lane */
+    offered_lane_answers: ReadonlyMap<string, readonly ItemRef[]>;
+    /** Stated `<line>:<lane>` keys whose item propagated downstream onto a read line */
+    used_stated_lanes: ReadonlySet<string>;
+    /** Drill entity numbers whose stated `ore` was applied or matched the inferred ore */
+    used_drill_ores: ReadonlySet<number>;
     internalItems: () => ItemSet;
     sectionSupplies: () => SectionSupplies;
     laneDrops: () => LaneDrops;
+    /** The feeds of the drills and the inserters, without those of an inserter that moves nothing */
+    lane_feeds: LaneFeed[];
     /** The question keys of the lanes that are not asked, as belts that load the line from its side bring them nothing or one item */
     settled_lanes: ReadonlySet<string>;
     /** By line, the outlet at which such lanes were read, where neither lane of the line is asked, answered or unsettled */
@@ -335,23 +332,26 @@ export interface InserterFilter {
 
 
 export function resolveInserterFilters(
-    entities: readonly BlueprintEntityRead[],
+    entities: readonly BuildEntity[],
     edits?: Readonly<Record<number, readonly ItemRef[]>>,
 ): ReadonlyMap<number, InserterFilter> {
     const resolved = new Map<number, InserterFilter>();
     for (const e of entities) {
         if (resolved.has(e.entity_number)) continue;
-        const saved = e.use_filters ? [...e.filters].sort((a, b) => a.index - b.index) : [];
-        const edited = e.control_behavior?.circuit_set_filters === true ? edits?.[e.entity_number] : undefined;
-        const mode = e.filter_mode === "blacklist" ? "blacklist" : "whitelist";
+        // only an inserter or a loader has filters
+        const read = ofKind(e, "inserter", "loader");
+        const by_circuit = e.circuit_set?.filters !== undefined;
+        const saved = read?.use_filters ? [...read.filters].sort((a, b) => a.index - b.index) : [];
+        const edited = by_circuit ? edits?.[e.entity_number] : undefined;
+        const mode = read?.filter_mode === "blacklist" ? "blacklist" : "whitelist";
         const causes: PasteFilterCause[] = [];
         const items = edited === undefined ? saved.flatMap(row => {
-            if (!row.item) return [];
-            const key = decodedItemRef(row.item, row.quality);
-            if (key !== undefined && (row.comparator ?? "=") === "=") return [key];
+            const standing = inserterFilterRowStanding(row);
+            if (standing.kind === "counts") return [standing.item];
+            if (standing.kind === "ignored") return [];
             causes.push({
-                code: key === undefined ? "filter-quality" : "filter-comparator",
-                entity_number: e.entity_number, index: row.index, item: row.item, quality: row.quality,
+                code: standing.reason === "quality" ? "filter-quality" : "filter-comparator",
+                entity_number: e.entity_number, index: row.index, item: row.item!, quality: row.quality,
                 ...(row.comparator !== undefined && { comparator: row.comparator }),
                 mode,
             });
@@ -360,7 +360,7 @@ export function resolveInserterFilters(
         resolved.set(e.entity_number, {
             items,
             blacklist: items.length > 0 && mode === "blacklist",
-            missing_item: !edited?.some(Boolean) && saved.some(f => !f.item),
+            missing_item: !edited?.some(Boolean) && saved.some(f => inserterFilterRowStanding(f).kind === "ignored"),
             causes,
         });
     }
@@ -380,20 +380,19 @@ export function allowedBurnerFuels(fuels: readonly ItemRef[], filter: InserterFi
 }
 
 
-export function requestsOf(chest: BlueprintEntityRead, item_names: ReadonlySet<string>): ItemSet | RequesterBlocker {
+export function requestsOf(chest: Extract<BuildEntity, { kind: "chest" }>, item_names: ReadonlySet<string>): ItemSet | RequesterBlocker {
     const entity_number = chest.entity_number;
-    if (chest.wired && chest.control_behavior?.set_requests === true) return { entity_number, reason: "circuit" };
+    if (chest.circuit_set?.requests?.wired) return { entity_number, reason: "circuit" };
     const items = new ItemSet();
     for (const section of chest.request_filters?.sections ?? []) {
-        if (section.active === false || (section.multiplier ?? 1) <= 0) continue;
+        if (!isActiveRequestSection(section)) continue;
         for (const row of section.filters) {
-            if (row.count <= 0) continue;
-            if (!row.item || !item_names.has(row.item) || (row.type ?? "item") !== "item"
-                || (row.comparator ?? "=") !== "=" || row.quality === "quality-unknown") {
-                return { entity_number, reason: "inexact" };
-            }
-            if (row.quality !== "normal") return { entity_number, reason: "quality", item: row.item, quality: row.quality };
-            items.add(itemRef(row.item));
+            const standing = requestRowStanding(row, section, item_names);
+            if (standing.kind === "ignored") continue;
+            if (standing.kind === "blocks") return standing.reason === "quality"
+                ? { entity_number, reason: "quality", item: standing.item, quality: standing.quality }
+                : { entity_number, reason: "inexact" };
+            items.add(standing.item);
         }
     }
     return items;
@@ -418,10 +417,35 @@ export function nextLanes(world: BuildWorld, piece: BeltPiece, lane: number): [B
 
 
 /** The splitter routes the planner can link to upstream supply inserters. */
-export function allowsSplitterFeed(piece: BeltPiece, read: BlueprintEntityRead | undefined): boolean {
+export function allowsSplitterFeed(piece: BeltPiece, read: BuildEntity | undefined): boolean {
     const splitter = piece.splitter;
     return splitter === null || (piece.name === "turbo-splitter" && splitter.input_priority === "none"
-        && splitter.output_priority === "none" && read?.filter === undefined);
+        && splitter.output_priority === "none" && ofKind(read, "splitter")?.filter === undefined);
+}
+
+
+const QUALITY_TESTS: Readonly<Record<string, (item: number, filter: number) => boolean>> = {
+    "=": (item, filter) => item === filter, "≠": (item, filter) => item !== filter, "!=": (item, filter) => item !== filter,
+    ">": (item, filter) => item > filter, "≥": (item, filter) => item >= filter, ">=": (item, filter) => item >= filter,
+    "<": (item, filter) => item < filter, "≤": (item, filter) => item <= filter, "<=": (item, filter) => item <= filter,
+};
+
+
+/**
+ * Whether an item can go from a piece to the next one, as far as a splitter's filter decides it. With an output priority, what
+ * matches the filter leaves only at that output, and all else only at the other one. Without one the game does not read the
+ * filter. A filter that a circuit can change, or whose quality test is not known, holds nothing back.
+ */
+export function splitterLetsThrough(piece: BeltPiece, read: BuildEntity | undefined, next: BeltPiece, item: ItemRef): boolean {
+    const { splitter } = piece;
+    const filter = ofKind(read, "splitter")?.filter;
+    if (splitter === null || filter === undefined || (splitter.output_priority !== "left" && splitter.output_priority !== "right")
+        || read?.circuit_set?.filter?.wired) return true;
+    const quality = ITEM_QUALITIES.findIndex(value => value === filter.quality);
+    const test = own(QUALITY_TESTS, filter.comparator ?? "=");
+    if (quality < 0 || test === undefined) return true;
+    const matches = (!filter.item || filter.item === item.name) && test(ITEM_QUALITIES.indexOf(item.quality), quality);
+    return splitter.outputs[matches === (splitter.output_priority === "left") ? 0 : 1] === next.entity_number;
 }
 
 
@@ -479,10 +503,11 @@ export function dropLanesAtOutlets(world: BuildWorld, geometry: BuildGeometry, l
 }
 
 
-/** Visits each downstream lane once, in the order of the belt graph. */
+/** Visits each downstream lane once, in the order of the belt graph. `follows` can hold back the way from a piece to the next one. */
 export function walkBeltLane(
     world: BuildWorld, start: BeltPiece, lane: number, seen: Set<string>,
     visit: (key: string, piece: BeltPiece, lane: number) => void | false,
+    follows: (piece: BeltPiece, next: BeltPiece) => boolean = () => true,
 ): void {
     const pending: [BeltPiece, number][] = [[start, lane]];
     while (pending.length > 0) {
@@ -491,7 +516,7 @@ export function walkBeltLane(
         if (seen.has(key)) continue;
         seen.add(key);
         if (visit(key, piece, l) === false) continue;
-        pending.push(...nextLanes(world, piece, l).reverse());
+        pending.push(...nextLanes(world, piece, l).filter(([next]) => follows(piece, next)).reverse());
     }
 }
 
@@ -501,15 +526,6 @@ export const CARDINAL = [0, 4, 8, 12];
 export function stepFrom(tile: Tile, direction: number, distance = 1): Tile {
     const offset = turnedVector({ x: 0, y: -distance }, direction);
     return { x: tile.x + offset.x, y: tile.y + offset.y };
-}
-
-
-/** The drop position of a drill or a recycler: its position plus its vector, x negated when mirrored, turned, on the game's grid */
-export function resultDropOf(entity: PlacedEntity, vector: FlowsVector | undefined): Point | null {
-    const v = prototypeVectorOf(vector);
-    if (!v || !CARDINAL.includes(entity.direction)) return null;
-    const turned = turnedVector({ x: entity.mirror ? -v.x : v.x, y: v.y }, entity.direction);
-    return { x: entity.position.x + turned.x, y: entity.position.y + turned.y };
 }
 
 
@@ -559,7 +575,11 @@ export const nearUnknownFeeder = (world: BuildWorld, piece: BeltPiece, unknown: 
 };
 
 
-export type DirectFeed = { piece: BeltPiece; lanes: readonly PhysicalLane[] };
+/** Where something in the build puts items on a belt, a lane at a time: the item, null where the flows do not know it */
+export type LaneFeed = { piece: number; lane: PhysicalLane; item: ItemRef | null };
+
+/** `source` is the entity that an inserter or a loader takes the items from, where one is known */
+export type DirectFeed = { piece: BeltPiece; lanes: readonly PhysicalLane[]; source?: number };
 
 /** The belt lane onto which a drill or a recycler puts what it makes: both where the lane is not known */
 export function resultFeed(world: BuildWorld, drop: Point | null): DirectFeed | null {
@@ -575,7 +595,8 @@ export function loaderFeed(world: BuildWorld, loader: PlacedEntity, type: string
     const ends = loader.placed && CARDINAL.includes(loader.direction) ? loaderEndsOf(world, loader) : null;
     if (ends === null || (world.piece(loader.entity_number)?.end ?? type) !== "output") return null;
     const piece = world.piece(world.entityAt(stepFrom(ends.front, loader.direction))?.entity_number ?? 0);
-    return piece ? { piece, lanes: loaderDropLanes(piece, loader.direction) } : null;
+    const source = world.entityAt(stepFrom(ends.back, loader.direction, -1))?.entity_number;
+    return piece ? { piece, lanes: loaderDropLanes(piece, loader.direction), source } : null;
 }
 
 
@@ -584,16 +605,16 @@ export function loaderFeed(world: BuildWorld, loader: PlacedEntity, type: string
  * a belt, and an inserter whose place of drop is not known. An entity with no game data is left out: most are electric poles
  */
 export function directFeedsOf(
-    world: BuildWorld, ends: BuildGeometry["ends"], reads: ReadonlyMap<number, BlueprintEntityRead>,
+    world: BuildWorld, ends: BuildGeometry["ends"], reads: ReadonlyMap<number, BuildEntity>,
     resultDrop: (entity: PlacedEntity) => Point | null,
 ): DirectFeed[] {
     const feeds: DirectFeed[] = [];
     for (const end of ends) if (end.sink === null) for (const n of end.sink_candidates) {
         const piece = world.piece(n);
-        if (piece !== undefined) feeds.push({ piece, lanes: PHYSICAL_LANES });
+        if (piece !== undefined) feeds.push({ piece, lanes: PHYSICAL_LANES, source: end.source?.entity_number });
     }
     for (const entity of world.entities) {
-        for (const feed of [resultFeed(world, resultDrop(entity)), loaderFeed(world, entity, reads.get(entity.entity_number)?.type)]) {
+        for (const feed of [resultFeed(world, resultDrop(entity)), loaderFeed(world, entity, endTypeOf(reads.get(entity.entity_number)))]) {
             if (feed !== null) feeds.push(feed);
         }
     }
@@ -606,7 +627,7 @@ export function directFeedsOf(
  * recycler or a loader beside the belt, an entity with no game data, an inserter whose place or lane of drop is not known
  */
 export function unprovenLanes(
-    world: BuildWorld, geometry: BuildGeometry, reads: ReadonlyMap<number, BlueprintEntityRead>,
+    world: BuildWorld, geometry: BuildGeometry, reads: ReadonlyMap<number, BuildEntity>,
     resultDrop: (entity: PlacedEntity) => Point | null,
 ): ReadonlySet<string> {
     const unproven = new Set<string>();
@@ -625,7 +646,7 @@ export function unprovenLanes(
 
 /** Finds open upstream paths without treating any possible in-paste feed as a source of a known item. */
 export function outsideFeedPaths(
-    world: BuildWorld, geometry: BuildGeometry, reads: ReadonlyMap<number, BlueprintEntityRead>,
+    world: BuildWorld, geometry: BuildGeometry, reads: ReadonlyMap<number, BuildEntity>,
     lines: BuildGeometry["lines"], resultDrop: (entity: PlacedEntity) => Point | null,
 ): ReadonlySet<string> {
     if (lines.length === 0) return new Set();
@@ -667,7 +688,7 @@ export function outsideFeedPaths(
         const ends = loaderEndsOf(world, entity);
         if (ends === null) continue;
         const direction = entity.direction;
-        const output = (loader?.end ?? reads.get(entity.entity_number)?.type) === "output";
+        const output = (loader?.end ?? endTypeOf(reads.get(entity.entity_number))) === "output";
         if (output) {
             const feed = loaderFeed(world, entity, "output");
             if (feed === null || feed.lanes.length === 0) continue;

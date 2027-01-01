@@ -6,6 +6,7 @@
 
 use crate::belts::{SharedCaps, Stock};
 use crate::config::{Config, Labels};
+use crate::contracts::stated_lane::{BeltStackSize, StatedEnd};
 use crate::fraction::Fraction;
 use crate::shared_lane::{FeederArgs, Ratio, SharedLane, SharedLaneArgs};
 use crate::world::{Pickup, World};
@@ -354,8 +355,8 @@ fn belt_speed_of(kind: &str) -> Res<f64> {
 }
 
 /// `ratioOf(laneItemsPerSecond(speed, stack))`: half the belt's speed times the stack size, reduced
-fn lane_capacity(belt_speed: f64, stack_size: f64) -> Res<Ratio> {
-    let f: Fraction = Fraction::parse(belt_speed)?.div(&Fraction::parse(2.0)?)?.mul(&Fraction::parse(stack_size)?)?;
+fn lane_capacity(belt_speed: f64, stack_size: BeltStackSize) -> Res<Ratio> {
+    let f: Fraction = Fraction::parse(belt_speed)?.div(&Fraction::parse(2.0)?)?.mul(&Fraction::parse(stack_size.items())?)?;
     Ok(Ratio { numerator: f.numerator(), denominator: f.denominator() })
 }
 
@@ -447,27 +448,26 @@ fn lane_args(config: &Config, row: &LaneRow) -> Res<SharedLaneArgs> {
     {
         let belt = config.belts.iter().find(|b| b.id == row.belt_id).ok_or(format!("a row of belt {}, which the config has not", row.belt_id))?;
         let lane_config = (row.lane as usize).checked_sub(1).and_then(|k| belt.lanes.get(k)).ok_or(format!("Lane {} of belt {} is not in the config", row.lane, row.belt_id))?;
+        let stack_size = lane_config.belt_stack_size()?;
         // installSharedLanes 398: the row's feeders, where it has them, as the lane's entry
         let feeders: Vec<FeederArgs> = row
             .feeders
             .iter()
             .flatten()
-            .map(|f| FeederArgs { spot_tiles: f.spot_tiles, hand_items: f.hand_items, drop_items: f.drop_items.unwrap_or(lane_config.stack_size), rotation_ticks: f.rotation_ticks, pickup_ticks: f.pickup_ticks })
+            .map(|f| FeederArgs { spot_tiles: f.spot_tiles, hand_items: f.hand_items, drop_items: f.drop_items.unwrap_or(stack_size.items()), rotation_ticks: f.rotation_ticks, pickup_ticks: f.pickup_ticks })
             .collect();
         if !feeders.iter().all(|f| f.hand_items > 0.0 && f.drop_items > 0.0 && f.rotation_ticks >= 0.0 && f.pickup_ticks >= 0.0) {
             return Err(format!("belt {} lane {}: A feeder carries a hand and turns forwards", row.belt_id, row.lane));
         }
         // laneFactsOf: a stated end as it is; the end a lane's role gives is not ported
-        let infinite = match lane_config.lane_end.as_ref().map(|e| e.kind.as_str()) {
-            Some("dead_end") => false,
-            Some("infinite") => true,
-            Some(other) => return Err(format!("belt {} lane {}: a shared lane of a {other} end", row.belt_id, row.lane)),
-            None => return Err(format!("belt {} lane {}: a shared lane whose end its role gives (laneRolesOf, not ported)", row.belt_id, row.lane)),
+        let infinite = match lane_config.stated_end() {
+            Ok(StatedEnd::DeadEnd) => false,
+            Ok(StatedEnd::Infinite) => true,
+            Ok(StatedEnd::Unknown) => return Err(format!("belt {} lane {}: a shared lane of a unknown end", row.belt_id, row.lane)),
+            Err(word) => return Err(format!("belt {} lane {}: a shared lane of a {word} end", row.belt_id, row.lane)),
+            Ok(StatedEnd::NotStated | StatedEnd::SecondarySetpoint) => return Err(format!("belt {} lane {}: a shared lane whose end its role gives (laneRolesOf, not ported)", row.belt_id, row.lane)),
         };
         let belt_speed = belt_speed_of(&belt.kind)?;
-        // laneStackFor: the lane's own stack size
-        let capacity_stack = belt.lanes[row.lane as usize - 1].stack_size;
-        let stack_size = lane_config.stack_size;
         // the lines run to a dead end only: a lane with another end runs as one line, whatever entrances it states
         let cuts_tiles = if infinite { None } else { line_ends_of(row, lane_config.underground_entrances.as_deref())? };
         if let Some(cuts) = &cuts_tiles {
@@ -475,13 +475,10 @@ fn lane_args(config: &Config, row: &LaneRow) -> Res<SharedLaneArgs> {
         }
         let args = SharedLaneArgs {
             speed: belt_speed / 15.0 * 8.0,
-            stack_size,
-            supply: match lane_config.supply_rate.as_ref().and_then(Value::as_f64) {
-                Some(rate) => {
-                    let fraction = Fraction::parse(rate)?;
-                    Ratio { numerator: fraction.numerator(), denominator: fraction.denominator() }
-                }
-                None => lane_capacity(belt_speed, capacity_stack)?,
+            stack_size: stack_size.items(),
+            supply: match lane_config.supply_rate().map_err(|why| format!("belt:{}: {why}", row.belt_id))? {
+                Some(rate) => rate.ratio()?,
+                None => lane_capacity(belt_speed, stack_size)?,
             },
             infinite_end: if infinite { Some(lane_capacity(belt_speed, stack_size)?) } else { None },
             length_tiles: row.length_tiles,

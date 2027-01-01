@@ -1,8 +1,8 @@
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import { expect, vi } from 'vitest';
 import type { CheckedGroupedPart, Config } from 'clock-generator/browser';
-import { advanceOrdinary, combineClockAlternativeRuns, coordinatedSourcesInputOf, openOrdinary, ORDINARY_MODEL_VERSION,
-    ordinaryDispatchInput, type OrdinaryState, outputSwingRanking, qualifiesAtOutputWait, taktWitnessTaskOf } from 'clock-generator/light';
+import { advanceOrdinary, combineClockAlternativeRuns, coordinatedSourcesInputOf, followChange, openOrdinary, ORDINARY_MODEL_VERSION,
+    ordinaryDispatchInput, type OrdinaryState, outputSwingRanking, qualifiesAtOutputWait, taktWitnessTaskOf, withLongerRun } from 'clock-generator/light';
 import { settleSlot, taskAssessmentOf, withStrategies } from '@/worker/ordinaryTasks';
 import { totalTicks, type CoreTaskCounts } from '../worker/coreTally';
 import type { CoreAssets, PlannedResponse, WorkerRequest, WorkerResponse } from '../worker/types';
@@ -66,7 +66,7 @@ export async function runPlannedTasks(config: Config, plan: PlannedResponse, pla
             parts[search.smaller] = reply.smallerTimeStudy.compositionParts;
         }
     }
-    return { search, runs, rank };
+    return { search, runs, parts, rank };
 }
 
 /**
@@ -177,26 +177,73 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         take(planning);
         const planned = planning.find(it => it.type === 'planned');
         if (!planned || planned.runId !== run_id) throw new Error('Missing or unexpected plan');
-        const { search } = await runPlannedTasks(config, planned, planning, async request => {
+        const { search, runs, parts, rank } = await runPlannedTasks(config, planned, planning, async request => {
             onTask?.(request);
             const responses = await send(request);
             take(responses);
             return responses;
         });
+        let pre_tightened: ClockAlternativeRunView | null | undefined;
+        let followed = 0;
+        const syncChanges = () => {
+            for (; followed < search.changes.length; followed++) {
+                const change = search.changes[followed];
+                if (change.kind === 'pre_tighten' || change.kind === 'marked') {
+                    const updated = followChange({ runs, pre_tightened }, change, withLongerRun);
+                    runs.splice(0, runs.length, ...updated.runs);
+                }
+            }
+        };
         for (let ticket; (ticket = search.pending[0]);) {
-            const { slot } = ticket;
-            const last = search.slots.find(it => it.slot === slot && it.runs_last);
-            const last_request = last && { type: 'task' as const, runId: run_id, config, streamLogs: false, context: planned.context, taskId: last.id,
-                ...taskAssessmentOf(ordinaryDispatchInput(search, ticket)) };
-            if (last_request) onTask?.(last_request);
-            const answer = await send(last_request ?? (ticket.finished ? { type: 'check-selected', runId: run_id, config, streamLogs: false, clock: ticket.finished }
+            syncChanges();
+            if (ticket.kind === 'region-input') {
+                if (!advanceOrdinary(search, { kind: 'region', ticket, applicable: planned.context.regions !== undefined && rank().alternatives.length > 0 }))
+                    throw new Error('Unexpected region request');
+                continue;
+            }
+            const slot_task = !ticket.finished && !ticket.neighbours && !ticket.input && ticket.id !== search.request.witness?.id
+                ? search.slots.find(slot => slot.slot === ticket.slot) : undefined;
+            if (slot_task) {
+                const assessment = taskAssessmentOf(ordinaryDispatchInput(search, ticket));
+                const ranked = slot_task.coordinated_sources || slot_task.copies_layer || slot_task.region_layer ? rank() : undefined;
+                const clock = ranked?.alternatives[ranked.selected_index];
+                const request: Extract<WorkerRequest, { type: 'task' }> = {
+                    type: 'task', runId: run_id, config, streamLogs: false, context: planned.context, taskId: slot_task.id,
+                    ...assessment,
+                    ...(slot_task.coordinated_sources && ranked && { coordinatedSources: coordinatedSourcesInputOf(runs.map(withStrategies),
+                        ranked.order.map(at => ranked.alternatives[at].id), parts) }),
+                    ...((slot_task.copies_layer || slot_task.region_layer) && clock && { [slot_task.copies_layer ? 'copiesLayer' : 'regionLayer']: {
+                        regions: planned.context.regions!, recommended: {
+                            id: clock.id, wake_ups: clock.assessment.wake_ups_per_minute,
+                            window_cycle_ticks: clock.simulationDurationTicks, windows: clock.clockWindows,
+                        },
+                    } }),
+                };
+                onTask?.(request);
+                const answer = await send(request);
+                take(answer);
+                const reply = answer.find(it => it.type === 'task-completed');
+                if (!reply || reply.runId !== run_id || reply.taskId !== slot_task.id ||
+                    !settleSlot(search, slot_task.id, reply.run, answer.find(it => it.type === 'core-counts')?.counts, reply.smallerTimeStudy, reply.smallerTimeStudyAllowance, undefined, reply))
+                    throw new Error(`Unexpected response for ${slot_task.id}`);
+                runs[ticket.slot] = reply.run;
+                parts[ticket.slot] = reply.compositionParts;
+                if (reply.smallerTimeStudy) {
+                    runs[search.smaller] = reply.smallerTimeStudy.run;
+                    parts[search.smaller] = reply.smallerTimeStudy.compositionParts;
+                }
+                continue;
+            }
+            const answer = await send(ticket.finished ? { type: 'check-selected', runId: run_id, config, streamLogs: false, clock: ticket.finished }
                 : ticket.neighbours ? { type: 'neighbour-clocks', runId: run_id, config, streamLogs: false, input: ticket.neighbours }
                 : ticket.input
-                ? { type: 'tighten-selected', runId: run_id, config, streamLogs: false, input: ticket.input }
+                ? { type: 'tighten-selected', runId: run_id, config, streamLogs: false, input: ticket.input,
+                    ...(ticket.displaced && { displaced: true as const }), ...(ticket.pre_tighten && { preTighten: true as const }) }
                 : { type: 'takt-witness', runId: run_id, config, streamLogs: false,
-                    assessedSignatures: ordinaryDispatchInput(search, ticket).assessed_signatures }));
+                    assessedSignatures: ordinaryDispatchInput(search, ticket).assessed_signatures });
             take(answer);
             const reply = answer.find(it => it.type === 'task-completed');
+            if (ticket.pre_tighten && reply) pre_tightened = reply.run;
             if (!reply || reply.runId !== run_id || reply.taskId !== ticket.id ||
                 !settleSlot(search, ticket.id, reply.run, answer.find(it => it.type === 'core-counts')?.counts, undefined, undefined, reply.check, reply))
                 throw new Error(`Unexpected response for ${ticket.id}`);

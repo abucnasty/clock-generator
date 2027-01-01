@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { LogMessage } from 'clock-generator/browser';
-import { advanceOrdinary, CHECK_SELECTED_MAKER, NEIGHBOUR_CLOCKS_MAKER, replaceAlternativeInRuns, reportFill, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
+import { advanceOrdinary, CHECK_SELECTED_MAKER, DISPLACED_CLOCK_MAKER, NEIGHBOUR_CLOCKS_MAKER, PRE_TIGHTEN_MAKER, replaceAlternativeInRuns, reportFill, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
 import { proofClocksOf, sameProofIdentity, type DispatchTicket, type RepeatedUnitsRecovery, type WorkerResponse } from '@/worker/types';
 import { addCoreCounts, totalTicks } from '@/worker/coreTally';
 import { settleSlot } from '@/worker/ordinaryTasks';
@@ -330,6 +330,18 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
                     // a tightening that found no change, or one not taken: its work stays on the clock it was tried on
                     withTriedTightening(selected, counts);
                 }
+            } else if (response.taskId === PRE_TIGHTEN_MAKER) {
+                const target = generation.tightening_target;
+                generation.tightening_target = undefined;
+                generation.pre_tightened = response.run;
+                if (response.run === null) withTriedTightening(target, counts);
+                else withRequestStats(response.run, counts, { tightening: true }, target?.madeBy);
+            } else if (response.taskId === DISPLACED_CLOCK_MAKER) {
+                const target = generation.tightening_target;
+                generation.tightening_target = undefined;
+                generation.displaced = response.run;
+                if (response.run === null) withTriedTightening(target, counts);
+                else withRequestStats(response.run, counts, { tightening: true }, target?.madeBy);
             } else if (response.taskId === NEIGHBOUR_CLOCKS_MAKER) {
                 task_runs.forEach(run => withRequestStats(run, counts));
                 generation.neighbours = response.neighbours;
@@ -340,7 +352,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
                 finishFindPreview(generation, worker, task_runs);
             }
             // a clock made again for its full confirmation was counted before
-            if ([CHECK_SELECTED_MAKER, TIGHTEN_SELECTED_MAKER].includes(response.taskId) || !generation.done.has(response.taskId)) generation.completed++;
+            if ([CHECK_SELECTED_MAKER, TIGHTEN_SELECTED_MAKER, PRE_TIGHTEN_MAKER].includes(response.taskId) || !generation.done.has(response.taskId)) generation.completed++;
             generation.done.add(response.taskId);
             continueGeneration(deps, generation, worker);
             break;

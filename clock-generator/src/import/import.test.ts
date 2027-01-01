@@ -13,6 +13,7 @@ import fs from "fs";
 import path from "path";
 import * as pako from "pako";
 import { describe, expect, it } from "vitest";
+import { byKind } from "../../tests/import/by-kind";
 import { parseConfig } from "../config/loader";
 import { ConfigSchema } from "../config/schema";
 import { beltPickupSinkRefusal } from "../config/inserter-scope";
@@ -94,7 +95,7 @@ const WHOLE_ENTITY = "(the entity)";
 function beltLinesOf(run: Pick<Run, "text" | "outcome">): Map<number, number[]> {
     const decoded = decodeBlueprint(run.text);
     if (decoded.kind !== "blueprint") throw new Error("not a blueprint");
-    const geometry = geometryOf(worldOf(decoded.entities, worldDataOf(DATA)), decoded.entities, geometryDataOf(DATA));
+    const geometry = geometryOf(worldOf(decoded.entities, worldDataOf(DATA)), byKind(decoded.entities), geometryDataOf(DATA));
     const belt_of = new Map(run.outcome.entities.flatMap((e) => (e.row?.list === "belts" ? [[e.entity_number, e.row.id] as const] : [])));
     const out = new Map<number, number[]>();
     for (const line of geometry.lines) {
@@ -406,10 +407,24 @@ describe("the 8 builds with reads, each held to its read", () => {
             const silos = outcome.chests.filter((c) => c.type === "rocket-silo").length;
             expect(outcome.speeds.length, run.build.name).toBe(outcome.machines.length + outcome.drills.length + silos);
             for (const row of outcome.speeds) {
-                const { base, modules, research, cap } = row.productivity;
+                const { base, modules, own_modules = 0, beacons = 0, research, cap } = row.productivity;
+                expect(own_modules + beacons, `${run.build.name} ${row.list} ${row.id}`).toBeCloseTo(modules, 9);
                 const sum = Math.max(0, base + modules + research);
                 expect(written(row.list, row.id), `${run.build.name} ${row.list} ${row.id}`).toBeCloseTo(cap === null ? sum : Math.min(cap, sum), 9);
                 expect(row.beacons).toBeGreaterThanOrEqual(0);
+                if (row.speed !== undefined) {
+                    const { quality_speed, base: sb, modules: sm, beacons: sbc, min, total, crafting_speed } = row.speed;
+                    expect(total).toBeCloseTo(Math.max(min, sb + sm + sbc), 9);
+                    expect(crafting_speed).toBeCloseTo(quality_speed * (100 + total) / 100, 9);
+                    const actual_speed = row.list === "machines" ? outcome.machines.find((m) => m.id === row.id)!.crafting_speed
+                        : (outcome.chests.find((c) => c.id === row.id) as { crafting_speed?: number }).crafting_speed;
+                    expect(actual_speed, `${run.build.name} ${row.list} ${row.id}`).toBeCloseTo(crafting_speed, 9);
+                }
+                if (row.speed_bonus !== undefined) {
+                    const { base: sb, modules: sm, beacons: sbc, min, total } = row.speed_bonus;
+                    expect(total).toBeCloseTo(Math.max(min, sb + sm + sbc), 9);
+                    expect(outcome.drills.find((d) => d.id === row.id)!.speed_bonus).toBeCloseTo(total / 100, 9);
+                }
             }
             for (const m of outcome.machines) {
                 const base = 100 * (DATA.crafting_machine[m.prototype!]?.effect_receiver?.base_effect?.productivity ?? 0);
@@ -589,7 +604,7 @@ describe("copy spacing proved by the pasted entities", () => {
         const text = pack({ blueprint: { item: "blueprint", version: VERSION_2, entities: entities.map((e, i) => ({ ...e, entity_number: i + 1 })) } });
         const decoded = decodeBlueprint(text);
         if (decoded.kind !== "blueprint") throw new Error("Copy spacing mock did not decode");
-        const geometry = geometryOf(worldOf(decoded.entities, worldDataOf(DATA)), decoded.entities, geometryDataOf(DATA));
+        const geometry = geometryOf(worldOf(decoded.entities, worldDataOf(DATA)), byKind(decoded.entities), geometryDataOf(DATA));
         const build = buildOf(importBlueprint(text, NO_RESEARCH, DATA), "copy spacing mock");
         expect(geometry.copy_offset.value).toEqual(value);
         expect(build.copy_offset).toEqual(value);
@@ -1483,12 +1498,24 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
             `);
         });
         it("the pickup has no near lane", () => {
-            expect(unchanged([...beltRow(), { entity_number: 10, name: "stack-inserter", position: { x: 6.5, y: 0.5 }, direction: 12 }, { entity_number: 11, name: "infinity-chest", position: { x: 7.5, y: 0.5 }, infinity_settings: { remove_unfiltered_items: true } }])).toMatchInlineSnapshot(`
+            expect(unchanged([...beltRow(), { entity_number: 7, name: "transport-belt", position: { x: 6.5, y: 0.5 }, direction: 4 },
+                { entity_number: 10, name: "long-handed-inserter", position: { x: 7.5, y: 0.5 }, direction: 12 }, { entity_number: 11, name: "infinity-chest", position: { x: 9.5, y: 0.5 }, infinity_settings: { remove_unfiltered_items: true } }])).toMatchInlineSnapshot(`
               [
                 "inserter 1: belt 1 to chest 1",
-                "chest 1: infinity-chest removes true filter [] at 7.5,0.5",
+                "chest 1: infinity-chest removes true filter [] at 9.5,0.5",
                 "belt 1: iron-plate dead_end, iron-plate dead_end",
                 "note pickup:inline 10",
+                "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 7=b1 10=i1 11=c1",
+              ]
+            `);
+        });
+        it("the pickup is in front of the belt's last tile, and takes from both lanes", () => {
+            expect(unchanged([...beltRow(), { entity_number: 10, name: "stack-inserter", position: { x: 6.5, y: 0.5 }, direction: 12 }, { entity_number: 11, name: "infinity-chest", position: { x: 7.5, y: 0.5 }, infinity_settings: { remove_unfiltered_items: true } }])).toMatchInlineSnapshot(`
+              [
+                "inserter 1: belt 1 lane 1 to chest 1",
+                "chest 1: infinity-chest removes true filter [] at 7.5,0.5",
+                "belt 1: iron-plate dead_end, iron-plate dead_end",
+                "note default:front-end-supply 10",
                 "rows 1=b1 2=b1 3=b1 4=b1 5=b1 6=b1 10=i1 11=c1",
               ]
             `);
@@ -2103,7 +2130,7 @@ describe("a paste with labs", () => {
         const decoded = decodeBlueprint(text);
         if (decoded.kind !== "blueprint") throw new Error("not a blueprint");
         const world = worldOf(decoded.entities, worldDataOf(DATA));
-        const end = geometryOf(world, decoded.entities, geometryDataOf(DATA)).ends.find((e) => e.inserter === 3)!;
+        const end = geometryOf(world, byKind(decoded.entities), geometryDataOf(DATA)).ends.find((e) => e.inserter === 3)!;
         expect({ source: end.source, candidates: end.source_candidates }).toStrictEqual({ source: null, candidates: [1, 2] });
         expect(importBlueprint(text, NO_RESEARCH, DATA)).toStrictEqual(refused);
     });
@@ -2921,7 +2948,7 @@ describe("lane sharing proof on belt paths", () => {
         const decoded = decodeBlueprint(blueprintOf(entities));
         if (decoded.kind !== "blueprint") throw new Error("expected a blueprint");
         const world = worldOf(decoded.entities, worldDataOf(DATA));
-        const geometry = geometryOf(world, decoded.entities, geometryDataOf(DATA));
+        const geometry = geometryOf(world, byKind(decoded.entities), geometryDataOf(DATA));
         const lineOf = (first: number) => geometry.lines.find(line => line.pieces.includes(first))!;
         return { world, geometry, lineOf };
     };

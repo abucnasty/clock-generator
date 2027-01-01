@@ -1363,7 +1363,8 @@ describe('tasks alongside the primary alternative', () => {
                 finishTask(deeper_id, last.id, null, { notMade: [{ id: last.id, label: last.label, reason: 'No clock.' }] });
                 expect(latest().is_running).toBe(false);
                 expect(latest().not_made).toMatchObject([{ id: last.id, reason: 'No clock.' }]);
-                expect(shownIds()).toEqual(['primary', 'found']);
+                // the checked clock of the run before stays in the list, so a deeper search never ends worse
+                expect(shownIds()).toEqual(['primary', 'found', 'backward']);
             });
         });
 
@@ -1666,6 +1667,250 @@ describe('the check of the selected clock', () => {
         expect(latest().alternatives[0].ranking).toMatchObject({ meets_target_rate: false, rate_off_target: -0.1 });
         expect(latest().alternatives[0].assessment.wake_ups_per_minute).toBe(10);
         expect(latest().pending_alternatives).toEqual([]);
+    });
+
+    describe('and then the clock that Coordinated Sources displaced', () => {
+        const tightenable = (id: string, wake_ups: number) => ({ ...checked(id, wake_ups),
+            tightenInput: { id, period: 72, wake_ups, as_built_holds: true } as NonNullable<ClockAlternativeView['tightenInput']> });
+        async function startStep() {
+            await startGeneration();
+            const run_id = answerPlan([per_branch], { signature: 'primary', alternatives: [checked('slow', 40), tightenable('first', 30)] });
+            const requests = () => workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id).map(request => ({ worker, request })));
+            expect(requests()[0].request).toMatchObject({ preTighten: true, input: { id: 'first' } });
+            requests()[0].worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten', run: null });
+            finishTask(run_id, per_branch.id, { signature: 'sources', alternatives: [tightenable('sources', 20)] });
+            finishTightening(requests()[1].worker, run_id, { signature: 'tightened', alternatives: [checked('sources', 10)] });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(10);
+            const { worker, request } = requests()[2];
+            expect(request).toMatchObject({ displaced: true, input: { id: 'first', fewer_wake_ups_than: 10_000 } });
+            expect(latest()).toMatchObject({ is_running: true, pending_alternatives: [] });
+            const answer = (run: ClockAlternativeRunView | null) => worker.send({ type: 'task-completed', runId: run_id, taskId: 'displaced-clock', run });
+            return { run_id, sent, answer };
+        }
+
+        it('defers Coordinated Sources with no offer when only zero-wakeups put it off, and keeps the 0-wakeup clock on a deeper search', async () => {
+            await startGeneration();
+            const run_id = answerPlan([per_branch], { signature: 'primary', alternatives: [tightenable('first', 30)] });
+            const pre = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && it.preTighten).map(request => ({ worker, request })))[0];
+            pre.worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten', run: { signature: 'pt', alternatives: [checked('first', 0)] } });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(0);
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: [] });
+            expect(selected().id).toBe('first');
+            expect(selected().assessment.wake_ups_per_minute).toBe(0);
+            expect(workers.flatMap(w => w.requests('task')).filter(it => it.runId === run_id && it.taskId === per_branch.id)).toEqual([]);
+
+            // A deeper search still runs Coordinated Sources, and never swaps the checked 0-wakeup clock for a worse one.
+            generate(config, true);
+            const deeper_run = answerPlan([per_branch], { signature: 'primary', alternatives: [tightenable('first', 30)] });
+            const cs_requests = workers.flatMap(w => w.requests('task')).filter(it => it.runId === deeper_run && it.taskId === per_branch.id);
+            expect(cs_requests).toHaveLength(1);
+            expect(workers.flatMap(w => w.requests('tighten-selected')).filter(it => it.runId === deeper_run && it.preTighten)).toEqual([]);
+            finishTask(deeper_run, per_branch.id, { signature: 'sources', alternatives: [checked('sources', 20)] });
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: [], searched_deeper: true });
+            expect(latest().alternatives.map(it => it.id)).toContain('sources');
+            expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 0 } });
+        });
+
+        it('keeps the Search deeper offer when another search was skipped beside zero-wakeups, runs both, and never worsens the 0-wakeup clock', async () => {
+            await startGeneration();
+            const run_id = answerPlan([per_branch, repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions });
+            const pre = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && it.preTighten).map(request => ({ worker, request })))[0];
+            pre.worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten', run: { signature: 'pt', alternatives: [checked('first', 0)] } });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(0);
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: ["One group's clock on every repeated group"] });
+            expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 0 } });
+
+            generate(config, true);
+            const deeper_run = answerPlan([per_branch, repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions });
+            expect(workers.flatMap(w => w.requests('task')).filter(it => it.runId === deeper_run && it.taskId === per_branch.id)).toHaveLength(1);
+            finishTask(deeper_run, per_branch.id, { signature: 'sources', alternatives: [checked('sources', 20)] });
+            expect(workers.flatMap(w => w.requests('task')).filter(it => it.runId === deeper_run && it.taskId === repeated_groups.id)).toHaveLength(1);
+            finishTask(deeper_run, repeated_groups.id, { signature: 'region', alternatives: [checked('region', 10)] });
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: [], searched_deeper: true });
+            expect(latest().alternatives.map(it => it.id)).toEqual(expect.arrayContaining(['first', 'sources', 'region']));
+            expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 0 } });
+        });
+
+        it('keeps a tightened clock from default Generate when Search deeper finds only worse clocks', async () => {
+            await startGeneration();
+            const run_id = answerPlan([repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions });
+            const tight = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && !it.preTighten && !it.displaced).map(request => ({ worker, request })))[0];
+            tight.worker.send({ type: 'task-completed', runId: run_id, taskId: 'tighten-selected', run: { signature: 'tight', alternatives: [checked('first', 5)] } });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(5);
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: ["One group's clock on every repeated group"] });
+            expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 5 } });
+
+            generate(config, true);
+            const deeper_run = answerPlan([repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions });
+            finishTask(deeper_run, repeated_groups.id, { signature: 'region', alternatives: [checked('region', 20)] });
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: [], searched_deeper: true });
+            expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 5 } });
+        });
+
+        it('adopts a better checked clock from Search deeper and falls back to the held clock if it fails its check', async () => {
+            await startGeneration();
+            const run_id = answerPlan([per_branch, repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions });
+            const pre = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && it.preTighten).map(request => ({ worker, request })))[0];
+            const first_zero = checked('first', 0);
+            first_zero.ranking = { ...first_zero.ranking, signals_per_minute: 50 };
+            pre.worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten', run: { signature: 'pt', alternatives: [first_zero] } });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(0);
+
+            generate(config, true);
+            const deeper_run = answerPlan([per_branch, repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions });
+            const better_sources = checked('sources', 0);
+            better_sources.ranking = { ...better_sources.ranking, signals_per_minute: 30 };
+            finishTask(deeper_run, per_branch.id, { signature: 'sources', alternatives: [better_sources] });
+            finishTask(deeper_run, repeated_groups.id, { signature: 'region', alternatives: [checked('region', 10)] });
+            expect(finishCheck(deeper_run, { answer: 'falls_short', loss }, new Map())).toBe(0);
+            expect(latest()).toMatchObject({ is_running: false, error: null, searched_deeper: true });
+            expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 0 } });
+        });
+
+        it.each(['cancel', 'reload', 'undo'] as const)('keeps the checked 0-wakeup clock on fresh Search deeper after %s', async transition => {
+            const persisted = createMemoryResultsStore();
+            let marker: string | null = null;
+            vi.spyOn(storage, 'open').mockResolvedValue(persisted);
+            vi.spyOn(storage, 'readShownMarker').mockImplementation(() => marker);
+            vi.spyOn(storage, 'writeShownMarker').mockImplementation(value => { marker = value; });
+            await startGeneration();
+            const run_id = answerPlan([per_branch, repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions });
+            const pre = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && it.preTighten).map(request => ({ worker, request })))[0];
+            pre.worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten', run: { signature: 'pt', alternatives: [checked('first', 0)] } });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(0);
+            const key = latest().generated_for!.key;
+            await flush();
+
+            if (transition === 'cancel') {
+                generate();
+                call(hook => hook.cancel());
+                expect(latest().last_stop).toMatchObject({ kept: 'previous' });
+            } else if (transition === 'undo') {
+                call(hook => hook.clearResults({ form_key: key }));
+                expect(latest().alternatives).toEqual([]);
+                let restored: boolean | 'superseded' = false;
+                await act(async () => { restored = await latest().restoreResultsFor(key, 'replace'); });
+                expect(restored).toBe(true);
+            } else {
+                rendered?.unmount();
+                workers.length = 0;
+                await initialize();
+                let restored: boolean | 'superseded' = false;
+                await act(async () => { restored = await latest().restoreResultsFor(key, 'load'); });
+                expect(restored).toBe(true);
+            }
+            expect(latest().skipped_searches).toEqual(["One group's clock on every repeated group"]);
+            expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 0 } });
+
+            // Search deeper now runs fresh (skipping pre-tighten and tighten), yet keeps the checked 0-wakeup clock.
+            generate(config, true);
+            const planner = workers.filter(w => w.requests('plan').length > 0).at(-1)!;
+            const deeper_run = answerPlan([per_branch, repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions, planner });
+            expect(workers.flatMap(w => w.requests('tighten-selected')).filter(it => it.runId === deeper_run)).toEqual([]);
+            finishTask(deeper_run, per_branch.id, { signature: 'sources', alternatives: [checked('sources', 20)] });
+            finishTask(deeper_run, repeated_groups.id, { signature: 'region', alternatives: [checked('region', 10)] });
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: [], searched_deeper: true });
+            expect(selected()).toMatchObject({ id: 'first', verdict: 'stable', assessment: { wake_ups_per_minute: 0 } });
+        });
+
+        it('does not attach another build’s priced proof to a held clock that shares its strategy id', async () => {
+            await startGeneration();
+            const run_id = answerPlan([per_branch, repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions });
+            const pre = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && it.preTighten).map(request => ({ worker, request })))[0];
+            const sampled_a = [
+                { part: 'long_run' as const, status: 'sampled' as const, window_cycles: 4 },
+                { part: 'recovery' as const, loss: 'none', plan_index: 0, status: 'sampled' as const, window_cycles: 40 },
+            ];
+            const first_a = { ...checked('first', 0), blueprintString: 'bp-a',
+                assessment: { ...checked('first', 0).assessment, proof_ledger: sampled_a } };
+            pre.worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten',
+                run: { signature: 'pt-a', alternatives: [first_a] } });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(0);
+            expect(selected()).toMatchObject({ id: 'first', blueprintString: 'bp-a' });
+
+            // Edit the rate and generate deeper: another clock B with the same strategy id wins and gets a priced proof.
+            const edited = { ...config, setpoint: { ...config.setpoint, items_per_second: 120 } };
+            generate(edited, true);
+            const identity_b = { id: 'first', clock_sha256: 'other-build-hash' };
+            const first_b = { ...checked('first', 0), blueprintString: 'bp-b', proofIdentity: identity_b };
+            const run_b = answerPlan([per_branch], { signature: 'primary-b', alternatives: [first_b] });
+            finishTask(run_b, per_branch.id, { signature: 'sources-b', alternatives: [checked('sources', 20)] });
+            expect(finishCheck(run_b, { answer: 'holds' }, new Map())).toBe(0);
+            const owner_b = workers.find(w => w.requests('priced-proof').some(r => r.runId === run_b))!;
+            owner_b.send({ type: 'priced-proof-completed', runId: run_b, identity: identity_b, proof });
+            expect(selected().assessment.proof_ledger).toEqual(proof.proof_ledger);
+
+            // Restore the original rate and generate deeper again: held clock A wins and keeps its own ledger, not B's proof.
+            generate(config, true);
+            const run_a2 = answerPlan([per_branch, repeated_groups], { signature: 'primary', alternatives: [tightenable('first', 30)] }, { context: with_regions });
+            finishTask(run_a2, per_branch.id, { signature: 'sources', alternatives: [checked('sources', 20)] });
+            finishTask(run_a2, repeated_groups.id, { signature: 'region', alternatives: [checked('region', 10)] });
+            expect(latest()).toMatchObject({ is_running: false, error: null, searched_deeper: true });
+            expect(selected()).toMatchObject({ id: 'first', blueprintString: 'bp-a', verdict: 'stable', assessment: { wake_ups_per_minute: 0 } });
+            expect(selected().assessment.proof_ledger).toEqual(sampled_a);
+        });
+
+        it('runs Coordinated Sources on the page if the pre-tightened 0-wakeup clock fails its longer check', async () => {
+            await startGeneration();
+            const run_id = answerPlan([per_branch], { signature: 'primary', alternatives: [tightenable('first', 30)] });
+            const pre = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && it.preTighten).map(request => ({ worker, request })))[0];
+            pre.worker.send({ type: 'task-completed', runId: run_id, taskId: 'pre-tighten', run: { signature: 'pt', alternatives: [checked('first', 0)] } });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'falls_short', loss }, sent)).toBe(0);
+            expect(workers.flatMap(w => w.requests('task')).filter(it => it.runId === run_id && it.taskId === per_branch.id)).toHaveLength(1);
+            finishTask(run_id, per_branch.id, { signature: 'sources', alternatives: [checked('sources', 5)] });
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(5);
+            const displaced_req = workers.flatMap(worker => worker.requests('tighten-selected').filter(it => it.runId === run_id && it.displaced).map(request => ({ worker, request })))[0];
+            expect(displaced_req).toBeDefined();
+            displaced_req.worker.send({ type: 'task-completed', runId: run_id, taskId: 'displaced-clock', run: null });
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: [] });
+            expect(selected().id).toBe('sources');
+        });
+
+        it('runs Coordinated Sources on the page if an already-0-wakeup clock fails its longer check', async () => {
+            await startGeneration();
+            const run_id = answerPlan([per_branch], { signature: 'primary', alternatives: [checked('first', 0)] });
+            const sent = new Map<object, number>();
+            expect(finishCheck(run_id, { answer: 'falls_short', loss }, sent)).toBe(0);
+            expect(workers.flatMap(w => w.requests('task')).filter(it => it.runId === run_id && it.taskId === per_branch.id)).toHaveLength(1);
+            finishTask(run_id, per_branch.id, { signature: 'sources', alternatives: [checked('sources', 5)] });
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(5);
+            expect(latest()).toMatchObject({ is_running: false, error: null, skipped_searches: [] });
+            expect(selected().id).toBe('sources');
+        });
+
+        it('selects it shortened where it has fewer wakeups, in its own place, and keeps both in the list', async () => {
+            const { run_id, sent, answer } = await startStep();
+            answer({ signature: 'displaced', alternatives: [checked('first', 0)] });
+            expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(0);
+            expect(latest()).toMatchObject({ is_running: false, error: null });
+            expect(shownIds()).toEqual(['slow', 'first', 'sources']);
+            expect(latest().alternatives.map(it => it.assessment.wake_ups_per_minute)).toEqual([40, 0, 10]);
+            expect(selected().id).toBe('first');
+        });
+
+        it.each([['is not made', null], ['has more wakeups', { signature: 'displaced', alternatives: [checked('first', 12)] }]])('leaves the results as they were where it %s', async (_, run) => {
+            const { answer } = await startStep();
+            answer(run);
+            expect(latest()).toMatchObject({ is_running: false, error: null });
+            expect(latest().alternatives.map(it => it.assessment.wake_ups_per_minute)).toEqual([40, 30, 10]);
+            expect(selected().id).toBe('sources');
+        });
+
+        it('drops its answer after a cancel', async () => {
+            const { answer } = await startStep();
+            call(hook => hook.cancel());
+            answer({ signature: 'displaced', alternatives: [checked('first', 0)] });
+            expect(latest().is_running).toBe(false);
+            expect(latest().alternatives.map(it => it.assessment.wake_ups_per_minute)).not.toContain(0);
+        });
     });
 
     describe('and then the clocks next to the settings of Coordinated Sources', () => {

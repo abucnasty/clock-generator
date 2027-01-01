@@ -46,11 +46,13 @@ it.each([
 async function stepOn(sample: keyof typeof config_paths, set: (config: Config) => void = () => {}) {
     const config = await loadConfigFromFile(config_paths[sample]);
     set(config);
+    const preShortenings = vi.spyOn(tasks, "preTightenSelectedOnBuild");
     const shortenings = vi.spyOn(tasks, "tightenSelectedOnBuild");
     const events: MakerLogEvent[] = [];
     const { alternatives, selected_index } = withMakerLog(event => { events.push(event); }, () => generateClockAlternatives(config, { logger: quiet }));
     const ticks = events.find(it => it.event === "ticks")!.rows as { maker: string }[];
-    return { selected: alternatives[selected_index], shortenings: shortenings.mock.calls.length,
+    return { selected: alternatives[selected_index], pre_shortenings: preShortenings.mock.calls.length,
+        shortenings: shortenings.mock.calls.length,
         steps: shortenings.mock.calls.flatMap(([, { fewer_wake_ups_than }], i) => fewer_wake_ups_than === undefined ? []
             : [{ fewer_wake_ups_than, shortened: shortenings.mock.results[i].value !== null }]),
         tried: events.filter(it => it.event === "neighbour").map(({ source, outcome, reason }) => ({ source, outcome, reason })),
@@ -58,13 +60,14 @@ async function stepOn(sample: keyof typeof config_paths, set: (config: Config) =
 }
 
 it("does not shorten a clock that the search would not take, beside one that it takes", async () => {
-    const { tried, shortenings, selected } = await stepOn("LOGISTIC_SCIENCE_240");
+    const { tried, pre_shortenings, shortenings, selected } = await stepOn("LOGISTIC_SCIENCE_240");
     expect(tried).toEqual([
         { source: "belt:2", outcome: "made", reason: null },
         { source: "machine:1", outcome: "dropped", reason: { code: "does_not_hold_with_copies", check: "shared_lanes" } },
     ]);
-    // that of the selected clock and that of the one candidate made
-    expect(shortenings).toBe(2);
+    // the selected clock is pre-screened once (no shorter clock found), and only the one neighbour candidate made is tightened
+    expect(pre_shortenings).toBe(1);
+    expect(shortenings).toBe(1);
     expect(selected.id).toBe("takt_batches_observed");
 }, 120_000);
 

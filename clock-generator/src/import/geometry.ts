@@ -15,11 +15,15 @@
  *
  * Frames, tiles, directions and lanes are as in `world.ts`.
  */
-import type { BlueprintEntityRead } from './blueprint-entities';
-import { directFeedsOf, resultDropOf } from './flows-helpers';
-import { BeltPiece, BuildWorld, PlacedEntity, Point, prototypeVectorOf, tileOf, turnedVector } from './world';
-import { CARDINAL, READ_PICKUP_CASES, VEHICLE_TYPES, beltPathOf, beltPiece, bendLayout, byNumber, collisionBox, containsPoint, dropCase, dropRead, isNumber, laneEnds, lineAfter, nearLane, onGrid, overlapsTile, pickupLayout, pickupLength, pickupProblem, pickupWay, quarterTurned, sideLoadTiles, splitterDropRead, splitterLine, supplyProblem, targetOf } from './geometry-paths';
-import type { Arm, Based, Basis, BeltDrop, BeltLine, BeltPickup, BuildGeometry, Corners, EndEntity, GeometryData, Landing, GeometryProblem, GeometryProblemCode, GeometryRow, InserterEnds, LinePickupPiece, Sharing, VehicleBox } from './geometry-paths';
+import { BELT_PROTOTYPES } from '../entities/belt/belt-speed';
+import { beltLinesOf } from './belt-lines';
+import { entitiesByNumber, ofKind, type BuildEntity } from './build-entity';
+import { directFeedsOf } from './flows-helpers';
+import { stocksItems } from './front-end-supply';
+import { collisionBox, endFinderOf, isNumber, reachedFrom, VEHICLE_TYPES } from './inserter-ends';
+import { BeltPiece, BuildWorld, PlacedEntity, Point, prototypeVectorOf, resultDropOf } from './world';
+import { CARDINAL, READ_PICKUP_CASES, beltPathOf, beltPiece, bendLayout, byNumber, dropCase, dropRead, laneEnds, lineAfter, nearLane, pickupLayout, pickupLength, pickupProblem, pickupWay, quarterTurned, sideLoadTiles, splitterDropRead, splitterLine, supplyProblem } from './geometry-paths';
+import type { Arm, Based, Basis, BeltDrop, BeltLine, BeltPickup, BuildGeometry, EndEntity, GeometryData, Landing, GeometryProblem, GeometryProblemCode, GeometryRow, InserterEnds, LinePickupPiece, Sharing, VehicleBox } from './geometry-paths';
 
 // ---------------------------------------------------------------- copies
 
@@ -98,7 +102,7 @@ const COPY_CORE = [...COPY_RECEIVERS, "lab", ...COPY_CONTAINERS.filter((type) =>
 
 const sortedTuples = (rows: unknown[][]): string[] => rows.map((row) => JSON.stringify(row)).sort();
 
-const copyRequests = (r: BlueprintEntityRead) => sortedTuples(r.requests.map((f) => [f.inventory, f.item, f.quality, f.count ?? 1]));
+const copyRequests = (r: BuildEntity) => sortedTuples(("requests" in r ? r.requests : []).map((f) => [f.inventory, f.item, f.quality, f.count ?? 1]));
 
 
 /** Unit contents include infinity chests connected to a machine or container and exclude external belt feeders and sinks. */
@@ -144,41 +148,44 @@ function copyEnd(world: BuildWorld, end: EndEntity | null, from: Point): unknown
 }
 
 
-function copyContainer(r: BlueprintEntityRead): unknown[] {
-    const inventory = r.inventory && [r.inventory.bar, sortedTuples(r.inventory.filters.map((f) => [f.index, f.item ?? "", f.quality, f.comparator ?? "="]))];
-    const logistics = r.request_filters && [r.request_filters.trash_not_requested, sortedTuples(r.request_filters.sections.map((s) => [
+function copyContainer(r: BuildEntity): unknown[] {
+    const chest = ofKind(r, "chest"), vehicle = ofKind(r, "vehicle");
+    const inventory = vehicle?.inventory && [vehicle.inventory.bar, sortedTuples(vehicle.inventory.filters.map((f) => [f.index, f.item ?? "", f.quality, f.comparator ?? "="]))];
+    const requested = (chest ?? vehicle)?.request_filters;
+    const logistics = requested && [requested.trash_not_requested, sortedTuples(requested.sections.map((s) => [
         s.index, s.active, s.group, s.multiplier, sortedTuples(s.filters.map((f) => [
             f.index, f.type, f.item, f.quality, f.comparator, f.count, f.max_count, f.import_from, f.minimum_delivery_count, f.request_from,
         ])),
     ]))];
-    const infinity = r.infinity && [r.infinity.remove_unfiltered_items, sortedTuples(r.infinity.filters.map((f) => [f.index, f.item, f.quality, f.count, f.mode]))];
-    const set_requests = r.control_behavior?.set_requests === true;
-    return [r.bar ?? null, r.orientation === undefined ? "" : fixed(r.orientation), inventory, logistics, set_requests, set_requests && r.wired === true, infinity];
+    const infinity = chest?.infinity && [chest.infinity.remove_unfiltered_items, sortedTuples(chest.infinity.filters.map((f) => [f.index, f.item, f.quality, f.count, f.mode]))];
+    const set_requests = r.circuit_set?.requests;
+    return [chest?.bar ?? null, vehicle?.orientation === undefined ? "" : fixed(vehicle.orientation), inventory, logistics, set_requests !== undefined, set_requests?.wired === true, infinity];
 }
 
 
-function copySignature(world: BuildWorld, e: PlacedEntity, r: BlueprintEntityRead, end: InserterEnds | undefined): string | null {
-    const base = [e.name, e.direction, e.mirror, r.quality, r.recipe ?? "", r.recipe === undefined ? "" : r.recipe_quality ?? "normal", copyRequests(r)];
-    if (e.prototype === "inserter") {
+function copySignature(world: BuildWorld, e: PlacedEntity, r: BuildEntity, end: InserterEnds | undefined): string | null {
+    const maker = ofKind(r, "machine", "rocket-silo"), arm = ofKind(r, "inserter");
+    const base = [e.name, e.direction, e.mirror, r.quality, maker?.recipe ?? "", maker?.recipe === undefined ? "" : maker.recipe_quality ?? "normal", copyRequests(r)];
+    if (arm !== undefined) {
         if (!end || end.basis !== "game" || (end.source === null && end.source_candidates.length > 0)
             || (end.sink === null && end.sink_candidates.length > 0)) return null;
         const source = copyEnd(world, end.source, e.position);
         const sink = copyEnd(world, end.sink, e.position);
         if (source === null || sink === null) return null;
-        const filters = sortedTuples(r.filters.map((f) => [f.item ?? "", f.quality, f.comparator ?? "="]));
+        const filters = sortedTuples(arm.filters.map((f) => [f.item ?? "", f.quality, f.comparator ?? "="]));
         // The generated clock replaces the inserter's enable condition.
-        return JSON.stringify([...base, r.use_filters, r.filter_mode ?? "whitelist", filters, r.override_stack_size ?? null,
-            r.spoil_priority ?? "", r.control_behavior?.circuit_set_filters === true, source, sink]);
+        return JSON.stringify([...base, arm.use_filters, arm.filter_mode ?? "whitelist", filters, arm.override_stack_size ?? null,
+            arm.spoil_priority ?? "", arm.circuit_set?.filters !== undefined, source, sink]);
     }
     if (COPY_CONTAINERS.includes(e.prototype ?? "")) return JSON.stringify([...base, ...copyContainer(r)]);
-    const set_recipe = r.control_behavior?.set_recipe === true;
-    return JSON.stringify([...base, set_recipe, set_recipe && r.wired === true]);
+    const set_recipe = r.circuit_set?.recipe;
+    return JSON.stringify([...base, set_recipe !== undefined, set_recipe?.wired === true]);
 }
 
 
 /** The relative beacons that reach each receiver, using the same tile overlap as the speed calculation. */
 function copyBeacons(
-    world: BuildWorld, read: ReadonlyMap<number, BlueprintEntityRead>, data: GeometryData, bad: ReadonlySet<number>, unit: readonly PlacedEntity[],
+    world: BuildWorld, read: ReadonlyMap<number, BuildEntity>, data: GeometryData, bad: ReadonlySet<number>, unit: readonly PlacedEntity[],
 ): Map<number, string> | null {
     const receivers = new Set(unit.filter((e) => COPY_RECEIVERS.includes(e.prototype ?? "")).map((e) => e.entity_number));
     const reached = new Map<number, unknown[][]>();
@@ -215,7 +222,7 @@ function copyBeacons(
 
 /** Every unit entity must repeat for the full taker run, with the same inserter ends and reaching beacons. */
 function proveCopyOffset(
-    world: BuildWorld, read: ReadonlyMap<number, BlueprintEntityRead>, ends: readonly InserterEnds[], takers: readonly Taker[],
+    world: BuildWorld, read: ReadonlyMap<number, BuildEntity>, ends: readonly InserterEnds[], takers: readonly Taker[],
     data: GeometryData, problems: readonly GeometryProblem[], offset: Point,
 ): boolean {
     // copyOffset already checked that all taker runs have the same length.
@@ -296,6 +303,13 @@ const BELT_OF: Readonly<Record<string, string>> = {
 
 const beltOf = (name: string) => (Object.prototype.hasOwnProperty.call(BELT_OF, name) ? BELT_OF[name] : name);
 
+/**
+ * The slowest of some belts; one that is not a belt of the game comes first. A pickup in front of a belt's last tile was
+ * recorded on turbo belts only, so one slower tile must show in the type of its line, whatever its entity number.
+ */
+const slowestBeltOf = (belts: readonly string[]): string =>
+    belts.reduce((slowest, belt) => (BELT_PROTOTYPES.indexOf(belt) < BELT_PROTOTYPES.indexOf(slowest) ? belt : slowest));
+
 
 // ---------------------------------------------------------------- the geometry
 
@@ -375,12 +389,11 @@ export function pathSharingOf(
 
 
 /**
- * The geometry of a blueprint: `entities` are the decoded entities the world was made of, `data` the prototype rows by name.
+ * The geometry of a blueprint: `entities` are those the world was made of, `data` the prototype rows by name.
  * A section has the `whole_landings` of the paste it was cut from: what the cut removed still puts its items on the belts
  */
-export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntityRead[], data: GeometryData, whole_landings: readonly Landing[] = []): BuildGeometry {
-    const read = new Map<number, BlueprintEntityRead>();
-    for (const e of entities) if (!read.has(e.entity_number)) read.set(e.entity_number, e);
+export function geometryOf(world: BuildWorld, entities: readonly BuildEntity[], data: GeometryData, whole_landings: readonly Landing[] = []): BuildGeometry {
+    const read = entitiesByNumber(entities);
     const rowOf = (name: string): GeometryRow | undefined => (Object.prototype.hasOwnProperty.call(data, name) ? data[name] : undefined);
     const problems: GeometryProblem[] = [];
     const problem = (code: GeometryProblemCode, e: PlacedEntity) => problems.push({ code, entity_number: e.entity_number, name: e.name });
@@ -389,35 +402,14 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
     const vehicles: VehicleBox[] = [];
     for (const e of world.entities) {
         if (e.prototype === null || !VEHICLE_TYPES.includes(e.prototype)) continue;
-        const orientation = read.get(e.entity_number)?.orientation;
+        const orientation = ofKind(read.get(e.entity_number), "vehicle")?.orientation;
         if (orientation !== undefined && !isNumber(orientation)) problem("bad-orientation", e);
         const box = collisionBox(e.position, rowOf(e.name)?.collision_box, orientation ?? 0);
         if (box === null) problem("no-box", e);
         vehicles.push({ entity_number: e.entity_number, name: e.name, box });
     }
 
-    const endAt = (point: Point, self: number, side: "pickup" | "drop") => {
-        const tile = tileOf(point);
-        const found: { entity: PlacedEntity; box: Corners | null }[] = [];
-        const holder = world.entityAt(tile);
-        if (holder && holder.entity_number !== self && targetOf(holder.prototype)) found.push({ entity: holder, box: null });
-        for (const v of vehicles) {
-            if (v.box && v.entity_number !== self && overlapsTile(v.box, tile)) found.push({ entity: world.entity(v.entity_number)!, box: v.box });
-        }
-        found.sort((a, b) => a.entity.entity_number - b.entity.entity_number);
-        let one = found.length === 1 ? found[0] : null;
-        if (side === "pickup" && found.length === 2 && holder?.prototype === "assembling-machine") {
-            const car = found.find((candidate) => candidate.entity.prototype === "car");
-            const machine_box = collisionBox(holder.position, rowOf(holder.name)?.collision_box, holder.direction / 16);
-            // 2026-12-row75-recording-001 measured a biochamber with a parked car.
-            // The machine's box contains the pickup point, and the car's box only overlaps the tile.
-            if (car?.box && machine_box && containsPoint(machine_box, point) && !containsPoint(car.box, point)) {
-                one = { entity: holder, box: null };
-            }
-        }
-        const end: EndEntity | null = one ? { entity_number: one.entity.entity_number, name: one.entity.name, target: targetOf(one.entity.prototype)!, vehicle: one.box !== null } : null;
-        return { end, candidates: found.map((f) => f.entity.entity_number) };
-    };
+    const endAt = endFinderOf(world, vehicles, rowOf);
 
     // the ends of every inserter
     const ends: InserterEnds[] = [];
@@ -436,11 +428,7 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
         }
         const arm: Arm = { name: e.name, quality: read.get(e.entity_number)?.quality ?? "normal", position: e.position, direction: e.direction, mirror: e.mirror };
         arm_of.set(e.entity_number, arm);
-        const at = (v: Point): Point => {
-            const t = turnedVector(v, e.direction);
-            return { x: e.position.x + onGrid(t.x), y: e.position.y + onGrid(t.y) };
-        };
-        const pickup = at(pick), drop = at(put);
+        const pickup = reachedFrom(e, pick), drop = reachedFrom(e, put);
         const source = endAt(pickup, e.entity_number, "pickup"), sink = endAt(drop, e.entity_number, "drop");
         const vehicleRead = (end: EndEntity | null) => !end || !end.vehicle || quarterTurned(read.get(end.entity_number));
         ends.push({
@@ -512,7 +500,7 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
     const likeness = (e: PlacedEntity, end: EndEntity | null, at: Point) => {
         if (!end) return "none";
         const target = world.entity(end.entity_number)!;
-        const recipe = target.prototype === "assembling-machine" || target.prototype === "furnace" ? read.get(end.entity_number)?.recipe ?? "" : "";
+        const recipe = target.prototype === "assembling-machine" || target.prototype === "furnace" ? ofKind(read.get(end.entity_number), "machine")?.recipe ?? "" : "";
         return `${target.name}/${recipe}/${fixed(target.position.x - at.x)}/${fixed(target.position.y - at.y)}`;
     };
     for (const end of ends) {
@@ -545,32 +533,10 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
         }
     }
 
-    // physical lines: pieces joined through their inputs, outputs and underground partners; a splitter joins no piece,
-    // so it is a line alone and the belts at its sides are lines of their own
-    const parent = new Map<number, number>();
-    const find = (n: number): number => {
-        let r = n;
-        while (parent.get(r) !== r) r = parent.get(r)!;
-        parent.set(n, r);
-        return r;
-    };
-    const join = (a: number, b: number) => {
-        if (!parent.has(a) || !parent.has(b)) return;
-        if (world.piece(a)!.kind === "splitter" || world.piece(b)!.kind === "splitter") return;
-        const ra = find(a), rb = find(b);
-        if (ra !== rb) parent.set(Math.max(ra, rb), Math.min(ra, rb));
-    };
-    for (const p of world.pieces) parent.set(p.entity_number, p.entity_number);
-    for (const p of world.pieces) {
-        for (const q of [...p.inputs, ...p.outputs]) join(p.entity_number, q);
-        if (p.partner !== null) join(p.entity_number, p.partner);
-    }
-    const groups = new Map<number, number[]>();
-    for (const p of world.pieces) {
-        const r = find(p.entity_number);
-        groups.set(r, [...(groups.get(r) ?? []), p.entity_number]);
-    }
+    // physical lines
+    const groups = beltLinesOf(world);
     const pickup_pieces = new Set(pickups.map((p) => p.piece));
+    const front_pieces = new Set(pickups.filter((p) => p.pickup_layout.value === "front-straight-end").map((p) => p.piece));
     const line_of_piece = new Map<number, number>();
     for (const [root, members] of groups) for (const m of members) line_of_piece.set(m, root);
 
@@ -614,13 +580,21 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
     };
 
     const feeds = directFeedsOf(world, ends, read, entity => resultDropOf(entity, rowOf(entity.name)?.vector_to_place_result));
-    const landings: Landing[] = [...drops.map(({ piece, line }) => ({ piece, line: line.value })),
-        ...feeds.flatMap(({ piece, lanes }) => lanes.map(line => ({ piece: piece.entity_number, line }))), ...whole_landings];
+    const source_of = new Map(ends.map(({ inserter, source }) => [inserter, source?.entity_number]));
+    const landings: Landing[] = [
+        ...drops.map(({ inserter, piece, line }) => ({ piece, line: line.value, from_stock: stocksItems(world, source_of.get(inserter), read) })),
+        ...feeds.flatMap(({ piece, lanes, source }) => {
+            const from_stock = stocksItems(world, source, read);
+            return lanes.map(line => ({ piece: piece.entity_number, line, from_stock }));
+        }),
+        ...whole_landings,
+    ];
     const dropped_onto = new Set(landings.map(({ piece }) => piece));
     const lines: BeltLine[] = [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([root, members]) => {
         members.sort(byNumber);
         const pieces = members.map((n) => world.piece(n)!);
-        const typed = pieces.find((p) => p.kind === "belt" || p.kind === "underground" || p.kind === "splitter") ?? pieces[0];
+        const belt_types = pieces.filter((p) => p.kind === "belt" || p.kind === "underground" || p.kind === "splitter").map((p) => beltOf(p.name));
+        const belt_type = members.some((n) => front_pieces.has(n)) ? slowestBeltOf(belt_types) : belt_types[0] ?? beltOf(pieces[0].name);
         const line_pickups: LinePickupPiece[] = pieces
             .filter((p) => pickup_pieces.has(p.entity_number))
             .map((p) => {
@@ -658,7 +632,7 @@ export function geometryOf(world: BuildWorld, entities: readonly BlueprintEntity
         return {
             first: root,
             pieces: members,
-            belt_type: { value: beltOf(typed.name), basis: "game" },
+            belt_type: { value: belt_type, basis: "game" },
             pickups: line_pickups,
             flow_direction: flow,
             sharing: [sharingOf(1), sharingOf(2)],

@@ -101,7 +101,7 @@ interface PlacedTiles { key: string; rects: TileRect[]; near: TileRect; around: 
 /** The tiles of a place; a belt is shown at the piece the place names, else at its stretch's reference. Null where the scene has none */
 export function placedIn(scene: RouteScene, place: PicturePlace): PlacedTiles | null {
     if ('key' in place) {
-        const rect = scene.items.find(item => item.key === place.key)?.rect;
+        const rect = scene.by_key.get(place.key)?.rect;
         return rect === undefined ? null : { key: place.key, rects: [rect], near: rect, around: rect };
     }
     const stretch = stretchOf(scene, place.line);
@@ -160,6 +160,9 @@ export interface RouteSubject {
     rect?: TileRect;
 }
 
+/** What the arrow keys need of a thing they can stop at */
+type Stop = Pick<RouteSubject, 'key' | 'x' | 'y' | 'order'>;
+
 const HEADINGS: Record<string, string> = { north: 'north', east: 'east', south: 'south', west: 'west' };
 
 /** The belts of a scene, one subject each, anchored on the piece its stretch is read from */
@@ -206,11 +209,24 @@ export function routeSubjectsOf(scene: RouteScene, mode: 'questions' | 'scope'):
     return [...beltSubjects(scene), ...drills, ...entrances, ...machines];
 }
 
+/** The subject closest to `to`; ties break by `order`, then `key`. Null where there are none. */
+export function nearestSubjectOf<S extends Stop>(subjects: readonly S[], to: { x: number; y: number }): S | null {
+    let best: { subject: S; distance: number } | null = null;
+    for (const subject of subjects) {
+        const distance = Math.hypot(subject.x - to.x, subject.y - to.y);
+        const better = best === null
+            || (Math.abs(distance - best.distance) > 1e-9 ? distance < best.distance
+                : subject.order !== best.subject.order ? subject.order < best.subject.order : subject.key < best.subject.key);
+        if (better) best = { subject, distance };
+    }
+    return best?.subject ?? null;
+}
+
 /** The first subject to focus where none is: the active one, else the one nearest the top left, in reading order */
-export function firstSubjectOf(subjects: readonly RouteSubject[], active: string | null): RouteSubject | null {
+export function firstSubjectOf<S extends Stop>(subjects: readonly S[], active: string | null): S | null {
     const chosen = active === null ? undefined : subjects.find(subject => subject.key === active);
     if (chosen !== undefined) return chosen;
-    let best: RouteSubject | null = null;
+    let best: S | null = null;
     for (const subject of subjects) {
         if (best === null || subject.y < best.y || (subject.y === best.y && (subject.x < best.x || (subject.x === best.x && subject.order < best.order)))) best = subject;
     }
@@ -223,10 +239,10 @@ const ARROWS: Record<string, readonly [number, number]> = { ArrowRight: [1, 0], 
  * The subject an arrow key moves the focus to: the closest one within 45 degrees of the arrow's way, else the closest in
  * the half plane that way; equal distances go by the whole paste's number. Null where nothing lies that way.
  */
-export function nextSubjectOf(subjects: readonly RouteSubject[], from: Pick<RouteSubject, 'key' | 'x' | 'y'>, key: string): RouteSubject | null {
+export function nextSubjectOf<S extends Stop>(subjects: readonly S[], from: Pick<Stop, 'key' | 'x' | 'y'>, key: string): S | null {
     const way = ARROWS[key];
     if (way === undefined) return null;
-    let best: { subject: RouteSubject; cone: boolean; distance: number } | null = null;
+    let best: { subject: S; cone: boolean; distance: number } | null = null;
     for (const subject of subjects) {
         if (subject.key === from.key) continue;
         const dx = subject.x - from.x, dy = subject.y - from.y;

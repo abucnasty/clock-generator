@@ -45,9 +45,15 @@ hand and the belt stacks.
 The import reads this pickup wherever the belt goes on, and also where it cannot tell which item is on which lane. One belt feeding the bend is through supply.
 An additional input from another direction can side-load the pickup.
 
-The blueprint import does not recognize a pickup in front of the last tile of a straight belt. Choose it by hand, with the layout
-`front-straight-end`, `front_end_supply: "kept_fed"` and a dead end on both lanes. Every electric inserter can take there, from a
-turbo belt with stacks of four and with the hand that all the research gives it.
+The blueprint import reads a pickup in front of the last tile of a straight belt as `front-straight-end`. The pickup
+tile must be the last tile of the belt. An unmirrored inserter prefers lane 1, a mirrored one lane 2. When the belt goes on, the import refuses the pickup
+as `inline`. When another belt side-loads onto the last tile, it refuses the pickup as `side-loaded`.
+Every electric inserter can take there, from a turbo belt with stacks of four and with the hand that all the research gives it.
+The import refuses other belts, stacks and hands with the reason that the engine gives. One slower tile in the belt is enough for that.
+
+A blueprint does not show if the belt stays full. The import assumes `front_end_supply: "kept_fed"` and adds the note
+`default:front-end-supply`. It assumes nothing when the build itself fills the belt, for example with the inserter of a machine or
+of a buffer chest, or with a drill. The engine then asks for the supply. An infinity chest that stocks an item does not count as the build.
 
 ## Belt stack size
 
@@ -67,7 +73,8 @@ inserter whose drop onto a belt side-loads onto a belt that is fed from behind. 
 result: the drop stays a drop onto that belt.
 
 - `supported`: a positive model declaration, `model: "belt"`, native `entity_type`, and the matching layout,
-  reach and preferred lane. Version 2 identifies the ordinary straight and underground layouts.
+  reach and preferred lane. Version 2 identifies the ordinary straight and underground layouts, and the pickup in front of the last tile
+  of a straight belt.
   Version 4 identifies the bends.
   The `pickup_lane_lines` field lists the physical lines in configured lane order.
   `mirrored: true` marks a mirrored inserter opposite the outflow of a right bend.

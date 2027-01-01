@@ -31,7 +31,7 @@ const NAMED_SETPOINT_PARTS = ['item', 'items_per_second', 'copies', 'copy_offset
 
 /** A lane's stated end in the change list's words */
 const END_TEXT: Record<string, string> = { dead_end: 'Dead end', infinite: 'Infinite', unknown: 'Unknown' };
-const NOT_STATED = 'not stated';
+const NOT_STATED = 'not set';
 
 type BeltOfConfig = Config['belts'][number];
 const lanesOf = (belt: BeltOfConfig) => belt.lanes;

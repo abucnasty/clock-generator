@@ -77,7 +77,7 @@ export function questionLayoutFeed(pasted: FeedSource): LayoutFeed {
     }, EVERY_LIST);
     const numbers = notClockedNumbers(pasted);
     const not_clocked = pasted.layout.not_clocked.map(row => ({ ...row, number: numbers.get(row.entity_number), words: notClockedText(row.code) }));
-    const left_out_drills = pasted.layout.left_out_drills.map(row => ({ ...row, words: leftOutDrillText(row.code) }));
+    const left_out_drills = pasted.layout.left_out_drills.map(row => ({ ...row, words: leftOutDrillText(row.code, row.reason) }));
     return { machines: made.machines, inserters: made.inserters, belts: made.belts, chests: made.chests, drills: [...made.drills?.configs ?? [], ...held_back.drills.map(drill => ({ ...drill, _uuid: crypto.randomUUID() }))], not_clocked, left_out_drills };
 }
 

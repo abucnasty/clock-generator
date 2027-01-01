@@ -1,12 +1,13 @@
 import type { EntitySelection, SelectorEntityType } from '../utils/entitySelector';
 import type { RecipeLookup } from '../worker/types';
-import { useState, useMemo, useCallback, useEffect, useRef, memo, type FocusEvent, type KeyboardEvent } from 'react';
+import { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef, memo, type FocusEvent, type KeyboardEvent } from 'react';
 import {
     ReactFlow,
     ReactFlowProvider,
     Controls,
     Panel,
     useNodesStore,
+    useReactFlow,
     useViewportStore,
     type NodeTypes,
     type NodeProps,
@@ -15,6 +16,7 @@ import {
     type Edge,
     type EdgeChangeset,
     type NodesStore,
+    type Viewport,
 } from '@xyflow/react';
 import { Alert, Box, Button, IconButton, Menu, MenuItem, ToggleButton, Typography } from '@mui/material';
 import Add from '@mui/icons-material/Add';
@@ -77,12 +79,16 @@ const MIN_ZOOM = 0.1;
 /** How long after the diagram opens or the facts are toggled a change in the nodes' sizes still refits the view */
 const REFIT_WINDOW_MS = 2000;
 
+const ENTER_TO_SELECT = 'Press Enter to select it.';
+
 /** What screen readers say after a node's or an edge's name (React Flow's own words mention delete and dragging, both off) */
 const ARIA_LABEL_CONFIG = {
     'node.a11yDescription.default': ENTER_TO_EDIT,
     'node.a11yDescription.keyboardDisabled': ENTER_TO_EDIT,
     'edge.a11yDescription.default': 'A link from an entity to an inserter or from an inserter to an entity. Press Enter or Space to select it.',
 };
+
+const READ_ONLY_LABELS = { ...ARIA_LABEL_CONFIG, 'node.a11yDescription.default': ENTER_TO_SELECT, 'node.a11yDescription.keyboardDisabled': ENTER_TO_SELECT };
 
 /** The class React Flow gets for the twin of the hovered or focused half */
 const TWIN_CLASS = 'flow-node-twin';
@@ -113,6 +119,12 @@ interface ConfigFlowDiagramProps {
     onSelectionChange(selection: EntitySelection | null): void;
     onRequestFullscreen?: () => void;
     height?: number | string;
+    /** To look and to select only, for a build that is edited on its layout */
+    read_only?: boolean;
+    /** Where it opens, for an owner that keeps the place while another view is open; it fits the canvas without one */
+    kept_view?: Viewport | null;
+    /** Told the place it is left at */
+    onLeave?: (view: Viewport) => void;
 }
 
 interface FlowContentProps {
@@ -127,6 +139,9 @@ interface FlowContentProps {
     output_transfers?: readonly OutputTransferSummary[] | null;
     getRecipeInfo?: RecipeLookup;
     row_fuels?: Parameters<typeof buildFlowGraph>[12];
+    read_only: boolean;
+    kept_view: Viewport | null;
+    onLeave?: (view: Viewport) => void;
     onNodeSelect: (type: SelectorEntityType, id: number) => void;
     onUpdateInserter?: (index: number, updates: Partial<InserterFormData>) => void;
     onAddMachine?: () => void;
@@ -149,6 +164,9 @@ function FlowContent({
     output_transfers,
     getRecipeInfo,
     row_fuels,
+    read_only,
+    kept_view,
+    onLeave,
     onNodeSelect,
     onUpdateInserter,
     onAddMachine,
@@ -183,18 +201,28 @@ function FlowContent({
     })), [graph_nodes, focus, selection, active_node_id]);
     const measured_nodes = useMemo(() => retainFlowMeasurements(nodes, measured.measurements), [nodes, measured.measurements]);
     const routes = useFlowRoutes(graph_nodes, edges, measured.measurements);
-    const fitGraph = useFlowFitBounds(graph_nodes, routes, measured.measurements);
+    // where it opened: a view that was kept stays, also while the canvas and the nodes find their size
+    const [opened_at] = useState(kept_view);
+    const fitGraph = useFlowFitBounds(graph_nodes, routes, measured.measurements, opened_at === null);
     const fit_view_options = FIT_VIEW_OPTIONS;
 
     // Fit the graph again when the canvas changes size (the fullscreen dialog opening, a window resize), since the first
     // fit can run before the canvas has its final size. Never on an edit, which would move the map while you work on it.
     const canvas_size = useViewportStore(canvasSizeSelector);
+    const { getViewport } = useReactFlow();
+    // when it is left and not at the end of each move: React Flow tells that end late, and a view can change before it
+    useLayoutEffect(() => () => {
+        const view = getViewport();
+        const was_shown = view.x !== 0 || view.y !== 0 || view.zoom !== 1;
+        if (was_shown) onLeave?.(view);
+    }, [getViewport, onLeave]);
     const compact = useViewportStore(state => state.transform[2] < 0.65);
     const fitted_size = useRef<string | null>(null);
+    const kept_until = useRef(0);
     useEffect(() => {
         const previous = fitted_size.current;
         fitted_size.current = canvas_size;
-        if (previous !== null && previous !== canvas_size && !canvas_size.startsWith('0x') && !canvas_size.endsWith('x0')) {
+        if (Date.now() >= kept_until.current && previous !== null && previous !== canvas_size && !canvas_size.startsWith('0x') && !canvas_size.endsWith('x0')) {
             void fitGraph();
         }
     }, [canvas_size, fitGraph, fit_view_options]);
@@ -209,8 +237,8 @@ function FlowContent({
     };
     // declared before the effect below, so it has run when that one first does
     useEffect(() => {
-        refit_until.current = Date.now() + REFIT_WINDOW_MS;
-    }, []);
+        (opened_at === null ? refit_until : kept_until).current = Date.now() + REFIT_WINDOW_MS;
+    }, [opened_at]);
     useEffect(() => {
         if (node_sizes > 0 && Date.now() < refit_until.current) {
             void fitGraph();
@@ -359,15 +387,15 @@ function FlowContent({
             onKeyDown={handleKeyDown}
             onFocus={handleFocus}
             onBlur={() => setFocusedNodeId(null)}
-            ariaLabelConfig={ARIA_LABEL_CONFIG}
+            ariaLabelConfig={read_only ? READ_ONLY_LABELS : ARIA_LABEL_CONFIG}
             minZoom={MIN_ZOOM}
             onNodeMouseEnter={(_e, node) => setHoveredNodeId(node.id)}
             onNodeMouseLeave={() => setHoveredNodeId(null)}
             onEdgesChange={handleEdgesChange}
             nodesDraggable={false}
-            nodesConnectable={true}
+            nodesConnectable={!read_only}
             elementsSelectable={true}
-            edgesReconnectable={true}
+            edgesReconnectable={!read_only}
             elevateEdgesOnSelect={false}
             // our tokens color the diagram in both themes, over React Flow's light defaults
             forceColorMode="light"
@@ -376,6 +404,7 @@ function FlowContent({
             // no key deletes anything: an edge stands for an inserter, which Backspace used to remove without a word
             deleteKeyCode={null}
             isValidConnection={isValidConnection}
+            {...(opened_at !== null && { defaultViewport: opened_at })}
             fitViewOptions={fit_view_options}
             proOptions={{ hideAttribution: true }}
         >
@@ -471,7 +500,7 @@ function FlowContent({
     );
 }
 
-function ConfigFlowDiagramComponent({ selection, onSelectionChange, onRequestFullscreen, height = 520 }: ConfigFlowDiagramProps) {
+function ConfigFlowDiagramComponent({ selection, onSelectionChange, onRequestFullscreen, height = 520, read_only = false, kept_view = null, onLeave }: ConfigFlowDiagramProps) {
     const tokens = themeTokens(useTheme());
     const editing = useEntityEditDialog(onSelectionChange);
     const { config, engine_config, drill_configs, output_transfers, getRecipeInfo, diagram_detailed } = useConfigurationState();
@@ -481,7 +510,7 @@ function ConfigFlowDiagramComponent({ selection, onSelectionChange, onRequestFul
 
     return (
         <>
-            {selection && <Typography variant="body2" sx={{ mb: 0.5 }}>Selected: {entityLabelIn(config.chests, selection.kind, selection.id)}. {OPEN_TO_EDIT}</Typography>}
+            {selection && !read_only && <Typography variant="body2" sx={{ mb: 0.5 }}>Selected: {entityLabelIn(config.chests, selection.kind, selection.id)}. {OPEN_TO_EDIT}</Typography>}
             <Box
                 sx={{
                     height,
@@ -542,13 +571,11 @@ function ConfigFlowDiagramComponent({ selection, onSelectionChange, onRequestFul
                         output_transfers={output_transfers}
                         getRecipeInfo={getRecipeInfo}
                         row_fuels={row_fuels?.fuels}
-                        onNodeSelect={editing.open}
-                        onUpdateInserter={updateInserter}
-                        onAddMachine={addMachine}
-                        onAddInserter={addInserter}
-                        onAddBelt={addBelt}
-                        onAddChest={addChest}
-                        onAddDrill={addDrill}
+                        read_only={read_only}
+                        kept_view={kept_view}
+                        onLeave={onLeave}
+                        onNodeSelect={read_only ? (kind, id) => onSelectionChange({ kind, id }) : editing.open}
+                        {...(!read_only && { onUpdateInserter: updateInserter, onAddMachine: addMachine, onAddInserter: addInserter, onAddBelt: addBelt, onAddChest: addChest, onAddDrill: addDrill })}
                         onRequestFullscreen={onRequestFullscreen}
                     />
                 </ReactFlowProvider>

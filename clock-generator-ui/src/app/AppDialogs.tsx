@@ -8,7 +8,7 @@ import type { Config } from 'clock-generator/browser';
 import { useInserterValidation } from '@/hooks/useInserterValidation';
 import { useResolvedColorScheme } from '@/hooks/useResolvedColorScheme';
 import { DisplayPreferencesProvider } from '@/hooks/useDisplayPreferences';
-import { GameNamesContext, NoQualityRecipesContext, SearchOnlyRecipesContext } from '@/hooks/useGameNames';
+import { GameNamesContext, ItemStackSizesContext, NoQualityRecipesContext, SearchOnlyRecipesContext } from '@/hooks/useGameNames';
 import { CraftingMachinesContext } from '@/hooks/useCraftingMachines';
 import { RuleTimingContext } from '@/components/RuleTimingContext';
 import { createAppTheme } from '@/theme/theme';
@@ -28,17 +28,21 @@ function DisplayThemeProvider({ children }: { children: ReactNode }) {
     return <ThemeProvider theme={createAppTheme(mode)}>{children}</ThemeProvider>;
 }
 
+const NO_STACK_SIZES: Readonly<Record<string, number>> = {};
+
 /** The theme, the in-game names every picker and label reads, and the timing the rule editor checks a rule against */
-export function PageProviders({ game_names, search_only_recipes, no_quality_recipes, crafting_machines, rule_timing, children }: { game_names: GameNames; search_only_recipes: string[]; no_quality_recipes: string[]; crafting_machines: CraftingMachineData; rule_timing: RuleTiming; children: ReactNode }) {
+export function PageProviders({ game_names, search_only_recipes, no_quality_recipes, crafting_machines, item_stack_sizes = NO_STACK_SIZES, rule_timing, children }: { game_names: GameNames; search_only_recipes: string[]; no_quality_recipes: string[]; crafting_machines: CraftingMachineData; item_stack_sizes?: Readonly<Record<string, number>>; rule_timing: RuleTiming; children: ReactNode }) {
     return (
         <DisplayPreferencesProvider>
             <DisplayThemeProvider>
                 <GameNamesContext value={game_names}>
                     <SearchOnlyRecipesContext value={search_only_recipes}>
                         <NoQualityRecipesContext value={no_quality_recipes}>
-                            <CraftingMachinesContext value={crafting_machines}>
-                                <RuleTimingContext value={rule_timing}>{children}</RuleTimingContext>
-                            </CraftingMachinesContext>
+                            <ItemStackSizesContext value={item_stack_sizes}>
+                                <CraftingMachinesContext value={crafting_machines}>
+                                    <RuleTimingContext value={rule_timing}>{children}</RuleTimingContext>
+                                </CraftingMachinesContext>
+                            </ItemStackSizesContext>
                         </NoQualityRecipesContext>
                     </SearchOnlyRecipesContext>
                 </GameNamesContext>
@@ -49,13 +53,16 @@ export function PageProviders({ game_names, search_only_recipes, no_quality_reci
 
 
 /** The Build check starts a new coverage query when Apply changes the output section. */
-export function LiveBuildCoverage({ config, ready, onCoverage }: {
+export function LiveBuildCoverage({ config, ready, attempt, limit_ms, wait_again = 0, onCoverage }: {
     config: Config;
     ready: boolean;
-    onCoverage: (coverage: LiveCoverage | null) => void;
+    attempt: number;
+    limit_ms?: number;
+    wait_again?: number;
+    onCoverage: (coverage: LiveCoverage | null, settled: boolean, failed: boolean, late: boolean, error: unknown) => void;
 }) {
-    const coverage = useInserterValidation(config, ready);
-    useEffect(() => onCoverage(coverage), [coverage, onCoverage]);
+    const { coverage, settled, failed, late, error } = useInserterValidation(config, ready, attempt, limit_ms, wait_again);
+    useEffect(() => onCoverage(coverage, settled, failed, late, error), [coverage, settled, failed, late, error, onCoverage]);
     return null;
 }
 
@@ -123,7 +130,7 @@ export function AppDialogs({ builds, clock_copy, stale_changes, diagram,
     terms: [terms_anchor, setTermsAnchor], changelog: [changelog_open, setChangelogOpen],
     research: [research_profiles_open, setResearchProfilesOpen] }: AppDialogsProps) {
     const { manual_copy, setManualCopy } = clock_copy;
-    const { build_entry_ref, entity_selection, recipe_names } = useConfigurationState();
+    const { build_entry_ref, entity_selection, recipe_names, layout, layout_editor_ref } = useConfigurationState();
     const { selectEntity } = useConfigurationActions();
     return (
         <>
@@ -166,13 +173,17 @@ export function AppDialogs({ builds, clock_copy, stale_changes, diagram,
                     <FullscreenExit />
                 </IconButton>
             </Box>
-            <Box sx={{ px: 2, pt: 1, flexShrink: 0 }}>
+            {layout === null && <Box sx={{ px: 2, pt: 1, flexShrink: 0 }}>
                 <AppValidationPanel focus_targets={false} />
-            </Box>
+            </Box>}
             <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                 <ConfigFlowDiagram
                     selection={entity_selection}
-                    onSelectionChange={selectEntity}
+                    read_only={layout !== null}
+                    onSelectionChange={selection => {
+                        selectEntity(selection);
+                        layout_editor_ref.current?.select(selection);
+                    }}
                     height="100%"
                 />
             </Box>

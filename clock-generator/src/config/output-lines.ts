@@ -407,3 +407,23 @@ function fallbackProblems(fallbacks: readonly OutputLinesFallback[], drops: read
         if (dropped.has(key)) between(path, `Inserter ${fallback.inserter}, copy ${fallback.copy}, has a drop on the output lines and a fallback: state one of them.`);
     });
 }
+
+/**
+ * The section without the belts that have no side load and no splitter: the import reads those only where several drops
+ * share them. Undefined where nothing is left.
+ */
+export function withoutPlainLines(section: OutputLines): OutputLines | undefined {
+    if (!('lines' in section)) return section;
+    const componentOf = outputLineComponents(section);
+    const kept = new Set([...section.side_loads.map(load => load.receiver), ...section.splitters.map(splitter => splitter.inputs.left[0])].map(componentOf));
+    // the two lanes of a belt stay together
+    for (let size = -1; size !== kept.size;) {
+        size = kept.size;
+        const entities = new Set(section.lines.filter(line => line.entity !== undefined && kept.has(componentOf(line.id))).map(line => line.entity));
+        section.lines.forEach(line => { if (entities.has(line.entity)) kept.add(componentOf(line.id)); });
+    }
+    const stays = (id: string) => kept.has(componentOf(id));
+    if (kept.size === 0) return section.fallbacks.length === 0 ? undefined : { fallbacks: section.fallbacks };
+    return { ...section, lines: section.lines.filter(line => stays(line.id)), drops: section.drops.filter(drop => stays(drop.line)),
+        terminal_lanes: section.terminal_lanes.filter(lane => stays(lane.line)) };
+}

@@ -195,13 +195,7 @@ const BUILDS: Record<string, SampleLayout & Expected> = {
         "6 x inserters filters: [stone-brick], imported nothing",
     ] },
     "electronic-circuit-2-belt-chest": { differences: [] },
-    // The import reads the pickup from the last tile of the belt as inline, which no clock is made for yet.
-    "electronic-circuit-2-front-straight-end": { differences: [
-        "1 x inserters source on belt 1 front_end_supply: kept_fed, imported nothing",
-        "1 x inserters source on belt 1 near_lane: 1, imported nothing",
-        "1 x inserters source on belt 1 pickup_layout: front-straight-end, imported nothing",
-        "1 x inserters source on belt 1 pickup_length: 1, imported nothing",
-    ] },
+    "electronic-circuit-2-front-straight-end": { differences: [] },
     // As in `copper-cable-fast`.
     "electronic-circuit-long-handed": { differences: [
         "1 x belt 2 lane 1 lane_end: { kind: infinite }, imported nothing",

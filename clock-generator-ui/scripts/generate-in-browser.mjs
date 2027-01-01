@@ -121,17 +121,17 @@ async function pickExample(page, example) {
     await waitForImport(page, before, 'Example loaded: ', example, `loading the example ${example}`, false);
 }
 
-/** Opens `value` as the configuration file `name` and waits until it is the build (its setpoint item matches `target`), then shows Configure */
+/** Opens `value` as the build file `name` and waits until it is the build (its setpoint item matches `target`), then shows Configure */
 async function importBuildFile(page, name, value, target) {
     const before = await page.$('[data-message]');
     await page.getByRole('button', { name: 'More options' }).click();
-    await page.getByRole('menuitem', { name: 'Open configuration file…' }).click();
+    await page.getByRole('menuitem', { name: 'Open build file…' }).click();
     await page.locator('input[type="file"]').setInputFiles({
         name,
         mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify(value)),
     });
-    await waitForImport(page, before, 'Configuration file opened.', target, `opening ${name}`, true);
+    await waitForImport(page, before, 'Build file opened.', target, `opening ${name}`, true);
     await ensureToggle(page, page.getByRole('button', { name: 'Configure', exact: true }), 'aria-pressed', 'true');
 }
 
@@ -1143,6 +1143,8 @@ async function phoneResultsAt(browser, url, viewport) {
                 return out;
             });
             await check('A18', 'default', async () => {
+                // twice: the first change of a period has none before it when the period starts as the last one ended
+                await fingerTap(page, page.getByRole('button', { name: 'Next enable change' }));
                 await fingerTap(page, page.getByRole('button', { name: 'Next enable change' }));
                 const tick = Number(await page.locator('[data-tick-input]').inputValue());
                 const out = tick > 0 ? [] : [`the tick is ${tick} after Next enable change`];

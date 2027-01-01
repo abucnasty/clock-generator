@@ -400,6 +400,36 @@ if (part === 'main') it('cannot mark a clock shown after a new mount moved to a 
     expect(touch).not.toHaveBeenCalled();
 });
 
+if (part === 'main') it('shows no clock of the opened file after Undo, before or after a reload', async () => {
+    const { page_results: markers } = await vi.importActual<typeof import('./pageResults')>('./pageResults');
+    vi.spyOn(page_results, 'writeShownMarker').mockImplementation(markers.writeShownMarker);
+    await generateAndStoreClock();
+    const stored_gear = JSON.parse(localStorage.getItem(buildKey(activeBuild()!))!);
+    // Import the file once and generate so its normalized key is in the store
+    await importFile(stored_gear, 'gear.json');
+    await screen.findByText('Build file opened.');
+    await generate();
+    await waitFor(() => expect(markers.readShownMarker()).not.toBeNull(), { timeout: 5000 });
+    const file_key = markers.readShownMarker()!;
+    // Switch to a blank build with no clocks, open the file that HAS stored clocks, then Undo
+    await switchBuild('New build');
+    expect(markers.readShownMarker()).toBeNull();
+    await importFile(stored_gear, 'gear.json');
+    await screen.findByText('Build file opened.');
+    await waitFor(() => expect(markers.readShownMarker()).toBe(file_key), { timeout: 5000 });
+    await showResults();
+    expect(clockName()).not.toBeNull();
+    await undo();
+    await waitFor(() => expect(clockName()).toBeNull());
+    expect(markers.readShownMarker()).toBeNull();
+    expect(screen.queryByRole('button', { name: /copy old clock/i })).toBeNull();
+    // After a reload the restored build still has no clocks from the undone file
+    cleanup();
+    await mountApp();
+    expect(clockName()).toBeNull();
+    expect(markers.readShownMarker()).toBeNull();
+});
+
 if (part === 'main') it('keeps the saved Results view until the startup retry resolves', async () => {
     const kept = await generateAndStoreClock();
     cleanup();
@@ -539,7 +569,7 @@ if (part === 'main') it('ignores an outstanding file after Reset and Undo return
     };
     await importFile(FILE, 'other.json');
     expect(release).toBeDefined();
-    await moreOptions('Reset configuration');
+    await moreOptions('Reset build');
     await undo();
     await showResults();
     expect(clockName()?.textContent).toBe(initial);
@@ -562,7 +592,7 @@ if (part === 'main') it('restores a sampled clock on Reset and Undo without acce
     const initial = name();
     expect(initial).toBeTruthy();
     expect(saveClock).toHaveBeenCalledOnce();
-    await moreOptions('Reset configuration');
+    await moreOptions('Reset build');
     expect(name()).toBeUndefined();
     await undo();
     await showResults();
@@ -667,10 +697,10 @@ async function chooseMenuItem(name: string) {
     await advance(200);
 }
 
-/** Save configuration file, read back */
+/** Save build file, read back */
 async function saved(): Promise<SavedInserter[]> {
     const previous_count = blobs.length;
-    await chooseMenuItem('Save configuration file');
+    await chooseMenuItem('Save build file');
     expect(blobs.length).toBeGreaterThan(previous_count);
     return (JSON.parse(await blobs.at(-1)!.text()) as { inserters: SavedInserter[] }).inserters;
 }
@@ -707,7 +737,7 @@ if (part === 'edits') describe('a build file whose inserters omit kind and quali
     it('saves them omitted after an unrelated edit', async () => {
         await opened();
         fireEvent.click(details(2));
-        fireEvent.click(within(row(2)).getByRole('checkbox', { name: 'Override stack size, Inserter 2' }));
+        fireEvent.click(within(row(2)).getByRole('checkbox', { name: 'Override hand size, Inserter 2' }));
         const rows = await saved();
         expect(rows.map(keysOf)).toEqual([{ prototype: false, quality: false }, { prototype: false, quality: false }]);
         expect(rows[1].stack_size).toBe(16);
@@ -756,7 +786,7 @@ if (part === 'edits') describe('the Build check after an inserter edit', () => {
 
     const type = 'Type, Inserter 1';
     const quality = 'Quality, Inserter 1';
-    const override = 'Override stack size, Inserter 1';
+    const override = 'Override hand size, Inserter 1';
     const refusal = /picking up from a belt with a normal inserter \(hand 4, belt stack 4, turbo-transport-belt\) is not supported yet/;
     const advisory = 'Belt pickup not tested';
     const buildCheck = () => document.getElementById('build-validation');
@@ -834,7 +864,7 @@ if (part === 'edits') describe('the Build check after an inserter edit', () => {
         await pick(fields, type, 'Bulk inserter');
         await pick(fields, quality, 'Normal');
         fireEvent.click(within(fields).getByRole('checkbox', { name: override }));
-        const hand = within(fields).getByRole('spinbutton', { name: 'Stack size' });
+        const hand = within(fields).getByRole('spinbutton', { name: 'Hand size' });
         fireEvent.change(hand, { target: { value: '11' } });
         fireEvent.blur(hand);
         await commit();

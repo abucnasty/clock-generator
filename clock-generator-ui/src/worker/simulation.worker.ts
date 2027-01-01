@@ -1,6 +1,7 @@
 import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, TaskCompletedResponse, TaskRequest, WorkerRequest, WorkerResponse, PricedProofRequest } from './types';
 import { buildKeyOf, canonicalRate, isItemRef, Option, outputLineFallbackFact, withoutPastedBuild } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
+import { formatProblemOf, formatSentence } from '../utils/formatProblem';
 import { missingDataSections, type InternalError } from '../utils/internalError';
 /**
  * Web Worker for running clock-generator simulation.
@@ -13,6 +14,7 @@ import { missingDataSections, type InternalError } from '../utils/internalError'
 import type { ClockAlternativeRun, ClockInsight, Config, ConfirmationCutEvent, FactorioData, GenerateClockOptions, LogMessage, Logger, NotMadeClock } from 'clock-generator/browser';
 import { parseFormConfig, parseSavedForm, withFormItemQualities } from '@/utils/configForm/formConfig';
 import { laneRolesAnswer } from './laneRoles';
+import { answerLayoutQuery, isLayoutQuery } from './layoutQueries';
 import { backwardSchedulingAnswer } from './backwardScheduling';
 import { createReadyGate } from './requestGate';
 import { NO_NAMES, hiddenRecipeIds, nameIdsInText, type GameNames } from '../utils/gameNames';
@@ -373,8 +375,8 @@ function storedBlueprint({ text, removed_entities }: Extract<EngineQuery, { kind
 
 /** The saved form state, with its belt pickups as this version writes them and without a pasted blueprint that cannot be read, and why it cannot be loaded, or null when it can */
 function savedConfig(config: unknown): EngineAnswers['saved-config'] {
-    const refused = clock_generator.configFormatProblem(config);
-    if (refused !== null) return { problem: refused === 'old' ? 'made before this format' : 'made by a newer version of the site', form: config, refused };
+    const refused = formatProblemOf(config);
+    if (refused !== null) return { problem: formatSentence(config) ?? (refused === 'old' ? 'made before this format' : 'made by a newer version of the site'), form: config, refused };
     // the format is of the saved text; the form state loaded has none
     const { format: _format, ...form } = clock_generator.normalizePickupCaptureConfig(clock_generator.withReadablePastedBuild(config)) as Record<string, unknown>;
     void _format;
@@ -388,7 +390,7 @@ function savedConfig(config: unknown): EngineAnswers['saved-config'] {
  * format's `format` key, or with a newer one, is refused before any check.
  */
 function configFile(config: unknown): EngineAnswers['config-file'] {
-    const refused = clock_generator.configFormatProblem(config);
+    const refused = formatProblemOf(config);
     if (refused !== null) throw new Error(REFUSED_CONFIG_ERRORS[refused]);
     const result = parseFormConfig(clock_generator.ConfigSchema, withoutDestroyedFluidSetpoint(clock_generator.normalizePickupCaptureConfig(clock_generator.withReadablePastedBuild(config))));
     if (!result.success) {
@@ -409,6 +411,7 @@ function withoutDestroyedFluidSetpoint(config: unknown): unknown {
 }
 
 function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
+    if (isLayoutQuery(asked)) return answerLayoutQuery(asked, clock_generator, game_data);
     // an imported or saved config, and the conversion of repeated units, are of the form's own state, which keeps the name that the setpoint was given
     const query = 'config' in asked && !['saved-config', 'config-file', 'repeated-unit-conversion'].includes(asked.kind)
         ? { ...asked, config: engineBuildOf(asked.config as Config) } : asked;
@@ -458,6 +461,7 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             const copy_gap_needed = clock_generator.copyGapNeededNote(query.config);
             const drop_room = clock_generator.dropRoomNote(query.config);
             const machine_prototypes = clock_generator.machinePrototypeIssues(query.config);
+            const target_refusal = clock_generator.targetRefusalOf(query.config);
             // the ids are those of the whole text: beside a sentence about a rocket silo they would mark inserters it is not about
             const sink_refusal = clock_generator.beltPickupSinkRefusal(query.config);
             const refusal_inserters = sink_refusal !== null && sink_refusal.message === refusal ? sink_refusal.inserter_ids : [];
@@ -470,6 +474,7 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
                 lanesExactlyFull: screenNote(lanes_exactly_full), lanesExactlyFullInserters: lanes_exactly_full_inserters,
                 copyGapNeeded: screenNote(copy_gap_needed), dropRoom: screenNote(drop_room),
                 machinePrototypes: machine_prototypes.map(issue => ({ ...issue, message: screenText(issue.message) })),
+                ...(target_refusal !== null && { targetRefusal: target_refusal }),
             };
         }
         case 'paste-refusals':
@@ -626,10 +631,16 @@ function handleTaktWitness(request: Extract<WorkerRequest, { type: 'takt-witness
 }
 
 function handleTightenSelected(request: Extract<WorkerRequest, { type: 'tighten-selected' }>): Promise<void> {
-    const { runId, input } = request;
+    const { runId, input, displaced, preTighten } = request;
     return runStreaming(request, (options, config) => {
+        if (preTighten) {
+            const { run, prescreened } = clock_generator.runPreTightenTask(config, input, options);
+            return { type: 'task-completed', runId, taskId: clock_generator.PRE_TIGHTEN_MAKER,
+                run: toRunView(run, clock_generator.withoutOutsideSupply(config)),
+                ...(prescreened !== undefined && { prescreened }) };
+        }
         const run = clock_generator.runTightenSelectedTask(config, input, options);
-        return { type: 'task-completed', runId, taskId: clock_generator.TIGHTEN_SELECTED_MAKER,
+        return { type: 'task-completed', runId, taskId: displaced ? clock_generator.DISPLACED_CLOCK_MAKER : clock_generator.TIGHTEN_SELECTED_MAKER,
             run: toRunView(run, clock_generator.withoutOutsideSupply(config)) };
     });
 }

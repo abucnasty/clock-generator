@@ -23,6 +23,8 @@ export const GROUND_INSERTERS_ID = 'paste-ground-inserters';
 export const IMPORT_LINE_ID = 'paste-import-line';
 
 export const IMPORT_PROGRESS_ID = 'paste-import-progress';
+/** Why the Layout view cannot open the paste, which describes its button */
+export const LAYOUT_HINT_ID = 'paste-layout-hint';
 
 
 export const freshImportSelections = (): ImportSelections => ({ target: true, machines: true, drills: true, inserters: true, belts: true, chests: true });

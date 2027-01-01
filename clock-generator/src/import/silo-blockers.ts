@@ -4,10 +4,11 @@ import { filtersExclude } from '../config/inserter-filters';
 import { chestAsModelled } from '../config/modelled-chest';
 import { removedCargoProblem } from '../config/removed-cargo';
 import type { FactorioData } from '../data/factorio-data-types';
-import { itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
+import { ItemSet, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import { own } from './assemble-data';
-import type { BlueprintEntityRead } from './blueprint-entities';
-import type { FlowsData } from './flows-helpers';
+import { ofKind, type BuildEntity } from './build-entity';
+import { chestOffer, extractableChestContents, type ChestOffer } from './chest-offer';
+import { type FlowsData } from './flows-helpers';
 import type { ImportBuild, SiloBlocker } from './outcome';
 
 type SiloId = { id: number; entity_number: number; name: string };
@@ -25,14 +26,14 @@ function recipeItems(data: FlowsData, recipe: { name: string; quality: ItemQuali
  * where there is none.
  */
 export function siloBlockersOf(rows: ListedRows, chests: readonly SiloId[],
-    entity_of: ReadonlyMap<number, BlueprintEntityRead>, data: FactorioData, flows_data: FlowsData): { silo_blockers?: SiloBlocker[] } {
+    entity_of: ReadonlyMap<number, BuildEntity>, data: FactorioData, flows_data: FlowsData): { silo_blockers?: SiloBlocker[] } {
     const automatic = chests.flatMap(({ id, entity_number, name }) => {
-        const read = entity_of.get(entity_number);
+        const read = ofKind(entity_of.get(entity_number), "rocket-silo");
         const recipe = own(data.rocket_silo, name)?.fixed_recipe;
         if (recipe === undefined || read?.use_transitional_requests !== true) return [];
         return [{ id, entity_number, ingredients: recipeItems(flows_data, { name: recipe, quality: (read.recipe_quality ?? "normal") as ItemQuality }, "ingredients") }];
     });
-    const { carriedBy, minedBy } = cargoOf(rows, data, flows_data);
+    const { carriedBy, minedBy } = cargoOf(rows, chests, data, flows_data);
     const silo_blockers = automatic.flatMap(({ id, entity_number, ingredients }) => {
         const isCargo = (item: ItemRef) => !ingredients.some(ingredient => sameItem(ingredient, item));
         const inserters = rows.inserters.filter(({ sink }) => sink.type === "chest" && sink.id === id)
@@ -49,7 +50,7 @@ export function siloBlockersOf(rows: ListedRows, chests: readonly SiloId[],
  * fill it, none of them from a belt or with an ingredient of rocket parts, and nothing takes from it
  */
 export function withEndSiloCargoRemoved(rows: ListedRows, chests: readonly SiloId[], data: FactorioData, flows_data: FlowsData): ListedRows["chests"] {
-    const { carriedBy } = cargoOf(rows, data, flows_data);
+    const { carriedBy } = cargoOf(rows, chests, data, flows_data);
     return rows.chests.map(chest => {
         if (chest.type !== "rocket-silo") return chest;
         const isAt = (end: { type: string; id: number } | undefined) => end?.type === "chest" && end.id === chest.id;
@@ -64,31 +65,42 @@ export function withEndSiloCargoRemoved(rows: ListedRows, chests: readonly SiloI
 }
 
 /** What the drills mine and the inserters carry in the listed rows */
-function cargoOf(rows: ListedRows, data: FactorioData, flows_data: FlowsData) {
+function cargoOf(rows: ListedRows, chests: readonly SiloId[], data: FactorioData, flows_data: FlowsData) {
     const minedBy = (drill: MiningDrillConfig) => itemRef(data.resource[drill.mined_item_name.name].minable.result, drill.mined_item_name.quality);
     const carriedBy = (inserter: InserterConfig, seen: ReadonlySet<number>): ItemRef[] => {
         const { source, filters } = inserter;
+        const offer = source.type === "chest" ? offerOfChest(source.id, seen) : undefined;
         const given = source.type === "belt" ? rows.belts.find(belt => belt.id === source.id)?.lanes.flatMap(lane => lane.ingredient ?? []) ?? []
             : source.type === "machine" ? rows.machines.filter(machine => machine.id === source.id).flatMap(machine => recipeItems(flows_data, machine.recipe, "results"))
-            : givenByChest(source.id, seen);
-        if (given.length === 0 && source.type !== "belt" && inserter.filter_mode !== "blacklist") return filters ?? [];
+            : [...(offer?.items ?? [])];
+        if (given.length === 0 && source.type !== "belt" && !offer?.has_stated_contents && inserter.filter_mode !== "blacklist") return filters ?? [];
         return given.filter(item => !filtersExclude(inserter, item));
     };
     // a container without items of its own gives what the build puts into it
-    const givenByChest = (id: number, seen: ReadonlySet<number>): ItemRef[] => {
+    const offerOfChest = (id: number, seen: ReadonlySet<number>): ChestOffer => {
         const found = rows.chests.find(chest => chest.id === id);
-        if (found === undefined || seen.has(id)) return [];
+        if (found === undefined || seen.has(id)) return chestOffer(new ItemSet(), new ItemSet());
         const chest = chestAsModelled(rows, found, data);
-        if (chest.type === "buffer-chest") return [chest.item_filter];
+        if (chest.type === "buffer-chest") return chestOffer(new ItemSet([chest.item_filter]), undefined);
         const stocked = chest.type === "infinity-chest" ? filterRowsOf(chest).filter(row => row.request_count > 0).map(row => row.item_name) : [];
-        if (stocked.length > 0) return stocked;
+        if (stocked.length > 0) return chestOffer(new ItemSet(stocked), undefined);
+        const has_stated = (chest.type === "car" || chest.type === "tank" || chest.type === "cargo-wagon" || chest.type === "rocket-silo")
+            && chest.contents !== undefined;
+        const stated = has_stated
+            ? (() => {
+                const recipe = chest.type === "rocket-silo" ? own(data.rocket_silo, chests.find(({ id: silo_id }) => silo_id === chest.id)?.name ?? "")?.fixed_recipe : undefined;
+                const ingredients = recipe === undefined ? [] : recipeItems(flows_data, { name: recipe, quality: chest.type === "rocket-silo" ? chest.recipe_quality ?? "normal" : "normal" }, "ingredients");
+                return new ItemSet(extractableChestContents(chest.contents!, ingredients));
+            })()
+            : undefined;
         const within = new Set(seen).add(id);
         const into = (target: { type: string; id: number } | undefined) => target?.type === "chest" && target.id === id;
-        return [
+        const incoming = new ItemSet([
             ...rows.inserters.filter(inserter => into(inserter.sink)).flatMap(inserter => carriedBy(inserter, within)),
             ...rows.drills.filter(drill => into(drill.target)).map(minedBy),
             ...rows.machines.filter(machine => into(machine.result_target)).flatMap(machine => recipeItems(flows_data, machine.recipe, "results")),
-        ];
+        ]);
+        return chestOffer(new ItemSet(), incoming, stated);
     };
     return { carriedBy, minedBy };
 }

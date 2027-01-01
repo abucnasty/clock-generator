@@ -136,8 +136,8 @@ export function sharedBuildSummary(config: Config, itemLabel: (item: ItemRef) =>
 export const SHARE_PROBLEM_MESSAGES: Record<ShareProblem, string> = {
     broken: 'This share link is broken or was cut short, so nothing was opened. Ask for the link again.',
     'newer-version': 'This share link was made by a newer version of the site. Reload the page, then open the link again.',
-    'too-big': 'This share link is too big to open. Ask for the configuration file instead.',
-    unsupported: 'This browser cannot open share links. Update it, or ask for the configuration file instead.',
+    'too-big': 'This share link is too big to open. Ask for the build file instead.',
+    unsupported: 'This browser cannot open share links. Update it, or ask for the build file instead.',
 };
 
 export function shareInvalidMessage(engine_message: string): string {
@@ -157,5 +157,5 @@ export function sharedOpenedMessage(name: string): string {
 export function sharedPlaceNote(replaces_blank: boolean, current_title: string): string {
     return replaces_blank
         ? 'It takes the place of your empty build.'
-        : `It is added to Your configurations. The build open now, ${current_title}, stays as it is.`;
+        : `It is added to Your builds. The build open now, ${current_title}, stays as it is.`;
 }

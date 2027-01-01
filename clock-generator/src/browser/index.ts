@@ -37,6 +37,8 @@ export { normalizePickupCaptureConfig } from '../config/pickup-capture';
 export { suggestedTargetOf } from '../config/suggested-target';
 export { CONFIG_FORMAT, configFormatMessage, configFormatProblem, RETIRED_PERIOD_SETTINGS, retiredPeriodSettingMessage, retiredPeriodSettingsOf, retiredPeriodSettingsProblem, retiredPeriodSettingsSentence, withConfigFormat } from '../config/format';
 export type { ConfigFormatProblem, RetiredPeriodSetting } from '../config/format';
+export { BUILD_FORMAT, buildFormatOf } from '../build/format';
+export type { BuildFormat } from '../build/format';
 export { refusalOfPick, refusalOfSetpoint } from '../config/setpoint-check';
 export { FluidModelError } from '../config/fluid-topology';
 export { setpointOutputOf, setpointOutputOfRecipe } from '../data/setpoint-output';
@@ -110,10 +112,10 @@ export type { StrategyCatalogRow, TuningMethod, Selection, EnableControlStrategy
 export { generateClockForConfig, generateClockWithSwingBackoff } from '../crafting/generate/single-clock';
 export { validateConfig, ConfigValidation } from '../crafting/plan/validate-config';
 export { planClockAlternatives, runClockAlternativeTask, runClockAlternativeTaskWithParts } from '../crafting/alternatives/alternatives-plan';
-export { runCoordinatedSourcesTask, runTaktWitnessTask, runTightenSelectedTask, tightenSelectedInputOf } from '../crafting/alternatives/alternatives-tasks';
+export { runCoordinatedSourcesTask, runPreTightenTask, runTaktWitnessTask, runTightenSelectedTask, tightenSelectedInputOf } from '../crafting/alternatives/alternatives-tasks';
 export { runCheckSelectedTask } from '../crafting/alternatives/selected-check-task';
 export { runNeighbourClocksTask } from '../crafting/alternatives/neighbour-clocks-task';
-export { CHECK_SELECTED_MAKER, NEIGHBOUR_CLOCKS_MAKER } from '../crafting/search';
+export { CHECK_SELECTED_MAKER, DISPLACED_CLOCK_MAKER, NEIGHBOUR_CLOCKS_MAKER, PRE_TIGHTEN_MAKER } from '../crafting/search';
 export { finishedClockOf } from '../crafting/trial/selected-clock-check';
 export { COORDINATED_SOURCES_MAKER, windowMergeCostOf, ClockAlternative, ClockAlternativesResult, ClockAlternativeRun, ClockAlternativeContext, ClockAlternativeTask, ClockAlternativesPlan } from '../crafting/alternatives/alternatives-types';
 export { TIGHTEN_SELECTED_MAKER } from '../crafting/generate/tighten-selected-task';
@@ -355,7 +357,10 @@ export { computeMachineFacts } from '../entities/traits/machine-facts-of';
 export type { ComputeMachineFactsParams } from '../entities/traits/machine-facts-of';
 export { computeMachineTargetRates } from '../crafting/generate/machine-target-rates';
 export type { MachineTargetRate } from '../crafting/generate/machine-target-rates';
+export { setpointLimitsOf } from '../crafting/generate/setpoint-limits';
+export type { SetpointLimitPool, SetpointLimitProducer, SetpointLimits } from '../crafting/generate/setpoint-limits';
 export { targetRateMaxOf, type TargetRateMax } from '../crafting/plan/max-rate';
+export { targetRefusalOf, type TargetRefusal } from '../crafting/sequence/cycle/target-ends';
 export type { ClockInsight, MachineFactsEntry, SwingComparison } from '../crafting/explain/insights-core';
 export type { DisturbanceTrialVerdict, TrialCount } from '../crafting/trial/disturbance-trial';
 export type { OscillationFacts, OutputReason } from '../crafting/assessment';
@@ -427,3 +432,16 @@ export type {
 } from "../crafting/assessment";
 export { hasPricedProof, priceClockLedger } from "../crafting/trial/priced-proof";
 export { clockHash } from "../crafting/clock/clock-identity";
+
+// a build that is saved as one record for each entity
+export { readStoredBuild as readLayoutBuild } from "../stored-build/read";
+export { storedBuildOfPaste as layoutBuildOfPaste } from "../stored-build/of-paste";
+export type { StoredBuild as LayoutBuild } from "../build/build";
+export type { EntityRecord } from "../entities/record/all";
+export type { BeltLanes, LaneItems } from "../layout-build/belt-lanes";
+export type { BeaconArea, BeltTile, LayoutBuildOutcome, LayoutBuildRead, PartialBuildRead, ReadyBuildRead } from "../layout-build/read";
+export type { PasteChoices } from "../layout-build/of-paste";
+export type { BeltAdditionQuestion, ReadMissing, StatedEntityField, StatedField, StatedLaneField, StatedValue } from "../resolve/result";
+export type { CalculatedValue, StatedValueState } from "../import/stated-marks";
+// what the edits of the light entry need of the game data
+export { editDataOf } from "../stored-build/edit-data";

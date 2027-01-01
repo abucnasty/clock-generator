@@ -5,7 +5,7 @@ import LightModeOutlined from '@mui/icons-material/LightModeOutlined';
 import BrightnessAutoOutlined from '@mui/icons-material/BrightnessAutoOutlined';
 import { canonicalRate, withConfigFormat } from 'clock-generator/light';
 import type { ReactNode, Ref } from 'react';
-import type { Config, LayoutRoutePiece } from 'clock-generator/browser';
+import type { Config, LayoutBuild, LayoutRoutePiece } from 'clock-generator/browser';
 import type { DisplayScheme } from '@/utils/displayPreferences';
 import { isBuildFile } from '@/utils/sidecarExport';
 import type { TargetValues } from '@/utils/pasteTarget';
@@ -13,14 +13,53 @@ import type { PastedBlueprint } from '@/worker/types';
 
 export const SAVED_MESSAGE = 'Build saved to a file.';
 
-export const CONFIG_COPIED_MESSAGE = 'Configuration copied.';
+export function editedMeanwhileMessage(source: 'file' | 'example'): string {
+    if (source === 'example') {
+        return 'The example was not opened, because the build was changed while it was loaded. Open it again.';
+    }
+    return 'The file was not opened, because the build was changed while the file was read. Open it again to replace the build.';
+}
 
-export const CONFIG_COPY_FAILED_MESSAGE = 'Could not copy the configuration. Check your clipboard permissions and try again.';
+export const CONFIG_COPIED_MESSAGE = 'Build copied as text.';
+
+export const CONFIG_COPY_FAILED_MESSAGE = 'Could not copy the build. Check your clipboard permissions and try again.';
 
 export const EXAMPLE_FAILED_MESSAGE = 'Could not load the example. Check your connection and try again.';
 
-/** The configuration text shared by Save configuration file and Copy configuration. */
-export function configurationFileText(config: Config): string {
+/** The open build when it is saved as its entities, and the name that its file takes along; null while it has none */
+export interface LayoutBuildFile {
+    build: LayoutBuild;
+    name: string | null;
+}
+
+const LEFT_OUT_OVERRIDE_LABELS: Readonly<Record<string, string>> = {
+    check_start_dependence: 'Other-start checks',
+    kick_start_items: 'Kick start',
+    disturbance_trials_on_copies: 'Disturbance trials on copies',
+    derive_clock_windows: 'Derive clock windows',
+};
+
+const storedAdvancedKeyOf = (key: string) => (key === 'terminal_swing_count' ? 'setpoint_swing_count' : key);
+
+/** Tells the user which overrides of the open configuration were left out of the Layout build; undefined when none were */
+export function leftOutOverridesNotice(overrides: Config['overrides'] | undefined, kept: LayoutBuild['advanced'] | undefined): string | undefined {
+    if (overrides === undefined) return undefined;
+    const kept_record: Readonly<Record<string, unknown>> = kept ?? {};
+    const dropped = Object.entries(overrides)
+        .filter(([key, value]) => value !== undefined && kept_record[storedAdvancedKeyOf(key)] === undefined)
+        .map(([key]) => LEFT_OUT_OVERRIDE_LABELS[key] ?? key.replaceAll('_', ' '));
+    if (dropped.length === 0) return undefined;
+    const names = new Intl.ListFormat('en', { type: 'conjunction' }).format(dropped);
+    return `Left out ${names}, which the Layout view does not hold.`;
+}
+
+/** The configuration text shared by Save build file and Copy configuration. */
+export function configurationFileText(config: Config, layout?: LayoutBuildFile | null): string {
+    if (layout) {
+        const { format, name: _name, ...build } = layout.build;
+        void _name;
+        return JSON.stringify({ format, ...(layout.name !== null && { name: layout.name }), ...build }, null, 2);
+    }
     return JSON.stringify(withConfigFormat(canonicalRate(config)), null, 2);
 }
 
@@ -65,6 +104,19 @@ export interface BuildEntryHandle {
 }
 
 
+/** A build arriving from a file, example, paste, or empty-layout action. */
+export interface IncomingBuild {
+    kind: 'layout' | 'form';
+    form: ConfigFormData;
+    name: string | null;
+    message: string;
+    notice?: string;
+    /** Runs instead of replacing with `form` when the incoming build takes the open build's place. */
+    apply?: () => void;
+    /** Runs when Undo takes back this replacement (e.g. restoring the previous research profile after a paste). */
+    onUndo?: () => void;
+}
+
 export interface ConfigImportExportProps {
     profile_storage: StorageLike;
     onEntryStart?: () => void;
@@ -76,13 +128,19 @@ export interface ConfigImportExportProps {
     /** The form's Target Output, which a paste fills in only when its recipe is empty */
     target: TargetValues;
     onImport: (config: Config, prototypeSource?: 'sample') => void;
+    /** Given while the open build is saved as its entities: Save and Copy then write it and not `config` */
+    layout_build?: LayoutBuildFile | null;
+    /** Receives an incoming build (layout or form) so the shell can keep a touched build open beside it or replace with Undo. */
+    onOpenIncoming?: (incoming: IncomingBuild) => boolean | void;
+    /** Watches the open build from the choice of a file on: whether it is saved as its entities, and whether it was edited since */
+    watchEdits?: () => { is_layout: boolean; wasEdited: () => boolean };
     /** Commits a selected paste as one form edit, preserving retained raw fields and row identity. */
     onApplyPaste: (form: ConfigFormData) => void;
     onReset: () => void;
     /** Called after Open, Paste, an example or Reset replaced the build, so the clocks and the check of the old one go */
     onBuildReplaced: () => void;
     /** Call just before the build is replaced, so the app can snapshot it for Undo; the message says what happened */
-    onUndoable: (message: string) => void;
+    onUndoable: (message: string, options?: { revert?: (before: ConfigFormData) => void }) => void;
     /** "Getting started": shows the intro card again */
     onShowIntro: () => void;
     /**

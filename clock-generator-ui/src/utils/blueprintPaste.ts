@@ -303,6 +303,7 @@ const FIELD_WORDS: Record<string, string> = {
     sharing: 'whether the copies share it',
     'copy-offset': 'the step from one copy to the next',
     'lane-item': 'what the lane holds',
+    'front-end-supply': 'Front-end supply',
 };
 
 const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${string}` | 'drop:side-loaded' | 'drop:output-line-fallback' | 'circuit:removed' | 'inserter:hand-capped'>, string> = {
@@ -374,7 +375,7 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'pickup:bend': 'this belt bend pickup is not supported.',
     'pickup:splitter': 'it picks up from a splitter, which the clock generator does not take.',
     'pickup:unsupported': 'its pickup is of a kind the clock generator does not take.',
-    'pickup:inline': 'it picks up in line with the belt, which the clock generator does not take.',
+    'pickup:inline': 'it picks up in line with the belt, but not in front of the end of the belt. The clock generator does not take this pickup.',
     'pickup:side-loaded': 'another belt side-loads onto its pickup tile, which the clock generator does not take.',
     'filter-no-item:filters': 'a filter with no item is left out.',
     'filter-no-item:inventory': 'a slot filter with no item is left out.',
@@ -392,6 +393,10 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'inserter:spoiled-first': 'it takes spoiled items first. The clock does not model spoiling.',
     'inserter:fresh-first': 'it takes fresh items first. The clock does not model spoiling.',
 };
+
+/** Why the import gave an entity no row, by its own notes: "Left out: it takes from nothing the site reads." */
+export const leftOutReasons = (notes: readonly Pick<ImportNote, 'code' | 'reason'>[]): string[] =>
+    [...new Set(notes.flatMap(({ code, reason }) => reason ?? (NOTE_WORDS as Partial<Record<NoteCode, string>>)[code] ?? []))].map(text => text.charAt(0).toUpperCase() + text.slice(1));
 
 /** The category row of the dialog whose read parts a note leaves out of the lists: each read part it leaves out has one such note */
 const LEFT_OUT_CATEGORY: Partial<Record<NoteCode, ImportList>> = {
@@ -484,6 +489,8 @@ export const IMPORT_CAUSE_WORDS = {
     },
     automaticSilo: (name: string) =>
         `${name} is set to "Automatic requests from space platforms", so inserters and mining drills cannot load its cargo. Switch the setting off in Factorio, then copy the blueprint again.`,
+    layoutAutomaticSilo: (name: string) =>
+        `${name} is set to "Automatic requests from space platforms", so inserters and mining drills cannot load its cargo. Uncheck "Automatic requests from space platforms" in its settings.`,
     missingCircuitRecipe: (number: number) =>
         `${entityLabel('machine', number)} gets its recipe from the circuit network. Choose a fixed recipe for the model before importing.`,
     product: 'This blueprint has more than one product. Choose one as the setpoint.',
@@ -529,11 +536,15 @@ export function noteText(note: NoteWords, context?: NoteContext): string {
     }
     if (note.code === 'circuit:removed') return '';
     if (note.code.startsWith('unread:')) return context === undefined ? '' : unreadNoteText(note, context);
+    if (note.code === 'default:front-end-supply') {
+        return `the blueprint does not show if its belt stays full. The import chose “Full and kept fed” for ${FIELD_WORDS['front-end-supply']}. Check it in the Layout view.`;
+    }
     if (note.code.startsWith('default:')) {
         const field = note.code.slice('default:'.length);
         return `${FIELD_WORDS[field] ?? field}${lane}: the blueprint cannot show it, so the site took the usual value.`;
     }
-    return `${NOTE_WORDS[note.code as keyof typeof NOTE_WORDS]}${lane === '' ? '' : ` Lane ${note.lane}.`}`;
+    const base = note.reason ?? NOTE_WORDS[note.code as keyof typeof NOTE_WORDS];
+    return `${base}${lane === '' ? '' : ` Lane ${note.lane}.`}`;
 }
 
 function unreadNoteText(note: NoteWords, { pasted, copies, row, entity_number }: NoteContext): string {
@@ -612,8 +623,8 @@ export function notClockedText(code: NoteCode): string {
 }
 
 /** The words of a mining drill that the import leaves out: its note's, and for one that drops onto a belt what its lane is taken for */
-export function leftOutDrillText(code: NoteCode): string {
-    const words = noteText({ code });
+export function leftOutDrillText(code: NoteCode, reason?: string): string {
+    const words = noteText({ code, ...(reason !== undefined && { reason }) });
     return code === 'drill:onto-belt' || code.startsWith('drill:belt-') ? `${words} The site assumes this belt lane is full unless you set its supply rate.` : words;
 }
 

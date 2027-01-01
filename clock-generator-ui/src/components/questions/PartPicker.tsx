@@ -1,4 +1,5 @@
-import { Box, Button, Checkbox, Chip, FormControlLabel, Link, Radio, RadioGroup, Typography } from '@mui/material';
+import { Box, Button, Checkbox, Chip, FormControlLabel, Radio, RadioGroup, Typography } from '@mui/material';
+import { ActionLink } from '@/controls/ActionLink';
 import { useId } from 'react';
 import { formatNumberText } from '@/utils/numberText';
 import type { ImportCutLane, ImportInputs, ImportPart, ImportUnit } from 'clock-generator/browser';
@@ -105,7 +106,7 @@ function CutLane({ lane, asked, nothing, answer, onAnswer, onClearAnswer, onOpen
     drafts?: DraftAccess;
 }) {
     const blank = lane.empty || asked === null ? <Typography variant="body2" color="textSecondary">{!lane.empty ? 'item unknown' : nothing ? NOTHING : 'empty'}</Typography>
-        : onOpen ? <Link component="button" type="button" variant="body2" onClick={() => onOpen(asked)}>{ASK_WORDS[asked]}</Link>
+        : onOpen ? <ActionLink variant="body2" onClick={() => onOpen(asked)}>{ASK_WORDS[asked]}</ActionLink>
         : <Typography variant="body2" color="textSecondary">{ASK_WORDS[asked]}</Typography>;
     const item = lane.item === null ? blank : <>
         <ItemIcon item={lane.item} size={20} alt="" /><Typography variant="body2" sx={{ minWidth: 120 }}><GameName id={lane.item} with_quality_pip /></Typography></>;

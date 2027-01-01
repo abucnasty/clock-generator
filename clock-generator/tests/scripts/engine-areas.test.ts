@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { exports as declared } from "../../package.json";
 
 const table = {
@@ -98,4 +98,70 @@ it("passes the real engine", () => {
     const run = spawnSync(process.execPath, ["scripts/engine-boundaries.js"], { encoding: "utf8" });
     expect(run.stderr).toBe("");
     expect(run.status).toBe(0);
+});
+
+describe("the records of a saved build", () => {
+    const records = ["src/entities/record/kind.ts", "src/entities/machine/record.ts", "src/blueprint-io/entity.ts", "src/build/format.ts", "src/build/edits/values.ts"];
+    const others = ["src/config/schema.ts", "src/import/index.ts", "src/import/world.ts", "src/layout-build/read.ts", "src/entities/machine/machine.ts"];
+    const engine = { ...empty(files), ...Object.fromEntries([...records, ...others].map(name => [name, "export {};"])) };
+
+    it("may use the layers below them, the configuration and the game data", () => {
+        expect(build({ ...engine,
+            "src/entities/machine/record.ts": 'import "../record/kind"; import "../../config/schema";',
+            "src/blueprint-io/entity.ts": 'import "../entities/machine/record";',
+            "src/build/format.ts": 'import "../blueprint-io/entity"; import "../entities/record/kind"; import "../config/schema";',
+            "src/build/edits/values.ts": 'import "../format"; import "../../blueprint-io/entity"; import "../../import/world";',
+            "src/layout-build/read.ts": 'import "../build/format"; import "../build/edits/values";',
+            "src/build/format.test.ts": 'import "../import/index";',
+        })).toEqual(passes);
+    });
+
+    it.each([
+        ["src/entities/record/kind.ts", 'import "../../blueprint-io/entity";'],
+        ["src/entities/machine/record.ts", 'import "./machine";'],
+        ["src/entities/machine/record.ts", 'import type { T } from "../../import/index";'],
+        ["src/blueprint-io/entity.ts", 'import "../build/format";'],
+        ["src/build/format.ts", 'import "../layout-build/read";'],
+        ["src/build/format.ts", 'import type { T } from "./edits/values";'],
+        ["src/build/format.ts", 'import "../import/world";'],
+        ["src/build/edits/values.ts", 'import type { T } from "../../import/index";'],
+    ])("%s may not have %s", (file, text) => {
+        const { status, errors } = build({ ...engine, [file]: text });
+        expect(status).toBe(1);
+        expect(errors.join("\n")).toContain(`may not import this: ${file} → `);
+    });
+});
+
+describe("the one way from the entities of a build to its rows", () => {
+    const engine = { ...empty(files), ...Object.fromEntries(["src/resolve/resolve.ts", "src/import/index.ts", "src/import/assemble.ts", "src/layout-build/read.ts", "src/stored-build/read.ts"].map(name => [name, "export {};"])) };
+
+    it("is between the steps of the import and what a paste and a saved build come in by", () => {
+        expect(build({ ...engine,
+            "src/resolve/resolve.ts": 'import "../import/assemble";',
+            "src/import/index.ts": 'import "../resolve/resolve";',
+            "src/layout-build/read.ts": 'import "../resolve/resolve";',
+        })).toEqual(passes);
+    });
+
+    it.each([
+        ["src/resolve/resolve.ts", 'import type { T } from "../layout-build/read";'],
+        ["src/resolve/resolve.ts", 'import "../stored-build/read";'],
+        ["src/resolve/resolve.ts", 'import type { T } from "../import/index";'],
+        ["src/import/assemble.ts", 'import type { T } from "../resolve/resolve";'],
+    ])("%s may not have %s", (file, text) => {
+        const { status, errors } = build({ ...engine, [file]: text });
+        expect(status).toBe(1);
+        expect(errors.join("\n")).toContain(`may not import this: ${file} → `);
+    });
+
+    it("is also the only one that runs a step which calculates rows, though others may name its types", () => {
+        const step = { ...engine, "src/import/geometry.ts": "export {};", "src/layout-build/read.ts": 'import type { T } from "../import/assemble";' };
+        const compiled = 'require("../import/assemble"); require("../import/geometry");';
+        expect(build({ ...step, "dist/resolve/resolve.js": compiled })).toEqual(passes);
+        for (const file of ["dist/layout-build/read.js", "dist/stored-build/read.js"]) {
+            const { status, errors } = build({ ...step, [file]: compiled });
+            expect(status).toBe(1);
+            expect(errors.join("\n")).toContain(`Only src/resolve/ may run a step that calculates rows: ${file} → dist/import/assemble`);
+        }
+    });
 });

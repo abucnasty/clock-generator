@@ -198,8 +198,8 @@ function copyBaselines(run: RunReport, recording: Recording, config: Config, cop
 }
 
 /** One run of a clock under the protocol: steady state, the baseline, and each disturbance with its recovery */
-export async function capturePickupClockScenario(scenario: PickupClockScenario) {
-    const capture = speedCapture(scenario.name);
+export async function capturePickupClockScenario(scenario: PickupClockScenario, capture_dir?: string) {
+    const capture = speedCapture(scenario.name, capture_dir);
     try {
         const replay_directory = process.env.BELT_CLOCK_REPLAY_DIR ? path.resolve(process.env.BELT_CLOCK_REPLAY_DIR, scenario.name) : undefined;
         const generation_root = process.env.BELT_CLOCK_GENERATION_DIR;

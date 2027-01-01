@@ -5,9 +5,11 @@ import type {
     Condition as EngineCondition,
     EnableControlOverrideConfig,
     GroundInserter,
+    LayoutBuild,
     RuleSet as EngineRuleSet,
     ValueReference as EngineValueReference,
 } from 'clock-generator/browser';
+import type { LayoutRead } from '@/worker/layoutTypes';
 import { ChestType, infinityBeltVerdict, ItemSet, type BLOCKED_SLOT_MARKERS } from 'clock-generator/light';
 
 export interface MachineFormData {
@@ -139,11 +141,11 @@ export const BELT_FORM_DEFAULT_STACK_SIZE = 4;
 
 export const BELT_STRATEGIES: { value: BeltStrategyFormValue; label: string; description: string }[] = [
     { value: 'normal', label: 'Normal', description: 'Each lane\'s end is the one it states. A lane that states none has the end its role gives: a dead end where an inserter takes from it, an infinite end where the build only drops onto it.' },
-    { value: 'export', label: 'Export', description: 'Normal, plus a consumption rate per lane for machines outside this configuration. Inserters filling the lane are clocked for that rate.' },
+    { value: 'export', label: 'Export', description: 'Normal, plus a consumption rate per lane for machines outside this build. Inserters filling the lane are clocked for that rate.' },
 ];
 
 export const LANE_CONSUMPTION_TOOLTIP =
-    'Items per second taken off this lane by machines outside this configuration. Inserters filling the lane are planned for this rate.';
+    'Items per second taken off this lane by machines outside this build. Inserters filling the lane are planned for this rate.';
 
 /**
  * A lane with one field set; undefined takes the field away, so the lane states nothing of it. A consumption rate states
@@ -375,6 +377,24 @@ export interface ConfigFormData {
     research?: Config['research'];
     /** The blueprint the build was pasted from, which the site keeps with the build */
     pasted_build?: Config['pasted_build'];
+    /**
+     * Only for a build that is saved as its entities: the build itself. The lists are then what
+     * its last read gave, and no edit of a row counts. Without it the form is the build.
+     */
+    _layout?: OpenLayout;
+}
+
+/** A build that is saved as its entities, as it is open on the page. Nothing here is changed in place. */
+export interface OpenLayout {
+    build: LayoutBuild;
+    /** What the worker read of `build`; null while it reads, when the form's lists are those of an earlier state */
+    read: LayoutRead | null;
+    /** The build before each edit since it was opened, the last one at the end */
+    past: readonly LayoutBuild[];
+    /** What Undo took back, the next Redo at the end */
+    future: readonly LayoutBuild[];
+    /** What the last edit was of, where it was one of several that make one step, as the letters typed in a field do */
+    joins?: string;
 }
 
 export const createDefaultConfig = (): ConfigFormData => ({

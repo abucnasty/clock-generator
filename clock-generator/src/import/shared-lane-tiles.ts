@@ -2,7 +2,8 @@
  * The tiles of a belt lane that several inserters take from, as the paste shows them: the belt from its first feeder to its
  * first taker (`supply_tiles`) and the underground entrances along it (`underground_entrances`).
  */
-import { beltPiece, incomingOf, lineLengthOf, onGrid, stepTiles, type BuildGeometry } from "./geometry-paths";
+import { beltPiece, incomingOf, lineLengthOf, stepTiles, type BuildGeometry } from "./geometry-paths";
+import { onGrid } from "./inserter-ends";
 import type { BeltPiece, BuildWorld } from "./world";
 
 /** An inserter that takes the lane's item: the piece it takes from, the physical lane there, and the tiles it reaches along it */

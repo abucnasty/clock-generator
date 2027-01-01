@@ -4,7 +4,8 @@ import type { InserterCoverageIssue } from 'clock-generator/browser';
 import type { CheckStatus } from './checkThenGenerate';
 import { nameInSentence } from './entityLabel';
 import { outputChestIssueElementId } from './outputChestIssues';
-import { isTargetAboveMax, maxRateText, totalMachineCapacity, type MachinesMax } from './targetRateLimit';
+import { maxRateText } from './numberText';
+import { isTargetAboveMax, totalMachineCapacity, type MachinesMax } from './targetRateLimit';
 import { countsOf, type TargetCounts } from './targetCounts';
 
 /** The game name of an item id */
@@ -50,6 +51,10 @@ export const ELEMENT_IDS = {
     validationError: 'validation-error',
     /** The note in the workflow bar, which describes Generate and Check only */
     blockReason: 'workflow-block-reason',
+    /** The settings of the selected entity in the Layout view */
+    layoutSettings: 'layout-settings',
+    /** Open questions, problems and notes in the Layout view */
+    layoutIssues: 'layout-issues',
 } as const;
 
 export function machineRecipeElementId(machine_id: number): string {
@@ -77,7 +82,12 @@ export type FocusTarget =
     | { kind: 'output-chest'; chest_id: number }
     | { kind: 'validation-panel' }
     | { kind: 'validation-issue'; id: string }
-    | { kind: 'validation-error' };
+    | { kind: 'validation-error' }
+    /** In the Layout view: an entity of the blueprint, or the one that a row of the build stands for */
+    | { kind: 'layout-entity'; entity_number: number }
+    | { kind: 'layout-row'; type: string; id: number }
+    /** In the Layout view: the questions and problems panel, optionally naming its entity */
+    | { kind: 'layout-issues'; entity_number?: number };
 
 /** Something that keeps the build from being clocked, or the reason the last check failed; and where to go for it */
 export interface Problem {
@@ -209,6 +219,11 @@ export function focusIdOf(target: FocusTarget): string {
             return `validation-issue-${target.id}`;
         case 'validation-error':
             return ELEMENT_IDS.validationError;
+        case 'layout-entity':
+        case 'layout-row':
+            return ELEMENT_IDS.layoutSettings;
+        case 'layout-issues':
+            return ELEMENT_IDS.layoutIssues;
     }
 }
 

@@ -10,7 +10,7 @@
  */
 
 export { RESEARCH_TEMPLATES, researchTemplateOf, type ResearchTemplateId } from "../import/research-templates";
-export { BULK_CAPACITY_MAX, PROFILE_NAME_MAX, laneStack, researchedHand } from "../config/research-values";
+export { BULK_CAPACITY_MAX, PROFILE_NAME_MAX, countsInserterHandOverride, laneStack, researchedHand } from "../config/research-values";
 export { sharedRoomOf } from "../config/shared-room";
 export { ChestType, chestName } from "../common/entity-types";
 export { entityLabel, type LabelKind } from "../common/entity-label";
@@ -72,7 +72,7 @@ export {
     type PrismEstimatePart, type PrismPartId, type PrismPickUncertainty, type PrismPriceReversal,
     type PrismPriceRule, type PrismUnpricedDifference, type PrismUnpricedItem, type PrismUnpricedItemId,
     type PrismUnpricedRule, type RankedFinishedList,
-    CHECK_SELECTED_MAKER, CHECK_SELECTED_LABEL, followChange, rowsOf, NEIGHBOUR_CLOCKS_MAKER, NEIGHBOUR_CLOCKS_LABEL, type NeighbourClocksInput,
+    CHECK_SELECTED_MAKER, CHECK_SELECTED_LABEL, followChange, rowsOf, DISPLACED_CLOCK_MAKER, DISPLACED_CLOCK_LABEL, NEIGHBOUR_CLOCKS_MAKER, NEIGHBOUR_CLOCKS_LABEL, PRE_TIGHTEN_MAKER, PRE_TIGHTEN_LABEL, type NeighbourClocksInput,
     type State as OrdinaryState, type Ticket as OrdinaryTicket,
 } from "../crafting/search";
 export { withLongerRun } from "../crafting/explain/refused-clock";
@@ -103,6 +103,8 @@ export * as Option from "fp-ts/Option";
 export { COPIES_DECIMAL_ERROR, copiesValueIssue, isShortDecimalCopies, multipliedCopies } from "../config/copies-value";
 export { CONFIG_FORMAT, configFormatMessage, configFormatProblem, RETIRED_PERIOD_SETTINGS, retiredPeriodSettingMessage, retiredPeriodSettingsOf, retiredPeriodSettingsProblem, retiredPeriodSettingsSentence, withConfigFormat } from "../config/format";
 export type { ConfigFormatProblem, RetiredPeriodSetting } from "../config/format";
+export { BUILD_FORMAT, buildFormatOf } from "../build/format";
+export type { BuildFormat } from "../build/format";
 export { fraction } from "../data-types/fraction";
 export { followResearch, followRowNumbers } from "../config/row-numbers";
 export { remapSplitterFeeds } from "../config/splitter-feeds";
@@ -110,6 +112,8 @@ export { fluidSetpointProductOf, modeledFluidProducts, reasonString, refusalOfPi
 export type { SetpointReason } from "../config/setpoint-refusal";
 export type { SetpointOutput } from "../data/setpoint-output";
 export { BLOCKED_SLOT_MARKERS } from "../config/slot-markers";
+export { decodedItemRef, inserterFilterRowStanding, isActiveRequestSection, requestRowStanding, slotFilterRowStanding } from "../config/chest-filters";
+export type { InserterFilterRowReason, InserterFilterRowStanding, RequestRowInput, RequestRowStanding, RequestSectionMeta, SlotFilterRowInput, SlotFilterRowStanding } from "../config/chest-filters";
 
 export { BELT_PICKUP_LAYOUTS, BELT_PICKUP_LAYOUT_LABELS, isBendPickup, pickupLengthForLayout } from "../common/belt-pickup-layout";
 export type { BeltPickupLayout } from "../common/belt-pickup-layout";
@@ -172,7 +176,7 @@ export { outputLinesAtSetpoint, refusedOutputLines } from "../config/output-line
 export { TAKT_WITNESS_MAKER, taktWitnessTaskOf } from "../crafting/alternatives/takt-witness-task";
 
 export { TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, mergedWindowReplacementOf, replaceAlternativeInRuns,
-    type TightenSelectedInput, type WindowMergeCost } from "../crafting/generate/tighten-selected-task";
+    type PrescreenedTightening, type TightenSelectedInput, type WindowMergeCost } from "../crafting/generate/tighten-selected-task";
 
 export { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, preferOutputSwingClock, qualifiesAtOutputWait } from "../crafting/generate/output-swing-pass";
 
@@ -180,3 +184,23 @@ export { isBlockingQuestion, OUTPUT_END_ANSWERS, type ImportList, type OutputEnd
 export { configurationFromImport, importReplaces, IMPORT_LISTS } from "../import/configuration-from-import";
 export type { ImportSelections } from "../import/configuration-from-import";
 export { removedCargoProblem } from "../config/removed-cargo";
+
+export { setBeltAdditions, setEntityAdditions } from "../build/edits/additions";
+export type { BeltAdditionPatch, EntityAdditionPatch } from "../build/edits/additions";
+export { removeBeltLine, setBeltLine } from "../build/edits/belt-line";
+export { drawBelt } from "../build/edits/draw-belt";
+export { copyEntities, moveEntities, placeEntities, removeEntities, turnEntities } from "../build/edits/entities";
+export type { GroupMove, NewEntity } from "../build/edits/entities";
+export { setAdvanced, withWholeSection } from "../build/edits/head";
+export { inserterEndsIn, type InserterEndsInBuild } from "../build/edits/inserter-ends";
+export { beaconReceiverKind } from "../common/beacon-area";
+export { beaconQualityInfo, beaconReachIn, beaconSupplyArea, type BeaconReachInBuild } from "../build/edits/beacon-reach";
+export { itemRequestPlaceOf, moduleSlotsOfPrototype, removeItemRequest, setModules, setModuleSlots, storedModulePlaceOf, type ItemRequestPlace, type ModuleSlotChange, type StoredModulePlace } from "../build/edits/modules";
+export { withReadRecords } from "../build/edits/of-read";
+export { editInOneStep } from "../build/edits/one-step";
+export { PLACES as STATED_PLACES } from "../build/edits/places";
+export type { StatedOfEntity, StatedOfLane } from "../build/edits/places";
+export type { Edited, EditOutcome, LayoutEdit } from "../build/edits/records";
+export type { BeltNotice, EditBeaconData, EditBeaconQuality, EditData, EditPrototype, EditRefusal, EditRefusalCode, TileStep } from "../build/edits/types";
+export { setValues } from "../build/edits/values";
+export type { EntityValues } from "../build/edits/values";
