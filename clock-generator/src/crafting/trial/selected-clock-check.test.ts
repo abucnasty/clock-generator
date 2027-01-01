@@ -263,6 +263,85 @@ describe("the check of a clock that makes its target and leaves an export belt s
     });
 });
 
+describe("the drop on the first tick of a count on an export belt, in a run that does not repeat", () => {
+    const plate = itemRef("iron-plate"), gear = itemRef("iron-gear-wheel"), stick = itemRef("iron-stick");
+    const WINDOW_CYCLES = Math.ceil(36_001 / 90), COUNTED_TICKS = WINDOW_CYCLES * 90;
+    type Window = [start: number, end: number];
+    interface Sticks { taken: number; speed: number; productivity: number; plates: number; feed: Window[]; fillers: { hand: number; windows: Window[] }[] }
+    // machine 1 makes a gear a window cycle, the target. Machine 2 fills an export belt with iron sticks
+    async function stickClock({ taken, speed, productivity, plates, feed, fillers }: Sticks, parts_of_a_tick = false): Promise<CheckedClock> {
+        const counter = parts_of_a_tick ? { ticks: 181, scale: 2 } : { ticks: 90, scale: 1 }, window_cycle_ticks = counter.ticks / counter.scale;
+        const config = await parseConfig(JSON.stringify({
+            format: 2,
+            setpoint: { item: gear, items_per_second: parts_of_a_tick ? { numerator: 120, denominator: 181 } : 60 / 90, copies: 1 },
+            machines: [
+                { id: 1, recipe: { name: "iron-gear-wheel", quality: "normal" }, prototype: "assembling-machine-3", crafting_speed: 1, productivity: 0 },
+                { id: 2, recipe: { name: "iron-stick", quality: "normal" }, prototype: "assembling-machine-3", crafting_speed: speed, productivity },
+            ],
+            belts: [{ id: 1, type: "turbo-transport-belt", strategy: "export", lanes: [
+                { ingredient: stick, stack_size: 4, consumption_per_second: taken * 60 / window_cycle_ticks }, { ingredient: stick, stack_size: 4 }] }],
+            chests: [
+                { type: "infinity-chest", id: 1, item_filter: [{ item_name: plate, request_count: 100 }] },
+                { type: "infinity-chest", id: 2, item_filter: [], remove_unfiltered_items: true },
+            ],
+            inserters: [
+                { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "fast-inserter", stack_size: 2, filters: [plate] },
+                { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "fast-inserter", stack_size: 1 },
+                { id: 3, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 2 }, prototype: "stack-inserter", stack_size: plates, filters: [plate] },
+                ...fillers.map(({ hand }, index) => ({ id: 4 + index, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 1 }, prototype: "stack-inserter", stack_size: hand, filters: [stick] })),
+            ],
+        }));
+        const windows: Window[][] = [[[12, 17]], [[1, 8]], feed, ...fillers.map(filler => filler.windows)];
+        return {
+            config: { ...config, overrides: { ...config.overrides, terminal_swing_count: 1 } },
+            windows: new Map(windows.map((ranges, index) => [`inserter:${index + 1}`, ranges.map(([start, end]) => OpenRange.from(start, end))])),
+            window_cycle_ticks, expected_output_items: 1, counter,
+            swings: parts_of_a_tick ? { exact_window_cycle: { numerator: 181, denominator: 2 } } : {},
+        };
+    }
+    /** What the fillers put down over two counts, the second twice as long, and on their first tick, in one recording from the start of the run */
+    function putDown({ config, windows, window_cycle_ticks }: CheckedClock) {
+        const { machine_stock } = runClockOnBuild(config, windows, window_cycle_ticks, quiet, { warmup_window_cycles: 0, simulate_window_cycles: 3 * WINDOW_CYCLES,
+            factorio_states: false, record_histories: false, machine_stock: true, stock_detail: "hands" });
+        const hands = machine_stock!.inserters.filter(arm => Number(arm.inserter_id.split(":")[1]) >= 4).map(arm => arm.held);
+        const between = (from: number, to: number) => hands.reduce((sum, held) => {
+            for (let tick = from; tick < to; tick++) sum += Math.max(0, held[tick - 1] - held[tick]);
+            return sum;
+        }, 0);
+        return { first_tick: between(COUNTED_TICKS, COUNTED_TICKS + 1), once: between(COUNTED_TICKS, 2 * COUNTED_TICKS), twice: between(COUNTED_TICKS, 3 * COUNTED_TICKS) };
+    }
+    const longRunFrom = ({ config, windows }: CheckedClock) => longRunOfFreeRunningBuild(config, windows, 90, 1, quiet, 36_001, {}, "hands")!;
+    // two hands of four a window cycle, and the consumers take 7 sticks more than that over the count
+    const two_fillers: Sticks = { taken: 8 + 7 / WINDOW_CYCLES, speed: 8, productivity: 0.1373, plates: 12, feed: [[27, 67]],
+        fillers: [{ hand: 4, windows: [[85, 88]] }, { hand: 4, windows: [[85, 88]] }] };
+
+    it("is counted, so that it does not hide a loss that goes on", async () => {
+        const clock = await stickClock(two_fillers);
+        expect(putDown(clock)).toEqual({ first_tick: 8, once: 8 * WINDOW_CYCLES, twice: 16 * WINDOW_CYCLES });
+        expect(longRunFrom(clock)).toMatchObject({ keeps_up: false, proven: false, span_items: 0, export_shortfalls: [{ belt_id: 1 }] });
+        const loss = lossFrom(clock, { build: "judged", place: 0 }, quiet);
+        expect(loss).toMatchObject({ output_items_per_window_cycle: 1, expected_output_items: 1 });
+        expect(loss).toHaveProperty("export_shortfalls", [expect.objectContaining({ belt_id: 1, inserter_ids: [4, 5], delivered_per_second: expect.closeTo(8 * 60 / 90, 9) })]);
+    });
+
+    it("is counted in a clock of parts of a tick", async () => {
+        // window cycles of 90.5 ticks
+        const clock = await stickClock({ ...two_fillers, taken: 9 }, true);
+        expect(lossFrom(clock, { build: "judged", place: 0 }, quiet)).toHaveProperty("export_shortfalls", [expect.objectContaining({ delivered_per_second: expect.closeTo(8 * 60 / 90.5, 9) })]);
+    });
+
+    it("is counted, so that a belt within a hand of what is taken off it is not refused", async () => {
+        const good: Sticks = { taken: 0, speed: 2, productivity: 0.2519, plates: 8, feed: [[61, 77]], fillers: [{ hand: 8, windows: [[0, 2], [84, 89]] }] };
+        const { first_tick, once, twice } = putDown(await stickClock({ ...good, taken: 1 }));
+        expect(first_tick).toBe(4);
+        // 5 sticks short over the count and 10 over twice as many window cycles; without the first tick, 9 and 14, more than a hand
+        const clock = await stickClock({ ...good, taken: (once + 5) / WINDOW_CYCLES });
+        expect(2 * (once + 5) - twice).toBe(10);
+        expect(longRunFrom(clock)).toMatchObject({ keeps_up: false, proven: false, span_items: 0, export_shortfalls: [{ belt_id: 1 }] });
+        expect(lossFrom(clock, { build: "judged", place: 0 }, quiet)).toBeNull();
+    });
+});
+
 describe("the check of a clock whose output goes into a container that nothing empties", () => {
     // a gear a second: the chest is full after 1,000 of the 1,800 seconds of the longer run, the others, with one slot or one rocket, sooner
     const gear = itemRef("iron-gear-wheel"), plate = itemRef("iron-plate");

@@ -44,11 +44,20 @@ function refusedInsight({ start, output_items_per_window_cycle, expected_output_
     return unstableClockInsight(start === "full" ? `${moved} ${STARTED_FULL}` : moved, true, own_windows);
 }
 
+/** Both rates of a shortfall for the user: two decimals, or as many as it takes to tell them apart */
+export function exportRateTexts({ expected_per_second, delivered_per_second }: ExportShortfall): { taken: string; got: string } {
+    const text = (rate: number, decimals: number) => Number(rate.toFixed(decimals)).toString();
+    let decimals = 2;
+    while (decimals < 6 && text(expected_per_second, decimals) === text(delivered_per_second, decimals)) decimals++;
+    return { taken: text(expected_per_second, decimals), got: text(delivered_per_second, decimals) };
+}
+
 /** The clock makes its output, and an export belt gets less than is taken off it: the windows of the user's that hold back the output are no cause */
 function exportShortInsight(start: RatedClockLoss["start"], shortfalls: readonly ExportShortfall[]): ClockInsight {
-    const rate = (items: number) => Number(items.toFixed(2));
-    const belts = shortfalls.map(it => `belt ${it.belt_id} got ${rate(it.delivered_per_second)} a second of ${it.item_label} on average over a long run, `
-        + `and ${rate(it.expected_per_second)} a second is taken off it`).join("; ");
+    const belts = shortfalls.map(it => {
+        const { got, taken } = exportRateTexts(it);
+        return `belt ${it.belt_id} got ${got} a second of ${it.item_label} on average over a long run, and ${taken} a second is taken off it`;
+    }).join("; ");
     const what = `Driven only by its enable windows, the build made its output, but ${belts}.`;
     return { ...unstableClockInsight(start === "full" ? `${what} ${STARTED_FULL}` : what, true), title: "This clock leaves an export belt short" };
 }

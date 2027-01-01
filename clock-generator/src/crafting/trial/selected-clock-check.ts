@@ -16,8 +16,9 @@ import { targetItemOf } from '../sequence/cycle/target-ends';
 import { exportShortfallsOfStock, quietLogger, runClockOnBuild, withWindowsCutAway, type ClockTrialOptions, type WindowsCutAway } from './trial-core';
 import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, targetOutputOf, withLongRunsEndedWhereTheyFail } from './trial-long-run';
 import { EVERY_START_LIMIT } from './every-start-limit';
+import type { StockRecording } from '../wake-ups/machine-stock';
 import { withRoomForTheOutput } from './room-for-the-output';
-import { exportedItemsOf, missingExportItems, PROVEN_CYCLE_TOLERANCE, type ExportShortfall } from './export-delivery';
+import { exportedItemsOf, missingExportItems, PROVEN_CYCLE_TOLERANCE, type ExportedItem, type ExportShortfall } from './export-delivery';
 
 /**
  * The last check of the selected clock (docs/stability.md): a longer run from the start every clock is judged from, then runs
@@ -196,6 +197,22 @@ export function lossGoesOn(missing: number, missing_in_twice: number, hand: numb
     return missing > hand && missing_in_twice > 1.5 * missing;
 }
 
+/**
+ * The export belts whose loss goes on, each by the hand of the inserters that fill it: counted over `ticks`, then over twice as
+ * many. The recording starts `lead_ticks` before both, because a drop is a fall from one tick to the next: one on the first
+ * counted tick shows only against the tick before it, and the run is not known to repeat.
+ */
+function exportLossesThatGoOn(exported: readonly ExportedItem[], { ticks, lead_ticks }: { ticks: number; lead_ticks: number }, stock: StockRecording): ExportShortfall[] {
+    const shortIn = (counted_ticks: number) => exportShortfallsOfStock(exported, stock,
+        { first_tick: lead_ticks, bin_ticks: null, ticks: lead_ticks + counted_ticks, count: 1, proven: false });
+    const once = shortIn(ticks);
+    return once.length === 0 ? [] : shortIn(2 * ticks).filter(later => {
+        const before = once.find(it => it.belt_id === later.belt_id && sameItem(it.item, later.item));
+        const { hand } = exported.find(it => it.belt_number === later.belt_id && sameItem(it.item, later.item))!;
+        return before !== undefined && lossGoesOn(missingExportItems(before, ticks), missingExportItems(later, 2 * ticks), hand);
+    });
+}
+
 /** What the clock loses from one start; null where it holds, `"none"` where it has no long run */
 export function lossFrom(clock: CheckedClock, start: CheckedStart, logger: Logger): ClockLoss | null | "none" {
     const { windows, window_cycle_ticks, counter, expected_output_items } = clock;
@@ -234,29 +251,18 @@ export function lossFrom(clock: CheckedClock, start: CheckedStart, logger: Logge
         const registry = createEntityRegistryFromConfig(config), target = targetItemOf(config.setpoint);
         const { hand, output_ids } = targetOutputOf(target, registry);
         const exported = exportedItemsOf(registry, output_ids, target.item);
-        const countedIn = (window_cycles: number) => {
-            const { stability_check, machine_stock } = runClockOnBuild(config, windows, window_cycle_ticks, quiet, {
-                ...options, warmup_window_cycles: cycles, simulate_window_cycles: window_cycles, factorio_states: false, record_histories: false,
-                ...(exported.length > 0 && { machine_stock: true, stock_detail: "hands" as const }),
+        const recount = (warmup_window_cycles: number, simulate_window_cycles: number, recorded: ClockTrialOptions = {}) =>
+            runClockOnBuild(config, windows, window_cycle_ticks, quiet, {
+                ...options, warmup_window_cycles, simulate_window_cycles, factorio_states: false, record_histories: false, ...recorded,
             });
-            return {
-                missing: expected_output_items * window_cycles - stability_check.actual_output_items,
-                // each more than a hand short over the whole span
-                export_shortfalls: machine_stock === undefined ? [] : exportShortfallsOfStock(exported, machine_stock,
-                    { first_tick: 0, bin_ticks: null, ticks: machine_stock.ticks, count: 1, proven: false }),
-            };
-        };
+        const missingIn = (window_cycles: number) =>
+            expected_output_items * window_cycles - recount(cycles, window_cycles).stability_check.actual_output_items;
         // as far as the long run that fell short lets the output be off, and never less than the rounding of a fluid's sum
         const allowed = Math.max(hand, FLOAT_ERROR);
-        const once = countedIn(cycles), { missing } = once;
-        const twice = missing > allowed || once.export_shortfalls.length > 0 ? countedIn(2 * cycles) : undefined;
-        if (twice === undefined || !lossGoesOn(missing, twice.missing, allowed)) {
-            const export_shortfalls = twice?.export_shortfalls.filter(later => {
-                const before = once.export_shortfalls.find(it => it.belt_id === later.belt_id && sameItem(it.item, later.item));
-                const allowed_on_belt = exported.find(it => it.belt_number === later.belt_id && sameItem(it.item, later.item))!.hand;
-                return before !== undefined && lossGoesOn(missingExportItems(before, cycles * window_cycle_ticks),
-                    missingExportItems(later, 2 * cycles * window_cycle_ticks), allowed_on_belt);
-            }) ?? [];
+        const missing = missingIn(cycles);
+        if (missing <= allowed || !lossGoesOn(missing, missingIn(2 * cycles), allowed)) {
+            const export_shortfalls = exported.length === 0 ? [] : exportLossesThatGoOn(exported, { ticks: cycles / counter.scale * counter.ticks, lead_ticks: counter.ticks },
+                recount(cycles - counter.scale, 2 * cycles + counter.scale, { machine_stock: true, stock_detail: "hands" }).machine_stock!);
             if (export_shortfalls.length > 0) {
                 logger.log(`Longer run ${at}: an export belt gets less than is taken off it over ${2 * cycles} periods, and the loss goes on`);
                 return { start: start.build, clock_tick, expected_output_items, output_items_per_window_cycle: expected_output_items, export_shortfalls };
