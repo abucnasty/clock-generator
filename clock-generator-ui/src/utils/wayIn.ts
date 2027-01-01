@@ -45,7 +45,7 @@ export const PASTE_PROMPTS: Record<PasteProblem | ClipboardProblem, PastePrompt>
 export const PASTE_INTO_LAYOUT = {
     button: 'Edit in the Layout view',
     whole: 'The Layout view edits a whole blueprint. Select all of it, all parts and Whole build.',
-    products: 'The Layout view cannot open a blueprint with more than one end product yet. Import it into the form.',
+    products: 'The Layout view cannot open a blueprint with more than one product yet. Import it into the form.',
     failed: 'Could not open the blueprint in the Layout view. Try again.',
 } as const;
 

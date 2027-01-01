@@ -12,8 +12,8 @@ more, and change their settings. The site reads the build again after each chang
 
 - You have a blueprint of your build in the clipboard. See [Paste a blueprint of your build](paste-a-blueprint.md).
 - The blueprint has the full build that you want to edit. The Layout view opens a full blueprint, not some of it.
-- The blueprint makes one end product. The Layout view cannot open a blueprint with more than one end product yet. The dialog
-  then tells you this. Use **Import Selected** for such a blueprint. It opens in the form.
+- The blueprint has one product, which is an item that the build makes and does not use. The Layout view cannot open a
+  blueprint with more than one product yet. The dialog then tells you this. Use **Import Selected** for such a blueprint. It opens in the form.
 
 ## Procedure
 
