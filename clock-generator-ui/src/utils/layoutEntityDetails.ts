@@ -61,7 +61,8 @@ function ownDetailsOf(entity: PicturedRecord): EntityDetails {
                 return standing.kind === 'counts' ? [standing.item] : [];
             })
             : []);
-        return { ...(items.length > 0 && { filters: { items, ...(filter_mode === 'blacklist' && { excludes: true }) } }), ...(override_stack_size !== undefined && { hand: override_stack_size }) };
+        const not_known = entity.circuit_set?.filters === null || (entity.circuit_set?.filters === undefined && items.length < listOf(entity.filters).length);
+        return { ...(items.length > 0 && { filters: { items, ...(filter_mode === 'blacklist' && { excludes: true }), ...(not_known && { not_known }) } }), ...(override_stack_size !== undefined && { hand: override_stack_size }) };
     }
     const [held] = kind === 'chest' ? listOf(entity.infinity_settings?.filters).flatMap(itemOf) : [];
     const modules = modulesOf(entity);

@@ -15,7 +15,6 @@ import { useFieldDraftState } from '../inserters/inserterDrafts';
 import type { LaneNumber, StatedBelt, StatedLane } from '../model/belts';
 import type { EditorEntity } from '../model/entities';
 import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
-import { setTracedLane, useTracedLane, type TracedLane } from '../pictureLayers/laneTrace';
 import { revealQuestion } from '../questions/revealBus';
 import { useTypedStep } from '../useTypedStep';
 import {
@@ -603,16 +602,13 @@ export function BeltLanesTab({ entity }: { entity: EditorEntity }) {
 }
 
 function BeltLanesBody({ entity }: { entity: BeltEntity }) {
-    const { facts, scene } = useBuildEditor();
+    const { facts, followed_lane, followLane } = useBuildEditor();
     const { item_names_composite, config } = useConfigurationState();
     const belt = facts.beltOf(entity);
     const row = beltRowOf(entity, facts);
     const unused = unusedBeltFlagsOf(entity, belt, facts);
     const active_lane_facts = useBeltLaneFacts(entity, row);
     const row_status = beltNoRowReason(entity, belt, row, facts);
-    const traced_lane = useTracedLane(entity.entity_number);
-
-    const follow_choices: readonly [TracedLane, string][] = [[null, 'Whole belt'], [1, 'Lane 1'], [2, 'Lane 2']];
 
     if (belt === null) {
         return <Box sx={{ display: 'grid', gap: 1.5, pt: 1 }}>
@@ -623,29 +619,14 @@ function BeltLanesBody({ entity }: { entity: BeltEntity }) {
     }
 
     return <Box sx={{ display: 'grid', gap: 1.5, pt: 1 }}>
-        {scene !== undefined && (
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
-                <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary' }}>Follow</Typography>
-                <Box role="group" aria-label="Follow belt lane" sx={{ display: 'inline-flex', gap: 0.5 }}>
-                    {follow_choices.map(([choice, label]) => {
-                        const active = traced_lane === choice;
-                        return (
-                            <Button
-                                key={label}
-                                size="small"
-                                variant={active ? 'contained' : 'outlined'}
-                                color={active ? 'primary' : 'inherit'}
-                                aria-pressed={active}
-                                onClick={() => setTracedLane(entity.entity_number, choice)}
-                                sx={{ minWidth: 0, px: 1, py: 0.25, fontSize: 12.5, textTransform: 'none' }}
-                            >
-                                {label}
-                            </Button>
-                        );
-                    })}
-                </Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
+            <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary' }}>Follow</Typography>
+            <Box role="group" aria-label="Follow belt lane" sx={{ display: 'inline-flex', gap: 0.5 }}>
+                {([null, 1, 2] as const).map(lane => <Button key={lane} size="small" aria-pressed={followed_lane === lane} onClick={() => followLane(entity.entity_number, lane)}
+                    {...(followed_lane === lane ? { variant: 'contained', color: 'primary' } : { variant: 'outlined', color: 'inherit' })}
+                    sx={{ minWidth: 0, px: 1, py: 0.25, fontSize: 12.5, textTransform: 'none' }}>{lane === null ? 'Whole belt' : `Lane ${lane}`}</Button>)}
             </Box>
-        )}
+        </Box>
         {facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
         {row_status !== null && (
             <Typography variant={row === null ? 'body2' : 'caption'} color="textSecondary">

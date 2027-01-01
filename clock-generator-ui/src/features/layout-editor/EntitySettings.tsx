@@ -9,14 +9,13 @@ import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { tabProps } from '@/utils/tabIds';
 import { countOf } from '@/utils/undoSnapshot';
 import { beltOverridesOf } from './belts/beltState';
-import { entriesOf, useEditor, useEditorParts } from './editorPart';
+import { entriesOf, useBuildEditor, useEditor, useEditorParts } from './editorPart';
 import { EntityIcon } from './EntityIcon';
 import { LookOnly } from './LookOnly';
 import { NARROW_BELOW } from './narrow';
-import type { EditorEntity } from './model/entities';
+import type { EditorEntity, EntityOf } from './model/entities';
 import { overrideFieldId, overridesOf } from './model/overrides';
 import { beltTraceRouteOf } from './pictureLayers/beltRoute';
-import { useTracedLane } from './pictureLayers/laneTrace';
 import { EntityOpenQuestions } from './questions/QuestionMark';
 import { OutsideSectionNote } from './sections/SectionMark';
 import { MultiSetpointWarning } from './setpointLimits/SetpointLimitWarning';
@@ -53,26 +52,12 @@ function OverrideCount({ entity }: { entity: EditorEntity }) {
     </>;
 }
 
-/** Summary line shown directly under a belt's heading on every tab while a lane is followed. */
-function BeltLaneSummary({ entity }: { entity: Extract<EditorEntity, { kind: 'belt' }> }) {
-    const { scene, entities, facts } = useEditor();
-    const traced_lane = useTracedLane(entity.entity_number);
-    const trace = useMemo(
-        () => traced_lane === null || scene === undefined ? null : beltTraceRouteOf(scene, entities, entity, traced_lane, facts),
-        [scene, entities, entity, traced_lane, facts],
-    );
-    if (trace === null || trace.summary.length === 0) return null;
-    return (
-        <Typography
-            role="status"
-            data-belt-lane-summary=""
-            variant="caption"
-            color="textSecondary"
-            sx={{ px: 1.75, py: 0.75, bgcolor: 'var(--studio-bar)', borderBottom: '1px solid var(--studio-frame)', flexShrink: 0 }}
-        >
-            {trace.summary}
-        </Typography>
-    );
+/** What uses the lane that is followed, under the heading on every tab */
+function BeltLaneSummary({ entity }: { entity: EntityOf<'belt'> }) {
+    const { scene, entities, facts, followed_lane } = useBuildEditor();
+    const summary = useMemo(() => followed_lane === null ? '' : beltTraceRouteOf(scene, entities, entity, followed_lane, facts).summary, [scene, entities, entity, followed_lane, facts]);
+    return summary !== '' && <Typography role="status" variant="caption" color="textSecondary"
+        sx={{ px: 1.75, py: 0.75, bgcolor: 'var(--studio-bar)', borderBottom: '1px solid var(--studio-frame)', flexShrink: 0 }}>{summary}</Typography>;
 }
 
 /** The settings of the selected entity: a head that stays, and the tabs that the parts give its kind. `onBack` where they stand in the place of the register. */

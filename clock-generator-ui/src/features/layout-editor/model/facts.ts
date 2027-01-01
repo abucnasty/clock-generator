@@ -147,8 +147,8 @@ export interface BuildFacts {
     beltOf: (entity: EditorEntity) => StatedBelt | null;
     /** Entity numbers of unpaired underground entrances ending walked output lines */
     unpaired_output_entrances: ReadonlySet<number>;
-    /** Drop lanes reported by the layout read (`layout.drop_lanes`), by inserter and belt piece entity numbers */
-    drop_lanes?: readonly DropLane[];
+    /** The belt piece that each inserter drops on and its lane there, in the whole build, also while questions are open */
+    drop_lanes: readonly DropLane[];
 }
 
 const LIST_OF: Readonly<Partial<Record<EditorEntity['kind'], ImportSpeed['list']>>> = { machine: 'machines', drill: 'drills', chest: 'chests' };
@@ -386,7 +386,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
             return speed_of.get(`${LIST_OF[kind]}:${id}`) ?? null;
         },
         unpaired_output_entrances,
-        drop_lanes: read?.build.layout.drop_lanes ?? [],
+        drop_lanes: (whole?.layout ?? layout)?.drop_lanes ?? [],
     };
 }
 

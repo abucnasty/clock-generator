@@ -157,6 +157,10 @@ export interface Editor {
     select: (entity_numbers: Iterable<number>) => void;
     /** The entity whose settings are open: the selected one, or the first piece where all that is selected is one belt */
     selected: EditorEntity | null;
+    /** The lane that is followed from the piece of `selected`, where that is a belt; null for the whole belt. It ends with the selection */
+    followed_lane: 1 | 2 | null;
+    /** Follows a lane of the selected belt, from this piece of it */
+    followLane: (entity_number: number, lane: 1 | 2 | null) => void;
     /** What the pointer or the focus is on outside the picture, as on a row of the register, by entity number */
     pointed: ReadonlySet<number>;
     point: (entity_numbers: Iterable<number>) => void;

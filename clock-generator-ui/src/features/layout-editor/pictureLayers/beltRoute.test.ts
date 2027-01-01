@@ -1,275 +1,164 @@
 import { describe, expect, it } from 'vitest';
-import type { DropLane } from 'clock-generator/browser';
-import { itemRef } from 'clock-generator/light';
-import { machineBox } from '@/test/routeScenes';
-import { routeSceneOf, type RoutePiece } from '@/utils/layoutRouteScene';
-import type { EditorEntity, EntityOf } from '../model/entities';
-import type { BuildFacts } from '../model/facts';
-import type { StatedBelt } from '../model/belts';
+import * as engine from 'clock-generator/browser';
+import type { LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
+import { itemRef, placeEntities, setBeltAdditions, setValues, type ItemRef, type LayoutEdit, type NewEntity } from 'clock-generator/light';
+import { buildExampleLayout, exampleAnswersPath, exampleBlueprintPath, type ExampleAnswers } from '../../../../scripts/example-layout.ts';
+import { EXAMPLES } from '../../../../scripts/examples.ts';
+import { cableLayout, withRecord } from '@/test/layoutBuild';
+import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
+import { entitySceneInputOf } from '@/utils/layoutEntityDetails';
+import { entitySceneOf } from '@/utils/layoutEntityScene';
+import type { RoutePiece } from '@/utils/layoutRouteScene';
+import { editorEntitiesOf, type EntityOf } from '../model/entities';
+import { chooseSectionEdit, factsOf } from '../model/facts';
 import { beltLaneAt, beltTraceRouteOf } from './beltRoute';
 
-const piece = (over: Partial<RoutePiece> & { entity_number: number; x: number; y: number }): RoutePiece => ({
-    line: 1,
-    kind: 'belt',
-    width: 1,
-    height: 1,
-    direction: 4, // east: lane 1 is north (y - 0.22), lane 2 is south (y + 0.22)
-    ...over,
-});
+declare const process: { getBuiltinModule(name: 'node:fs'): { readFileSync(file: string, encoding: 'utf8'): string } };
+const { readFileSync } = process.getBuiltinModule('node:fs');
+const sampleText = (relative: string) => readFileSync(new URL(import.meta.resolve(`clock-generator/resources/config-samples/${relative}`)).pathname, 'utf8');
 
-const beltEntity = (entity_number: number, id: number): EntityOf<'belt'> => ({
-    key: `entity:${entity_number}`,
-    entity_number,
-    kind: 'belt',
-    id,
-    label: `Belt ${id}`,
-    prototype: 'transport-belt',
-    placed: { entity_number, name: 'transport-belt', position: { x: 0.5, y: 0.5 }, direction: 4 },
-    stated: {},
-    row: { id, lanes: [{ ingredient: itemRef('iron-plate'), stack_size: 1 }, { ingredient: itemRef('copper-plate'), stack_size: 1 }] } as unknown as EntityOf<'belt'>['row'],
-});
+const { edit_data, factorio_data, inputs } = cableLayout(engine);
+const iron = itemRef('iron-plate'), copper = itemRef('copper-plate'), gear = itemRef('iron-gear-wheel');
 
-const inserterEntity = (
-    entity_number: number,
-    id: number,
-    row: Record<string, unknown>,
-): EntityOf<'inserter'> => ({
-    key: `entity:${entity_number}`,
-    entity_number,
-    kind: 'inserter',
-    id,
-    label: `Inserter ${id}`,
-    prototype: 'fast-inserter',
-    placed: { entity_number, name: 'fast-inserter', position: { x: 0.5, y: 0.5 }, direction: 4 },
-    stated: {},
-    row: { id, ...row } as unknown as EntityOf<'inserter'>['row'],
-});
+function readOf(build: LayoutBuild): LayoutBuildRead {
+    const read = engine.readLayoutBuild(build, factorio_data);
+    if (read.kind !== 'read') throw new Error(JSON.stringify(read));
+    return read;
+}
 
-const machineEntity = (entity_number: number, id: number): EntityOf<'machine'> => ({
-    key: `entity:${entity_number}`,
-    entity_number,
-    kind: 'machine',
-    id,
-    label: `Machine ${id}`,
-    prototype: 'assembling-machine-2',
-    placed: { entity_number, name: 'assembling-machine-2', position: { x: 2.5, y: 2.5 } },
-    stated: {},
-    row: { id, recipe: { name: 'electronic-circuit', quality: 'normal' }, crafting_speed: 1, productivity: 0 } as unknown as EntityOf<'machine'>['row'],
-});
+/** The numbers of the entities beside a lane of a belt, by the real read of the build, and where it stops */
+function followed(build: LayoutBuild, read: LayoutBuildRead) {
+    const form = layoutForm(build, read), open = form._layout!.build;
+    const entities = editorEntitiesOf(open, form), facts = factsOf(open, read);
+    const scene = entitySceneOf(entitySceneInputOf({ build: open, read }));
+    const number_of = new Map(scene.items.map(({ rect, key }) => [rect, Number(key.replace('entity:', ''))]));
+    const belts = entities.filter((entity): entity is EntityOf<'belt'> => entity.kind === 'belt');
+    const users = (from: number, lane: 1 | 2) => {
+        const route = beltTraceRouteOf(scene, entities, belts.find(belt => belt.entity_number === from)!, lane, facts);
+        const numbers = (rects: typeof route.beside_certain) => rects.map(rect => number_of.get(rect)!).sort((a, b) => a - b);
+        return { solid: numbers(route.beside_certain), dashed: numbers(route.beside_uncertain), pieces: route.pieces.map(piece => piece.entity_number), stops: route.stops, summary: route.summary };
+    };
+    return { belts, facts, users };
+}
 
-const factsWith = (drop_lanes: readonly DropLane[] = []): Pick<BuildFacts, 'beltOf' | 'whole_rows' | 'drop_lanes'> => ({
-    beltOf: (): StatedBelt => ({
-        line: 1,
-        tiles: [1, 2],
-        flow_direction: [],
-        lanes: [
-            { lane: 1, at: 0, stated: {} },
-            { lane: 2, at: 1, stated: {} },
-        ],
-    }),
-    whole_rows: null,
-    drop_lanes,
+function built(entities: readonly NewEntity[], ...edits: LayoutEdit[]): LayoutBuild {
+    return [placeEntities(entities), ...edits].reduce((open, edit) => {
+        const outcome = edit(open, edit_data);
+        if (outcome.kind === 'refused') throw new Error(outcome.reason);
+        return outcome.build;
+    }, emptyLayoutForm(inputs.research)._layout!.build);
+}
+const at = (name: string, x: number, y: number, more: Partial<NewEntity> = {}): NewEntity => ({ name, position: { x, y }, ...more });
+const BELT = 'turbo-transport-belt', UNDER = 'turbo-underground-belt', MACHINE = 'assembling-machine-2', ARM = 'bulk-inserter';
+const EAST = 4, SOUTH = 8, NORTH = 0;
+const carries = (belt: number, lane_1: ItemRef | null, lane_2: ItemRef | null) => setBeltAdditions(belt, { lane_1: { item: lane_1 }, lane_2: { item: lane_2 } });
+const allows = (arm: number, item: ItemRef, more: object = {}) => setValues([arm], { use_filters: true, filters: [{ index: 1, name: item.name, quality: item.quality, comparator: '=' }], ...more });
+
+/** A belt that runs to the east with a machine below it, which arm 2 fills from the belt */
+const taker = [at(BELT, 0.5, 0.5, { direction: EAST }), at(ARM, 0.5, 1.5, { direction: NORTH }), at(MACHINE, 0.5, 3.5)];
+
+interface Case { name: string; build: LayoutBuild; from?: number; solid: [number[], number[]]; dashed: [number[], number[]] }
+const none: [number[], number[]] = [[], []];
+const CASES: Case[] = [
+    { name: 'an arm without filters takes from either of two filled lanes', build: built(taker, carries(1, iron, copper)), solid: none, dashed: [[2, 3], [2, 3]] },
+    { name: 'an arm without filters takes from the one filled lane', build: built(taker, carries(1, iron, null)), solid: [[2, 3], []], dashed: none },
+    { name: 'a lane that is asked can have anything', build: built(taker, setValues([3], { recipe: 'electronic-circuit' })), solid: none, dashed: [[2, 3], [2, 3]] },
+    { name: 'a filter that allows one lane', build: built(taker, carries(1, iron, copper), allows(2, copper)), solid: [[], [2, 3]], dashed: none },
+    { name: 'a filter that allows what neither lane has', build: built(taker, carries(1, iron, copper), allows(2, gear)), solid: none, dashed: none },
+    { name: 'a filter that blocks one lane', build: built(taker, carries(1, iron, copper), allows(2, copper, { filter_mode: 'blacklist' })), solid: [[2, 3], []], dashed: none },
+    { name: 'a filter of another quality', build: built(taker, carries(1, iron, itemRef('iron-plate', 'rare')), allows(2, itemRef('iron-plate', 'rare'))), solid: [[], [2, 3]], dashed: none },
+    {
+        name: 'a filter row that is not read says nothing of the other lane',
+        build: withRecord(built(taker, carries(1, iron, copper)), 2, { use_filters: true, filters: [{ index: 1, name: 'iron-plate', comparator: '=' }, { index: 2, name: 'copper-plate', quality: 'normal', comparator: '>' }] }),
+        solid: none, dashed: [[2, 3], [2, 3]],
+    },
+    {
+        name: 'each pickup by its own tile: nothing is on the belt before the drop on tile 3',
+        build: built([
+            at(BELT, 0.5, 0.5, { direction: EAST }), at(BELT, 1.5, 0.5, { direction: EAST }), at(BELT, 2.5, 0.5, { direction: EAST }),
+            at(MACHINE, 2.5, -2.5), at(ARM, 2.5, -0.5, { direction: NORTH }), at(MACHINE, 0.5, 3.5), at(ARM, 0.5, 1.5, { direction: NORTH }),
+        ], setValues([4], { recipe: 'iron-gear-wheel' }), setValues([6], { recipe: 'automation-science-pack' })),
+        solid: [[], [4, 5]], dashed: none,
+    },
+    {
+        name: 'a long arm over a nearer belt',
+        build: built([at(BELT, 0.5, -0.5, { direction: EAST }), at(BELT, 0.5, 0.5, { direction: EAST }), at('long-handed-inserter', 0.5, 1.5, { direction: NORTH }), at(MACHINE, 0.5, 4.5)], carries(1, iron, null), carries(2, copper, null)),
+        solid: [[3, 4], []], dashed: none,
+    },
+    { name: 'the nearer belt under a long arm', from: 2,
+        build: built([at(BELT, 0.5, -0.5, { direction: EAST }), at(BELT, 0.5, 0.5, { direction: EAST }), at('long-handed-inserter', 0.5, 1.5, { direction: NORTH }), at(MACHINE, 0.5, 4.5)], carries(1, iron, null), carries(2, copper, null)),
+        solid: none, dashed: none },
+    { name: 'an arm between two belts, where it takes', build: built([at(BELT, 0.5, 0.5, { direction: EAST }), at(ARM, 0.5, 1.5, { direction: NORTH }), at(BELT, 0.5, 2.5, { direction: EAST })], carries(1, iron, null)), solid: [[2], []], dashed: none },
+    { name: 'an arm between two belts, where it drops', from: 3, build: built([at(BELT, 0.5, 0.5, { direction: EAST }), at(ARM, 0.5, 1.5, { direction: NORTH }), at(BELT, 0.5, 2.5, { direction: EAST })], carries(1, iron, null)), solid: [[], [2]], dashed: none },
+    {
+        name: 'the two ends of an underground belt, and not the tiles between them',
+        build: built([
+            at(UNDER, 0.5, 0.5, { direction: EAST, type: 'input' }), at(UNDER, 8.5, 0.5, { direction: EAST, type: 'output' }),
+            at(ARM, 0.5, 1.5, { direction: NORTH }), at('steel-chest', 0.5, 2.5), at(ARM, 4.5, 1.5, { direction: NORTH }), at('steel-chest', 4.5, 2.5), at(ARM, 8.5, 1.5, { direction: NORTH }), at('steel-chest', 8.5, 2.5),
+        ], carries(1, iron, null)),
+        solid: [[3, 4, 7, 8], []], dashed: none,
+    },
+    {
+        name: 'a drop on the right half of a splitter, which has the lines 3 and 4',
+        build: built([at('turbo-splitter', 0.5, 1, { direction: EAST }), at(ARM, 0.5, 2.5, { direction: SOUTH }), at(MACHINE, 0.5, 4.5)], setValues([3], { recipe: 'iron-gear-wheel' })),
+        solid: [[2, 3], []], dashed: none,
+    },
+];
+
+describe('beltTraceRouteOf', () => {
+    it.each(CASES)('$name', ({ build, from = 1, solid, dashed }) => {
+        const { users } = followed(build, readOf(build));
+        const lanes = ([1, 2] as const).map(lane => users(from, lane));
+        expect({ solid: lanes.map(lane => lane.solid), dashed: lanes.map(lane => lane.dashed) }).toEqual({ solid, dashed });
+    });
+
+    it('keeps what stands at a belt outside the chosen section', () => {
+        const build = built([...taker, at(BELT, 20.5, 0.5, { direction: EAST }), at(ARM, 20.5, -0.5, { direction: NORTH }), at(MACHINE, 20.5, -2.5)],
+            carries(1, iron, null), setValues([3], { recipe: 'iron-gear-wheel' }), setValues([6], { recipe: 'iron-gear-wheel' }), chooseSectionEdit({ entities: [1, 2, 3] }));
+        const { users, facts } = followed(build, readOf(build));
+        expect(facts.chosen).not.toBeNull();
+        expect(users(4, 2)).toMatchObject({ solid: [5, 6], dashed: [] });
+        expect(users(4, 1)).toMatchObject({ solid: [], dashed: [] });
+    });
+
+    it('agrees with the read of each example on who reaches a belt and on the lane of every drop', () => {
+        for (const { id, path } of EXAMPLES) {
+            const { build, read } = buildExampleLayout(id, sampleText(exampleBlueprintPath(path)), JSON.parse(sampleText(exampleAnswersPath(path))) as ExampleAnswers, factorio_data);
+            const { belts, users } = followed(build, read);
+            const { drop_lanes, inserter_lines, route_pieces = [] } = read.build.layout;
+            const line_of = new Map(route_pieces.map(({ entity_number, line }) => [entity_number, line]));
+            const pickups = new Set<number>();
+            for (const { entity_number } of belts) {
+                const lanes = ([1, 2] as const).map(lane => users(entity_number, lane));
+                const own = new Set(lanes[0].pieces), lines = new Set(lanes[0].pieces.map(piece => line_of.get(piece)));
+                for (const { inserter, piece, line } of drop_lanes) if (own.has(piece)) {
+                    expect(lanes.map(lane => lane.solid.includes(inserter)), `${id}: drop of ${inserter}`).toEqual([line! % 2 === 1, line! % 2 === 0]);
+                }
+                for (const { entity_number: arm, source_line } of inserter_lines) {
+                    const [first, second] = lanes.map(lane => lane.solid.includes(arm) ? 'solid' : lane.dashed.includes(arm) ? 'dashed' : 'absent');
+                    if (drop_lanes.some(drop => drop.inserter === arm && own.has(drop.piece)) || (first === 'absent' && second === 'absent')) continue;
+                    pickups.add(arm);
+                    expect(lines, `${id}: pickup of ${arm}`).toContain(source_line);
+                    expect([['dashed', 'dashed'], ['solid', 'absent'], ['absent', 'solid'], ['dashed', 'absent'], ['absent', 'dashed']], `${id}: pickup of ${arm}`).toContainEqual([first, second]);
+                }
+            }
+            expect([...pickups].sort((a, b) => a - b), `${id}: pickups found`).toEqual(inserter_lines.filter(({ source_line }) => source_line !== null).map(({ entity_number }) => entity_number).sort((a, b) => a - b));
+        }
+    });
 });
 
 describe('beltLaneAt', () => {
-    it('identifies lane 1 and lane 2 on straight belts, curves, and undergrounds, and returns null for splitters and center hits', () => {
-        const east = piece({ entity_number: 1, x: 0.5, y: 0.5, direction: 4 });
-        expect(beltLaneAt(east, { x: 0.5, y: 0.25 })).toBe(1);
-        expect(beltLaneAt(east, { x: 0.5, y: 0.75 })).toBe(2);
-        expect(beltLaneAt(east, { x: 0.5, y: 0.5 })).toBeNull();
-
-        const west = piece({ entity_number: 2, x: 0.5, y: 0.5, direction: 12 });
-        expect(beltLaneAt(west, { x: 0.5, y: 0.75 })).toBe(1);
-        expect(beltLaneAt(west, { x: 0.5, y: 0.25 })).toBe(2);
-
-        const curve = piece({ entity_number: 3, x: 0.5, y: 0.5, direction: 4, shape: 'left' });
-        // Entering from north (travelling south) turning left to east: lane 1 is inner (north-east), lane 2 is outer (south-west)
-        expect(beltLaneAt(curve, { x: 0.72, y: 0.28 })).toBe(1);
-        expect(beltLaneAt(curve, { x: 0.28, y: 0.72 })).toBe(2);
-
-        const ug = piece({ entity_number: 4, x: 0.5, y: 0.5, direction: 4, kind: 'underground', end: 'output' });
-        expect(beltLaneAt(ug, { x: 0.8, y: 0.28 })).toBe(1);
-        expect(beltLaneAt(ug, { x: 0.8, y: 0.72 })).toBe(2);
-
-        const splitter = piece({ entity_number: 5, x: 0.5, y: 1, direction: 4, kind: 'splitter', height: 2 });
-        expect(beltLaneAt(splitter, { x: 0.5, y: 0.25 })).toBeNull();
-    });
-});
-
-describe('beltTraceRouteOf', () => {
-    const iron = itemRef('iron-plate');
-    const copper = itemRef('copper-plate');
-
-    it('separates drops by physical lane using `layout.drop_lanes` and marks unknown drops dashed', () => {
-        const belt = beltEntity(1, 1);
-        const drop_1 = inserterEntity(10, 1, {
-            source: { type: 'machine', id: 1 },
-            sink: { type: 'belt', id: 1 },
-        });
-        const drop_2 = inserterEntity(11, 2, {
-            source: { type: 'machine', id: 2 },
-            sink: { type: 'belt', id: 1 },
-        });
-        const m1 = machineEntity(20, 1);
-        const m2 = machineEntity(21, 2);
-        const entities: EditorEntity[] = [belt, drop_1, drop_2, m1, m2];
-        const scene = routeSceneOf({
-            pieces: [piece({ entity_number: 1, x: 0.5, y: 0.5, lanes: [{ items: [copper] }, { items: [iron] }] })],
-            lines: [{ first: 1, place: 1 }],
-            layout: {
-                boxes: [
-                    machineBox(1, 1, 1),
-                    machineBox(2, 5, 1),
-                ],
-                inserters: [
-                    { id: 1, number: 1, x: 1, y: 3, direction: 0, ends: [], same_place: [] },
-                    { id: 2, number: 2, x: 5, y: 3, direction: 0, ends: [], same_place: [] },
-                ],
-                not_clocked: [],
-            },
-        });
-        const by_key = new Map(scene.by_key);
-        by_key.set(belt.key, scene.by_key.get('piece:1')!);
-        by_key.set(drop_1.key, scene.by_key.get('inserter:1')!);
-        by_key.set(drop_2.key, scene.by_key.get('inserter:2')!);
-        by_key.set(m1.key, scene.by_key.get('machine:1')!);
-        by_key.set(m2.key, scene.by_key.get('machine:2')!);
-        const keyed_scene = { ...scene, by_key };
-
-        // Real read gives `drop_lanes` by inserter and piece entity number (never `sink.drop`)
-        const drop_lanes: DropLane[] = [
-            { inserter: 10, piece: 1, line: 1 },
-            { inserter: 11, piece: 1, line: 2 },
-        ];
-        const lane1 = beltTraceRouteOf(keyed_scene, entities, belt, 1, factsWith(drop_lanes));
-        expect(lane1.beside_certain).toHaveLength(2); // inserter 10 + machine 1
-        expect(lane1.beside_uncertain).toHaveLength(0);
-        expect(lane1.inserter_count).toBe(1);
-        expect(lane1.machine_count).toBe(1);
-
-        const lane2 = beltTraceRouteOf(keyed_scene, entities, belt, 2, factsWith(drop_lanes));
-        expect(lane2.beside_certain).toHaveLength(2); // inserter 11 + machine 2
-        expect(lane2.beside_uncertain).toHaveLength(0);
-
-        // When `drop_lanes` reports `line: null`, drops stay dashed (uncertain)
-        const unknown = beltTraceRouteOf(keyed_scene, entities, belt, 1, factsWith([
-            { inserter: 10, piece: 1, line: null },
-            { inserter: 11, piece: 1, line: null },
-        ]));
-        expect(unknown.beside_certain).toHaveLength(0);
-        expect(unknown.beside_uncertain).toHaveLength(4);
-    });
-
-    it('marks ambiguous pickups as dashed and matches unique whitelist filters cleanly', () => {
-        const belt = beltEntity(1, 1);
-        const unfiltered = inserterEntity(10, 1, {
-            source: { type: 'belt', id: 1, near_lane: 1 },
-            sink: { type: 'machine', id: 1 },
-        });
-        const iron_only = inserterEntity(11, 2, {
-            source: { type: 'belt', id: 1, near_lane: 2 },
-            sink: { type: 'machine', id: 2 },
-            filters: [iron],
-            filter_mode: 'whitelist',
-        });
-        const m1 = machineEntity(20, 1);
-        const m2 = machineEntity(21, 2);
-        const entities: EditorEntity[] = [belt, unfiltered, iron_only, m1, m2];
-        const scene = routeSceneOf({
-            pieces: [piece({ entity_number: 1, x: 0.5, y: 0.5, lanes: [{ items: [iron] }, { items: [copper] }] })],
-            lines: [{ first: 1, place: 1 }],
-            layout: {
-                boxes: [
-                    machineBox(1, 1, 1),
-                    machineBox(2, 5, 1),
-                ],
-                inserters: [
-                    { id: 1, number: 1, x: 1, y: 3, direction: 0, ends: [], same_place: [] },
-                    { id: 2, number: 2, x: 5, y: 3, direction: 0, ends: [], same_place: [] },
-                ],
-                not_clocked: [],
-            },
-        });
-        const by_key = new Map(scene.by_key);
-        by_key.set(belt.key, scene.by_key.get('piece:1')!);
-        by_key.set(unfiltered.key, scene.by_key.get('inserter:1')!);
-        by_key.set(iron_only.key, scene.by_key.get('inserter:2')!);
-        by_key.set(m1.key, scene.by_key.get('machine:1')!);
-        by_key.set(m2.key, scene.by_key.get('machine:2')!);
-        const keyed_scene = { ...scene, by_key };
-
-        const lane1 = beltTraceRouteOf(keyed_scene, entities, belt, 1, factsWith());
-        expect(lane1.beside_certain).toHaveLength(2); // iron_only + m2
-        expect(lane1.beside_uncertain).toHaveLength(2); // unfiltered + m1
-
-        const lane2 = beltTraceRouteOf(keyed_scene, entities, belt, 2, factsWith());
-        expect(lane2.beside_certain).toHaveLength(0); // iron_only excluded from copper lane
-        expect(lane2.beside_uncertain).toHaveLength(2); // unfiltered + m1
-    });
-
-    it('excludes blocked lanes and keeps the remaining lane certain for blacklist filters', () => {
-        const belt = beltEntity(1, 1);
-        const block_copper = inserterEntity(10, 1, {
-            source: { type: 'belt', id: 1 },
-            sink: { type: 'machine', id: 1 },
-            filters: [copper],
-            filter_mode: 'blacklist',
-        });
-        const m1 = machineEntity(20, 1);
-        const entities: EditorEntity[] = [belt, block_copper, m1];
-        const scene = routeSceneOf({
-            pieces: [piece({ entity_number: 1, x: 0.5, y: 0.5, lanes: [{ items: [copper] }, { items: [iron] }] })],
-            lines: [{ first: 1, place: 1 }],
-            layout: {
-                boxes: [machineBox(1, 1, 1)],
-                inserters: [{ id: 1, number: 1, x: 1, y: 3, direction: 0, ends: [], same_place: [] }],
-                not_clocked: [],
-            },
-        });
-        const by_key = new Map(scene.by_key);
-        by_key.set(belt.key, scene.by_key.get('piece:1')!);
-        by_key.set(block_copper.key, scene.by_key.get('inserter:1')!);
-        by_key.set(m1.key, scene.by_key.get('machine:1')!);
-        const keyed_scene = { ...scene, by_key };
-
-        const lane1 = beltTraceRouteOf(keyed_scene, entities, belt, 1, factsWith());
-        expect(lane1.beside_certain).toHaveLength(0);
-        expect(lane1.beside_uncertain).toHaveLength(0);
-
-        const lane2 = beltTraceRouteOf(keyed_scene, entities, belt, 2, factsWith());
-        expect(lane2.beside_certain).toHaveLength(2);
-        expect(lane2.beside_uncertain).toHaveLength(0);
-    });
-
-    it('marks non-empty lane pickup certain when the other lane is known empty', () => {
-        const belt = beltEntity(1, 1);
-        const taker = inserterEntity(10, 1, {
-            source: { type: 'belt', id: 1 },
-            sink: { type: 'machine', id: 1 },
-        });
-        const m1 = machineEntity(20, 1);
-        const entities: EditorEntity[] = [belt, taker, m1];
-        const scene = routeSceneOf({
-            pieces: [piece({ entity_number: 1, x: 0.5, y: 0.5, lanes: [{ items: [iron] }, { items: [] }] })],
-            lines: [{ first: 1, place: 1 }],
-            layout: {
-                boxes: [machineBox(1, 1, 1)],
-                inserters: [{ id: 1, number: 1, x: 1, y: 3, direction: 0, ends: [], same_place: [] }],
-                not_clocked: [],
-            },
-        });
-        const by_key = new Map(scene.by_key);
-        by_key.set(belt.key, scene.by_key.get('piece:1')!);
-        by_key.set(taker.key, scene.by_key.get('inserter:1')!);
-        by_key.set(m1.key, scene.by_key.get('machine:1')!);
-        const keyed_scene = { ...scene, by_key };
-
-        const lane1 = beltTraceRouteOf(keyed_scene, entities, belt, 1, factsWith());
-        expect(lane1.beside_certain).toHaveLength(2);
-        expect(lane1.beside_uncertain).toHaveLength(0);
-
-        const lane2 = beltTraceRouteOf(keyed_scene, entities, belt, 2, factsWith());
-        expect(lane2.beside_certain).toHaveLength(0);
-        expect(lane2.beside_uncertain).toHaveLength(0);
+    const piece = (more: Partial<RoutePiece>): RoutePiece => ({ entity_number: 1, line: 1, kind: 'belt', x: 0.5, y: 0.5, width: 1, height: 1, direction: EAST, ...more });
+    it.each<[string, Partial<RoutePiece>, [number, number], 1 | 2 | null]>([
+        ['left of a belt to the east', {}, [0.5, 0.25], 1],
+        ['right of a belt to the east', {}, [0.5, 0.75], 2],
+        ['the middle of a belt', {}, [0.5, 0.5], null],
+        ['left of a belt to the west', { direction: 12 }, [0.5, 0.75], 1],
+        ['the inner side of a left turn', { shape: 'left' }, [0.72, 0.28], 1],
+        ['the outer side of a left turn', { shape: 'left' }, [0.28, 0.72], 2],
+        ['an underground exit', { kind: 'underground', end: 'output' }, [0.8, 0.72], 2],
+        ['a splitter', { kind: 'splitter', y: 1, height: 2 }, [0.5, 0.25], null],
+    ])('%s', (_name, more, [x, y], lane) => {
+        expect(beltLaneAt(piece(more), { x, y })).toBe(lane);
     });
 });

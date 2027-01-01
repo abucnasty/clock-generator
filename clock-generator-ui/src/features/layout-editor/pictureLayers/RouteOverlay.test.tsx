@@ -41,11 +41,8 @@ function makeEditor(selected: EntityOf<'belt'> | null, layers_on: ReadonlySet<st
         scene,
         entities: [belt],
         entityOf: (n: number) => n === 1 ? belt : null,
-        facts: {
-            beltOf: () => ({ line: 1, tiles: [1], flow_direction: [], lanes: [{ lane: 1, at: 0, stated: {} }, { lane: 2, at: 1, stated: {} }] }),
-            whole_rows: null,
-            drop_lanes: [],
-        },
+        facts: { drop_lanes: [] },
+        followed_lane: null,
         look: DEFAULT_LOOK,
         layers_on,
         pointed: new Set(),

@@ -168,6 +168,11 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
         const each = firstOfEach(entities.filter(({ entity_number }) => selection.has(entity_number)));
         return each.length === 1 ? each[0] : null;
     }, [entities, selection]);
+    const [followed, setFollowed] = useState<{ entity_number: number; lane: 1 | 2 } | null>(null);
+    const followLane = useCallback((entity_number: number, lane: 1 | 2 | null) => setFollowed(lane === null ? null : { entity_number, lane }), []);
+    // it does not come back when its belt is selected again
+    if (followed !== null && followed.entity_number !== selected?.entity_number) setFollowed(null);
+    const followed_lane = followed?.lane ?? null;
     const selected_many = useMemo(() => {
         const each = firstOfEach(entities.filter(({ entity_number }) => selection.has(entity_number)));
         if (each.length <= 1) return null;
@@ -302,10 +307,10 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     }, [redo, keepFocus]);
     const tool = active_held?.key ?? null;
     const build_editor = useMemo((): BuildEditor => ({
-        view, narrow, build, facts, build_state, open_questions, entities, entityOf, scene, selection, select, selected, pointed, point,
+        view, narrow, build, facts, build_state, open_questions, entities, entityOf, scene, selection, select, selected, followed_lane, followLane, pointed, point,
         edit, tryEdit, edit_data, undo: undoWithFocus, redo: redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
         rate_view, setRateView, rates, rates_error, setpoint_limits, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab,
-    }), [view, narrow, build, facts, build_state, open_questions, entities, entityOf, scene, selection, select, selected, pointed, point, edit, tryEdit, edit_data, undoWithFocus, redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
+    }), [view, narrow, build, facts, build_state, open_questions, entities, entityOf, scene, selection, select, selected, followed_lane, followLane, pointed, point, edit, tryEdit, edit_data, undoWithFocus, redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
         rate_view, setRateView, rates, rates_error, setpoint_limits, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab]);
     const editor = useMemo((): Editor => ({ ...build_editor, camera, shown_camera }), [build_editor, camera, shown_camera]);
     useLayoutEffect(() => { current.current = editor; });

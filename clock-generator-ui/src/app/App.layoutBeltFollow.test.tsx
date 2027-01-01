@@ -14,6 +14,7 @@ import { planAdmission } from '@/test/planAdmission';
 import { pointerHits } from '@/test/pointerHits';
 import { startWorker } from '@/test/simulationWorker';
 import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
+import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -71,16 +72,31 @@ function makeBuild(entities: NewEntity[], ...edits: LayoutEdit[]): LayoutBuild {
     }, placed.build);
 }
 
+const gearBuild = (entities: NewEntity[], ...edits: LayoutEdit[]): LayoutBuild =>
+    ({ ...makeBuild(entities, ...edits), setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 } });
+/** A machine that takes from belt 1 and drops on belt 5, which runs south: the drop from the west lands on its lane 1 */
+const turnedBuild = () => gearBuild([
+    at('turbo-transport-belt', -3.5, 0.5, { direction: 4 }),
+    at('fast-inserter', -2.5, 0.5, { direction: 12 }),
+    at('assembling-machine-2', -0.5, 0.5),
+    at('fast-inserter', 1.5, 0.5, { direction: 12 }),
+    at('turbo-transport-belt', 2.5, 0.5, { direction: 8 }),
+], setValues([3], { recipe: 'iron-gear-wheel' }), setBeltAdditions(1, { lane_2: { item: null } }));
+
+async function uploadBuild(build: LayoutBuild) {
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const { format, ...rest } = build;
+    const file = new File([JSON.stringify({ format, name: 'Test build', ...rest })], 'build.json', { type: 'application/json' });
+    await act(async () => { fireEvent.change(input, { target: { files: [file] } }); });
+}
+
 async function openBuild(build: LayoutBuild): Promise<() => Editor> {
     let seen: Editor | null = null;
     function Probe() { seen = useEditor(); return null; }
     (EDITOR_PARTS as EditorPart[]).push({ key: 'probe', overlays: [{ key: 'probe', content: Probe }] } as EditorPart);
     render(<MessageProvider><App /></MessageProvider>);
     await waitFor(() => header().getByText('Paste from Factorio'), SLOW);
-    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
-    const { format, ...rest } = build;
-    const file = new File([JSON.stringify({ format, name: 'Test build', ...rest })], 'build.json', { type: 'application/json' });
-    await act(async () => { fireEvent.change(input, { target: { files: [file] } }); });
+    await uploadBuild(build);
     await waitFor(() => expect(document.querySelector('[data-layout-editor]')).not.toBeNull(), SLOW);
     await waitFor(() => expect(seen?.facts.read_state).toBe('current'), SLOW);
     await waitFor(() => expect(seen?.edit_data).not.toBeNull(), SLOW);
@@ -97,6 +113,28 @@ async function reloadPage(): Promise<() => Editor> {
     await waitFor(() => expect(seen?.facts.read_state).toBe('current'), SLOW);
     await waitFor(() => expect(seen?.edit_data).not.toBeNull(), SLOW);
     return () => seen!;
+}
+
+const followGroup = () => within(inSettings().getByRole('group', { name: 'Follow belt lane' }));
+const summary = () => inSettings().queryByRole('status')?.textContent ?? null;
+/** The lane that the picture shows; null for a whole belt, and where there is no route */
+const tracedLane = () => document.querySelector('[data-belt-lane-trace]')?.getAttribute('data-belt-lane-trace') ?? null;
+async function selectBelt(now: () => Editor, entity_number: number) {
+    await act(async () => { now().select([entity_number]); });
+    await click(inSettings().getByRole('tab', { name: 'Lanes' }));
+}
+/** Follows a lane by its button, and gives what the settings say of it */
+async function follow(lane: 1 | 2): Promise<string | null> {
+    await click(followGroup().getByRole('button', { name: `Lane ${lane}` }));
+    expect(tracedLane()).toBe(String(lane));
+    return summary();
+}
+/** The picture's surface, and the pointer's place over a point of the build */
+function overPicture(now: () => Editor) {
+    const surface = document.querySelector<HTMLElement>('[data-route-surface]')!;
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, x: 0, y: 0, toJSON: () => ({}) });
+    const { x: left, y: top, zoom } = now().picture()!.camera();
+    return { surface, pointAt: (x: number, y: number) => ({ clientX: x * zoom * LAYOUT_TILE_PX + left, clientY: y * zoom * LAYOUT_TILE_PX + top }) };
 }
 
 beforeAll(async () => {
@@ -124,277 +162,153 @@ afterEach(() => {
 });
 
 it('toggles moving arrows in Layers, persists across reload, and resets to defaults', async () => {
-    const build = makeBuild(
-        [
-            at('transport-belt', -3.5, 0.5, { direction: 4 }),
-            at('fast-inserter', -2.5, 0.5, { direction: 12 }),
-            at('assembling-machine-2', -0.5, 0.5),
-            at('fast-inserter', 1.5, 0.5, { direction: 12 }),
-            at('transport-belt', 2.5, 0.5, { direction: 4 }),
-        ],
-        setValues([3], { recipe: 'iron-gear-wheel' }),
-    );
-    const gear_build: LayoutBuild = {
-        ...build,
-        setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
-    };
-
-    const now = await openBuild(gear_build);
+    const now = await openBuild(turnedBuild());
     await click(screen.getByRole('button', { name: 'Layers' }));
-    const dialog = within(screen.getByRole('dialog', { name: 'Layers' }));
-    const motion = dialog.getByRole('checkbox', { name: 'Moving arrows' }) as HTMLInputElement;
+    const motion = within(screen.getByRole('dialog', { name: 'Layers' })).getByRole('checkbox', { name: 'Moving arrows' }) as HTMLInputElement;
     expect(motion.checked).toBe(true);
-
     await click(motion);
     await waitFor(() => expect(now().layers_on.has('moving-arrows')).toBe(false), SLOW);
 
     const reloaded = await reloadPage();
     expect(reloaded().layers_on.has('moving-arrows')).toBe(false);
-
     await click(screen.getByRole('button', { name: 'Layers' }));
     await click(within(screen.getByRole('dialog', { name: 'Layers' })).getByRole('button', { name: 'Reset layers' }));
     await waitFor(() => expect(reloaded().layers_on.has('moving-arrows')).toBe(true), SLOW);
 });
 
-it('shows a known drop lane solid on its lane and absent on the other for a turned output belt', async () => {
+it('follows a lane by the keyboard: a known drop is on its lane alone, and the words stay on every tab', async () => {
     const user = userEvent.setup();
-    const build = makeBuild(
-        [
-            at('turbo-transport-belt', -3.5, 0.5, { direction: 4 }),
-            at('fast-inserter', -2.5, 0.5, { direction: 12 }),
-            at('assembling-machine-2', -0.5, 0.5),
-            at('fast-inserter', 1.5, 0.5, { direction: 12 }),
-            // Output belt turned south: drop from west lands on physical Lane 1 (reported in `layout.drop_lanes`)
-            at('turbo-transport-belt', 2.5, 0.5, { direction: 8 }),
-        ],
-        setValues([3], { recipe: 'iron-gear-wheel' }),
-        setBeltAdditions(1, { lane_2: { item: null } }),
-    );
-    const gear_build: LayoutBuild = {
-        ...build,
-        setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
-    };
-
-    const now = await openBuild(gear_build);
-    expect(now().facts.drop_lanes).toContainEqual({ inserter: 4, piece: 5, line: 1 });
-
-    await act(async () => { now().select([5]); });
-    await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
-    await click(inSettings().getByRole('tab', { name: 'Lanes' }));
-
-    const follow_group = within(inSettings().getByRole('group', { name: 'Follow belt lane' }));
-    await focus(follow_group.getByRole('button', { name: 'Lane 1' }));
+    const now = await openBuild(turnedBuild());
+    await selectBelt(now, 5);
+    await focus(followGroup().getByRole('button', { name: 'Lane 1' }));
     await user.keyboard('{Enter}');
-    await waitFor(() => {
-        expect(document.querySelector('[data-belt-lane-trace="1"]')).not.toBeNull();
-        expect(inSettings().getByRole('status').textContent).toBe('Lane 1: 1 inserter · 1 machine');
-    }, SLOW);
+    expect(tracedLane()).toBe('1');
+    expect(summary()).toBe('Lane 1: 1 inserter · 1 machine');
 
-    // Summary stays under the heading even when switching to General
     await click(inSettings().getByRole('tab', { name: 'General' }));
-    expect(inSettings().getByRole('status').textContent).toBe('Lane 1: 1 inserter · 1 machine');
+    expect(summary()).toBe('Lane 1: 1 inserter · 1 machine');
 
-    // Empty Lane 2 excludes the known Lane 1 drop
     await click(inSettings().getByRole('tab', { name: 'Lanes' }));
-    await focus(within(inSettings().getByRole('group', { name: 'Follow belt lane' })).getByRole('button', { name: 'Lane 2' }));
+    await focus(followGroup().getByRole('button', { name: 'Lane 2' }));
     await user.keyboard(' ');
-    await waitFor(() => {
-        expect(document.querySelector('[data-belt-lane-trace="2"]')).not.toBeNull();
-        expect(inSettings().getByRole('status').textContent).toBe('Lane 2: 0 inserters · 0 machines');
-    }, SLOW);
+    expect(tracedLane()).toBe('2');
+    expect(summary()).toBe('Lane 2: 0 inserters · 0 machines');
 
-    await focus(within(inSettings().getByRole('group', { name: 'Follow belt lane' })).getByRole('button', { name: 'Whole belt' }));
-    await user.keyboard('{Enter}');
-    await waitFor(() => {
-        expect(document.querySelector('[data-belt-lane-trace]')).toBeNull();
-        expect(document.querySelector('[data-belt-lane-summary]')).toBeNull();
-    }, SLOW);
+    await click(followGroup().getByRole('button', { name: 'Whole belt' }));
+    expect(tracedLane()).toBeNull();
+    expect(summary()).toBeNull();
 });
 
-it('highlights the clicked lane immediately with General open and shows the summary under the heading', async () => {
-    const build = makeBuild(
-        [
-            at('turbo-transport-belt', -3.5, 0.5, { direction: 4 }),
-            at('fast-inserter', -2.5, 0.5, { direction: 12 }),
-            at('assembling-machine-2', -0.5, 0.5),
-            at('fast-inserter', 1.5, 0.5, { direction: 12 }),
-            at('turbo-transport-belt', 2.5, 0.5, { direction: 8 }),
-        ],
-        setValues([3], { recipe: 'iron-gear-wheel' }),
-        setBeltAdditions(1, { lane_2: { item: null } }),
-    );
-    const gear_build: LayoutBuild = {
-        ...build,
-        setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
-    };
-
-    const now = await openBuild(gear_build);
-    await act(async () => { now().select([5]); });
-    await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
-    // Keep General tab open (do not open Lanes)
+it('follows a clicked lane at once, until Escape, another belt or another build', async () => {
+    const now = await openBuild(turnedBuild());
+    const { surface, pointAt } = overPicture(now);
+    // belt 5 runs south, so its lane 1 is on the east
+    const on_lane = { ...pointAt(2.72, 0.5), button: 0, pointerId: 1 };
+    const clickLane = () => act(async () => {
+        fireEvent.pointerMove(surface, { ...on_lane, buttons: 0 });
+        fireEvent.pointerDown(surface, { ...on_lane, buttons: 1 });
+        fireEvent.pointerUp(surface, { ...on_lane, buttons: 0 });
+    });
+    await clickLane();
+    expect(now().selected?.entity_number).toBe(5);
     expect(inSettings().getByRole('tab', { name: 'General' }).getAttribute('aria-selected')).toBe('true');
+    expect(tracedLane()).toBe('1');
+    expect(summary()).toBe('Lane 1: 1 inserter · 1 machine');
 
-    const surface = document.querySelector<HTMLElement>('[data-route-surface]')!;
-    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, x: 0, y: 0, toJSON: () => ({}) });
-    const camera = now().picture()!.camera();
-    const scale = camera.zoom * 24;
-    // Belt entity 5 faces south at (2.5, 0.5): Lane 1 is its left side (east, x + 0.22)
-    const client_x = (2.5 + 0.22) * scale + camera.x;
-    const client_y = 0.5 * scale + camera.y;
-    await act(async () => {
-        fireEvent.pointerMove(surface, { clientX: client_x, clientY: client_y, buttons: 0 });
-        fireEvent.pointerDown(surface, { clientX: client_x, clientY: client_y, button: 0, buttons: 1, pointerId: 1 });
-        fireEvent.pointerUp(surface, { clientX: client_x, clientY: client_y, button: 0, buttons: 0, pointerId: 1 });
-    });
-    // Pointer stays hovered on the belt, and General stays open
-    await waitFor(() => {
-        expect(document.querySelector('[data-belt-lane-trace="1"]')).not.toBeNull();
-        expect(inSettings().getByRole('status').textContent).toBe('Lane 1: 1 inserter · 1 machine');
-    }, SLOW);
+    await act(async () => { fireEvent.pointerLeave(surface.closest('[data-layout-picture]')!); });
+    const diagram = document.querySelector<HTMLElement>('[data-route-diagram]')!;
+    await focus(diagram);
+    await act(async () => { fireEvent.keyDown(diagram, { key: 'Escape' }); });
+    expect(now().selection.size).toBe(0);
+    expect(document.querySelector('[data-belt-route]')).toBeNull();
+    await act(async () => { now().select([5]); });
+    expect(tracedLane()).toBeNull();
+
+    await clickLane();
+    expect(tracedLane()).toBe('1');
+    await act(async () => { fireEvent.pointerLeave(surface.closest('[data-layout-picture]')!); });
+    await act(async () => { now().select([1]); });
+    expect(tracedLane()).toBeNull();
+    await act(async () => { now().select([5]); });
+    expect(tracedLane()).toBeNull();
+
+    await selectBelt(now, 5);
+    await follow(1);
+    const before = now().build;
+    await uploadBuild(gearBuild([1, 2, 3, 4, 5].map(x => at('turbo-transport-belt', x + 0.5, 0.5, { direction: 4 }))));
+    await waitFor(() => { expect(now().build).not.toBe(before); expect(now().entities).toHaveLength(5); expect(now().facts.read_state).toBe('current'); }, SLOW);
+    expect(tracedLane()).toBeNull();
+    await act(async () => { now().select([5]); });
+    expect(document.querySelector('[data-belt-route]')).not.toBeNull();
+    expect(tracedLane()).toBeNull();
 });
 
-it('stops at a straight side feed, stays anchored while hovering another stretch, previews another belt, and keeps plain belts unchanged', async () => {
-    const build = makeBuild(
-        [
-            at('turbo-transport-belt', 0.5, 1.5, { direction: 4 }),
-            at('turbo-transport-belt', 1.5, 1.5, { direction: 4 }),
-            at('turbo-transport-belt', 2.5, 0.5, { direction: 8 }),
-            at('turbo-transport-belt', 2.5, 1.5, { direction: 8 }),
-            at('turbo-transport-belt', 2.5, 2.5, { direction: 8 }),
-            at('assembling-machine-2', 0.5, -1.5),
-            at('bulk-inserter', 0.5, 0.5, { direction: 0 }),
-            at('assembling-machine-2', 5.5, 2.5),
-            at('bulk-inserter', 3.5, 2.5, { direction: 4 }),
-            at('turbo-transport-belt', -5.5, 1.5, { direction: 4 }),
-        ],
-        setValues([6], { recipe: 'iron-gear-wheel' }),
-        setValues([8], { recipe: 'automation-science-pack' }),
-        setBeltAdditions(5, { lane_1: { item: itemRef('copper-plate') }, lane_2: { item: itemRef('iron-gear-wheel') } }),
-    );
-    const side_build: LayoutBuild = {
-        ...build,
-        setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
-    };
+it('names who uses a lane while a question is open, stops at a side feed, and stays with the chosen stretch', async () => {
+    const now = await openBuild(gearBuild([
+        at('turbo-transport-belt', 0.5, 1.5, { direction: 4 }),
+        at('turbo-transport-belt', 1.5, 1.5, { direction: 4 }),
+        at('turbo-transport-belt', 2.5, 0.5, { direction: 8 }),
+        at('turbo-transport-belt', 2.5, 1.5, { direction: 8 }),
+        at('turbo-transport-belt', 2.5, 2.5, { direction: 8 }),
+        at('assembling-machine-2', 0.5, -1.5),
+        at('bulk-inserter', 0.5, 0.5, { direction: 0 }),
+        at('assembling-machine-2', 5.5, 2.5),
+        at('bulk-inserter', 3.5, 2.5, { direction: 4 }),
+        at('turbo-transport-belt', -5.5, 1.5, { direction: 4 }),
+    ], setValues([6], { recipe: 'iron-gear-wheel' }), setValues([8], { recipe: 'automation-science-pack' })));
+    expect(now().open_questions.length).toBeGreaterThan(0);
 
-    const now = await openBuild(side_build);
-    await act(async () => { now().select([1]); });
-    await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
-    await click(inSettings().getByRole('tab', { name: 'Lanes' }));
-    await click(within(inSettings().getByRole('group', { name: 'Follow belt lane' })).getByRole('button', { name: 'Lane 2' }));
-    await waitFor(() => {
-        expect(document.querySelector('[data-belt-lane-trace="2"]')).not.toBeNull();
-        expect(document.querySelector('[data-belt-side-feed-stop]')).not.toBeNull();
-        expect(inSettings().getByRole('status').textContent).toContain('Lane 2: 1 inserter · 1 machine');
-        expect(inSettings().getByRole('status').textContent).toContain('Stopped at side feed.');
-    }, SLOW);
+    await selectBelt(now, 5);
+    expect(await follow(1)).toBe('Lane 1: 0 inserters · 0 machines · Stopped at side feed.');
+    expect(await follow(2)).toBe('Lane 2: 1 inserter · 1 machine · Stopped at side feed.');
+    await selectBelt(now, 1);
+    expect(await follow(1)).toBe('Lane 1: 0 inserters · 0 machines · Stopped at side feed.');
+    const feeder = 'Lane 2: 1 inserter · 1 machine · Stopped at side feed.';
+    expect(await follow(2)).toBe(feeder);
 
-    // Move pointer onto stretch 4 of the SAME belt (no click): stays anchored on piece 1 Lane 2
-    const surface = document.querySelector<HTMLElement>('[data-route-surface]')!;
-    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, x: 0, y: 0, toJSON: () => ({}) });
-    const camera = now().picture()!.camera();
-    const scale = camera.zoom * 24;
-    await act(async () => {
-        fireEvent.pointerMove(surface, { clientX: 2.5 * scale + camera.x, clientY: 1.5 * scale + camera.y, buttons: 0 });
-    });
-    expect(document.querySelector('[data-belt-lane-trace="2"]')).not.toBeNull();
-    expect(document.querySelector('[data-belt-side-feed-stop]')).not.toBeNull();
-    expect(inSettings().getByRole('status').textContent).toContain('Stopped at side feed.');
+    // the pointer on the belt that this one feeds, which is the same belt by its number
+    const { surface, pointAt } = overPicture(now);
+    await act(async () => { fireEvent.pointerMove(surface, { ...pointAt(2.5, 1.5), buttons: 0 }); });
+    expect(tracedLane()).toBe('2');
+    expect(summary()).toBe(feeder);
 
-    // Move pointer over a DIFFERENT belt (entity 10): previews it whole, then returns to piece 1 Lane 2 on leave
-    await act(async () => {
-        fireEvent.pointerMove(surface, { clientX: -5.5 * scale + camera.x, clientY: 1.5 * scale + camera.y, buttons: 0 });
-    });
-    await waitFor(() => expect(document.querySelector('[data-belt-lane-trace]')).toBeNull(), SLOW);
-    await act(async () => {
-        fireEvent.pointerLeave(surface.closest('[data-layout-picture]')!);
-    });
-    await waitFor(() => {
-        expect(document.querySelector('[data-belt-lane-trace="2"]')).not.toBeNull();
-        expect(document.querySelector('[data-belt-side-feed-stop]')).not.toBeNull();
-    }, SLOW);
+    // another belt is shown whole while the pointer is on it
+    await act(async () => { fireEvent.pointerMove(surface, { ...pointAt(-5.5, 1.5), buttons: 0 }); });
+    expect(tracedLane()).toBeNull();
+    await act(async () => { fireEvent.pointerLeave(surface.closest('[data-layout-picture]')!); });
+    expect(tracedLane()).toBe('2');
 
-    // Plain belt without a side feed (entity 10) has no stop notice
-    await act(async () => { now().select([10]); });
-    await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
-    await click(inSettings().getByRole('tab', { name: 'Lanes' }));
-    await click(within(inSettings().getByRole('group', { name: 'Follow belt lane' })).getByRole('button', { name: 'Lane 1' }));
-    await waitFor(() => expect(document.querySelector('[data-belt-lane-trace="1"]')).not.toBeNull(), SLOW);
-    expect(document.querySelector('[data-belt-side-feed-stop]')).toBeNull();
-    expect(inSettings().getByRole('status').textContent).not.toContain('Stopped at side feed.');
+    await selectBelt(now, 10);
+    expect(await follow(1)).toBe('Lane 1: 0 inserters · 0 machines');
 });
 
-it('stops single-lane tracing at a side feed into an underground exit', async () => {
-    const build = makeBuild(
-        [
-            at('turbo-transport-belt', 0.5, 4.5, { direction: 4 }),
-            at('turbo-transport-belt', 1.5, 4.5, { direction: 4 }),
-            at('turbo-underground-belt', 2.5, 1.5, { direction: 8, type: 'input' }),
-            at('turbo-underground-belt', 2.5, 4.5, { direction: 8, type: 'output' }),
-            at('turbo-transport-belt', 2.5, 5.5, { direction: 8 }),
-            at('assembling-machine-2', 0.5, 1.5),
-            at('bulk-inserter', 0.5, 3.5, { direction: 0 }),
-        ],
-        setValues([6], { recipe: 'iron-gear-wheel' }),
-    );
-    const ug_build: LayoutBuild = {
-        ...build,
-        setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
-    };
-
-    const now = await openBuild(ug_build);
-    await act(async () => { now().select([1]); });
-    await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
-    await click(inSettings().getByRole('tab', { name: 'Lanes' }));
-    await click(within(inSettings().getByRole('group', { name: 'Follow belt lane' })).getByRole('button', { name: 'Lane 2' }));
-    await waitFor(() => {
-        expect(document.querySelector('[data-belt-lane-trace="2"]')).not.toBeNull();
-        expect(document.querySelector('[data-belt-side-feed-stop]')).not.toBeNull();
-        expect(inSettings().getByRole('status').textContent).toBe('Lane 2: 1 inserter · 1 machine · Stopped at side feed.');
-    }, SLOW);
-
-    await act(async () => { now().select([4]); });
-    await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
-    await click(within(inSettings().getByRole('group', { name: 'Follow belt lane' })).getByRole('button', { name: 'Lane 2' }));
-    await waitFor(() => {
-        expect(document.querySelector('[data-belt-side-feed-stop]')).not.toBeNull();
-        expect(inSettings().getByRole('status').textContent).toBe('Lane 2: 0 inserters · 0 machines · Stopped at side feed.');
-    }, SLOW);
+it('judges a pickup by its own tile, not by what a later drop brings', async () => {
+    const now = await openBuild(gearBuild([
+        at('turbo-transport-belt', 0.5, 0.5, { direction: 4 }),
+        at('turbo-transport-belt', 1.5, 0.5, { direction: 4 }),
+        at('turbo-transport-belt', 2.5, 0.5, { direction: 4 }),
+        at('assembling-machine-2', 2.5, -2.5),
+        at('bulk-inserter', 2.5, -0.5, { direction: 0 }),
+        at('assembling-machine-2', 0.5, 3.5),
+        at('bulk-inserter', 0.5, 1.5, { direction: 0 }),
+    ], setValues([4], { recipe: 'iron-gear-wheel' }), setValues([6], { recipe: 'automation-science-pack' })));
+    await selectBelt(now, 1);
+    expect(await follow(2)).toBe('Lane 2: 1 inserter · 1 machine');
+    expect(await follow(1)).toBe('Lane 1: 0 inserters · 0 machines');
 });
 
-it('stops single-lane tracing at a side feed into an underground entrance', async () => {
-    const build = makeBuild(
-        [
-            at('turbo-transport-belt', 0.5, 1.5, { direction: 4 }),
-            at('turbo-transport-belt', 1.5, 1.5, { direction: 4 }),
-            at('turbo-underground-belt', 2.5, 1.5, { direction: 8, type: 'input' }),
-            at('turbo-underground-belt', 2.5, 4.5, { direction: 8, type: 'output' }),
-            at('turbo-transport-belt', 2.5, 5.5, { direction: 8 }),
-            at('assembling-machine-2', 0.5, -1.5),
-            at('bulk-inserter', 0.5, 0.5, { direction: 0 }),
-        ],
-        setValues([6], { recipe: 'iron-gear-wheel' }),
-    );
-    const ug_build: LayoutBuild = {
-        ...build,
-        setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
-    };
-
-    const now = await openBuild(ug_build);
-    await act(async () => { now().select([1]); });
-    await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
-    await click(inSettings().getByRole('tab', { name: 'Lanes' }));
-    await click(within(inSettings().getByRole('group', { name: 'Follow belt lane' })).getByRole('button', { name: 'Lane 2' }));
-    await waitFor(() => {
-        expect(document.querySelector('[data-belt-lane-trace="2"]')).not.toBeNull();
-        expect(document.querySelector('[data-belt-side-feed-stop]')).not.toBeNull();
-        expect(inSettings().getByRole('status').textContent).toBe('Lane 2: 1 inserter · 1 machine · Stopped at side feed.');
-    }, SLOW);
-
-    await act(async () => { now().select([3]); });
-    await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
-    await click(within(inSettings().getByRole('group', { name: 'Follow belt lane' })).getByRole('button', { name: 'Lane 2' }));
-    await waitFor(() => {
-        expect(document.querySelector('[data-belt-side-feed-stop]')).not.toBeNull();
-        expect(inSettings().getByRole('status').textContent).toBe('Lane 2: 0 inserters · 0 machines · Stopped at side feed.');
-    }, SLOW);
+it.each([['exit', 4.5, 4], ['entrance', 1.5, 3]] as const)('stops a lane at a side feed into an underground %s', async (_end, feed_y, receiver) => {
+    const now = await openBuild(gearBuild([
+        at('turbo-transport-belt', 0.5, feed_y, { direction: 4 }),
+        at('turbo-transport-belt', 1.5, feed_y, { direction: 4 }),
+        at('turbo-underground-belt', 2.5, 1.5, { direction: 8, type: 'input' }),
+        at('turbo-underground-belt', 2.5, 4.5, { direction: 8, type: 'output' }),
+        at('turbo-transport-belt', 2.5, 5.5, { direction: 8 }),
+        at('assembling-machine-2', 0.5, feed_y - 3),
+        at('bulk-inserter', 0.5, feed_y - 1, { direction: 0 }),
+    ], setValues([6], { recipe: 'iron-gear-wheel' })));
+    await selectBelt(now, 1);
+    expect(await follow(2)).toBe('Lane 2: 1 inserter · 1 machine · Stopped at side feed.');
+    await selectBelt(now, receiver);
+    expect(await follow(2)).toBe('Lane 2: 0 inserters · 0 machines · Stopped at side feed.');
 });
