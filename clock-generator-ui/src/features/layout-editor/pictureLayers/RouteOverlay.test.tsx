@@ -73,12 +73,10 @@ describe('RouteOverlay moving arrows', () => {
             addEventListener: (_: string, fn: (event: MediaQueryListEvent) => void) => listeners.push(fn),
             removeEventListener: (_: string, fn: (event: MediaQueryListEvent) => void) => { listeners = listeners.filter(item => item !== fn); },
         })));
-        Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
     });
 
     afterEach(() => {
         vi.unstubAllGlobals();
-        Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
     });
 
     it('schedules no animation frames when nothing is highlighted or motion is turned off', () => {
@@ -99,7 +97,7 @@ describe('RouteOverlay moving arrows', () => {
         expect(container.querySelector('[data-route-arrows]')).toBeNull();
     });
 
-    it('stops animating when reduced motion is requested or the page is hidden', () => {
+    it('stops animating when reduced motion is requested', () => {
         const { container } = render(
             <EditorContext.Provider value={makeEditor(belt, new Set(['moving-arrows']))}>
                 <RouteOverlay />
@@ -121,11 +119,5 @@ describe('RouteOverlay moving arrows', () => {
         });
         expect(raf).toHaveBeenCalledTimes(2);
         expect(container.querySelector('[data-route-arrows]')).not.toBeNull();
-
-        act(() => {
-            Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
-            document.dispatchEvent(new Event('visibilitychange'));
-        });
-        expect(container.querySelector('[data-route-arrows]')).toBeNull();
     });
 });

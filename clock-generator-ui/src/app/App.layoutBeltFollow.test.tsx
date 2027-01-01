@@ -243,6 +243,64 @@ it('follows a clicked lane at once, until Escape, another belt or another build'
     expect(tracedLane()).toBeNull();
 });
 
+/** One finger, or the mouse: its steps over points of the build, each moved on by pixels */
+type Step = ['down' | 'move' | 'up', number, [x: number, y: number], by?: [x: number, y: number]];
+// belt 5 runs south, so its lane 1 is on the east; machine 3 is selected before
+const ON_LANE: [number, number] = [2.72, 0.5], ON_LINE: [number, number] = [2.5, 0.5], ASIDE: [number, number] = [4.5, 0.5];
+it.each<{ name: string; type: 'touch' | 'mouse' | 'pen'; steps: Step[]; keys?: object; selected: number[]; lane: string | null; moves?: 'zoom' | 'x' }>([
+    { name: 'a pinch whose second finger is lifted first', type: 'touch', selected: [3], lane: null, moves: 'zoom',
+        steps: [['down', 1, ASIDE], ['down', 2, ON_LANE], ['move', 1, ASIDE, [100, 0]], ['up', 2, ON_LANE], ['up', 1, ASIDE, [100, 0]]] },
+    { name: 'a pan out and back', type: 'touch', selected: [3], lane: null, steps: [['down', 1, ON_LANE], ['move', 1, ON_LANE, [60, 0]], ['move', 1, ON_LANE], ['up', 1, ON_LANE]] },
+    { name: 'a pan out and back with the mouse', type: 'mouse', selected: [3], lane: null, steps: [['down', 1, ON_LANE], ['move', 1, ON_LANE, [0, 60]], ['move', 1, ON_LANE], ['up', 1, ON_LANE]] },
+    { name: 'a tap that moves 5 pixels', type: 'touch', selected: [5], lane: '1', steps: [['down', 1, ON_LANE], ['move', 1, ON_LANE, [0, 5]], ['up', 1, ON_LANE, [0, 5]]] },
+    { name: 'the mouse moved 5 pixels, which is a pan', type: 'mouse', selected: [3], lane: null, moves: 'x', steps: [['down', 1, ON_LANE], ['move', 1, ON_LANE, [5, 0]], ['up', 1, ON_LANE, [5, 0]]] },
+    { name: 'a click with the pen', type: 'pen', selected: [5], lane: '1', steps: [['down', 1, ON_LANE], ['up', 1, ON_LANE]] },
+    { name: 'a click with Shift', type: 'mouse', keys: { shiftKey: true }, selected: [3, 5], lane: null, steps: [['down', 1, ON_LANE], ['up', 1, ON_LANE]] },
+    { name: 'a click with Ctrl', type: 'mouse', keys: { ctrlKey: true }, selected: [3, 5], lane: null, steps: [['down', 1, ON_LANE], ['up', 1, ON_LANE]] },
+    { name: 'a click on the line between the lanes', type: 'mouse', selected: [5], lane: null, steps: [['down', 1, ON_LINE], ['up', 1, ON_LINE]] },
+])('follows a lane by the clicks that the picture takes, and no others: $name', async ({ type, steps, keys, selected, lane, moves }) => {
+    const now = await openBuild(turnedBuild());
+    await act(async () => { now().select([3]); });
+    const { surface, pointAt } = overPicture(now);
+    const before = now().picture()!.camera();
+    const places = steps.map(([, , [x, y], [by_x, by_y] = [0, 0]]) => { const { clientX, clientY } = pointAt(x, y); return { clientX: clientX + by_x, clientY: clientY + by_y }; });
+    for (const [index, [phase, pointerId]] of steps.entries()) {
+        const fire = { down: fireEvent.pointerDown, move: fireEvent.pointerMove, up: fireEvent.pointerUp }[phase];
+        await act(async () => { fire(surface, { ...places[index], ...keys, pointerId, pointerType: type, button: phase === 'move' ? -1 : 0, buttons: phase === 'up' ? 0 : 1 }); });
+    }
+    expect([...now().selection].sort()).toEqual(selected);
+    expect([now().followed_lane, tracedLane()]).toEqual([lane === null ? null : Number(lane), lane]);
+    if (moves !== undefined) expect(now().picture()!.camera()[moves]).not.toBeCloseTo(before[moves]);
+});
+
+it('follows the other lane of the same piece by a click, and no lane after a click between them or on a machine', async () => {
+    const now = await openBuild(turnedBuild());
+    const { surface, pointAt } = overPicture(now);
+    const clickAt = (x: number, y: number) => act(async () => {
+        const pointer = { ...pointAt(x, y), button: 0, pointerId: 1, pointerType: 'mouse' };
+        fireEvent.pointerDown(surface, { ...pointer, buttons: 1 });
+        fireEvent.pointerUp(surface, { ...pointer, buttons: 0 });
+    });
+    const shown = () => [now().selected?.entity_number, tracedLane(), summary()];
+    await clickAt(2.72, 0.5);
+    expect(shown()).toEqual([5, '1', 'Lane 1: 1 inserter · 1 machine']);
+    await clickAt(2.28, 0.5);
+    expect(shown()).toEqual([5, '2', 'Lane 2: 0 inserters · 0 machines']);
+    // Enter selects the same piece again, and says nothing of a lane
+    const diagram = document.querySelector<HTMLElement>('[data-route-diagram]')!;
+    await focus(diagram);
+    await act(async () => { fireEvent.keyDown(diagram, { key: 'Enter' }); });
+    expect(shown()).toEqual([5, '2', 'Lane 2: 0 inserters · 0 machines']);
+    await clickAt(2.5, 0.5);
+    expect(shown()).toEqual([5, null, null]);
+    await clickAt(2.72, 0.5);
+    await clickAt(-0.5, 0.5);
+    expect(now().selected?.entity_number).toBe(3);
+    expect(document.querySelector('[data-belt-route]')).toBeNull();
+    await act(async () => { now().select([5]); });
+    expect(tracedLane()).toBeNull();
+});
+
 it('names who uses a lane while a question is open, stops at a side feed, and stays with the chosen stretch', async () => {
     const now = await openBuild(gearBuild([
         at('turbo-transport-belt', 0.5, 1.5, { direction: 4 }),

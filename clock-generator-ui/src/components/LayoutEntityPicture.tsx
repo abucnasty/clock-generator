@@ -21,9 +21,10 @@ interface LayoutEntityPictureProps {
     scene: RouteScene;
     /** The keys of the selected entities. One that is not in the scene is not drawn */
     selection: ReadonlySet<string>;
-    onSelectionChange(selection: ReadonlySet<string>): void;
+    /** `at`: where it was clicked, in tiles; left out where the keys, a box, or a click with Shift or Ctrl selected */
+    onSelectionChange(selection: ReadonlySet<string>, at?: { x: number; y: number }): void;
     /** Called when selecting the same non-empty selection again (for example tapping an already-selected entity) */
-    onSelectSame?(selection: ReadonlySet<string>): void;
+    onSelectSame?(selection: ReadonlySet<string>, at?: { x: number; y: number }): void;
     /** The words of an entity, as a screen reader hears it */
     labelOf(item: SceneItem): string;
     /** The tool in use; without one the user selects */
@@ -277,11 +278,11 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSel
         if (ring !== null) outlined(surface, [ring], 4, RING);
     }, []);
 
-    const select = (keys: ReadonlySet<string>) => {
+    const select = (keys: ReadonlySet<string>, at?: { x: number; y: number }) => {
         const { scene } = shown.current;
         const found = [...keys].flatMap(key => scene.by_key.get(key) ?? []);
-        if (!sameKeys(keys, shown.current.selection)) onSelectionChange(keys);
-        else if (keys.size > 0) onSelectSame?.(keys);
+        if (!sameKeys(keys, shown.current.selection)) onSelectionChange(keys, at);
+        else if (keys.size > 0) onSelectSame?.(keys, at);
         say(found.length === 0 ? 'Nothing selected' : found.length === 1 ? `${labelOf(found[0])}, selected` : `${found.length} entities selected`);
     };
     const itemsAt = (point: { x: number; y: number }) => queryRouteScene(shown.current.scene, { min_x: point.x - 1e-6, min_y: point.y - 1e-6, max_x: point.x + 1e-6, max_y: point.y + 1e-6 }).items;
@@ -308,7 +309,7 @@ export function LayoutEntityPicture({ scene, selection, onSelectionChange, onSel
             const { x, y } = centreOf(item.rect);
             return x >= rect.min_x && x <= rect.max_x && y >= rect.min_y && y <= rect.max_y;
         }),
-        select: keys => actions.current.select(new Set(keys)),
+        select: (keys, at) => actions.current.select(new Set(keys), at),
         selectAndShow: key => actions.current.selectAndShow(key),
         say,
         redraw: () => paintMarks(true),

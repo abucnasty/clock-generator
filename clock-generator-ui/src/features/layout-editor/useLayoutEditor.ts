@@ -23,6 +23,7 @@ import { isEmptyBuild, readEntityTypeMapOf, useBuildFacts } from './model/facts'
 import { overridesOf } from './model/overrides';
 import { readHandOf } from './model/resolved';
 import { canUseCommand, canUseTool, useIsNarrow } from './narrow';
+import { beltLaneAt } from './pictureLayers/beltRoute';
 import type { ChoiceStorage } from './pictureLayers/pictureChoices';
 import { useMachineRates, useSetpointLimits } from './pictureLayers/useMachineRates';
 import { usePictureCamera } from './pictureLayers/usePictureCamera';
@@ -317,14 +318,22 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
 
     // the picture has its entities by key
     const selected_keys = useMemo(() => new Set([...selection].map(entityKey)), [selection]);
-    const selectKeys = useCallback((keys: ReadonlySet<string>) => select(current.current.entities.filter(({ key }) => keys.has(key)).map(({ entity_number }) => entity_number)), [select]);
+    /** A click on a lane of a belt also follows that lane from there; one between the lanes shows the whole belt */
+    const followClicked = useCallback(([key]: ReadonlySet<string>, at?: { x: number; y: number }) => {
+        const item = current.current.scene.by_key.get(key);
+        if (at !== undefined && item?.kind === 'piece') followLane(item.piece.entity_number, beltLaneAt(item.piece, at));
+    }, [followLane]);
+    const selectKeys = useCallback((keys: ReadonlySet<string>, at?: { x: number; y: number }) => {
+        select(current.current.entities.filter(({ key }) => keys.has(key)).map(({ entity_number }) => entity_number));
+        followClicked(keys, at);
+    }, [select, followClicked]);
     return {
         editor, build_editor, picture_ref, held: active_held?.tool ?? null, selected_keys, selectKeys, setPictureSize, setFitted, removal, clearRemoval,
         settings: settings_closed ? null : selected,
         selected_many,
         settings_many: settings_closed ? null : selected_many,
         closeSettings: useCallback(() => setSettingsClosed(true), []),
-        reopenSettings: useCallback(() => setSettingsClosed(false), []),
+        selectSameKeys: useCallback((keys: ReadonlySet<string>, at?: { x: number; y: number }) => { setSettingsClosed(false); followClicked(keys, at); }, [followClicked]),
     };
 }
 export type LayoutEditorState = ReturnType<typeof useLayoutEditor>;

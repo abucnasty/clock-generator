@@ -1,19 +1,17 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useMediaQuery } from '@mui/material';
 import { laneTracksOf, pieceTrackOf, type PieceTrack } from '@/utils/layoutBeltArt';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { contextOf } from '@/utils/layoutCanvas';
 import { LAYOUT_GROUND, LAYOUT_MARKS } from '@/utils/layoutColours';
-import { RUN, type Point } from '@/utils/layoutPainter';
+import { RUN } from '@/utils/layoutPainter';
 import type { RouteCamera, ViewSize } from '@/utils/layoutRouteCamera';
-import { footprintOf, type RoutePiece, type SceneItem, type TileRect } from '@/utils/layoutRouteScene';
-import type { PictureHandle } from '@/utils/layoutTools';
+import { footprintOf, type RoutePiece, type TileRect } from '@/utils/layoutRouteScene';
 import { useEditor } from '../editorPart';
 import type { EditorEntity, EntityOf } from '../model/entities';
-import { beltKeyOf, beltLaneAt, beltTraceRouteOf, trackPointAt, type BeltTraceRoute, type Lane } from './beltRoute';
+import { beltKeyOf, beltTraceRouteOf, trackPointAt, type BeltTraceRoute, type Lane } from './beltRoute';
 
 const { light: ROUTE, dark: UNDER } = LAYOUT_MARKS.selection;
-const CLICK_MOVE_PX = 4;
 const MOTION_PERIOD_MS = 1250;
 
 function traceTrack(ctx: CanvasRenderingContext2D, { from, to, via }: PieceTrack, camera: RouteCamera, scale: number) {
@@ -254,20 +252,6 @@ function paintRoute(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, active
     }
 }
 
-const onVisibility = (listener: () => void) => {
-    document.addEventListener('visibilitychange', listener);
-    return () => document.removeEventListener('visibilitychange', listener);
-};
-
-/** The place in tiles that the pointer is on, and what stands there; null outside the picture's own surface */
-function pointedAt(picture: PictureHandle | null, event: PointerEvent): { point: Point; item: SceneItem | null } | null {
-    const surface = event.target instanceof Element ? event.target.closest('[data-route-surface]') : null;
-    if (picture === null || surface === null) return null;
-    const { left, top } = surface.getBoundingClientRect(), { x, y, zoom } = picture.camera(), scale = zoom * LAYOUT_TILE_PX;
-    const point = { x: (event.clientX - left - x) / scale, y: (event.clientY - top - y) / scale };
-    return { point, item: picture.itemAt(point) };
-}
-
 /** The belt that the pointer is on in the picture, while no button is down */
 function useHoveredBelt(place: RefObject<HTMLElement | null>, on: boolean): EntityOf<'belt'> | null {
     const { picture, entityOf } = useEditor();
@@ -276,9 +260,13 @@ function useHoveredBelt(place: RefObject<HTMLElement | null>, on: boolean): Enti
         const element = place.current?.closest<HTMLElement>('[data-layout-picture]');
         if (!on || !element) return;
         const onMove = (event: PointerEvent) => {
+            const camera = picture()?.camera();
+            const surface = event.target instanceof Element ? event.target.closest('[data-route-surface]') : null;
             // a drag moves the picture, and keeps the route it began with
             if (event.buttons !== 0) return;
-            const item = pointedAt(picture(), event)?.item;
+            if (camera === undefined || surface === null) { setHovered(null); return; }
+            const { left, top } = surface.getBoundingClientRect(), scale = camera.zoom * LAYOUT_TILE_PX;
+            const item = picture()?.itemAt({ x: (event.clientX - left - camera.x) / scale, y: (event.clientY - top - camera.y) / scale });
             setHovered(item?.kind === 'piece' ? item.piece.entity_number : null);
         };
         const onLeave = () => setHovered(null);
@@ -293,52 +281,6 @@ function useHoveredBelt(place: RefObject<HTMLElement | null>, on: boolean): Enti
     return beltOf(hovered === null ? null : entityOf(hovered));
 }
 
-/** A click on a lane selects that piece of the belt, as each click does, and follows the lane from there */
-function useLaneClick(place: RefObject<HTMLElement | null>, on: boolean) {
-    const { picture, select, followLane } = useEditor();
-    useEffect(() => {
-        const element = place.current?.closest<HTMLElement>('[data-layout-picture]');
-        if (!on || !element) return;
-        let down: { x: number; y: number; piece: RoutePiece; lane: Lane | null } | null = null;
-        const onDown = (event: PointerEvent) => {
-            const { item, point } = (event.button === 0 && !event.shiftKey && !event.ctrlKey && !event.metaKey ? pointedAt(picture(), event) : null) ?? {};
-            down = item?.kind === 'piece' && point !== undefined ? { x: event.clientX, y: event.clientY, piece: item.piece, lane: beltLaneAt(item.piece, point) } : null;
-        };
-        const onUp = (event: PointerEvent) => {
-            if (down !== null && Math.hypot(event.clientX - down.x, event.clientY - down.y) < CLICK_MOVE_PX) {
-                select([down.piece.entity_number]);
-                followLane(down.piece.entity_number, down.lane);
-            }
-            down = null;
-        };
-        element.addEventListener('pointerdown', onDown, true);
-        element.addEventListener('pointerup', onUp, true);
-        return () => {
-            element.removeEventListener('pointerdown', onDown, true);
-            element.removeEventListener('pointerup', onUp, true);
-        };
-    }, [place, on, picture, select, followLane]);
-}
-
-function useIsDragging(place: RefObject<HTMLElement | null>): boolean {
-    const [dragging, setDragging] = useState(false);
-    useEffect(() => {
-        const element = place.current?.closest<HTMLElement>('[data-layout-picture]');
-        if (!element) return;
-        const onDown = () => setDragging(true);
-        const onUp = () => setDragging(false);
-        element.addEventListener('pointerdown', onDown, true);
-        window.addEventListener('pointerup', onUp, true);
-        window.addEventListener('pointercancel', onUp, true);
-        return () => {
-            element.removeEventListener('pointerdown', onDown, true);
-            window.removeEventListener('pointerup', onUp, true);
-            window.removeEventListener('pointercancel', onUp, true);
-        };
-    }, [place]);
-    return dragging;
-}
-
 const beltOf = (entity: EditorEntity | null): EntityOf<'belt'> | null => entity?.kind === 'belt' ? entity : null;
 
 /** The whole way of a belt (or one followed lane) with what stands at it: of the one pointed at, else the selected one */
@@ -348,10 +290,7 @@ export function RouteOverlay() {
     const canvas = useRef<HTMLCanvasElement>(null);
     const arrows_canvas = useRef<HTMLCanvasElement>(null);
     const hovered = useHoveredBelt(place, tool === null);
-    useLaneClick(place, tool === null);
     const reduced_motion = useMediaQuery('(prefers-reduced-motion: reduce)', { noSsr: true });
-    const page_hidden = useSyncExternalStore(onVisibility, () => document.hidden);
-    const dragging = useIsDragging(place);
     const [first] = pointed;
     const own = beltOf(selected);
     const at_pointer = hovered ?? beltOf(first === undefined ? null : entityOf(first));
@@ -368,14 +307,14 @@ export function RouteOverlay() {
     const other_tracks = useMemo(() => route === null || route.lane === null ? [] : tracksForLane(route.pieces, route.lane === 1 ? 2 : 1), [route]);
     const show_arrows = route !== null && layers_on.has('moving-arrows');
     const zoom_shows_arrows = camera !== null && camera.zoom * LAYOUT_TILE_PX >= 6;
-    const animate_arrows = show_arrows && zoom_shows_arrows && !reduced_motion && !page_hidden && !dragging;
+    const animate_arrows = show_arrows && zoom_shows_arrows && !reduced_motion;
 
     useLayoutEffect(() => {
         const context = canvas.current === null ? null : contextOf(canvas.current, picture_size);
         if (context === null || route === null || camera === null) return;
         context.clearRect(0, 0, picture_size.width, picture_size.height);
-        paintRoute(context, route, active_tracks, other_tracks, camera, picture_size, show_arrows && !animate_arrows && !dragging);
-    }, [route, active_tracks, other_tracks, camera, picture_size, show_arrows, animate_arrows, dragging]);
+        paintRoute(context, route, active_tracks, other_tracks, camera, picture_size, show_arrows && !animate_arrows);
+    }, [route, active_tracks, other_tracks, camera, picture_size, show_arrows, animate_arrows]);
 
     const latest = useRef({ route, active_tracks, camera, picture_size });
     useLayoutEffect(() => {

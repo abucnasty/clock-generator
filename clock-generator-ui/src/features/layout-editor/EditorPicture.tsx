@@ -84,7 +84,7 @@ export function ReadStatusNotice({ sx }: { sx?: object }) {
 }
 
 /** The picture of the build with what the parts lay over it. */
-export function EditorPicture({ state: { picture_ref, held, selected_keys, selectKeys, reopenSettings, setPictureSize, setFitted, removal, clearRemoval } }: { state: LayoutEditorState }) {
+export function EditorPicture({ state: { picture_ref, held, selected_keys, selectKeys, selectSameKeys, setPictureSize, setFitted, removal, clearRemoval } }: { state: LayoutEditorState }) {
     const editor = useEditor();
     const parts = useEditorParts();
     const { layers_on } = editor;
@@ -115,7 +115,7 @@ export function EditorPicture({ state: { picture_ref, held, selected_keys, selec
         <Box key="picture-box" data-layout-picture=""
             onDoubleClick={({ target }) => { if (tool === null && target instanceof Element && target.closest('[data-route-surface]') !== null) focusSelection(); }}
             sx={{ position: 'relative', flex: { xs: '0 0 auto', md: 1 }, height: { xs: '40dvh', md: 'auto' }, minHeight: { xs: 240, md: 0 }, overflow: 'hidden', '& > div:first-of-type': { border: 0, borderRadius: 0 } }}>
-            <LayoutEntityPicture ref={picture_ref} scene={scene} selection={selected_keys} onSelectionChange={selectKeys} onSelectSame={reopenSettings} labelOf={labelOf} tool={held?.tool} layers={layers} look={look}
+            <LayoutEntityPicture ref={picture_ref} scene={scene} selection={selected_keys} onSelectionChange={selectKeys} onSelectSame={selectSameKeys} labelOf={labelOf} tool={held?.tool} layers={layers} look={look}
                 height="100%" view={camera} onViewChange={setCamera} onSizeChange={setPictureSize} onFitted={setFitted} map={!narrow} show_locator={!narrow}
                 zoom_slot={narrow ? zoom_slot : undefined} hide_fit={narrow} slot_only={narrow} hold_fit={!narrow} keep_center_on_resize={narrow} hold_screen_place removal={removal} onRemovalHandled={clearRemoval} />
             <Box sx={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
