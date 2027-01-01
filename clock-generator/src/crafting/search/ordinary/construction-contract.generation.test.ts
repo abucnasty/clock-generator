@@ -42,10 +42,10 @@ it("checks the two short cable allocations together and drops them despite both 
     const parts = [parent("seven-first", 7), parent("one-first", 1)];
     const events: MakerLogEvent[] = [];
     const trials: { windows: SerializableClockWindows; holds?: boolean; output?: number }[] = [];
-    const finish = finished.finishedClock;
-    const spy = vi.spyOn(finished, "finishedClock").mockImplementation((...args) => {
+    const finish = finished.finishedTrialClock;
+    const spy = vi.spyOn(finished, "finishedTrialClock").mockImplementation((...args) => {
         const result = finish(...args);
-        if (args[6]?.through === "long-run") {
+        if (args[5]?.through === "long-run") {
             const check = result.stability_check.as_built;
             trials.push({ windows: result.clock_windows, holds: check?.holds, output: check?.actual_output_items });
         }
