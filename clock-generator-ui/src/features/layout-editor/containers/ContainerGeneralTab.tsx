@@ -33,7 +33,7 @@ import {
 import type { EditorEntity } from '../model/entities';
 import { shownChestOf } from '../model/entityShown';
 import { overrideFieldId, overridesOf } from '../model/overrides';
-import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
+import { calculatedValueOf, resolvedFieldOf, settledValueOf } from '../model/resolved';
 import { stateEdit } from '../model/statements';
 import { UsedForTheClock } from '../OverrideField';
 import { useTypedStep } from '../useTypedStep';
@@ -327,7 +327,10 @@ function RocketSiloSection({ entity, unknown_recipe_quality }: { entity: ChestEn
         ? entity.stated.recipe_quality
         : unknown_recipe_quality !== null ? undefined : 'normal';
     const remove_cargo_mode = entity.stated.remove_cargo === undefined ? 'auto' : entity.stated.remove_cargo ? 'yes' : 'no';
-    const effective_remove_cargo = silo_row?.remove_cargo === true;
+    const effective_remove_cargo = settledValueOf(
+        resolvedFieldOf(entity, facts, 'remove_cargo'),
+        silo_row !== null ? Boolean(silo_row.remove_cargo) : false,
+    ) === true;
     const show_clock_values = row !== null || overridesOf(entity).length > 0;
 
     return <>
@@ -429,8 +432,8 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
         return names.length > 0 ? new Set(names) : undefined;
     }, [stack_sizes]);
     const shown = useMemo(
-        () => shownChestOf(entity, build, facts, known_items),
-        [entity, build, facts, known_items],
+        () => shownChestOf(entity, build, facts, known_items, edit_data),
+        [entity, build, facts, known_items, edit_data],
     );
 
     const raw_display = useMemo(

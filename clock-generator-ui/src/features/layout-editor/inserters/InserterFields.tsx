@@ -33,7 +33,7 @@ import {
     type InserterFilterView,
 } from '../model/inserterFilters';
 import { overrideFieldId } from '../model/overrides';
-import { calculatedValueOf, resolvedFieldOf } from '../model/resolved';
+import { calculatedValueOf, resolvedFieldOf, settledValueOf } from '../model/resolved';
 import { stateEdit } from '../model/statements';
 import { useEntityWords } from '../useEntityWords';
 import { useTypedStep } from '../useTypedStep';
@@ -666,8 +666,9 @@ export function InserterFrontEndSupplyField({ entities }: { entities: readonly I
     const front_numbers = front_entities.map(entity => entity.entity_number);
     const shared_supply = front_entities.length > 0
         ? sharedValue(front_entities, entity => {
+            const field = resolvedFieldOf(entity, facts, 'front_end_supply');
             const row = inserterRowOf(entity, facts);
-            return entity.stated.front_end_supply ?? (row?.source.type === 'belt' ? row.source.front_end_supply : undefined);
+            return settledValueOf(field, row?.source.type === 'belt' ? row.source.front_end_supply : undefined) ?? undefined;
         })
         : null;
     const any_stated_front = front_entities.some(entity => entity.stated.front_end_supply !== undefined);

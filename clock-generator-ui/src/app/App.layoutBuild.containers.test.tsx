@@ -23,6 +23,7 @@ const SLOW = { timeout: 10_000 };
 
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 let layout_read_count = 0;
+let beforeRead: () => Promise<void> = async () => {};
 type Form = ReturnType<typeof Configuration.useConfigForm>;
 const page = vi.hoisted((): { layout: Form['layout'] } => ({ layout: null }));
 
@@ -37,7 +38,10 @@ vi.mock('@/features/configuration', async importOriginal => {
 vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
 vi.mock('@/worker/engineClient', () => ({
     askEngine: async (query: EngineQuery) => {
-        if (query.kind === 'layout-read') layout_read_count += 1;
+        if (query.kind === 'layout-read') {
+            layout_read_count += 1;
+            await beforeRead();
+        }
         const response = await worker({ type: 'query', requestId: 1, query: structuredClone(query) });
         if (response.type !== 'answer') throw new Error((response as { message: string }).message);
         return structuredClone(response.answer);
@@ -173,6 +177,7 @@ beforeAll(async () => {
 beforeEach(() => {
     pointerHits();
     layout_read_count = 0;
+    beforeRead = async () => {};
     pageWidth(1280);
     localStorage.clear();
     sessionStorage.clear();
@@ -1587,4 +1592,179 @@ it.each([
     };
 
     await steps(now, check);
+});
+
+function holdContainerRead(): { answer: () => void; fail: () => void } {
+    let settle!: { answer: () => void; fail: () => void };
+    const gate = new Promise<void>((resolve, reject) => {
+        settle = { answer: resolve, fail: () => reject(new Error('read failed in test')) };
+    });
+    beforeRead = () => gate;
+    return {
+        answer: () => { beforeRead = async () => {}; settle.answer(); },
+        fail: () => { beforeRead = async () => {}; settle.fail(); },
+    };
+}
+
+async function chestRowSettingsText(entity_number: number): Promise<string> {
+    await clickView('List');
+    if (screen.queryByRole('table', { name: 'Chests' }) === null) {
+        await click(screen.getByRole('button', { name: /^Chests \(/ }));
+    }
+    const table = screen.getByRole('table', { name: 'Chests' });
+    const at_col = within(table).getAllByRole('columnheader').findIndex(header => header.textContent === 'Settings');
+    return table.querySelector(`[data-entity-row="entity:${entity_number}"]`)!.children[at_col].textContent?.replace(/\s+/g, ' ').trim() ?? '';
+}
+
+it('clears silo remove_cargo without stale text in General or Connections while pending or failed, keeping explicit false', async () => {
+    const build = makeBuild([
+        at('infinity-chest', 0.5, 10.5), // 1
+        at('stack-inserter', 0.5, 9.5, { direction: 8 }), // 2
+        at('rocket-silo', 0.5, 4.5), // 3: end-of-line -> auto remove_cargo = true
+        at('infinity-chest', 20.5, 10.5), // 4
+        at('stack-inserter', 20.5, 9.5, { direction: 8 }), // 5
+        at('rocket-silo', 20.5, 4.5), // 6: has outgoing inserter 7 -> auto remove_cargo = false
+        at('stack-inserter', 20.5, -0.5, { direction: 8 }), // 7
+        at('steel-chest', 20.5, -1.5), // 8
+    ], setValues([1, 4], {
+        infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false },
+    }),
+    setEntityAdditions([3], { remove_cargo: false }),
+    setEntityAdditions([6], { remove_cargo: true }));
+
+    const now = await openBuild(build);
+
+    // Explicit false on end-of-line silo 3 stays Keep in silo
+    await selectEntity(now, 3);
+    expect(inSettings().getByText('Cargo stays in the silo even at the end of a line.')).toBeTruthy();
+    await click(inSettings().getByRole('tab', { name: 'Connections' }));
+    expect(inSettings().getByText('Kept in silo')).toBeTruthy();
+    await click(inSettings().getByRole('tab', { name: 'General' }));
+    expect(await chestRowSettingsText(3)).toContain('Starts empty');
+
+    // Clear remove_cargo (false -> auto true) on silo 3
+    await clickView('Layout');
+    const pending_silo3 = holdContainerRead();
+    await click(inSettings().getByRole('button', { name: 'Automatic' }));
+    expect(now().facts.read_state).toBe('reading');
+    expect(inSettings().getByText('Automatic: cargo is taken out continuously (end of line). No launch is modelled.')).toBeTruthy();
+    await click(inSettings().getByRole('tab', { name: 'Connections' }));
+    expect(inSettings().getByText('Removed continuously')).toBeTruthy();
+    expect(await chestRowSettingsText(3)).toContain('Cargo is taken out continuously');
+
+    await act(async () => { pending_silo3.fail(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('failed'), SLOW);
+    expect(await chestRowSettingsText(3)).toContain('Cargo is taken out continuously');
+    await clickView('Layout');
+    expect(inSettings().getByText('Removed continuously')).toBeTruthy();
+    await click(inSettings().getByRole('tab', { name: 'General' }));
+    expect(inSettings().getByText('Automatic: cargo is taken out continuously (end of line). No launch is modelled.')).toBeTruthy();
+
+    await act(async () => { now().edit(setEntityAdditions([3], { crafting_speed: 2 })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().undo(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(inSettings().getByText('Automatic: cargo is taken out continuously (end of line). No launch is modelled.')).toBeTruthy();
+
+    // Non-end-of-line silo 6: clear remove_cargo (true -> auto false)
+    await selectEntity(now, 6);
+    expect(inSettings().getByText('The silo never fills up, so the clock is for the production alone. No launch is modelled.')).toBeTruthy();
+    const pending_silo6 = holdContainerRead();
+    await click(inSettings().getByRole('button', { name: 'Automatic' }));
+    expect(now().facts.read_state).toBe('reading');
+    expect(inSettings().getByText('Automatic: cargo stays in the silo.')).toBeTruthy();
+    await click(inSettings().getByRole('tab', { name: 'Connections' }));
+    expect(inSettings().getByText('Kept in silo')).toBeTruthy();
+    expect(await chestRowSettingsText(6)).toContain('Starts empty');
+
+    await act(async () => { pending_silo6.fail(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('failed'), SLOW);
+    expect(await chestRowSettingsText(6)).toContain('Starts empty');
+    await clickView('Layout');
+    expect(inSettings().getByText('Kept in silo')).toBeTruthy();
+    await click(inSettings().getByRole('tab', { name: 'General' }));
+    expect(inSettings().getByText('Automatic: cargo stays in the silo.')).toBeTruthy();
+
+    await act(async () => { now().edit(setEntityAdditions([6], { crafting_speed: 2 })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().undo(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(inSettings().getByText('Automatic: cargo stays in the silo.')).toBeTruthy();
+});
+
+it('clears silo recipe_quality back to Normal in List while pending or failed', async () => {
+    const build = makeBuild([
+        at('infinity-chest', 0.5, 10.5), // 1
+        at('stack-inserter', 0.5, 9.5, { direction: 8 }), // 2
+        at('rocket-silo', 0.5, 4.5), // 3
+    ], setValues([1], {
+        infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false },
+    }),
+    setValues([3], { recipe_quality: 'rare' }));
+
+    const now = await openBuild(build);
+    await selectEntity(now, 3);
+    expect(inSettings().getByRole('combobox', { name: 'Recipe quality' }).textContent).toBe('Rare');
+    expect(await chestRowSettingsText(3)).toContain('Recipe quality: Rare');
+
+    await clickView('Layout');
+    const pending = holdContainerRead();
+    await chooseSelectOption(inSettings(), 'Recipe quality', /^Normal$/);
+    expect(now().facts.read_state).toBe('reading');
+    expect(inSettings().getByRole('combobox', { name: 'Recipe quality' }).textContent).toBe('Normal');
+    expect(await chestRowSettingsText(3)).toContain('Recipe quality: Normal');
+
+    await act(async () => { pending.fail(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('failed'), SLOW);
+    expect(await chestRowSettingsText(3)).toContain('Recipe quality: Normal');
+
+    await act(async () => { now().edit(setEntityAdditions([3], { crafting_speed: 2 })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().undo(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(await chestRowSettingsText(3)).toContain('Recipe quality: Normal');
+});
+
+it('clears buffer chest slot_limit back to full slots in List while pending or failed, keeping explicit zero', async () => {
+    const build = makeBuild([
+        at('infinity-chest', 0.5, 2.5), // 1
+        at('stack-inserter', 0.5, 1.5, { direction: 8 }), // 2
+        at('steel-chest', 0.5, 0.5), // 3: steel buffer chest (48 slots)
+    ], setValues([1], {
+        infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false },
+    }),
+    setValues([3], { bar: 10 }));
+
+    const now = await openBuild(build);
+    await selectEntity(now, 3);
+    expect((inSettings().getByRole('spinbutton', { name: 'Slot limit' }) as HTMLInputElement).value).toBe('10');
+    expect(await chestRowSettingsText(3)).toBe('Storage size 10');
+
+    await clickView('Layout');
+    const pending = holdContainerRead();
+    await click(inSettings().getByRole('button', { name: 'Use all 48 slots' }));
+    expect(now().facts.read_state).toBe('reading');
+    expect((inSettings().getByRole('spinbutton', { name: 'Slot limit' }) as HTMLInputElement).value).toBe('');
+    expect(await chestRowSettingsText(3)).toBe('Storage size 48');
+    const details_btn = screen.getByRole('button', { name: new RegExp(`^Details of ${now().entityOf(3)!.label!}\\b`) });
+    await click(details_btn);
+    const chest_table = screen.getByRole('table', { name: 'Chests' });
+    const size_dt = within(chest_table).getAllByText('Storage size').find(el => el.tagName === 'DT');
+    expect(size_dt?.nextElementSibling?.textContent?.trim()).toBe('48');
+
+    await act(async () => { pending.fail(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('failed'), SLOW);
+    expect(await chestRowSettingsText(3)).toBe('Storage size 48');
+
+    // Explicit 0 while pending preserves 0 (does not replace 0 with 48)
+    await clickView('Layout');
+    const pending_zero = holdContainerRead();
+    await act(async () => { now().edit(setValues([3], { bar: 0 })); });
+    expect((inSettings().getByRole('spinbutton', { name: 'Slot limit' }) as HTMLInputElement).value).toBe('0');
+    expect(await chestRowSettingsText(3)).toBe('Storage size 0');
+    await act(async () => { pending_zero.answer(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now().undo(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(await chestRowSettingsText(3)).toBe('Storage size 48');
 });
