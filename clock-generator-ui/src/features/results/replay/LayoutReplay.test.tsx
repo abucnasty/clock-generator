@@ -823,13 +823,13 @@ describe('LayoutReplay in TimingResults', () => {
     };
 
     it('opens the entity panel for machine, inserter, drill, chest and belt with exact entityStateAt values across real builds', async () => {
-        const rec_spy = installRealRecordingSpy();
+        const recSpy = installRealRecordingSpy();
 
         // 1. Production science build: real drill, chest, machine, inserter, and belt
         const prod = productionSample();
         const prod_picture = prod.picture;
         const view = await openLayoutReplay({ config: prod.config, build_picture: prod_picture });
-        const prod_rec = await rec_spy.mock.results.at(-1)!.value as engine.TimelineRecording;
+        const prod_rec = await recSpy.mock.results.at(-1)!.value as engine.TimelineRecording;
         const prod_index = createLayoutReplayIndex(prod_picture, prod_rec, prod.config);
 
         const tickInput = () => document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')!;
@@ -880,7 +880,7 @@ describe('LayoutReplay in TimingResults', () => {
         const agri = agriculturalSample();
         const agri_picture = agri.picture;
         await openLayoutReplay({ config: agri.config, build_picture: agri_picture });
-        const agri_rec = await rec_spy.mock.results.at(-1)!.value as engine.TimelineRecording;
+        const agri_rec = await recSpy.mock.results.at(-1)!.value as engine.TimelineRecording;
         const agri_index = createLayoutReplayIndex(agri_picture, agri_rec, agri.config);
         const craft_ev = agri_rec.events.find(e => e.kind === 'craft-start' || e.kind === 'craft-complete' || e.kind === 'produce')!;
         const burner_key = agri_picture.keys.get(craft_ev.entity_id)![0];
@@ -1047,13 +1047,13 @@ describe('LayoutReplay in TimingResults', () => {
     });
 
     it('keeps drill, chest and belt panels in 8x lockstep with real recordings across buffer, stock and transfer changes', async () => {
-        const rec_spy = installRealRecordingSpy();
+        const recSpy = installRealRecordingSpy();
 
         // 1. Production science: drill buffer + state and belt local transfers at 8x
         const prod = productionSample();
         const prod_picture = prod.picture;
         const prod_view = await openLayoutReplay({ config: prod.config, build_picture: prod_picture });
-        const prod_rec = await rec_spy.mock.results.at(-1)!.value as engine.TimelineRecording;
+        const prod_rec = await recSpy.mock.results.at(-1)!.value as engine.TimelineRecording;
         const prod_index = createLayoutReplayIndex(prod_picture, prod_rec, prod.config);
         const drill_key = prod_picture.keys.get('drill:1')![0];
         const drill_t0 = entityStateAt(prod_index, drill_key, 0);
