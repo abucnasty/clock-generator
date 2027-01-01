@@ -6,4 +6,3 @@ export { ResultsProvider } from './ResultsProvider';
 export { defaultSelectionIndexOf, displayedRecommendedIndexOf, pickRuleOf, rankOrderOf, recommendedIndexOf, restoredRecommendation, type OrdinaryRow, type PickRule } from './recommendedClock';
 export { useClockCopy } from './copy/useClockCopy';
 export { StaleCopyDialog } from './copy/StaleCopyDialog';
-export { ClockStatusMark } from './table/ClockStatusMark';

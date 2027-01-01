@@ -4,7 +4,7 @@ import { newCoreTally } from '@/worker/coreTally';
 import type { Generation } from './simulationWorkerState';
 
 interface GenerationStart extends Pick<Generation,
-    'original' | 'data_revision' | 'run_id' | 'stream_logs' | 'without_last_step' | 'pick_rule' | 'previous' | 'previous_held' | 'held'> {
+    'original' | 'data_revision' | 'run_id' | 'stream_logs' | 'pick_rule' | 'previous' | 'previous_held' | 'held'> {
     run: ReturnType<typeof planGenerationRun>;
     find: boolean;
     /** When the run was asked for, before its workers were started */

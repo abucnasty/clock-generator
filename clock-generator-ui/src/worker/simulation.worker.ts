@@ -15,7 +15,6 @@ import type { ClockAlternativeRun, ClockInsight, Config, ConfirmationCutEvent, F
 import { parseFormConfig, parseSavedForm, withFormItemQualities } from '@/utils/configForm/formConfig';
 import { laneRolesAnswer } from './laneRoles';
 import { answerLayoutQuery, isLayoutQuery } from './layoutQueries';
-import { backwardSchedulingAnswer } from './backwardScheduling';
 import { createReadyGate } from './requestGate';
 import { NO_NAMES, hiddenRecipeIds, nameIdsInText, type GameNames } from '../utils/gameNames';
 import type { ClockAlternativeRunView, ClockAlternativeView } from './resultTypes';
@@ -699,7 +698,6 @@ function failedRequest(request: Exclude<WorkerRequest, { type: 'initialize' } | 
         case 'check-selected':
         case 'neighbour-clocks':
         case 'takt-witness':
-        case 'backward-scheduling':
             return { type: 'error', runId: request.runId, ...ticketOf(request), message };
     }
 }
@@ -763,9 +761,6 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
             break;
         case 'takt-witness':
             await handleTaktWitness(request);
-            break;
-        case 'backward-scheduling':
-            await runStreaming(request, (options, config) => backwardSchedulingAnswer(request, config, options, { clock_generator, toRunView, screenText, postResponse }));
             break;
         case 'priced-proof':
             handlePricedProof(request);
