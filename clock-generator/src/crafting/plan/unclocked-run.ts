@@ -243,6 +243,24 @@ export function clockWindowsForExport(plan: UnclockedRun, windows: Map<string, O
     return { ...fuel, chest_drill_clock, clock_windows: withInserterClocks(chest_drill_clock.windows, fuel.inserter_clocks, ticks) };
 }
 
+/**
+ * Phase 1 of the router: the route of every inserter and drill, whose Lefts are the clock's reasons (enable-control-router.ts).
+ * Throws EntityRouteError for one that swung in the plan and has neither a window nor a reason.
+ */
+export function exportedAlwaysOnReasons(plan: UnclockedRun, clock_windows: ReadonlyMap<string, OpenRange[]>,
+    inserter_clocks: ReadonlyMap<string, InserterClock>, chest_drills: Parameters<typeof classifyEntities>[1]["chest_drills"],
+    left_open: ReadonlyMap<string, AlwaysOnReason> = new Map()) {
+    return alwaysOnReasonsOf(classifyEntities(plan.run.entity_registry, {
+        hasWindows: id => clock_windows.has(id),
+        inserterClock: id => inserter_clocks.get(id),
+        chest_drills,
+        clocked_by_config: clockedByConfig(plan.config),
+        override: plan.run.always_enabled_by_config,
+        left_open,
+        swung: new Set(Array.from(plan.run.final_history.entries()).filter(([, transfers]) => transfers.length > 0).map(([entity_id]) => entity_id.id)),
+    }));
+}
+
 type RebuiltClockBlueprints = Pick<BlueprintGenerationResult, "blueprint" | "schedule" | "modulo_blueprint" | "modulo_schedule">;
 
 // Alternatives may add provenance by spreading a result. The blueprint keeps the export's inputs through those copies.
@@ -281,16 +299,7 @@ export function exportClock(
     const subtick_clock = subtickClockForWindowCycle(duration.ticks, duration.exact_ticks);
 
     extras.validateWindows?.(clock_windows, inserter_clocks);
-    // phase 1 of the router: the route of every inserter and drill, whose Lefts are the clock's reasons (enable-control-router.ts)
-    const always_on_reasons = alwaysOnReasonsOf(classifyEntities(entity_registry, {
-        hasWindows: id => clock_windows.has(id),
-        inserterClock: id => inserter_clocks.get(id),
-        chest_drills: chest_drill_clock.drills,
-        clocked_by_config: clockedByConfig(plan.config),
-        override: plan.run.always_enabled_by_config,
-        left_open: extras.left_open ?? new Map(),
-        swung: new Set(Array.from(final_history.entries()).filter(([, transfers]) => transfers.length > 0).map(([entity_id]) => entity_id.id)),
-    }));
+    const always_on_reasons = exportedAlwaysOnReasons(plan, clock_windows, inserter_clocks, chest_drill_clock.drills, extras.left_open);
 
     const turns = clock.turns;
     const allow_modulo = options.modulo_blueprint !== false;

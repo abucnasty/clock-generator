@@ -1,7 +1,7 @@
 import { pushTo } from '../../common/group-by';
 import type { OpenRange } from '../../data-types';
 import { subtickClockForWindowCycle } from '../../common/subtick-window-cycle';
-import { checkedClock, clockBeltOf, clockOfPlan, clockWindowsForExport, runClockCheck } from '../plan/unclocked-run';
+import { checkedClock, clockBeltOf, clockOfPlan, clockWindowsForExport, exportedAlwaysOnReasons, runClockCheck } from '../plan/unclocked-run';
 import { serializeClockWindows, withInserterClocks } from '../plan/unclocked-run-helpers';
 import { fractionalSwingsOf, type BlueprintGenerationResult, type GenerateClockOptions, type SimulationStabilityCheck } from '../plan/unclocked-run-types';
 import { windowsInBlueprint, windowTransferHistory, type UnclockedRun } from '../plan/unclocked-run-build';
@@ -138,6 +138,8 @@ export function finishedTrialClock(
     const { entity_ids } = made;
     const { entity_registry, target_production_rate, output_cycle_plan, recipe_lcm, duration, stability_check, used_terminal_swing_count } = made.run;
     const { chest_drill_clock, inserter_clocks, clock_windows } = clockWindowsForExport(made, checked!.windows, run_options, true);
+    // for its error only: a trial the export would refuse must not steer the choice
+    exportedAlwaysOnReasons(made, clock_windows, inserter_clocks, chest_drill_clock.drills, left_open);
     const clocked = withInserterClocks(chest_drill_clock.windows, inserter_clocks, duration.ticks);
     const scheduled = windowsInBlueprint(clocked, entity_ids, output_cycle_plan, inserter_clocks, entity_registry);
     const history = windowTransferHistory(scheduled, entity_ids, inserter_clocks, made.item_names);
