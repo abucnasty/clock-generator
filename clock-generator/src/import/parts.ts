@@ -1,3 +1,4 @@
+import { ConnectedComponents } from "../common/connected-components";
 import { compareItems, isItemQuality, isItemRef, ItemMap, ItemSet, itemRef, sameItem, sameRecipe, type ItemRef } from "../data/item-ref";
 /** Units and belt-cut parts of a paste. Entity numbers are the keys; config row ids stay local to each import. */
 import type { FactorioData, Ingredient } from "../data/factorio-data-types";
@@ -248,15 +249,8 @@ export function partsOf(build: ImportBuild, world: BuildWorld, geometry: BuildGe
             node_at.set(entity.entity_number, key);
         }
     }
-    const parent = new Map([...nodes.keys()].map(k => [k, k]));
-    const find = (key: string): string => {
-        const p = parent.get(key)!;
-        if (p === key) return key;
-        const root = find(p);
-        parent.set(key, root);
-        return root;
-    };
-    const join = (a: string, b: string) => { if (nodes.has(a) && nodes.has(b)) parent.set(find(a), find(b)); };
+    const connected = new ConnectedComponents(nodes.keys());
+    const join = (a: string, b: string) => { if (connected.has(a) && connected.has(b)) connected.join(a, b); };
     const arms = geometry.ends.map(i => ({ number: i.inserter, source: i.source === null ? undefined : node_at.get(i.source.entity_number), sink: i.sink === null ? undefined : node_at.get(i.sink.entity_number) }));
     for (const i of arms) if (i.source !== undefined && i.sink !== undefined) join(i.source, i.sink);
     // The links of a drill to what it mines into and of a recycler to what it places into, as in config/copies-validator.ts.
@@ -270,24 +264,15 @@ export function partsOf(build: ImportBuild, world: BuildWorld, geometry: BuildGe
         const to = at === undefined ? undefined : node_at.get(at);
         if (from !== undefined && to !== undefined) join(from, to);
     }
-    const groups = new Map<string, string[]>();
-    for (const key of nodes.keys()) groups.set(find(key), [...(groups.get(find(key)) ?? []), key]);
-    const units = [...groups.values()].filter(keys => keys.some(k => nodes.get(k)!.kind === "machines")).map(keys => {
+    const units = connected.groups().filter(keys => keys.some(k => nodes.get(k)!.kind === "machines")).map(keys => {
         const mine = new Set(keys);
         const ofKind = (kind: Node["kind"]) => sorted(keys.filter(k => nodes.get(k)!.kind === kind).map(k => nodes.get(k)!.number));
         const machines = ofKind("machines");
         const inserters = sorted(arms.filter(i => (i.source !== undefined && mine.has(i.source)) || (i.sink !== undefined && mine.has(i.sink))).map(i => i.number));
         return { key: machines[0], part: machines[0], machines, drills: ofKind("drills"), chests: ofKind("chests"), inserters };
     }).sort((a, b) => a.key - b.key);
-    const part_parent = new Map(units.map(u => [u.key, u.key]));
-    const rootOf = (key: number): number => {
-        const p = part_parent.get(key)!;
-        if (p === key) return key;
-        const root = rootOf(p);
-        part_parent.set(key, root);
-        return root;
-    };
-    const first = new Map<string, number>();
+    const part_components = new ConnectedComponents(units);
+    const first = new Map<string, ImportUnit>();
     const line_of = new Map(geometry.lines.flatMap(l => l.pieces.map(p => [p, l.first] as const)));
     for (const unit of units) {
         const drops = geometry.drops.filter(i => unit.inserters.includes(i.inserter)).flatMap(i => line_of.has(i.piece) ? [line_of.get(i.piece)!] : []);
@@ -295,14 +280,12 @@ export function partsOf(build: ImportBuild, world: BuildWorld, geometry: BuildGe
         const keys = drops.length > 0 ? sorted(drops).map(n => `belt:${n}`) : [`recipes:${JSON.stringify(recipes)}`];
         for (const key of keys) {
             const previous = first.get(key);
-            if (previous === undefined) first.set(key, unit.key);
-            else part_parent.set(rootOf(unit.key), rootOf(previous));
+            if (previous === undefined) first.set(key, unit);
+            else part_components.join(unit, previous);
         }
     }
-    const part_groups = new Map<number, ImportUnit[]>();
-    for (const unit of units) part_groups.set(rootOf(unit.key), [...(part_groups.get(rootOf(unit.key)) ?? []), unit]);
     const clocked = clockedNumbers(build);
-    const offered = [...part_groups.values()].filter(group => group.some(unit => unit.machines.some(n => clocked.has(n))));
+    const offered = part_components.groups().filter(group => group.some(unit => unit.machines.some(n => clocked.has(n))));
     const rows = new Map(build.entities.flatMap(entity => entity.row ? [[entity.entity_number, entity.row] as const] : []));
     const signatures = new Map<string, string>();
     if (offered.length >= 2 && offered.some(group => group.length > 1)) {

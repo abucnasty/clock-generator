@@ -10,6 +10,7 @@ import { outsideSupplyOf } from './outside-supply';
 import { chestInCopy } from './modelled-chest';
 import { gcdNumberSigned } from '../data-types/fraction';
 import { multipliedCopies } from './copies-value';
+import { ConnectedComponents } from '../common/connected-components';
 import { orderByMachineDependencies } from '../common/order-by-machine-dependencies';
 import { outputLineComponents, withoutPlainLines, type OutputLines } from './output-lines';
 import { canonical, clone, equalValues, own, without } from './plain-data';
@@ -131,23 +132,16 @@ function analyze(config: RepeatedUnitSource, schema: typeof ConfigSchema | typeo
         }
     };
     config.inserters.forEach(ins => { checkEnd(ins.source); checkEnd(ins.sink); });
-    const parent = new Map<string, string>();
-    config.machines.forEach(row => parent.set(keyOf('machine', row.id), keyOf('machine', row.id)));
     // a chest of any type that keeps what it is given is a member of its copy, as in the copies check (copies-validator.ts)
     const chest_types = new Map((config.chests ?? []).map(row => [keyOf('chest', row.id), chestInCopy(config, row).type]));
-    chest_types.forEach((type, key) => { if (type !== 'infinity-chest') parent.set(key, key); });
-    config.drills?.configs.forEach(row => parent.set(keyOf('drill', row.id), keyOf('drill', row.id)));
-    const find = (key: string): string => {
-        const next = parent.get(key)!;
-        if (next === key) return key;
-        const root = find(next);
-        parent.set(key, root);
-        return root;
-    };
-    const join = (a: string, b: string): void => { parent.set(find(a), find(b)); };
+    const connected = new ConnectedComponents([
+        ...config.machines.map(row => keyOf('machine', row.id)),
+        ...[...chest_types].filter(([, type]) => type !== 'infinity-chest').map(([key]) => key),
+        ...(config.drills?.configs ?? []).map(row => keyOf('drill', row.id)),
+    ]);
     config.inserters.forEach(ins => {
         const a = keyOf(ins.source.type, ins.source.id), b = keyOf(ins.sink.type, ins.sink.id);
-        if (parent.has(a) && parent.has(b)) join(a, b);
+        if (connected.has(a) && connected.has(b)) connected.join(a, b);
     });
     // the copies of a machine that places its results into a container are not converted (yet): the conversion follows
     // inserters between entities, not a machine to its result target
@@ -158,7 +152,7 @@ function analyze(config: RepeatedUnitSource, schema: typeof ConfigSchema | typeo
         // the copies of a drill into a chest are not converted (yet): the conversion follows a drill to its machine
         if (drill.target.type !== 'machine') refuse('unsupported-boundary', 'A drill into a chest is not supported in repeated copies.');
         if (!ids.machines.has(drill.target.id)) refuse('invalid-references', `Missing drill target ${drill.target.id}.`);
-        join(keyOf('drill', drill.id), keyOf('machine', drill.target.id));
+        connected.join(keyOf('drill', drill.id), keyOf('machine', drill.target.id));
     });
     // Outside supply (outside-supply.ts) is supply from outside the copies: its inserters and their chests are left out of
     // the one copy, and the belt counts as supplied, as its lanes state. So is a chest nothing refers to. A chest something
@@ -168,18 +162,13 @@ function analyze(config: RepeatedUnitSource, schema: typeof ConfigSchema | typeo
     // a chest alone in its subsystem, that such inserters alone take from, or that nothing refers to
     const outsideChest = (nodes: Set<string>): boolean => nodes.size === 1
         && [...nodes].every(key => key.startsWith('chest:') && supply.chests.has(Number(key.slice('chest:'.length))));
-    const groups = new Map<string, Set<string>>();
-    for (const key of parent.keys()) {
-        const root = find(key);
-        if (!groups.has(root)) groups.set(root, new Set());
-        groups.get(root)!.add(key);
-    }
-    const components: Component[] = [...groups.values()].flatMap(nodes => {
+    const components: Component[] = connected.groups().flatMap(group => {
+        const nodes = new Set(group);
         const machines = config.machines.filter(row => nodes.has(keyOf('machine', row.id)));
         if (machines.length === 0) {
             if (outsideChest(nodes)) return [];
             // cars, tanks, cargo wagons and rocket silos alone: an inserter drops into one or takes from it
-            if ([...nodes].every(key => chest_types.has(key) && chest_types.get(key) !== 'buffer-chest')) refuse('unassigned-entities', 'An inserter belongs to a subsystem without a machine.');
+            if (group.every(key => chest_types.has(key) && chest_types.get(key) !== 'buffer-chest')) refuse('unassigned-entities', 'An inserter belongs to a subsystem without a machine.');
             refuse('unassigned-entities', 'A buffer chest or drill belongs to a subsystem without a machine.');
         }
         return [{ nodes, inserters: [], minimum_machine: Math.min(...machines.map(row => row.id)) }];

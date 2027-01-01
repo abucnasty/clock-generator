@@ -1,3 +1,4 @@
+import { ConnectedComponents } from "../common/connected-components";
 import type { FluidTopology } from "../config/fluid-topology";
 import type { MachineConfiguration } from "../config";
 import type { FactorioData, FluidBoxPrototype, FluidPortPrototype, FluidPrototypes, Ingredient } from "../data/factorio-data-types";
@@ -82,27 +83,6 @@ function boxesForRole(entries: Ingredient[], prototypes: FluidBoxPrototype[], ro
     });
 }
 
-function components(nodes: readonly Node[]) {
-    const parent = new Map<Node, Node>();
-    const order = new Map(nodes.map((node, index) => [node, index]));
-    const root = (node: Node): Node => {
-        let end = node;
-        while (parent.has(end)) end = parent.get(end)!;
-        while (parent.has(node)) {
-            const next = parent.get(node)!;
-            parent.set(node, end);
-            node = next;
-        }
-        return end;
-    };
-    return { root, join(a: Node, b: Node) {
-        const left = root(a), right = root(b);
-        if (left === right) return;
-        if (order.get(left)! < order.get(right)!) parent.set(right, left);
-        else parent.set(left, right);
-    } };
-}
-
 function connect(ports: Port[], tiles: readonly BlueprintTile[], data: FluidPrototypes, report: Report): Edge[] {
     const by_key = new Map<string, Port[]>();
     for (const port of ports) {
@@ -160,12 +140,12 @@ function connect(ports: Port[], tiles: readonly BlueprintTile[], data: FluidProt
 
 /** An untyped pipe group can acquire a fluid from a compatible endpoint, never from an arbitrary first endpoint. */
 function compatibleEdges(nodes: Node[], edges: Edge[], report: Report): Edge[] {
-    const storage = components(nodes);
+    const storage = new ConnectedComponents(nodes);
     for (const { a, b } of edges) if (a.node.kind === "storage" && b.node.kind === "storage") storage.join(a.node, b.node);
     const fluids = new Map<Node, Set<string>>();
     const add = (node: Node, fluid: string | null) => {
         if (node.kind !== "storage" || fluid === null) return;
-        const root = storage.root(node);
+        const root = storage.find(node);
         const group = fluids.get(root) ?? new Set<string>();
         group.add(fluid);
         fluids.set(root, group);
@@ -177,15 +157,15 @@ function compatibleEdges(nodes: Node[], edges: Edge[], report: Report): Edge[] {
     }
     return edges.filter(({ a, b }) => {
         const incompatible = (a.node.fluid !== null && b.node.fluid !== null && a.node.fluid !== b.node.fluid)
-            || ((fluids.get(storage.root(a.node))?.size ?? 0) > 1 && b.node.fluid !== null)
-            || ((fluids.get(storage.root(b.node))?.size ?? 0) > 1 && a.node.fluid !== null);
+            || ((fluids.get(storage.find(a.node))?.size ?? 0) > 1 && b.node.fluid !== null)
+            || ((fluids.get(storage.find(b.node))?.size ?? 0) > 1 && a.node.fluid !== null);
         if (incompatible) report("incompatible-fluid", a.node, a, b);
         return !incompatible;
     });
 }
 
 function buildSegments(nodes: Node[], edges: Edge[], diagnostics: Diagnostic[]) {
-    const storage = components(nodes);
+    const storage = new ConnectedComponents(nodes);
     for (const { a, b } of edges) if (a.node.kind === "storage" && b.node.kind === "storage") storage.join(a.node, b.node);
     const segments = new Map<string, { members: Set<Node>; storage: Node[]; edges: Edge[] }>();
     const entry = (key: string) => {
@@ -196,14 +176,14 @@ function buildSegments(nodes: Node[], edges: Edge[], diagnostics: Diagnostic[]) 
     const memberships = new Map<Node, string[]>();
     const live = new Set<Port>();
     for (const node of nodes) if (node.kind === "storage") {
-        const row = entry(`segment:${storage.root(node).id}`);
+        const row = entry(`segment:${storage.find(node).id}`);
         row.members.add(node);
         row.storage.push(node);
     }
     for (const edge of edges) {
         const { a, b } = edge;
         const pool = a.node.kind === "storage" ? a.node : b.node.kind === "storage" ? b.node : null;
-        const key = pool ? storage.root(pool).id : [a.node.id, b.node.id].sort().join("~");
+        const key = pool ? storage.find(pool).id : [a.node.id, b.node.id].sort().join("~");
         const row = entry(`segment:${key}`);
         row.edges.push(edge);
         row.members.add(a.node);
@@ -333,30 +313,30 @@ export function fluidTopologyOf({ world, entities, machines, version, tiles = []
     const ports = nodes.flatMap(node => node.ports);
     const edges = compatibleEdges(nodes, connect(ports, tiles, prototypes, report), report);
     const { segments, memberships, live, firstFluid } = buildSegments(nodes, edges, diagnostics);
-    const systems = components(nodes);
+    const systems = new ConnectedComponents(nodes);
     for (const { a, b } of edges) systems.join(a.node, b.node);
     const system_fluid = new Map<Node, string>();
-    for (const node of nodes) if (node.fluid !== null) system_fluid.set(systems.root(node), node.fluid);
+    for (const node of nodes) if (node.fluid !== null) system_fluid.set(systems.find(node), node.fluid);
     for (const { input, output } of pump_nodes) {
-        const left = system_fluid.get(systems.root(input));
-        const right = system_fluid.get(systems.root(output));
+        const left = system_fluid.get(systems.find(input));
+        const right = system_fluid.get(systems.find(output));
         if (left !== undefined && right !== undefined && left !== right) {
             diagnostics.push({ reason: "incompatible-fluid", entity_number: input.entity.entity_number });
             continue;
         }
         systems.join(input, output);
         const fluid = left ?? right;
-        if (fluid !== undefined) system_fluid.set(systems.root(input), fluid);
+        if (fluid !== undefined) system_fluid.set(systems.find(input), fluid);
     }
-    const systemId = (node: Node) => `system:${systems.root(node).id}`;
+    const systemId = (node: Node) => `system:${systems.find(node).id}`;
     const segment_rows: FluidTopology["segments"] = [];
     const connections: FluidTopology["connections"] = [];
     const system_rows = new Map<Node, FluidTopology["systems"][number]>();
-    for (const node of nodes) if (systems.root(node) === node) {
+    for (const node of nodes) if (systems.find(node) === node) {
         system_rows.set(node, { id: systemId(node), fluid: system_fluid.get(node) ?? null, segments: [] });
     }
     for (const [id, row] of segments) {
-        const root = systems.root(row.members.values().next().value!);
+        const root = systems.find(row.members.values().next().value!);
         const system = system_rows.get(root)!;
         system.segments.push(id);
         const volume = row.storage.reduce((sum, node) => sum + (node.capacity.kind === "known" ? node.capacity.volume : 0), 0);

@@ -230,4 +230,38 @@ describe("fluid topology read from a pasted blueprint", () => {
             diagnostics: problems("pump-transfer-unverified"),
         });
     });
+
+    it("names each segment and system by its earliest node regardless of entity order or flow direction", () => {
+        const blueprint = { ...iron.blueprint, entities: [
+            { ...iron.blueprint.entities[0], entity_number: 40 },
+            entity(36, "pipe", -0.5, -2.5),
+            entity(35, "pipe", -0.5, -5.5),
+            { ...iron.blueprint.entities[2], entity_number: 30, position: { x: 0.5, y: -10.5 } },
+            entity(28, "pump", -0.5, -4, { direction: 0 }),
+            entity(25, "pipe", -0.5, -6.5),
+            entity(15, "pipe", -0.5, -7.5),
+            ...iron.blueprint.entities.slice(3).map(row => row.entity_number >= 44
+                ? { ...row, position: { ...row.position, y: row.position.y - 5 } } : row),
+        ] };
+        expect(topologyOf(paste(blueprint))).toMatchObject({
+            systems: [{ id: "system:15:1", fluid: "molten-iron", segments: ["segment:15:1", "segment:36:1"] }],
+            segments: [
+                {
+                    id: "segment:15:1", system: "system:15:1", fluid: "molten-iron", boxes: ["30:1"],
+                    storage: [{ id: "15:1", entity_number: 15 }, { id: "25:1", entity_number: 25 }, { id: "35:1", entity_number: 35 }],
+                    capacity: volume(300),
+                },
+                {
+                    id: "segment:36:1", system: "system:15:1", fluid: "molten-iron", boxes: ["40:1"],
+                    storage: [{ id: "36:1", entity_number: 36 }],
+                    capacity: volume(100),
+                },
+            ],
+            machines: [
+                { entity_number: 30, boxes: [{ id: "30:1", system: "system:15:1", segments: ["segment:15:1"] }] },
+                { entity_number: 40, boxes: [{ id: "40:1", system: "system:15:1", segments: ["segment:36:1"] }] },
+            ],
+            pumps: [{ entity_number: 28, system: "system:15:1", from: "segment:36:1", to: "segment:15:1" }],
+        });
+    });
 });
