@@ -11,9 +11,11 @@ import SkipPrevious from '@mui/icons-material/SkipPrevious';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Config, TimelineRecording } from 'clock-generator/browser';
 import { LayoutEntityPicture } from '@/components/LayoutEntityPicture';
+import { MessageSlot } from '@/components/Messages';
 import { NumberField } from '@/controls/NumberField';
 import { SelectField } from '@/controls/SelectField';
 import { useGameNames } from '@/hooks/useGameNames';
+import { ANNOUNCER_ATTRIBUTE } from '@/utils/announcer';
 import { entityLabelIn } from '@/utils/entityLabel';
 import { adjacentTransfer } from '@/utils/flowReplay';
 import type { BuildPicture } from '@/utils/layoutBuildPicture';
@@ -43,7 +45,7 @@ const FILTER_OPTIONS: readonly { value: ReplayFilter; label: string }[] = [
 ];
 const TARGET_POPUP = '.MuiPopover-root, .MuiMenu-root, .MuiPopper-root, [role="dialog"]:not([data-build-dock]):not([data-replay-fullscreen]), [role="alertdialog"], [role="menu"]';
 const OPEN_POPUP = '[role="dialog"]:not([data-build-dock]):not([data-replay-fullscreen]), [role="alertdialog"], [role="menu"], [role="combobox"][aria-expanded="true"], [aria-haspopup][aria-expanded="true"]';
-const PORTAL_OVERLAY = '.MuiModal-root, .MuiPopover-root, .MuiMenu-root, .MuiPopper-root, .MuiTooltip-popper, [role="dialog"], [role="alertdialog"], [role="menu"], [role="tooltip"]';
+const PORTAL_OVERLAY = `.MuiModal-root, .MuiPopover-root, .MuiMenu-root, .MuiPopper-root, .MuiTooltip-popper, [role="dialog"], [role="alertdialog"], [role="menu"], [role="tooltip"], [${ANNOUNCER_ATTRIBUTE}]`;
 const TRAP_YIELD_OVERLAY = '.MuiModal-root, .MuiPopover-root, .MuiMenu-root, [role="dialog"]:not([data-replay-fullscreen]):not([data-build-dock]), [role="alertdialog"]';
 
 function isVisibleOverlay(el: Element): boolean {
@@ -123,6 +125,7 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
     const [selection, setSelection] = useState<ReadonlySet<string>>(NOTHING);
     const [view, setView] = useState<RouteCamera | null>(null);
     const [fullscreen, setFullscreen] = useState(false);
+    const [reserved_height, setReservedHeight] = useState<number | null>(null);
     const [prev_picture, setPrevPicture] = useState(picture);
     const [prev_active, setPrevActive] = useState(active);
     const [prev_running, setPrevRunning] = useState(running);
@@ -246,6 +249,12 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
         (diagram ?? root_ref.current)?.focus({ preventScroll: true });
     }, []);
 
+    const enterFullscreen = useCallback(() => {
+        const height = root_ref.current?.getBoundingClientRect().height ?? 0;
+        setReservedHeight(height > 0 ? height : null);
+        setFullscreen(true);
+    }, []);
+
     const exitFullscreen = useCallback((restore_focus = true) => {
         setFullscreen(false);
         if (restore_focus) {
@@ -364,7 +373,10 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
     const full_phone = fullscreen && narrow;
 
     return (
-        <div ref={trap_host_ref} style={{ display: 'contents' }}>
+        <div
+            ref={trap_host_ref}
+            style={fullscreen && reserved_height !== null ? { display: 'block', height: reserved_height, width: '100%', flexShrink: 0 } : { display: 'contents' }}
+        >
             <FocusTrap open={fullscreen} disableRestoreFocus isEnabled={isTrapEnabled}>
                 <Box ref={root_ref} component="section"
                     role={fullscreen ? 'dialog' : undefined}
@@ -399,6 +411,7 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
                             sx={{ flexWrap: 'wrap', '& .MuiToggleButton-root': { py: 0.15, px: 0.85, fontSize: 11.5, lineHeight: 1.35, textTransform: 'none' } }}>
                             {FILTER_OPTIONS.map(opt => <ToggleButton key={opt.value} value={opt.value}>{opt.label}</ToggleButton>)}
                         </ToggleButtonGroup>
+                        <MessageSlot active={fullscreen} in_bar overlay />
                         <Box sx={{ ml: 'auto', display: 'inline-flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
                             <Button size="small" variant="outlined" color="inherit" onClick={() => setLegendOpen(true)} data-replay-legend-button=""
                                 sx={{ py: 0.15, px: 0.9, fontSize: 11.5, fontWeight: 600, borderColor: 'var(--studio-control)', color: 'var(--studio-text)' }}>
@@ -409,7 +422,7 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
                                     aria-label={fullscreen ? 'Exit full screen' : 'Full screen'}
                                     aria-pressed={fullscreen}
                                     data-replay-fullscreen-button=""
-                                    onClick={() => { if (fullscreen) exitFullscreen(true); else setFullscreen(true); }}
+                                    onClick={() => { if (fullscreen) exitFullscreen(true); else enterFullscreen(); }}
                                     sx={{ p: 0.35, border: '1px solid var(--studio-control)', borderRadius: '4px', color: 'var(--studio-text)', '& svg': { fontSize: 17 } }}>
                                     {fullscreen ? <FullscreenExit /> : <Fullscreen />}
                                 </IconButton>
