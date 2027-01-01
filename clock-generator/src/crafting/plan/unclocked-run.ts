@@ -1,4 +1,4 @@
-import { laneHandRoomTrial, trialWithLoopWindows } from "../trial/trial-windows";
+import { laneHandRoomTrial, trialWithLoopWindows, type OutOfLoopPhaseReuse } from "../trial/trial-windows";
 import { completedAsBuiltCheck, verifiedCheck, type AsBuiltRun } from "../trial/trial-as-built";
 import { itemLabel } from '../../data/item-ref';
 import type { ItemRef } from '../../data/item-ref';
@@ -36,7 +36,8 @@ import { chestDrillClockLine, chestDrillWindows } from '../generate/chest-drill-
 import { withFindProductionTrial, withdrawFindCheck } from '../run-log/find-production-preview';
 import { AlwaysOnReason, alwaysOnReasonsOf, classifyEntities, machineDrillReasonText } from '../clock/enable-control-router';
 import { withTickPurpose } from '../run-log/tick-ledger';
-import { AS_BUILT_START_PHASES, runClockOnBuild } from '../trial/trial-core';
+import { AS_BUILT_START_PHASES, runClockOnBuild, startPhaseProofOn } from '../trial/trial-core';
+import { machineLoopsOf } from '../candidates/loop-windows';
 import { FREE_RUNNING_CHECK_TICKS } from '../trial/trial-long-run';
 import { fractionalSwingsOf, serializeInserterClocks } from './unclocked-run-types';
 import type { BlueprintGenerationResult, ClockOnlyRun, FractionalSwings, FuelConsumptionView, GenerateClockOptions } from './unclocked-run-types';
@@ -619,10 +620,17 @@ type ClockCheckExtras = Pick<ClockExportExtras, "search" | "left_open" | "valida
     onAsBuilt?: (run: AsBuiltRun, windows: Map<string, OpenRange[]>) => void;
     /** Stops after a holding long run. `completedClockCheck` finishes it. */
     through?: "long-run";
+    /** Caller discards any clock that does not hold or does not have fewer wake-ups a minute than this */
+    fewer_wake_ups_than?: number;
+    /** Explicit reused out-of-loop phase state handed only to ghost-wakeup round checks */
+    out_of_loop_phase_reuse?: OutOfLoopPhaseReuse;
 };
 
 export function checkedClock(plan: UnclockedRun, clock: PlannedClock, windows: Map<string, OpenRange[]>,
-    options: GenerateClockOptions, extras: undefined, discardAfterLongRun: (wakeups: number) => boolean): BlueprintGenerationResult | null;
+    options: GenerateClockOptions, extras: ClockCheckExtras | undefined, discardAfterLongRun: (wakeups: number) => boolean): BlueprintGenerationResult | null;
+
+export function checkedClock(plan: UnclockedRun, clock: PlannedClock, windows: Map<string, OpenRange[]>,
+    options: GenerateClockOptions, extras: ClockCheckExtras & { fewer_wake_ups_than: number }): BlueprintGenerationResult | null;
 
 export function checkedClock(plan: UnclockedRun, clock: PlannedClock, windows: Map<string, OpenRange[]>,
     options?: GenerateClockOptions, extras?: ClockCheckExtras): BlueprintGenerationResult;
@@ -651,9 +659,14 @@ export function checkedClock(
             passed, false, "loop-windows", swings] as const;
         // a takt output witness's blueprint builds one decider per arm, in the order of the arms' numbers
         const witness = extras.witness_program !== undefined;
+        const has_loops = options.loop_windows !== false && machineLoopsOf(config).length > 0;
+        const defer_starts = has_loops && extras.through !== "long-run" && discardAfterLongRun === undefined
+            && !(clock.as_built_run !== null && windows === clock.windows)
+            && !startPhaseProofOn() && !(typeof process !== "undefined" && process.env?.CLOCK_PROOF_PHASES === "1");
         // the identical check may have run for the room's trial on exactly these windows (see clockOfPlan)
         const as_built_run = clock.as_built_run !== null && windows === clock.windows ? clock.as_built_run
-            : withWitnessDeciderOrder(witness, () => withFindProductionTrial(() => discardAfterLongRun === undefined ? verifiedCheck("check", ...input, extras.through ?? "starts")
+            : withWitnessDeciderOrder(witness, () => withFindProductionTrial(() => discardAfterLongRun === undefined
+                ? verifiedCheck("check", ...input, defer_starts ? "long-run" : (extras.through ?? "starts"))
                 : verifiedCheck("check", ...input, discardAfterLongRun)));
         if (as_built_run === null) {
             // A discarded retry can still fail to export. Give the caller that error without publishing a partial check.
@@ -663,14 +676,34 @@ export function checkedClock(
         let kept_run = as_built_run;
         // also where the clock does not hold without them: the windows of a loop can make it hold
         if (options.loop_windows !== false) {
+            let discarded = false;
             const looped = withWitnessDeciderOrder(witness, () => trialWithLoopWindows(config, windows, window_cycle, as_built_run, AS_BUILT_START_PHASES,
-                logger, options.onProgressDetail, false, options.loop_windows !== "out-of-loop", swings));
+                logger, options.onProgressDetail, false, options.loop_windows !== "out-of-loop", swings,
+                defer_starts || extras.fewer_wake_ups_than !== undefined || extras.out_of_loop_phase_reuse !== undefined
+                    ? {
+                        start_phases_deferred: defer_starts,
+                        fewer_wake_ups_than: extras.fewer_wake_ups_than,
+                        out_of_loop_phase_reuse: extras.out_of_loop_phase_reuse,
+                        onDiscard: () => { discarded = true; },
+                    }
+                    : undefined));
+            if (discarded) {
+                withdrawFindCheck(as_built_run.check, "dropped");
+                return null;
+            }
             if (looped !== null) {
                 withdrawFindCheck(as_built_run.check, "loop changed");
                 kept_run = looped;
                 windows = looped.windows;
                 loop_windows = looped.loop_windows;
                 item_names = looped.item_names;
+            } else if (defer_starts && as_built_run.check.holds) {
+                const wakeups = as_built_run.check.wake_ups?.wake_ups_per_minute;
+                if (extras.fewer_wake_ups_than !== undefined && (wakeups === undefined || !(wakeups < extras.fewer_wake_ups_than))) {
+                    withdrawFindCheck(as_built_run.check, "dropped");
+                    return null;
+                }
+                kept_run = withWitnessDeciderOrder(witness, () => completedClockCheck(plan, windows, as_built_run));
             }
         }
         stability_check.as_built = kept_run.check;

@@ -1859,4 +1859,49 @@ describe("decider grouping", () => {
     ])("rejects a tightened clock that %s", (_name, deciders, after) => {
         expect(accepts(deciders, after)).toBe(false);
     });
+
+    it("memoizes identical screened windows across late-opening branches of one tightenInPasses search only", async () => {
+        const config = await loadConfigFromFile(config_paths.ACCUMULATOR_320);
+        const base = { "inserter:6": [{ start: 0, end: 15 }] };
+        const usual = [{ start: 0, end: 12 }];
+        const late = [{ start: 3, end: 15 }];
+        const selected = coordinatedSelected(32, base, 150, [6]);
+        const stock: StockRecording = { ticks: 64, inserters: [], machines: [] };
+        const checkOf = (wake_ups_per_minute: number): AsBuiltStabilityCheck => ({
+            holds: true, actual_output_items: 1, start_phases_checked: 1,
+            wake_ups: wakeUpsOf(64, wake_ups_per_minute),
+            counters: { ticks: 64, wired_inserters: 1, unwired_inserters: 0, copies: 1, deciders: 1, inserters: [] },
+        });
+        const screen_calls: string[] = [];
+        vi.spyOn(wakeUpsFromStarts, "hasStockTheClockDoesNotSet").mockReturnValue(false);
+        vi.spyOn(proposals, "proposeTightenedWindows").mockReturnValue([
+            { ids: ["inserter:6"], cands: [usual], late_open_cands: [late] },
+        ]);
+        vi.spyOn(trialCore, "runClockOnBuild").mockReturnValue({ stability_check: { holds: true } } as ReturnType<typeof trialCore.runClockOnBuild>);
+        vi.spyOn(checks, "verifiedCheck").mockImplementation((kind, _cfg, windows, _p, _l, _ph, _r, _t, _pa, _pc, _sd, _sw, through) => {
+            if (kind === "capture") return { result: {} as checks.AsBuiltRun["result"], check: checkOf(150), stock };
+            if (kind === "screen") {
+                const key = JSON.stringify(windowRangesOf(windows));
+                screen_calls.push(key);
+                const wakeups = key.includes("\"start\":3") ? 140 : 160;
+                const run = { result: {} as checks.AsBuiltRun["result"], check: checkOf(wakeups), stock };
+                if (isTighteningScreen(through) && through(wakeups, run)) return null;
+                return run;
+            }
+            return { result: {} as checks.AsBuiltRun["result"], check: checkOf(140), stock };
+        });
+        try {
+            // Within one search, `usual` fails on cost (160 >= 150) in `without` and is cached in `with_late`.
+            tightenInPasses({ config, selected, options: {}, logger: quiet }, () => null, () => undefined);
+            const usual_key = JSON.stringify({ "inserter:6": usual });
+            expect(screen_calls.filter(k => k === usual_key)).toHaveLength(1);
+
+            // A second independent search starts with a fresh memo and runs `usual` again.
+            screen_calls.length = 0;
+            tightenInPasses({ config, selected, options: {}, logger: quiet }, () => null, () => undefined);
+            expect(screen_calls.filter(k => k === usual_key)).toHaveLength(1);
+        } finally {
+            vi.restoreAllMocks();
+        }
+    });
 });

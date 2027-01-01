@@ -93,6 +93,10 @@ export class RunMemo {
     /** Judgements handed out again */
     judgement_hits = 0;
 
+    hasJudgement(key: string): boolean {
+        return this.judgements.has(key);
+    }
+
     /**
      * The judgement of a check that yields a reason or null (the reason a set of windows was dropped, null where it was
      * kept), a function of nothing but the key: the one kept, or the one `judged` makes. Only the reason is kept, none of

@@ -21,6 +21,7 @@ import { ArithmeticWindowsNotApplicable, batchedSwingsWindowsByArithmetic } from
 import { estimatedOutputSwings } from "../plan/output-swing-estimate";
 import { disturbanceTrialVerdictOf } from "../trial/trial";
 import { startPhaseProofOn, withStartPhaseProof } from "../trial/trial-core";
+import { newOutOfLoopPhaseReuse } from "../trial/trial-windows";
 import { OpenRange } from "../../data-types";
 import { primitiveRoundRobinPollingOptionsSupported, verifiedPrimitiveRoundRobinPollingClock } from "../candidates/round-robin-polling-primitive-verified";
 import type { PrimitiveRoundRobinPollingAttemptReport } from "../candidates/round-robin-polling-primitive-policy";
@@ -81,14 +82,9 @@ function generatePlannedClockWith(given: Config, given_options: GenerateClockOpt
     const { backoff_count, ...options } = given_options;
     // the build that is clocked: outside supply gets no window (outside-supply.ts)
     const config = withoutOutsideSupply(given);
-    if (config.overrides?.derive_clock_windows) {
-        return timeStudyWindowsClock(config, options, "prefer_planned");
-    }
+    if (config.overrides?.derive_clock_windows) return timeStudyWindowsClock(config, options, "prefer_planned");
     const plan = unclockedRun(config, options);
-    if (plan.run.output_cycle_plan.exhaust !== undefined) {
-        // results that come too rarely for whole hands in a window cycle: their windows are the arithmetic's (exhaust.ts)
-        return exhaustClockOfPlan(plan, options);
-    }
+    if (plan.run.output_cycle_plan.exhaust !== undefined) return exhaustClockOfPlan(plan, options);
     if (options.shared_windows === true) {
         // only the grouped hands' windows with the takers that open together sharing one; where there are none the clock is the
         // plan's, not checked and not holding, so that the output swings back off to the next count
@@ -136,9 +132,7 @@ function generatePlannedClockWith(given: Config, given_options: GenerateClockOpt
     }
     const grouped = tryTaktRetry(plan, () => roundRobinPollingClock(plan, options,
         refusal?.reason.stage === "planning" ? refusal : undefined));
-    if (grouped !== null && grouped.stability_check.holds) {
-        return grouped;
-    }
+    if (grouped !== null && grouped.stability_check.holds) return grouped;
     const from_entry = clockWithPickupsFromTheirEntry(made, plan, options);
     const fallback = from_entry === null ? planned : withoutGhostWakeUps(made, from_entry, options);
     // last, where no maker above holds as built: the clock made from the steady cycle with room for the late output hands
@@ -378,18 +372,14 @@ function withoutGhostWakeUps(made: MadeClocks, primary: BlueprintGenerationResul
     trialIsUnobserved?: () => boolean, checkDraft?: typeof checkedTaktClock): BlueprintGenerationResult {
     const kept = made.get(primary);
     const stock = kept?.run?.stock;
-    if (kept === undefined || stock === undefined || !(primary.stability_check.as_built?.holds ?? false)) {
-        return primary;
-    }
+    if (kept === undefined || stock === undefined || !(primary.stability_check.as_built?.holds ?? false)) return primary;
     const { plan, clock, windows, run } = kept;
     const check_hands = options.takt_window_room !== undefined && taktOutputHandsApply(plan);
     const check = run!.check;
     // the part of the run its wake-ups are counted on (trial.ts)
     const from = check.long_run_proven ? check.first_judged_tick ?? 0 : Math.floor(stock.ticks / LONG_RUN_SETTLE_SHARE);
     const ghosts = ghostWakeUpsOfStock(stock, inserterEnds(plan.config), from);
-    if (ghosts.length === 0) {
-        return primary;
-    }
+    if (ghosts.length === 0) return primary;
     const fixed = new Set([
         ...clock.lane_hand_room.keys(),
         ...clock.fuel_hand_room.keys(),
@@ -399,12 +389,8 @@ function withoutGhostWakeUps(made: MadeClocks, primary: BlueprintGenerationResul
     const offset = check.clock_tick_at_first_judged === undefined || check.first_judged_tick === undefined ? undefined
         : check.first_judged_tick - check.clock_tick_at_first_judged;
     const shaped = windowsWithoutGhostWakeUps(windows, plan.run.duration.ticks, stock, ghosts, fixed, offset, (id, why) => left.push(`${id}: ${why}`));
-    if (left.length > 0) {
-        plan.logger.log(`Ghost wakeups: enable windows left as they are (${left.join("; ")})`);
-    }
-    if (shaped === null) {
-        return primary;
-    }
+    if (left.length > 0) plan.logger.log(`Ghost wakeups: enable windows left as they are (${left.join("; ")})`);
+    if (shaped === null) return primary;
     const wakeUps = (it: BlueprintGenerationResult) => it.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
     const textOf = (moved: readonly GhostWindow[]) => moved.map(it => `${it.inserter_id} ${it.window.start_inclusive}-${it.window.end_inclusive}`
         + ` -> ${it.shaped === null ? "dropped" : `${it.shaped.start_inclusive}-${it.shaped.end_inclusive}`}`).join(", ");
@@ -422,19 +408,25 @@ function withoutGhostWakeUps(made: MadeClocks, primary: BlueprintGenerationResul
         return { ...options, onProgressDetail: detail => report(`${of_round}: ${detail}`) };
     };
     const checkClock = checkDraft ?? (check_hands ? checkedTaktClock : checkedClock);
-    const checked = (shaped_windows: Map<string, OpenRange[]>) => tryTaktRetry(plan,
-        () => checkClock(ownPlan(), clock, shaped_windows, roundOptions()));
+    const phase_reuse = newOutOfLoopPhaseReuse();
+    const takeReused = () => { const used = phase_reuse.reused; phase_reuse.reused = false; return used; };
+    const checked = (shaped_windows: Map<string, OpenRange[]>, fewer_wake_ups_than?: number) => tryTaktRetry(plan,
+        () => checkClock(ownPlan(), clock, shaped_windows, roundOptions(),
+            { out_of_loop_phase_reuse: phase_reuse, ...(fewer_wake_ups_than !== undefined && { fewer_wake_ups_than }) }));
     const fewer = (it: BlueprintGenerationResult, than: BlueprintGenerationResult) => (it.stability_check.as_built?.holds ?? false)
         && wakeUps(it) !== undefined && wakeUps(than) !== undefined && wakeUps(it)! < wakeUps(than)!;
     // every window shaped at once; where that does not hold or wake fewer, the windows of one inserter at a time, kept
     // where they wake fewer than what is kept so far
-    let best = primary, best_windows = windows;
+    let best = primary, best_windows = windows, best_reused_phase = false;
     const moved: GhostWindow[] = [];
     // A callback in the original check can change the inputs or register for progress before a retry begins.
     let unobserved_since_original = trialIsUnobserved?.() === true;
     const all = checked(shaped.windows);
+    const all_reused = takeReused();
     if (all !== null && fewer(all, primary)) {
         best = all;
+        best_windows = shaped.windows;
+        best_reused_phase = all_reused;
         moved.push(...shaped.shaped);
     } else {
         plan.logger.log(`Enable windows shaped against ${ghosts.length} ghost wakeups (${textOf(shaped.shaped)}): not used, `
@@ -447,23 +439,31 @@ function withoutGhostWakeUps(made: MadeClocks, primary: BlueprintGenerationResul
             const previous_wakeups = !check_hands && all !== null
                 && unobserved_since_original && kept_wakeups !== undefined && Number.isFinite(kept_wakeups)
                 ? repeatedGhostTrialWakeups(plan, options, all, shaped.windows, own) : undefined;
-            const one = previous_wakeups === undefined || kept_wakeups === undefined ? checked(own)
-                : checkedClock(ownPlan(), clock, own, roundOptions(), undefined, wakeups => {
+            const one = previous_wakeups === undefined || kept_wakeups === undefined ? checked(own, kept_wakeups)
+                : checkedClock(ownPlan(), clock, own, roundOptions(), { out_of_loop_phase_reuse: phase_reuse }, wakeups => {
                     unobserved_since_original &&= trialIsUnobserved?.() === true;
                     return unobserved_since_original && wakeups === previous_wakeups && wakeups >= kept_wakeups;
                 });
+            const one_reused = takeReused();
             const shaped_of = shaped.shaped.filter(it => it.inserter_id === id);
             if (one !== null && fewer(one, best)) {
                 best = one;
                 best_windows = own;
+                best_reused_phase = one_reused;
                 moved.push(...shaped_of);
             } else {
                 plan.logger.log(`Enable windows of ${id} shaped against ghost wakeups (${textOf(shaped_of)}): not used`);
             }
         }
     }
-    if (best === primary) {
-        return primary;
+    if (best === primary) return primary;
+    // Where the kept round reused an out-of-loop phase, run one full placement search for its windows; full search wins on a tie.
+    if (best_reused_phase) {
+        const final_options = options.onProgressDetail === undefined ? options
+            : { ...options, onProgressDetail: (detail: string) => options.onProgressDetail!(`Ghost final placement: ${detail}`) };
+        const full = tryTaktRetry(plan, () => checkClock(ownPlan(), clock, best_windows, final_options));
+        if (full !== null && (full.stability_check.as_built?.holds ?? false)
+            && wakeUps(full) !== undefined && wakeUps(best) !== undefined && wakeUps(full)! <= wakeUps(best)!) best = full;
     }
     const survives = (it: BlueprintGenerationResult) => disturbanceTrialVerdictOf(plan.config, it, plan.logger, options.onProgressDetail).disturbance_trial?.survives === true;
     if (!survives(best) && survives(primary)) {
@@ -511,9 +511,7 @@ function repeatedGhostTrialWakeups(plan: UnclockedRun, options: GenerateClockOpt
  * planning run was counted from a take.
  */
 function clockWithPickupsFromTheirEntry(made: MadeClocks, plan: UnclockedRun, options: GenerateClockOptions): BlueprintGenerationResult | null {
-    if (!(plan.run.pickups_from_the_take > 0)) {
-        return null;
-    }
+    if (!(plan.run.pickups_from_the_take > 0)) return null;
     const from_entry = unclockedRun(plan.config, { ...options, pickup_start: "entry" });
     const checked = tryTaktRetry(from_entry, () => {
         if (options.takt_window_room !== undefined) checkTaktPlanningHands(from_entry);
