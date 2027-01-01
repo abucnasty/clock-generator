@@ -19,7 +19,7 @@ import { ItemIcon } from '@/controls/FactorioIcon';
 import { GameName } from '@/controls/GameName';
 import { useBuildSection } from '@/hooks/useBuildSection';
 import { productKindOf } from '@/utils/fluids';
-import { TICK_DECIMALS, formatNumberText, formatRateText, maxRateLabel } from '@/utils/numberText';
+import { TICK_DECIMALS, formatNumberText, formatRateText, maxRateLabel, maxRateText } from '@/utils/numberText';
 
 interface MachineFactsAccordionProps {
     machine_id: number;
@@ -45,8 +45,10 @@ export function MachineFactsAccordion({ facts, error, heading_level = 4, machine
     }
 
     const share = target_rate?.crafting_share ?? 1;
+    const rateTextOf = (rate: number, product_kind?: 'fluid') =>
+        target_rate ? formatRateText(rate, { product_kind }) : maxRateText(rate, undefined, product_kind === 'fluid');
     const output_rate = target_rate?.output_rate_per_second ?? facts.output_rate_per_second;
-    const output_rate_text = formatRateText(output_rate, { product_kind: facts.product_kind });
+    const output_rate_text = rateTextOf(output_rate, facts.product_kind);
     const rate_context = target_rate ? 'planned at target' : 'at maximum crafting speed';
     const details = (
             <AccordionDetails sx={{ pt: 0 }}>
@@ -129,7 +131,7 @@ export function MachineFactsAccordion({ facts, error, heading_level = 4, machine
                             <FactItem
                                 icon={facts.fuel.item_name}
                                 label={target_rate ? 'Fuel at target' : 'Fuel'}
-                                value={<>{`${formatNumberText(facts.fuel.consumption_rate_per_second * share)}/s `}<GameName id={facts.fuel.item_name} with_quality_pip /></>}
+                                value={<>{`${rateTextOf(facts.fuel.consumption_rate_per_second * share)} `}<GameName id={facts.fuel.item_name} with_quality_pip /></>}
                                 tooltip={`${facts.fuel.consumption_rate_per_second * share}/s ${target_rate ? 'averaged at target' : 'while crafting'}`}
                             />
                             <FactItem
@@ -171,11 +173,11 @@ export function MachineFactsAccordion({ facts, error, heading_level = 4, machine
                                         <Typography variant="body2" sx={{ minWidth: 120 }}>
                                             <GameName id={input.item_name} with_quality_pip />
                                         </Typography>
-                                        <Tooltip title={`${formatRateText(input.consumption_rate_per_second * share, { product_kind: productKindOf(input.item_name) })} ${rate_context}`} arrow describeChild>
+                                        <Tooltip title={`${rateTextOf(input.consumption_rate_per_second * share, productKindOf(input.item_name))} ${rate_context}`} arrow describeChild>
                                             <span>
                                                 <Chip
                                                     size="small"
-                                                    label={formatRateText(input.consumption_rate_per_second * share, { product_kind: productKindOf(input.item_name) })}
+                                                    label={rateTextOf(input.consumption_rate_per_second * share, productKindOf(input.item_name))}
                                                     variant="outlined"
                                                     sx={{ fontSize: '0.7rem' }}
                                                 />

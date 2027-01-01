@@ -3,7 +3,7 @@ import { entityLabel } from 'clock-generator/light';
 import { useConfigurationState } from '@/features/configuration';
 import { useGameNames } from '@/hooks/useGameNames';
 import { productKindOf } from '@/utils/fluids';
-import { formatNumberText, formatRateText } from '@/utils/numberText';
+import { formatNumberText, formatRateText, maxRateText } from '@/utils/numberText';
 import { highestRoundedRate } from '@/utils/targetRateLimit';
 import { countOf } from '@/utils/undoSnapshot';
 import { useBuildEditor } from '../editorPart';
@@ -27,7 +27,7 @@ export function SetpointLimitWarning({ entity }: { entity: EntityOf<'machine' | 
     if (limit === undefined) return null;
 
     const item_kind = productKindOf(limit.item);
-    const cap_text = formatRateText(limit.capacity_per_second, { product_kind: item_kind });
+    const cap_text = maxRateText(limit.capacity_per_second, undefined, item_kind === 'fluid');
     const recipe = entity.kind === 'machine' && entity.row?.recipe ? getRecipeInfo(entity.row.recipe) : undefined;
     const product_suffix = (recipe?.results.length ?? 0) > 1 ? ` ${itemLabel(limit.item)}` : '';
     const per_copy = (config.setpoint.copies ?? 1) > 1 ? ' per copy' : '';

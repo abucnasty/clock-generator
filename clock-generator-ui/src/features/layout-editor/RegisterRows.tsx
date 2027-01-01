@@ -10,6 +10,7 @@ import { entriesOf, useBuildEditor, useEditorParts } from './editorPart';
 import { EntityIcon } from './EntityIcon';
 import { isRow, listedOf, piecesOf, type EditorEntity, type EntityOf, type SettingsKind } from './model/entities';
 import { machineGridOf, type MachineGrid } from './model/machineGrid';
+import { isBeaconReceiver } from './model/modules';
 import { overridesOf } from './model/overrides';
 import { NARROW_BELOW } from './narrow';
 import { sectionAccessibleSuffix, sectionIndexOf } from './sections/sectionState';
@@ -114,10 +115,10 @@ function MachineNumbers({ grid, groups }: { grid: MachineGrid; groups: readonly 
     return <NumberRows grid={grid} open={open?.entity.key ?? null}>{open && <Group {...open} />}</NumberRows>;
 }
 
-/** Everything: each machine with the inserters at it, each belt with those that no machine has, then the rest */
+/** Everything: each machine with the inserters at it, each belt with those that no machine has, connected beacons, then the rest */
 export function AllRows() {
-    const { entities } = useBuildEditor();
-    const { grid, sections, rest } = useMemo(() => {
+    const { entities, facts, edit_data } = useBuildEditor();
+    const { grid, sections, beacons, rest } = useMemo(() => {
         const inserters = listedOf(entities, ['inserter']).filter(isInserter);
         const taken = new Set<string>();
         const groupsOf = (kinds: readonly SettingsKind[]) => {
@@ -130,10 +131,27 @@ export function AllRows() {
         };
         const sections = ([['Machines and their inserters', ['machine']], ['Mining drills', ['drill']], ['Belts and what fills them', ['belt']], ['Chests', ['chest']]] as const)
             .map(([title, kinds]) => ({ title, groups: groupsOf(kinds) })).filter(({ groups }) => groups.length > 0);
-        return { grid: machineGridOf(entities), sections, rest: [...inserters.filter(({ key }) => !taken.has(key)), ...listedOf(entities, ['beacon', 'other'])] };
-    }, [entities]);
+        const by_number = new Map(entities.map(entity => [entity.entity_number, entity]));
+        const all_beacons = listedOf(entities, ['beacon']);
+        const reachesMachine = (beacon: EditorEntity) => (facts.reaches.get(beacon.entity_number) ?? []).some(target_number => {
+            const target = by_number.get(target_number);
+            if (target === undefined) return false;
+            return edit_data !== null
+                ? isBeaconReceiver(edit_data, target)
+                : target.kind === 'machine' || target.kind === 'drill' || target.kind === 'chest';
+        });
+        const beacons = all_beacons.filter(reachesMachine);
+        const unconnected_beacons = all_beacons.filter(beacon => !reachesMachine(beacon));
+        return {
+            grid: machineGridOf(entities),
+            sections,
+            beacons,
+            rest: [...inserters.filter(({ key }) => !taken.has(key)), ...unconnected_beacons, ...listedOf(entities, ['other'])],
+        };
+    }, [entities, facts.reaches, edit_data]);
     return <>
         {sections.map(({ title, groups }) => grid !== null && groups[0].entity.kind === 'machine' ? <MachineNumbers key={title} grid={grid} groups={groups} /> : <RegisterSection key={title} title={title}>{groups.map(group => <Group key={group.entity.key} {...group} />)}</RegisterSection>)}
+        {beacons.length > 0 && <RegisterSection title="Beacons">{beacons.map(entity => <EntityRow key={entity.key} entity={entity} />)}</RegisterSection>}
         {rest.length > 0 && <RegisterSection title="Not connected">{rest.map(entity => <EntityRow key={entity.key} entity={entity} />)}</RegisterSection>}
     </>;
 }

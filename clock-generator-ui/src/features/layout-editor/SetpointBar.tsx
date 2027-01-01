@@ -39,7 +39,7 @@ export function SetpointBar({ research, rate_draft }: { research: ReactNode; rat
     }, [made, eligible_outputs, destroyed_item_names]);
     // only where the choice means something: the build uses the item and makes none of it
     const is_only_used = item !== null && destroyed_item_names.some(it => sameItem(it, item)) && !eligible_outputs.some(it => sameItem(it, item));
-    const nothing_made = item === null && !config.machines.some(({ recipe }) => recipe !== null);
+    const nothing_made = entities.length === 0 || (item === null && !config.machines.some(({ recipe }) => recipe !== null));
     return <Box component="section" aria-label="Setpoint" sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 1.25, alignItems: 'start', p: 1.5, bgcolor: 'var(--studio-ruler)', borderBottom: '1px solid var(--studio-frame)' }}>
         {nothing_made ? <Typography variant="body2" sx={{ gridColumn: '1 / -1' }}>Choose a recipe to set the item</Typography> : <>
             <ItemPickerField input_id={ELEMENT_IDS.targetItem} sx={{ minWidth: 0, gridColumn: 'span 3' }} options={item_names_composite} allow_fluids={made} priority={priority}

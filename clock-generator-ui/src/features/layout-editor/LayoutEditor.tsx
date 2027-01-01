@@ -89,8 +89,8 @@ const RegisterColumn = memo(function RegisterColumn({ filter, onFilterChange, ad
 
 /** A build that is edited on its picture: the setpoint and the register at the left, the picture with its bar beside them */
 export function LayoutEditor({ layout, view, active, research, advanced, storage, ref }: LayoutEditorProps) {
-    const { config, engine_config, validation_issues } = useConfigurationState();
-    const state = useLayoutEditor(layout, config, engine_config, storage, EDITOR_PARTS, view);
+    const { config, engine_config, validation_issues, coverage_pending = false, coverage_failed = false } = useConfigurationState();
+    const state = useLayoutEditor(layout, config, engine_config, validation_issues, storage, EDITOR_PARTS, view, coverage_pending, coverage_failed);
     const { editor, build_editor } = state;
     const [filter, setFilter] = useState('all');
     // the settings of an entity and the List take the place of the setpoint, also while its rate is half typed

@@ -184,7 +184,7 @@ it('follows in the dialog the fuel of the list, and the machine of the draft unt
     const field = () => page.row.getByRole('button', { name: 'Fuel, Machine 1' });
     await choose(page, field(), 'Wood');
     const wood = await openDialog(page);
-    expect(wood.fuel()).toBe('0.05/s Wood');
+    expect(wood.fuel()).toBe('0.04/s Wood');
     // Automatic burns coal here, and the electric furnace nothing
     await choose(page, wood.dialog.getByRole('button', { name: 'Machine' }), 'Electric furnace');
     expect(wood.fuel()).toBeUndefined();
@@ -229,7 +229,7 @@ it('names the wood that the engine traces through two chests in every place', as
     expect.soft(unassigned(page)).toContain('Coal');
     expect.soft(drawn(1)).toContain('takes iron ore from');
     expect.soft(drawn(5)).toContain('takes wood from');
-    expect((await openDialog(page)).fuel()).toBe('0.05/s Wood');
+    expect((await openDialog(page)).fuel()).toBe('0.04/s Wood');
 });
 
 it('draws the fuel also where an inserter brings more ingredients than fit', async () => {

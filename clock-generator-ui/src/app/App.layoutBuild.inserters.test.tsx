@@ -1223,12 +1223,23 @@ it('shows calculated hand for stored override_stack_size 0, keeps ground bulk in
     expect(document.getElementById('layout-settings')?.querySelector('[data-capped-hand-size]')).toBeNull();
     await clickView('List');
     await click(screen.getByRole('button', { name: /^Inserters \(/ }));
-    expect(within(screen.getByRole('table', { name: 'Inserters' })).getByLabelText(/^Hand size · Calculated 16 · Override 16$/)).toBeTruthy();
+    const inserters_table = screen.getByRole('table', { name: 'Inserters' });
+    expect(within(inserters_table).getByLabelText(/^Hand size · Calculated 16 · Override 16$/)).toBeTruthy();
+    const stack_label = inserterOf(now(), stack_num).label!;
+    await click(within(inserters_table).getByRole('button', { name: new RegExp(`^Details of ${stack_label}`) }));
+    expect(inserters_table.textContent).toContain('16, set');
     await clickView('Layout');
     await act(async () => { now().select([stack_num]); });
     await click(within(document.getElementById('layout-override-override_stack_size')!).getByRole('button', { name: 'Reset to 16' }));
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     expect(inserterOf(now(), stack_num).stated.override_stack_size).toBeUndefined();
+    await clickView('List');
+    await click(screen.getByRole('button', { name: /^Inserters \(/ }));
+    const after_reset_table = screen.getByRole('table', { name: 'Inserters' });
+    await click(within(after_reset_table).getByRole('button', { name: new RegExp(`^Details of ${stack_label}`) }));
+    expect(after_reset_table.textContent).toContain('16, automatic');
+    expect(after_reset_table.textContent).not.toContain('16, set');
+    await clickView('Layout');
 
     // (2) Ground bulk inserter (capacity 12) keeps 12 and Reset to 12; selected with a routed bulk inserter shows 12 (not Different values)
     const routed_bulk = now().entities.find(e => e.kind === 'inserter' && e.row !== null && e.prototype === 'bulk-inserter');
@@ -1380,14 +1391,12 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
     const settled_belt_row = live_belt.row!;
     const orig_phys = now().facts.beltOf(live_belt)!.lanes.find(l => l.at !== null && settled_belt_row.lanes[l.at]?.ingredient !== null)!.lane;
     const orig_at = now().facts.beltOf(live_belt)!.lanes[orig_phys - 1].at!;
-    const orig_item = settled_belt_row.lanes[orig_at].ingredient!;
     const calc_stack = settled_belt_row.lanes[orig_at].stack_size;
     await act(async () => {
         now().edit(setValues([live_ins.entity_number], { override_stack_size: 2 }));
         setBeltLane(belt_line.first, orig_phys, { stack_size: 2, supply_rate: 12 });
     });
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
-    const settled_item_label = orig_item.name === 'iron-plate' ? 'Iron plate' : orig_item.name === 'copper-plate' ? 'Copper plate' : orig_item.name;
 
     const prevBefore = beforeRead;
     let release!: () => void;
@@ -1395,8 +1404,9 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
     beforeRead = async () => { await gate; };
     try {
         // 2a. Change stack 2 -> 3, item -> copper-plate, clear supply_rate 12/s, hand 2 -> 4, enable ALWAYS
-        //     While read is held back, Picture & List keep the last complete read whole and unchanged;
-        //     Settings shows the live stated edit with the last read's calculated value.
+        //     While read is held back, Picture keeps the last complete read whole and unchanged;
+        //     Settings and List share `entityShown`, so what the user gave comes first in both
+        //     (while inserter hand size in List keeps `readHandOf` from the last read).
         await act(async () => {
             now().edit(setValues([live_ins.entity_number], { override_stack_size: 4 }));
             now().edit(setEntityAdditions([live_ins.entity_number], { enable_control: { mode: EnableControlMode.ALWAYS } }));
@@ -1408,22 +1418,36 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
         await click(screen.getByRole('button', { name: /^Inserters \(/ }));
         const ins_table = screen.getByRole('table', { name: 'Inserters' });
         await click(within(ins_table).getAllByRole('button', { name: /^Details of Inserter/ })[0]);
-        expect(ins_table.textContent).toContain('2, explicit');
+        expect(ins_table.textContent).toContain('2, set');
+        expect(ins_table.textContent).toContain('On all the time.');
+        expect(ins_table.textContent).toContain('Not wired to the clock: no combinator.');
+
+        // Reset enable_control back to Automatic while read is still held -> expanded sentence & blueprint note revert immediately
+        await act(async () => {
+            now().edit(setEntityAdditions([live_ins.entity_number], { enable_control: undefined }));
+        });
+        expect(ins_table.textContent).toContain('Automatic: the generator decides when it is on.');
+        expect(ins_table.textContent).toContain("The generator finds this inserter's enable windows, and the blueprint switches it on in them.");
+        // Restore ALWAYS so the settled-read check below still asserts ALWAYS
+        await act(async () => {
+            now().edit(setEntityAdditions([live_ins.entity_number], { enable_control: { mode: EnableControlMode.ALWAYS } }));
+        });
+        expect(ins_table.textContent).toContain('On all the time.');
 
         await click(screen.getByRole('button', { name: /^Belts \(/ }));
         const belt_table = screen.getByRole('table', { name: 'Belts' });
-        expect(belt_table.textContent).toContain('×2');
-        expect(within(belt_table).getByRole('img', { name: new RegExp(`Lane ${orig_at + 1}: ${settled_item_label}, stack 2`) })).toBeTruthy();
+        expect(belt_table.textContent).toContain('×3');
+        expect(within(belt_table).getByRole('img', { name: new RegExp(`Lane ${orig_at + 1}: Copper plate, stack 3`) })).toBeTruthy();
         await click(within(belt_table).getAllByRole('button', { name: /^Details of Belt/ })[0]);
         const expanded_lane = within(belt_table).getByRole('region', { name: `Lane ${orig_at + 1}` });
-        expect(expanded_lane.textContent).toContain('12/s');
+        expect(expanded_lane.textContent).not.toContain('12/s');
 
         // 2b. Reset stack_size (3 -> undefined, calculated calc_stack) while read is still held back:
-        //     Settings shows calc_stack at once; List keeps stack 2 until the read returns.
+        //     Both Settings and List show calc_stack at once; Picture keeps stack 2 until the read returns.
         await act(async () => {
             setBeltLane(belt_line.first, orig_phys, { stack_size: undefined });
         });
-        expect(within(belt_table).getByRole('img', { name: new RegExp(`Lane ${orig_at + 1}: ${settled_item_label}, stack 2`) })).toBeTruthy();
+        expect(within(belt_table).getByRole('img', { name: new RegExp(`Lane ${orig_at + 1}: Copper plate, stack ${calc_stack}`) })).toBeTruthy();
         await clickView('Layout');
         await act(async () => { now().select([belt_line.first]); });
         await click(inSettings().getByRole('tab', { name: 'Lanes' }));
@@ -1443,7 +1467,7 @@ it('shows drill productivity in scene, keeps expanded rows and belt labels align
     await click(screen.getByRole('button', { name: /^Inserters \(/ }));
     const settled_ins_table = screen.getByRole('table', { name: 'Inserters' });
     await click(within(settled_ins_table).getAllByRole('button', { name: /^Details of Inserter/ })[0]);
-    expect(settled_ins_table.textContent).toContain('4, explicit');
+    expect(settled_ins_table.textContent).toContain('4, set');
     expect(settled_ins_table.textContent).toContain('Always');
     await clickView('Layout');
 
@@ -1740,7 +1764,7 @@ it('preserves non-counting inserter filter rows and slot indexes when editing a 
     await click(within(editorRoot()).getByRole('button', { name: /^Inserters/ }));
     await waitFor(() => expect(within(editorRoot()).getByRole('table', { name: 'Inserters' })).toBeTruthy(), SLOW);
     const inserters_table = within(editorRoot()).getByRole('table', { name: 'Inserters' });
-    expect(inserters_table.textContent).toContain('Blacklist');
+    expect(inserters_table.textContent).toContain('Block list');
     await clickView('Layout');
 
     // Remove counting row -> blocking rows remain, panel says it stops the clock (never "automatic filters for the clock"), and Use automatic filters stays offered

@@ -22,6 +22,7 @@ import { countOf } from '@/utils/undoSnapshot';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { useBuildEditor } from '../editorPart';
 import { rowsOf, type EditorEntity } from '../model/entities';
+import { shownInserterOf } from '../model/entityShown';
 import {
     editInserterFilterRows,
     inserterFilterRowsOf,
@@ -128,16 +129,14 @@ export function InserterFiltersField({ entities }: { entities: readonly Inserter
     const single_circuit_answered = is_single && facts.circuit_filters.get(single.entity_number) === true;
     const single_rows = filter_rows_by_number.get(single.entity_number)!;
 
-    // Infer source items and automatic filters only for a single inserter with a read row so large selections stay fast.
-    const single_row = is_single ? inserterRowOf(single, facts) : null;
-    const read_rows = useMemo(
-        () => !is_single || single_row === null ? null : (single.row !== null ? rowsOf(all_entities) : facts.whole_rows),
-        [is_single, single_row, single.row, all_entities, facts.whole_rows],
+    // Infer source items and automatic filters only for a single inserter via the shared entity view so General, Connections, and List agree.
+    const single_shown = useMemo(
+        () => is_single ? shownInserterOf(single, all_entities, facts, getRecipeInfo, crafting_machines) : null,
+        [is_single, single, all_entities, facts, getRecipeInfo, crafting_machines],
     );
-    const inferred = useMemo(() => {
-        if (!is_single || single_row === null || read_rows === null) return [];
-        return inferInserterItems(single_row, read_rows.machines, read_rows.belts, read_rows.chests, getRecipeInfo, read_rows.inserters, crafting_machines, read_rows.drills);
-    }, [is_single, single_row, read_rows, getRecipeInfo, crafting_machines]);
+    const single_row = single_shown?.row ?? null;
+    const read_rows = single_shown?.read_rows ?? null;
+    const inferred = single_shown?.inferred ?? [];
     const priority = useMemo(() => {
         if (!is_single || single_row === null || read_rows === null) return undefined;
         const ids = sourceItemsOf(single_row.source, read_rows.machines, read_rows.belts, read_rows.chests, getRecipeInfo, read_rows.inserters, read_rows.drills);

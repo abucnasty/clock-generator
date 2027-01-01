@@ -14,7 +14,7 @@ import { EntityLinkButton, LinkedText } from './EntityLink';
 import { beltConflictHeading } from './formatConflict';
 import { QuestionCard } from './QuestionCard';
 import {
-    allQuestionsOf, collectIssues, partitionQuestions, snapshotQuestions,
+    collectIssues,
     type GroundPickupItem, type IssueItem, type QuestionEntry,
 } from './questionState';
 import { clearPendingReveal, getPendingReveal, subscribeRevealQuestion, type RevealRequest } from './revealBus';
@@ -34,28 +34,6 @@ function questionAnnouncementTitle(question: QuestionEntry, itemLabel: (item: It
     if (question.kind === 'circuit-recipe') return `${question.label} recipe`;
     if (question.kind === 'belt-conflict') return beltConflictHeading(question);
     return questionText(question, itemLabel);
-}
-
-/** Tracks the open and pending questions across edits and reads without showing an answered question as open */
-function useOpenQuestions() {
-    const { facts, entityOf } = useBuildEditor();
-    const all_questions = useMemo(() => allQuestionsOf(facts, entityOf), [facts, entityOf]);
-    // snapshot of stated values captured each time a current read arrives
-    const [snapshot, setSnapshot] = useState<{ facts_questions: typeof facts.questions; missing: readonly number[]; map: ReadonlyMap<string, string> } | null>(null);
-    let active_snapshot = snapshot;
-    if (
-        facts.read_state === 'current'
-        && (snapshot === null || snapshot.facts_questions !== facts.questions || snapshot.missing !== facts.blockers.missing_circuit_recipes)
-    ) {
-        active_snapshot = {
-            facts_questions: facts.questions,
-            missing: facts.blockers.missing_circuit_recipes,
-            map: snapshotQuestions(all_questions, entityOf, facts.beltOf),
-        };
-        setSnapshot(active_snapshot);
-    }
-    const read_snapshot = useMemo(() => active_snapshot?.map ?? new Map<string, string>(), [active_snapshot]);
-    return useMemo(() => partitionQuestions(all_questions, facts, entityOf, read_snapshot), [all_questions, facts, entityOf, read_snapshot]);
 }
 
 function IssueRow({ item, onGoTarget }: { item: IssueItem; onGoTarget: (target: NonNullable<IssueItem['target']>) => void }) {
@@ -90,15 +68,16 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
     const { itemLabel } = useGameNames();
     const announce = useAnnounce();
 
-    const { open: open_questions, pending: pending_questions } = useOpenQuestions();
+    const { open_questions } = editor;
     const { problems, ground_notes, unused_notes, notes_and_warnings } = useMemo(() => collectIssues({
         entities: editor.entities,
         entityOf: editor.entityOf,
         facts: editor.facts,
+        build_state: editor.build_state,
         validation_issues,
         setpoint: config.setpoint,
         itemLabel,
-    }), [editor.entities, editor.entityOf, editor.facts, validation_issues, config.setpoint, itemLabel]);
+    }), [editor.entities, editor.entityOf, editor.facts, editor.build_state, validation_issues, config.setpoint, itemLabel]);
 
     // Announce newly arrived open questions politely to screen readers
     const seen_keys = useRef<ReadonlySet<string> | null>(null);
@@ -143,7 +122,7 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
         }
     }, [reveal, revealed_index, editor.facts.read_state]);
 
-    const updating = editor.facts.read_state === 'reading' && pending_questions.length > 0;
+    const updating = editor.build_state.kind === 'reading' || editor.facts.read_state === 'reading';
     const total_notes = unused_notes.length + notes_and_warnings.length;
     const has_anything = open_questions.length > 0 || updating || problems.length > 0 || ground_notes.length > 0 || total_notes > 0;
     const focused_in_panel = useRef(false);
@@ -152,17 +131,24 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) focused_in_panel.current = false;
     };
     useLayoutEffect(() => {
-        if (has_anything || empty_text !== null || !focused_in_panel.current) return;
-        focused_in_panel.current = false;
+        if (!focused_in_panel.current) return;
         const active = document.activeElement;
         if (active === null || active === document.body || !active.isConnected) {
-            document.querySelector<HTMLElement>('[data-route-diagram]')?.focus({ preventScroll: true });
+            if (!has_anything && empty_text === null) {
+                focused_in_panel.current = false;
+                document.querySelector<HTMLElement>('[data-route-diagram]')?.focus({ preventScroll: true });
+            } else {
+                document.getElementById(ELEMENT_IDS.layoutIssues)?.focus({ preventScroll: true });
+            }
         }
-    }, [has_anything, empty_text]);
+    });
 
     if (!has_anything && empty_text === null) return null;
 
     const handleAnswer = (edit: LayoutEdit) => {
+        if (focused_in_panel.current) {
+            document.getElementById(ELEMENT_IDS.layoutIssues)?.focus({ preventScroll: true });
+        }
         editor.edit(edit);
     };
 
@@ -187,6 +173,7 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
             <Typography variant="body2" color="textSecondary">Updating…</Typography>
         </Box>}
 
+        <Box data-layout-stale={updating ? 'true' : undefined} sx={{ opacity: updating ? 0.55 : 1, transition: updating ? 'opacity 150ms ease 200ms' : 'none' }}>
         {open_questions.length > 0 && <Box component="section" aria-label="Open questions">
             <Box sx={{ px: 1.5, py: 0.75, bgcolor: 'var(--studio-bar)', borderBottom: '1px solid var(--studio-frame)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
                 <Typography component="h3" variant="subtitle2" sx={{ fontWeight: 700 }}>
@@ -268,6 +255,7 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
                 </Box>}
             </>}
         </Box>}
+        </Box>
         </>}
     </Box>;
 }
@@ -282,20 +270,9 @@ export function IssuesTable() {
     return <QuestionsBody empty_text="No open questions, problems or notes." />;
 }
 
-/** Open count suffix for the List view's Issues tab */
+/** Open count suffix for the List view's Issues tab (matches Header's blocking count) */
 export function IssuesBadge() {
-    const editor = useBuildEditor();
-    const { config, validation_issues } = useConfigurationState();
-    const { itemLabel } = useGameNames();
-    const { open } = useOpenQuestions();
-    const { problems } = useMemo(() => collectIssues({
-        entities: editor.entities,
-        entityOf: editor.entityOf,
-        facts: editor.facts,
-        validation_issues,
-        setpoint: config.setpoint,
-        itemLabel,
-    }), [editor.entities, editor.entityOf, editor.facts, validation_issues, config.setpoint, itemLabel]);
-    const count = open.length + problems.length;
+    const { build_state } = useBuildEditor();
+    const count = build_state.kind === 'problems' ? build_state.problems.length : 0;
     return count > 0 ? <> ({count})</> : null;
 }

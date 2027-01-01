@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild } from 'clock-generator/browser';
-import { itemRef, placeEntities, setEntityAdditions, setValues, type LayoutEdit } from 'clock-generator/light';
+import { itemRef, placeEntities, setBeltAdditions, setEntityAdditions, setValues, type LayoutEdit, type NewEntity } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
@@ -11,6 +11,7 @@ import { cableLayout, recordIn } from '@/test/layoutBuild';
 import { pointerHits } from '@/test/pointerHits';
 import { startWorker } from '@/test/simulationWorker';
 import { buildKey, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { rateText } from '@/utils/layoutPainter';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
@@ -18,7 +19,7 @@ import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types'
 // The whole page on the real worker: what List, the register and the Diagram show of a build comes from its reads.
 vi.setConfig({ testTimeout: 30_000 });
 const SLOW = { timeout: 10_000 };
-const { build: cableBuild, edit_data } = cableLayout(engine);
+const { build: cableBuild, edit_data, inputs } = cableLayout(engine);
 const edited = (build: LayoutBuild, ...edits: LayoutEdit[]) => edits.reduce((open, edit) => {
     const outcome = edit(open, edit_data);
     if (outcome.kind !== 'edited') throw new Error(JSON.stringify(outcome));
@@ -426,4 +427,97 @@ it('gives each machine a line of its own where they make different things', asyn
     const machines = within(inEditor().getByRole('region', { name: 'Machines and their inserters' }));
     expect(machines.getAllByRole('button', { name: /^Machine \d/ }).map(it => it.getAttribute('aria-label'))).toEqual(['Machine 1, Copper cable, Section 1', 'Machine 2, Iron gear wheel, Section 2']);
     expect(screen.queryByRole('group', { name: 'Top row' })).toBeNull();
+});
+
+const placedAt = (name: string, x: number, y: number, direction = 0): NewEntity => ({ name, position: { x, y }, direction });
+const IRON_INFINITY = { infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }], remove_unfiltered_items: false } } as Parameters<typeof setValues>[1];
+
+function allKindsBuild(with_section: boolean): LayoutBuild {
+    const line = (y: number): NewEntity[] => [
+        placedAt('infinity-chest', -1.5, y),
+        placedAt('stack-inserter', -0.5, y, 12),
+        placedAt('assembling-machine-3', 1.5, y),
+        placedAt('stack-inserter', 3.5, y, 12),
+        placedAt('steel-chest', 4.5, y),
+        placedAt('electric-mining-drill', -1.5, y + 6, 8),
+        placedAt('turbo-transport-belt', -1.5, y + 8, 4),
+        placedAt('turbo-transport-belt', -0.5, y + 8, 4),
+        placedAt('stack-inserter', -0.5, y + 9, 0),
+        placedAt('steel-chest', -0.5, y + 10),
+    ];
+    const unreached: NewEntity[] = [
+        placedAt('infinity-chest', 40.5, 1.5),
+        placedAt('bulk-inserter', 45.5, 1.5, 12),
+        placedAt('assembling-machine-3', 50.5, 1.5),
+        placedAt('electric-mining-drill', 56.5, 1.5, 8),
+        placedAt('turbo-transport-belt', 62.5, 1.5, 4),
+    ];
+    const built = edited(
+        emptyLayoutForm(inputs.research)._layout!.build,
+        placeEntities([...line(1.5), ...line(25.5), ...unreached]),
+        setValues([1, 11, 21], IRON_INFINITY),
+        setValues([3, 13, 23], { recipe: 'iron-gear-wheel' }),
+        setValues([22], { use_filters: true, filter_mode: 'blacklist', filters: [{ index: 1, name: 'iron-plate', quality: 'normal' }] } as Parameters<typeof setValues>[1]),
+        setEntityAdditions([6, 16, 24], { ore: itemRef('iron-ore') }),
+        setBeltAdditions(7, { lane_1: { item: itemRef('iron-ore') } }),
+        setBeltAdditions(17, { lane_1: { item: itemRef('iron-ore') } }),
+        setBeltAdditions(25, { lane_1: { item: itemRef('iron-plate') } }),
+    );
+    return with_section ? { ...built, section: { entities: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] } } : built;
+}
+
+it.each([
+    ['in the section', true, { chest: 1, inserter: 2, machine: 3, drill: 6, belt: 7 }],
+    ['outside the section', true, { chest: 11, inserter: 12, machine: 13, drill: 16, belt: 17 }],
+    ['no section chosen', false, { chest: 1, inserter: 2, machine: 3, drill: 6, belt: 7 }],
+    ['no inserter reaches it', false, { chest: 21, inserter: 22, machine: 23, drill: 24, belt: 25 }],
+] as const)('General and List show the same settings for every entity kind (%s)', async (placement, with_section, nums) => {
+    const now = await open(allKindsBuild(with_section));
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+
+    const visibleText = (root: Element | null) => {
+        if (root === null) return '';
+        const inputs = [...root.querySelectorAll('input')].map(input => input.value).filter(Boolean);
+        const labels = [...root.querySelectorAll('[aria-label], img[alt]')].map(el => el.getAttribute('aria-label') || el.getAttribute('alt') || '').filter(Boolean);
+        return [textOf(root), ...inputs, ...labels].join(' ');
+    };
+    const checkEntity = async (entity_number: number, list_tab: RegExp, expected_text: string, settings_tab?: 'Lanes') => {
+        await show('Layout');
+        await act(async () => { now().select(new Set([entity_number])); });
+        if (settings_tab !== undefined) {
+            await click(within(document.querySelector('#layout-settings')!).getByRole('tab', { name: settings_tab }));
+        }
+        const general_text = visibleText(document.querySelector('#layout-settings'));
+        expect(general_text).toContain(expected_text);
+
+        await show('List');
+        await click(button(list_tab));
+        const entity = now().entityOf(entity_number)!;
+        const entity_row = row(new RegExp(`^${entity.label!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`));
+        const list_row_text = visibleText(entity_row);
+        expect(list_row_text).toContain(expected_text);
+    };
+
+    // Chest (infinity filter iron-plate)
+    await checkEntity(nums.chest, /^Chests\b/, 'Iron plate');
+    // Inserter (iron-plate moved or Block list on unreached)
+    await checkEntity(nums.inserter, /^Inserters\b/, placement === 'no inserter reaches it' ? 'Block list' : 'Iron plate');
+    // Machine (iron-gear-wheel recipe)
+    await checkEntity(nums.machine, /^Machines\b/, 'Iron gear wheel');
+    // Drill (iron-ore mined resource)
+    await checkEntity(nums.drill, /^Drills\b/, 'Iron ore');
+    // Belt (lane 1 item in Lanes tab matches List)
+    await checkEntity(nums.belt, /^Belts\b/, placement === 'no inserter reaches it' ? 'Iron plate' : 'Iron ore', 'Lanes');
+
+    // Outside the section: clearing chest 11's filter removes it from both General and List
+    if (placement === 'outside the section') {
+        await show('Layout');
+        await act(async () => { now().select(new Set([nums.chest])); });
+        await act(async () => { now().edit(setValues([nums.chest], { infinity_settings: { filters: [], remove_unfiltered_items: false } } as Parameters<typeof setValues>[1])); });
+        expect(visibleText(document.querySelector('#layout-settings'))).not.toContain('Iron plate');
+        await show('List');
+        await click(button(/^Chests\b/));
+        const chest_entity = now().entityOf(nums.chest)!;
+        expect(visibleText(row(new RegExp(`^${chest_entity.label!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`)))).toContain('Any item');
+    }
 });

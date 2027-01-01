@@ -5,7 +5,7 @@ import { questionText } from '@/utils/blueprintPaste';
 import { useBuildEditor } from '../editorPart';
 import { piecesOf, type EditorEntity } from '../model/entities';
 import { beltConflictHeading } from './formatConflict';
-import { allQuestionsOf, groundPickupNotesOf, questionEntityNumber } from './questionState';
+import { groundPickupNotesOf, questionEntityNumber } from './questionState';
 import { revealQuestion } from './revealBus';
 
 const MARK_BADGE = {
@@ -21,7 +21,7 @@ const GROUND_LABEL = {
 
 /** Compact status mark at the end of a register row and settings head for ground pickups and open questions */
 export function QuestionMark({ entity }: { entity: EditorEntity }) {
-    const { facts, entities, entityOf } = useBuildEditor();
+    const { facts, open_questions, entities, entityOf } = useBuildEditor();
     const ground = groundPickupNotesOf(facts.notes, entityOf).find(item => item.entity_number === entity.entity_number);
     if (ground !== undefined) {
         return <Box component="span" role="img" aria-label={GROUND_LABEL[ground.end]} title={GROUND_LABEL[ground.end]}
@@ -29,7 +29,7 @@ export function QuestionMark({ entity }: { entity: EditorEntity }) {
             sx={{ ...MARK_BADGE, bgcolor: 'info.main', color: 'info.contrastText' }}>i</Box>;
     }
     const piece_set = new Set(piecesOf(entities, entity));
-    const own_questions = allQuestionsOf(facts, entityOf).filter(question => piece_set.has(questionEntityNumber(question)));
+    const own_questions = open_questions.filter(question => piece_set.has(questionEntityNumber(question)));
     const blocking = own_questions.some(question => question.blocks);
     if (blocking) {
         return <Box component="span" role="img" aria-label="Open question" title="Open question"
@@ -46,11 +46,11 @@ export function QuestionMark({ entity }: { entity: EditorEntity }) {
 
 /** Open questions about this entity in words, with a link to answer them in the questions panel */
 export function EntityOpenQuestions({ entity }: { entity: EditorEntity }) {
-    const { facts, entities, entityOf } = useBuildEditor();
+    const { open_questions, entities } = useBuildEditor();
     const { goToTarget } = useConfigurationActions();
     const { itemLabel } = useGameNames();
     const piece_set = new Set(piecesOf(entities, entity));
-    const own_questions = allQuestionsOf(facts, entityOf).filter(question => piece_set.has(questionEntityNumber(question)));
+    const own_questions = open_questions.filter(question => piece_set.has(questionEntityNumber(question)));
     if (own_questions.length === 0) return null;
     const goToQuestion = (key: string) => {
         revealQuestion(key);

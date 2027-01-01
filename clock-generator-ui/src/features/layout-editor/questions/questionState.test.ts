@@ -7,7 +7,7 @@ import type { BeltConflict, BuildFacts, BuildQuestion } from '../model/facts';
 import { beltConflictHeading, conflictValueText, unusedFieldLabel } from './formatConflict';
 import { questionsLayerOf } from './questionsLayer';
 import {
-    allQuestionsOf, collectIssues, groundPickupNotesOf, partitionQuestions, snapshotQuestions,
+    allQuestionsOf, collectIssues, groundPickupNotesOf,
 } from './questionState';
 
 const itemLabel = (item: { name: string; quality?: string } | string) =>
@@ -100,48 +100,10 @@ describe('questionState ordering, pending transitions, and read errors', () => {
         expect(ordered.map(q => q.blocks)).toEqual([true, true, true, false]);
     });
 
-    it('moves answered questions to pending while reading, restores them on Undo or failed/refused read, and brings back feed conflicts', () => {
-        const drill_unanswered = makeEntity({ entity_number: 20, kind: 'drill', stated: {} });
-        const drill_answered = makeEntity({ entity_number: 20, kind: 'drill', stated: { ore: itemRef('iron-ore') } });
-        const facts_current = makeFacts({ questions: [drill_q], read_state: 'current' });
-        const snapshot = snapshotQuestions([drill_q], n => n === 20 ? drill_unanswered : null, facts_current.beltOf);
-
-        // while next read is in flight, answered question is pending (not open)
-        const while_reading = partitionQuestions([drill_q], makeFacts({ questions: [drill_q], read_state: 'reading' }), n => n === 20 ? drill_answered : null, snapshot);
-        expect(while_reading.open).toEqual([]);
-        expect(while_reading.pending.map(q => q.key)).toEqual(['drill-ore:20']);
-
-        // Undo before read arrives restores it to open immediately
-        const after_undo = partitionQuestions([drill_q], makeFacts({ questions: [drill_q], read_state: 'reading' }), n => n === 20 ? drill_unanswered : null, snapshot);
-        expect(after_undo.open.map(q => q.key)).toEqual(['drill-ore:20']);
-        expect(after_undo.pending).toEqual([]);
-
-        // If the read fails or is refused after an answer, Updating must NOT remain standing
+    it('clears questions when a finished read failed, was refused, or had a problem', () => {
         for (const read_state of ['failed', 'refused', 'problem'] as const) {
-            const after_fail = partitionQuestions([drill_q], makeFacts({ questions: [drill_q], read_state, read_error: 'Read failed.' }), n => n === 20 ? drill_answered : null, snapshot);
-            expect(after_fail.pending).toEqual([]);
-            expect(after_fail.open.map(q => q.key)).toEqual(['drill-ore:20']);
+            expect(allQuestionsOf(makeFacts({ questions: [drill_q], read_state, read_error: 'Read failed.' }), () => null)).toEqual([]);
         }
-
-        // If a later current read returns the same question with a feed conflict, refreshing the snapshot shows it open again
-        const belt_entity = makeEntity({ entity_number: 30, kind: 'belt' });
-        const conflict_q: BuildQuestion = { ...belt_q, feed_conflict: { entity_number: 99, item: itemRef('copper-plate'), source: 'inserter' } };
-        const beltOf: BuildFacts['beltOf'] = () => ({
-            line: 30, tiles: [30], flow_direction: [],
-            lanes: [{ lane: 1, at: 0, stated: { item: [{ value: itemRef('iron-plate'), tiles: [30] }] } }, { lane: 2, at: 1, stated: {} }],
-        });
-        const next_facts = makeFacts({ questions: [conflict_q], read_state: 'current', beltOf });
-        const next_snapshot = snapshotQuestions([conflict_q], n => n === 30 ? belt_entity : null, beltOf);
-        const reopened = partitionQuestions([conflict_q], next_facts, n => n === 30 ? belt_entity : null, next_snapshot);
-        expect(reopened.open.map(q => q.key)).toEqual(['lane-item:30:1']);
-        expect(reopened.pending).toEqual([]);
-    });
-
-    it('drops a question immediately if its entity was deleted before the read completes', () => {
-        const snapshot = new Map([['drill-ore:20', 'null']]);
-        const result = partitionQuestions([drill_q], makeFacts({ questions: [drill_q], read_state: 'reading' }), () => null, snapshot);
-        expect(result.open).toEqual([]);
-        expect(result.pending).toEqual([]);
     });
 });
 
@@ -158,8 +120,7 @@ describe('collectIssues, ground pickups, unused statements, and future stated bl
         ];
         const facts = makeFacts({
             notes,
-            read_state: 'refused',
-            read_error: 'The build could not be checked.',
+            read_state: 'current',
             blockers: {
                 missing_circuit_recipes: [],
                 requester_blockers: [{ entity_number: 77, reason: 'circuit' }], // entity 77 no longer in entities
@@ -181,15 +142,27 @@ describe('collectIssues, ground pickups, unused statements, and future stated bl
             itemLabel,
         });
         expect(issues.problems.map(p => p.text)).toEqual([
-            'The build could not be checked.',
+            'Choose a recipe for Machine 999.',
             expect.stringContaining('Requester chest 77'),
             'Belt 1, lane 1 is stated with stacks of 4, but only fast-inserter feeds it, which lays single items.',
         ]);
-        // Requester chest 77 is gone, so it has no entity link target or mentions
+        // Machine 999 and Requester chest 77 are gone, so they have no entity link target or mentions
+        expect(issues.problems[0].entity_number).toBeNull();
+        expect(issues.problems[0].mentions).toEqual([]);
         expect(issues.problems[1].entity_number).toBeNull();
         expect(issues.problems[1].mentions).toEqual([]);
         // Stated blocker for Belt 1 keeps its entity link
         expect(issues.problems[2].entity_number).toBe(10);
+        // A refused read surfaces only the read error (matching Header's count)
+        const refused = collectIssues({
+            entities: [inserter, belt],
+            entityOf: n => by_number.get(n) ?? null,
+            facts: { ...facts, read_state: 'refused', read_error: 'The build could not be checked.' },
+            validation_issues: [],
+            setpoint: { copies: 1 },
+            itemLabel,
+        });
+        expect(refused.problems.map(p => p.text)).toEqual(['The build could not be checked.']);
         // Ground pickup is non-blocking and present in ground_notes
         expect(issues.ground_notes).toHaveLength(1);
         expect(issues.ground_notes[0]).toMatchObject({ entity_number: 5, end: 'pickup' });
@@ -298,6 +271,61 @@ describe('collectIssues, ground pickups, unused statements, and future stated bl
         });
         expect(setLineDash).toHaveBeenCalledWith([4, 3]);
         expect(fillText).toHaveBeenCalledWith('i', expect.any(Number), expect.any(Number));
+    });
+
+    it('preserves exact counts in questionsLayerOf when grouping per entity and for unassigned build problems', () => {
+        const machine = makeEntity({ entity_number: 1, kind: 'machine', id: 1, label: 'Machine 1' });
+        const belt = makeEntity({ entity_number: 10, kind: 'belt', id: 1, label: 'Belt 1' });
+        const rect = { min_x: 0, min_y: 0, max_x: 3, max_y: 3 };
+        const by_number = new Map<number, EditorEntity>([[1, machine], [10, belt]]);
+        const runLayer = (problems: { key: string; kind: 'question' | 'problem'; text: string; target: null; entity_number: number | null }[]) => {
+            const editor = {
+                facts: makeFacts(),
+                build_state: { kind: 'problems' as const, problems },
+                entities: [machine, belt],
+                entityOf: (n: number) => by_number.get(n) ?? null,
+                scene: { by_key: new Map([[machine.key, { key: machine.key, rect }], [belt.key, { key: belt.key, rect }]]) },
+            } as unknown as Editor;
+            const layer = questionsLayerOf(editor);
+            expect(layer).not.toBeNull();
+            const fillText = vi.fn();
+            const ctx = {
+                setLineDash: vi.fn(), fillText, stroke: vi.fn(), fill: vi.fn(),
+                beginPath: vi.fn(), arc: vi.fn(), rect: vi.fn(), roundRect: vi.fn(),
+                moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(),
+                measureText: (t: string) => ({ width: t.length * 8 }),
+                strokeStyle: '', fillStyle: '', lineWidth: 0, font: '', textAlign: '', textBaseline: '', lineJoin: 'miter',
+            } as unknown as CanvasRenderingContext2D;
+            const surface = {
+                ctx, scale: 32, width: 400, height: 300, now: 0,
+                scene: editor.scene, camera: { x: 0, y: 0, zoom: 1 },
+                at: (p: { x: number; y: number }) => p,
+                boxOf: (r: typeof rect, pad = 0) => ({ x: r.min_x * 32 - pad, y: r.min_y * 32 - pad, width: 96 + 2 * pad, height: 96 + 2 * pad }),
+                inView: () => [], icon: () => null, drawItems: () => {},
+            };
+            layer!.paint(surface);
+            layer!.paintOver?.(surface);
+            return fillText.mock.calls.map(call => call[0]);
+        };
+
+        // 2 lane questions on Belt 1 -> ?2 badge
+        expect(runLayer([
+            { key: 'q1', kind: 'question', text: 'Belt 1, lane 1 holds', target: null, entity_number: 10 },
+            { key: 'q2', kind: 'question', text: 'Belt 1, lane 2 holds', target: null, entity_number: 10 },
+        ])).toEqual(['?2']);
+
+        // 3 problems on Machine 1 + 1 unassigned setpoint problem -> !3 badge + "! 1 other problem" pill (total 4)
+        expect(runLayer([
+            { key: 'p0', kind: 'problem', text: 'Items per Second too high', target: null, entity_number: null },
+            { key: 'p1', kind: 'problem', text: 'No iron', target: null, entity_number: 1 },
+            { key: 'p2', kind: 'problem', text: 'No coal', target: null, entity_number: 1 },
+            { key: 'p3', kind: 'problem', text: 'No output', target: null, entity_number: 1 },
+        ])).toEqual(['!3', '! 1 other problem']);
+
+        // 1 unassigned build problem alone -> "! 1 problem" pill
+        expect(runLayer([
+            { key: 'p0', kind: 'problem', text: 'Build cannot carry 252/s', target: null, entity_number: null },
+        ])).toEqual(['! 1 problem']);
     });
 });
 
