@@ -189,6 +189,8 @@ export interface Editor {
     rates: ReadonlyMap<number, NonNullable<SceneBox['rate']>>;
     /** Engine reason when `rate_view` is `'target'` and rates at the setpoint cannot be calculated; null otherwise */
     rates_error: string | null;
+    /** Engine reason when `"Lane rates at target"` is on and belt rates cannot be calculated; null otherwise */
+    belt_rates_error: string | null;
     /** Machines and drills that limit the setpoint, with pool peers and build-wide limits */
     setpoint_limits: SetpointLimitsView;
     /** The keys of the layers that are on */

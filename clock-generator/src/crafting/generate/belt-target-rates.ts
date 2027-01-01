@@ -1,5 +1,5 @@
 import assert from "../../common/assert";
-import type { BeltDropLanding } from "../../common/belt-stretch";
+import type { BeltDropLanding, BeltRateHints } from "../../common/belt-stretch";
 import { assertInserterCoverage } from "../../config/inserter-coverage-validator";
 import { validateCopies } from "../../config/copies-validator";
 import { laneLoadsWithSides, type LaneLoad } from "../../config/lane-capacity-validator";
@@ -219,14 +219,55 @@ function landingMapOf(drop_landings: readonly BeltDropLanding[] | undefined): Re
     return map.size > 0 ? map : undefined;
 }
 
+const EMPTY_SIDE: SideRates = { l1: null, l2: null, total: null };
+
+function laneHasOutsideSupply(
+    belt: Config["belts"][number],
+    role: string | null | undefined,
+    index: 0 | 1,
+): boolean {
+    const lane = belt.lanes[index];
+    if (lane === undefined) return false;
+    if ("supply_rate" in lane && lane.supply_rate !== undefined) return true;
+    return role === "input";
+}
+
+function laneLeavesBeltEnd(
+    belt: Config["belts"][number],
+    role: string | null | undefined,
+    index: 0 | 1,
+): boolean {
+    const lane = belt.lanes[index];
+    if (lane === undefined) return false;
+    if ("consumption_per_second" in lane && lane.consumption_per_second !== undefined) return true;
+    return role === "output";
+}
+
+function filterSideCompleteness(side: SideRates, complete_l1: boolean, complete_l2: boolean): SideRates {
+    if (side.total !== null) {
+        return complete_l1 && complete_l2 ? side : EMPTY_SIDE;
+    }
+    return {
+        l1: complete_l1 ? side.l1 : null,
+        l2: complete_l2 ? side.l2 : null,
+        total: null,
+    };
+}
+
 /**
  * Steady-state items per second carried by each belt and lane of `config` at its target setpoint, running the target
  * transfer plan (`OutputCyclePlan.forRates`) once and reusing `laneLoadsWithSides` and static `output_lines` routing
- * (`outputLineOf`, `endsOfDrops`). For each drop, lanes resolve in order: known landing from the read on a stretch
- * whose lanes are the belt's own (`drop_landings`), else static `output_lines` routing, else the config drop side,
- * else undecided (reported as a belt total).
+ * (`outputLineOf`, `endsOfDrops`).
+ *
+ * Balance completeness: a lane or total gets a number only where at least one side of its balance is complete
+ * (everything entering the line is known, with no outside supply or unmodeled incoming line, or everything leaving it
+ * is known, with no outgoing line or export); if neither side is complete, it returns `null` (shown as a dash).
+ *
+ * Drop-lane resolution: for each drop, lanes resolve in order — known landing on a stretch whose lanes are the belt's
+ * own, else the only lane listing the item, else static `output_lines` routing, else the config drop side (never on a
+ * pre-side-feed stub), else undecided (reported as a belt total).
  */
-export function computeBeltTargetRates(config: Config, drop_landings?: readonly BeltDropLanding[]): BeltTargetRate[] {
+export function computeBeltTargetRates(config: Config, hints?: BeltRateHints): BeltTargetRate[] {
     assertRecipesKnown(config);
     assertOutputTransferGenerationSupported(config);
     validateCopies(config);
@@ -236,14 +277,19 @@ export function computeBeltTargetRates(config: Config, drop_landings?: readonly 
     const registry = createEntityRegistryFromConfig(config);
     const target = TargetProductionRate.fromConfig(config.setpoint);
     const cycle = OutputCyclePlan.forRates(target, registry, config);
-    const landing_by_inserter = landingMapOf(drop_landings);
-    const { loads, side_loads } = laneLoadsWithSides(config, cycle, landing_by_inserter);
+    const landing_by_inserter = landingMapOf(hints?.drop_landings);
+    const pre_side_feed = hints !== undefined && hints.pre_side_feed_inserters.length > 0
+        ? new Set(hints.pre_side_feed_inserters)
+        : undefined;
+    const connections_by_belt = new Map((hints?.line_connections ?? []).map(conn => [conn.belt_id, conn]));
+    const { loads, side_loads } = laneLoadsWithSides(config, cycle, landing_by_inserter, pre_side_feed);
     const facts = laneFactsOfConfig(config);
     const ol_drops = outputLineDropsByBelt(config, cycle, landing_by_inserter);
     const copies = config.setpoint.copies;
 
     return config.belts.map(belt => {
         const lane_info = facts.lanesOf(belt.id);
+        const conn = connections_by_belt.get(belt.id);
         const lane_scopes: readonly [BeltTargetRateScope, BeltTargetRateScope] = [
             copies > 1 && lane_info[0]?.sharing === "per_copy" ? "per_copy" : "whole",
             copies > 1 && lane_info[1]?.sharing === "per_copy" ? "per_copy" : "whole",
@@ -256,28 +302,42 @@ export function computeBeltTargetRates(config: Config, drop_landings?: readonly 
         const ol = ol_drops.get(belt.id);
         let drops: SideRates;
         if (ol !== undefined) {
-            if (ol.ambiguous_belt) {
-                drops = { l1: null, l2: null, total: null };
-            } else if (ol.both > EPS) {
-                drops = { l1: null, l2: null, total: ol.l1 + ol.l2 + ol.both };
+            if (ol.ambiguous_belt || conn?.has_outside_incoming_line === true) {
+                drops = EMPTY_SIDE;
             } else {
-                drops = {
-                    l1: ol.l1 > EPS ? ol.l1 : null,
-                    l2: ol.l2 > EPS ? ol.l2 : null,
-                    total: null,
-                };
+                const raw_ol: SideRates = ol.both > EPS
+                    ? { l1: null, l2: null, total: ol.l1 + ol.l2 + ol.both }
+                    : { l1: ol.l1 > EPS ? ol.l1 : null, l2: ol.l2 > EPS ? ol.l2 : null, total: null };
+                drops = filterSideCompleteness(
+                    raw_ol,
+                    !laneHasOutsideSupply(belt, lane_info[0]?.role, 0),
+                    !laneHasOutsideSupply(belt, lane_info[1]?.role, 1),
+                );
             }
+        } else if (conn?.has_incoming_line === true) {
+            drops = EMPTY_SIDE;
         } else {
-            drops = ratesFromLoads(
+            const raw_drops = ratesFromLoads(
                 side_loads.filter(load => load.belt_id === belt.id && load.kind === "drop"),
                 mult,
             );
+            drops = filterSideCompleteness(
+                raw_drops,
+                !laneHasOutsideSupply(belt, lane_info[0]?.role, 0),
+                !laneHasOutsideSupply(belt, lane_info[1]?.role, 1),
+            );
         }
 
-        const takes = ratesFromLoads(
-            loads.filter(load => load.belt_id === belt.id && load.kind === "take"),
-            mult,
-        );
+        const takes = conn?.has_outgoing_line === true
+            ? EMPTY_SIDE
+            : filterSideCompleteness(
+                ratesFromLoads(
+                    loads.filter(load => load.belt_id === belt.id && load.kind === "take"),
+                    mult,
+                ),
+                !laneLeavesBeltEnd(belt, lane_info[0]?.role, 0),
+                !laneLeavesBeltEnd(belt, lane_info[1]?.role, 1),
+            );
 
         const combined = combineDirections(drops, takes);
         const rated_scopes: BeltTargetRateScope[] = [];

@@ -1,4 +1,4 @@
-import type { BeltDropLanding, BeltTargetRate, Config, ImportInputs, ImportProblem, LayoutBuild, LayoutBuildOutcome, PasteChoices, SetpointLimits } from 'clock-generator/browser';
+import type { BeltRateHints, BeltTargetRate, Config, ImportInputs, ImportProblem, LayoutBuild, LayoutBuildOutcome, PasteChoices, SetpointLimits } from 'clock-generator/browser';
 import type { EditData } from 'clock-generator/light';
 
 /**
@@ -15,7 +15,7 @@ export type LayoutQuery =
     /** Machines and drills that limit the build's setpoint under equal target shares */
     | { kind: 'layout-setpoint-limits'; config: Config }
     /** Items per second carried by each belt and lane at the build's setpoint */
-    | { kind: 'layout-belt-target-rates'; config: Config; drop_landings?: readonly BeltDropLanding[] };
+    | { kind: 'layout-belt-target-rates'; config: Config; hints?: BeltRateHints };
 
 
 export interface LayoutAnswers {

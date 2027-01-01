@@ -22,6 +22,7 @@ const { factorio_data, inputs: base_inputs } = cableLayout(engine);
 
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 let beltRatesGate: (() => Promise<void>) | null = null;
+let belt_rates_error_once: string | null = null;
 let belt_rates_calls = 0;
 
 vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
@@ -33,6 +34,11 @@ vi.mock('@/worker/engineClient', () => ({
                 const gate = beltRatesGate;
                 beltRatesGate = null;
                 await gate();
+            }
+            if (belt_rates_error_once !== null) {
+                const message = belt_rates_error_once;
+                belt_rates_error_once = null;
+                throw new Error(message);
             }
         }
         const response = await worker({ type: 'query', requestId: 1, query: structuredClone(query) });
@@ -74,6 +80,7 @@ beforeAll(async () => {
 beforeEach(() => {
     pointerHits();
     beltRatesGate = null;
+    belt_rates_error_once = null;
     belt_rates_calls = 0;
     vi.stubGlobal('fetch', () => new Promise(() => {}));
     localStorage.clear();
@@ -182,7 +189,7 @@ it('starts off, shows per-lane numbers, a total and a dash when on, updates on e
     // Switch on: B1 (both lanes iron-plate -> total 20/s), B2 (L1 copper-plate 10/s, L2 iron-gear-wheel 10/s),
     // B3 (L2 automation-science-pack 10/s), B4 (standalone belt -> dash)
     await toggleLaneRates(true);
-    await waitFor(() => expect(document.querySelector('[data-belt-rates-scope]')?.textContent).toBe('Lane rates: whole belt'), SLOW);
+    await waitFor(() => expect(document.querySelector('[data-belt-rates-scope]')?.textContent).toBe('Lane rates at target, items/s · whole belt · — not known'), SLOW);
     expect(belt_rates_calls).toBeGreaterThan(0);
 
     const words_at_10 = labelWords(editor());
@@ -210,7 +217,7 @@ it('starts off, shows per-lane numbers, a total and a dash when on, updates on e
     expect(words_at_20).toContainEqual(['B3', 'L2', 'automation-science-pack', '20/s']);
     expect(words_at_20).toContainEqual(['B4', '—']);
 
-    // Open a question by placing an inserter taking from the standalone belt into a new multi-ingredient machine: old numbers disappear
+    // Open a question by placing an inserter taking from the standalone belt into a new multi-ingredient machine: old numbers disappear and notice states why
     await act(async () => {
         editor().edit(placeEntities([
             { name: 'bulk-inserter', position: { x: 8.5, y: 1.5 }, direction: 0 },
@@ -219,13 +226,30 @@ it('starts off, shows per-lane numbers, a total and a dash when on, updates on e
     });
     await waitFor(() => expect(editor().open_questions.length).toBeGreaterThan(0), SLOW);
     expect(document.querySelector('[data-belt-rates-scope]')).toBeNull();
+    expect(document.querySelector('[data-belt-rates-error]')?.textContent).toContain('answer open questions first');
     expect(labelWords(editor()).flat().some(word => word.includes('/s') || word === '—')).toBe(false);
 
-    // Undo restores ready build and rates return; switching off hides rates and scope notice
+    // Undo restores ready build; a failing belt-rates query surfaces its reason in the notice rather than staying silent
+    belt_rates_error_once = 'Target exceeds belt capacity.';
     await act(async () => { editor().undo(); });
-    await waitFor(() => expect(document.querySelector('[data-belt-rates-scope]')).not.toBeNull(), SLOW);
-    await toggleLaneRates(false);
+    await waitFor(() => expect(document.querySelector('[data-belt-rates-error]')?.textContent).toContain('Target exceeds belt capacity.'), SLOW);
     expect(document.querySelector('[data-belt-rates-scope]')).toBeNull();
+
+    // Missing/non-positive target rate shows its reason in the notice; restoring a positive rate brings numbers back
+    await act(async () => {
+        fireEvent.change(rate_input, { target: { value: '0' } });
+        fireEvent.blur(rate_input);
+    });
+    await waitFor(() => expect(document.querySelector('[data-belt-rates-error]')?.textContent).toContain('set a target item and rate'), SLOW);
+    await act(async () => {
+        fireEvent.change(rate_input, { target: { value: '10' } });
+        fireEvent.blur(rate_input);
+    });
+    await waitFor(() => expect(document.querySelector('[data-belt-rates-scope]')).not.toBeNull(), SLOW);
+
+    // Switching off hides rates and notice
+    await toggleLaneRates(false);
+    expect(document.querySelector('[data-belt-rates-notice]')).toBeNull();
     expect(labelWords(editor()).flat().some(word => word.includes('/s') || word === '—')).toBe(false);
 });
 

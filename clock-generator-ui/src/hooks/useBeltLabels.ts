@@ -26,7 +26,7 @@ export function useBeltLabels({ scene, at, look, answers, zoom_slot }: {
         if (!look.belts.rates || frame === null) return;
         const host = frame.closest('[data-layout-picture]') ?? frame;
         const measure = () => {
-            const badge = host.querySelector<HTMLElement>('[data-belt-rates-scope]');
+            const badge = host.querySelector<HTMLElement>('[data-belt-rates-notice]');
             if (badge === null) {
                 setScopeBox(prev => prev === null ? prev : null);
                 return;
@@ -39,7 +39,7 @@ export function useBeltLabels({ scene, at, look, answers, zoom_slot }: {
             setScopeBox(prev => sameBox(prev, next) ? prev : next);
         };
         const raf = requestAnimationFrame(measure);
-        const badge = host.querySelector<HTMLElement>('[data-belt-rates-scope]');
+        const badge = host.querySelector<HTMLElement>('[data-belt-rates-notice]');
         const observer = badge !== null && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
         if (observer !== null && badge !== null) observer.observe(badge);
         return () => {

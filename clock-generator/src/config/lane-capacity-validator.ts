@@ -113,6 +113,7 @@ function laneFlowsOf(
     on_lines: ReadonlySet<number> = new Set(),
     cycle = ratePlanOf(config),
     drop_lanes?: ReadonlyMap<number, 1 | 2>,
+    pre_side_feed_inserters?: ReadonlySet<number>,
 ): LaneFlow[] {
     const read_sides = config.output_belt === undefined;
     const seconds = cycle.total_duration_ticks.divide(60);
@@ -135,9 +136,9 @@ function laneFlowsOf(
             const onto = sink.type === 'belt' ? config.belts.find(it => it.id === sink.id) : undefined;
             // a drop on the output lines is held to the lanes at their ends (`outputLinesLoads`), not to the belt it drops on
             if (onto !== undefined && sink.type === 'belt' && !on_lines.has(inserter_id)) {
-                const side = read_sides
-                    ? (sink.drop_capture === undefined ? drop_lanes?.get(inserter_id) : undefined) ?? dropSideLane(inserter, sink)
-                    : null;
+                const side = !read_sides || pre_side_feed_inserters?.has(inserter_id)
+                    ? null
+                    : (sink.drop_capture === undefined ? drop_lanes?.get(inserter_id) : undefined) ?? dropSideLane(inserter, sink);
                 const lanes = dropLanesOf(onto, sink, item.item_name);
                 const sided = side === null ? lanes : [side];
                 if (lanes.length > 0) flows.push({ inserter_id, belt_id: onto.id, kind: 'drop', lanes, side_lanes: isEitherLaneBelt(config.inserters, onto.id) ? sided : lanes,
@@ -306,8 +307,9 @@ export function laneLoadsWithSides(
     config: Config,
     cycle?: OutputCyclePlan,
     drop_lanes?: ReadonlyMap<number, 1 | 2>,
+    pre_side_feed_inserters?: ReadonlySet<number>,
 ): { loads: LaneLoad[]; side_loads: LaneLoad[] } {
-    const flows = laneFlowsOf(config, undefined, cycle, drop_lanes);
+    const flows = laneFlowsOf(config, undefined, cycle, drop_lanes, pre_side_feed_inserters);
     const line_belts = lineBeltsOf(config, plannedOutputLinesOf(config));
     const readsEitherOnly = (belt_id: number) => line_belts.has(belt_id) || isEitherLaneBelt(config.inserters, belt_id);
     return { loads: loadsOf(flows, config),

@@ -41,6 +41,9 @@ interface NumberedBelt {
     splitter_only: boolean;
     lanes: readonly [Thing[], Thing[]] | null;
     not_known: readonly [boolean, boolean];
+    /** Downstream-stretch lanes/open flags used only while lane rates are on so labels match the rated stretch. */
+    main_lanes: readonly [Thing[], Thing[]] | null;
+    main_not_known: readonly [boolean, boolean];
     shows: boolean;
     stacks: readonly [number | null, number | null];
     rates?: BeltSceneRate | null;
@@ -69,6 +72,16 @@ function groundOf(scene: RouteScene): LabelGround {
         const run = RUN[piece.direction];
         return piece.kind === 'belt' && (piece.shape ?? 'straight') === 'straight' && run !== undefined && line_at.get(tileKey(Math.floor(piece.x - run[0]), Math.floor(piece.y - run[1]))) !== piece.line;
     };
+    const lanesFrom = (source: readonly RoutePiece[]) => {
+        const lanes = ([0, 1] as const).map(lane => {
+            const things = new Map<string, Thing>();
+            for (const piece of source) for (const item of piece.lanes?.[lane].items ?? []) things.set(`${item.name} ${item.quality}`, item);
+            return [...things.values()];
+        });
+        const open = ([0, 1] as const).map(lane => source.some(piece => piece.lanes?.[lane].not_known === true));
+        const known = source.some(piece => piece.lanes !== undefined);
+        return { lanes: known ? [lanes[0], lanes[1]] as readonly [Thing[], Thing[]] : null, not_known: [open[0], open[1]] as readonly [boolean, boolean] };
+    };
     const belts = [...scene.lines.values()].flatMap(({ first, place, stacks = [null, null], rates }): NumberedBelt[] => {
         // a splitter beside a belt is a line of its own: omitted normally, kept so lane rates can mark it with a dash
         const all_pieces = scene.by_line.get(first) ?? [];
@@ -80,15 +93,11 @@ function groundOf(scene: RouteScene): LabelGround {
         const start = pieces.find(isStart) ?? pieces[0];
         const ordered = [start, ...pieces.filter(piece => piece !== start)];
         const main_tiles = ordered.filter(piece => !pre_side_feed.has(piece.entity_number));
-        const lane_source = main_tiles.length > 0 ? main_tiles : pieces;
-        const lanes = ([0, 1] as const).map(lane => {
-            const things = new Map<string, Thing>();
-            for (const piece of lane_source) for (const item of piece.lanes?.[lane].items ?? []) things.set(`${item.name} ${item.quality}`, item);
-            return [...things.values()];
-        });
-        const open = ([0, 1] as const).map(lane => lane_source.some(piece => piece.lanes?.[lane].not_known === true));
-        const known = lane_source.some(piece => piece.lanes !== undefined);
-        return [{ first, place, tiles: ordered, main_tiles, splitter_only, lanes: known ? [lanes[0], lanes[1]] : null, not_known: [open[0], open[1]],
+        const all_info = lanesFrom(pieces);
+        const main_info = main_tiles.length > 0 && main_tiles.length < pieces.length ? lanesFrom(main_tiles) : all_info;
+        return [{ first, place, tiles: ordered, main_tiles, splitter_only,
+            lanes: all_info.lanes, not_known: all_info.not_known,
+            main_lanes: main_info.lanes, main_not_known: main_info.not_known,
             shows: pieces.some(showsItems), stacks, ...(rates !== undefined && { rates }) }];
     });
     const ground = { belts, taken, beacons, machines };
@@ -114,14 +123,16 @@ function formatBeltRate(value: number, scope: 'whole' | 'per_copy'): string {
 
 /** What a label says, and how large that makes it */
 function contentsOf(
-    { place, tiles, lanes, not_known, shows, stacks, rates }: NumberedBelt,
+    { place, tiles, lanes: all_lanes, not_known: all_not_known, main_lanes, main_not_known, shows, stacks, rates }: NumberedBelt,
     { look, lod, answers }: BeltLabelInput,
     show_rates: boolean,
 ): { parts: LabelPart[]; width: number; height: number } | null {
+    const active_rates = show_rates && look.belts.rates && rates !== undefined ? rates : undefined;
+    const lanes = active_rates !== undefined ? main_lanes : all_lanes;
+    const not_known = active_rates !== undefined ? main_not_known : all_not_known;
     const answered = lanes === null ? lanesOf(tiles[0], answers) : undefined;
     // the belt shows its items itself, but from afar, or where no tile of it is long enough
     const with_items = look.belts.items && (lod !== 'detail' || !shows);
-    const active_rates = show_rates && look.belts.rates && rates !== undefined ? rates : undefined;
     const has_lane_rates = active_rates !== undefined && active_rates !== null
         && (active_rates.lanes[0] !== null || active_rates.lanes[1] !== null);
     const has_total_rate = active_rates !== undefined && active_rates !== null && active_rates.total !== null;
@@ -269,15 +280,16 @@ export function beltLabelsOf(input: BeltLabelInput): BeltLabel[] {
         return !meetsTile(box, tile => taken.has(tile) || (look.beacons === 'all' && beacons.has(tile)));
     };
     return belts.flatMap((belt): BeltLabel[] => {
+        if (!look.belts.rates && belt.splitter_only) return [];
         const inView = (list: readonly RoutePiece[]) => list
             .map(({ x, y, direction }) => ({ x: x * scale + camera.x, y: y * scale + camera.y, direction }))
             .filter(({ x, y }) => x >= 0 && x <= size.width && y >= 0 && y <= size.height);
-        const visible_main = inView(belt.main_tiles);
-        const visible = visible_main.length > 0 ? visible_main : inView(belt.tiles);
+        const visible_main = look.belts.rates ? inView(belt.main_tiles) : [];
+        const visible = look.belts.rates && visible_main.length > 0 ? visible_main : inView(belt.tiles);
         if (visible.length === 0) return [];
         // On a stretch before a side feed (only upstream stubs visible), physical lanes do not match the numbered belt: omit lane rates.
-        const show_rates = rates_fit_viewport && visible_main.length > 0;
-        if (belt.splitter_only && !(show_rates && look.belts.rates && belt.rates !== undefined)) return [];
+        const show_rates = look.belts.rates && rates_fit_viewport && visible_main.length > 0;
+        if (belt.splitter_only && !(show_rates && belt.rates !== undefined)) return [];
         const contents = contentsOf(belt, input, show_rates);
         if (contents === null) return [];
         const { parts, width, height } = contents;
