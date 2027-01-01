@@ -32,10 +32,10 @@ export interface BuildLibrary {
      * `beforeApply` runs only once the load is checked and still current, just before the deletion.
      */
     deleteBuild: (beforeApply?: () => void) => Promise<{ deleted: BuildMeta; made_id: string | null } | null>;
-    /** Adds a build and opens it, or puts it in the place of `replaceId`; gives its id and the row of the build open before */
-    addBuild: (form: ConfigFormData, name: string | null, options?: { replace_id?: string }) => { id: string; previous: BuildMeta };
+    /** Adds a build and opens it, or puts it in the place of `replaceId`; gives its id, the row of the build open before, and the text this tab last read or wrote for it */
+    addBuild: (form: ConfigFormData, name: string | null, options?: { replace_id?: string }) => { id: string; previous: BuildMeta; last_text: string | null };
     /** For an Undo: removes `removeId`, puts `meta` back with `form`, and opens it, with no check (the form was open before) */
-    restore: (args: { meta: BuildMeta; form: ConfigFormData; remove_id?: string }) => void;
+    restore: (args: { meta: BuildMeta; form: ConfigFormData; remove_id?: string; last_text?: string | null }) => void;
     /** The listed builds that are not read for their format, by id: never opened, offered for Download and Remove */
     refused: ReadonlyMap<string, RefusedBuild>;
     /** Removes a listed build that is not read; it is not the open one */

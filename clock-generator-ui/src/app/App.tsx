@@ -189,6 +189,7 @@ function App() {
     const { configView, view } = build_context;
     const itemLabel = useCallback((id: string | ItemRef) => itemName(game_names, id), [game_names]);
     const retire_conversion_ref = useRef<() => void>(() => {});
+    const conversion_pending_ref = useRef(false);
     const config_key_ref = useRef<string>(NO_ROWS_KEY);
     const switch_message_ref = useRef<string | ((restored: boolean) => void) | null>(null);
     const onBuildCleared = useCallback((reason: 'undo' | { form_key?: string }) => {
@@ -201,6 +202,9 @@ function App() {
     }, []);
     const getSourceKey = useCallback(() => config_key_ref.current, []);
     const retireConversionFromRef = useCallback(() => retire_conversion_ref.current(), []);
+    const retirePendingConversionFromRef = useCallback(() => {
+        if (conversion_pending_ref.current) retire_conversion_ref.current();
+    }, []);
     const resetViewForReplacement = useCallback((next?: BuildView) => resetForReplacement(next === undefined ? undefined : { configView: next }), [resetForReplacement]);
     const {
         build_entry_ref,
@@ -237,6 +241,7 @@ function App() {
         onBuildCleared,
         onSwitchMessage,
         retireConversion: retireConversionFromRef,
+        retirePendingConversion: retirePendingConversionFromRef,
     });
     const results_active = view === 'results';
     const advanced_open = build_context.sections.advanced ?? false;
@@ -534,7 +539,10 @@ function App() {
         validate, cancel, runSimulation, updateOverrides, captureBuildMutation, commitBuildReplacement,
         offerUndo, offerUndoOfBuild, onBuildReplaced: handleBuildReplaced,
     });
-    useLayoutEffect(() => { retire_conversion_ref.current = retireConversion; }, [retireConversion]);
+    useLayoutEffect(() => {
+        retire_conversion_ref.current = retireConversion;
+        conversion_pending_ref.current = conversion_pending;
+    }, [retireConversion, conversion_pending]);
     useLayoutEffect(() => { validation_issues_ref.current = validation_issues; }, [validation_issues]);
     const fixOutputRoute = useCallback((machine_id: number, item: ItemRef) => {
         if (!checked_coverage?.refusal

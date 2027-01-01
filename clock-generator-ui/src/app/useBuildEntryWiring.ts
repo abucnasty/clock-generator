@@ -35,6 +35,7 @@ export interface BuildEntryWiringOptions {
     onBuildCleared?: (reason: 'undo' | { form_key?: string }) => void;
     onSwitchMessage?: (message: string | ((restored: boolean) => void)) => void;
     retireConversion?: () => void;
+    retirePendingConversion?: () => void;
 }
 
 const noop = () => {};
@@ -66,12 +67,17 @@ export function useBuildEntryWiring({
     onBuildCleared,
     onSwitchMessage,
     retireConversion = noop,
+    retirePendingConversion = noop,
 }: BuildEntryWiringOptions) {
     const notify = useNotify();
     const { retireLoad } = library;
     const build_entry_ref = useRef<BuildEntryHandle>(null);
     const retire_conversion_ref = useRef(retireConversion);
-    useLayoutEffect(() => { retire_conversion_ref.current = retireConversion; }, [retireConversion]);
+    const retire_pending_conversion_ref = useRef(retirePendingConversion);
+    useLayoutEffect(() => {
+        retire_conversion_ref.current = retireConversion;
+        retire_pending_conversion_ref.current = retirePendingConversion;
+    }, [retireConversion, retirePendingConversion]);
     const replaced_key_ref = useRef<string | null>(null);
 
     const retirePendingEntry = useCallback(() => {
@@ -166,7 +172,7 @@ export function useBuildEntryWiring({
 
     const handleEntryStart = useCallback(() => {
         retireLoad();
-        retire_conversion_ref.current();
+        retire_pending_conversion_ref.current();
     }, [retireLoad]);
 
     // One rule: if another tab saved newer text under this id, or a touched build meets a Layout build (open or incoming),

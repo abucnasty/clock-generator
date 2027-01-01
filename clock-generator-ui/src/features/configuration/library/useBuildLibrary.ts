@@ -269,13 +269,20 @@ export function useBuildLibrary({
         const previous = library.current_meta;
         const replace_id = is_untouched && library.current_meta.name === null ? previous.id : undefined;
         // the build the link added, which its Undo takes out again (none when it took the empty build's place)
-        const added: { id?: string } = {};
+        const added: { id?: string; last_text?: string | null } = {};
         const complete = offerUndoOfBuild(sharedOpenedMessage(sharedTitle(build)), {
             defer_announcement: true,
-            revert: (before) => restoreBuild({ meta: previous, form: before, remove_id: replace_id === undefined ? added.id : undefined }),
+            revert: (before) => restoreBuild({
+                meta: previous,
+                form: before,
+                remove_id: replace_id === undefined ? added.id : undefined,
+                last_text: added.last_text,
+            }),
         });
-        added.id = library.addBuild(form, build.name, { replace_id }).id;
-        forgetBuild(added.id);
+        const result = library.addBuild(form, build.name, { replace_id });
+        added.id = result.id;
+        added.last_text = result.last_text;
+        forgetBuild(result.id);
         handleBuildSwitched((back) => complete?.(back ? ANNOUNCEMENTS.itsClocksBack : undefined));
     }, [saveDeparture, forgetBuild, shared, library, openBeside, notify, is_untouched, sharedTitle, offerUndoOfBuild, handleBuildSwitched, restoreBuild]);
 

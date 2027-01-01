@@ -8,16 +8,18 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import grenadeSample from 'clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
 import App from './App';
-import { MessageProvider } from '@/components/Messages';
+import { MessageHost, MessageProvider } from '@/components/Messages';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { core_assets } from '@/test/coreWasm';
 import { belt, build, infinityChest, inserter, machine } from '@/test/fixtures';
 import { cableLayout } from '@/test/layoutBuild';
+import { ANNOUNCER_ATTRIBUTE } from '@/utils/announcer';
 import { buildKey, LEGACY_BUILD_KEY, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { CHECK_TEXT } from '@/utils/checkThenGenerate';
 import { parseFormConfig } from '@/utils/configForm/formConfig';
 import { LOADING_INDICATOR_DELAY_MS } from '@/utils/incomingBuildLoad';
-import type { EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
+import { configKeyOf } from '@/utils/resultsStaleness';
+import type { EngineAnswers, EngineQuery, RepeatedUnitsRecovery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
 vi.setConfig({ testTimeout: 30_000 });
 const { build: cableBuild, text: cable_text } = cableLayout(engine);
@@ -34,6 +36,7 @@ const VALIDATION: ConfigValidation = {
 
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 let queryGate: ((query: EngineQuery) => Promise<void> | void) | undefined;
+let validateHandler: ((message: Extract<WorkerRequest, { type: 'validate' }>, send: (data: WorkerResponse) => void) => void) | undefined;
 const validate_calls: string[] = [];
 const plan_calls: string[] = [];
 
@@ -61,6 +64,7 @@ vi.mock('@/worker/engineClient', () => ({
             || query.kind === 'inserter-coverage'
             || query.kind === 'target-rate-max'
             || query.kind === 'machine-facts'
+            || query.kind === 'repeated-unit-conversion'
         ) {
             return queryWorker(query);
         }
@@ -80,7 +84,8 @@ vi.mock('@/worker/engineClient', () => ({
                 if (message.type === 'initialize') send({ type: 'initialized' });
                 if (message.type === 'validate') {
                     validate_calls.push(message.config.setpoint.item.name);
-                    send({ type: 'validated', requestId: message.requestId, validation: VALIDATION });
+                    if (validateHandler) validateHandler(message, send);
+                    else send({ type: 'validated', requestId: message.requestId, validation: VALIDATION });
                 }
                 if (message.type === 'plan') {
                     plan_calls.push(message.config.setpoint.item.name);
@@ -976,6 +981,87 @@ describe('incoming build loading disables Generate and Check only with a shared 
             await waitFor(() => expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe(other_id), SLOW);
             await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
             expect(genBtn().disabled).toBe(false);
+        }
+    });
+
+    it('cancelling Paste while a post-conversion check is running preserves the announcement and jump to a failed check', async () => {
+        // Two identical independent iron-gear-wheel copies on separate belts/chests so repeated-unit-conversion finds 2 copies
+        const two_copies = build({
+            setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 4, copies: 1 },
+            machines: [machine(1), machine(2)],
+            belts: [belt(1), belt(2)],
+            chests: [infinityChest(1), infinityChest(2)],
+            inserters: [
+                inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }),
+                inserter(2, { source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } }),
+                inserter(3, { source: { type: 'belt', id: 2 }, sink: { type: 'machine', id: 2 } }),
+                inserter(4, { source: { type: 'machine', id: 2 }, sink: { type: 'chest', id: 2 } }),
+            ],
+        });
+        const id = 'two-copies';
+        const saved_text = serializeConfig(two_copies);
+        localStorage.setItem(buildKey(id), saved_text);
+        localStorage.setItem(LIBRARY_KEY, JSON.stringify({
+            version: 1,
+            builds: [{ id, name: 'Two copies', item: itemRef('iron-gear-wheel'), createdAt: 1, openedAt: 1 }],
+        }));
+        sessionStorage.setItem(TAB_BUILD_KEY, id);
+
+        let releasePostCheck: (() => void) | null = null;
+        let check_count = 0;
+        validateHandler = (message, send) => {
+            check_count++;
+            if (check_count === 1) {
+                const recovery: RepeatedUnitsRecovery = {
+                    kind: 'repeated-units',
+                    sourceConfigKey: configKeyOf(message.config),
+                    detectedCopies: 2,
+                    configuredCopies: 1,
+                    units: [{ machine_ids: [1] }, { machine_ids: [2] }],
+                    conversion: { kind: 'available', multiplicity: 2, copies: 2 },
+                };
+                send({ type: 'validation-failed', requestId: message.requestId, message: 'Too many entities', recovery });
+                return;
+            }
+            // Hold the post-conversion check until Paste has been opened and cancelled
+            releasePostCheck = () => send({ type: 'validation-failed', requestId: message.requestId, message: 'Post-conversion check failed' });
+        };
+
+        try {
+            render(<MessageProvider><MessageHost /><App /></MessageProvider>);
+            await waitFor(() => expect(header().queryByText('Generate', { selector: 'button' })).not.toBeNull(), SLOW);
+            await waitFor(() => expect((document.getElementById('target-item') as HTMLInputElement)?.value).toMatch(/iron gear/i), SLOW);
+            await waitFor(() => expect(checkBtn().disabled).toBe(false), SLOW);
+
+            await click(checkBtn());
+            const convert_btn = await screen.findByRole('button', { name: /Use 1 machine × 2 copies/i }, SLOW);
+            await click(convert_btn);
+
+            // Wait for the conversion to commit and start its post-conversion check
+            await waitFor(() => expect(releasePostCheck).not.toBeNull(), SLOW);
+
+            // Open Paste from Factorio while the post-conversion check is running, then cancel it
+            vi.spyOn(navigator.clipboard, 'readText').mockRejectedValue(new DOMException('denied', 'NotAllowedError'));
+            await click(header().getByText('Paste from Factorio', { selector: 'button' }));
+            const paste_dialog = await screen.findByRole('dialog', {}, SLOW);
+            await click(within(paste_dialog).getByRole('button', { name: 'Cancel' }));
+            await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
+
+            // Resolve the post-conversion check as invalid
+            await act(async () => { releasePostCheck!(); });
+
+            // The conversion's completion announcement and jump to the failed check must still fire
+            await waitFor(() => {
+                const announcer = document.querySelector(`[${ANNOUNCER_ATTRIBUTE}]`);
+                expect(announcer?.textContent).toContain('The check failed. Review the reason in Configure.');
+            }, SLOW);
+            await waitFor(() => {
+                const panel = document.getElementById('build-validation');
+                expect(panel).not.toBeNull();
+                expect(document.activeElement).toBe(panel);
+            }, SLOW);
+        } finally {
+            validateHandler = undefined;
         }
     });
 });

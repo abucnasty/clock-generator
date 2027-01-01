@@ -16,12 +16,15 @@ import { encodeShareLink } from '@/test/shareLink';
 import {
     buildKey,
     CHANGED_ELSEWHERE_MESSAGE,
+    CHANGED_ELSEWHERE_UNSAVED_MESSAGE,
     DELETED_ELSEWHERE_MESSAGE,
     LEGACY_BUILD_KEY,
     LIBRARY_KEY,
+    LOAD_OTHER_TAB_LABEL,
     NEW_BUILD_NOT_SAVED_MESSAGE,
     OPENED_AFTER_DELETE_MESSAGE,
     OPENED_BESIDE_MESSAGE,
+    STORAGE_FULL_MESSAGE,
     TAB_BUILD_KEY,
     type LibraryIndex,
 } from '@/utils/buildLibrary';
@@ -351,6 +354,129 @@ describe('do not overwrite another tab build when an untouched build is replaced
             const msg_el = document.querySelector<HTMLElement>('[data-message]');
             expect(msg_el).not.toBeNull();
             expect(within(msg_el!).getByRole('button', { name: 'Undo' })).not.toBeNull();
+        },
+    );
+
+    const NAMED_UNDO_CASES = (['file-layout', 'example-layout', 'shared'] as const).flatMap(way =>
+        ([true, false] as const).map(told => ({ way, told })),
+    );
+
+    it.each(NAMED_UNDO_CASES)(
+        'Undo after named $way replaced an untouched build in place keeps another tab save intact (told=$told)',
+        async ({ way, told }) => {
+            const start_id = await setupUntouchedBuild('form');
+
+            // Replace the untouched build in place with a named build
+            if (way === 'file-layout') {
+                const named_json = JSON.stringify({ ...cableBuild(), name: 'Named cable file' });
+                const file = { name: 'named-cable.json', text: async () => named_json } as unknown as File;
+                const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+                await act(async () => { fireEvent.change(input, { target: { files: [file] } }); });
+                await waitFor(() => expect((document.getElementById('target-items-per-second') as HTMLInputElement)?.value).toBe('4'), SLOW);
+            } else if (way === 'example-layout') {
+                const named_json = JSON.stringify({ ...cableBuild(), name: 'Named cable example' });
+                vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+                    if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(MANIFEST) };
+                    if (url.includes('layout')) return { ok: true, status: 200, text: async () => named_json };
+                    return { ok: true, status: 200, text: async () => grenadeSample };
+                }));
+                await click(header().getByLabelText('More options'));
+                await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Try an example…'));
+                const dialog = await screen.findByRole('dialog', { name: 'Try an example' }, SLOW);
+                await within(dialog).findByRole('button', { name: /Grenade/ }, SLOW);
+                await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
+                await click(within(dialog).getByRole('button', { name: /Grenade/ }));
+                await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
+                await waitFor(() => expect((document.getElementById('target-items-per-second') as HTMLInputElement)?.value).toBe('4'), SLOW);
+            } else {
+                await runWayIn('shared');
+            }
+
+            expect(activeBuildId()).toBe(start_id);
+            await waitFor(() => expect(localStorage.getItem(buildKey(start_id))).not.toBeNull(), SLOW);
+            const undo_msg = document.querySelector<HTMLElement>('[data-message]')!;
+            expect(within(undo_msg).getByRole('button', { name: 'Undo' })).not.toBeNull();
+
+            // Another tab saves its own work under the same id
+            const tab_a_text = saveFromOtherTab(start_id, told);
+
+            if (told) {
+                // Conflict banner replaces the Undo offer; keyboard Undo cannot overwrite Tab A
+                await waitFor(() => expect(messageText()).toContain(CHANGED_ELSEWHERE_MESSAGE), SLOW);
+                await act(async () => {
+                    fireEvent.keyDown(document, { key: 'z', ctrlKey: true });
+                });
+                await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+                expect(localStorage.getItem(buildKey(start_id))).toBe(tab_a_text);
+            } else {
+                // User clicks Undo before any storage notice arrived: must NOT overwrite Tab A
+                await click(within(document.querySelector<HTMLElement>('[data-message]')!).getByRole('button', { name: 'Undo' }));
+                await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+                expect(localStorage.getItem(buildKey(start_id))).toBe(tab_a_text);
+                await waitFor(() => {
+                    const text = messageText();
+                    expect(text.includes(CHANGED_ELSEWHERE_UNSAVED_MESSAGE) || text.includes(CHANGED_ELSEWHERE_MESSAGE)).toBe(true);
+                    expect(screen.getByRole('button', { name: LOAD_OTHER_TAB_LABEL })).toBeTruthy();
+                }, SLOW);
+                expect(localStorage.getItem(buildKey(start_id))).toBe(tab_a_text);
+            }
+        },
+    );
+
+    it.each([true, false] as const)(
+        'single-tab full storage: Undo of a shared link over a touched build with an unsaved edit never falsely blames another tab (still_full=%s)',
+        async (still_full) => {
+            const start_id = 'saved-open';
+            const v1 = otherTabText();
+            localStorage.setItem(buildKey(start_id), v1);
+            localStorage.setItem(LIBRARY_KEY, JSON.stringify({
+                version: 1,
+                builds: [{ id: start_id, name: 'My build', item: itemRef('steel-plate'), createdAt: 1, openedAt: 1 }],
+            }));
+            sessionStorage.setItem(TAB_BUILD_KEY, start_id);
+            await mountApp();
+
+            const setItem = localStorage.setItem.bind(localStorage);
+            let block_storage = true;
+            const spy = vi.spyOn(localStorage, 'setItem').mockImplementation((k, v) => {
+                if (block_storage && (k === LEGACY_BUILD_KEY || k.startsWith('clock-generator-build:') || k === LIBRARY_KEY)) {
+                    throw new DOMException('quota', 'QuotaExceededError');
+                }
+                setItem(k, v);
+            });
+            try {
+                // Make an edit while storage is full -> unsaved edit held in memory, v1 stays in storage
+                const rate_input = document.getElementById('target-items-per-second') as HTMLInputElement;
+                await act(async () => { fireEvent.change(rate_input, { target: { value: '20' } }); });
+                await waitFor(() => expect(messageText()).toContain(STORAGE_FULL_MESSAGE), SLOW);
+                expect(localStorage.getItem(buildKey(start_id))).toBe(v1);
+
+                // Open a shared link (added as a second build with Undo; smaller shared build fits so Undo stays open)
+                block_storage = false;
+                await runWayIn('shared');
+                await waitFor(() => expect(activeBuildId()).not.toBe(start_id), SLOW);
+
+                block_storage = still_full;
+                const msg_el = document.querySelector<HTMLElement>('[data-message]')!;
+                await click(within(msg_el).getByRole('button', { name: 'Undo' }));
+                await waitFor(() => expect(activeBuildId()).toBe(start_id), SLOW);
+                await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+                expect((document.getElementById('target-items-per-second') as HTMLInputElement).value).toBe('20');
+                expect(messageText()).not.toContain(CHANGED_ELSEWHERE_MESSAGE);
+                expect(messageText()).not.toContain(CHANGED_ELSEWHERE_UNSAVED_MESSAGE);
+                if (still_full) {
+                    await waitFor(() => expect(messageText()).toContain(STORAGE_FULL_MESSAGE), SLOW);
+                    expect(localStorage.getItem(buildKey(start_id))).toBe(v1);
+                } else {
+                    await waitFor(() => {
+                        const saved = JSON.parse(localStorage.getItem(buildKey(start_id))!) as { setpoint: { items_per_second: number } };
+                        expect(saved.setpoint.items_per_second).toBe(20);
+                    }, SLOW);
+                }
+            } finally {
+                spy.mockRestore();
+            }
         },
     );
 });
