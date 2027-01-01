@@ -27,6 +27,9 @@ import * as client from '@/worker/timelineClient';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { buildExampleLayout, type ExampleAnswers } from '../../../../scripts/example-layout';
 import { TimingResults } from '../timing/TimingResults';
+import { MessageHost, MessageProvider, MessageSlot } from '@/components/Messages';
+import { useNotify } from '@/hooks/useMessages';
+import { ANNOUNCER_ATTRIBUTE } from '@/utils/announcer';
 import { timelineStateLabel } from '../timing/timelinePresentation';
 import { dockPanelScrollTop } from './replayPanelSync';
 import { createLayoutReplayIndex, entityStateAt } from './replayState';
@@ -1933,6 +1936,167 @@ describe('LayoutReplay in TimingResults', () => {
         expect(document.documentElement.style.overflow).toBe('hidden');
         view.unmount();
         expect(document.documentElement.style.overflow).toBe('');
+    });
+
+    it('keeps the replay room reserved in the page while full screen is active and releases it on every exit', async () => {
+        installRealRecordingSpy();
+        pageWidth(390, 844);
+        const clock_a = clockOf({ id: 'fs-room' });
+        const view = await openLayoutReplay({ alternatives: [clock_a] });
+
+        const root = document.querySelector<HTMLElement>('[data-layout-replay]')!;
+        const host = root.parentElement!;
+        vi.spyOn(root, 'getBoundingClientRect').mockReturnValue(
+            { x: 0, y: 175, width: 374, height: 607, top: 175, right: 374, bottom: 782, left: 0, toJSON: () => ({}) } as DOMRect,
+        );
+
+        expect(host.style.display).toBe('contents');
+        expect(host.style.height).toBe('');
+
+        // Button enter / exit
+        fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+        expect(host.style.display).toBe('block');
+        expect(host.style.height).toBe('607px');
+        fireEvent.click(screen.getByRole('button', { name: 'Exit full screen' }));
+        expect(host.style.display).toBe('contents');
+        expect(host.style.height).toBe('');
+
+        // Escape exit
+        fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+        expect(host.style.height).toBe('607px');
+        fireEvent.keyDown(root, { key: 'Escape' });
+        expect(host.style.display).toBe('contents');
+        expect(host.style.height).toBe('');
+
+        // New run exit
+        fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+        expect(host.style.height).toBe('607px');
+        view.rerender(<TimingResults active alternatives={[clock_a]} selected_index={0} onSelect={() => {}}
+            recommended_index={0} config={cable_config} build_picture={cable_picture} running details={null} search={null} pending={[]} />);
+        expect(host.style.display).toBe('contents');
+        expect(host.style.height).toBe('');
+
+        // Build change exit
+        view.rerender(<TimingResults active alternatives={[clock_a]} selected_index={0} onSelect={() => {}}
+            recommended_index={0} config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+        expect(host.style.height).toBe('607px');
+        const other_picture = { ...cable_picture };
+        view.rerender(<TimingResults active alternatives={[clock_a]} selected_index={0} onSelect={() => {}}
+            recommended_index={0} config={cable_config} build_picture={other_picture} running={false} details={null} search={null} pending={[]} />);
+        expect(host.style.display).toBe('contents');
+        expect(host.style.height).toBe('');
+
+        view.unmount();
+    });
+
+    it('moves an active message into full screen and back to the header without re-announcing or restarting its timer', async () => {
+        installRealRecordingSpy();
+        pageWidth(390, 844);
+        const clock_a = clockOf({ id: 'fs-msg-handoff' });
+        let notifyFn!: ReturnType<typeof useNotify>;
+        function Trigger() {
+            notifyFn = useNotify();
+            return null;
+        }
+        const view = show(
+            <MessageProvider>
+                <Trigger />
+                <div data-test-header=""><MessageSlot active /></div>
+                <TimingResults active alternatives={[clock_a]} selected_index={0} onSelect={() => {}}
+                    recommended_index={0} config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />
+                <MessageHost />
+            </MessageProvider>,
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Layout replay' }));
+        await waitFor(() => expect(document.querySelector('[data-replay-fullscreen-button]')).not.toBeNull());
+
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const header_slot = document.querySelector<HTMLElement>('[data-test-header]')!;
+        const announcer = () => document.querySelector<HTMLElement>(`[${ANNOUNCER_ATTRIBUTE}]`)!;
+
+        act(() => { notifyFn({ text: 'Copied blueprint.', severity: 'info' }); });
+        expect(header_slot.querySelector('[data-message]')?.textContent).toContain('Copied blueprint.');
+        expect(announcer().textContent).toBe('Copied blueprint.');
+        const first_span = announcer().firstElementChild;
+        expect(first_span).not.toBeNull();
+
+        // Advance 4 s of the 6 s duration, then enter full screen: moves in without re-announcing
+        act(() => { vi.advanceTimersByTime(4000); });
+        fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+        const full_root = document.querySelector<HTMLElement>('[data-replay-fullscreen]')!;
+        expect(header_slot.querySelector('[data-message]')).toBeNull();
+        expect(full_root.querySelector('[data-message]')?.textContent).toContain('Copied blueprint.');
+        expect(announcer().firstElementChild).toBe(first_span);
+
+        // Still visible at 5 s, then moves back to header on exit without re-announcing
+        act(() => { vi.advanceTimersByTime(1000); });
+        expect(full_root.querySelector('[data-message]')?.textContent).toContain('Copied blueprint.');
+        fireEvent.click(screen.getByRole('button', { name: 'Exit full screen' }));
+        expect(header_slot.querySelector('[data-message]')?.textContent).toContain('Copied blueprint.');
+        expect(document.querySelector('[data-layout-replay] [data-message]')).toBeNull();
+        expect(announcer().firstElementChild).toBe(first_span);
+
+        // Expires right at 6 s total (1 s later) — timer never started anew
+        act(() => { vi.advanceTimersByTime(1000); });
+        expect(document.querySelector('[data-message]')).toBeNull();
+        view.unmount();
+    });
+
+    it('shows a message raised during full screen inside full screen and keeps Escape order intact', async () => {
+        installRealRecordingSpy();
+        pageWidth(390, 844);
+        const clock_a = clockOf({ id: 'fs-msg-escape' });
+        let notifyFn!: ReturnType<typeof useNotify>;
+        function Trigger() {
+            notifyFn = useNotify();
+            return null;
+        }
+        const view = show(
+            <MessageProvider>
+                <Trigger />
+                <div data-test-header=""><MessageSlot active /></div>
+                <TimingResults active alternatives={[clock_a]} selected_index={0} onSelect={() => {}}
+                    recommended_index={0} config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />
+                <MessageHost />
+            </MessageProvider>,
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Layout replay' }));
+        await waitFor(() => expect(document.querySelector('[data-replay-fullscreen-button]')).not.toBeNull());
+
+        const header_slot = document.querySelector<HTMLElement>('[data-test-header]')!;
+        const root = document.querySelector<HTMLElement>('[data-layout-replay]')!;
+        fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+
+        const onUndo = vi.fn();
+        act(() => {
+            notifyFn({ text: 'Opened Copper cable.', severity: 'info', duration_ms: null, action: { label: 'Undo', onClick: onUndo } });
+        });
+        expect(header_slot.querySelector('[data-message]')).toBeNull();
+        expect(root.querySelector('[data-message]')?.textContent).toContain('Opened Copper cable.');
+
+        // Escape closes Legend -> entity panel -> full screen, leaving the Undo message intact until back in header
+        const machine_key = cable_picture.keys.get('machine:1')![0];
+        clickEntity(cable_picture, machine_key);
+        fireEvent.click(screen.getByRole('button', { name: 'Legend' }));
+        const legend = screen.getByRole('dialog', { name: 'Layout replay legend' });
+
+        fireEvent.keyDown(legend, { key: 'Escape' });
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Layout replay legend' })).toBeNull());
+        expect(root.hasAttribute('data-replay-fullscreen')).toBe(true);
+        expect(document.querySelector('[data-replay-panel]')).not.toBeNull();
+        expect(root.querySelector('[data-message]')?.textContent).toContain('Opened Copper cable.');
+
+        fireEvent.keyDown(root, { key: 'Escape' });
+        expect(document.querySelector('[data-replay-panel]')).toBeNull();
+        expect(root.hasAttribute('data-replay-fullscreen')).toBe(true);
+        expect(root.querySelector('[data-message]')?.textContent).toContain('Opened Copper cable.');
+
+        fireEvent.keyDown(root, { key: 'Escape' });
+        expect(root.hasAttribute('data-replay-fullscreen')).toBe(false);
+        expect(header_slot.querySelector('[data-message]')?.textContent).toContain('Opened Copper cable.');
+        expect(onUndo).not.toHaveBeenCalled();
+        view.unmount();
     });
 
     describe('the view in full screen', () => {
