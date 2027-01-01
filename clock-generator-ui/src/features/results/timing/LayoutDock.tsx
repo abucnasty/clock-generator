@@ -1,3 +1,4 @@
+import { DRAWING } from '@/theme/layoutColors';
 import { inserterRowsOf } from './timingRows';
 import type { EntitySelection } from '@/utils/entitySelector';
 import { Box, Button, IconButton, Typography, useMediaQuery, useTheme } from '@mui/material';
@@ -121,11 +122,11 @@ export const LayoutDock = memo(function LayoutDock({ config, build_picture, inst
             {full && <div ref={onPlayerSlot} />}
             <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
                 <Box sx={{ display: fold_legend && !legend_open ? 'none' : 'inline-flex', alignItems: 'center', gap: 0.45 }}>
-                    <Box sx={{ width: 13, height: 9, background: 'radial-gradient(circle at 2px 2px, #111 2px, var(--studio-badge-on) 2.5px)', border: '1px solid var(--studio-shadow)', borderRadius: '3px' }} />
+                    <Box sx={{ width: 13, height: 9, background: `radial-gradient(circle at 2px 2px, ${DRAWING.dot} 2px, var(--studio-badge-on) 2.5px)`, border: '1px solid var(--studio-shadow)', borderRadius: '3px' }} />
                     <Typography variant="caption" sx={{ color: 'var(--studio-secondary)', fontSize: 11 }}>on now</Typography>
                 </Box>
                 <Box sx={{ display: fold_legend && !legend_open ? 'none' : 'inline-flex', alignItems: 'center', gap: 0.45 }}>
-                    <Box sx={{ width: 13, height: 9, border: '2px solid #ffa600', bgcolor: '#191919', borderRadius: '2px' }} />
+                    <Box sx={{ width: 13, height: 9, border: `2px solid ${DRAWING.outline}`, bgcolor: DRAWING.clockKey, borderRadius: '2px' }} />
                     <Typography variant="caption" sx={{ color: 'var(--studio-secondary)', fontSize: 11 }}>hovered</Typography>
                 </Box>
                 <div ref={setZoomSlot} />

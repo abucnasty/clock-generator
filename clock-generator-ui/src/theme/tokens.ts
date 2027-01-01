@@ -68,6 +68,16 @@ export const CONTROL = {
     focusOnFill: '#000000',
 } as const;
 
+/** Labels drawn over item icons and patterns keep a dark backing in both modes. */
+export const OVERLAY = {
+    label: '#ffffff', backing: '#1a1a1a',
+    iconShadow: 'drop-shadow(0 1px 1px #000)',
+    stackShadow: 'drop-shadow(0 2px 1px rgba(0,0,0,0.65))',
+    badgeShadow: 'inset 0 1px 4px rgba(0,0,0,0.2)',
+    slotShadow: 'inset 0 1px 4px rgba(0,0,0,0.25)',
+    rangeEdge: '1px solid rgba(0, 0, 0, 0.35)',
+} as const;
+
 /** Depth, not colour: no text or edge sits on a shadow, so none is in the pairs of `tokens.test.ts` */
 const SHADOW = {
     /** An item or filter slot sunk into its row */
@@ -133,7 +143,7 @@ const STUDIO = {
     'green': ['#3ac499', '#007456'],
     'vermillion': ['#f4773a', '#b43e0c'],
     'reddishPurple': ['#ef93c3', '#a0447b'],
-    'track-label': ['#ffffff', '#ffffff'],
+    'track-label': [OVERLAY.label, OVERLAY.label],
     'badge-on': ['#f0e442', '#f0e442'],
 } as const;
 

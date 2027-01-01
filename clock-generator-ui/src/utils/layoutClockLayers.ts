@@ -1,7 +1,6 @@
+import { BADGE_FILL, COMBINATOR_INK, DRAWING, LAYOUT_GROUND, LAYOUT_MARKS, combinatorColour } from '@/theme/layoutColors';
 import type { SelectorEntityType, EntitySelection } from './entitySelector';
-import { combinatorColour, COMBINATOR_INK } from './combinatorColours';
 import type { BuildPicture } from './layoutBuildPicture';
-import { BADGE_FILL, LAYOUT_GROUND, LAYOUT_MARKS } from './layoutColours';
 import type { LayoutCombinator } from './layoutCombinators';
 import type { SceneItem } from './layoutRouteScene';
 import { selectTool } from './layoutSelectTool';
@@ -9,7 +8,7 @@ import type { PictureLayer, PictureSurface, PictureTool } from './layoutTools';
 
 /** What a clock shows on the picture of the build that it was made for. Rows are called as the clock calls them: "inserter:5", "drill:2" */
 
-const OUTLINE = '#ffa600', RIM = '#e4e4e4';
+const OUTLINE = DRAWING.outline, RIM = DRAWING.rim;
 /** Below so many pixels a tile a number does not fit: only what is on has a mark */
 const NUMBERS_FROM = 12;
 
@@ -65,7 +64,7 @@ export function numbersLayer(picture: BuildPicture, on: ReadonlySet<string>, onl
             if (!is_on && (item.kind !== 'inserter' || scale < NUMBERS_FROM)) continue;
             const text = numberOf(surface, row);
             const badge = badgeOf(surface, item, text);
-            paintBadge(surface, badge, text, is_on ? { fill: BADGE_FILL.on, ink: COMBINATOR_INK, edge: COMBINATOR_INK } : { fill: COMBINATOR_INK, ink: '#ffffff', edge: RIM });
+            paintBadge(surface, badge, text, is_on ? { fill: BADGE_FILL.on, ink: COMBINATOR_INK, edge: COMBINATOR_INK } : { fill: COMBINATOR_INK, ink: DRAWING.text, edge: RIM });
             if (!is_on || text === '') continue;
             ctx.beginPath();
             ctx.arc(badge.left + 1, badge.top + 1, 3, 0, 2 * Math.PI);
@@ -163,7 +162,7 @@ export function joinLayer(picture: BuildPicture, combinator: LayoutCombinator): 
 }
 
 /** Outlines the entities of these rows, in the colour of what the timeline points at or in one of its own */
-export function outlinesLayer(picture: BuildPicture, rows: ReadonlySet<string>, colour = OUTLINE): PictureLayer {
+export function outlinesLayer(picture: BuildPicture, rows: ReadonlySet<string>, colour: string = OUTLINE): PictureLayer {
     return { key: 'outlines', paint(surface) {
         const { ctx, boxOf, scale } = surface;
         // round the mark of what is on also where a tile is smaller than that

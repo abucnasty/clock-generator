@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { alpha } from '@mui/material/styles';
-import { COLOR_BLIND_PALETTE as colors } from '../components/colors';
+import { COLOR_BLIND_PALETTE as colors } from './chartColors';
 import { itemChartStyles } from './beltCharts';
 import { AA, contrastRatio, parseColor } from './contrast';
 import { flowRouteStyle, flowNodeTitleColor, type FlowRouteKind } from './flowDiagram';
