@@ -1,4 +1,5 @@
 /** Whether each entity that an edit placed, moved, turned, copied or gave another name can stand where it is */
+import { pushTo } from "../../common/group-by";
 import type { BuildWorld, PlacedEntity, Tile } from "../../import/world";
 import { refused } from "./refusals";
 import { CARDINAL, directionOf, prototypeOf, type StandingEntity } from "./standing";
@@ -15,9 +16,7 @@ const keyOf = ({ x, y }: Tile) => `${x},${y}`;
 export function occupantsOf({ entities, world }: Standing, data: EditData): Map<string, number[]> {
     const occupants = new Map<string, number[]>();
     for (const [number, entity] of entities) for (const tile of tilesOf(entity, world, data)) {
-        const there = occupants.get(keyOf(tile));
-        if (there) there.push(number);
-        else occupants.set(keyOf(tile), [number]);
+        pushTo(occupants, keyOf(tile), number);
     }
     return occupants;
 }

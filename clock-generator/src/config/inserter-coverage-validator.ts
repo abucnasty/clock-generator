@@ -1,3 +1,4 @@
+import { pushTo } from "../common/group-by";
 import { ItemSet, sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
 import { Config, BeltConfig, ChestConfig } from './schema';
@@ -340,18 +341,11 @@ export function createInserterCoverageValidator(): (config: Config) => InserterC
             const ids = new Set<number>();
             if (inserter.source.type === 'machine') ids.add(inserter.source.id);
             if (inserter.sink.type === 'machine') ids.add(inserter.sink.id);
-            for (const id of ids) {
-                const own = routes.get(id) ?? [];
-                own.push(route);
-                routes.set(id, own);
-            }
+            for (const id of ids) pushTo(routes, id, route);
         });
         const drills = new Map<number, ItemRef[]>();
         for (const drill of config.drills?.configs ?? []) {
-            if (drill.target.type !== 'machine') continue;
-            const own = drills.get(drill.target.id) ?? [];
-            own.push(drill.mined_item_name);
-            drills.set(drill.target.id, own);
+            if (drill.target.type === 'machine') pushTo(drills, drill.target.id, drill.mined_item_name);
         }
         const next = new Map<number, { key: string; issues: InserterCoverageIssue[] }>();
         const issues: InserterCoverageIssue[] = [];

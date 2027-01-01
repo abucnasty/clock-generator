@@ -5,6 +5,7 @@
  * site plans as it did before the lines. A run's own statuses (`output_lines.statuses` of its answer) are read where a
  * site has the run: the preflight only says what may install.
  */
+import { pushTo } from "../common/group-by";
 import { outputLineDropKey, outputLineOf, type OutputLine, type OutputLineDrop } from "../entities/belt/join/output-line";
 import { configForSimulator } from "../crafting/plan/core-config";
 import { encodeCorpus } from "../crafting/plan/run-corpus";
@@ -98,7 +99,7 @@ export function plannedOutputLinesOf(config: Config, eligibility: readonly DropE
 export function endsOfDrops(planned: Pick<PlannedOutputLines, "line" | "drops">): Map<string, string[]> {
     const { layout } = planned.line;
     const next = new Map<string, string[]>();
-    const add = (from: string, to: string) => next.set(from, [...(next.get(from) ?? []), to]);
+    const add = (from: string, to: string) => pushTo(next, from, to);
     for (const line of layout.lines) if (line.feeds !== undefined) add(line.id, line.feeds);
     for (const load of layout.side_loads ?? []) add(load.sender, load.receiver);
     for (const splitter of layout.splitters ?? []) {

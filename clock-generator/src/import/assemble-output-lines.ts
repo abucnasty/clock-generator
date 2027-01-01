@@ -1,4 +1,5 @@
 import assert from '../common/assert';
+import { groupBy } from '../common/group-by';
 import { decodedItemRef } from '../config/chest-filters';
 import { lanesCapacityOf } from '../config/lane-capacity-validator';
 import { endsOfDrops } from '../config/output-lines-plan';
@@ -97,8 +98,7 @@ function mergeOrder(graph: OutputLinesWalk): { lines: OutputLinesLine[]; side_lo
     const physical = graph.lines.filter(line => line.entity !== undefined && line.line !== undefined)
         .sort((a, b) => a.entity! - b.entity! || a.line! - b.line!);
     const place = (ids: OutputLinesLine[]) => new Map(ids.map((line, at) => [line.id, at]));
-    const receivers = new Map<string, OutputLinesSideLoad[]>();
-    for (const load of graph.side_loads) receivers.set(load.receiver, [...(receivers.get(load.receiver) ?? []), load]);
+    const receivers = groupBy(graph.side_loads, load => load.receiver);
     for (const loads of receivers.values()) {
         const at = place(physical);
         const senders = loads.filter(load => at.has(load.sender)).sort((a, b) => at.get(a.sender)! - at.get(b.sender)!);

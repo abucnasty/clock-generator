@@ -1,3 +1,4 @@
+import { groupBy, pushTo } from "../common/group-by";
 import { sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
 import Fraction, { fraction } from '../data-types/fraction';
@@ -216,7 +217,7 @@ export function outputLinesLoads(config: Config, planned: PlannedOutputLines | n
         .filter(it => it.ends.length > 0 && it.rate.get_numerator > 0);
     // the drops legacy planning keeps, each with the copies the lines do not hold, that share an end with the lines' drops
     const ends_of_lane = new Map<string, string[]>();
-    for (const [end, lane] of terminal) ends_of_lane.set(`${lane.belt}/${lane.lane}`, [...(ends_of_lane.get(`${lane.belt}/${lane.lane}`) ?? []), end]);
+    for (const [end, lane] of terminal) pushTo(ends_of_lane, `${lane.belt}/${lane.lane}`, end);
     const copies = config.setpoint.copies;
     const legacy = laneFlowsOf(config, planned.inserters, cycle).filter(flow => flow.kind === 'drop').map((flow): Weighed => {
         const held = planned.drops.filter(drop => drop.inserter === flow.inserter_id).length;
@@ -321,11 +322,7 @@ export function dropLoadOnLane(belt: Config['belts'][number], loads: readonly La
 
 function loadsOf(flows: LaneFlow[], config: Config): LaneLoad[] {
     const loads: LaneLoad[] = [];
-    const groups = new Map<string, LaneFlow[]>();
-    for (const flow of flows) {
-        const key = `${flow.belt_id}|${flow.kind}`;
-        groups.set(key, [...(groups.get(key) ?? []), flow]);
-    }
+    const groups = groupBy(flows, flow => `${flow.belt_id}|${flow.kind}`);
     const lane_facts = laneFactsOfConfig(config);
     for (const group of groups.values()) {
         const { belt_id, kind } = group[0];

@@ -1,4 +1,5 @@
 /** The belt lanes that carry single items: all that feeds them in the blueprint lays one item at a time */
+import { pushTo } from '../common/group-by';
 import type { BeltConfig } from '../config';
 import type { ResearchBase } from '../config/research-block';
 import { laneStack } from '../config/research-values';
@@ -69,8 +70,7 @@ export function singleItemFeedersOf(world: BuildWorld, geometry: BuildGeometry, 
     for (const piece of world.pieces) {
         if (comesFromOutside(piece) || nearUnknownFeeder(world, piece, unknown)) feed(piece, PHYSICAL_LANES, null);
         for (const lane of PHYSICAL_LANES) for (const [next, next_lane] of nextLanes(world, piece, lane)) {
-            const key = laneKey(next.entity_number, next_lane);
-            before.set(key, [...before.get(key) ?? [], [piece, lane]]);
+            pushTo(before, laneKey(next.entity_number, next_lane), [piece, lane]);
         }
     }
 

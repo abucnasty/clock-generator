@@ -1,3 +1,4 @@
+import { pushTo } from "../common/group-by";
 import type { SplitterFeed } from "../config";
 import { sameItem } from "../data/item-ref";
 import type { BuildEntity } from "./build-entity";
@@ -19,10 +20,7 @@ export function splitterFeedsOf(
     const pickups = new Map<number, InserterId[]>();
     for (const pickup of geometry.pickups) {
         const arm = arm_of.get(pickup.inserter);
-        if (arm?.source.type !== "belt") continue;
-        const arms = pickups.get(pickup.piece) ?? [];
-        arms.push(arm);
-        pickups.set(pickup.piece, arms);
+        if (arm?.source.type === "belt") pushTo(pickups, pickup.piece, arm);
     }
     for (const drop of geometry.drops) {
         const arm = arm_of.get(drop.inserter);
@@ -46,9 +44,7 @@ export function splitterFeedsOf(
                     const belt = belt_of.get(taker.source.id);
                     const index = belt?.lane_lines?.indexOf(physical);
                     if (index === undefined || index < 0 || !sameItem(belt?.lanes[index]?.ingredient, item)) continue;
-                    const routes = feeds.get(taker.entity_number) ?? [];
-                    routes.push({ inserter: arm.id, belt: arm.sink.id, lane: index === 0 ? 1 : 2, item });
-                    feeds.set(taker.entity_number, routes);
+                    pushTo(feeds, taker.entity_number, { inserter: arm.id, belt: arm.sink.id, lane: index === 0 ? 1 : 2, item });
                 }
             }
             for (const [next, lane] of nextLanes(world, piece, physical)) {

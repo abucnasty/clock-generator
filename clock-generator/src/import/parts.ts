@@ -1,4 +1,5 @@
 import { ConnectedComponents } from "../common/connected-components";
+import { pushTo } from "../common/group-by";
 import { compareItems, isItemQuality, isItemRef, ItemMap, ItemSet, itemRef, sameItem, sameRecipe, type ItemRef } from "../data/item-ref";
 /** Units and belt-cut parts of a paste. Entity numbers are the keys; config row ids stay local to each import. */
 import type { FactorioData, Ingredient } from "../data/factorio-data-types";
@@ -82,8 +83,7 @@ function productRoutes(
     const outgoing = new Map<number, InserterEnds[]>();
     for (const edge of geometry.ends) {
         if (edge.source === null || edge.sink === null || edge.basis !== "game" || !arms.has(edge.inserter)) continue;
-        const source = edge.source.entity_number;
-        outgoing.set(source, [...(outgoing.get(source) ?? []), edge]);
+        pushTo(outgoing, edge.source.entity_number, edge);
     }
     const lets = (arm: number, item: ItemRef) => filterLetsThrough(filters.get(arm), item);
     const one = (arm: number, item: ItemRef) => {

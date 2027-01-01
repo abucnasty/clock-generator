@@ -1,3 +1,4 @@
+import { pushTo } from '../common/group-by';
 import { inserterFilterRowStanding, isActiveRequestSection, requestRowStanding } from '../config/chest-filters';
 import { endTypeOf, ofKind, type BuildEntity } from './build-entity';
 import { ITEM_QUALITIES, ItemSet, compareItems, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
@@ -715,10 +716,7 @@ export function outsideFeedPaths(
         }
         for (const l of PHYSICAL_LANES) {
             for (const [next, next_lane] of nextLanes(world, piece, l)) {
-                const key = laneKey(next.entity_number, next_lane);
-                const list = incoming.get(key) ?? [];
-                list.push([piece, l]);
-                incoming.set(key, list);
+                pushTo(incoming, laneKey(next.entity_number, next_lane), [piece, l]);
             }
         }
     }

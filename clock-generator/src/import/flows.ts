@@ -9,6 +9,7 @@
  *
  * Tiles, directions and lanes are as in `world.ts`.
  */
+import { pushTo } from '../common/group-by';
 import { decodedItemRef } from '../config/chest-filters';
 import { entitiesByNumber, ofKind, type BuildEntity } from './build-entity';
 import { effectiveBurnerFuels } from './burner-fuels';
@@ -357,15 +358,11 @@ export function flowsOf(
         const piece = ins.source.entity_number;
         const line = line_of_piece.get(piece);
         if (line === undefined) continue;
-        const takers = line_takers.get(line) ?? [];
-        takers.push(ins);
-        line_takers.set(line, takers);
+        pushTo(line_takers, line, ins);
         if (ins.sink?.target !== "machine") continue;
         const fuels = allowedBurnerFuels(machineFuels(ins.sink.entity_number, ins.sink.name), filters.get(ins.n));
         if (fuels.length === 0) continue;
-        const fuel = fuel_takers.get(line) ?? [];
-        fuel.push({ piece, fuels });
-        fuel_takers.set(line, fuel);
+        pushTo(fuel_takers, line, { piece, fuels });
     }
 
     const walkLane = (piece: BeltPiece, lane: number, seen: Set<string>, visit: (key: string, piece: BeltPiece) => void | false) =>

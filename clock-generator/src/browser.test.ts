@@ -123,6 +123,7 @@ describe("the light entry", () => {
             "common/entity-label.ts",
             "common/entity-types.ts",
             "common/exact-rational.ts",
+            "common/group-by.ts",
             "common/rule-constants.ts",
             "common/subtick-window-cycle.ts",
             "config/belt-buffer.ts",

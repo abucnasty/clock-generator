@@ -1,3 +1,4 @@
+import { groupBy, pushTo } from '../common/group-by';
 import { ItemMap, ItemSet, isItemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import { soleFuelOf } from './burner-fuels';
 import type { BuildGeometry, InserterEnds } from './geometry-paths';
@@ -24,17 +25,12 @@ export function statedChestReaches(
     if (stated_chests.size === 0) return reaches;
     const ins_by_source = new Map<number, FlowInserter[]>();
     for (const ins of inserters) {
-        if (ins.source === null) continue;
-        const list = ins_by_source.get(ins.source.entity_number) ?? [];
-        list.push(ins);
-        ins_by_source.set(ins.source.entity_number, list);
+        if (ins.source !== null) pushTo(ins_by_source, ins.source.entity_number, ins);
     }
     const loaders_by_chest = new Map<number, BeltPiece[]>();
     for (const piece of world.pieces) {
         if (piece.kind === "loader" && piece.end === "output" && piece.loader?.chest != null) {
-            const list = loaders_by_chest.get(piece.loader.chest) ?? [];
-            list.push(piece);
-            loaders_by_chest.set(piece.loader.chest, list);
+            pushTo(loaders_by_chest, piece.loader.chest, piece);
         }
     }
     const recycler_target = new Map(recyclers.flatMap(r => r.target === null ? [] : [[r.entity_number, r.target.entity_number] as const]));
@@ -309,12 +305,7 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
             for (const piece of line_pieces) {
                 const known = proven_feeds.get(laneKey(piece, l));
                 if (known === undefined || known.size < 2) continue;
-                const by_item = new Map<string, ItemRef[]>();
-                for (const item of known) {
-                    const group = by_item.get(item.name) ?? [];
-                    group.push(item);
-                    by_item.set(item.name, group);
-                }
+                const by_item = groupBy(known, item => item.name);
                 for (const [name, items] of by_item) {
                     if (items.length < 2) continue;
                     const cause = mixed.get(name) ?? { items: new ItemSet(), pieces: [] };
@@ -509,11 +500,7 @@ export function findSectionSupplies(
     const ends = new Map(geometry.ends.map(end => [end.inserter, end]));
     const pickups = new Map<number, InserterEnds[]>();
     for (const end of geometry.ends) {
-        if (end.source?.target !== "belt") continue;
-        const piece = end.source.entity_number;
-        const at = pickups.get(piece) ?? [];
-        at.push(end);
-        pickups.set(piece, at);
+        if (end.source?.target === "belt") pushTo(pickups, end.source.entity_number, end);
     }
     const mayTake = ({ inserter, sink }: InserterEnds, item: ItemRef): boolean => {
         const filter = filters.get(inserter);

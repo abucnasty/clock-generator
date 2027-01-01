@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ConnectedComponents } from "../common/connected-components";
+import { pushTo } from "../common/group-by";
 import { BETWEEN_FIELDS } from "./between-fields";
 import { OUTPUT_LINE_FALLBACK_CAUSES } from "./output-line-advisories";
 import { strictObject } from "./zod-issues";
@@ -203,7 +204,7 @@ export function outputLinesProblems(section: OutputLines, config: OutputLinesCon
 
     // what each line does at its end: feeds, an end, a side load as the sender, a splitter's input
     const exits = new Map<string, string[]>();
-    const exit = (id: string, what: string) => { if (known(id)) exits.set(id, [...(exits.get(id) ?? []), what]); };
+    const exit = (id: string, what: string) => { if (known(id)) pushTo(exits, id, what); };
     graph.lines.forEach((line, at) => {
         if (line.feeds !== undefined && !known(line.feeds)) {
             between(["lines", at, "feeds"], `Output line ${quoted(line.id)} feeds ${quoted(line.feeds)}, which is not in the lines.`);
@@ -229,7 +230,7 @@ export function outputLinesProblems(section: OutputLines, config: OutputLinesCon
     });
     // each receiver's senders in the order of the lines (the order the model takes them in)
     const senders = new Map<string, string[]>();
-    for (const load of graph.side_loads) if (known(load.sender) && known(load.receiver)) senders.set(load.receiver, [...(senders.get(load.receiver) ?? []), load.sender]);
+    for (const load of graph.side_loads) if (known(load.sender) && known(load.receiver)) pushTo(senders, load.receiver, load.sender);
     for (const [receiver, listed_senders] of senders) {
         const ordered = [...listed_senders].sort((a, b) => index.get(a)! - index.get(b)!);
         if (ordered.some((id, at) => id !== listed_senders[at])) {
@@ -331,9 +332,9 @@ function reachabilityProblems(graph: OutputLinesGraph, index: ReadonlyMap<string
     }
     // the lines before each line and its senders, in the order of the lines
     for (const line of graph.lines) {
-        if (line.feeds !== undefined && index.has(line.feeds)) ups.set(line.feeds, [...(ups.get(line.feeds) ?? []), line.id]);
+        if (line.feeds !== undefined && index.has(line.feeds)) pushTo(ups, line.feeds, line.id);
         const receiver = sends.get(line.id);
-        if (receiver !== undefined) landers.set(receiver, [...(landers.get(receiver) ?? []), line.id]);
+        if (receiver !== undefined) pushTo(landers, receiver, line.id);
     }
     const seen = new Set<string>();
     const twice = new Set<string>();

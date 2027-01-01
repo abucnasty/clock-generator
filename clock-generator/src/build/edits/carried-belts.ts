@@ -2,6 +2,7 @@
  * What was stated for the belts, carried over an edit: a belt can be cut, joined, moved in part or copied, and nothing that the
  * user stated gets lost. The rules are in docs/maintainer/entity-records.md.
  */
+import { groupBy } from "../../common/group-by";
 import { beltLinesOf } from "../../import/belt-lines";
 import type { BuildWorld } from "../../import/world";
 import { isEndField, sameValue, trueNotices, type Statement } from "./belt-statements";
@@ -59,16 +60,6 @@ export function linesByPiece(world: BuildWorld): (piece: number) => number {
     return piece => line_of.get(piece) ?? piece;
 }
 
-function groupedBy<Value, Key>(values: Iterable<Value>, keyOf: (value: Value) => Key): Map<Key, Value[]> {
-    const groups = new Map<Key, Value[]>();
-    for (const value of values) {
-        const group = groups.get(keyOf(value));
-        if (group) group.push(value);
-        else groups.set(keyOf(value), [value]);
-    }
-    return groups;
-}
-
 /** The one piece that feeds no other piece of its belt; undefined where there is none, as in a loop, or more than one */
 function endOf(line: readonly number[], world: BuildWorld): number | undefined {
     const ends = line.filter(number => !world.lineAfter(world.piece(number)!).some(next => line.includes(next.entity_number)));
@@ -124,7 +115,7 @@ class Carrier {
         const partOf = (piece: number) => parts.find(part => part.includes(piece));
         const is_end = stated[0].field === "lane_end";
         const nearest = (part: readonly number[], to: number) => nearestOf(part, to, before);
-        const given = groupedBy(stated, ({ at }) => (is_end && end !== undefined ? partOf(end) : undefined) ?? partOf(at) ?? partOf(nearest(pieces, at))!);
+        const given = groupBy(stated, ({ at }) => (is_end && end !== undefined ? partOf(end) : undefined) ?? partOf(at) ?? partOf(nearest(pieces, at))!);
         for (const part of parts) {
             const [own, others] = [true, false].map(is_own => (given.get(part) ?? []).filter(({ at }) => part.includes(at) === is_own));
             for (const statement of own) this.put(statement.at, statement);
@@ -183,15 +174,15 @@ export function carriedStatements(stated: readonly Statement[], change: BeltChan
     if (stated.length === 0) return { statements: [], belt_notices: [] };
     const { before, after, original_of } = change;
     const carrier = new Carrier(change);
-    const by_piece = groupedBy(stated, ({ at }) => at);
-    const copies_of = groupedBy(original_of, ([, original]) => original);
-    const partsOf = (pieces: readonly number[]) => [...groupedBy(pieces, piece => carrier.lineOf(piece)).values()];
+    const by_piece = groupBy(stated, ({ at }) => at);
+    const copies_of = groupBy(original_of, ([, original]) => original);
+    const partsOf = (pieces: readonly number[]) => [...groupBy(pieces, piece => carrier.lineOf(piece)).values()];
     const along: { parts: number[][]; fields: Statement[][]; end: number | undefined; isWhole: (part: readonly number[]) => boolean }[] = [];
     for (const line of beltLinesOf(before).values()) {
         const stated = line.flatMap(piece => by_piece.get(piece) ?? []);
         for (const piece of line) by_piece.delete(piece);
         if (stated.length === 0) continue;
-        const fields = [...groupedBy(stated, ({ lane, field }) => `${lane}:${field}`).values()];
+        const fields = [...groupBy(stated, ({ lane, field }) => `${lane}:${field}`).values()];
         const { present, staying, away } = remainsOf(line, change, carrier.lineOf);
         for (const piece of staying.every(one => isTouched(one, change)) ? present : away) carrier.turned.add(piece);
         const end = endOf(line, before);
@@ -220,7 +211,7 @@ export function keptBeltNumbers(numbers: Readonly<Record<number, number>> | unde
     const whole_change = { ...change, original_of: new Map<number, number>() };
     const lineOf = linesByPiece(change.after);
     const isStill = (piece: number) => change.after.entity(piece) !== undefined && !isTouched(piece, whole_change);
-    const stands = new Map([...groupedBy(Object.keys(numbers).map(Number).filter(isStill), lineOf)].map(([line, pieces]) => [line, new Set(pieces.map(piece => numbers[piece]))]));
+    const stands = new Map([...groupBy(Object.keys(numbers).map(Number).filter(isStill), lineOf)].map(([line, pieces]) => [line, new Set(pieces.map(piece => numbers[piece]))]));
     const left = new Set<number>();
     for (const line of beltLinesOf(change.before).values()) {
         const { staying, away } = remainsOf(line, whole_change, lineOf);

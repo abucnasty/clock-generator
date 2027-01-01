@@ -1,4 +1,5 @@
 /** The settings that a blueprint holds, by the game's own keys */
+import { pushTo } from "../../common/group-by";
 import type { EntityRecord } from "../../entities/record/all";
 import { kindOf } from "../../entities/record/kinds";
 import { beltLinesOf } from "../../import/belt-lines";
@@ -198,11 +199,7 @@ function indexInserterEndsByTile(standing: Standing, data: EditData): ReadonlyMa
         for (const [vector, side] of [[pickup, "pickup"], [drop, "drop"]] as const) {
             const point = reachedFrom({ position: entity.position, direction }, vector);
             const tile = tileOf(point);
-            const key = tileKey(tile);
-            const list = by_tile.get(key);
-            const end: InserterEndPoint = { inserter: entity.entity_number, point, tile, side };
-            if (list) list.push(end);
-            else by_tile.set(key, [end]);
+            pushTo(by_tile, tileKey(tile), { inserter: entity.entity_number, point, tile, side });
         }
     }
     return by_tile;
@@ -287,12 +284,7 @@ function placedTrackerOf(base_world: BuildWorld) {
     const on_tile = new Map<string, PlacedEntity[]>();
     // `base_world.entities` is already sorted by ascending `entity_number`, matching `world.entityAt` precedence
     for (const entity of base_world.entities) {
-        for (const tile of entity.tiles) {
-            const key = tileKey(tile);
-            const list = on_tile.get(key);
-            if (list) list.push(entity);
-            else on_tile.set(key, [entity]);
-        }
+        for (const tile of entity.tiles) pushTo(on_tile, tileKey(tile), entity);
     }
     const viewWith = (override_number?: number, override_placed?: PlacedEntity): BuildWorld => {
         const override_tiles = override_placed === undefined ? undefined : new Set(override_placed.tiles.map(tileKey));

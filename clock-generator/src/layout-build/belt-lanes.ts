@@ -4,6 +4,7 @@
  * the lanes of a line hold are the import's (import/flows.ts, import/geometry.ts). The rules for the user are in
  * docs/maintainer/entity-records.md.
  */
+import { pushTo } from "../common/group-by";
 import { ItemSet, sameItem, type ItemRef } from "../data/item-ref";
 import type { AssembledWhole } from "../import/assemble";
 import { entitiesByNumber } from "../import/build-entity";
@@ -49,8 +50,7 @@ const itemOf = (whole: WholeLane | undefined): ItemRef | null => whole === undef
 function lanesBefore(world: Whole["world"]): Map<string, [BeltPiece, 1 | 2][]> {
     const before = new Map<string, [BeltPiece, 1 | 2][]>();
     for (const piece of world.pieces) for (const lane of PHYSICAL_LANES) for (const [next, next_lane] of nextLanes(world, piece, lane)) {
-        const key = laneKey(next.entity_number, next_lane);
-        before.set(key, [...before.get(key) ?? [], [piece, lane]]);
+        pushTo(before, laneKey(next.entity_number, next_lane), [piece, lane]);
     }
     return before;
 }

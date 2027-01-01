@@ -5,13 +5,13 @@ import { decodeBlueprintFileBrowser } from "../blueprints/serde-browser";
 import type { StoredBuild } from "../build/build";
 import { LIST_OF } from "../build/edits/places";
 import { BUILD_FORMAT } from "../build/format";
+import { groupBy } from "../common/group-by";
 import type { FactorioData } from "../data/factorio-data-types";
 import { recordKindOf } from "../entities/record/all";
 import { kindOf } from "../entities/record/kinds";
 import { decodeBlueprint } from "../import/decode";
 import type { ImportBuild, ImportInputs, ImportProblem } from "../import/outcome";
 import { withAdditionsOn } from "../layout-build/additions";
-import type { Addition } from "../layout-build/answers";
 import { statementsOfPaste, type PasteChoices } from "../layout-build/of-paste";
 import { typesIn } from "./read";
 
@@ -25,8 +25,7 @@ export function storedBuildOfPaste(text: string, inputs: ImportInputs, build: Im
     const read = readBlueprint(decodeBlueprintFileBrowser(text.trim()).blueprint);
     if (read.kind === "refused") return { kind: "problem", problem: "not-a-blueprint" };
     const { head, additions, numbers } = statementsOfPaste(decoded, inputs, build, data, choices);
-    const additions_at = new Map<number, Addition[]>();
-    for (const addition of additions) additions_at.set(addition.at, [...additions_at.get(addition.at) ?? [], addition]);
+    const additions_at = groupBy(additions, addition => addition.at);
     const typeOf = typesIn(data);
     const entities: StoredBuild["entities"] = [];
     for (const { raw, wired } of read.entities) {
