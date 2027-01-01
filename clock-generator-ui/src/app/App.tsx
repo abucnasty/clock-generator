@@ -5,7 +5,6 @@ import Abc from '@mui/icons-material/Abc';
 import Code from '@mui/icons-material/Code';
 import type { InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
 import { type ItemRef, rateText, entityLabel } from 'clock-generator/light';
-import { BackwardSchedulingComparison } from '@/features/comparison';
 import { GenerationProvider, useCheckAndRun, useSimulationWorker } from '@/features/generation';
 import type { BeltFormData, ConfigFormData } from '@/utils/configForm/formData';
 import { emptyLayoutForm, NO_ROWS_KEY, rowsWaitOf } from '@/utils/configForm/layoutForm';
@@ -56,7 +55,6 @@ import { page_builds } from './pageBuilds';
 import { page_results } from './pageResults';
 import { sameBuildOpening, useBuildViewContext, type BuildContextReady } from './useBuildViewContext';
 import { startingResearch } from './startingResearch';
-import { useComparisonSwitch } from './useComparisonSwitch';
 import { useIntroCard } from './useIntroCard';
 import { useStartupTimeout } from './useStartupTimeout';
 import { useStickyHeaderHeight } from './useStickyHeaderHeight';
@@ -471,7 +469,6 @@ function App() {
         writeDeveloperTools(next);
         announce(next ? ANNOUNCEMENTS.developerToolsOn : ANNOUNCEMENTS.developerToolsOff);
     }, [developer_tools, announce]);
-    const comparison = useComparisonSwitch(showResults);
     const tools_menu_items = useMemo<ToolsMenuItem[]>(() => [
         { key: 'terms', label: TOOLS_MENU.terms, icon: <Abc fontSize="small" />, onClick: setTermsAnchor },
         {
@@ -481,8 +478,7 @@ function App() {
             checked: developer_tools,
             onClick: toggleDeveloperTools,
         },
-        ...comparison.menu_items,
-    ], [developer_tools, toggleDeveloperTools, setTermsAnchor, comparison.menu_items]);
+    ], [developer_tools, toggleDeveloperTools, setTermsAnchor]);
 
     const retire_conversion_ref = useRef<() => void>(() => {});
     const replaced_key_ref = useRef<string | null>(null);
@@ -532,7 +528,7 @@ function App() {
         target_counts, machines_max, destroyedItemNames, eligibleOutputs, fluid_setpoint,
         setpoint_reason, mined_item_names, validation_issues, problems, invalid_rate,
         refused_inserter_ids, refused, layout_wait, layout_blocked_reason, layout_read_failed, checking_for, conversion_pending, retireConversion,
-        busy: page_is_busy, checking, note, primary_action, checked_for_generate,
+        busy, checking, note, primary_action, checked_for_generate,
         handleCancel, handleCheckOnly, handleGenerate, handleSearchDeeper,
         generation_recovery, conversion_recovery, conversion_is_next_step, handleConvertRepeatedUnit,
     } = useCheckAndRun({
@@ -546,8 +542,6 @@ function App() {
     });
     useLayoutEffect(() => { retire_conversion_ref.current = retireConversion; }, [retireConversion]);
     useLayoutEffect(() => { validation_issues_ref.current = validation_issues; }, [validation_issues]);
-    // a run beside the comparison would spoil its times
-    const busy = page_is_busy || comparison.is_comparing;
     const fixOutputRoute = useCallback((machine_id: number, item: ItemRef) => {
         if (!checked_coverage?.refusal
             && navigateToOutputRouteRepair({ kind: 'missing_output_inserter', machine_id, item_name: item },
@@ -767,8 +761,6 @@ function App() {
                         </ConfigurationFocusContext>
 
                         <Box data-build-view="results" data-build-anchor="results" sx={{ display: results_active ? 'block' : 'none' }}>
-                            {IS_PREVIEW_BUILD && comparison.is_on && <BackwardSchedulingComparison config={engine_config} build_key={`${library.current_id} ${config_key}`}
-                                page_is_busy={page_is_busy} blocked_by={(note ?? problems.at(0))?.text ?? null} onRunningChange={comparison.setComparing} />}
                             <ResultsProvider key={library.current_id} active={results_active} simulation={simulation} layout={layout}
                                 install={{ open: install_open, build: install_build, orbits: region_orbits, onOpen: () => setInstallOpen(true), onClose: () => setInstallOpen(false) }}
                                 copy={{ label: copy_label, copied, onCopy: () => { cancelRestore(); copy.request(); } }}

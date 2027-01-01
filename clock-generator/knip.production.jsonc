@@ -116,6 +116,8 @@
     // simulatedWakeUpsByStart: only tests read it
     "src/verification/simulated-recording.ts": ["exports"],
     // clockProofReplayOf and restoreClockProofReplay: only tests read them
-    "src/crafting/assessment/proof-ledger.ts": ["exports"]
+    "src/crafting/assessment/proof-ledger.ts": ["exports"],
+    // byRank: only tests read it
+    "src/crafting/search/rank.ts": ["exports"]
   }
 }

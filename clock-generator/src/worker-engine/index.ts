@@ -6,4 +6,3 @@ export { ordinaryOutputControls } from "../crafting/search/verification/worker-c
 export { openTaskSession } from "../crafting/search/task-session";
 export { withRunBackend, type TaskCounts } from "../crafting/plan/run-backend";
 export { admitBrowser, continueBrowser } from "../search-route";
-export { runBackwardSchedulingAlone } from "../crafting/alternatives/backward-scheduling-alone";

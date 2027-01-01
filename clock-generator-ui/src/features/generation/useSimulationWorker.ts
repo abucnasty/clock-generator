@@ -25,8 +25,7 @@ import { beginManualLongerCheck, failedLongerCheckRun, type LongerCheckRun, type
 import { handleWorkerResponse, type ResponseDeps } from './replies/workerReplies';
 import { createProgressStore } from './progress/generationProgress';
 
-/** `without_last_step` leaves out the strategy that runs after all the others */
-export function useSimulationWorker(storage: ResultsStorage, find = false, without_last_step = false): UseSimulationWorkerResult {
+export function useSimulationWorker(storage: ResultsStorage, find = false): UseSimulationWorkerResult {
     const [is_initialized, setIsInitialized] = useState(false);
     // A ref, so that a read of the kept clocks that began before the workers were ready is not started again.
     const initialized_ref = useRef(false);
@@ -532,12 +531,12 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
         const run_id = ++run_id_ref.current;
         setFindPreviews([]);
         const generation = newGeneration({
-            original, data_revision: data_ref.current, run, run_id, stream_logs, find, without_last_step, pick_rule: rule,
+            original, data_revision: data_ref.current, run, run_id, stream_logs, find, pick_rule: rule,
             previous: shown_ref.current, previous_held: saved_held, held, started_ms,
         });
         generation_ref.current = generation;
         worker.postMessage({ type: 'plan', ...generationRequest(places, generation, worker), findPreviewPass: generation.find_pass } satisfies WorkerRequest);
-    }, [cancelLongerCheck, find, places, without_last_step, replaceGenerationBusy, syncAfterReplace, progress_store, resetDisplayModel, updateResults]);
+    }, [cancelLongerCheck, find, places, replaceGenerationBusy, syncAfterReplace, progress_store, resetDisplayModel, updateResults]);
 
     const validate = useCallback((config: Config): Promise<CheckOutcome> => {
         setErrorRecovery(null);

@@ -284,8 +284,6 @@ export interface Generation {
     generated_for: GeneratedFor;
     pick_rule: PickRule;
     searched_deeper: boolean;
-    /** The strategy that runs last is left out: the comparison runs it alone beside this generation */
-    without_last_step: boolean;
     /** The clock that the user picked while only the strategy that runs last was left. It stays open at the end. */
     pick_in_last_step?: KeptPick;
     core: CoreTally;
@@ -534,7 +532,7 @@ function browserInput(g: Generation, record: Admission): BrowserInput {
 function prepareSearch(generation: Generation, response: PlannedResponse): OrdinaryState {
     const held = heldMatchesWait(generation.held, generation.plan_wait) ? generation.held!.planner : undefined;
     const pass = {
-        tasks: generation.without_last_step ? response.tasks.filter(task => !task.runs_last) : response.tasks, cycle: response.context.window_cycle_ticks, initial: response.context.initial_task_ids,
+        tasks: response.tasks, cycle: response.context.window_cycle_ticks, initial: response.context.initial_task_ids,
         primary_signature: response.primarySignature ?? undefined,
         witness: taktWitnessTaskOf(generation.config, []) ?? undefined,
         output: response.context.output_swing_pass, skipped: response.context.output_swing_skipped,

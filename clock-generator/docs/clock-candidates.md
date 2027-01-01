@@ -184,9 +184,6 @@ On the site, the other clocks are complete while this step runs, with their merg
 complete run of the same build were shown before, it shows those again. If the user selects a clock during this step,
 that clock stays open after the step and only the recommendation changes. **Search deeper** starts over and calculates every step again, including this one.
 
-A preview of the site can compare the strategy with the generator: **Compare with Backward Scheduling** in the ⋮ menu. The comparison runs
-the generator without this step first, and then this strategy alone. The site of the users does not have this item.
-
 ### What it does
 
 An item transfer is one time that items go from one place to the next. An inserter makes a transfer with a swing, and the items of that
