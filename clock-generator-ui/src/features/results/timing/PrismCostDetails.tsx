@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Box, Typography } from '@mui/material';
 import {
     PRISM_1_0_PRICES,
@@ -284,10 +284,37 @@ export interface PrismCostDetailsProps {
     alternatives: readonly ClockAlternativeView[];
     table_rows: readonly ClockTableRow[];
     uncertainty: PrismPickUncertainty | null;
+    /** Everything open at the full width and height, under a heading, for a dialog that scrolls as a whole */
+    expanded?: boolean;
+}
+
+interface CostSectionProps {
+    /** No line to unfold: the children stand there as they are */
+    expanded: boolean;
+    summary: string;
+    open: boolean;
+    onToggle(open: boolean): void;
+    divided?: boolean;
+    children: ReactNode;
+    [data_attribute: `data-${string}`]: string | undefined;
+}
+
+function CostSection({ expanded, divided = false, children, ...disclosure }: CostSectionProps) {
+    const border = divided ? { borderTop: CELL_BORDER } : undefined;
+    if (expanded) return <Box sx={border}>{children}</Box>;
+    return (
+        <Disclosure
+            {...disclosure}
+            sx={{ ...border, '& summary': { fontWeight: 600, fontSize: 13, color: 'var(--studio-title)', py: 0.45 } }}
+        >
+            {children}
+        </Disclosure>
+    );
 }
 
 /**
- * Collapsible Prism 1.0 cost breakdown, side-by-side comparison, uncertainty explanation and approved limits.
+ * Prism 1.0 cost breakdown, side-by-side comparison, uncertainty explanation and approved limits: folded and compact in
+ * Results, or `expanded` in Diagnostics.
  * Reads engine estimates and uncertainty directly without starting worker work or inventing missing zeroes.
  */
 export function PrismCostDetails({
@@ -298,6 +325,7 @@ export function PrismCostDetails({
     alternatives,
     table_rows,
     uncertainty,
+    expanded = false,
 }: PrismCostDetailsProps) {
     const [cost_open, setCostOpen] = useState(false);
     const [limits_open, setLimitsOpen] = useState(false);
@@ -314,15 +342,19 @@ export function PrismCostDetails({
     const doubt_cause = has_price && has_unpriced ? 'both' : has_price ? 'prices' : 'unpriced';
     const max_part_ns = source_estimate ? Math.max(0, ...source_estimate.parts.map(part => part.ns_per_tick)) : 0;
 
+    // only a part with a scroll area of its own needs a stop of the Tab key
+    const scroll_tab_stop = expanded ? undefined : 0;
+
     return (
-        <Box data-prism-details="" sx={{ display: 'grid', gap: 0.5, mb: 0.65, flexShrink: 0 }}>
+        <Box data-prism-details={expanded ? 'expanded' : ''} sx={{ display: 'grid', gridTemplateColumns: expanded ? 'minmax(0, 1fr)' : undefined, gap: expanded ? 1 : 0.5, mb: expanded ? 0 : 0.65, flexShrink: 0 }}>
+            {expanded && <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 700, color: 'var(--studio-title)' }}>Estimated cost</Typography>}
             {show_doubt && (
                 <Box
                     role="note"
                     aria-label="Why Prism marks this pick uncertain"
                     data-prism-uncertainty-reasons={doubt_cause}
                     data-prism-scroll-region=""
-                    tabIndex={0}
+                    tabIndex={scroll_tab_stop}
                     sx={theme => ({
                         px: 1.25,
                         py: 0.65,
@@ -330,9 +362,7 @@ export function PrismCostDetails({
                         border: '1px solid color-mix(in srgb, var(--studio-warning) 42%, transparent)',
                         borderLeft: '3px solid var(--studio-warning)',
                         bgcolor: 'color-mix(in srgb, var(--studio-warning) 9%, transparent)',
-                        maxHeight: 'min(18vh, 130px)',
-                        overflowY: 'auto',
-                        overscrollBehavior: 'contain',
+                        ...(!expanded && { maxHeight: 'min(18vh, 130px)', overflowY: 'auto', overscrollBehavior: 'contain' }),
                         ...SCROLL_REGION_FOCUS_SX,
                         [theme.breakpoints.down('md')]: { maxHeight: 'none', overflowY: 'visible' },
                     })}
@@ -386,26 +416,22 @@ export function PrismCostDetails({
                     py: 0.25,
                     display: 'grid',
                     gridTemplateColumns: 'minmax(0, 1fr)',
-                    maxHeight: 'clamp(140px, 32vh, 290px)',
-                    overflowY: 'auto',
-                    overscrollBehavior: 'contain',
+                    ...(!expanded && { maxHeight: 'clamp(140px, 32vh, 290px)', overflowY: 'auto', overscrollBehavior: 'contain' }),
                     [theme.breakpoints.down('md')]: { maxHeight: 'none', overflowY: 'visible' },
                 })}
             >
-                <Disclosure
+                <CostSection
+                    expanded={expanded}
                     summary="Estimated cost"
                     open={cost_open}
                     onToggle={setCostOpen}
                     data-prism-cost-disclosure=""
-                    sx={{
-                        '& summary': { fontWeight: 600, fontSize: 13, color: 'var(--studio-title)', py: 0.45 },
-                    }}
                 >
-                    {cost_open && <Box
+                    {(expanded || cost_open) && <Box
                         data-prism-scroll-region=""
                         role="region"
                         aria-label="Estimated cost details"
-                        tabIndex={0}
+                        tabIndex={scroll_tab_stop}
                         sx={{
                             pb: 1,
                             pt: 0.35,
@@ -628,25 +654,26 @@ export function PrismCostDetails({
                             </>
                         )}
                     </Box>}
-                </Disclosure>
+                </CostSection>
 
-                <Disclosure
+                <CostSection
+                    expanded={expanded}
+                    divided
                     summary="What Prism does not know"
                     open={limits_open}
                     onToggle={setLimitsOpen}
                     data-prism-limits-disclosure=""
-                    sx={{
-                        borderTop: CELL_BORDER,
-                        '& summary': { fontWeight: 600, fontSize: 13, color: 'var(--studio-title)', py: 0.45 },
-                    }}
                 >
-                    {limits_open && <Box
+                    {(expanded || limits_open) && <Box
                         role="region"
                         aria-label="What Prism does not know"
                         data-prism-scroll-region=""
-                        tabIndex={0}
-                        sx={{ pb: 0.85, pt: 0.25, ...SCROLL_REGION_FOCUS_SX }}
+                        tabIndex={scroll_tab_stop}
+                        sx={{ pb: 0.85, pt: expanded ? 0.85 : 0.25, ...SCROLL_REGION_FOCUS_SX }}
                     >
+                        {expanded && <Typography variant="subtitle2" component="h4" sx={{ fontSize: 12.5, fontWeight: 700, color: 'var(--studio-title)', mb: 0.4 }}>
+                            What Prism does not know
+                        </Typography>}
                         <Box
                             component="ul"
                             sx={{
@@ -663,7 +690,7 @@ export function PrismCostDetails({
                             ))}
                         </Box>
                     </Box>}
-                </Disclosure>
+                </CostSection>
             </Box>
         </Box>
     );

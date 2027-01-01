@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import type { Config } from 'clock-generator/browser';
 import {
     estimatePrismClock,
@@ -715,6 +715,56 @@ describe('Prism cost details and uncertainty explanation', () => {
             expect(tickInput()).toBe(0);
             expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
         }
+    });
+
+    it('shows the estimated cost expanded in Diagnostics for the selected and compared clock, and only under Prism', async () => {
+        const results = (ranking_model: RankingModelId) => <TimingResults
+            active
+            alternatives={[
+                makeClock({ id: 'clock-a', wake_ups: 630, counts: WORKED_A_COUNTS }),
+                makeClock({ id: 'clock-b', wake_ups: 732, counts: WORKED_B_COUNTS }),
+                makeClock({ id: 'clock-c', wake_ups: 900, counts: countsOf({ input_wake_ups: 3600, deciders: 10, counters: 1 }) }), // 179.80 ns/tick
+            ]}
+            selected_index={1}
+            onSelect={() => {}}
+            recommended_index={null}
+            ranking_model={ranking_model}
+            config={build}
+            running={false}
+            details={<p>Other diagnostics</p>}
+            search={null}
+            pending={[]}
+        />;
+        const { user, rerender } = show(results(PRISM_RANKING_MODEL.short_name), { names: game_names });
+        const openDiagnostics = async () => {
+            await user.click(screen.getByRole('button', { name: 'Diagnostics' }));
+            return screen.getByRole('dialog', { name: /Diagnostics/ });
+        };
+        const totalOf = (dialog: HTMLElement) => within(within(dialog).getByRole('table', { name: /estimated cost breakdown/i }))
+            .getByRole('rowheader', { name: /Total of priced costs/ }).closest('tr')!.textContent;
+
+        // readable at once: no disclosure to open, and the reasons and limits stand beside the numbers
+        let dialog = await openDiagnostics();
+        expect(within(dialog).getByRole('heading', { name: 'Estimated cost' })).toBeTruthy();
+        expect(dialog.querySelector('details[data-prism-cost-disclosure], details[data-prism-limits-disclosure]')).toBeNull();
+        expect(totalOf(dialog)).toContain('142.95169.1−26.15');
+        expect(within(dialog).getByRole('note', { name: 'Why Prism marks this pick uncertain' })).toBeTruthy();
+        expect(within(dialog).getByRole('table', { name: /Unpriced items/ })).toBeTruthy();
+        expect(within(dialog).getByText(/does not predict your UPS/)).toBeTruthy();
+        expect(within(dialog).getByText('Other diagnostics')).toBeTruthy();
+        // the folded section of Results stays folded
+        expect(document.querySelector<HTMLDetailsElement>('details[data-prism-cost-disclosure]')!.open).toBe(false);
+
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        await user.click(screen.getByRole('button', { name: 'Compare…' }));
+        await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /#3/ }));
+        dialog = await openDiagnostics();
+        expect(totalOf(dialog)).toContain('142.95179.8−36.85');
+
+        rerender(results(RANKING_MODEL.short_name));
+        expect(within(dialog).queryByRole('heading', { name: 'Estimated cost' })).toBeNull();
+        expect(within(dialog).getByText('Other diagnostics')).toBeTruthy();
     });
 
     it('does not mislabel a qualifying Axiom winner as Prism #2 when plain table rank #1 fails the output wait', async () => {
