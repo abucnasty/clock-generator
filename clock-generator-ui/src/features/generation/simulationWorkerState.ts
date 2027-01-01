@@ -3,7 +3,7 @@ import { BrowserAttempt } from './browserAttempt';
 import type { InternalError } from '@/utils/internalError';
 import type { ValidationDiagnostic } from '@/utils/buildValidation';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
-import { followChange, withLongerRun, canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, outputSwingLimitInsights, qualifiesAtOutputWait, type OrdinaryState, type OrdinaryTicket, type RankingModelId, type RatedClockLoss, type SelectedClockCheck, fillsAreObserved, REGION_LAYER_LABEL, TAKT_WITNESS_MAKER } from 'clock-generator/light';
+import { followChange, withLongerRun, canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, proofRequested, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, outputSwingLimitInsights, qualifiesAtOutputWait, type OrdinaryState, type OrdinaryTicket, type RankingModelId, type RatedClockLoss, type SelectedClockCheck, fillsAreObserved, REGION_LAYER_LABEL, TAKT_WITNESS_MAKER } from 'clock-generator/light';
 import type { FindPreviewTracker } from 'clock-generator/light';
 import type { CraftingMachineData, DispatchTicket, ProofIdentity, RecipeLookup, WorkerRequest, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, TaskCompletedResponse } from '@/worker/types';
 import type { ClockAlternativeRunView, ClockAlternativeView, FuelViewData, ShiftOptionsView, GenerationAssumptions, LongerCheckOutcome } from '@/worker/resultTypes';
@@ -295,6 +295,36 @@ export function endCore(generation: Generation, workers: { forEach(visit: (worke
     console.info(`${CORE_LOG_PREFIX} ${JSON.stringify(coreSummaryOf(generation.core, performance.now(), outcome, ranking_model))}`);
 }
 
+
+const NO_PROOF_WORKERS: ReadonlySet<Worker> = new Set();
+
+/**
+ * Workers that must stay alive while `generation` has a priced proof requested because each is the
+ * sole owner of an unpriced ledger for a clock still on the active generation's list (including
+ * merged-window views and untightened fallbacks while tightening is unchecked).
+ */
+export function proofWorkersToKeep(
+    generation: Generation | null,
+    owners: WeakMap<ProofIdentity, Worker>,
+): ReadonlySet<Worker> {
+    if (!generation || !proofRequested(generation.config, {}) || !generation.search || generation.search.status === 'next-pass') {
+        return NO_PROOF_WORKERS;
+    }
+    const kept = new Set<Worker>();
+    const keepClocks = (clocks: readonly (ClockAlternativeView | undefined)[]) => {
+        for (const clock of clocks) {
+            if (clock?.proofIdentity === undefined) continue;
+            const owner = owners.get(clock.proofIdentity);
+            if (owner !== undefined) kept.add(owner);
+        }
+    };
+    keepClocks(rankedGeneration(generation, false).alternatives);
+    keepClocks(rankedGeneration(generation, true).alternatives);
+    if (generation.untightened !== undefined) {
+        for (const run of generation.untightened) keepClocks(proofClocksOf(run));
+    }
+    return kept;
+}
 
 export function setProofOwners(owners: WeakMap<ProofIdentity, Worker>, worker: Worker, run: ClockAlternativeRunView | null): void {
     for (const clock of proofClocksOf(run)) {

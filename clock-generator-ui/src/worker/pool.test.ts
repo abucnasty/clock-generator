@@ -135,6 +135,47 @@ describe('WorkerPlaces', () => {
         expect(places.acquireForCheck()).toBeUndefined();
     });
 
+    it('tries starting a free one-place pool only once when a fresh check fails to start a worker', () => {
+        const start = vi.fn(() => {
+            throw new Error('worker blocked');
+        });
+        const places = new WorkerPlaces<FakeWorker, string>(start, 1);
+
+        expect(places.acquireForCheck()).toBeUndefined();
+        expect(start).toHaveBeenCalledTimes(1);
+        expect(places.snapshot()).toEqual([{ status: 'free' }]);
+    });
+
+    it('starts a free place for generation before sharing a validation-only worker, and falls back if creation fails', () => {
+        let allow_start = true;
+        const { start } = makeFactory();
+        const places = new WorkerPlaces<FakeWorker, string>(() => (allow_start ? start() : undefined), 2);
+
+        const checker = places.acquireForCheck()!;
+        places.markReady(checker);
+        expect(places.snapshot()).toEqual([
+            { status: 'busy', worker: checker, work: { activity: null, checking: true }, ready: true },
+            { status: 'free' },
+        ]);
+
+        // With slot 0 busy on validation and slot 1 free, generation starts slot 1 rather than queuing behind validation.
+        const next_pass = places.acquireForNextPassPlan()!;
+        expect(next_pass).not.toBe(checker);
+        expect(places.isPlanner(next_pass)).toBe(true);
+
+        // When slot 1 is free again and worker creation fails, generation shares the validation-only worker without failing.
+        places.release(next_pass);
+        places.freeFailedStart(next_pass);
+        allow_start = false;
+        expect(places.acquireForNextPassPlan()).toBe(checker);
+        expect(places.snapshot()[0]).toEqual({
+            status: 'busy',
+            worker: checker,
+            work: { activity: { kind: 'plan' }, checking: true },
+            ready: true,
+        });
+    });
+
     it('treats free places as capacity, starts a worker on demand, and reports none only when no worker can start', () => {
         let allow_start = true;
         const { start } = makeFactory();
@@ -288,6 +329,81 @@ describe('WorkerPlaces', () => {
         });
         single.finishProof(only);
         expect(single.snapshot()[0]).toEqual({ status: 'idle', worker: only });
+    });
+
+    it('stops unprotected idle places after 2 seconds, including places that finish starting or checking afterwards, and clears timers on end', () => {
+        vi.useFakeTimers();
+        try {
+            const { start } = makeFactory();
+            const places = new WorkerPlaces<FakeWorker, string>(start);
+            places.initialize(4, () => ({ worker: start(), ready: Promise.resolve() }));
+            const initial: FakeWorker[] = [];
+            places.forEachLive(worker => initial.push(worker));
+            const [w1, w2, w3, w4] = initial;
+            places.markReady(w1);
+            places.markReady(w2);
+            places.markReady(w3);
+            // Leave w4 in `starting` state until after 2 seconds.
+
+            const kept = new Set<FakeWorker>([w2]);
+            expect(places.beginGenerationPlan(() => kept)).toBe(w1);
+            places.resetAvailableOrder();
+            // Assign task to w3 (highest ready/idle available_order below starting w4? No, w4 is available too, so pick w3 after w1 releases):
+            // Release w1, acquire two tasks so w3 stays busy and w1 (slot 0) becomes idle.
+            const t1 = places.acquireForTask('t1')!;
+            const t2 = places.acquireForTask('t2')!;
+            places.release(w1);
+            places.release(t1); // w4 back to starting (not ready yet)
+            expect(t2).toBe(w3);
+
+            vi.advanceTimersByTime(1999);
+            expect(w1.terminate).not.toHaveBeenCalled();
+
+            // At 2,000 ms: w1 (slot 0, idle & unprotected) stops; w2 (protected), w3 (busy), w4 (starting) stay.
+            vi.advanceTimersByTime(1);
+            expect(w1.terminate).toHaveBeenCalledOnce();
+            expect(w2.terminate).not.toHaveBeenCalled();
+            expect(w3.terminate).not.toHaveBeenCalled();
+            expect(w4.terminate).not.toHaveBeenCalled();
+
+            // w4 finishes startup while idle-stop is active -> immediately stopped.
+            places.markReady(w4);
+            expect(w4.terminate).toHaveBeenCalledOnce();
+
+            // Slot 0 is free: a check starts a worker in slot 0, stays busy until finished, then stops once idle.
+            const checker = places.acquireForCheck()!;
+            expect(checker).not.toBe(w1);
+            places.markReady(checker);
+            expect(checker.terminate).not.toHaveBeenCalled();
+            places.finishCheck(checker);
+            expect(checker.terminate).toHaveBeenCalledOnce();
+
+            // Ending generation clears protection and stops remaining idle workers (w3), keeping an active proof (w2).
+            places.release(w3);
+            places.markProof(w2);
+            places.endGeneration();
+            expect(w3.terminate).toHaveBeenCalledOnce();
+            expect(w2.terminate).not.toHaveBeenCalled();
+
+            // Starting a short generation and ending it before 2 s cancels the timer.
+            places.finishProof(w2);
+            const plan2 = places.beginGenerationPlan()!;
+            places.forEachLive(worker => places.markReady(worker));
+            places.release(plan2);
+            vi.advanceTimersByTime(1000);
+            places.endGeneration();
+            vi.advanceTimersByTime(5000);
+            const live: FakeWorker[] = [];
+            places.forEachLive(worker => live.push(worker));
+            expect(live).toHaveLength(4);
+
+            // terminateAll clears a pending timer cleanly.
+            places.beginGenerationPlan();
+            places.terminateAll();
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
 
