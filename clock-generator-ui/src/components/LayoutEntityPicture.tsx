@@ -58,6 +58,8 @@ interface LayoutEntityPictureProps {
     keep_center_on_resize?: boolean;
     /** Keep a single selected entity's footprint inside stage edges and clear of covers (locator, zoom buttons) once per selection or stage resize */
     keep_selection_in_view?: boolean;
+    /** Whether the owner shows the picture in full screen: with `keep_selection_in_view`, a change of it leaves the view where the user had moved it away from the selection */
+    full_screen?: boolean;
     /** Hold each square at its page position across non-window frame moves/resizes (editor picture only) */
     hold_screen_place?: boolean;
     /** The locator is a map that moves the view and shows the selection */
@@ -129,7 +131,7 @@ const RING = [{ colour: FOCUS_RING, width: 3 }];
  * layers and tools (utils/layoutTools.ts). It draws on up to three canvases, so that each is drawn only for what changed:
  * the entities, then what stands still over them (layers, selection, tool, focus), then the layers that move.
  */
-export function LayoutEntityPicture({ scene, selection, quiet_selection = false, onSelectionChange, onSelectSame, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onSizeChange, onFitted, zoom_slot, show_locator = true, hide_fit = false, slot_only = false, hold_fit = true, keep_center_on_resize = false, keep_selection_in_view = false, hold_screen_place = false, map = false, removal = null, onRemovalHandled, ref }: LayoutEntityPictureProps) {
+export function LayoutEntityPicture({ scene, selection, quiet_selection = false, onSelectionChange, onSelectSame, labelOf, tool = null, layers = NO_LAYERS, answers, look = DEFAULT_LOOK, height, view: owned, onViewChange, onSizeChange, onFitted, zoom_slot, show_locator = true, hide_fit = false, slot_only = false, hold_fit = true, keep_center_on_resize = false, keep_selection_in_view = false, full_screen = false, hold_screen_place = false, map = false, removal = null, onRemovalHandled, ref }: LayoutEntityPictureProps) {
     const icons = useRouteIcons();
     const freeze_view_ref = useRef(false);
     const at = useLayoutCamera({ scene, height, view: owned, onViewChange, onSizeChange, zoom_slot, hold_fit, show_locator, keep_center_on_resize, hold_screen_place, freeze_view_ref: keep_selection_in_view ? freeze_view_ref : undefined });
@@ -426,6 +428,16 @@ export function LayoutEntityPicture({ scene, selection, quiet_selection = false,
         return () => cancelAnimationFrame(request);
     }, [has_moving]);
 
+    // The full screen state that `measured` is of. A new observer always reports once, also where the size stays the same, and
+    // together with the one that measures the frame: so the new size and the end of the change come in one commit.
+    const [laid_out_full_screen, setLaidOutFullScreen] = useState(full_screen);
+    useLayoutEffect(() => {
+        if (!keep_selection_in_view || frame === null || laid_out_full_screen === full_screen || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(() => setLaidOutFullScreen(full_screen));
+        observer.observe(frame);
+        return () => observer.disconnect();
+    }, [keep_selection_in_view, frame, laid_out_full_screen, full_screen]);
+
     // Event-driven framing when `keep_selection_in_view` is set; Layout editor (`!keep_selection_in_view`) keeps its existing ring path.
     const kept = useRef<{ ring: TileRect; camera: RouteCamera; size: ViewSize; place_key: string; win_key: string } | null>(null);
     const single_selected_key = useMemo(() => {
@@ -451,6 +463,8 @@ export function LayoutEntityPicture({ scene, selection, quiet_selection = false,
                 focus: focus_target,
                 selected: selected_target,
                 size: measured !== null ? size : undefined,
+                camera,
+                full_screen_changing: laid_out_full_screen !== full_screen,
             });
             framing_ref.current = step.state;
             if (step.frame !== null) {
@@ -479,7 +493,7 @@ export function LayoutEntityPicture({ scene, selection, quiet_selection = false,
         setView(next);
     // `uncovered` and `showInView` follow from the scene, the camera and the size
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [keep_selection_in_view, ring, by_keys, walks, focus, cursor, single_selected_key, measured, camera, size, scene]);
+    }, [keep_selection_in_view, ring, by_keys, walks, focus, cursor, single_selected_key, measured, camera, size, scene, full_screen, laid_out_full_screen]);
 
     // ---- the pointer
     const pointerOf = (event: PointerEvent<HTMLDivElement>, phase: ToolPointer['phase'], camera_override?: RouteCamera): ToolPointer => {

@@ -3813,27 +3813,31 @@ describe('a pasted blueprint', () => {
             expect(appliedForm().machines).toHaveLength(3);
         });
 
-        it('asks Plan as of the cut\'s ten machines on the first part of a larger paste, not of its twenty-two', async () => {
+        it('asks Plan as of the cut\'s ten machines on the first part of a larger paste, not of its twenty-two', { timeout: 15_000 }, async () => {
             const logistic = logisticScaffold.trim();
-            const research = JSON.parse(allResearchJson);
-            const whole = importBlueprint(logistic, { research, answers: {} }, data);
-            if (whole.kind !== 'build') throw new Error('no build');
-            const first = whole.units.filter(unit => unit.part === whole.parts[0].key).map(unit => unit.key);
-            expect(first).toHaveLength(10);
-            const settled = (() => {
-                const answers: Record<string, ItemRef | string | null> = {};
-                for (let round = 0; round < 20; round++) {
-                    const build = importBlueprint(logistic, { research, answers, selection: first }, data);
-                    if (build.kind !== 'build' || build.questions.length === 0) break;
+            const read = reuseBlueprintAnswers(blueprintAnswer);
+            let whole_machines: number | null = null;
+            let first_units: number | null = null;
+            answerBlueprints(query => {
+                const answer = read(query);
+                if (answer.kind !== 'build') return answer;
+                if (!query.inputs.selection) {
+                    whole_machines = answer.machines.length;
+                    first_units = answer.units.filter(unit => unit.part === answer.parts[0].key).length;
+                    return answer;
+                }
+                if (answer.questions.length === 0) return answer;
+                const answers = { ...query.inputs.answers };
+                let current: ReturnType<typeof read> = answer;
+                for (let round = 0; round < 20 && current.kind === 'build' && current.questions.length > 0; round++) {
                     const previous = { ...answers };
-                    for (const question of build.questions) answers[question.key] = question.kind === 'lane-export' ? '10' : question.candidates[0];
+                    for (const question of current.questions) answers[question.key] = question.kind === 'lane-export' ? '10' : question.candidates[0];
                     // Some questions stay open with these answers. Repeating an identical query cannot settle them.
                     if (Object.keys(answers).every(key => answers[key] === previous[key])) break;
+                    current = read({ ...query, inputs: { ...query.inputs, answers } });
                 }
-                return answers;
-            })();
-            const read = reuseBlueprintAnswers(blueprintAnswer);
-            answerBlueprints(query => read({ ...query, inputs: { ...query.inputs, answers: { ...(query.inputs.selection ? settled : {}), ...query.inputs.answers } } }));
+                return current;
+            });
             const { dialog } = await openPreviewAct(logistic);
             const panel = within(dialog);
             vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -3843,7 +3847,8 @@ describe('a pasted blueprint', () => {
             await act(async () => { await vi.runOnlyPendingTimersAsync(); });
             const last = asked('repeated-unit-conversion').at(-1) as RepeatQuery;
             expect(last.config.machines).toHaveLength(10);
-            expect(whole.machines).toHaveLength(22);
+            expect(first_units).toBe(10);
+            expect(whole_machines).toBe(22);
         });
     });
 

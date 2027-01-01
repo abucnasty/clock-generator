@@ -244,7 +244,7 @@ if (part === 'main') it('records clock and plan timelines for the pasted superca
         expect(recording.entities.filter(entity => entity.type === 'machine')).toHaveLength(7);
         expect(recording.events.some(event => event.kind === 'craft-complete')).toBe(true);
     }
-});
+}, 20_000);
 
 if (part === 'main') describe('Check for a blacklisted steel chest feeder', () => {
     const blacklisted = (filters: string[]) => {

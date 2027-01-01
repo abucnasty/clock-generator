@@ -575,8 +575,8 @@ export function TimingResults(props: TimingResultsProps) {
                 '& .MuiInputAdornment-root svg': { fontSize: 11 } }} />
         <Typography variant="caption" sx={{ display: 'inline-grid', fontFamily: MONO, fontVariantNumeric: 'tabular-nums',
             whiteSpace: 'nowrap', color: 'var(--studio-quiet)', fontSize: 11.5, '& > span': { gridArea: '1 / 1' } }}>
-            <span>/ {end} · {secondsText(tick)}</span>
-            <span aria-hidden="true" style={{ visibility: 'hidden' }}>/ {end} · {longest_tick_time}</span>
+            <span>/ {loop_end} · {secondsText(tick)}</span>
+            <span aria-hidden="true" style={{ visibility: 'hidden' }}>/ {loop_end} · {longest_tick_time}</span>
         </Typography>
     </Box>;
 
@@ -713,7 +713,7 @@ export function TimingResults(props: TimingResultsProps) {
                 </Box>}
                 <Box data-timing-view="" sx={{ flex: dock_under ? '0 1 auto' : 1, maxHeight: dock_under ? '56%' : undefined, minHeight: 0, display: 'flex', flexDirection: 'column', ...(is_flow ? { overflowY: 'auto' } : {}), [down]: { flex: 'none', maxHeight: 'none' } }}>
                     {is_replay && props.build_picture ? (
-                        <LayoutReplay active={active} picture={props.build_picture} config={config} recording={rec_a} status={status_a} error={recording_error_a}
+                        <LayoutReplay active={active} running={props.running} picture={props.build_picture} config={config} recording={rec_a} status={status_a} error={recording_error_a}
                             identity={request_a_key} tick={tick} onTick={setTick}
                             clock_label={B && tags ? `${tags.a}: ${strategyNameOf(A)}` : undefined} />
                     ) : is_flow ? <>

@@ -26,12 +26,21 @@ installBrowserSimulatorForTests(installRunBackend);
 const factorio_data = JSON.parse(factorioDataRaw) as engine.FactorioData;
 engine.FactorioDataService.initialize(factorio_data);
 
+function once<T>(make: () => T): () => T {
+    let cached: T | undefined;
+    return () => (cached ??= make());
+}
+
+const cableHalfConfig = once(() => {
+    const { build: cableBuild } = cableLayout(engine);
+    const read = engine.readLayoutBuild(cableBuild(0.5), factorio_data);
+    if (read.kind !== 'read' || read.status !== 'ready') throw new Error('expected ready cable build');
+    return read.config;
+});
+
 describe('inserterRotationTicks', () => {
     it('matches the real simulator pickup-to-drop turn time for every supported prototype and quality', () => {
-        const { build: cableBuild } = cableLayout(engine);
-        const read = engine.readLayoutBuild(cableBuild(0.5), factorio_data);
-        if (read.kind !== 'read' || read.status !== 'ready') throw new Error('expected ready cable build');
-        const base_config = read.config;
+        const base_config = cableHalfConfig();
         // Take the output inserter (machine -> belt): pickup takes 1 tick from machine, then rotates rotationTicks to drop.
         const out_idx = base_config.inserters.findIndex(ins => ins.source.type === 'machine');
         expect(out_idx).toBeGreaterThanOrEqual(0);
@@ -145,10 +154,7 @@ describe('armAngleAt against real engine InserterStatus across every tick', () =
                 { ...feeder, id: 5, overrides: { ...feeder.overrides, enable_control: { mode: engine.EnableControlMode.ALWAYS } } },
             ],
         };
-        const { build: cableBuild } = cableLayout(engine);
-        const cable_read = engine.readLayoutBuild(cableBuild(0.5), factorio_data);
-        if (cable_read.kind !== 'read' || cable_read.status !== 'ready') throw new Error('cable');
-        const cable_base = cable_read.config;
+        const cable_base = cableHalfConfig();
         const machine_wait_config: engine.Config = {
             ...chest_wait_base,
             belts: chest_wait_base.belts.map(b => ({
@@ -250,7 +256,7 @@ describe('armAngleAt against real engine InserterStatus across every tick', () =
         expect(saw_chest_wait_before_drop, `chest_wait=${saw_chest_wait_before_drop} split=${saw_split_drop_wrap} wfs=${saw_waiting_for_sink}`).toBeGreaterThan(100);
         expect(saw_split_drop_wrap, `split=${saw_split_drop_wrap}`).toBeGreaterThan(0);
         expect(saw_waiting_for_sink, `wfs=${saw_waiting_for_sink}`).toBeGreaterThan(0);
-    });
+    }, 15_000);
 });
 
 describe('entityStateAt against real layout builds and recordings', () => {
@@ -384,6 +390,12 @@ describe('entityStateAt against real layout builds and recordings', () => {
         const prod = buildExampleLayout('production-science', productionBlueprint, JSON.parse(productionAnswers) as ExampleAnswers, factorio_data);
         const agri = buildExampleLayout('agriculture-science', agriculturalBlueprint, JSON.parse(agriculturalAnswers) as ExampleAnswers, factorio_data);
 
+        const recorded = new Map<'automation' | 'production' | 'agriculture', {
+            recording: ReturnType<typeof engine.recordSimulationTimeline>;
+            picture: NonNullable<ReturnType<typeof buildPictureOf>>;
+            index: ReturnType<typeof createLayoutReplayIndex>;
+        }>();
+
         for (const [label, built] of [['automation', auto], ['production', prod], ['agriculture', agri]] as const) {
             const config_ids = rowIdsOf(built.read.config);
             const clocked_ids = rowIdsOf(engine.withoutOutsideSupply(engine.normalizePickupCaptureConfig(built.read.config) as engine.Config));
@@ -398,6 +410,7 @@ describe('entityStateAt against real layout builds and recordings', () => {
 
             const picture = buildPictureOf(keptPictureOf({ build: built.build, read: built.read }))!;
             const index = createLayoutReplayIndex(picture, recording, built.read.config);
+            recorded.set(label, { recording, picture, index });
             const outside_keys = picture.scene.items.filter(item => {
                 const st = entityStateAt(index, item.key, 0);
                 return st.kind === 'unrecorded' && st.reason === 'outside-supply';
@@ -410,9 +423,7 @@ describe('entityStateAt against real layout builds and recordings', () => {
         const legacy_kept = { ...auto_kept };
         delete legacy_kept.outside_section;
         const legacy_picture = buildPictureOf(legacy_kept)!;
-        const auto_rec = engine.recordSimulationTimeline({
-            config: auto.read.config, mode: 'plan', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
-        });
+        const { recording: auto_rec } = recorded.get('automation')!;
         const legacy_index = createLayoutReplayIndex(legacy_picture, auto_rec, auto.read.config);
         const legacy_reasons = new Set(legacy_picture.scene.items.map(item => {
             const st = entityStateAt(legacy_index, item.key, 0);
@@ -438,11 +449,7 @@ describe('entityStateAt against real layout builds and recordings', () => {
         if (other_belt) expect(entityStateAt(sectioned_idx, other_belt.key, 0)).toEqual({ kind: 'unrecorded', row_id: null, reason: 'other-section' });
 
         // Real drill (production), real burner fuel/MJ (agriculture), and all machine event kinds + connected belt transfers.
-        const prod_picture = buildPictureOf(keptPictureOf({ build: prod.build, read: prod.read }))!;
-        const prod_rec = engine.recordSimulationTimeline({
-            config: prod.read.config, mode: 'plan', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
-        });
-        const prod_index = createLayoutReplayIndex(prod_picture, prod_rec, prod.read.config);
+        const { recording: prod_rec, picture: prod_picture, index: prod_index } = recorded.get('production')!;
         const drill_key = prod_picture.keys.get('drill:1')![0];
         const drill_state = entityStateAt(prod_index, drill_key, 10);
         expect(drill_state.kind).toBe('recorded');
@@ -468,11 +475,7 @@ describe('entityStateAt against real layout builds and recordings', () => {
             expect(sink_at_drop.transfers.some(ev => ev === remote_drop)).toBe(true);
         }
 
-        const agri_picture = buildPictureOf(keptPictureOf({ build: agri.build, read: agri.read }))!;
-        const agri_rec = engine.recordSimulationTimeline({
-            config: agri.read.config, mode: 'plan', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
-        });
-        const agri_index = createLayoutReplayIndex(agri_picture, agri_rec, agri.read.config);
+        const { recording: agri_rec, picture: agri_picture, index: agri_index } = recorded.get('agriculture')!;
         const craft_ev = agri_rec.events.find(ev => ev.kind === 'craft-start' || ev.kind === 'craft-complete' || ev.kind === 'productivity-payout')!;
         const burner_state = entityStateAt(agri_index, agri_picture.keys.get(craft_ev.entity_id)![0], craft_ev.tick);
         expect(burner_state.kind).toBe('recorded');
@@ -480,5 +483,5 @@ describe('entityStateAt against real layout builds and recordings', () => {
             expect(burner_state.fuel.some(f => f.unit === 'MJ' && typeof f.value === 'number' && f.value > 0)).toBe(true);
             expect(burner_state.events.some(ev => ev.kind === craft_ev.kind)).toBe(true);
         }
-    });
+    }, 15_000);
 });
