@@ -316,6 +316,25 @@ function useLaneClick(place: RefObject<HTMLElement | null>, on: boolean) {
     }, [place, on, picture, entityOf, scene]);
 }
 
+function useIsDragging(place: RefObject<HTMLElement | null>): boolean {
+    const [dragging, setDragging] = useState(false);
+    useEffect(() => {
+        const element = place.current?.closest<HTMLElement>('[data-layout-picture]');
+        if (!element) return;
+        const onDown = () => setDragging(true);
+        const onUp = () => setDragging(false);
+        element.addEventListener('pointerdown', onDown, true);
+        window.addEventListener('pointerup', onUp, true);
+        window.addEventListener('pointercancel', onUp, true);
+        return () => {
+            element.removeEventListener('pointerdown', onDown, true);
+            window.removeEventListener('pointerup', onUp, true);
+            window.removeEventListener('pointercancel', onUp, true);
+        };
+    }, [place]);
+    return dragging;
+}
+
 const beltOf = (entity: EditorEntity | null): EntityOf<'belt'> | null => entity?.kind === 'belt' ? entity : null;
 
 /** The whole way of a belt (or one followed lane) with what stands at it: of the one pointed at, else the selected one */
@@ -328,6 +347,7 @@ export function RouteOverlay() {
     useLaneClick(place, tool === null);
     const reduced_motion = useReducedMotion();
     const page_hidden = usePageHidden();
+    const dragging = useIsDragging(place);
     const [first] = pointed;
     // what is in hand is looked at then, also where it is a piece of the belt itself
     const belt = tool !== null ? null : hovered ?? beltOf(first === undefined ? null : entityOf(first)) ?? beltOf(selected);
@@ -341,7 +361,7 @@ export function RouteOverlay() {
     const other_tracks = useMemo(() => route === null || route.lane === null ? [] : tracksForLane(route.pieces, route.lane === 1 ? 2 : 1), [route]);
     const show_arrows = route !== null && look.belts.motion;
     const zoom_shows_arrows = camera !== null && camera.zoom * LAYOUT_TILE_PX >= 6;
-    const animate_arrows = show_arrows && zoom_shows_arrows && !reduced_motion && !page_hidden;
+    const animate_arrows = show_arrows && zoom_shows_arrows && !reduced_motion && !page_hidden && !dragging;
 
     useLayoutEffect(() => {
         const context = canvas.current === null ? null : contextOf(canvas.current, picture_size);
