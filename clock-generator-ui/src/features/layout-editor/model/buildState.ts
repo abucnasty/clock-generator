@@ -222,6 +222,7 @@ interface BlockingSource {
     hasEntity: (entity_number: number) => boolean;
     shownNumber: (entity_number: number) => number;
     machineName: (entity_number: number) => string;
+    chestName: (entity_number: number) => string;
     entityNumberOf: (issue: BuildStateValidationItem) => number | null;
     setpoint: Parameters<typeof layoutTakesSetpoint>[0] & { item: unknown };
     validation_problems: readonly BuildStateValidationItem[];
@@ -322,6 +323,18 @@ function blockingStateFrom(source: BlockingSource): BuildState {
             key: `silo:${entity_number}`,
             kind: 'problem',
             text: IMPORT_CAUSE_WORDS.layoutAutomaticSilo(name),
+            target: live ? { kind: 'layout-entity', entity_number } : null,
+            entity_number: live ? entity_number : null,
+            ...(live && { mention_name: name }),
+        });
+    }
+    for (const { entity_number, kind, loader_fed } of source.blockers.unsourced_chests) {
+        const live = source.hasEntity(entity_number);
+        const name = source.chestName(entity_number);
+        add({
+            key: `unsourced:${entity_number}`,
+            kind: 'problem',
+            text: IMPORT_CAUSE_WORDS.unsourcedChest(name, kind, loader_fed),
             target: live ? { kind: 'layout-entity', entity_number } : null,
             entity_number: live ? entity_number : null,
             ...(live && { mention_name: name }),
@@ -471,9 +484,9 @@ export function buildStateOf(
     if (read.kind === 'failed') {
         const failed = blockingStateFrom({
             is_empty: false, read_state: 'failed', read_error: `The build could not be read: ${read.message}`, read_ready: false,
-            notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
+            notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], unsourced_chests: [], paste_causes: [], stated_contradictions: [] },
             has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false,
-            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', entityNumberOf: () => null,
+            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', chestName: () => 'the chest', entityNumberOf: () => null,
             setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel, names: options.names ?? NO_NAMES,
         });
         return options.reading ? { kind: 'reading', previous: failed.kind === 'problems' ? failed.problems : [] } : failed;
@@ -481,9 +494,9 @@ export function buildStateOf(
     if (read.kind === 'refused') {
         const refused = blockingStateFrom({
             is_empty: false, read_state: 'refused', read_error: read.reason, read_ready: false,
-            notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
+            notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], unsourced_chests: [], paste_causes: [], stated_contradictions: [] },
             has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false,
-            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', entityNumberOf: () => null,
+            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', chestName: () => 'the chest', entityNumberOf: () => null,
             setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel, names: options.names ?? NO_NAMES,
         });
         return options.reading ? { kind: 'reading', previous: refused.kind === 'problems' ? refused.problems : [] } : refused;
@@ -491,9 +504,9 @@ export function buildStateOf(
     if (read.kind === 'problem') {
         const problem = blockingStateFrom({
             is_empty: false, read_state: 'problem', read_error: BLUEPRINT_PROMPTS[read.problem].text, read_ready: false,
-            notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
+            notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], unsourced_chests: [], paste_causes: [], stated_contradictions: [] },
             has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false,
-            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', entityNumberOf: () => null,
+            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', chestName: () => 'the chest', entityNumberOf: () => null,
             setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel, names: options.names ?? NO_NAMES,
         });
         return options.reading ? { kind: 'reading', previous: problem.kind === 'problems' ? problem.problems : [] } : problem;
@@ -520,6 +533,7 @@ export function buildStateOf(
             missing_circuit_recipes: read.build.missing_circuit_recipes ?? [],
             requester_blockers: read.build.requester_blockers ?? [],
             silo_blockers: read.build.silo_blockers ?? [],
+            unsourced_chests: read.build.unsourced_chests ?? [],
             paste_causes: read.build.paste_causes ?? [],
             stated_contradictions: read.build.stated_contradictions ?? [],
         },
@@ -531,6 +545,12 @@ export function buildStateOf(
         machineName: entity_number => {
             const id = read.numbers.machines[entity_number];
             return id === undefined ? 'the machine' : entityLabel('machine', id);
+        },
+        chestName: entity_number => {
+            const id = shownNumber(entity_number);
+            const prototype = build.entities.find(entity => entity.entity_number === entity_number)?.prototype
+                ?? read.build.entities.find(entity => entity.entity_number === entity_number)?.name;
+            return prototype === 'infinity-chest' ? `Infinity chest ${id}` : chestLabel({ id, type: prototype });
         },
         entityNumberOf: issue => entityNumberOfValidation(issue, read, options.entities, options.all_validation_issues),
         setpoint,
@@ -559,6 +579,7 @@ export function buildStateFromFacts({
         || facts.blockers.missing_circuit_recipes.length > 0
         || facts.blockers.requester_blockers.length > 0
         || facts.blockers.silo_blockers.length > 0
+        || facts.blockers.unsourced_chests.length > 0
         || facts.blockers.paste_causes.length > 0
         || facts.blockers.stated_contradictions.length > 0;
     const has_machines_in_read = entities.some(entity => entity.kind === 'machine' && entity.row !== null);
@@ -576,6 +597,11 @@ export function buildStateFromFacts({
         hasEntity: entity_number => entityOf(entity_number) !== null,
         shownNumber: entity_number => entityOf(entity_number)?.id ?? entity_number,
         machineName: entity_number => entityOf(entity_number)?.label ?? entityLabel('machine', entity_number),
+        chestName: entity_number => {
+            const entity = entityOf(entity_number);
+            const id = entity?.id ?? entity_number;
+            return entity?.prototype === 'infinity-chest' ? `Infinity chest ${id}` : chestLabel({ id, type: entity?.prototype });
+        },
         entityNumberOf: issue => entityNumberOfValidation(issue, null, entities, validation_issues),
         setpoint: {
             item: setpoint.item ?? null,

@@ -331,6 +331,7 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
         paste_causes: outcome.paste_causes,
         ...(outcome.requester_blockers && { requester_blockers: outcome.requester_blockers }),
         ...(outcome.silo_blockers && { silo_blockers: outcome.silo_blockers }),
+        ...(outcome.unsourced_chests && { unsourced_chests: outcome.unsourced_chests }),
         ...(outcome.circuit_recipe_choices && { circuit_recipe_choices: outcome.circuit_recipe_choices }),
         ...(outcome.missing_circuit_recipes && { missing_circuit_recipes: outcome.missing_circuit_recipes }),
         read: outcome.read,

@@ -497,7 +497,7 @@ export interface PastedEntities {
  * and shows. It gives no guidance and picks no machine: the blueprint names each one.
  */
 export type PastedBlueprint = PastedEntities
-    & Pick<ImportBuild, 'questions' | 'notes' | 'read' | 'ignored' | 'research' | 'copy_offset' | 'layout' | 'shared_lanes' | 'single_item_lanes' | 'entities' | 'speeds' | 'units' | 'parts' | 'products' | 'selection' | 'missing_circuit_recipes' | 'circuit_recipe_choices' | 'requester_blockers' | 'silo_blockers' | 'fluid_products' | 'paste_causes' | 'setpoint_refusal' | 'removed_entities'>
+    & Pick<ImportBuild, 'questions' | 'notes' | 'read' | 'ignored' | 'research' | 'copy_offset' | 'layout' | 'shared_lanes' | 'single_item_lanes' | 'entities' | 'speeds' | 'units' | 'parts' | 'products' | 'selection' | 'missing_circuit_recipes' | 'circuit_recipe_choices' | 'requester_blockers' | 'silo_blockers' | 'unsourced_chests' | 'fluid_products' | 'paste_causes' | 'setpoint_refusal' | 'removed_entities'>
     & { whole: PastedWhole | null };
 
 

@@ -1109,6 +1109,7 @@ function readSnapshot(): ReadSnapshot {
     const blockers = (build.missing_circuit_recipes?.length ?? 0)
         + (build.requester_blockers?.length ?? 0)
         + (build.silo_blockers?.length ?? 0)
+        + (build.unsourced_chests?.length ?? 0)
         + (build.paste_causes?.length ?? 0)
         + (build.stated_contradictions?.length ?? 0)
         + questions.filter(q => q.kind === 'belt-addition' || isBlockingQuestion(q)).length;
@@ -1285,7 +1286,7 @@ it.each([
             await check('remove second infinity filter', r => expect(infOf(r)?.filters?.map(f => f.name)).toEqual(['iron-plate']));
             await click(inSettings().getByRole('button', { name: /Filter 1: Iron plate/i }));
             await click(within(await screen.findByRole('dialog', { name: 'Choose a chest filter' })).getByRole('button', { name: 'Clear slot' }));
-            await check('remove last infinity filter', r => expect(infOf(r)?.filters).toEqual([]), /no filter maintains stock above 0/i);
+            await check('remove last infinity filter', r => expect(infOf(r)?.filters).toEqual([]), /removes what it gets and supplies nothing/i);
         },
     },
     {
@@ -1502,7 +1503,7 @@ it.each([
             await check('type -> electric-mining-drill in clear space', r => {
                 expect(r.prototype).toBe('electric-mining-drill');
                 expect(r.position).toEqual({ x: 1.5, y: 1.5 });
-            });
+            }, /Left out: it drops into nothing the site reads\./);
             await chooseSelectOption(inSettings(), 'Drill type', /Big mining drill/);
             await check('type -> big-mining-drill in clear space', r => {
                 expect(r.prototype).toBe('big-mining-drill');
@@ -1513,7 +1514,7 @@ it.each([
             await check('undo restores electric-mining-drill', r => {
                 expect(r.prototype).toBe('electric-mining-drill');
                 expect(r.position).toEqual({ x: 1.5, y: 1.5 });
-            });
+            }, /Left out: it drops into nothing the site reads\./);
             const reloaded = await reloadPage();
             await selectEntity(reloaded, 1);
             expect(savedEntity(1).prototype).toBe('electric-mining-drill');
@@ -1524,7 +1525,7 @@ it.each([
         kind: 'burner-mining-drill',
         make: () => {
             const b = makeBuild([
-                at('burner-mining-drill', 2, 2, { direction: 8 }), // 1: 2x2 even-sized, drops south onto (1.5, 3.5)
+                at('burner-mining-drill', 1, 2, { direction: 8 }), // 1: 2x2 even-sized, drops south onto (1.5, 3.5)
                 at('steel-chest', 1.5, 3.5),
                 at('stack-inserter', 1.5, 4.5, { direction: 0 }),
                 at('electric-furnace', 1.5, 6.5),
@@ -1767,4 +1768,100 @@ it('clears buffer chest slot_limit back to full slots in List while pending or f
     await act(async () => { now().undo(); });
     await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
     expect(await chestRowSettingsText(3)).toBe('Storage size 48');
+});
+
+it('shows unsourced and removing containers as blocking problems in the Layout view until supplied', async () => {
+    const wagon_build = makeBuild([
+        at('cargo-wagon', 0, 1.5, { orientation: 0 }), // 1: emptied, nothing fills it
+        at('stack-inserter', 1.5, 1.5, { direction: 12 }), // 2
+        at('assembling-machine-3', 3.5, 1.5), // 3
+        at('stack-inserter', 5.5, 1.5, { direction: 12 }), // 4
+        at('infinity-chest', 6.5, 1.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }), // 5
+    ], setValues([3], { recipe: 'iron-gear-wheel' }));
+    const wagonNow = await openBuild({
+        ...wagon_build,
+        setpoint: { ...wagon_build.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
+    });
+    expect(wagonNow().build_state.kind).toBe('problems');
+    expect(document.body.textContent).toMatch(/Cargo wagon 1 is emptied, and nothing in the build puts items into it\./);
+    await selectEntity(wagonNow, 1);
+    expect(inSettings().getByText(/Cargo wagon 1 is emptied, and nothing in the build puts items into it\./)).toBeTruthy();
+
+    cleanup();
+    (EDITOR_PARTS as EditorPart[]).length = own_parts;
+    localStorage.clear();
+    sessionStorage.clear();
+
+    const removing_build = makeBuild([
+        at('infinity-chest', 1.5, -0.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }), // 1: removes everything
+        at('stack-inserter', 1.5, 0.5, { direction: 0 }), // 2
+        at('assembling-machine-3', 1.5, 2.5), // 3
+        at('stack-inserter', 1.5, 4.5, { direction: 0 }), // 4
+        at('infinity-chest', 1.5, 5.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }), // 5
+    ], setValues([3], { recipe: 'iron-gear-wheel' }));
+    const removingNow = await openBuild({
+        ...removing_build,
+        setpoint: { ...removing_build.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
+    });
+    expect(removingNow().build_state.kind).toBe('problems');
+    expect(document.body.textContent).toMatch(/Infinity chest 1 is emptied, but it removes what it gets and supplies nothing\./);
+    await selectEntity(removingNow, 1);
+    expect(document.querySelector('[data-unsupplied-chest]')?.textContent).toMatch(/removes what it gets and supplies nothing/i);
+});
+
+it('refuses a loader-only-fed chest with a loader message and keeps at-most 100 on the page and after reload', async () => {
+    const loader_build = makeBuild([
+        at('turbo-transport-belt', -2.5, 1.5, { direction: 4 }),
+        at('turbo-transport-belt', -1.5, 1.5, { direction: 4 }),
+        at('turbo-loader', 0, 1.5, { direction: 4, type: 'input' }),
+        at('steel-chest', 1.5, 1.5), // 4: filled only by the loader
+        at('stack-inserter', 2.5, 1.5, { direction: 12 }),
+        at('assembling-machine-3', 4.5, 1.5),
+        at('stack-inserter', 6.5, 1.5, { direction: 12 }),
+        at('infinity-chest', 7.5, 1.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
+    ], setValues([6], { recipe: 'iron-gear-wheel' }));
+    const loaderNow = await openBuild({
+        ...loader_build,
+        setpoint: { ...loader_build.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
+    });
+    expect(loaderNow().build_state.kind).toBe('problems');
+    expect(document.body.textContent).toMatch(/only a loader fills it\. Loaders are not modelled as a supply\. Replace the loader with an inserter, or use an infinity chest that supplies its item\./);
+
+    cleanup();
+    (EDITOR_PARTS as EditorPart[]).length = own_parts;
+    localStorage.clear();
+    sessionStorage.clear();
+
+    const at_most_build = makeBuild([
+        at('infinity-chest', 1.5, -0.5, {
+            infinity_settings: {
+                remove_unfiltered_items: false,
+                filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-most' }],
+            },
+        }), // 1
+        at('stack-inserter', 1.5, 0.5, { direction: 0 }),
+        at('assembling-machine-3', 1.5, 2.5),
+        at('stack-inserter', 1.5, 4.5, { direction: 0 }),
+        at('infinity-chest', 1.5, 5.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
+    ], setValues([3], { recipe: 'iron-gear-wheel' }));
+    const atMostNow = await openBuild({
+        ...at_most_build,
+        setpoint: { ...at_most_build.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
+    });
+    expect(atMostNow().build_state.kind).toBe('problems');
+    expect(document.body.textContent).toMatch(/Infinity chest 1 is emptied, but it removes what it gets and supplies nothing\./);
+    await selectEntity(atMostNow, 1);
+    expect(document.querySelector('[data-at-most-infinity]')?.textContent).toMatch(/Iron plate: at most 100/);
+    expect(savedEntity(1).infinity_settings).toEqual({
+        remove_unfiltered_items: false,
+        filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-most' }],
+    });
+    // Reload keeps "at-most 100" intact in storage and on the page.
+    const reloaded = await reloadPage();
+    await selectEntity(reloaded, 1);
+    expect(document.querySelector('[data-at-most-infinity]')?.textContent).toMatch(/Iron plate: at most 100/);
+    expect(savedEntity(1).infinity_settings).toEqual({
+        remove_unfiltered_items: false,
+        filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-most' }],
+    });
 });

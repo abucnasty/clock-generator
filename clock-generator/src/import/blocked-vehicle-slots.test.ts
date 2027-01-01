@@ -2,11 +2,9 @@
  * Blocked vehicle inventory slots (`no-item` and `deconstruction-planner`) mark slots that take no item.
  * Importing item flows must ignore those markers while preserving genuine slot filters and the cargo wagon red bar.
  *
- * Known interim outcomes kept outside this focused fix until container supply rules change:
+ * Known interim outcome kept outside this focused fix until downstream inference changes:
  * - A blocked slot beside a genuine filter for another item and free slots loses its clock when supplied with a
  *   different item, because the marker no longer hides the genuine filter from downstream inference.
- * - An inventory where every slot is blocked gains a clock when supplied with plates, matching a cargo wagon with
- *   red bar 0.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -163,11 +161,13 @@ describe("blocked vehicle slots during item-flow import", () => {
             expect(checkOf(build)).toContain("missing input inserter for 'iron-plate'");
         });
 
-        it("accepts a car whose 80 slots are all blocked when supplied with iron plates (accepted interim outcome)", () => {
+        it("refuses a car whose 80 slots are all blocked even when supplied with iron plates", () => {
             const all_blocked = Array.from({ length: 80 }, (_, index) => slotFilter(index + 1, marker));
             const build = imported(plateVehicleToGear("car", all_blocked));
-            expect(beltItemsOf(build)).toEqual(["iron-plate"]);
-            expect(checkOf(build)).toBeNull();
+            expect(build.unsourced_chests).toEqual([{ entity_number: 3, kind: "sourced" }]);
+            expect(checkOf(build)).toBe(
+                "Car 2 is emptied, and nothing in the build puts items into it. Add an inserter, a drill or a recycler that fills it, or use an infinity chest that supplies its item.",
+            );
         });
     });
 
@@ -177,11 +177,18 @@ describe("blocked vehicle slots during item-flow import", () => {
             ["deconstruction-planner behind bar", [slotFilter(3, "deconstruction-planner")], 2],
             ["iron-plate filter before bar", [slotFilter(1, "iron-plate")], 2],
             ["copper-plate filter behind bar", [slotFilter(3, "copper-plate")], 2],
-            ["red bar at 0", [], 0],
         ] as const)("keeps %s unchanged", (_label, filters, bar) => {
             const build = imported(plateVehicleToGear("cargo-wagon", [...filters], bar));
             expect(beltItemsOf(build)).toEqual(["iron-plate"]);
             expect(checkOf(build)).toBeNull();
+        });
+
+        it("refuses red bar at 0 even when supplied with iron plates", () => {
+            const build = imported(plateVehicleToGear("cargo-wagon", [], 0));
+            expect(build.unsourced_chests).toEqual([{ entity_number: 3, kind: "sourced" }]);
+            expect(checkOf(build)).toBe(
+                "Cargo wagon 2 is emptied, and nothing in the build puts items into it. Add an inserter, a drill or a recycler that fills it, or use an infinity chest that supplies its item.",
+            );
         });
     });
 });

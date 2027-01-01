@@ -159,7 +159,7 @@ export function shownChestOf(
     const details_lists: ShownChestList[] = stale_type ? [] : is_infinity
         ? [{
             name: 'Filters',
-            lines: infinity.rows.map(({ item, count }) => ({ item, text: `stock ${count}` })),
+            lines: infinity.rows.map(({ item, count, mode }) => ({ item, text: mode === 'at-most' ? `at most ${count}` : `stock ${count}` })),
         }]
         : is_rocket_silo
             ? [{

@@ -14,6 +14,7 @@ import { researchForPlan } from '@/utils/importReduction';
 import { formDataToConfig, withMachineValues } from '@/utils/configForm/configMapping';
 import { remapGroundInserters } from '@/utils/configForm/repeatedUnitConversion';
 import { namesOfEnds, namesOfRefusal, type NamedEntity } from '@/utils/entityMentions';
+import { chestLabel } from '@/utils/entityLabel';
 import { pictureOf } from '@/utils/questionLayoutFeed';
 import { PASTE_INTO_LAYOUT } from '@/utils/wayIn';
 import { lineUnderHand, pictureNumberOf, toEntityNumber, type MessageEntity } from '@/utils/selectionIds';
@@ -90,6 +91,12 @@ export function useImportPreviewState({ current_form, current_target, item_names
             missing_circuit_recipes: blueprint.pasted.missing_circuit_recipes,
             requester_blockers: blueprint.pasted.requester_blockers,
             silo_blockers: blueprint.pasted.silo_blockers,
+            unsourced_chests: blueprint.pasted.unsourced_chests,
+            chestName: number => {
+                const entity = blueprint.pasted.entities.find(entry => entry.entity_number === number);
+                const id = pictureNumberOf(blueprint.pasted, number);
+                return entity?.name === 'infinity-chest' ? `Infinity chest ${id}` : chestLabel({ id, type: entity?.name });
+            },
             pictureNumber: number => pictureNumberOf(blueprint.pasted, number),
             choosing_product: product_mode && !current_product ? (section_product_mode ? 'section' : 'blueprint') : undefined } : null;
     // the paste's own causes, with no split: the split's candidate rests on these, so it cannot read its own

@@ -11,6 +11,7 @@ import { DEFAULT_INSERTER_QUALITY, InserterType } from "../entities/inserter/met
 import { BeltPickupSinkError, BeltPickupSinkInserter, itemsFixKeepsFilters } from "./errors";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { chestAcceptsItem } from "./chest-acceptance";
+import { unsourcedContainersProblem } from "./container-supply";
 import { recipeForItemTransfers } from "./output-transfer";
 import { filtersExclude } from "./inserter-filters";
 import { beltPickupItemsOf, filterRowsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoItem, namedRows } from "./belt-buffer";
@@ -780,4 +781,6 @@ export function assertInsertersInScope(config: BeltPickupSinkConfig): void {
     if (belt_to_non_machine) throw belt_to_non_machine;
     const problem = insertersScopeProblem(config);
     if (problem) throw new Error(problem);
+    const unsourced = unsourcedContainersProblem(config);
+    if (unsourced) throw new Error(unsourced);
 }

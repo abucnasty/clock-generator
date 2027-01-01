@@ -419,12 +419,14 @@ export function ContainerGeneralTab({ entity }: { entity: EditorEntity }) {
 function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
     const { build, edit, edit_data, facts, view } = useBuildEditor();
     const { item_names_composite } = useConfigurationState();
+    const { itemLabel } = useGameNames();
     const stack_sizes = useItemStackSizes();
     const disabled = view === 'diagram';
     const category = containerCategoryOf(entity.prototype);
     const max_slots = prototypeSlotCountOf(entity.prototype, entity.quality, edit_data);
     const unused = unusedChestFieldsOf(entity, facts);
     const is_unsupplied = facts.unsupplied_chests.has(entity.entity_number);
+    const unsourced_chest = facts.blockers.unsourced_chests.find(entry => entry.entity_number === entity.entity_number);
     const is_loader_fed = facts.loader_fed_chests.has(entity.entity_number);
     const is_circuit_requests = facts.circuit_requests.has(entity.entity_number);
     const known_items = useMemo(() => {
@@ -473,7 +475,9 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
         : category === 'requester'
             ? 'Inserters take from it, and it has no active requested item or incoming supply. Add a requested item, or add an incoming inserter, drill, or recycler.'
             : category === 'infinity'
-                ? 'Inserters take from it, and no filter maintains stock above 0. Set a stock above 0, or add an incoming supply.'
+                ? unsourced_chest?.kind === 'nothing'
+                    ? 'Inserters take from it, but it removes what it gets and supplies nothing. Set a count above 0 for the item it shall supply, or remove the inserter that empties it.'
+                    : 'Inserters take from it, and no filter maintains stock above 0. Set a stock above 0, or add an incoming supply.'
                 : can_requester && !non_normal_inferred
                     ? 'Inserters take from it, and nothing puts items in. Add an incoming inserter, drill, or recycler, or change Type to a requester chest and add a requested item.'
                     : can_requester && non_normal_inferred
@@ -601,8 +605,12 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
                 />
             </InfinityChestSettings>
             <Typography variant="caption" color="textSecondary">
-                Stock above 0 supplies that item; 0 removes it. With removal off and no filters, a belt pickup uses it as a 48-slot buffer.
+                Stock above 0 (&ldquo;at least&rdquo; or &ldquo;exactly&rdquo;) supplies that item; 0 or &ldquo;at most&rdquo; supplies nothing. With removal off and no filters, a belt pickup uses it as a 48-slot buffer.
             </Typography>
+            {infinity_rows.rows.some(entry => entry.mode === 'at-most') && <Typography data-at-most-infinity="" variant="caption" color="textSecondary">
+                Mode &ldquo;at most&rdquo; (supplies nothing):{' '}
+                {infinity_rows.rows.filter(entry => entry.mode === 'at-most').map(entry => `${itemLabel(entry.item)}: at most ${entry.count}`).join('; ')}.
+            </Typography>}
             {infinity_rows.ignored.length > 0 && <Typography data-ignored-infinity="" variant="caption" color="textSecondary">
                 Not counted and kept untouched:{' '}
                 {infinity_rows.ignored.map(entry => `${entry.item ?? 'Empty filter'} (${entry.quality}, ×${entry.count})`).join('; ')}.

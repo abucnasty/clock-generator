@@ -38,7 +38,7 @@ function makeFacts(overrides: Partial<BuildFacts> = {}): BuildFacts {
         research_bonuses: null,
         read_state: 'current',
         read_error: null,
-        blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
+        blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], unsourced_chests: [], paste_causes: [], stated_contradictions: [] },
         circuit_recipes: new Map(),
         circuit_filters: new Map(),
         circuit_requests: new Set(),
@@ -92,7 +92,7 @@ describe('questionState ordering, pending transitions, and read errors', () => {
         const by_number = new Map(entities.map(entity => [entity.entity_number, entity]));
         const facts = makeFacts({
             questions: [output_q, drill_q, belt_q],
-            blockers: { missing_circuit_recipes: [40], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
+            blockers: { missing_circuit_recipes: [40], requester_blockers: [], silo_blockers: [], unsourced_chests: [], paste_causes: [], stated_contradictions: [] },
             circuit_recipes: new Map([[40, ['iron-gear-wheel']]]),
         });
         const ordered = allQuestionsOf(facts, n => by_number.get(n) ?? null);
@@ -125,6 +125,7 @@ describe('collectIssues, ground pickups, unused statements, and future stated bl
                 missing_circuit_recipes: [],
                 requester_blockers: [{ entity_number: 77, reason: 'circuit' }], // entity 77 no longer in entities
                 silo_blockers: [],
+                unsourced_chests: [],
                 paste_causes: [],
                 stated_contradictions: [{
                     entity_number: 10, lane: 1, field: 'stack_size', value: 4,

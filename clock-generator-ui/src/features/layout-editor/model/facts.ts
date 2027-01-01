@@ -83,7 +83,7 @@ export interface BuildFacts {
     /** Plain reason when `read_state` is `failed`, `refused` or `problem`; null otherwise */
     read_error: string | null;
     /** What no answer to a question settles and what keeps the build from a clock, as `pasteBlockers` words it */
-    blockers: Required<Pick<ImportBuild, 'missing_circuit_recipes' | 'requester_blockers' | 'silo_blockers' | 'paste_causes' | 'stated_contradictions'>>;
+    blockers: Required<Pick<ImportBuild, 'missing_circuit_recipes' | 'requester_blockers' | 'silo_blockers' | 'unsourced_chests' | 'paste_causes' | 'stated_contradictions'>>;
     /** The recipes to choose from for each machine whose recipe a circuit sets */
     circuit_recipes: ReadonlyMap<number, readonly string[]>;
     /** Inserters whose filters a circuit sets (from the open build); `true` when a circuit answer is stated, `false` when using the blueprint fallback */
@@ -204,6 +204,10 @@ function unsuppliedChestsOf(read: LayoutBuildRead | null): ReadonlySet<number> {
     };
     checkView(read.build, false);
     if (read.build.whole != null) checkView(read.build.whole, true);
+    for (const { entity_number } of read.build.unsourced_chests ?? []) unsupplied.add(entity_number);
+    for (const { entity_number } of read.build.whole?.unsourced_chests ?? []) {
+        if (!active_entities.has(entity_number)) unsupplied.add(entity_number);
+    }
     for (const entity_number of read.unsupplied_requesters ?? []) unsupplied.add(entity_number);
     return unsupplied;
 }
@@ -264,7 +268,7 @@ export function readEntityTypeMapOf(read: LayoutBuildRead | null): ReadonlyMap<n
 function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null = read, is_empty = false): Omit<BuildFacts, 'beltOf' | 'has_section' | 'circuit_filters' | 'circuit_requests'> {
     const {
         notes = [], ignored = [], shared_lanes = [], single_item_lanes = [], research, units = [], parts = [], products = [], speeds = [], selection,
-        circuit_recipe_choices = [], missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], paste_causes = [],
+        circuit_recipe_choices = [], missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], unsourced_chests = [], paste_causes = [],
         stated_contradictions = [], ground_inserters: read_ground_inserters = [], whole, layout,
     }: Partial<ImportBuild> = read?.build ?? {};
     const all_ground_inserters = whole?.ground_inserters ?? read_ground_inserters;
@@ -347,7 +351,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         read_state,
         read_ready,
         read_error,
-        blockers: { missing_circuit_recipes, requester_blockers, silo_blockers, paste_causes, stated_contradictions },
+        blockers: { missing_circuit_recipes, requester_blockers, silo_blockers, unsourced_chests, paste_causes, stated_contradictions },
         circuit_recipes: new Map(circuit_recipe_choices.map(({ entity_number, options }) => [entity_number, options])),
         ground_inserters: new Map(all_ground_inserters.map(({ entity_number, end, connected }) => [
             entity_number,

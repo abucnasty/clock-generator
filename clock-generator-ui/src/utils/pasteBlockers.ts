@@ -7,7 +7,7 @@ import { BLUEPRINT_FAILED_PROMPT, entitiesByNumber, IMPORT_CAUSE_WORDS, pasteCau
 
 /** A reason Import stays off, in its words; `progress` where it is a wait, not a fault */
 interface ImportCause {
-    code: 'failed' | 'circuit-recipe' | 'requester' | 'silo' | ImportBuild['paste_causes'][number]['code'] | 'questions' | 'lane-rate' | 'product' | 'asking' | 'geometry' | 'crossings' | 'setpoint' | 'nothing';
+    code: 'failed' | 'circuit-recipe' | 'requester' | 'silo' | 'unsourced-chest' | ImportBuild['paste_causes'][number]['code'] | 'questions' | 'lane-rate' | 'product' | 'asking' | 'geometry' | 'crossings' | 'setpoint' | 'nothing';
     text: string;
     progress: boolean;
     /** The entity of the paste that the words name */
@@ -27,10 +27,13 @@ export interface PasteState {
         missing_circuit_recipes?: readonly number[];
         requester_blockers?: ImportBuild['requester_blockers'];
         silo_blockers?: ImportBuild['silo_blockers'];
+        unsourced_chests?: ImportBuild['unsourced_chests'];
         paste_causes?: ImportBuild['paste_causes'];
         choosing_product?: 'section' | 'blueprint';
         /** The number the picture shows for an entity of the paste, which the words call it by (`pictureNumberOf`) */
         pictureNumber?: (entity_number: number) => number;
+        /** Display name of a container entity in the paste */
+        chestName?: (entity_number: number) => string;
     } | null;
     itemLabel?: (item: string | ItemRef) => string;
     /** The crossings of this preview are acknowledged */
@@ -63,6 +66,10 @@ export function pasteBlockers({ preview, writes_setpoint, blueprint, acknowledge
     for (const { entity_number } of blueprint?.silo_blockers ?? []) {
         const name = chestLabel({ id: shown(entity_number), type: 'rocket-silo' });
         causes.push({ code: 'silo', text: IMPORT_CAUSE_WORDS.automaticSilo(name), progress: false, names: [{ name, entity: { entity_number } }] });
+    }
+    for (const { entity_number, kind, loader_fed } of blueprint?.unsourced_chests ?? []) {
+        const name = blueprint?.chestName?.(entity_number) ?? chestLabel({ id: shown(entity_number) });
+        causes.push({ code: 'unsourced-chest', text: IMPORT_CAUSE_WORDS.unsourcedChest(name, kind, loader_fed), progress: false, names: [{ name, entity: { entity_number } }] });
     }
     for (const cause of blueprint?.paste_causes ?? []) {
         const said = { ...cause, entity_number: shown(cause.entity_number) };

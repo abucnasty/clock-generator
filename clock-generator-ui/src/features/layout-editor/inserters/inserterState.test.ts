@@ -48,7 +48,7 @@ const emptyFacts = (overrides: Partial<BuildFacts> = {}): BuildFacts => ({
     research_bonuses: null,
     read_state: 'current',
     read_error: null,
-    blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
+    blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], unsourced_chests: [], paste_causes: [], stated_contradictions: [] },
     circuit_recipes: new Map(),
     circuit_filters: new Map(),
     circuit_requests: new Set(),
