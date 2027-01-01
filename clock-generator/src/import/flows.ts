@@ -10,7 +10,7 @@
  * Tiles, directions and lanes are as in `world.ts`.
  */
 import { pushTo } from '../common/group-by';
-import { decodedItemRef } from '../config/chest-filters';
+import { decodedItemRef, slotFilterRowStanding } from '../config/chest-filters';
 import { entitiesByNumber, ofKind, type BuildEntity } from './build-entity';
 import { effectiveBurnerFuels } from './burner-fuels';
 import { ITEM_QUALITIES, ItemSet, isItemRef, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
@@ -92,9 +92,8 @@ export function flowsOf(
         const open = protoOf(n) === "cargo-wagon" ? inventory?.bar ?? Infinity : Infinity;
         for (const f of inventory?.filters ?? []) {
             if (f.index > open) continue;
-            if (f.item === undefined || (f.comparator ?? "=") !== "=") continue;
-            const key = decodedItemRef(f.item, f.quality);
-            if (key !== undefined) set.add(key);
+            const standing = slotFilterRowStanding(f);
+            if (standing.kind === "counts") set.add(standing.item);
         }
         return set;
     };
