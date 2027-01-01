@@ -14,6 +14,7 @@ import { useBuildEditor } from '../editorPart';
 import { useFieldDraftState } from '../inserters/inserterDrafts';
 import type { LaneNumber, StatedBelt, StatedLane } from '../model/belts';
 import type { EditorEntity } from '../model/entities';
+import { shownLaneFactOf } from '../model/entityShown';
 import { calculatedValueOf, isClearedLaneField, resolvedFieldOf } from '../model/resolved';
 import { revealQuestion } from '../questions/revealBus';
 import { useTypedStep } from '../useTypedStep';
@@ -344,9 +345,7 @@ function BeltLaneSection({
     const end_cleared = isClearedLaneField(entity, facts, 'lane_end', lane);
     const calc_end = end_is_set
         ? calculatedValueOf(end_field) ?? undefined
-        : end_cleared && end_field.calculated.kind === 'calculated'
-            ? end_field.calculated.value ?? undefined
-            : lane_fact?.end ?? row_lane?.lane_end?.kind;
+        : shownLaneFactOf(end_field, end_cleared, lane_fact?.end, row_lane?.lane_end?.kind, has_secondary).value;
     const end_conflict = beltConflictFor(facts, belt, 'lane_end', lane);
 
     // 6. Sharing
@@ -357,9 +356,9 @@ function BeltLaneSection({
     const sharing_cleared = isClearedLaneField(entity, facts, 'sharing', lane);
     const calc_sharing = sharing_is_set
         ? calculatedValueOf(sharing_field) ?? undefined
-        : sharing_cleared && sharing_field.calculated.kind === 'calculated'
-            ? sharing_field.calculated.value ?? undefined
-            : copies > 1 ? (lane_fact?.sharing ?? row_lane?.sharing) : undefined;
+        : copies > 1
+            ? shownLaneFactOf(sharing_field, sharing_cleared, lane_fact?.sharing, row_lane?.sharing).value
+            : undefined;
     const sharing_conflict = beltConflictFor(facts, belt, 'sharing', lane);
     const sharing_question = facts.questions.find(question =>
         question.kind === 'lane-sharing' && question.subject.entity_number === belt.line);

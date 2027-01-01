@@ -1240,3 +1240,128 @@ it('clears single-copy and multi-copy lane sharing without stale values while a 
     expect(beltLaneFactsInDetails(1)['Sharing']).toBe('Per copy automatic');
     expect(document.querySelector('[data-belt-role]')?.textContent).toBe('input belt · each copy has its own');
 });
+
+it('preserves reader input-lane counts, Details, and belt Role when lane_end or sharing statements are unused or untouched', async () => {
+    // Case 1: secondary setpoint wins over stated lane_end: 'dead_end' -> reader keeps 1 dead end · 1 infinite across current, pending, failed, and reread
+    const export_base = makeBuild([
+        at('turbo-transport-belt', 0.5, 0.5, { direction: 4 }), // 1
+        at('turbo-transport-belt', 1.5, 0.5, { direction: 4 }), // 2
+        at('stack-inserter', 1.5, 1.5, { direction: 0 }), // 3
+        at('assembling-machine-3', 1.5, 3.5), // 4
+    ], setValues([4], { recipe: 'iron-gear-wheel' }),
+    setBeltAdditions(1, {
+        lane_1: { item: itemRef('iron-plate'), export_rate: 12, lane_end: 'dead_end' },
+        lane_2: { item: null },
+    }));
+    const now1 = await openBuild({
+        ...export_base,
+        setpoint: { ...export_base.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
+    });
+    const assertExportReader = () => {
+        expect(document.querySelector('[data-input-lanes]')?.textContent).toContain('1 dead end · 1 infinite');
+        expect(document.querySelector('[data-belt-role]')?.textContent).toBe('input belt');
+        expect(beltLaneFactsInDetails(1)['Lane end']).toBeUndefined();
+        expect(beltLaneFactsInDetails(1)['Consumed']).toBe('12/s');
+    };
+    await openBeltDetails(/^Details of Belt 1\b/);
+    await waitFor(assertExportReader, SLOW);
+    await clickView('Layout');
+    await selectEntity(now1, 1);
+    expect(inSettings().getByText('input belt')).not.toBeNull();
+
+    const pending_export = holdBeltRead();
+    await act(async () => { now1().edit(setBeltAdditions(1, { lane_1: { lane_end: undefined } })); });
+    expect(now1().facts.read_state).toBe('reading');
+    expect(inSettings().getByText('input belt')).not.toBeNull();
+    await openBeltDetails(/^Details of Belt 1\b/);
+    assertExportReader();
+
+    await act(async () => { pending_export.fail(); });
+    await waitFor(() => expect(now1().facts.read_state).toBe('failed'), SLOW);
+    assertExportReader();
+    await clickView('Layout');
+    expect(inSettings().getByText('input belt')).not.toBeNull();
+
+    await act(async () => { now1().edit(setBeltAdditions(1, { lane_1: { supply_rate: 10 } })); });
+    await waitFor(() => expect(now1().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now1().undo(); });
+    await waitFor(() => expect(now1().facts.read_state).toBe('current'), SLOW);
+    expect(inSettings().getByText('input belt')).not.toBeNull();
+    await openBeltDetails(/^Details of Belt 1\b/);
+    assertExportReader();
+
+    cleanup();
+    (EDITOR_PARTS as EditorPart[]).length = own_parts;
+
+    // Case 2: splitter ignores stated lane_end and sharing -> reader keeps Unknown automatic, Shared automatic, 2 unknown, and shared Role
+    // across current, pending/failed/reread clear, and pending/failed/reread re-statement
+    const splitter_base = makeBuild([
+        at('turbo-splitter', 0.5, 0, { direction: 4 }), // 1
+        at('stack-inserter', 0.5, 1.5, { direction: 0 }), // 2
+        at('assembling-machine-3', 0.5, 3.5), // 3
+    ], setValues([3], { recipe: 'iron-gear-wheel' }),
+    setBeltAdditions(1, {
+        lane_1: { item: itemRef('iron-plate'), sharing: 'per_copy', lane_end: 'infinite' },
+        lane_2: { item: null },
+    }));
+    const now2 = await openBuild({
+        ...splitter_base,
+        setpoint: { ...splitter_base.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 2 },
+    });
+    const assertSplitterReader = () => {
+        expect(document.querySelector('[data-belt-role]')?.textContent).toBe('input belt · the 2 copies share it');
+        expect(document.querySelector('[data-input-lanes]')?.textContent).toContain('0 dead ends · 0 infinite · 2 unknown');
+        expect(beltLaneFactsInDetails(1)['Lane end']).toBe('Unknown automatic');
+        expect(beltLaneFactsInDetails(1)['Sharing']).toBe('Shared automatic');
+    };
+    await openBeltDetails(/^Details of Belt 1\b/);
+    await waitFor(assertSplitterReader, SLOW);
+    await clickView('Layout');
+    await selectEntity(now2, 1);
+    expect(inSettings().getByText('input belt · the 2 copies share it')).not.toBeNull();
+
+    // Clear unused splitter overrides: pending -> failed -> reread all keep reader facts
+    const pending_splitter_clear = holdBeltRead();
+    await act(async () => { now2().edit(setBeltAdditions(1, { lane_1: { sharing: undefined, lane_end: undefined } })); });
+    expect(now2().facts.read_state).toBe('reading');
+    expect(inSettings().getByText('input belt · the 2 copies share it')).not.toBeNull();
+    await openBeltDetails(/^Details of Belt 1\b/);
+    assertSplitterReader();
+
+    await act(async () => { pending_splitter_clear.fail(); });
+    await waitFor(() => expect(now2().facts.read_state).toBe('failed'), SLOW);
+    assertSplitterReader();
+    await clickView('Layout');
+    expect(inSettings().getByText('input belt · the 2 copies share it')).not.toBeNull();
+
+    await act(async () => { now2().edit(setBeltAdditions(1, { lane_1: { supply_rate: 10 } })); });
+    await waitFor(() => expect(now2().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now2().undo(); });
+    await waitFor(() => expect(now2().facts.read_state).toBe('current'), SLOW);
+    expect(inSettings().getByText('input belt · the 2 copies share it')).not.toBeNull();
+    await openBeltDetails(/^Details of Belt 1\b/);
+    assertSplitterReader();
+
+    // Re-stating lane_end and sharing on the splitter leaves reader facts untouched while pending, failed, and after reread
+    await clickView('Layout');
+    const pending_splitter_restate = holdBeltRead();
+    await act(async () => { now2().edit(setBeltAdditions(1, { lane_1: { sharing: 'per_copy', lane_end: 'infinite' } })); });
+    expect(now2().facts.read_state).toBe('reading');
+    expect(inSettings().getByText('input belt · the 2 copies share it')).not.toBeNull();
+    await openBeltDetails(/^Details of Belt 1\b/);
+    assertSplitterReader();
+
+    await act(async () => { pending_splitter_restate.fail(); });
+    await waitFor(() => expect(now2().facts.read_state).toBe('failed'), SLOW);
+    assertSplitterReader();
+    await clickView('Layout');
+    expect(inSettings().getByText('input belt · the 2 copies share it')).not.toBeNull();
+
+    await act(async () => { now2().edit(setBeltAdditions(1, { lane_1: { supply_rate: 10 } })); });
+    await waitFor(() => expect(now2().facts.read_state).toBe('current'), SLOW);
+    await act(async () => { now2().undo(); });
+    await waitFor(() => expect(now2().facts.read_state).toBe('current'), SLOW);
+    expect(inSettings().getByText('input belt · the 2 copies share it')).not.toBeNull();
+    await openBeltDetails(/^Details of Belt 1\b/);
+    assertSplitterReader();
+});

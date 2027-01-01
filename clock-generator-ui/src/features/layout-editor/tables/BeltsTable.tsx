@@ -11,11 +11,10 @@ import { EntityIcon } from '../EntityIcon';
 import { useBuildEditor } from '../editorPart';
 import { inserterCountsOf, listedOf, type EntityOf } from '../model/entities';
 import {
-    settledLaneEndOf,
-    settledLaneSharingOf,
     shownBeltOf,
     shownBeltRoleOf,
     shownInputLaneEndsOf,
+    shownLaneFactOf,
     type ShownBelt,
     type ShownBeltLane,
 } from '../model/entityShown';
@@ -86,12 +85,12 @@ function BeltDetails({ entity }: { entity: Belt }) {
             {shown.lanes.map(lane => {
                 const fact = shown.clocked_id !== null ? lane_facts?.of(shown.clocked_id, (lane.at + 1) as 1 | 2) : undefined;
                 const known = fact?.role !== undefined ? fact : undefined;
-                const end_settled_cleared = lane.end_cleared && lane.end_field.calculated.kind === 'calculated';
-                const sharing_settled_cleared = lane.sharing_cleared && lane.sharing_field.calculated.kind === 'calculated';
-                const end_kind = settledLaneEndOf(lane, known?.end);
-                const supply_val = lane.supply_rate ?? known?.capacity;
-                const sharing_val = settledLaneSharingOf(lane, known?.sharing);
                 const secondary_val = lane.consumption_per_second;
+                const end_display = shownLaneFactOf(lane.end_field, lane.end_cleared, known?.end, lane.row_lane?.lane_end?.kind, secondary_val !== undefined);
+                const sharing_display = shownLaneFactOf(lane.sharing_field, lane.sharing_cleared, known?.sharing, lane.row_lane?.sharing);
+                const end_kind = end_display.value;
+                const supply_val = lane.supply_rate ?? known?.capacity;
+                const sharing_val = sharing_display.value;
                 return <Box key={lane.at} component="section" aria-label={`Lane ${lane.at + 1}`}>
                     <Typography component="h4" variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>Lane {lane.at + 1}</Typography>
                     <Facts facts={[
@@ -99,9 +98,9 @@ function BeltDetails({ entity }: { entity: Belt }) {
                             ? <><GameName key="item" id={lane.item} /> {!lane.item_field.is_stated && <Quiet>automatic</Quiet>}</>
                             : lane.item_field.is_stated ? <>empty <Quiet>set</Quiet></> : 'empty'],
                         lane.stack_size !== null && ['Stack size', <>{lane.stack_size} <Quiet>{lane.stack_field.is_stated ? 'override' : 'automatic'}</Quiet></>],
-                        secondary_val === undefined && (isTakenLane(fact) || lane.end_field.is_stated || (!end_settled_cleared && lane.has_row_end)) && [LANE_FACT_COPY.laneEnd, byOrigin(lane.end_field.is_stated, end_kind && LANE_FACT_COPY.ends[end_kind])],
+                        secondary_val === undefined && (isTakenLane(fact) || end_display.is_stated || (end_display.case !== 'cleared-calculated' && lane.has_row_end)) && [LANE_FACT_COPY.laneEnd, byOrigin(end_display.is_stated, end_kind && LANE_FACT_COPY.ends[end_kind])],
                         (isTakenLane(fact) || lane.supply_field.is_stated || lane.has_row_supply) && ['Supply rate', byOrigin(lane.supply_field.is_stated, supply_val === undefined ? undefined : perSecond(supply_val))],
-                        lane.row_lane !== null && isSharingShown(sharing_settled_cleared ? { ...lane.row_lane, sharing: lane.sharing } : lane.row_lane, fact, copies) && [LANE_FACT_COPY.sharing, byOrigin(lane.sharing_field.is_stated, sharing_val && LANE_FACT_COPY.sharings[sharing_val])],
+                        lane.row_lane !== null && isSharingShown(sharing_display.case === 'cleared-calculated' ? { ...lane.row_lane, sharing: sharing_val } : lane.row_lane, fact, copies) && [LANE_FACT_COPY.sharing, byOrigin(sharing_display.is_stated, sharing_val && LANE_FACT_COPY.sharings[sharing_val])],
                         exports && ['Consumed', secondary_val === undefined ? 'Automatic' : byOrigin(lane.secondary_field.is_stated, perSecond(secondary_val))],
                         exports && fact?.by_product === true && lane.item !== null && ['By-product', LANE_FACT_COPY.byProductRate(itemLabel(lane.item))],
                     ]} />
