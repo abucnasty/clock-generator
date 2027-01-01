@@ -142,7 +142,7 @@ export type LayoutEntityReplayState =
     | {
         kind: 'recorded'; row_id: string; entity_type: Exclude<TimelineEntity['type'], 'belt'>;
         state?: string; enabled?: boolean; craft?: number; bonus?: number; has_bonus: boolean;
-        produced?: number; pending?: number;
+        produced?: number; pending?: number; produced_item?: ItemRef; output_count: number;
         hand?: number; hand_limit?: number; hand_item: ItemRef | null; arm_angle?: number;
         source?: string; sink?: string; recipe?: string; note?: string;
         inventory: ReplayStock[]; fuel: ReplayStock[];
@@ -163,6 +163,7 @@ interface EntityExtras {
     bonus?: TimelineSeries;
     has_bonus: boolean;
     pending?: TimelineSeries;
+    produced_item?: ItemRef;
     inventory: readonly TimelineSeries[];
     fuel: readonly TimelineSeries[];
     hand_items: readonly ItemRef[];
@@ -223,11 +224,12 @@ export function createLayoutReplayIndex(picture: BuildPicture, recording: Timeli
     const extras = new Map<string, EntityExtras>();
     for (const entity of recording.entities) {
         const inventory: TimelineSeries[] = [], fuel: TimelineSeries[] = [];
-        let bonus: TimelineSeries | undefined, pending: TimelineSeries | undefined;
+        let bonus: TimelineSeries | undefined, pending: TimelineSeries | undefined, produced_signal: TimelineSeries | undefined;
         let hand_signal: TimelineSeries | undefined, hand_item_signal: TimelineSeries | undefined, state_signal: TimelineSeries | undefined;
         for (const s of entity.signals) {
             if (s.id === 'bonus') bonus = s;
             else if (s.id === 'pending') pending = s;
+            else if (s.id === 'produced') produced_signal = s;
             else if (s.id === 'hand') hand_signal = s;
             else if (s.id === 'hand-item') hand_item_signal = s;
             else if (s.id === 'state') state_signal = s;
@@ -240,7 +242,8 @@ export function createLayoutReplayIndex(picture: BuildPicture, recording: Timeli
         if (hand_item_signal) {
             for (const v of hand_item_signal.values) if (isItemRef(v)) seen_hand.set(v, true);
         }
-        extras.set(entity.id, { bonus, has_bonus, pending, inventory, fuel, hand_items: [...seen_hand.keys()] });
+        const produced_item = produced_signal?.item ?? pending?.item ?? entity.items[0];
+        extras.set(entity.id, { bonus, has_bonus, pending, produced_item, inventory, fuel, hand_items: [...seen_hand.keys()] });
         if (entity.type === 'inserter') {
             const spec = specs.get(entity.id);
             const rotation_ticks = inserterRotationTicks(spec?.prototype, spec?.quality);
@@ -346,6 +349,8 @@ export function entityStateAt(index: LayoutReplayIndex, entity_key: string, tick
         bonus: !isItemRef(bonus_raw) && typeof bonus_raw === 'number' ? bonus_raw : undefined,
         has_bonus: extra?.has_bonus ?? false,
         pending: !isItemRef(pending_raw) && typeof pending_raw === 'number' ? pending_raw : undefined,
+        produced_item: extra?.produced_item,
+        output_count: entry.entity.type === 'machine' ? entry.entity.items.length : 0,
         hand: snapshot.hand, hand_limit: arm && arm.hand_limit > 0 ? arm.hand_limit : undefined, hand_item: snapshot.hand_item,
         arm_angle: arm && armAngleAt(arm.runs, arm.rotation_ticks, clamped, {
             period: index.recording.end_tick,

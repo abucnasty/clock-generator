@@ -265,22 +265,28 @@ export function useLayoutCamera({ scene, height, view: owned, onViewChange, onSi
         return [{ left: size.width - CORNER_INSET_PX - width, top: size.height - CORNER_INSET_PX - height, width, height }];
     }, [locator, size.width, size.height]);
     const zoom_buttons = useRef<HTMLDivElement | null>(null);
-    const coversAt = (at: RouteCamera): ViewBox[] => {
-        const buttons = zoom_slot ? null : zoom_buttons.current;
-        const bcr = buttons ? buttons.getBoundingClientRect() : null;
-        const width = buttons?.offsetWidth || bcr?.width || 0;
-        const height = buttons?.offsetHeight || bcr?.height || 0;
-        return [...(height > 0 ? [{ left: CORNER_INSET_PX, top: size.height - CORNER_INSET_PX - height, width, height }] : []),
-            ...(locator !== null && locatorViewportOf(scene, locator, at, size) !== null ? locator_box : [])];
-    };
     /** A camera moved on so that neither the zoom buttons nor the locator it shows cover `rect` */
     const uncovered = (camera: RouteCamera, rect: TileRect): RouteCamera => {
+        const coversAt = (at: RouteCamera): ViewBox[] => {
+            const buttons = zoom_slot ? null : zoom_buttons.current;
+            const width = buttons?.offsetWidth ?? 0, height = buttons?.offsetHeight ?? 0;
+            return [...(height > 0 ? [{ left: CORNER_INSET_PX, top: size.height - CORNER_INSET_PX - height, width, height }] : []),
+                ...(locator !== null && locatorViewportOf(scene, locator, at, size) !== null ? locator_box : [])];
+        };
         const moved = clearOfCovers(camera, rect, size, coversAt(camera));
         // the move itself can bring the locator in
         return moved === camera ? camera : clearOfCovers(moved, rect, size, coversAt(moved));
     };
     /** Smallest pan (no zoom change) so `rect` clears the stage edges by `margin` and every visible cover (zoom buttons, locator). */
     const showInView = (at: RouteCamera, rect: TileRect, margin = 24): RouteCamera => {
+        const coversAt = (cam: RouteCamera): ViewBox[] => {
+            const buttons = zoom_slot ? null : zoom_buttons.current;
+            const bcr = buttons ? buttons.getBoundingClientRect() : null;
+            const width = buttons?.offsetWidth || bcr?.width || 0;
+            const height = buttons?.offsetHeight || bcr?.height || 0;
+            return [...(height > 0 ? [{ left: CORNER_INSET_PX, top: size.height - CORNER_INSET_PX - height, width, height }] : []),
+                ...(locator !== null && locatorViewportOf(scene, locator, cam, size) !== null ? locator_box : [])];
+        };
         const first = panIntoView(at, rect, size, margin, coversAt(at));
         if (first === at) return at;
         return panIntoView(first, rect, size, margin, coversAt(first));

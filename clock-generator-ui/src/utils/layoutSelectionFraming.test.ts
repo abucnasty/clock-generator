@@ -7,8 +7,8 @@ import { initialFramingState, stepFraming, type FramingState, type FramingTarget
 const PAN_MARGIN = 24;
 const RING_ROOM = 8;
 
-const ENTITY_A: FramingTarget = { key: 'entity:23', rect: { min_x: 2, min_y: 2, max_x: 3, max_y: 3 } };
-const ENTITY_B: FramingTarget = { key: 'entity:31', rect: { min_x: 20, min_y: 24, max_x: 21, max_y: 25 } };
+const ENTITY_A: FramingTarget = { key: 'top', rect: { min_x: 2, min_y: 2, max_x: 3, max_y: 3 } };
+const ENTITY_B: FramingTarget = { key: 'bottom', rect: { min_x: 20, min_y: 24, max_x: 21, max_y: 25 } };
 const ALL_ENTITIES = [ENTITY_A, ENTITY_B] as const;
 
 function coversOf(size: ViewSize): ViewBox[] {
@@ -94,8 +94,7 @@ function runInput(h: Harness, input: InputKind, label: string) {
     const applyFrame = (target: FramingTarget | null) => {
         if (target === null) return;
         const size = stageSizeOf(h);
-        const next = panIntoView(h.camera, target.rect, size, PAN_MARGIN, coversOf(size));
-        h.camera = next;
+        h.camera = panIntoView(h.camera, target.rect, size, PAN_MARGIN, coversOf(size));
     };
 
     const runClick = (target: FramingTarget) => {
@@ -106,11 +105,17 @@ function runInput(h: Harness, input: InputKind, label: string) {
         const under_at_down = entityAtPixel(press_camera, px, py);
         expect(under_at_down?.key, `${label}: target under pointer at down`).toBe(target.key);
 
-        // Pointer down starts press and drops keyboard ring -> camera MUST NOT move
+        // Pointer down starts press and clears keyboard focus via the same commit_changes path the component uses
         let step = stepFraming(h.framing, { kind: 'press_start' });
         h.framing = step.state;
         expect(step.frame, `${label}: no frame on press_start`).toBeNull();
-        step = stepFraming(h.framing, { kind: 'focus_set', target: null });
+        step = stepFraming(h.framing, {
+            kind: 'commit_changes',
+            focus_moved: null,
+            focus: null,
+            selected: h.framing.selected,
+            size: stageSizeOf(h),
+        });
         h.framing = step.state;
         expect(step.frame, `${label}: losing ring asks for no move`).toBeNull();
         expect(h.camera, `${label}: camera frozen between down and up`).toBe(press_camera);
@@ -127,7 +132,13 @@ function runInput(h: Harness, input: InputKind, label: string) {
         const size_changed = next_size.width !== prev_size.width || next_size.height !== prev_size.height;
         const selection_changed = prev_selected !== target.key;
 
-        step = stepFraming(h.framing, { kind: 'commit_changes', selected: target, size: next_size });
+        step = stepFraming(h.framing, {
+            kind: 'commit_changes',
+            focus_moved: null,
+            focus: null,
+            selected: target,
+            size: next_size,
+        });
         h.framing = step.state;
         expect(step.frame, `${label}: still queued until release`).toBeNull();
 
@@ -154,9 +165,15 @@ function runInput(h: Harness, input: InputKind, label: string) {
 
         case 'key_b': {
             const prev_zoom = h.camera.zoom;
-            const step = stepFraming(h.framing, { kind: 'focus_moved', target: ENTITY_B });
+            const step = stepFraming(h.framing, {
+                kind: 'commit_changes',
+                focus_moved: ENTITY_B,
+                focus: ENTITY_B,
+                selected: h.framing.selected,
+                size: stageSizeOf(h),
+            });
             h.framing = step.state;
-            expect(step.frame?.key, `${label}: Event 1 frames B`).toBe(ENTITY_B.key);
+            expect(step.frame?.key, `${label}: keyboard focus move frames target`).toBe(ENTITY_B.key);
             applyFrame(step.frame);
             assertFramed(h.camera, prev_zoom, ENTITY_B.rect, stageSizeOf(h), label);
             return;
@@ -168,7 +185,13 @@ function runInput(h: Harness, input: InputKind, label: string) {
             const prev_selected = h.framing.selected?.key ?? null;
             const focus = h.framing.focus;
             if (focus === null) {
-                const step = stepFraming(h.framing, { kind: 'noop' });
+                const step = stepFraming(h.framing, {
+                    kind: 'commit_changes',
+                    focus_moved: null,
+                    focus: null,
+                    selected: h.framing.selected,
+                    size: stageSizeOf(h),
+                });
                 h.framing = step.state;
                 expect(step.frame, `${label}: Enter without focus asks for no move`).toBeNull();
                 expect(h.camera, `${label}: camera unchanged`).toBe(prev_camera);
@@ -179,10 +202,16 @@ function runInput(h: Harness, input: InputKind, label: string) {
             const next_size = stageSizeOf(h);
             const size_changed = next_size.width !== prev_size.width || next_size.height !== prev_size.height;
             const selection_changed = prev_selected !== focus.key;
-            const step = stepFraming(h.framing, { kind: 'commit_changes', selected: focus, size: next_size });
+            const step = stepFraming(h.framing, {
+                kind: 'commit_changes',
+                focus_moved: null,
+                focus,
+                selected: focus,
+                size: next_size,
+            });
             h.framing = step.state;
             if (selection_changed || size_changed) {
-                expect(step.frame?.key, `${label}: Event 2 frames focused entity on Enter`).toBe(focus.key);
+                expect(step.frame?.key, `${label}: Enter frames newly selected entity`).toBe(focus.key);
                 applyFrame(step.frame);
                 assertFramed(h.camera, prev_zoom, focus.rect, next_size, label);
             } else {
@@ -199,7 +228,13 @@ function runInput(h: Harness, input: InputKind, label: string) {
             if (h.framing.selected !== null) h.panel_open = false;
             const next_size = stageSizeOf(h);
             const size_changed = next_size.width !== prev_size.width || next_size.height !== prev_size.height;
-            const step = stepFraming(h.framing, { kind: 'commit_changes', selected: null, size: next_size });
+            const step = stepFraming(h.framing, {
+                kind: 'commit_changes',
+                focus_moved: null,
+                focus: h.framing.focus,
+                selected: null,
+                size: next_size,
+            });
             h.framing = step.state;
             if (size_changed && h.framing.focus !== null) {
                 expect(step.frame?.key, `${label}: stage resize frames remaining keyboard focus`).toBe(h.framing.focus.key);
@@ -216,7 +251,13 @@ function runInput(h: Harness, input: InputKind, label: string) {
             const size = stageSizeOf(h);
             const zoomed = zoomAbout(h.camera, 3, { x: size.width / 2, y: size.height / 2 }, 0.1);
             h.camera = zoomed;
-            const step = stepFraming(h.framing, { kind: 'noop' });
+            const step = stepFraming(h.framing, {
+                kind: 'commit_changes',
+                focus_moved: null,
+                focus: h.framing.focus,
+                selected: h.framing.selected,
+                size,
+            });
             h.framing = step.state;
             expect(step.frame, `${label}: zoom asks for no move`).toBeNull();
             expect(h.camera, `${label}: camera equals zoom alone`).toBe(zoomed);
@@ -242,11 +283,17 @@ function runInput(h: Harness, input: InputKind, label: string) {
             const prev_zoom = h.camera.zoom;
             h.panel_open = !h.panel_open;
             const next_size = stageSizeOf(h);
-            const step = stepFraming(h.framing, { kind: 'stage_resized', size: next_size });
+            const step = stepFraming(h.framing, {
+                kind: 'commit_changes',
+                focus_moved: null,
+                focus: h.framing.focus,
+                selected: h.framing.selected,
+                size: next_size,
+            });
             h.framing = step.state;
             const expected_target = h.framing.focus ?? h.framing.selected;
             if (expected_target !== null) {
-                expect(step.frame?.key, `${label}: Event 3 frames focus ?? selected`).toBe(expected_target.key);
+                expect(step.frame?.key, `${label}: stage resize frames focus or selected entity`).toBe(expected_target.key);
                 applyFrame(step.frame);
                 assertFramed(h.camera, prev_zoom, expected_target.rect, next_size, label);
             } else {
@@ -263,11 +310,17 @@ function runInput(h: Harness, input: InputKind, label: string) {
             h.base_width = Math.max(520, h.base_width - 140);
             const next_size = stageSizeOf(h);
             const size_changed = next_size.width !== prev_size.width || next_size.height !== prev_size.height;
-            const step = stepFraming(h.framing, { kind: 'stage_resized', size: next_size });
+            const step = stepFraming(h.framing, {
+                kind: 'commit_changes',
+                focus_moved: null,
+                focus: h.framing.focus,
+                selected: h.framing.selected,
+                size: next_size,
+            });
             h.framing = step.state;
             const expected_target = size_changed ? (h.framing.focus ?? h.framing.selected) : null;
             if (expected_target !== null) {
-                expect(step.frame?.key, `${label}: Event 3 frames focus ?? selected`).toBe(expected_target.key);
+                expect(step.frame?.key, `${label}: stage resize frames focus or selected entity`).toBe(expected_target.key);
                 applyFrame(step.frame);
                 assertFramed(h.camera, prev_zoom, expected_target.rect, next_size, label);
             } else {
@@ -279,15 +332,15 @@ function runInput(h: Harness, input: InputKind, label: string) {
 
         case 'play_frame': {
             const prev_camera = h.camera;
-            // Simulates a playing frame or new scene object with the same entities
             const step = stepFraming(h.framing, {
                 kind: 'commit_changes',
+                focus_moved: null,
                 focus: h.framing.focus ? { ...h.framing.focus } : null,
                 selected: h.framing.selected ? { ...h.framing.selected } : null,
                 size: stageSizeOf(h),
             });
             h.framing = step.state;
-            expect(step.frame, `${label}: play frame / same-entity scene asks for no move`).toBeNull();
+            expect(step.frame, `${label}: play frame or same-entity scene asks for no move`).toBeNull();
             expect(h.camera, `${label}: camera unchanged`).toBe(prev_camera);
             return;
         }
@@ -301,10 +354,9 @@ describe('layoutSelectionFraming', () => {
         const runSequence = (seq: readonly InputKind[]) => {
             sequences_checked += 1;
             const initial_size: ViewSize = { width: 1000, height: 360 };
-            const init = stepFraming(initialFramingState(), { kind: 'stage_resized', size: initial_size });
+            const init = stepFraming(initialFramingState(), { kind: 'commit_changes', size: initial_size });
             const harness: Harness = {
                 framing: init.state,
-                // Start with A visible near the top-left and B 528 px lower (offscreen) at 24 px/tile
                 camera: { x: 40, y: 10, zoom: 1 },
                 panel_open: false,
                 base_width: 1000,
@@ -327,10 +379,10 @@ describe('layoutSelectionFraming', () => {
         expect(sequences_checked).toBe(10 + 100 + 1000);
     });
 
-    it('combines Events 2 and 3 in one commit, defers mid-press requests until non-drag release, and drops them on drag, pinch, or deselect', () => {
-        let state = stepFraming(initialFramingState(), { kind: 'stage_resized', size: { width: 1000, height: 360 } }).state;
+    it('combines selection and stage resize in one commit, defers mid-press requests until non-drag release, and drops them on drag, pinch, or deselect', () => {
+        let state = stepFraming(initialFramingState(), { kind: 'commit_changes', size: { width: 1000, height: 360 } }).state;
 
-        // Events 2 + 3 in one commit -> single move for the newly selected entity at the new size
+        // Selection change + stage resize in one commit -> single move for the newly selected entity at the new size
         let step = stepFraming(state, { kind: 'commit_changes', selected: ENTITY_B, size: { width: 664, height: 360 } });
         state = step.state;
         expect(step.frame?.key).toBe(ENTITY_B.key);
@@ -338,7 +390,7 @@ describe('layoutSelectionFraming', () => {
 
         // Mid-press resize without drag waits until release, then flushes once
         state = stepFraming(state, { kind: 'press_start' }).state;
-        step = stepFraming(state, { kind: 'stage_resized', size: { width: 520, height: 360 } });
+        step = stepFraming(state, { kind: 'commit_changes', selected: ENTITY_B, size: { width: 520, height: 360 } });
         state = step.state;
         expect(step.frame).toBeNull();
         expect(state.pending?.key).toBe(ENTITY_B.key);
@@ -348,7 +400,7 @@ describe('layoutSelectionFraming', () => {
 
         // Mid-press resize followed by drag (or pinch) drops the queued move because manual move wins
         state = stepFraming(state, { kind: 'press_start' }).state;
-        state = stepFraming(state, { kind: 'stage_resized', size: { width: 664, height: 360 } }).state;
+        state = stepFraming(state, { kind: 'commit_changes', selected: ENTITY_B, size: { width: 664, height: 360 } }).state;
         expect(state.pending?.key).toBe(ENTITY_B.key);
         state = stepFraming(state, { kind: 'press_drag' }).state;
         expect(state.pending).toBeNull();
@@ -358,17 +410,17 @@ describe('layoutSelectionFraming', () => {
 
         // Mid-press resize followed by clicking empty space (clearing selection) drops stale pending move
         state = stepFraming(state, { kind: 'press_start' }).state;
-        state = stepFraming(state, { kind: 'stage_resized', size: { width: 1000, height: 360 } }).state;
+        state = stepFraming(state, { kind: 'commit_changes', selected: ENTITY_B, size: { width: 1000, height: 360 } }).state;
         expect(state.pending?.key).toBe(ENTITY_B.key);
-        state = stepFraming(state, { kind: 'selection_changed', target: null }).state;
+        state = stepFraming(state, { kind: 'commit_changes', selected: null, size: { width: 1000, height: 360 } }).state;
         expect(state.pending).toBeNull();
         step = stepFraming(state, { kind: 'press_end' });
         state = step.state;
         expect(step.frame).toBeNull();
 
         // Oversized footprint that does not fit in any cover-free strip centres in the largest free area with no zoom change
-        const huge: FramingTarget = { key: 'entity:huge', rect: { min_x: 0, min_y: 0, max_x: 20, max_y: 18 } };
-        step = stepFraming(state, { kind: 'selection_changed', target: huge });
+        const huge: FramingTarget = { key: 'huge', rect: { min_x: 0, min_y: 0, max_x: 20, max_y: 18 } };
+        step = stepFraming(state, { kind: 'commit_changes', selected: huge, size: { width: 664, height: 360 } });
         expect(step.frame?.key).toBe(huge.key);
         const cam_before: RouteCamera = { x: -240, y: -180, zoom: 1.5 };
         const size: ViewSize = { width: 664, height: 360 };
@@ -376,7 +428,7 @@ describe('layoutSelectionFraming', () => {
         const centered = panIntoView(cam_before, huge.rect, size, PAN_MARGIN, covers);
         expect(centered.zoom).toBe(cam_before.zoom);
         const scale = centered.zoom * LAYOUT_TILE_PX;
-        // Largest cover-free area on 664x360 is between the left zoom buttons (x=40) and right locator (x=568): 528x360, centre (304, 180)
+        // Largest cover-free area on 664x360 sits between left zoom buttons (x=40) and right locator (x=568): 528x360, centre (304, 180)
         expect(((huge.rect.min_x + huge.rect.max_x) / 2) * scale + centered.x).toBeCloseTo(304, 0);
         expect(((huge.rect.min_y + huge.rect.max_y) / 2) * scale + centered.y).toBeCloseTo(180, 0);
         expect(panIntoView(centered, huge.rect, size, PAN_MARGIN, covers)).toBe(centered);

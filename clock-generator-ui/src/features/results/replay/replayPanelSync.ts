@@ -28,7 +28,16 @@ export function stockValueText(stock: ReplayStock): string {
     const raw = !isItemRef(stock.value) && typeof stock.value === 'number' ? stock.value : 0;
     const formatted = panelNum(raw);
     if (stock.unit === 'MJ') return `${formatted} MJ`;
-    return stock.limit !== undefined ? `${formatted} / ${panelNum(stock.limit)}` : formatted;
+    if (stock.kind === 'stock' && stock.limit !== undefined) return `${formatted} / ${panelNum(stock.limit)}`;
+    return formatted;
+}
+
+/** Quiet limit caption for threshold-based stocks where `limit` is not a hard maximum capacity. */
+export function stockLimitNote(stock: ReplayStock): string | null {
+    if (stock.limit === undefined || stock.unit === 'MJ') return null;
+    if (stock.kind === 'input' || stock.kind === 'fuel') return `inserters stop at ${panelNum(stock.limit)}`;
+    if (stock.kind === 'output') return `inputs stop at ${panelNum(stock.limit)}`;
+    return null;
 }
 
 export interface PanelFormatters {

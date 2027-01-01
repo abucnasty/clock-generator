@@ -8,12 +8,12 @@ import { GameName } from '@/controls/GameName';
 import { WithQuality } from '@/controls/QualityBadge';
 import { useGameNames } from '@/hooks/useGameNames';
 import { timingPaint } from '@/theme/timingPaint';
-import { entityLabelIn } from '@/utils/entityLabel';
+import { entityLabelIn, nameInSentence } from '@/utils/entityLabel';
 import type { BuildPicture } from '@/utils/layoutBuildPicture';
 import { pinnedOf } from '@/utils/layoutClockLayers';
 import type { SceneItem } from '@/utils/layoutRouteScene';
 import { timelineStateLabel, timelineStateStyle } from '../timing/timelinePresentation';
-import { armPositionLabel, formatEventText, panelItemKey, panelNum, panelRowLabel, stockValueText, syncEventNodes, type PanelFormatters } from './replayPanelSync';
+import { armPositionLabel, formatEventText, panelItemKey, panelNum, panelRowLabel, stockLimitNote, stockValueText, syncEventNodes, type PanelFormatters } from './replayPanelSync';
 import { entityStateAt, type LayoutEntityReplayState, type LayoutReplayIndex, type ReplayStock, type UnrecordedReason } from './replayState';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
@@ -64,7 +64,7 @@ interface ReplayInspectorProps {
     error: string | null;
     entity_key: string;
     tick: number;
-    variant: 'side' | 'bottom';
+    variant: 'side' | 'dock' | 'phone';
     onClose(): void;
 }
 
@@ -105,28 +105,39 @@ export function ReplayInspector({ onPanelRef, picture, config, index, status, er
 
     const stockList = (stocks: readonly ReplayStock[]) => (
         <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 0.45 }}>
-            {stocks.map(stock => (
-                <Box component="li" key={stock.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, fontSize: 12.5 }}>
-                    <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0, color: 'var(--studio-detail)' }}>
-                        {stock.item ? <GameName id={stock.item} icon_size={16} /> : <span>{stock.label}</span>}
-                        {stock.kind === 'output' && <Typography component="span" variant="caption" sx={{ color: 'var(--studio-quiet)', fontSize: 11 }}>(output)</Typography>}
+            {stocks.map(stock => {
+                const limit_note = stockLimitNote(stock);
+                return (
+                    <Box component="li" key={stock.id} sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1, fontSize: 12.5 }}>
+                        <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                            <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0, color: 'var(--studio-detail)' }}>
+                                {stock.item ? <GameName id={stock.item} icon_size={16} /> : <span>{stock.label}</span>}
+                                {stock.kind === 'output' && <Typography component="span" variant="caption" sx={{ color: 'var(--studio-quiet)', fontSize: 11 }}>(output)</Typography>}
+                            </Box>
+                            {limit_note && (
+                                <Typography component="span" data-panel-stock-note={stock.id} variant="caption" sx={{ color: 'var(--studio-quiet)', fontSize: 11, lineHeight: 1.25 }}>
+                                    {limit_note}
+                                </Typography>
+                            )}
+                        </Box>
+                        <Typography component="span" data-panel-stock={stock.id} sx={{ fontFamily: MONO, fontWeight: 700, fontSize: 12.5, fontVariantNumeric: 'tabular-nums', color: 'var(--studio-title)', flexShrink: 0 }}>
+                            {stockValueText(stock)}
+                        </Typography>
                     </Box>
-                    <Typography component="span" data-panel-stock={stock.id} sx={{ fontFamily: MONO, fontWeight: 700, fontSize: 12.5, fontVariantNumeric: 'tabular-nums', color: 'var(--studio-title)', flexShrink: 0 }}>
-                        {stockValueText(stock)}
-                    </Typography>
-                </Box>
-            ))}
+                );
+            })}
         </Box>
     );
 
+    const panel_sx = variant === 'side'
+        ? { width: 336, flexShrink: 0, borderLeft: '1px solid var(--studio-edge)', minHeight: 0, overflowY: 'auto' as const }
+        : variant === 'dock'
+            ? { height: 'clamp(170px, 28vh, 260px)', flexShrink: 0, borderTop: '1px solid var(--studio-edge)', overflowY: 'auto' as const }
+            : { borderTop: '1px solid var(--studio-edge)', flexShrink: 0 };
+
     return (
-        <Box ref={onPanelRef} component="aside" aria-label={`Details of ${title}`} data-replay-panel="" data-replay-panel-entity={entity_key}
-            sx={{
-                display: 'flex', flexDirection: 'column', minWidth: 0, bgcolor: 'var(--studio-panel)',
-                ...(variant === 'side'
-                    ? { width: 336, flexShrink: 0, borderLeft: '1px solid var(--studio-edge)', minHeight: 0, overflowY: 'auto' }
-                    : { borderTop: '1px solid var(--studio-edge)', flexShrink: 0 }),
-            }}>
+        <Box ref={onPanelRef} component="aside" aria-label={`Details of ${title}`} data-replay-panel="" data-replay-panel-entity={entity_key} data-replay-panel-variant={variant}
+            sx={{ display: 'flex', flexDirection: 'column', minWidth: 0, bgcolor: 'var(--studio-panel)', ...panel_sx }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.25, py: 0.75, bgcolor: 'var(--studio-head)', borderBottom: '1px solid var(--studio-edge)', flexShrink: 0 }}>
                 {proto.name && (
                     <WithQuality quality={proto.quality} size={26}>
@@ -278,15 +289,23 @@ export function ReplayInspector({ onPanelRef, picture, config, index, status, er
                                     </Box>
                                 )}
                                 {state.produced !== undefined && (
-                                    <Box sx={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                                        <span style={{ color: 'var(--studio-detail)' }}>Made since tick 0</span>
-                                        <span data-panel-produced="" style={{ fontFamily: MONO, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--studio-title)' }}>{panelNum(state.produced)}</span>
+                                    <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, fontSize: 12 }}>
+                                        <span style={{ color: 'var(--studio-detail)' }}>
+                                            {state.output_count > 1 && state.produced_item
+                                                ? `Made since tick 0 (${nameInSentence(itemLabel(state.produced_item))})`
+                                                : 'Made since tick 0'}
+                                        </span>
+                                        <span data-panel-produced="" style={{ fontFamily: MONO, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--studio-title)', flexShrink: 0 }}>{panelNum(state.produced)}</span>
                                     </Box>
                                 )}
                                 {state.pending !== undefined && (
-                                    <Box data-panel-pending-row="" hidden={state.pending <= 0} sx={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, '&[hidden]': { display: 'none' } }}>
-                                        <span style={{ color: 'var(--studio-detail)' }}>Awaiting output room</span>
-                                        <span data-panel-pending="" style={{ fontFamily: MONO, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--studio-warning)' }}>{panelNum(state.pending)}</span>
+                                    <Box data-panel-pending-row="" hidden={state.pending <= 0} sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, fontSize: 12, '&[hidden]': { display: 'none' } }}>
+                                        <span style={{ color: 'var(--studio-detail)' }}>
+                                            {state.output_count > 1 && state.produced_item
+                                                ? `Awaiting output room (${nameInSentence(itemLabel(state.produced_item))})`
+                                                : 'Awaiting output room'}
+                                        </span>
+                                        <span data-panel-pending="" style={{ fontFamily: MONO, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--studio-warning)', flexShrink: 0 }}>{panelNum(state.pending)}</span>
                                     </Box>
                                 )}
                             </Box>

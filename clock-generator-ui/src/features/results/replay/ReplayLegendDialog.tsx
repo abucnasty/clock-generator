@@ -84,6 +84,7 @@ export function ReplayLegendDialog({ open, onClose, recording }: ReplayLegendDia
                     ['[ / ]', 'Previous or next transfer'],
                     ['Esc', 'Close entity panel'],
                     ['Tab', 'Move between filters, legend, picture, panel, and controls'],
+                    ['Picture', 'After Tab: arrows and Page Up/Down move between entities, Enter opens the panel, Space still plays'],
                 ].map(([key, desc]) => (
                     <Box component="li" key={key} sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
                         <Box component="kbd" sx={{ fontFamily: MONO, fontSize: 11.5, fontWeight: 700, px: 0.6, py: 0.1, borderRadius: '3px', border: '1px solid var(--studio-control)', bgcolor: 'var(--studio-inset)', minWidth: 54, textAlign: 'center', flexShrink: 0 }}>{key}</Box>

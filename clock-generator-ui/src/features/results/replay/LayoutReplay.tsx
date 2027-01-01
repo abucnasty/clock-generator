@@ -100,6 +100,7 @@ export function LayoutReplay({ active, picture, config, recording, status, error
     const [play_button, setPlayButton] = useState<HTMLButtonElement | null>(null);
     const [panel_el, setPanelEl] = useState<HTMLElement | null>(null);
     const root_ref = useRef<HTMLDivElement | null>(null);
+    const opened_by_picture_key_ref = useRef(false);
 
     const selected_key = useMemo(() => {
         for (const key of selection) if (picture.scene.by_key.has(key)) return key;
@@ -170,7 +171,22 @@ export function LayoutReplay({ active, picture, config, recording, status, error
             made && (made.recipe ? recipeLabel(made.name) : itemLabel(made.name))].filter(Boolean).join(', ');
     }, [picture, chests, iconLabel, recipeLabel, itemLabel]);
 
-    const closePanel = useCallback(() => setSelection(NOTHING), []);
+    const handleSelectionChange = useCallback((next: ReadonlySet<string>, at?: { x: number; y: number }) => {
+        if (next.size > 0) {
+            opened_by_picture_key_ref.current = at === undefined && document.activeElement?.closest('[data-route-diagram]') !== null;
+        } else {
+            opened_by_picture_key_ref.current = false;
+        }
+        setSelection(next);
+    }, []);
+
+    const closePanel = useCallback(() => {
+        const to_picture = opened_by_picture_key_ref.current;
+        opened_by_picture_key_ref.current = false;
+        setSelection(NOTHING);
+        const diagram = to_picture ? root_ref.current?.querySelector<HTMLElement>('[data-route-diagram]') : null;
+        (diagram ?? root_ref.current)?.focus({ preventScroll: true });
+    }, []);
 
     // Escape closes the open entity panel even if focus moved outside the replay canvas (e.g. the clock rail), unless a dialog or popup is above it.
     useEffect(() => {
@@ -180,11 +196,11 @@ export function LayoutReplay({ active, picture, config, recording, status, error
             if (hasPopupAbove(event, root_ref.current)) return;
             event.preventDefault();
             event.stopPropagation();
-            setSelection(NOTHING);
+            closePanel();
         };
         window.addEventListener('keydown', onWindowEscape, true);
         return () => window.removeEventListener('keydown', onWindowEscape, true);
-    }, [active, selected_key]);
+    }, [active, selected_key, closePanel]);
 
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (event.defaultPrevented) return;
@@ -193,7 +209,7 @@ export function LayoutReplay({ active, picture, config, recording, status, error
         if (event.key === 'Escape' && selected_key !== null && !hasPopupAbove(event.nativeEvent, root_ref.current)) {
             event.preventDefault();
             event.stopPropagation();
-            setSelection(NOTHING);
+            closePanel();
             return;
         }
         if (disabled) return;
@@ -234,9 +250,10 @@ export function LayoutReplay({ active, picture, config, recording, status, error
         error,
     ].filter((text): text is string => Boolean(text));
 
+    const panel_variant = side_panel ? 'side' : narrow ? 'phone' : 'dock';
     const inspector = selected_key !== null && (
         <ReplayInspector onPanelRef={setPanelEl} picture={picture} config={config} index={index} status={status} error={error}
-            entity_key={selected_key} tick={playback.tick} variant={side_panel ? 'side' : 'bottom'} onClose={closePanel} />
+            entity_key={selected_key} tick={playback.tick} variant={panel_variant} onClose={closePanel} />
     );
 
     return (
@@ -258,8 +275,20 @@ export function LayoutReplay({ active, picture, config, recording, status, error
             </Box>
 
             <Box sx={{ display: 'flex', flex: narrow ? 'none' : '1 1 0', minHeight: narrow ? undefined : 180, minWidth: 0, overflow: narrow ? 'visible' : 'hidden' }}>
-                <Box sx={{ position: 'relative', flex: 1, height: narrow ? 440 : undefined, minHeight: narrow ? 420 : 180, minWidth: 0 }}>
-                    <LayoutEntityPicture scene={picture.scene} selection={selection} onSelectionChange={setSelection}
+                <Box
+                    onMouseDown={event => {
+                        if ((event.target as Element).closest('[data-route-surface]')) {
+                            event.preventDefault();
+                            root_ref.current?.focus({ preventScroll: true });
+                        }
+                    }}
+                    onPointerUp={event => {
+                        if ((event.target as Element).closest('[data-route-surface]')) {
+                            root_ref.current?.focus({ preventScroll: true });
+                        }
+                    }}
+                    sx={{ position: 'relative', flex: 1, height: narrow ? 440 : undefined, minHeight: narrow ? 420 : 180, minWidth: 0 }}>
+                    <LayoutEntityPicture scene={picture.scene} selection={selection} onSelectionChange={handleSelectionChange}
                         labelOf={labelOf} tool={select_one_tool} layers={layers} look={look} height="100%"
                         view={view} onViewChange={setView}
                         show_locator={!narrow} keep_center_on_resize keep_selection_in_view />

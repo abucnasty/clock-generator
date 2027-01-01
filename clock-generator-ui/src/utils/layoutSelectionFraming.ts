@@ -24,15 +24,13 @@ export interface FramingState {
 }
 
 export type FramingEvent =
-    /** Event 1: keyboard focus moved to an entity or the tile cursor moved. */
-    | { readonly kind: 'focus_moved'; readonly target: FramingTarget }
-    /** Keyboard focus/ring state updated without moving focus (e.g. pointer down, blur, Tab). Never asks for a move. */
-    | { readonly kind: 'focus_set'; readonly target: FramingTarget | null }
-    /** Event 2: single selected entity changed to another entity, or cleared (`null`). */
-    | { readonly kind: 'selection_changed'; readonly target: FramingTarget | null }
-    /** Event 3: stage size changed (panel opened/closed/resized, window resized). */
-    | { readonly kind: 'stage_resized'; readonly size: ViewSize }
-    /** Combined commit of any Events 1–3 arriving in a single render commit (executes at most one move with the new size). */
+    /**
+     * Render-commit transition for `keep_selection_in_view`:
+     * 1. `focus_moved`: keyboard focus or key cursor moved -> frame it.
+     * 2. `selected` changed to another entity -> frame it (even if keyboard focus already stood on it).
+     * 3. `size` changed -> frame keyboard focus if active, otherwise the selected entity.
+     * Events 2 and 3 in one commit produce one move at the new size. Nothing else asks for a move.
+     */
     | {
         readonly kind: 'commit_changes';
         readonly focus_moved?: FramingTarget | null;
@@ -45,9 +43,7 @@ export type FramingEvent =
     /** User dragged or pinched during the active press: manual move wins and drops any queued request. */
     | { readonly kind: 'press_drag' }
     /** Pointer press or touch pinch ended: flushes queued request only if the user did not drag/pinch. */
-    | { readonly kind: 'press_end' }
-    /** Zoom, manual pan, filter/layer/speed change, playing frame, or new scene object with the same entities. */
-    | { readonly kind: 'noop' };
+    | { readonly kind: 'press_end' };
 
 export interface FramingStep {
     readonly state: FramingState;
@@ -82,18 +78,12 @@ function dropPendingIfStale(pending: FramingTarget | null, cleared: FramingTarge
 }
 
 /**
- * Pure event-driven decision for `keep_selection_in_view`: only explicit events ask for a view move:
- * 1. Keyboard focus or key cursor moved -> frame it.
- * 2. Selected entity changed to another entity -> frame it (even if keyboard focus already stood on it).
- * 3. Stage size changed -> frame keyboard focus if active, otherwise the selected entity.
- * Events 2 and 3 in one commit produce one move at the new size. Nothing else asks for a move.
+ * Pure event-driven decision for `keep_selection_in_view`.
+ * Only explicit focus-move, selection-change, and stage-resize events ask for a view move.
  * Between pointer down and up (or during a pinch), requests wait for release and are dropped if the user dragged or pinched.
  */
 export function stepFraming(state: FramingState, event: FramingEvent): FramingStep {
     switch (event.kind) {
-        case 'noop':
-            return { state, frame: null };
-
         case 'press_start':
             return { state: { ...state, pressing: true, dragged: false }, frame: null };
 
@@ -106,38 +96,6 @@ export function stepFraming(state: FramingState, event: FramingEvent): FramingSt
             const queued = state.dragged ? null : state.pending;
             const next: FramingState = { ...state, pressing: false, dragged: false, pending: null };
             return queued !== null && next.measured ? { state: next, frame: queued } : { state: next, frame: null };
-        }
-
-        case 'focus_set': {
-            const pending = event.target === null
-                ? dropPendingIfStale(state.pending, state.focus, state.selected)
-                : state.pending;
-            return { state: { ...state, focus: event.target, pending }, frame: null };
-        }
-
-        case 'focus_moved': {
-            const next: FramingState = { ...state, focus: event.target };
-            return requestFrame(next, event.target);
-        }
-
-        case 'selection_changed': {
-            const prev = state.selected;
-            if (event.target === null) {
-                const pending = dropPendingIfStale(state.pending, prev, state.focus);
-                return { state: { ...state, selected: null, pending }, frame: null };
-            }
-            const next: FramingState = { ...state, selected: event.target };
-            if (prev !== null && prev.key === event.target.key) {
-                return { state: next, frame: null };
-            }
-            return requestFrame(next, event.target);
-        }
-
-        case 'stage_resized': {
-            const same = state.measured && state.size.width === event.size.width && state.size.height === event.size.height;
-            if (same) return { state, frame: null };
-            const next: FramingState = { ...state, measured: true, size: event.size };
-            return requestFrame(next, next.focus ?? next.selected ?? next.pending);
         }
 
         case 'commit_changes': {

@@ -9,6 +9,8 @@ import productionBlueprint from 'clock-generator/resources/config-samples/scienc
 import productionAnswers from 'clock-generator/resources/config-samples/science/production/production-120-two-belts-build.answers?raw';
 import agriculturalBlueprint from 'clock-generator/resources/config-samples/science/agricultural/agricultural-250-build.blueprint?raw';
 import agriculturalAnswers from 'clock-generator/resources/config-samples/science/agricultural/agricultural-250-build.answers?raw';
+import rocketFuelBlueprint from 'clock-generator/resources/config-samples/gleba/rocket-fuel/rocket-fuel-60-build.blueprint?raw';
+import rocketFuelAnswers from 'clock-generator/resources/config-samples/gleba/rocket-fuel/rocket-fuel-60-build.answers?raw';
 import ldsChestScaffold from 'clock-generator/resources/config-samples/intermediates/lds/lds-240.scaffold?raw';
 import allResearch from 'clock-generator/test-data/import/parts/all-research.json';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1313,13 +1315,13 @@ describe('LayoutReplay in TimingResults', () => {
             return { x, y, w, h };
         };
 
-        // Select top_item (entity:23) via keyboard navigation + Enter
+        // Select the first entity in reading order via keyboard navigation and Enter
         act(() => { frame.focus(); });
         for (let i = 0; i <= top_idx; i++) fireEvent.keyDown(frame, { key: 'PageDown' });
         fireEvent.keyDown(frame, { key: 'Enter' });
         expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(top_item.key);
 
-        // Sequence 1 (Review 3): PageDown to distant far_item (entity:31) without Enter, then click its visible centre
+        // Move focus to the distant entity at the end of reading order without Enter, then click its visible centre
         for (let i = top_idx; i < far_idx; i++) fireEvent.keyDown(frame, { key: 'PageDown' });
         expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(top_item.key);
         const far_ring = lastRect();
@@ -1334,8 +1336,7 @@ describe('LayoutReplay in TimingResults', () => {
         fireEvent.pointerUp(surface, { clientX: click_x, clientY: click_y, button: 0, pointerId: 21 });
         expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(far_item.key);
 
-        // Sequence 2 (Review 3): with far_item selected, PageUp back to top_item (ring on top_item),
-        // zoom in with '+' until top_item leaves the viewport, then press Enter -> top_item must be framed
+        // With the distant entity selected, move keyboard focus back to the top entity, zoom '+' until it leaves the viewport, then press Enter
         act(() => { frame.focus(); });
         for (let i = far_idx; i > top_idx; i--) fireEvent.keyDown(frame, { key: 'PageUp' });
         expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(far_item.key);
@@ -1531,5 +1532,160 @@ describe('LayoutReplay in TimingResults', () => {
             expect(bar.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING, `width ${width}`).toBeTruthy();
             narrow_view.unmount();
         }
+    });
+
+    it('fixes the docked bottom panel height at 1024px, keeps replay keys working after pointer clicks, plays with Space on the picture, and restores focus on panel close', async () => {
+        installRealRecordingSpy();
+
+        // 1. At 1024px (md..lg), the docked bottom panel has its own scroll and a window-based height so content changes never resize the stage
+        pageWidth(1024);
+        const dock_view = await openLayoutReplay();
+        const machine_key = cable_picture.keys.get('machine:1')![0];
+        clickEntity(cable_picture, machine_key);
+        const docked_panel = document.querySelector<HTMLElement>('[data-replay-panel]')!;
+        expect(docked_panel.getAttribute('data-replay-panel-variant')).toBe('dock');
+        expect(getComputedStyle(docked_panel).overflowY).toBe('auto');
+        dock_view.unmount();
+
+        // 2. Desktop: clicking an entity leaves focus on the replay region so Space, arrows, Shift+arrows, and [ / ] work immediately
+        pageWidth(1440);
+        await openLayoutReplay();
+        const root = document.querySelector<HTMLElement>('[data-layout-replay]')!;
+        const diagram = document.querySelector<HTMLElement>('[data-layout-replay] [data-route-diagram]')!;
+        const surface = document.querySelector<HTMLElement>('[data-layout-replay] [data-route-surface]')!;
+
+        // Simulate browser focus landing on the diagram before a pointer click completes
+        act(() => { diagram.focus(); });
+        clickEntity(cable_picture, machine_key);
+        expect(document.activeElement).toBe(root);
+
+        // Space, ArrowRight, Shift+ArrowRight, and ] work directly on activeElement after a pointer click
+        fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+        expect(document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')?.value).toBe('1');
+        fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight', shiftKey: true });
+        expect(document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')?.value).toBe('16');
+        fireEvent.keyDown(document.activeElement!, { key: ' ' });
+        expect(screen.getByRole('button', { name: 'Pause' })).toBeDefined();
+        fireEvent.keyDown(document.activeElement!, { key: ' ' });
+        expect(screen.getByRole('button', { name: 'Play' })).toBeDefined();
+
+        // 3. Closing a pointer-opened panel with its Close button or Escape puts focus on the replay region (never document.body)
+        const close_btn = screen.getByRole('button', { name: 'Close entity panel' });
+        act(() => { close_btn.focus(); });
+        fireEvent.click(close_btn);
+        expect(document.querySelector('[data-replay-panel]')).toBeNull();
+        expect(document.activeElement).toBe(root);
+
+        clickEntity(cable_picture, machine_key);
+        const close_btn2 = screen.getByRole('button', { name: 'Close entity panel' });
+        act(() => { close_btn2.focus(); });
+        fireEvent.keyDown(close_btn2, { key: 'Escape' });
+        expect(document.querySelector('[data-replay-panel]')).toBeNull();
+        expect(document.activeElement).toBe(root);
+
+        // 4. Reaching the picture via Tab keeps arrows for entities and Enter for the panel, while Space still plays; closing returns focus to the picture
+        act(() => { diagram.focus(); });
+        fireEvent.keyDown(diagram, { key: 'PageDown' });
+        fireEvent.keyDown(diagram, { key: 'Enter' });
+        expect(document.querySelector('[data-replay-panel]')).not.toBeNull();
+        // Space on the focused picture plays/pauses instead of toggling selection
+        fireEvent.keyDown(diagram, { key: ' ' });
+        expect(screen.getByRole('button', { name: 'Pause' })).toBeDefined();
+        fireEvent.keyDown(diagram, { key: ' ' });
+        expect(screen.getByRole('button', { name: 'Play' })).toBeDefined();
+
+        // Closing a keyboard-opened panel via Close button returns focus to the picture (not document.body)
+        const close_btn3 = screen.getByRole('button', { name: 'Close entity panel' });
+        act(() => { close_btn3.focus(); });
+        fireEvent.click(close_btn3);
+        expect(document.querySelector('[data-replay-panel]')).toBeNull();
+        expect(document.activeElement).toBe(diagram);
+
+        // Closing a keyboard-opened panel via Escape also returns focus to the picture
+        fireEvent.keyDown(diagram, { key: 'Enter' });
+        expect(document.querySelector('[data-replay-panel]')).not.toBeNull();
+        const close_btn4 = screen.getByRole('button', { name: 'Close entity panel' });
+        act(() => { close_btn4.focus(); });
+        fireEvent.keyDown(close_btn4, { key: 'Escape' });
+        expect(document.querySelector('[data-replay-panel]')).toBeNull();
+        expect(document.activeElement).toBe(diagram);
+
+        // Legend documents the picture shortcuts in one short line
+        fireEvent.click(screen.getByRole('button', { name: 'Legend' }));
+        const legend = screen.getByRole('dialog', { name: 'Layout replay legend' });
+        expect(legend.textContent).toMatch(/picture/i);
+        expect(legend.textContent).toMatch(/Enter/i);
+        void surface;
+    });
+
+    it('names the main product on multi-product recipes and renders threshold limits separately from hard capacities', async () => {
+        installRealRecordingSpy();
+        const rf = buildExampleLayout('rocket-fuel', rocketFuelBlueprint, JSON.parse(rocketFuelAnswers) as ExampleAnswers, factorio_data);
+        const rf_picture = buildPictureOf(keptPictureOf({ build: rf.build, read: rf.read }))!;
+        const rf_config = rf.read.config;
+
+        // Multi-product machine (jellynut-processing produces jelly + jellynut-seed)
+        const multi_machine = rf_config.machines.find(m => m.recipe.name === 'jellynut-processing')!;
+        expect(multi_machine).toBeDefined();
+        const multi_key = rf_picture.keys.get(`machine:${multi_machine.id}`)![0];
+        const ins_key = rf_picture.keys.get(`inserter:${rf_config.inserters[0].id ?? 1}`)![0];
+
+        const view = await openLayoutReplay({ config: rf_config, build_picture: rf_picture });
+        clickEntity(rf_picture, multi_key);
+        const panel = document.querySelector('[data-replay-panel]')!;
+        // Point 5: names the main product in both Made since tick 0 and Awaiting output room
+        expect(panel.textContent).toContain('Made since tick 0 (jelly)');
+        expect(panel.textContent).toContain('Awaiting output room (jelly)');
+
+        // Point 6: ingredients, fuel, and outputs show count alone plus quiet threshold text (never "a / b")
+        const stock_notes = [...panel.querySelectorAll('[data-panel-stock-note]')].map(el => el.textContent);
+        expect(stock_notes.some(t => /^inserters stop at \d/.test(t ?? ''))).toBe(true);
+        expect(stock_notes.some(t => /^inputs stop at \d/.test(t ?? ''))).toBe(true);
+        for (const el of panel.querySelectorAll('[data-panel-stock]')) {
+            expect(el.textContent).not.toContain('/');
+        }
+
+        // Hand keeps "a / b" when holding items (advance to a tick where the inserter holds items)
+        clickEntity(rf_picture, ins_key);
+        const rf_rec = engine.recordSimulationTimeline({
+            config: rf_config, mode: 'plan', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
+        });
+        const rf_index = createLayoutReplayIndex(rf_picture, rf_rec, rf_config);
+        let held_tick = 0;
+        for (let t = 0; t <= rf_rec.end_tick; t++) {
+            const st = entityStateAt(rf_index, ins_key, t);
+            if (st.kind === 'recorded' && (st.hand ?? 0) > 0 && st.hand_limit !== undefined) { held_tick = t; break; }
+        }
+        const slider = screen.getByRole('slider', { name: 'Replay tick slider' });
+        for (let t = 0; t < held_tick; t++) fireEvent.keyDown(slider, { key: 'ArrowRight' });
+        if (held_tick > 0) {
+            expect(document.querySelector('[data-panel-hand-count]')?.textContent).toContain('/');
+        }
+        view.unmount();
+
+        // Finite buffer chest keeps "a / b" because its limit is physical chest capacity
+        const { profile, template, bonuses } = allResearch as engine.ImportInputs['research'];
+        const chest_inputs: engine.ImportInputs = { research: { profile, template, bonuses }, answers: {}, setpoint: { copies: 1 } };
+        const chest_bp = ldsChestScaffold.trim();
+        const chest_pasted = engine.importBlueprint(chest_bp, chest_inputs, factorio_data);
+        if (chest_pasted.kind === 'problem') throw new Error(chest_pasted.problem);
+        const chest_build = engine.layoutBuildOfPaste(
+            chest_bp, { ...chest_inputs, setpoint: { copies: 1, item: chest_pasted.suggested_target!.target.item } }, chest_pasted, factorio_data, { items_per_second: 40 },
+        );
+        if ('kind' in chest_build) throw new Error(chest_build.problem);
+        const chest_read = engine.readLayoutBuild(chest_build, factorio_data);
+        if (chest_read.kind !== 'read' || chest_read.status !== 'ready') throw new Error(chest_read.kind);
+        const chest_picture = buildPictureOf(keptPictureOf({ build: chest_build, read: chest_read }))!;
+        const chest_rec = engine.recordSimulationTimeline({
+            config: chest_read.config, mode: 'plan', window_cycle_ticks: 120, terminal_swing_count: 1, windows: {},
+        });
+        const chest_row = chest_rec.entities.find(e => e.type === 'chest' && e.signals.some(s => s.group === 'inventory' && s.limit !== undefined))!;
+        const chest_key = chest_picture.keys.get(chest_row.id)![0];
+        const lds_view = await openLayoutReplay({ config: chest_read.config, build_picture: chest_picture });
+        clickEntity(chest_picture, chest_key);
+        const chest_stocks = [...document.querySelectorAll('[data-panel-stock]')];
+        expect(chest_stocks.length).toBeGreaterThan(0);
+        expect(chest_stocks.some(el => el.textContent?.includes('/'))).toBe(true);
+        lds_view.unmount();
     });
 });
