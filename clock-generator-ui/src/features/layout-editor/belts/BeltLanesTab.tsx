@@ -607,7 +607,7 @@ function BeltLanesBody({ entity }: { entity: BeltEntity }) {
     const belt = facts.beltOf(entity);
     const row = beltRowOf(entity, facts);
     const unused = unusedBeltFlagsOf(entity, belt, facts);
-    const active_lane_facts = useBeltLaneFacts(entity, row);
+    const { lane_facts: active_lane_facts, row: active_row } = useBeltLaneFacts(entity, row);
     const row_status = beltNoRowReason(entity, belt, row, facts);
 
     if (belt === null) {
@@ -634,8 +634,8 @@ function BeltLanesBody({ entity }: { entity: BeltEntity }) {
             </Typography>
         )}
         {belt.lanes.map(stated_lane => {
-            const fact = row !== null && stated_lane.at !== null
-                ? active_lane_facts?.of(row.id, (stated_lane.at + 1) as 1 | 2)
+            const fact = active_row !== null && stated_lane.at !== null
+                ? active_lane_facts?.of(active_row.id, (stated_lane.at + 1) as 1 | 2)
                 : undefined;
             return (
                 <BeltLaneSection
@@ -643,7 +643,7 @@ function BeltLanesBody({ entity }: { entity: BeltEntity }) {
                     entity={entity}
                     belt={belt}
                     stated_lane={stated_lane}
-                    row={row}
+                    row={active_row}
                     lane_fact={fact}
                     unused={unused.lanes[stated_lane.lane]}
                     item_names={item_names_composite}

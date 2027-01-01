@@ -29,8 +29,8 @@ export interface FormLaneFact {
     end: LaneEnd['kind'] | undefined;
     /** Items a second the lane carries: the supply rate of a lane that states none */
     capacity: number;
-    /** Whether the copies share it: the stated value, else the engine's default */
-    sharing: LaneSharing;
+    /** Whether the copies share it: the stated value, else the engine's default; undefined when cleared to no calculated value before the next read */
+    sharing: LaneSharing | undefined;
     /** Its item is a by-product, so a rate it states has no effect; absent where it is none and while the engine cannot tell */
     by_product?: true;
     /** The drop spacing of the copies reads the sharing of both lanes of its belt, an empty one too; absent while the engine cannot tell */

@@ -50,6 +50,10 @@ const LANES = [1, 2] as const;
 export const contractFieldOf = <Name extends string>(name: Name): Exclude<Name, 'export_rate'> | 'secondary_setpoint' =>
     name === 'export_rate' ? 'secondary_setpoint' : name as Exclude<Name, 'export_rate'>;
 
+/** Key used by `facts.stated_map` for a belt lane statement (line-keyed when on a belt line, tile-keyed when astray). */
+export const laneStatedKeyOf = (line: number | undefined, entity_number: number, lane: LaneNumber, field: string): string =>
+    line !== undefined ? `lane:${line}:${lane}:${contractFieldOf(field)}` : `lane_tile:${entity_number}:${lane}:${contractFieldOf(field)}`;
+
 const sameValue = (a: unknown, b: unknown) => a === b || (isItemRef(a) && isItemRef(b) && sameItem(a, b));
 
 function statedOn<Value>(tiles: readonly number[], valueOf: (tile: number) => Value | undefined): Stated<Value>[] {
