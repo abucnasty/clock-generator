@@ -1587,7 +1587,7 @@ it('keeps form over form replacing in place with Undo as on master', async () =>
     });
     const touched_form = await openTouchedForm();
     await openFile(JSON.stringify(form_file));
-    await waitFor(() => expect(message()).toContain('Configuration file opened.'), SLOW);
+    await waitFor(() => expect(message()).toContain('Build file opened.'), SLOW);
     expect(tabBuild()).toBe(touched_form.id);
     await click(await offeredUndo());
     await waitFor(() => expect(localStorage.getItem(buildKey(touched_form.id))).toBe(touched_form.text), SLOW);

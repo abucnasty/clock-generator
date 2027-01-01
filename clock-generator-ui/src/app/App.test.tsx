@@ -407,7 +407,7 @@ if (part === 'main') it('shows no clock of the opened file after Undo, before or
     const stored_gear = JSON.parse(localStorage.getItem(buildKey(activeBuild()!))!);
     // Import the file once and generate so its normalized key is in the store
     await importFile(stored_gear, 'gear.json');
-    await screen.findByText('Configuration file opened.');
+    await screen.findByText('Build file opened.');
     await generate();
     await waitFor(() => expect(markers.readShownMarker()).not.toBeNull(), { timeout: 5000 });
     const file_key = markers.readShownMarker()!;
@@ -415,7 +415,7 @@ if (part === 'main') it('shows no clock of the opened file after Undo, before or
     await switchBuild('New build');
     expect(markers.readShownMarker()).toBeNull();
     await importFile(stored_gear, 'gear.json');
-    await screen.findByText('Configuration file opened.');
+    await screen.findByText('Build file opened.');
     await waitFor(() => expect(markers.readShownMarker()).toBe(file_key), { timeout: 5000 });
     await showResults();
     expect(clockName()).not.toBeNull();
