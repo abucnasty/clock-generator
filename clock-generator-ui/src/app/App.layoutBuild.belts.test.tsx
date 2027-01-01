@@ -1481,3 +1481,159 @@ it('preserves reader input-lane counts, Details, and belt Role when lane_end or 
     await openBeltDetails(/^Details of Belt 1\b/);
     assertSplitterReader();
 });
+
+it('settles lane_end and sharing conflicts immediately across Lanes, Details, Role, General, and input count while keeping standing conflicts as on master', async () => {
+    // Part A: lane_end conflict (tile 1 = dead_end, tile 3 = infinite) -> test standing conflict, settling to Infinite, and settling to Dead end
+    const makeLaneEndConflictBuild = (): LayoutBuild => {
+        const base = makeBuild([
+            at('turbo-transport-belt', 0.5, 0.5, { direction: 4 }), // 1
+            at('turbo-transport-belt', 1.5, 0.5, { direction: 4 }), // 2
+            at('turbo-transport-belt', 2.5, 0.5, { direction: 4 }), // 3
+            at('stack-inserter', 1.5, 1.5, { direction: 0 }), // 4
+            at('assembling-machine-3', 1.5, 3.5), // 5
+        ], setValues([5], { recipe: 'iron-gear-wheel' }));
+        return {
+            ...base,
+            setpoint: { ...base.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
+            entities: base.entities.map(entity =>
+                entity.entity_number === 1
+                    ? { ...entity, lanes: { 1: { item: itemRef('iron-plate'), lane_end: 'dead_end' }, 2: { item: null } } }
+                    : entity.entity_number === 3
+                        ? { ...entity, lanes: { 1: { lane_end: 'infinite' } } }
+                        : entity),
+        };
+    };
+
+    for (const pick of [
+        { option: /^Infinite$/, label: 'Infinite', count: '1 dead end · 1 infinite' },
+        { option: /^Dead end$/, label: 'Dead end', count: '2 dead ends · 0 infinite' },
+    ] as const) {
+        const now = await openBuild(makeLaneEndConflictBuild());
+        await openBeltDetails(/^Details of Belt 1\b/);
+        await waitFor(() => expect(document.querySelector('[data-input-lanes]')?.textContent).toContain('2 dead ends · 0 infinite'), SLOW);
+        // Standing conflict stays as on master (Details shows Dead end without automatic, count keeps reader default)
+        expect(beltLaneFactsInDetails(1)['Lane end']).toBe('Dead end');
+        expect(document.querySelector('[data-belt-role]')?.textContent).toBe('input belt');
+
+        await clickView('Layout');
+        await selectEntity(now, 2);
+        expect(inSettings().getByText('input belt')).not.toBeNull();
+        await openTab('Lanes');
+        expect(document.querySelector('[data-belt-conflict="lane_end"]')).not.toBeNull();
+        const lane1 = () => within(document.querySelector('[data-belt-lane="1"]') as HTMLElement);
+
+        const pending = holdBeltRead();
+        await chooseSelectOption(lane1(), 'Lane end, Belt 1, lane 1', pick.option);
+        expect(now().facts.read_state).toBe('reading');
+        expect(lane1().getByRole('combobox', { name: 'Lane end, Belt 1, lane 1' }).textContent).toBe(pick.label);
+        await openTab('General');
+        expect(inSettings().getByText('input belt')).not.toBeNull();
+        await openBeltDetails(/^Details of Belt 1\b/);
+        expect(beltLaneFactsInDetails(1)['Lane end']).toBe(pick.label);
+        expect(document.querySelector('[data-input-lanes]')?.textContent).toContain(pick.count);
+        expect(document.querySelector('[data-belt-role]')?.textContent).toBe('input belt');
+
+        await act(async () => { pending.fail(); });
+        await waitFor(() => expect(now().facts.read_state).toBe('failed'), SLOW);
+        expect(beltLaneFactsInDetails(1)['Lane end']).toBe(pick.label);
+        expect(document.querySelector('[data-input-lanes]')?.textContent).toContain(pick.count);
+        await clickView('Layout');
+        expect(inSettings().getByText('input belt')).not.toBeNull();
+        await openTab('Lanes');
+        expect(lane1().getByRole('combobox', { name: 'Lane end, Belt 1, lane 1' }).textContent).toBe(pick.label);
+
+        await act(async () => { now().edit(setBeltAdditions(2, { lane_1: { supply_rate: 10 } })); });
+        await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+        await act(async () => { now().undo(); });
+        await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+        expect(document.querySelector('[data-belt-conflict="lane_end"]')).toBeNull();
+        expect(lane1().getByRole('combobox', { name: 'Lane end, Belt 1, lane 1' }).textContent).toBe(pick.label);
+        await openBeltDetails(/^Details of Belt 1\b/);
+        expect(beltLaneFactsInDetails(1)['Lane end']).toBe(pick.label);
+        expect(document.querySelector('[data-input-lanes]')?.textContent).toContain(pick.count);
+
+        cleanup();
+        (EDITOR_PARTS as EditorPart[]).length = own_parts;
+    }
+
+    // Part B: sharing conflict (2-copy shared belt, tile 1 = shared, tile 6 = per_copy) -> test standing conflict, settling to Per copy, and settling to Shared
+    const makeSharingConflictBuild = (): LayoutBuild => {
+        const base = makeBuild([
+            at('turbo-transport-belt', 0.5, 0.5, { direction: 4 }), // 1
+            at('turbo-transport-belt', 1.5, 0.5, { direction: 4 }), // 2
+            at('turbo-transport-belt', 2.5, 0.5, { direction: 4 }), // 3
+            at('turbo-transport-belt', 3.5, 0.5, { direction: 4 }), // 4
+            at('turbo-transport-belt', 4.5, 0.5, { direction: 4 }), // 5
+            at('turbo-transport-belt', 5.5, 0.5, { direction: 4 }), // 6
+            at('stack-inserter', 1.5, 1.5, { direction: 0 }), // 7
+            at('assembling-machine-3', 1.5, 3.5), // 8
+            at('stack-inserter', 5.5, 1.5, { direction: 0 }), // 9
+            at('assembling-machine-3', 5.5, 3.5), // 10
+        ], setValues([8, 10], { recipe: 'iron-gear-wheel' }));
+        return {
+            ...base,
+            setpoint: { ...base.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 2 },
+            entities: base.entities.map(entity =>
+                entity.entity_number === 1
+                    ? { ...entity, lanes: { 1: { item: itemRef('iron-plate'), sharing: 'shared' }, 2: { item: null } } }
+                    : entity.entity_number === 6
+                        ? { ...entity, lanes: { 1: { sharing: 'per_copy' } } }
+                        : entity),
+        };
+    };
+
+    for (const pick of [
+        { option: /^Per copy$/, label: 'Per copy', role: 'input belt · each copy has its own' },
+        { option: /^Shared$/, label: 'Shared', role: 'input belt · the 2 copies share it' },
+    ] as const) {
+        const now = await openBuild(makeSharingConflictBuild());
+        await openBeltDetails(/^Details of Belt 1\b/);
+        await waitFor(() => expect(document.querySelector('[data-belt-role]')?.textContent).toBe('input belt · the 2 copies share it'), SLOW);
+        // Standing conflict stays as on master (Details shows Shared without automatic, Role keeps reader default)
+        expect(beltLaneFactsInDetails(1)['Sharing']).toBe('Shared');
+        expect(document.querySelector('[data-input-lanes]')?.textContent).toContain('2 dead ends · 0 infinite');
+
+        await clickView('Layout');
+        await selectEntity(now, 2);
+        expect(inSettings().getByText('input belt · the 2 copies share it')).not.toBeNull();
+        await openTab('Lanes');
+        expect(document.querySelector('[data-belt-conflict="sharing"]')).not.toBeNull();
+        const lane1 = () => within(document.querySelector('[data-belt-lane="1"]') as HTMLElement);
+
+        const pending = holdBeltRead();
+        await chooseSelectOption(lane1(), 'Sharing, Belt 1, lane 1', pick.option);
+        expect(now().facts.read_state).toBe('reading');
+        expect(lane1().getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toBe(pick.label);
+        await openTab('General');
+        await waitFor(() => expect(inSettings().getByText(pick.role)).not.toBeNull(), SLOW);
+        expect(now().facts.read_state).toBe('reading');
+        await openBeltDetails(/^Details of Belt 1\b/);
+        expect(beltLaneFactsInDetails(1)['Sharing']).toBe(pick.label);
+        expect(document.querySelector('[data-belt-role]')?.textContent).toBe(pick.role);
+        expect(document.querySelector('[data-input-lanes]')?.textContent).toContain('2 dead ends · 0 infinite');
+
+        await act(async () => { pending.fail(); });
+        await waitFor(() => expect(now().facts.read_state).toBe('failed'), SLOW);
+        expect(beltLaneFactsInDetails(1)['Sharing']).toBe(pick.label);
+        expect(document.querySelector('[data-belt-role]')?.textContent).toBe(pick.role);
+        await clickView('Layout');
+        expect(inSettings().getByText(pick.role)).not.toBeNull();
+        await openTab('Lanes');
+        expect(lane1().getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toBe(pick.label);
+
+        await act(async () => { now().edit(setBeltAdditions(2, { lane_1: { supply_rate: 10 } })); });
+        await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+        await act(async () => { now().undo(); });
+        await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+        expect(document.querySelector('[data-belt-conflict="sharing"]')).toBeNull();
+        expect(lane1().getByRole('combobox', { name: 'Sharing, Belt 1, lane 1' }).textContent).toBe(pick.label);
+        await openTab('General');
+        await waitFor(() => expect(inSettings().getByText(pick.role)).not.toBeNull(), SLOW);
+        await openBeltDetails(/^Details of Belt 1\b/);
+        expect(beltLaneFactsInDetails(1)['Sharing']).toBe(pick.label);
+        expect(document.querySelector('[data-belt-role]')?.textContent).toBe(pick.role);
+
+        cleanup();
+        (EDITOR_PARTS as EditorPart[]).length = own_parts;
+    }
+});

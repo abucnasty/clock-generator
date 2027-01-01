@@ -2,7 +2,7 @@ import { isRocketSilo, type BeltFormData, type ChestFormData, type DrillFormData
 import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
 import type { EnableControlOverrideConfig } from 'clock-generator/browser';
 import { countsInserterHandOverride, isItemRef, sameItem, type ItemRef, type RecipeRef, type StatedOfEntity } from 'clock-generator/light';
-import { contractFieldOf, type LaneField, type LaneNumber } from './belts';
+import { laneStatedKeyOf, type LaneField, type LaneNumber } from './belts';
 import type { EditorEntity, EntityOf } from './entities';
 import type { BuildFacts } from './facts';
 import { isAutoEnableRule } from './overrides';
@@ -119,8 +119,6 @@ export function entityRowOf<Entity extends EditorEntity>(entity: Entity, facts: 
 const entityStatedKey = (entity_number: number, field: string): string => `entity:${entity_number}:${field}`;
 const beltStatedKey = (line: number | undefined, entity_number: number): string =>
     line !== undefined ? `belt:${line}:flow_direction` : `belt_tile:${entity_number}:flow_direction`;
-const laneStatedKey = (line: number | undefined, entity_number: number, lane: LaneNumber, field: string): string =>
-    line !== undefined ? `lane:${line}:${lane}:${contractFieldOf(field)}` : `lane_tile:${entity_number}:${lane}:${contractFieldOf(field)}`;
 
 const NONE_CALCULATED: ResolvedCalculated<never> = { kind: 'none' };
 
@@ -295,7 +293,7 @@ export function resolvedFieldOf(
         const values = belt?.lanes[lane - 1].stated[lane_field] ?? [];
         const stale_type = hasStaleReadType(entity, facts);
         const line = facts.belt_line_of.get(entity.entity_number);
-        const entry = stale_type ? undefined : facts.stated_map.get(laneStatedKey(line, entity.entity_number, lane, lane_field));
+        const entry = stale_type ? undefined : facts.stated_map.get(laneStatedKeyOf(line, entity.entity_number, lane, lane_field));
         const row_result = stale_type ? { found: false as const } : laneRowValueOf(entity, facts, lane_field, lane);
         if (values.length > 1) {
             return { value: null, calculated: NONE_CALCULATED, is_stated: true, state: 'waiting' };

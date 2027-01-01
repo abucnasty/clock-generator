@@ -93,8 +93,8 @@ function BeltDetails({ entity }: { entity: Belt }) {
                 const row_lane = effective_row.lanes[lane.at] ?? null;
                 const mapped = stated_belt?.lanes.some(entry => entry.at === lane.at) === true;
                 const secondary_val = lane.consumption_per_second;
-                const end_stated = mapped && lane.end_field.is_stated && secondary_val === undefined && lane.end_field.state !== 'unused' && lane.end_field.state !== 'waiting';
-                const sharing_stated = mapped && lane.sharing_field.is_stated && lane.sharing_field.state !== 'unused' && lane.sharing_field.state !== 'waiting';
+                const end_stated = mapped && lane.end_field.is_stated && secondary_val === undefined && lane.end_field.state !== 'unused';
+                const sharing_stated = mapped && lane.sharing_field.is_stated && lane.sharing_field.state !== 'unused';
                 const end_kind = row_lane?.lane_end?.kind ?? known?.end;
                 const supply_val = lane.supply_rate ?? known?.capacity;
                 const sharing_val = row_lane?.sharing ?? known?.sharing;

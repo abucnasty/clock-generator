@@ -1,20 +1,16 @@
 import type { LaneEnd, LaneSharing } from 'clock-generator/light';
 import type { BeltFormData } from '@/utils/configForm/formData';
 import type { FormLaneFacts } from '@/utils/laneFacts';
+import { laneStatedKeyOf } from './belts';
 import type { EntityOf } from './entities';
-import type { BuildFacts, BuildReadState } from './facts';
+import type { BeltConflict, BuildFacts, BuildReadState } from './facts';
 import { entityRowOf, hasStaleReadType, type FieldState, type ResolvedCalculated } from './resolved';
 
-export type LaneStatement<Value> =
-    | { kind: 'absent' }
-    | { kind: 'value'; value: Value }
-    | { kind: 'conflict' };
-
 export interface LaneFieldChange<Value> {
-    /** Statement in the build that was read (`undefined` when absent). */
-    old_statement: Value | undefined;
-    /** Statement in the open build (`absent`, single `value`, or `conflict`). */
-    new_statement: LaneStatement<Value>;
+    /** Distinct statements in the build that was read (empty when absent, 1 when agreed, 2+ when in conflict). */
+    old_statements: readonly Value[];
+    /** Distinct statements in the open build (empty when absent, 1 when agreed, 2+ when in conflict). */
+    new_statements: readonly Value[];
     /** Calculated value from `read.stated` when present, else `{ kind: 'none' }`. */
     calculated: ResolvedCalculated<Value>;
     /** Mark the reader gave the old statement (`'used' | 'unused' | 'waiting' | null`). */
@@ -41,30 +37,32 @@ type FieldAdjustment<Value> =
     | { changed: false }
     | { changed: true; value: Value | undefined };
 
+function sameStatementSet<Value>(a: readonly Value[], b: readonly Value[]): boolean {
+    return a.length === b.length && a.every(value => b.includes(value));
+}
+
 function resolveLaneFieldChange<Value>(
     read_state: BuildReadState,
     mapped: boolean,
     change: LaneFieldChange<Value>,
 ): FieldAdjustment<Value> {
-    // 1. Read is current, or the statement is the same in both builds: untouched.
-    if (read_state === 'current') return { changed: false };
-    if (change.new_statement.kind === 'absent' && change.old_statement === undefined) return { changed: false };
-    if (change.new_statement.kind === 'value' && change.new_statement.value === change.old_statement) return { changed: false };
-
-    // 2. Lane is not mapped to a row (splitter, loader), overridden now, or old statement marked unused/waiting: untouched.
-    if (!mapped || change.overridden || change.mark === 'unused' || change.mark === 'waiting') {
+    // 1. Read is current, or the whole set of statements is the same in both builds: untouched.
+    if (read_state === 'current' || sameStatementSet(change.old_statements, change.new_statements)) {
         return { changed: false };
     }
 
-    // 3. A single statement is set now (new, replaced, or chosen again after a clear): take it.
-    if (change.new_statement.kind === 'value') {
-        return { changed: true, value: change.new_statement.value };
-    }
-    if (change.new_statement.kind === 'conflict') {
+    // 2. Lane is not mapped to a row (splitter, loader), overridden now, old statement marked unused,
+    //    or more than one statement still stands on that lane (conflict): untouched.
+    if (!mapped || change.overridden || change.mark === 'unused' || change.new_statements.length > 1) {
         return { changed: false };
     }
 
-    // 4. Statement was cleared and a calculated value is known (`null` included): take it.
+    // 3. Exactly one statement is set now (new, replaced, chosen again after a clear, or settling a conflict): take it.
+    if (change.new_statements.length === 1) {
+        return { changed: true, value: change.new_statements[0] };
+    }
+
+    // 4. Statement (or conflict) was cleared completely and a calculated value is known (`null` included): take it.
     if (change.calculated.kind === 'calculated') {
         return { changed: true, value: change.calculated.value ?? undefined };
     }
@@ -75,7 +73,7 @@ function resolveLaneFieldChange<Value>(
 
 /**
  * Corrects the last read's `lane_facts` and belt `lane_rows` for belt lane statements (`lane_end`, `sharing`)
- * that differ from the read build while the next read is pending or failed.
+ * whose statement set differs from the read build while the next read is pending or failed.
  * Returns `current` unchanged (same object reference) when the read is current or nothing changed.
  */
 export function laneFactsSinceRead(
@@ -169,9 +167,9 @@ export function laneFactsSinceRead(
     };
 }
 
-type ChangeFacts = Pick<BuildFacts, 'stated_map' | 'belt_line_of' | 'whole_row_index' | 'held_back_rows' | 'held_back_belts' | 'beltOf' | 'read_entity_type_of'>;
+type ChangeFacts = Pick<BuildFacts, 'questions' | 'stated_map' | 'belt_line_of' | 'whole_row_index' | 'held_back_rows' | 'held_back_belts' | 'beltOf' | 'read_entity_type_of'>;
 
-/** Builds `BeltLaneChange` descriptors from the last read's `stated_map` and the open build's `beltOf`. */
+/** Builds `BeltLaneChange` descriptors from the last read's statements/conflicts and the open build's `beltOf`. */
 export function beltLaneChangesOf(
     belts: readonly EntityOf<'belt'>[],
     facts: ChangeFacts,
@@ -188,19 +186,21 @@ export function beltLaneChangesOf(
         for (const stated_lane of stated_belt.lanes) {
             const has_secondary = stated_lane.stated.secondary_setpoint?.length === 1;
             const fieldChange = <Value>(field: 'lane_end' | 'sharing', overridden: boolean): LaneFieldChange<Value> => {
-                const key = line !== undefined
-                    ? `lane:${line}:${stated_lane.lane}:${field}`
-                    : `lane_tile:${belt.entity_number}:${stated_lane.lane}:${field}`;
-                const entry = facts.stated_map.get(key);
-                const raw = stated_lane.stated[field] ?? [];
-                const new_statement: LaneStatement<Value> = raw.length === 0
-                    ? { kind: 'absent' }
-                    : raw.length === 1
-                        ? { kind: 'value', value: raw[0].value as Value }
-                        : { kind: 'conflict' };
+                const entry = facts.stated_map.get(laneStatedKeyOf(line, belt.entity_number, stated_lane.lane, field));
+                const conflict = facts.questions.find((question): question is BeltConflict & { blocks: boolean } =>
+                    question.kind === 'belt-conflict'
+                    && question.subject.entity_number === line
+                    && question.subject.lane === stated_lane.lane
+                    && question.field === field);
+                const old_statements: readonly Value[] = conflict !== undefined
+                    ? conflict.values.map(item => item.value as Value)
+                    : entry !== undefined
+                        ? [entry.value as Value]
+                        : [];
+                const new_statements: readonly Value[] = (stated_lane.stated[field] ?? []).map(item => item.value as Value);
                 return {
-                    old_statement: entry === undefined ? undefined : entry.value as Value,
-                    new_statement,
+                    old_statements,
+                    new_statements,
                     calculated: (entry?.calculated ?? { kind: 'none' }) as ResolvedCalculated<Value>,
                     mark: entry?.state ?? null,
                     overridden,
