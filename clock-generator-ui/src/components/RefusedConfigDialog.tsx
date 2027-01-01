@@ -14,7 +14,7 @@ export interface RefusedConfig {
 
 const MESSAGES: Record<RefusedKind, { title: string; lines: string[] }> = {
     old: {
-        title: 'This configuration is no longer supported',
+        title: 'This build is no longer supported',
         lines: [configFormatMessage('old')],
     },
     sidecar: {
@@ -25,13 +25,13 @@ const MESSAGES: Record<RefusedKind, { title: string; lines: string[] }> = {
         ],
     },
     newer: {
-        title: 'This configuration was made by a newer version of the site',
+        title: 'This build was made by a newer version of the site',
         lines: ['Reload the page, then open it again. Or copy your build as a blueprint in Factorio and paste it here.'],
     },
     // its sentence says what to do
     draft: { title: 'Drafts from a preview of the Layout view are not opened', lines: [] },
     wrong: {
-        title: 'This configuration cannot be opened',
+        title: 'This build cannot be opened',
         lines: ['Copy your build as a blueprint in Factorio and paste it here.'],
     },
 };

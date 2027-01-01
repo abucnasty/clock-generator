@@ -218,7 +218,7 @@ describe('authoritative build mutation with whole-build Undo', () => {
     it('dismisses an offer withdrawn in the same React update', () => {
         const hook = mount();
         run(() => {
-            hook.offerUndo('Configuration reset.');
+            hook.offerUndo('Build reset.');
             hook.withdrawUndo();
         });
         expect(dismiss).toHaveBeenCalledWith(1);
@@ -226,7 +226,7 @@ describe('authoritative build mutation with whole-build Undo', () => {
 
     it('withdraws a notice without Undo on the next edit before loading finishes', () => {
         const view = renderHook((form: ConfigFormData) => useUndo(form, vi.fn(), false), { initialProps: saved });
-        run(() => view.result.current.offerUndo('Configuration reset.'));
+        run(() => view.result.current.offerUndo('Build reset.'));
         view.rerender(withCopies(saved, 2));
         expect(dismiss).not.toHaveBeenCalled();
         view.rerender(withCopies(saved, 3));

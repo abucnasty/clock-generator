@@ -220,7 +220,7 @@ export function useOpenBuild(storage: BuildStorage) {
             }),
             (e) => complete(() => {
                 console.warn('Failed to check the config from localStorage:', e);
-                setLoadError(e instanceof Error ? e.message : 'Failed to check the saved configuration');
+                setLoadError(e instanceof Error ? e.message : 'Failed to check the saved build');
             }),
         );
         return () => {

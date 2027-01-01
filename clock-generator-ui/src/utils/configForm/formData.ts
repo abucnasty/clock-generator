@@ -141,11 +141,11 @@ export const BELT_FORM_DEFAULT_STACK_SIZE = 4;
 
 export const BELT_STRATEGIES: { value: BeltStrategyFormValue; label: string; description: string }[] = [
     { value: 'normal', label: 'Normal', description: 'Each lane\'s end is the one it states. A lane that states none has the end its role gives: a dead end where an inserter takes from it, an infinite end where the build only drops onto it.' },
-    { value: 'export', label: 'Export', description: 'Normal, plus a consumption rate per lane for machines outside this configuration. Inserters filling the lane are clocked for that rate.' },
+    { value: 'export', label: 'Export', description: 'Normal, plus a consumption rate per lane for machines outside this build. Inserters filling the lane are clocked for that rate.' },
 ];
 
 export const LANE_CONSUMPTION_TOOLTIP =
-    'Items per second taken off this lane by machines outside this configuration. Inserters filling the lane are planned for this rate.';
+    'Items per second taken off this lane by machines outside this build. Inserters filling the lane are planned for this rate.';
 
 /**
  * A lane with one field set; undefined takes the field away, so the lane states nothing of it. A consumption rate states

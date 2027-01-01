@@ -597,7 +597,7 @@ export function InserterEnabledField({ entities }: { entities: readonly Inserter
     const is_set = overridden.length > 0;
     const all_calculated_auto = is_set && overridden.every(entity => resolvedFieldOf(entity, facts, 'enable_control').calculated.kind === 'calculated');
     const reset_label = all_calculated_auto
-        ? 'Reset to Auto'
+        ? 'Reset to Automatic'
         : is_single ? 'Reset' : `Reset ${countOf(overridden.length, 'override', 'overrides')}`;
     const is_mixed = shared_rule.kind === 'mixed';
     const display_text = is_mixed ? DIFFERENT_VALUES : describeEnableRule(shared_rule.value).summary;
@@ -636,7 +636,7 @@ export function InserterEnabledField({ entities }: { entities: readonly Inserter
         {is_set && <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 1, alignItems: 'baseline', mt: 0.25 }}>
             <Typography id={status_id} variant="caption" sx={{ color: 'info.main', fontWeight: 700 }}>
                 {is_single || overridden.length === entities.length ? 'Override' : `${countOf(overridden.length, 'override', 'overrides')}`}
-                {all_calculated_auto && <Box component="span" sx={VISUALLY_HIDDEN}>, calculated Auto</Box>}
+                {all_calculated_auto && <Box component="span" sx={VISUALLY_HIDDEN}>, calculated Automatic</Box>}
             </Typography>
             <ActionLink variant="caption" sx={{ fontWeight: 700, color: 'info.main', textDecorationColor: 'currentcolor' }} onClick={handleReset}>
                 {reset_label}
@@ -695,7 +695,7 @@ export function InserterFrontEndSupplyField({ entities }: { entities: readonly I
             {any_stated_front && <Box>
                 <ActionLink variant="caption" sx={{ fontWeight: 600 }}
                     onClick={() => edit(stateEdit(front_numbers, { front_end_supply: undefined }))}>
-                    {is_single ? 'Clear stated supply' : `Clear stated supply for ${countOf(front_entities.length, 'inserter', 'inserters')}`}
+                    {is_single ? 'Clear supply' : `Clear supply for ${countOf(front_entities.length, 'inserter', 'inserters')}`}
                 </ActionLink>
             </Box>}
         </Box>}

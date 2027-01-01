@@ -63,7 +63,7 @@ export function FilterSlotSelector({ first_ref, priority, filters, compact,
             })}
         </Box>
         {!hide_empty_hint && automatic && inferred_filters.length === 0 && <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.5 }}>
-            No items inferred. Choose an item to set an explicit filter.
+            No items inferred. Choose an item to set a filter.
         </Typography>}
         {automatic && inferred_filters.length > max_slots && <Typography variant="caption" color="textSecondary">+{inferred_filters.length - max_slots} inferred items</Typography>}
         {picker && <FilterItemPicker anchor={picker.anchor} label="Choose an inserter filter" initial_item={displayed[picker.slot] ?? null}

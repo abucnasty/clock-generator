@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        One build per issue, please. The configuration file is the one thing that cannot be left out: with it the simulator can run the build again exactly as you had it.
+        One build per issue, please. The build file is the one thing that cannot be left out: with it the simulator can run the build again exactly as you had it.
 
   - type: dropdown
     id: problem
@@ -35,8 +35,8 @@ body:
   - type: textarea
     id: config
     attributes:
-      label: Configuration file
-      description: Use **Save configuration file** in the ⋮ menu and drag the saved file into this field.
+      label: Build file
+      description: Use **Save build file** (in older versions **Save configuration file**) in the ⋮ menu and drag the saved file into this field.
     validations:
       required: true
 
@@ -53,7 +53,7 @@ body:
     id: clock
     attributes:
       label: Clock
-      description: The name of the clock you used, as the Clock column of Compare other clocks shows it. Leave empty if generating did not get that far.
+      description: The name of the clock you used, as the list Clocks in Results shows it. Leave empty if generating did not get that far.
       placeholder: Moved Output Swing
 
   - type: textarea
@@ -66,12 +66,12 @@ body:
   - type: dropdown
     id: config-source
     attributes:
-      label: How was the configuration made?
+      label: How was the build made?
       options:
         - Pasted from Factorio as a blueprint
         - Pasted from Factorio as a blueprint, then changed by hand
         - Entered by hand
-        - Opened from someone else's configuration file
+        - Opened from someone else's build file
 
   - type: markdown
     attributes:
@@ -112,8 +112,8 @@ body:
       description: The usual reasons a clock that is stable in the generator is not stable in the game. Tick the ones you have checked.
       options:
         - label: Every inserter in the build is a legendary stack inserter, the only inserter the generator supports
-        - label: The crafting speed and productivity of every machine in the configuration are what the machine shows in the game
-        - label: The stack size of every inserter in the configuration is what the inserter is set to in the game
+        - label: The crafting speed and productivity of every machine in the build are what the machine shows in the game
+        - label: The hand size of every inserter in the build is what the inserter is set to in the game
         - label: The build has full power
         - label: The belts and chests the inserters take from never run empty
         - label: The combinators and wires are as the blueprint pasted them

@@ -10,6 +10,7 @@ import {
     INTRO_BUTTONS,
     INTRO_HEADING,
     INTRO_SENTENCE,
+    INTRO_WAYS,
 } from '../utils/wayIn';
 
 interface IntroCardProps {
@@ -68,6 +69,9 @@ export function IntroCard({ onPaste, onTryExample, onBuildByHand, onBuildInLayou
                     </Typography>
                     <Typography variant="body2" sx={{ color: 'var(--studio-secondary)', lineHeight: 1.5 }}>
                         {INTRO_SENTENCE}
+                    </Typography>
+                    <Typography variant="body2" sx={{ color: 'var(--studio-secondary)', lineHeight: 1.5, mt: 0.75 }}>
+                        {INTRO_WAYS}
                     </Typography>
                 </Box>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.25 }}>

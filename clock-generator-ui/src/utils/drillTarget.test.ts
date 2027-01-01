@@ -69,7 +69,7 @@ describe('the drill Target picker', () => {
         expect(options.filter(option => option.disabled_reason).map(option => option.id)).toEqual([1, 3, 4, 5, 6]);
         expect(options.find(option => option.type === 'machine')?.disabled_reason).toBeUndefined();
         expect(options.find(option => option.type === 'chest' && option.id === 3)?.disabled_reason)
-            .toBe('Its rule is Conditional; a drill into a container needs Auto, Clocked, Always on');
+            .toBe('Its rule is Conditional; a drill into a container needs Automatic, Clocked, Always on');
     });
 
     it('offers every container regardless of the active drill rule', () => {

@@ -186,7 +186,7 @@ function SlotLimitField({ entity, max_slots, label = 'Slot limit' }: { entity: C
         {over_max && <Typography data-over-max-slots="" variant="caption" color="textSecondary">
             {is_wagon
                 ? `Counts as all ${max_slots} slots open.`
-                : `Stated ${stated} slots (this chest has ${max_slots}).`}
+                : `Set to ${stated} slots (this chest has ${max_slots}).`}
         </Typography>}
         {stated !== undefined && <Box>
             <ActionLink variant="caption" sx={{ fontWeight: 600 }}
@@ -370,15 +370,15 @@ function RocketSiloSection({ entity, unknown_recipe_quality }: { entity: ChestEn
                     if (next === null) return;
                     edit(stateEdit([entity.entity_number], { remove_cargo: next === 'auto' ? undefined : next === 'yes' }));
                 }}>
-                <ToggleButton value="auto" sx={{ py: 0.25, px: 1, fontSize: 12.5, textTransform: 'none' }}>Auto</ToggleButton>
+                <ToggleButton value="auto" sx={{ py: 0.25, px: 1, fontSize: 12.5, textTransform: 'none' }}>Automatic</ToggleButton>
                 <ToggleButton value="yes" sx={{ py: 0.25, px: 1, fontSize: 12.5, textTransform: 'none' }}>Remove continuously</ToggleButton>
                 <ToggleButton value="no" sx={{ py: 0.25, px: 1, fontSize: 12.5, textTransform: 'none' }}>Keep in silo</ToggleButton>
             </ToggleButtonGroup>
             <Typography variant="caption" color="textSecondary">
                 {remove_cargo_mode === 'auto'
                     ? effective_remove_cargo
-                        ? 'Auto: cargo is taken out continuously (end of line). No launch is modelled.'
-                        : 'Auto: cargo stays in the silo.'
+                        ? 'Automatic: cargo is taken out continuously (end of line). No launch is modelled.'
+                        : 'Automatic: cargo stays in the silo.'
                     : remove_cargo_mode === 'yes'
                         ? 'The silo never fills up, so the clock is for the production alone. No launch is modelled.'
                         : 'Cargo stays in the silo even at the end of a line.'}

@@ -120,7 +120,7 @@ it.each(['drill', 'inserter'] as const)('keeps the captured settings of the wind
     const { user } = show(configured(kind === 'drill' ? <DrillsForm drills={form.drills!.configs} mined_item_names={mined_item_names} {...lists} />
         : <InsertersForm item_names={[]} getRecipeInfo={() => null} {...lists} />, { config: form, actions }), { names: game.names });
     await user.click(screen.getByRole('button', { name: `Entity details for ${kind === 'drill' ? 'Drill' : 'Inserter'} 1` }));
-    if (kind === 'inserter') await user.click(screen.getByRole('tab', { name: 'Enable control override' }));
+    if (kind === 'inserter') await user.click(screen.getByRole('tab', { name: 'Enabled override' }));
     const update = kind === 'drill' ? actions.updateDrill : actions.updateInserter;
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(update).not.toHaveBeenCalled();

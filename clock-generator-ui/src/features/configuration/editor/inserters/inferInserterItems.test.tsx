@@ -165,7 +165,7 @@ describe('automatic filters through containers', () => {
 it('explains empty automatic slots without labelling explicit filters as uninferred', () => {
     const slots = (filters?: string[]) => <FilterSlotSelector filters={filters && items(...filters)} item_names={[]} onFilterChange={vi.fn()} onRemoveFilter={vi.fn()} />;
     const { rerender } = show(slots());
-    expect(screen.getByText('No items inferred. Choose an item to set an explicit filter.')).toBeDefined();
+    expect(screen.getByText('No items inferred. Choose an item to set a filter.')).toBeDefined();
     rerender(slots(['lithium']));
     expect(screen.queryByText(/No items inferred/)).toBeNull();
     // nor in any name or description a screen reader announces: the group and every slot, filled or empty

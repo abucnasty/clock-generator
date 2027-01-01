@@ -10,7 +10,7 @@ export const CONDITIONAL_CHIP_MAX_CHARS = 36;
 
 // Every word the chip, its tooltip and its accessible name use is here, so a glossary pass changes them in one place.
 const ENABLE_CHIP_PREFIX = 'Enable: ';
-const MODE_AUTO = 'Auto';
+const MODE_AUTO = 'Automatic';
 const MODE_ALWAYS = 'Always on';
 const MODE_CLOCKED = 'Clocked';
 const MODE_CONDITIONAL = 'Conditional';

@@ -157,7 +157,7 @@ it('unfolds the routes and the facts of a machine, and has what the form lists o
     expect([from, to].map(text => text.toLowerCase())).toEqual([source, sink].map(({ type, id }) => `${type} ${id}`));
     expect(items).toMatch(/(Automatic|Set)$/);
     expect(hand).toMatch(/^\d+$/);
-    expect(enabled).toBe('Auto');
+    expect(enabled).toBe('Automatic');
     await click(button(/^Details of Inserter 1, /));
     for (const text of ['Quality', 'Hand size']) expect(inEditor().getAllByText(text).length).toBeGreaterThan(0);
     await act(async () => { now().edit(setValues([inserter.entity_number], { override_stack_size: 3 })); });
@@ -175,7 +175,7 @@ it('has what the form lists of a drill: what it mines and drops into, its bonuse
     await show('List');
     await click(button('Drills (1)'));
     const [name, mines, into, speed, productivity, enabled] = [...table('Drills').getAllByRole('row')[1].querySelectorAll<HTMLTableCellElement>('th, td')].map(textOf);
-    expect([name, mines, into, speed, productivity, enabled]).toEqual(['1Electric mining drill', 'Iron ore Iron ore', 'Machine 2', '0%', '30%', 'Auto']);
+    expect([name, mines, into, speed, productivity, enabled]).toEqual(['1Electric mining drill', 'Iron ore Iron ore', 'Machine 2', '0%', '30%', 'Automatic']);
     expect(table('Drills').getByLabelText(/^Productivity · Calculated \d+% · Override 30%$/)).toBeTruthy();
     await click(button(/^Details of .*rill 1/));
     await waitFor(() => expect(inEditor().getByText('Output routes')).toBeTruthy(), SLOW);
@@ -208,7 +208,7 @@ it('gives the whole enable rule of an inserter and of a drill, with what ends it
     for (const [kind, tab, name] of [['inserter', /^Inserters \(/, /^Details of Inserter 1, /], ['drill', /^Drills \(/, /^Details of .*rill 1/]] as const) {
         await click(button(tab));
         await click(button(name));
-        expect(fact('Enabled')).toBe('Auto: the generator decides when it is on.');
+        expect(fact('Enabled')).toBe('Automatic: the generator decides when it is on.');
         const rule = (enable_control: object) => act(async () => { now().edit(setEntityAdditions([numberOf(kind)], { enable_control } as Parameters<typeof setEntityAdditions>[1])); });
         for (const operator of ['>', '<'] as const) {
             await rule({ mode: 'CONDITIONAL', rule_set: oneTo(operator), latch: { release: oneTo('<') } });

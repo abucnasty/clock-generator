@@ -52,7 +52,7 @@ export function TickScrubberRuler({
         onSeek(clampTick(next, domain));
     };
 
-    return <Box sx={{ flexShrink: 0, display: 'grid', gridTemplateColumns: columns, columnGap: 1, alignItems: 'end',
+    return <Box style={{ gridTemplateColumns: columns }} sx={{ flexShrink: 0, display: 'grid', columnGap: 1, alignItems: 'end',
         px: 1, py: 0.4, bgcolor: 'var(--studio-ruler)', borderBottom: '1px solid var(--studio-rule)' }}>
         <div>
             <Typography variant="caption" sx={{ color: 'var(--studio-muted)', fontSize: 12, fontWeight: 600 }}>{label}</Typography>
@@ -67,17 +67,18 @@ export function TickScrubberRuler({
             {has_profile && <Box sx={{ position: 'absolute', inset: 'auto 0 2px' }}>{profile}</Box>}
             {axis.map(mark => {
                 const fraction = (mark - domain.start) / span;
-                return <Box key={mark} aria-hidden data-axis-mark="" sx={{ position: 'absolute', left: `${fraction * 100}%`, top: 1,
-                    transform: fraction > 0.92 ? 'translateX(-100%)' : fraction > 0 ? 'translateX(-50%)' : undefined,
-                    whiteSpace: 'nowrap', lineHeight: 1.15, pointerEvents: 'none', display: 'inline-flex', alignItems: 'baseline', gap: 0.4 }}>
+                return <Box key={mark} aria-hidden data-axis-mark=""
+                    style={{ left: `${fraction * 100}%`, transform: fraction > 0.92 ? 'translateX(-100%)' : fraction > 0 ? 'translateX(-50%)' : undefined }}
+                    sx={{ position: 'absolute', top: 1,
+                        whiteSpace: 'nowrap', lineHeight: 1.15, pointerEvents: 'none', display: 'inline-flex', alignItems: 'baseline', gap: 0.4 }}>
                     <Typography variant="caption" component="span" sx={{ fontFamily: MONO, fontSize: 11, lineHeight: 1.2, fontWeight: 700, color: 'var(--studio-label)' }}>{formatNumberText(mark, { useGrouping: true })}{mark === 0 ? 't' : ''}</Typography>
                     <Typography variant="caption" component="span" data-axis-seconds="" sx={{ fontFamily: MONO, fontSize: 11, lineHeight: 1.2, color: 'var(--studio-minor)', [down]: { display: 'none' } }}>{secondsText(mark)}</Typography>
                 </Box>;
             })}
-            <Box aria-hidden data-playhead-line="" sx={{ position: 'absolute', left, top: 18, bottom: 0, zIndex: 1, ...PLAYHEAD_KEYLINE_SX }} />
-            <Box aria-hidden data-tick-pill="" sx={{ position: 'absolute', left, top: 18,
-                transform: tick_fraction > 0.92 ? 'translateX(-90%)' : tick_fraction < 0.08 ? 'translateX(-10%)' : 'translateX(-50%)',
-                px: 0.55, py: '1px', borderRadius: '3px', bgcolor: 'var(--studio-accent)', color: 'var(--studio-on-accent)',
+            <Box aria-hidden data-playhead-line="" style={{ left }} sx={{ position: 'absolute', top: 18, bottom: 0, zIndex: 1, ...PLAYHEAD_KEYLINE_SX }} />
+            <Box aria-hidden data-tick-pill="" style={{ left, transform: tick_fraction > 0.92 ? 'translateX(-90%)' : tick_fraction < 0.08 ? 'translateX(-10%)' : 'translateX(-50%)' }}
+                sx={{ position: 'absolute', top: 18,
+                    px: 0.55, py: '1px', borderRadius: '3px', bgcolor: 'var(--studio-accent)', color: 'var(--studio-on-accent)',
                 fontFamily: MONO, fontSize: 12, fontWeight: 800, lineHeight: 1.15,
                 boxShadow: '0 2px 6px color-mix(in srgb, var(--studio-shadow) 60%, transparent)', pointerEvents: 'none', zIndex: 2 }}>
                 t={current}

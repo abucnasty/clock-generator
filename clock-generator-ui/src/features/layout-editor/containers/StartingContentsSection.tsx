@@ -394,7 +394,7 @@ export function StartingContentsSection({
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
             <Typography component="h3" variant="subtitle2" sx={{ fontWeight: 700 }}>Starting contents</Typography>
             <Typography variant="caption" color="textSecondary" data-contents-status="">
-                {state_kind === 'not-stated' ? 'Not stated' : state_kind === 'empty' ? 'Starts empty (stated)' : `${total_count} ${total_count === 1 ? 'entry' : 'entries'} stated`}
+                {state_kind === 'not-stated' ? 'Not set' : state_kind === 'empty' ? 'Starts empty (set)' : `${total_count} ${total_count === 1 ? 'entry' : 'entries'} set`}
             </Typography>
         </Box>
         <Typography variant="caption" color="textSecondary">{CONTENTS_RULE_NOTE}</Typography>

@@ -83,7 +83,7 @@ function inserterDescription(inserter: DetailedInserter, itemLabel: Labeler, plu
     const filters = usesAutomaticFilters(inserter.filters) ? 'no filter'
         : `${verb} ${listed.map(id => nameInSentence(itemLabel(id))).join(', ')}`;
     const mode = inserter.overrides?.enable_control?.mode;
-    const rule = mode !== undefined && mode !== 'AUTO' ? `, enable rule ${mode}` : '';
+    const rule = mode !== undefined && mode !== 'AUTO' ? `, Enabled override ${mode}` : '';
     return `${quality} ${name}${plural ? 's' : ''}${assumed}, ${capacity_text}, ${filters}${rule}`;
 }
 

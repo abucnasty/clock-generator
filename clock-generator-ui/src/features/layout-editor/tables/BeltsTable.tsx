@@ -136,7 +136,7 @@ export function BeltsTable() {
     const columns = useMemo((): EntityColumn<Belt>[] => [
         { key: 'lane-1', header: 'Lane 1', cell: belt => { const s = shown_map.get(belt.entity_number)!; return <LaneCell lane={s.lanes[0]} has_row={s.row !== null} stale_type={s.stale_type} />; } },
         { key: 'lane-2', header: 'Lane 2', cell: belt => { const s = shown_map.get(belt.entity_number)!; return <LaneCell lane={s.lanes[1]} has_row={s.row !== null} stale_type={s.stale_type} />; } },
-        { key: 'role', header: 'Used as', cell: belt => <BeltRole shown={shown_map.get(belt.entity_number)!} /> },
+        { key: 'role', header: 'Role', cell: belt => <BeltRole shown={shown_map.get(belt.entity_number)!} /> },
         { key: 'inserters', header: 'Inserters', title: 'How many take from it or drop on it', align: 'right', cell: belt => countOf(belt) },
     ], [countOf, shown_map]);
     return <>

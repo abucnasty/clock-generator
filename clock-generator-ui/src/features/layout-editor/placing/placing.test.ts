@@ -390,7 +390,7 @@ it.each(['splitter', 'underground-belt', 'loader'])('puts a %s in the place of t
         // on what is left of the belt, or on what stands there now
         const [first] = editor.entities;
         expect(editor.facts.beltOf(first)!.lanes[0].stated, tiles.join()).toMatchObject(STATED);
-        expect(takeNews(build())?.words ?? []).toEqual(name === 'splitter' && tiles.length === 1 ? ['What was stated for the belt here is now stated for the splitter alone.'] : []);
+        expect(takeNews(build())?.words ?? []).toEqual(name === 'splitter' && tiles.length === 1 ? ['What was set for the belt here is now set for the splitter alone.'] : []);
     }
 });
 
@@ -431,7 +431,7 @@ it.each([
         hand.turn();
         hand.click(x, y);
         expect(build() === before).toBe(second === 3);
-        expect(refused).toEqual(second === 3 ? ['The belts here have different values stated, and what you place can keep only one of them. Give them the same values first, or remove one of them.'] : []);
+        expect(refused).toEqual(second === 3 ? ['The belts here have different values set, and what you place can keep only one of them. Give them the same values first, or remove one of them.'] : []);
         if (second === 7) expect(editor.facts.beltOf(editor.entities[0])!.lanes[0].stated).toMatchObject(STATED);
     }
 });
