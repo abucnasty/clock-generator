@@ -348,8 +348,7 @@ describe('WorkerPlaces', () => {
             const kept = new Set<FakeWorker>([w2]);
             expect(places.beginGenerationPlan(() => kept)).toBe(w1);
             places.resetAvailableOrder();
-            // Assign task to w3 (highest ready/idle available_order below starting w4? No, w4 is available too, so pick w3 after w1 releases):
-            // Release w1, acquire two tasks so w3 stays busy and w1 (slot 0) becomes idle.
+            // Claim w4 (`starting`) and w3 (`idle`) for tasks, then release w1 to `idle` and w4 back to `starting` while w3 stays busy.
             const t1 = places.acquireForTask('t1')!;
             const t2 = places.acquireForTask('t2')!;
             places.release(w1);

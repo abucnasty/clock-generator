@@ -248,12 +248,8 @@ describe('idle worker stopping in long generations', () => {
         advance(2000);
         expect(liveWorkers()).toEqual([last_worker]);
 
-        // Also hold a validation check on `last_worker`? If `last_worker` is slot 0 it shares the check;
-        // if slot 0 is free, validate starts a worker in slot 0 and keeps it busy checking.
-        // Here `last_worker` is slot 5 (highest pool index), so make `validate` occupy slot 0, then verify
-        // both cases: here we test `check-selected` starting a fresh worker by having `last_worker` busy on a check too.
-        // Force `last_worker` into slot 0 by running with 1 worker for this check? Better: test with 6 workers where
-        // slot 0 runs `backward` (planner is slot 0, becomes most recently released after primary-completed!).
+        // `workers[0]` planned and was the most recently released idle worker, so LIFO dispatch gives it `backward`.
+        // Holding a build check on `workers[0]` keeps it busy after `backward` ends so no idle worker remains.
         expect(last_worker).toBe(workers[0]);
         const check_promise = call(hook => hook.validate(config));
         expect(last_worker.requests('validate')).toHaveLength(1);
@@ -524,5 +520,57 @@ describe('idle worker stopping in long generations', () => {
         expect(summary.task_seconds).toBe(3.15);
         expect(summary.seconds).toBeGreaterThanOrEqual(3);
         expect(latest().run_stats?.ticks).toEqual({ prepare: 1115, warm_up: 2230, judged: 3345 });
+    });
+
+    it('includes synchronous worker startup in elapsed generation time when starting from an empty pool', async () => {
+        const engine_client = await import('@/worker/engineClient');
+        const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
+        await initialize();
+
+        // Drain all 6 places with a >2 s generation so the next generation starts from an empty pool.
+        generate(config);
+        const drain_id = answerPlan([task('drain')], { signature: 'drain', alternatives: [selectionClock('drain', 10)] });
+        advance(2000);
+        finishTask(drain_id, 'drain', null);
+        expect(liveWorkers()).toHaveLength(0);
+        infoSpy.mockClear();
+
+        // Advance fake time synchronously inside the worker factory (120 ms per worker -> 720 ms for 6 workers).
+        const baseFactory = vi.mocked(engine_client.createSimulationWorker).getMockImplementation()!;
+        let factory_spawns = 0;
+        vi.mocked(engine_client.createSimulationWorker).mockImplementation(() => {
+            factory_spawns++;
+            vi.advanceTimersByTime(120);
+            return baseFactory();
+        });
+
+        generate(config);
+        expect(factory_spawns).toBe(6);
+        for (const worker of liveWorkers()) worker.send({ type: 'initialized' });
+
+        // Complete the generation 200 ms after startup (total elapsed = 720 ms startup + 200 ms run = 920 ms).
+        advance(200);
+        const planner = plannerOf();
+        const { runId } = planner.requests('plan').at(-1)!;
+        planner.send({
+            type: 'planned',
+            runId,
+            primarySignature: 'primary',
+            context: {} as ClockAlternativeContext,
+            assumptions: { startDependenceRequested: false },
+            tasks: [],
+        });
+        planner.send({ type: 'core-counts', runId, counts: countsOf(10, 20, 30, 150), work: workOf(60) });
+        planner.send({ type: 'primary-completed', runId, primary: { signature: 'primary', alternatives: [selectionClock('primary', 10)] } });
+        expect(latest().is_running).toBe(false);
+
+        const core_line = infoSpy.mock.calls
+            .map(([first]) => String(first))
+            .find(line => line.startsWith(CORE_LOG_PREFIX));
+        expect(core_line).toBeDefined();
+        const summary = JSON.parse(core_line!.slice(CORE_LOG_PREFIX.length).trim()) as { seconds: number; ticks: number };
+        expect(latest().run_stats?.elapsed_ms).toBeGreaterThanOrEqual(920);
+        expect(summary.seconds).toBeGreaterThanOrEqual(0.92);
+        expect(summary.ticks).toBe(60);
     });
 });

@@ -493,6 +493,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             progress_store.set(null);
             setIsRunning(false);
         }
+        const started_ms = performance.now();
         const worker = places.beginGenerationPlan(() => proofWorkersToKeep(generation_ref.current, proof_owners_ref.current));
         syncAfterReplace();
         if (!worker) {
@@ -528,7 +529,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false, witho
             done: new Set(), completed: 0, primary_pending: false,
             previous: shown_ref.current, generated_for: run.generated_for, pick_rule: rule, searched_deeper: run.searched_deeper, without_last_step,
             plan_wait: undefined, plan_listing: undefined,
-            core: newCoreTally(performance.now()),
+            core: newCoreTally(started_ms),
             counted: new Map(),
         };
         generation_ref.current = generation;
