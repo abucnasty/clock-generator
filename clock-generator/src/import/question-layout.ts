@@ -10,7 +10,7 @@ import type { ItemRef } from "../data/item-ref";
 import { knownLaneItem, type BuildFlows } from "./flows-helpers";
 import type { BuildGeometry } from "./geometry-paths";
 import type { BuildIds, ChestId, DrillId, EndId, InserterId } from "./ids";
-import type { LayoutDrill, LayoutInserterLines, LayoutLine, LayoutPiece, LayoutRoutePiece } from "./outcome";
+import type { LayoutBeltTouch, LayoutDrill, LayoutInserterLines, LayoutLine, LayoutPiece, LayoutRoutePiece } from "./outcome";
 import type { BuildWorld, Point } from "./world";
 
 const byNumber = (a: number, b: number) => a - b;
@@ -66,6 +66,8 @@ export type QuestionLayout = {
     lines: LayoutLine[];
     drills: LayoutDrill[];
     inserter_lines: LayoutInserterLines[];
+    /** Every inserter, drill, and recycler touching a belt line in `geometry.ends` and `flows`, before left-out filtering. */
+    belt_touches: LayoutBeltTouch[];
     /** All placed belt-network pieces, sorted by entity_number, when requested. */
     route_pieces?: LayoutRoutePiece[];
     /** The rows to build, in the layout view's numbers: inserters and drills as the ids steps give their kept ones */
@@ -162,6 +164,62 @@ export function questionLayoutOf(parts: QuestionLayoutParts): QuestionLayout {
     }
     if (parts.inserter_numbers === undefined) inserter_lines.sort((a, b) => a.id - b.id);
 
+    const belt_touches: LayoutBeltTouch[] = [];
+    for (const end of [...geometry.ends].sort((a, b) => a.inserter - b.inserter)) {
+        const source_line = lineAt(end.source);
+        const sink_line = lineAt(end.sink);
+        const unknown = new Set<number>();
+        if (end.source === null) {
+            for (const candidate of end.source_candidates) {
+                const line = line_of_piece.get(candidate);
+                if (line !== undefined) unknown.add(line);
+            }
+        }
+        if (end.sink === null) {
+            for (const candidate of end.sink_candidates) {
+                const line = line_of_piece.get(candidate);
+                if (line !== undefined) unknown.add(line);
+            }
+        }
+        const unknown_lines = [...unknown].sort(byNumber);
+        if (source_line !== null || sink_line !== null || unknown_lines.length > 0) {
+            belt_touches.push({
+                kind: "inserter",
+                entity_number: end.inserter,
+                source_line,
+                sink_line,
+                ...(unknown_lines.length > 0 && { unknown_lines }),
+            });
+        }
+    }
+    const seen_drills = new Set<number>();
+    const drill_touches: { entity_number: number; sink_line: number }[] = [];
+    const recycler_touches: { entity_number: number; sink_line: number }[] = [];
+    for (const d of flows.drills) {
+        if (d.target.kind !== "belt") continue;
+        const sink_line = line_of_piece.get(d.target.entity_number);
+        if (sink_line !== undefined) {
+            seen_drills.add(d.entity_number);
+            drill_touches.push({ entity_number: d.entity_number, sink_line });
+        }
+    }
+    for (const drop of flows.direct_belt_drops ?? []) {
+        const sink_line = line_of_piece.get(drop.piece);
+        if (sink_line === undefined) continue;
+        if (drop.kind === "drill") {
+            if (!seen_drills.has(drop.entity_number)) {
+                seen_drills.add(drop.entity_number);
+                drill_touches.push({ entity_number: drop.entity_number, sink_line });
+            }
+        } else {
+            recycler_touches.push({ entity_number: drop.entity_number, sink_line });
+        }
+    }
+    drill_touches.sort((a, b) => a.entity_number - b.entity_number);
+    for (const touch of drill_touches) belt_touches.push({ kind: "drill", ...touch });
+    recycler_touches.sort((a, b) => a.entity_number - b.entity_number);
+    for (const touch of recycler_touches) belt_touches.push({ kind: "recycler", ...touch });
+
     const route_pieces: LayoutRoutePiece[] | undefined = parts.include_route_geometry ? [...world.pieces]
         .sort((a, b) => a.entity_number - b.entity_number)
         .flatMap((piece): LayoutRoutePiece[] => {
@@ -193,6 +251,7 @@ export function questionLayoutOf(parts: QuestionLayoutParts): QuestionLayout {
         lines,
         drills,
         inserter_lines,
+        belt_touches,
         ...(route_pieces !== undefined && { route_pieces }),
         held: { belts: held_belts, inserters: held_inserters, drills: held_drills },
     };

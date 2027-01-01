@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import * as engine from 'clock-generator/browser';
-import { setEntityAdditions } from 'clock-generator/light';
+import { beltRateHintsOf, setEntityAdditions } from 'clock-generator/light';
 import { cableLayout } from '@/test/layoutBuild';
 import { startWorker } from '@/test/simulationWorker';
 import type { EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from './types';
@@ -50,7 +50,15 @@ it('answers layout-setpoint-limits over the worker boundary', async () => {
 it('answers layout-belt-target-rates over the worker boundary', async () => {
     const read = await ask({ kind: 'layout-read', build: cable.build() });
     if (read.kind !== 'read' || !('config' in read)) throw new Error(JSON.stringify(read));
-    const rates = await ask({ kind: 'layout-belt-target-rates', config: read.config });
+    // Without hints, every belt defaults to a dash (null).
+    const no_hints = await ask({ kind: 'layout-belt-target-rates', config: read.config });
+    expect(no_hints.length).toBeGreaterThan(0);
+    expect(no_hints[0].belt_id).toBe(1);
+    expect(no_hints[0].lanes).toEqual([null, null]);
+    expect(no_hints[0].total).toBeNull();
+    // With picture hints from the read, complete belts report their at-target rates.
+    const rates = await ask({ kind: 'layout-belt-target-rates', config: read.config, hints: beltRateHintsOf(read.build) });
     expect(rates.length).toBeGreaterThan(0);
     expect(rates[0].belt_id).toBe(1);
+    expect(rates[0].total !== null || rates[0].lanes.some(rate => rate !== null)).toBe(true);
 });

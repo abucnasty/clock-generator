@@ -153,6 +153,9 @@ export type RecyclerFlow = {
     reason: "no-target" | "two-targets" | "no-data" | null;
 };
 
+/** Direct drop of a drill or recycler onto a belt piece, as found by `sinksAt(drop)` before left-out filtering. */
+export type DirectBeltDrop = { entity_number: number; kind: "drill" | "recycler"; piece: number };
+
 
 /** What a circuit sets on an entity, and whether a wire reaches it: with no wire, no signal does and the blueprint's value holds */
 export type CircuitSet = { entity_number: number; sets: "recipe" | "filters"; wired: boolean };
@@ -193,6 +196,8 @@ export type BuildFlows = {
     drills: DrillFlow[];
     left_out_drills: LeftOutDrill[];
     recyclers: RecyclerFlow[];
+    /** Direct drops of drills and recyclers onto belt pieces, before left-out filtering. */
+    direct_belt_drops?: DirectBeltDrop[];
     /**
      * The entities whose recipe or filters a circuit sets. A machine whose recipe a wired circuit sets has no recipe, and
      * its arms are not read; with no wire, it has the blueprint's recipe. Circuit-set filters use the saved or edited list.

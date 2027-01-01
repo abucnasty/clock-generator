@@ -80,7 +80,7 @@ describe("computeBeltTargetRates", () => {
             { research: RESEARCH, answers: {}, setpoint: { item: itemRef("chemical-science-pack"), copies: 1 } },
             240,
         );
-        const hints = beltRateHintsOf(read.build.layout, read.build.whole?.layout);
+        const hints = beltRateHintsOf(read.build);
         const rates = byBelt(computeBeltTargetRates(read.config, hints));
         expect(rates.size).toBe(6);
 
@@ -134,7 +134,7 @@ describe("computeBeltTargetRates", () => {
             { research: RESEARCH, answers: {}, setpoint: { item: itemRef("iron-gear-wheel"), copies: 1 } },
             10,
         );
-        const same_rates = byBelt(computeBeltTargetRates(same_lane.config, beltRateHintsOf(same_lane.build.layout)));
+        const same_rates = byBelt(computeBeltTargetRates(same_lane.config, beltRateHintsOf(same_lane.build)));
         expect(same_rates.get(1)!.lanes[0]).toBeCloseTo(20, 9);
         expect(same_rates.get(1)!.lanes[1]).toBeNull();
         expect(same_rates.get(2)!.lanes[0]).toBeNull();
@@ -171,11 +171,11 @@ describe("computeBeltTargetRates", () => {
             2,
         );
         expect(opposite_lane.build.layout.drop_lanes.map(d => d.line).sort()).toEqual([1, 2]);
-        const without_hints = byBelt(computeBeltTargetRates(opposite_lane.config));
-        expect(without_hints.get(1)!.lanes).toEqual([null, null]);
-        expect(without_hints.get(1)!.total).toBeCloseTo(2, 9);
-        const opp_hints = beltRateHintsOf(opposite_lane.build.layout);
+        const opp_hints = beltRateHintsOf(opposite_lane.build);
         expect(opp_hints.drop_landings.map(l => l.lane).sort()).toEqual([1, 2]);
+        const without_drop_landings = byBelt(computeBeltTargetRates(opposite_lane.config, { ...opp_hints, drop_landings: [] }));
+        expect(without_drop_landings.get(1)!.lanes).toEqual([null, null]);
+        expect(without_drop_landings.get(1)!.total).toBeCloseTo(2, 9);
         const with_hints = byBelt(computeBeltTargetRates(opposite_lane.config, opp_hints));
         expect(with_hints.get(1)!.lanes[0]).toBeCloseTo(1, 9);
         expect(with_hints.get(1)!.lanes[1]).toBeCloseTo(1, 9);
@@ -217,7 +217,7 @@ describe("computeBeltTargetRates", () => {
             { research: RESEARCH, answers: {}, setpoint: { item: itemRef("iron-gear-wheel"), copies: 1 } },
             15,
         );
-        const sc_rates = byBelt(computeBeltTargetRates(split_consumers.config, beltRateHintsOf(split_consumers.build.layout)));
+        const sc_rates = byBelt(computeBeltTargetRates(split_consumers.config, beltRateHintsOf(split_consumers.build)));
         expect(sc_rates.get(1)!.lanes).toEqual([null, null]);
         expect(sc_rates.get(1)!.total).toBeNull();
         expect(sc_rates.get(2)!.lanes).toEqual([null, null]);
@@ -249,7 +249,7 @@ describe("computeBeltTargetRates", () => {
             { research: RESEARCH, answers: {}, setpoint: { item: itemRef("iron-gear-wheel"), copies: 1 } },
             10,
         );
-        const sd_rates = byBelt(computeBeltTargetRates(split_drop.config, beltRateHintsOf(split_drop.build.layout)));
+        const sd_rates = byBelt(computeBeltTargetRates(split_drop.config, beltRateHintsOf(split_drop.build)));
         expect(sd_rates.get(1)!.lanes).toEqual([null, null]);
         expect(sd_rates.get(1)!.total).toBeNull();
     });
@@ -301,7 +301,7 @@ describe("computeBeltTargetRates", () => {
             3,
         );
         expect(t_merge.config.output_lines).toBeUndefined();
-        const hints = beltRateHintsOf(t_merge.build.layout);
+        const hints = beltRateHintsOf(t_merge.build);
         expect(hints.pre_side_feed_inserters).toHaveLength(3);
         const rates = byBelt(computeBeltTargetRates(t_merge.config, hints));
         expect(rates.get(1)!.lanes).toEqual([null, null]);
@@ -311,14 +311,14 @@ describe("computeBeltTargetRates", () => {
 
     it("reports a belt total when the split between lanes is undecided (same-item input and splitter-merged output)", () => {
         const metallurgic = readExample("science/metallurgic/metallurgic-45.json");
-        const met_rates = byBelt(computeBeltTargetRates(metallurgic.config, beltRateHintsOf(metallurgic.build.layout)));
+        const met_rates = byBelt(computeBeltTargetRates(metallurgic.config, beltRateHintsOf(metallurgic.build)));
         expect(met_rates.get(1)!.lanes).toEqual([null, null]);
         expect(met_rates.get(1)!.total).toBeCloseTo(111.6, 9);
         expect(met_rates.get(2)!.lanes).toEqual([null, null]);
         expect(met_rates.get(2)!.total).toBeCloseTo(18, 9);
 
         const logistic = readExample("science/logistic/logistic-240.json");
-        const log_hints = beltRateHintsOf(logistic.build.layout);
+        const log_hints = beltRateHintsOf(logistic.build);
         const log_rates = byBelt(computeBeltTargetRates(logistic.config, log_hints));
         expect(log_rates.get(1)!.lanes[0]).toBeCloseTo(120, 9);
         expect(log_rates.get(1)!.lanes[1]).toBeCloseTo(120, 9);
@@ -364,7 +364,7 @@ describe("computeBeltTargetRates", () => {
             },
             20,
         );
-        const rates = byBelt(computeBeltTargetRates(two_copies.config, beltRateHintsOf(two_copies.build.layout)));
+        const rates = byBelt(computeBeltTargetRates(two_copies.config, beltRateHintsOf(two_copies.build)));
         expect(rates.get(1)!.lanes[0]).toBeCloseTo(20, 9);
         expect(rates.get(1)!.lanes[1]).toBeCloseTo(20, 9);
         expect(rates.get(1)!.scope).toBe("whole");
@@ -401,7 +401,7 @@ describe("computeBeltTargetRates", () => {
         expect(cut_read.config.setpoint.copies).toBe(2);
         expect(cut_read.build.whole).toBeTruthy();
         expect(cut_read.build.whole!.layout.drop_lanes.length).toBeGreaterThan(cut_read.build.layout.drop_lanes.length);
-        const cut_hints = beltRateHintsOf(cut_read.build.layout, cut_read.build.whole?.layout);
+        const cut_hints = beltRateHintsOf(cut_read.build);
         expect(cut_hints.drop_landings).toHaveLength(8);
         expect(cut_hints.pre_side_feed_inserters).toHaveLength(4);
         const cut_rates = byBelt(computeBeltTargetRates(cut_read.config, cut_hints));
@@ -415,6 +415,16 @@ describe("computeBeltTargetRates", () => {
         expect(cut_rates.get(5)!.lanes[1]).toBeCloseTo(10, 9);
         expect(cut_rates.get(6)!.lanes).toEqual([null, null]);
         expect(cut_rates.get(6)!.total).toBeCloseTo(80, 9);
+
+        // At copies=1 on the same cut, sibling copies standing on the shared belts in the picture are not accounted for by copies -> dashes.
+        const cut_one_copy = byBelt(computeBeltTargetRates(
+            { ...cut_read.config, setpoint: { ...cut_read.config.setpoint, copies: 1 } },
+            cut_hints,
+        ));
+        for (const belt_id of [1, 2, 4, 5, 6]) {
+            expect(cut_one_copy.get(belt_id)!.lanes).toEqual([null, null]);
+            expect(cut_one_copy.get(belt_id)!.total).toBeNull();
+        }
     });
 
     it("reports the larger rate when drops exceed internal takes (export belt)", () => {
@@ -454,7 +464,7 @@ describe("computeBeltTargetRates", () => {
         const config = read.config;
         const lane2 = config.belts.find(belt => belt.id === 2)!.lanes[1];
         expect("consumption_per_second" in lane2 ? lane2.consumption_per_second : undefined).toBe(10);
-        const rates = byBelt(computeBeltTargetRates(config, beltRateHintsOf(read.build.layout)));
+        const rates = byBelt(computeBeltTargetRates(config, beltRateHintsOf(read.build)));
         expect(rates.get(2)!.lanes[0]).toBeCloseTo(4, 9);
         expect(rates.get(2)!.lanes[1]).toBeCloseTo(14, 9);
     });
@@ -504,7 +514,7 @@ describe("computeBeltTargetRates", () => {
         });
         expect(both_inf.config.belts[0].lanes[0].supply_rate).toBe(5);
         expect(both_inf.config.belts[0].lanes[0].lane_end).toEqual({ kind: "infinite" });
-        const inf_rates = byBelt(computeBeltTargetRates(both_inf.config, beltRateHintsOf(both_inf.build.layout)));
+        const inf_rates = byBelt(computeBeltTargetRates(both_inf.config, beltRateHintsOf(both_inf.build)));
         expect(inf_rates.get(1)!.lanes).toEqual([null, null]);
         expect(inf_rates.get(1)!.total).toBeNull();
         expect(inf_rates.get(2)!.lanes[1]).toBeCloseTo(0.1, 9);
@@ -514,7 +524,7 @@ describe("computeBeltTargetRates", () => {
             lane_1: { supply_rate: 5, lane_end: "dead_end" },
             lane_2: { supply_rate: 5, lane_end: "dead_end" },
         });
-        const dead_rates = byBelt(computeBeltTargetRates(both_dead.config, beltRateHintsOf(both_dead.build.layout)));
+        const dead_rates = byBelt(computeBeltTargetRates(both_dead.config, beltRateHintsOf(both_dead.build)));
         expect(dead_rates.get(1)!.lanes[0]).toBeCloseTo(0.1, 9);
         expect(dead_rates.get(1)!.lanes[1]).toBeCloseTo(0.1, 9);
 
@@ -523,7 +533,7 @@ describe("computeBeltTargetRates", () => {
             lane_1: { supply_rate: 5, lane_end: "dead_end" },
             lane_2: { supply_rate: 5, lane_end: "unknown" },
         });
-        const unk_rates = byBelt(computeBeltTargetRates(l2_unknown.config, beltRateHintsOf(l2_unknown.build.layout)));
+        const unk_rates = byBelt(computeBeltTargetRates(l2_unknown.config, beltRateHintsOf(l2_unknown.build)));
         expect(unk_rates.get(1)!.lanes[0]).toBeCloseTo(0.1, 9);
         expect(unk_rates.get(1)!.lanes[1]).toBeNull();
         expect(unk_rates.get(1)!.total).toBeNull();
@@ -538,7 +548,7 @@ describe("computeBeltTargetRates", () => {
             lane_1: { lane_end: "infinite" },
             lane_2: { lane_end: "infinite" },
         });
-        const total_inf_rates = byBelt(computeBeltTargetRates(total_inf.config, beltRateHintsOf(total_inf.build.layout)));
+        const total_inf_rates = byBelt(computeBeltTargetRates(total_inf.config, beltRateHintsOf(total_inf.build)));
         expect(total_inf_rates.get(1)!.lanes).toEqual([null, null]);
         expect(total_inf_rates.get(1)!.total).toBeNull();
 
@@ -546,7 +556,7 @@ describe("computeBeltTargetRates", () => {
             lane_1: { lane_end: "dead_end" },
             lane_2: { lane_end: "infinite" },
         });
-        const total_mixed_rates = byBelt(computeBeltTargetRates(total_mixed.config, beltRateHintsOf(total_mixed.build.layout)));
+        const total_mixed_rates = byBelt(computeBeltTargetRates(total_mixed.config, beltRateHintsOf(total_mixed.build)));
         expect(total_mixed_rates.get(1)!.lanes).toEqual([null, null]);
         expect(total_mixed_rates.get(1)!.total).toBeNull();
 
@@ -554,16 +564,229 @@ describe("computeBeltTargetRates", () => {
             lane_1: { lane_end: "dead_end" },
             lane_2: { lane_end: "dead_end" },
         });
-        const total_dead_rates = byBelt(computeBeltTargetRates(total_dead.config, beltRateHintsOf(total_dead.build.layout)));
+        const total_dead_rates = byBelt(computeBeltTargetRates(total_dead.config, beltRateHintsOf(total_dead.build)));
         expect(total_dead_rates.get(1)!.lanes).toEqual([null, null]);
         expect(total_dead_rates.get(1)!.total).toBeCloseTo(0.2, 9);
+    });
+
+    it("returns dashes for left-out inserters, unchosen section parts on a shared belt, belt loops, recyclers onto belts, and missing/incomplete hints (real reader)", () => {
+        // Case 1A: dead-end coal/iron-plate belt feeds grenade assembler AND a boiler / no-recipe machine (left-out pickup inserter).
+        for (const extra of [
+            { entity_number: 10, name: "boiler", position: { x: 3.5, y: 3.0 }, direction: 0 },
+            { entity_number: 10, name: "assembling-machine-3", position: { x: 3.5, y: 3.5 } },
+        ]) {
+            const bp = encodeBlueprintFileBrowser({
+                blueprint: {
+                    item: "blueprint",
+                    version: 562949954076673,
+                    entities: [
+                        { entity_number: 1, name: "turbo-transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
+                        { entity_number: 2, name: "turbo-transport-belt", position: { x: 1.5, y: 0.5 }, direction: 4 },
+                        { entity_number: 3, name: "turbo-transport-belt", position: { x: 2.5, y: 0.5 }, direction: 4 },
+                        { entity_number: 4, name: "turbo-transport-belt", position: { x: 3.5, y: 0.5 }, direction: 4 },
+                        { entity_number: 5, name: "bulk-inserter", position: { x: 0.5, y: 1.5 }, direction: 0 },
+                        { entity_number: 6, name: "assembling-machine-3", position: { x: 0.5, y: 3.5 }, recipe: "grenade" },
+                        { entity_number: 7, name: "bulk-inserter", position: { x: 0.5, y: 5.5 }, direction: 0 },
+                        { entity_number: 8, name: "turbo-transport-belt", position: { x: 0.5, y: 6.5 }, direction: 4 },
+                        { entity_number: 9, name: "bulk-inserter", position: { x: 3.5, y: 1.5 }, direction: 0 },
+                        extra,
+                    ],
+                },
+            } as never);
+            const read = readPaste(
+                bp,
+                {
+                    research: RESEARCH,
+                    answers: { "lane-item:1:1": itemRef("coal"), "lane-item:1:2": itemRef("iron-plate") },
+                    setpoint: { item: itemRef("grenade"), copies: 1 },
+                },
+                1,
+            );
+            const rates = byBelt(computeBeltTargetRates(read.config, beltRateHintsOf(read.build)));
+            expect(rates.get(1)!.lanes).toEqual([null, null]);
+            expect(rates.get(1)!.total).toBeNull();
+            expect(rates.get(2)!.lanes[1]).toBeCloseTo(1, 9);
+        }
+
+        // Case 1B: left-out drop inserter (no-recipe assembler or ground-pickup inserter dropping onto output belt).
+        for (const extra of [
+            [{ entity_number: 10, name: "bulk-inserter", position: { x: 3.5, y: 7.5 }, direction: 8, filters: [{ index: 1, name: "iron-gear-wheel" }] }],
+            [
+                { entity_number: 9, name: "assembling-machine-3", position: { x: 3.5, y: 9.5 } },
+                { entity_number: 10, name: "bulk-inserter", position: { x: 3.5, y: 7.5 }, direction: 8 },
+            ],
+        ]) {
+            const bp = encodeBlueprintFileBrowser({
+                blueprint: {
+                    item: "blueprint",
+                    version: 562949954076673,
+                    entities: [
+                        { entity_number: 1, name: "turbo-transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
+                        { entity_number: 2, name: "bulk-inserter", position: { x: 0.5, y: 1.5 }, direction: 0 },
+                        { entity_number: 3, name: "assembling-machine-3", position: { x: 0.5, y: 3.5 }, recipe: "iron-gear-wheel" },
+                        { entity_number: 4, name: "bulk-inserter", position: { x: 0.5, y: 5.5 }, direction: 0 },
+                        { entity_number: 5, name: "turbo-transport-belt", position: { x: 0.5, y: 6.5 }, direction: 4 },
+                        { entity_number: 6, name: "turbo-transport-belt", position: { x: 1.5, y: 6.5 }, direction: 4 },
+                        { entity_number: 7, name: "turbo-transport-belt", position: { x: 2.5, y: 6.5 }, direction: 4 },
+                        { entity_number: 8, name: "turbo-transport-belt", position: { x: 3.5, y: 6.5 }, direction: 4 },
+                        ...extra,
+                    ],
+                },
+            } as never);
+            const read = readPaste(
+                bp,
+                { research: RESEARCH, answers: {}, setpoint: { item: itemRef("iron-gear-wheel"), copies: 1 } },
+                1,
+            );
+            const rates = byBelt(computeBeltTargetRates(read.config, beltRateHintsOf(read.build)));
+            expect(rates.get(1)!.total).toBeCloseTo(2, 9);
+            expect(rates.get(2)!.lanes).toEqual([null, null]);
+            expect(rates.get(2)!.total).toBeNull();
+        }
+
+        // Case 2: two different parts (iron-gear-wheel and iron-stick) share one input belt; selecting only one part
+        // leaves the other part's pickup uncounted on the shared belt -> dash on B1, while B2 (own output) keeps 1/s.
+        const two_parts_bp = encodeBlueprintFileBrowser({
+            blueprint: {
+                item: "blueprint",
+                version: 562949954076673,
+                entities: [
+                    { entity_number: 1, name: "turbo-transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 2, name: "turbo-transport-belt", position: { x: 1.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 3, name: "turbo-transport-belt", position: { x: 2.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 4, name: "turbo-transport-belt", position: { x: 3.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 5, name: "turbo-transport-belt", position: { x: 4.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 6, name: "bulk-inserter", position: { x: 0.5, y: 1.5 }, direction: 0 },
+                    { entity_number: 7, name: "assembling-machine-3", position: { x: 0.5, y: 3.5 }, recipe: "iron-gear-wheel" },
+                    { entity_number: 8, name: "bulk-inserter", position: { x: 0.5, y: 5.5 }, direction: 0 },
+                    { entity_number: 9, name: "turbo-transport-belt", position: { x: 0.5, y: 6.5 }, direction: 4 },
+                    { entity_number: 10, name: "bulk-inserter", position: { x: 4.5, y: 1.5 }, direction: 0 },
+                    { entity_number: 11, name: "assembling-machine-3", position: { x: 4.5, y: 3.5 }, recipe: "iron-stick" },
+                    { entity_number: 12, name: "bulk-inserter", position: { x: 4.5, y: 5.5 }, direction: 0 },
+                    { entity_number: 13, name: "turbo-transport-belt", position: { x: 4.5, y: 6.5 }, direction: 4 },
+                ],
+            },
+        } as never);
+        const whole_two_parts = importBlueprint(two_parts_bp, { research: RESEARCH, answers: {} }, FACTORIO_DATA);
+        if (whole_two_parts.kind !== "build") throw new Error(whole_two_parts.problem);
+        const gear_unit = whole_two_parts.units[0];
+        const chosen_part = readPaste(
+            two_parts_bp,
+            {
+                research: RESEARCH,
+                answers: {},
+                selection: [...gear_unit.machines, ...gear_unit.inserters],
+                setpoint: { item: itemRef("iron-gear-wheel"), copies: 1 },
+            },
+            1,
+        );
+        const part_rates = byBelt(computeBeltTargetRates(chosen_part.config, beltRateHintsOf(chosen_part.build)));
+        expect(part_rates.get(1)!.lanes).toEqual([null, null]);
+        expect(part_rates.get(1)!.total).toBeNull();
+        expect(part_rates.get(2)!.lanes[1]).toBeCloseTo(1, 9);
+
+        // Case 3: belt loop (a belt line whose end feeds back into its own start) -> dash on both sides.
+        const loop_bp = encodeBlueprintFileBrowser({
+            blueprint: {
+                item: "blueprint",
+                version: 562949954076673,
+                entities: [
+                    { entity_number: 1, name: "infinity-chest", position: { x: 0.5, y: -0.5 }, infinity_settings: { filters: [{ name: "iron-plate", count: 100, mode: "at-least", index: 1 }] } },
+                    { entity_number: 2, name: "bulk-inserter", position: { x: 0.5, y: 0.5 }, direction: 0 },
+                    { entity_number: 3, name: "assembling-machine-3", position: { x: 0.5, y: 2.5 }, recipe: "iron-gear-wheel" },
+                    { entity_number: 4, name: "bulk-inserter", position: { x: 0.5, y: 4.5 }, direction: 0 },
+                    { entity_number: 5, name: "turbo-transport-belt", position: { x: 0.5, y: 5.5 }, direction: 4 },
+                    { entity_number: 6, name: "turbo-transport-belt", position: { x: 1.5, y: 5.5 }, direction: 8 },
+                    { entity_number: 7, name: "turbo-transport-belt", position: { x: 1.5, y: 6.5 }, direction: 12 },
+                    { entity_number: 8, name: "turbo-transport-belt", position: { x: 0.5, y: 6.5 }, direction: 0 },
+                ],
+            },
+        } as never);
+        const loop_read = readPaste(
+            loop_bp,
+            { research: RESEARCH, answers: {}, setpoint: { item: itemRef("iron-gear-wheel"), copies: 1 } },
+            1,
+        );
+        const loop_hints = beltRateHintsOf(loop_read.build);
+        expect(loop_hints.line_connections[0].has_self_loop).toBe(true);
+        const loop_rates = byBelt(computeBeltTargetRates(loop_read.config, loop_hints));
+        expect(loop_rates.get(1)!.lanes).toEqual([null, null]);
+        expect(loop_rates.get(1)!.total).toBeNull();
+
+        // Case 4: missing hints, missing route_pieces, missing belt_touches, missing belt connection entry,
+        // and unknown neighbour pieces all default to dashes.
+        const plain_bp = encodeBlueprintFileBrowser({
+            blueprint: {
+                item: "blueprint",
+                version: 562949954076673,
+                entities: [
+                    { entity_number: 1, name: "turbo-transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 2, name: "bulk-inserter", position: { x: 0.5, y: 1.5 }, direction: 0 },
+                    { entity_number: 3, name: "assembling-machine-3", position: { x: 0.5, y: 3.5 }, recipe: "iron-gear-wheel" },
+                    { entity_number: 4, name: "bulk-inserter", position: { x: 0.5, y: 5.5 }, direction: 0 },
+                    { entity_number: 5, name: "turbo-transport-belt", position: { x: 0.5, y: 6.5 }, direction: 4 },
+                ],
+            },
+        } as never);
+        const plain = readPaste(
+            plain_bp,
+            { research: RESEARCH, answers: {}, setpoint: { item: itemRef("iron-gear-wheel"), copies: 1 } },
+            1,
+        );
+        for (const bad_hints of [
+            undefined,
+            { drop_landings: [], pre_side_feed_inserters: [], line_connections: [] },
+            beltRateHintsOf({ ...plain.build, layout: { ...plain.build.layout, route_pieces: undefined } }),
+            beltRateHintsOf({ ...plain.build, layout: { ...plain.build.layout, belt_touches: undefined } }),
+            beltRateHintsOf({
+                ...plain.build,
+                layout: {
+                    ...plain.build.layout,
+                    route_pieces: plain.build.layout.route_pieces!.map(piece => ({ ...piece, inputs: [999], outputs: [998] })),
+                },
+            }),
+        ]) {
+            const bad_rates = byBelt(computeBeltTargetRates(plain.config, bad_hints));
+            for (const belt_id of [1, 2]) {
+                expect(bad_rates.get(belt_id)!.lanes).toEqual([null, null]);
+                expect(bad_rates.get(belt_id)!.total).toBeNull();
+            }
+        }
+
+        // Extra: unclocked recycler whose drop vector lands straight on an output belt makes its entry incomplete -> dash.
+        const recycler_bp = encodeBlueprintFileBrowser({
+            blueprint: {
+                item: "blueprint",
+                version: 562949954076673,
+                entities: [
+                    { entity_number: 1, name: "turbo-transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 2, name: "turbo-transport-belt", position: { x: 1.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 3, name: "turbo-transport-belt", position: { x: 2.5, y: 0.5 }, direction: 4 },
+                    // Recycler at (1.0, 3.0) facing north (dir 0) has vector_to_place_result [-0.35, -2.3] -> drops on belt 1 at (0.65, 0.7).
+                    { entity_number: 4, name: "recycler", position: { x: 1.0, y: 3.0 }, direction: 0 },
+                    { entity_number: 5, name: "infinity-chest", position: { x: 2.5, y: -5.5 }, infinity_settings: { filters: [{ name: "iron-plate", count: 100, mode: "at-least", index: 1 }] } },
+                    { entity_number: 6, name: "bulk-inserter", position: { x: 2.5, y: -4.5 }, direction: 0 },
+                    { entity_number: 7, name: "assembling-machine-3", position: { x: 2.5, y: -2.5 }, recipe: "iron-gear-wheel" },
+                    { entity_number: 8, name: "bulk-inserter", position: { x: 2.5, y: -0.5 }, direction: 0 },
+                ],
+            },
+        } as never);
+        const rec_read = readPaste(
+            recycler_bp,
+            { research: RESEARCH, answers: {}, setpoint: { item: itemRef("iron-gear-wheel"), copies: 1 } },
+            1,
+        );
+        expect(rec_read.build.layout.belt_touches).toContainEqual({ kind: "recycler", entity_number: 4, sink_line: 1 });
+        const rec_rates = byBelt(computeBeltTargetRates(rec_read.config, beltRateHintsOf(rec_read.build)));
+        expect(rec_rates.get(1)!.lanes).toEqual([null, null]);
+        expect(rec_rates.get(1)!.total).toBeNull();
     });
 
     describe("balance completeness matrix across lane end, role, supply, consumption, and neighbour lines", () => {
         type LaneEndKind = "dead_end" | "infinite" | "unknown";
         type EndOption = LaneEndKind | undefined;
         type RoleKind = "input" | "output" | "buffer" | "unused";
-        type ConnOption = "none" | "incoming" | "outgoing" | "both" | "unmodeled_entry" | "unmodeled_exit";
+        type ConnOption = "clean" | "missing_hints" | "missing_belt" | "incoming" | "outgoing" | "both" | "unmodeled_entry" | "unmodeled_exit" | "self_loop" | "sibling_entry" | "sibling_exit";
 
         const baseMachine = (id: number, recipe: string) => ({
             id,
@@ -571,18 +794,25 @@ describe("computeBeltTargetRates", () => {
             crafting_speed: 1.25,
             productivity: 0,
         });
-        const connOf = (belt_id: number, opt: ConnOption) => opt === "none" ? undefined : ({
-            drop_landings: [] as const,
-            pre_side_feed_inserters: [] as const,
-            line_connections: [{
-                belt_id,
-                has_incoming_line: opt === "incoming" || opt === "both",
-                has_outgoing_line: opt === "outgoing" || opt === "both",
-                has_outside_incoming_line: false,
-                has_unmodeled_entry: opt === "unmodeled_entry",
-                has_unmodeled_exit: opt === "unmodeled_exit",
-            }],
-        });
+        const connOf = (belt_id: number, opt: ConnOption) => {
+            if (opt === "missing_hints") return undefined;
+            if (opt === "missing_belt") return { drop_landings: [] as const, pre_side_feed_inserters: [] as const, line_connections: [] as const };
+            return {
+                drop_landings: [] as const,
+                pre_side_feed_inserters: [] as const,
+                line_connections: [{
+                    belt_id,
+                    has_incoming_line: opt === "incoming" || opt === "both",
+                    has_outgoing_line: opt === "outgoing" || opt === "both",
+                    has_outside_incoming_line: false,
+                    has_unmodeled_entry: opt === "unmodeled_entry",
+                    has_unmodeled_exit: opt === "unmodeled_exit",
+                    has_sibling_copy_entry: opt === "sibling_entry",
+                    has_sibling_copy_exit: opt === "sibling_exit",
+                    has_self_loop: opt === "self_loop",
+                }],
+            };
+        };
 
         function buildMatrixConfig(opts: {
             role: RoleKind;
@@ -650,10 +880,7 @@ describe("computeBeltTargetRates", () => {
                         ],
                     };
                 }
-                // M1 makes automation-science-pack (1/s) -> B1 L1; M2 makes iron-gear-wheel? Use B1 L1=automation-science-pack (1/s), L2=null
-                // Or two distinct output items: M1 makes automation-science-pack -> B1 L1 (1/s); B1 L2 empty.
-                // To test BOTH distinct lanes on an output belt: M1 makes iron-gear-wheel -> B1 L1 (drop.lane=1) and M2 makes iron-gear-wheel?
-                // Even simpler: M1 makes iron-gear-wheel (2/s) with two drops onto B1 L1 and L2 via drop.lane 1 and 2 (position 0, 1).
+                // M1 and M2 make iron-gear-wheel (2/s total) and drop onto B1 L1 and L2 via explicit drop lanes.
                 return {
                     setpoint: { item: itemRef("iron-gear-wheel"), items_per_second: 2, copies: 1 },
                     machines: [baseMachine(1, "iron-gear-wheel"), baseMachine(2, "iron-gear-wheel")],
@@ -687,15 +914,7 @@ describe("computeBeltTargetRates", () => {
                         ],
                     };
                 }
-                // B1 L1 = copper-cable (M1 drops 2/s, M3 takes 2/s? Use iron-gear-wheel on L1 and copper-cable on L2 for electronic-circuit?
-                // Simplest distinct 2-lane buffer: M1 makes iron-gear-wheel -> B1 L1 (1/s), M2 makes copper-cable -> B1 L2 (3/s),
-                // M3 makes automation-science-pack (takes gears from B1 L1, 1/s) & M4? Actually M3 makes automation-science-pack (1/s) and
-                // M2 drops copper-cable onto B1 L2 only if M4 consumes it. Simpler: electronic-circuit takes copper-cable (3) + iron-plate (1),
-                // or M1 (iron-gear-wheel -> B1 L1) + M2 (iron-gear-wheel -> B1 L2 via drop.lane 1 and 2) -> M3 (automation-science-pack takes from B1)?
-                // Wait: if both lanes carry iron-gear-wheel, takes are undecided total! To have distinct L1 and L2 buffer lanes, use two distinct recipes:
-                // M1 makes copper-cable -> B1 L1, M2 makes electronic-circuit (takes copper-cable from B1 L1) -> B1 L2, M3 makes advanced-circuit?
-                // Even cleaner: M1 makes copper-cable -> B1 L1, M2 makes electronic-circuit (takes copper-cable from B1 L1, drops onto B1 L2),
-                // M3 makes fast-inserter (takes electronic-circuit from B1 L2, iron-gear-wheel & iron-plate from B2)!
+                // Distinct two-lane buffer on B1: M1 drops copper-cable (6/s) onto L1 for M2, and M2 drops electronic-circuit (2/s) onto L2 for M3.
                 return {
                     setpoint: { item: itemRef("fast-inserter"), items_per_second: 1, copies: 1 },
                     machines: [baseMachine(1, "copper-cable"), baseMachine(2, "electronic-circuit"), baseMachine(3, "fast-inserter")],
@@ -794,13 +1013,22 @@ describe("computeBeltTargetRates", () => {
             { label: "buffer total: L1 supply + L2 infinite -> neither complete -> dash", role: "buffer", same_item: true, l1_supply: 5, l2_end: "infinite", expected: { lanes: [null, null], total: null } },
             { label: "buffer total: both incoming and outgoing lines -> dash", role: "buffer", same_item: true, conn: "both", expected: { lanes: [null, null], total: null } },
 
+            // --- Picture-level boundary omissions & loops ---
+            { label: "input lanes: missing hints -> dash", role: "input", conn: "missing_hints", expected: { lanes: [null, null], total: null } },
+            { label: "input lanes: belt missing from line_connections -> dash", role: "input", conn: "missing_belt", expected: { lanes: [null, null], total: null } },
+            { label: "output lanes: missing hints -> dash", role: "output", conn: "missing_hints", expected: { lanes: [null, null], total: null } },
+            { label: "output lanes: self-loop -> dash", role: "output", conn: "self_loop", expected: { lanes: [null, null], total: null } },
+            { label: "buffer lanes: self-loop -> dash", role: "buffer", conn: "self_loop", expected: { lanes: [null, null], total: null } },
+            { label: "input lanes: sibling copy exit at copies=1 -> dash", role: "input", conn: "sibling_exit", expected: { lanes: [null, null], total: null } },
+            { label: "output lanes: sibling copy entry at copies=1 -> dash", role: "output", conn: "sibling_entry", expected: { lanes: [null, null], total: null } },
+
             // --- Role: null (unused belt) ---
             { label: "unused belt (role null): always dash", role: "unused", expected: { lanes: [null, null], total: null } },
         ];
 
         it.each(cases)("$label", ({ role, same_item, l1_end, l2_end, l1_supply, l2_supply, l1_export, l2_export, conn, expected }) => {
             const config = buildMatrixConfig({ role, same_item, l1_end, l2_end, l1_supply, l2_supply, l1_export, l2_export });
-            const rate = byBelt(computeBeltTargetRates(config, connOf(1, conn ?? "none"))).get(1)!;
+            const rate = byBelt(computeBeltTargetRates(config, connOf(1, conn ?? "clean"))).get(1)!;
             if (expected.total === null) expect(rate.total).toBeNull();
             else expect(rate.total).toBeCloseTo(expected.total, 9);
             for (const i of [0, 1] as const) {
@@ -836,11 +1064,11 @@ describe("computeBeltTargetRates", () => {
                     { id: 5, source: { type: "machine", id: 2 }, sink: { type: "belt", id: 3 } },
                 ],
             });
-            const inf_feeder = byBelt(computeBeltTargetRates(withFeeder("infinite"))).get(1)!;
+            const inf_feeder = byBelt(computeBeltTargetRates(withFeeder("infinite"), connOf(1, "clean"))).get(1)!;
             expect(inf_feeder.lanes[0]).toBeCloseTo(1, 9);
             expect(inf_feeder.lanes[1]).toBeNull();
 
-            const dead_feeder = byBelt(computeBeltTargetRates(withFeeder("dead_end"))).get(1)!;
+            const dead_feeder = byBelt(computeBeltTargetRates(withFeeder("dead_end"), connOf(1, "clean"))).get(1)!;
             expect(dead_feeder.lanes[0]).toBeCloseTo(1, 9);
             expect(dead_feeder.lanes[1]).toBeCloseTo(1, 9);
 
@@ -852,7 +1080,7 @@ describe("computeBeltTargetRates", () => {
                     ? { ...ins, source: { ...ins.source, splitter_feeds: [{ inserter: 2, belt: 2, lane: 1, item: itemRef("copper-cable") }] } }
                     : ins),
             };
-            const sf_rate = byBelt(computeBeltTargetRates(with_sf)).get(1)!;
+            const sf_rate = byBelt(computeBeltTargetRates(with_sf, connOf(1, "clean"))).get(1)!;
             expect(sf_rate.lanes[0]).toBeNull();
             expect(sf_rate.lanes[1]).toBeCloseTo(2, 9);
         });
@@ -884,10 +1112,21 @@ describe("computeBeltTargetRates", () => {
 
         for (const { name, read } of builds) {
             const { config, build } = read;
-            const hints = beltRateHintsOf(build.layout, build.whole?.layout);
+            const hints = beltRateHintsOf(build);
             const landing_by_id = new Map(hints.drop_landings.map(l => [l.inserter_id, l.lane]));
             const rates = byBelt(computeBeltTargetRates(config, hints));
-            const baseline = byBelt(computeBeltTargetRates(config));
+            const baseline = byBelt(computeBeltTargetRates(config, { ...hints, drop_landings: [] }));
+
+            // All 11 reference builds have zero self-loops and zero uncounted arms/drills/recyclers touching any belt.
+            const modeled_inserters = new Set(build.layout.inserter_lines.filter(a => !a.held_back).map(a => a.entity_number));
+            const modeled_drills = new Set(build.layout.drills.filter(d => d.drill !== null).map(d => d.entity_number));
+            const uncounted_touches = (build.layout.belt_touches ?? []).filter(touch =>
+                touch.kind === "inserter" ? !modeled_inserters.has(touch.entity_number) || (touch.unknown_lines?.length ?? 0) > 0
+                    : touch.kind === "drill" ? !modeled_drills.has(touch.entity_number)
+                        : true,
+            );
+            expect(uncounted_touches, `${name} uncounted belt touches`).toEqual([]);
+            expect(hints.line_connections.filter(c => c.has_self_loop), `${name} self-loops`).toEqual([]);
 
             const registry = createEntityRegistryFromConfig(config);
             const cycle = OutputCyclePlan.forRates(TargetProductionRate.fromConfig(config.setpoint), registry, config);

@@ -392,7 +392,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         },
         unpaired_output_entrances,
         drop_lanes: (whole?.layout ?? layout)?.drop_lanes ?? [],
-        belt_rate_hints: layout === undefined ? undefined : beltRateHintsOf(layout, whole?.layout),
+        belt_rate_hints: read === null ? undefined : beltRateHintsOf(read.build),
     };
 }
 

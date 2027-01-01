@@ -169,7 +169,7 @@ export function flowsOf(
     const wired_arms = new Set(geometry.ends.filter((end) => atCircuitRecipe(end.source)).map((end) => end.inserter));
 
     // ------------------------------------------------------------ where a drill and a recycler put what they make
-    const sinksAt = (point: Point): { sinks: number[]; belt: boolean } => {
+    const sinksAt = (point: Point): { sinks: number[]; belt: number | null } => {
         const tile = tileOf(point);
         const found = new Set<number>();
         const holder = world.entityAt(tile);
@@ -178,7 +178,7 @@ export function flowsOf(
             const prototype = protoOf(v.entity_number);
             if (v.box && prototype !== null && SINK_TYPES.includes(prototype) && reaches(v.box, tile, DROP_TILE_REACH)) found.add(v.entity_number);
         }
-        return { sinks: [...found].sort((a, b) => a - b), belt: holder?.kind === "belt" };
+        return { sinks: [...found].sort((a, b) => a - b), belt: holder?.kind === "belt" ? holder.entity_number : null };
     };
     const targetKindOf = (n: number): "machine" | "chest" => (world.entity(n)?.kind === "machine" ? "machine" : "chest");
 
@@ -251,6 +251,7 @@ export function flowsOf(
     };
 
     const drill_rules: DrillRule[] = [];
+    const direct_belt_drops: { entity_number: number; kind: "drill" | "recycler"; piece: number }[] = [];
     /** The lines of the drills onto a belt that are read, or left out for their ore alone: nothing else brings items there */
     const drill_lines = new Set<number>();
     for (const e of world.entities) {
@@ -272,15 +273,16 @@ export function flowsOf(
             continue;
         }
         const { sinks, belt } = sinksAt(drop);
+        if (belt !== null) direct_belt_drops.push({ entity_number: e.entity_number, kind: "drill", piece: belt });
         if (sinks.length !== 1) {
-            const at_belt = sinks.length === 0 && belt ? inputs.drill_belts?.get(e.entity_number) : undefined;
+            const at_belt = sinks.length === 0 && belt !== null ? inputs.drill_belts?.get(e.entity_number) : undefined;
             if (at_belt?.target) {
                 const { piece, lane, line } = at_belt.target;
                 drill_lines.add(line);
                 drill_rules.push({ ...base, candidates, ...settleAtBelt(e.name, at_belt.target), target: { kind: "belt", entity_number: piece, lane }, left_out: null });
             } else drill_rules.push({
-                ...base, candidates, left_out: sinks.length > 1 ? "two-targets" : belt ? at_belt?.reason ?? "onto-belt" : "no-target",
-                ...(belt && at_belt?.note_reason !== undefined && { note_reason: at_belt.note_reason }),
+                ...base, candidates, left_out: sinks.length > 1 ? "two-targets" : belt !== null ? at_belt?.reason ?? "onto-belt" : "no-target",
+                ...(belt !== null && at_belt?.note_reason !== undefined && { note_reason: at_belt.note_reason }),
             });
             continue;
         }
@@ -298,7 +300,8 @@ export function flowsOf(
             recyclers.push({ entity_number: e.entity_number, mirrored: e.mirror, target: null, reason: "no-data" });
             continue;
         }
-        const { sinks } = sinksAt(drop);
+        const { sinks, belt } = sinksAt(drop);
+        if (belt !== null) direct_belt_drops.push({ entity_number: e.entity_number, kind: "recycler", piece: belt });
         recyclers.push({
             entity_number: e.entity_number,
             mirrored: e.mirror,
@@ -481,6 +484,7 @@ export function flowsOf(
         if ((added.length === 0 && settled) || seen.has(state)) {
             return {
                 ...solved.flows,
+                ...(direct_belt_drops.length > 0 && { direct_belt_drops }),
                 internal_items: solved.internalItems(),
                 requester_blockers,
                 outside_feed_keys: new Set([...answered_outside, ...outside]),

@@ -359,7 +359,7 @@ export { computeMachineTargetRates } from '../crafting/generate/machine-target-r
 export type { MachineTargetRate } from '../crafting/generate/machine-target-rates';
 export { computeBeltTargetRates } from '../crafting/generate/belt-target-rates';
 export type { BeltTargetRate, BeltTargetRateScope } from '../crafting/generate/belt-target-rates';
-export type { BeltDropLanding, BeltLineConnections, BeltRateHints } from '../common/belt-stretch';
+export type { BeltDropLanding, BeltLineConnections, BeltRateHints, BeltRateHintsBuild } from '../common/belt-stretch';
 export { setpointLimitsOf } from '../crafting/generate/setpoint-limits';
 export type { SetpointLimitPool, SetpointLimitProducer, SetpointLimits } from '../crafting/generate/setpoint-limits';
 export { targetRateMaxOf, type TargetRateMax } from '../crafting/plan/max-rate';

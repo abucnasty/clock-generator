@@ -253,6 +253,7 @@ interface EntryBalanceInput {
     readonly lane_facts: LaneFacts | undefined;
     readonly source_kind: EntrySourceKind;
     readonly connections: BeltLineConnections | undefined;
+    readonly copies: number;
     readonly has_outside_feeder: boolean;
     readonly has_splitter_feed: boolean;
     readonly has_uncounted_drill: boolean;
@@ -265,6 +266,7 @@ interface ExitBalanceInput {
     readonly lane_index: 0 | 1;
     readonly lane_facts: LaneFacts | undefined;
     readonly connections: BeltLineConnections | undefined;
+    readonly copies: number;
     readonly has_uncounted_take_inserter: boolean;
 }
 
@@ -335,28 +337,32 @@ function scopeOfSharing(sharing: LaneSharing | undefined, copies: number): BeltT
 /**
  * Positive completeness check for the entry (ways-in) side of one lane.
  *
- * Returns true ONLY when every way items can enter this lane is counted by the target transfer plan (build drops or
- * drills on the belt, or statically routed output lines) and nothing enters from outside the build or from an
- * unmodeled neighbour line. Everything else is incomplete by default (false).
+ * Returns true ONLY when picture-level boundary facts (`connections`) are present for this belt, every way items can
+ * enter the lane in the picture is counted by the target transfer plan (build drops or drills, sibling copies when
+ * `copies > 1`, or statically routed output lines), the line does not loop back into itself, and nothing enters from
+ * outside the build or from an unmodeled neighbour line. Everything else is incomplete by default (false).
  */
 function isEntryBalanceComplete(input: EntryBalanceInput): boolean {
     if (!isBeltStrategyKnown(input.belt.strategy)) return false;
     const lane = input.belt.lanes[input.lane_index];
     if (lane === undefined || input.lane_facts === undefined) return false;
+    if (input.connections === undefined) return false;
+    if (input.connections.has_self_loop) return false;
     if (lane.supply_rate !== undefined) return false;
     if (!isRoleEntryFromBuild(input.lane_facts.role, input.source_kind)) return false;
     if (input.has_outside_feeder) return false;
     if (input.has_uncounted_drill) return false;
     if (input.has_uncounted_drop_inserter) return false;
     if (input.has_splitter_feed) return false;
-    if (input.connections?.has_unmodeled_entry === true) return false;
+    if (input.connections.has_unmodeled_entry) return false;
+    if (input.connections.has_sibling_copy_entry && !(input.copies > 1)) return false;
 
     switch (input.source_kind) {
         case "direct_drops":
-            return input.connections?.has_incoming_line !== true;
+            return !input.connections.has_incoming_line;
         case "output_lines":
             return !input.output_lines_ambiguous_belt
-                && input.connections?.has_outside_incoming_line !== true;
+                && !input.connections.has_outside_incoming_line;
         default:
             return assertNever(input.source_kind);
     }
@@ -365,20 +371,25 @@ function isEntryBalanceComplete(input: EntryBalanceInput): boolean {
 /**
  * Positive completeness check for the exit (ways-out) side of one lane.
  *
- * Returns true ONLY when every way items can leave this lane is counted by the target transfer plan (build pickup
- * inserters), the lane's effective end is known to be a dead end, no external consumption is stated, and no outgoing
- * neighbour line or unmodeled exit drains the lane. Everything else is incomplete by default (false).
+ * Returns true ONLY when picture-level boundary facts (`connections`) are present for this belt, every way items can
+ * leave the lane in the picture is counted by the target transfer plan (build pickup inserters, or sibling copies when
+ * `copies > 1`), the line does not loop back into itself, the lane's effective end is known to be a dead end, no
+ * external consumption is stated, and no outgoing neighbour line or unmodeled exit drains the lane. Everything else is
+ * incomplete by default (false).
  */
 function isExitBalanceComplete(input: ExitBalanceInput): boolean {
     if (!isBeltStrategyKnown(input.belt.strategy)) return false;
     const lane = input.belt.lanes[input.lane_index];
     if (lane === undefined || input.lane_facts === undefined) return false;
+    if (input.connections === undefined) return false;
+    if (input.connections.has_self_loop) return false;
     if ("consumption_per_second" in lane && lane.consumption_per_second !== undefined) return false;
     if (!isDeadEndKind(input.lane_facts.lane_end.kind)) return false;
     if (lane.lane_end !== undefined && !isDeadEndKind(lane.lane_end.kind)) return false;
     if (!isRoleExitToBuild(input.lane_facts.role)) return false;
-    if (input.connections?.has_outgoing_line === true) return false;
-    if (input.connections?.has_unmodeled_exit === true) return false;
+    if (input.connections.has_outgoing_line) return false;
+    if (input.connections.has_unmodeled_exit) return false;
+    if (input.connections.has_sibling_copy_exit && !(input.copies > 1)) return false;
     if (input.has_uncounted_take_inserter) return false;
     return true;
 }
@@ -447,9 +458,10 @@ function addDrillDrops(
  * transfer plan (`OutputCyclePlan.forRates`) once and reusing `laneLoadsWithSides` and static `output_lines` routing
  * (`outputLineOf`, `endsOfDrops`).
  *
- * Balance completeness: a lane or total gets a number only where at least one side of its balance is positively proven
- * complete (`isEntryBalanceComplete` for ways in, `isExitBalanceComplete` for ways out); everything else is a dash
- * (`null`) by default.
+ * Balance completeness: a lane or total gets a number only where `hints` (from `beltRateHintsOf`) supplies picture-level
+ * boundary facts for the belt and at least one side of its balance is positively proven complete (`isEntryBalanceComplete`
+ * for ways in, `isExitBalanceComplete` for ways out); missing hints, missing belt connections, unknown neighbours,
+ * self-loops, or uncounted arms/drills/recyclers/loaders return a dash (`null`) by default.
  *
  * Drop-lane resolution: for each drop, lanes resolve in order — known landing on a stretch whose lanes are the belt's
  * own, else the only lane listing the item, else static `output_lines` routing, else the config drop side (never on a
@@ -568,6 +580,7 @@ export function computeBeltTargetRates(config: Config, hints?: BeltRateHints): B
             lane_facts: lane_info[lane_index],
             source_kind,
             connections: conn,
+            copies,
             has_outside_feeder: outside_feeder_lanes.has(laneKeyOf(belt.id, lane_index)),
             has_splitter_feed: splitter_fed_lanes.has(laneKeyOf(belt.id, lane_index)),
             has_uncounted_drill: uncounted_drill_lanes.has(laneKeyOf(belt.id, lane_index))
@@ -586,6 +599,7 @@ export function computeBeltTargetRates(config: Config, hints?: BeltRateHints): B
             lane_index,
             lane_facts: lane_info[lane_index],
             connections: conn,
+            copies,
             has_uncounted_take_inserter: uncounted_take_lanes.has(laneKeyOf(belt.id, lane_index)),
         });
         const takes = filterSideCompleteness(raw_takes, isExitComplete(0), isExitComplete(1));

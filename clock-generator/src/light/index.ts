@@ -203,6 +203,6 @@ export type { StatedOfEntity, StatedOfLane } from "../build/edits/places";
 export type { Edited, EditOutcome, LayoutEdit } from "../build/edits/records";
 export type { BeltNotice, EditBeaconData, EditBeaconQuality, EditData, EditPrototype, EditRefusal, EditRefusalCode, TileStep } from "../build/edits/types";
 export { beltRateHintsOf, isSideFeedEdge, preSideFeedPiecesOf } from "../common/belt-stretch";
-export type { BeltDropLanding, BeltLineConnections, BeltRateHints, BeltStretchPiece } from "../common/belt-stretch";
+export type { BeltDropLanding, BeltLineConnections, BeltRateHints, BeltRateHintsBuild, BeltStretchPiece } from "../common/belt-stretch";
 export { setValues } from "../build/edits/values";
 export type { EntityValues } from "../build/edits/values";
