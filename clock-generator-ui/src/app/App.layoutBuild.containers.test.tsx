@@ -1286,7 +1286,7 @@ it.each([
             await check('remove second infinity filter', r => expect(infOf(r)?.filters?.map(f => f.name)).toEqual(['iron-plate']));
             await click(inSettings().getByRole('button', { name: /Filter 1: Iron plate/i }));
             await click(within(await screen.findByRole('dialog', { name: 'Choose a chest filter' })).getByRole('button', { name: 'Clear slot' }));
-            await check('remove last infinity filter', r => expect(infOf(r)?.filters).toEqual([]), /removes what it gets and supplies nothing/i);
+            await check('remove last infinity filter', r => expect(infOf(r)?.filters).toEqual([]), /its settings supply nothing/i);
         },
     },
     {
@@ -1804,9 +1804,10 @@ it('shows unsourced and removing containers as blocking problems in the Layout v
         setpoint: { ...removing_build.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
     });
     expect(removingNow().build_state.kind).toBe('problems');
-    expect(document.body.textContent).toMatch(/Infinity chest 1 is emptied, but it removes what it gets and supplies nothing\./);
+    expect(document.body.textContent).toMatch(/Infinity chest 1 is emptied, but its settings supply nothing\./);
     await selectEntity(removingNow, 1);
-    expect(document.querySelector('[data-unsupplied-chest]')?.textContent).toMatch(/removes what it gets and supplies nothing/i);
+    expect(document.querySelector('[data-unsupplied-chest]')?.textContent).toMatch(/its settings supply nothing/i);
+    expect(document.querySelector('[data-unsupplied-chest]')?.textContent).toMatch(/use an ordinary chest in its place/i);
 });
 
 it('refuses a loader-only-fed chest with a loader message and keeps at-most 100 on the page and after reload', async () => {
@@ -1849,8 +1850,10 @@ it('refuses a loader-only-fed chest with a loader message and keeps at-most 100 
         setpoint: { ...at_most_build.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
     });
     expect(atMostNow().build_state.kind).toBe('problems');
-    expect(document.body.textContent).toMatch(/Infinity chest 1 is emptied, but it removes what it gets and supplies nothing\./);
+    expect(document.body.textContent).toMatch(/Infinity chest 1 is emptied, but its settings supply nothing\./);
     await selectEntity(atMostNow, 1);
+    expect(document.querySelector('[data-unsupplied-chest]')?.textContent).toMatch(/its settings supply nothing/i);
+    expect(document.querySelector('[data-unsupplied-chest]')?.textContent).toMatch(/use an ordinary chest in its place/i);
     expect(document.querySelector('[data-at-most-infinity]')?.textContent).toMatch(/Iron plate: at most 100/);
     expect(savedEntity(1).infinity_settings).toEqual({
         remove_unfiltered_items: false,

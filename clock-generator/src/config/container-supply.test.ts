@@ -270,7 +270,7 @@ describe("configuration check refusals for unsourced and removing containers", (
         expect(unsourcedContainersProblem(car_blocked)).toBe(containerSupplyMessage("Car 1", "sourced"));
     });
 
-    it("refuses a fed infinity chest that removes what it gets, naming only the removing chest behind a car", () => {
+    it("refuses a fed infinity chest whose settings supply nothing, naming only that chest behind a car", () => {
         const config = gearsConfig({
             chests: [
                 { id: 10, type: "infinity-chest", item_filter: [{ item_name: PLATE, request_count: 100 }] },
@@ -371,6 +371,28 @@ describe("import marks unsourced and removing containers as incomplete", () => {
         ]);
         expect(no_count.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "nothing" }]);
         expect(no_count.read.status).toBe("partial");
+
+        // An inserter-fed "at-most" infinity chest is also refused in import and in Check.
+        const fed_at_most = readBlueprint([
+            stock(60, -1.5, 1.5, "iron-plate"),
+            arm(9, -0.5, 1.5),
+            stock(50, 0.5, 1.5, "iron-plate", 100, "at-most"),
+            arm(10, 1.5, 1.5),
+            gearsMachine(3.5),
+            arm(12, 5.5, 1.5),
+            voidSink(52, 6.5),
+        ]);
+        expect(fed_at_most.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "nothing" }]);
+        expect(fed_at_most.read.status).toBe("partial");
+        const fed_at_most_id = fed_at_most.read.numbers.chests[50];
+        const fed_at_most_cfg = ConfigSchema.parse({
+            setpoint: { item: GEAR, items_per_second: 1, copies: 1 },
+            machines: fed_at_most.build.machines,
+            belts: fed_at_most.build.belts,
+            chests: fed_at_most.build.chests,
+            inserters: fed_at_most.build.inserters,
+        });
+        expect(() => validateConfig(fed_at_most_cfg)).toThrow(containerSupplyMessage(`Infinity chest ${fed_at_most_id}`, "nothing"));
 
         // An "at-most" chest beside a real supplying infinity chest is refused in import and in Check.
         const at_most_beside_stocked = readBlueprint([
@@ -583,5 +605,185 @@ describe("import marks unsourced and removing containers as incomplete", () => {
             voidSink(52, 8.5),
         ]);
         expect(onto_belt.build.unsourced_chests).toBeUndefined();
+    });
+
+    it("enforces physical slot counts and red bars uniformly across every container type, listed or unlisted, with 0, 1, or 2 items brought", () => {
+        type BarSetting = "absent" | 0 | 4;
+        type BroughtCount = 0 | 1 | 2;
+        type ContainerCase = {
+            label: string;
+            prototype: string;
+            wide?: boolean;
+            vehicle?: boolean;
+            extra?: Raw;
+        };
+
+        const active_request: Raw = {
+            request_filters: {
+                sections: [{
+                    index: 1,
+                    filters: [{ index: 1, name: "iron-plate", quality: "normal", comparator: "=", count: 100 }],
+                }],
+            },
+        };
+        const infinity_control: Raw = {
+            infinity_settings: {
+                remove_unfiltered_items: false,
+                filters: [{ index: 1, name: "iron-plate", quality: "normal", count: 100, mode: "at-least" }],
+            },
+        };
+
+        const ORDINARY: ContainerCase[] = [
+            "wooden-chest", "iron-chest", "steel-chest",
+            "buffer-chest", "storage-chest", "passive-provider-chest", "active-provider-chest",
+        ].map(prototype => ({ label: prototype, prototype }));
+        const ALL_CASES: ContainerCase[] = [
+            ...ORDINARY,
+            { label: "requester-chest (no request)", prototype: "requester-chest" },
+            { label: "requester-chest (active request)", prototype: "requester-chest", extra: active_request },
+            { label: "car", prototype: "car", wide: true, vehicle: true, extra: { orientation: 0 } },
+            { label: "tank", prototype: "tank", wide: true, vehicle: true, extra: { orientation: 0 } },
+            { label: "cargo-wagon", prototype: "cargo-wagon", wide: true, vehicle: true, extra: { orientation: 0 } },
+            { label: "infinity-chest (control)", prototype: "infinity-chest", extra: infinity_control },
+        ];
+
+        const makeContainer = (spec: ContainerCase, bar: BarSetting): RawEntity => {
+            const extra: Raw = { ...(spec.extra ?? {}) };
+            if (bar !== "absent") {
+                if (spec.vehicle) extra.inventory = { bar };
+                else extra.bar = bar;
+            }
+            return at(50, spec.prototype, spec.wide ? 0 : 0.5, 1.5, extra);
+        };
+
+        const feederEntities = (wide: boolean, brought: BroughtCount, single_item = "iron-plate"): RawEntity[] => {
+            if (brought === 0) return [];
+            const filters = brought === 1
+                ? [{ index: 1, name: single_item, quality: "normal", count: 100, mode: "at-least" }]
+                : [
+                    { index: 1, name: "iron-plate", quality: "normal", count: 100, mode: "at-least" },
+                    { index: 2, name: "copper-plate", quality: "normal", count: 100, mode: "at-least" },
+                ];
+            return [
+                at(60, "infinity-chest", wide ? -2.5 : -1.5, 1.5, { infinity_settings: { remove_unfiltered_items: false, filters } }),
+                arm(9, wide ? -1.5 : -0.5, 1.5),
+            ];
+        };
+
+        const runMachineTaker = (spec: ContainerCase, bar: BarSetting, brought: BroughtCount, single_item = "iron-plate") => {
+            const result = readBlueprint([
+                ...feederEntities(spec.wide === true, brought, single_item),
+                makeContainer(spec, bar),
+                arm(10, 1.5, 1.5),
+                gearsMachine(3.5),
+                arm(12, 5.5, 1.5),
+                voidSink(52, 6.5),
+            ]);
+            const listed = result.build.entities.find(e => e.entity_number === 50)?.row?.list === "chests";
+            const refused = result.build.unsourced_chests?.some(c => c.entity_number === 50) === true;
+            const incoming_requester_blocker = result.build.requester_blockers?.some(b => b.entity_number === 50 && b.reason === "incoming") === true;
+            const notes = result.build.notes.filter(n => n.entity_number === 50).map(n => n.code);
+            return { listed, refused, incoming_requester_blocker, notes, status: result.read.status };
+        };
+
+        const runBlankBeltTaker = (spec: ContainerCase, bar: BarSetting) => {
+            const result = readBlueprint([
+                makeContainer(spec, bar),
+                arm(10, 1.5, 1.5),
+                ...north(100, 2.5),
+                arm(11, 3.5, 1.5),
+                gearsMachine(5.5),
+                arm(12, 7.5, 1.5),
+                voidSink(52, 8.5),
+            ]);
+            const listed = result.build.entities.find(e => e.entity_number === 50)?.row?.list === "chests";
+            const refused = result.build.unsourced_chests?.some(c => c.entity_number === 50) === true;
+            const notes = result.build.notes.filter(n => n.entity_number === 50).map(n => n.code);
+            return { listed, refused, notes, status: result.read.status };
+        };
+
+        const BARS: readonly BarSetting[] = ["absent", 0, 4];
+        const BROUGHT: readonly BroughtCount[] = [0, 1, 2];
+
+        for (const spec of ALL_CASES) {
+            for (const bar of BARS) {
+                for (const brought of BROUGHT) {
+                    const row = runMachineTaker(spec, bar, brought);
+                    if (spec.label === "infinity-chest (control)") {
+                        expect(row.listed, `${spec.label} bar=${bar} brought=${brought}`).toBe(true);
+                        expect(row.refused, `${spec.label} bar=${bar} brought=${brought}`).toBe(false);
+                        continue;
+                    }
+                    if (spec.label === "requester-chest (active request)") {
+                        if (brought === 0) {
+                            expect(row.listed, `${spec.label} bar=${bar} brought=0`).toBe(true);
+                            expect(row.refused, `${spec.label} bar=${bar} brought=0`).toBe(false);
+                        } else {
+                            expect(row.incoming_requester_blocker, `${spec.label} bar=${bar} brought=${brought}`).toBe(true);
+                            expect(row.refused, `${spec.label} bar=${bar} brought=${brought}`).toBe(false);
+                        }
+                        continue;
+                    }
+                    if (spec.label === "car" || spec.label === "tank") {
+                        expect(row.listed, `${spec.label} bar=${bar} brought=${brought}`).toBe(true);
+                        expect(row.refused, `${spec.label} bar=${bar} brought=${brought}`).toBe(brought === 0);
+                        continue;
+                    }
+                    if (spec.label === "cargo-wagon") {
+                        expect(row.listed, `${spec.label} bar=${bar} brought=${brought}`).toBe(true);
+                        expect(row.refused, `${spec.label} bar=${bar} brought=${brought}`).toBe(brought === 0 || bar === 0);
+                        continue;
+                    }
+                    // Ordinary and logistic chests (including requester-chest without requests).
+                    const is_no_req = spec.label === "requester-chest (no request)";
+                    const expect_listed = bar !== 0 && brought !== 2 && !(is_no_req && brought === 0);
+                    expect(row.listed, `${spec.label} bar=${bar} brought=${brought} listed`).toBe(expect_listed);
+                    expect(row.refused, `${spec.label} bar=${bar} brought=${brought} refused`).toBe(brought === 0 || bar === 0);
+                    if (brought === 2 || (is_no_req && brought === 0)) {
+                        expect(row.notes, `${spec.label} bar=${bar} brought=${brought} keeps item-unknown`).toContain("chest:item-unknown");
+                    } else if (bar === 0) {
+                        expect(row.notes, `${spec.label} bar=0 brought=${brought} keeps no-slots`).toContain("chest:no-slots");
+                    }
+                }
+
+                // Unlisted 0-brought (blank belt taker) and unlisted 1-brought (mismatched copper->gears) for ordinary/logistic chests.
+                if (spec.label !== "infinity-chest (control)" && spec.label !== "requester-chest (active request)" && !spec.vehicle) {
+                    const unlisted_zero = runBlankBeltTaker(spec, bar);
+                    expect(unlisted_zero.listed, `${spec.label} unlisted 0-brought bar=${bar}`).toBe(false);
+                    expect(unlisted_zero.refused, `${spec.label} unlisted 0-brought bar=${bar}`).toBe(true);
+                    expect(unlisted_zero.notes, `${spec.label} unlisted 0-brought bar=${bar}`).toContain("chest:item-unknown");
+
+                    const unlisted_one = runMachineTaker(spec, bar, 1, "copper-plate");
+                    expect(unlisted_one.listed, `${spec.label} unlisted 1-brought bar=${bar}`).toBe(false);
+                    expect(unlisted_one.refused, `${spec.label} unlisted 1-brought bar=${bar}`).toBe(bar === 0);
+                    expect(unlisted_one.notes, `${spec.label} unlisted 1-brought bar=${bar}`).toContain("chest:item-unknown");
+                }
+            }
+        }
+
+        // Unlisted active requester (arm left out beside real iron supply) for bar absent, 0, and 4.
+        for (const bar of BARS) {
+            const extra: Raw = {
+                request_filters: {
+                    sections: [{
+                        index: 1,
+                        filters: [{ index: 1, name: "copper-plate", quality: "normal", comparator: "=", count: 100 }],
+                    }],
+                },
+                ...(bar !== "absent" ? { bar } : {}),
+            };
+            const res = readBlueprint([
+                stock(60, 0.5, 1.5, "iron-plate"),
+                arm(10, 1.5, 1.5),
+                at(50, "requester-chest", 3.5, -1.5, extra),
+                at(11, "stack-inserter", 3.5, -0.5, { direction: 0, quality: "legendary" }),
+                gearsMachine(3.5),
+                arm(12, 5.5, 1.5),
+                voidSink(52, 6.5),
+            ]);
+            expect(res.build.entities.find(e => e.entity_number === 50)?.row?.list === "chests", `unlisted active requester bar=${bar}`).toBe(false);
+            expect(res.build.unsourced_chests, `unlisted active requester bar=${bar}`).toBeUndefined();
+            expect(res.read.status, `unlisted active requester bar=${bar}`).toBe("ready");
+        }
     });
 });

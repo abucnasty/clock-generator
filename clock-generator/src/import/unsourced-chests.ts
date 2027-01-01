@@ -26,17 +26,16 @@ interface UnsourcedChestsInput {
     flows: BuildFlows & { requester_blockers: readonly { entity_number: number }[] };
     flows_data: FlowsData;
     inserter_filters: ReturnType<typeof resolveInserterFilters>;
-    listed_chests: readonly ChestConfig[];
-    kept_chests: readonly { id: number; entity_number: number }[];
-    no_slot_chests: ReadonlySet<number>;
+    chest_overrides?: Readonly<Record<number, { remove_cargo?: boolean }>>;
     throttle_chests: ReadonlySet<number>;
     throttle_inserters: ReadonlySet<number>;
     omitted_supplies: ReadonlySet<number>;
     omitted_supply_chests: ReadonlySet<number>;
-    auto_remove_cargo: ReadonlyMap<number, boolean>;
     line_of_piece: ReadonlyMap<number, number>;
     data: FactorioData;
 }
+
+const BLOCKED_SUPPLY: SupplyContainer = { supply: { kind: "sourced", mayEnter: () => false }, accepts_any: false };
 
 /** Input loaders that drop into a container, which are not modelled as a supply. */
 function loaderFedChests(world: BuildWorld): Set<number> {
@@ -58,7 +57,17 @@ function containerSlotsOf(data: FactorioData): (type: ChestConfig["type"], quali
     };
 }
 
-function unconfiguredVehicleChest(entity: BuildEntity, type: "car" | "tank" | "cargo-wagon", data: FactorioData): ChestConfig {
+/** Open slot count of a placed chest from its prototype, quality, and red bar. */
+function chestOpenSlots(entity: BuildEntity, data: FactorioData): number {
+    const row = own(data.chest, entity.prototype) as { inventory_size?: number; quality_affects_inventory_size?: boolean } | undefined;
+    const base = row?.inventory_size ?? 0;
+    const factor = own(data.quality_inventory, entity.quality)?.cargo_wagon_inventory_size_multiplier ?? 1;
+    const total = Math.floor(base * (row?.quality_affects_inventory_size ? factor : 1));
+    const bar = ofKind(entity, "chest")?.bar;
+    return bar === undefined ? total : Math.min(total, Math.max(0, bar));
+}
+
+function placedVehicleChest(entity: BuildEntity, type: "car" | "tank" | "cargo-wagon", data: FactorioData): ChestConfig {
     const raw = (ofKind(entity, "vehicle")?.inventory?.filters ?? []).flatMap(row => {
         const standing = slotFilterRowStanding(row);
         if (standing.kind === "ignored") return [];
@@ -73,75 +82,74 @@ function unconfiguredVehicleChest(entity: BuildEntity, type: "car" | "tank" | "c
     } as ChestConfig;
 }
 
+/** Supply kind and entry rule of one placed container, read directly from the entity. */
+function placedContainerSupply(
+    prototype: string,
+    entity: BuildEntity,
+    remove_silo_cargo: boolean,
+    item_names: ReadonlySet<string>,
+    data: FactorioData,
+    containerSlots: (type: ChestConfig["type"], quality: string) => number,
+): SupplyContainer {
+    if (prototype === "infinity-container") {
+        const infinity = ofKind(entity, "chest")?.infinity;
+        const rows = (infinity?.filters ?? []).flatMap(row => {
+            const item = decodedItemRef(row.item, row.quality);
+            return item === undefined ? [] : [{ item, count: row.count, mode: row.mode }];
+        });
+        const supply = infinitySupply(rows, infinity?.remove_unfiltered_items === true);
+        if (supply.kind === "sourced" && chestOpenSlots(entity, data) <= 0) return BLOCKED_SUPPLY;
+        return { supply, accepts_any: supply.kind === "sourced" };
+    }
+    if (prototype === "rocket-silo") {
+        return remove_silo_cargo ? { supply: { kind: "nothing" }, accepts_any: false } : { supply: PLAIN_SUPPLY, accepts_any: true };
+    }
+    if (prototype === "car" || prototype === "cargo-wagon") {
+        const vehicle_type = prototype === "cargo-wagon" ? "cargo-wagon" : entity.prototype === "tank" ? "tank" : "car";
+        const chest = placedVehicleChest(entity, vehicle_type, data);
+        const supply = supplyOfChest(chest, containerSlots);
+        return { supply, accepts_any: chestAcceptsAny(chest, supply) };
+    }
+    if (prototype === "logistic-container" && entity.prototype === "requester-chest") {
+        const chest_entity = ofKind(entity, "chest");
+        const requested = chest_entity !== undefined ? requestsOf(chest_entity, item_names) : undefined;
+        if (requested instanceof ItemSet && requested.size > 0) {
+            return { supply: { kind: "itself", gives: requested }, accepts_any: false };
+        }
+    }
+    return chestOpenSlots(entity, data) > 0 ? { supply: PLAIN_SUPPLY, accepts_any: true } : BLOCKED_SUPPLY;
+}
+
 /**
  * Emptied containers in the current view that have no supply, using the shared container supply rule.
  */
 export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_chests?: UnsourcedChest[] } {
     const {
         world, geometry, entity_of, flows, flows_data, inserter_filters,
-        listed_chests, kept_chests, no_slot_chests, throttle_chests,
-        throttle_inserters, omitted_supplies, omitted_supply_chests, auto_remove_cargo, line_of_piece, data,
+        chest_overrides, throttle_chests, throttle_inserters, omitted_supplies, omitted_supply_chests, line_of_piece, data,
     } = input;
 
     const containerSlots = containerSlotsOf(data);
-    const chest_by_id = new Map(listed_chests.map(chest => [chest.id, chest]));
-    const chest_by_entity = new Map<number, ChestConfig>();
-    for (const kept of kept_chests) {
-        const chest = chest_by_id.get(kept.id);
-        if (chest !== undefined) chest_by_entity.set(kept.entity_number, chest);
-    }
-
     const blocked_requesters = new Set(flows.requester_blockers.map(blocker => blocker.entity_number));
     const item_names = new Set(Object.keys(data.item));
     const containers = new Map<number, SupplyContainer>();
     for (const placed of world.entities) {
-        if (placed.kind !== "chest" || placed.prototype === "linked-container") continue;
+        if (placed.kind !== "chest" || placed.prototype === null || placed.prototype === "linked-container") continue;
         const n = placed.entity_number;
         if (throttle_chests.has(n) || omitted_supply_chests.has(n)) continue;
         if (blocked_requesters.has(n)) continue;
-        if (no_slot_chests.has(n)) {
-            containers.set(n, { supply: { kind: "sourced", mayEnter: () => false }, accepts_any: false });
-            continue;
-        }
         const entity = entity_of.get(n);
         if (entity === undefined) continue;
         if (entity.kind === "chest" && entity.circuit_set?.requests !== undefined) continue;
 
-        const listed = chest_by_entity.get(n);
-        if (listed !== undefined) {
-            // Automatic end-of-line cargo removal applies only when no kept inserter empties the silo,
-            // so left-out inserters (such as at an unclocked furnace) must not read it as a removing source.
-            const effective = listed.type === "rocket-silo" && auto_remove_cargo.get(n) === true
-                ? { ...listed, remove_cargo: false }
-                : listed;
-            const supply = supplyOfChest(effective, containerSlots);
-            containers.set(n, { supply, accepts_any: chestAcceptsAny(effective, supply) });
-            continue;
-        }
-        if (placed.prototype === "logistic-container" && entity.prototype === "requester-chest") {
-            const chest_entity = ofKind(entity, "chest");
-            const requested = chest_entity !== undefined ? requestsOf(chest_entity, item_names) : undefined;
-            if (requested instanceof ItemSet && requested.size > 0) {
-                containers.set(n, { supply: { kind: "itself", gives: requested }, accepts_any: false });
-                continue;
-            }
-        }
-        if (placed.prototype === "infinity-container") {
-            const infinity = ofKind(entity, "chest")?.infinity;
-            const rows = (infinity?.filters ?? []).flatMap(row => {
-                const item = decodedItemRef(row.item, row.quality);
-                return item === undefined ? [] : [{ item, count: row.count, mode: row.mode }];
-            });
-            containers.set(n, { supply: infinitySupply(rows, infinity?.remove_unfiltered_items === true), accepts_any: true });
-            continue;
-        }
-        if (placed.prototype === "car" || placed.prototype === "tank" || placed.prototype === "cargo-wagon") {
-            const chest = unconfiguredVehicleChest(entity, placed.prototype, data);
-            const supply = supplyOfChest(chest, containerSlots);
-            containers.set(n, { supply, accepts_any: chestAcceptsAny(chest, supply) });
-            continue;
-        }
-        containers.set(n, { supply: PLAIN_SUPPLY, accepts_any: true });
+        containers.set(n, placedContainerSupply(
+            placed.prototype,
+            entity,
+            chest_overrides?.[n]?.remove_cargo === true,
+            item_names,
+            data,
+            containerSlots,
+        ));
     }
 
     const open_belt_lines = new Set(
@@ -186,11 +194,6 @@ export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_ches
             } else if (end.source.target === "machine") {
                 const results = machineProducts(end.source.entity_number);
                 if (results !== undefined) items = lets ? results.filter(lets) : results;
-            } else if (from !== null) {
-                const src = containers.get(from);
-                if (src?.supply.kind === "itself") {
-                    items = lets ? [...src.supply.gives].filter(lets) : [...src.supply.gives];
-                }
             }
             return [{ from, to, ...(items !== undefined && { items }), ...(lets !== undefined && { lets }) }];
         }),

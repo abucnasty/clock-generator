@@ -13,7 +13,7 @@ import type { MachineConfiguration, MiningDrillConfig } from "./schema-entities"
  * Where the items of a container come from.
  * - `itself`: supplies its own items without end.
  * - `sourced`: holds only what a source puts in and its slots accept (`mayEnter`).
- * - `nothing`: removes what it gets and supplies nothing.
+ * - `nothing`: its settings supply nothing.
  */
 export type ContainerSupply =
     | { kind: "itself"; gives: ItemSet }
@@ -236,7 +236,7 @@ function chestLabelOf(chest: ChestConfig): string {
 }
 
 /**
- * Refusal text when a configuration empties a container that nothing fills or that removes what it gets,
+ * Refusal text when a configuration empties a container that nothing fills or whose settings supply nothing,
  * or null when every emptied container is supplied.
  */
 export function unsourcedContainersProblem(config: ContainerSupplyConfig): string | null {
@@ -270,10 +270,7 @@ export function unsourcedContainersProblem(config: ContainerSupplyConfig): strin
                 if (results !== undefined) items = lets ? results.filter(lets) : results;
             } else if (from !== null) {
                 const src_chest = chest_by_id.get(from);
-                const src_supply = containers.get(from)?.supply;
-                if (src_supply?.kind === "itself") {
-                    items = lets ? [...src_supply.gives].filter(lets) : [...src_supply.gives];
-                } else if (src_chest?.type === "buffer-chest") {
+                if (src_chest?.type === "buffer-chest") {
                     items = !lets || lets(src_chest.item_filter) ? [src_chest.item_filter] : [];
                 }
             }

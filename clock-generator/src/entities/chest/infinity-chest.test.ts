@@ -53,7 +53,7 @@ it("supplies the item with a count and removes the item with a count of 0 in one
     // an infinity chest that removes the item or has nothing filling it is refused clearly by its supply kind
     const refusalOf = (source: object) => { try { validateConfig(gears([source, chest(2, ["iron-gear-wheel", 1])])); return null; } catch (error) { return String(error); } };
     expect(refusalOf(chest(1, ["iron-plate", 0]))).toContain(
-        "Infinity chest 1 is emptied, but it removes what it gets and supplies nothing. Set a count above 0 for the item it shall supply, or remove the inserter that empties it.",
+        "Infinity chest 1 is emptied, but its settings supply nothing. Set a count above 0 for the item it shall supply, or remove the inserter that empties it.",
     );
     expect(refusalOf(chest(1))).toContain(
         "Infinity chest 1 is emptied, and nothing in the build puts items into it. Add an inserter, a drill or a recycler that fills it, or use an infinity chest that supplies its item.",

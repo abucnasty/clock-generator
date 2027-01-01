@@ -478,9 +478,11 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
             : category === 'infinity'
                 ? unsourced_chest?.kind === 'nothing'
                     ? has_at_most_rows
-                        ? 'Inserters take from it, but it removes what it gets and supplies nothing. Clear the "at most" filter and add the item again with a count above 0, or remove the inserter that empties it.'
-                        : 'Inserters take from it, but it removes what it gets and supplies nothing. Set a count above 0 for the item it shall supply, or remove the inserter that empties it.'
+                        ? 'Inserters take from it, but its settings supply nothing. Clear the "at most" filter and add the item again with a count above 0, or remove the inserter that empties it. If something fills it, use an ordinary chest in its place.'
+                        : 'Inserters take from it, but its settings supply nothing. Set a count above 0 for the item it shall supply, or remove the inserter that empties it. If something fills it, use an ordinary chest in its place.'
                     : 'Inserters take from it, and no filter maintains stock above 0. Set a stock above 0, or add an incoming supply.'
+                : category === 'rocket-silo' && unsourced_chest?.kind === 'nothing'
+                    ? 'Inserters take from it, but its settings remove cargo continuously. Switch Rocket cargo to Keep in silo or Automatic, or remove the inserter that empties it.'
                 : can_requester && !non_normal_inferred
                     ? 'Inserters take from it, and nothing puts items in. Add an incoming inserter, drill, or recycler, or change Type to a requester chest and add a requested item.'
                     : can_requester && non_normal_inferred

@@ -698,8 +698,12 @@ export function assemble(
     });
 
     // ------------------------------------------------ what each productivity is made of, for the dialog to show
-    const import_speeds: ImportSpeed[] = buildImportSpeeds(ids, kept_chests, entity_of, speed_of, data, inputs.research.bonuses, researched.block.base.silos, recipeOfMachine, percent);
-    const fluid_machine_layout = new Map(fluid_topology?.machines.map(({ machine_id, direction, mirror }) => [machine_id, { direction, mirror }]));
+    const import_speeds: ImportSpeed[] = buildImportSpeeds(
+        ids, kept_chests, entity_of, speed_of, data, inputs.research.bonuses, researched.block.base.silos, recipeOfMachine, percent,
+    );
+
+    const fluid_machine_layout = new Map(fluid_topology?.machines.map(({ machine_id, direction, mirror }) =>
+        [machine_id, { direction, mirror }]));
     const refusal_item = picked ?? O.toNullable(suggestion)?.target.item ?? null;
     const recipes = new Set(listed.machines.map(machine => machine.recipe.name));
     let setpoint_refusal: ImportBuild["setpoint_refusal"];
@@ -724,7 +728,7 @@ export function assemble(
         ...(missing_circuit_recipes.length > 0 && { missing_circuit_recipes }),
         ...(flows.requester_blockers.length > 0 && { requester_blockers: flows.requester_blockers }),
         ...siloBlockersOf(listed_rows, kept_chests, entity_of, data, flows_data),
-        ...unsourcedChestsOf({ world, geometry, entity_of, flows, flows_data, inserter_filters, listed_chests: listed_rows.chests, kept_chests, no_slot_chests, throttle_chests, throttle_inserters, omitted_supplies, omitted_supply_chests, auto_remove_cargo, line_of_piece, data }),
+        ...unsourcedChestsOf({ world, geometry, entity_of, flows, flows_data, inserter_filters, chest_overrides: inputs.chest_overrides, throttle_chests, throttle_inserters, omitted_supplies, omitted_supply_chests, line_of_piece, data }),
         machines: fluid_machine_layout.size > 0 || unsupported_fuels.size > 0
             ? listed.machines.map(machine => ({ ...machine, ...fluid_machine_layout.get(machine.id), ...(unsupported_fuels.has(machine.id) && { fuel: unsupported_fuels.get(machine.id) }) })) : listed.machines,
         drills: listed.drills?.configs ?? [],
