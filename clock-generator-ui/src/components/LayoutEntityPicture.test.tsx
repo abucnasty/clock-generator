@@ -386,6 +386,36 @@ describe('the entity in focus', () => {
         }
     });
 
+    it('keeps the drawn shift on window resize after a user move without keep_center_on_resize', () => {
+        const rect = { left: 0, top: 93, width: 800, height: 400 };
+        const prev_w = window.innerWidth, prev_h = window.innerHeight;
+        Object.assign(window, { innerWidth: 1280, innerHeight: 800 });
+        const origBcr = Element.prototype.getBoundingClientRect;
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            if (this.hasAttribute('data-route-diagram') || this.hasAttribute('data-route-surface')) {
+                return { left: rect.left, top: rect.top, width: rect.width, height: rect.height, right: rect.left + rect.width, bottom: rect.top + rect.height, x: rect.left, y: rect.top, toJSON: () => ({}) } as DOMRect;
+            }
+            return origBcr.call(this);
+        });
+        try {
+            const page = open({ view: { x: 40, y: 40, zoom: 1 }, hold_screen_place: true });
+            act(() => resize!(rect.width, rect.height));
+            // Non-window shift moves the frame down 40 px so drawn camera is y: 0
+            act(() => {
+                rect.top = 133;
+                resize!(rect.width, rect.height);
+            });
+            expect(page.picture.current!.camera()).toEqual({ x: 40, y: 0, zoom: 1 });
+            // Window resize must preserve the drawn camera (y: 0) rather than reverting to cur.view (y: 40)
+            Object.assign(window, { innerWidth: 1100, innerHeight: 750 });
+            rect.top = 150;
+            act(() => resize!(rect.width, rect.height));
+            expect(page.picture.current!.camera()).toEqual({ x: 40, y: 0, zoom: 1 });
+        } finally {
+            Object.assign(window, { innerWidth: prev_w, innerHeight: prev_h });
+        }
+    });
+
     it('comes into view with each step, also one after a step that moved the view', () => {
         const entities = [0.5, 50.5, 100.5].map((x, i) => ({ entity_number: i + 1, name: 'transport-belt', position: { x, y: 1.5 } }));
         const page = open({ entities });

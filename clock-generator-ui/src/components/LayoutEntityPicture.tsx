@@ -39,7 +39,7 @@ interface LayoutEntityPictureProps {
     onViewChange?(view: RouteCamera | null): void;
     /** Called with the measured view size whenever it changes */
     onSizeChange?(size: { width: number; height: number }): void;
-    /** The camera while the picture fits the build, for what the owner lays over it. Keep the function while it stays the same */
+    /** Called with the drawn camera whenever it changes, including anchor shifts while zoomed or panned. Keep the function while it stays the same */
     onFitted?(camera: RouteCamera): void;
     zoom_slot?: HTMLElement | null;
     /** Whether to show the minimap overview over the picture */

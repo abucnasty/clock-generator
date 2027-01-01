@@ -194,7 +194,8 @@ export function useLayoutCamera({ scene, height, view: owned, onViewChange, onSi
                     cur.onViewChange?.(recentered);
                     if (!cur.controlled) setOwnView(recentered);
                 } else {
-                    next_anchor = { camera: cur.view ?? prev_anchor.camera, place: next_place, size: next_size, win: next_win, user_moved: true };
+                    const drawn = shiftedBy(prev_anchor, prev_place ?? prev_anchor.place);
+                    next_anchor = { camera: drawn, place: next_place, size: next_size, win: next_win, user_moved: true };
                 }
                 anchor_ref.current = next_anchor;
                 setAnchor(next_anchor);
