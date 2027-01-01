@@ -109,9 +109,9 @@ export function ConfigImportExport({
         setPasteDialog(current => ({ prompt, id, session: current?.session ?? session }));
     }, []);
     const stopImport = useCallback(() => { waiting_import_ref.current = null; waiting_load.release(); }, [waiting_load]);
-    const retireEntry = useCallback(() => {
+    const retireEntry = useCallback((keep_entry_load = false) => {
         entry_request_ref.current++;
-        entry_load.release();
+        if (!keep_entry_load) entry_load.release();
         stopImport();
         paste_busy_ref.current = false;
         setPasteDialog(null);
@@ -435,15 +435,15 @@ export function ConfigImportExport({
     }, [startBlueprintPaste]);
 
     const beginEntry = useCallback(() => {
+        const endLoad = entry_load.start();
         onEntryStart?.();
         closeLastError();
-        retireEntry();
-        return entry_request_ref.current;
-    }, [onEntryStart, closeLastError, retireEntry]);
+        retireEntry(true);
+        return { request: entry_request_ref.current, endLoad };
+    }, [entry_load, onEntryStart, closeLastError, retireEntry]);
 
     const openBuild = useCallback(async (read: () => Promise<string>, example?: ExampleBuild) => {
-        const request = beginEntry();
-        const endLoad = entry_load.start();
+        const { request, endLoad } = beginEntry();
         const watch = watchEdits?.();
         try {
             let content: string;
@@ -467,7 +467,7 @@ export function ConfigImportExport({
                 error_id_ref.current = notify({ severity: 'error', text: example ? exampleOpenProblem(error) : openFileProblem(error) });
             }
         } finally { endLoad(); }
-    }, [beginEntry, entry_load, watchEdits, itemLabel, startPaste, importConfigText, notify, showPastePrompt]);
+    }, [beginEntry, watchEdits, itemLabel, startPaste, importConfigText, notify, showPastePrompt]);
 
     const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
@@ -479,8 +479,7 @@ export function ConfigImportExport({
 
     // the clipboard is read in the click itself: a browser refuses a read after an await or a timer
     const handlePasteFromFactorio = useCallback(() => {
-        const request = beginEntry();
-        const endLoad = entry_load.start();
+        const { request, endLoad } = beginEntry();
         let reading: Promise<string>;
         try { reading = navigator.clipboard.readText(); } catch (error) { reading = Promise.reject(error); }
         void reading.then(
@@ -491,7 +490,7 @@ export function ConfigImportExport({
             },
             () => { if (request === entry_request_ref.current) showPastePrompt(PASTE_PROMPTS.unreadable); },
         ).finally(endLoad);
-    }, [beginEntry, entry_load, startPaste, showPastePrompt]);
+    }, [beginEntry, startPaste, showPastePrompt]);
 
     // a paste into the dialog's box, or Continue; one at a time
     const handlePasteSubmit = useCallback(async (text: string) => {
@@ -511,7 +510,7 @@ export function ConfigImportExport({
         }
     }, [entry_load, startPaste, showPastePrompt]);
 
-    const handleClosePasteDialog = retireEntry;
+    const handleClosePasteDialog = useCallback(() => retireEntry(), [retireEntry]);
 
     const handlePickExample = (example: ExampleBuild, mode: ExampleMode = 'form') => {
         setExamplesOpen(false);
@@ -526,7 +525,7 @@ export function ConfigImportExport({
     const openExamples = useCallback(() => setExamplesOpen(true), []);
     const handleCloseExamples = useCallback(() => setExamplesOpen(false), []);
 
-    useImperativeHandle(ref, () => ({ pasteFromFactorio: handlePasteFromFactorio, openExamples, retireEntry, stopImport }), [handlePasteFromFactorio, openExamples, retireEntry, stopImport]);
+    useImperativeHandle(ref, () => ({ pasteFromFactorio: handlePasteFromFactorio, openExamples, retireEntry: () => retireEntry(), stopImport }), [handlePasteFromFactorio, openExamples, retireEntry, stopImport]);
 
     /** What a press of Import would import of the dialog as it is now; null while Import is off */
     const importNow = () => {
@@ -621,7 +620,7 @@ export function ConfigImportExport({
         }
     };
 
-    const handleCancelImport = retireEntry;
+    const handleCancelImport = useCallback(() => retireEntry(), [retireEntry]);
 
     // the dialog puts the focus back itself: on its opener, unless an import took that off the page (the intro card's
     // Paste button, or the paste box), then on the Target Output heading rather than the page's body

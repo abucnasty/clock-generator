@@ -5,6 +5,7 @@ import type { BuildSwitcher } from './BuildSwitcher';
 import type { BuildLibraryDialogs } from './BuildLibraryDialogs';
 import { useSharedBuildLink } from './useSharedBuildLink';
 import { useAnnounce, useDismissMessage, useNotify } from '@/hooks/useMessages';
+import { useIncomingLoadSlot } from '@/hooks/useIncomingBuildLoad';
 import type { BuildLibrary } from './libraryTypes';
 import type { useUndo } from '@/hooks/useUndo';
 import { configToFormData } from '@/utils/configForm/configMapping';
@@ -47,6 +48,8 @@ interface BuildLibraryShell {
     stopImport: () => void;
     /** Marks an asynchronous build switch/delete/reload in the shared incoming-load state; returns an idempotent release handle. */
     beginIncomingLoad?: () => () => void;
+    /** Current open form reference, so an edit superseding an in-flight saved-build read releases its loading slot immediately. */
+    current_form?: ConfigFormData;
     saveDeparture: () => void;
     cancelRestore: () => void;
     forgetBuild: (id: string) => void;
@@ -63,13 +66,37 @@ export type BuildLibraryControls = ReturnType<typeof useBuildLibrary>;
 
 /** Your builds: the switcher, rename, delete with Undo, another tab's save and an opened share link */
 export function useBuildLibrary({
-    library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, beginIncomingLoad, saveDeparture,
+    library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, beginIncomingLoad, current_form, saveDeparture,
     cancelRestore, forgetBuild, withdrawUndo, emptyLayout, closeIntro, offerUndoOfBuild,
     clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
 }: BuildLibraryShell) {
     const announce = useAnnounce();
     const notify = useNotify();
     const dismiss = useDismissMessage();
+    const library_load = useIncomingLoadSlot(beginIncomingLoad);
+    const current_owner_ref = useRef({ id: library.current_id, form: current_form });
+    useEffect(() => { current_owner_ref.current = { id: library.current_id, form: current_form }; }, [library.current_id, current_form]);
+    const load_owner_ref = useRef<{ id: string; form: ConfigFormData | undefined } | null>(null);
+    const startLibraryLoad = useCallback(() => {
+        const owner = { ...current_owner_ref.current };
+        load_owner_ref.current = owner;
+        const release = library_load.start();
+        return () => {
+            if (load_owner_ref.current === owner) load_owner_ref.current = null;
+            release();
+        };
+    }, [library_load]);
+    const retireLibraryLoad = useCallback(() => {
+        load_owner_ref.current = null;
+        library_load.release();
+    }, [library_load]);
+    // Any build switch or edit to the open build supersedes an in-flight saved-build read in `useOpenBuild`.
+    useEffect(() => {
+        const owner = load_owner_ref.current;
+        if (owner !== null && (owner.id !== library.current_id || owner.form !== current_form)) {
+            retireLibraryLoad();
+        }
+    }, [library.current_id, current_form, retireLibraryLoad]);
     const titles = useMemo(() => buildTitles(library.builds, itemLabel), [library.builds, itemLabel]);
     /** The title a build has, or would have with `extra` in the list (one just made or renamed) */
     const titleOf = useCallback((id: string, extra?: BuildMeta) => {
@@ -112,7 +139,7 @@ export function useBuildLibrary({
                 label: LOAD_OTHER_TAB_LABEL,
                 onClick: () => {
                     stopImport();
-                    const endLoad = beginIncomingLoad?.() ?? (() => {});
+                    const endLoad = startLibraryLoad();
                     void loadOtherTabVersion(() => offerUndoOfBuild(LOADED_OTHER_TAB_MESSAGE)).then((loaded) => {
                         if (loaded) {
                             handleBuildReplaced();
@@ -131,7 +158,7 @@ export function useBuildLibrary({
         });
         holder.id = id;
         banner_message_ref.current = id;
-    }, [notify, loadOtherTabVersion, closeConflict, offerUndoOfBuild, handleBuildReplaced, focusSwitcher, stopImport, beginIncomingLoad]);
+    }, [notify, loadOtherTabVersion, closeConflict, offerUndoOfBuild, handleBuildReplaced, focusSwitcher, stopImport, startLibraryLoad]);
     const warnBlockedSwitch = useCallback((text: string) => {
         if (library.conflict.status !== 'none') showConflictBanner(text);
         else notify({ severity: 'warning', text });
@@ -160,7 +187,7 @@ export function useBuildLibrary({
         stopImport();
         saveDeparture();
         cancelRestore();
-        const endLoad = beginIncomingLoad?.() ?? (() => {});
+        const endLoad = startLibraryLoad();
         try {
             if (await library.openBuild(id)) {
                 withdrawUndo();
@@ -169,13 +196,14 @@ export function useBuildLibrary({
         } finally {
             endLoad();
         }
-    }, [isEditHeld, warnBlockedSwitch, retireConversion, stopImport, beginIncomingLoad, saveDeparture, cancelRestore, library, withdrawUndo, handleBuildSwitched, titleOf]);
+    }, [isEditHeld, warnBlockedSwitch, retireConversion, stopImport, startLibraryLoad, saveDeparture, cancelRestore, library, withdrawUndo, handleBuildSwitched, titleOf]);
     /** Opens a build in the Layout view beside the open one; false, and says why, when that one has to stay open */
     const openBeside = useCallback((form: ConfigFormData, name: string | null): boolean => {
         if (isEditHeld()) {
             warnBlockedSwitch(UNSAVED_BUILD_STAYS_MESSAGE);
             return false;
         }
+        retireLibraryLoad();
         saveDeparture();
         const added = library.addSavedBuild(form, name);
         if (added === null) {
@@ -186,7 +214,7 @@ export function useBuildLibrary({
         withdrawUndo();
         handleBuildSwitched(NEW_BUILD_ANNOUNCEMENT);
         return true;
-    }, [isEditHeld, saveDeparture, library, warnBlockedSwitch, forgetBuild, withdrawUndo, handleBuildSwitched]);
+    }, [isEditHeld, retireLibraryLoad, saveDeparture, library, warnBlockedSwitch, forgetBuild, withdrawUndo, handleBuildSwitched]);
     const handleNewBuild = useCallback(() => {
         if (!openBeside(emptyLayout(), null)) return;
         notify({ severity: 'info', text: OPENED_BESIDE_MESSAGE });
@@ -197,12 +225,13 @@ export function useBuildLibrary({
             warnBlockedSwitch(UNSAVED_BUILD_STAYS_MESSAGE);
             return;
         }
+        retireLibraryLoad();
         saveDeparture();
         const copy = library.duplicateBuild();
         forgetBuild(copy.id);
         withdrawUndo();
         handleBuildSwitched(duplicatedAnnouncement(titleOf(copy.id, copy)));
-    }, [isEditHeld, warnBlockedSwitch, saveDeparture, forgetBuild, library, withdrawUndo, handleBuildSwitched, titleOf]);
+    }, [isEditHeld, warnBlockedSwitch, retireLibraryLoad, saveDeparture, forgetBuild, library, withdrawUndo, handleBuildSwitched, titleOf]);
     // a new dialog for each opening, so its field starts from the name
     const [renaming, setRenaming] = useState({ key: 0, open: false });
     const handleRenameBuild = useCallback(() => setRenaming((state) => ({ key: state.key + 1, open: true })), []);
@@ -220,8 +249,9 @@ export function useBuildLibrary({
         announce(renamedAnnouncement(titleOf(id, renamed)));
     }, [library, automatic_name, closeRename, announce, titleOf]);
     const restoreBuild = useCallback((snapshot: Parameters<BuildLibrary['restore']>[0]) => {
+        retireLibraryLoad();
         library.restore(snapshot);
-    }, [library]);
+    }, [retireLibraryLoad, library]);
 
     // Delete offers Undo, which brings the build back and opens it
     const handleDeleteBuild = useCallback(async () => {
@@ -229,7 +259,7 @@ export function useBuildLibrary({
         stopImport();
         saveDeparture();
         cancelRestore();
-        const endLoad = beginIncomingLoad?.() ?? (() => {});
+        const endLoad = startLibraryLoad();
         try {
             const deleted = library.current_meta;
             // Only offer Undo and clear this build's results if the checked deletion is still current.
@@ -249,7 +279,7 @@ export function useBuildLibrary({
         } finally {
             endLoad();
         }
-    }, [retireConversion, stopImport, beginIncomingLoad, saveDeparture, cancelRestore, forgetBuild, library, current_title, offerUndoOfBuild, clearForBuildChange, restoreBuild]);
+    }, [retireConversion, stopImport, startLibraryLoad, saveDeparture, cancelRestore, forgetBuild, library, current_title, offerUndoOfBuild, clearForBuildChange, restoreBuild]);
 
     // a share link: asked first, then added as a new build (or in the place of an empty one), with Undo
     const shared = useSharedBuildLink(is_initialized);
@@ -264,6 +294,7 @@ export function useBuildLibrary({
     const handleOpenShared = useCallback(() => {
         const build = shared.accept();
         if (!build) return;
+        retireLibraryLoad();
         saveDeparture();
         const previous = library.current_meta;
         const replace_id = shared_replaces_blank ? previous.id : undefined;
@@ -276,7 +307,7 @@ export function useBuildLibrary({
         added.id = library.addBuild(configToFormData(build.config), build.name, { replace_id }).id;
         forgetBuild(added.id);
         handleBuildSwitched((back) => complete?.(back ? ANNOUNCEMENTS.itsClocksBack : undefined));
-    }, [saveDeparture, forgetBuild, shared, library, shared_replaces_blank, sharedTitle, offerUndoOfBuild, handleBuildSwitched, restoreBuild]);
+    }, [retireLibraryLoad, saveDeparture, forgetBuild, shared, library, shared_replaces_blank, sharedTitle, offerUndoOfBuild, handleBuildSwitched, restoreBuild]);
 
     const switcher: ComponentProps<typeof BuildSwitcher> = {
         ref: switcher_ref,
@@ -315,5 +346,5 @@ export function useBuildLibrary({
         onExited: focusSwitcher,
     };
 
-    return { current_title, switcher, dialogs, openBeside };
+    return { current_title, switcher, dialogs, openBeside, retireLibraryLoad };
 }

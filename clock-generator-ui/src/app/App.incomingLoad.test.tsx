@@ -508,4 +508,90 @@ describe('incoming build loading disables Generate and Check only with a shared 
         await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
         expect(checkBtn().disabled).toBe(false);
     });
+
+    it('re-enables Generate and Check only immediately when Duplicate build supersedes a held saved-build read', async () => {
+        saveGearBuild();
+        await mountApp();
+
+        // Add a second saved build to the library and remount so the switcher lists both
+        const other_id = 'other-saved-build-dup';
+        const other_text = serializeConfig(build({
+            machines: [machine(1)], belts: [belt(1)], chests: [infinityChest(1)],
+            inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }), inserter(2)],
+        }));
+        localStorage.setItem(buildKey(other_id), other_text);
+        const index = JSON.parse(localStorage.getItem(LIBRARY_KEY)!);
+        index.builds.push({ id: other_id, name: 'Other build', item: itemRef('iron-gear-wheel'), createdAt: 1, openedAt: 1 });
+        localStorage.setItem(LIBRARY_KEY, JSON.stringify(index));
+
+        cleanup();
+        await mountApp();
+
+        let releaseSavedCheck: (() => void) | null = null;
+        queryGate = async (q) => {
+            if (q.kind === 'saved-config') await new Promise<void>(r => { releaseSavedCheck = r; });
+        };
+
+        const switcherBtn = () => header().getByRole('button', { name: /Your builds:|Iron gear/i });
+        await click(switcherBtn());
+        await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Other build'));
+        await waitFor(() => expect(releaseSavedCheck).toBeTypeOf('function'), SLOW);
+        expect(genBtn().disabled).toBe(true);
+        expect(checkBtn().disabled).toBe(true);
+
+        // Before releasing the obsolete saved-config answer, duplicate the ready build synchronously
+        await click(switcherBtn());
+        await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Duplicate build'));
+        await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
+        expect(checkBtn().disabled).toBe(false);
+        const copy_id = sessionStorage.getItem(TAB_BUILD_KEY);
+        expect(copy_id).not.toBe(other_id);
+
+        // The ready copy can Generate immediately while the stale read is still outstanding
+        await click(genBtn());
+        await waitFor(() => expect(plan_calls).toEqual(['iron-gear-wheel']), SLOW);
+        expect(validate_calls).toEqual(['iron-gear-wheel']);
+
+        // Releasing the stale saved-config answer later changes nothing on the copy
+        await act(async () => { releaseSavedCheck!(); });
+        expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe(copy_id);
+        expect(header().queryByText('Other build')).toBeNull();
+    });
+
+    it('keeps the visible Loading build… status when a second slow example replaces the first', async () => {
+        const releases: ((text: string) => void)[] = [];
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+            if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(MANIFEST) };
+            return { ok: true, status: 200, text: () => new Promise<string>(r => { releases.push(r); }) };
+        }));
+
+        saveGearBuild();
+        await mountApp();
+
+        // Start first slow example and wait until Loading build… appears (> 150 ms)
+        let dialog = await openExamplesFromMenu();
+        await click(await within(dialog).findByRole('button', { name: /Copper cable/ }));
+        await waitFor(() => expect(releases).toHaveLength(1), SLOW);
+        await waitFor(() => expect(header().getByRole('status').textContent).toContain(CHECK_TEXT.loadingBuild), SLOW);
+
+        // Replace with a second slow example while the first is still held
+        dialog = await openExamplesFromMenu();
+        await click(await within(dialog).findByRole('button', { name: /Grenade/ }));
+        await waitFor(() => expect(releases).toHaveLength(2), SLOW);
+
+        // Loading build… stays visible (and stays visible past another 220 ms) while the second example is held
+        expect(header().getByRole('status').textContent).toContain(CHECK_TEXT.loadingBuild);
+        expect(genBtn().disabled).toBe(true);
+        expect(checkBtn().disabled).toBe(true);
+        expect(describedText(genBtn())).toContain(CHECK_TEXT.loadingBuildTooltip);
+        await act(async () => { await new Promise(r => setTimeout(r, 220)); });
+        expect(header().getByRole('status').textContent).toContain(CHECK_TEXT.loadingBuild);
+
+        // Resolving the second example finishes cleanly and clears the status even while the first never settles
+        await act(async () => { releases[1](grenadeSample); });
+        await waitFor(() => expect((document.getElementById('target-item') as HTMLInputElement)?.value).toContain('Grenade'), SLOW);
+        expect(genBtn().disabled).toBe(false);
+        expect(checkBtn().disabled).toBe(false);
+        expect(header().queryByRole('status')).toBeNull();
+    });
 });

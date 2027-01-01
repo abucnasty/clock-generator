@@ -8,37 +8,53 @@ import { IncomingBuildLoads, LOADING_INDICATOR_DELAY_MS } from '@/utils/incoming
  */
 export function useIncomingBuildLoad() {
     const [loading, setLoading] = useState(false);
-    const [delayed_visible, setDelayedVisible] = useState(false);
-    const tracker_ref = useRef<IncomingBuildLoads | null>(null);
-    if (tracker_ref.current === null) {
-        tracker_ref.current = new IncomingBuildLoads(active => {
+    const [visible, setVisible] = useState(false);
+    const [controller] = useState(() => {
+        let timer: ReturnType<typeof setTimeout> | null = null;
+        const clearTimer = () => {
+            if (timer !== null) {
+                clearTimeout(timer);
+                timer = null;
+            }
+        };
+        const loads = new IncomingBuildLoads(active => {
             setLoading(active);
-            if (!active) setDelayedVisible(false);
+            if (!active) {
+                clearTimer();
+                setVisible(false);
+                return;
+            }
+            if (timer === null) {
+                timer = setTimeout(() => {
+                    timer = null;
+                    if (loads.active) setVisible(true);
+                }, LOADING_INDICATOR_DELAY_MS);
+            }
         });
-    }
+        return {
+            begin: () => loads.begin(),
+            isLoading: () => loads.active,
+            dispose: () => {
+                clearTimer();
+                loads.clear();
+            },
+        };
+    });
 
-    useEffect(() => {
-        if (!loading) return;
-        const timer = setTimeout(() => setDelayedVisible(true), LOADING_INDICATOR_DELAY_MS);
-        return () => clearTimeout(timer);
-    }, [loading]);
-
-    useEffect(() => () => {
-        tracker_ref.current?.clear();
-    }, []);
-
-    const begin = useCallback(() => tracker_ref.current!.begin(), []);
-    const isLoading = useCallback(() => tracker_ref.current!.active, []);
+    useEffect(() => () => controller.dispose(), [controller]);
 
     return {
         loading,
-        visible: loading && delayed_visible,
-        begin,
-        isLoading,
+        visible: loading && visible,
+        begin: controller.begin,
+        isLoading: controller.isLoading,
     };
 }
 
-/** One active incoming-load slot: starting replaces any earlier handle, and `release` or unmount ends it cleanly. */
+/**
+ * One active incoming-load slot: starting begins the replacement handle before releasing the previous one
+ * so continuous replacement never drops the shared loading state or its visible indicator.
+ */
 export function useIncomingLoadSlot(onBegin?: () => () => void) {
     const end_ref = useRef<(() => void) | null>(null);
     const release = useCallback(() => {
@@ -46,15 +62,16 @@ export function useIncomingLoadSlot(onBegin?: () => () => void) {
         end_ref.current = null;
     }, []);
     const start = useCallback(() => {
-        release();
+        const previous = end_ref.current;
         const done = onBegin?.() ?? (() => {});
         const end = () => {
             if (end_ref.current === end) end_ref.current = null;
             done();
         };
         end_ref.current = end;
+        previous?.();
         return end;
-    }, [onBegin, release]);
+    }, [onBegin]);
     useLayoutEffect(() => release, [release]);
     return useMemo(() => ({ start, release }), [start, release]);
 }

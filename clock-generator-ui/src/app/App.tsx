@@ -144,7 +144,8 @@ function App() {
     } = useConfigForm(page_builds);
 
     const build_entry_ref = useRef<BuildEntryHandle>(null);
-    const retirePendingEntry = useCallback(() => build_entry_ref.current?.retireEntry(), []);
+    const retire_library_load_ref = useRef<() => void>(() => {});
+    const retirePendingEntry = useCallback(() => { retire_library_load_ref.current(); build_entry_ref.current?.retireEntry(); }, []);
     const { offerUndo, withdrawUndo, registerEditor, isEditing } = useUndo(config, replaceConfig, is_config_loaded, library.current_id, retirePendingEntry);
     const incoming_load = useIncomingBuildLoad();
     const fixUnavailable = useCallback((fix: InserterFixOption, issue?: InserterCoverageIssue) => inserterFixProblem({ belts: config.belts, inserters: config.inserters }, fix, issue), [config.belts, config.inserters]);
@@ -488,6 +489,7 @@ function App() {
     const clearForBuildChange = useCallback((reason?: 'undo') => {
         cancelRestore();
         retire_conversion_ref.current();
+        retire_library_load_ref.current();
         build_entry_ref.current?.retireEntry();
         replacement_revision_ref.current++;
         const form_key = replaced_key_ref.current ?? undefined;
@@ -570,11 +572,13 @@ function App() {
 
     const stopImport = useCallback(() => build_entry_ref.current?.stopImport(), []);
     const builds = useBuildLibrary({
-        library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, beginIncomingLoad: incoming_load.begin, saveDeparture,
+        library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, beginIncomingLoad: incoming_load.begin, current_form: config, saveDeparture,
         cancelRestore, forgetBuild, withdrawUndo, emptyLayout, closeIntro, offerUndoOfBuild,
         clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
     });
-    const { openBeside } = builds;
+    const { openBeside, retireLibraryLoad } = builds;
+    useLayoutEffect(() => { retire_library_load_ref.current = retireLibraryLoad; }, [retireLibraryLoad]);
+    const handleEntryStart = useCallback(() => { retire_library_load_ref.current(); if (conversion_pending) retireConversion(); }, [conversion_pending, retireConversion]);
     // One rule: a touched build stays whenever a Layout build is open or incoming (the new one opens beside it);
     // an untouched build, or form over form, takes the new one in place with Undo.
     const openIncomingBuild = useCallback((incoming: IncomingBuild): boolean => {
@@ -675,7 +679,7 @@ function App() {
                         <TouchTargets active={is_layout_build}>
                         <ConfigImportExport
                             profile_storage={page_local}
-                            onEntryStart={conversion_pending ? retireConversion : undefined}
+                            onEntryStart={handleEntryStart}
                             onBeginIncomingLoad={incoming_load.begin}
                             current_form={config}
                             ref={build_entry_ref}
@@ -709,8 +713,7 @@ function App() {
                                         selected_line: selected_clock ? familyCopyOf(selected_clock)?.line ?? null : null, selected_id: selected_clock?.id ?? null,
                                         selected_recommended: selected_clock !== undefined && selected_alternative_index === recommended_index,
                                         selection_quiet: false, rate_warning: workflow_rate_warning, copy_label: workflow_label,
-                                        stale_for, copied: workflow_copied, problems, refused, layout_blocked_reason, layout_read_failed,
-                                        incoming_loading: incoming_load.loading, incoming_loading_visible: incoming_load.visible, note,
+                                        stale_for, copied: workflow_copied, problems, refused, layout_blocked_reason, layout_read_failed, incoming_loading: incoming_load.loading, incoming_loading_visible: incoming_load.visible, note,
                                         start_here: blank_build && problems.length > 0, running: is_running || checking_for !== null || conversion_pending,
                                         last_stop, restored_id, pick_gone: pick_gone?.label ?? null,
                                     }}
