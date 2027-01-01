@@ -56,41 +56,65 @@ export function MessageProvider({ children }: { children: ReactNode }) {
     const [overlay_count, setOverlayCount] = useState(0);
     const setOverlayActive = useCallback((delta: 1 | -1) => setOverlayCount(count => Math.max(0, count + delta)), []);
     const auto_hide_timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const auto_hide_paused = useRef(false);
+    const element_paused = useRef(false);
+    const window_blurred = useRef(false);
     const clearAutoHide = useCallback(() => {
         if (auto_hide_timer.current !== null) {
             clearTimeout(auto_hide_timer.current);
             auto_hide_timer.current = null;
         }
     }, []);
-    const current_id = state.current?.id ?? null;
-    const current_duration = state.current?.duration_ms ?? null;
-    // Run the auto-hide timer once per message at the provider level so moving a message between slots never restarts its clock.
-    useEffect(() => {
+    const startAutoHide = useCallback((id: number, duration_ms: number | null) => {
         clearAutoHide();
-        auto_hide_paused.current = false;
-        if (current_id === null || current_duration === null) return;
-        auto_hide_timer.current = setTimeout(() => {
-            auto_hide_timer.current = null;
-            dismiss(current_id);
-        }, current_duration);
-        return clearAutoHide;
-    }, [current_id, current_duration, clearAutoHide, dismiss]);
-    const pauseAutoHide = useCallback((id: number) => {
-        if (active.current?.id !== id) return;
-        clearAutoHide();
-        auto_hide_paused.current = true;
-    }, [clearAutoHide]);
-    const resumeAutoHide = useCallback((id: number, duration_ms: number | null) => {
-        if (active.current?.id !== id || !auto_hide_paused.current) return;
-        auto_hide_paused.current = false;
-        clearAutoHide();
-        if (duration_ms === null) return;
+        if (duration_ms === null || element_paused.current || window_blurred.current) return;
         auto_hide_timer.current = setTimeout(() => {
             auto_hide_timer.current = null;
             dismiss(id);
         }, duration_ms);
     }, [clearAutoHide, dismiss]);
+    const current_id = state.current?.id ?? null;
+    const current_duration = state.current?.duration_ms ?? null;
+    const current_duration_ref = useRef<number | null>(null);
+    useLayoutEffect(() => {
+        current_duration_ref.current = current_duration;
+    }, [current_duration]);
+    // Run the auto-hide timer once per message at the provider level so moving a message between slots never restarts its clock.
+    useEffect(() => {
+        clearAutoHide();
+        element_paused.current = false;
+        if (current_id === null || current_duration === null) return;
+        startAutoHide(current_id, current_duration);
+        return clearAutoHide;
+    }, [current_id, current_duration, clearAutoHide, startAutoHide]);
+    // Pause while the browser window is unfocused so timed warnings do not expire unseen, and preserve pause across slot changes.
+    useEffect(() => {
+        const onBlur = () => {
+            window_blurred.current = true;
+            clearAutoHide();
+        };
+        const onFocus = () => {
+            if (!window_blurred.current) return;
+            window_blurred.current = false;
+            const id = active.current?.id;
+            if (id !== undefined) startAutoHide(id, current_duration_ref.current);
+        };
+        window.addEventListener('blur', onBlur);
+        window.addEventListener('focus', onFocus);
+        return () => {
+            window.removeEventListener('blur', onBlur);
+            window.removeEventListener('focus', onFocus);
+        };
+    }, [clearAutoHide, startAutoHide]);
+    const pauseAutoHide = useCallback((id: number) => {
+        if (active.current?.id !== id) return;
+        element_paused.current = true;
+        clearAutoHide();
+    }, [clearAutoHide]);
+    const resumeAutoHide = useCallback((id: number, duration_ms: number | null) => {
+        if (active.current?.id !== id || !element_paused.current) return;
+        element_paused.current = false;
+        startAutoHide(id, duration_ms);
+    }, [startAutoHide]);
     const slot_controls = useMemo<MessageSlotControls>(() => ({
         overlay_count, setOverlayActive, pauseAutoHide, resumeAutoHide,
     }), [overlay_count, setOverlayActive, pauseAutoHide, resumeAutoHide]);

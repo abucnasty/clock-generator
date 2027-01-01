@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import * as engine from 'clock-generator/browser';
 import { ConfigSchema, type ConfigValidation, type TimelineRecording } from 'clock-generator/browser';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -240,5 +241,83 @@ describe('Layout replay full screen messages through App', () => {
         await waitFor(() => expect(document.querySelector('[data-replay-fullscreen]')).toBeNull(), SLOW);
         expect(document.documentElement.style.overflow).toBe('');
         expect(document.querySelector('[data-message]')).toBeNull();
+    });
+
+    it('shows a message arriving during full screen and activates its button by pointer and keyboard without leaving full screen', async () => {
+        const user = userEvent.setup();
+        render(<MessageProvider><App /></MessageProvider>);
+        await waitFor(() => expect(header().queryByText('Generate', { selector: 'button' })).not.toBeNull(), SLOW);
+
+        // Open the Layout build (with kept results), dismiss the initial Undo message, and switch to Layout replay
+        const file = { name: 'cable-layout.json', text: async () => cable_json } as unknown as File;
+        const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+        await act(async () => { fireEvent.change(input, { target: { files: [file] } }); });
+        await waitFor(() => expect(document.querySelector('header [data-message]')?.textContent).toContain('Undo'), SLOW);
+        await click(within(document.querySelector<HTMLElement>('header [data-message]')!).getByRole('button', { name: 'Close' }));
+        expect(document.querySelector('[data-message]')).toBeNull();
+
+        await click(header().getByRole('button', { name: 'Results' }));
+        const replay_tab = await waitFor(() => {
+            const el = document.querySelector<HTMLButtonElement>('button[value="replay"]');
+            expect(el).not.toBeNull();
+            return el!;
+        }, SLOW);
+        await click(replay_tab);
+        const fs_btn = await waitFor(() => {
+            const el = document.querySelector<HTMLButtonElement>('[data-replay-fullscreen-button]');
+            expect(el).not.toBeNull();
+            return el!;
+        }, SLOW);
+
+        // 1. Start a delayed clipboard copy, enter full screen, then fail the copy -> message arrives while full screen is on; pointer click opens manual copy dialog
+        let failCopyOne!: (err: unknown) => void;
+        vi.spyOn(navigator.clipboard, 'writeText').mockImplementationOnce(() => new Promise<void>((_, reject) => { failCopyOne = reject; }));
+        await click(header().getByRole('button', { name: /Copy blueprint/i }));
+        await waitFor(() => expect(failCopyOne).toBeTypeOf('function'), SLOW);
+        await click(fs_btn);
+        const full_root = document.querySelector<HTMLElement>('[data-replay-fullscreen]')!;
+        expect(full_root.querySelector('[data-message]')).toBeNull();
+
+        await act(async () => { failCopyOne(new Error('clipboard blocked')); });
+        const msg_one = await waitFor(() => {
+            const el = full_root.querySelector<HTMLElement>('[data-message]');
+            expect(el).not.toBeNull();
+            return el!;
+        }, SLOW);
+        expect(document.querySelector('header [data-message]')).toBeNull();
+        await click(within(msg_one).getByRole('button', { name: 'Select blueprint string' }));
+        const manual_one = await screen.findByRole('dialog', { name: 'Blueprint string to copy' }, SLOW);
+        await click(within(manual_one).getByRole('button', { name: 'Close' }));
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Blueprint string to copy' })).toBeNull(), SLOW);
+        expect(document.querySelector('[data-replay-fullscreen]')).not.toBeNull();
+
+        // Exit full screen, start a second delayed copy failure, re-enter full screen -> Tab to the arriving button and press Enter / Space
+        await click(within(full_root).getByRole('button', { name: 'Exit full screen' }));
+        let failCopyTwo!: (err: unknown) => void;
+        vi.spyOn(navigator.clipboard, 'writeText').mockImplementationOnce(() => new Promise<void>((_, reject) => { failCopyTwo = reject; }));
+        await click(header().getByRole('button', { name: /Copy blueprint/i }));
+        await waitFor(() => expect(failCopyTwo).toBeTypeOf('function'), SLOW);
+        await click(fs_btn);
+        const full_two = document.querySelector<HTMLElement>('[data-replay-fullscreen]')!;
+        await act(async () => { failCopyTwo(new Error('clipboard blocked')); });
+        const select_btn = await waitFor(() => {
+            const msg = full_two.querySelector<HTMLElement>('[data-message]');
+            expect(msg).not.toBeNull();
+            return within(msg!).getByRole('button', { name: 'Select blueprint string' });
+        }, SLOW);
+
+        // Tab from the full-screen root until the arriving button receives keyboard focus, then activate with Enter
+        act(() => { full_two.focus(); });
+        for (let step = 0; step < 12 && document.activeElement !== select_btn; step++) {
+            await user.tab();
+        }
+        expect(document.activeElement).toBe(select_btn);
+        await user.keyboard('{Enter}');
+        const manual_two = await screen.findByRole('dialog', { name: 'Blueprint string to copy' }, SLOW);
+        // Escape closes the manual copy dialog first, leaving full screen open
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Blueprint string to copy' })).toBeNull(), SLOW);
+        expect(document.querySelector('[data-replay-fullscreen]')).not.toBeNull();
+        expect(manual_two).toBeDefined();
     });
 });
