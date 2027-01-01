@@ -69,8 +69,8 @@ export interface PictureHandle {
     itemAt(point: { x: number; y: number }): SceneItem | null;
     /** The items whose centre is in a rectangle */
     itemsIn(rect: TileRect): SceneItem[];
-    /** Selects these entities and tells a screen reader */
-    select(keys: Iterable<string>): void;
+    /** Selects these entities and tells a screen reader. `at`: the point of the click that took this one alone */
+    select(keys: Iterable<string>, at?: { x: number; y: number }): void;
     /** Selects an entity, puts the keyboard's focus on it and brings it into view; false where the picture has none such */
     selectAndShow(key: string): boolean;
     /** Has a screen reader read this out; `onSaid` runs only when the words are actually spoken (not cancelled by a newer call) */

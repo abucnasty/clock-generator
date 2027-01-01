@@ -1,8 +1,8 @@
 import allResearch from 'clock-generator/test-data/import/parts/all-research.json';
 import cableScaffold from 'clock-generator/resources/config-samples/intermediates/copper-cable/copper-cable-fast.scaffold?raw';
 import data from 'clock-generator/resources/data-filtered.json?raw';
-import type { FactorioData, ImportInputs, LayoutBuild } from 'clock-generator/browser';
-import { itemRef } from 'clock-generator/light';
+import type { FactorioData, ImportInputs, LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
+import { itemRef, setBeltAdditions, setValues, type ItemRef } from 'clock-generator/light';
 
 /** The copper cable sample, a build with one machine, as a paste of it is saved. The engine comes from the test, which alone may load it. */
 export function cableLayout(engine: Pick<typeof import('clock-generator/browser'), 'importBlueprint' | 'layoutBuildOfPaste' | 'editDataOf'>) {
@@ -33,3 +33,11 @@ export const recordIn = (build: LayoutBuild | null, entity_number: number) => bu
 /** The build with another record of one entity */
 export const withRecord = (build: LayoutBuild, entity_number: number, change: object): LayoutBuild =>
     ({ ...build, entities: build.entities.map(record => record.entity_number === entity_number ? { ...record, ...change } as typeof record : record) });
+
+/** Edits that a test makes without a look into the build: what is on the two lanes of a belt, the recipe of a machine, the one item in the filter of an inserter */
+export const carriesItems = (belt: number, lane_1: ItemRef | null, lane_2: ItemRef | null) => setBeltAdditions(belt, { lane_1: { item: lane_1 }, lane_2: { item: lane_2 } });
+export const makesRecipe = (machine: number, recipe: string) => setValues([machine], { recipe });
+export const allowsItem = (inserter: number, { name, quality }: ItemRef, more: { filter_mode?: 'blacklist' } = {}) =>
+    setValues([inserter], { use_filters: true, filters: [{ index: 1, name, quality, comparator: '=' }], ...more });
+/** What the read of a build says of its belts: the lane of each drop, the line that each inserter takes from, the pieces */
+export const beltReadOf = ({ build: { layout: { drop_lanes, inserter_lines, route_pieces = [] } } }: LayoutBuildRead) => ({ drop_lanes, inserter_lines, route_pieces });

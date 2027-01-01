@@ -54,13 +54,16 @@ it('shows only counting blueprint inserter filters in index order, matching the 
     });
     expect(entitySceneInputOf({ build, read: null }).details.get(2)?.filters).toEqual({
         items: [itemRef('iron-gear-wheel', 'uncommon'), itemRef('copper-plate')],
+        not_known: true,
     });
+    const with_empty_row = withRecord(withModules(), 2, { use_filters: true, filters: [{ index: 1, comparator: '=' }, { index: 2, name: 'copper-plate', quality: 'normal', comparator: '=' }] });
+    expect(entitySceneInputOf({ build: with_empty_row, read: null }).details.get(2)?.filters).toEqual({ items: [itemRef('copper-plate')] });
     const only_ignored = withRecord(withModules(), 2, {
         use_filters: true,
         filter_mode: 'blacklist',
         filters: [{ index: 1, name: 'iron-plate', quality: 'rare', comparator: '>=' }],
     });
-    expect(entitySceneInputOf({ build: only_ignored, read: null }).details.get(2)?.filters).toBeUndefined();
+    expect(entitySceneInputOf({ build: only_ignored, read: null }).details.get(2)?.filters).toEqual({ items: [], excludes: true, not_known: true });
 });
 
 it('adds the numbers, the speeds, the hands, the reach of a beacon and what is on each lane from the read', () => {

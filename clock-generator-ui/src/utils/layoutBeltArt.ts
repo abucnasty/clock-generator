@@ -4,7 +4,7 @@ import { lanesOf, paintText, paintThing, RUN, type Painter, type Point } from '.
 import type { RoutePiece, RouteScene, UndergroundLink } from './layoutRouteScene';
 
 /** The centre line of a piece in tiles: from where its items come in to where they leave, through `via` on a curve */
-interface PieceTrack { from: Point; to: Point; via?: Point; beside?: readonly { from: Point; to: Point }[] }
+export interface PieceTrack { from: Point; to: Point; via?: Point; beside?: readonly { from: Point; to: Point }[] }
 
 // adding zero turns a negative zero into zero, so equal points compare equal
 const point = (x: number, y: number): Point => ({ x: x + 0, y: y + 0 });

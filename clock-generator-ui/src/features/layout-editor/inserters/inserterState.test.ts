@@ -73,7 +73,7 @@ const emptyFacts = (overrides: Partial<BuildFacts> = {}): BuildFacts => ({
     reached_by: new Map(),
     speedPartsOf: () => null,
     beltOf: () => null,
-    unpaired_output_entrances: new Set(),
+    unpaired_output_entrances: new Set(), drop_lanes: [],
     ...overrides,
 });
 

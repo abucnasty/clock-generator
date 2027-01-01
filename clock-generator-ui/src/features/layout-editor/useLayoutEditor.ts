@@ -15,6 +15,7 @@ import { entityKey, entitySceneOf } from '@/utils/layoutEntityScene';
 import type { RouteCamera } from '@/utils/layoutRouteCamera';
 import type { PictureHandle } from '@/utils/layoutTools';
 import { countOf } from '@/utils/undoSnapshot';
+import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { entriesOf, type BuildEditor, type Editor, type EditorPart, type HeldTool } from './editorPart';
 import { buildStateOf, SETTLED_LAYOUT_WAIT, type BuildState, type LayoutWait } from './model/buildState';
 import { publishBuildState } from './model/buildStateStore';
@@ -23,6 +24,7 @@ import { isEmptyBuild, readEntityTypeMapOf, useBuildFacts } from './model/facts'
 import { overridesOf } from './model/overrides';
 import { readHandOf } from './model/resolved';
 import { canUseCommand, canUseTool, useIsNarrow } from './narrow';
+import { beltLaneAt, LANE_CLICK_TILE_PX } from './pictureLayers/beltRoute';
 import type { ChoiceStorage } from './pictureLayers/pictureChoices';
 import { useMachineRates, useSetpointLimits } from './pictureLayers/useMachineRates';
 import { usePictureCamera } from './pictureLayers/usePictureCamera';
@@ -168,6 +170,11 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
         const each = firstOfEach(entities.filter(({ entity_number }) => selection.has(entity_number)));
         return each.length === 1 ? each[0] : null;
     }, [entities, selection]);
+    const [followed, setFollowed] = useState<{ entity_number: number; lane: 1 | 2 } | null>(null);
+    const followLane = useCallback((entity_number: number, lane: 1 | 2 | null) => setFollowed(lane === null ? null : { entity_number, lane }), []);
+    // it does not come back when its belt is selected again
+    if (followed !== null && followed.entity_number !== selected?.entity_number) setFollowed(null);
+    const followed_lane = followed?.lane ?? null;
     const selected_many = useMemo(() => {
         const each = firstOfEach(entities.filter(({ entity_number }) => selection.has(entity_number)));
         if (each.length <= 1) return null;
@@ -302,24 +309,35 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     }, [redo, keepFocus]);
     const tool = active_held?.key ?? null;
     const build_editor = useMemo((): BuildEditor => ({
-        view, narrow, build, facts, build_state, open_questions, entities, entityOf, scene, selection, select, selected, pointed, point,
+        view, narrow, build, facts, build_state, open_questions, entities, entityOf, scene, selection, select, selected, followed_lane, followLane, pointed, point,
         edit, tryEdit, edit_data, undo: undoWithFocus, redo: redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
         rate_view, setRateView, rates, rates_error, setpoint_limits, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab,
-    }), [view, narrow, build, facts, build_state, open_questions, entities, entityOf, scene, selection, select, selected, pointed, point, edit, tryEdit, edit_data, undoWithFocus, redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
+    }), [view, narrow, build, facts, build_state, open_questions, entities, entityOf, scene, selection, select, selected, followed_lane, followLane, pointed, point, edit, tryEdit, edit_data, undoWithFocus, redoWithFocus, can_undo, can_redo, tool, takeTool, turn, remove,
         rate_view, setRateView, rates, rates_error, setpoint_limits, look, setLook, layers_on, toggleLayer, resetLayers, setCamera, showWhole, focusSelection, following, setFollowing, picture_size, picture, tabOf, openTab]);
     const editor = useMemo((): Editor => ({ ...build_editor, camera, shown_camera }), [build_editor, camera, shown_camera]);
     useLayoutEffect(() => { current.current = editor; });
 
     // the picture has its entities by key
     const selected_keys = useMemo(() => new Set([...selection].map(entityKey)), [selection]);
-    const selectKeys = useCallback((keys: ReadonlySet<string>) => select(current.current.entities.filter(({ key }) => keys.has(key)).map(({ entity_number }) => entity_number)), [select]);
+    /** A click on a lane of a belt also follows that lane from there; one between the lanes, or on a belt too small to aim at a lane, shows the whole belt */
+    const followClicked = useCallback(([key]: ReadonlySet<string>, at?: { x: number; y: number }) => {
+        const { scene, shown_camera } = current.current;
+        const item = scene.by_key.get(key);
+        if (at === undefined || item?.kind !== 'piece') return;
+        const is_aimed = shown_camera !== null && shown_camera.zoom * LAYOUT_TILE_PX >= LANE_CLICK_TILE_PX;
+        followLane(item.piece.entity_number, is_aimed ? beltLaneAt(item.piece, at) : null);
+    }, [followLane]);
+    const selectKeys = useCallback((keys: ReadonlySet<string>, at?: { x: number; y: number }) => {
+        select(current.current.entities.filter(({ key }) => keys.has(key)).map(({ entity_number }) => entity_number));
+        followClicked(keys, at);
+    }, [select, followClicked]);
     return {
         editor, build_editor, picture_ref, held: active_held?.tool ?? null, selected_keys, selectKeys, setPictureSize, setFitted, removal, clearRemoval,
         settings: settings_closed ? null : selected,
         selected_many,
         settings_many: settings_closed ? null : selected_many,
         closeSettings: useCallback(() => setSettingsClosed(true), []),
-        reopenSettings: useCallback(() => setSettingsClosed(false), []),
+        selectSameKeys: useCallback((keys: ReadonlySet<string>, at?: { x: number; y: number }) => { setSettingsClosed(false); followClicked(keys, at); }, [followClicked]),
     };
 }
 export type LayoutEditorState = ReturnType<typeof useLayoutEditor>;

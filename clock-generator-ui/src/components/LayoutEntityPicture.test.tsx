@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { show } from '../test/fixtures';
 import { recordingContext } from '../test/routeScenes';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
+import { LAYOUT_MARKS } from '../utils/layoutColours';
 import { entityKey, entitySceneOf, sceneItemOf, type PlacedEntity } from '../utils/layoutEntityScene';
 import { paintRouteScene } from '../utils/layoutRouteCanvas';
 import type { RouteCamera } from '../utils/layoutRouteCamera';
@@ -161,6 +162,22 @@ describe('selecting', () => {
         // a live region is read only when its text changes
         expect(heard[1]).not.toBe(heard[0]);
         expect(heard[2]).not.toBe(heard[1]);
+    });
+
+    it('draws the same outline of a selection, but thinner and in another colour, where it is quiet', () => {
+        const scene = entitySceneOf({ entities: ENTITIES }), chosen = new Set([entityKey(3)]);
+        const outlineOf = (quiet_selection: boolean) => {
+            const { container } = show(<LayoutEntityPicture scene={scene} selection={chosen} quiet_selection={quiet_selection} onSelectionChange={() => {}} labelOf={labelOf} height={400} view={VIEW} />);
+            const { calls } = contexts.get(container.querySelector<HTMLCanvasElement>('[data-picture-marks]')!)!;
+            const valuesOf = (name: string) => calls.filter(call => call[0] === name).map(call => call[1]);
+            return { rects: valuesOf('rect'), widest: Math.max(...valuesOf('set:lineWidth').map(([width]) => width as number)), colours: valuesOf('set:strokeStyle').flat() };
+        };
+        const loud = outlineOf(false), quiet = outlineOf(true);
+        expect(quiet.rects).toEqual(loud.rects);
+        expect(quiet.rects.length).toBeGreaterThan(0);
+        expect(quiet.widest).toBeLessThan(loud.widest);
+        expect(loud.colours).toContain(LAYOUT_MARKS.selection.light);
+        expect(quiet.colours).not.toContain(LAYOUT_MARKS.selection.light);
     });
 
     it('takes the box off the picture where it changes no selection', () => {
