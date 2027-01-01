@@ -5,6 +5,11 @@ import { OpenRange } from "../../data-types";
 import { quiet } from "../generate-blueprint-test-helpers";
 import * as planning from "../plan/unclocked-run-build";
 import { AS_BUILT_START_PHASES } from "./trial-core";
+import { finishedClock, finishedTrialClock } from "../candidates/finished-clock";
+import { unclockedRun } from "../plan/unclocked-run-build";
+import { completedClockCheck } from "../plan/unclocked-run";
+import { compactCapture } from "../search/verification/record";
+import { disturbanceTrialKey } from "./trial";
 import { completedAsBuiltCheck, runAsBuiltCheck } from "./trial-as-built";
 import { FREE_RUNNING_CHECK_TICKS } from "./trial-long-run";
 
@@ -46,6 +51,30 @@ it("a clock-only check that fails before its long run is the same stopped there 
     expect(through.check).toMatchObject({ holds: false, failed_start_offset: 0 });
     expect(to_long_run.check).toEqual(through.check);
     expect(completedAsBuiltCheck(config, windows, 24, quiet, to_long_run)).toBe(to_long_run);
+}, 120_000);
+
+it("a trial clock keeps only the fields read by composition checks and matches the full clock on them", async () => {
+    const config = await processingUnit();
+    const made = unclockedRun(config, { logger: quiet });
+    const windows = windowsOf(CLOCKS[0][1]);
+    const lean = { logger: quiet, verify_as_built: true, loop_windows: false as const, modulo_blueprint: false, fuel_consumption_view: false };
+    let saved: ReturnType<typeof compactCapture> | undefined;
+    const trial = finishedTrialClock(made, windows, [], lean, new Map(), { through: "long-run", onAsBuilt: run => { saved = compactCapture(run); } });
+    const full = finishedClock(made, windows, [], lean, new Map());
+    expect(Object.keys(trial).sort()).toEqual(["clock_windows", "output_cycle_plan", "schedule", "simulation_duration", "stability_check", "used_terminal_swing_count"]);
+    expect(Object.keys(trial.schedule)).toEqual(["inserter_combinators"]);
+    expect(saved).toBeDefined();
+    expect("result" in saved!).toBe(false);
+    expect("stock" in saved!).toBe(false);
+    const done = completedClockCheck(made, windows, saved!).check;
+    expect(done).toEqual(full.stability_check.as_built);
+    const completed = { ...trial, stability_check: { ...trial.stability_check, holds: done.holds, as_built: done } };
+    expect(completed.clock_windows).toEqual(full.clock_windows);
+    expect(completed.schedule.inserter_combinators).toEqual(full.schedule.inserter_combinators);
+    expect(completed.used_terminal_swing_count).toBe(full.used_terminal_swing_count);
+    expect(completed.simulation_duration).toEqual(full.simulation_duration);
+    expect(completed.output_cycle_plan).toEqual(full.output_cycle_plan);
+    expect(disturbanceTrialKey(config, completed)).toBe(disturbanceTrialKey(config, full));
 }, 120_000);
 
 // The fields a check names, and those it holds as undefined: what the blast digest leaves out (it drops undefined members) and

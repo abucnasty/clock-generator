@@ -9,7 +9,7 @@ import { Duration } from '../../data-types';
 import type { Logger } from '../../common/logger';
 import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, LATE_AFTER_WINDOW_CYCLES, MAX_RECOVERY_WINDOW_CYCLES, verdictOf, recoveryProofRows } from './disturbance-trial';
 import { currentRunMemo } from '../plan/run-backend';
-import { fractionalSwingsOf, type BlueprintGenerationResult } from '../plan/unclocked-run-types';
+import { fractionalSwingsOf, type BlueprintGenerationResult, type SimulationStabilityCheck } from '../plan/unclocked-run-types';
 import { alwaysEnabledByConfig, clockedByConfig } from '../plan/unclocked-run-helpers';
 import { clock_run_proof, type RecoveryProof, type AsBuiltStabilityCheck, type ClockAssessment } from '../assessment';
 import { CLOCK_STARTS, StartDependence } from './start-dependence';
@@ -24,7 +24,7 @@ import { timedCheck } from '../run-log/maker-log';
 import { withTickPurpose } from '../run-log/tick-ledger';
 import { AS_BUILT_START_PHASES, buildAsBuiltConfig, quietLogger, withExportedWiring, withRoundedWindows } from './trial-core';
 import { FREE_RUNNING_CHECK_TICKS, disturbanceTrialOf, longRunOfFreeRunningBuild, startDependenceOf } from './trial-long-run';
-import { windowMap, windowsRoundedTo } from "../installation";
+import { windowMap, windowsRoundedTo, type ClockSchedule } from "../installation";
 
 
 /**
@@ -72,13 +72,23 @@ export function assessDisturbanceReport(report: DisturbanceTrialReport, observed
     };
 }
 
+/** The fields of a clock result read by the loss trials and their memo key. */
+export type DisturbanceTrialClock = Pick<BlueprintGenerationResult,
+    "clock_windows" | "simulation_duration" | "output_cycle_plan" | "used_terminal_swing_count" | "unused_machines" | "random_margins">
+    & Partial<Pick<BlueprintGenerationResult, "primitive_round_robin_polling" | "secondary_planning" | "exhaust">>
+    & {
+        stability_check: Pick<SimulationStabilityCheck, "expected_output_items">;
+        schedule: Pick<ClockSchedule, "inserter_combinators">;
+        subtick?: { schedule: Pick<ClockSchedule, "inserter_combinators"> };
+    };
+
 /**
  * Tries a clock that holds its expected output for backpressure loss. When the trials cannot be run on it, which is
  * logged, the verdict is null and `disturbance_trial_not_tried` is the reason (see `clockVerdictOf`).
  */
 export function disturbanceTrialVerdictOf(
     planned_on: Config,
-    result: BlueprintGenerationResult,
+    result: DisturbanceTrialClock,
     logger: Logger,
     report?: (detail: string) => void,
     errors: "report" | "throw" = "report",
@@ -102,7 +112,7 @@ export function observedDisturbanceTrial(...args: Parameters<typeof disturbanceT
 }
 
 function assessLosses(
-    planned_on: Config, result: BlueprintGenerationResult, logger: Logger,
+    planned_on: Config, result: DisturbanceTrialClock, logger: Logger,
     report?: (detail: string) => void, errors: "report" | "throw" = "report",
     reports?: DisturbanceTrialReport[], onAttempt?: () => void,
 ): DisturbanceTrialAssessment {
@@ -128,7 +138,7 @@ function assessLosses(
 
 function triedDisturbanceTrial(
     planned_on: Config,
-    result: BlueprintGenerationResult,
+    result: DisturbanceTrialClock,
     logger: Logger,
     report?: (detail: string) => void,
     errors: "report" | "throw" = "report",
@@ -258,7 +268,7 @@ export function withSettledOutput(
  * of windows, built as the clock is (`buildAsBuiltConfig`). All physical config, including supply, geometry, seeds, entity
  * order and overrides, stays in it. With it, whether its runs plan with fractional swings where that changes them.
  */
-function verificationConfigOf(config: Config, result: BlueprintGenerationResult): { config: Config; fractional_swings: boolean } {
+function verificationConfigOf(config: Config, result: DisturbanceTrialClock): { config: Config; fractional_swings: boolean } {
     config = withExportedWiring(verificationPlanningConfigOf(config, result), result);
     const windows = windowMap(result.clock_windows);
     const verification_config = buildAsBuiltConfig({ ...config, overrides: { ...config.overrides,
@@ -272,14 +282,14 @@ function verificationConfigOf(config: Config, result: BlueprintGenerationResult)
  * changes only the AUTO swing distribution, which clocked and always controls do not use, so it can where the
  * count is not whole or an own-clock fuel inserter still needs AUTO. `verification_config` is the clock built as built.
  */
-function fractionalSwingsChangeChecksOn(verification_config: Config, result: BlueprintGenerationResult): boolean {
+function fractionalSwingsChangeChecksOn(verification_config: Config, result: DisturbanceTrialClock): boolean {
     const fully_controlled = verification_config.inserters.every(inserter => inserter.overrides?.enable_control?.mode !== "AUTO")
         && (verification_config.drills?.configs.every(drill => drill.overrides?.enable_control?.mode !== "AUTO") ?? true);
     return !(fully_controlled && checkedSwingsOf(result).terminal_swing_count !== undefined);
 }
 
 /** For the key of a check that sets no output swings: the count that its plan finds, so that two clocks planned on two counts have two keys */
-function foundSwingsOf(result: BlueprintGenerationResult): { planned_swings?: number } {
+function foundSwingsOf(result: DisturbanceTrialClock): { planned_swings?: number } {
     return checkedSwingsOf(result).terminal_swing_count === undefined ? { planned_swings: plannedTerminalSwingCount(result.output_cycle_plan) } : {};
 }
 
@@ -322,7 +332,7 @@ function withoutOutputReason(check: AsBuiltStabilityCheck | undefined): AsBuiltS
  * of the clock (the planner's period, `planningPeriodOf`) are left out where they set nothing: they set the window cycle of a run that is not given one, which
  * a whole window cycle is, and the clocks of the inserters outside the plan, which a build without any has none of.
  */
-export function disturbanceTrialKey(planned_on: Config, result: BlueprintGenerationResult): string {
+export function disturbanceTrialKey(planned_on: Config, result: DisturbanceTrialClock): string {
     const window_cycle_ticks = result.simulation_duration.ticks;
     const { config: verification_config, fractional_swings } = verificationConfigOf(planned_on, result);
     const cycles_set_nothing = Number.isInteger(window_cycle_ticks)

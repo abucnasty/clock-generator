@@ -1,7 +1,7 @@
 import type { ClockAlternative } from "../../alternatives/alternatives-types";
 import type { DisturbanceTrialReport, LossOutcome } from "../../trial/disturbance-trial";
 import { clockProofOf, type ClockAssessment } from "../../assessment";
-import type { observedAsBuiltCheck } from "../../trial/trial-as-built";
+import type { OrdinaryObservation } from "./ordinary-plan";
 import { belongsToJudgment } from "./provenance";
 
 /** Report order includes the undisturbed control. Counts describe logical trials, never simulator calls. */
@@ -36,7 +36,7 @@ function recoveryOf(a: ClockAssessment) {
  * Read-only view of one occurrence. Keep raw proof, copy, lane and start records for the
  * protocol checker. The ordinary ledger summary alone never establishes plan completeness.
  */
-export function trialFactsOf(clock: Omit<ClockAlternative, "ranking">, observation?: ReturnType<typeof observedAsBuiltCheck>) {
+export function trialFactsOf(clock: Omit<ClockAlternative, "ranking">, observation?: Pick<OrdinaryObservation, "run" | "trace">) {
     const { assessment: a, result, return_witnesses } = clock;
     const check = result.stability_check.as_built;
     const trace = check && observation?.run && belongsToJudgment(check, observation.trace)

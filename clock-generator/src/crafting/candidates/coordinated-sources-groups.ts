@@ -7,11 +7,11 @@ import { Entity, type ReadableEntityRegistry } from '../../entities';
 import type { OpenRange } from '../../data-types';
 import { EntityRouteError, type AlwaysOnReason, type AlwaysOnReasons } from '../clock/enable-control-router';
 import type { SerializableClockWindows } from '../clock/clock';
-import { BlueprintGenerationResult } from '../plan/unclocked-run-types';
+import type { MarginFailure, TrialClockResult } from './finished-clock';
+import type { BlueprintGenerationResult } from '../plan/unclocked-run-types';
 import { UnclockedRun, unclockedRun } from '../plan/unclocked-run-build';
-import type { AsBuiltRun } from '../trial/trial-as-built';
+import type { CompactAsBuiltRun } from '../trial/trial-as-built';
 import type { DisturbanceTrialVerdict } from '../trial/disturbance-trial';
-import type { MarginFailure } from './finished-clock';
 import type { CoordinatedSourcesPart } from './coordinated-sources-parts';
 import type { EnableControl, SourceControl } from '../clock/strategy-catalog';
 import { CodedError, reasonOf, type MakerReason } from '../run-log/maker-log';
@@ -225,16 +225,16 @@ export interface Trial {
     windows: SerializableClockWindows;
     /** The windows as the check ran on them */
     map: Map<string, OpenRange[]>;
-    /** The clock, with its check up to the long run; with the whole check once `holdsOf` has made it */
-    result: BlueprintGenerationResult;
+    /** The slim clock result, with its check up to the long run; with the whole check once `holdsOf` has made it */
+    result: TrialClockResult;
     /** Whether it holds up to the long run */
     holds_to_long_run: boolean;
     /**
-     * The check up to the long run, which `holdsOf` finishes: what it reads of it (the check and the run's result), never the long
-     * run's stock, which is of the length of the window cycle times its window cycles for every machine and inserter. Left out once
-     * `holdsOf` has finished it, and where the clock does not hold to the long run, which nothing finishes.
+     * The check up to the long run, which `holdsOf` finishes: what it reads of it (the check, and the run's result only while a
+     * verification observer is bound), never the long run's stock. Left out once `holdsOf` has finished it, and where the clock
+     * does not hold to the long run, which nothing finishes.
      */
-    check_to_long_run: Pick<AsBuiltRun, "result" | "check"> | undefined;
+    check_to_long_run: CompactAsBuiltRun | undefined;
     /** Whether it holds as built (its whole check); undefined until `holdsOf` asks */
     holds?: boolean;
     wake_ups: number | null;

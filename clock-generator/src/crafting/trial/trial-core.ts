@@ -23,7 +23,7 @@ import { LCM_STABILITY_TOLERANCE, trial_wiring, withTrialWiring } from '../plan/
 import type { BlueprintGenerationResult, BuildRun, RunOptions, TrialConfig } from '../plan/unclocked-run-types';
 import { alwaysEnabledByConfig, clockedByConfig, withInserterClocks } from '../plan/unclocked-run-helpers';
 import { runBuild, seamOptionsOf, trialRunOf, type TrialRun } from '../plan/unclocked-run-build';
-import { DeciderOrder, deciderBuildOrder, reversedDeciderOrder, shiftRangesForCircuitLatency, witnessDeciderBuildOrder, witnessDeciderOrderOn } from '../installation';
+import { DeciderOrder, deciderBuildOrder, reversedDeciderOrder, shiftRangesForCircuitLatency, witnessDeciderBuildOrder, witnessDeciderOrderOn, type ClockSchedule } from '../installation';
 import { ExportedItem, ExportShortfall, exportShortfallsOfRun, exportedItemsOf, JudgedBins } from './export-delivery';
 import { CIRCUIT_LATENCY_TICKS } from '../../common/rule-constants';
 
@@ -91,7 +91,12 @@ export function withWindowsCutAway(config: Config, { windows_cut_away }: Windows
     return windows_cut_away === undefined ? config : { ...config, [cut_away_ids]: new Set(windows_cut_away) } as CutAwayConfig;
 }
 
-export function withExportedWiring(config: Config, result: BlueprintGenerationResult & WindowsCutAway, rounded = false): Config {
+export type ExportedWiringInput = Pick<BlueprintGenerationResult, "unused_machines"> & {
+    schedule?: Pick<ClockSchedule, "inserter_combinators">;
+    subtick?: { schedule?: Pick<ClockSchedule, "inserter_combinators"> };
+};
+
+export function withExportedWiring(config: Config, result: ExportedWiringInput & WindowsCutAway, rounded = false): Config {
     const schedule = (rounded ? result : result.subtick ?? result).schedule;
     if (schedule === undefined) return config;
     const wired = new Set(schedule.inserter_combinators.flatMap(decider =>

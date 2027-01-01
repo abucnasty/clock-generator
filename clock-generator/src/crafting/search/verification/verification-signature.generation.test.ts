@@ -12,7 +12,13 @@ import { leaveOutBackwardScheduling } from "../../../../tests/crafting/backward-
 // these tests are of the strategies that run before it
 leaveOutBackwardScheduling();
 
-const signature = trial.clockVerificationSignature;
+const signature = (asked: Parameters<typeof trial.disturbanceTrialKey>[0], result: Parameters<typeof trial.disturbanceTrialKey>[1]) => {
+    const stability = result.stability_check;
+    const as_built = "as_built" in stability && stability.as_built !== null && typeof stability.as_built === "object"
+        ? Object.fromEntries(Object.entries(stability.as_built).filter(([key]) => key !== "output_reason"))
+        : undefined;
+    return JSON.stringify([trial.disturbanceTrialKey(asked, result), as_built]);
+};
 /** Windows by inserter, in one text whatever the order of the inserters */
 const windowsKey = (windows: Record<string, { start: number; end: number }[]>) =>
     JSON.stringify(Object.entries(windows).sort(([a], [b]) => a.localeCompare(b)).map(([id, ranges]) => [id, ranges.map(range => [range.start, range.end])]));
@@ -36,7 +42,7 @@ describe("request-local duplicate verification", () => {
         // windows are chosen (generate-clock.ts), before the alternative is assessed; the run memo serves the second ask, so
         // theirs are the keys asked twice
         const repeated = keys.filter((key, index) => keys.indexOf(key) !== index);
-        const chosen = recovery.mock.calls.filter(([, result]) => result.window_maker === "arithmetic" || result.ghost_wakeup_windows !== undefined)
+        const chosen = recovery.mock.calls.filter(([, result]) => ("window_maker" in result && result.window_maker === "arithmetic") || ("ghost_wakeup_windows" in result && result.ghost_wakeup_windows !== undefined))
             .map(([asked, result]) => signature(asked, result));
         // Coordinated Sources keeps the clock it composes around on each window cycle here (the recommended clock, and the next
         // best-ranked stable clock on a shorter window cycle), and judges it with the copies before it refuses: it asks for its trials

@@ -1,5 +1,5 @@
 import { laneHandRoomTrial, trialWithLoopWindows, type OutOfLoopPhaseReuse } from "../trial/trial-windows";
-import { completedAsBuiltCheck, verifiedCheck, type AsBuiltRun } from "../trial/trial-as-built";
+import { completedAsBuiltCheck, verifiedCheck, type AsBuiltRun, type CompactAsBuiltRun } from "../trial/trial-as-built";
 import { itemLabel } from '../../data/item-ref';
 import type { ItemRef } from '../../data/item-ref';
 import { withOutputLinesFrom } from './core-result';
@@ -643,6 +643,21 @@ export function checkedClock(
     extras: ClockCheckExtras = {},
     discardAfterLongRun?: (wakeups: number) => boolean,
 ): BlueprintGenerationResult | null {
+    const checked = runClockCheck(plan, clock, windows, options, extras, "loop-windows", discardAfterLongRun);
+    if (checked === null) return null;
+    return exportClock(plan, clock, checked.windows, options, { clock_only_run: checked.clock_only_run, loop_windows: checked.loop_windows, item_names: checked.item_names,
+        search: extras.search, left_open: extras.left_open, validateWindows: extras.validateWindows, witness_program: extras.witness_program });
+}
+
+export function runClockCheck(
+    plan: UnclockedRun,
+    clock: PlannedClock,
+    windows: Map<string, OpenRange[]>,
+    options: GenerateClockOptions,
+    extras: ClockCheckExtras,
+    stock_detail: "loop-windows" | "wake-ups",
+    discardAfterLongRun?: (wakeups: number) => boolean,
+): { windows: Map<string, OpenRange[]>; clock_only_run: ClockOnlyRun | undefined; loop_windows: BlueprintGenerationResult["loop_windows"]; item_names: ReadonlyMap<string, ItemRef[]> | undefined } | null {
     const { config, logger, run: { stability_check, total_expected_output, duration, output_cycle_plan } } = plan;
     const window_cycle = duration.exact_ticks ?? duration.ticks;
     const swings = fractionalSwingsOf(output_cycle_plan, duration.exact_ticks);
@@ -656,7 +671,7 @@ export function checkedClock(
         const passed = extras.verified !== undefined && extras.verified.windows === windows
             ? { run: extras.verified.run, long_run_ticks: FREE_RUNNING_CHECK_TICKS } : undefined;
         const input = [config, windows, window_cycle, logger, AS_BUILT_START_PHASES, report, long_run_ticks,
-            passed, false, "loop-windows", swings] as const;
+            passed, false, stock_detail, swings] as const;
         // a takt output witness's blueprint builds one decider per arm, in the order of the arms' numbers
         const witness = extras.witness_program !== undefined;
         const has_loops = options.loop_windows !== false && machineLoopsOf(config).length > 0;
@@ -708,12 +723,11 @@ export function checkedClock(
         }
         stability_check.as_built = kept_run.check;
         extras.onAsBuilt?.(kept_run, windows);
-        clock_only_run = clockOnlyRunOf(kept_run.result);
+        if (stock_detail === "loop-windows") clock_only_run = clockOnlyRunOf(kept_run.result);
         stability_check.holds = stability_check.holds && stability_check.as_built.holds;
         logger.log(`As-built check (enable windows only, ${stability_check.as_built.start_phases_checked} start phases): actual=${stability_check.as_built.actual_output_items} expected=${total_expected_output} stable=${stability_check.as_built.holds}`);
     }
-    return exportClock(plan, clock, windows, options, { clock_only_run, loop_windows, item_names,
-        search: extras.search, left_open: extras.left_open, validateWindows: extras.validateWindows, witness_program: extras.witness_program });
+    return { windows, clock_only_run, loop_windows, item_names };
 }
 
 /**
@@ -731,7 +745,9 @@ function longRunTicksOf(plan: UnclockedRun): number {
  * on the same plan and windows (those `checkedClock` was given, the loop's windows left out). The check is the one a check
  * run through gives.
  */
-export function completedClockCheck(plan: UnclockedRun, windows: Map<string, OpenRange[]>, run: AsBuiltRun): AsBuiltRun {
+export function completedClockCheck(plan: UnclockedRun, windows: Map<string, OpenRange[]>, run: AsBuiltRun): AsBuiltRun;
+export function completedClockCheck(plan: UnclockedRun, windows: Map<string, OpenRange[]>, run: CompactAsBuiltRun): CompactAsBuiltRun;
+export function completedClockCheck(plan: UnclockedRun, windows: Map<string, OpenRange[]>, run: CompactAsBuiltRun): CompactAsBuiltRun {
     return completedAsBuiltCheck(plan.config, windows, plan.run.duration.ticks, plan.logger, run, AS_BUILT_START_PHASES, longRunTicksOf(plan),
         fractionalSwingsOf(plan.run.output_cycle_plan, plan.run.duration.exact_ticks));
 }
