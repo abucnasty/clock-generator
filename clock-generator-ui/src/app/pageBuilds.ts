@@ -70,10 +70,8 @@ export const page_builds: BuildStorage = {
     writeIndex: (index) => {
         try {
             page_local.setItem(LIBRARY_KEY, JSON.stringify(index));
-            return true;
         } catch (e) {
             console.warn('Failed to save the list of builds:', e);
-            return false;
         }
     },
     rememberTabBuild: (id) => {

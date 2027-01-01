@@ -203,8 +203,7 @@ export interface BuildStorage {
     backUpBuild(id: string, text: string): string;
     readIndex(): LibraryIndex | null;
     indexNow(memory: LibraryIndex): LibraryIndex;
-    /** False when it could not be saved */
-    writeIndex(index: LibraryIndex): boolean;
+    writeIndex(index: LibraryIndex): void;
     rememberTabBuild(id: string): void;
     subscribeOtherTabs(listener: (event: Parameters<typeof classifyStorageEvent>[0]) => void): () => void;
 }
