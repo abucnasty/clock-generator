@@ -1850,9 +1850,9 @@ it('refuses a loader-only-fed chest with a loader message and keeps at-most 100 
         setpoint: { ...at_most_build.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
     });
     expect(atMostNow().build_state.kind).toBe('problems');
-    expect(document.body.textContent).toMatch(/Infinity chest 1 is emptied, but its settings supply nothing\./);
+    expect(document.body.textContent).toMatch(/Infinity chest 1 is emptied, but its "at most" filter supplies nothing\./);
     await selectEntity(atMostNow, 1);
-    expect(document.querySelector('[data-unsupplied-chest]')?.textContent).toMatch(/its settings supply nothing/i);
+    expect(document.querySelector('[data-unsupplied-chest]')?.textContent).toMatch(/its "at most" filter supplies nothing/i);
     expect(document.querySelector('[data-unsupplied-chest]')?.textContent).toMatch(/use an ordinary chest in its place/i);
     expect(document.querySelector('[data-at-most-infinity]')?.textContent).toMatch(/Iron plate: at most 100/);
     expect(savedEntity(1).infinity_settings).toEqual({
@@ -1867,4 +1867,46 @@ it('refuses a loader-only-fed chest with a loader message and keeps at-most 100 
         remove_unfiltered_items: false,
         filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-most' }],
     });
+});
+
+it('shows exact rocket-silo continuous-removal text and closed-slots text in Layout view', async () => {
+    // B3: Fed rocket silo with continuous cargo removal and a taking inserter keeps the exact silo refusal.
+    const silo_build = makeBuild([
+        at('infinity-chest', -5.5, 4.5, { infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }] } }),
+        at('stack-inserter', -4.5, 4.5, { direction: 12 }),
+        at('rocket-silo', 0.5, 4.5), // 3
+        at('stack-inserter', 5.5, 4.5, { direction: 12 }),
+        at('assembling-machine-3', 7.5, 4.5), // 5
+        at('stack-inserter', 9.5, 4.5, { direction: 12 }),
+        at('infinity-chest', 10.5, 4.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
+    ], setValues([5], { recipe: 'iron-gear-wheel' }), setEntityAdditions([3], { remove_cargo: true }));
+    const siloNow = await openBuild({
+        ...silo_build,
+        setpoint: { ...silo_build.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
+    });
+    await waitFor(() => expect(siloNow().build_state.kind).toBe('problems'), SLOW);
+    expect(document.body.textContent).toMatch(/Turn off continuous cargo removal for this rocket silo\./);
+    expect(document.body.textContent).not.toMatch(/Set a count above 0/);
+
+    cleanup();
+    (EDITOR_PARTS as EditorPart[]).length = own_parts;
+    localStorage.clear();
+    sessionStorage.clear();
+
+    // B4: Steel chest with bar 0 shows the closed-slots text instead of asking to add an inserter.
+    const bar_zero_build = makeBuild([
+        at('steel-chest', 1.5, -0.5, { bar: 0 }), // 1
+        at('stack-inserter', 1.5, 0.5, { direction: 0 }),
+        at('assembling-machine-3', 1.5, 2.5), // 3
+        at('stack-inserter', 1.5, 4.5, { direction: 0 }),
+        at('infinity-chest', 1.5, 5.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
+    ], setValues([3], { recipe: 'iron-gear-wheel' }));
+    const barZeroNow = await openBuild({
+        ...bar_zero_build,
+        setpoint: { ...bar_zero_build.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
+    });
+    expect(barZeroNow().build_state.kind).toBe('problems');
+    expect(document.body.textContent).toMatch(/all of its slots are closed so nothing can enter it\./);
+    await selectEntity(barZeroNow, 1);
+    expect(document.querySelector('[data-unsupplied-chest]')?.textContent).toMatch(/all of its slots are closed/i);
 });

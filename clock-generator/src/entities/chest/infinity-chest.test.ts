@@ -56,7 +56,7 @@ it("supplies the item with a count and removes the item with a count of 0 in one
         "Infinity chest 1 is emptied, but its settings supply nothing. Set a count above 0 for the item it shall supply, or remove the inserter that empties it.",
     );
     expect(refusalOf(chest(1))).toContain(
-        "Infinity chest 1 is emptied, and nothing in the build puts items into it. Add an inserter, a drill or a recycler that fills it, or use an infinity chest that supplies its item.",
+        "Infinity chest 1 is emptied, and nothing in the build puts items into it. Set an item with a count above 0, or add an inserter, a drill or a recycler that fills it.",
     );
 });
 

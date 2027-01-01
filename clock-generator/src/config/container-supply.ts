@@ -1,11 +1,12 @@
 import { chestName } from "../common/entity-types";
 import { FactorioDataService } from "../data/factorio-data-service";
-import { ItemSet, itemRef, type ItemRef } from "../data/item-ref";
-import { beltPickupItemsOf, filterRowsOf } from "./belt-buffer";
+import { ITEM_QUALITIES, ItemSet, itemRef, type ItemRef } from "../data/item-ref";
+import { filterRowsOf } from "./belt-buffer";
 import { chestAcceptsItem, type ContainerSlotsLookup } from "./chest-acceptance";
-import { containerSupplyMessage } from "./chest-filters";
+import { containerSupplyMessage, type ContainerSupplyReason } from "./chest-filters";
 import { filtersExclude } from "./inserter-filters";
 import { recipeForItemTransfers } from "./output-transfer";
+import { removedCargoProblem } from "./removed-cargo";
 import type { BeltConfig, ChestConfig } from "./schema";
 import type { MachineConfiguration, MiningDrillConfig } from "./schema-entities";
 
@@ -84,9 +85,64 @@ export interface SupplyMove {
     lets?: (item: ItemRef) => boolean;
 }
 
+export interface MachineSupplyMeta {
+    burner_fuel_categories?: readonly string[];
+    allowed_effects?: string | readonly string[];
+}
+
+/** Transitive closure of items with every item they can spoil into at the same quality. */
+export function withSpoilResults(
+    items: readonly ItemRef[],
+    spoilOf: (name: string) => string | undefined,
+): ItemRef[] {
+    const out = new ItemSet();
+    for (const start of items) {
+        for (let current: ItemRef | null = start; current !== null && !out.has(current);) {
+            out.add(current);
+            const next = spoilOf(current.name);
+            current = next === undefined ? null : itemRef(next, current.quality);
+        }
+    }
+    return [...out];
+}
+
+/**
+ * Items an inserter may pick up from a crafting machine, or `undefined` when the full set is not certain
+ * (unknown prototype, or a burner machine whose burnt-fuel results are not in the game data).
+ * Counts recipe results (plus higher qualities when quality effects are allowed) and spoilage from results or ingredients.
+ */
+export function machinePossibleItems(
+    results: readonly ItemRef[],
+    ingredients: readonly ItemRef[],
+    meta: MachineSupplyMeta | null | undefined,
+    spoilOf: (name: string) => string | undefined,
+): ItemRef[] | undefined {
+    if (meta === null || meta === undefined) return undefined;
+    if ((meta.burner_fuel_categories?.length ?? 0) > 0) return undefined;
+    const allows_quality = Array.isArray(meta.allowed_effects)
+        ? meta.allowed_effects.includes("quality")
+        : meta.allowed_effects === "quality";
+    const out = new ItemSet();
+    for (const result of results) {
+        const start_index = ITEM_QUALITIES.indexOf(result.quality);
+        const qualities = allows_quality && start_index >= 0 ? ITEM_QUALITIES.slice(start_index) : [result.quality];
+        for (const quality of qualities) {
+            for (const item of withSpoilResults([itemRef(result.name, quality)], spoilOf)) out.add(item);
+        }
+    }
+    for (const ingredient of ingredients) {
+        const spoiled = spoilOf(ingredient.name);
+        if (spoiled !== undefined) {
+            for (const item of withSpoilResults([itemRef(spoiled, ingredient.quality)], spoilOf)) out.add(item);
+        }
+    }
+    return [...out];
+}
+
 export interface UnsourcedContainer {
     id: number;
     kind: "sourced" | "nothing";
+    reason?: Extract<ContainerSupplyReason, "closed-slots" | "slots-reject">;
 }
 
 function itemsEnter(entry: SupplyContainer, items: readonly ItemRef[] | undefined): boolean {
@@ -104,14 +160,17 @@ function itemsEnter(entry: SupplyContainer, items: readonly ItemRef[] | undefine
 export function unsourcedContainers(
     containers: ReadonlyMap<number, SupplyContainer>,
     moves: readonly SupplyMove[],
+    spoilOf?: (name: string) => string | undefined,
 ): UnsourcedContainer[] {
+    const expand = (items: Iterable<ItemRef>): ItemSet =>
+        new ItemSet(spoilOf ? withSpoilResults([...items], spoilOf) : items);
     const sourced = new Set<number>();
     // Known items reaching each sourced container; null means at least one incoming source has unknown items.
     const held = new Map<number, ItemSet | null>();
     for (const [id, { supply }] of containers) {
         if (supply.kind === "itself") {
             sourced.add(id);
-            held.set(id, new ItemSet(supply.gives));
+            held.set(id, expand(supply.gives));
         }
     }
 
@@ -144,7 +203,10 @@ export function unsourcedContainers(
             } else {
                 const target = current ?? new ItemSet();
                 const before = target.size;
-                for (const item of items) if (entry.supply.mayEnter(item)) target.add(item);
+                for (const item of items) {
+                    if (!entry.supply.mayEnter(item)) continue;
+                    for (const held_item of expand([item])) target.add(held_item);
+                }
                 if (current === undefined || target.size !== before) {
                     held.set(move.to, target);
                     changed = true;
@@ -160,9 +222,9 @@ export function unsourcedContainers(
     const hasIncoming = (id: number): boolean => {
         const entry = containers.get(id)!;
         return moves.some(move => {
-            if (move.to !== id) return false;
+            if (move.to !== id || move.from === null || !containers.has(move.from)) return false;
             // A move from a removing container still links a downstream container behind it so only the removing one is named.
-            if (move.from !== null && containers.get(move.from)?.supply.kind === "nothing") return true;
+            if (containers.get(move.from)!.supply.kind === "nothing") return true;
             return itemsEnter(entry, moveItems(move));
         });
     };
@@ -181,13 +243,27 @@ export function unsourcedContainers(
         return seen;
     };
 
+    const reasonOf = (id: number): UnsourcedContainer["reason"] => {
+        const entry = containers.get(id)!;
+        if (entry.supply.kind !== "sourced") return undefined;
+        if (entry.accepts_any === false) return "closed-slots";
+        const rejected_real_feed = moves.some(move => {
+            if (move.to !== id) return false;
+            if (move.from !== null && !sourced.has(move.from)) return false;
+            const items = moveItems(move);
+            return items === undefined || items.length > 0;
+        });
+        return rejected_real_feed ? "slots-reject" : undefined;
+    };
+
     const first = open.filter(id => containers.get(id)!.supply.kind === "nothing" || !hasIncoming(id));
     const behind = reach(first);
     const rings = open.filter(id => !first.includes(id) && !behind.has(id) && reach([id]).has(id));
-    return [...first, ...rings].map(id => ({
-        id,
-        kind: containers.get(id)!.supply.kind as "sourced" | "nothing",
-    }));
+    return [...first, ...rings].map(id => {
+        const kind = containers.get(id)!.supply.kind as "sourced" | "nothing";
+        const reason = reasonOf(id);
+        return { id, kind, ...(reason !== undefined && { reason }) };
+    });
 }
 
 interface ContainerSupplyInserter {
@@ -201,17 +277,31 @@ export interface ContainerSupplyConfig {
     chests?: readonly ChestConfig[];
     inserters: readonly ContainerSupplyInserter[];
     belts?: readonly Pick<BeltConfig, "id" | "lanes">[];
-    machines?: readonly { id: number; recipe?: MachineConfiguration["recipe"]; result_target?: MachineConfiguration["result_target"] }[];
+    machines?: readonly { id: number; prototype?: string; recipe?: MachineConfiguration["recipe"]; result_target?: MachineConfiguration["result_target"] }[];
     drills?: readonly Pick<MiningDrillConfig, "id" | "mined_item_name" | "target">[]
         | { configs: readonly Pick<MiningDrillConfig, "id" | "mined_item_name" | "target">[] };
 }
 
-function machineResultItems(machine: NonNullable<ContainerSupplyConfig["machines"]>[number] | undefined): ItemRef[] | undefined {
+function safeSpoilOf(): (name: string) => string | undefined {
+    try {
+        const fields = FactorioDataService.getAllItemPrototypeFields();
+        return name => (Object.prototype.hasOwnProperty.call(fields, name) ? fields[name]?.spoil_result : undefined);
+    } catch {
+        return () => undefined;
+    }
+}
+
+function machineResultItems(
+    machine: NonNullable<ContainerSupplyConfig["machines"]>[number] | undefined,
+    spoilOf: (name: string) => string | undefined,
+): ItemRef[] | undefined {
     if (machine?.recipe === undefined) return undefined;
     try {
-        return recipeForItemTransfers(machine.recipe)
-            .results.filter(result => result.type !== "fluid")
-            .map(result => result.name);
+        const meta = machine.prototype ? FactorioDataService.findCraftingMachine(machine.prototype) : null;
+        const recipe = recipeForItemTransfers(machine.recipe);
+        const results = recipe.results.filter(result => result.type !== "fluid").map(result => result.name);
+        const ingredients = recipe.ingredients.filter(ingredient => ingredient.type !== "fluid").map(ingredient => ingredient.name);
+        return machinePossibleItems(results, ingredients, meta, spoilOf);
     } catch {
         return undefined;
     }
@@ -242,6 +332,7 @@ function chestLabelOf(chest: ChestConfig): string {
 export function unsourcedContainersProblem(config: ContainerSupplyConfig): string | null {
     const chests = config.chests ?? [];
     if (chests.length === 0) return null;
+    const spoilOf = safeSpoilOf();
     const chest_by_id = new Map(chests.map(chest => [chest.id, chest]));
     const containers = new Map<number, SupplyContainer>();
     for (const chest of chests) {
@@ -262,23 +353,26 @@ export function unsourcedContainersProblem(config: ContainerSupplyConfig): strin
             let items: readonly ItemRef[] | undefined;
             if (inserter.source.type === "belt") {
                 const belt = config.belts?.find(entry => entry.id === inserter.source.id);
-                if (belt?.lanes.some(lane => lane.ingredient !== null)) {
-                    items = beltPickupItemsOf(config, inserter);
+                if (belt !== undefined) {
+                    const raw = belt.lanes.flatMap(lane => lane.ingredient === null ? [] : [lane.ingredient]);
+                    const possible = withSpoilResults(raw, spoilOf);
+                    items = lets ? possible.filter(lets) : possible;
                 }
             } else if (inserter.source.type === "machine") {
-                const results = machineResultItems(machine_by_id.get(inserter.source.id));
+                const results = machineResultItems(machine_by_id.get(inserter.source.id), spoilOf);
                 if (results !== undefined) items = lets ? results.filter(lets) : results;
             } else if (from !== null) {
                 const src_chest = chest_by_id.get(from);
                 if (src_chest?.type === "buffer-chest") {
-                    items = !lets || lets(src_chest.item_filter) ? [src_chest.item_filter] : [];
+                    const possible = withSpoilResults([src_chest.item_filter], spoilOf);
+                    items = lets ? possible.filter(lets) : possible;
                 }
             }
             return { from, to, ...(items !== undefined && { items }), ...(lets !== undefined && { lets }) };
         }),
         ...machines.flatMap((machine): SupplyMove[] => {
             if (machine.result_target?.type !== "chest") return [];
-            const items = machineResultItems(machine);
+            const items = machineResultItems(machine, spoilOf);
             return [{ from: null, to: machine.result_target.id, ...(items !== undefined && { items }) }];
         }),
         ...drills.flatMap((drill): SupplyMove[] => {
@@ -291,12 +385,21 @@ export function unsourcedContainersProblem(config: ContainerSupplyConfig): strin
     const result_target_chests = new Set(
         machines.flatMap(machine => machine.result_target?.type === "chest" ? [machine.result_target.id] : []),
     );
-    const unsourced = unsourcedContainers(containers, moves).filter(({ id, kind }) => {
+    const unsourced = unsourcedContainers(containers, moves, spoilOf).filter(({ id, kind }) => {
         const chest = chest_by_id.get(id)!;
         // Let the simulator/feasibility check keep its more exact message for a machine placing results into an infinity or mismatched buffer chest.
         if (result_target_chests.has(id) && (chest.type === "infinity-chest" && kind === "nothing" || chest.type === "buffer-chest")) return false;
         return true;
     });
     if (unsourced.length === 0) return null;
-    return unsourced.map(({ id, kind }) => containerSupplyMessage(chestLabelOf(chest_by_id.get(id)!), kind)).join(" ");
+    return unsourced.map(({ id, kind, reason }) => {
+        const chest = chest_by_id.get(id)!;
+        if (chest.type === "rocket-silo" && kind === "nothing") {
+            const silo_problem = removedCargoProblem(config.inserters, id);
+            if (silo_problem !== null) return silo_problem;
+        }
+        const final_reason: ContainerSupplyReason | undefined = reason
+            ?? (chest.type === "infinity-chest" && kind === "sourced" ? "empty-infinity" : undefined);
+        return containerSupplyMessage(chestLabelOf(chest), kind, final_reason);
+    }).join(" ");
 }

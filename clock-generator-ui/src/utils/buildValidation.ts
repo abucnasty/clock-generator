@@ -1,10 +1,10 @@
-import { sameItem, outputLineAdvisoryGroups, type OutputLineFallbackFact, type RecipeRef, type SideLoadedDrop, entityLabel } from "clock-generator/light";
+import { sameItem, outputLineAdvisoryGroups, removedCargoProblem, type OutputLineFallbackFact, type RecipeRef, type SideLoadedDrop, entityLabel } from "clock-generator/light";
 import type { InserterCoverageIssue, MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-generator/browser';
 import type { SetpointReason } from 'clock-generator/light';
 import { setpointRefusalWords } from './setpointRefusalText';
 import type { GameNames } from './gameNames';
 import { advisoryLine, type Advisory } from './advisory';
-import type { BeltFormData, ChestFormData, DrillFormData, GroundInserterNote, InserterFormData, MachineFormData } from './configForm/formData';
+import { isRocketSilo, type BeltFormData, type ChestFormData, type DrillFormData, type GroundInserterNote, type InserterFormData, type MachineFormData } from './configForm/formData';
 import { entityLabelIn } from './entityLabel';
 import { coverageIssueElementId, focusIdOf, unknownRecipeProblem, type FocusTarget, type Problem } from './firstProblem';
 import { coverageHandledByChestIssue, outputChestIssueTitle, type OutputChestIssue } from './outputChestIssues';
@@ -199,6 +199,14 @@ export function buildValidationIssues(input: Input): BuildValidationIssue[] {
         if (target) add({ ...field(focusIdOf(target), text, target), ...(verbatim && { verbatim }) });
     };
     input.field_problems.forEach(addProblem);
+    for (const chest of input.chests) {
+        if (!isRocketSilo(chest) || chest.remove_cargo !== true) continue;
+        const problem = removedCargoProblem(input.inserters, chest.id);
+        if (problem !== null) {
+            add({ id: `silo-remove-cargo:${chest.id}`, text: problem, severity: 'error', blocks_generation: true, source: 'engine',
+                target: { kind: 'output-chest', chest_id: chest.id } });
+        }
+    }
     input.chest_issues.forEach(issue => add(chestValidationIssue(issue)));
     const addCoverage = (issue: InserterCoverageIssue) => {
         if (coverageHandledByChestIssue(issue, input.chest_issues, input.inserters)) return;
@@ -243,6 +251,7 @@ export function buildValidationIssues(input: Input): BuildValidationIssue[] {
         if (group === 'machines' && diagnostic.path.length === 1 && !input.machines.length) field_target = { kind: 'add-machine' };
         const chest = group === 'chests' && typeof index === 'number' ? input.chests[index] : undefined;
         if (chest && key === 'item_filter' && input.chest_issues.some(issue => issue.chest.id === chest.id && issue.kind === 'removal-disabled')) continue;
+        if (chest && key === 'remove_cargo' && found.has(`silo-remove-cargo:${chest.id}`)) continue;
         const stable_path = diagnostic.path.map((part, position) => position === 1 && typeof part === 'number'
             ? group === 'chests' ? input.chests[part]?.id ?? part : group === 'machines' ? input.machines[part]?.id ?? part : part : part);
         add(field(field_target ? focusIdOf(field_target) : `field:${stable_path.join('.')}`, `${fieldLocation(diagnostic.path, input)}: ${diagnostic.reason ? setpointRefusalWords(diagnostic.reason, input.names) : diagnostic.message}`, field_target));

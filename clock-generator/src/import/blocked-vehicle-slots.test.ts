@@ -164,9 +164,9 @@ describe("blocked vehicle slots during item-flow import", () => {
         it("refuses a car whose 80 slots are all blocked even when supplied with iron plates", () => {
             const all_blocked = Array.from({ length: 80 }, (_, index) => slotFilter(index + 1, marker));
             const build = imported(plateVehicleToGear("car", all_blocked));
-            expect(build.unsourced_chests).toEqual([{ entity_number: 3, kind: "sourced" }]);
+            expect(build.unsourced_chests).toEqual([{ entity_number: 3, kind: "sourced", reason: "closed-slots" }]);
             expect(checkOf(build)).toBe(
-                "Car 2 is emptied, and nothing in the build puts items into it. Add an inserter, a drill or a recycler that fills it, or use an infinity chest that supplies its item.",
+                "Car 2 is emptied, but all of its slots are closed so nothing can enter it. Open at least one slot, or remove the inserter that empties it.",
             );
         });
     });
@@ -185,9 +185,9 @@ describe("blocked vehicle slots during item-flow import", () => {
 
         it("refuses red bar at 0 even when supplied with iron plates", () => {
             const build = imported(plateVehicleToGear("cargo-wagon", [], 0));
-            expect(build.unsourced_chests).toEqual([{ entity_number: 3, kind: "sourced" }]);
+            expect(build.unsourced_chests).toEqual([{ entity_number: 3, kind: "sourced", reason: "closed-slots" }]);
             expect(checkOf(build)).toBe(
-                "Cargo wagon 2 is emptied, and nothing in the build puts items into it. Add an inserter, a drill or a recycler that fills it, or use an infinity chest that supplies its item.",
+                "Cargo wagon 2 is emptied, but all of its slots are closed so nothing can enter it. Open at least one slot, or remove the inserter that empties it.",
             );
         });
     });

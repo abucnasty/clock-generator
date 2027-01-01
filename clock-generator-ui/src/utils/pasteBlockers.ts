@@ -67,9 +67,9 @@ export function pasteBlockers({ preview, writes_setpoint, blueprint, acknowledge
         const name = chestLabel({ id: shown(entity_number), type: 'rocket-silo' });
         causes.push({ code: 'silo', text: IMPORT_CAUSE_WORDS.automaticSilo(name), progress: false, names: [{ name, entity: { entity_number } }] });
     }
-    for (const { entity_number, kind, loader_fed } of blueprint?.unsourced_chests ?? []) {
+    for (const { entity_number, kind, reason } of blueprint?.unsourced_chests ?? []) {
         const name = blueprint?.chestName?.(entity_number) ?? chestLabel({ id: shown(entity_number) });
-        causes.push({ code: 'unsourced-chest', text: IMPORT_CAUSE_WORDS.unsourcedChest(name, kind, loader_fed), progress: false, names: [{ name, entity: { entity_number } }] });
+        causes.push({ code: 'unsourced-chest', text: IMPORT_CAUSE_WORDS.unsourcedChest(name, kind, reason), progress: false, names: [{ name, entity: { entity_number } }] });
     }
     for (const cause of blueprint?.paste_causes ?? []) {
         const said = { ...cause, entity_number: shown(cause.entity_number) };

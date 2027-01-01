@@ -1,5 +1,6 @@
 /** The types of the import's one interface, and the codes of its questions and notes */
 import type { ItemQuality, ItemRef, RecipeRef } from "../data/item-ref";
+import type { ContainerSupplyReason } from "../config/chest-filters";
 import type { BeltConfig, ChestConfig } from "../config/schema";
 import type { InserterConfig, MachineConfiguration, MiningDrillConfig } from "../config";
 import type { ResearchBlock } from "../config/research-block";
@@ -596,7 +597,7 @@ export interface ImportWhole {
 export interface UnsourcedChest {
     entity_number: number;
     kind: "sourced" | "nothing";
-    loader_fed?: true;
+    reason?: ContainerSupplyReason;
 }
 
 export type RequesterBlocker = { entity_number: number } & (

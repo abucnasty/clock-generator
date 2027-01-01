@@ -469,25 +469,27 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
     const can_requester = canSwitchToRequester(entity.prototype);
     const can_infinity = canSwitchToInfinity(entity.prototype);
     const has_at_most_rows = infinity_rows?.rows.some(entry => entry.mode === 'at-most') === true;
-    const unsupplied_text = is_loader_fed
-        ? (can_infinity
-            ? 'A loader fills this chest, which is not modelled as a supply in the clock. Replace the loader with an incoming inserter, drill, or recycler, or change Type to an infinity chest with stock above 0.'
-            : 'A loader fills this chest, which is not modelled as a supply in the clock. Replace the loader with an incoming inserter, drill, or recycler.')
-        : category === 'requester'
-            ? 'Inserters take from it, and it has no active requested item or incoming supply. Add a requested item, or add an incoming inserter, drill, or recycler.'
-            : category === 'infinity'
-                ? unsourced_chest?.kind === 'nothing'
-                    ? has_at_most_rows
-                        ? 'Inserters take from it, but its settings supply nothing. Clear the "at most" filter and add the item again with a count above 0, or remove the inserter that empties it. If something fills it, use an ordinary chest in its place.'
-                        : 'Inserters take from it, but its settings supply nothing. Set a count above 0 for the item it shall supply, or remove the inserter that empties it. If something fills it, use an ordinary chest in its place.'
-                    : 'Inserters take from it, and no filter maintains stock above 0. Set a stock above 0, or add an incoming supply.'
-                : category === 'rocket-silo' && unsourced_chest?.kind === 'nothing'
-                    ? 'Inserters take from it, but its settings remove cargo continuously. Switch Rocket cargo to Keep in silo or Automatic, or remove the inserter that empties it.'
-                : can_requester && !non_normal_inferred
-                    ? 'Inserters take from it, and nothing puts items in. Add an incoming inserter, drill, or recycler, or change Type to a requester chest and add a requested item.'
-                    : can_requester && non_normal_inferred
-                        ? 'Inserters take from it, and nothing puts items in. A requester chest can only supply normal-quality items in this clock. Add an incoming inserter, drill, or recycler, or change Type to an infinity chest with stock above 0.'
-                        : 'Inserters take from it, and nothing puts items in. Add an incoming inserter, drill, or recycler to supply it.';
+    const unsupplied_text = unsourced_chest?.reason === 'closed-slots'
+        ? 'Inserters take from it, but all of its slots are closed so nothing can enter it. Open at least one slot, or remove the inserter that empties it.'
+        : unsourced_chest?.reason === 'slots-reject'
+            ? 'Inserters take from it, and its open slots accept nothing that is brought. Open a slot or change its slot filters, or remove the inserter that empties it.'
+            : is_loader_fed
+                ? (can_infinity
+                    ? 'A loader fills this chest, which is not modelled as a supply in the clock. Replace the loader with an incoming inserter, drill, or recycler, or change Type to an infinity chest with stock above 0.'
+                    : 'A loader fills this chest, which is not modelled as a supply in the clock. Replace the loader with an incoming inserter, drill, or recycler.')
+                : category === 'requester'
+                    ? 'Inserters take from it, and it has no active requested item or incoming supply. Add a requested item, or add an incoming inserter, drill, or recycler.'
+                    : category === 'infinity'
+                        ? unsourced_chest?.kind === 'nothing'
+                            ? unsourced_chest.reason === 'at-most' || has_at_most_rows
+                                ? 'Inserters take from it, but its "at most" filter supplies nothing. Clear the "at most" filter and add the item again with a count above 0, or remove the inserter that empties it. If something fills it, use an ordinary chest in its place.'
+                                : 'Inserters take from it, but its settings supply nothing. Set a count above 0 for the item it shall supply, or remove the inserter that empties it. If something fills it, use an ordinary chest in its place.'
+                            : 'Inserters take from it, and nothing puts items in. Set an item with a count above 0, or add an incoming inserter, drill, or recycler that fills it.'
+                        : can_requester && !non_normal_inferred
+                            ? 'Inserters take from it, and nothing puts items in. Add an incoming inserter, drill, or recycler, or change Type to a requester chest and add a requested item.'
+                            : can_requester && non_normal_inferred
+                                ? 'Inserters take from it, and nothing puts items in. A requester chest can only supply normal-quality items in this clock. Add an incoming inserter, drill, or recycler, or change Type to an infinity chest with stock above 0.'
+                                : 'Inserters take from it, and nothing puts items in. Add an incoming inserter, drill, or recycler to supply it.';
 
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
         {facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}

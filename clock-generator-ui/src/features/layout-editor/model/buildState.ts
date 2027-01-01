@@ -328,13 +328,13 @@ function blockingStateFrom(source: BlockingSource): BuildState {
             ...(live && { mention_name: name }),
         });
     }
-    for (const { entity_number, kind, loader_fed } of source.blockers.unsourced_chests) {
+    for (const { entity_number, kind, reason } of source.blockers.unsourced_chests) {
         const live = source.hasEntity(entity_number);
         const name = source.chestName(entity_number);
         add({
             key: `unsourced:${entity_number}`,
             kind: 'problem',
-            text: IMPORT_CAUSE_WORDS.unsourcedChest(name, kind, loader_fed),
+            text: IMPORT_CAUSE_WORDS.unsourcedChest(name, kind, reason),
             target: live ? { kind: 'layout-entity', entity_number } : null,
             entity_number: live ? entity_number : null,
             ...(live && { mention_name: name }),

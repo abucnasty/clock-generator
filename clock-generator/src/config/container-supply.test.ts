@@ -13,7 +13,7 @@ import { assertBuildChecks } from "../crafting/plan/unclocked-run-build";
 import { validateConfig } from "../crafting/plan/validate-config";
 import { ConfigSchema, type Config } from "./schema";
 import { containerSupplyMessage } from "./chest-filters";
-import { infinitySupply, supplyOfChest, unsourcedContainers, unsourcedContainersProblem } from "./container-supply";
+import { infinitySupply, supplyOfChest, unsourcedContainers, unsourcedContainersProblem, type SupplyContainer, type SupplyMove } from "./container-supply";
 import { assertInsertersInScope } from "./inserter-scope";
 
 const DATA = JSON.parse(readFileSync(path.resolve(__dirname, "../../resources/data-filtered.json"), "utf8")) as FactorioData;
@@ -48,19 +48,29 @@ function gearsConfig(overrides: {
     });
 }
 
-function readBlueprint(entities: RawEntity[], chest_overrides?: Record<number, { contents: unknown[] }>) {
+function readBlueprint(
+    entities: RawEntity[],
+    chest_overrides?: Record<number, { contents?: unknown[]; remove_cargo?: boolean }>,
+    lane_values?: Record<string, { item?: unknown }>,
+    setpoint_item = GEAR,
+) {
     const text = encode(blueprintOf(entities));
     const inputs = {
         research: RESEARCH,
         answers: {},
-        setpoint: { item: GEAR, items_per_second: 1, copies: 1 },
+        setpoint: { item: setpoint_item, items_per_second: 1, copies: 1 },
         ...(chest_overrides && { chest_overrides: chest_overrides as never }),
+        ...(lane_values && { lane_values: lane_values as never }),
     };
     const build = importOf(text, inputs as never);
     const stored = saved(text, inputs as never, build, { items_per_second: 1 });
     if (chest_overrides) {
         stored.additions ??= {};
         stored.additions.entities = { ...stored.additions.entities, ...chest_overrides } as typeof stored.additions.entities;
+    }
+    if (lane_values) {
+        stored.additions ??= {};
+        stored.additions.lanes = { ...stored.additions.lanes, ...lane_values } as typeof stored.additions.lanes;
     }
     return { build, read: readStored(stored) };
 }
@@ -253,7 +263,7 @@ describe("configuration check refusals for unsourced and removing containers", (
                 { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 } },
             ],
         });
-        expect(unsourcedContainersProblem(wagon_bar_0)).toBe(containerSupplyMessage("Cargo wagon 1", "sourced"));
+        expect(unsourcedContainersProblem(wagon_bar_0)).toBe(containerSupplyMessage("Cargo wagon 1", "sourced", "closed-slots"));
 
         const car_blocked = gearsConfig({
             chests: [
@@ -267,7 +277,22 @@ describe("configuration check refusals for unsourced and removing containers", (
                 { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 } },
             ],
         });
-        expect(unsourcedContainersProblem(car_blocked)).toBe(containerSupplyMessage("Car 1", "sourced"));
+        expect(unsourcedContainersProblem(car_blocked)).toBe(containerSupplyMessage("Car 1", "sourced", "closed-slots"));
+
+        // A car with all 80 slots filtered to copper-plate fed iron-plate gets the slots-reject reason.
+        const car_wrong_filter = gearsConfig({
+            chests: [
+                { id: 10, type: "infinity-chest", item_filter: [{ item_name: PLATE, request_count: 100 }] },
+                { id: 1, type: "car", slot_filters: Array.from({ length: 80 }, (_, i) => ({ slot: i + 1, item: COPPER })) },
+                { id: 2, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
+            ],
+            inserters: [
+                { id: 10, source: { type: "chest", id: 10 }, sink: { type: "chest", id: 1 } },
+                { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 } },
+                { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 } },
+            ],
+        });
+        expect(unsourcedContainersProblem(car_wrong_filter)).toBe(containerSupplyMessage("Car 1", "sourced", "slots-reject"));
     });
 
     it("refuses a fed infinity chest whose settings supply nothing, naming only that chest behind a car", () => {
@@ -372,7 +397,7 @@ describe("import marks unsourced and removing containers as incomplete", () => {
         expect(no_count.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "nothing" }]);
         expect(no_count.read.status).toBe("partial");
 
-        // An inserter-fed "at-most" infinity chest is also refused in import and in Check.
+        // An inserter-fed "at-most" infinity chest is also refused in import (with at-most reason) and in Check.
         const fed_at_most = readBlueprint([
             stock(60, -1.5, 1.5, "iron-plate"),
             arm(9, -0.5, 1.5),
@@ -382,7 +407,8 @@ describe("import marks unsourced and removing containers as incomplete", () => {
             arm(12, 5.5, 1.5),
             voidSink(52, 6.5),
         ]);
-        expect(fed_at_most.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "nothing" }]);
+        expect(fed_at_most.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "nothing", reason: "at-most" }]);
+        expect(containerSupplyMessage("Infinity chest 1", "nothing", "at-most")).toContain('"at most" filter supplies nothing');
         expect(fed_at_most.read.status).toBe("partial");
         const fed_at_most_id = fed_at_most.read.numbers.chests[50];
         const fed_at_most_cfg = ConfigSchema.parse({
@@ -394,7 +420,7 @@ describe("import marks unsourced and removing containers as incomplete", () => {
         });
         expect(() => validateConfig(fed_at_most_cfg)).toThrow(containerSupplyMessage(`Infinity chest ${fed_at_most_id}`, "nothing"));
 
-        // An "at-most" chest beside a real supplying infinity chest is refused in import and in Check.
+        // An "at-most" chest beside a real supplying infinity chest is refused in import (with at-most reason) and in Check.
         const at_most_beside_stocked = readBlueprint([
             stock(50, 0.5, 1.5, "iron-plate", 100, "at-most"),
             arm(10, 1.5, 1.5),
@@ -404,7 +430,7 @@ describe("import marks unsourced and removing containers as incomplete", () => {
             arm(12, 5.5, 1.5),
             voidSink(52, 6.5),
         ]);
-        expect(at_most_beside_stocked.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "nothing" }]);
+        expect(at_most_beside_stocked.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "nothing", reason: "at-most" }]);
         expect(at_most_beside_stocked.read.status).toBe("partial");
         const at_most_chest = at_most_beside_stocked.build.chests.find(c => c.id === at_most_beside_stocked.read.numbers.chests[50]);
         expect(at_most_chest).toMatchObject({ type: "infinity-chest", item_filter: [{ item_name: PLATE, request_count: 0 }] });
@@ -485,7 +511,7 @@ describe("import marks unsourced and removing containers as incomplete", () => {
             arm(12, 8.5, 1.5),
             voidSink(52, 9.5),
         ]);
-        expect(loader_belt.build.unsourced_chests).toEqual([{ entity_number: 51, kind: "sourced", loader_fed: true }]);
+        expect(loader_belt.build.unsourced_chests).toEqual([{ entity_number: 51, kind: "sourced", reason: "loader" }]);
         expect(loader_belt.read.status).toBe("partial");
         const chest_id = loader_belt.read.numbers.chests[51];
         const loader_belt_cfg = ConfigSchema.parse({
@@ -507,7 +533,7 @@ describe("import marks unsourced and removing containers as incomplete", () => {
             arm(12, 6.5, 1.5),
             voidSink(52, 7.5),
         ]);
-        expect(loader_machine.build.unsourced_chests).toEqual([{ entity_number: 51, kind: "sourced", loader_fed: true }]);
+        expect(loader_machine.build.unsourced_chests).toEqual([{ entity_number: 51, kind: "sourced", reason: "loader" }]);
         expect(loader_machine.read.status).toBe("partial");
 
         // A chest filled by both a loader and a real inserter is sourced and not refused.
@@ -567,7 +593,7 @@ describe("import marks unsourced and removing containers as incomplete", () => {
             voidSink(52, 6.5),
         ]);
         expect(bar_zero.build.notes).toContainEqual(expect.objectContaining({ code: "chest:no-slots", entity_number: 50 }));
-        expect(bar_zero.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "sourced" }]);
+        expect(bar_zero.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "sourced", reason: "closed-slots" }]);
         expect(bar_zero.read.status).toBe("partial");
     });
 
@@ -785,5 +811,305 @@ describe("import marks unsourced and removing containers as incomplete", () => {
             expect(res.build.unsourced_chests, `unlisted active requester bar=${bar}`).toBeUndefined();
             expect(res.read.status, `unlisted active requester bar=${bar}`).toBe("ready");
         }
+    });
+
+    it("always names or stands behind a named container on made graphs, including missing source containers", () => {
+        // Explicit case: a move from container 99 (missing from containers) into unsourced container 1 must not hide container 1.
+        const missing_from = new Map<number, SupplyContainer>([
+            [1, { supply: { kind: "sourced", mayEnter: () => true }, accepts_any: true }],
+        ]);
+        expect(unsourcedContainers(missing_from, [
+            { from: 99, to: 1 },
+            { from: 1, to: null },
+        ])).toEqual([{ id: 1, kind: "sourced" }]);
+
+        // Deterministic PRNG over 200 made graphs with random container kinds, moves, and missing source IDs.
+        let seed = 0x5eed1000;
+        const nextInt = (bound: number) => {
+            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+            return seed % bound;
+        };
+        const ITEMS = [PLATE, COPPER, COAL];
+        for (let trial = 0; trial < 200; trial += 1) {
+            const count = 1 + nextInt(8);
+            const containers = new Map<number, SupplyContainer>();
+            for (let id = 1; id <= count; id += 1) {
+                const kind = nextInt(5);
+                if (kind === 0) {
+                    containers.set(id, { supply: infinitySupply([{ item: ITEMS[nextInt(ITEMS.length)], count: 100 }], false), accepts_any: false });
+                } else if (kind === 1) {
+                    containers.set(id, { supply: { kind: "nothing" }, accepts_any: false });
+                } else if (kind === 2) {
+                    containers.set(id, { supply: { kind: "sourced", mayEnter: () => false }, accepts_any: false });
+                } else if (kind === 3) {
+                    const wanted = ITEMS[nextInt(ITEMS.length)];
+                    containers.set(id, { supply: { kind: "sourced", mayEnter: item => item.name === wanted.name }, accepts_any: true });
+                } else {
+                    containers.set(id, { supply: { kind: "sourced", mayEnter: () => true }, accepts_any: true });
+                }
+            }
+            const moves: SupplyMove[] = [];
+            const move_count = 1 + nextInt(count * 3);
+            for (let m = 0; m < move_count; m += 1) {
+                const from_roll = nextInt(count + 3);
+                const from = from_roll === 0 ? null : from_roll > count ? 100 + from_roll : from_roll;
+                const to_roll = nextInt(count + 2);
+                const to = to_roll === 0 || to_roll > count ? null : to_roll;
+                const item_roll = nextInt(4);
+                const items = item_roll === 0 ? undefined : item_roll === 1 ? [] : [ITEMS[nextInt(ITEMS.length)]];
+                moves.push({ from, to, ...(items !== undefined && { items }) });
+            }
+            const result = unsourcedContainers(containers, moves);
+            const named = new Set(result.map(entry => entry.id));
+
+            // Compute every emptied container that is not sourced by checking reachability from named.
+            const reachable_from_named = new Set(named);
+            const queue = [...named];
+            for (let cur = queue.pop(); cur !== undefined; cur = queue.pop()) {
+                for (const move of moves) {
+                    if (move.from === cur && move.to !== null && !reachable_from_named.has(move.to)) {
+                        reachable_from_named.add(move.to);
+                        queue.push(move.to);
+                    }
+                }
+            }
+            // Compute exact unsourced emptied set independently and assert every one is named or reachable from a named container.
+            const expected_sourced = new Set<number>();
+            for (const [id, entry] of containers) if (entry.supply.kind === "itself") expected_sourced.add(id);
+            for (let changed = true; changed;) {
+                changed = false;
+                for (const move of moves) {
+                    if (move.to === null) continue;
+                    const entry = containers.get(move.to);
+                    if (entry === undefined || entry.supply.kind !== "sourced" || expected_sourced.has(move.to)) continue;
+                    if (move.from !== null && !expected_sourced.has(move.from)) continue;
+                    const enters = move.items !== undefined
+                        ? move.items.some(item => entry.supply.kind === "sourced" && entry.supply.mayEnter(item))
+                        : entry.accepts_any !== false;
+                    if (enters) {
+                        expected_sourced.add(move.to);
+                        changed = true;
+                    }
+                }
+            }
+            for (const [id, entry] of containers) {
+                const has_taker = moves.some(move => move.from === id);
+                if (!has_taker) continue;
+                if (entry.supply.kind === "nothing" || (entry.supply.kind === "sourced" && entry.accepts_any === false)) {
+                    expect(reachable_from_named.has(id), `trial ${trial}: unsourced emptied container ${id} was hidden`).toBe(true);
+                }
+                if (!expected_sourced.has(id)) {
+                    expect(reachable_from_named.has(id), `trial ${trial}: unsourced emptied container ${id} not covered by named`).toBe(true);
+                }
+            }
+            // Every named container must exist in containers and have a taker.
+            for (const entry of result) {
+                expect(containers.has(entry.id), `trial ${trial}: named missing container ${entry.id}`).toBe(true);
+                expect(moves.some(move => move.from === entry.id), `trial ${trial}: named untaken container ${entry.id}`).toBe(true);
+            }
+            // If every container is non-itself and there is no external (from=null) move that enters, any taken container must produce at least one named result.
+            const has_any_source = [...containers.values()].some(c => c.supply.kind === "itself")
+                || moves.some(move => move.from === null && move.to !== null && containers.has(move.to));
+            const has_any_taken = [...containers.keys()].some(id => moves.some(move => move.from === id));
+            if (!has_any_source && has_any_taken) {
+                expect(result.length, `trial ${trial}: unsourced graph named nothing`).toBeGreaterThan(0);
+            }
+        }
+    });
+
+    it("agrees between import and Check for spoilage, quality-module outputs, burnt fuel, impossible filters, and empty belts", () => {
+        const only = (name: string, quality = "normal"): Raw => ({
+            use_filters: true,
+            filter_mode: "whitelist",
+            filters: [{ index: 1, name, quality, comparator: "=" }],
+        });
+        const runBoth = (
+            label: string,
+            entities: RawEntity[],
+            expectedRefused: boolean,
+            opts: { lane_values?: Record<string, { item?: unknown }>; setpoint?: typeof GEAR; targetChest?: number } = {},
+        ) => {
+            const target_entity = opts.targetChest ?? 50;
+            const setpoint = opts.setpoint ?? GEAR;
+            const { build, read } = readBlueprint(entities, undefined, opts.lane_values, setpoint);
+            const import_refused = build.unsourced_chests?.some(c => c.entity_number === target_entity) === true;
+            expect(import_refused, `${label}: import`).toBe(expectedRefused);
+            const cfg = ConfigSchema.parse({
+                setpoint: { item: setpoint, items_per_second: 1, copies: 1 },
+                machines: build.machines,
+                belts: build.belts,
+                chests: build.chests,
+                inserters: build.inserters,
+                ...(build.drills?.length ? { drills: { configs: build.drills } } : {}),
+            });
+            const check_problem = unsourcedContainersProblem(cfg);
+            expect(check_problem !== null, `${label}: check (${check_problem})`).toBe(expectedRefused);
+            return { build, read, check_problem };
+        };
+
+        // B1a: Biochamber inserter filtered to spoilage -> chest -> sink (must not refuse).
+        runBoth("B1a biochamber spoilage filter", [
+            stock(70, -4.5, 1.5, "yumako"),
+            arm(71, -3.5, 1.5),
+            stock(72, -1.5, -1.5, "nutrients"),
+            at(73, "stack-inserter", -1.5, -0.5, { direction: 0, quality: "legendary" }),
+            at(2, "biochamber", -1.5, 1.5, { recipe: "yumako-processing" }),
+            arm(9, 0.5, 1.5, only("spoilage")),
+            at(50, "car", 1.5, 1.5, { orientation: 0 }),
+            arm(10, 2.5, 1.5),
+            voidSink(52, 3.5),
+        ], false, { setpoint: itemRef("yumako-mash") });
+
+        // B1b: Electric assembling machine (iron-gear-wheel) -> inserter filtered to uncommon iron-gear-wheel -> car -> sink (must not refuse).
+        runBoth("B1b quality-module product filter", [
+            stock(70, -4.5, 1.5, "iron-plate"),
+            arm(71, -3.5, 1.5),
+            at(2, "assembling-machine-3", -1.5, 1.5, { recipe: "iron-gear-wheel" }),
+            arm(9, 0.5, 1.5, only("iron-gear-wheel", "uncommon")),
+            at(50, "car", 1.5, 1.5, { orientation: 0 }),
+            arm(10, 2.5, 1.5),
+            voidSink(52, 3.5),
+        ], false);
+
+        // B1c: Burner stone-furnace -> inserter filtered to burnt fuel -> car -> sink (must not refuse).
+        runBoth("B1c burner machine burnt-fuel filter", [
+            stock(70, -4.5, 1.5, "iron-ore"),
+            arm(71, -3.5, 1.5),
+            stock(72, -2, -0.5, "coal"),
+            at(73, "stack-inserter", -2, 0.5, { direction: 0, quality: "legendary" }),
+            at(2, "stone-furnace", -2, 2),
+            arm(9, -0.5, 1.5, only("depleted-uranium-fuel-cell")),
+            at(50, "car", 0.5, 1.5, { orientation: 0 }),
+            arm(10, 1.5, 1.5),
+            voidSink(52, 2.5),
+        ], false, { setpoint: PLATE });
+
+        // B1d: Belt carrying nutrients -> inserter filtered to spoilage -> car -> sink (must not refuse).
+        runBoth("B1d belt carrying nutrients filtered to spoilage", [
+            ...north(200, -1.5),
+            arm(9, -0.5, 1.5, only("spoilage")),
+            at(50, "car", 0.5, 1.5, { orientation: 0 }),
+            arm(10, 1.5, 1.5),
+            voidSink(52, 2.5),
+        ], false, { lane_values: { "200:1": { item: itemRef("nutrients") }, "200:2": { item: null } } });
+
+        // B1e: Electric assembling machine (iron-gear-wheel) -> inserter filtered to copper-plate (impossible) -> car -> sink (must refuse).
+        runBoth("B1e impossible filter on electric machine", [
+            stock(70, -4.5, 1.5, "iron-plate"),
+            arm(71, -3.5, 1.5),
+            at(2, "assembling-machine-3", -1.5, 1.5, { recipe: "iron-gear-wheel" }),
+            arm(9, 0.5, 1.5, only("copper-plate")),
+            at(50, "car", 1.5, 1.5, { orientation: 0 }),
+            arm(10, 2.5, 1.5),
+            voidSink(52, 3.5),
+        ], true);
+
+        // B1f: Review 1 case — copper infinity chest -> iron whitelist inserter -> car -> gear assembler (must refuse).
+        runBoth("B1f copper infinity chest with iron whitelist", [
+            stock(60, -1.5, 1.5, "copper-plate"),
+            arm(9, -0.5, 1.5, only("iron-plate")),
+            at(50, "car", 0.5, 1.5, { orientation: 0 }),
+            arm(10, 1.5, 1.5),
+            gearsMachine(3.5),
+            arm(12, 5.5, 1.5),
+            voidSink(52, 6.5),
+        ], true);
+
+        // B2a: Belt stated as empty on both lanes -> inserter -> car -> gear assembler (must refuse in both import and Check).
+        runBoth("B2a belt stated as empty", [
+            ...north(200, -1.5),
+            arm(9, -0.5, 1.5),
+            at(50, "car", 0.5, 1.5, { orientation: 0 }),
+            arm(10, 1.5, 1.5),
+            gearsMachine(3.5),
+            arm(12, 5.5, 1.5),
+            voidSink(52, 6.5),
+        ], true, { lane_values: { "200:1": { item: null }, "200:2": { item: null } } });
+
+        // B2b: Config with a belt row whose lanes are all empty -> inserter -> car -> gear assembler refuses in Check.
+        const empty_belt_cfg = gearsConfig({
+            belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: null, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
+            chests: [
+                { id: 1, type: "car" },
+                { id: 2, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
+            ],
+            inserters: [
+                { id: 1, source: { type: "belt", id: 1 }, sink: { type: "chest", id: 1 } },
+                { id: 2, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 } },
+                { id: 3, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 } },
+            ],
+        });
+        expect(unsourcedContainersProblem(empty_belt_cfg)).toBe(containerSupplyMessage("Car 1", "sourced"));
+    });
+
+    it("lets the rocket silo continuous-removal message win over unsourced_chests while still refusing an unfilled silo", () => {
+        // B3: Fed rocket silo with continuous cargo removal and a taking inserter -> no unsourced_chests, read stays ready, Check gives exact silo text.
+        const fed_removed = readBlueprint([
+            stock(60, -5.5, 4.5, "iron-plate"),
+            arm(9, -4.5, 4.5),
+            at(50, "rocket-silo", 0.5, 4.5),
+            arm(10, 5.5, 4.5),
+            at(1, "assembling-machine-3", 7.5, 4.5, { recipe: "iron-gear-wheel" }),
+            arm(12, 9.5, 4.5),
+            at(52, "infinity-chest", 10.5, 4.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
+        ], { 50: { remove_cargo: true } });
+        expect(fed_removed.build.unsourced_chests).toBeUndefined();
+        expect(fed_removed.read.status).toBe("ready");
+        expect(() => ConfigSchema.parse({
+            setpoint: { item: GEAR, items_per_second: 1, copies: 1 },
+            machines: fed_removed.build.machines,
+            belts: fed_removed.build.belts,
+            chests: fed_removed.build.chests,
+            inserters: fed_removed.build.inserters,
+        })).toThrow(/Turn off continuous cargo removal for this rocket silo\./);
+
+        // Chain behind a continuous-removal silo: downstream car must not be falsely blamed in unsourced_chests.
+        const chain_removed = readBlueprint([
+            stock(60, -5.5, 4.5, "iron-plate"),
+            arm(9, -4.5, 4.5),
+            at(50, "rocket-silo", 0.5, 4.5),
+            arm(10, 5.5, 4.5),
+            at(51, "car", 6.5, 4.5, { orientation: 0 }),
+            arm(11, 7.5, 4.5),
+            at(1, "assembling-machine-3", 9.5, 4.5, { recipe: "iron-gear-wheel" }),
+            arm(12, 11.5, 4.5),
+            at(52, "infinity-chest", 12.5, 4.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
+        ], { 50: { remove_cargo: true } });
+        expect(chain_removed.build.unsourced_chests).toBeUndefined();
+
+        // Direct call to unsourcedContainersProblem on a continuous-removal silo also gives the exact silo text.
+        expect(unsourcedContainersProblem({
+            chests: [
+                { id: 1, type: "rocket-silo", remove_cargo: true },
+                { id: 2, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
+            ],
+            inserters: [
+                { source: { type: "chest", id: 1 }, sink: { type: "chest", id: 2 } },
+            ],
+        })).toBe("An inserter takes items out of rocket silo 1, so nothing else can take its cargo out. Turn off continuous cargo removal for this rocket silo.");
+
+        // Unfilled rocket silo without continuous cargo removal is still refused as unsourced.
+        const unfilled_silo = readBlueprint([
+            at(50, "rocket-silo", 0.5, 4.5),
+            arm(10, 5.5, 4.5),
+            at(1, "assembling-machine-3", 7.5, 4.5, { recipe: "iron-gear-wheel" }),
+            arm(12, 9.5, 4.5),
+            at(52, "infinity-chest", 10.5, 4.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
+        ]);
+        expect(unfilled_silo.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "sourced" }]);
+        expect(unfilled_silo.read.status).toBe("partial");
+
+        // B7: Empty infinity chest (no rows, removal off) tells the user to set an item with a count above 0, not to use an infinity chest.
+        const empty_inf = readBlueprint([
+            at(50, "infinity-chest", 0.5, 1.5, { infinity_settings: { remove_unfiltered_items: false, filters: [] } }),
+            arm(10, 1.5, 1.5),
+            gearsMachine(3.5),
+            arm(12, 5.5, 1.5),
+            voidSink(52, 6.5),
+        ]);
+        expect(empty_inf.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "sourced", reason: "empty-infinity" }]);
+        const empty_inf_msg = containerSupplyMessage("Infinity chest 1", "sourced", "empty-infinity");
+        expect(empty_inf_msg).toContain("Set an item with a count above 0");
+        expect(empty_inf_msg).not.toContain("use an infinity chest");
     });
 });

@@ -1,11 +1,13 @@
 import type { ChestConfig } from "../config";
-import { decodedItemRef, slotFilterRowStanding } from "../config/chest-filters";
+import { decodedItemRef, slotFilterRowStanding, type ContainerSupplyReason } from "../config/chest-filters";
 import {
     chestAcceptsAny,
     infinitySupply,
+    machinePossibleItems,
     PLAIN_SUPPLY,
     supplyOfChest,
     unsourcedContainers,
+    withSpoilResults,
     type SupplyContainer,
     type SupplyMove,
 } from "../config/container-supply";
@@ -31,6 +33,7 @@ interface UnsourcedChestsInput {
     throttle_inserters: ReadonlySet<number>;
     omitted_supplies: ReadonlySet<number>;
     omitted_supply_chests: ReadonlySet<number>;
+    stated_empty_lines: ReadonlySet<number>;
     line_of_piece: ReadonlyMap<number, number>;
     data: FactorioData;
 }
@@ -126,12 +129,14 @@ function placedContainerSupply(
 export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_chests?: UnsourcedChest[] } {
     const {
         world, geometry, entity_of, flows, flows_data, inserter_filters,
-        chest_overrides, throttle_chests, throttle_inserters, omitted_supplies, omitted_supply_chests, line_of_piece, data,
+        chest_overrides, throttle_chests, throttle_inserters, omitted_supplies, omitted_supply_chests, stated_empty_lines, line_of_piece, data,
     } = input;
 
     const containerSlots = containerSlotsOf(data);
+    const spoilOf = (name: string): string | undefined => own(data.item_prototype, name)?.spoil_result;
     const blocked_requesters = new Set(flows.requester_blockers.map(blocker => blocker.entity_number));
     const item_names = new Set(Object.keys(data.item));
+    const at_most_only = new Set<number>();
     const containers = new Map<number, SupplyContainer>();
     for (const placed of world.entities) {
         if (placed.kind !== "chest" || placed.prototype === null || placed.prototype === "linked-container") continue;
@@ -142,6 +147,11 @@ export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_ches
         if (entity === undefined) continue;
         if (entity.kind === "chest" && entity.circuit_set?.requests !== undefined) continue;
 
+        if (placed.prototype === "infinity-container") {
+            const infinity = ofKind(entity, "chest")?.infinity;
+            const rows = (infinity?.filters ?? []).filter(row => decodedItemRef(row.item, row.quality) !== undefined);
+            if (rows.length > 0 && rows.every(row => row.mode === "at-most")) at_most_only.add(n);
+        }
         containers.set(n, placedContainerSupply(
             placed.prototype,
             entity,
@@ -164,12 +174,15 @@ export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_ches
     const furnace_recipes = new Map(flows.machines.map(machine => [machine.entity_number, machine]));
     const machineProducts = (n: number): ItemRef[] | undefined => {
         const entity = entity_of.get(n);
+        if (entity === undefined) return undefined;
         const machine_flow = furnace_recipes.get(n);
         const recipe = machine_flow?.recipe ?? ofKind(entity, "machine")?.recipe;
         if (!recipe) return undefined;
         const quality = (machine_flow?.quality ?? ofKind(entity, "machine")?.recipe_quality ?? "normal") as ItemQuality;
         const results = recipeItems(flows_data, recipe, "results", quality);
-        return results.length > 0 ? results : undefined;
+        const ingredients = recipeItems(flows_data, recipe, "ingredients", quality);
+        const meta = own(data.crafting_machine, entity.prototype);
+        return machinePossibleItems(results, ingredients, meta, spoilOf);
     };
 
     const moves: SupplyMove[] = [
@@ -185,10 +198,15 @@ export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_ches
 
             if (end.source.target === "belt") {
                 const line = line_of_piece.get(end.source.entity_number);
-                if (line !== undefined && !open_belt_lines.has(line)) {
-                    const line_items = items_of_line.get(line);
-                    if (line_items !== undefined && line_items.size > 0) {
-                        items = lets ? [...line_items].filter(lets) : [...line_items];
+                if (line !== undefined) {
+                    if (stated_empty_lines.has(line)) {
+                        items = [];
+                    } else if (!open_belt_lines.has(line)) {
+                        const line_items = items_of_line.get(line);
+                        if (line_items !== undefined && line_items.size > 0) {
+                            const possible = withSpoilResults([...line_items], spoilOf);
+                            items = lets ? possible.filter(lets) : possible;
+                        }
                     }
                 }
             } else if (end.source.target === "machine") {
@@ -213,13 +231,28 @@ export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_ches
     const recycler_target_chests = new Set(
         flows.recyclers.flatMap(recycler => recycler.target?.kind === "chest" ? [recycler.target.entity_number] : []),
     );
-    const found = unsourcedContainers(containers, moves)
-        .filter(({ id, kind }) => !(kind === "nothing" && world.entity(id)?.prototype === "infinity-container" && recycler_target_chests.has(id)))
-        .map(({ id, kind }): UnsourcedChest => ({
-            entity_number: id,
-            kind,
-            ...(kind === "sourced" && loader_fed.has(id) && { loader_fed: true as const }),
-        }))
+    const found = unsourcedContainers(containers, moves, spoilOf)
+        .filter(({ id, kind }) => {
+            const proto = world.entity(id)?.prototype;
+            if (kind === "nothing" && proto === "rocket-silo") return false;
+            return !(kind === "nothing" && proto === "infinity-container" && recycler_target_chests.has(id));
+        })
+        .map(({ id, kind, reason }): UnsourcedChest => {
+            const proto = world.entity(id)?.prototype;
+            const final_reason: ContainerSupplyReason | undefined = kind === "nothing" && at_most_only.has(id)
+                ? "at-most"
+                : reason
+                    ?? (kind === "sourced" && loader_fed.has(id)
+                        ? "loader"
+                        : kind === "sourced" && proto === "infinity-container"
+                            ? "empty-infinity"
+                            : undefined);
+            return {
+                entity_number: id,
+                kind,
+                ...(final_reason !== undefined && { reason: final_reason }),
+            };
+        })
         .sort((a, b) => byNumber(a.entity_number, b.entity_number));
     return found.length > 0 ? { unsourced_chests: found } : {};
 }
