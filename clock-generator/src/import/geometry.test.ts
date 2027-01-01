@@ -1016,6 +1016,26 @@ describe("the physical lines at a splitter and an underground pair", () => {
         const { geometry } = s.build();
         expect(geometry.lines.map((l) => l.pieces)).toEqual([[...before, entrance, exit, ...after]]);
     });
+
+    it("names each line by its lowest entity number regardless of blueprint order or flow direction", () => {
+        const specs: (Spec & { entity_number: number })[] = [
+            // straight belt flowing east: 30 -> 20 -> 10, into splitter 15, out to underground 25 -> 12 -> 18
+            { entity_number: 30, name: "turbo-transport-belt", x: 0.5, y: 0.5, direction: E },
+            { entity_number: 20, name: "turbo-transport-belt", x: 1.5, y: 0.5, direction: E },
+            { entity_number: 10, name: "turbo-transport-belt", x: 2.5, y: 0.5, direction: E },
+            { entity_number: 15, name: "turbo-splitter", x: 3.5, y: 1, direction: E },
+            { entity_number: 25, name: "turbo-underground-belt", x: 4.5, y: 0.5, direction: E, type: "input" },
+            { entity_number: 18, name: "turbo-transport-belt", x: 8.5, y: 0.5, direction: E },
+            { entity_number: 12, name: "turbo-underground-belt", x: 7.5, y: 0.5, direction: E, type: "output" },
+        ];
+        const entities = blueprintOf(specs).map((entity, index) => ({ ...entity, entity_number: specs[index].entity_number }));
+        const { geometry } = buildOf(entities);
+        expect(geometry.lines.map((l) => ({ first: l.first, pieces: l.pieces }))).toEqual([
+            { first: 10, pieces: [10, 20, 30] },
+            { first: 12, pieces: [12, 18, 25] },
+            { first: 15, pieces: [15] },
+        ]);
+    });
 });
 
 describe("a drop onto a splitter's near half, 77/256 tile off its centre line, in four facings (measured, game 2.1.24)", () => {

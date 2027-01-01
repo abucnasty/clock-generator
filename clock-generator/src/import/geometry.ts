@@ -15,6 +15,7 @@
  *
  * Frames, tiles, directions and lanes are as in `world.ts`.
  */
+import { ConnectedComponents } from '../common/connected-components';
 import { BELT_PROTOTYPES } from '../entities/belt/belt-speed';
 import { beltLinesOf } from './belt-lines';
 import { entitiesByNumber, ofKind, type BuildEntity } from './build-entity';
@@ -315,39 +316,23 @@ const slowestBeltOf = (belts: readonly string[]): string =>
 
 /** Runs meet at splits, merges and side loads. Each run can be walked separately. */
 function beltRunsOf(world: BuildWorld) {
-    const run_parent = new Map<number, number>();
-    const runRoot = (n: number): number => {
-        let r = n;
-        while (run_parent.get(r) !== r) r = run_parent.get(r)!;
-        run_parent.set(n, r);
-        return r;
-    };
-    const joinRun = (a: number, b: number) => {
-        const ra = runRoot(a), rb = runRoot(b);
-        if (ra !== rb) run_parent.set(Math.max(ra, rb), Math.min(ra, rb));
-    };
-    for (const p of world.pieces) run_parent.set(p.entity_number, p.entity_number);
+    // world.pieces is sorted by entity number, so the first member of each run is its lowest entity number
+    const runs = new ConnectedComponents(world.pieces.map(p => p.entity_number));
     for (const p of world.pieces) {
         if (p.kind === "splitter") continue;
         for (const q of p.outputs) {
             const next = world.piece(q);
             if (next && next.kind !== "splitter" && p.outputs.length === 1 && next.inputs.length === 1
                 && !p.side_loads.some(load => load.receiver === q)
-                && !(next.kind === "underground" && next.end === "output" && next.partner !== null)) joinRun(p.entity_number, q);
+                && !(next.kind === "underground" && next.end === "output" && next.partner !== null)) runs.join(p.entity_number, q);
         }
         if (p.kind === "underground" && p.end === "input" && p.partner !== null) {
             const exit = world.piece(p.partner);
-            if (exit && exit.inputs.length === 0) joinRun(p.entity_number, exit.entity_number);
+            if (exit && exit.inputs.length === 0) runs.join(p.entity_number, exit.entity_number);
         }
     }
-    const run_pieces = new Map<number, number[]>();
-    for (const { entity_number: number } of world.pieces) {
-        const root = runRoot(number);
-        const members = run_pieces.get(root);
-        if (members) members.push(number);
-        else run_pieces.set(root, [number]);
-    }
-    return { runRoot, runPieces: run_pieces };
+    const run_pieces = new Map(runs.groups().map(members => [members[0], members]));
+    return { runRoot: (n: number) => runs.find(n), runPieces: run_pieces };
 }
 
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ConnectedComponents } from "../common/connected-components";
 import { BETWEEN_FIELDS } from "./between-fields";
 import { OUTPUT_LINE_FALLBACK_CAUSES } from "./output-line-advisories";
 import { strictObject } from "./zod-issues";
@@ -125,13 +126,8 @@ export type OutputLinesFallback = OutputLinesGraph["fallbacks"][number];
 
 /** The lines joined to each line, by feed, side load, splitter and drain: each line's component, named by one of its lines */
 export function outputLineComponents(graph: Pick<OutputLinesGraph, "lines" | "side_loads" | "splitters">): (id: string) => string {
-    const parent = new Map(graph.lines.map(line => [line.id, line.id]));
-    const root = (id: string): string => {
-        let at = id;
-        while (parent.get(at) !== undefined && parent.get(at) !== at) at = parent.get(at)!;
-        return at;
-    };
-    const join = (a: string, b: string) => { if (parent.has(a) && parent.has(b)) parent.set(root(a), root(b)); };
+    const connected = new ConnectedComponents(graph.lines.map(line => line.id));
+    const join = (a: string, b: string) => { if (connected.has(a) && connected.has(b)) connected.join(a, b); };
     for (const line of graph.lines) {
         if (line.feeds !== undefined) join(line.id, line.feeds);
         // Import names a loader drain after the line it drains.
@@ -142,7 +138,7 @@ export function outputLineComponents(graph: Pick<OutputLinesGraph, "lines" | "si
         const ids = [...splitter.inputs.left, ...splitter.inputs.right, ...splitter.outputs.left, ...splitter.outputs.right];
         for (const id of ids) join(ids[0], id);
     }
-    return root;
+    return (id: string) => connected.has(id) ? connected.find(id) : id;
 }
 
 /** The section as the run reads it: a `{ fallbacks }` section is one copy with no line, no drop and no end */

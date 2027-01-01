@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
 import { ConfigSchema } from "./schema";
-import { decodeOutputLines, OutputLines, OutputLinesGraph, outputLinesProblems } from "./output-lines";
+import { decodeOutputLines, outputLineComponents, OutputLines, OutputLinesGraph, outputLinesProblems } from "./output-lines";
 
 /**
  * A buffer belt of a drop tile (entity 10) and a curve (11) that side-loads onto a straight belt (20), which ends in a loader
@@ -251,5 +251,27 @@ describe("a config with output lines", () => {
         const parsed = ConfigSchema.safeParse({ ...without, output_lines: { ...output_lines, terminal_lanes: [laneless, output_lines.terminal_lanes[1]] } });
         expect(parsed.error?.issues.map(issue => issue.path)).toEqual([["output_lines"]]);
         expect(ConfigSchema.safeParse({ ...without, output_lines }).success).toBe(true);
+    });
+});
+
+describe("outputLineComponents", () => {
+    it("ignores joins with unknown lines and returns an unknown id unchanged", () => {
+        const section = graph();
+        section.lines.push(
+            { id: "30/1", length: 256, feeds: "99/1" },
+            { id: "drain/99/2", length: 128, end: "loader" },
+        );
+        section.side_loads.push({ sender: "30/1", receiver: "99/3", side: "upstream", onto: "belt" });
+        const componentOf = outputLineComponents(section);
+        expect(componentOf("10/1")).toBe(componentOf("21/1"));
+        expect(componentOf("10/2")).toBe(componentOf("21/1"));
+        expect(componentOf("20/2")).toBe(componentOf("21/2"));
+        expect(componentOf("10/1")).not.toBe(componentOf("20/2"));
+        expect(componentOf("30/1")).not.toBe(componentOf("99/1"));
+        expect(componentOf("30/1")).not.toBe(componentOf("99/3"));
+        expect(componentOf("drain/99/2")).not.toBe(componentOf("99/2"));
+        expect(componentOf("99/1")).toBe("99/1");
+        expect(componentOf("99/2")).toBe("99/2");
+        expect(componentOf("missing")).toBe("missing");
     });
 });

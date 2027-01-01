@@ -1,3 +1,4 @@
+import { ConnectedComponents } from "../common/connected-components";
 import { itemLabel, sameItem, type ItemRef } from "../data/item-ref";
 /**
  * The walk of a pasted build's output lines: from the inserters that drop the target item onto belts, downstream to where
@@ -507,23 +508,17 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
     }
 
     // the components: lines joined by a way on, a splitter or a piece
-    const parent = new Map([...taken].map((id) => [id, id]));
-    const root = (id: string): string => { let at = id; while (parent.get(at) !== at) at = parent.get(at)!; return at; };
-    const join = (a: string, b: string) => { if (parent.has(a) && parent.has(b)) parent.set(root(a), root(b)); };
+    const connected = new ConnectedComponents(taken);
+    const join = (a: string, b: string) => { if (connected.has(a) && connected.has(b)) connected.join(a, b); };
     for (const id of taken) {
         const line = lines.get(id)!;
         for (const next of nextsOf(line)) join(id, next);
         for (const other of piece_lines.get(line.piece) ?? []) join(id, other);
     }
-    const by_root = new Map<string, Component>();
-    for (const id of taken) {
-        const r = root(id);
-        if (!by_root.has(r)) by_root.set(r, { lines: new Set(), drops: [] });
-        by_root.get(r)!.lines.add(id);
-    }
+    const by_root = new Map<string, Component>(connected.groups().map((ids) => [ids[0], { lines: new Set(ids), drops: [] }]));
     for (const d of drops) {
         const id = dropLine(d);
-        if (taken.has(id)) by_root.get(root(id))!.drops.push(d);
+        if (taken.has(id)) by_root.get(connected.find(id))!.drops.push(d);
     }
     const components = [...by_root.values()].filter((c) => c.drops.some((d) => seeds.includes(d)));
 
