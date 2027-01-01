@@ -1996,8 +1996,8 @@ describe('LayoutReplay in TimingResults', () => {
             return { layOut, drag, look, toggle };
         }
 
-        it('keeps centre and zoom both ways when the user had moved the selected entity out of view, and frames it again on an ordinary resize', async () => {
-            const { layOut, drag, look, toggle } = await openZoomed();
+        it('keeps centre and zoom when full screen is entered with the selected entity moved out of view, and when it is left again', async () => {
+            const { drag, look, toggle } = await openZoomed();
             drag(0, -look().bottom - 20);
             const on_page = look();
             expect(on_page.shows).toBe(false);
@@ -2007,11 +2007,14 @@ describe('LayoutReplay in TimingResults', () => {
             expect(look().shows).toBe(true);
             toggle('Exit full screen', PAGE);
             expect(look().view).toEqual(on_page.view);
+        });
 
+        it('keeps centre and zoom when full screen is left with the selected entity moved out of view there, and frames it again on an ordinary resize', async () => {
+            const { layOut, drag, look, toggle } = await openZoomed();
             toggle('Full screen', FULL);
             drag(300, -2000);
             const in_full_screen = look();
-            expect(in_full_screen.view).not.toEqual(on_page.view);
+            expect(in_full_screen.shows).toBe(false);
             toggle('Exit full screen', PAGE);
             expect(look().view).toEqual(in_full_screen.view);
 
