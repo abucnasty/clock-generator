@@ -264,9 +264,9 @@ it.each<{ name: string; type: 'touch' | 'mouse' | 'pen'; steps: Step[]; keys?: o
     const { surface, pointAt } = overPicture(now);
     const before = now().picture()!.camera();
     const places = steps.map(([, , [x, y], [by_x, by_y] = [0, 0]]) => { const { clientX, clientY } = pointAt(x, y); return { clientX: clientX + by_x, clientY: clientY + by_y }; });
-    for (const [index, [phase, pointerId]] of steps.entries()) {
+    for (const [index, [phase, finger]] of steps.entries()) {
         const fire = { down: fireEvent.pointerDown, move: fireEvent.pointerMove, up: fireEvent.pointerUp }[phase];
-        await act(async () => { fire(surface, { ...places[index], ...keys, pointerId, pointerType: type, button: phase === 'move' ? -1 : 0, buttons: phase === 'up' ? 0 : 1 }); });
+        await act(async () => { fire(surface, { ...places[index], ...keys, pointerId: finger, pointerType: type, button: phase === 'move' ? -1 : 0, buttons: phase === 'up' ? 0 : 1 }); });
     }
     expect([...now().selection].sort()).toEqual(selected);
     expect([now().followed_lane, tracedLane()]).toEqual([lane === null ? null : Number(lane), lane]);
