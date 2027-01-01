@@ -17,7 +17,6 @@ import { DEEPER_SEARCH_KEPT_ON, withDeeperSearch } from '@/utils/deeperSearch';
 import { keptPictureOf } from '@/utils/layoutBuildPicture';
 import { nextStepOf } from '@/utils/nextStep';
 import { importedAsOneUnitText } from '@/utils/pasteText';
-import { setpointRefusalWords } from '@/utils/setpointRefusalText';
 import { itemName, nameIdsInText } from '@/utils/gameNames';
 import type { GameNames } from '@/utils/gameNames';
 import type { ConfigFormData } from '@/utils/configForm/formData';
@@ -214,12 +213,12 @@ export function useCheckAndRun({
     const layout_state = useMemo(
         () => config._layout === undefined ? null : (published_layout_state ?? buildStateOf(config._layout, config.setpoint, validation_issues, {
             itemLabel: item => itemName(game_names, item),
+            names: game_names,
             reading: config._layout.read === null || layout_wait.pending,
             query_failures: layout_wait.failures,
-            setpoint_problem: setpoint_reason ? setpointRefusalWords(setpoint_reason, game_names) : null,
-            missing_target: checked_coverage?.missingTarget,
+            target_refusal: checked_coverage?.targetRefusal,
         })),
-        [config._layout, published_layout_state, config.setpoint, validation_issues, game_names, layout_wait, setpoint_reason, checked_coverage?.missingTarget],
+        [config._layout, published_layout_state, config.setpoint, validation_issues, game_names, layout_wait, checked_coverage?.targetRefusal],
     );
     const active_problems = useMemo(
         () => layout_state === null ? problems : layout_state.kind === 'problems' ? [...layout_state.problems] : [],

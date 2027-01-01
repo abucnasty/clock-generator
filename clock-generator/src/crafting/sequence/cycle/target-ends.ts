@@ -1,6 +1,6 @@
 import { FactorioDataService } from "../../../data/factorio-data-service";
-import { itemLabel } from "../../../data/item-ref";
-import { refusalOfFluidSetpoint, refusalOfSetpoint } from "../../../config/setpoint-check";
+import { itemLabel, type ItemRef } from "../../../data/item-ref";
+import { setpointSchemaRefusalOf, type SetpointSchemaRefusal } from "../../../config/setpoint-check";
 import { sameItem } from "../../../data/item-ref";
 import { rateDecimal, rateText, type SetpointRate } from "../../../config/setpoint-rate";
 import { TargetCounts, type Config } from "../../../config";
@@ -45,19 +45,25 @@ export function targetItemOf(setpoint: { item: ItemName; counts?: TargetCounts }
     return { item: setpoint.item, counts: setpoint.counts ?? "made" };
 }
 
+/** One authoritative target refusal for a build, matching ConfigSchema's order before `outputsOfBuild`. */
+export type TargetRefusal =
+    | SetpointSchemaRefusal
+    | { kind: "missing-machine"; item: ItemRef; counts: TargetCounts };
+
 /**
- * The setpoint target when no machine matches it by the rule `outputsOfBuild` uses (`targetMachinesOf`).
- * Null when a machine matches or the config cannot be checked yet (missing data, no machines, no item, or build error).
+ * ConfigSchema's setpoint refusals first, then `outputsOfBuild`'s missing-machine check (`targetMachinesOf`).
+ * Null when the target is allowed or the config cannot be checked yet (missing data or build error).
  */
-export function missingTargetOf(config: Config): TargetItem | null {
-    if (!FactorioDataService.isAvailable() || config.machines.length === 0 || !config.setpoint?.item) return null;
+export function targetRefusalOf(config: Config): TargetRefusal | null {
+    if (!FactorioDataService.isAvailable() || !config.setpoint?.item) return null;
     try {
+        const schema_refusal = setpointSchemaRefusalOf(config);
+        if (schema_refusal !== null) return schema_refusal;
+        if (config.machines.length === 0) return null;
         const target = targetItemOf(config.setpoint);
-        const recipes = config.machines.map(machine => machine.recipe.name);
-        // ConfigSchema refuses these before outputsOfBuild runs, so leave them to the setpoint refusal message.
-        if (refusalOfFluidSetpoint(target.item, target.counts, recipes, config.fluid_topology) !== null) return null;
-        if (target.counts !== "destroyed" && refusalOfSetpoint(target.item, config.machines) !== null) return null;
-        return targetMachinesOf(target, createEntityRegistryFromConfig(config)).length === 0 ? target : null;
+        return targetMachinesOf(target, createEntityRegistryFromConfig(config)).length === 0
+            ? { kind: "missing-machine", ...target }
+            : null;
     } catch {
         return null;
     }

@@ -7,8 +7,6 @@ import { useConfigurationState, type LayoutEditorHandle } from '@/features/confi
 import type { RateDraft } from '@/controls/SetpointRateField';
 import { TouchTargets } from '@/controls/TouchTargets';
 import { ELEMENT_IDS, focusProblemTarget, type FocusTarget } from '@/utils/firstProblem';
-import { setpointRefusalWords } from '@/utils/setpointRefusalText';
-import { useGameNames } from '@/hooks/useGameNames';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { BuildEditorContext, EditorContext, entriesOf, useBuildEditor, useEditorParts } from './editorPart';
 import { EditorDiagram } from './EditorDiagram';
@@ -91,10 +89,8 @@ const RegisterColumn = memo(function RegisterColumn({ filter, onFilterChange, ad
 
 /** A build that is edited on its picture: the setpoint and the register at the left, the picture with its bar beside them */
 export function LayoutEditor({ layout, view, active, research, advanced, storage, ref }: LayoutEditorProps) {
-    const { config, engine_config, validation_issues, layout_wait, checked_coverage, setpoint_reason } = useConfigurationState();
-    const { names } = useGameNames();
-    const setpoint_problem = setpoint_reason ? setpointRefusalWords(setpoint_reason, names) : null;
-    const state = useLayoutEditor(layout, config, engine_config, validation_issues, storage, EDITOR_PARTS, view, layout_wait, checked_coverage?.missingTarget, setpoint_problem);
+    const { config, engine_config, validation_issues, layout_wait, checked_coverage } = useConfigurationState();
+    const state = useLayoutEditor(layout, config, engine_config, validation_issues, storage, EDITOR_PARTS, view, layout_wait, checked_coverage?.targetRefusal);
     const { editor, build_editor } = state;
     const [filter, setFilter] = useState('all');
     // the settings of an entity and the List take the place of the setpoint, also while its rate is half typed

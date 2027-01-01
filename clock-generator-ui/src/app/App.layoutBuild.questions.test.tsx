@@ -1265,6 +1265,28 @@ it('keeps Updating until target-rate-max settles, and flags a chosen section tha
         expect(header().getByText('1 problem')).toBeTruthy();
         expect(header().queryByText('Ready')).toBeNull();
         expect(generateButton().disabled).toBe(true);
+
+        // Real section switch: gear assembler + ice-melting chemical plant, switch to ice-melting keeping Iron gear wheel
+        const two_sections = buildFromEntities([
+            at(1, 'requester-chest', 0.5, -2.5, { request_filters: { sections: [{ index: 1, active: true, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '=', count: 100 }] }] } }),
+            at(2, 'stack-inserter', 0.5, -1.5, { direction: 0 }),
+            at(3, 'assembling-machine-3', 0.5, 0.5, { recipe: 'iron-gear-wheel' }),
+            at(4, 'stack-inserter', 0.5, 2.5, { direction: 0 }),
+            at(5, 'steel-chest', 0.5, 3.5),
+            at(11, 'requester-chest', 10.5, -2.5, { request_filters: { sections: [{ index: 1, active: true, filters: [{ index: 1, name: 'ice', quality: 'normal', comparator: '=', count: 100 }] }] } }),
+            at(12, 'stack-inserter', 10.5, -1.5, { direction: 0 }),
+            at(13, 'chemical-plant', 10.5, 0.5, { recipe: 'ice-melting' }),
+        ], itemRef('iron-gear-wheel'));
+        cleanup();
+        await openBuild(two_sections);
+        await waitFor(() => expect(screen.getByRole('combobox', { name: 'Section to clock' })).toBeTruthy(), SLOW);
+        await act(async () => { fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Section to clock' })); });
+        const options = await waitFor(() => screen.getAllByRole('option'), SLOW);
+        await click(options.find(option => /Section 2/i.test(option.textContent ?? ''))!);
+        await waitFor(() => expect(within(issuesBox()!).getByText(/Ice melting has no output a setpoint can count; choose another item, or another section in Section to clock\./i)).toBeTruthy(), SLOW);
+        expect(header().getByText('1 problem')).toBeTruthy();
+        expect(header().queryByText('Ready')).toBeNull();
+        expect(generateButton().disabled).toBe(true);
     } finally {
         worker = origWorker;
     }

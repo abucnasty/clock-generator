@@ -6,7 +6,7 @@ import { retiredPeriodSettingMessage, retiredPeriodSettingsIn } from './format';
 import { BeltType, BeltStrategy, ChestType } from '../common/entity-types';
 import { EnableControlMode, TargetType } from '../common/enable-control-types';
 import { reasonString } from './setpoint-refusal';
-import { refusalOfFluidSetpoint, refusalOfSetpoint, unsupportedFluidRefusalOf } from './setpoint-check';
+import { setpointSchemaRefusalOf } from './setpoint-check';
 import { FactorioDataService } from '../data/factorio-data-service';
 import { sameItem } from '../data/item-ref';
 import { machinePlacesResults } from './machine-prototype';
@@ -489,25 +489,14 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
     // a setpoint counts one output of one recipe, and the engine counts the one it counts today: a pick of another output,
     // or of a recipe that has no item result, is refused with the code and its data (the page words it,
     // and opens a build by the reason, as it does by the mark of a rule between fields)
-    if (FactorioDataService.isAvailable() && config.setpoint !== undefined) {
-        const { item, counts } = config.setpoint;
-        const recipes = config.machines.map(machine => machine.recipe.name);
-        const fluid = FactorioDataService.isFluid(item.name);
-        if (fluid && item.quality !== "normal") {
-            context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path: ["setpoint", "item"],
-                message: `Fluid "${FactorioDataService.prototypeDisplayName(item.name)}" has no quality; use normal.` });
+    const setpoint_refusal = setpointSchemaRefusalOf(config);
+    if (setpoint_refusal !== null) {
+        if (setpoint_refusal.kind === "fluid-quality") {
+            context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path: ["setpoint", "item"], message: setpoint_refusal.message });
         } else {
-            const invalid_item = !fluid && !FactorioDataService.isItem(item.name);
-            const recipe = invalid_item && counts !== "destroyed" && recipes.includes(item.name)
-                ? FactorioDataService.findRecipe(item.name) : undefined;
-            const reason = invalid_item
-                ? unsupportedFluidRefusalOf(recipe, item) ?? { code: "not-an-item-or-fluid" as const, name: item.name }
-                : refusalOfFluidSetpoint(item, counts, recipes, config.fluid_topology)
-                    ?? (counts === "destroyed" ? null : refusalOfSetpoint(item, config.machines));
-            if (reason !== null) {
-                context.addIssue({ code: "custom", path: ["setpoint", "item"], params: { reason },
-                    message: reasonString(reason, item => FactorioDataService.itemErrorLabel(item)) });
-            }
+            const { reason } = setpoint_refusal;
+            context.addIssue({ code: "custom", path: ["setpoint", "item"], params: { reason },
+                message: reasonString(reason, item => FactorioDataService.itemErrorLabel(item)) });
         }
     }
     if (config.output_belt !== undefined && config.setpoint !== undefined) {

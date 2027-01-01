@@ -1,12 +1,14 @@
 import { entityLabel, isBlockingQuestion, isItemRef, itemLabel as defaultItemLabel, type ItemRef } from 'clock-generator/light';
-import type { ImportNote, LayoutBuildRead } from 'clock-generator/browser';
+import type { ImportNote, LayoutBuildRead, TargetRefusal } from 'clock-generator/browser';
 import type { OpenLayout } from '@/utils/configForm/formData';
 import type { BuildValidationIssue } from '@/utils/buildValidation';
 import { chestLabel } from '@/utils/entityLabel';
 import type { FocusTarget, Problem } from '@/utils/firstProblem';
 import { layoutTakesSetpoint } from '@/utils/configForm/layoutForm';
 import { BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS, pasteCauseName, questionText } from '@/utils/blueprintPaste';
+import { NO_NAMES, type GameNames } from '@/utils/gameNames';
 import { entityKindOf } from '@/utils/layoutSizes';
+import { setpointRefusalWords } from '@/utils/setpointRefusalText';
 import { countOf } from '@/utils/undoSnapshot';
 import { beltConflictHeading } from '../questions/formatConflict';
 import { contractFieldOf } from './belts';
@@ -103,18 +105,36 @@ export function layoutWaitOf({
 
 export interface BuildStateOptions {
     itemLabel?: (item: ItemRef | string) => string;
+    names?: GameNames;
     entities?: readonly EditorEntity[];
     all_validation_issues?: readonly BuildValidationIssue[];
     /** True while the page is waiting for a newer read, coverage, or rate limit. */
     reading?: boolean;
     /** Failed live queries (coverage or rate limit) that Generate can retry. */
     query_failures?: readonly LayoutQueryFailure[];
-    /** Setpoint refusal sentence from the engine's schema rule (e.g. not-counted-yet), shown before missing-target checks. */
-    setpoint_problem?: string | null;
-    /** Target item that no machine matches by the rule Generate uses. */
-    missing_target?: { item: ItemRef | string; counts: 'made' | 'destroyed' };
+    /** Authoritative target refusal from the engine (`targetRefusalOf`). */
+    target_refusal?: TargetRefusal;
     /** Snapshot of problems from the last finished read, kept pale in the panel while reading without mixing with the live build. */
     previous?: readonly LayoutProblem[];
+}
+
+const SECTION_HINT = 'or another section in Section to clock';
+
+function targetRefusalText(
+    refusal: TargetRefusal,
+    { has_chosen_section, itemLabel, names }: { has_chosen_section: boolean; itemLabel: (item: ItemRef | string) => string; names: GameNames },
+): string {
+    if (refusal.kind === 'missing-machine') {
+        const name = itemLabel(refusal.item);
+        const verb = refusal.counts === 'destroyed' ? 'takes' : 'makes';
+        const suffix = refusal.counts === 'destroyed' ? ` ${name} in from outside to destroy it` : ` ${name}`;
+        return has_chosen_section
+            ? `No machine in the chosen section ${verb}${suffix}. Choose another item in Setpoint ${SECTION_HINT}.`
+            : `No machine ${verb}${suffix}. Choose another item in Setpoint.`;
+    }
+    const base = refusal.kind === 'fluid-quality' ? refusal.message : setpointRefusalWords(refusal.reason, names);
+    if (!has_chosen_section) return base;
+    return base.endsWith('.') ? `${base} Choose another item ${SECTION_HINT}.` : `${base}, ${SECTION_HINT}.`;
 }
 
 const WHOLE_COPIES = 'Copies must be a whole number. To clock a part of a copy, paste the whole build and set Copies to 1.';
@@ -189,8 +209,8 @@ interface BlockingSource {
     read_error: string | null;
     read_ready: boolean;
     query_failures?: readonly LayoutQueryFailure[];
-    setpoint_problem?: string | null;
-    missing_target?: { item: ItemRef | string; counts: 'made' | 'destroyed' };
+    target_refusal?: TargetRefusal;
+    names: GameNames;
     notes: readonly ImportNote[];
     questions: readonly BuildQuestion[];
     blockers: BuildFacts['blockers'];
@@ -405,24 +425,11 @@ function blockingStateFrom(source: BlockingSource): BuildState {
             entity_number: null,
         });
     }
-    if (source.setpoint_problem) {
+    if (source.target_refusal !== undefined && (source.target_refusal.kind !== 'missing-machine' || source.has_machines_in_read)) {
         add({
-            key: 'setpoint:reason',
+            key: source.target_refusal.kind === 'missing-machine' ? 'setpoint:no-target-machine' : 'setpoint:reason',
             kind: 'problem',
-            text: source.setpoint_problem,
-            target: { kind: 'target-item' },
-            entity_number: null,
-        });
-    } else if (source.missing_target !== undefined && source.has_machines_in_read) {
-        const name = source.itemLabel(source.missing_target.item);
-        const verb = source.missing_target.counts === 'destroyed' ? 'takes' : 'makes';
-        const suffix = source.missing_target.counts === 'destroyed' ? ` ${name} in from outside to destroy it` : ` ${name}`;
-        add({
-            key: 'setpoint:no-target-machine',
-            kind: 'problem',
-            text: source.has_chosen_section
-                ? `No machine in the chosen section ${verb}${suffix}. Choose another item in Setpoint or another section in Section to clock.`
-                : `No machine ${verb}${suffix}. Choose another item in Setpoint.`,
+            text: targetRefusalText(source.target_refusal, source),
             target: { kind: 'target-item' },
             entity_number: null,
         });
@@ -465,7 +472,7 @@ export function buildStateOf(
             notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
             has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false,
             hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', entityNumberOf: () => null,
-            setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel,
+            setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel, names: options.names ?? NO_NAMES,
         });
         return options.reading ? { kind: 'reading', previous: failed.kind === 'problems' ? failed.problems : [] } : failed;
     }
@@ -475,7 +482,7 @@ export function buildStateOf(
             notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
             has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false,
             hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', entityNumberOf: () => null,
-            setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel,
+            setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel, names: options.names ?? NO_NAMES,
         });
         return options.reading ? { kind: 'reading', previous: refused.kind === 'problems' ? refused.problems : [] } : refused;
     }
@@ -485,7 +492,7 @@ export function buildStateOf(
             notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
             has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false,
             hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', entityNumberOf: () => null,
-            setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel,
+            setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel, names: options.names ?? NO_NAMES,
         });
         return options.reading ? { kind: 'reading', previous: problem.kind === 'problems' ? problem.problems : [] } : problem;
     }
@@ -503,8 +510,8 @@ export function buildStateOf(
         read_error: null,
         read_ready: read.status === 'ready',
         query_failures: options.query_failures,
-        setpoint_problem: options.setpoint_problem,
-        missing_target: options.missing_target,
+        target_refusal: options.target_refusal,
+        names: options.names ?? NO_NAMES,
         notes: read.build.notes,
         questions,
         blockers: {
@@ -575,6 +582,7 @@ export function buildStateFromFacts({
         },
         validation_problems: validation_issues,
         itemLabel,
+        names: NO_NAMES,
     });
 }
 

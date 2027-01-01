@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BuildView } from '@/components/BuildPanel';
 import { removeEntities, turnEntities, type EditData, type EditOutcome, type LayoutEdit } from 'clock-generator/light';
-import type { Config, LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
+import type { Config, LayoutBuild, LayoutBuildRead, TargetRefusal } from 'clock-generator/browser';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { useGameNames } from '@/hooks/useGameNames';
 import { useNotify } from '@/hooks/useMessages';
@@ -71,12 +71,12 @@ function useLastRead(build: LayoutBuild, read: LayoutRead | null): { read: Layou
 }
 
 /** The state of the Layout view: the entities of the open build with their rows, the selection, the tool in hand and the picture */
-export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, config: Config, validation_issues: readonly BuildValidationIssue[], storage: ChoiceStorage, parts: readonly EditorPart[], view: BuildView, wait: LayoutWait = SETTLED_LAYOUT_WAIT, missing_target?: { item: Config['setpoint']['item']; counts: 'made' | 'destroyed' }, setpoint_problem?: string | null) {
+export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, config: Config, validation_issues: readonly BuildValidationIssue[], storage: ChoiceStorage, parts: readonly EditorPart[], view: BuildView, wait: LayoutWait = SETTLED_LAYOUT_WAIT, target_refusal?: TargetRefusal) {
     const { build, edit: change, passEditsThrough, undo, redo, can_undo, can_redo } = layout;
     const narrow = useIsNarrow();
     const notify = useNotify();
     const crafting_machines = useCraftingMachines();
-    const { itemLabel } = useGameNames();
+    const { itemLabel, names } = useGameNames();
     const edit_data = useEditData();
     const last = useLastRead(build, layout.read);
     const read = last?.read ?? null;
@@ -97,9 +97,9 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
             { build, read: layout.read },
             rows.setpoint,
             validation_issues,
-            { itemLabel, entities, all_validation_issues: validation_issues, query_failures: wait.failures, setpoint_problem, missing_target },
+            { itemLabel, names, entities, all_validation_issues: validation_issues, query_failures: wait.failures, target_refusal },
         );
-    }, [build, layout.read, wait, setpoint_problem, missing_target, rows.setpoint, validation_issues, itemLabel, entities]);
+    }, [build, layout.read, wait, target_refusal, rows.setpoint, validation_issues, itemLabel, names, entities]);
     if (isEmptyBuild(build)) {
         if (last_settled_state !== null) setLastSettledState(null);
     } else if (settled_state !== null && settled_state !== last_settled_state) {

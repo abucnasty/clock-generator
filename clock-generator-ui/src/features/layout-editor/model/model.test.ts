@@ -255,39 +255,67 @@ it('counts problems and questions with panel words in header and compact narrow 
     })).toBe('1 problem, 2 questions');
 });
 
-it('reports a missing target machine using active selection and prefers schema setpoint refusal', () => {
+it.each([
+    ['none', { item: { name: 'iron-gear-wheel', quality: 'normal' }, counts: 'made' as const }, 'iron-gear-wheel', null],
+    ['fluid-quality', { item: { name: 'water', quality: 'rare' }, counts: 'made' as const }, 'ice-melting', 'fluid-quality'],
+    ['not-an-item-or-fluid', { item: { name: 'not-a-real-item', quality: 'normal' }, counts: 'made' as const }, 'iron-gear-wheel', 'not-an-item-or-fluid'],
+    ['unsupported-fluid-recipe', { item: { name: 'iron-gear-wheel', quality: 'normal' }, counts: 'made' as const }, 'basic-oil-processing', 'unsupported-fluid-recipe'],
+    ['unsupported-fluid-output', { item: { name: 'petroleum-gas', quality: 'normal' }, counts: 'made' as const }, 'basic-oil-processing', 'unsupported-fluid-output'],
+    ['no-countable-output', { item: { name: 'iron-gear-wheel', quality: 'normal' }, counts: 'made' as const }, 'ice-melting', 'no-countable-output'],
+    ['not-counted-yet', { item: { name: 'jellynut-seed', quality: 'normal' }, counts: 'made' as const }, 'jellynut-processing', 'not-counted-yet'],
+    ['missing-machine-made', { item: { name: 'transport-belt', quality: 'normal' }, counts: 'made' as const }, 'iron-gear-wheel', 'missing-machine'],
+    ['missing-machine-destroyed', { item: { name: 'iron-plate', quality: 'normal' }, counts: 'destroyed' as const }, 'iron-gear-wheel', 'missing-machine'],
+])('targetRefusalOf agrees with ConfigSchema and buildStateOf for %s', (_case, setpoint, recipe, expected) => {
+    if (!engine.FactorioDataService.isAvailable()) engine.FactorioDataService.initialize(factorio_data);
+    const config = {
+        setpoint: { item: setpoint.item, items_per_second: 1, copies: 1, ...(setpoint.counts === 'destroyed' && { counts: 'destroyed' as const }) },
+        machines: [{ id: 1, recipe: { name: recipe, quality: 'normal' as const }, crafting_speed: 1.25, productivity: 0 }],
+        inserters: [],
+        belts: [],
+        chests: [],
+    } as engine.Config;
+    const schema = engine.ConfigSchema.safeParse(config);
+    const schema_issue = schema.success ? undefined : schema.error.issues.find(issue => issue.path.join('.') === 'setpoint.item');
+    const refusal = engine.targetRefusalOf(config);
+
+    if (expected === null) {
+        expect(schema_issue).toBeUndefined();
+        expect(refusal).toBeNull();
+    } else if (expected === 'missing-machine') {
+        expect(schema_issue).toBeUndefined();
+        expect(refusal).toMatchObject({ kind: 'missing-machine', item: setpoint.item, counts: setpoint.counts });
+    } else if (expected === 'fluid-quality') {
+        expect(schema_issue).toBeDefined();
+        expect(refusal).toMatchObject({ kind: 'fluid-quality', message: schema_issue!.message });
+    } else {
+        expect(schema_issue).toBeDefined();
+        expect(refusal).toMatchObject({ kind: 'reason', reason: { code: expected } });
+    }
+
     const form = read(cableBuild());
-    const whole = buildStateOf(form._layout!, form.setpoint, [], {
-        missing_target: { item: { name: 'transport-belt', quality: 'normal' }, counts: 'made' },
-    });
-    expect(whole).toMatchObject({
-        kind: 'problems',
-        problems: [{ key: 'setpoint:no-target-machine', text: 'No machine makes transport-belt. Choose another item in Setpoint.', target: { kind: 'target-item' } }],
-    });
+    const whole = buildStateOf(form._layout!, form.setpoint, [], refusal === null ? {} : { target_refusal: refusal });
+    expect(whole.kind).toBe(expected === null ? 'ready' : 'problems');
+});
+
+it('uses active selection for section guidance on both missing-machine and schema refusals', () => {
+    const form = read(cableBuild());
+    const missing: engine.TargetRefusal = { kind: 'missing-machine', item: { name: 'transport-belt', quality: 'normal' }, counts: 'made' };
     // Stored section with null effective selection (Whole build shown) uses whole-build wording
-    const stale = buildStateOf({ ...form._layout!, build: { ...form._layout!.build, section: { entities: [1] } } }, form.setpoint, [], {
-        missing_target: { item: { name: 'transport-belt', quality: 'normal' }, counts: 'made' },
-    });
+    const stale = buildStateOf({ ...form._layout!, build: { ...form._layout!.build, section: { entities: [1] } } }, form.setpoint, [], { target_refusal: missing });
     expect(stale).toMatchObject({
         kind: 'problems',
         problems: [{ key: 'setpoint:no-target-machine', text: 'No machine makes transport-belt. Choose another item in Setpoint.', target: { kind: 'target-item' } }],
     });
-    // Active selection (read.build.selection != null) uses chosen-section wording
+    // Active selection (read.build.selection != null) appends section guidance
     const active_read = form._layout!.read as engine.LayoutBuildRead;
-    const sectioned = buildStateOf({ ...form._layout!, read: { ...active_read, build: { ...active_read.build, selection: { parts: [0], units: [0], lanes: [] } } } }, form.setpoint, [], {
-        missing_target: { item: { name: 'transport-belt', quality: 'normal' }, counts: 'made' },
-    });
-    expect(sectioned).toMatchObject({
+    const sectioned_layout = { ...form._layout!, read: { ...active_read, build: { ...active_read.build, selection: { parts: [0], units: [0], lanes: [] } } } };
+    expect(buildStateOf(sectioned_layout, form.setpoint, [], { target_refusal: missing })).toMatchObject({
         kind: 'problems',
         problems: [{ key: 'setpoint:no-target-machine', text: 'No machine in the chosen section makes transport-belt. Choose another item in Setpoint or another section in Section to clock.', target: { kind: 'target-item' } }],
     });
-    // Schema setpoint refusal (e.g. not-counted-yet) appears once instead of missing-target
-    const refused = buildStateOf(form._layout!, form.setpoint, [], {
-        setpoint_problem: 'Jellynut seed is not counted yet; choose Jelly',
-        missing_target: { item: { name: 'jellynut-seed', quality: 'normal' }, counts: 'made' },
-    });
-    expect(refused).toMatchObject({
+    const fluid_refusal: engine.TargetRefusal = { kind: 'reason', reason: { code: 'no-countable-output', recipe: 'ice-melting' } };
+    expect(buildStateOf(sectioned_layout, form.setpoint, [], { target_refusal: fluid_refusal })).toMatchObject({
         kind: 'problems',
-        problems: [{ key: 'setpoint:reason', text: 'Jellynut seed is not counted yet; choose Jelly', target: { kind: 'target-item' } }],
+        problems: [{ key: 'setpoint:reason', text: 'ice-melting has no output a setpoint can count; choose another item, or another section in Section to clock.', target: { kind: 'target-item' } }],
     });
 });
