@@ -14,6 +14,7 @@ import {
 } from 'clock-generator/light';
 import { Disclosure } from '@/controls/Disclosure';
 import { formatNumberText } from '@/utils/numberText';
+import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { rankOrderOf } from '../recommendedClock';
 import type { ClockTableRow } from '../table/clockTable';
@@ -77,14 +78,7 @@ const TABLE_SX = {
     width: '100%',
     borderCollapse: 'collapse',
     fontSize: 12.5,
-    '& caption': {
-        position: 'absolute',
-        width: 1,
-        height: 1,
-        overflow: 'hidden',
-        clipPath: 'inset(50%)',
-        whiteSpace: 'nowrap',
-    },
+    '& caption': VISUALLY_HIDDEN,
     '& th, & td': {
         py: 0.5,
         px: 0.75,
@@ -481,6 +475,8 @@ export function PrismCostDetails({
                                     aria-label="Estimated cost comparison table"
                                     tabIndex={0}
                                     sx={{
+                                        // holds the hidden caption, which would else stretch the dialog
+                                        position: 'relative',
                                         overflowX: 'auto',
                                         ...SCROLL_REGION_FOCUS_SX,
                                     }}
@@ -592,6 +588,8 @@ export function PrismCostDetails({
                                         aria-label="Unpriced work comparison table"
                                         tabIndex={0}
                                         sx={{
+                                            // holds the hidden caption, which would else stretch the dialog
+                                            position: 'relative',
                                             overflowX: 'auto',
                                             ...SCROLL_REGION_FOCUS_SX,
                                         }}

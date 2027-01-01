@@ -751,6 +751,8 @@ describe('Prism cost details and uncertainty explanation', () => {
         expect(within(dialog).getByRole('note', { name: 'Why Prism marks this pick uncertain' })).toBeTruthy();
         expect(within(dialog).getByRole('table', { name: /Unpriced items/ })).toBeTruthy();
         expect(within(dialog).getByText(/does not predict your UPS/)).toBeTruthy();
+        // a hidden caption as large as the dialog lets its title and a blank page scroll
+        for (const caption of dialog.querySelectorAll('caption')) expect(getComputedStyle(caption)).toMatchObject({ width: '1px', height: '1px' });
         expect(within(dialog).getByText('Other diagnostics')).toBeTruthy();
         // the folded section of Results stays folded
         expect(document.querySelector<HTMLDetailsElement>('details[data-prism-cost-disclosure]')!.open).toBe(false);
