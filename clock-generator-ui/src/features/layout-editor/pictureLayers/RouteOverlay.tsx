@@ -72,7 +72,7 @@ function sampleTrack({ from, to, via }: PieceTrack, t: number) {
 
 interface DirtyRect { x: number; y: number; w: number; h: number }
 
-function paintRouteArrows(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, tracks: readonly PieceTrack[], camera: RouteCamera, size: ViewSize, phase: number): DirtyRect | null {
+function paintRouteArrows(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, tracks: readonly PieceTrack[], camera: RouteCamera, size: ViewSize, phase: number, include_links = true): DirtyRect | null {
     const scale = camera.zoom * LAYOUT_TILE_PX;
     if (scale < 6) return null;
     const unit = scale / 32;
@@ -118,7 +118,7 @@ function paintRouteArrows(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, 
         ctx.stroke();
     }
 
-    if (route.links.length > 0) {
+    if (include_links && route.links.length > 0) {
         ctx.beginPath();
         for (const { from, to } of route.links) {
             const { x1, y1, x2, y2 } = linkEndpoints(from, to, route.lane, camera, scale);
@@ -213,7 +213,7 @@ function paintRoute(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, active
     }
 
     if (static_arrows) {
-        paintRouteArrows(ctx, route, active_tracks, camera, size, 0.5);
+        paintRouteArrows(ctx, route, active_tracks, camera, size, 0.5, false);
     }
 }
 
