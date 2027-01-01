@@ -637,6 +637,10 @@ export function TimingResults(props: TimingResultsProps) {
         </Typography>
     </Box>;
 
+    const prism_cost = ranking_model === PRISM_RANKING_MODEL.short_name
+        ? { selected: A, selected_index, compared: B, compared_index: compare_index, alternatives, table_rows: table.rows, uncertainty: table.uncertainty }
+        : null;
+
     return <Box data-timing-results="" sx={{
         display: 'grid',
         gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : `${wide ? 312 : 288}px minmax(0, 1fr)${dock_beside ? (wide ? ' clamp(390px, 25vw, 540px)' : ' 356px') : ''}`,
@@ -653,22 +657,13 @@ export function TimingResults(props: TimingResultsProps) {
 
         <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, [down]: { flex: 'none' } }} component="section" aria-label="Selected clock timing">
             {header}
-            {ranking_model === PRISM_RANKING_MODEL.short_name && (
-                <PrismCostDetails
-                    selected={A}
-                    selected_index={selected_index}
-                    compared={B}
-                    compared_index={compare_index}
-                    alternatives={alternatives}
-                    table_rows={table.rows}
-                    uncertainty={table.uncertainty}
-                />
-            )}
+            {prism_cost && <PrismCostDetails {...prism_cost} />}
             {diagnostics && <AppDialog title={`Diagnostics · ${strategyNameOf(A)}`} max_width="lg" dividers close_button onClose={() => setDiagnostics(false)}>
                 <ClockDiagnostics clock={A} onSelectClock={id => {
                     const index = alternatives.findIndex(clock => clock.id === id);
                     if (index !== -1) { selectClock(index); setDiagnostics(false); }
                 }} />
+                {prism_cost && <Box sx={{ my: 2 }}><PrismCostDetails {...prism_cost} expanded /></Box>}
                 {props.details}
             </AppDialog>}
             {transport}
