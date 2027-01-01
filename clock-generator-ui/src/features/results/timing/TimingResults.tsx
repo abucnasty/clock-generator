@@ -37,7 +37,6 @@ import { timingPaint, UNRECORDED_PAINT } from '@/theme/timingPaint';
 import { enableChanges, type EnableChange } from './enableChanges';
 import { ChangeButtons, EnableProfile, NextChanges } from './EnableOverview';
 import { TickScrubberRuler } from './TickScrubberRuler';
-import { Disclosure } from '@/controls/Disclosure';
 import { AppDialog } from '@/controls/AppDialog';
 import { ClockDiagnostics } from '../details/ClockDiagnostics';
 import { ClockStatusMark } from '../table/ClockStatusMark';
@@ -89,7 +88,7 @@ const PANEL = { bgcolor: 'var(--studio-panel)', border: '1px solid var(--studio-
 const LABEL = { color: 'var(--studio-secondary)', fontSize: 12, fontWeight: 500, lineHeight: 1.2, whiteSpace: 'nowrap' } as const;
 const VALUE = { fontFamily: MONO, fontWeight: 500, fontSize: 14, lineHeight: 1.4, color: 'var(--studio-label)', display: 'inline-flex', alignItems: 'center', gap: 0.5, whiteSpace: 'nowrap' } as const;
 
-interface Side { clock: ClockAlternativeView; index: number; tag?: string; color?: string; recommended: boolean }
+interface Side { clock: ClockAlternativeView; index: number; tag?: string; color?: string }
 
 function recoveryDetail(clock: ClockAlternativeView) {
     const detail = recoversOf(clock).detail;
@@ -118,11 +117,26 @@ const FACTS: [keyof ReturnType<typeof factValues>, string][] = [
     ['rate', 'all copies'], ['period', 'Period'], ['estimate', 'Estimated cost, one copy'], ['wakeups', 'Wakeups, one copy'], ['signals', 'Signals, one copy'], ['recovery', 'Recovery'], ['swings', 'Output swings'],
 ];
 
+/** Successful checks stay available in Diagnostics without taking space from the timeline. */
+function ClockEvidence({ clock, tag, recommended, running }: {
+    clock: ClockAlternativeView; tag?: string; recommended: boolean; running: boolean;
+}) {
+    const proof = statusOf(clock).proof;
+    const longer = longerCheckDisplayOf(clock);
+    if (!recommended && proof?.status !== 'proved' && longer?.kind !== 'passed') return null;
+    return <Box sx={{ mb: 1.5, fontSize: 14, color: 'text.secondary', display: 'flex', flexWrap: 'wrap', columnGap: 1.5 }}>
+        {tag && <Box component="strong" sx={{ color: 'text.primary' }}>{tag} {strategyNameOf(clock)}</Box>}
+        {recommended && <span>{running ? 'Recommended while generating' : 'Recommended'}</span>}
+        {proof?.status === 'proved' && <span>{proof.text}</span>}
+        {longer?.kind === 'passed' && <span>{longer.header_label}</span>}
+    </Box>;
+}
+
 /** The selected clock’s status and facts, with a second value when comparing. */
-function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, show_text, onShowText, onInstall, onDiagnostics, diagnostics_attention, running }: {
+function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, show_text, onShowText, onInstall, onDiagnostics, diagnostics_attention }: {
     a: Side; b?: Side; ranking_model: RankingModelId; uncertainty: PrismPickUncertainty | null; longer_check_action?: ReactNode;
     show_text: boolean; onShowText(): void; onDiagnostics(): void; onInstall?: () => void;
-    diagnostics_attention?: boolean; running: boolean;
+    diagnostics_attention?: boolean;
 }) {
     const is_prism = ranking_model === PRISM_RANKING_MODEL.short_name;
     const va = factValues(a.clock, is_prism), vb = b ? factValues(b.clock, is_prism) : null;
@@ -144,20 +158,11 @@ function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, sh
             sx={{ color: LONGER_CHECK_TONE[longer.kind], fontSize: 13 }}>
             {longer.header_label}
         </Box>;
-        const evidence = side.recommended || proof?.status === 'proved' || longer?.kind === 'passed';
-        const details = evidence && <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1, fontSize: 13, color: 'var(--studio-secondary)' }}>
-            {side.recommended && <span>{running ? '★ Recommended while generating' : '★ Recommended'}</span>}
-            {proof?.status === 'proved' && <span>{proof.text}</span>}
-            {longer?.kind === 'passed' && check}
-        </Box>;
         return <Box sx={{ minWidth: 0 }} data-clock-heading={slot}>
             <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 1.25, rowGap: 0.25, flexWrap: 'wrap' }}>
                 {side.tag && <Box component="span" sx={{ color: side.color, fontFamily: MONO, fontWeight: 800, fontSize: 14 }}>{side.tag}</Box>}
                 <Typography component={slot === 'A' ? 'h2' : 'span'} sx={{ fontWeight: 700, fontSize: slot === 'A' ? 'clamp(18px, 1.12vw, 24px)' : 16, lineHeight: 1.25, color: 'var(--studio-overlay)' }} data-clock-name="">{strategyNameOf(side.clock)}</Typography>
-                {details ? <Disclosure key={side.clock.id} summary={verdict} sx={{
-                    color: 'var(--studio-secondary)', '& summary': { py: 0, width: 'fit-content' },
-                    '& summary:focus-visible': { outline: '2px solid var(--studio-accent)', outlineOffset: 2 },
-                }}>{details}</Disclosure> : verdict}
+                {verdict}
                 {longer?.kind !== 'passed' && check}
             </Box>
             {proof?.status === 'sampled' && <Typography sx={{ fontSize: 13, color: 'var(--studio-warning)' }}>{proof.text}</Typography>}
@@ -425,13 +430,13 @@ export function TimingResults(props: TimingResultsProps) {
     // the pinned entity keeps its rows marked; one object per pin, so the chart rows stay memoized during playback
     const pinned_hover = useMemo<Hover | null>(() => pinned
         ? { rows: inserterRowsOf(config?.inserters, pinned), ends: [`${pinned.kind}:${pinned.id}`], from: 'build' } : null, [pinned, config]);
-    const header = useMemo(() => A && <ClockHeader a={{ clock: A, index: selected_index, tag: tags?.a, color: HOVER, recommended: selected_index === props.recommended_index }}
-                b={B && compare_index !== null ? { clock: B, index: compare_index, tag: tags?.b, color: OTHER, recommended: compare_index === props.recommended_index } : undefined}
+    const header = useMemo(() => A && <ClockHeader a={{ clock: A, index: selected_index, tag: tags?.a, color: HOVER }}
+                b={B && compare_index !== null ? { clock: B, index: compare_index, tag: tags?.b, color: OTHER } : undefined}
                 ranking_model={ranking_model} uncertainty={table.uncertainty} longer_check_action={props.longer_check_action}
                 onDiagnostics={() => { setPlaying(false); setDiagnostics(true); }}
-                diagnostics_attention={props.diagnostics_attention} running={props.running}
+                diagnostics_attention={props.diagnostics_attention}
                 show_text={show_text} onShowText={() => setShowText(!show_text)} onInstall={props.onInstall} />,
-        [A, B, compare_index, selected_index, props.recommended_index, ranking_model, table.uncertainty, props.longer_check_action, props.onInstall, props.diagnostics_attention, props.running, tags, show_text, setPlaying, setDiagnostics, setShowText]);
+        [A, B, compare_index, selected_index, ranking_model, table.uncertainty, props.longer_check_action, props.onInstall, props.diagnostics_attention, tags, show_text, setPlaying, setDiagnostics, setShowText]);
     if (!A) return null;
     const current = currentAt(changes, tick);
     const drills = rows_a.some(row => row.kind === 'drill');
@@ -659,6 +664,8 @@ export function TimingResults(props: TimingResultsProps) {
             {header}
             {prism_cost && <PrismCostDetails {...prism_cost} />}
             {diagnostics && <AppDialog title={`Diagnostics · ${strategyNameOf(A)}`} max_width="lg" dividers close_button onClose={() => setDiagnostics(false)}>
+                <ClockEvidence clock={A} tag={tags?.a} recommended={selected_index === props.recommended_index} running={props.running} />
+                {B && compare_index !== null && <ClockEvidence clock={B} tag={tags?.b} recommended={compare_index === props.recommended_index} running={props.running} />}
                 <ClockDiagnostics clock={A} onSelectClock={id => {
                     const index = alternatives.findIndex(clock => clock.id === id);
                     if (index !== -1) { selectClock(index); setDiagnostics(false); }

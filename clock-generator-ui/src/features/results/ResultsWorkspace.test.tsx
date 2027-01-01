@@ -125,7 +125,7 @@ describe('the shared timing workspace', () => {
         expect(pick).toHaveBeenCalledTimes(1);
     });
 
-    it('shows the proof line and mark beside Stable', async () => {
+    it('keeps sampled limits beside Stable and puts the proof in Diagnostics', async () => {
         const stable = views[index];
         const evidence = { first_bin: 2, closing_bin: 7, repeat_ticks: 600, observed_repeats: 1,
             epsilon: 1e-10, drift_per_repeat: 0, ulp_per_repeat: 0, margin: null, margin_below: null, margin_above: null,
@@ -142,7 +142,10 @@ describe('the shared timing workspace', () => {
 
         const { user } = results(clocks, null, 0);
         const header = () => within(document.querySelector<HTMLElement>('[data-clock-header]')!);
-        expect(header().getByText('Proved to repeat. Safe for 10 hours and more.')).toBeTruthy();
+        expect(header().queryByText(/Proved to repeat/)).toBeNull();
+        const dialog = await diagnostics(user);
+        expect(within(dialog).getByText('Proved to repeat. Safe for 10 hours and more.')).toBeTruthy();
+        await user.click(within(dialog).getByRole('button', { name: 'Close' }));
         const verdict = () => within(document.querySelector<HTMLElement>('[data-clock-header] [data-fact="verdict"]')!);
         expect(verdict().getByTestId('CheckCircleIcon')).toBeTruthy();
         await user.click(rowOf('sampled'));

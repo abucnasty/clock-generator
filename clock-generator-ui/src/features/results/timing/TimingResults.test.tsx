@@ -496,19 +496,18 @@ it('renders a workspace-supplied check action in the selected clock header contr
         const header = document.querySelector<HTMLElement>('[data-clock-header]')!;
         const controls = header.querySelector<HTMLElement>('[data-clock-controls]')!;
         expect(within(controls).getByRole('button', { name: 'Run longer check' })).toBeTruthy();
-        expect(header.textContent).toContain(entry.header);
-        const check = within(header).getByText(entry.header);
-        const details = check.closest('details');
-        if (entry.outcome.answer === 'holds') {
-            expect(details?.open).toBe(false);
-            expect(details?.querySelector('summary')?.textContent).toContain('Stable');
-            expect(details?.textContent).toContain('Recommended');
-            fireEvent.click(details!.querySelector('summary')!);
-            expect(details?.open).toBe(true);
-        } else {
-            expect(details).toBeNull();
-        }
+        expect(header.querySelector('details')).toBeNull();
         expect(screen.getByRole('option').textContent).toContain(entry.rail);
+        if (entry.outcome.answer === 'holds') {
+            expect(within(header).getByText('Stable')).toBeTruthy();
+            expect(header.textContent).not.toContain(entry.header);
+            fireEvent.click(within(controls).getByRole('button', { name: 'Diagnostics' }));
+            const dialog = screen.getByRole('dialog');
+            expect(dialog.textContent).toContain(entry.header);
+            expect(dialog.textContent).toContain('Recommended');
+        } else {
+            expect(header.textContent).toContain(entry.header);
+        }
         unmount();
     }
 });

@@ -364,7 +364,7 @@ describe('manual longer stability check on the results page', () => {
         await chooseModel(user, 'Prism 1.0 (experimental)');
         const header = () => document.querySelector<HTMLElement>('[data-clock-header]')!;
         expect(within(header()).getByText('Euclidean Swings')).toBeTruthy();
-        expect(within(header()).queryByText(/Recommended/)).toBeNull();
+        expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).not.toContain('Recommended');
 
         // Click Run longer check, verify progress & Stop, then Stop -> clock stays unchecked.
         await user.click(within(header()).getByRole('button', { name: 'Run longer check' }));
@@ -379,8 +379,8 @@ describe('manual longer stability check on the results page', () => {
         await user.click(within(header()).getByRole('button', { name: 'Run longer check' }));
         expect(pending_manual_checks).toHaveLength(2);
         await act(async () => { pending_manual_checks[1].reply({ answer: 'holds' }); });
-        await waitFor(() => expect(header().querySelector('[data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('passed'));
-        expect(within(header()).getByText('★ Recommended')).toBeTruthy();
+        await waitFor(() => expect(screen.getByRole('option', { selected: true }).textContent).toContain('Longer check: passed'));
+        expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('Recommended');
 
         // Reload page from IndexedDB (no generation!): passed check persists and we can check another unchecked clock after reload.
         cleanup();
@@ -389,8 +389,8 @@ describe('manual longer stability check on the results page', () => {
         await waitFor(() => expect(screen.getByRole('button', { name: /^Copy blueprint$/ })).toBeTruthy());
         await user2.click(screen.getByRole('button', { name: /^Results$/ }));
         await chooseModel(user2, 'Prism 1.0 (experimental)');
-        expect(header().querySelector('[data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('passed');
-        expect(within(header()).getByText('★ Recommended')).toBeTruthy();
+        expect(screen.getByRole('option', { selected: true }).textContent).toContain('Longer check: passed');
+        expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('Recommended');
         // Zero new generation requests after reload.
         expect(posted_requests.filter(req => req.type === 'plan')).toHaveLength(0);
 
@@ -470,7 +470,7 @@ describe('manual longer stability check on the results page', () => {
         });
         await chooseModel(user, 'Prism 1.0 (experimental)');
         expect(header().querySelector('[data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('unchecked');
-        expect(within(header()).queryByText(/Recommended/)).toBeNull();
+        expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).not.toContain('Recommended');
 
         // Run check and return no answer: shown distinctly and never recommended under Prism.
         await user.click(within(header()).getByRole('button', { name: 'Run longer check' }));
@@ -478,7 +478,7 @@ describe('manual longer stability check on the results page', () => {
         await act(async () => { no_answer_check.reply({ answer: 'none' }); });
         await waitFor(() => expect(header().querySelector('[data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('no-answer'));
         expect(within(header()).getByText('Longer check: no answer')).toBeTruthy();
-        expect(within(header()).queryByText(/Recommended/)).toBeNull();
+        expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).not.toContain('Recommended');
 
         // Diagnostics shows the engine's no-answer wording.
         await user.click(within(header()).getByRole('button', { name: 'Diagnostics' }));
@@ -642,8 +642,8 @@ describe('manual longer stability check on the results page', () => {
         expect(pending_manual_checks).toHaveLength(2);
         expect(pending_manual_checks[1].request.clock).toEqual(prism_second.finished);
         await act(async () => { pending_manual_checks[1].reply({ answer: 'holds' }); });
-        await waitFor(() => expect(header().querySelector('[data-clock-heading="A"] [data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('passed'));
-        expect(within(header().querySelector<HTMLElement>('[data-clock-heading="A"]')!).getByText('★ Recommended')).toBeTruthy();
+        await waitFor(() => expect(screen.getByRole('option', { selected: true }).textContent).toContain('Longer check: passed'));
+        expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('Recommended');
 
         // Reload from IndexedDB: explicit selection, Copy bytes, both rankings, both longer-check outcomes, and cost breakdown survive with zero worker work.
         cleanup();
@@ -661,8 +661,8 @@ describe('manual longer stability check on the results page', () => {
         // Switch to Prism after reload: Time-Study Windows stays selected and Recommended, open Estimated cost triggers zero worker work.
         await chooseModel(user2, 'Prism 1.0 (experimental)');
         expect(within(header()).getByText('Time-Study Windows')).toBeTruthy();
-        expect(header().querySelector('[data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('passed');
-        expect(within(header()).getByText('★ Recommended')).toBeTruthy();
+        expect(screen.getByRole('option', { selected: true }).textContent).toContain('Longer check: passed');
+        expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('Recommended');
         expect([...document.querySelectorAll<HTMLElement>('[data-rail-clock]')].map(el => el.dataset.railClock).at(-1)).toBe('euclidean_swings');
         const reload_requests = posted_requests.length;
         await user2.click(screen.getByText('Estimated cost'));
