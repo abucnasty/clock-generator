@@ -37,6 +37,7 @@ import { timingPaint, UNRECORDED_PAINT } from '@/theme/timingPaint';
 import { enableChanges, type EnableChange } from './enableChanges';
 import { ChangeButtons, EnableProfile, NextChanges } from './EnableOverview';
 import { TickScrubberRuler } from './TickScrubberRuler';
+import { Disclosure } from '@/controls/Disclosure';
 import { AppDialog } from '@/controls/AppDialog';
 import { ClockDiagnostics } from '../details/ClockDiagnostics';
 import { ClockStatusMark } from '../table/ClockStatusMark';
@@ -84,15 +85,9 @@ function missedOf(clock: ClockAlternativeView | undefined): Map<number, Missed> 
     return out;
 }
 
-const RECOVERS_ICON = {
-    yes: <CheckCircle fontSize="inherit" aria-hidden sx={{ color: 'secondary.light' }} />,
-    no: <Cancel fontSize="inherit" aria-hidden sx={{ color: 'warning.main' }} />,
-    'not-tested': <RemoveCircleOutline fontSize="inherit" aria-hidden sx={{ color: 'text.secondary' }} />,
-} as const;
-
 const PANEL = { bgcolor: 'var(--studio-panel)', border: '1px solid var(--studio-frame)', borderRadius: '6px' } as const;
-const LABEL = { color: 'var(--studio-secondary)', fontSize: 11, fontWeight: 700, letterSpacing: '0.03em', textTransform: 'uppercase', lineHeight: 1.2, whiteSpace: 'nowrap' } as const;
-const VALUE = { fontFamily: MONO, fontWeight: 700, fontSize: 'clamp(14px, 0.9vw, 19px)', lineHeight: 1.3, color: 'var(--studio-overlay)', display: 'inline-flex', alignItems: 'center', gap: 0.5, whiteSpace: 'nowrap' } as const;
+const LABEL = { color: 'var(--studio-secondary)', fontSize: 12, fontWeight: 500, lineHeight: 1.2, whiteSpace: 'nowrap' } as const;
+const VALUE = { fontFamily: MONO, fontWeight: 500, fontSize: 14, lineHeight: 1.4, color: 'var(--studio-label)', display: 'inline-flex', alignItems: 'center', gap: 0.5, whiteSpace: 'nowrap' } as const;
 
 interface Side { clock: ClockAlternativeView; index: number; tag?: string; color?: string; recommended: boolean }
 
@@ -103,12 +98,10 @@ function recoveryDetail(clock: ClockAlternativeView) {
 }
 
 function factValues(clock: ClockAlternativeView, show_estimate: boolean) {
-    const status = statusOf(clock);
     const recovers = recoversOf(clock);
     const W = windowCycleTicksOf(clock);
     const swings = outputSwingTile(clock);
     return {
-        verdict: <><ClockStatusMark kind={status.kind} sampled={status.proof?.status === 'sampled'} /><span>{status.text}</span>{status.detail && <Box component="span" sx={{ fontWeight: 500, fontSize: 12.5, color: 'var(--studio-label)', ml: 0.25 }}>{status.detail}</Box>}</>,
         swings: swings && <>{swings.count}{' '}
             <Box component="span" sx={{ fontFamily: (theme) => theme.typography.fontFamily, fontWeight: 500, fontSize: 12, color: 'var(--studio-quiet)' }}>{swings.span}</Box>
         </>,
@@ -117,21 +110,13 @@ function factValues(clock: ClockAlternativeView, show_estimate: boolean) {
         estimate: show_estimate ? prismEstimateText(clock) : null,
         wakeups: showsWakeUps(clock) ? wakeUpsText(clock).value.replace(' a minute', '/min') : null,
         signals: signalsText(clock).value.replace(' a minute', '/min'),
-        recovery: <>{RECOVERS_ICON[recovers.kind]}<span>{recovers.value}</span></>,
+        recovery: <>{recovers.kind === 'no' && <Cancel fontSize="inherit" aria-hidden sx={{ color: 'warning.main' }} />}{recovers.value}</>,
     };
 }
 
 const FACTS: [keyof ReturnType<typeof factValues>, string][] = [
     ['rate', 'all copies'], ['period', 'Period'], ['estimate', 'Estimated cost, one copy'], ['wakeups', 'Wakeups, one copy'], ['signals', 'Signals, one copy'], ['recovery', 'Recovery'], ['swings', 'Output swings'],
 ];
-
-const STATUS_PILL = {
-    stable: { bg: 'color-mix(in srgb, var(--studio-success) 13%, transparent)', border: 'color-mix(in srgb, var(--studio-success) 42%, transparent)' },
-    'start-dependent': { bg: 'color-mix(in srgb, var(--studio-warning) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-warning) 42%, transparent)' },
-    'no-recovery': { bg: 'color-mix(in srgb, var(--studio-warning) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-warning) 42%, transparent)' },
-    'deadlock-risk': { bg: 'color-mix(in srgb, var(--studio-warning) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-warning) 42%, transparent)' },
-    'no-lane-check': { bg: 'color-mix(in srgb, var(--studio-quiet) 10%, transparent)', border: 'color-mix(in srgb, var(--studio-quiet) 35%, transparent)' },
-} as const;
 
 /** The selected clock’s status and facts, with a second value when comparing. */
 function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, show_text, onShowText, onInstall, onDiagnostics, diagnostics_attention, running }: {
@@ -142,31 +127,40 @@ function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, sh
     const is_prism = ranking_model === PRISM_RANKING_MODEL.short_name;
     const va = factValues(a.clock, is_prism), vb = b ? factValues(b.clock, is_prism) : null;
     const facts = FACTS.filter(([key]) => va[key] !== null || (vb && vb[key] !== null));
-    const name = (side: Side, slot: 'A' | 'B', values: ReturnType<typeof factValues>) => {
+    const name = (side: Side, slot: 'A' | 'B') => {
         const status = statusOf(side.clock);
         const longer = longerCheckDisplayOf(side.clock);
         const uncertain = is_prism ? prismUncertaintyDisplayOf(uncertainty, side.index) : null;
-        const pill = STATUS_PILL[status.kind as keyof typeof STATUS_PILL] ?? { bg: 'color-mix(in srgb, var(--studio-miss) 13%, transparent)', border: 'color-mix(in srgb, var(--studio-miss) 45%, transparent)' };
-        return <Box sx={{ minWidth: 0 }}>
-            <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, minWidth: 0, flexWrap: 'wrap' }} data-clock-heading={slot}>
-                {side.tag && <Box component="span" sx={{ px: 0.65, py: 0.1, borderRadius: '3px', bgcolor: side.color, color: 'var(--studio-on-accent)', fontFamily: MONO, fontWeight: 800, fontSize: 12, lineHeight: 1.2 }}>{side.tag}</Box>}
-                <Typography component={slot === 'A' ? 'h2' : 'span'} sx={{ fontWeight: 700, fontSize: slot === 'A' ? 'clamp(18px, 1.12vw, 24px)' : 16, lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--studio-overlay)' }} data-clock-name="">{strategyNameOf(side.clock)}</Typography>
-                <Box component="span" data-fact={slot === 'A' ? 'verdict' : undefined} data-fact-b={slot === 'B' ? 'verdict' : undefined}
-                    sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.45, px: 0.75, py: 0.15, borderRadius: '4px', bgcolor: pill.bg, border: `1px solid ${pill.border}`, fontWeight: 700, fontSize: 13.5, lineHeight: 1.2, color: 'var(--studio-overlay)', '& svg': { fontSize: 16 } }}>
-                    {values.verdict}
-                </Box>
-                {side.recommended && <Chip size="small" label={running ? '★ Recommended while generating' : '★ Recommended'} variant="outlined" sx={{ color: HOVER, borderColor: 'color-mix(in srgb, var(--studio-accent) 55%, transparent)', bgcolor: 'color-mix(in srgb, var(--studio-accent) 10%, transparent)', height: 22, fontWeight: 700, fontSize: 11.5 }} />}
-                {longer && <Box component="span" data-longer-check-status={longer.kind} title={longer.detail} sx={{
-                    display: 'inline-flex', alignItems: 'center', px: 0.65, py: 0.1, borderRadius: '4px',
-                    fontSize: 11.5, fontWeight: 600, lineHeight: 1.3,
-                    color: LONGER_CHECK_TONE[longer.kind].color, bgcolor: LONGER_CHECK_TONE[longer.kind].bg, border: `1px solid ${LONGER_CHECK_TONE[longer.kind].border}`,
-                }}>
-                    {longer.header_label}
-                </Box>}
+        const proof = status.proof;
+        const verdict = <Box component="span" data-fact={slot === 'A' ? 'verdict' : undefined} data-fact-b={slot === 'B' ? 'verdict' : undefined}
+            sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontSize: 13, fontWeight: 600, lineHeight: 1.3,
+                color: status.kind === 'stable' ? 'var(--studio-secondary)' : 'var(--studio-text)',
+                '& svg': { fontSize: 15, ...(status.kind === 'stable' && { color: 'inherit' }) } }}>
+            <ClockStatusMark kind={status.kind} sampled={proof?.status === 'sampled'} />
+            <span>{status.text}</span>
+            {status.detail && <Box component="span" sx={{ fontWeight: 500 }}>{status.detail}</Box>}
+        </Box>;
+        const check = longer && <Box component="span" data-longer-check-status={longer.kind} title={longer.detail}
+            sx={{ color: longer.kind === 'passed' ? 'inherit' : LONGER_CHECK_TONE[longer.kind].color, fontSize: 13 }}>
+            {longer.header_label}
+        </Box>;
+        const evidence = side.recommended || proof?.status === 'proved' || longer?.kind === 'passed';
+        const details = evidence && <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1, fontSize: 13, color: 'var(--studio-secondary)' }}>
+            {side.recommended && <span>{running ? '★ Recommended while generating' : '★ Recommended'}</span>}
+            {proof?.status === 'proved' && <span>{proof.text}</span>}
+            {longer?.kind === 'passed' && check}
+        </Box>;
+        return <Box sx={{ minWidth: 0 }} data-clock-heading={slot}>
+            <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 1.25, rowGap: 0.25, flexWrap: 'wrap' }}>
+                {side.tag && <Box component="span" sx={{ color: side.color, fontFamily: MONO, fontWeight: 800, fontSize: 14 }}>{side.tag}</Box>}
+                <Typography component={slot === 'A' ? 'h2' : 'span'} sx={{ fontWeight: 700, fontSize: slot === 'A' ? 'clamp(18px, 1.12vw, 24px)' : 16, lineHeight: 1.25, color: 'var(--studio-overlay)' }} data-clock-name="">{strategyNameOf(side.clock)}</Typography>
+                {details ? <Disclosure key={side.clock.id} summary={verdict} sx={{
+                    color: 'var(--studio-secondary)', '& summary': { py: 0, width: 'fit-content' },
+                    '& summary:focus-visible': { outline: '2px solid var(--studio-accent)', outlineOffset: 2 },
+                }}>{details}</Disclosure> : verdict}
+                {longer?.kind !== 'passed' && check}
             </Box>
-            {status.proof && <Typography sx={{ fontSize: 12, color: status.proof.status === 'sampled' ? 'var(--studio-warning)' : 'var(--studio-label)' }}>
-                {status.proof.text}
-            </Typography>}
+            {proof?.status === 'sampled' && <Typography sx={{ fontSize: 13, color: 'var(--studio-warning)' }}>{proof.text}</Typography>}
             {uncertain && <Typography data-header-uncertainty={uncertain.cause} sx={{ fontSize: 12, fontWeight: 600, color: 'var(--studio-warning)' }}>
                 {uncertain.header_text}
             </Typography>}
@@ -174,28 +168,28 @@ function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, sh
     };
     const down = useTheme().breakpoints.down('md');
     const tagOf = (side: Side) => side.tag && <Box component="span" sx={{ color: side.color, fontFamily: MONO, fontWeight: 800, fontSize: 11.5, mr: 0.25 }}>{side.tag}</Box>;
-    return <Box component="header" data-clock-header="" data-facts-line="A" sx={{ ...PANEL, borderTop: '3px solid var(--studio-pulse)', overflow: 'hidden', mb: 0.65, flexShrink: 0 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 1.25, py: 0.55, bgcolor: 'var(--studio-head)', borderBottom: '1px solid var(--studio-edge)', minWidth: 0, [down]: { flexDirection: 'column', alignItems: 'stretch' } }}>
+    return <Box component="header" data-clock-header="" data-facts-line="A" sx={{ ...PANEL, overflow: 'hidden', mb: 0.65, flexShrink: 0 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 1.25, py: 0.8, borderBottom: '1px solid var(--studio-rule)', minWidth: 0, [down]: { flexDirection: 'column', alignItems: 'stretch' } }}>
             <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 1.25, rowGap: 0.35, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
-                {name(a, 'A', va)}
-                {b && vb && <><Typography component="span" sx={{ color: 'var(--studio-muted)', fontSize: 12, fontWeight: 600 }}>vs</Typography>{name(b, 'B', vb)}</>}
+                {name(a, 'A')}
+                {b && vb && <><Typography component="span" sx={{ color: 'var(--studio-muted)', fontSize: 12, fontWeight: 600 }}>vs</Typography>{name(b, 'B')}</>}
             </Box>
             <Box data-clock-controls="" sx={{ display: 'flex', gap: 0.65, flexShrink: 0, alignItems: 'center', flexWrap: 'wrap' }}>
                 {longer_check_action != null && <Box data-longer-check-slot="" sx={{ display: 'contents' }}>{longer_check_action}</Box>}
-                <Button size="small" variant="outlined" color="inherit" onClick={onDiagnostics} aria-label="Diagnostics"
+                <Button size="small" variant="text" color="inherit" onClick={onDiagnostics} aria-label="Diagnostics"
                     aria-description={diagnostics_attention ? 'Additional findings' : undefined}
                     title={diagnostics_attention ? 'Diagnostics — includes fuel or swing-backoff findings' : undefined}
-                    sx={{ borderColor: 'var(--studio-control)', py: 0.15, px: 1, gap: 0.6, fontSize: 12 }}>
+                    sx={{ color: 'var(--studio-label)', textTransform: 'none', py: 0.15, px: 1, gap: 0.6, fontSize: 13 }}>
                     Diagnostics
                     {diagnostics_attention && <Box component="span" aria-hidden="true" data-diagnostics-indicator=""
                         sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'warning.main' }} />}
                 </Button>
-                <Button size="small" variant="outlined" color="inherit" onClick={onShowText} aria-expanded={show_text} endIcon={show_text ? <ExpandLess /> : <ExpandMore />} data-read-as-text=""
-                    sx={{ borderColor: 'var(--studio-control)', color: 'var(--studio-text)', py: 0.15, px: 1, fontSize: 12, fontWeight: 600, '&:hover': { borderColor: 'var(--studio-title)', bgcolor: 'color-mix(in srgb, var(--studio-overlay) 6%, transparent)' } }}>
+                <Button size="small" variant="text" color="inherit" onClick={onShowText} aria-expanded={show_text} endIcon={show_text ? <ExpandLess /> : <ExpandMore />} data-read-as-text=""
+                    sx={{ color: 'var(--studio-label)', textTransform: 'none', py: 0.15, px: 1, fontSize: 13 }}>
                     Read this as text
                 </Button>
                 {onInstall && <Button size="small" variant="outlined" color="inherit" onClick={onInstall}
-                    sx={{ borderColor: 'var(--studio-control)', color: 'var(--studio-text)', py: 0.15, px: 1, fontSize: 12, fontWeight: 600, '&:hover': { borderColor: 'var(--studio-title)', bgcolor: 'color-mix(in srgb, var(--studio-overlay) 6%, transparent)' } }}>
+                    sx={{ borderColor: 'var(--studio-control)', color: 'var(--studio-text)', textTransform: 'none', py: 0.15, px: 1, fontSize: 13, fontWeight: 600, '&:hover': { borderColor: 'var(--studio-title)', bgcolor: 'color-mix(in srgb, var(--studio-overlay) 6%, transparent)' } }}>
                     Install guide
                 </Button>}
             </Box>
@@ -216,7 +210,7 @@ function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, sh
                     tabIndex={a_detail ? 0 : undefined}>
                     <Typography component="dt" sx={LABEL}>{key === 'rate' ? `${rateVerbs(a.clock.counts).title}, ${label}` : key === 'swings' && a.clock.counts === 'destroyed' ? HANDS_TEXT.column : label}</Typography>
                     {va[key] !== null && <Typography component="dd" title={key === 'recovery' ? recoveryDetail(a.clock) : undefined}
-                        sx={{ ...VALUE, m: 0, mt: 0.1 }}>{b && tagOf(a)}{va[key]}</Typography>}
+                        sx={{ ...VALUE, m: 0, mt: 0.1, ...(key === 'rate' && { fontWeight: 700, fontSize: 17, color: 'var(--studio-overlay)' }) }}>{b && tagOf(a)}{va[key]}</Typography>}
                 </Box>;
                 const comparison = vb && b && vb[key] !== null && <Typography component="dd" data-fact-b={key}
                     tabIndex={b_detail ? 0 : undefined} title={key === 'recovery' ? recoveryDetail(b.clock) : undefined}

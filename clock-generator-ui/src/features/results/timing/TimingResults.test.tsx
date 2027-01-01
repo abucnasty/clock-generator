@@ -497,6 +497,17 @@ it('renders a workspace-supplied check action in the selected clock header contr
         const controls = header.querySelector<HTMLElement>('[data-clock-controls]')!;
         expect(within(controls).getByRole('button', { name: 'Run longer check' })).toBeTruthy();
         expect(header.textContent).toContain(entry.header);
+        const check = within(header).getByText(entry.header);
+        const details = check.closest('details');
+        if (entry.outcome.answer === 'holds') {
+            expect(details?.open).toBe(false);
+            expect(details?.querySelector('summary')?.textContent).toContain('Stable');
+            expect(details?.textContent).toContain('Recommended');
+            fireEvent.click(details!.querySelector('summary')!);
+            expect(details?.open).toBe(true);
+        } else {
+            expect(details).toBeNull();
+        }
         expect(screen.getByRole('option').textContent).toContain(entry.rail);
         unmount();
     }
