@@ -1,4 +1,4 @@
-import { verifiedCheck, type AsBuiltRun } from "./trial-as-built";
+import { completedAsBuiltCheck, verifiedCheck, type AsBuiltRun } from "./trial-as-built";
 import type { ItemRef } from '../../data/item-ref';
 import { pushTo } from '../../common/group-by';
 import { windowCycleTicks, type WindowCycle } from '../../common/subtick-window-cycle';
@@ -7,7 +7,7 @@ import { OpenRange } from '../../data-types';
 import { mod } from '../../data-types/fraction';
 import type { Logger } from '../../common/logger';
 import type { StockRecording } from '../wake-ups/machine-stock';
-import { withFindProductionTrial } from '../run-log/find-production-preview';
+import { withFindProductionTrial, withdrawFindCheck } from '../run-log/find-production-preview';
 import { canonicalKey } from '../plan/canonical-key';
 import { currentRunMemo } from '../plan/run-backend';
 import { type TrialRun } from '../plan/unclocked-run-build';
@@ -26,6 +26,52 @@ const OUT_OF_LOOP_PHASE_STEP_TICKS = 4;
 /** Places in a row that have to pass before the windows out of a loop placed one a hand are put at the middle one */
 const OUT_OF_LOOP_PHASE_RUN = 3;
 
+/** Reused out-of-loop placement phases within one clock generation (`withReusedOutOfLoopPhases`). */
+let reused_out_of_loop_phases: Map<string, number> | undefined;
+
+export function withReusedOutOfLoopPhases<T>(work: () => T): T {
+    if (reused_out_of_loop_phases !== undefined) return work();
+    reused_out_of_loop_phases = new Map();
+    try {
+        return work();
+    } finally {
+        reused_out_of_loop_phases = undefined;
+    }
+}
+
+function proposalAt(proposal: Map<string, OutOfLoopWindows>, phase: number, window_cycle_ticks: number): Map<string, OutOfLoopWindows> {
+    return new Map(Array.from(proposal, ([id, it]) =>
+        [id, it.phase_slot === undefined ? it : { ...it, windows: OpenRange.reduceRanges(rotateRanges(it.windows, phase, window_cycle_ticks)) }] as const));
+}
+
+function withProposal(windows: Map<string, OpenRange[]>, placed: Map<string, OutOfLoopWindows>): Map<string, OpenRange[]> {
+    const candidate = new Map(windows);
+    for (const [id, it] of placed) {
+        candidate.set(id, it.windows);
+    }
+    return candidate;
+}
+
+function outOfLoopReuseKey(
+    config: TrialConfig,
+    proposal: Map<string, OutOfLoopWindows>,
+    window_cycle_ticks: number,
+    start_phases: number,
+    pickup_phase_cycles: boolean,
+    swings: FractionalSwings,
+): string | null {
+    return canonicalKey([
+        "out-of-loop-reuse",
+        config,
+        config[trial_wiring]?.memo_key,
+        window_cycle_ticks,
+        start_phases,
+        pickup_phase_cycles,
+        swings,
+        Array.from(proposal, ([id, it]) => [id, it.phase_slot ?? null]),
+    ]);
+}
+
 /**
  * The windows out of a loop that `loopInserterWindows` places one a hand (`phase_slot`) are moved together over their
  * slot, OUT_OF_LOOP_PHASE_STEP_TICKS at a time from where they open, and the clock with them is checked at each place (the
@@ -37,7 +83,7 @@ const OUT_OF_LOOP_PHASE_RUN = 3;
  * moved tick or a loss), so they open at tick 4.
  */
 function placedOutOfLoopWindows(
-    config: Config,
+    config: TrialConfig,
     windows: Map<string, OpenRange[]>,
     proposal: Map<string, OutOfLoopWindows>,
     window_cycle_ticks: number,
@@ -45,43 +91,56 @@ function placedOutOfLoopWindows(
     logger: Logger,
     pickup_phase_cycles: boolean,
     swings: FractionalSwings,
-): Map<string, OutOfLoopWindows> {
+): { placed: Map<string, OutOfLoopWindows>; picked: number | null } {
     const slot = Math.max(0, ...Array.from(proposal.values(), it => it.phase_slot ?? 0));
     if (slot === 0) {
-        return proposal;
+        return { placed: proposal, picked: null };
     }
-    const at = (phase: number) => new Map(Array.from(proposal, ([id, it]) =>
-        [id, it.phase_slot === undefined ? it : { ...it, windows: OpenRange.reduceRanges(rotateRanges(it.windows, phase, window_cycle_ticks)) }] as const));
-    const phases = Array.from({ length: Math.ceil(slot / OUT_OF_LOOP_PHASE_STEP_TICKS) }, (_, k) => k * OUT_OF_LOOP_PHASE_STEP_TICKS);
-    const passesAt = (phase: number) => {
-        const candidate = new Map(windows);
-        for (const [id, it] of at(phase)) {
-            candidate.set(id, it.windows);
+    const at = (phase: number) => proposalAt(proposal, phase, window_cycle_ticks);
+    const search = (): string | null => {
+        const phases = Array.from({ length: Math.ceil(slot / OUT_OF_LOOP_PHASE_STEP_TICKS) }, (_, k) => k * OUT_OF_LOOP_PHASE_STEP_TICKS);
+        const passesAt = (phase: number) => {
+            const candidate = withProposal(windows, at(phase));
+            const check = verifiedCheck("screen", config, candidate, window_cycle_ticks, logger, start_phases, undefined, FREE_RUNNING_CHECK_TICKS, undefined,
+                pickup_phase_cycles, "hands", swings).check;
+            return check.holds && check.failed_start_offset === undefined;
+        };
+        // in order, until OUT_OF_LOOP_PHASE_RUN places in a row pass: the middle one is the pick
+        const started = Date.now();
+        const passes: boolean[] = [];
+        for (const phase of phases) {
+            passes.push(passesAt(phase));
+            if (passes.length >= OUT_OF_LOOP_PHASE_RUN && passes.slice(-OUT_OF_LOOP_PHASE_RUN).every(it => it)) break;
         }
-        const check = verifiedCheck("screen", config, candidate, window_cycle_ticks, logger, start_phases, undefined, FREE_RUNNING_CHECK_TICKS, undefined,
-            pickup_phase_cycles, "hands", swings).check;
-        return check.holds && check.failed_start_offset === undefined;
+        // else the longest run of places that pass, around the slot, the first of the longest
+        let best: { from: number; length: number } | null = null;
+        for (let from = 0; from < passes.length; from++) {
+            const wraps = passes.length === phases.length && passes.some(it => !it);
+            if (!passes[from] || (from > 0 || wraps) && passes[(from - 1 + passes.length) % passes.length]) continue;
+            let length = 0;
+            while (length < passes.length && passes[(from + length) % passes.length] && (wraps || from + length < passes.length)) length++;
+            if (best === null || length > best.length) best = { from, length };
+        }
+        const picked = best === null ? null : phases[(best.from + Math.floor(best.length / 2)) % phases.length];
+        logger.log(`Loop enable windows placed one a hand: of the places every ${OUT_OF_LOOP_PHASE_STEP_TICKS} ticks of ${slot} tried (${passes.length}, `
+            + `${((Date.now() - started) / 1000).toFixed(1)} s), ` + (picked === null ? "none passes" : `${phases.filter((_, k) => passes[k]).join(", ")} pass; at ${picked}`));
+        return picked === null ? null : String(picked);
     };
-    // in order, until OUT_OF_LOOP_PHASE_RUN places in a row pass: the middle one is the pick
-    const started = Date.now();
-    const passes: boolean[] = [];
-    for (const phase of phases) {
-        passes.push(passesAt(phase));
-        if (passes.length >= OUT_OF_LOOP_PHASE_RUN && passes.slice(-OUT_OF_LOOP_PHASE_RUN).every(it => it)) break;
-    }
-    // else the longest run of places that pass, around the slot, the first of the longest
-    let best: { from: number; length: number } | null = null;
-    for (let from = 0; from < passes.length; from++) {
-        const wraps = passes.length === phases.length && passes.some(it => !it);
-        if (!passes[from] || (from > 0 || wraps) && passes[(from - 1 + passes.length) % passes.length]) continue;
-        let length = 0;
-        while (length < passes.length && passes[(from + length) % passes.length] && (wraps || from + length < passes.length)) length++;
-        if (best === null || length > best.length) best = { from, length };
-    }
-    const picked = best === null ? null : phases[(best.from + Math.floor(best.length / 2)) % phases.length];
-    logger.log(`Loop enable windows placed one a hand: of the places every ${OUT_OF_LOOP_PHASE_STEP_TICKS} ticks of ${slot} tried (${passes.length}, `
-        + `${((Date.now() - started) / 1000).toFixed(1)} s), ` + (picked === null ? "none passes" : `${phases.filter((_, k) => passes[k]).join(", ")} pass; at ${picked}`));
-    return picked === null ? proposal : at(picked);
+    const memo = currentRunMemo();
+    const exact_key = memo === undefined ? null : canonicalKey([
+        "out-of-loop-place",
+        config,
+        config[trial_wiring]?.memo_key,
+        window_cycle_ticks,
+        start_phases,
+        pickup_phase_cycles,
+        swings,
+        Array.from(windows, ([id, ranges]) => [id, ranges.map(r => [r.start_inclusive, r.end_inclusive])]),
+        Array.from(proposal, ([id, it]) => [id, it.phase_slot ?? null, it.windows.map(r => [r.start_inclusive, r.end_inclusive])]),
+    ]);
+    const raw = memo === undefined || exact_key === null ? search() : memo.judgement(exact_key, search);
+    const picked = raw === null ? null : Number(raw);
+    return { placed: picked === null ? proposal : at(picked), picked };
 }
 
 /**
@@ -111,6 +170,12 @@ export function trialWithLoopWindows(
     in_loop: boolean = true,
     /** How the clock's runs plan, as the clock was planned (`fractionalSwingsOf`) */
     swings: FractionalSwings = {},
+    /** Caller-owned shortcuts: deferred start phases on `run`, or an upper bound on wake-ups the caller will keep */
+    shortcuts?: {
+        start_phases_deferred?: boolean;
+        fewer_wake_ups_than?: number;
+        onDiscard?: () => void;
+    },
 ): {
     result: TrialRun;
     check: AsBuiltStabilityCheck;
@@ -127,61 +192,136 @@ export function trialWithLoopWindows(
     // a check that held is matched start phase for start phase; one that failed (tried as well, see
     // `checkedClock`) by the windows' own check holding from every start phase it runs
     const passesAsBefore = (check: AsBuiltStabilityCheck) => check.holds && check.failed_start_offset === undefined
-        && (!run.check.holds || check.start_phases_checked === run.check.start_phases_checked);
+        && (shortcuts?.start_phases_deferred === true || !run.check.holds || check.start_phases_checked === run.check.start_phases_checked);
     const checkOf = (candidate: Map<string, OpenRange[]>, what: string) => withFindProductionTrial(() => verifiedCheck("loop", config, candidate, window_cycle, logger, start_phases,
         (n, total) => report?.(`Checking the enable windows ${what}, clock start ${n}/${total}`), LOOP_WINDOW_CHECK_TICKS, undefined,
         pickup_phase_cycles, "wake-ups", swings));
-    let kept: (AsBuiltRun & { windows: Map<string, OpenRange[]>; item_names: Map<string, ItemRef[]>; in_loop_ids: string[] }) | null = null;
-    const out_of_loop = placedOutOfLoopWindows(config, windows, loopInserterWindows(config, window_cycle_ticks, run.stock, logger),
-        window_cycle_ticks, Math.min(start_phases, AS_BUILT_START_PHASES), logger, pickup_phase_cycles, swings);
-    if (out_of_loop.size > 0) {
-        const looped_windows = new Map(windows);
-        for (const [inserter_id, it] of out_of_loop) {
-            looped_windows.set(inserter_id, it.windows);
+    type KeptLoop = AsBuiltRun & { windows: Map<string, OpenRange[]>; item_names: Map<string, ItemRef[]>; in_loop_ids: string[] };
+    const resultOf = (final: KeptLoop) => {
+        const inserter_ids = Array.from(final.item_names.keys());
+        return {
+            result: final.result,
+            check: final.check,
+            stock: final.stock,
+            windows: final.windows,
+            loop_windows: {
+                inserter_ids,
+                window_count_without_loop_windows: inserter_ids.reduce((sum, id) => sum + (windows.get(id)?.length ?? 0), 0),
+                ...(final.in_loop_ids.length > 0 && { in_loop_ids: final.in_loop_ids }),
+            },
+            item_names: final.item_names,
+        };
+    };
+    const fewer_wake_ups_than = shortcuts?.fewer_wake_ups_than;
+    const tryInLoop = (current: KeptLoop | null): { kind: "kept"; kept: KeptLoop } | { kind: "discarded" } | { kind: "none" } => {
+        const base = current?.windows ?? windows;
+        const own = inLoopInserterWindows(config, window_cycle_ticks, base, new Set(current?.item_names.keys() ?? []), run.stock!, logger);
+        if (own.size === 0) return { kind: "none" };
+        const with_own = new Map(base);
+        for (const [inserter_id, it] of own) with_own.set(inserter_id, it.windows);
+        const fallback = current ?? run;
+        const fallback_can_win = fewer_wake_ups_than === undefined
+            || (fallback.check.holds && (fallback.check.wake_ups?.wake_ups_per_minute ?? Infinity) < fewer_wake_ups_than);
+        const own_run = fallback_can_win ? checkOf(with_own, "of the loop")
+            : withFindProductionTrial(() => verifiedCheck("loop", config, with_own, window_cycle, logger, start_phases,
+                (n, total) => report?.(`Checking the enable windows of the loop, clock start ${n}/${total}`), LOOP_WINDOW_CHECK_TICKS, undefined,
+                pickup_phase_cycles, "wake-ups", swings, wakeups => wakeups >= fewer_wake_ups_than));
+        if (own_run === null) return { kind: "discarded" };
+        const why = !passesAsBefore(own_run.check) ? "the as-built check with them does not pass as without"
+            : loopStockShortOf(config, windowRecords(with_own), window_cycle_ticks)
+                ?? loopWindowsMargin(config, with_own, [...own.keys(), ...(current?.item_names.keys() ?? [])], window_cycle_ticks, logger, pickup_phase_cycles, swings, report);
+        logger.log(`Loop enable windows of the loop's own inserters: ${why === null ? "kept" : `dropped, ${why}`}`);
+        if (why !== null) return { kind: "none" };
+        return {
+            kind: "kept",
+            kept: {
+                ...own_run, windows: with_own, in_loop_ids: Array.from(own.keys()),
+                item_names: new Map([...(current?.item_names ?? []), ...Array.from(own, ([inserter_id, it]) => [inserter_id, it.items] as const)]),
+            },
+        };
+    };
+    let kept: KeptLoop | null = null;
+    const proposal = loopInserterWindows(config, window_cycle_ticks, run.stock, logger);
+    const place_phases = Math.min(start_phases, AS_BUILT_START_PHASES);
+    const slot = Math.max(0, ...Array.from(proposal.values(), it => it.phase_slot ?? 0));
+    const reuse_key = slot > 0 && reused_out_of_loop_phases !== undefined
+        ? outOfLoopReuseKey(config, proposal, window_cycle_ticks, place_phases, pickup_phase_cycles, swings)
+        : null;
+    const hinted_phase = reuse_key === null ? undefined : reused_out_of_loop_phases?.get(reuse_key);
+    let hint_failed = false;
+    if (hinted_phase !== undefined) {
+        const hinted = proposalAt(proposal, hinted_phase, window_cycle_ticks);
+        const hinted_windows = withProposal(windows, hinted);
+        const item_names = new Map(Array.from(hinted, ([inserter_id, it]) => [inserter_id, it.items]));
+        // When `fewer_wake_ups_than` is set, defer the reused phase's shifted and moving-pickup starts until either
+        // `in_loop` accepts (which runs its own full starts + pickups + margin) or `hinted_run` itself can win.
+        const defer_hint = in_loop && fewer_wake_ups_than !== undefined;
+        const hinted_run = defer_hint
+            ? withFindProductionTrial(() => verifiedCheck("loop", config, hinted_windows, window_cycle, logger, start_phases,
+                (n, total) => report?.(`Checking the enable windows out of the loop, clock start ${n}/${total}`), LOOP_WINDOW_CHECK_TICKS, undefined,
+                pickup_phase_cycles, "wake-ups", swings, "long-run"))
+            : checkOf(hinted_windows, "out of the loop");
+        if (!defer_hint && passesAsBefore(hinted_run.check)) {
+            logger.log(`Loop enable windows placed one a hand: reused at ${hinted_phase}`);
+            logger.log("Loop enable windows: kept");
+            kept = { ...hinted_run, windows: hinted_windows, in_loop_ids: [], item_names };
+        } else if (defer_hint && hinted_run.check.holds) {
+            const hint_kept: KeptLoop = { ...hinted_run, windows: hinted_windows, in_loop_ids: [], item_names };
+            const hint_can_win = (hinted_run.check.wake_ups?.wake_ups_per_minute ?? Infinity) < fewer_wake_ups_than;
+            const own_res = tryInLoop(hint_kept);
+            if (own_res.kind === "kept") {
+                logger.log(`Loop enable windows placed one a hand: reused at ${hinted_phase}`);
+                logger.log("Loop enable windows: kept");
+                return resultOf(own_res.kept);
+            }
+            if (own_res.kind === "discarded" || !hint_can_win) {
+                withdrawFindCheck(hinted_run.check, "dropped");
+                shortcuts?.onDiscard?.();
+                return null;
+            }
+            const completed = withFindProductionTrial(() => completedAsBuiltCheck(config, hinted_windows, window_cycle_ticks, logger,
+                hinted_run, start_phases, LOOP_WINDOW_CHECK_TICKS, swings, pickup_phase_cycles));
+            if (passesAsBefore(completed.check)) {
+                logger.log(`Loop enable windows placed one a hand: reused at ${hinted_phase}`);
+                logger.log("Loop enable windows: kept");
+                return resultOf({ ...completed, windows: hinted_windows, in_loop_ids: [], item_names });
+            }
+            withdrawFindCheck(completed.check, "dropped");
+            hint_failed = true;
+        } else {
+            withdrawFindCheck(hinted_run.check, "dropped");
+            hint_failed = true;
         }
-        const looped_run = checkOf(looped_windows, "out of the loop");
-        const passes = passesAsBefore(looped_run.check);
-        logger.log(`Loop enable windows: ${passes ? "kept" : "dropped, the as-built check with them does not pass as without"}`);
-        if (passes) {
-            kept = { ...looped_run, windows: looped_windows, in_loop_ids: [],
-                item_names: new Map(Array.from(out_of_loop, ([inserter_id, it]) => [inserter_id, it.items])) };
+    }
+    if (kept === null && proposal.size > 0) {
+        const { placed: out_of_loop, picked } = placedOutOfLoopWindows(config, windows, proposal,
+            window_cycle_ticks, place_phases, logger, pickup_phase_cycles, swings);
+        if (picked !== null && reuse_key !== null) {
+            reused_out_of_loop_phases?.set(reuse_key, picked);
+        }
+        if (hint_failed && (picked ?? 0) === hinted_phase) {
+            logger.log("Loop enable windows: dropped, the as-built check with them does not pass as without");
+        } else if (out_of_loop.size > 0) {
+            const looped_windows = withProposal(windows, out_of_loop);
+            const looped_run = checkOf(looped_windows, "out of the loop");
+            const passes = passesAsBefore(looped_run.check);
+            logger.log(`Loop enable windows: ${passes ? "kept" : "dropped, the as-built check with them does not pass as without"}`);
+            if (passes) {
+                kept = { ...looped_run, windows: looped_windows, in_loop_ids: [],
+                    item_names: new Map(Array.from(out_of_loop, ([inserter_id, it]) => [inserter_id, it.items])) };
+            }
         }
     }
     if (in_loop) {
-        const base = kept?.windows ?? windows;
-        const own = inLoopInserterWindows(config, window_cycle_ticks, base, new Set(kept?.item_names.keys() ?? []), run.stock, logger);
-        if (own.size > 0) {
-            const with_own = new Map(base);
-            for (const [inserter_id, it] of own) {
-                with_own.set(inserter_id, it.windows);
-            }
-            const own_run = checkOf(with_own, "of the loop");
-            const why = !passesAsBefore(own_run.check) ? "the as-built check with them does not pass as without"
-                : loopStockShortOf(config, windowRecords(with_own), window_cycle_ticks)
-                    ?? loopWindowsMargin(config, with_own, [...own.keys(), ...(kept?.item_names.keys() ?? [])], window_cycle_ticks, logger, pickup_phase_cycles, swings, report);
-            logger.log(`Loop enable windows of the loop's own inserters: ${why === null ? "kept" : `dropped, ${why}`}`);
-            if (why === null) {
-                kept = { ...own_run, windows: with_own, in_loop_ids: Array.from(own.keys()),
-                    item_names: new Map([...(kept?.item_names ?? []), ...Array.from(own, ([inserter_id, it]) => [inserter_id, it.items] as const)]) };
-            }
+        const own_res = tryInLoop(kept);
+        if (own_res.kind === "discarded") {
+            if (kept !== null) withdrawFindCheck(kept.check, "dropped");
+            shortcuts?.onDiscard?.();
+            return null;
         }
+        if (own_res.kind === "kept") kept = own_res.kept;
     }
-    if (kept === null) {
-        return null;
-    }
-    const inserter_ids = Array.from(kept.item_names.keys());
-    return {
-        result: kept.result,
-        check: kept.check,
-        stock: kept.stock,
-        windows: kept.windows,
-        loop_windows: {
-            inserter_ids,
-            window_count_without_loop_windows: inserter_ids.reduce((sum, id) => sum + (windows.get(id)?.length ?? 0), 0),
-            ...(kept.in_loop_ids.length > 0 && { in_loop_ids: kept.in_loop_ids }),
-        },
-        item_names: kept.item_names,
-    };
+    return kept === null ? null : resultOf(kept);
 }
 
 /**

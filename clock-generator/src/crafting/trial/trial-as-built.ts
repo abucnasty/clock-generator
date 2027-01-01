@@ -19,7 +19,7 @@ import { runOfOneCopyForLog } from '../run-log/one-copy-log';
 import { withTickPurpose } from '../run-log/tick-ledger';
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockBuildInputs, clockSeamInputs, firstClockSpan, startPhaseProofOn } from './trial-core';
 import { clock_run_proof, firstSpanCycles, type AsBuiltStabilityCheck } from "../assessment";
-import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, measuredAmountOf, withLongRunsEndedWhereTheyFail } from './trial-long-run';
+import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, longRunsEndWhereTheyFail, measuredAmountOf, withLongRunsEndedWhereTheyFail } from './trial-long-run';
 import { exhaustiveStartPhases, overItsCycle, startShiftsOf } from './trial-start-phases';
 import { rateInterval, sampledOffsetsOf, type StartTrace } from '../search/verification/coverage';
 import { bindJudgment, belongsToJudgment, inheritedInterval } from '../search/verification/provenance';
@@ -140,32 +140,8 @@ function executeAsBuiltCheck(
     copyDefined(check, result.stability_check, check.holds ? ["export_shortfalls"] : ["full_output_chests", "export_shortfalls", "container_deadlock_risk"]);
     // a final check (one with a long run) holds each start it measures to the strict amount; a quick trial screens
     const strict = long_run_ticks > 0;
+    const reuse_pickups = passed !== undefined && (!strict || passed.long_run_ticks > 0);
     let stock: StockRecording | undefined;
-    if (check.holds) for (const phases of movingPickupPhaseStarts(config)) {
-        trace?.pickups.push({
-            phases: Object.fromEntries(Array.from(phases, ([id, pair]) => [id, [pair[0], pair[1]] as const] as const)),
-            reused: passed !== undefined && (!strict || passed.long_run_ticks > 0),
-        });
-        // the handed-over check asked from this start and it held; under the strict amount only a final check's start
-        // is taken over by a final check, since a quick trial's held without the amount
-        if (passed !== undefined && (!strict || passed.long_run_ticks > 0)) {
-            check.pickup_phase_starts_checked = (check.pickup_phase_starts_checked ?? 0) + 1;
-            continue;
-        }
-        const shifted = withTickPurpose("start_phase", () => firstClockSpan(config, decider_windows, window_cycle_ticks, logger,
-            {...swings, moving_pickup_phases: phases, factorio_states: false, ...(pickup_phase_cycles && {disturbance_trial:
-                {loss: {kind: "none"}, window_cycle_ticks, expected_output_items: result.stability_check.expected_output_items}})}));
-        check.pickup_phase_starts_checked = (check.pickup_phase_starts_checked ?? 0) + 1;
-        const judged = overItsCycle(shifted);
-        const amount = strict ? measuredAmountOf(judged) : null;
-        if (!judged.holds || amount?.target_production.valid === false) {
-            recordFailure(check, judged, amount, { failed_pickup_phases: Object.fromEntries(phases) }, {
-                full_output_chests: shifted.stability_check.full_output_chests,
-                export_shortfalls: shifted.stability_check.export_shortfalls ?? judged.export_shortfalls,
-            });
-            break;
-        }
-    }
     if (check.holds) {
         if (passed !== undefined && passed.long_run_ticks === long_run_ticks) {
             if (trace) {
@@ -198,7 +174,7 @@ function executeAsBuiltCheck(
                 // the run is not whole: that it failed is all the check takes from it, no stock, wake-ups, output or proof
                 check.holds = false;
                 return afterTheLongRun(config, decider_windows, window_cycle_ticks, logger, start_phases, report, long_run_ticks,
-                    { result, check }, swings, undefined, trace);
+                    { result, check }, swings, undefined, trace, pickup_phase_cycles, reuse_pickups);
             }
             observeFindProduction(check, config, swings.exact_window_cycle ?? window_cycle_ticks, decider_windows, long_run);
             if (strict && orbitJudgingOn()) {
@@ -262,6 +238,12 @@ function executeAsBuiltCheck(
             if (trace) {
                 trace.mode = "retained";
                 trace.effective_phases = start_phases;
+                for (const phases of movingPickupPhaseStarts(config)) {
+                    trace.pickups.push({
+                        phases: Object.fromEntries(Array.from(phases, ([id, pair]) => [id, [pair[0], pair[1]] as const] as const)),
+                        reused: true,
+                    });
+                }
             }
             const retained = { ...passed.run.check, confirmation_cut: cut };
             carryFindPreview(passed.run.check, retained);
@@ -277,7 +259,7 @@ function executeAsBuiltCheck(
         if (long_run_ticks > 0 && start_phases === FULL_CHECK_START_PHASES && passed_ticks === 0) sampled_start_owner = result;
     }
     return afterTheLongRun(config, decider_windows, window_cycle_ticks, logger, start_phases, report, long_run_ticks,
-        { result, check, stock }, swings, sampled_start_owner, trace);
+        { result, check, stock }, swings, sampled_start_owner, trace, pickup_phase_cycles, reuse_pickups);
 }
 
 /** The count of the start phases a check reports its progress against (see runAsBuiltCheck) */
@@ -294,11 +276,12 @@ function startPhaseTotalOf(window_cycle_ticks: number, counter: SubtickWindowCyc
 export function completedAsBuiltCheck(
     config: Config, decider_windows: Map<string, OpenRange[]>, window_cycle_ticks: number, logger: Logger,
     run: AsBuiltRun, start_phases = AS_BUILT_START_PHASES, long_run_ticks = FREE_RUNNING_CHECK_TICKS, swings: FractionalSwings = {},
+    pickup_phase_cycles = false,
 ): AsBuiltRun {
     const owner = recording();
     if (owner) {
         const source = sourceOf(run, true);
-        const controls = controlSnapshot(decider_windows, window_cycle_ticks, swings);
+        const controls = controlSnapshot(decider_windows, window_cycle_ticks, swings, pickup_phase_cycles);
         const prior = source?.observation;
         if (source?.config === config && source.controls === controls && prior && prior.trace.long_run_ticks === long_run_ticks
             && (!run.check.holds || prior.trace.mode === "long_run_only")) {
@@ -306,20 +289,20 @@ export function completedAsBuiltCheck(
                 { kind: "continue", phases: start_phases, ticks: long_run_ticks, wait: activeOutputSwingPass(config)?.wait },
                 prior.plan.proposal, prior);
             const result = observedCompletedAsBuiltCheck(prior, config, decider_windows, window_cycle_ticks,
-                logger, run, start_phases, long_run_ticks, swings);
+                logger, run, start_phases, long_run_ticks, swings, pickup_phase_cycles);
             if (result.run !== run) recordStarts(plan, result, config, controls, run);
             return result.run;
         }
         owner.emit({ kind: "gap", reason: "unbound continuation" });
     }
-    return finishCheck(undefined, config, decider_windows, window_cycle_ticks, logger, run, start_phases, long_run_ticks, swings);
+    return finishCheck(undefined, config, decider_windows, window_cycle_ticks, logger, run, start_phases, long_run_ticks, swings, pickup_phase_cycles);
 }
 
 /** Continue only the exact long-run result captured by this attempt. Do not attach an earlier trace by ID. */
 export function observedCompletedAsBuiltCheck(
     observation: ReturnType<typeof observedAsBuiltCheck>, ...args: Parameters<typeof completedAsBuiltCheck>
 ) {
-    const [, , period, , prior, phases = AS_BUILT_START_PHASES, ticks = FREE_RUNNING_CHECK_TICKS, swings] = args;
+    const [, , period, , prior, phases = AS_BUILT_START_PHASES, ticks = FREE_RUNNING_CHECK_TICKS, swings, pickup_phase_cycles = false] = args;
     if (observation.run !== prior || !belongsToJudgment(prior.check, observation.trace)) {
         throw new Error("Completion requires the original observed judgment");
     }
@@ -335,10 +318,9 @@ export function observedCompletedAsBuiltCheck(
         throw new Error("Completion changed the observed counter");
     }
     const trace: StartTrace = {
-        period, long_run_ticks: ticks, pickup_phase_cycles: source.pickup_phase_cycles,
+        period, long_run_ticks: ticks, pickup_phase_cycles: source.pickup_phase_cycles || pickup_phase_cycles,
         mode: "initial", counter, requested_phases: phases,
-        pickups: source.pickups.map(p => ({ reused: true, phases: p.phases && Object.fromEntries(
-            Object.entries(p.phases).map(([id, pair]) => [id, [pair[0], pair[1]] as const] as const)) })),
+        pickups: [],
         ...(source.interval && { interval: { ...source.interval } }),
         requested_offsets: sampledOffsetsOf(period, counter, phases), judged_offsets: [0],
         reused_first_span: true, reused_long_run: true,
@@ -358,13 +340,14 @@ function finishCheck(
     start_phases: number = AS_BUILT_START_PHASES,
     long_run_ticks: number = FREE_RUNNING_CHECK_TICKS,
     swings: FractionalSwings = {},
+    pickup_phase_cycles: boolean = false,
 ): AsBuiltRun {
     if (!run.check.holds) return run;
     // what follows sets and deletes fields of the check, never inside one
     const check = { ...run.check };
     carryFindPreview(run.check, check);
     return afterTheLongRun(config, withChestDrillWindows(config, decider_windows, window_cycle_ticks), window_cycle_ticks, logger, start_phases, undefined,
-        long_run_ticks, { ...run, check }, swings, undefined, trace);
+        long_run_ticks, { ...run, check }, swings, undefined, trace, pickup_phase_cycles, false);
 }
 
 /**
@@ -384,7 +367,49 @@ function afterTheLongRun(
     swings: FractionalSwings,
     sampled_start_owner?: TrialRun,
     trace?: StartTrace,
+    pickup_phase_cycles: boolean = false,
+    reuse_pickups: boolean = false,
 ): AsBuiltRun {
+    const checkPickups = () => {
+        for (const phases of movingPickupPhaseStarts(config)) {
+            trace?.pickups.push({
+                phases: Object.fromEntries(Array.from(phases, ([id, pair]) => [id, [pair[0], pair[1]] as const] as const)),
+                reused: reuse_pickups,
+            });
+            if (reuse_pickups) {
+                check.pickup_phase_starts_checked = (check.pickup_phase_starts_checked ?? 0) + 1;
+                continue;
+            }
+            const shifted = withTickPurpose("start_phase", () => firstClockSpan(config, decider_windows, window_cycle_ticks, logger,
+                { ...swings, moving_pickup_phases: phases, factorio_states: false, ...(pickup_phase_cycles && { disturbance_trial:
+                    { loss: { kind: "none" }, window_cycle_ticks, expected_output_items: result.stability_check.expected_output_items } }) }));
+            check.pickup_phase_starts_checked = (check.pickup_phase_starts_checked ?? 0) + 1;
+            const judged = overItsCycle(shifted);
+            const amount = strict ? measuredAmountOf(judged) : null;
+            if (!judged.holds || amount?.target_production.valid === false) {
+                withdrawFindCheck(check, "start failed");
+                // A failed pickup start reads identically to failing before the long run and shifted starts.
+                delete check.wake_ups;
+                delete check.counters;
+                delete check.results_taken;
+                delete check.target_production;
+                delete check.output_basis;
+                delete check.output_reason;
+                delete check.full_output_chests;
+                delete check.export_shortfalls;
+                delete check.failed_start_offset;
+                if (trace) delete trace.interval;
+                check.start_phases_checked = 1;
+                check[clock_run_proof] = { part: "first_span", status: "sampled", window_cycles: firstSpanCycles(result.stability_check) };
+                recordFailure(check, judged, amount, { failed_pickup_phases: Object.fromEntries(phases) }, {
+                    full_output_chests: shifted.stability_check.full_output_chests,
+                    export_shortfalls: shifted.stability_check.export_shortfalls ?? judged.export_shortfalls,
+                });
+                return false;
+            }
+        }
+        return true;
+    };
     const counter = wholeCounterOf(window_cycle_ticks, swings.exact_window_cycle);
     const start_shifts = startShiftsOf(window_cycle_ticks, counter, start_phases);
     const total = startPhaseTotalOf(window_cycle_ticks, counter, start_phases);
@@ -395,6 +420,9 @@ function afterTheLongRun(
         trace.exhaustive_requested = prove_phases;
     }
     if (!check.holds) {
+        if (check.first_check_failed !== true && !longRunsEndWhereTheyFail() && !checkPickups()) {
+            return { result, check, stock };
+        }
         check.failed_start_offset = 0;
         withdrawFindCheck(check, "start failed");
         return { result, check, stock };
@@ -430,6 +458,7 @@ function afterTheLongRun(
                     }
                 }
             }
+            if (check.holds) checkPickups();
             return { result, check, stock };
         }
     }
@@ -465,6 +494,7 @@ function afterTheLongRun(
             break;
         }
     }
+    if (check.holds) checkPickups();
     return { result, check, stock };
 }
 

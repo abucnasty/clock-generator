@@ -11,6 +11,7 @@ import type { StockRecording } from '../wake-ups/machine-stock';
 import { clockOfPlan, exportClock } from '../plan/unclocked-run';
 import { unclockedRun } from '../plan/unclocked-run-build';
 import { type BlueprintGenerationResult, type FractionalSwings, type GenerateClockOptions, withTrialWiring } from '../plan/unclocked-run-types';
+import { canonicalKey } from '../plan/canonical-key';
 import { costKey } from '../search';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { clockWindowsOf, type ClockWindow, type WindowRange } from '../run-log/timetable';
@@ -54,6 +55,22 @@ interface TightenVerifiedClockInput {
     needs_proven_long_run?: boolean;
     /** Refuses a narrower clock that passed every other check of its screen */
     refuses?: (windows: SerializableClockWindows) => boolean;
+    /** Exact screen and confirmation memo shared across the late-opening branches of one tightening search only */
+    search_memo?: TightenSearchMemo;
+}
+
+type ScreenedMemoEntry =
+    | { kind: "full"; run: AsBuiltRun; cost: number }
+    | { kind: "failed" }
+    | { kind: "discarded"; cost: number };
+
+interface TightenSearchMemo {
+    screens: Map<string, ScreenedMemoEntry>;
+    confirms: Map<string, AsBuiltRun>;
+}
+
+function newTightenSearchMemo(): TightenSearchMemo {
+    return { screens: new Map(), confirms: new Map() };
 }
 
 
@@ -165,8 +182,8 @@ export function tightenWithRetention(input: TightenVerifiedClockInput, keep: Kee
 }
 
 /** Shared confirmation context for both live screened passes and prescreened checkpoints reused across workers. */
-function confirmationContext({ config, selected, options, logger, original, legacy_export }:
-    Pick<TightenVerifiedClockInput, "config" | "selected" | "options" | "logger" | "original" | "legacy_export">) {
+function confirmationContext({ config, selected, options, logger, original, legacy_export, search_memo }:
+    Pick<TightenVerifiedClockInput, "config" | "selected" | "options" | "logger" | "original" | "legacy_export" | "search_memo">) {
     const { period, clock_windows } = selected;
     const proven = original ?? clock_windows;
     const screen_phases = screenPhasesOf(period);
@@ -257,8 +274,16 @@ function confirmationContext({ config, selected, options, logger, original, lega
                 throw error;
             }
         }
-        const confirmation = verifiedCheck("confirm", build, windowMap(windows), period, logger, FULL_CHECK_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS,
-            prior === undefined ? undefined : { run: prior, long_run_ticks: FREE_RUNNING_CHECK_TICKS }, observed, "wake-ups", swings);
+        const confirm_key = search_memo === undefined ? null : canonicalKey([
+            "tighten-confirm", planned, selected.wired_inserters, selected.unused_machines ?? null, period, swings, observed,
+            FULL_CHECK_START_PHASES, FREE_RUNNING_CHECK_TICKS, windows,
+        ]);
+        let confirmation = confirm_key === null ? undefined : search_memo?.confirms.get(confirm_key);
+        if (confirmation === undefined) {
+            confirmation = verifiedCheck("confirm", build, windowMap(windows), period, logger, FULL_CHECK_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS,
+                prior === undefined ? undefined : { run: prior, long_run_ticks: FREE_RUNNING_CHECK_TICKS }, observed, "wake-ups", swings);
+            if (confirm_key !== null) search_memo?.confirms.set(confirm_key, confirmation);
+        }
         if (!passes(confirmation)) return null;
         plan ??= unclockedRun(planned, { ...options, ...swings, logger });
         if (plan.run.duration.ticks !== period) return null;
@@ -276,11 +301,11 @@ function confirmationContext({ config, selected, options, logger, original, lega
 
 /** Screens the narrower clocks of one pass and confirms none of them; null where no narrower clock screens well. */
 function screenPass({ config, selected, options, logger, recorded, original, legacy_export, late_openings = true, onLateOpenings,
-    onCapture, inherits_slice_three = false, keeps_best_run = false, refuses,
+    onCapture, inherits_slice_three = false, keeps_best_run = false, refuses, search_memo,
     needs_proven_long_run: asked_for_proof = false }: Omit<TightenVerifiedClockInput, "accept">, keep: KeepTightening): ScreenedPass | null {
     const { period, clock_windows } = selected;
     if (!Number.isInteger(period) || period <= 0 || selected.wake_ups <= 0 || !selected.as_built_holds || isFluidSetpoint(config)) return null;
-    const ctx = confirmationContext({ config, selected, options, logger, original, legacy_export });
+    const ctx = confirmationContext({ config, selected, options, logger, original, legacy_export, search_memo });
     const { proven, screen_phases, swings, planned, build, observed, edgeIsSafe, confirmOne } = ctx;
     const input = (windows: SerializableClockWindows, phases: number) =>
         [build, windowMap(windows), period, logger, phases, undefined, FREE_RUNNING_CHECK_TICKS, undefined, observed, "wake-ups", swings] as const;
@@ -312,23 +337,65 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
     const screened_runs = new Map<SerializableClockWindows, AsBuiltRun>();
     const checkpoints = screenTightening(clock_windows, groups, baseline_cost, (candidate, below) => {
         if (!keepsDeciderGroups(deciders, deciderGroupsOf(candidate, selected.wired_inserters, selected.unplanned_inserter_clocks))) return null;
-        const discardOnCost = tighteningScreen(below, keep);
-        let passed_cheap_checks = false;
-        const run = verifiedCheck("screen", ...input(candidate, screen_phases), (wakeups, long_run) => {
-            if (discardOnCost(wakeups)) return true;
-            passed_cheap_checks = passesCheapChecks(candidate, long_run, costKey({ wake_ups_per_minute: wakeups }));
-            return !passed_cheap_checks;
-        });
-        if (!run?.check.holds || run.check.wake_ups === undefined) return null;
-        const cost = costKey(run.check.wake_ups);
-        if (!keep(cost, below) || !(passed_cheap_checks || passesCheapChecks(candidate, run, cost))) return null;
-        if (cost === 0) {
-            const margin = marginOf(proven, candidate, period);
-            if (margin === null) return null;
-            const proof = verifiedCheck("screen", ...input(margin, screen_phases));
-            if (!proof.check.holds || proof.check.wake_ups?.wake_ups_per_minute !== 0 || !edgeIsSafe(margin, proof, false)) return null;
+        const memo_key = search_memo === undefined ? null : canonicalKey([
+            "tighten-screen", planned, selected.wired_inserters, selected.unused_machines ?? null, period, swings, observed,
+            screen_phases, FREE_RUNNING_CHECK_TICKS, proven, clock_windows, candidate,
+        ]);
+        const cached = memo_key === null ? undefined : search_memo?.screens.get(memo_key);
+        let run: AsBuiltRun | null;
+        let cost: number;
+        if (cached?.kind === "failed" || (cached?.kind === "discarded" && !keep(cached.cost, below))) return null;
+        if (cached?.kind === "full") {
+            if (!keep(cached.cost, below)) return null;
+            run = cached.run;
+            cost = cached.cost;
+        } else {
+            const discardOnCost = tighteningScreen(below, keep);
+            let passed_cheap_checks = false;
+            let discarded_cost: number | undefined;
+            run = verifiedCheck("screen", ...input(candidate, screen_phases), (wakeups, long_run) => {
+                discarded_cost = undefined;
+                if (discardOnCost(wakeups)) {
+                    discarded_cost = costKey({ wake_ups_per_minute: wakeups });
+                    return true;
+                }
+                passed_cheap_checks = passesCheapChecks(candidate, long_run, costKey({ wake_ups_per_minute: wakeups }));
+                return !passed_cheap_checks;
+            });
+            if (run === null) {
+                if (memo_key !== null) {
+                    search_memo?.screens.set(memo_key, discarded_cost !== undefined ? { kind: "discarded", cost: discarded_cost } : { kind: "failed" });
+                }
+                return null;
+            }
+            if (!run.check.holds || run.check.wake_ups === undefined) {
+                if (memo_key !== null) search_memo?.screens.set(memo_key, { kind: "failed" });
+                return null;
+            }
+            cost = costKey(run.check.wake_ups);
+            if (!passed_cheap_checks && !passesCheapChecks(candidate, run, cost)) {
+                if (memo_key !== null) search_memo?.screens.set(memo_key, { kind: "failed" });
+                return null;
+            }
+            if (cost === 0) {
+                const margin = marginOf(proven, candidate, period);
+                if (margin === null) {
+                    if (memo_key !== null) search_memo?.screens.set(memo_key, { kind: "failed" });
+                    return null;
+                }
+                const proof = verifiedCheck("screen", ...input(margin, screen_phases));
+                if (!proof.check.holds || proof.check.wake_ups?.wake_ups_per_minute !== 0 || !edgeIsSafe(margin, proof, false)) {
+                    if (memo_key !== null) search_memo?.screens.set(memo_key, { kind: "failed" });
+                    return null;
+                }
+            }
+            if (refuses?.(candidate)) {
+                if (memo_key !== null) search_memo?.screens.set(memo_key, { kind: "failed" });
+                return null;
+            }
+            if (memo_key !== null) search_memo?.screens.set(memo_key, { kind: "full", run, cost });
+            if (!keep(cost, below)) return null;
         }
-        if (refuses?.(candidate)) return null;
         if (keeps_best_run && run.stock !== undefined && [...best_runs.values()].every(it => cost <= it.cost)) {
             for (const [windows, it] of best_runs) if (cost < it.cost) best_runs.delete(windows);
             best_runs.set(candidate, { cost, run: { stock: run.stock, check: run.check } });
@@ -415,12 +482,13 @@ export function tightenInPasses<T>(input: Omit<TightenVerifiedClockInput, "recor
     }
     let late = false;
     let captured: RecordedCapture | undefined;
-    const without = passesOf(input, acceptOf, nextOf, { late_openings: false, onLateOpenings: () => { late = true; },
+    const with_memo = { ...input, search_memo: newTightenSearchMemo() };
+    const without = passesOf(with_memo, acceptOf, nextOf, { late_openings: false, onLateOpenings: () => { late = true; },
         onCapture: capture => { captured ??= capture; } });
     if (!late || (without !== null && wakeUpsOf(without) <= 0)) return without?.value ?? null;
     let with_late: { value: T; wake_ups?: number } | null = null;
     try {
-        with_late = passesOf(input, acceptOf, nextOf, { late_openings: true }, captured);
+        with_late = passesOf(with_memo, acceptOf, nextOf, { late_openings: true }, captured);
     } catch (error) {
         if (!(error instanceof EntityRouteError)) throw error;
     }
@@ -440,14 +508,15 @@ export function preTightenInPasses<T>(input: Omit<TightenVerifiedClockInput, "re
     const wakeUpsOf = ({ value, wake_ups }: { value: T; wake_ups?: number }) => shippedWakeUpsOf?.(value) ?? nextOf(value)?.wake_ups ?? wake_ups ?? 0;
     let late = false;
     let captured: RecordedCapture | undefined;
-    const without = screenBranch(input, { late_openings: false, onLateOpenings: () => { late = true; },
+    const with_memo = { ...input, search_memo: newTightenSearchMemo() };
+    const without = screenBranch(with_memo, { late_openings: false, onLateOpenings: () => { late = true; },
         onCapture: capture => { captured ??= capture; } });
     const zero_without = without?.confirm(acceptOf, nextOf, 1) ?? null;
     if (zero_without !== null && wakeUpsOf(zero_without) <= 0) return { value: zero_without.value };
     let with_late: ScreenedBranch | null = null;
     if (late) {
         try {
-            with_late = screenBranch(input, { late_openings: true }, captured);
+            with_late = screenBranch(with_memo, { late_openings: true }, captured);
         } catch (error) {
             if (!(error instanceof EntityRouteError)) throw error;
         }

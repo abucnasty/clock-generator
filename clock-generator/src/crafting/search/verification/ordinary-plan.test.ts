@@ -217,10 +217,10 @@ it("treats missing proof, lost layout and skipped suffix separately from wrong r
 });
 
 
-function failure(plan: OrdinaryPlan, changes: Partial<StartTrace>, offset: number) {
+function failure(plan: OrdinaryPlan, changes: Partial<StartTrace>, offset?: number) {
     const row = observation(plan, changes);
     row.run.check.holds = false;
-    row.run.check.failed_start_offset = offset;
+    if (offset !== undefined) row.run.check.failed_start_offset = offset;
     return row;
 }
 
@@ -246,7 +246,7 @@ it("stops at the failing pickup and verifies its exact unreused phases", () => {
         throw Error("past failed pickup");
     } });
     const phases = { arm: [1,2] as const };
-    const row = failure(p, { mode: "initial", judged_offsets: [0], pickups: [{ phases, reused: false }] }, 0);
+    const row = failure(p, { mode: "initial", judged_offsets: [0], pickups: [{ phases, reused: false }] });
     row.run.check.failed_pickup_phases = phases;
     expect(compareStarts(p, row)).toBe("failed");
     row.run.check.failed_pickup_phases = { arm: [2,1] };
@@ -283,18 +283,19 @@ it("validates a counter proof that stopped at the first failing physical tick", 
     expect(compareStarts(plan, row)).toBe("different");
 });
 
-it("requires a strict nullable screen with complete pickups before discard", () => {
+it("requires a strict nullable screen with pickups deferred before discard", () => {
     const plan = api.ordinaryPlan(request, "full", { kind: "screen", ticks: 36000, phases: 12, discard_after_long_run: true },
         { ...proposal, pickups: () => [new Map([["arm", [1,2] as const]])] });
     const trace = observation(plan, { ...sample, ...early, mode: "discarded", interval: { first_tick: 1, end_tick: 100 },
-        pickups: [{ phases: { arm: [1,2] }, reused: false }] }).trace;
+        pickups: [] }).trace;
     const row = { plan, trace, run: null };
     expect(compareStarts(plan, row)).toBe("discarded");
     trace.exhaustive_requested = false;
     expect(compareStarts(plan, row)).toBe("different");
     trace.exhaustive_requested = undefined;
-    trace.pickups = [];
+    trace.pickups = [{ phases: { arm: [1,2] }, reused: false }];
     expect(compareStarts(plan, row)).toBe("different");
+    trace.pickups = [];
     const quick = api.ordinaryPlan(request, "find", { kind: "quick", discard_after_long_run: true }, proposal);
     expect(compareStarts(quick, { plan: quick, run: null, trace: { ...trace, long_run_ticks: 0 } })).toBe("different");
 });
@@ -401,7 +402,7 @@ it("allows a strict pickup failure after a quick pass but not a failed reused pi
     const quick = api.ordinaryPlan(request, "find", { kind: "quick", wait: 3 }, moving);
     const source = observation(quick, { ...sample, long_run_ticks: 0, pickups });
     const plan = api.ordinaryPlan(request, "find", pass, moving, source);
-    const row = failure(plan, { mode: "initial", judged_offsets: [0], pickups }, 0);
+    const row = failure(plan, { mode: "initial", judged_offsets: [0], pickups });
     row.run.check.failed_pickup_phases = phases;
     expect(compareStarts(plan, row)).toBe("failed");
     row.trace.pickups = [{ phases, reused: true }];

@@ -15,7 +15,7 @@ import { currentReusableShortStarts } from "./run-memo";
 import { checkedClock, clockWindowsForExport } from "./unclocked-run";
 import { measureShortStart, runBuild, trialRunOf, type TrialRun, type UnclockedRun } from "./unclocked-run-build";
 import type { PlannedClock } from "./unclocked-run";
-import type { BuildRun, GenerateClockOptions } from "./unclocked-run-types";
+import type { BlueprintGenerationResult, BuildRun, GenerateClockOptions } from "./unclocked-run-types";
 
 type Stage = "planning" | "replay";
 type Recording = Pick<TrialRun, "machine_stock" | "timeline_recording">;
@@ -397,7 +397,11 @@ export function checkTaktDraftWindows(plan: UnclockedRun, windows: Map<string, O
 
 /** Check the proposed windows before ordinary confirmation and recheck the actual export after every transformation. */
 export function checkedTaktDraft(plan: UnclockedRun, clock: PlannedClock, windows: Map<string, OpenRange[]>,
-    options: GenerateClockOptions, extras: Parameters<typeof checkedClock>[4] = {}) {
+    options: GenerateClockOptions, extras: NonNullable<Parameters<typeof checkedClock>[4]> & { fewer_wake_ups_than: number }): BlueprintGenerationResult | null;
+export function checkedTaktDraft(plan: UnclockedRun, clock: PlannedClock, windows: Map<string, OpenRange[]>,
+    options: GenerateClockOptions, extras?: Parameters<typeof checkedClock>[4]): BlueprintGenerationResult;
+export function checkedTaktDraft(plan: UnclockedRun, clock: PlannedClock, windows: Map<string, OpenRange[]>,
+    options: GenerateClockOptions, extras?: Parameters<typeof checkedClock>[4]): BlueprintGenerationResult | null {
     checkTaktDraftWindows(plan, windows, options);
     const own = { ...plan, run: { ...plan.run, stability_check: { ...plan.run.stability_check } } };
     const result = checkedClock(own, clock, windows, options, { ...extras, validateWindows: (final, clocks) => {
@@ -405,8 +409,9 @@ export function checkedTaktDraft(plan: UnclockedRun, clock: PlannedClock, window
         for (const shift of startShiftsOf(plan.run.duration.ticks, null, AS_BUILT_START_PHASES)) {
             checkTaktReplayHands(plan, final, clocks, { main_clock_shift: shift });
         }
-        extras.validateWindows?.(final, clocks);
+        extras?.validateWindows?.(final, clocks);
     } });
+    if (result === null) return null;
     const check = result.stability_check.as_built;
     // a proof checks every start phase: more than the ordinary number, or fewer on a window cycle shorter than that
     const enough_starts = check !== undefined && (check.start_phases_checked >= AS_BUILT_START_PHASES || check.start_phases_proven === true);
@@ -417,7 +422,11 @@ export function checkedTaktDraft(plan: UnclockedRun, clock: PlannedClock, window
 }
 
 export function checkedTaktClock(plan: UnclockedRun, clock: PlannedClock, windows: Map<string, OpenRange[]>,
-    options: GenerateClockOptions, extras: Parameters<typeof checkedClock>[4] = {}) {
+    options: GenerateClockOptions, extras: NonNullable<Parameters<typeof checkedClock>[4]> & { fewer_wake_ups_than: number }): BlueprintGenerationResult | null;
+export function checkedTaktClock(plan: UnclockedRun, clock: PlannedClock, windows: Map<string, OpenRange[]>,
+    options: GenerateClockOptions, extras?: Parameters<typeof checkedClock>[4]): BlueprintGenerationResult;
+export function checkedTaktClock(plan: UnclockedRun, clock: PlannedClock, windows: Map<string, OpenRange[]>,
+    options: GenerateClockOptions, extras: Parameters<typeof checkedClock>[4] = {}): BlueprintGenerationResult | null {
     if (!taktOutputHandsApply(plan)) return checkedClock(plan, clock, windows, options, extras);
     const own = { ...plan, run: { ...plan.run, stability_check: { ...plan.run.stability_check } } };
     return checkedClock(own, clock, windows, options, { ...extras, validateWindows: (final, clocks) => {

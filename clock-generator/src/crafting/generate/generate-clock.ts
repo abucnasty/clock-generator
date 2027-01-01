@@ -21,6 +21,7 @@ import { ArithmeticWindowsNotApplicable, batchedSwingsWindowsByArithmetic } from
 import { estimatedOutputSwings } from "../plan/output-swing-estimate";
 import { disturbanceTrialVerdictOf } from "../trial/trial";
 import { startPhaseProofOn, withStartPhaseProof } from "../trial/trial-core";
+import { withReusedOutOfLoopPhases } from "../trial/trial-windows";
 import { OpenRange } from "../../data-types";
 import { primitiveRoundRobinPollingOptionsSupported, verifiedPrimitiveRoundRobinPollingClock } from "../candidates/round-robin-polling-primitive-verified";
 import type { PrimitiveRoundRobinPollingAttemptReport } from "../candidates/round-robin-polling-primitive-policy";
@@ -73,7 +74,7 @@ function generatePlannedClock(given: Config, given_options: GenerateClockOptions
     // read here only: every check below reads the switch (startPhaseProofOn), whatever options its caller made again
     const { prove_start_phases, ...rest } = given_options;
     return withStartPhaseProof(prove_start_phases === true, () => bestOfContainerWindows(withoutOutsideSupply(given), given_options.logger ?? default_logger,
-        way => generatePlannedClockWith(given, way === undefined ? rest : { ...rest, container_windows: way }, trialIsUnobserved)));
+        way => withReusedOutOfLoopPhases(() => generatePlannedClockWith(given, way === undefined ? rest : { ...rest, container_windows: way }, trialIsUnobserved))));
 }
 
 function generatePlannedClockWith(given: Config, given_options: GenerateClockOptions & { container_windows?: ContainerWindows }, trialIsUnobserved?: () => boolean): BlueprintGenerationResult {
@@ -402,9 +403,7 @@ function withoutGhostWakeUps(made: MadeClocks, primary: BlueprintGenerationResul
     if (left.length > 0) {
         plan.logger.log(`Ghost wakeups: enable windows left as they are (${left.join("; ")})`);
     }
-    if (shaped === null) {
-        return primary;
-    }
+    if (shaped === null) return primary;
     const wakeUps = (it: BlueprintGenerationResult) => it.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
     const textOf = (moved: readonly GhostWindow[]) => moved.map(it => `${it.inserter_id} ${it.window.start_inclusive}-${it.window.end_inclusive}`
         + ` -> ${it.shaped === null ? "dropped" : `${it.shaped.start_inclusive}-${it.shaped.end_inclusive}`}`).join(", ");
@@ -422,8 +421,8 @@ function withoutGhostWakeUps(made: MadeClocks, primary: BlueprintGenerationResul
         return { ...options, onProgressDetail: detail => report(`${of_round}: ${detail}`) };
     };
     const checkClock = checkDraft ?? (check_hands ? checkedTaktClock : checkedClock);
-    const checked = (shaped_windows: Map<string, OpenRange[]>) => tryTaktRetry(plan,
-        () => checkClock(ownPlan(), clock, shaped_windows, roundOptions()));
+    const checked = (shaped_windows: Map<string, OpenRange[]>, fewer_wake_ups_than?: number) => tryTaktRetry(plan,
+        () => checkClock(ownPlan(), clock, shaped_windows, roundOptions(), fewer_wake_ups_than !== undefined ? { fewer_wake_ups_than } : undefined));
     const fewer = (it: BlueprintGenerationResult, than: BlueprintGenerationResult) => (it.stability_check.as_built?.holds ?? false)
         && wakeUps(it) !== undefined && wakeUps(than) !== undefined && wakeUps(it)! < wakeUps(than)!;
     // every window shaped at once; where that does not hold or wake fewer, the windows of one inserter at a time, kept
@@ -447,7 +446,7 @@ function withoutGhostWakeUps(made: MadeClocks, primary: BlueprintGenerationResul
             const previous_wakeups = !check_hands && all !== null
                 && unobserved_since_original && kept_wakeups !== undefined && Number.isFinite(kept_wakeups)
                 ? repeatedGhostTrialWakeups(plan, options, all, shaped.windows, own) : undefined;
-            const one = previous_wakeups === undefined || kept_wakeups === undefined ? checked(own)
+            const one = previous_wakeups === undefined || kept_wakeups === undefined ? checked(own, kept_wakeups)
                 : checkedClock(ownPlan(), clock, own, roundOptions(), undefined, wakeups => {
                     unobserved_since_original &&= trialIsUnobserved?.() === true;
                     return unobserved_since_original && wakeups === previous_wakeups && wakeups >= kept_wakeups;
