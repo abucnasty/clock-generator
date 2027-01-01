@@ -768,7 +768,7 @@ function App() {
                         </ConfigurationFocusContext>
 
                         <Box data-build-view="results" data-build-anchor="results" sx={{ display: results_active ? 'block' : 'none' }}>
-                            <ResultsProvider key={library.current_id} active={results_active} simulation={simulation} layout={layout}
+                            <ResultsProvider key={library.current_id} active={results_active} simulation={simulation} layout={layout} incoming_loading={incoming_load.loading}
                                 install={{ open: install_open, build: install_build, orbits: region_orbits, onOpen: () => setInstallOpen(true), onClose: () => setInstallOpen(false) }}
                                 copy={{ label: copy_label, copied, onCopy: () => { cancelRestore(); copy.request(); } }}
                                 search={{ kept_on: config.overrides?.search_for_fewer_wake_ups === true, can_search_deeper: !busy, blocked_by: note, onSearchDeeper: handleSearchDeeper }}

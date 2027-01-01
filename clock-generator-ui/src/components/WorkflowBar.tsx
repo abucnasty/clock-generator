@@ -19,6 +19,9 @@ export type WorkflowView = 'configure' | 'results';
 /** Before the selected clock's name in the bar */
 const SELECTED_CLOCK_PREFIX = 'Selected clock: ';
 
+const focusFell = (focused: Element | null) =>
+    focused === null || focused === document.body || (focused instanceof HTMLButtonElement && focused.disabled);
+
 interface WorkflowBarProps {
     identity?: ReactNode;
     entry_action?: ReactNode;
@@ -50,35 +53,52 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
     const { generate: onGenerate, checkOnly: onCheckOnly, copy: onCopy, goToProblem: onGoToProblem, cancel: onCancel } = useGenerationActions();
     const announce = useAnnounce();
     // Check only is off while its check runs, which takes the keyboard focus from it: it gets the focus back after
-    // (unless the player has put it somewhere since), only for a check this button started: one from the transfer plan in
-    // Advanced leaves the focus to the plan
+    // (unless the user has put it somewhere since), only for a check this button started: one from the transfer plan in
+    // Advanced leaves the focus to the plan. If an incoming load keeps the button off, wait until the load finishes.
     const check_only_ref = useRef<HTMLButtonElement>(null);
     const pressed_at_ref = useRef<number | null>(null);
     const started_here_ref = useRef(false);
     const checking_ref = useRef(checking);
+    const pending_focus_ref = useRef<{ target: 'check-only' | 'generate'; before: Element | null } | null>(null);
+    useEffect(() => {
+        const onFocusIn = (event: FocusEvent) => {
+            if (pending_focus_ref.current === null) return;
+            const target = event.target;
+            if (target instanceof HTMLElement && target !== document.body && target !== document.documentElement) {
+                pending_focus_ref.current = null;
+            }
+        };
+        document.addEventListener('focusin', onFocusIn);
+        return () => document.removeEventListener('focusin', onFocusIn);
+    }, []);
     useEffect(() => {
         const was = checking_ref.current;
         checking_ref.current = checking;
         if (was === null && checking === 'check-only') {
+            pending_focus_ref.current = null;
             // the check starts in the same update as the click, so a press just before it is this button's
             const pressed_at = pressed_at_ref.current;
             started_here_ref.current = pressed_at !== null && performance.now() - pressed_at < 1000;
             pressed_at_ref.current = null;
         } else if (was === 'check-only' && checking === null) {
             const focused = document.activeElement;
-            if (started_here_ref.current && (focused === null || focused === document.body)) {
-                check_only_ref.current?.focus({ preventScroll: true });
+            if (started_here_ref.current && focusFell(focused)) {
+                if (check_only_ref.current && !check_only_ref.current.disabled) {
+                    check_only_ref.current.focus({ preventScroll: true });
+                } else if (incoming_loading) {
+                    pending_focus_ref.current = { target: 'check-only', before: focused };
+                }
             }
             started_here_ref.current = false;
         }
-    }, [checking]);
+    }, [checking, incoming_loading]);
     // A run turns Generate off, which drops the keyboard focus to the page: it goes to Cancel. After Cancel it goes to
     // Generate; when a run ends with it on Cancel (which goes), to the bar's Copy, or Generate when there is none
     const cancel_ref = useRef<HTMLButtonElement>(null);
     const generate_ref = useRef<HTMLButtonElement>(null);
     const copy_ref = useRef<HTMLButtonElement>(null);
     const cancelled_ref = useRef(false);
-    // Copy's warning opens when the player moves the pointer onto Copy or puts the focus on it. It does not open when Copy
+    // Copy's warning opens when the user moves the pointer onto Copy or puts the focus on it. It does not open when Copy
     // comes in under a pointer that rests where Generate was, or when the bar moves the focus to it as a run ends: it
     // would then cover the result card until the pointer or the focus left Copy. The line under the bar has the warning too.
     const [copy_tooltip_open, setCopyTooltipOpen] = useState(false);
@@ -92,18 +112,47 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
         const was = was_running_ref.current;
         was_running_ref.current = running;
         const focused = document.activeElement;
-        const fell = focused === null || focused === document.body || (focused instanceof HTMLButtonElement && focused.disabled);
+        const fell = focusFell(focused);
         if (!was && running) {
+            pending_focus_ref.current = null;
             if (fell) {
                 cancel_ref.current?.focus({ preventScroll: true });
             }
         } else if (was && !running) {
             const target = cancelled_ref.current ? generate_ref.current : fell ? copy_ref.current ?? generate_ref.current : null;
             cancelled_ref.current = false;
-            moved_to_copy_ref.current = target !== null && target === copy_ref.current;
-            target?.focus({ preventScroll: true });
+            if (target && !target.disabled) {
+                moved_to_copy_ref.current = target === copy_ref.current;
+                target.focus({ preventScroll: true });
+            } else {
+                moved_to_copy_ref.current = false;
+                if (target === generate_ref.current && incoming_loading) {
+                    pending_focus_ref.current = { target: 'generate', before: focused };
+                }
+            }
         }
-    }, [running]);
+    }, [running, incoming_loading]);
+    const check_only_disabled = incoming_loading || busy || invalid_rate || layout_blocked_reason !== null || layout_read_failed;
+    const generate_disabled = incoming_loading || busy || (!layout_read_failed && (refused || invalid_rate)) || layout_blocked_reason !== null;
+    useEffect(() => {
+        const pending = pending_focus_ref.current;
+        if (pending === null || incoming_loading) return;
+        pending_focus_ref.current = null;
+        const button = pending.target === 'check-only' ? check_only_ref.current : generate_ref.current;
+        if (!button || button.disabled) return;
+        const focused = document.activeElement;
+        if (focusFell(focused) || focused === pending.before) {
+            button.focus({ preventScroll: true });
+        }
+    }, [incoming_loading, check_only_disabled, generate_disabled]);
+    const was_loading_visible_ref = useRef(false);
+    useEffect(() => {
+        const was = was_loading_visible_ref.current;
+        was_loading_visible_ref.current = incoming_loading_visible;
+        if (!was && incoming_loading_visible) {
+            announce(CHECK_TEXT.loadingBuild);
+        }
+    }, [incoming_loading_visible, announce]);
 
     // any warning colours the button and gives it the warning icon. Filled when it is the next step: yellow when the
     // clock warns, green when not; the copy of an old clock is the one to think twice about, never filled
@@ -277,7 +326,6 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                     {view_switch && <Box sx={{ display: { xs: 'inline-flex', sm: 'contents' }, order: { xs: 7, sm: 0 } }}>{view_switch}</Box>}
                     {incoming_loading_visible && (
                         <Box
-                            role="status"
                             data-incoming-load-status=""
                             sx={{
                                 display: 'inline-flex', alignItems: 'center', gap: 0.75, px: 0.5,
@@ -315,7 +363,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                                     pressed_at_ref.current = performance.now();
                                     onCheckOnly();
                                 }}
-                                disabled={incoming_loading || busy || invalid_rate || layout_blocked_reason !== null || layout_read_failed}
+                                disabled={check_only_disabled}
                                 aria-describedby={incoming_loading ? loading_reason_id : (note || layout_blocked_reason === 'problems' || layout_read_failed ? ELEMENT_IDS.blockReason : undefined)}
                                 startIcon={checking === 'check-only' ? <CircularProgress size={16} color="inherit" aria-hidden /> : undefined}
                             >
@@ -345,7 +393,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                                 color={generate_filled ? 'secondary' : 'inherit'}
                                 // refused, or a rate that cannot be used: the count chip beside the buttons says what, and the tooltip why it is off;
                                 // after a failed read or coverage check in Layout, Generate stays on to try again
-                                disabled={incoming_loading || busy || (!layout_read_failed && (refused || invalid_rate)) || layout_blocked_reason !== null}
+                                disabled={generate_disabled}
                                 aria-describedby={incoming_loading ? loading_reason_id : (note || refused || invalid_rate || layout_blocked_reason === 'problems' || layout_read_failed ? ELEMENT_IDS.blockReason : undefined)}
                                 startIcon={is_loading || checking === 'generate' ? <CircularProgress size={16} color="inherit" aria-hidden /> : undefined}
                             >
