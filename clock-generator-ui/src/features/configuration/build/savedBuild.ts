@@ -167,6 +167,12 @@ export function isUntouchedForm(form: ConfigFormData): boolean {
     return form._layout === undefined && inOrder(serializeConfig(form)) === inOrder(serializeConfig(createDefaultConfig()));
 }
 
+/** Whether a Layout build is empty: it has no entities and no setpoint item */
+export function isEmptyLayout(form: ConfigFormData): boolean {
+    const build = form._layout?.build;
+    return build !== undefined && build.entities.length === 0 && build.setpoint.item === null;
+}
+
 
 interface StoredBuild {
     /** As saved */

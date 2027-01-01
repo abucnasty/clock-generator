@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { useEffect, useId, useRef, type DOMAttributes, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, type DOMAttributes, type KeyboardEvent, type ReactNode } from 'react';
 import { Box, IconButton } from '@mui/material';
 import Add from '@mui/icons-material/Add';
 import CenterFocusStrong from '@mui/icons-material/CenterFocusStrong';
@@ -29,7 +29,7 @@ interface LayoutFrameProps {
     labels: readonly BeltLabel[];
     /** What the answers say of the belts, by their line */
     answers?: RoutePaintOptions['answers'];
-    height: number;
+    height: number | string;
     zoom_slot?: HTMLElement | null;
     /** Hide the floating minimap overview (for narrow screens where nothing floats over the picture) */
     show_locator?: boolean;
@@ -65,7 +65,7 @@ export function LayoutFrame({ scene, at, icons, look, labels, answers, height, z
     const guide_id = useId();
 
     // the canvas: painted from the index for the camera; another look or label repaints it without rebuilding anything
-    useEffect(() => {
+    useLayoutEffect(() => {
         const context = canvas.current === null ? null : contextOf(canvas.current, size);
         if (context !== null) paintRouteScene(context, scene, { camera, ...size }, { look, labels, answers, ...icons });
     }, [scene, camera, size, look, labels, answers, icons]);

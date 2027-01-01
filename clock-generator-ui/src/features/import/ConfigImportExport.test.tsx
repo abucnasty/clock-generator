@@ -1579,7 +1579,7 @@ describe('a pasted blueprint', () => {
         ])('unknown setpoint note for a $name', ({ open, pickerName, instruction: picker_instruction, products, selected, layout_hint }) => {
             it('omits the unknown setpoint note and says why the Layout view stays off, both before and after a product is chosen', async () => {
                 setSetpoint(createDefaultConfig().setpoint);
-                props = { ...props, onOpenLayout: vi.fn() };
+                props = { ...props, onOpenIncoming: vi.fn(incoming => { incoming.apply?.(); return true; }) };
                 const { user, dialog } = await open();
                 const panel = within(dialog);
                 const picker = within(await panel.findByRole('radiogroup', { name: pickerName }));

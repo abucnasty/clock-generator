@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Box, Button, Typography } from '@mui/material';
 import ArrowForward from '@mui/icons-material/ArrowForward';
@@ -15,9 +15,6 @@ import { itemWayOf } from './model/itemWay';
 import { LayersMenu } from './pictureLayers/LayersMenu';
 import { useEntityWords } from './useEntityWords';
 import type { LayoutEditorState } from './useLayoutEditor';
-
-/** The height of the picture until it is measured */
-const FIRST_HEIGHT = 600;
 
 /** The way of the items through the selection. A station selects its entity, which leaves the picture where it is. */
 function ItemWay({ subject }: { subject: EditorEntity }) {
@@ -93,15 +90,8 @@ export function EditorPicture({ state: { picture_ref, held, selected_keys, selec
     const { layers_on } = editor;
     const layers = useMemo(() => entriesOf(parts, part => part.layers).flatMap(layer => layers_on.has(layer.key) ? layer.layerOf(editor) ?? [] : []), [parts, layers_on, editor]);
     const { nameOf } = useEntityWords();
-    const [frame, setFrame] = useState<HTMLDivElement | null>(null);
     const [zoom_slot, setZoomSlot] = useState<HTMLDivElement | null>(null);
-    useEffect(() => {
-        if (frame === null || typeof ResizeObserver === 'undefined') return;
-        const observer = new ResizeObserver(([{ contentRect: { width, height } }]) => setPictureSize({ width, height }));
-        observer.observe(frame);
-        return () => observer.disconnect();
-    }, [frame, setPictureSize]);
-    const { entities, scene, look, camera, setCamera, picture_size, tool, focusSelection, narrow, view } = editor;
+    const { entities, scene, look, camera, setCamera, tool, focusSelection, narrow, view } = editor;
     const labelOf = useCallback(({ key }: SceneItem) => {
         const entity = entities.find(it => it.key === key);
         return entity === undefined ? '' : nameOf(entity);
@@ -122,12 +112,12 @@ export function EditorPicture({ state: { picture_ref, held, selected_keys, selec
             </Box>
         )}
         {/* the picture goes to the edges of its place, without the frame that it has elsewhere */}
-        <Box key="picture-box" ref={setFrame} data-layout-picture=""
+        <Box key="picture-box" data-layout-picture=""
             onDoubleClick={({ target }) => { if (tool === null && target instanceof Element && target.closest('[data-route-surface]') !== null) focusSelection(); }}
             sx={{ position: 'relative', flex: { xs: '0 0 auto', md: 1 }, height: { xs: '40dvh', md: 'auto' }, minHeight: { xs: 240, md: 0 }, overflow: 'hidden', '& > div:first-of-type': { border: 0, borderRadius: 0 } }}>
             <LayoutEntityPicture ref={picture_ref} scene={scene} selection={selected_keys} onSelectionChange={selectKeys} onSelectSame={reopenSettings} labelOf={labelOf} tool={held?.tool} layers={layers} look={look}
-                height={picture_size.height || FIRST_HEIGHT} view={camera} onViewChange={setCamera} onFitted={setFitted} map={!narrow} show_locator={!narrow}
-                zoom_slot={narrow ? zoom_slot : undefined} hide_fit={narrow} slot_only={narrow} hold_fit={!narrow} keep_center_on_resize={narrow} removal={removal} onRemovalHandled={clearRemoval} />
+                height="100%" view={camera} onViewChange={setCamera} onSizeChange={setPictureSize} onFitted={setFitted} map={!narrow} show_locator={!narrow}
+                zoom_slot={narrow ? zoom_slot : undefined} hide_fit={narrow} slot_only={narrow} hold_fit={!narrow} keep_center_on_resize={narrow} hold_screen_place removal={removal} onRemovalHandled={clearRemoval} />
             <Box sx={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
                 {entriesOf(parts, part => part.overlays).map(overlay => <overlay.content key={overlay.key} />)}
                 {!narrow && buttons.length > 0 && <Box role="group" aria-label="What the picture shows" data-picture-cover="" sx={{ position: 'absolute', left: 56, bottom: 8, display: 'flex', pointerEvents: 'auto', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>

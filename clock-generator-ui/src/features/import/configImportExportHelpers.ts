@@ -104,6 +104,19 @@ export interface BuildEntryHandle {
 }
 
 
+/** A build arriving from a file, example, paste, or empty-layout action. */
+export interface IncomingBuild {
+    kind: 'layout' | 'form';
+    form: ConfigFormData;
+    name: string | null;
+    message: string;
+    notice?: string;
+    /** Runs instead of replacing with `form` when the incoming build takes the open build's place. */
+    apply?: () => void;
+    /** Runs when Undo takes back this replacement (e.g. restoring the previous research profile after a paste). */
+    onUndo?: () => void;
+}
+
 export interface ConfigImportExportProps {
     profile_storage: StorageLike;
     onEntryStart?: () => void;
@@ -117,8 +130,8 @@ export interface ConfigImportExportProps {
     onImport: (config: Config, prototypeSource?: 'sample') => void;
     /** Given while the open build is saved as its entities: Save and Copy then write it and not `config` */
     layout_build?: LayoutBuildFile | null;
-    /** Puts an opened file of such a build in place, with its name (null: it has none), the message of its Undo, and an optional Undo callback */
-    onOpenLayout?: (form: ConfigFormData, name: string | null, undo_message: string, notice?: string, onUndo?: () => void) => void;
+    /** Receives an incoming build (layout or form) so the shell can keep a touched build open beside it or replace with Undo. */
+    onOpenIncoming?: (incoming: IncomingBuild) => boolean | void;
     /** Watches the open build from the choice of a file on: whether it is saved as its entities, and whether it was edited since */
     watchEdits?: () => { is_layout: boolean; wasEdited: () => boolean };
     /** Commits a selected paste as one form edit, preserving retained raw fields and row identity. */

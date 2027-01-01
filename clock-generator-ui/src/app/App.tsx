@@ -17,9 +17,9 @@ import { useUndo } from '@/hooks/useUndo';
 import { OPENED_BESIDE_MESSAGE } from '@/utils/buildLibrary';
 import { UNDO_EMPTY_LAYOUT_MESSAGE } from '@/utils/undoSnapshot';
 import { BuildSectionsContext } from '@/hooks/useBuildSection';
-import { isUntouchedForm, serializeConfig } from '@/features/configuration/build/savedBuild';
+import { isEmptyLayout, isUntouchedForm, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { page_local } from '@/hooks/browserStorage';
-import { ConfigImportExport, type BuildEntryHandle, type ToolsMenuItem } from '@/features/import';
+import { ConfigImportExport, type BuildEntryHandle, type IncomingBuild, type ToolsMenuItem } from '@/features/import';
 import { outputChestIssues } from '@/utils/outputChestIssues';
 import type { BuildSection, BuildView } from '@/components/BuildPanel';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
@@ -146,11 +146,18 @@ function App() {
     const { offerUndo, withdrawUndo, registerEditor, isEditing } = useUndo(config, replaceConfig, is_config_loaded, library.current_id);
     const fixUnavailable = useCallback((fix: InserterFixOption, issue?: InserterCoverageIssue) => inserterFixProblem({ belts: config.belts, inserters: config.inserters }, fix, issue), [config.belts, config.inserters]);
 
+    const emptyLayout = useCallback(() => emptyLayoutForm(startingResearch()), []);
     // nothing entered yet: the intro card shows above Target Output (its ways in are the app bar's), and the bar says
     // where to start instead of counting problems
     const blank_build = layout === null && isBlankBuild(config);
-    // a build that is still being read is not known yet, so it is not one to write over
-    const is_untouched = useMemo(() => is_config_loaded && blank_build && isUntouchedForm(config), [is_config_loaded, blank_build, config]);
+    // a build that is still being read is not known yet, so it is not one to write over; renamed or non-empty builds stay
+    const isUntouchedNow = useCallback(
+        () => is_config_loaded && library.current_meta.name === null && (layout === null
+            ? blank_build && isUntouchedForm(config)
+            : isEmptyLayout(config)),
+        [is_config_loaded, library.current_meta.name, layout, blank_build, config],
+    );
+    const is_untouched = isUntouchedNow();
     const { visible: intro_visible, builtByHand, dismiss: dismissIntro, buildByHand, close: closeIntro, show: showIntro, afterReset } = useIntroCard(blank_build);
     const build_entry_ref = useRef<BuildEntryHandle>(null);
     const handleBuildByHand = useCallback(() => {
@@ -365,7 +372,7 @@ function App() {
     );
     // the key of the form as last rendered: a build replaced as a whole still has it when its replacement is handled
     const config_key_ref = useRef(config_key);
-    useEffect(() => {
+    useLayoutEffect(() => {
         config_key_ref.current = config_key;
     }, [config_key]);
 
@@ -455,13 +462,6 @@ function App() {
 
     const retire_conversion_ref = useRef<() => void>(() => {});
     const replaced_key_ref = useRef<string | null>(null);
-    const offerUndoOfBuild = useCallback((message: string, options?: Parameters<typeof offerUndo>[1], source_key?: string) => {
-        replaced_key_ref.current = source_key ?? config_key_ref.current;
-        return offerUndo(message, { ...options, onExpire: discardDroppedResults });
-    }, [offerUndo, discardDroppedResults]);
-
-    // Import, a Paste that replaced something, and Reset land on Configure, where the build's problems are shown. The
-    // clocks are set aside for the Undo offered just before, if any
     const clearForBuildChange = useCallback((reason?: 'undo') => {
         cancelRestore();
         retire_conversion_ref.current();
@@ -472,11 +472,24 @@ function App() {
         clearResults(reason ?? { form_key });
         setReplacedCount((count) => count + 1);
     }, [cancelRestore, clearResults]);
+    const offerUndoOfBuild = useCallback((message: string, options?: Parameters<typeof offerUndo>[1], source_key?: string) => {
+        const key = source_key ?? config_key_ref.current;
+        replaced_key_ref.current = key === NO_ROWS_KEY ? null : key;
+        const view_before = configView;
+        return offerUndo(message, {
+            ...options,
+            revert: options?.revert ?? (before => replaceConfig(before)),
+            onUndo: () => {
+                resetForReplacement({ configView: view_before });
+                clearForBuildChange('undo');
+            },
+            onExpire: discardDroppedResults,
+        });
+    }, [offerUndo, clearForBuildChange, discardDroppedResults, replaceConfig, resetForReplacement, configView]);
     const handleBuildReplaced = useCallback((config_view?: BuildView) => {
         resetForReplacement(config_view && { configView: config_view });
         clearForBuildChange();
     }, [resetForReplacement, clearForBuildChange]);
-    const emptyLayout = useCallback(() => emptyLayoutForm(startingResearch()), []);
     // whether the build was edited or renamed since; a file that is still being read does not go over such an edit
     const watchEdits = useCallback(() => {
         const { build_id, revision, form, name } = captureBuildMutation();
@@ -536,35 +549,41 @@ function App() {
     const stopImport = useCallback(() => build_entry_ref.current?.stopImport(), []);
     const builds = useBuildLibrary({
         library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, saveDeparture,
-        cancelRestore, forgetBuild, withdrawUndo, afterReset, emptyLayout, offerUndoOfBuild,
+        cancelRestore, forgetBuild, withdrawUndo, afterReset, offerUndoOfBuild,
         clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
     });
     const { openBeside } = builds;
-    // opens in the Layout view. A form with something in it stays, and the layout is a build beside it. Any other build
-    // gives its place, with Undo, as to a file or a paste in the form. A file names its build; its Undo takes the name back
-    const openLayoutFile = useCallback((form: ConfigFormData, name: string | null, message: string, notice?: string, onUndo?: () => void) => {
-        if (layout === null && !is_untouched) {
-            if (openBeside(form, name)) notify({ severity: notice ? 'warning' : 'info', text: notice ? `${OPENED_BESIDE_MESSAGE} ${notice}` : OPENED_BESIDE_MESSAGE });
-            return;
+    // One rule: a touched build stays whenever a Layout build is open or incoming (the new one opens beside it);
+    // an untouched build, or form over form, takes the new one in place with Undo.
+    const openIncomingBuild = useCallback((incoming: IncomingBuild): boolean => {
+        if (!isUntouchedNow() && (layout !== null || incoming.kind === 'layout')) {
+            if (!openBeside(incoming.form, incoming.name)) return false;
+            notify({ severity: incoming.notice ? 'warning' : 'info', text: incoming.notice ? `${OPENED_BESIDE_MESSAGE} ${incoming.notice}` : OPENED_BESIDE_MESSAGE });
+            return true;
         }
         const { name: name_before } = library.current_meta;
-        const renames = name !== null && name !== name_before;
-        offerUndoOfBuild(notice ? `${message} ${notice}` : message, !renames && configView === 'layout' && onUndo === undefined ? undefined : { revert: before => {
-            onUndo?.();
-            if (renames) library.renameBuild(name_before);
-            replaceConfig(before);
-            patchContext({ configView });
-        } });
-        replaceConfig(form);
-        if (name !== null) library.renameBuild(name);
-        handleBuildReplaced('layout');
-    }, [layout, is_untouched, openBeside, notify, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced, configView, patchContext]);
-    // beside every build that the user has touched, an open layout too
+        const renames = incoming.name !== null && incoming.name !== name_before;
+        const next_view: BuildView | undefined = incoming.kind === 'layout' ? 'layout' : layout !== null ? 'list' : undefined;
+        offerUndoOfBuild(incoming.notice ? `${incoming.message} ${incoming.notice}` : incoming.message, {
+            revert: before => {
+                incoming.onUndo?.();
+                if (renames) library.renameBuild(name_before);
+                replaceConfig(before);
+            },
+        });
+        if (incoming.apply) incoming.apply();
+        else replaceConfig(incoming.form);
+        if (incoming.name !== null) library.renameBuild(incoming.name);
+        handleBuildReplaced(next_view);
+        return true;
+    }, [isUntouchedNow, layout, openBeside, notify, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced]);
     const handleBuildInLayout = useCallback(() => {
-        if (is_untouched) openLayoutFile(emptyLayout(), null, UNDO_EMPTY_LAYOUT_MESSAGE);
-        else if (!openBeside(emptyLayout(), null)) return;
-        closeIntro();
-    }, [is_untouched, openLayoutFile, emptyLayout, openBeside, closeIntro]);
+        if (layout !== null && isUntouchedNow()) {
+            closeIntro();
+            return;
+        }
+        if (openIncomingBuild({ kind: 'layout', form: emptyLayout(), name: null, message: UNDO_EMPTY_LAYOUT_MESSAGE })) closeIntro();
+    }, [layout, isUntouchedNow, openIncomingBuild, emptyLayout, closeIntro]);
     const target_rate = typeof config.setpoint.items_per_second === 'number'
         ? formatNumberText(config.setpoint.items_per_second)
         : rateText(config.setpoint.items_per_second);
@@ -641,7 +660,7 @@ function App() {
                             target={config.setpoint}
                             onImport={importConfig}
                             layout_build={layout_file}
-                            onOpenLayout={openLayoutFile}
+                            onOpenIncoming={openIncomingBuild}
                             watchEdits={watchEdits}
                             onApplyPaste={replaceConfig}
                             onReset={handleReset}
@@ -685,7 +704,7 @@ function App() {
                                                 <Typography variant="subtitle1" component="h1" sx={theme => ({ minWidth: 0, fontWeight: 600, [theme.breakpoints.down('md')]: { fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } })}>
                                                     Clock Generator
                                                 </Typography>
-                                                <BuildSwitcher {...builds.switcher} />
+                                                <BuildSwitcher {...builds.switcher} onNewLayout={handleBuildInLayout} />
                                             </Box>
                                         }
                                         view={view}
