@@ -20,8 +20,6 @@ export interface BuildLibrary {
     current_meta: BuildMeta;
     /** Checks and opens a saved build; false when invalid or superseded by a newer action */
     openBuild: (id: string) => Promise<boolean>;
-    /** Opens a new blank build; gives its row */
-    newBuild: () => BuildMeta;
     /** Opens `form` as a new build once it is saved and listed; null, with the open build left as it is, when it cannot be */
     addSavedBuild: (form: ConfigFormData, name: string | null) => BuildMeta | null;
     /** Opens a copy of the open build; gives its row */

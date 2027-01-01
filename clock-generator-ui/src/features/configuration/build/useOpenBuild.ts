@@ -404,14 +404,6 @@ export function useOpenBuild(storage: BuildStorage) {
         return true;
     }, [beginLoad, isCurrentLoad, finishLoad, loadBuild, show, commitIndex]);
 
-    const newBuild = useCallback(() => {
-        const form = createDefaultConfig();
-        const meta = newBuildMeta(crypto.randomUUID(), form, null, Date.now());
-        show({ id: meta.id, form }, null);
-        commitIndex((saved) => upsertBuild(saved, meta));
-        return meta;
-    }, [show, commitIndex]);
-
     const addSavedBuild = useCallback((form: ConfigFormData, name: string | null) => {
         // the last changes of the open build are on the page alone while the storage is full
         if (!writable || (sync_ref.current.storage_full && sync_ref.current.unsaved_edit)) return null;
@@ -550,7 +542,6 @@ export function useOpenBuild(storage: BuildStorage) {
         current_id: current.id,
         current_meta,
         openBuild,
-        newBuild,
         addSavedBuild,
         duplicateBuild,
         renameBuild,
@@ -564,7 +555,7 @@ export function useOpenBuild(storage: BuildStorage) {
         conflict,
         loadOtherTabVersion,
         closeConflict,
-    }), [index.builds, writable, current.id, current_meta, openBuild, newBuild, addSavedBuild, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, isEditHeld, banner, conflict, loadOtherTabVersion, closeConflict]);
+    }), [index.builds, writable, current.id, current_meta, openBuild, addSavedBuild, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, isEditHeld, banner, conflict, loadOtherTabVersion, closeConflict]);
 
     return {
         config: current.form, setConfig, resetConfig, readAgain, captureBuildMutation, commitBuildReplacement,

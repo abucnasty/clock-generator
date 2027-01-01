@@ -573,10 +573,10 @@ function App() {
     const stopImport = useCallback(() => build_entry_ref.current?.stopImport(), []);
     const builds = useBuildLibrary({
         library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, saveDeparture,
-        cancelRestore, forgetBuild, withdrawUndo, afterReset, offerUndoOfBuild,
+        cancelRestore, forgetBuild, withdrawUndo, offerUndoOfBuild,
         clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
     });
-    const { openBeside } = builds;
+    const { openBeside, blockIfEditHeld } = builds;
     // One rule: a touched build stays whenever a Layout build is open or incoming (the new one opens beside it);
     // an untouched build, or form over form, takes the new one in place with Undo.
     const openIncomingBuild = useCallback((incoming: IncomingBuild): boolean => {
@@ -602,12 +602,13 @@ function App() {
         return true;
     }, [isUntouchedNow, layout, openBeside, notify, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced]);
     const handleBuildInLayout = useCallback(() => {
+        if (blockIfEditHeld()) return;
         if (layout !== null && isUntouchedNow()) {
             closeIntro();
             return;
         }
         if (openIncomingBuild({ kind: 'layout', form: emptyLayout(), name: null, message: UNDO_EMPTY_LAYOUT_MESSAGE })) closeIntro();
-    }, [layout, isUntouchedNow, openIncomingBuild, emptyLayout, closeIntro]);
+    }, [blockIfEditHeld, layout, isUntouchedNow, openIncomingBuild, emptyLayout, closeIntro]);
     const target_rate = typeof config.setpoint.items_per_second === 'number'
         ? formatNumberText(config.setpoint.items_per_second)
         : rateText(config.setpoint.items_per_second);
@@ -728,7 +729,7 @@ function App() {
                                                 <Typography variant="subtitle1" component="h1" sx={theme => ({ minWidth: 0, fontWeight: 600, [theme.breakpoints.down('md')]: { fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } })}>
                                                     Clock Generator
                                                 </Typography>
-                                                <BuildSwitcher {...builds.switcher} onNewLayout={handleBuildInLayout} />
+                                                <BuildSwitcher {...builds.switcher} onNew={handleBuildInLayout} />
                                             </Box>
                                         }
                                         view={view}

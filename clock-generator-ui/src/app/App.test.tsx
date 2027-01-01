@@ -68,7 +68,7 @@ vi.mock('@/worker/engineClient', () => ({
             void _format;
             return { problem: null, form };
         }
-        if (query.kind === 'lookups') return queryWorker(query);
+        if (query.kind === 'lookups' || query.kind === 'layout-read') return queryWorker(query);
         if (query.kind === 'inserter-coverage' && validate === validateBuild) return queryWorker(query);
         return new Promise(() => {});
     },

@@ -84,7 +84,7 @@ const openFile = (text: string) => act(async () => {
 });
 const openNewLayoutMenu = async () => {
     await click(document.querySelector<HTMLElement>('header [aria-haspopup="menu"]')!);
-    await click(menuItem('New build in the Layout view'));
+    await click(menuItem('New build'));
 };
 
 async function openPage() {
