@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useMediaQuery } from '@mui/material';
 import { laneTracksOf, pieceTrackOf, type PieceTrack } from '@/utils/layoutBeltArt';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
@@ -9,6 +9,7 @@ import type { RouteCamera, ViewSize } from '@/utils/layoutRouteCamera';
 import { footprintOf, type RoutePiece, type TileRect } from '@/utils/layoutRouteScene';
 import { useEditor } from '../editorPart';
 import type { EditorEntity, EntityOf } from '../model/entities';
+import { pointerOn } from '../placing/pointerPlace';
 import { beltKeyOf, beltTraceRouteOf, trackPointAt, type BeltTraceRoute, type Lane } from './beltRoute';
 
 const { light: ROUTE, dark: UNDER } = LAYOUT_MARKS.selection;
@@ -255,30 +256,36 @@ function paintRoute(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, active
 
 /** The belt that the pointer is on in the picture, while no button is down */
 function useHoveredBelt(place: RefObject<HTMLElement | null>, on: boolean): EntityOf<'belt'> | null {
-    const { picture, entityOf } = useEditor();
+    const { picture, entityOf, scene, shown_camera } = useEditor();
     const [hovered, setHovered] = useState<number | null>(null);
+    const held = useRef(false);
+    const look = useCallback(() => {
+        const handle = picture();
+        const point = handle === null ? null : pointerOn(handle);
+        const item = point ? handle!.itemAt(point) : null;
+        setHovered(item?.kind === 'piece' ? item.piece.entity_number : null);
+    }, [picture]);
     useEffect(() => {
         const element = place.current?.closest<HTMLElement>('[data-layout-picture]');
         if (!on || !element) return;
-        const onMove = (event: PointerEvent) => {
-            const camera = picture()?.camera();
-            const surface = event.target instanceof Element ? event.target.closest('[data-route-surface]') : null;
-            // a drag moves the picture, and keeps the route it began with
-            if (event.buttons !== 0) return;
-            if (camera === undefined || surface === null) { setHovered(null); return; }
-            const { left, top } = surface.getBoundingClientRect(), scale = camera.zoom * LAYOUT_TILE_PX;
-            const item = picture()?.itemAt({ x: (event.clientX - left - camera.x) / scale, y: (event.clientY - top - camera.y) / scale });
-            setHovered(item?.kind === 'piece' ? item.piece.entity_number : null);
+        // a drag moves the picture, and keeps the route it began with until the button is released
+        const onPointer = ({ buttons }: PointerEvent) => {
+            held.current = buttons !== 0;
+            if (!held.current) look();
         };
-        const onLeave = () => setHovered(null);
-        element.addEventListener('pointermove', onMove);
+        const onLeave = () => { held.current = false; setHovered(null); };
+        element.addEventListener('pointermove', onPointer);
+        element.addEventListener('pointerup', onPointer);
         element.addEventListener('pointerleave', onLeave);
         return () => {
-            element.removeEventListener('pointermove', onMove);
+            element.removeEventListener('pointermove', onPointer);
+            element.removeEventListener('pointerup', onPointer);
             element.removeEventListener('pointerleave', onLeave);
-            setHovered(null);
+            onLeave();
         };
-    }, [place, on, picture]);
+    }, [place, on, look]);
+    // the belt can go from under a pointer that rests
+    useLayoutEffect(() => { if (hovered !== null && !held.current) look(); }, [hovered, look, scene, shown_camera]);
     return beltOf(hovered === null ? null : entityOf(hovered));
 }
 

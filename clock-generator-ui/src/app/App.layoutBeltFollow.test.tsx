@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild } from 'clock-generator/browser';
-import { itemRef, placeEntities, setBeltAdditions, setValues, type LayoutEdit, type NewEntity } from 'clock-generator/light';
+import { itemRef, moveEntities, placeEntities, setBeltAdditions, setValues, type LayoutEdit, type NewEntity } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
@@ -299,6 +299,68 @@ it('follows the other lane of the same piece by a click, and no lane after a cli
     expect(document.querySelector('[data-belt-route]')).toBeNull();
     await act(async () => { now().select([5]); });
     expect(tracedLane()).toBeNull();
+});
+
+/** Two belts to the east, one under the other; belt 1 is the upper one */
+const twoBelts = () => gearBuild([0.5, 1.5].map(y => at('turbo-transport-belt', 0.5, y, { direction: 4 })));
+/** What the picture shows, by the belt and the lane, and what the settings say */
+const bothSay = (now: () => Editor) => ({
+    picture: [document.querySelector('[data-belt-route]')?.getAttribute('data-belt-route') ?? null, tracedLane()],
+    settings: [now().selected?.entity_number ?? null, document.getElementById('layout-settings') === null ? null : summary()],
+});
+const beltRoute = (now: () => Editor, entity_number: number) => `belt:${now().entityOf(entity_number)!.id}`;
+it.each([['mouse', 'nothing selected', 3], ['mouse', 'a lane of the lower belt followed', 3], ['touch', 'nothing selected', 6]] as const)('shows the belt that a click took at once, where the %s crosses from one belt to the next with %s', async (pointerType, before, moved) => {
+    const now = await openBuild(twoBelts());
+    if (before !== 'nothing selected') { await selectBelt(now, 2); await follow(2); }
+    const { surface, pointAt } = overPicture(now);
+    const edge = pointAt(0.5, 1), pointer = { pointerId: 1, pointerType };
+    const from = { ...pointer, ...edge, clientY: edge.clientY - 1 }, to = { ...pointer, ...edge, clientY: edge.clientY - 1 + moved };
+    await act(async () => { if (pointerType === 'mouse') fireEvent.pointerMove(surface, { ...from, buttons: 0 }); });
+    await act(async () => { fireEvent.pointerDown(surface, { ...from, button: 0, buttons: 1 }); });
+    await act(async () => { fireEvent.pointerMove(surface, { ...to, button: -1, buttons: 1 }); });
+    await act(async () => { fireEvent.pointerUp(surface, { ...to, button: 0, buttons: 0 }); });
+    expect(bothSay(now)).toEqual({ picture: [beltRoute(now, 2), '1'], settings: [2, 'Lane 1: 0 inserters · 0 machines'] });
+});
+
+it.each([['another belt', 'over'], ['nothing', 'ground'], ['a place outside the picture', 'outside']] as const)('looks at what the pointer is on after a pan that ends over %s', async (_name, end) => {
+    const now = await openBuild(twoBelts());
+    await selectBelt(now, 2);
+    await follow(2);
+    const { surface, pointAt } = overPicture(now);
+    const pointer = { pointerId: 1, pointerType: 'mouse' }, from = { ...pointer, ...pointAt(0.5, 0.5) };
+    await act(async () => { fireEvent.pointerMove(surface, { ...from, buttons: 0 }); });
+    await act(async () => { fireEvent.pointerDown(surface, { ...from, button: 0, buttons: 1 }); });
+    const far = { ...from, clientX: from.clientX + 50 };
+    await act(async () => { fireEvent.pointerMove(surface, { ...far, button: -1, buttons: 1 }); });
+    // the picture follows the pointer, so what it ends on is moved there
+    if (end !== 'over') await act(async () => { now().setCamera({ ...now().shown_camera!, x: -5000 }); });
+    if (end === 'outside') { await act(async () => { now().setCamera({ ...now().shown_camera!, x: from.clientX }); }); pointerHits(document.body); }
+    expect(tracedLane()).toBeNull();
+    await act(async () => { fireEvent.pointerUp(surface, { ...far, button: 0, buttons: 0 }); });
+    const settings = [2, 'Lane 2: 0 inserters · 0 machines'];
+    expect(bothSay(now)).toEqual({ picture: end === 'over' ? [beltRoute(now, 1), null] : [beltRoute(now, 2), '2'], settings });
+});
+
+it('ends the look at another belt when that goes from under a pointer that rests', async () => {
+    const now = await openBuild(twoBelts());
+    await selectBelt(now, 2);
+    await follow(2);
+    const { surface, pointAt } = overPicture(now);
+    const look = () => act(async () => { fireEvent.pointerMove(surface, { ...pointAt(0.5, 0.5), buttons: 0 }); });
+    const own = [beltRoute(now, 2), '2'];
+    await look();
+    expect(bothSay(now).picture).toEqual([beltRoute(now, 1), null]);
+    const camera = now().shown_camera!;
+    await act(async () => { now().setCamera({ ...camera, x: camera.x - 5000 }); });
+    expect(bothSay(now).picture).toEqual(own);
+    await act(async () => { now().setCamera(camera); });
+    await look();
+    await act(async () => { now().edit(moveEntities([1], { by: { x: 10, y: 0 } })); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(bothSay(now).picture[1]).toBe('2');
+    await act(async () => { now().undo(); });
+    await waitFor(() => expect(now().facts.read_state).toBe('current'), SLOW);
+    expect(bothSay(now)).toEqual({ picture: own, settings: [2, 'Lane 2: 0 inserters · 0 machines'] });
 });
 
 it('names who uses a lane while a question is open, stops at a side feed, and stays with the chosen stretch', async () => {
