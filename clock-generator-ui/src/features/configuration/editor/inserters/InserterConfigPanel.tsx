@@ -108,7 +108,7 @@ export function InserterConfigPanel({
                     {...tabProps(id, '0')}
                 />
                 <Tab
-                    label={<TabLabel text="Enable control override" unsaved={rule_dirty} />}
+                    label={<TabLabel text="Enabled override" unsaved={rule_dirty} />}
                     {...tabProps(id, '1')}
                     iconPosition="end"
                     icon={

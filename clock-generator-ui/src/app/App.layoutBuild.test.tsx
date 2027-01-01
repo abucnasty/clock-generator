@@ -17,6 +17,7 @@ import { encodeShareLink } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { DEFAULT_LOOK } from '@/utils/layoutLook';
+import { PASTE_INTO_LAYOUT } from '@/utils/wayIn';
 import { buildKey, LIBRARY_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
@@ -142,7 +143,7 @@ it('opens a file of a build saved as its entities under its name, takes it back,
     await openFile(JSON.stringify(file));
     await waitFor(() => expect(header().getByText('Cable line')).toBeTruthy(), SLOW);
     await click(header().getByLabelText('More options'));
-    await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Save configuration file'));
+    await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Save build file'));
     const written = await blobs[0].text();
     expect(JSON.parse(written)).toEqual(file);
     expect(Object.keys(JSON.parse(written) as object).slice(0, 2)).toEqual(['format', 'name']);
@@ -299,7 +300,7 @@ it('starts a build in the Layout view or in the form, as the user chooses, and R
     await openFile(JSON.stringify(cableBuild()));
     await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
     await click(header().getByLabelText('More options'));
-    await click(menuItem('Reset configuration'));
+    await click(menuItem('Reset build'));
     expect(saved()).toMatchObject({ format: '3.0', entities: [], research: cableBuild().research });
     await click(await offeredUndo());
     await waitFor(() => expect(saved()).toEqual(cableBuild()), SLOW);
@@ -316,8 +317,11 @@ it('opens a paste in the Layout view, where an edit changes its rows, and Undo o
     const machines = within(document.querySelector<HTMLElement>('[role="dialog"]')!).getAllByRole('checkbox').find(box => /machines/i.test(box.closest('label')?.textContent ?? ''))!;
     await click(machines);
     expect(edit().disabled).toBe(true);
+    // the reason is on the page, not only where a pointer rests
+    expect(screen.getByText(PASTE_INTO_LAYOUT.whole).id).toBe(edit().getAttribute('aria-describedby'));
     await click(machines);
     await waitFor(() => expect(edit().disabled).toBe(false), SLOW);
+    expect(screen.queryByText(PASTE_INTO_LAYOUT.whole)).toBeNull();
     await click(edit());
     await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
     expect(editor()).not.toBeNull();
@@ -1340,12 +1344,12 @@ it('keeps what is stated of a lane with its tile while belts are drawn beside it
     await clickPicture(now(), [3.5, -2.5], [3.5, -4.5]);
     await isRead();
     expect(statedAt(now().entities.at(-1)!.entity_number)).toEqual(stated);
-    await waitFor(() => expect(message()).toContain('The end of lane 1 is stated as "Dead end". That now counts for the whole of Belt'), SLOW);
+    await waitFor(() => expect(message()).toContain('The end of lane 1 is set to "Dead end". That now counts for the whole of Belt'), SLOW);
     // the bar removes the tile in the middle, which leaves two belts
     await act(async () => { now().takeTool(null); });
     await act(async () => { now().select([11]); });
     await click(button('Remove'));
-    expect(message()).toMatch(/The supply rate of lane 1 is now stated for .* too\. Check whether/);
+    expect(message()).toMatch(/The supply rate of lane 1 is now set for .* too\. Check whether/);
 });
 
 it('keeps two rates that a drag joins, and tells of an end that a turned belt joins and of an underground belt that is parted', async () => {
@@ -1365,7 +1369,7 @@ it('keeps two rates that a drag joins, and tells of an end that a turned belt jo
     expect(message()).toBe('');
     // a click turns the belt before the stated one, and places nothing new
     await clickPicture(now(), [-5.5, 9.5]);
-    await waitFor(() => expect(message()).toContain('The end of lane 1 is stated as "Dead end". That now counts for the whole of Belt'), SLOW);
+    await waitFor(() => expect(message()).toContain('The end of lane 1 is set to "Dead end". That now counts for the whole of Belt'), SLOW);
     expect(statedAt(-5.5, 9.5).lane_end).toMatchObject([{ value: 'dead_end' }]);
     await act(async () => { now().takeTool(`place:${UNDERGROUND}`); });
     for (let turn = 0; turn < 5; turn++) await pressKey('r');
@@ -1380,7 +1384,7 @@ it('tells once of a stated end that counts for a belt that it did not count for 
     for (const [x, y] of [[-5.5, 7.5], [-2.5, 9.5], [-5.5, 11.5]]) await act(async () => { now().edit(setBeltAdditions(numberAt(x, y), { lane_1: { lane_end: 'dead_end' } })); });
     await isRead();
     expect(message()).toBe('');
-    const TOLD = /The end of lane 1 is stated as "Dead end"\. That now counts for the whole of Belt/g;
+    const TOLD = /The end of lane 1 is set to "Dead end"\. That now counts for the whole of Belt/g;
     const told = async (times: number) => {
         await waitFor(() => expect(message().match(TOLD) ?? []).toHaveLength(times), SLOW);
         for (const close of screen.queryAllByRole('button', { name: /close|dismiss/i })) await click(close);
@@ -1422,7 +1426,7 @@ it('tells nothing of a stated end where a belt only gets longer before it, and t
     expect(message()).toBe('');
     // past the end, and over the whole belt the other way, which then ends at the other side
     const told = async () => {
-        await waitFor(() => expect(message()).toContain('The end of lane 2 is stated as "Dead end". That now counts for the whole of Belt'), SLOW);
+        await waitFor(() => expect(message()).toContain('The end of lane 2 is set to "Dead end". That now counts for the whole of Belt'), SLOW);
         await click(screen.getByRole('button', { name: 'Close' }));
         await waitFor(() => expect(message()).toBe(''), SLOW);
     };

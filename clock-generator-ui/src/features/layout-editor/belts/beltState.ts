@@ -184,7 +184,7 @@ export function beltTierOptionsOf(
                 label: option.label,
                 disabled_reason: others
                     ? `Would break underground belt pair ${others}.`
-                    : `Underground belt pair would not connect at ${option.label.toLowerCase()} tier.`,
+                    : `Underground belt pair would not connect at ${option.label.toLowerCase()}.`,
             };
         }
         return { value: option.value, label: option.label, disabled_reason: outcome.reason };
@@ -362,7 +362,7 @@ export function unusedLaneReason(field: LaneField, stated_item: readonly Stated<
         return 'Not used: secondary setpoint overrides the lane end.';
     }
     if ((field === 'supply_rate' || field === 'secondary_setpoint') && stated_item?.length === 1 && stated_item[0].value === null) {
-        return 'Not used: this lane is stated as empty.';
+        return 'Not used: this lane is set to empty.';
     }
     return 'Not used by this build.';
 }

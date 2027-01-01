@@ -677,7 +677,7 @@ function EnableControlModalContent({
             >
                 <DialogTitle component="div" id="enable-control-bar" sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Box>
-                        <Typography variant="h6" component="h2" id="enable-control-title">Enable control override</Typography>
+                        <Typography variant="h6" component="h2" id="enable-control-title">Enabled override</Typography>
                         <Typography variant="body2" color="textSecondary" id="enable-control-entity">{entity_label}</Typography>
                     </Box>
                     <Box sx={{ display: 'flex', flexShrink: 0 }}>

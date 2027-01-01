@@ -84,7 +84,7 @@ async function openFile(config: object) {
     return storedOnce(build => expect(build.machines).toHaveLength((config as Config).machines.length));
 }
 async function savedFile() {
-    await choose('More options', 'Save configuration file');
+    await choose('More options', 'Save build file');
     await waitFor(() => expect(blobs).toHaveLength(1));
     return JSON.parse(await blobs[0].text()) as Config;
 }

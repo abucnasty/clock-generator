@@ -92,7 +92,7 @@ describe('the Belts section', () => {
         expect(screen.queryByRole('button', { name: 'Moving' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Backed up' })).toBeNull();
         const output_belt = screen.getByRole('note');
-        expect(output_belt.textContent).toBe('Output belt: stated in the file.5 stretches, 1 splitter, 1 infinite end. The page keeps it as it is stated. Change it in the configuration file.');
+        expect(output_belt.textContent).toBe('Output belt: set in the file.5 stretches, 1 splitter, 1 infinite end. The page keeps it as it is set. Change it in the build file.');
         expect(within(output_belt).queryByRole('textbox')).toBeNull();
         expect(within(output_belt).queryByRole('spinbutton')).toBeNull();
     });
@@ -103,7 +103,7 @@ describe('the Belts section', () => {
         expect(combo('Lane end, Belt 1, lane 1')!.textContent).toBe('Dead end');
         expect(combo('Lane end, Belt 1, lane 2')!.textContent).toBe('Dead end');
         expect(screen.getByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 1' }).getAttribute('placeholder')).toBe('120');
-        expect(combo('Sharing, Belt 1, lane 1')!.textContent).toBe('Shared, not stated');
+        expect(combo('Sharing, Belt 1, lane 1')!.textContent).toBe('Shared, not set');
         await openLanes(user, 2);
         expect(combo('Lane end, Belt 2, lane 1')).toBeNull();
         expect(screen.queryByRole('spinbutton', { name: 'Supply rate /s, Belt 2, lane 1' })).toBeNull();
@@ -114,7 +114,7 @@ describe('the Belts section', () => {
         const form = withoutEnds(exampleForm(AUTOMATION));
         const { user, onUpdate } = showBelts(form);
         await openLanes(user, 1);
-        expect(combo('Lane end, Belt 1, lane 1')!.textContent).toBe('Dead end, not stated');
+        expect(combo('Lane end, Belt 1, lane 1')!.textContent).toBe('Dead end, not set');
         // opening and closing the settings and the tab writes nothing
         await user.click(screen.getByRole('button', { name: 'Entity details for Belt 1' }));
         expect(onUpdate).not.toHaveBeenCalled();
@@ -125,7 +125,7 @@ describe('the Belts section', () => {
         const { user, onUpdate } = showBelts(form);
         await openLanes(user, 2);
         const field = combo('Flow direction (the way items pass the copies), Belt 2')!;
-        expect(field.textContent).toBe('Not stated');
+        expect(field.textContent).toBe('Not set');
         await user.click(field);
         await user.click(screen.getByRole('option', { name: 'South' }));
         expect(onUpdate).toHaveBeenLastCalledWith(1, { flow_direction: 8 });
@@ -139,7 +139,7 @@ describe('the Belts section', () => {
         const field = combo('Flow direction (the way items pass the copies), Belt 1')!;
         expect(field.textContent).toBe('East');
         await user.click(field);
-        await user.click(screen.getByRole('option', { name: 'Not stated' }));
+        await user.click(screen.getByRole('option', { name: 'Not set' }));
         expect(onUpdate).toHaveBeenLastCalledWith(0, { flow_direction: undefined });
     });
 
@@ -161,7 +161,7 @@ describe('the Lane end field', () => {
         await openLanes(user, 1);
         combo('Lane end, Belt 1, lane 1')!.focus();
         await user.keyboard('{Enter}');
-        expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Not stated (Dead end)', 'Dead end', 'Infinite']);
+        expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Not set (Dead end)', 'Dead end', 'Infinite']);
         await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
         const written = onUpdate.mock.lastCall![1].lanes[0];
         expect(written).toEqual({ ...form.belts[0].lanes[0], lane_end: { kind: 'infinite' } });
@@ -172,7 +172,7 @@ describe('the Lane end field', () => {
         const { user, onUpdate } = showBelts(form);
         await openLanes(user, 1);
         await user.click(combo('Lane end, Belt 1, lane 1')!);
-        await user.click(screen.getByRole('option', { name: /^Not stated/ }));
+        await user.click(screen.getByRole('option', { name: /^Not set/ }));
         const written = onUpdate.mock.lastCall![1].lanes[0];
         expect('lane_end' in written).toBe(false);
         // the sample's supply length and underground entrances, which have no field, stay
@@ -250,7 +250,7 @@ describe('the sharing of an empty lane', () => {
         const { user, unmount } = showBelts(configToFormData(suppliedBeltConfig()));
         expect(screen.getByText('input belt · the 2 copies share lane 2, each copy has its own lane 1')).toBeDefined();
         await openLanes(user, 1);
-        expect(combo('Sharing, Belt 1, lane 2')!.textContent).toBe('Shared, not stated');
+        expect(combo('Sharing, Belt 1, lane 2')!.textContent).toBe('Shared, not set');
         unmount();
         const { user: other } = showBelts(configToFormData(suppliedBeltConfig({ empty_sharing: 'per_copy' })));
         expect(screen.getByText('input belt · each copy has its own')).toBeDefined();
@@ -346,7 +346,7 @@ describe('lane fields follow the engine across different belt setups', () => {
                     const end = combo(`Lane end, ${owner}`);
                     expect(end !== null).toBe(lane.consumption_per_second === undefined && (taken || lane.lane_end !== undefined));
                     if (end !== null) {
-                        expect(end.textContent).toBe(lane.lane_end !== undefined ? ENDS[lane.lane_end.kind] : `${ENDS[fact.lane_end.kind]}, not stated`);
+                        expect(end.textContent).toBe(lane.lane_end !== undefined ? ENDS[lane.lane_end.kind] : `${ENDS[fact.lane_end.kind]}, not set`);
                     }
                     expect(screen.queryByRole('spinbutton', { name: `Supply rate /s, ${owner}` }) !== null).toBe(taken || lane.supply_rate !== undefined);
                 });
@@ -379,7 +379,7 @@ describe('no control of the Lanes tab is empty', () => {
         if (no_recipe) {
             expect(combo('Sharing, Belt 1, lane 1')).toBeNull();
             expect(combo('Sharing, Belt 1, lane 2')!.textContent).toBe('Per copy');
-            expect(combo('Flow direction (the way items pass the copies), Belt 2')!.textContent).toBe('Not stated');
+            expect(combo('Flow direction (the way items pass the copies), Belt 2')!.textContent).toBe('Not set');
         }
     });
 });

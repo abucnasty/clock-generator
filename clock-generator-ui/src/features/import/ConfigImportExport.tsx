@@ -431,7 +431,7 @@ export function ConfigImportExport({
             content = await read();
         } catch (error) {
             if (request !== entry_request_ref.current) return;
-            console.error(example ? 'Example error:' : 'Open configuration file error:', error);
+            console.error(example ? 'Example error:' : 'Open build file error:', error);
             error_id_ref.current = notify({ severity: 'error', text: example ? EXAMPLE_FAILED_MESSAGE : openFileProblem(error) });
             return;
         }
@@ -449,7 +449,7 @@ export function ConfigImportExport({
             }
         } catch (error) {
             if (request !== entry_request_ref.current) return;
-            console.error(example ? 'Example error:' : 'Open configuration file error:', error);
+            console.error(example ? 'Example error:' : 'Open build file error:', error);
             error_id_ref.current = notify({ severity: 'error', text: example ? exampleOpenProblem(error) : openFileProblem(error) });
         }
     }, [beginEntry, watchEdits, itemLabel, startPaste, importConfigText, notify, showPastePrompt]);

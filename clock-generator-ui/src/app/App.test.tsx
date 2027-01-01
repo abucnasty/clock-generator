@@ -539,7 +539,7 @@ if (part === 'main') it('ignores an outstanding file after Reset and Undo return
     };
     await importFile(FILE, 'other.json');
     expect(release).toBeDefined();
-    await moreOptions('Reset configuration');
+    await moreOptions('Reset build');
     await undo();
     await showResults();
     expect(clockName()?.textContent).toBe(initial);
@@ -562,7 +562,7 @@ if (part === 'main') it('restores a sampled clock on Reset and Undo without acce
     const initial = name();
     expect(initial).toBeTruthy();
     expect(saveClock).toHaveBeenCalledOnce();
-    await moreOptions('Reset configuration');
+    await moreOptions('Reset build');
     expect(name()).toBeUndefined();
     await undo();
     await showResults();
@@ -667,10 +667,10 @@ async function chooseMenuItem(name: string) {
     await advance(200);
 }
 
-/** Save configuration file, read back */
+/** Save build file, read back */
 async function saved(): Promise<SavedInserter[]> {
     const previous_count = blobs.length;
-    await chooseMenuItem('Save configuration file');
+    await chooseMenuItem('Save build file');
     expect(blobs.length).toBeGreaterThan(previous_count);
     return (JSON.parse(await blobs.at(-1)!.text()) as { inserters: SavedInserter[] }).inserters;
 }
@@ -707,7 +707,7 @@ if (part === 'edits') describe('a build file whose inserters omit kind and quali
     it('saves them omitted after an unrelated edit', async () => {
         await opened();
         fireEvent.click(details(2));
-        fireEvent.click(within(row(2)).getByRole('checkbox', { name: 'Override stack size, Inserter 2' }));
+        fireEvent.click(within(row(2)).getByRole('checkbox', { name: 'Override hand size, Inserter 2' }));
         const rows = await saved();
         expect(rows.map(keysOf)).toEqual([{ prototype: false, quality: false }, { prototype: false, quality: false }]);
         expect(rows[1].stack_size).toBe(16);
@@ -756,7 +756,7 @@ if (part === 'edits') describe('the Build check after an inserter edit', () => {
 
     const type = 'Type, Inserter 1';
     const quality = 'Quality, Inserter 1';
-    const override = 'Override stack size, Inserter 1';
+    const override = 'Override hand size, Inserter 1';
     const refusal = /picking up from a belt with a normal inserter \(hand 4, belt stack 4, turbo-transport-belt\) is not supported yet/;
     const advisory = 'Belt pickup not tested';
     const buildCheck = () => document.getElementById('build-validation');
@@ -834,7 +834,7 @@ if (part === 'edits') describe('the Build check after an inserter edit', () => {
         await pick(fields, type, 'Bulk inserter');
         await pick(fields, quality, 'Normal');
         fireEvent.click(within(fields).getByRole('checkbox', { name: override }));
-        const hand = within(fields).getByRole('spinbutton', { name: 'Stack size' });
+        const hand = within(fields).getByRole('spinbutton', { name: 'Hand size' });
         fireEvent.change(hand, { target: { value: '11' } });
         fireEvent.blur(hand);
         await commit();

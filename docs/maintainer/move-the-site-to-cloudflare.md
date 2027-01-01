@@ -57,7 +57,7 @@ on Vercel to `https://clock.abucnasty.dev`.
 5. Release a version, as in [Release a version](release-a-version.md). The `production` job deploys it to
    `https://clock.abucnasty.dev`.
 
-6. Tell the users that the site moved. The browser keeps **Your configurations** for each address: before step 7, a user can
+6. Tell the users that the site moved. The browser keeps **Your builds** for each address: before step 7, a user can
    open each build at the old address and save it to a file.
 
 7. Deploy the redirect of the old address to Vercel, from a folder that has only `vercel.json`.

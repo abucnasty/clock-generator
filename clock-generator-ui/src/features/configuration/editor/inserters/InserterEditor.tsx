@@ -98,11 +98,11 @@ export const InserterEditor = memo(function InserterEditor({ focus, value, label
     );
     const filter_fields = (
             <Box sx={row ? { alignSelf: 'start', minWidth: 0, flex: '1 1 180px' } : { mt: 2 }}>
-                {usesBlacklist(value) && <Typography variant="caption" component="div">{filtersLabel(value, 'Automatic', 'Explicit')}</Typography>}
+                {usesBlacklist(value) && <Typography variant="caption" component="div">{filtersLabel(value, 'Automatic', 'Set')}</Typography>}
                 <FilterSlotSelector first_ref={filters_ref} compact={row} filters={value.filters} inferred_filters={inferred} item_names={item_names} priority={priority}
                     onFilterChange={(slot, item) => filterChange(setFilterSlot(value.filters, inferred.slice(0, 5), slot, item))}
                     onRemoveFilter={slot => filterChange(removeFilterSlot(value.filters, inferred.slice(0, 5), slot))} />
-                {!row && <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>{usesAutomaticFilters(value.filters) ? inferred.length ? 'Automatic filters · From source and destination' : 'Automatic · No items inferred' : usesBlacklist(value) ? BLACKLIST_NOTE : 'Explicit · Set by hand'}</Typography>}
+                {!row && <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>{usesAutomaticFilters(value.filters) ? inferred.length ? 'Automatic filters · From source and destination' : 'Automatic · No items inferred' : usesBlacklist(value) ? BLACKLIST_NOTE : 'Set by hand'}</Typography>}
                 {row && usesBlacklist(value) && <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>{BLACKLIST_NOTE}</Typography>}
                 {!usesAutomaticFilters(value.filters) && <Box sx={{ mt: row ? 0 : 1, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }}>
                     <Button size="small" color="inherit" onClick={() => {

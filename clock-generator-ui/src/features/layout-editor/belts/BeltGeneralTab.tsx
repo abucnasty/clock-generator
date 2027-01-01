@@ -151,8 +151,8 @@ function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
         <Box sx={{ display: 'grid', gap: 0.5 }}>
             {can_change_tier || current_tier !== null ? (
                 <SelectField<string>
-                    label="Line tier"
-                    input_aria_label="Line tier"
+                    label="Belt type"
+                    input_aria_label="Belt type"
                     value={current_tier ?? undefined}
                     placeholder={current_tier === null ? entityTypeLabel(entity.prototype, itemLabel) : undefined}
                     options={tier_values}
@@ -184,7 +184,7 @@ function BeltGeneralBody({ entity }: { entity: BeltEntity }) {
                 />
             ) : (
                 <Typography data-fixed-belt-tier="" variant="body2">
-                    <strong>Line tier:</strong> {iconLabel(entity.prototype)}
+                    <strong>Belt type:</strong> {iconLabel(entity.prototype)}
                 </Typography>
             )}
             {disabled_tiers.length > 0 && (

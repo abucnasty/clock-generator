@@ -66,7 +66,7 @@ describe('a machine row and its machine', () => {
             .toBe('Cryogenic plant (Legendary), from the blueprint');
         expect(machineIconText(row({ prototype: 'cryogenic-plant', _prototype_source: 'hand' }), name)).toBe('Cryogenic plant, chosen by hand');
         expect(machineIconText(row({ prototype: 'cryogenic-plant', _prototype_source: 'recipe' }), name)).toBe('Cryogenic plant, picked for its recipe');
-        expect(machineIconText(row({ prototype: 'cryogenic-plant' }), name)).toBe('Cryogenic plant, from the configuration');
+        expect(machineIconText(row({ prototype: 'cryogenic-plant' }), name)).toBe('Cryogenic plant, from the build');
         expect(machineIconText(row({ prototype: 'cryogenic-plant', _prototype_source: 'blueprint' }), name)).toBe('Cryogenic plant, from the blueprint');
         expect(machineIconText(row({}), name)).toBe('No machine set: simulated as an assembling machine');
     });

@@ -125,7 +125,7 @@ describe('a saved build of this format that states a retired period setting', ()
         const hook = result.current;
         expect(hook.library.current_id).not.toBe('pinned');
         expect(hook.load_notice).toBe('A new build is open. Your last build uses the LCM Override setting, which this version removed. '
-            + 'Your configurations lets you download it to edit its file, or remove it.');
+            + 'Your builds lets you download it to edit its file, or remove it.');
         expect(hook.library.refused.get('pinned')).toEqual({ problem: 'retired', text });
         expect(REFUSED_BUILD_LABELS.retired).toBe('uses a setting this version removed');
         // not loaded, not overwritten, not backed up
@@ -148,7 +148,7 @@ describe('a saved build of this format that states a retired period setting', ()
         expect(result.current.library.current_id).toBe('new');
         expect(result.current.load_notice).toBe(refusedOpenNotice('retired', text));
         expect(result.current.load_notice).toBe('This build uses the Exclude from LCM setting, which this version removed. '
-            + 'Your configurations lets you download it to edit its file, or remove it.');
+            + 'Your builds lets you download it to edit its file, or remove it.');
         expect(localStorage.getItem(buildKey('excluded'))).toBe(text);
         expect(localStorage.getItem(backupKey('excluded'))).toBeNull();
 

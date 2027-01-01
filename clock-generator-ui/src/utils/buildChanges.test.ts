@@ -48,7 +48,7 @@ describe('buildChangesOf', () => {
         expect(buildChangesOf(generated, current)).toEqual([]);
         current.belts[0].lanes[0].lane_end = { kind: 'dead_end' };
         expect(buildChangesOf(generated, current, gameItems))
-            .toEqual(['Lane end of the iron plate lane (not stated → Dead end)']);
+            .toEqual(['Lane end of the iron plate lane (not set → Dead end)']);
     });
 
     const toAutomation: Edit = (config) => updateSetpoint(config, 'item', fixtureItem('automation-science-pack'));
@@ -70,7 +70,7 @@ describe('buildChangesOf', () => {
             ['names the item', toAutomation, ['Item (logistic-science-pack → automation-science-pack)']],
             ['names the copies', (config) => updateSetpoint(config, 'copies', 2), ['Copies (1 → 2)']],
             ['names the distance of the next copy', nextCopyAt({ x: 0, y: 4 }), ['Next copy stands (3 tiles south → 4 tiles south)'], nextCopyAt({ x: 0, y: 3 })(form())],
-            ['says that no distance was stated', nextCopyAt({ x: -3, y: 4 }), ['Next copy stands (not stated → 3 tiles west and 4 tiles south)']],
+            ['says that no distance was stated', nextCopyAt({ x: -3, y: 4 }), ['Next copy stands (not set → 3 tiles west and 4 tiles south)']],
             ['counts the inserters when one was added', (config) => edits.addInserter(config), ['Inserters (3 → 4)']],
             ['names one edited inserter by its label', (config) => updateInserter(config, 2, { stack_size: 12 }), ['Inserter 3']],
             ['names two edited inserters together',
@@ -87,16 +87,16 @@ describe('buildChangesOf', () => {
     it('reports differences in individual build rows', () => {
         const cases: [string, Edit, ConfigFormData, string[]][] = [
             ['names a lane end stated where none was, by the lane\'s item, and not the belt again', endOf(0, 0, 'infinite'), twoLanes(form()),
-                ['Lane end of the iron gear wheel lane (not stated → Infinite)']],
+                ['Lane end of the iron gear wheel lane (not set → Infinite)']],
             ['names a lane end that changed', endOf(0, 1, 'infinite'), endOf(0, 1, 'dead_end')(twoLanes(form())),
                 ['Lane end of the iron plate lane (Dead end → Infinite)']],
             ['names a lane end taken back', endOf(0, 1), endOf(0, 1, 'dead_end')(twoLanes(form())),
-                ['Lane end of the iron plate lane (Dead end → not stated)']],
+                ['Lane end of the iron plate lane (Dead end → not set)']],
             ['names the belt as well where something else of it changed', (config) => endOf(0, 0, 'dead_end')(updateBelt(config, 0, { type: 'fast-transport-belt' })),
-                twoLanes(form()), ['Belt 1', 'Lane end of the iron gear wheel lane (not stated → Dead end)']],
+                twoLanes(form()), ['Belt 1', 'Lane end of the iron gear wheel lane (not set → Dead end)']],
             ['names the belt of a lane whose item is on another lane too', endOf(1, 0, 'dead_end'),
                 updateBelt(edits.addBelt(twoLanes(form())), 1, { lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] as Lanes }),
-                ['Lane end of the iron plate lane of Belt 2 (not stated → Dead end)']],
+                ['Lane end of the iron plate lane of Belt 2 (not set → Dead end)']],
         ];
         for (const [, edit, base, expected] of cases) {
             expect(changes(edit, base, gameItems)).toEqual(expected);
