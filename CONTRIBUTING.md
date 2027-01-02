@@ -177,7 +177,7 @@ and its entry point cannot import the shell.
 
 | UI entry | What changes here | What comes from elsewhere |
 | --- | --- | --- |
-| [Import](clock-generator-ui/src/features/import/index.ts) | File and clipboard entry, examples, paste questions, preview and confirmation | The shell supplies profile storage and the engine computes conversion options |
+| [Import](clock-generator-ui/src/features/import/index.ts) | File and clipboard entry, paste box, examples and export menu | The shell supplies profile storage and opens pasted blueprints in the Layout view |
 | [Configuration](clock-generator-ui/src/features/configuration/index.ts) | List forms, entity drafts and bulk inserter edits | The form applies each patch to current rows |
 | [Generation](clock-generator-ui/src/features/generation/index.ts) | Worker ownership, cancellation, replay and progress | Search issues tickets and the [worker adapter](clock-generator-ui/src/worker/ordinaryTasks.ts) translates replies |
 | [Results](clock-generator-ui/src/features/results/index.ts) | Clock selection, comparison, timing and playback | Search publishes rank and the shell supplies storage |
@@ -191,9 +191,8 @@ through `@/features/results/selection` so they can match a clock without loading
 [Saved editor operations](clock-generator-ui/src/features/configuration/editor/index.ts) have
 their own entry for the same reason. They apply a patch without importing dialog components.
 
-Entity fields and question panels for more than one feature go in
-[components/fields](clock-generator-ui/src/components/fields) and
-[components/questions](clock-generator-ui/src/components/questions). Pass them
+Entity fields for more than one feature go in
+[components/fields](clock-generator-ui/src/components/fields). Pass them
 what they need as props so they never read a feature's state.
 
 Put reusable UI primitives such as [SelectField](clock-generator-ui/src/controls/SelectField.tsx)
@@ -253,8 +252,6 @@ Search for `Source of truth` at the decision itself. Keep the rule there and poi
 - **Which error wins for a closed job?** [Request::read_for_job](clock-generator-core/crates/core/src/contracts/request.rs)
   rejects malformed input before looking up the job. The [single call test](clock-generator-core/crates/job/tests/single_calls.rs)
   checks that the lookup never runs for those inputs.
-- **Can this preview show a worker answer?** [usePlanAnswer](clock-generator-ui/src/features/import/preview/planAsState.ts)
-  checks the query and revision. Exercise a delayed answer in [Plan As](clock-generator-ui/src/features/import/preview/PlanAs.test.tsx).
 - **Which clock stays selected?** [selectionAfterRun](clock-generator-ui/src/features/results/selection.ts) matches a pick
   across list updates and restores. [Results](clock-generator-ui/src/features/results/index.ts) displays that selection.
   Test two occurrences with the same clock ID and a list whose order changes.

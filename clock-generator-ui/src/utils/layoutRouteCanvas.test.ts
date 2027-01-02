@@ -1,14 +1,14 @@
 import type { BeltLanes } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
-import { inserterAt, largeRouteScene, layoutWith, machineBox, piece, recordingContext, strokedSegments } from '../test/routeScenes';
+import { inserterAt, largeRouteScene, layoutWith, machineBox, piece, recordingContext, routeSceneOf, strokedSegments } from '../test/routeScenes';
 import { LAYOUT_TILE_PX } from './layoutBounds';
-import { ROUTE_GRID_TILES, queryRouteScene, routeSceneOf, stretchOf, undergroundLinksOf, unitExtentsOf, type RouteSceneInput } from './layoutRouteScene';
+import { ROUTE_GRID_TILES, queryRouteScene, stretchOf } from './layoutRouteScene';
 import { laneTracksOf, pieceTrackOf } from './layoutBeltArt';
 import { entityKey, entitySceneOf, type EntityDetails } from './layoutEntityScene';
 import { DEFAULT_LOOK, type PictureLook } from './layoutLook';
 import { rateText } from './layoutPainter';
 import { paintRouteScene, paintSelectedBeacons, paintSelectedEnds, routeLocatorOf, routeLodOf, locatorViewportOf, type RoutePaintOptions } from './layoutRouteCanvas';
-import { clearOfCovers, frameStretchOf, lanePickable, laneOfPick, nextSubjectOf, panToShow, placeCallouts, routeFitOf, routeSubjectsOf } from './layoutRouteCamera';
+import { clearOfCovers, frameStretchOf, nextSubjectOf, panToShow, routeFitOf, stretchReferenceOf } from './layoutRouteCamera';
 
 const VIEW = { width: 800, height: 600 };
 const at = (zoom: number, x = 0, y = 0) => ({ x, y, zoom });
@@ -93,11 +93,6 @@ describe('the scene of a whole paste', () => {
         expect(stretchOf(scene, 5).map(it => it.entity_number)).toEqual([5]);
     });
 
-    it('joins paired underground mouths only where the partner is known, and never an unpaired entrance', () => {
-        expect(undergroundLinksOf(scene, 1)).toEqual([{ from: { x: 1.5, y: 0.5 }, to: { x: 6.5, y: 0.5 } }]);
-        expect(undergroundLinksOf(scene, 7)).toEqual([]);
-    });
-
     it('strokes no segment longer than its piece, so nothing but the link is drawn through the machine between two mouths', () => {
         const context = recordingContext();
         const camera = at(1);
@@ -118,25 +113,6 @@ describe('the scene of a whole paste', () => {
         expect(queryRouteScene(wide, { min_x: 0, min_y: 0, max_x: 40, max_y: 2 }).items.map(it => it.key)).toEqual(['piece:1']);
         expect(queryRouteScene(wide, { min_x: -21, min_y: -31, max_x: -20, max_y: -30 }).items.map(it => it.key)).toEqual(['piece:2']);
     });
-
-    it('tags the unpaired entrance in view, and moves a tag that would cover another', () => {
-        const tags = placeCallouts([
-            { key: 'belt:1', x: 100, y: 100, width: 60, height: 18, priority: 2 },
-            { key: 'entrance:7', x: 100, y: 100, width: 60, height: 18, priority: 1 },
-        ], VIEW);
-        expect(tags.map(tag => tag.key)).toEqual(['belt:1', 'entrance:7']);
-        const [a, b] = tags;
-        const overlaps = a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
-        expect(overlaps).toBe(false);
-        expect(routeSubjectsOf(scene, 'questions').filter(subject => subject.kind === 'entrance').map(subject => subject.key)).toEqual(['entrance:7']);
-    });
-});
-
-it('keeps a tag clear of the locator: it moves to the locator\'s left or above it', () => {
-    const locator = { left: 290, top: 236, width: 90, height: 58 };
-    const [tag] = placeCallouts([{ key: 'belt:1', x: 330, y: 270, width: 80, height: 18, priority: 3 }], { width: 390, height: 302 }, [locator]);
-    const covers = tag.left < locator.left + locator.width && locator.left < tag.left + tag.width && tag.top < locator.top + locator.height && locator.top < tag.top + tag.height;
-    expect(covers).toBe(false);
 });
 
 describe('the marks of boxes and inserters', () => {
@@ -145,7 +121,6 @@ describe('the marks of boxes and inserters', () => {
         lines: [],
         layout: {
             boxes: [machineBox(1, 1.5, 1.5)], inserters: [],
-            not_clocked: [{ entity_number: 40, number: 40, name: 'assembling-machine-2', x: 6.5, y: 1.5, width: 3, height: 3, unsized: false, words: 'no recipe' }],
             ground_inserters: [{ entity_number: 41, name: 'inserter', position: { x: 9.5, y: 1.5 }, pickup: { x: 9.5, y: 0.5 }, drop: { x: 9.5, y: 2.5 }, end: 'drop', chained: false }],
         },
         tints: new Map([['machine:1', 2]]),
@@ -169,52 +144,15 @@ describe('the marks of boxes and inserters', () => {
         expect(calls.some(([name, args]) => name === 'fillText' && args[0] === '1')).toBe(true);
     });
 
-    it('hatches a machine that is not clocked and names it in detail, with no stroke longer than a tile\'s diagonal', () => {
+    it('draws a ground inserter badge in detail', () => {
         const calls = paint(1);
         const texts = calls.filter(([name]) => name === 'fillText').map(([, args]) => args[0]);
-        expect(texts).toEqual(expect.arrayContaining(['Machine 40', 'not clocked', '41']));
-        for (const { x0, y0, x1, y1 } of strokedSegments(calls)) expect(Math.hypot(x1 - x0, y1 - y0)).toBeLessThanOrEqual(Math.SQRT2 * LAYOUT_TILE_PX + 1e-6);
-    });
-
-    it('frames a unit round the tiles of its entities', () => {
-        expect(unitExtentsOf(scene, key => key === 'machine:1' ? 3 : undefined)).toEqual(new Map([[3, { min_x: 0, min_y: 0, max_x: 3, max_y: 3 }]]));
+        expect(texts).toContain('41');
     });
 
     it('reads no cell outside the build, however far the view reaches', () => {
         expect(queryRouteScene(scene, { min_x: -5000, min_y: -5000, max_x: 5000, max_y: 5000 }).cells).toBe(1);
         expect(queryRouteScene(scene, { min_x: 100, min_y: 100, max_x: 200, max_y: 200 })).toEqual({ items: [], cells: 0 });
-    });
-});
-
-describe('the mark of a drill that is left out', () => {
-    const left_out_drills = [{ entity_number: 40, number: 40, name: 'electric-mining-drill', x: 6.5, y: 1.5, width: 3, height: 3, unsized: false, words: 'left out: w' }];
-    const machine = { ...left_out_drills[0], name: 'assembling-machine-2' };
-    const sceneWith = (layout: Partial<NonNullable<RouteSceneInput['layout']>>) =>
-        routeSceneOf({ lines: [], layout: { boxes: [], inserters: [], not_clocked: [], ...layout }, tints: new Map([['drill:40', 2]]) });
-    const paint = (scene: ReturnType<typeof routeSceneOf>, zoom: number) => {
-        const context = recordingContext();
-        paintRouteScene(context, scene, { camera: at(zoom), ...VIEW }, {});
-        return context.calls;
-    };
-    const scene = sceneWith({ left_out_drills });
-
-    it('is the hatched box of a machine that is not clocked, with its own words', () => {
-        const texts = (calls: ReturnType<typeof paint>) => calls.filter(([name]) => name === 'fillText').map(([, args]) => args[0]);
-        const shapes = (calls: ReturnType<typeof paint>) => calls.filter(([name]) => name !== 'fillText');
-        expect(texts(paint(scene, 1))).toEqual(['Drill 40', 'left out']);
-        const not_clocked = sceneWith({ not_clocked: [machine] });
-        for (const zoom of [0.2, 0.5, 1]) expect(shapes(paint(scene, zoom))).toEqual(shapes(paint(not_clocked, zoom)));
-    });
-
-    it('is in the bounds of the scene, and is no subject and in no unit', () => {
-        expect(scene.bounds).toEqual({ min_x: 5, min_y: 0, max_x: 8, max_y: 3 });
-        expect([...routeSubjectsOf(scene, 'questions'), ...routeSubjectsOf(scene, 'scope')]).toEqual([]);
-        expect(unitExtentsOf(scene, () => 1).size).toBe(0);
-    });
-
-    it('stands beside a machine that is not clocked with a key of its own', () => {
-        const keys = sceneWith({ not_clocked: [machine], left_out_drills }).boxes.map(box => box.key);
-        expect(new Set(keys).size).toBe(2);
     });
 });
 
@@ -291,15 +229,11 @@ describe('the camera', () => {
         });
     });
 
-    it('lets a lane be picked only where its half of the belt is at least 24 pixels across', () => {
-        expect(lanePickable(2)).toBe(true);
-        expect(lanePickable(1.99)).toBe(false);
-        // lane 1 is on the left looking the way the belt runs
-        expect(laneOfPick(piece(1, 0.5, 0.5, 4, 1), { x: 0.5, y: 0.3 })).toBe(1);
-        expect(laneOfPick(piece(1, 0.5, 0.5, 4, 1), { x: 0.5, y: 0.7 })).toBe(2);
-        expect(laneOfPick(piece(1, 0.5, 0.5, 8, 1), { x: 0.3, y: 0.5 })).toBe(2);
-        // a curve does not say which side a small click meant: the whole belt is the target
-        expect(laneOfPick(piece(1, 0.5, 0.5, 0, 1, { shape: 'left' }), { x: 0.3, y: 0.5 })).toBeNull();
+    it('picks a straight piece of a belt stretch before a curve, and a curve alone by its outgoing way', () => {
+        const curve = piece(50, 8.5, 0.5, 0, 50, { shape: 'left', reached: true });
+        const straight = piece(51, 8.5, 1.5, 0, 50, { shape: 'straight' });
+        expect(stretchReferenceOf([curve, straight])).toMatchObject({ entity_number: 51, direction: 0 });
+        expect(stretchReferenceOf([curve])).toMatchObject({ entity_number: 50, direction: 0 });
     });
 
     it('moves the focus to the closest subject within 45 degrees, then the half plane, then by number', () => {
@@ -510,7 +444,5 @@ describe('a 12,000-entity paste of 640 belts', () => {
         const near = paintRouteScene(recordingContext(), scene, { camera: at(1), width: 1320, height: 500 }, {});
         expect(near.cells).toBeLessThan(40);
         expect(near.visited).toBeLessThan(scene.items.length / 10);
-        const subjects = routeSubjectsOf(scene, 'questions');
-        expect(subjects.filter(subject => subject.kind === 'belt')).toHaveLength(640);
     });
 });

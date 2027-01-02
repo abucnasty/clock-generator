@@ -25,45 +25,8 @@ export interface LayoutLists {
     }[];
     belts: readonly { id: number }[];
     chests: readonly { id: number; type: string; position?: Point }[];
-    /** The machines of a pasted blueprint that are not clocked: drawn with a mark, and in no list */
-    not_clocked?: readonly NotClockedRow[];
-    /** The drills of a pasted blueprint that the import leaves out: drawn with the same mark, and in no list */
-    left_out_drills?: readonly NotClockedRow[];
     ground_inserters?: readonly GroundInserterNote[];
 }
-
-/** A machine or drill of a pasted blueprint that gets no row: as the blueprint places it, with the words of its reason */
-export interface NotClockedRow {
-    entity_number: number;
-    /** The number it is called by; absent, its entity number */
-    number?: number;
-    /** The prototype */
-    name: string;
-    position: Point;
-    /** 0 north, 4 east, 8 south, 12 west */
-    direction: number;
-    /** The reason in the box's accessible name and hover text */
-    words: string;
-}
-
-/** The box of a machine that is not clocked or a drill that is left out: no entity of the lists, so nothing selects or counts it */
-export interface LayoutNotClocked {
-    entity_number: number;
-    /** The number it is called by */
-    number: number;
-    name: string;
-    /** The centre */
-    x: number;
-    y: number;
-    /** The size of the prototype as it faces; one tile where the view has none */
-    width: number;
-    height: number;
-    unsized: boolean;
-    words: string;
-}
-
-/** The status in the box of a machine that is not clocked and of a drill that is left out, under its name */
-export const NO_ROW_STATUS = { machine: 'not clocked', drill: 'left out' } as const;
 
 /** The size of a machine prototype, a drill type or a chest type, or null where the view has none */
 type SizeOf = (name: string) => TileSize | null;
@@ -143,8 +106,6 @@ export interface Layout {
     /** Each belt of the build and the number of tiles the picture holds of it */
     belts: { id: number; tiles: number }[];
     left_out: LayoutLeftOut[];
-    not_clocked: LayoutNotClocked[];
-    left_out_drills: LayoutNotClocked[];
     ground_inserters: GroundInserter[];
 }
 
@@ -234,22 +195,13 @@ export function layoutOf(lists: LayoutLists, sizeOf: SizeOf): Layout {
         };
     });
     const belt_tiles = [...tiles.values()];
-    // one that faces east or west has its sides turned
-    const noRowBox = (row: NotClockedRow): LayoutNotClocked => {
-        const size = sizeOf(row.name);
-        const turned = row.direction === 4 || row.direction === 12;
-        const [width, height] = size === null ? [1, 1] : turned ? [size[1], size[0]] : [size[0], size[1]];
-        return { entity_number: row.entity_number, number: row.number ?? row.entity_number, name: row.name, x: row.position.x, y: row.position.y, width, height, unsized: size === null, words: row.words };
-    };
-    const not_clocked = (lists.not_clocked ?? []).map(noRowBox);
-    const left_out_drills = (lists.left_out_drills ?? []).map(noRowBox);
     const ground_inserters = (lists.ground_inserters ?? []).filter((row): row is GroundInserter =>
         row.position !== undefined && row.pickup !== undefined && row.drop !== undefined);
     // one pass over the tiles, not one per belt
     const tiles_of_belt = new Map<number, number>();
     for (const tile of belt_tiles) tiles_of_belt.set(tile.belt_id, (tiles_of_belt.get(tile.belt_id) ?? 0) + 1);
     return {
-        boxes, inserters, belt_tiles, left_out, not_clocked, left_out_drills, ground_inserters,
+        boxes, inserters, belt_tiles, left_out, ground_inserters,
         belts: lists.belts.map(belt => ({ id: belt.id, tiles: tiles_of_belt.get(belt.id) ?? 0 })),
     };
 }

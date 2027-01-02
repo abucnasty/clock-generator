@@ -101,10 +101,10 @@ describe('askEngine', () => {
         expect(loadCore).toHaveBeenCalledTimes(1);
 
         // Subsequent preflight query does not resend core
-        void askEngine({ kind: 'pasted-blueprint', text: '0e', inputs: {} as never });
+        void askEngine({ kind: 'layout-paste', text: '0e', research: {} as never });
         await settle();
         const third_query = FakeWorker.last.requests.at(-1);
-        expect(third_query).toMatchObject({ type: 'query', query: { kind: 'pasted-blueprint' } });
+        expect(third_query).toMatchObject({ type: 'query', query: { kind: 'layout-paste' } });
         expect('core' in third_query! && third_query.core).toBeFalsy();
         vi.doUnmock('./coreClient');
     });

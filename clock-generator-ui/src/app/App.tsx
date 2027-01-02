@@ -642,16 +642,13 @@ function App() {
                             profile_storage={page_local}
                             onEntryStart={handleEntryStart}
                             onBeginIncomingLoad={incoming_load.begin}
-                            current_form={config}
                             ref={build_entry_ref}
                             config={exportable_config}
-                            target={config.setpoint}
                             onImport={importConfig}
                             layout_build={layout_file}
                             onOpenIncoming={openIncomingBuild}
                             watchEdits={watchEdits}
                             isOpenBuildDeleted={library.isDeletedElsewhere}
-                            onApplyPaste={replaceConfig}
                             onReset={handleReset}
                             onBuildReplaced={handleBuildReplaced}
                             onUndoable={offerUndoOfBuild}
@@ -663,8 +660,6 @@ function App() {
                             onCheckOnly={handleCheckOnly}
                             check_disabled={busy || invalid_rate || layout_blocked_reason !== null || layout_read_failed}
                             onOpenResearchProfiles={() => research[1](true)}
-                            item_names={item_names_composite}
-                            mined_item_names={mined_item_names}
                             renderControls={(paste, menu) => (
                                 <GenerationProvider
                                     state={{

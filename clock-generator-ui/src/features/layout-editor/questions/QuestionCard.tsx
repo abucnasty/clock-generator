@@ -1,8 +1,6 @@
 import { Box, Button, Typography } from '@mui/material';
-import { isItemRef, OUTPUT_END_ANSWERS, type LayoutEdit, type OutputEndAnswer } from 'clock-generator/light';
+import { isItemRef, OUTPUT_END_ANSWERS, type ItemRef, type LayoutEdit, type OutputEndAnswer } from 'clock-generator/light';
 import { ConfirmationChoiceField, LaneRateField, LaneSharingField } from '@/components/LaneFactFields';
-import { StateMark } from '@/components/questions/ImportPairedEditor';
-import { wordValue } from '@/components/questions/importPanelWords';
 import { GameName } from '@/controls/GameName';
 import { ItemPickerField, ItemPickerSuggestions } from '@/controls/ItemPickerField';
 import { useGameNames } from '@/hooks/useGameNames';
@@ -20,6 +18,29 @@ import { beltConflictHeading, conflictValueText } from './formatConflict';
 import { questionEntityNumber, type QuestionEntry } from './questionState';
 
 const OUTPUT_END_OPTIONS: readonly { value: OutputEndAnswer; label: string }[] = OUTPUT_END_ANSWERS.map(value => ({ value, label: OUTPUT_END_ANSWER_TEXT[value] }));
+
+type QuestionMarkState = 'open' | 'default' | 'conflict';
+
+const STATE_TEXT: Record<QuestionMarkState, { mark: string; text: string }> = {
+    open: { mark: '○', text: 'Open' },
+    default: { mark: '◇', text: 'Default' },
+    conflict: { mark: '!', text: 'Conflict' },
+};
+
+const STATE_COLOUR: Partial<Record<QuestionMarkState, string>> = { conflict: 'error.main', open: 'warning.main' };
+
+/** The state of a value: its mark beside its word, both shown, the mark hidden from the screen reader */
+function StateMark({ state }: { state: QuestionMarkState }) {
+    const { mark, text } = STATE_TEXT[state];
+    return <Box component="span" data-state={state} sx={{ display: 'inline-flex', gap: 0.5, alignItems: 'center', minWidth: 92, color: STATE_COLOUR[state] ?? 'text.secondary' }}>
+        <span aria-hidden="true">{mark}</span><Typography variant="body2" component="span">{text}</Typography>
+    </Box>;
+}
+
+/** The text of a value where it is a word answer, else undefined: an item is never a word */
+function wordValue(value: string | number | ItemRef | null | undefined): string | undefined {
+    return value === undefined || value === null || isItemRef(value) ? undefined : String(value);
+}
 
 interface QuestionCardProps {
     question: QuestionEntry;
