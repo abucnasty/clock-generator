@@ -93,10 +93,10 @@ export function judgedOf(model: BuildModel, hands: ReadonlyMap<string, number>):
 }
 
 /**
- * The tick on which each terminal inserter may start its first hand. Those that share a source or a belt lane take
- * turns: their first hands are spread evenly over the time between two hands.
+ * The tick on which each terminal inserter may start its first hand. With `output_turns`, those that share a source or a belt lane
+ * take turns: their first hands are spread evenly over the time between two hands. Without it, each starts at tick 0.
  */
-export function duesOf(terminals: readonly ModelInserter[], hands: ReadonlyMap<string, number>, cycle_ticks: number): Map<string, number> {
+export function duesOf(terminals: readonly ModelInserter[], hands: ReadonlyMap<string, number>, cycle_ticks: number, output_turns = true): Map<string, number> {
     const groups: { keys: Set<string>; inserters: ModelInserter[] }[] = [];
     for (const inserter of terminals) {
         const keys = [inserter.source.key, ...(inserter.sink.kind === "lane" ? inserter.items.map(item => item.to) : [])];
@@ -110,7 +110,7 @@ export function duesOf(terminals: readonly ModelInserter[], hands: ReadonlyMap<s
     }
     const dues = new Map<string, number>();
     for (const { inserters } of groups) {
-        inserters.forEach((it, turn) => dues.set(it.id, Math.floor(turn * cycle_ticks / hands.get(it.id)! / inserters.length)));
+        inserters.forEach((it, turn) => dues.set(it.id, output_turns ? Math.floor(turn * cycle_ticks / hands.get(it.id)! / inserters.length) : 0));
     }
     return dues;
 }

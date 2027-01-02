@@ -21,7 +21,7 @@ import { joinedHands } from "./spare-windows";
 const DEFAULT_TICK_LIMIT = 1_500_000_000;
 /** Chosen: the ticks of the walks after which no more clocks are asked whether they hold with their windows moved a tick */
 const MARGIN_TICKS = 5_000_000;
-/** Chosen: the most clocks that are offered, and the clocks that hold without a wasted look after which no more are tried */
+/** Chosen: the most clocks that each way of planning offers, and the clocks that hold without a wasted look after which no more are tried */
 const MAX_CLOCKS = 6;
 const ENOUGH_CLOCKS = 4;
 /** Chosen: the window lengths that are tried for the inserters that take from no belt. The long one catches a hand that comes late. */
@@ -77,7 +77,14 @@ export type ProposalRefusal =
 /** A clock that is offered, with what the walks found against it */
 type Offered = Candidate & Pick<ProposedClock, "refused_for">;
 
-export type Proposal = { readonly work: WalkCount } & ({ readonly clocks: ProposedClock[] } | { readonly refusal: ProposalRefusal });
+export type Proposal = { readonly work: WalkCount } & (
+    | {
+        readonly clocks: ProposedClock[];
+        /** The clocks selected by each way of planning, first with output turns and then without */
+        readonly clocks_by_way: readonly [ProposedClock[], ProposedClock[]];
+    }
+    | { readonly refusal: ProposalRefusal }
+);
 
 /** An inserter whose own enable control does not fit a clock of whole hands */
 type OwnControlRefusal = { readonly inserter: string; readonly error: Error };
@@ -135,11 +142,11 @@ function handPlanOrNull(config: Config, { model, flows }: PeriodPlan): HandPlan 
 }
 
 /** The calculated starts on whole ticks, null where an inserter gets none */
-function calculatedStarts(plan: PeriodPlan, hand_plan: HandPlan, with_drain: boolean): PlannedStarts | null {
+function calculatedStarts(plan: PeriodPlan, hand_plan: HandPlan, with_drain: boolean, output_turns: boolean): PlannedStarts | null {
     const { period_ticks, hands } = plan;
     let placed: ReturnType<typeof placeHands>;
     try {
-        placed = placeHands(hand_plan, plan, with_drain);
+        placed = placeHands(hand_plan, plan, with_drain, output_turns);
     } catch {
         return null;
     }
@@ -159,21 +166,21 @@ function calculatedStarts(plan: PeriodPlan, hand_plan: HandPlan, with_drain: boo
 }
 
 /** The starts to make clocks from, one after the other: first the calculated ones, then those of walks on demand */
-function* placesOf(config: Config, plan: PeriodPlan, walks: LimitedWalks, size: WorkSize): Generator<Place> {
+function* placesOf(config: Config, plan: PeriodPlan, walks: LimitedWalks, size: WorkSize, output_turns: boolean): Generator<Place> {
     const { model, period_ticks, hands, dues } = plan;
     const hand_plan = handPlanOrNull(config, plan);
     for (const with_drain of hand_plan ? [true, false] : []) {
-        const planned = calculatedStarts(plan, hand_plan!, with_drain);
+        const planned = calculatedStarts(plan, hand_plan!, with_drain, output_turns);
         if (!planned) continue;
         if (!with_drain) yield { starts: startsAt(new Map([...planned].map(([id, takes]) => [id, takes.map(it => it.tick)]))), source: "calculated" };
         for (const slack of [1, 2]) {
-            const settled = settle(plan, walks, planned, slack, size);
+            const settled = settle(plan, walks, planned, slack, size, !output_turns);
             if (settled) yield { starts: startsAt(settled), source: "settled" };
         }
     }
     for (const cold of [true, false]) {
         const run = walks.walk({ cycle_ticks: period_ticks, hands, dues, slack: 2 }, { cold, cycles: size.demand_cycles });
-        const settled = settle(plan, walks, startsOnDemand(plan, run), 2, size);
+        const settled = settle(plan, walks, startsOnDemand(plan, run), 2, size, !output_turns);
         if (settled) yield { starts: startsAt(settled), source: "demand" };
         yield { starts: envelope(run, model, hands, period_ticks, lastCyclesOf(run)), source: "latest" };
     }
@@ -188,16 +195,31 @@ function workSizeOf({ model, period_ticks }: PeriodPlan): WorkSize {
 
 const isKept = ({ holds, recovers }: Candidate) => holds && recovers;
 
+type WayDiscovery = {
+    readonly candidate: Candidate;
+    readonly place: Place;
+    readonly window_length: number;
+    readonly spare: Candidate["spare"];
+};
+
 /** Checks the clocks of a place: with exact hands, and where those do not hold or waste looks, with spare enable windows */
-function checkPlace(checks: ClockChecks, place: Place, period_ticks: number): void {
-    const exact = WINDOW_LENGTHS.map(length => checks.check(place, length)).filter(it => it !== null);
+function checkPlace(
+    checks: ClockChecks,
+    place: Place,
+    period_ticks: number,
+    way_seen: Set<Candidate>,
+    onDiscovery: (candidate: Candidate, place: Place, window_length: number, spare: Candidate["spare"]) => void,
+): void {
+    const exact = WINDOW_LENGTHS.map(length => checks.check(place, length, { kind: "none" }, way_seen, onDiscovery)).filter(it => it !== null);
     if (!exact.some(it => isFree(checks, it))) {
         for (const length of WINDOW_LENGTHS) {
-            for (const periods of SPARE_PERIODS * period_ticks <= LONGEST_SPARE_CYCLE ? [SPARE_PERIODS, 1] : [1]) checks.check(place, length, { kind: "one_in", periods });
+            for (const periods of SPARE_PERIODS * period_ticks <= LONGEST_SPARE_CYCLE ? [SPARE_PERIODS, 1] : [1]) {
+                checks.check(place, length, { kind: "one_in", periods }, way_seen, onDiscovery);
+            }
         }
     }
     if (period_ticks > LONG_PERIOD && !exact.some(isKept)) {
-        for (const length of WINDOW_LENGTHS) checks.check(place, length, { kind: "after_every_hand" });
+        for (const length of WINDOW_LENGTHS) checks.check(place, length, { kind: "after_every_hand" }, way_seen, onDiscovery);
     }
 }
 
@@ -251,11 +273,11 @@ function leadOf(clocks: readonly Candidate[], hasMargin: (clock: Candidate) => b
 }
 
 /** The clocks once more with their hands joined, those that are as good and have a margin, on every copy too. None from the limit on. */
-function joinedOf(checks: ClockChecks, plan: PeriodPlan, copies: CopiesChecks | null, clocks: readonly Candidate[], misses: number): Candidate[] {
+function joinedOf(checks: ClockChecks, plan: PeriodPlan, copies: CopiesChecks | null, clocks: readonly Candidate[], misses: number, way_seen: Set<Candidate>): Candidate[] {
     const joined: Candidate[] = [];
     try {
         for (const { place, window_length, spare } of clocks) {
-            const candidate = checks.check({ ...place, starts: joinedHands(plan, place.starts) }, window_length, spare);
+            const candidate = checks.check({ ...place, starts: joinedHands(plan, place.starts) }, window_length, spare, way_seen);
             if (candidate) joined.push(candidate);
         }
     } catch (error) {
@@ -266,9 +288,9 @@ function joinedOf(checks: ClockChecks, plan: PeriodPlan, copies: CopiesChecks | 
 }
 
 /** The best clocks that are good, each once, marked as proven. The transfer groups are asked down the list until there are enough. */
-function provenOf(checks: ClockChecks): Candidate[] {
+function provenOf(checks: ClockChecks, candidates: readonly Candidate[]): Candidate[] {
     const proven: Candidate[] = [], distinct = new DistinctClocks();
-    for (const candidate of checks.candidates.filter(isKept).sort(compareCandidates)) {
+    for (const candidate of candidates.filter(isKept).sort(compareCandidates)) {
         if (proven.length >= MAX_CLOCKS) break;
         if (!distinct.add(candidate) || !checks.isGood(candidate)) continue;
         candidate.is_proven = true;
@@ -299,16 +321,48 @@ function faultOf({ place, holds, recovers, completes_transfer_groups, on_copies 
  * take from belts, and `copies` checks those that share a lane there. No clock is offered twice, and each was checked until
  * something was found against it.
  */
-function chosenOf(checks: ClockChecks, plan: PeriodPlan, walks: LimitedWalks, copies_at_belts: boolean, copies: CopiesChecks | null): Offered[] {
-    const proven = provenOf(checks), chosen: Candidate[] = copies ? copies.choose(proven) : copies_at_belts ? [...proven] : [];
+function chosenOf(
+    checks: ClockChecks,
+    plan: PeriodPlan,
+    walks: LimitedWalks,
+    copies_at_belts: boolean,
+    copies: CopiesChecks | null,
+    output_turns: boolean,
+    candidates: readonly Candidate[],
+    way_seen: Set<Candidate>,
+    base_by_view: ReadonlyMap<Candidate, Candidate>,
+    margin_cost: Map<Candidate, number>,
+): Offered[] {
+    const proven = provenOf(checks, candidates), chosen: Candidate[] = copies ? copies.choose(proven, output_turns) : copies_at_belts ? [...proven] : [];
     // the pace of the lanes can give a clock where no other one is proven
     if (copies ? !chosen.some(isKeptOnCopies) : proven.length === 0) return [];
     // with copies on shared lanes the clocks that one copy accepts are among those that all copies were asked for
     const good = copies ? [...chosen] : proven;
-    const ranked = walks.is_at_limit ? good : [...good, ...checks.candidates.filter(it => !proven.includes(it)).sort(compareCandidates)];
+    const ranked = walks.is_at_limit ? good : [...good, ...candidates.filter(it => !proven.includes(it)).sort(compareCandidates)];
 
-    const margin_limit = walks.count.ticks + MARGIN_TICKS;
-    const hasMargin = (it: Candidate) => walks.count.ticks < margin_limit && checks.hasMargin(it);
+    let way_margin_used = 0;
+    const asked_margin = new Set<Candidate>();
+    const hasMargin = (it: Candidate) => {
+        if (way_margin_used >= MARGIN_TICKS) return false;
+        const base = base_by_view.get(it) ?? it;
+        const cached = margin_cost.get(base);
+        if (cached !== undefined && it.has_margin !== null) {
+            if (!asked_margin.has(it)) {
+                asked_margin.add(it);
+                way_margin_used += cached;
+            }
+            return it.has_margin;
+        }
+        const before = walks.count.ticks;
+        const ok = checks.hasMargin(it);
+        const spent = walks.count.ticks - before;
+        if (!asked_margin.has(it)) {
+            asked_margin.add(it);
+            way_margin_used += spent;
+        }
+        if (!margin_cost.has(base)) margin_cost.set(base, spent);
+        return ok;
+    };
     const distinct = new DistinctClocks();
     chosen.forEach(it => distinct.add(it));
     const take = (it: Candidate | undefined) => {
@@ -332,7 +386,7 @@ function chosenOf(checks: ClockChecks, plan: PeriodPlan, walks: LimitedWalks, co
     const misses = Math.round(chosen[0].misses);
     const compareEqual = (a: Candidate, b: Candidate) => openingsOf(a) - openingsOf(b) || (misses > 0 ? openTimeOf(a) - openTimeOf(b) : 0);
     const equal = chosen[0].is_proven ? chosen.filter(it => it.is_proven && Math.round(it.misses) === misses && isKeptOnCopies(it) && hasMargin(it)) : [];
-    const joined = joinedOf(checks, plan, copies, equal, misses);
+    const joined = joinedOf(checks, plan, copies, equal, misses, way_seen);
     const once = new DistinctClocks();
     return [...[...equal, ...joined].sort(compareEqual), ...chosen.filter(it => !equal.includes(it))]
         .filter(it => once.add(it)).slice(0, MAX_CLOCKS)
@@ -346,12 +400,12 @@ function chosenOf(checks: ClockChecks, plan: PeriodPlan, walks: LimitedWalks, co
  * in fewer periods. Only a first clock with one in `SPARE_PERIODS` that has wakeups is asked, since other builds would walk for nothing.
  * `canCover` says whether a clock can have so many periods.
  */
-function withRarerSpare(offered: Offered[], checks: ClockChecks, copies: CopiesChecks | null, canCover: (periods: number) => boolean): Offered[] {
+function withRarerSpare(offered: Offered[], checks: ClockChecks, copies: CopiesChecks | null, canCover: (periods: number) => boolean, way_seen: Set<Candidate>): Offered[] {
     if (!offered[0]?.is_proven) return offered;
     const [first] = offered, { place, window_length, spare } = first;
     if (spare.kind !== "one_in" || spare.periods !== SPARE_PERIODS || wakeupsOf(first) === 0 || !canCover(RARE_SPARE_PERIODS)) return offered;
     try {
-        const rarer = checks.check(place, window_length, { kind: "one_in", periods: RARE_SPARE_PERIODS });
+        const rarer = checks.check(place, window_length, { kind: "one_in", periods: RARE_SPARE_PERIODS }, way_seen);
         if (!rarer || !checks.isGood(rarer) || !checks.hasMargin(rarer)) return offered;
         const asked = copies ? copies.asked(rarer) : rarer;
         if (!asked || faultOf(asked) !== null || cheaperThan(first, [asked]).length === 0) return offered;
@@ -382,7 +436,8 @@ function fractionalClocksOf(config: Config, { exact_ticks, period_ticks, own_win
 }
 
 /**
- * Calculates up to six clocks for a build, the best first, or says why there is none. The starts of the hands are calculated from
+ * Calculates up to six clocks for each way of planning (first with output inserters taking turns, then without), the best first,
+ * or says why there is none. Each distinct clock is offered once. The starts of the hands are calculated from
  * the output back to the input, and a walk through the build checks each clock, and where its copies
  * share a lane, a walk through all of them. It runs no simulator, and only reads `config`.
  *
@@ -406,25 +461,78 @@ export function proposeClocks(config: Config, plansPeriod: (cycle: WindowCycle) 
     const copies_at_belts = config.setpoint.copies > 1 && plan.model.inserters.some(it => it.source.kind === "lane");
     const copies = copies_at_belts ? copiesModelOf(config, plan.model) : null;
     const checks = new ClockChecks(plan, walks, size, copies === null);
-    try {
-        for (const place of placesOf(config, plan, walks, size)) {
-            if (checks.candidates.filter(it => isFree(checks, it)).length >= ENOUGH_CLOCKS) break;
-            if (walks.is_at_limit) break;
-            checkPlace(checks, place, period_ticks);
+    const terminals = terminalsOf(plan.model, plan.hands);
+
+    const searchWay = (output_turns: boolean): WayDiscovery[] => {
+        const discoveries: WayDiscovery[] = [];
+        if (walks.is_at_limit) return discoveries;
+        const way_seen = new Set<Candidate>();
+        const way_plan: PeriodPlan = output_turns ? plan : { ...plan, dues: duesOf(terminals, plan.hands, period_ticks, false) };
+        try {
+            for (const place of placesOf(config, way_plan, walks, size, output_turns)) {
+                if ([...way_seen].filter(it => isFree(checks, it)).length >= ENOUGH_CLOCKS) break;
+                if (walks.is_at_limit) break;
+                checkPlace(checks, place, period_ticks, way_seen, (candidate, discovered_place, window_length, spare) => {
+                    discoveries.push({ candidate, place: discovered_place, window_length, spare });
+                });
+            }
+        } catch (error) {
+            if (!(error instanceof TickLimitError)) throw error;
         }
-    } catch (error) {
-        if (!(error instanceof TickLimitError)) throw error;
-    }
-    const copies_checks = copies && new CopiesChecks(config, plan, copies, walks, checks), chosen = chosenOf(checks, plan, walks, copies_at_belts, copies_checks);
+        return discoveries;
+    };
+
+    const with_turns_discoveries = searchWay(true);
+    const without_turns_discoveries = searchWay(false);
+    const copies_checks = copies && new CopiesChecks(config, plan, copies, walks, checks);
     // such a clock is offered only where it needs no repeat, and each window cycle that is offered must be one that can be planned
     const canCover = (periods: number) => periods % times === 0 && periods * period_ticks <= LONGEST_SPARE_CYCLE && plansPeriod(periods * period_ticks);
-    const with_rarer = withRarerSpare(chosen, checks, copies_checks, canCover);
+    const margin_cost = new Map<Candidate, number>();
+
+    const selectWay = (output_turns: boolean, discoveries: readonly WayDiscovery[]): Offered[] => {
+        const base_by_view = new Map<Candidate, Candidate>();
+        const way_candidates: Candidate[] = discoveries.map((discovery, order) => {
+            const view: Candidate = {
+                ...discovery.candidate,
+                order,
+                place: discovery.place,
+                window_length: discovery.window_length,
+                spare: discovery.spare,
+                is_proven: false,
+                on_copies: null,
+            };
+            base_by_view.set(view, discovery.candidate);
+            return view;
+        });
+        const way_seen = new Set<Candidate>(discoveries.map(it => it.candidate));
+        const chosen = chosenOf(checks, plan, walks, copies_at_belts, copies_checks, output_turns, way_candidates, way_seen, base_by_view, margin_cost);
+        const with_rarer = withRarerSpare(chosen, checks, copies_checks, canCover, way_seen);
+        for (let index = 0; index < discoveries.length; index++) {
+            const base = discoveries[index].candidate, view = way_candidates[index];
+            if (view.completes_transfer_groups !== null && base.completes_transfer_groups === null) base.completes_transfer_groups = view.completes_transfer_groups;
+            if (view.has_margin !== null && base.has_margin === null) base.has_margin = view.has_margin;
+            if (view.is_proven) base.is_proven = true;
+        }
+        return with_rarer;
+    };
+
+    const raw_with_turns = selectWay(true, with_turns_discoveries);
+    const raw_without_turns = selectWay(false, without_turns_discoveries);
     // the checks of the margin and of the rarer spare enable window can reach the limit too, so this comes after all walks
-    const offered = walks.is_at_limit ? with_rarer.filter(it => it.is_proven) : with_rarer;
+    const offered_with_turns = walks.is_at_limit ? raw_with_turns.filter(it => it.is_proven) : raw_with_turns;
+    const offered_without_turns = walks.is_at_limit ? raw_without_turns.filter(it => it.is_proven) : raw_without_turns;
+    const merge_distinct = new DistinctClocks();
+    const offered = [...offered_with_turns, ...offered_without_turns].filter(it => merge_distinct.add(it));
     if (offered.length === 0) {
         return { refusal: walks.is_at_limit ? { code: "walk_limit", limit_ticks: limit } : { code: "no_clock_proven", clocks_tried: checks.candidates.length }, work };
     }
     const onFractional = fractionalClocksOf(config, plan, plansPeriod);
     // a clock over several periods needs no repeat where they are a multiple of those that can be planned
-    return { clocks: offered.map(it => onFractional(it) ?? repeated(it, it.window_cycle_ticks === period_ticks || it.window_cycle_ticks / period_ticks % times ? times : 1)), work };
+    const finalize = (it: Offered): ProposedClock =>
+        onFractional(it) ?? repeated(it, it.window_cycle_ticks === period_ticks || it.window_cycle_ticks / period_ticks % times ? times : 1);
+    return {
+        clocks: offered.map(finalize),
+        clocks_by_way: [offered_with_turns.map(finalize), offered_without_turns.map(finalize)],
+        work,
+    };
 }

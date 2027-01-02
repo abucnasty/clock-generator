@@ -31,7 +31,7 @@ import { finishedClock } from "./finished-clock";
 /** Chosen: the most output swings an output cycle, and the most of these counts, that a planning run is tried with for a window cycle */
 const MAX_SWINGS = 24;
 const MAX_COUNTS_TRIED = 6;
-/** Chosen: the clocks that are made once more with room for results that come by chance, and the most clocks that are made */
+/** Chosen: the clocks of each way that are made once more with room for results that come by chance, and the most clocks that each way gives */
 const CLOCKS_WITH_ROOM = 3;
 const MAX_CLOCKS = 6;
 /**
@@ -266,7 +266,10 @@ export function backwardSchedulingClocks(config: Config, options: GenerateClockO
     const proposal = proposeClocks(config, cycle => periods.planOn(cycle) !== null, tick_limit);
     if ("refusal" in proposal) throw refusalError(proposal.refusal, proposal.work);
 
-    const clocks = config.setpoint.counts === "destroyed" ? withRoomForChance(proposal.clocks, periods) : proposal.clocks;
+    const distinct = new DistinctClocks();
+    const clocks = config.setpoint.counts === "destroyed"
+        ? proposal.clocks_by_way.flatMap(way => withRoomForChance(way, periods)).filter(it => distinct.add(it))
+        : proposal.clocks;
     return clocks.map(clock => {
         const { window_cycle_ticks, exact_ticks, is_proven } = clock, period = periods.planOn(exact_ticks ?? window_cycle_ticks);
         if (period === null) {
