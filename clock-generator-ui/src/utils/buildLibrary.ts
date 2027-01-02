@@ -73,12 +73,19 @@ function isBuildMeta(row: unknown): row is BuildMeta {
 
 type IndexRead =
     | { kind: 'ok'; index: LibraryIndex; writable: boolean }
+    | { kind: 'newer' }
     | { kind: 'missing' }
     | { kind: 'unreadable' };
+
+/** Whether the stored build list was written by a newer version of the site and must not be written over. */
+export function isNewerIndex(read: IndexRead): boolean {
+    return read.kind === 'newer' || (read.kind === 'ok' && !read.writable);
+}
 
 /**
  * The index as saved. Rows with a field of the wrong type are dropped, and of two rows with one id the first is kept.
  * An index of a newer version is read for the fields this version knows, and is not `writable`: a newer page wrote it.
+ * A newer version whose `builds` has another shape gives `{ kind: 'newer' }` so it is still never written over.
  */
 export function readIndex(text: string | null): IndexRead {
     if (text === null) return { kind: 'missing' };
@@ -90,8 +97,12 @@ export function readIndex(text: string | null): IndexRead {
     }
     if (typeof parsed !== 'object' || parsed === null) return { kind: 'unreadable' };
     const { version, builds } = parsed as Record<string, unknown>;
-    if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || !Array.isArray(builds)) {
+    if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
         return { kind: 'unreadable' };
+    }
+    const writable = version <= LIBRARY_VERSION;
+    if (!Array.isArray(builds)) {
+        return writable ? { kind: 'unreadable' } : { kind: 'newer' };
     }
     const seen = new Set<string>();
     const rows: BuildMeta[] = [];
@@ -101,7 +112,7 @@ export function readIndex(text: string | null): IndexRead {
         const { id, name, item, createdAt, openedAt } = row;
         rows.push({ id, name, item: item ?? null, createdAt, openedAt });
     }
-    return { kind: 'ok', index: { version: LIBRARY_VERSION, builds: rows }, writable: version <= LIBRARY_VERSION };
+    return { kind: 'ok', index: { version: LIBRARY_VERSION, builds: rows }, writable };
 }
 
 /** The target of a saved build, as it names it; '' when the text cannot be read */
@@ -166,13 +177,14 @@ export function openLibrary(local: StorageLike, session: Pick<Storage, 'getItem'
 } {
     const read = readIndex(readItem(local, LIBRARY_KEY));
     let index: LibraryIndex;
-    let writable = true;
+    let writable: boolean;
     let changed = false;
     if (read.kind === 'ok') {
         index = read.index;
         writable = read.writable;
     } else {
         index = rebuildIndex(local, now);
+        writable = read.kind !== 'newer';
         changed = true;
     }
     if (index.builds.length === 0) {
@@ -180,10 +192,16 @@ export function openLibrary(local: StorageLike, session: Pick<Storage, 'getItem'
         changed = true;
     }
     if (changed && writable) {
-        try {
-            local.setItem(LIBRARY_KEY, JSON.stringify(index));
-        } catch {
-            // kept in memory: the next load writes it
+        const latest = readIndex(readItem(local, LIBRARY_KEY));
+        if (isNewerIndex(latest)) {
+            writable = false;
+            if (latest.kind === 'ok' && latest.index.builds.length > 0) index = latest.index;
+        } else {
+            try {
+                local.setItem(LIBRARY_KEY, JSON.stringify(index));
+            } catch {
+                // kept in memory: the next load writes it
+            }
         }
     }
     const tab_id = readItem(session, TAB_BUILD_KEY);

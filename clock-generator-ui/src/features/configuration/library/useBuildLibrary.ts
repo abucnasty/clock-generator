@@ -113,7 +113,16 @@ export function useBuildLibrary({
         const back = library.putBackRefused(row_id);
         if (back === 'gone') return;
         if (back === 'failed') {
-            notify({ severity: 'error', text: NOT_PUT_BACK_MESSAGE });
+            const unsaved = library.unsavedReason();
+            if (unsaved !== null) {
+                library.noteNotSaving(unsaved);
+                banner_message_ref.current = notify({
+                    severity: 'error',
+                    text: `${NOT_PUT_BACK_MESSAGE} ${notSavingBannerMessage(unsaved)}`,
+                });
+            } else {
+                notify({ severity: 'error', text: NOT_PUT_BACK_MESSAGE });
+            }
             return;
         }
         // the message after Remove offers the same Undo, which is done

@@ -174,6 +174,20 @@ describe('openLibrary: migration', () => {
         expect(writes).toEqual([]);
     });
 
+    it('never writes over a newer version whose builds field is not an array', () => {
+        const text = JSON.stringify({ version: 2, builds: { abc: meta('abc') }, folders: ['main'] });
+        expect(readIndex(text)).toEqual({ kind: 'newer' });
+        const { storage, map, writes } = fakeStorage({
+            [LIBRARY_KEY]: text,
+            'clock-generator-build:abc': savedForm('electronic-circuit'),
+        });
+        const library = openLibrary(storage, null, 100);
+        expect(library.writable).toBe(false);
+        expect(idsOf(library.index)).toEqual(['abc']);
+        expect(writes).toEqual([]);
+        expect(map.get(LIBRARY_KEY)).toBe(text);
+    });
+
     it('keeps the library in memory when the index cannot be written, and loses nothing', () => {
         const text = savedForm('iron-gear-wheel');
         const { storage, map } = fakeStorage({ [LEGACY_BUILD_KEY]: text }, { full: true });

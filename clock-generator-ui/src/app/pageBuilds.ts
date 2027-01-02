@@ -1,5 +1,5 @@
 import { page_local, page_session } from '@/hooks/browserStorage';
-import { buildKey, LIBRARY_KEY, openLibrary, readIndex, TAB_BUILD_KEY, type LibraryIndex, type UnsavedReason } from '@/utils/buildLibrary';
+import { buildKey, isNewerIndex, LIBRARY_KEY, openLibrary, readIndex, TAB_BUILD_KEY, type LibraryIndex, type UnsavedReason } from '@/utils/buildLibrary';
 import type { BuildStorage } from '@/features/configuration/build/savedBuild';
 
 /** A localStorage read; null when there is nothing, or the storage is blocked */
@@ -33,7 +33,7 @@ function unsavedReason(): UnsavedReason | null {
         return 'blocked';
     }
     const read = readIndex(text);
-    return read.kind === 'ok' && !read.writable ? 'newer-site' : null;
+    return isNewerIndex(read) ? 'newer-site' : null;
 }
 
 /** Browser storage adapter for Your builds: localStorage keys, session tab id and cross-tab storage events. */

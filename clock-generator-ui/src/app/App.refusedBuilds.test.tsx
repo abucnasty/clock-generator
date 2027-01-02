@@ -857,6 +857,91 @@ describe('when a newer version of the site writes the build list or a build whil
         await expectMenuReadOnly();
     });
 
+    it('shows recovery guidance and the newer-site notice when Undo of Remove meets a newer build list', async () => {
+        saveBuilds(['cable', cable_text], ['old', form_text]);
+        await openPage();
+        await click((await menuNow()).getByLabelText('Remove Build old'));
+        await waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull(), SLOW);
+        expect(localStorage.getItem(buildKey('old'))).toBeNull();
+
+        const v2 = upgradedList();
+        localStorage.setItem(LIBRARY_KEY, v2);
+
+        await click((await menuNow()).getByLabelText('Undo Build old'));
+        await settle();
+
+        expect(localStorage.getItem(LIBRARY_KEY)).toBe(v2);
+        expect(localStorage.getItem(buildKey('old'))).toBeNull();
+        expect(message()).toContain(NOT_PUT_BACK_MESSAGE);
+        expect(message()).toContain(NEWER_SITE_BANNER_MESSAGE);
+        const menu = await menuNow();
+        expect(menu.getByLabelText('Download Build old')).toBeTruthy();
+        for (const label of ['Duplicate build', 'Rename build…', 'Delete build']) {
+            expect(menu.getByText(label).closest('[role="menuitem"]')!.getAttribute('aria-disabled')).toBe('true');
+        }
+    });
+
+    it.each(['edit', 'switch', 'duplicate', 'delete', 'remove'] as const)('protects a newer build list whose builds are keyed by id on %s', async (action) => {
+        saveBuilds(['cable', cable_text], ['wire', wire_text], ['old', form_text]);
+        await openPage();
+        const current = JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as LibraryIndex;
+        const v2_by_id = JSON.stringify({
+            version: 2,
+            builds: Object.fromEntries(current.builds.map(b => [b.id, b])),
+            folders: ['main'],
+        });
+        localStorage.setItem(LIBRARY_KEY, v2_by_id);
+
+        if (action === 'edit') {
+            await act(async () => { page.form!.updateSetpoint('copies', 4); });
+        } else if (action === 'switch') {
+            await click((await menuNow()).getByRole('menuitemradio', { name: /Build wire/ }));
+            await waitFor(() => expect(openId()).toBe('wire'), SLOW);
+        } else if (action === 'duplicate') {
+            await click((await menuNow()).getByText('Duplicate build'));
+        } else if (action === 'delete') {
+            await click((await menuNow()).getByText('Delete build'));
+        } else {
+            await click((await menuNow()).getByLabelText('Remove Build old'));
+        }
+        await settle();
+
+        expect(localStorage.getItem(LIBRARY_KEY)).toBe(v2_by_id);
+        expect(localStorage.getItem(buildKey('cable'))).toBe(cable_text);
+        expect(localStorage.getItem(buildKey('old'))).toBe(form_text);
+        expect(message()).toContain(NEWER_SITE_BANNER_MESSAGE);
+        await expectMenuReadOnly();
+    });
+
+    it('does not overwrite a newer build list written during startup index rebuild', async () => {
+        const v2 = JSON.stringify({
+            version: 2,
+            builds: [{ id: 'default', name: 'Newer default', item: null, createdAt: 1, openedAt: 1 }],
+            folders: ['main'],
+        });
+        const getItem = localStorage.getItem.bind(localStorage);
+        let injected = false;
+        const getSpy = vi.spyOn(localStorage, 'getItem').mockImplementation((key) => {
+            const value = getItem(key);
+            if (!injected && key === buildKey('default') && value === null) {
+                injected = true;
+                localStorage.setItem(LIBRARY_KEY, v2);
+            }
+            return value;
+        });
+        try {
+            await openPage();
+        } finally {
+            getSpy.mockRestore();
+        }
+        await settle();
+
+        expect(localStorage.getItem(LIBRARY_KEY)).toBe(v2);
+        expect(header().getByRole('button', { name: /Build: Newer default/ })).toBeTruthy();
+        expect(message()).toContain(NEWER_SITE_BANNER_MESSAGE);
+        await expectMenuReadOnly();
+    });
+
     it('does not lock switching after a newer build list arrives while an edit was held by a conflict, and keeps the edit in Undo', async () => {
         saveBuilds(['cable', cable_text], ['wire', wire_text]);
         await openPage();
