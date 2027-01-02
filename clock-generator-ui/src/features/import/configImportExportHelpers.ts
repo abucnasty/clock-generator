@@ -14,8 +14,6 @@ export const SAVED_MESSAGE = 'Build saved to a file.';
 
 /** The open build as it was at a press, to ask of it once the answer is there */
 export interface EditWatch {
-    /** Whether it is saved as its entities */
-    is_layout: boolean;
     /** Also while a field or an open dialog holds something that is not in the build yet */
     wasEdited: () => boolean;
     /** The file or paste is done: what is typed from now on is not looked at */
@@ -84,7 +82,6 @@ export interface BuildEntryHandle {
 
 /** A build arriving from a file, example, paste, or empty-layout action. */
 export interface IncomingBuild {
-    kind: 'layout' | 'form';
     form: ConfigFormData;
     name: string | null;
     /** Said when it takes the open build's place */
@@ -93,8 +90,6 @@ export interface IncomingBuild {
     details?: string;
     /** Refused, with the page as it was, when the browser has no room to save it */
     must_be_saved?: boolean;
-    /** Runs instead of replacing with `form` when the incoming build takes the open build's place. */
-    apply?: () => void;
 }
 
 export interface ConfigImportExportProps {
@@ -105,12 +100,11 @@ export interface ConfigImportExportProps {
     ref?: Ref<BuildEntryHandle>;
     /** Null disables Save build file */
     config: Config | null;
-    onImport: (config: Config, prototypeSource?: 'sample') => void;
     /** Given while the open build is saved as its entities: Save and Copy then write it and not `config` */
     layout_build?: LayoutBuildFile | null;
-    /** Receives an incoming build (layout or form) so the shell can keep a touched build open beside it or replace with Undo. */
-    onOpenIncoming?: (incoming: IncomingBuild) => boolean | void;
-    /** Watches the open build from the choice of a file on: whether it is saved as its entities, and whether it was edited since */
+    /** Receives an incoming build so the shell can keep a touched build open beside it or replace with Undo. */
+    onOpenIncoming: (incoming: IncomingBuild) => boolean | void;
+    /** Watches the open build from the choice of a file on: whether it was edited since */
     watchEdits?: () => EditWatch;
     /** Live storage check for whether the open build was deleted in another tab */
     isOpenBuildDeleted?: () => boolean;

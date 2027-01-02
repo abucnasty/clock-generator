@@ -10,7 +10,6 @@ import { configToFormData } from '@/utils/configForm/configMapping';
 import type { DrillFormData } from '@/utils/configForm/formData';
 import { minedItemNamesOf } from '@/utils/minedItems';
 import { DrillsForm } from './DrillsForm';
-import { EntityEditDialog } from '../editor/EntityEditDialog';
 import { InsertersForm } from '../editor/inserters/InsertersForm';
 
 const game = JSON.parse(data) as FactorioData;
@@ -45,19 +44,6 @@ describe('the drills offer the solid resources only', () => {
         expect(tiles).not.toContain('fluorine-vent');
     });
 
-    it('in the drill edit dialog', async () => {
-        const { user } = show(configured(<EntityEditDialog open onClose={vi.fn()} entity_type="drill" entity_id={1} />,
-            { config: build({ drills: { configs: [drill(1)] } }), state: { mined_item_names } }), { names: game.names });
-        await user.click(screen.getByRole('button', { name: 'Mined Resource, Drill 1' }));
-        const picker = screen.getAllByRole('dialog').at(-1)!;
-        const tiles = [];
-        for (const tab of within(picker).getAllByRole('tab')) {
-            await user.click(tab);
-            tiles.push(...offered(picker));
-        }
-        expect(tiles.sort()).toEqual(SOLID);
-    });
-
     /** Opens the picker of a drill saved with a fluid resource, and checks that it shows it and offers it no more */
     async function savedVent(user: ReturnType<typeof show>['user'], on_update: ReturnType<typeof vi.fn>) {
         const field = screen.getByRole<HTMLInputElement>('button', { name: 'Mined Resource, Drill 1' });
@@ -83,15 +69,6 @@ describe('the drills offer the solid resources only', () => {
         const { user } = show(configured(<DrillsForm drills={form.drills!.configs} mined_item_names={mined_item_names} machines={form.machines} belts={[]} chests={[]}
             inserters={[]} />, { actions: { ...configurationActions(), updateDrill: onUpdate } }), { names: game.names });
         await savedVent(user, onUpdate);
-    });
-
-    it('in the drill edit dialog, where a saved fluid resource stays in sight and cannot be picked again', async () => {
-        const actions = configurationActions();
-        const { user } = show(configured(<EntityEditDialog open onClose={vi.fn()} entity_type="drill" entity_id={1} />, {
-            config: build({ drills: { configs: [drill(1, { mined_item_name: { name: "fluorine-vent", quality: "normal" } })] } }),
-            state: { mined_item_names }, actions,
-        }), { names: game.names });
-        await savedVent(user, actions.updateDrill);
     });
 });
 

@@ -1,118 +1,20 @@
 import type { ItemRef } from 'clock-generator/light';
 import type { Config } from 'clock-generator/browser';
-import { cleanName, itemTitle, type UnsavedReason } from './buildLibrary';
+import { itemTitle } from './buildLibrary';
 import { copiesText, formatRateText } from './numberText';
 import { productKindOf } from './fluids';
 import { countOf } from './undoSnapshot';
 
 /**
- * Share links, which the page opens but no longer makes: `{origin}{pathname}#build=1.{data}`, where `{data}` is
- * base64url (no padding) of the deflate-raw bytes of the UTF-8 of `JSON.stringify({ name, config })`. The part after
- * `#` never reaches the server. The browser's own DecompressionStream reads it (Chrome and Edge 103+, Firefox 113+,
- * Safari 16.4+), so there is no library.
- * The `1` versions only this wrapper; the build inside carries the configuration's own `format` and is read and checked as
- * a build file is, which refuses one of another format.
+ * Whether a page's hash is a share link, `#build=…`. The page no longer makes or opens them: each holds a build of an
+ * old version.
  */
-
-const SHARE_PARAM = 'build';
-const SHARE_VERSION = 1;
-/** No link is opened past this many characters (about 20 times the biggest real build) */
-export const MAX_LINK_CHARS = 64_000;
-/** Decompression stops past this many bytes, so a crafted link cannot inflate to gigabytes */
-export const MAX_JSON_BYTES = 1_000_000;
-
-export interface SharedBuild {
-    /** The sender's name for it; null when it is named after its target recipe */
-    name: string | null;
-    config: Config;
-}
-
-type ShareProblem = 'broken' | 'newer-version' | 'too-big' | 'unsupported';
-
-/** Whether this browser can open share links */
-function canOpen(): boolean {
-    return typeof CompressionStream !== 'undefined' && typeof DecompressionStream !== 'undefined';
-}
-
-/** Null when the text is not base64url */
-function fromBase64Url(text: string): Uint8Array | null {
-    if (!/^[A-Za-z0-9_-]*$/.test(text) || text.length % 4 === 1) return null;
-    try {
-        const binary = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-        return bytes;
-    } catch {
-        return null;
-    }
-}
-
-/** The inflated bytes, read chunk by chunk; 'too-big' as soon as they pass `limit` */
-async function inflate(bytes: Uint8Array, limit: number): Promise<Uint8Array | 'too-big'> {
-    const reader = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        total += value.byteLength;
-        if (total > limit) {
-            await reader.cancel().catch(() => {});
-            return 'too-big';
-        }
-        chunks.push(value);
-    }
-    const out = new Uint8Array(total);
-    let at = 0;
-    for (const chunk of chunks) {
-        out.set(chunk, at);
-        at += chunk.byteLength;
-    }
-    return out;
-}
-
-/** The share link in a page's hash, if it has one: only `#build=<version>.<data>` */
-export function readShareHash(hash: string): { kind: 'none' } | { kind: 'link'; version: string; data: string } {
-    const prefix = `#${SHARE_PARAM}=`;
-    if (!hash.startsWith(prefix)) return { kind: 'none' };
-    const rest = hash.slice(prefix.length);
-    const dot = rest.indexOf('.');
-    return dot === -1 ? { kind: 'link', version: rest, data: '' } : { kind: 'link', version: rest.slice(0, dot), data: rest.slice(dot + 1) };
-}
-
-/**
- * The build a link carries, not yet checked as a build file; or why it cannot be opened: broken (cut short, not
- * base64url, not deflate, not JSON, or the wrong shape), made by a newer version of the site, too big, or a browser
- * without the streams
- */
-export async function decodeShareLink(link: { version: string; data: string }):
-    Promise<{ kind: 'build'; name: string | null; config: unknown } | { kind: 'problem'; problem: ShareProblem }> {
-    const problem = (kind: ShareProblem) => ({ kind: 'problem' as const, problem: kind });
-    if (!/^[1-9][0-9]*$/.test(link.version)) return problem('broken');
-    if (Number(link.version) > SHARE_VERSION) return problem('newer-version');
-    if (!canOpen()) return problem('unsupported');
-    if (link.data.length > MAX_LINK_CHARS) return problem('too-big');
-    const bytes = link.data === '' ? null : fromBase64Url(link.data);
-    if (bytes === null) return problem('broken');
-    let parsed: unknown;
-    try {
-        const inflated = await inflate(bytes, MAX_JSON_BYTES);
-        if (inflated === 'too-big') return problem('too-big');
-        parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(inflated));
-    } catch {
-        return problem('broken');
-    }
-    if (typeof parsed !== 'object' || parsed === null) return problem('broken');
-    const { name, config } = parsed as Record<string, unknown>;
-    if (typeof config !== 'object' || config === null || Array.isArray(config)) return problem('broken');
-    return { kind: 'build', name: typeof name === 'string' ? cleanName(name) : null, config };
-}
+export const isShareHash = (hash: string): boolean => hash.startsWith('#build=');
 
 /**
  * "Logistic science pack at 240/s · 11 copies · 1 machine, 3 inserters, 2 belts", leaving out what there is none of.
- * Without `withItem` it starts at the rate, for a build already named after its setpoint item in the line above.
  */
-export function sharedBuildSummary(config: Config, itemLabel: (item: ItemRef) => string, { withItem = true } = {}): string {
+export function sharedBuildSummary(config: Config, itemLabel: (item: ItemRef) => string): string {
     const { item, items_per_second, copies, counts: target_counts } = config.setpoint;
     const counts = [
         [config.machines.length, 'machine', 'machines'],
@@ -123,51 +25,10 @@ export function sharedBuildSummary(config: Config, itemLabel: (item: ItemRef) =>
     ] as const;
     const rate = `${formatRateText(items_per_second, { product_kind: productKindOf(item) })}${target_counts === 'destroyed' ? ' destroyed' : ''}`;
     const parts = [
-        withItem ? `${item === null ? 'No setpoint item' : itemTitle(item, itemLabel)} at ${rate}` : rate,
+        `${item === null ? 'No setpoint item' : itemTitle(item, itemLabel)} at ${rate}`,
         copiesText(copies),
     ];
     const entities = counts.filter(([n]) => n > 0).map(([n, one, many]) => countOf(n, one, many));
     if (entities.length > 0) parts.push(entities.join(', '));
     return parts.join(' · ');
-}
-
-// ---- the words, in one place
-
-export const SHARE_PROBLEM_MESSAGES: Record<ShareProblem, string> = {
-    broken: 'This share link is broken or was cut short, so nothing was opened. Ask for the link again.',
-    'newer-version': 'This share link was made by a newer version of the site. Reload the page, then open the link again.',
-    'too-big': 'This share link is too big to open. Ask for the build file instead.',
-    unsupported: 'This browser cannot open share links. Update it, or ask for the build file instead.',
-};
-
-export function shareInvalidMessage(engine_message: string): string {
-    return `The build in this share link has a problem, so nothing was opened: ${engine_message}`;
-}
-
-/** A link whose build states a removed setting: retiredPeriodSettingsSentence of the engine, said of the link */
-export function shareRetiredMessage(sentence: string): string {
-    return `This share link was not opened. ${sentence.replace(/^This build/, 'Its build')}`;
-}
-
-export function sharedOpenedMessage(name: string): string {
-    return `Shared build opened: ${name}.`;
-}
-
-/** Where the shared build goes, said in the dialog that asks first */
-export function sharedPlaceNote(
-    replaces_blank: boolean,
-    current_title: string,
-    deleted_elsewhere = false,
-    unsaved: UnsavedReason | null = null,
-): string {
-    if (unsaved !== null) {
-        const why = unsaved === 'blocked'
-            ? 'this browser does not let the site save builds'
-            : 'a newer version of the site wrote your saved builds';
-        if (replaces_blank) return `It takes the place of your empty build. Because ${why}, save it to a file to keep it.`;
-        return `It takes the place of the build open now, ${current_title}, because ${why}. Once opened, ${current_title} is only in Undo. Cancel and save it to a file first to keep it.`;
-    }
-    if (replaces_blank) return 'It takes the place of your empty build.';
-    if (deleted_elsewhere) return `It is added to Your builds. The build open now, ${current_title}, was deleted in another tab.`;
-    return `It is added to Your builds. The build open now, ${current_title}, stays as it is.`;
 }

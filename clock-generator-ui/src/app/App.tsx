@@ -6,7 +6,7 @@ import Code from '@mui/icons-material/Code';
 import type { InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
 import { type ItemRef, rateText, entityLabel } from 'clock-generator/light';
 import { GenerationProvider, useCheckAndRun, useSimulationWorker } from '@/features/generation';
-import type { BeltFormData, ConfigFormData } from '@/utils/configForm/formData';
+import type { ConfigFormData } from '@/utils/configForm/formData';
 import { emptyLayoutForm, NO_ROWS_KEY, rowsWaitOf } from '@/utils/configForm/layoutForm';
 import { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import { useRegionOrbits } from '@/hooks/useRegionOrbits';
@@ -36,7 +36,7 @@ import { familyCopyOf } from '@/utils/strategyNames';
 import { ANNOUNCEMENTS } from '@/utils/workflowAnnouncement';
 import { useLaneFacts } from '@/hooks/useLaneFacts';
 import { QUERY_LIMIT_MS } from '@/hooks/useDelayedEngineQuery';
-import { draftLaneFactsOf, inputLaneEnds } from '@/utils/laneFacts';
+import { inputLaneEnds } from '@/utils/laneFacts';
 import { PROGRESS_NAMES } from '@/utils/a11yLabels';
 import { itemName } from '@/utils/gameNames';
 import type { LiveCoverage } from '@/worker/types';
@@ -111,6 +111,7 @@ function App() {
         load_error: config_load_error,
         load_notice,
         dismissLoadNotice,
+        started_in_place,
         library,
         replaceConfig,
         captureBuildMutation,
@@ -136,7 +137,6 @@ function App() {
         updateOverrides,
         applyResearch,
         applyInserterFix,
-        importConfig,
         engine_config,
         exportable_config,
         exportable_layout,
@@ -427,7 +427,7 @@ function App() {
     const research = useState(false);
     const region_orbits = useRegionOrbits(engine_config, is_initialized && (configView === 'layout' || install_open || show_configure_side_layout));
     // the lanes as the engine reads them: each lane's role, and the end of a lane that states none
-    const { facts: lane_facts, roles: lane_roles } = useLaneFacts(engine_config, is_initialized);
+    const { facts: lane_facts } = useLaneFacts(engine_config, is_initialized);
     const input_ends = inputLaneEnds(lane_facts);
     // the header's height, so that what is focused and scrolled to is not left under it
     const header_ref = useRef<HTMLElement>(null);
@@ -459,11 +459,16 @@ function App() {
         config_key_ref.current = config_key;
     }, [config_key]);
 
+    // The clocks shown last are of no build here when an empty one opened in place of one that the page does not open:
+    // they are forgotten before the effect below asks for them, and a reload does not bring them back.
+    useEffect(() => {
+        if (started_in_place) page_results.writeShownMarker(null);
+    }, [started_in_place]);
     // on load: the clocks kept for the saved build, else the ones shown last (out of date, as they were on screen)
     useEffect(() => {
         if (is_config_loaded && results_store_ready && !results_restored) {
             const requested = context_identity.current;
-            void restoreResultsFor(config_key_ref.current, 'load').then(outcome => {
+            void restoreResultsFor(config_key_ref.current, 'load', { announce: false }).then(outcome => {
                 // On a miss the empty Results lookup below still has to settle before repairing the saved view.
                 if (outcome === true && sameBuildOpening(context_identity.current, requested)) setContextReady(requested);
                 setResultsRestored(true);
@@ -605,8 +610,6 @@ function App() {
         checked_coverage, layout_wait, busy, note, input_ends, lane_facts, drill_configs, validation_issues, output_transfers,
         output_generation_issues, output_transfers_loading, conversion_recovery, conversion_pending, refused_inserter_ids,
         region_orbits, entity_selection: build_context.entity, diagram_detailed: build_context.diagramDetailed, layout_install, replaced_count, getRecipeInfo, fixUnavailable,
-        // the edit dialog's belt shows the Lanes fields of the Belts section, with the engine's facts of the belt it edits
-        laneFactsOf: (draft: BeltFormData) => draftLaneFactsOf(draft, config.belts, lane_roles, config.overrides),
     };
     const configuration_actions: ConfigurationActions = {
         updateSetpoint, updateOverrides, addMachine, updateMachine, patchMachine, addInserter, updateInserter, addBelt,
@@ -656,7 +659,6 @@ function App() {
                             onBeginIncomingLoad={incoming_load.begin}
                             ref={build_entry_ref}
                             config={exportable_config}
-                            onImport={importConfig}
                             layout_build={layout_file}
                             onOpenIncoming={openIncomingBuild}
                             watchEdits={watchEdits}

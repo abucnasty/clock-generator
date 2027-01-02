@@ -6,7 +6,7 @@ import * as edits from '@/utils/configForm/edits';
 import { bufferChest, build, containerChest, infinityChest } from '@/test/fixtures';
 import { createDefaultConfig, type ChestFormData, type ConfigFormData } from '@/utils/configForm/formData';
 import { readConfigFile } from '@/utils/configForm/formConfig';
-import { isUntouchedForm, readSavedConfig, savedFormatProblem, serializeConfig } from './savedBuild';
+import { isUntouchedForm, readSavedConfig, serializeConfig } from './savedBuild';
 import { outputChestIssues } from '@/utils/outputChestIssues';
 import { beltPickupSinkRefusal, BufferChestConfigSchema } from 'clock-generator/browser';
 
@@ -15,15 +15,10 @@ afterEach(() => {
 });
 
 describe('readSavedConfig', () => {
-    it('refuses a format 1 saved build at the browser storage gate', () => {
-        expect(savedFormatProblem(JSON.stringify({ ...createDefaultConfig(), format: 1 }))).toBe('old');
-    });
-
-    it('opens a format 2 saved build with the selected quality', () => {
+    it('reads a form with the selected quality', () => {
         const item = { name: 'iron-gear-wheel', quality: 'uncommon' };
         const form = createDefaultConfig();
         const saved = JSON.stringify({ ...form, format: 2, setpoint: { ...form.setpoint, item } });
-        expect(savedFormatProblem(saved)).toBeNull();
         expect(readSavedConfig(saved)?.setpoint.item).toEqual(item);
     });
 

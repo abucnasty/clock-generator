@@ -1187,29 +1187,6 @@ it('surfaces a retryable failure instead of Ready when inserter-coverage rejects
         await waitFor(() => expect(screen.queryByText('Connections could not be checked. Press Generate to try again.')).toBeNull(), SLOW);
         expect(validate_calls).toBe(0);
         expect(generateButton().disabled).toBe(true);
-
-        // In the Form view, a failed coverage query never intercepts Check only or Generate
-        fail_coverage = true;
-        const form_build = {
-            format: 2,
-            setpoint: { item: { name: 'iron-gear-wheel', quality: 'normal' }, items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' }, prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],
-            chests: [
-                { id: 1, type: 'infinity-chest', item_filter: [{ item_name: { name: 'iron-plate', quality: 'normal' }, request_count: 200 }], remove_unfiltered_items: false },
-                { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
-            ],
-            belts: [],
-            inserters: [
-                { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 16 },
-                { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 }, stack_size: 16 },
-            ],
-        };
-        await openFile(JSON.stringify(form_build));
-        await waitFor(() => expect(document.querySelector('[data-layout-editor]')).toBeNull(), SLOW);
-        // Wait for the debounced coverage query (200 ms) to reject
-        await new Promise(resolve => setTimeout(resolve, 300));
-        await click(header().getByText('Check only', { selector: 'button' }));
-        await waitFor(() => expect(validate_calls).toBe(1), SLOW);
     } finally {
         worker = origWorker;
         err.mockRestore();

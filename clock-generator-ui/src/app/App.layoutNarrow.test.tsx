@@ -10,9 +10,6 @@ import { EDITOR_PARTS, useEditor, type Editor, type EditorPart } from '@/feature
 import { pageWidth } from '@/test/fixtures';
 import { cableLayout } from '@/test/layoutBuild';
 import { routeFitOf } from '@/utils/layoutRouteCamera';
-import { serializeConfig } from '@/features/configuration/build/savedBuild';
-import { LEGACY_BUILD_KEY } from '@/utils/buildLibrary';
-import { createDefaultConfig } from '@/utils/configForm/formData';
 import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
 import { pointerHits } from '@/test/pointerHits';
 import { recordingContext } from '@/test/routeScenes';
@@ -318,27 +315,4 @@ it('reopens settings when tapping an already-selected entity after Back at both 
         expect(document.getElementById('layout-settings'), `stays open at ${width}px`).not.toBeNull();
         expect([...editor.now().selection]).toEqual([machine.entity_number]);
     }
-});
-
-it('keeps the same header DOM nodes when switching between the form and a layout build and undoing back', async () => {
-    pageWidth(390);
-    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(createDefaultConfig()));
-    render(<MessageProvider><App /></MessageProvider>);
-    const paste_before = await waitFor(() => within(document.querySelector('header')!).getByRole('button', { name: 'Paste from Factorio' }), SLOW);
-
-    // Open a Layout build from the Form view (is_layout_build: false -> true)
-    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
-    await act(async () => { fireEvent.change(input, { target: { files: [new File([JSON.stringify(cableBuild())], 'build.json')] } }); });
-    await waitFor(() => expect(document.querySelector('[data-layout-editor]')).not.toBeNull(), SLOW);
-
-    const paste_in_layout = within(document.querySelector('header')!).getByRole('button', { name: 'Paste from Factorio' });
-    expect(paste_in_layout).toBe(paste_before);
-
-    // Undo back to the Form view (is_layout_build: true -> false)
-    const undo_btn = await waitFor(() => within(document.querySelector('header')!).getByRole('button', { name: /^Undo$/i }), SLOW);
-    await act(async () => { fireEvent.click(undo_btn); });
-    await waitFor(() => expect(document.querySelector('[data-layout-editor]')).toBeNull(), SLOW);
-
-    const paste_after_undo = within(document.querySelector('header')!).getByRole('button', { name: 'Paste from Factorio' });
-    expect(paste_after_undo).toBe(paste_before);
 });

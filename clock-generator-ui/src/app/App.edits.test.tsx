@@ -6,6 +6,7 @@ import { itemRef as fixtureItem, reasonString, recipeRef } from 'clock-generator
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import grenadeSample from 'clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
+import type * as Configuration from '@/features/configuration';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
 import { core_assets } from '@/test/coreWasm';
@@ -13,11 +14,12 @@ import { mixedEndsPickup, straightTurboPickup } from '@/test/straightTurboPickup
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { buildKey, LEGACY_BUILD_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { showForm } from '@/test/openForm';
 import { createDefaultConfig } from '@/utils/configForm/formData';
 import { parseFormConfig } from '@/utils/configForm/formConfig';
 import type { EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
 
-// Form-only page tests (List view, Diagram edit dialog, Build check, SetpointForm, format-2 files).
+// Form-only page tests (List view, Build check, SetpointForm, format-2 files).
 vi.setConfig({ testTimeout: 20_000 });
 
 const VALIDATION: ConfigValidation = { counts: 'made', output_swings_per_cycle: 2, cycle_ticks: 60, used_lcm: 1, window_cycle_ticks: 60, transfer_plan: { entities: [], computed_lcm: 1 } };
@@ -30,6 +32,11 @@ let validate: (request: Validate) => WorkerResponse | Promise<WorkerResponse>;
 const planBuild = vi.fn<(request: Extract<WorkerRequest, { type: 'plan' }>) => void>();
 const validateBuild = vi.fn((request: Validate) => worker(request));
 
+vi.mock('@/features/configuration', async (importOriginal) => {
+    const original = await importOriginal<typeof Configuration>();
+    const { withSavedForm } = await import('@/test/openForm');
+    return { ...original, useConfigForm: withSavedForm(original.useConfigForm) };
+});
 vi.mock('@/utils/previewBuild', () => ({ IS_PREVIEW_BUILD: false }));
 vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
 vi.mock('@/worker/engineClient', () => ({
@@ -141,12 +148,6 @@ async function moreOptions(name: string) {
     await click(within(openMenu()).getByText(name));
 }
 
-async function importFile(config: object, name = 'build.json') {
-    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
-    expect(input).not.toBeNull();
-    await act(async () => { fireEvent.change(input!, { target: { files: [new File([JSON.stringify(config)], name)] } }); });
-}
-
 describe('the blank build introduction', () => {
     it('reveals Build check on a saved blank form when choosing Hide this introduction', async () => {
         localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(createDefaultConfig()));
@@ -195,7 +196,7 @@ const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAs
 
 async function opened(file: object = FILE) {
     await mountApp();
-    await importFile(file);
+    await showForm(file);
     showView('List view');
     expect(details(2)).toBeDefined();
 }
@@ -217,25 +218,12 @@ function pick(editor: HTMLElement, name: string, choice: string) {
     const list = document.getElementById(select.getAttribute('aria-controls')!)!;
     return click(within(list).getByText(choice));
 }
-async function openInserterDialog(id: number) {
-    const diagram = buildPanel().getByLabelText('Diagram view');
-    if (diagram.getAttribute('aria-pressed') !== 'true') fireEvent.click(diagram);
-    const node = document.querySelector(`.react-flow__node[data-id="inserter-${id}"]`);
-    expect(node).not.toBeNull();
-    fireEvent.click(node!);
-    return screen.getByRole('dialog', { name: `Inserter ${id}` });
-}
-async function saveDialog(dialog: HTMLElement, id: number) {
-    await click(within(dialog).getByText('Save', { selector: 'button' }));
-    await advance(200);
-    expect(screen.queryByRole('dialog', { name: `Inserter ${id}` })).toBeNull();
-}
 const iconOf = (icon: Element) => [icon.getAttribute('aria-label'), ...[...icon.querySelectorAll('img')].map(img => img.getAttribute('src')).filter(src => src?.includes('/badge-'))];
 const rowIcon = (id: number) => iconOf(row(id).querySelector('[role="img"]')!);
 const assetOf = (kind: string, grade: string) => [`${kind}, ${grade[0].toUpperCase()}${grade.slice(1)} quality`, `/images/inserter-preview/badge-${grade}.png`];
 const keysOf = (row: SavedInserter) => ({ prototype: 'prototype' in row, quality: 'quality' in row });
 
-describe('a build file whose inserters omit kind and quality', () => {
+describe('a form whose inserters omit kind and quality', () => {
     beforeEach(captureDownloads);
 
     it('saves them omitted after an unrelated edit', async () => {
@@ -247,7 +235,7 @@ describe('a build file whose inserters omit kind and quality', () => {
         expect(rows[1].stack_size).toBe(16);
     });
 
-    it('saves a List kind edit and a dialog quality edit while leaving the other field Automatic', async () => {
+    it('saves a List kind edit and a List quality edit while leaving the other field Automatic', async () => {
         await opened();
         fireEvent.click(details(2));
         await pick(row(2), 'Type, Inserter 2', 'Fast inserter');
@@ -257,17 +245,13 @@ describe('a build file whose inserters omit kind and quality', () => {
         expect(keysOf(list_rows[1])).toEqual({ prototype: true, quality: false });
         expect(keysOf(list_rows[0])).toEqual({ prototype: false, quality: false });
 
-        const dialog = await openInserterDialog(2);
-        await pick(dialog, 'Type, Inserter 2', 'Automatic');
-        await pick(dialog, 'Quality, Inserter 2', 'Rare');
+        await pick(row(2), 'Type, Inserter 2', 'Automatic');
+        await pick(row(2), 'Quality, Inserter 2', 'Rare');
         const icon = assetOf('Stack inserter', 'rare');
-        expect(iconOf(document.getElementById('entity-edit-bar')!.querySelector('[role="img"]')!)).toEqual(icon);
-        await saveDialog(dialog, 2);
-        showView('List view');
         expect(rowIcon(2)).toEqual(icon);
-        const dialog_rows = await saved();
-        expect(dialog_rows[1].quality).toBe('rare');
-        expect(keysOf(dialog_rows[1])).toEqual({ prototype: false, quality: true });
+        const quality_rows = await saved();
+        expect(quality_rows[1].quality).toBe('rare');
+        expect(keysOf(quality_rows[1])).toEqual({ prototype: false, quality: true });
     });
 
     it('saves an explicit pair, and omits both again after a return to Automatic', async () => {
@@ -325,11 +309,7 @@ describe('the Build check after an inserter edit', () => {
         return panel && within(panel).queryByRole('group', { name });
     };
 
-    async function openEditor(editor: 'list' | 'dialog') {
-        if (editor === 'dialog') {
-            const dialog = await openInserterDialog(1);
-            return { fields: dialog, commit: () => saveDialog(dialog, 1) };
-        }
+    async function openEditor() {
         const fields = row(1);
         if (!within(fields).queryByLabelText(type, { selector: '[role="combobox"]' })) fireEvent.click(details(1));
         return { fields, commit: () => advance(200) };
@@ -347,7 +327,7 @@ describe('the Build check after an inserter edit', () => {
         await advance(220);
         expect(issue('Drops onto a belt that side-loads')).not.toBeNull();
         const fallback = { ...marked, output_lines: { fallbacks: [{ inserter: 2, copy: 1, entity: null, rule: 'drop-no-rule', cause: 'shut-lane', reason: 'The underground hood shuts lane 1.' }] } };
-        await importFile(fallback, 'fallback.json');
+        await showForm(fallback);
         await advance(220);
         expect(issue('Drops onto a belt that side-loads')).toBeNull();
         expect(issue("Items can't pass on an output belt lane")).not.toBeNull();
@@ -355,7 +335,7 @@ describe('the Build check after an inserter edit', () => {
 
     it('shows and clears the refusal of a Normal inserter\'s pickup from lanes of which one is backed up and blocks Generate while it is present', async () => {
         await opened({ format: 2, ...mixedEndsPickup() });
-        const { fields, commit } = await openEditor('list');
+        const { fields, commit } = await openEditor();
         await pick(fields, type, 'Inserter');
         await pick(fields, quality, 'Normal');
         await commit();
@@ -367,7 +347,7 @@ describe('the Build check after an inserter edit', () => {
         expect(validateBuild).not.toHaveBeenCalled();
         expect(planBuild).not.toHaveBeenCalled();
 
-        const reset = await openEditor('list');
+        const reset = await openEditor();
         await pick(reset.fields, type, 'Automatic');
         await pick(reset.fields, quality, 'Automatic');
         await reset.commit();
@@ -390,7 +370,7 @@ describe('the Build check after an inserter edit', () => {
 
     it('shows and clears the Normal bulk pickup advisory and permits Check with it present', async () => {
         await opened({ format: 2, ...straightTurboPickup(2) });
-        const { fields, commit } = await openEditor('dialog');
+        const { fields, commit } = await openEditor();
         await pick(fields, type, 'Bulk inserter');
         await pick(fields, quality, 'Normal');
         fireEvent.click(within(fields).getByRole('checkbox', { name: override }));
@@ -405,7 +385,7 @@ describe('the Build check after an inserter edit', () => {
         expect(validateBuild.mock.lastCall![0].config.inserters[0]).toMatchObject({ prototype: 'bulk-inserter', quality: 'normal', stack_size: 11 });
         expect(issue(advisory)).not.toBeNull();
 
-        const reset = await openEditor('dialog');
+        const reset = await openEditor();
         await click(within(reset.fields).getByRole('checkbox', { name: override }));
         await reset.commit();
         expect(issue(advisory)).toBeNull();
@@ -432,49 +412,34 @@ describe('machines whose recipe the game data does not have', () => {
     const buildCheck = () => document.getElementById('build-validation');
     const problems = () => [...buildCheck()?.querySelectorAll('[role="group"]') ?? []].map(group => group.getAttribute('aria-label'));
 
-    async function openFrom(source: string, file: ReturnType<typeof buildOf>) {
-        if (source === 'file') await opened(file);
-        else {
-            localStorage.setItem(LEGACY_BUILD_KEY, JSON.stringify(file));
-            await mountApp();
-            showView('List view');
-        }
+    async function openRows(file: ReturnType<typeof buildOf>) {
+        await opened(file);
         await advance(220);
     }
 
-    describe.each(['saved build', 'file'])('from a %s', source => {
-        it.each([
-            { why: 'one', recipes: [foobar] },
-            { why: 'two, of one name and two qualities', recipes: [foobar, rare] },
-            { why: 'one named as a fluid is', recipes: [{ ...foobar, name: 'heavy-oil' }] },
-        ])('marks $why, leads to each and does not generate', async ({ recipes }) => {
-            await openFrom(source, buildOf(recipes));
-            const texts = recipes.map(({ name }, index) => `Machine ${index + 1} recipe: ${textOf(name)}`);
-            expect(problems()).toEqual(texts);
-            for (const [index, { name }] of recipes.entries()) {
-                expect(markOf(recipeField(index + 1))).toBe(textOf(name));
-                await click(within(within(buildCheck()!).getByRole('group', { name: texts[index] })).getByRole('button', { name: 'Review setting' }));
-                await advance(200);
-                expect(document.activeElement).toBe(recipeField(index + 1));
-            }
-            await generate();
-            await chooseMenuItem('Check only');
-            expect(validateBuild).not.toHaveBeenCalled();
-            expect(planBuild).not.toHaveBeenCalled();
-            expect(problems()).toEqual(texts);
-        });
-    });
-
-    it('marks it in the edit dialog', async () => {
-        await openFrom('file', buildOf([foobar]));
-        fireEvent.click(buildPanel().getByLabelText('Diagram view'));
-        fireEvent.click(document.querySelector('.react-flow__node[data-id="machine-1"]')!);
-        const dialog = screen.getByRole('dialog', { name: 'Machine 1' });
-        expect(markOf(within(dialog).getByRole('button', { name: 'Recipe' }))).toBe(textOf('foobar-mod'));
+    it.each([
+        { why: 'one', recipes: [foobar] },
+        { why: 'two, of one name and two qualities', recipes: [foobar, rare] },
+        { why: 'one named as a fluid is', recipes: [{ ...foobar, name: 'heavy-oil' }] },
+    ])('marks $why, leads to each and does not generate', async ({ recipes }) => {
+        await openRows(buildOf(recipes));
+        const texts = recipes.map(({ name }, index) => `Machine ${index + 1} recipe: ${textOf(name)}`);
+        expect(problems()).toEqual(texts);
+        for (const [index, { name }] of recipes.entries()) {
+            expect(markOf(recipeField(index + 1))).toBe(textOf(name));
+            await click(within(within(buildCheck()!).getByRole('group', { name: texts[index] })).getByRole('button', { name: 'Review setting' }));
+            await advance(200);
+            expect(document.activeElement).toBe(recipeField(index + 1));
+        }
+        await generate();
+        await chooseMenuItem('Check only');
+        expect(validateBuild).not.toHaveBeenCalled();
+        expect(planBuild).not.toHaveBeenCalled();
+        expect(problems()).toEqual(texts);
     });
 
     it('removes the mark at once for a known recipe, and then generates', async () => {
-        await openFrom('file', buildOf([foobar]));
+        await openRows(buildOf([foobar]));
         expect(markOf(recipeField(1))).toBe(textOf('foobar-mod'));
         await click(recipeField(1));
         const picker = within(screen.getByRole('dialog'));
@@ -491,7 +456,7 @@ describe('machines whose recipe the game data does not have', () => {
 
     it('keeps the name through a save and a new visit', async () => {
         const file = buildOf([foobar, rare]);
-        await openFrom('file', file);
+        await openRows(file);
         await saved();
         expect((JSON.parse(await blobs.at(-1)!.text()) as typeof file).machines.map(machine => machine.recipe)).toEqual([foobar, rare]);
         cleanup();
@@ -503,7 +468,7 @@ describe('machines whose recipe the game data does not have', () => {
 
     it('does not hold the other machines to the whole target', async () => {
         const file = buildOf([{ name: 'iron-gear-wheel', quality: 'normal' }, foobar]);
-        await openFrom('file', { ...file, setpoint: { ...file.setpoint, items_per_second: 4 } });
+        await openRows({ ...file, setpoint: { ...file.setpoint, items_per_second: 4 } });
         expect(problems()).toEqual([`Machine 2 recipe: ${textOf('foobar-mod')}`]);
     });
 });
@@ -530,7 +495,7 @@ it.each([
             { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
         ],
     };
-    await importFile(config, 'oil-and-gears.json');
+    await showForm(config);
     await moreOptions('Check only');
     const panel = within(await screen.findByRole('region', { name: 'Build check' }));
     expect(await panel.findByRole('group', { name: `Item: ${message}` })).toBeDefined();
@@ -550,16 +515,16 @@ describe('qualified items in the form', () => {
         type: 'validation-failed', requestId: message.requestId, message: reasonString(reason), diagnostics,
     }));
 
-    async function openSetpoint(config: object, name: string) {
+    async function openSetpoint(config: object) {
         answerQuery = async query => query.kind === 'lookups' || query.kind === 'config-file'
             ? queryWorker(query) : new Promise(() => {});
         await mountApp();
-        await importFile(config, name);
+        await showForm(config);
         const setpoint = within(document.querySelector<HTMLElement>('[data-build-anchor="target"]')!);
         return { setpoint, itemField: () => setpoint.getByRole<HTMLInputElement>('button', { name: TARGET_ITEM_NAME }) };
     }
 
-    it('opens a format-2 build on its saved uncommon output in the Item field, and saves each item picked with its quality', async () => {
+    it('shows a form on its uncommon output in the Item field, and saves each item picked with its quality', async () => {
         const base = { recipe: fixtureItem(recipe), prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 };
         const config = {
             format: 2, setpoint: { item: uncommon, items_per_second: 1, copies: 1 },
@@ -569,7 +534,7 @@ describe('qualified items in the form', () => {
             ],
             belts: [], inserters: [], chests: [],
         };
-        const { setpoint, itemField } = await openSetpoint(config, 'qualities.json');
+        const { setpoint, itemField } = await openSetpoint(config);
         expect([itemField().value, itemField().closest('[title]')?.getAttribute('title')]).toEqual(['Iron plate', 'Uncommon iron plate']);
         expect(setpoint.queryByRole('combobox', { name: 'Output' })).toBeNull();
         expect(setpoint.queryByText('Recipe', { selector: 'label' })).toBeNull();
@@ -600,7 +565,7 @@ describe('qualified items in the form', () => {
             machines: [{ id: 1, recipe: { name: recipe, quality: 'normal' as const }, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 }],
             belts: [], inserters: [], chests: [],
         };
-        const { setpoint, itemField } = await openSetpoint(config, 'plates.json');
+        const { setpoint, itemField } = await openSetpoint(config);
         const found = async (search: string) => {
             const picker = screen.getByRole('dialog');
             await act(async () => { fireEvent.change(within(picker).getByRole('textbox', { name: 'Search items' }), { target: { value: search } }); });
@@ -636,7 +601,7 @@ describe('qualified items in the form', () => {
             belts: [], inserters: [{ id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } }],
             chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
         };
-        await importFile(config);
+        await showForm(config);
         await chooseMenuItem('Check only');
         expect(checked).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ config: expect.objectContaining({ setpoint: config.setpoint }) }));
         const panel = within(document.getElementById('build-validation')!);
@@ -659,7 +624,7 @@ describe('Undo of the highest rounded setpoint', () => {
     async function openTooHigh(items_per_second: Config['setpoint']['items_per_second']) {
         answerQuery = async query => ['lookups', 'config-file', 'machine-facts', 'target-rate-max'].includes(query.kind) ? queryWorker(query) : new Promise(() => {});
         await mountApp();
-        await importFile({
+        await showForm({
             format: 2, setpoint: { item: fixtureItem('iron-gear-wheel'), items_per_second, copies: 1 },
             machines: [{ id: 1, recipe: recipeRef('iron-gear-wheel'), prototype: 'assembling-machine-3', crafting_speed: 60.665, productivity: 0 }],
             chests: [
@@ -731,7 +696,7 @@ describe('when a machine\'s facts could not be worked out', () => {
             return result;
         };
         await mountApp();
-        await importFile(broken, 'grenade.json');
+        await showForm(broken);
 
         await waitFor(() => {
             expect(facts_answers).toHaveLength(3);
@@ -789,11 +754,12 @@ describe('when a machine has no recipe', () => {
             { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 16 },
             { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 }, stack_size: 16 },
         ];
-        await importFile({
+        await showForm({
             format: 2, setpoint: { item: fixtureItem('pipe'), items_per_second: 3, copies: 1 },
             machines: [{ id: 1, recipe: recipeRef('pipe'), crafting_speed: 1, productivity: 0 }],
             belts: [], inserters: pipe_inserters, chests: pipe_chests,
-        }, 'single-pipe.json');
+        });
+        showView('List view');
 
         await waitFor(() => {
             expect(document.getElementById('target-items-per-second-problem')?.textContent).toContain('At most 2/s: Machine 1 makes 2/s.');
@@ -861,7 +827,7 @@ describe('when a machine has no recipe', () => {
         expect(generate_button.disabled).toBe(false);
 
         // With both pipe machines wired, the feasibility limit is 4/s across Machines 1 and 2.
-        await importFile({
+        await showForm({
             format: 2, setpoint: { item: fixtureItem('pipe'), items_per_second: 5, copies: 1 },
             machines: [
                 { id: 1, recipe: recipeRef('pipe'), crafting_speed: 1, productivity: 0 },
@@ -874,7 +840,7 @@ describe('when a machine has no recipe', () => {
                 { id: 3, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 2 }, stack_size: 16 },
                 { id: 4, source: { type: 'machine', id: 2 }, sink: { type: 'chest', id: 2 }, stack_size: 16 },
             ],
-        }, 'two-pipes.json');
+        });
         await waitFor(() => {
             expect(document.getElementById('target-items-per-second-problem')?.textContent).toContain('At most 4/s: Machines 1 and 2 make 4/s together.');
         }, { timeout: 5000 });

@@ -17,7 +17,6 @@ import { InserterEditor } from './InserterEditor';
 import { updateInserter } from './inserterEdits';
 import { InsertersForm } from './InsertersForm';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { EntityEditDialog } from '../EntityEditDialog';
 import { InserterStackSizeControl } from '@/components/fields/InserterStackSizeControl';
 
 const base = inserter(2, { filters: [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }] });
@@ -40,15 +39,12 @@ const pick = async (user: UserEvent, field: HTMLElement, name: string) => {
 };
 const useAutomatic = () => screen.queryByRole('button', { name: 'Use automatic filters' });
 
-it.each(['List', 'dialog'])('%s offers only another inserter’s non-Auto rule to copy', async view => {
+it('List offers only another inserter’s non-Auto rule to copy', async () => {
     const fixed = { overrides: { enable_control: { mode: 'ALWAYS' as const } } };
     const rows = [inserter(1, fixed), inserter(2), inserter(3, { overrides: { enable_control: { mode: 'AUTO' } } }), inserter(4, fixed)];
     const common = { machines: [machine()], inserters: rows, belts: [], chests: [bufferChest()], item_names: [], getRecipeInfo: () => null };
-    const { user } = show(view === 'List'
-        ? configured(<InsertersForm {...common} />)
-        : configured(<EntityEditDialog open entity_type="inserter" entity_id={1} onClose={vi.fn()} />,
-            { config: build({ machines: common.machines, inserters: rows, chests: common.chests }) }));
-    if (view === 'List') await user.click(screen.getByRole('button', { name: 'Entity details for Inserter 1' }));
+    const { user } = show(configured(<InsertersForm {...common} />));
+    await user.click(screen.getByRole('button', { name: 'Entity details for Inserter 1' }));
     await user.click(screen.getByRole('tab', { name: /^Enabled override/ }));
     await user.click(screen.getByRole('combobox', { name: 'Copy from another inserter' }));
     const choices = screen.getAllByRole('option');
@@ -92,9 +88,9 @@ it('labels a blacklist once in the compact inserter row', () => {
     expect(screen.getAllByText(/\bBlacklist\b/)).toHaveLength(1);
 });
 
-describe.each(['List', 'dialog'])('filter edits in the %s', view => {
+describe('filter edits in the List', () => {
     const iron = fixtureItem('iron-plate'), copper = fixtureItem('copper-plate'), gear = fixtureItem('iron-gear-wheel');
-    /** Edits a real build: `done` saves the dialog's draft, and gives the inserter the build then has */
+    /** Edits a real build and gives the inserter the build then has */
     function edit(fields: Partial<InserterFormData>, chest = infinityChest()) {
         const row = inserter(2, { source: { type: 'belt', id: 1 }, ...fields });
         const updated = vi.fn();
@@ -102,15 +98,13 @@ describe.each(['List', 'dialog'])('filter edits in the %s', view => {
         const saved = () => kept.mock.lastCall![0];
         function Page() {
             const [config, setConfig] = useState(() => build({ inserters: [row], belts: [mixed_belt], chests: [chest] }));
-            const [open, setOpen] = useState(true);
             useEffect(() => kept(config.inserters[0]), [config]);
             const actions = { ...configurationActions(), updateInserter: (index: number, updates: Partial<InserterFormData>) => {
                 updated();
                 setConfig(prev => updateInserter(prev, index, updates));
             } };
             const item_names = ['iron-plate', 'copper-plate', 'iron-gear-wheel'];
-            return configured(view === 'List' ? <InsertersForm {...config} drills={[]} item_names={item_names} getRecipeInfo={() => null} />
-                : <EntityEditDialog open={open} entity_type="inserter" entity_id={2} onClose={() => setOpen(false)} />,
+            return configured(<InsertersForm {...config} drills={[]} item_names={item_names} getRecipeInfo={() => null} />,
             { config, actions, state: { item_names_composite: item_names } });
         }
         const { user } = show(<Page />);
@@ -126,10 +120,7 @@ describe.each(['List', 'dialog'])('filter edits in the %s', view => {
                 await user.click(picker.getByRole('button', { name: item }));
                 await user.click(picker.getByRole('button', { name: 'Apply' }));
             },
-            done: async () => {
-                if (view === 'dialog') await press('Save');
-                return saved();
-            },
+            done: async () => saved(),
         };
     }
     type Editing = ReturnType<typeof edit>;
@@ -176,20 +167,6 @@ describe.each(['List', 'dialog'])('filter edits in the %s', view => {
         const saved = await editing.done();
         expect(saved.filters).toEqual([gear, copper]);
         expect(saved).not.toHaveProperty('filter_mode');
-    });
-
-    it.runIf(view === 'dialog')('changes nothing on Cancel, or without a change to save', async () => {
-        const editing = edit({ filters: [copper], filter_mode: 'blacklist' });
-        const before = editing.saved();
-        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
-        await editing.pick(/^Add filter 2/, 'iron-plate');
-        await editing.remove(/^Filter 2/);
-        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
-        await editing.press('Use automatic filters');
-        await editing.press('Cancel');
-        await editing.press('Discard');
-        expect(editing.updated).not.toHaveBeenCalled();
-        expect(editing.saved()).toBe(before);
     });
 });
 
@@ -387,48 +364,6 @@ describe("Inserter type and quality", () => {
         });
 
     });
-
-    describe('the edit dialog', () => {
-        const showDialog = (row: Partial<InserterFormData> = {}) => {
-            const actions = configurationActions();
-            const onUpdateInserter = actions.updateInserter;
-            const onClose = vi.fn();
-            const view = show(configured(<EntityEditDialog open onClose={onClose} entity_type="inserter" entity_id={2} />, {
-                config: build({ machines: [machine()], inserters: [inserter(1), inserter(2, row)], chests: [infinityChest()] }),
-                state: { recipe_names: ['iron-gear-wheel'], item_names_composite: ['iron-plate'] }, actions,
-            }), { names: GAME_NAMES });
-            const titleIcon = () => pictures(document.getElementById('entity-edit-bar')!);
-            const save = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Save' });
-            return { ...view, onUpdateInserter, onClose, titleIcon, save };
-        };
-
-        it('draws the title icon from the draft, and saves only the fields picked', async () => {
-            const { user, onUpdateInserter, titleIcon, save } = showDialog();
-            expect(titleIcon()).toEqual(assetOf('stack-inserter', 'legendary'));
-            await pick(user, type(), 'Fast inserter');
-            expect(titleIcon()).toEqual(assetOf('fast-inserter', 'legendary'));
-            await user.click(save());
-            expect(onUpdateInserter.mock.calls).toEqual([[1, { prototype: 'fast-inserter' }]]);
-        });
-
-        it('saves a return to Automatic as removed fields', async () => {
-            const { user, onUpdateInserter, save } = showDialog({ prototype: 'bulk-inserter', quality: 'epic' });
-            await pick(user, type(), 'Automatic');
-            await pick(user, quality(), 'Automatic');
-            await user.click(save());
-            expect(onUpdateInserter.mock.calls).toStrictEqual([[1, { prototype: undefined, quality: undefined }]]);
-        });
-
-        it('discards a pick and its icon on Cancel', async () => {
-            const { user, onUpdateInserter, onClose, titleIcon } = showDialog({ prototype: 'fast-inserter', quality: 'rare' });
-            await pick(user, type(), 'Bulk inserter');
-            expect(titleIcon()).toEqual(assetOf('bulk-inserter', 'rare'));
-            await user.click(screen.getByRole('button', { name: 'Cancel' }));
-            await user.click(await screen.findByRole('button', { name: 'Discard' }));
-            expect(onUpdateInserter).not.toHaveBeenCalled();
-            expect(onClose).toHaveBeenCalled();
-        });
-    });
 });
 
 describe("Hand size overrides", () => {
@@ -527,7 +462,7 @@ it('shows qualified belt and chest contents in the Source picker', async () => {
     expect(list.getAllByRole('option')).toHaveLength(2);
 });
 
-describe.each(['List', 'dialog'])('the lane of a front pickup, in the %s', view => {
+describe('the lane of a front pickup, in the List', () => {
     const FRONT = 'Straight belt end — front pickup', SIDE = 'Straight belt — side pickup', BEND = BELT_PICKUP_LAYOUT_LABELS['bend-right-upstream'];
     const [iron, copper] = [fixtureItem('iron-plate'), fixtureItem('copper-plate')];
     const lanesOf = (...items: (ItemRef | null)[]) => items.map(ingredient => ({ ingredient, stack_size: 4 })) as [never, never];
@@ -536,18 +471,14 @@ describe.each(['List', 'dialog'])('the lane of a front pickup, in the %s', view 
     async function openEditor(items: (ItemRef | null)[], fields: Partial<InserterFormData['source']> = {}) {
         let form = build({ machines: [machine()], belts: [belt(1, { lanes: lanesOf(...items) })],
             inserters: [inserter(1), inserter(2, { source: { type: 'belt', id: 1, ...fields }, sink: { type: 'machine', id: 1 } })], chests: [infinityChest()] });
-        const page = () => configured(view === 'List'
-            ? <InsertersForm {...form} drills={[]} item_names={[]} getRecipeInfo={() => null} />
-            : <EntityEditDialog open entity_type="inserter" entity_id={2} onClose={vi.fn()} />, { config: form, actions: { ...configurationActions(),
+        const page = () => configured(<InsertersForm {...form} drills={[]} item_names={[]} getRecipeInfo={() => null} />, { config: form, actions: { ...configurationActions(),
             updateInserter: (index: number, updates: Partial<InserterFormData>) => { form = updateInserter(form, index, updates); rerender(page()); } } });
         const { user, rerender } = show(page(), { names: names({ 'iron-plate': 'Iron plate', 'copper-plate': 'Copper plate' }) });
-        if (view === 'List') await user.click(screen.getByRole('button', { name: 'Entity details for Inserter 2' }));
+        await user.click(screen.getByRole('button', { name: 'Entity details for Inserter 2' }));
         const pickup = () => screen.getByRole('combobox', { name: 'Picks up from, Inserter 2' });
         const lane = () => screen.queryByRole('combobox', { name: 'Nearest lane of the belt, Inserter 2' });
         /** The inserter's source and the build that Check gets */
         const saved = async () => {
-            const save = screen.queryByRole<HTMLButtonElement>('button', { name: 'Save' });
-            if (save && !save.disabled) await user.click(save);
             const config = formDataToConfig(form);
             return { config, source: config.inserters[1].source };
         };
@@ -558,11 +489,9 @@ describe.each(['List', 'dialog'])('the lane of a front pickup, in the %s', view 
         };
         /** Saves the build as the page does, and opens the saved text again */
         const reopen = async () => {
-            const save = screen.queryByRole<HTMLButtonElement>('button', { name: 'Save' });
-            if (save && !save.disabled) await user.click(save);
             form = readSavedConfig(serializeConfig(form))!;
             rerender(page());
-            if (view === 'List') await expand(2);
+            await expand(2);
         };
         /** Duplicates an inserter as its row's Duplicate does */
         const duplicate = async (index: number) => {
@@ -618,7 +547,7 @@ describe.each(['List', 'dialog'])('the lane of a front pickup, in the %s', view 
         expect((await saved()).source).toEqual({ type: 'belt', id: 1, ...after });
     });
 
-    it.skipIf(view !== 'List')('leaves no lane on a copy made after the build was opened again', async () => {
+    it('leaves no lane on a copy made after the build was opened again', async () => {
         const { user, pickup, lane, saved, reopen, duplicate } = await openEditor([iron, copper]);
         await pick(user, pickup(), FRONT);
         await pick(user, lane()!, 'Lane 2: Copper plate');

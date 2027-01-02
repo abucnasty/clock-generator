@@ -10,9 +10,9 @@ import { sortedJson } from '@/utils/sortedJson';
 // 'comparison-open': both are dropped as unknown, so the page opens with the list and the compare table closed
 const SECTIONS = ['advanced', 'transfer-plan', 'insights-build', 'model-assumptions'];
 
-/** Only these real disclosures may be stored. Entity/insight keys are further checked against the loaded build. */
+/** Only these real disclosures may be stored. Insight keys are further checked against the loaded build. */
 export function knownSection(key: string): boolean {
-    return SECTIONS.includes(key) || /^machine-facts:[1-9]\d{0,5}$/.test(key) || /^insight:[a-zA-Z0-9_-]{1,100}$/.test(key);
+    return SECTIONS.includes(key) || /^insight:[a-zA-Z0-9_-]{1,100}$/.test(key);
 }
 
 export type DetailsTab = 'insights' | 'fuel' | 'blueprint';
@@ -112,5 +112,5 @@ export function restoreBuildViewContext(value: BuildViewContext, form: ConfigFor
     return { ...value, view: value.view === 'results' && has_results ? 'results' : 'configure', detailsTab: value.detailsTab === 'fuel' && !has_fuel ? 'insights' : value.detailsTab,
         entity: identity_matches && current?.signature === value.entity?.signature ? current : null,
         position: identity_matches ? value.position : {},
-        sections: Object.fromEntries(Object.entries(value.sections).filter(([key]) => key.startsWith('machine-facts:') ? identity_matches && form.machines.some(machine => key === `machine-facts:${machine.id}`) : !key.startsWith('insight:') || insight_ids.includes(key.slice('insight:'.length)))) };
+        sections: Object.fromEntries(Object.entries(value.sections).filter(([key]) => !key.startsWith('insight:') || insight_ids.includes(key.slice('insight:'.length)))) };
 }

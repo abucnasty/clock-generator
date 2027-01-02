@@ -15,7 +15,7 @@ export const ConfigurationFocusContext = createContext<{
 
 // Either trap can still be releasing when the user chooses something else.
 // Listen through the final frame, including keyboard and assistive clicks.
-export function afterFocusRelease(released: boolean, run: () => void, clear: () => void) {
+function afterFocusRelease(released: boolean, run: () => void, clear: () => void) {
     const events = ['pointerdown', 'keydown', 'click'];
     const frame = released ? requestAnimationFrame(() => {
         clear();
@@ -32,8 +32,7 @@ export function afterFocusRelease(released: boolean, run: () => void, clear: () 
     };
 }
 
-// A route from the entity editor already waits for its own exit. Fullscreen
-// can still own the focus trap until its separate exit transition completes.
+// Fullscreen can still own the focus trap until its separate exit transition completes.
 export function useConfigurationFocus(build: string, revision: number, section: BuildSection | null) {
     const [pending, setPending] = useState<ConfigurationTarget | null>(null);
     const [blocked, setBlocked] = useState(false);

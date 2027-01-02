@@ -6,6 +6,7 @@ import { ConfigSchema, type ConfigValidation, type LayoutBuild } from 'clock-gen
 import { itemRef } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
+import type * as Configuration from '@/features/configuration';
 import App from './App';
 import { MessageHost, MessageProvider } from '@/components/Messages';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
@@ -116,6 +117,11 @@ let planHandler: ((send: (data: WorkerResponse) => void, message: Extract<Worker
 const validate_calls: string[] = [];
 const plan_calls: string[] = [];
 
+vi.mock('@/features/configuration', async (importOriginal) => {
+    const original = await importOriginal<typeof Configuration>();
+    const { withSavedForm } = await import('@/test/openForm');
+    return { ...original, useConfigForm: withSavedForm(original.useConfigForm) };
+});
 vi.mock('@/utils/previewBuild', () => ({ IS_PREVIEW_BUILD: false }));
 vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
 vi.mock('@/worker/engineClient', () => ({

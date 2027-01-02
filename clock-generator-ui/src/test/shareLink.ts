@@ -7,7 +7,7 @@ async function deflate(bytes: Uint8Array): Promise<Uint8Array> {
 }
 
 /** The base64url data of a share link that holds this text */
-export async function shareLinkData(text: string): Promise<string> {
+async function shareLinkData(text: string): Promise<string> {
     const bytes = await deflate(new TextEncoder().encode(text));
     let binary = '';
     // in chunks, as an argument list has a limit

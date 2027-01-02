@@ -267,7 +267,6 @@ const raw_input_owners = {
   'src/features/import/PasteFromFactorioDialog.tsx': free_text,
   'src/features/results/copy/BlueprintOutput.tsx': free_text,
   // menus of actions, not of choices
-  'src/components/ConfigFlowDiagram.tsx': action_menu,
   'src/features/configuration/library/BuildSwitcher.tsx': action_menu,
   'src/features/configuration/list/AddRow.tsx': action_menu,
   'src/features/configuration/list/RowActionsMenu.tsx': action_menu,

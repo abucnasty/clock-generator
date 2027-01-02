@@ -1,6 +1,6 @@
-import { isItemRef, itemLabel as labelItem, retiredPeriodSettingsOf, retiredPeriodSettingsSentence, sameItem, type ItemRef } from 'clock-generator/light';
+import { CONFIG_FORMAT, isItemRef, itemLabel as labelItem, sameItem, type ItemRef } from 'clock-generator/light';
 import { sentenceStart } from './entityLabel';
-import { formatProblemOf, formatSentenceOfText, type FormatProblem } from './formatProblem';
+import { formatProblemOf, formatSentenceOfText, savedTextProblem, type SavedTextProblem } from './formatProblem';
 
 /**
  * Your builds: every build kept in this browser, each saved under its own localStorage key, and an index of them.
@@ -20,6 +20,7 @@ export const LEGACY_BUILD_KEY = 'clock-generator-config';
 /** This tab's build id, in sessionStorage */
 export const TAB_BUILD_KEY = 'clock-generator-tab-build';
 const BUILD_KEY_PREFIX = 'clock-generator-build:';
+/** Ends the key of a copy that earlier versions kept of a build they could not load: no build of its own, and left alone */
 const BACKUP_SUFFIX = '.backup';
 const LIBRARY_VERSION = 1;
 const NAME_MAX_LENGTH = 60;
@@ -49,11 +50,6 @@ export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | '
 /** Where a build is saved */
 export function buildKey(id: string): string {
     return id === LEGACY_BUILD_ID ? LEGACY_BUILD_KEY : `${BUILD_KEY_PREFIX}${id}`;
-}
-
-/** Where a build that could not be loaded is kept */
-export function backupKey(id: string): string {
-    return `${buildKey(id)}${BACKUP_SUFFIX}`;
 }
 
 /** A storage read that gives null when the storage throws (blocked in some browsers) */
@@ -113,7 +109,7 @@ function itemOfSavedText(text: string | null): ItemRef | null {
     if (text === null) return null;
     try {
         const parsed: unknown = JSON.parse(text);
-        // nothing is read from a build that this version refuses
+        // a build saved as its rows is not opened, but keeps its title; nothing is read from any other that is refused
         if (formatProblemOf(parsed) !== null || !parsed || typeof parsed !== 'object' || !('setpoint' in parsed)) return null;
         const setpoint = parsed.setpoint;
         return setpoint && typeof setpoint === 'object' && 'item' in setpoint && isItemRef(setpoint.item) ? setpoint.item : null;
@@ -152,15 +148,8 @@ function rebuildIndex(storage: StorageLike, now: number): LibraryIndex {
     return { version: LIBRARY_VERSION, builds };
 }
 
-/** The most recently opened build, leaving out `exceptId`; null when there is none */
-export function mostRecent(index: LibraryIndex, except_id?: string): BuildMeta | null {
-    let best: BuildMeta | null = null;
-    for (const build of index.builds) {
-        if (build.id === except_id) continue;
-        if (best === null || build.openedAt > best.openedAt) best = build;
-    }
-    return best;
-}
+/** The builds, the most recently opened one first */
+export const byRecency = (builds: readonly BuildMeta[]): BuildMeta[] => [...builds].sort((a, b) => b.openedAt - a.openedAt);
 
 /**
  * Opens the library: the index as saved, or made from the builds' keys when there is none or it cannot be read (the
@@ -198,7 +187,7 @@ export function openLibrary(local: StorageLike, session: Pick<Storage, 'getItem'
         }
     }
     const tab_id = readItem(session, TAB_BUILD_KEY);
-    const active_id = index.builds.some((build) => build.id === tab_id) ? tab_id! : mostRecent(index)!.id;
+    const active_id = index.builds.some((build) => build.id === tab_id) ? tab_id! : byRecency(index.builds)[0].id;
     return { index, active_id, writable };
 }
 
@@ -327,18 +316,21 @@ export function classifyStorageEvent(
     return 'ignore';
 }
 
-/** Another tab saving this tab's build: `raised` when the warning shows, then `quiet` while the other tab goes on */
+/**
+ * Another tab saving this tab's build: `raised` when the warning shows, then `quiet` while the other tab goes on.
+ * `unreadable` once the reader refused the text, which its format alone does not tell.
+ */
 export type ConflictState =
     | { status: 'none' }
-    | { status: 'raised'; text: string }
-    | { status: 'quiet'; text: string };
+    | { status: 'raised' | 'quiet'; text: string; unreadable?: true };
 
 export const NO_CONFLICT: ConflictState = { status: 'none' };
 
 /**
  * One warning per episode: the first save of the other tab raises it, and later ones only keep its text, which Load
- * the other tab's version loads. The episode ends when the warning is closed, its action is used, this tab saves an
- * edit, or this tab opens another build.
+ * the other tab's version loads. The episode ends when its action loads the other version, this tab saves an edit,
+ * this tab opens another build, or the warning closes without an unsaved edit. A message that goes away never changes
+ * what the page knows, so closing or replacing the warning while an edit is not saved keeps the conflict.
  */
 export function nextConflict(
     state: ConflictState,
@@ -398,6 +390,10 @@ export function storedBuildStatus(input: {
 export const newerTextOf = (stored: StoredBuildStatus): string | null =>
     stored.kind === 'newer' || (stored.kind === 'brought-back' && !stored.same) ? stored.text : null;
 
+/** Whether the page has told of what another tab did to the build: `shown_text` is the newer text that the warning on the page is about */
+export const isToldOnPage = (stored: StoredBuildStatus, { last_text, deleted_elsewhere }: BuildSyncState, shown_text: string | null): boolean =>
+    stored.kind === 'gone' ? deleted_elsewhere || last_text === null : newerTextOf(stored) === null || newerTextOf(stored) === shown_text;
+
 /**
  * Decides what to write, the next sync flags, and which message stands from what is stored NOW
  * and what this tab is doing (edit, new name, or nothing such as an event from another tab).
@@ -454,7 +450,8 @@ export function buildSyncBanner(state: BuildSyncState): BuildSyncBanner {
     if (state.conflict.status !== 'none') {
         return {
             kind: 'conflict',
-            text: state.unsaved_edit ? CHANGED_ELSEWHERE_UNSAVED_MESSAGE : CHANGED_ELSEWHERE_MESSAGE,
+            text: state.conflict.unreadable || savedTextProblem(state.conflict.text) !== null ? REFUSED_ELSEWHERE_MESSAGE
+                : state.unsaved_edit ? CHANGED_ELSEWHERE_UNSAVED_MESSAGE : CHANGED_ELSEWHERE_MESSAGE,
             stored_text: state.conflict.text,
         };
     }
@@ -463,8 +460,10 @@ export function buildSyncBanner(state: BuildSyncState): BuildSyncBanner {
 }
 
 /**
- * An edit is held back while its conflict stands on the page: the open build stays until the user edits again or loads
- * the other tab's version. Full storage keeps no build open, since deleting another one means opening it first.
+ * An edit is held back while its conflict stands: the open build stays until the user edits again, loads the other
+ * tab's version, or a late answer saves it. A message that goes away never changes what the page knows, so closing or
+ * replacing the warning does not clear the conflict while an edit is not saved. Full storage keeps no build open,
+ * since deleting another one means opening it first.
  */
 export function isEditHeldByConflict(state: BuildSyncState): boolean {
     return state.unsaved_edit && buildSyncBanner(state).kind === 'conflict';
@@ -475,6 +474,12 @@ export function isEditHeldByConflict(state: BuildSyncState): boolean {
 export const BUILDS_HEADING = 'Your builds';
 export const CHANGED_ELSEWHERE_MESSAGE = 'This build was changed in another tab. Your next edit here will save over that change.';
 export const CHANGED_ELSEWHERE_UNSAVED_MESSAGE = 'This build was changed in another tab, so your latest edit here is not saved. Your next edit here will save over that change.';
+export const CHANGED_ELSEWHERE_UNCHECKED_MESSAGE = "This build was changed in another tab and could not be checked, so your latest edit here is not saved. Try another edit, or load the other tab's version.";
+/** The other tab's text is never written over when this page cannot open it */
+export const REFUSED_ELSEWHERE_MESSAGE = 'Another tab saved a version of this build that this page cannot open. Your next edit here is saved as a new build, and the other version stays in Your builds.';
+export function savedAsNewMessage(name: string): string {
+    return `This build is now saved as a new one: ${name}. The version from the other tab stays in ${BUILDS_HEADING}.`;
+}
 export const UNSAVED_BUILD_STAYS_MESSAGE = 'Your latest edit is not saved yet, so this build stays open. Save it again or load the other tab\'s version first.';
 export const LOAD_OTHER_TAB_LABEL = "Load the other tab's version";
 export const LOADED_OTHER_TAB_MESSAGE = 'Loaded the version from the other tab.';
@@ -517,33 +522,48 @@ export function openedBesideMessage(previous_stays: boolean, details?: string): 
 }
 const OLD_BUILD_CUTOFF = 'before 0.34.0';
 
-/** Why a saved build is not read: its format, or a setting this version removed (`retired`) */
-export type SavedBuildProblem = FormatProblem | 'retired';
-
-/** The general words for a saved build the site does not read, for its format or for a setting it removed */
-export const REFUSED_BUILD_LABELS: Readonly<Partial<Record<SavedBuildProblem, string>>> = {
-    old: `no longer supported (made ${OLD_BUILD_CUTOFF})`,
-    newer: 'made by a newer version of the site',
-    retired: 'uses a setting this version removed',
-};
-
-/** What Your builds says below such a build, which it cannot open: the sentence of this build, or else the general words */
-export function refusedBuildText({ problem, text }: { problem: SavedBuildProblem; text: string }): string | undefined {
-    return formatSentenceOfText(text) ?? REFUSED_BUILD_LABELS[problem];
+/** A saved build that is not opened, and in the reader's words why, when it was the reader that refused it */
+export interface RefusedText {
+    problem: SavedTextProblem;
+    reason?: string;
 }
 
-/** What the user can do with a saved build that states a removed setting: it is listed, not opened */
-const RETIRED_BUILD_ACTIONS = `${BUILDS_HEADING} lets you download it to edit its file, or remove it.`;
-/** What the user can do with a saved build of a format that is not read */
+/** What is said of a build of the retired configuration format, and what the user can do */
+const UNSUPPORTED_CONFIG_VERSION = `uses version ${CONFIG_FORMAT}, which is no longer supported. Copy the build as a blueprint in Factorio and paste it here.`;
+
+/** The general words for a saved build the site does not open */
+const REFUSED_BUILD_LABELS: Readonly<Record<SavedTextProblem, string>> = {
+    form: `Version ${CONFIG_FORMAT} is no longer supported.`,
+    old: `no longer supported (made ${OLD_BUILD_CUTOFF})`,
+    newer: 'made by a newer version of the site',
+    draft: 'This site cannot open this build.',
+    wrong: 'This site cannot open this build.',
+    damaged: 'This build is damaged, so this site cannot open it.',
+    unreadable: 'This site cannot open this build.',
+};
+
+const unreadableSentence = (reason: string | undefined) => `This site cannot open this build${reason === undefined ? '.' : `: ${reason}`}`;
+
+/** What Your builds says below such a build: the sentence of this build, or else the general words */
+export function refusedBuildText({ problem, reason }: RefusedText, text: string): string {
+    return problem === 'unreadable' ? unreadableSentence(reason) : formatSentenceOfText(text) ?? REFUSED_BUILD_LABELS[problem];
+}
+
+/** What the user can do with a saved build that is not opened */
 const KEPT_BUILD_ACTIONS = `It stays in ${BUILDS_HEADING}, where you can download or remove it.`;
+const LISTED_BUILD_ACTIONS = `${BUILDS_HEADING} lets you download or remove it.`;
 export const REFUSED_BUILD_DOWNLOAD = 'Download';
 export const REFUSED_BUILD_REMOVE = 'Remove';
+// the row of a removed build, whose text only this page has
+export const REMOVED_BUILD_UNDO = 'Undo';
+export const REMOVED_BUILD_SENTENCE = 'Removed. You can undo this until you leave the page.';
+export const REMOVED_BUILD_NOT_BACK = 'Removed. Undo could not put it back, because this browser has no room for it or this page cannot save. You can try again or download it until you leave the page.';
 
-/** The one notice when the build the page would open first is not read: a new build is open in its place */
-export function refusedStartNotice(problem: SavedBuildProblem, text = ''): string {
-    if (problem === 'retired') {
-        return `A new build is open. ${retiredSentenceOf(text).replace(/^This build/, 'Your last build')} ${RETIRED_BUILD_ACTIONS}`;
-    }
+/** The one notice when the build the page would open first is not opened: a new build is open in its place */
+export function refusedStartNotice({ problem, reason }: RefusedText, text = ''): string {
+    if (problem === 'form') return `A new build is open. Your last build ${UNSUPPORTED_CONFIG_VERSION} The old build stays in ${BUILDS_HEADING}, where you can download or remove it.`;
+    if (problem === 'damaged') return `A new build is open. Your last build is damaged, so this site cannot open it. ${KEPT_BUILD_ACTIONS}`;
+    if (problem === 'unreadable') return `A new build is open. ${unreadableSentence(reason).replace('this build', 'your last build')} ${KEPT_BUILD_ACTIONS}`;
     const sentence = formatSentenceOfText(text);
     if (sentence !== null) {
         const of_last = sentence.replace(/^This build/, 'Your last build').replace('this build', 'your last build');
@@ -555,17 +575,45 @@ export function refusedStartNotice(problem: SavedBuildProblem, text = ''): strin
     return `Your last build ${why}. ${KEPT_BUILD_ACTIONS}`;
 }
 
-/** The notice when a listed build that is not read is asked to open */
-export function refusedOpenNotice(problem: SavedBuildProblem, text = ''): string {
-    if (problem === 'retired') return `${retiredSentenceOf(text)} ${RETIRED_BUILD_ACTIONS}`;
+/** The notice when a listed build that is not opened is asked to open */
+export function refusedOpenNotice({ problem, reason }: RefusedText, text = ''): string {
+    if (problem === 'form') return `This build ${UNSUPPORTED_CONFIG_VERSION} ${LISTED_BUILD_ACTIONS}`;
+    if (problem === 'damaged') return `${REFUSED_BUILD_LABELS.damaged} ${LISTED_BUILD_ACTIONS}`;
+    if (problem === 'unreadable') return `${unreadableSentence(reason)} ${LISTED_BUILD_ACTIONS}`;
     const sentence = formatSentenceOfText(text);
     if (sentence !== null) {
-        return `${sentence} ${problem === 'newer' ? `Reload the page to open it, or download it from ${BUILDS_HEADING}.` : `${BUILDS_HEADING} lets you download or remove it.`}`;
+        return `${sentence} ${problem === 'newer' ? `Reload the page to open it, or download it from ${BUILDS_HEADING}.` : LISTED_BUILD_ACTIONS}`;
     }
     return problem === 'old'
-        ? `That build was made ${OLD_BUILD_CUTOFF} and is no longer supported. ${BUILDS_HEADING} lets you download or remove it.`
+        ? `That build was made ${OLD_BUILD_CUTOFF} and is no longer supported. ${LISTED_BUILD_ACTIONS}`
         : `That build was made by a newer version of the site. Reload the page to open it, or download it from ${BUILDS_HEADING}.`;
 }
+
+/** Why the other tab's version is not loaded, to follow `otherTabProblemMessage`'s colon */
+export function otherTabRefusal({ problem, reason }: RefusedText, text: string): string {
+    if (problem === 'form') return `version ${CONFIG_FORMAT} is no longer supported.`;
+    if (problem === 'damaged') return 'it is damaged.';
+    return reason ?? formatSentenceOfText(text) ?? 'this site cannot open it.';
+}
+
+/** Said when a saved build could not be checked, which says nothing of the build itself */
+export function uncheckedBuildNotice(problem: string): string {
+    return `The saved build could not be opened now: ${problem} It is unchanged in ${BUILDS_HEADING}.`;
+}
+
+// Remove of a build that is not opened, and its Undo
+export function removedBuildMessage(name: string): string {
+    return `Build removed: ${name}.`;
+}
+export function putBackAnnouncement(name: string): string {
+    return `Build put back: ${name}.`;
+}
+export function putBackBesideMessage(name: string): string {
+    return `Another tab saved a build in its place, so the removed build came back beside it: ${name}.`;
+}
+export const NOT_PUT_BACK_MESSAGE = `The removed build could not be put back, because this browser has no room for it or this page cannot save. ${BUILDS_HEADING} has Undo and Download for it.`;
+export const NOTHING_TO_DOWNLOAD_MESSAGE = 'This build could not be read from this browser, so nothing was downloaded. Another tab may have removed it.';
+export const NOT_REMOVED_MESSAGE = 'This build was not removed, because another tab changed it or this page cannot save.';
 
 export function otherTabProblemMessage(problem: string): string {
     return `The other tab's version could not be loaded, so nothing changed: ${problem}`;
@@ -573,6 +621,10 @@ export function otherTabProblemMessage(problem: string): string {
 
 export function deletedBuildMessage(name: string): string {
     return `Build deleted: ${name}.`;
+}
+/** The text that another tab saved for the build is not this page's to delete */
+export function deletedHereMessage(name: string): string {
+    return `Your version of ${name} is deleted. The version from the other tab stays in ${BUILDS_HEADING}.`;
 }
 
 export function openedBuildAnnouncement(name: string): string {
@@ -590,11 +642,4 @@ export function renamedAnnouncement(name: string): string {
 /** "Gear test (copy)", cut to the longest name kept */
 export function copyName(name: string): string {
     return cleanName(`${Array.from(name).slice(0, NAME_MAX_LENGTH - ' (copy)'.length).join('')} (copy)`) ?? name;
-}
-
-/** The sentence that names the removed settings a saved build states */
-function retiredSentenceOf(text: string): string {
-    let parsed: unknown = null;
-    try { parsed = JSON.parse(text); } catch { /* listed as retired only when it parsed */ }
-    return retiredPeriodSettingsSentence(retiredPeriodSettingsOf(parsed));
 }

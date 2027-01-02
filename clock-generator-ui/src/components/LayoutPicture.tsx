@@ -32,8 +32,6 @@ interface LayoutPictureProps {
     tints: RegionTints | null;
     selection: EntitySelection | null;
     onSelect(kind: SelectorEntityType, id: number): void;
-    /** What screen readers say after each entity's name: what a pick of it does beyond selecting it. None: it only selects */
-    description?: string;
     /**
      * The combinators of a clock that is current for the build, by "inserter:5" or "drill:2": each carries its tag after the
      * number, and the one the selection is in joins its entities by a line. Null: no tag, and the inserters carry the matching
@@ -222,10 +220,10 @@ function Arrow({ direction, size, fill }: { direction: number; size: number; fil
     return <polygon points={`0,${-size} ${size * 0.8},${size * 0.7} ${-size * 0.8},${size * 0.7}`} transform={`rotate(${direction * 22.5})`} fill={fill} stroke={INK} strokeWidth={1} />;
 }
 
-function BeltTile({ tile, focus_layer, onPick, description, selected, onPoint }: { tile: LayoutBeltTile; focus_layer: SVGGElement | null; onPick(): void; description?: string; selected: boolean; onPoint?(on: boolean): void }) {
+function BeltTile({ tile, focus_layer, onPick, selected, onPoint }: { tile: LayoutBeltTile; focus_layer: SVGGElement | null; onPick(): void; selected: boolean; onPoint?(on: boolean): void }) {
     const colour = beltColour(tile.belt_id);
     return (
-        <Pickable label={entityLabel('belt', tile.belt_id)} description={description} selected={selected} place={{ x: tile.x, y: tile.y, width: 1, height: 1 }} focus_layer={focus_layer} onPick={onPick} onPoint={onPoint}>
+        <Pickable label={entityLabel('belt', tile.belt_id)} selected={selected} place={{ x: tile.x, y: tile.y, width: 1, height: 1 }} focus_layer={focus_layer} onPick={onPick} onPoint={onPoint}>
             <Rect x={tile.x} y={tile.y} width={1} height={1} fill={colour} stroke={RIM} strokeWidth={1.5} />
             {selected && <MarkStrokes mark="selection" {...boxAround(tile.x, tile.y, 1, 1)} />}
             {tile.direction !== null && (
@@ -334,7 +332,7 @@ function JoinLine({ layout, combinator }: { layout: Layout; combinator: LayoutCo
  * with its number. It draws what the config holds and no more. Of a clock that is current for the build it also draws the
  * letter and colour of each combinator on the inserters and drills it switches on.
  */
-function LayoutPictureComponent({ docked, layout, marks, names, tints, selection, onSelect, description, combinators = null, playback = null }: LayoutPictureProps) {
+function LayoutPictureComponent({ docked, layout, marks, names, tints, selection, onSelect, combinators = null, playback = null }: LayoutPictureProps) {
     const point = (kind: SelectorEntityType, id: number) => playback?.onPoint ? (on: boolean) => playback.onPoint?.(on ? { kind, id } : null) : undefined;
     const isSelected = (kind: SelectorEntityType, id: number) => selection?.kind === kind && selection.id === id;
     const tintOf = (kind: string, id: number) => tints?.of.get(`${kind}:${id}`);
@@ -357,9 +355,8 @@ function LayoutPictureComponent({ docked, layout, marks, names, tints, selection
                 // a box with no orientation is drawn both ways
                 const side = Math.max(box.width, box.height);
                 const place = box.free_facing ? { x: box.x, y: box.y, width: side, height: side } : box;
-                const described = item ? [item, description].filter(Boolean).join('. ') : description;
                 return (
-                    <Pickable key={key} label={name.title} description={described} selected={isSelected(box.kind, box.id)} place={place} focus_layer={focus_layer} onPick={() => onSelect(box.kind, box.id)} onPoint={point(box.kind, box.id)}>
+                    <Pickable key={key} label={name.title} description={item} selected={isSelected(box.kind, box.id)} place={place} focus_layer={focus_layer} onPick={() => onSelect(box.kind, box.id)} onPoint={point(box.kind, box.id)}>
                         <title>{detail ? `${name.title}: ${detail}` : name.title}</title>
                         <Footprint box={box} tint={tintOf(box.kind, box.id)} selected={isSelected(box.kind, box.id)} />
                         <BoxLabel box={box} name={name} on={playback?.on.has(key)} />
@@ -368,11 +365,11 @@ function LayoutPictureComponent({ docked, layout, marks, names, tints, selection
                 );
             })}
             {layout.belt_tiles.map(tile => (
-                <BeltTile key={`${tile.belt_id}|${tile.x}|${tile.y}`} tile={tile} focus_layer={focus_layer} selected={isSelected('belt', tile.belt_id)} onPick={() => onSelect('belt', tile.belt_id)} description={description}
+                <BeltTile key={`${tile.belt_id}|${tile.x}|${tile.y}`} tile={tile} focus_layer={focus_layer} selected={isSelected('belt', tile.belt_id)} onPick={() => onSelect('belt', tile.belt_id)}
                     onPoint={point('belt', tile.belt_id)} />
             ))}
             {layout.inserters.map((inserter, index) => (
-                <Pickable key={`inserter-${index}`} label={entityLabel('inserter', inserter.id)} description={description} selected={isSelected('inserter', inserter.id)} place={{ x: inserter.x, y: inserter.y, width: 1, height: 1 }} focus_layer={focus_layer}
+                <Pickable key={`inserter-${index}`} label={entityLabel('inserter', inserter.id)} selected={isSelected('inserter', inserter.id)} place={{ x: inserter.x, y: inserter.y, width: 1, height: 1 }} focus_layer={focus_layer}
                     onPick={() => onSelect('inserter', inserter.id)} onPoint={point('inserter', inserter.id)}>
                     <rect x={px(inserter.x) - PX * 0.5} y={px(inserter.y) - PX * 0.5} width={PX} height={PX} fill="transparent" />
                     <InserterBody inserter={inserter} />

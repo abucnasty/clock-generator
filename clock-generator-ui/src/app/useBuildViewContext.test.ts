@@ -64,7 +64,8 @@ describe('working-context hydration and pending restoration', () => {
             hook.result.current.sections.onSectionChange('insights-build', true);
             hook.result.current.sections.onSectionChange('unknown-section', true);
         });
-        expect(hook.result.current.sections.canStore('machine-facts:1')).toBe(true);
+        expect(hook.result.current.sections.canStore('insight:spare-time')).toBe(true);
+        expect(hook.result.current.sections.canStore('machine-facts:1')).toBe(false);
         expect(hook.result.current.sections.canStore('unknown-section')).toBe(false);
         window.dispatchEvent(new Event('scroll'));
         expect(readBuildViewContext(localStorage, 'one')).toEqual(saved);

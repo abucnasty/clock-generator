@@ -377,118 +377,6 @@ const logWorkerErrors = page => page.addInitScript(() => {
     };
 });
 
-/** Reproduces fullscreen output-route repair while a machine draft is dirty. */
-async function repairOutputFocusAt(browser, url) {
-    const errors = [];
-    const page = await browser.newPage();
-    page.setDefaultTimeout(TIMEOUT_MS);
-    await logWorkerErrors(page);
-    page.on('pageerror', (error) => errors.push(`page: ${error.message}`));
-    page.on('console', (message) => {
-        if (message.type() === 'error') {
-            errors.push(`${message.worker() ? 'worker' : 'page'} console: ${message.text()}`);
-        }
-    });
-
-    const config = {
-        format: 2,
-        setpoint: { item: { name: 'supercapacitor', quality: 'normal' }, items_per_second: 0.1, copies: 1 },
-        machines: [
-            { id: 1, recipe: { name: 'processing-unit-recycling', quality: 'normal' }, crafting_speed: 1, productivity: 0, prototype: 'recycler', result_target: { type: 'machine', id: 2 } },
-            { id: 2, recipe: { name: 'supercapacitor', quality: 'normal' }, crafting_speed: 1, productivity: 50, prototype: 'electromagnetic-plant' },
-        ],
-        chests: [{ id: 1, type: 'infinity-chest', remove_unfiltered_items: false }],
-        inserters: [{ id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, filters: [{ name: 'advanced-circuit', quality: 'normal' }], stack_size: 1 }],
-        belts: [],
-    };
-
-    try {
-        await page.goto(url);
-
-        // Cover the same dirty route repair while the diagram is inline and fullscreen.
-        for (const fullscreenMode of [false, true]) {
-            await importBuildFile(page, 'output-route-focus.json', config, /^Supercapacitor$/);
-
-            const machineRow = page.locator('#entity-machine-1');
-            await ensureToggle(page, machineRow.getByRole('button', { name: 'Entity details for Machine 1', exact: true }), 'aria-expanded', 'true');
-            await machineRow.getByRole('tab', { name: 'Output Routes', exact: true }).click();
-            await machineRow.getByText('No route for this item').waitFor();
-            await ensureToggle(page, page.getByRole('button', { name: 'Diagram view' }), 'aria-pressed', 'true');
-            if (fullscreenMode) await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
-            const diagram = fullscreenMode ? page.getByRole('dialog', { name: 'Flow Diagram' }) : page;
-            const sourceNode = diagram.getByRole('group', {
-                name: 'Machine 1, makes processing unit recycling, puts its results into Machine 2', exact: true,
-            });
-            await sourceNode.waitFor();
-            await sourceNode.click();
-
-            const editor = page.getByRole('dialog', { name: 'Machine 1' });
-            await editor.getByRole('spinbutton', { name: 'Crafting Speed', exact: true }).fill('2');
-            await editor.getByRole('button', { name: 'Fix output route' }).click();
-            await page.getByRole('dialog', { name: "Discard changes to Machine 1?" }).getByRole('button', { name: 'Discard', exact: true }).click();
-
-            await page.waitForFunction(() => document.querySelectorAll('[role="dialog"]').length === 0);
-            try {
-                await page.waitForFunction(expectedId => document.activeElement instanceof HTMLElement
-                    && document.activeElement.id === expectedId,
-                'validation-issue-chest:1:removal-disabled', { timeout: TIMEOUT_MS });
-            } catch (error) {
-                const state = await page.evaluate(expectedId => {
-                    const active = document.activeElement;
-                    const dialogs = [...document.querySelectorAll('[role="dialog"]')];
-                    return {
-                        activeTag: active instanceof HTMLElement ? active.tagName : '',
-                        activeId: active instanceof HTMLElement ? active.id : '',
-                        dialogCount: dialogs.length,
-                        dialogLabels: dialogs.map(dialog => ({
-                            ariaLabel: dialog.getAttribute('aria-label'),
-                            labelledBy: dialog.getAttribute('aria-labelledby'),
-                            text: dialog.textContent?.trim().slice(0, 120),
-                        })),
-                        expectedTargetExists: !!document.getElementById(expectedId),
-                        buildViews: [...document.querySelectorAll('[aria-label="How the build is shown"] button')].map(button => ({
-                            label: button.getAttribute('aria-label'),
-                            pressed: button.getAttribute('aria-pressed'),
-                        })),
-                        expectedTargetText: document.getElementById(expectedId)?.textContent?.trim(),
-                    };
-                }, 'validation-issue-chest:1:removal-disabled');
-                throw new Error(`timed out waiting for the chest issue to receive focus after ${fullscreenMode ? 'fullscreen' : 'inline'} repair: ${error instanceof Error ? error.message : String(error)}; state=${JSON.stringify(state)}`);
-            }
-            await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-            const focus = await page.evaluate(() => {
-                const target = document.activeElement;
-                const rect = target instanceof HTMLElement ? target.getBoundingClientRect() : null;
-                const style = target instanceof HTMLElement ? getComputedStyle(target) : null;
-                return {
-                    id: target instanceof HTMLElement ? target.id : '',
-                    visible: !!rect && rect.width > 0 && rect.height > 0 && style?.display !== 'none' && style?.visibility !== 'hidden',
-                };
-            });
-            if (focus.id !== 'validation-issue-chest:1:removal-disabled' || !focus.visible) {
-                throw new Error(`after discarding the ${fullscreenMode ? 'fullscreen' : 'inline'} machine draft, focus was ${JSON.stringify(focus)}`);
-            }
-
-            await page.getByRole('button', { name: 'Enable Remove unfiltered items for Chest 1' }).click();
-            await ensureToggle(page, page.getByRole('button', { name: 'List view' }), 'aria-pressed', 'true');
-            const repairedDetails = machineRow.getByRole('button', { name: 'Entity details for Machine 1', exact: true });
-            await ensureToggle(page, repairedDetails, 'aria-expanded', 'true');
-            await machineRow.getByRole('tab', { name: 'Output Routes', exact: true }).click();
-            await page.waitForFunction(() => {
-                const row = document.querySelector('#entity-machine-1');
-                return !!row && row.textContent?.includes('Speed 1×') && !row.textContent.includes('No route for this item');
-            });
-        }
-
-        if (errors.length > 0) throw new Error(errors.join('\n'));
-    } catch (error) {
-        errors.push(await failure(page, error));
-    } finally {
-        await page.close();
-    }
-    return errors;
-}
-
 /** Twelve direct scrap recycling outputs in the Layout view's fullscreen Flow Diagram: fully visible card and per-machine rates. */
 async function scrapDirectOutputsAt(browser, url) {
     const errors = [];
@@ -1372,7 +1260,6 @@ const RUNS = new Map([
     ['The Results view keeps its desktop columns, and the Timeline controls stay in place as ticks advance', desktopResultsAt],
     ['Check and generate the furnace', checkFurnace],
     ['The result text names the cold start', coldStartTextAt],
-    ['Repair the output route with focus preserved', repairOutputFocusAt],
     ['The Flow Diagram shows all twelve scrap direct outputs without scrolling', scrapDirectOutputsAt],
     ['Turn the cold start switch on and off', coldStartSwitchAt],
     ['A pasted blueprint opens in the Layout view, and its setpoint fits at 900 and 390 px', pasteOpensInLayoutAt],

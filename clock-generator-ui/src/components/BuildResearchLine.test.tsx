@@ -10,8 +10,6 @@ import { show } from '../test/fixtures';
 import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
-import { encodeShareLink } from '@/test/shareLink';
-import { decodeShareLink, readShareHash } from '../utils/shareLink';
 import type { EngineQuery } from '../worker/types';
 import { RESEARCH_LINE } from '../utils/researchLine';
 import { openProfileStore } from '../utils/researchProfiles';
@@ -332,13 +330,10 @@ describe('the research line of an open build', () => {
         expect(onApply).not.toHaveBeenCalled();
     });
 
-    it('gives the same marks to the build saved and reopened, and to the build opened from a share link', async () => {
+    it('gives the same marks to the build saved and reopened', async () => {
         const form = pastedIron();
         form.machines = [{ ...form.machines[0], productivity: 250 }, ...form.machines.slice(1), { ...form.machines[0], id: 99, _uuid: 'by-hand' }];
         const saved = readSavedConfig(serializeConfig(form))!;
-        const link = await encodeShareLink({ name: null, config: formDataToConfig(form) }, 'https://example.test/');
-        const shared = await decodeShareLink(readShareHash(link.slice(link.indexOf('#'))) as { version: string; data: string });
-        if (shared.kind !== 'build') throw new Error('no build');
         const marks = async (build: ConfigFormData) => {
             const view = show(<BuildResearchLine form={build} onApply={onApply} storage={memory().storage} />);
             await settled();
@@ -349,6 +344,5 @@ describe('the research line of an open build', () => {
         const opened = await marks(form);
         expect(opened.length).toBe(2);
         expect(await marks(saved)).toEqual(opened);
-        expect(await marks(configToFormData(shared.config as Config))).toEqual(opened);
     });
 });

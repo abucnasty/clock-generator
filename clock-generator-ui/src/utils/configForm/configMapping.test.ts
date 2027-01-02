@@ -7,8 +7,6 @@ import { configToFormData, formDataToConfig } from './configMapping';
 import { createDefaultConfig, laneFieldUpdate, machineIconName, type ConfigFormData } from './formData';
 import { applyRepeatedUnitConversion } from './repeatedUnitConversion';
 import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
-import { encodeShareLink } from '@/test/shareLink';
-import { decodeShareLink, readShareHash } from '@/utils/shareLink';
 import frontEndSample from 'clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-front-straight-end.json';
 import drillBeltSample from 'clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-half-drill-belt.json';
 import { checkKeyOf } from '@/utils/checkThenGenerate';
@@ -190,9 +188,6 @@ describe('a config that states the output lines the import read', () => {
             expect(formDataToConfig(form).output_lines).toStrictEqual(section);
             expect(formDataToConfig(form).inserters[1].sink).toMatchObject({ drop_capture: mark });
             expect(formDataToConfig(readSavedConfig(JSON.stringify(form))!).output_lines).toStrictEqual(section);
-            const link = await encodeShareLink({ name: null, config: formDataToConfig(form) }, 'https://example.test/');
-            const shared = await decodeShareLink(readShareHash(link.slice(link.indexOf('#'))) as { version: string; data: string });
-            expect(shared.kind === 'build' && (shared.config as Config).output_lines).toStrictEqual(section);
         }
     });
 
@@ -222,9 +217,6 @@ describe('a config that states its output belt', () => {
         expect(form.output_belt).toEqual(output_belt);
         expect(formDataToConfig(form).output_belt).toEqual(output_belt);
         expect(formDataToConfig(readSavedConfig(JSON.stringify(form))!).output_belt).toEqual(output_belt);
-        const link = await encodeShareLink({ name: null, config: formDataToConfig(form) }, 'https://example.test/');
-        const shared = await decodeShareLink(readShareHash(link.slice(link.indexOf('#'))) as { version: string; data: string });
-        expect(shared.kind === 'build' && (shared.config as Config).output_belt).toEqual(output_belt);
     });
 
     it('leaves a config without it without it', () => {
@@ -266,9 +258,6 @@ describe('a config that states its research block', () => {
         expect(form.research).toEqual(research);
         expect(formDataToConfig(form).research).toEqual(research);
         expect(formDataToConfig(readSavedConfig(JSON.stringify(form))!).research).toEqual(research);
-        const link = await encodeShareLink({ name: null, config: formDataToConfig(form) }, 'https://example.test/');
-        const shared = await decodeShareLink(readShareHash(link.slice(link.indexOf('#'))) as { version: string; data: string });
-        expect(shared.kind === 'build' && (shared.config as Config).research).toEqual(research);
     });
 
     it('leaves a config without it without it', () => {
@@ -483,14 +472,6 @@ describe('lane facts through edits and persistence', () => {
         return result.data as Config;
     }
     const plain = (value: unknown) => JSON.parse(JSON.stringify(value)) as unknown;
-    async function throughShareLink(config: Config): Promise<Config> {
-        const link = await encodeShareLink({ name: 'build', config }, 'https://example.invalid/');
-        const hash = readShareHash(new URL(link).hash);
-        if (hash.kind !== 'link') throw new Error('no link');
-        const decoded = await decodeShareLink(hash);
-        if (decoded.kind !== 'build') throw new Error(decoded.problem);
-        return configFile(JSON.stringify(decoded.config));
-    }
     const throughSave = (form: ConfigFormData) => formDataToConfig(readSavedConfig(serializeConfig(form)) as ConfigFormData);
 
     describe('each lane fact round-trips', () => {
@@ -513,7 +494,7 @@ describe('lane facts through edits and persistence', () => {
                 underground_entrances: [-7, 1, 10, 19, 28, 37, 46, 55, 64], supply_rate: 45, sharing: 'per_copy' };
             expect(plain(config.belts[0])).toEqual({ id: 1, type: 'turbo-transport-belt', flow_direction: 12, lanes: [lane, plain(config.belts[0].lanes[1])] });
             const file = formDataToConfig(configToFormData(configFile(JSON.stringify(config))));
-            for (const after of [file, throughSave(form), await throughShareLink(config)]) {
+            for (const after of [file, throughSave(form)]) {
                 expect(plain(after.belts)).toEqual(plain(config.belts));
             }
         });

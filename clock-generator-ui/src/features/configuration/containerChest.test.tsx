@@ -23,8 +23,6 @@ import { configToFormData, formDataToConfig } from '@/utils/configForm/configMap
 import { addChest, switchChestType, switchedChest, updateChest } from '@/utils/configForm/edits';
 import { type ChestFormData, type ConfigFormData, type SlotFilterFormData, chestConfigItems } from '@/utils/configForm/formData';
 import { readSavedConfig, serializeConfig } from './build/savedBuild';
-import { encodeShareLink } from '@/test/shareLink';
-import { decodeShareLink, readShareHash } from '@/utils/shareLink';
 import { containerChest, show, infinityChest, inserter, machine, bufferChest } from '@/test/fixtures';
 import { ContainerChestSummary } from '@/components/fields/ContainerChestFields';
 import { ChestFields } from '@/components/fields/EntityFields';
@@ -42,7 +40,6 @@ import { parseFormConfig, readConfigFile } from '@/utils/configForm/formConfig';
 import { configKeyOf } from '@/utils/resultsStaleness';
 import { InfinityChestSettings } from '@/components/fields/InfinityChestSettings';
 import { configurationActions, configured } from '@/test/configured';
-import { EntityEditDialog } from './editor/EntityEditDialog';
 import { ChestsForm } from './list/ChestsForm';
 
 installBrowserSimulatorForTests(installRunBackend);
@@ -91,11 +88,6 @@ describe('cars, tanks, cargo wagons and rocket silos in the form', () => {
             const saved = readSavedConfig(serializeConfig(configToFormData(config)))!;
             expect(formDataToConfig(saved)).toEqual(config);
             expect(JSON.stringify(formDataToConfig(saved).chests![0])).toBe(JSON.stringify({ id: 1, ...container }));
-            const link = readShareHash(new URL(await encodeShareLink({ name: 'Container', config }, 'https://example.com/')).hash);
-            if (link.kind !== 'link') throw new Error('not a share link');
-            const shared = await decodeShareLink(link);
-            if (shared.kind !== 'build') throw new Error('not a build');
-            expect(shared.config).toEqual({ format: 2, ...config });
         }
     });
 
@@ -159,8 +151,8 @@ describe('switching chest types', () => {
 });
 
 describe('the fields of each type', () => {
-    const showFields = (chest: ChestFormData, dialog = false, onChange = vi.fn()) =>
-        ({ ...show(<ChestFields chest={chest} item_names={['iron-plate', 'coal']} dialog={dialog} onChange={onChange} onSwitchType={vi.fn()} />), onChange });
+    const showFields = (chest: ChestFormData, onChange = vi.fn()) =>
+        ({ ...show(<ChestFields chest={chest} item_names={['iron-plate', 'coal']} onChange={onChange} onSwitchType={vi.fn()} />), onChange });
     const slots = () => screen.getAllByRole('button', { name: /^Slot \d+: / });
 
     it('turns the cargo removal of a rocket silo on and off, and keeps it while the chest is another type', async () => {
@@ -193,7 +185,7 @@ describe('the fields of each type', () => {
 
     it('offers a silo its recipe quality, crafting speed, productivity and contents, without slot filters', () => {
         const chest = formChest(CONTAINERS.silo);
-        showFields(chest, true);
+        showFields(chest);
         expect(screen.getByRole('combobox', { name: `Recipe quality, ${chestLabel(chest)}` }).textContent).toBe(qualityLabel('rare'));
         expect(['Crafting Speed', 'Productivity (%)'].map(name => screen.getByRole<HTMLInputElement>('spinbutton', { name }).value)).toEqual(['2.5', '10']);
         expect(screen.getByRole('button', { name: 'Add contents' })).toBeDefined();
@@ -574,7 +566,7 @@ describe('a cargo wagon whose last slots are blocked, at another quality', () =>
             expect(filters(switched(painted(wagon, [61], null), ChestType.CAR))).toEqual(blocked(62, 80));
         });
 
-        it.each(['list', 'dialog'])('is accepted when it is switched in the %s, and has its slots again', async place => {
+        it('is accepted when it is switched in the list, and has its slots again', async () => {
             const wagon = formOf('legendary', [iron(1), ...blocked(21, 100)]);
             let current = wagon;
             function Page() {
@@ -584,20 +576,14 @@ describe('a cargo wagon whose last slots are blocked, at another quality', () =>
                 const actions = { ...mocks,
                     updateChest: (index: number, updates: Partial<ChestFormData>) => edit(updateChest(current, index, updates)),
                     undoable: { ...mocks.undoable, switchChestType: (index: number, type: ChestType) => edit(switchChestType(current, index, type)) } };
-                const [opened, setOpened] = useState(false);
-                return configured(place === 'list' ? <ChestsForm chests={form.chests.slice(0, 1)} item_names={['iron-plate']} />
-                    : <><button onClick={() => setOpened(true)}>Open</button>
-                        <EntityEditDialog open={opened} onClose={() => setOpened(false)} entity_type="chest" entity_id={1} onDelete={vi.fn()} /></>,
-                { config: form, actions });
+                return configured(<ChestsForm chests={form.chests.slice(0, 1)} item_names={['iron-plate']} />, { config: form, actions });
             }
             const { user } = show(<Page />);
             const chooseType = async (...names: string[]) => {
-                if (place === 'dialog') await user.click(await screen.findByRole('button', { name: 'Open' }));
                 for (const name of names) {
                     await user.click(screen.getByRole('combobox', { name: /^Chest type/ }));
                     await user.click(screen.getByRole('option', { name }));
                 }
-                if (place === 'dialog') await user.click(screen.getByRole('button', { name: 'Save' }));
             };
             await chooseType('Tank');
             expect(containerOf(current).type).toBe(ChestType.TANK);
@@ -641,17 +627,10 @@ describe('infinity chests', () => {
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
     };
 
-    it('retains empty disposal filters and the removal switch through import, saved builds, export and share links', async () => {
+    it('retains empty disposal filters and the removal switch through import, saved builds and export', () => {
         const form = configToFormData(config), saved = readSavedConfig(serializeConfig(form))!;
         expect(formDataToConfig(saved)).toEqual(config);
         expect(ConfigSchema.parse(formDataToConfig(saved))).toEqual(config);
-        const link = readShareHash(new URL(await encodeShareLink({ name: 'Disposal', config }, 'https://example.com/')).hash);
-        expect(link.kind).toBe('link');
-        if (link.kind === 'link') {
-            const result = await decodeShareLink(link);
-            expect(result.kind).toBe('build');
-            if (result.kind === 'build') expect(result.config).toEqual({ format: 2, ...config });
-        }
     });
 
     it('keeps an unchecked empty chest as an editable saved draft while strict simulation validation explains how to fix it', () => {

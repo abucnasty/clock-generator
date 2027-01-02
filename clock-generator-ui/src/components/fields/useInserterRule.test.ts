@@ -21,7 +21,7 @@ it('retires a pending condition only when its nested values match, regardless of
     const { result, rerender } = openRule(clocked);
     const { left, operator, right } = createDefaultStatusCondition();
     const override: EnableControlOverride = { mode: 'CONDITIONAL', rule_set: { operator: 'AND', rules: [{ left, operator, right }] } };
-    act(() => result.current.setRule({ override, draft: enableControlDraftOf(override), changed: true, problems: [] }));
+    act(() => result.current.setRule({ override, draft: enableControlDraftOf(override), changed: true }));
     rerender({ mode: 'CONDITIONAL', rule_set: { operator: 'AND', rules: [{ right: { type: 'CONSTANT', value: 0 }, operator, left }] } });
     expect(result.current.dirty).toBe(true);
     rerender({ mode: 'CONDITIONAL', rule_set: { operator: 'AND', rules: [{ right, operator, left }] } });
@@ -34,7 +34,7 @@ it('tracks raw window text again after List saves a changed rule', () => {
     const { result, rerender } = openRule();
     rerender({ mode: 'AUTO' });
     expect(result.current.revision).toBe(0);
-    const draft = { override: clocked, draft: enableControlDraftOf(clocked), changed: true, problems: [] };
+    const draft = { override: clocked, draft: enableControlDraftOf(clocked), changed: true };
     act(() => result.current.setRule(draft));
     expect(result.current.dirty).toBe(true);
     act(() => {

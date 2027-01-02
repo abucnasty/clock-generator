@@ -260,14 +260,47 @@ and the requests to the worker are in `clock-generator-ui/src/worker/layoutTypes
 - **Read that fails**: the page keeps the build, says that it could not read it, and offers to read it again. No answer in 30 seconds
   counts as a failure. **Generate** then also starts the read again.
 - **Another tab**: the page writes a build once for each change by the user. On its own, after a load, a read or a fallback to the
-  defaults, it writes only when the browser still holds the text that this tab last loaded or saved. This is the same for a
-  build of format 2. The browser has no lock between tabs, so two saves in the same moment can still replace each other.
-  A text that another tab saved and that this version refuses is not loaded. The page says why and offers the text as a download,
-  because the next edit saves over it.
+  defaults, it writes only when the browser still holds the text that this tab last loaded or saved. The browser has no lock between
+  tabs, so two saves in the same moment can still replace each other. A text that another tab saved and that this version refuses
+  is not loaded. The page says why and offers the text as a download. The next edit is saved as a new build.
 - **Setpoint that is half typed**: the build keeps its last valid setpoint. A reload, a copy and a file have that one.
 - **File**: a file is not opened over an edit or a new name that the user gave while the page read the file. The page says so.
 - **Name**: the list of builds holds it, and the saved build does not. A saved file has it in `name`. When a file with a name is
   opened, the build gets that name.
+
+## Saved builds that do not open
+
+The page does not open a saved text that is no JSON, or that has another format than the one of the Layout view. It sees that from
+`format` alone, in `clock-generator-ui/src/utils/formatProblem.ts`. Format 2 is refused there, although the engine and the command
+line still read it. The reader in the worker refuses the other texts that do not open.
+
+Such a text stays in the browser byte for byte until the user clicks **Remove**. `savedTexts.ts` in
+`clock-generator-ui/src/features/configuration/build` is the only code that writes or removes the text of a build:
+
+- The page writes to the key of a build only while the key holds nothing, or a text that is known to open. A text that the reader has not
+  answered for yet is not known to open.
+- When the key holds a text that does not open, the open build is saved under a new key, and both are in the list.
+- When the reader has not answered yet for what another tab saved over the open build, the edit waits and the page says that it is not
+  saved (`useOtherTabText.ts`). It is saved over the text once the reader answers that it opens. After a failed check, the next edit asks
+  again.
+- A save that comes later than its edit writes only while the browser holds exactly what it held at the edit, and only
+  when the page had told of that by then. This applies to an edit
+  that waited for the reader, to an edit that did not fit until **Remove** made room, and to a conversion. When another tab saved or
+  deleted the build since, nothing is written, and the edit stays on the page under the warning about that change.
+- A message that goes away never changes what the page knows. Closing or replacing the conflict warning while the last edit is not
+  saved keeps the conflict, so leaving the build still refuses to drop the edit and shows the warning again with
+  **Load the other tab's version**, and a late answer acts as if the warning still stood. Pressing **Load the other tab's version**
+  gives up an edit's pending wait so a late answer does not overwrite what the user chose to load. When a check fails while an edit
+  waits and no conflict warning is on the page, the page shows the warning again.
+- **Delete build** does not remove a text that is not known to open, or one that another tab saved after the click. The message says that the version of the other tab stays.
+- **Remove** writes the list first and then removes the text, because a shorter list always fits. From then on the memory of this page
+  has the text (`useRefusedBuilds.ts`), and **Your builds** still shows the build in its place, with **Undo** and **Download**. Only an
+  **Undo** that saved the build again, or leaving the page, ends that row. The saved list does not have it, and no other tab shows it.
+- **Undo** writes only to an empty key. When another tab saved there, the removed build comes back under a new key. When there is no
+  room, the row stays and says so, and the user can click **Undo** again. The message after **Remove** has the same **Undo**, and any
+  other message can replace it.
+
+`clock-generator-ui/src/app/refusedBuilds.test.ts` tests this against full storage, blocked storage, a list that is read only, and other tabs.
 
 ## What the reader refuses
 

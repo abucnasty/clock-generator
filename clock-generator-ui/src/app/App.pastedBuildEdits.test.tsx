@@ -3,9 +3,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { Config } from 'clock-generator/browser';
 import { itemRef } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import type * as Configuration from '@/features/configuration';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
 import { SAMPLE_BLUEPRINT } from '@/test/pastedBuild';
+import { showForm } from '@/test/openForm';
 import { startWorker } from '@/test/simulationWorker';
 import { buildKey, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
@@ -16,6 +18,11 @@ vi.setConfig({ testTimeout: 20_000 });
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 /** What a kind of question waits for before the worker answers it */
 const held = new Map<EngineQuery['kind'], Promise<void>>();
+vi.mock('@/features/configuration', async (importOriginal) => {
+    const original = await importOriginal<typeof Configuration>();
+    const { withSavedForm } = await import('@/test/openForm');
+    return { ...original, useConfigForm: withSavedForm(original.useConfigForm) };
+});
 vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
 vi.mock('@/worker/engineClient', () => ({
     askEngine: async (query: EngineQuery) => {
@@ -101,14 +108,14 @@ async function openPage() {
     render(<MessageProvider><App /></MessageProvider>);
     await act(async () => {});
 }
-async function importFile(build: Config) {
-    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
-    await act(async () => { fireEvent.change(input, { target: { files: [new File([JSON.stringify({ format: 2, ...build })], 'build.json')] } }); });
+async function openForm(build: Config) {
+    await showForm(build);
+    await click(screen.getByLabelText('List view'));
     return storedOnce(build => expect(build.pasted_build).toEqual(pasted_build));
 }
 async function openCircuits(build = circuits()) {
     await openPage();
-    return importFile(build);
+    return openForm(build);
 }
 const undo = async () => click(await waitFor(() => within(document.querySelector<HTMLElement>('[data-message]')!).getByRole('button', { name: 'Undo' }), { timeout: 5000 }));
 /** Picks one of the repairs that Build check offers for the missing copper cable */
@@ -211,12 +218,13 @@ it('keeps a rate typed before the answer to a research profile comes, and Undo t
 });
 
 it.each(['shown', 'opened but not shown yet'])('writes no late research profile into another build that is %s, also after a reload', async state => {
-    const other = await openCircuits(unedited());
+    await openPage();
+    const other = await storedOnce(build => expect(build).toHaveProperty('format', '3.0'));
     const other_key = activeKey();
     await choose(/^Build: /, 'New build');
-    const left = await importFile({ ...unedited(), setpoint: { ...circuits().setpoint, copies: 3 } });
+    const left = await openForm({ ...unedited(), setpoint: { ...circuits().setpoint, copies: 3 } });
     const left_key = activeKey();
-    const opening = hold('saved-config'), research = hold('apply-research');
+    const opening = hold('layout-read'), research = hold('apply-research');
     await chooseAllResearch();
     await click(header().getByLabelText(/^Build: /));
     await click(screen.getByRole('menuitemradio', { checked: false }));
@@ -227,8 +235,7 @@ it.each(['shown', 'opened but not shown yet'])('writes no late research profile 
     expect(JSON.parse(localStorage.getItem(left_key)!)).toEqual(left);
     cleanup();
     await openPage();
-    await waitFor(() => expect(document.body.textContent).toContain('Inserters (2)'), { timeout: 5000 });
-    expect(activeKey()).toBe(other_key);
+    await waitFor(() => expect(activeKey()).toBe(other_key), { timeout: 5000 });
     expect(stored()).toEqual(other);
     expect(JSON.parse(localStorage.getItem(left_key)!)).toEqual(left);
 });

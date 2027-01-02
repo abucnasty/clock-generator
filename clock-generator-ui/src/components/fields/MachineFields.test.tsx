@@ -16,20 +16,17 @@ const crafting_machines: CraftingMachineData = {
 const field = (name: string) => screen.getByRole('spinbutton', { name });
 
 describe('Machine settings', () => {
-    it('keeps dialog machine edits within the draft whitelist and preserves numeric clear defaults', async () => {
+    it('preserves numeric clear defaults and energy consumption bounds', async () => {
         const machine = machineRow(1, { recipe: { name: 'iron-plate', quality: 'normal' as const }, productivity: 25, crafting_speed: 3, prototype: 'biochamber' });
         const onChange = vi.fn();
-        const { user, unmount } = show(<MachineSettingsFields machine={machine} dialog onChange={onChange} onPatch={vi.fn()} />, { crafting_machines });
-        expect(screen.queryByRole('spinbutton', { name: 'Energy Consumption (%)' })).toBeNull();
+        const { user } = show(<MachineSettingsFields machine={machine} onChange={onChange} onPatch={vi.fn()} />, { crafting_machines });
         for (const name of ['Productivity (%)', 'Crafting Speed']) {
             await user.clear(field(name));
             await user.tab();
         }
-        // a cleared field commits its default, and the dialog edits nothing else
+        // a cleared field commits its default
         expect(new Set(onChange.mock.calls.map(call => call.join(' ')))).toEqual(new Set(['productivity 0', 'crafting_speed 1']));
-        unmount();
 
-        show(<MachineSettingsFields machine={machine} onChange={onChange} onPatch={vi.fn()} />, { crafting_machines });
         await user.clear(field('Energy Consumption (%)'));
         await user.click(field('Energy Consumption (%)'));
         await user.paste('-40');

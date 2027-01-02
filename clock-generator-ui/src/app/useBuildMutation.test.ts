@@ -11,7 +11,7 @@ import type { ConfigFormData } from '@/utils/configForm/formData';
 import { formDataToConfig } from '@/utils/configForm/configMapping';
 import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
 import type { MessageInput } from '@/utils/messages';
-import { backupKey, buildKey, LIBRARY_KEY } from '@/utils/buildLibrary';
+import { buildKey, LIBRARY_KEY } from '@/utils/buildLibrary';
 import { page_builds } from './pageBuilds';
 
 const { ask, notify, dismiss, quiet } = vi.hoisted(() => ({
@@ -93,8 +93,8 @@ async function savedBuilds() {
     const initial = mount();
     await tick();
     const snapshot = initial.captureBuildMutation(), meta = initial.library.current_meta;
-    const first = run(() => initial.library.addBuild(formOf(saved), 'First'));
-    const second = run(() => initial.library.addBuild(formOf(cableBuild(2)), 'Second'));
+    const first = run(() => initial.library.addSavedBuild(formOf(saved), 'First')!.meta);
+    const second = run(() => initial.library.addSavedBuild(formOf(cableBuild(2)), 'Second')!.meta);
     run(() => initial.library.restore({ meta, form: snapshot.form }));
     return { hook: latest(), first: first.id, second: second.id };
 }
@@ -154,7 +154,7 @@ describe('async build loading ownership', () => {
         expect(latest().config.setpoint).toEqual(saved.setpoint);
     });
 
-    it('opens the latest requested build and discards the older refusal without a backup', async () => {
+    it('opens the latest requested build and discards the older refusal', async () => {
         const { hook, first, second } = await savedBuilds();
         const older = pendingRead(), open_first = hook.library.openBuild(first);
         const newer = pendingRead(), open_second = hook.library.openBuild(second);
@@ -165,7 +165,6 @@ describe('async build loading ownership', () => {
         expect(latest().library.current_id).toBe(second);
         expect(latest().config.setpoint.item).toEqual(fixtureItem('copper-cable'));
         expect(latest().load_notice).toBeNull();
-        expect(localStorage.getItem(backupKey(first))).toBeNull();
     });
 
     it('cancels deletion without deleting storage, clearing results, or offering Undo after a newer open', async () => {
@@ -237,14 +236,14 @@ describe('async build loading ownership', () => {
 });
 
 describe('authoritative build mutation with whole-build Undo', () => {
-    it.each([false, true])('Undo on an identical shared build belongs to the latest action (edited: %s)', async edited => {
+    it.each([false, true])('Undo on an identical added build belongs to the latest action (edited: %s)', async edited => {
         seedLayoutBuild(saved);
         const hook = mount();
         await tick();
         const revert = vi.fn();
-        const shared = run(() => {
-            hook.offerUndo('Opened shared build.', { revert });
-            return hook.library.addBuild(structuredClone(latest().config), 'Shared');
+        const added = run(() => {
+            hook.offerUndo('Opened the second build.', { revert });
+            return hook.library.addSavedBuild(structuredClone(latest().config), 'Second')!.meta;
         });
         const opened = latest().config;
         if (edited) {
@@ -254,7 +253,7 @@ describe('authoritative build mutation with whole-build Undo', () => {
             expect(revert).not.toHaveBeenCalled();
             run(() => latest().layout!.undo());
             await tick();
-            expect(latest().library.current_id).toBe(shared.id);
+            expect(latest().library.current_id).toBe(added.id);
             expect(latest().config.setpoint.copies).toBe(opened.setpoint.copies);
             return;
         }

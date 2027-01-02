@@ -107,10 +107,9 @@ A project technical noun (STE rule 1.6).
 _Avoid_: layout editor (on the site), builder
 
 **Form**:
-The editor in which the user types the machines, inserters, belts and chests of a build, without their positions. A first visit and
-deleting the last build open an empty form build, whereas **New build** in **Your builds** opens the **Layout view** instead. A saved
-build of the form still opens in the form, and **Build by hand** on the introduction card stays in an open form. STE does not approve
-form (n) for this: a technical noun (STE rule 1.6).
+The editor in which the user types the machines, inserters, belts and chests of a build, without their positions. Nothing on the site
+opens it any more. A build that it saved has format 2, and the page refuses it ([Saved builds that do not
+open](layout-build.md#saved-builds-that-do-not-open)). STE does not approve form (n) for this: a technical noun (STE rule 1.6).
 
 **Addition**:
 A fact that the user gives for an entity and that a blueprint cannot hold, such as the lane end of a belt lane or what a drill mines. It is

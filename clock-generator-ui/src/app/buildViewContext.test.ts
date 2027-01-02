@@ -71,10 +71,10 @@ describe('per-build working context', () => {
         form.machines[0].recipe = { name: 'iron-gear-wheel', quality: 'normal' as const };
         const saved = { ...defaultBuildViewContext(), view: 'results' as const, detailsTab: 'fuel' as const,
             entity: selectBuildEntity(form, { kind: 'machine', id: 1 }), entityConfigKey: serializeConfig(form),
-            position: { results: { anchor: 'clock-context' as const, offset: 75 } }, sections: { 'machine-facts:1': true, 'machine-facts:99': true, 'insight:spare-time': true } };
+            position: { results: { anchor: 'clock-context' as const, offset: 75 } }, sections: { 'insight:spare-time': true } };
         const reloaded = readSavedConfig(serializeConfig(form))!;
         expect(reloaded.machines[0]._uuid).not.toBe(form.machines[0]._uuid);
-        expect(restoreBuildViewContext(saved, reloaded, true, true, ['spare-time'])).toMatchObject({ entity: saved.entity, position: saved.position, sections: { 'machine-facts:1': true, 'insight:spare-time': true } });
+        expect(restoreBuildViewContext(saved, reloaded, true, true, ['spare-time'])).toMatchObject({ entity: saved.entity, position: saved.position, sections: { 'insight:spare-time': true } });
         const changed = { ...reloaded, machines: [{ ...reloaded.machines[0], recipe: { name: 'copper-cable', quality: 'normal' as const } }] };
         expect(restoreBuildViewContext(saved, changed, false, false)).toMatchObject({ view: 'configure', detailsTab: 'insights', entity: null, position: {}, sections: {} });
         // Even an identical new occupant with the same numeric ID cannot borrow the old selection after a structural edit.

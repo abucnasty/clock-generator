@@ -2,7 +2,7 @@ import type { useUndoableActions } from './useUndoableActions';
 import type { RefObject } from 'react';
 import type { Config, InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
 import type { ItemRef, SetpointReason } from 'clock-generator/light';
-import type { BeltFormData, ConfigFormData } from '@/utils/configForm/formData';
+import type { ConfigFormData } from '@/utils/configForm/formData';
 import type { useConfigForm } from './build/useConfigForm';
 import type { ValidationState } from '@/features/generation';
 import type { BuildEntryHandle } from '@/features/import';
@@ -12,7 +12,7 @@ import type { BuildSection, BuildView } from '@/components/BuildPanel';
 import type { WorkflowView } from '@/components/WorkflowBar';
 import type { FocusTarget, Problem } from '@/utils/firstProblem';
 import type { CheckStatus } from '@/utils/checkThenGenerate';
-import type { FormLaneFacts, inputLaneEnds } from '@/utils/laneFacts';
+import type { inputLaneEnds } from '@/utils/laneFacts';
 import type { useLaneFacts } from '@/hooks/useLaneFacts';
 import type { LiveCoverage, RecipeLookup, RepeatedUnitsRecovery } from '@/worker/types';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
@@ -32,7 +32,7 @@ export interface LayoutEditorHandle {
 
 /**
  * What the Configure view and the page's dialogs read. Functions called while rendering (getRecipeInfo,
- * fixUnavailable, laneFactsOf) are here, not in the actions: they must change with the build they read.
+ * fixUnavailable) are here, not in the actions: they must change with the build they read.
  */
 export interface ConfigurationState {
     view: WorkflowView;
@@ -88,8 +88,6 @@ export interface ConfigurationState {
     replaced_count: number;
     getRecipeInfo: RecipeLookup;
     fixUnavailable: (fix: InserterFixOption, issue?: InserterCoverageIssue) => string | null;
-    /** The lanes of a belt being edited as the engine reads them; none, only what the belt states shows */
-    laneFactsOf: (belt: BeltFormData) => FormLaneFacts | null;
 }
 
 type FormActions = Pick<ReturnType<typeof useConfigForm>,

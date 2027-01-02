@@ -208,13 +208,12 @@ itself is still whole, with identical units, no inserter between them and shared
 fraction, so it must be a whole number or a short decimal (a reduced denominator of at most 1000); 0.3333333333333333 is
 refused.
 
-A configuration starts with the key `"format": 2`. Every writer of a configuration puts it first: the site's saved builds,
-build files and share links, and the files of this repository. A configuration without it, or with a
-lower number, was made before 0.34.0 and is refused. A configuration with a higher number was made by a newer version
-and is refused too. The command line's file
-reader and the site's doors for a file, a share link and a saved build make the check (`configFormatProblem` in
-`src/config/format.ts` gives `old` or `newer`). The schema does not declare `format`, so a parsed configuration carries
-none. A later breaking change to the configuration raises the number.
+A configuration starts with the key `"format": 2`. Every writer of a configuration puts it first, and the files of this repository
+have it. A configuration without it, or with a lower number, was made before 0.34.0 and is refused. A configuration with a
+higher number was made by a newer version and is refused too. The command line's file reader makes the check
+(`configFormatProblem` in `src/config/format.ts` gives `old` or `newer`). The site opens no configuration, only a build of
+the Layout view. The schema does not declare `format`, so a parsed configuration carries none. A later breaking change to
+the configuration raises the number.
 
 A configuration made from a pasted blueprint also holds a `research` block: the research that the values of the build
 were made with. It holds the name of the research profile, as a label; the numbers of the profile (`bonuses`); and the
