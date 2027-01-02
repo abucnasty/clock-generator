@@ -28,7 +28,7 @@ const supply = (item: string) => ({
 });
 const sink = { infinity_settings: { filters: [], remove_unfiltered_items: true } };
 
-/** Single-machine chest-to-chest gear Layout build whose crafting speed gives a fractional max (121.33/s -> "Use 121/s"). */
+/** Single-machine chest-to-chest gear Layout build whose crafting speed is below its inserter limit (11.33/s < 15/s -> "Use 11/s"). */
 const gear_base: LayoutBuild = layoutBuildOfEntities(
     engine,
     factorio_data,
@@ -43,7 +43,7 @@ const gear_base: LayoutBuild = layoutBuildOfEntities(
     { item: itemRef('iron-gear-wheel'), items_per_second: 10, copies: 1 },
 );
 const gearFast = (items_per_second: SetpointRate): LayoutBuild => {
-    const fast = withRecord(gear_base, 3, { overrides: { crafting_speed: 60.665 } });
+    const fast = withRecord(gear_base, 3, { overrides: { crafting_speed: 5.665 } });
     return { ...fast, setpoint: { ...fast.setpoint, items_per_second } };
 };
 
@@ -186,28 +186,28 @@ describe('enable rule draft opened from the Layout view', () => {
 });
 
 describe('Layout Undo of setpoint fractions, highest rounded offer, and typing after Undo', () => {
-    const offer = () => screen.findByRole('button', { name: 'Use 121/s' }, SLOW);
+    const offer = () => screen.findByRole('button', { name: 'Use 11/s' }, SLOW);
     const rateField = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' });
     const layoutUndo = () => click(inLayout().getByRole('button', { name: 'Undo' }));
 
-    it('brings back the fraction that stood there before Use 121/s', async () => {
-        seedLayoutBuild(gearFast({ numerator: 2000, denominator: 7 }));
+    it('brings back the fraction that stood there before Use 11/s', async () => {
+        seedLayoutBuild(gearFast({ numerator: 200, denominator: 7 }));
         await openLayoutPage();
         const field = rateField();
-        expect(field.value).toBe('2000/7');
+        expect(field.value).toBe('200/7');
 
         await click(await offer());
-        expect(field.value).toBe('121');
-        expect(savedBuild().setpoint.items_per_second).toBe(121);
+        expect(field.value).toBe('11');
+        expect(savedBuild().setpoint.items_per_second).toBe(11);
 
         await layoutUndo();
-        expect(field.value).toBe('2000/7');
-        expect(savedBuild().setpoint.items_per_second).toEqual({ numerator: 2000, denominator: 7 });
+        expect(field.value).toBe('200/7');
+        expect(savedBuild().setpoint.items_per_second).toEqual({ numerator: 200, denominator: 7 });
         expect(await offer()).toBeDefined();
     });
 
-    it.each([['500', '500'], ['2000/14', '1000/7']])('brings back %s, typed just before Use 121/s without leaving the field, as %s', async (typed, restored) => {
-        seedLayoutBuild(gearFast(300));
+    it.each([['50', '50'], ['200/14', '100/7']])('brings back %s, typed just before Use 11/s without leaving the field, as %s', async (typed, restored) => {
+        seedLayoutBuild(gearFast(30));
         await openLayoutPage();
         const field = rateField();
         await offer();
@@ -215,56 +215,56 @@ describe('Layout Undo of setpoint fractions, highest rounded offer, and typing a
         act(() => field.focus());
         await act(async () => { fireEvent.change(field, { target: { value: typed } }); });
         await click(await offer());
-        expect(field.value).toBe('121');
+        expect(field.value).toBe('11');
         expect(document.activeElement).toBe(field);
 
         await layoutUndo();
         expect(field.value).toBe(restored);
     });
 
-    it('keeps what is typed right after Use 121/s as a step of its own', async () => {
-        seedLayoutBuild(gearFast(300));
+    it('keeps what is typed right after Use 11/s as a step of its own', async () => {
+        seedLayoutBuild(gearFast(30));
         await openLayoutPage();
         const field = rateField();
 
         await click(await offer());
-        expect(field.value).toBe('121');
+        expect(field.value).toBe('11');
 
-        await act(async () => { fireEvent.change(field, { target: { value: '12' } }); });
-        expect(field.value).toBe('12');
+        await act(async () => { fireEvent.change(field, { target: { value: '6' } }); });
+        expect(field.value).toBe('6');
 
         await layoutUndo();
-        expect(field.value).toBe('121');
+        expect(field.value).toBe('11');
     });
 
     it('keeps what is typed right after Undo as a step of its own without joining the earlier edit', async () => {
-        seedLayoutBuild(gearFast(10));
+        seedLayoutBuild(gearFast(4));
         await openLayoutPage();
         const field = rateField();
 
         act(() => field.focus());
-        await act(async () => { fireEvent.change(field, { target: { value: '20' } }); });
+        await act(async () => { fireEvent.change(field, { target: { value: '6' } }); });
         await act(async () => { fireEvent.blur(field); });
-        await act(async () => { fireEvent.change(field, { target: { value: '30' } }); });
+        await act(async () => { fireEvent.change(field, { target: { value: '8' } }); });
 
         await layoutUndo();
-        expect(field.value).toBe('20');
+        expect(field.value).toBe('6');
 
-        // Typing again right after Undo must not merge into the earlier 10 -> 20 step.
-        await act(async () => { fireEvent.change(field, { target: { value: '25' } }); });
-        expect(field.value).toBe('25');
-
-        await layoutUndo();
-        expect(field.value).toBe('20');
+        // Typing again right after Undo must not merge into the earlier 4 -> 6 step.
+        await act(async () => { fireEvent.change(field, { target: { value: '5' } }); });
+        expect(field.value).toBe('5');
 
         await layoutUndo();
-        expect(field.value).toBe('10');
+        expect(field.value).toBe('6');
+
+        await layoutUndo();
+        expect(field.value).toBe('4');
     });
 });
 
 describe('Undo of Delete build on a Layout build', () => {
     it('brings the whole Layout build, its overrides, and its stored record back', async () => {
-        const edited_gear = withRecord(gearFast(42), 2, { override_stack_size: 6 });
+        const edited_gear = withRecord(gearFast(8), 2, { override_stack_size: 6 });
         const expected_json = JSON.stringify(edited_gear);
         seedLayoutBuilds([
             { id: 'gear-build', name: 'Gear line', build: edited_gear },
@@ -285,10 +285,10 @@ describe('Undo of Delete build on a Layout build', () => {
 
         await waitFor(() => expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe('gear-build'), SLOW);
         await waitFor(() => expect(seen_editor?.facts.read_state).toBe('current'), SLOW);
-        expect((document.getElementById(ELEMENT_IDS.targetRate) as HTMLInputElement).value).toBe('42');
+        expect((document.getElementById(ELEMENT_IDS.targetRate) as HTMLInputElement).value).toBe('8');
         expect(JSON.parse(localStorage.getItem(buildKey('gear-build'))!)).toEqual(JSON.parse(expected_json));
         expect(recordIn(savedBuild('gear-build'), 2).override_stack_size).toBe(6);
-        expect(recordIn(savedBuild('gear-build'), 3).overrides?.crafting_speed).toBe(60.665);
+        expect(recordIn(savedBuild('gear-build'), 3).overrides?.crafting_speed).toBe(5.665);
     });
 });
 
