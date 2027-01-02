@@ -219,7 +219,7 @@ describe('every way in opens the blueprint in the Layout view with no window bet
 
     it('opens a blueprint with several products or sections, and one without a machine, and says what is missing', async () => {
         for (const [text, item, said] of [
-            [two_products, null, 'It makes more than one product, so choose what to clock.'],
+            [two_products, null, 'This build has more than one product. Choose what to clock.'],
             [automation_text, 'automation-science-pack', 'It has '],
             [no_machine, null, 'It has no setpoint yet.'],
         ] as const) {
@@ -350,7 +350,7 @@ describe('work done while the blueprint is read', () => {
 
 describe('another tab between the press and the answer', () => {
     /** What the browser tells this tab of a write of another; without it the page finds out by itself */
-    const tell = (key: string, newValue: string | null) => act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key, newValue })); });
+    const tell = (key: string, new_value: string | null) => act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key, newValue: new_value })); });
 
     it.each(ALL_STARTS.flatMap(start => [true, false].map(told => ({ start, told }))))('keeps what it saved over $start (told: $told)', async ({ start, told }) => {
         const before = await openPage(start);

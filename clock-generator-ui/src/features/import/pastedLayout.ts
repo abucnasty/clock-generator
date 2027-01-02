@@ -1,7 +1,7 @@
 import type { LayoutPasteAnswer } from '@/worker/layoutTypes';
-import { countOf } from './undoSnapshot';
-import { CIRCUITS_REMOVED } from './blueprintPaste';
-import { RESEARCH_LINE } from './researchLine';
+import { countOf } from '@/utils/undoSnapshot';
+import { CIRCUITS_REMOVED } from '@/utils/blueprintPaste';
+import { RESEARCH_LINE } from '@/utils/researchLine';
 
 /** Said when a pasted blueprint takes the open build's place, before `pastedDetails` */
 export const PASTED_MESSAGE = 'Blueprint opened.';
@@ -13,7 +13,7 @@ const listed = (names: readonly string[]) => new Intl.ListFormat('en', { type: '
 /** Where the setpoint of a pasted blueprint comes from, or that the user has to choose it */
 function setpointText({ build, read, suggestion }: Pasted): string {
     if (build.setpoint.item === null || suggestion === null) {
-        return (read.build.products?.length ?? 0) > 1 ? 'It makes more than one product, so choose what to clock.' : 'It has no setpoint yet.';
+        return (read.build.products?.length ?? 0) > 1 ? 'This build has more than one product. Choose what to clock.' : 'It has no setpoint yet.';
     }
     if (suggestion.build_limit !== undefined) return 'The setpoint is the estimated maximum, lowered to the most the build can hold.';
     if (suggestion.belt_limit !== undefined) return 'The setpoint is the estimated maximum, lowered to what the output belt carries.';

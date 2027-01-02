@@ -12,7 +12,6 @@ import { countOf, describePaste, exampleUndoMessage, UNDO_IMPORT_MESSAGE, UNDO_R
 import { isBuildFile } from '@/utils/sidecarExport';
 import { exampleOpenProblem, INTRO_BUTTONS, openFileProblem, PASTE_INTO_LAYOUT, PASTE_PROMPTS, type PastePrompt } from '@/utils/wayIn';
 import { targetToFill } from '@/utils/pasteTarget';
-import { focusPictureIfLost, hasNothingToClock, PASTED_MESSAGE, pastedDetails } from '@/utils/pastedLayout';
 import { exampleFile, type ExampleBuild, type ExampleMode } from '@/utils/exampleBuilds';
 import { focusSetpointHeading } from '@/utils/introCard';
 import { configToFormData } from '@/utils/configForm/configMapping';
@@ -35,6 +34,7 @@ import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSA
     type ConfigImportExportProps, type EditWatch } from './configImportExportHelpers';
 import { hasCurrentProduct, heldSetpoint, pendingBlueprintImport, withPlanOverrides, type BlueprintChange, type BlueprintSession, type PendingImport } from './preview/pendingImport';
 import { withoutBoundaryAnswers } from '@/components/questions/answers';
+import { focusPictureIfLost, hasNothingToClock, PASTED_MESSAGE, pastedDetails } from './pastedLayout';
 import { ConfigImportExportMenu } from './ConfigImportExportMenu';
 
 type HeldSetpoint = ReturnType<typeof heldSetpoint>;
