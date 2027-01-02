@@ -210,8 +210,8 @@ export interface BuildMutationSnapshot {
     build_id: string;
     revision: number;
     form: ConfigFormData;
-    /** What the browser held for the build then, as `storedNow` gives it */
-    stored: string;
+    /** What the browser held for the build then, as `storedNow` gives it; null when the page had not told of it */
+    stored: string | null;
     /** Its name in the list, which is no part of the revision */
     name: string | null;
 }

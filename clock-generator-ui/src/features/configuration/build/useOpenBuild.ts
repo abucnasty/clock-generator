@@ -1,6 +1,6 @@
 import { sameItem } from 'clock-generator/light';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { buildFileName, buildKey, buildSyncBanner, buildTitles, byRecency, CANNOT_READ_BUILD_MESSAGE, classifyStorageEvent, copyName, decideBuildSync, INITIAL_BUILD_SYNC, isEditHeldByConflict, LIBRARY_KEY, newerTextOf, nextConflict, NO_CONFLICT, otherTabProblemMessage, otherTabRefusal, REFUSED_BUILD_DOWNLOAD, refusedOpenNotice, refusedStartNotice, removeBuild, renameBuild as renameIndexBuild, SAVED_AGAIN_MESSAGE, savedAsNewMessage, setBuildItem, storedBuildStatus, touchBuild, uncheckedBuildNotice, upsertBuild, type BuildMeta, type BuildSyncBanner, type BuildSyncDecision, type BuildSyncState, type ConflictState, type LibraryIndex, type UnsavedReason, UNTITLED_BUILD } from '@/utils/buildLibrary';
+import { buildFileName, buildKey, buildSyncBanner, buildTitles, byRecency, CANNOT_READ_BUILD_MESSAGE, classifyStorageEvent, copyName, decideBuildSync, INITIAL_BUILD_SYNC, isEditHeldByConflict, isToldOnPage, LIBRARY_KEY, newerTextOf, nextConflict, NO_CONFLICT, otherTabProblemMessage, otherTabRefusal, REFUSED_BUILD_DOWNLOAD, refusedOpenNotice, refusedStartNotice, removeBuild, renameBuild as renameIndexBuild, SAVED_AGAIN_MESSAGE, savedAsNewMessage, setBuildItem, storedBuildStatus, touchBuild, uncheckedBuildNotice, upsertBuild, type BuildMeta, type BuildSyncBanner, type BuildSyncDecision, type BuildSyncState, type ConflictState, type LibraryIndex, type UnsavedReason, UNTITLED_BUILD } from '@/utils/buildLibrary';
 import { useNotify } from '@/hooks/useMessages';
 import { useIncomingLoadSlot } from '@/hooks/useIncomingBuildLoad';
 import type { ConfigFormData } from '@/utils/configForm/formData';
@@ -107,15 +107,15 @@ export function useOpenBuild(
 
     /** What the browser holds for the open build right now, to compare with later: its text, and whether it is deleted */
     const storedNow = useCallback(() => JSON.stringify([id_ref.current, readStoredStatus().kind === 'gone', storage.readBuild(id_ref.current)]), [readStoredStatus, storage]);
-    // What the last edit may replace: what was stored when the user made it. A save that comes later than its edit, after
-    // an answer, a conversion or when there is room again, writes only while exactly that is still stored.
+    const toldNow = useCallback(() => (isToldOnPage(readStoredStatus(), sync_ref.current, shown_conflict_ref.current) ? storedNow() : null), [readStoredStatus, storedNow]);
+    // What the last edit may replace: what was stored then, if the page had told of it. A save later than its edit writes only while that is still stored.
     const edit_over_ref = useRef<string | null>(null);
     const is_late_ref = useRef(false);
 
     const captureBuildMutation = useCallback((): BuildMutationSnapshot => ({
-        build_id: id_ref.current, revision: revision_ref.current, form: form_ref.current, stored: storedNow(),
+        build_id: id_ref.current, revision: revision_ref.current, form: form_ref.current, stored: toldNow(),
         name: index_ref.current.builds.find(build => build.id === id_ref.current)?.name ?? null,
-    }), [storedNow]);
+    }), [toldNow]);
     // each change of the build counts a revision; the rows and numbers that the worker reads from it are no change of it
     const matchesBuildMutation = useCallback((expected: BuildMutationSnapshot): boolean =>
         expected.build_id === id_ref.current && expected.revision === revision_ref.current, []);
@@ -420,7 +420,7 @@ export function useOpenBuild(
             applySync(decideBuildSync({ ...sync_ref.current, storage_full: false, unsaved_edit: true }, status, { kind: 'nothing', form_text: text }), false);
             return;
         }
-        if (!is_late) edit_over_ref.current = storedNow();
+        if (!is_late) edit_over_ref.current = toldNow();
         if (held_text_ref.current === text && status.kind !== 'gone' && sync_ref.current.conflict.status !== 'none') return;
         const sync = sync_ref.current;
         // Only a conflict banner already shown on the page counts as warned; one raised synchronously
@@ -443,7 +443,7 @@ export function useOpenBuild(
                 ? true
                 : commitIndex((saved) => setBuildItem(saved, current.id, item));
         });
-    }, [current, is_loaded, storage, texts, checkUnsaved, showIndex, raiseNotSavingOnce, readStoredStatus, storedNow, applySync, moveToNewId, saveTextAndIndex, commitIndex]);
+    }, [current, is_loaded, storage, texts, checkUnsaved, showIndex, raiseNotSavingOnce, readStoredStatus, storedNow, toldNow, applySync, moveToNewId, saveTextAndIndex, commitIndex]);
 
     // Runs after the save effect so a conflict banner only counts as warned once committed to the page.
     useEffect(() => {

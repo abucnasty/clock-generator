@@ -9,6 +9,7 @@ import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { cableLayout } from '@/test/layoutBuild';
 import { buildKey, buildTitles, CHANGED_ELSEWHERE_UNSAVED_MESSAGE, LIBRARY_KEY, refusedOpenNotice, refusedStartNotice, REMOVED_BUILD_NOT_BACK, REMOVED_BUILD_SENTENCE, savedAsNewMessage, TAB_BUILD_KEY, type LibraryIndex } from '@/utils/buildLibrary';
 import { createDefaultConfig } from '@/utils/configForm/formData';
+import { layoutForm } from '@/utils/configForm/layoutForm';
 import { savedTextProblem } from '@/utils/formatProblem';
 import type { MessageInput } from '@/utils/messages';
 import { page_builds } from './pageBuilds';
@@ -542,6 +543,18 @@ describe('a good text that another tab saves over the open build', () => {
         expect(library(page).banner.kind).toBe(banner);
     });
 
+    it('stays as it is when the page told of it only after the conversion was asked for', async () => {
+        save({ mine: layoutText() });
+        const page = await open();
+        await otherTab('mine', theirs, false);
+        const asked = page.result.current.captureBuildMutation();
+        await otherTab('mine', theirs);
+        act(() => { page.result.current.commitBuildReplacement(asked, { ...page.result.current.config, _layout: undefined }, () => {}); });
+        await settle();
+        expect(savedText('mine')).toBe(theirs);
+        expect(library(page).banner).toMatchObject({ kind: 'conflict', text: CHANGED_ELSEWHERE_UNSAVED_MESSAGE });
+    });
+
     it('stays when the other tab saves it after the press on Delete build', async () => {
         save({ mine: layoutText(), other: layoutText(2) });
         const page = await open();
@@ -635,10 +648,22 @@ describe('in any order of what the user, the storage and the other tabs do', () 
         };
     }
 
+    /** The steps of two tabs with one build; what stands twice comes twice as often */
+    const RACE_STEPS = ['edit', 'edit', 'edit', 'otherTabUnanswered', 'otherTabUnanswered', 'otherTab', 'otherTab', 'tellLate', 'tellLate', 'theyDelete', 'answer', 'answer', 'answer', 'convert', 'convertEnd', 'convertEnd',
+        'delete', 'deleteLate', 'undoDelete', 'otherTabOverDeleted', 'remove', 'undoRemove', 'storage'];
+
     it.each(Array.from({ length: 300 }, (_, seed) => seed))('a text that does not open is in the storage, or in the row of a removed build (seed %i)', async seed => {
         const pick = numbersOf(seed), one = <T>(of: readonly T[]) => of[pick(of.length)];
+        // every second order is about two tabs that save good texts of one build while answers are late
+        const is_race = seed % 2 === 1;
         const texts = [...Object.values(KINDS), layoutText(), layoutText(3), layoutText(5)];
-        save(Object.fromEntries(['default', 'a', 'b', 'c'].map(id => [id, one(texts)])), pick(12) === 0 ? 2 : 1);
+        if (is_race) save({ a: layoutText(), b: layoutText(2), c: form_text });
+        else save(Object.fromEntries(['default', 'a', 'b', 'c'].map(id => [id, one(texts)])), pick(12) === 0 ? 2 : 1);
+        let saves = 0;
+        /** The key that another tab wrote to last without a word of the browser */
+        let untold: string | null = null;
+        /** What another tab saves next: each good text is a new one, so that none of them is known here from before. */
+        const theirText = (is_good = is_race ? pick(7) > 0 : pick(3) === 0) => is_good ? layoutText(5 + ++saves / 100) : one(is_race ? [form_text] : Object.values(KINDS));
         let page = await open();
         let deleted: Parameters<ReturnType<typeof library>['restore']>[0] | null = null;
         /** The removed builds by the id of their row, until an Undo saved them or the page is left */
@@ -672,10 +697,13 @@ describe('in any order of what the user, the storage and the other tabs do', () 
         const theirs = new Map<string, { text: string | null; pressed: boolean }>();
         /** The text under the key of a build at the press on Delete build, which is what the user deletes */
         let delete_pressed: { key: string; text: string | null } | null = null;
-        const noteEdit = () => {
+        const knownHere = () => {
             const { current_id: id, banner } = library(page), last = theirs.get(buildKey(id));
-            if (last && (last.text === null || last.text === serializeConfig(page.result.current.config) || (banner.kind === 'conflict' && banner.stored_text === last.text))) last.pressed = true;
+            return last && (last.text === null || last.text === serializeConfig(page.result.current.config) || (banner.kind === 'conflict' && banner.stored_text === last.text)) ? last : null;
         };
+        const noteEdit = () => { const last = knownHere(); if (last) last.pressed = true; };
+        /** A conversion that was asked for, with what the page knew of the other tab then, until it ends */
+        let conversion: { asked: ReturnType<Page['result']['current']['captureBuildMutation']>; known: ReturnType<typeof knownHere> } | null = null;
         const noteDelete = () => { const key = buildKey(library(page).current_id); delete_pressed = { key, text: raw.getItem(key) }; };
         /** Nothing here replaces what another tab saved, or brings back what it deleted, but an edit or a press that knew of it */
         const expectTheirs = (name: string) => {
@@ -691,7 +719,10 @@ describe('in any order of what the user, the storage and the other tabs do', () 
                 theirs.delete(key);
             }
         };
-        const theyDid = (id: string, text: string | null) => { theirs.set(buildKey(id), { text, pressed: false }); };
+        const theyDid = (id: string, text: string | null) => {
+            // the same text again is no change, and no browser tells of it
+            if (text !== savedText(id)) theirs.set(buildKey(id), { text, pressed: false });
+        };
         for (let step = 0; step < 30; step++) {
             const before = refusedNow();
             let back: string | null = null;
@@ -735,7 +766,7 @@ describe('in any order of what the user, the storage and the other tabs do', () 
                     if (!listedIds().includes(id)) return;
                     before.delete(buildKey(id));
                     hold = new Promise(resolve => { unanswered.push(resolve); });
-                    const text = one(texts);
+                    const text = theirText();
                     told = true;
                     theyDid(id, text);
                     await otherTab(id, text);
@@ -747,7 +778,7 @@ describe('in any order of what the user, the storage and the other tabs do', () 
                     before.delete(buildKey(id));
                     const answers = ask.getMockImplementation()!;
                     ask.mockImplementation(async () => { throw new Error('The worker stopped.'); });
-                    const text = one(texts);
+                    const text = theirText();
                     told = true;
                     theyDid(id, text);
                     await otherTab(id, text);
@@ -756,7 +787,7 @@ describe('in any order of what the user, the storage and the other tabs do', () 
                 otherTabOverDeleted: () => {
                     if (deleted === null || listedIds().includes(deleted.meta.id)) return;
                     before.delete(buildKey(deleted.meta.id));
-                    const text = one([layoutText(), layoutText(3), layoutText(5)]);
+                    const text = theirText(true);
                     theyDid(deleted.meta.id, text);
                     return otherTab(deleted.meta.id, text);
                 },
@@ -769,6 +800,16 @@ describe('in any order of what the user, the storage and the other tabs do', () 
                     hold = new Promise(resolve => { unanswered.push(resolve); });
                     act(() => { void library(page).deleteBuild().then(done => { if (done) deleted = { meta, form, remove_id: done.made_id ?? undefined }; }); });
                     hold = null;
+                },
+                convert: () => { conversion = { asked: page.result.current.captureBuildMutation(), known: knownHere() }; },
+                convertEnd: async () => {
+                    const ends = conversion;
+                    conversion = null;
+                    if (ends === null) return;
+                    const { config } = page.result.current, build = config._layout?.build;
+                    if (build === undefined) return;
+                    const next = layoutForm({ ...build, copies: 1 + pick(50) }, null);
+                    act(() => { if (page.result.current.commitBuildReplacement(ends.asked, next, () => {}) && ends.known) ends.known.pressed = true; });
                 },
                 theyDelete: () => {
                     const { current_id: id } = library(page);
@@ -783,15 +824,23 @@ describe('in any order of what the user, the storage and the other tabs do', () 
                     const is_told = pick(3) > 0;
                     if (!is_told && id === library(page).current_id) told = false;
                     before.delete(buildKey(id));
-                    const text = pick(4) ? one(texts) : null;
+                    const text = pick(4) ? theirText() : null;
                     theyDid(id, text);
+                    if (!is_told) untold = buildKey(id);
                     return text === null && listedIds().includes(id) ? deletes(id, is_told) : otherTab(id, text, is_told);
+                },
+                // the browser tells of it only now
+                tellLate: () => {
+                    const key = untold;
+                    untold = null;
+                    if (key !== null) act(() => { window.dispatchEvent(new StorageEvent('storage', { key, newValue: raw.getItem(key), storageArea: localStorage })); });
                 },
                 storage: () => { storage_state = one(['with room', 'with room', 'full', 'full for the list alone', 'at its limit', 'blocked'] as const); },
                 reload: async () => { page.unmount(); for (const last of theirs.values()) last.pressed = false; removed.clear(); page = await open(); },
                 loseList: async () => { page.unmount(); removed.clear(); raw.removeItem(LIBRARY_KEY); page = await open(); },
             };
-            const name = one(Object.keys(steps).flatMap(key => key === 'edit' ? [key, key, key] : key === 'loseList' ? [] : [key]).concat(pick(8) ? [] : ['loseList']));
+            const name = is_race ? one(RACE_STEPS)
+                : one(Object.keys(steps).flatMap(key => key === 'edit' ? [key, key, key] : key === 'loseList' ? [] : [key]).concat(pick(8) ? [] : ['loseList']));
             log.push(name);
             if (['edit', 'reload', 'loseList'].includes(name)) told = true;
             // its Undo is no longer offered

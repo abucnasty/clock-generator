@@ -389,6 +389,10 @@ export function storedBuildStatus(input: {
 export const newerTextOf = (stored: StoredBuildStatus): string | null =>
     stored.kind === 'newer' || (stored.kind === 'brought-back' && !stored.same) ? stored.text : null;
 
+/** Whether the page has told of what another tab did to the build: `shown_text` is the newer text that the warning on the page is about */
+export const isToldOnPage = (stored: StoredBuildStatus, { last_text, deleted_elsewhere }: BuildSyncState, shown_text: string | null): boolean =>
+    stored.kind === 'gone' ? deleted_elsewhere || last_text === null : newerTextOf(stored) === null || newerTextOf(stored) === shown_text;
+
 /**
  * Decides what to write, the next sync flags, and which message stands from what is stored NOW
  * and what this tab is doing (edit, new name, or nothing such as an event from another tab).
