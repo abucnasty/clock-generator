@@ -186,7 +186,7 @@ export function LayoutEditor({ layout, view, active, research, advanced, storage
                 return;
             }
             flushSync(() => {
-                if (view === 'list' && !dest.kind.startsWith('target-')) setTable('issues');
+                if (view === 'list' && !dest.kind.startsWith('target-') && dest.kind !== 'layout-product') setTable('issues');
                 editor.select([]);
             });
             if (!focusProblemTarget(dest)) {

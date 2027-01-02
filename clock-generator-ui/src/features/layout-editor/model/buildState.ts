@@ -1,4 +1,4 @@
-import { entityLabel, isBlockingQuestion, isItemRef, itemLabel as defaultItemLabel, type ItemRef } from 'clock-generator/light';
+import { entityLabel, isBlockingQuestion, isItemRef, itemLabel as defaultItemLabel, sameItem, type ItemRef } from 'clock-generator/light';
 import type { ImportNote, LayoutBuildRead, TargetRefusal } from 'clock-generator/browser';
 import type { OpenLayout } from '@/utils/configForm/formData';
 import type { BuildValidationIssue } from '@/utils/buildValidation';
@@ -6,14 +6,17 @@ import { chestLabel } from '@/utils/entityLabel';
 import type { FocusTarget, Problem } from '@/utils/firstProblem';
 import { layoutTakesSetpoint } from '@/utils/configForm/layoutForm';
 import { BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS, pasteCauseName, questionText } from '@/utils/blueprintPaste';
+import { isFluidSetpoint } from '@/utils/fluids';
 import { NO_NAMES, type GameNames } from '@/utils/gameNames';
 import { entityKindOf } from '@/utils/layoutSizes';
 import { setpointRefusalWords } from '@/utils/setpointRefusalText';
+import { countsOf, type TargetCounts } from '@/utils/targetCounts';
 import { countOf } from '@/utils/undoSnapshot';
 import { beltConflictHeading } from '../questions/formatConflict';
 import { contractFieldOf } from './belts';
 import type { EditorEntity } from './entities';
-import type { BuildFacts, BuildQuestion, BuildReadState } from './facts';
+import { productProblemOf, type BuildFacts, type BuildQuestion, type BuildReadState } from './facts';
+import { needsProductChoiceText, productProblemText, type ProductProblem } from './productText';
 import { entityOfTarget } from './showTarget';
 
 /** One blocking problem or open blocking question of a build in the Layout view; shared by Header, Panel, Picture and Warnings. */
@@ -118,6 +121,8 @@ export interface BuildStateOptions {
     target_refusal?: TargetRefusal;
     /** Snapshot of problems from the last finished read, kept pale in the panel while reading without mixing with the live build. */
     previous?: readonly LayoutProblem[];
+    /** True when the open build has been edited in this page (used to word stored product problems). */
+    after_edit?: boolean;
 }
 
 const SECTION_HINT = 'or another section in Section to clock';
@@ -219,13 +224,37 @@ interface BlockingSource {
     has_machines_in_read: boolean;
     has_machine_entity: boolean;
     has_chosen_section: boolean;
+    product_problem: ProductProblem | null;
+    needs_product: boolean;
+    typed_other_product?: ItemRef | null;
     hasEntity: (entity_number: number) => boolean;
     shownNumber: (entity_number: number) => number;
     machineName: (entity_number: number) => string;
     entityNumberOf: (issue: BuildStateValidationItem) => number | null;
-    setpoint: Parameters<typeof layoutTakesSetpoint>[0] & { item: unknown };
+    setpoint: Parameters<typeof layoutTakesSetpoint>[0] & { item: unknown; counts?: TargetCounts };
     validation_problems: readonly BuildStateValidationItem[];
     itemLabel: (item: ItemRef | string) => string;
+}
+
+function needsProductChoice(
+    products_count: number,
+    has_chosen_product: boolean,
+    setpoint: { item: unknown; counts?: TargetCounts },
+): boolean {
+    if (products_count <= 1 || has_chosen_product) return false;
+    if (countsOf(setpoint) === 'destroyed') return false;
+    if (isItemRef(setpoint.item) && isFluidSetpoint({ item: setpoint.item, counts: setpoint.counts })) return false;
+    return true;
+}
+
+function typedOtherProductOf(
+    products: readonly { item: ItemRef }[],
+    setpoint: { item: unknown; counts?: TargetCounts },
+): ItemRef | null {
+    const item = setpoint.item;
+    if (!isItemRef(item) || item.name === '') return null;
+    if (isFluidSetpoint({ item, counts: setpoint.counts })) return null;
+    return products.some(product => sameItem(product.item, item)) ? null : item;
 }
 
 /** Strips links for any entity no longer present in the live build so deleted entities render as plain text while reading. */
@@ -350,7 +379,26 @@ function blockingStateFrom(source: BlockingSource): BuildState {
         });
     }
 
-    // 3. Setpoint and validation problems
+    // 3. Product choice, setpoint and validation problems
+    const blocks_on_product = source.product_problem !== null || source.needs_product;
+    if (source.product_problem !== null) {
+        add({
+            key: 'section:product-problem',
+            kind: 'problem',
+            text: productProblemText(source.product_problem, source.itemLabel),
+            target: { kind: 'layout-product' },
+            entity_number: null,
+        });
+    } else if (source.needs_product) {
+        add({
+            key: 'section:choose-product',
+            kind: 'problem',
+            text: needsProductChoiceText(source.has_chosen_section, source.typed_other_product, source.itemLabel),
+            target: { kind: 'layout-product' },
+            entity_number: null,
+        });
+    }
+
     const hint = wholeCopiesHint(source.setpoint.copies);
     if (hint !== null) {
         add({
@@ -372,7 +420,7 @@ function blockingStateFrom(source: BlockingSource): BuildState {
         const dest = destOf(issue);
         if (hint !== null && dest?.kind === 'target-copies') continue;
         // Without any clocked machine (no recipe yet or empty section), SetpointBar shows "Choose a recipe to set the item"
-        if (dest?.kind === 'target-item' && !source.has_machines_in_read) continue;
+        if (dest?.kind === 'target-item' && (!source.has_machines_in_read || blocks_on_product)) continue;
         // Never repeat "Add a machine" when a machine already exists (e.g. without a recipe) or a section choice left machines out
         if (dest?.kind === 'add-machine') continue;
         const entity_number = source.entityNumberOf(issue);
@@ -427,7 +475,7 @@ function blockingStateFrom(source: BlockingSource): BuildState {
             entity_number: null,
         });
     }
-    if (source.target_refusal !== undefined && (source.target_refusal.kind !== 'missing-machine' || source.has_machines_in_read)) {
+    if (source.target_refusal !== undefined && (source.target_refusal.kind !== 'missing-machine' || (source.has_machines_in_read && !blocks_on_product))) {
         add({
             key: source.target_refusal.kind === 'missing-machine' ? 'setpoint:no-target-machine' : 'setpoint:reason',
             kind: 'problem',
@@ -458,7 +506,7 @@ function blockingStateFrom(source: BlockingSource): BuildState {
  */
 export function buildStateOf(
     { build, read }: Pick<OpenLayout, 'build' | 'read'>,
-    setpoint: Parameters<typeof layoutTakesSetpoint>[0] & { item: unknown },
+    setpoint: Parameters<typeof layoutTakesSetpoint>[0] & { item: unknown; counts?: TargetCounts },
     problems: readonly BuildStateValidationItem[],
     options: BuildStateOptions = {},
 ): BuildState {
@@ -472,7 +520,7 @@ export function buildStateOf(
         const failed = blockingStateFrom({
             is_empty: false, read_state: 'failed', read_error: `The build could not be read: ${read.message}`, read_ready: false,
             notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
-            has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false,
+            has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false, product_problem: null, needs_product: false,
             hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', entityNumberOf: () => null,
             setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel, names: options.names ?? NO_NAMES,
         });
@@ -482,7 +530,7 @@ export function buildStateOf(
         const refused = blockingStateFrom({
             is_empty: false, read_state: 'refused', read_error: read.reason, read_ready: false,
             notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
-            has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false,
+            has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false, product_problem: null, needs_product: false,
             hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', entityNumberOf: () => null,
             setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel, names: options.names ?? NO_NAMES,
         });
@@ -492,7 +540,7 @@ export function buildStateOf(
         const problem = blockingStateFrom({
             is_empty: false, read_state: 'problem', read_error: BLUEPRINT_PROMPTS[read.problem].text, read_ready: false,
             notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
-            has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false,
+            has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false, product_problem: null, needs_product: false,
             hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', entityNumberOf: () => null,
             setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel, names: options.names ?? NO_NAMES,
         });
@@ -526,6 +574,9 @@ export function buildStateOf(
         has_machines_in_read: read.build.machines.length > 0,
         has_machine_entity: build.entities.some(entity => entityKindOf(entity.prototype) === 'machine'),
         has_chosen_section: read.build.selection != null,
+        product_problem: options.reading ? null : productProblemOf(build, read, options.after_edit ?? false),
+        needs_product: needsProductChoice(read.build.products?.length ?? 0, read.build.selection?.product !== undefined, setpoint),
+        typed_other_product: typedOtherProductOf(read.build.products ?? [], setpoint),
         hasEntity: entity_number => live.has(entity_number),
         shownNumber,
         machineName: entity_number => {
@@ -552,7 +603,7 @@ export function buildStateFromFacts({
     entityOf: (n: number) => EditorEntity | null;
     facts: BuildFacts;
     validation_issues: readonly BuildValidationIssue[];
-    setpoint: { item?: unknown; items_per_second?: Parameters<typeof layoutTakesSetpoint>[0]['items_per_second']; copies: number };
+    setpoint: { item?: unknown; items_per_second?: Parameters<typeof layoutTakesSetpoint>[0]['items_per_second']; copies: number; counts?: TargetCounts };
     itemLabel: (item: ItemRef | string) => string;
 }): BuildState {
     const has_blockers = facts.questions.some(q => q.blocks)
@@ -573,6 +624,9 @@ export function buildStateFromFacts({
         has_machines_in_read,
         has_machine_entity: entities.some(entity => entity.kind === 'machine'),
         has_chosen_section: facts.chosen !== null,
+        product_problem: facts.product_problem ?? null,
+        needs_product: needsProductChoice(facts.products.length, facts.chosen?.product !== undefined, { item: setpoint.item ?? null, counts: setpoint.counts }),
+        typed_other_product: typedOtherProductOf(facts.products, { item: setpoint.item ?? null, counts: setpoint.counts }),
         hasEntity: entity_number => entityOf(entity_number) !== null,
         shownNumber: entity_number => entityOf(entity_number)?.id ?? entity_number,
         machineName: entity_number => entityOf(entity_number)?.label ?? entityLabel('machine', entity_number),
@@ -581,6 +635,7 @@ export function buildStateFromFacts({
             item: setpoint.item ?? null,
             items_per_second: setpoint.items_per_second ?? 1,
             copies: setpoint.copies,
+            ...(setpoint.counts !== undefined && { counts: setpoint.counts }),
         },
         validation_problems: validation_issues,
         itemLabel,
