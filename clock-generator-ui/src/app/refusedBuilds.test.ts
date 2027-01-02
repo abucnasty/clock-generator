@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConfigForm } from '@/features/configuration';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { cableLayout } from '@/test/layoutBuild';
-import { buildKey, buildTitles, LIBRARY_KEY, refusedOpenNotice, refusedStartNotice, savedAsNewMessage, TAB_BUILD_KEY, type LibraryIndex } from '@/utils/buildLibrary';
+import { buildKey, buildTitles, LIBRARY_KEY, refusedOpenNotice, refusedStartNotice, REMOVED_BUILD_NOT_BACK, REMOVED_BUILD_SENTENCE, savedAsNewMessage, TAB_BUILD_KEY, type LibraryIndex } from '@/utils/buildLibrary';
 import { createDefaultConfig } from '@/utils/configForm/formData';
 import { savedTextProblem } from '@/utils/formatProblem';
 import type { MessageInput } from '@/utils/messages';
@@ -192,7 +192,7 @@ describe.each(KIND_NAMES)('a saved text %s', kind => {
                     expect(listedIds()).toEqual(['mine', id]);
                     expect(library(page).refused.has('mine')).toBe(true);
                     expect(library(page).banner.kind).toBe('none');
-                    expect(notify).toHaveBeenCalledWith({ severity: 'info', is_news: true, text: savedAsNewMessage(buildTitles(library(page).builds).get(id)!) });
+                    expect(notify).toHaveBeenCalledWith({ severity: 'info', text: savedAsNewMessage(buildTitles(library(page).builds).get(id)!) });
                 } else {
                     expect(library(page).current_id).toBe('mine');
                     expect(library(page).banner.kind).toBe('storage-full');
@@ -303,8 +303,13 @@ describe.each(KIND_NAMES)('a saved text %s', kind => {
         act(() => { removed = library(page).removeRefused('kept'); });
         expect(savedText('kept')).toBeNull();
         expect(listedIds()).toEqual(['mine']);
-        expect(library(page).refused.size).toBe(0);
+        // in its place in the list, from this page's memory alone
+        expect(library(page).builds.map(({ id }) => id)).toEqual(['mine', removed]);
+        expect(library(page).refused.get(removed!)).toMatchObject({ problem: refusalOf(kind).problem, removed: true, sentence: REMOVED_BUILD_SENTENCE });
+        expect(library(page).readSaved(removed!)).toBe(text);
         act(() => { expect(library(page).putBackRefused(removed!)).toEqual({ meta: row, beside: false }); });
+        expect(library(page).builds.map(({ id }) => id).sort()).toEqual(['kept', 'mine']);
+        act(() => { expect(library(page).putBackRefused(removed!)).toBe('gone'); });
         expect(savedText('kept')).toBe(text);
         expect(library(page).builds.find(({ id }) => id === 'kept')).toEqual(row);
         expect(library(page).refused.has('kept')).toBe(true);
@@ -317,42 +322,50 @@ describe.each(KIND_NAMES)('a saved text %s', kind => {
         let removed: ReturnType<ReturnType<typeof library>['removeRefused']> = null;
         act(() => { removed = library(page).removeRefused('kept'); });
         await otherTab('kept', theirs);
-        let back: ReturnType<ReturnType<typeof library>['putBackRefused']> = null;
+        let back: ReturnType<ReturnType<typeof library>['putBackRefused']> = 'gone';
         act(() => { back = library(page).putBackRefused(removed!); });
         expect(back).toMatchObject({ beside: true, meta: { name: 'Build kept' } });
         expect(savedText('kept')).toBe(theirs);
-        const id = back!.meta.id;
+        const { id } = (back as unknown as { meta: { id: string } }).meta;
         expect(savedText(id)).toBe(text);
         expect(library(page).refused.has(id)).toBe(true);
     });
 
-    it.each(['full', 'full for the list alone', 'blocked'] as const)('that no longer fits is not put back, and this page lists it until it can be (%s)', async state => {
+    it.each(['full', 'full for the list alone', 'blocked'] as const)('that no longer fits is not put back, and its row stays until it can be (%s)', async state => {
         save({ mine: layoutText(), kept: text });
         const page = await open();
         await act(async () => { await library(page).openBuild('kept'); });
         let removed: ReturnType<ReturnType<typeof library>['removeRefused']> = null;
         act(() => { removed = library(page).removeRefused('kept'); });
         storage_state = state;
-        act(() => { expect(library(page).putBackRefused(removed!)).toBeNull(); });
-        expect(savedText('kept')).toBeNull();
-        expect(listedIds()).toEqual(['mine']);
-        const held = library(page).builds.find(({ name }) => name === 'Build kept')!;
-        expect(library(page).refused.get(held.id)?.problem).toBe(refusalOf(kind).problem);
-        expect(library(page).readSaved(held.id)).toBe(text);
-        // it is no build of this browser: nothing that the page saves has it
-        if (state !== 'blocked') {
-            storage_state = 'with room';
-            await edit(page, 3);
+        for (let press = 0; press < 2; press++) {
+            act(() => { expect(library(page).putBackRefused(removed!)).toBe('failed'); });
+            expect(savedText('kept')).toBeNull();
             expect(listedIds()).toEqual(['mine']);
+            expect(library(page).refused.get(removed!)).toMatchObject({ removed: true, sentence: REMOVED_BUILD_NOT_BACK });
+            expect(library(page).readSaved(removed!)).toBe(text);
         }
-        act(() => { removed = library(page).removeRefused(held.id); });
-        expect(library(page).refused.size).toBe(0);
+        // a page that could not save at all stays so until it is loaded again
         if (state === 'blocked') return;
+        storage_state = 'with room';
+        // it is no build of this browser: nothing that the page saves has it
+        await edit(page, 3);
+        expect(listedIds()).toEqual(['mine']);
         act(() => { expect(library(page).putBackRefused(removed!)).toMatchObject({ meta: { id: 'kept', name: 'Build kept' }, beside: false }); });
         expect(savedText('kept')).toBe(text);
         expect(library(page).builds.map(({ id }) => id).sort()).toEqual(['kept', 'mine']);
         expect(library(page).refused.get('kept')?.problem).toBe(refusalOf(kind).problem);
     });
+});
+
+it('keeps each removed build in its place', async () => {
+    save({ mine: layoutText(), a: form_text, b: form_text, c: form_text });
+    const page = await open();
+    const places = () => library(page).builds.map(({ name }) => name);
+    const before = places();
+    for (const id of ['b', 'a', 'c']) act(() => { expect(library(page).removeRefused(id)).not.toBeNull(); });
+    expect(places()).toEqual(before);
+    expect(listedIds()).toEqual(['mine']);
 });
 
 it('asks the worker nothing of a text that its format alone refuses', async () => {
@@ -404,7 +417,7 @@ it('removes a text that another page changed since the list was shown, and puts 
     expect(library(page).readSaved('kept')).toBe(newest);
     let removed: ReturnType<ReturnType<typeof library>['removeRefused']> = null;
     act(() => { removed = library(page).removeRefused('kept'); });
-    expect(removed!.text).toBe(newest);
+    expect(library(page).readSaved(removed!)).toBe(newest);
     act(() => { library(page).putBackRefused(removed!); });
     expect(savedText('kept')).toBe(newest);
 });
@@ -442,19 +455,21 @@ describe('in any order of what the user, the storage and the other tabs do', () 
         };
     }
 
-    it.each(Array.from({ length: 150 }, (_, seed) => seed))('a text that does not open is never lost (seed %i)', async seed => {
+    it.each(Array.from({ length: 150 }, (_, seed) => seed))('a text that does not open is in the storage, or in the row of a removed build (seed %i)', async seed => {
         const pick = numbersOf(seed), one = <T>(of: readonly T[]) => of[pick(of.length)];
         const texts = [...Object.values(KINDS), layoutText(), layoutText(3), layoutText(5)];
         save(Object.fromEntries(['default', 'a', 'b', 'c'].map(id => [id, one(texts)])), pick(12) === 0 ? 2 : 1);
         let page = await open();
         let deleted: Parameters<ReturnType<typeof library>['restore']>[0] | null = null;
-        let removed: Parameters<ReturnType<typeof library>['putBackRefused']>[0] | null = null;
+        /** The removed builds by the id of their row, until an Undo saved them or the page is left */
+        const removed = new Map<string, string>();
         const keys = () => Object.keys(localStorage).filter(isBuild);
         const refusedNow = () => new Map(keys().map(key => [key, raw.getItem(key)!] as const).filter(([, text]) => isRefused(text)));
         const anyId = () => one([...listedIds(), library(page).current_id]);
         const log: string[] = [];
         for (let step = 0; step < 30; step++) {
             const before = refusedNow();
+            let back: string | null = null;
             const steps: Record<string, () => Promise<unknown> | void> = {
                 edit: () => edit(page, 1 + pick(50)),
                 rename: () => act(() => { library(page).renameBuild(pick(2) ? `Name ${pick(9)}` : null); }),
@@ -472,22 +487,33 @@ describe('in any order of what the user, the storage and the other tabs do', () 
                 loadOther: () => act(async () => { await library(page).loadOtherTabVersion(() => {}); }),
                 remove: () => {
                     const id = anyId();
-                    act(() => { const taken = library(page).removeRefused(id); if (taken) { removed = taken; before.delete(buildKey(id)); } });
+                    const text = savedText(id);
+                    act(() => { const row = library(page).removeRefused(id); if (row !== null) { removed.set(row, text!); before.delete(buildKey(id)); } });
                 },
-                undoRemove: () => act(() => { if (removed) library(page).putBackRefused(removed); }),
+                undoRemove: () => {
+                    if (removed.size === 0) return;
+                    const row = one([...removed.keys()]);
+                    act(() => { if (library(page).putBackRefused(row) !== 'failed') { back = removed.get(row)!; removed.delete(row); } });
+                },
                 otherTab: () => {
                     const id = listedIds().length > 0 ? one(listedIds()) : 'a';
                     before.delete(buildKey(id)); return otherTab(id, pick(4) ? one(texts) : null, pick(3) > 0);
                 },
                 storage: () => { storage_state = one(['with room', 'with room', 'full', 'full for the list alone', 'at its limit', 'blocked'] as const); },
-                reload: async () => { page.unmount(); page = await open(); },
-                loseList: async () => { page.unmount(); raw.removeItem(LIBRARY_KEY); page = await open(); },
+                reload: async () => { page.unmount(); removed.clear(); page = await open(); },
+                loseList: async () => { page.unmount(); removed.clear(); raw.removeItem(LIBRARY_KEY); page = await open(); },
             };
             const name = one(Object.keys(steps).flatMap(key => key === 'edit' ? [key, key, key] : key === 'loseList' ? [] : [key]).concat(pick(8) ? [] : ['loseList']));
             log.push(name);
             await steps[name]();
             await settle();
             for (const [key, text] of before) expect(raw.getItem(key), `${key} after ${log.join(', ')}`).toBe(text);
+            // one that was removed is in its row with exactly these bytes, or in the storage again
+            for (const [row, text] of removed) {
+                expect(library(page).refused.get(row)?.removed, `row after ${log.join(', ')}`).toBe(true);
+                expect(library(page).readSaved(row), `text of the row after ${log.join(', ')}`).toBe(text);
+            }
+            if (back !== null) expect([...refusedNow().values()], `put back after ${log.join(', ')}`).toContain(back);
             // and it can be found: in the list as it is saved, or as the page has it where that could not be written
             if (raw.getItem(LIBRARY_KEY) !== null) for (const key of before.keys()) {
                 expect(listedIds().map(buildKey), `listed after ${log.join(', ')}`).toContain(key);

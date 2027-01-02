@@ -184,7 +184,6 @@ export function useBuildEntryWiring({
         forgetBuild,
         withdrawUndo,
         onNewBuild,
-        offerUndo,
         offerUndoOfBuild,
         attachNoticeToUndo: attachNotice,
         clearForBuildChange,

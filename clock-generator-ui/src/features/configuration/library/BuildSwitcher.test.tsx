@@ -2,6 +2,7 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { show } from '@/test/fixtures';
+import { REMOVED_BUILD_SENTENCE } from '@/utils/buildLibrary';
 import { BuildSwitcher } from './BuildSwitcher';
 
 const builds = [
@@ -12,7 +13,7 @@ const builds = [
 
 function open(props: Partial<Parameters<typeof BuildSwitcher>[0]> = {}) {
     const handlers = { onOpen: vi.fn(), onNew: vi.fn(), onDuplicate: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(),
-        onDownloadRefused: vi.fn(), onRemoveRefused: vi.fn() };
+        onDownloadRefused: vi.fn(), onRemoveRefused: vi.fn(), onUndoRemoved: vi.fn() };
     const shown = show(<BuildSwitcher builds={builds} current_id="a" current_title="Utility science 320" {...handlers} {...props} />);
     return { ...shown, ...handlers };
 }
@@ -47,6 +48,19 @@ describe('Your builds with builds that are not opened', () => {
         await user.click(screen.getByRole('menuitem', { name: 'Remove Plastic 90' }));
         expect(onRemoveRefused).toHaveBeenCalledWith('b');
         expect(onOpen).not.toHaveBeenCalled();
+    });
+
+    it('marks a removed one, with Undo and Download in place of Remove, also when the list is read only', async () => {
+        const removed = builds.map(build => build.id === 'b' ? { ...build, refused: { ...build.refused!, removed: true, sentence: REMOVED_BUILD_SENTENCE } } : build);
+        const { user, onUndoRemoved, onDownloadRefused } = open({ builds: removed, read_only: true });
+        await user.click(screen.getByRole('button', { name: 'Build: Utility science 320' }));
+        expect(screen.getByRole('menu').textContent).toContain(`Plastic 90${REMOVED_BUILD_SENTENCE}`);
+        expect(screen.queryByRole('menuitem', { name: 'Remove Plastic 90' })).toBeNull();
+        await user.click(screen.getByRole('menuitem', { name: 'Undo Plastic 90' }));
+        expect(onUndoRemoved).toHaveBeenCalledWith('b');
+        await user.click(screen.getByRole('button', { name: 'Build: Utility science 320' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Download Plastic 90' }));
+        expect(onDownloadRefused).toHaveBeenCalledWith('b');
     });
 
     it('keeps Download and New build, and disables Remove, Duplicate, Rename and Delete when the list is read only', async () => {

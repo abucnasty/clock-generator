@@ -31,14 +31,12 @@ export function MessageProvider({ children }: { children: ReactNode }) {
     const next_id = useRef(0);
     // Two messages can arrive in one update. The first still needs to release its action
     // even if React only renders the second.
-    const active = useRef<{ id: number; onClose?: () => void; takesNews?: MessageInput['takesNews'] } | null>(null);
+    const active = useRef<{ id: number; onClose?: () => void } | null>(null);
     const closed = useRef<(() => void)[]>([]);
     const notify = useCallback((input: MessageInput) => {
-        // the message that took the news belongs to another owner, so its id is not given
-        if (input.is_news && active.current?.takesNews?.(input.text)) return 0;
         const id = ++next_id.current;
         const previous = active.current;
-        active.current = { id, onClose: input.onClose, takesNews: input.takesNews };
+        active.current = { id, onClose: input.onClose };
         dispatch({ type: 'notify', id, message: input });
         if (previous?.onClose) closed.current.push(previous.onClose);
         return id;

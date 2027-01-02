@@ -151,7 +151,7 @@ The build is in **Your builds**, in this browser. To keep it in a file, use **Sa
 
 The site no longer opens a build that was made before the Layout view, from **Your builds**, from a file or from a share link. Copy that build as a blueprint in Factorio, and paste it in the site.
 
-Such a build stays in **Your builds** until you remove it. Click **Download** beside it to keep it in a file, or click **Remove** to delete it. After you click **Remove**, **Undo** puts it back.
+Such a build stays in **Your builds** until you remove it. Click **Download** beside it to keep it in a file, or click **Remove** to delete it. A removed build stays in the list with **Undo** and **Download** until you close or reload the page.
 
 ## Related information
 

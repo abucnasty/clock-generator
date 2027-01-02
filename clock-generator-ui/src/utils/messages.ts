@@ -19,10 +19,6 @@ export interface MessageInput {
     hint?: string;
     /** Show the message now, but let its owner announce it once an asynchronous outcome is known */
     defer_announcement?: boolean;
-    /** News of the page's own, not of an action of the user's: a message shown with `takesNews` adds it to its text and stays */
-    is_news?: boolean;
-    /** Adds the text of such news to this message, which then does not go; false when it cannot */
-    takesNews?: (text: string) => boolean;
     /** Called once when the message goes, however it goes: closed, timed out, or replaced by another */
     onClose?: () => void;
     /** Where focus goes when the player closes the message, or uses its action, from inside it; none leaves it be */

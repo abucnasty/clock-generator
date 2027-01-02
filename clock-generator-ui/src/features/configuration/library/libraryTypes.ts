@@ -4,20 +4,15 @@ import type { ConfigFormData } from '@/utils/configForm/formData';
 
 /** A saved build that is not opened, as Your builds lists it. Its text is read from storage when it is asked for. */
 export interface RefusedBuild extends RefusedText {
-    /** Why, as the list says it */
+    /** Why, as the list says it, or what became of its removal */
     sentence: string;
+    /** Taken out by Remove: this page alone has its text, and the list offers Undo in place of Remove */
+    removed?: boolean;
 }
-
-/** A build that Remove took out, for its Undo */
-export interface RemovedBuild {
-    meta: BuildMeta;
-    text: string;
-}
-
 
 /** Your builds, as the page uses them */
 export interface BuildLibrary {
-    /** The index's rows, in the order saved */
+    /** The index's rows, in the order saved, and the removed builds of this page in their places */
     builds: BuildMeta[];
     /** False when a newer version of the site wrote the list: it is read, and never written here */
     writable: boolean;
@@ -53,14 +48,17 @@ export interface BuildLibrary {
     deleteBuild: (beforeApply?: () => void) => Promise<{ deleted: BuildMeta; made_id: string | null } | null>;
     /** For an Undo: removes `removeId`, puts `meta` back with `form`, and opens it, with no check (the form was open before) */
     restore: (args: { meta: BuildMeta; form: ConfigFormData; remove_id?: string }) => void;
-    /** The listed builds that are not opened, by id: offered for Download and Remove */
+    /** The listed builds that are not opened, by id: offered for Download and Remove, or for Undo once removed */
     refused: ReadonlyMap<string, RefusedBuild>;
-    /** The text saved for a build right now, or held here after a failed Undo of Remove; null when there is none or it cannot be read */
+    /** The text saved for a build right now, or the text of a removed build, which this page has; null when there is none or it cannot be read */
     readSaved: (id: string) => string | null;
-    /** Removes a listed build that is not opened; null, with nothing removed, when it cannot be or opens by now */
-    removeRefused: (id: string) => RemovedBuild | null;
-    /** For Undo of Remove: gives the row it is back under, `beside` when another tab saved under its id since. Null when it could not be saved: then it is listed from this page's memory. */
-    putBackRefused: (removed: RemovedBuild) => { meta: BuildMeta; beside: boolean } | null;
+    /** Removes a listed build that is not opened, and gives the id of its row from then on; null, with nothing removed, when it cannot be or opens by now */
+    removeRefused: (id: string) => string | null;
+    /**
+     * Undo of Remove, by the id of the removed build's row: gives the row it is back under, `beside` when another tab saved
+     * under its id since. 'failed' when it could not be saved: the removed row stays. 'gone' when it is back already.
+     */
+    putBackRefused: (row_id: string) => { meta: BuildMeta; beside: boolean } | 'failed' | 'gone';
     /** True while a conflict on the page holds back an edit, so the open build has to stay */
     isEditHeld: () => boolean;
     /** True when storage now holds different text for the open build than this tab last read or wrote, whether told yet or not */

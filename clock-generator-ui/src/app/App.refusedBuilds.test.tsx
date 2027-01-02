@@ -11,7 +11,7 @@ import { cableLayout } from '@/test/layoutBuild';
 import { refusedConfigOf } from '@/test/refusedConfig';
 import { encodeShareLink } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
-import { buildKey, CHANGED_ELSEWHERE_MESSAGE, DELETED_ELSEWHERE_MESSAGE, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, NOT_PUT_BACK_MESSAGE, NOT_REMOVED_MESSAGE, NOTHING_TO_DOWNLOAD_MESSAGE, SAVED_AGAIN_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { buildKey, CHANGED_ELSEWHERE_MESSAGE, DELETED_ELSEWHERE_MESSAGE, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, NOT_PUT_BACK_MESSAGE, NOT_REMOVED_MESSAGE, NOTHING_TO_DOWNLOAD_MESSAGE, REMOVED_BUILD_NOT_BACK, REMOVED_BUILD_SENTENCE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { createDefaultConfig } from '@/utils/configForm/formData';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
@@ -285,20 +285,9 @@ it('removes an old build with an Undo that brings text, name and row back and le
     expect((await buildsMenu('Build cable')).getByText('Build old')).toBeTruthy();
 });
 
-it('offers the download when the removed build no longer fits, and comes back beside what another tab saved since', async () => {
-    saveBuilds(['cable', cable_text], ['old', form_text], ['older', form_text]);
+it('comes back beside what another tab saved since under its id', async () => {
+    saveBuilds(['cable', cable_text], ['older', form_text]);
     await openPage();
-    await click((await buildsMenu('Build cable')).getByLabelText('Remove Build old'));
-    const setItem = localStorage.setItem.bind(localStorage);
-    let full = true;
-    const spy = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => { if (full) throw new DOMException('no', 'QuotaExceededError'); setItem(key, value); });
-    await click(inMessage('Undo'));
-    expect(message()).toContain(NOT_PUT_BACK_MESSAGE);
-    await click(inMessage('Download'));
-    expect(await blobs[0].text()).toBe(form_text);
-    full = false;
-    spy.mockRestore();
-
     await click((await buildsMenu('Build cable')).getByLabelText('Remove Build older'));
     localStorage.setItem(buildKey('older'), cable_text);
     await click(inMessage('Undo'));
@@ -341,68 +330,114 @@ it.each(['in the address at the start', 'put in the address later'])('says what 
     expect(openId()).toBe('cable');
 });
 
-describe('the Undo of Remove stays with what the page does and says by itself', () => {
+describe('a removed build stays in Your builds with its own way back', () => {
+    const other_text = form_text.replace('"copies": 1', '"copies": 12');
+    const quota = () => { throw new DOMException('no', 'QuotaExceededError'); };
     const tell = (key: string, value: string | null) => act(async () => {
         if (value === null) localStorage.removeItem(key);
         else localStorage.setItem(key, value);
         window.dispatchEvent(new StorageEvent('storage', { key, newValue: value, storageArea: localStorage }));
     });
-    const edit = (copies: number) => act(async () => { page.form!.updateSetpoint('copies', copies); });
-    /** A browser with no room for a build until the old one is out. `again` is full once the edit is saved. */
-    function fullUntilRemoved(again = false) {
-        const setItem = localStorage.setItem.bind(localStorage), removeItem = localStorage.removeItem.bind(localStorage);
-        let is_full = true;
-        const full = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
-            if (is_full && key !== LIBRARY_KEY) throw new DOMException('no', 'QuotaExceededError');
-            setItem(key, value);
-            if (again && key !== LIBRARY_KEY && key.startsWith('clock-generator-build:')) is_full = true;
-        });
-        const freed = vi.spyOn(localStorage, 'removeItem').mockImplementation(key => { removeItem(key); if (key === buildKey('old')) is_full = false; });
-        return () => { full.mockImplementation(setItem); freed.mockImplementation(removeItem); };
+    const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+    /** The menu under whatever name the open build has now */
+    const menuNow = async () => {
+        await click(header().getByRole('button', { name: /^Build: / }));
+        return within(await waitFor(() => document.querySelector<HTMLElement>('[role="menu"]')!, SLOW));
+    };
+    const press = async (name: string) => {
+        await click((await menuNow()).getByLabelText(name));
+        await waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull(), SLOW);
+    };
+    /** The row of a removed build says so, and its Download gives exactly these bytes */
+    async function expectRow(title: string, text: string, sentence = REMOVED_BUILD_SENTENCE) {
+        const menu = await menuNow();
+        expect(document.querySelector('[role="menu"]')!.textContent).toContain(`${title}${sentence}`);
+        expect(menu.queryByLabelText(`Remove ${title}`)).toBeNull();
+        expect(menu.getByLabelText(`Undo ${title}`)).toBeTruthy();
+        await click(menu.getByLabelText(`Download ${title}`));
+        expect(await blobs.at(-1)!.text()).toBe(text);
+        await waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull(), SLOW);
+    }
+    /** And its Undo in the row puts them back */
+    async function undoInRow(title: string, id: string, text: string) {
+        await expectRow(title, text);
+        await press(`Undo ${title}`);
+        expect(localStorage.getItem(buildKey(id))).toBe(text);
+        expect((await menuNow()).getByLabelText(`Remove ${title}`)).toBeTruthy();
+    }
+    async function openAndRemove() {
+        saveBuilds(['cable', cable_text], ['old', form_text], ['older', other_text]);
+        await openPage();
+        await press('Remove Build old');
+        expect(localStorage.getItem(buildKey('old'))).toBeNull();
     }
 
-    it.each([[false, 'saved as a new build', form_text], [true, 'saved as a new build', form_text], [false, 'saved again', null], [true, 'saved again', null]] as const)(
-        'when the room is used at once (full again: %s), for the open build %s', async (again, _how, theirs) => {
-            saveBuilds(['cable', cable_text], ['old', form_text]);
-            await openPage();
-            await tell(buildKey('cable'), theirs);
-            const restore = fullUntilRemoved(again);
-            await edit(7);
-            await waitFor(() => expect(message()).toContain("This browser's storage is full"), SLOW);
-            await click((await buildsMenu('Build cable')).getByLabelText('Remove Build old'));
-            await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
-            expect(JSON.parse(localStorage.getItem(buildKey(openId()))!)).toMatchObject({ setpoint: { copies: 7 } });
-            expect(localStorage.getItem(buildKey('cable')) === theirs).toBe(theirs !== null);
-            expect(message()).toContain('Build removed: Build old.');
-            expect(message()).toContain(theirs === null ? SAVED_AGAIN_MESSAGE : 'This build is now saved as a new one');
-            await click(inMessage('Undo'));
-            if (again) {
-                expect(message()).toContain(NOT_PUT_BACK_MESSAGE);
-                await click(inMessage('Download'));
-                expect(await blobs[0].text()).toBe(form_text);
-            } else {
-                expect(localStorage.getItem(buildKey('old'))).toBe(form_text);
-            }
-            restore();
-        });
-
-    it('when another tab saves the open build, and the offer to load that comes after it', async () => {
-        saveBuilds(['cable', cable_text], ['old', form_text]);
-        await openPage();
-        await click((await buildsMenu('Build cable')).getByLabelText('Remove Build old'));
-        await tell(buildKey('cable'), JSON.stringify(cableBuild(2)));
+    it('and the message after it, which goes with the Undo in the row', async () => {
+        await openAndRemove();
         expect(message()).toContain('Build removed: Build old.');
-        await tell(buildKey('cable'), JSON.stringify(cableBuild(3)));
-        expect(message().split(CHANGED_ELSEWHERE_MESSAGE)).toHaveLength(2);
-        await click(inMessage('Undo'));
-        expect(localStorage.getItem(buildKey('old'))).toBe(form_text);
-        await waitFor(() => expect(inMessage(LOAD_OTHER_TAB_LABEL)).toBeTruthy(), SLOW);
+        await undoInRow('Build old', 'old', form_text);
+        expect(message()).toBe('');
     });
 
-    it.each(['before the Undo', 'after the Undo'])('and so does its download when the Undo has no room, with a save of another tab %s', async when => {
+    it.each([['Build old', 'old', form_text, 'Build older', 'older', other_text], ['Build older', 'older', other_text, 'Build old', 'old', form_text]])(
+        'beside another one, with the Undo of %s first', async (first, first_id, first_text, second, second_id, second_text) => {
+            await openAndRemove();
+            await press('Remove Build older');
+            expect(message()).toContain('Build removed: Build older.');
+            await expectRow(second, second_text);
+            await undoInRow(first, first_id, first_text);
+            await click(document.querySelector('.MuiBackdrop-root')!);
+            await waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull(), SLOW);
+            await undoInRow(second, second_id, second_text);
+        });
+
+    it('when a second one is removed while the message of a failed Undo shows', async () => {
+        await openAndRemove();
+        const full = vi.spyOn(localStorage, 'setItem').mockImplementation(quota);
+        await click(inMessage('Undo'));
+        expect(message()).toContain(NOT_PUT_BACK_MESSAGE);
+        full.mockRestore();
+        await press('Remove Build older');
+        await tell(buildKey('cable'), JSON.stringify(cableBuild(2)));
+        await expectRow('Build old', form_text, REMOVED_BUILD_NOT_BACK);
+        await undoInRow('Build older', 'older', other_text);
+    });
+
+    it('through a failed Undo, whose message says where it is, until there is room', async () => {
+        await openAndRemove();
+        const full = vi.spyOn(localStorage, 'setItem').mockImplementation(quota);
+        await click(inMessage('Undo'));
+        expect(message()).toContain(NOT_PUT_BACK_MESSAGE);
+        await expectRow('Build old', form_text, REMOVED_BUILD_NOT_BACK);
+        await press('Undo Build old');
+        expect(message()).toContain(NOT_PUT_BACK_MESSAGE);
+        await expectRow('Build old', form_text, REMOVED_BUILD_NOT_BACK);
+        full.mockRestore();
+        await press('Undo Build old');
+        expect(localStorage.getItem(buildKey('old'))).toBe(form_text);
+        expect((await menuNow()).getByLabelText('Remove Build old')).toBeTruthy();
+    });
+
+    it.each([['saved as a new build', form_text], ['saved again', null]] as const)('when its room is used at once for the open build, %s', async (_how, theirs) => {
         saveBuilds(['cable', cable_text], ['old', form_text]);
         await openPage();
-        await click((await buildsMenu('Build cable')).getByLabelText('Remove Build old'));
+        await tell(buildKey('cable'), theirs);
+        // no room for a build until the old one is out
+        const setItem = localStorage.setItem.bind(localStorage), removeItem = localStorage.removeItem.bind(localStorage);
+        let is_full = true;
+        vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => { if (is_full && key !== LIBRARY_KEY) quota(); setItem(key, value); });
+        vi.spyOn(localStorage, 'removeItem').mockImplementation(key => { removeItem(key); if (key === buildKey('old')) is_full = false; });
+        await act(async () => { page.form!.updateSetpoint('copies', 7); });
+        await waitFor(() => expect(message()).toContain("This browser's storage is full"), SLOW);
+        await press('Remove Build old');
+        await settle();
+        expect(JSON.parse(localStorage.getItem(buildKey(openId()))!)).toMatchObject({ setpoint: { copies: 7 } });
+        expect(localStorage.getItem(buildKey('cable')) === theirs).toBe(theirs !== null);
+        await undoInRow('Build old', 'old', form_text);
+    });
+
+    it.each(['before', 'after'])('when another tab saves the open build %s a failed Undo, and its version is loaded', async when => {
+        await openAndRemove();
         const setItem = localStorage.setItem.bind(localStorage);
         const otherTabSaves = async () => {
             for (const rate of [2, 3, 5]) {
@@ -410,23 +445,28 @@ describe('the Undo of Remove stays with what the page does and says by itself', 
                 await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: buildKey('cable'), newValue: localStorage.getItem(buildKey('cable')), storageArea: localStorage })); });
             }
         };
-        if (when === 'before the Undo') await otherTabSaves();
-        vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new DOMException('no', 'QuotaExceededError'); });
-        await click(inMessage('Undo'));
-        if (when === 'after the Undo') await otherTabSaves();
-        await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
-        expect(message()).toContain(NOT_PUT_BACK_MESSAGE);
-        if (when === 'after the Undo') expect(message().split(CHANGED_ELSEWHERE_MESSAGE)).toHaveLength(2);
-        await click(inMessage('Download'));
-        expect(await blobs[0].text()).toBe(form_text);
-        await waitFor(() => expect(inMessage(LOAD_OTHER_TAB_LABEL)).toBeTruthy(), SLOW);
-        // and without the message: in the list
-        await click((await buildsMenu('Build cable')).getByLabelText('Download Build old'));
-        expect(await blobs[1].text()).toBe(form_text);
-        vi.mocked(localStorage.setItem).mockImplementation(setItem);
-        await click((await buildsMenu('Build cable')).getByLabelText('Remove Build old'));
-        await click(inMessage('Undo'));
+        if (when === 'before') await otherTabSaves();
+        const full = vi.spyOn(localStorage, 'setItem').mockImplementation(quota);
+        await press('Undo Build old');
+        full.mockRestore();
+        if (when === 'after') await otherTabSaves();
+        else await tell(buildKey('cable'), JSON.stringify(cableBuild(6)));
+        await waitFor(() => expect(message()).toContain(CHANGED_ELSEWHERE_MESSAGE), SLOW);
+        await click(inMessage(LOAD_OTHER_TAB_LABEL));
+        await waitFor(() => expect(page.form!.library.conflict.status).toBe('none'), SLOW);
+        await expectRow('Build old', form_text, REMOVED_BUILD_NOT_BACK);
+        await press('Undo Build old');
         expect(localStorage.getItem(buildKey('old'))).toBe(form_text);
+    });
+
+    it('when another tab deletes the open build, or changes the list', async () => {
+        await openAndRemove();
+        await tell(buildKey('cable'), JSON.stringify(cableBuild(2)));
+        await tell(buildKey('cable'), null);
+        expect(message()).toContain(DELETED_ELSEWHERE_MESSAGE);
+        await expectRow('Build old', form_text);
+        await tell(LIBRARY_KEY, JSON.stringify({ version: 1, builds: [] }));
+        await undoInRow('Build old', 'old', form_text);
     });
 
     it('when the last edit could not be read', async () => {
@@ -435,21 +475,21 @@ describe('the Undo of Remove stays with what the page does and says by itself', 
         let fail!: () => void;
         read_fails.after = new Promise(resolve => { fail = resolve; });
         await act(async () => { page.form!.layout!.edit(build => setEntityAdditions([1], { crafting_speed: 9 })(build, edit_data)); });
-        await click((await buildsMenu('Build cable')).getByLabelText('Remove Build old'));
+        await press('Remove Build old');
         await act(async () => { fail(); });
         await waitFor(() => expect(message()).toContain('the build could not be read after it'), SLOW);
-        await click(inMessage('Undo'));
-        expect(localStorage.getItem(buildKey('old'))).toBe(form_text);
+        await undoInRow('Build old', 'old', form_text);
     });
 
-    it('when another tab saves the open build and then deletes it', async () => {
-        saveBuilds(['cable', cable_text], ['old', form_text]);
+    it('when another build is opened, and the open one is deleted', async () => {
+        saveBuilds(['cable', cable_text], ['wire', JSON.stringify(cableBuild(2))], ['old', form_text]);
         await openPage();
-        await click((await buildsMenu('Build cable')).getByLabelText('Remove Build old'));
-        await tell(buildKey('cable'), JSON.stringify(cableBuild(2)));
-        await tell(buildKey('cable'), null);
-        expect(message()).toContain(DELETED_ELSEWHERE_MESSAGE);
-        await click(inMessage('Undo'));
-        expect(localStorage.getItem(buildKey('old'))).toBe(form_text);
+        await press('Remove Build old');
+        await click((await menuNow()).getByRole('menuitemradio', { name: /Build wire/ }));
+        await waitFor(() => expect(openId()).toBe('wire'), SLOW);
+        await expectRow('Build old', form_text);
+        await click((await menuNow()).getByText('Delete build'));
+        await waitFor(() => expect(openId()).toBe('cable'), SLOW);
+        await undoInRow('Build old', 'old', form_text);
     });
 });

@@ -48,8 +48,7 @@ export function useLayoutReads(form: ConfigFormData, form_ref: RefObject<ConfigF
     const failure = layout?.read?.kind === 'failed' ? layout.read.message : null;
     useEffect(() => {
         if (failure === null) return;
-        // where another message takes the news, Check only and Generate read the build again too
-        const id = notify({ severity: 'error', is_news: true, duration_ms: null, text: readFailed(failure), action: { label: READ_AGAIN, onClick: readAgain } });
+        const id = notify({ severity: 'error', duration_ms: null, text: readFailed(failure), action: { label: READ_AGAIN, onClick: readAgain } });
         return () => dismiss(id);
     }, [failure, notify, dismiss, readAgain]);
 }

@@ -6,7 +6,7 @@ import type { BuildSwitcher } from './BuildSwitcher';
 import type { BuildLibraryDialogs } from './BuildLibraryDialogs';
 import { useShareLink } from './useShareLink';
 import { useAnnounce, useDismissMessage, useNotify } from '@/hooks/useMessages';
-import type { BuildLibrary, RemovedBuild } from './libraryTypes';
+import type { BuildLibrary } from './libraryTypes';
 import type { useUndo } from '@/hooks/useUndo';
 import { ANNOUNCEMENTS } from '@/utils/workflowAnnouncement';
 import {
@@ -29,7 +29,7 @@ import {
     openedBuildAnnouncement,
     putBackAnnouncement,
     putBackBesideMessage,
-    REFUSED_BUILD_DOWNLOAD,
+    REMOVED_BUILD_UNDO,
     removedBuildMessage,
     renameBuild,
     renamedAnnouncement,
@@ -40,8 +40,7 @@ import {
 } from '@/utils/buildLibrary';
 import { downloadText } from '@/utils/downloadText';
 
-type OfferUndo = ReturnType<typeof useUndo>['offerUndo'];
-type OfferUndoOptions = Parameters<OfferUndo>[1];
+type OfferUndoOptions = Parameters<ReturnType<typeof useUndo>['offerUndo']>[1];
 
 /** The app owns and persists `library`; the callbacks retire the page's work for the build being left */
 interface BuildLibraryShell {
@@ -56,7 +55,6 @@ interface BuildLibraryShell {
     forgetBuild: (id: string) => void;
     withdrawUndo: () => void;
     onNewBuild: () => void;
-    offerUndo: OfferUndo;
     offerUndoOfBuild: (message: string, options?: OfferUndoOptions) => ((suffix?: string) => void) | undefined;
     attachNoticeToUndo?: (text: string) => boolean;
     clearForBuildChange: () => void;
@@ -70,7 +68,7 @@ export type BuildLibraryControls = ReturnType<typeof useBuildLibrary>;
 /** Your builds: the switcher, rename, delete with Undo, another tab's save, and what a share link gets */
 export function useBuildLibrary({
     library, is_initialized, itemLabel, retireConversion, stopImport, saveDeparture,
-    cancelRestore, forgetBuild, withdrawUndo, onNewBuild, offerUndo, offerUndoOfBuild, attachNoticeToUndo,
+    cancelRestore, forgetBuild, withdrawUndo, onNewBuild, offerUndoOfBuild, attachNoticeToUndo,
     clearForBuildChange, isLayoutNow, handleBuildReplaced, handleBuildSwitched,
 }: BuildLibraryShell) {
     const announce = useAnnounce();
@@ -90,7 +88,7 @@ export function useBuildLibrary({
             id: build.id,
             title: titles.get(build.id) ?? UNTITLED_BUILD,
             secondary: build.name !== null && build.item !== null ? itemTitle(build.item, itemLabel) : null,
-            // one that is not opened is listed with Download and Remove
+            // one that is not opened is listed with Download and Remove, or with Undo once it is removed
             refused: library.refused.get(build.id) ?? null,
         })), [library.builds, library.refused, titles, itemLabel]);
     // as it is saved at the press: a page of an earlier version can still be saving it, which changes nothing in the list
@@ -99,54 +97,35 @@ export function useBuildLibrary({
         if (text === null) notify({ severity: 'warning', text: NOTHING_TO_DOWNLOAD_MESSAGE });
         else downloadText(text, buildFileName(titleOf(id)));
     }, [library, notify, titleOf]);
-    /** Whether the Undo of a removal is shown, or why it failed with the download: both take the news that comes meanwhile. The ref is for an effect that the end of it must not run again */
-    const [removal_offered, setRemovalOfferedState] = useState(false);
-    const removal_offered_ref = useRef(false);
-    const conflict_waits_ref = useRef(false);
-    const setRemovalOffered = useCallback((offered: boolean) => {
-        removal_offered_ref.current = offered;
-        setRemovalOfferedState(offered);
-    }, []);
-    const showNotPutBack = useCallback(({ text }: RemovedBuild, title: string) => {
-        let shown_id = 0;
-        const show = (message: string) => {
-            shown_id = 0;
-            const id = notify({
-                severity: 'error', duration_ms: null, text: message,
-                action: { label: REFUSED_BUILD_DOWNLOAD, onClick: () => downloadText(text, buildFileName(title)) },
-                takesNews: (news) => {
-                    if (!message.includes(news)) show(`${message} ${news}`);
-                    return true;
-                },
-                onClose: () => { if (shown_id === id) setRemovalOffered(false); },
-            });
-            shown_id = id;
-        };
-        show(NOT_PUT_BACK_MESSAGE);
-    }, [notify, setRemovalOffered]);
+    const switcher_ref = useRef<HTMLButtonElement>(null);
+    const removal_message_ref = useRef<{ row_id: string; message_id: number } | null>(null);
+    const handleUndoRemoved = useCallback((row_id: string, title = titleOf(row_id)) => {
+        const back = library.putBackRefused(row_id);
+        if (back === 'gone') return;
+        if (back === 'failed') {
+            notify({ severity: 'error', text: NOT_PUT_BACK_MESSAGE });
+            return;
+        }
+        // the message after Remove offers the same Undo, which is done
+        if (removal_message_ref.current?.row_id === row_id) dismiss(removal_message_ref.current.message_id);
+        if (back.beside) notify({ severity: 'info', text: putBackBesideMessage(titleOf(back.meta.id, back.meta)) });
+        else announce(putBackAnnouncement(title));
+    }, [library, notify, dismiss, announce, titleOf]);
+    // the removed build's row in the list has the way back: the message is at hand, and any other may replace it
     const handleRemoveRefused = useCallback((id: string) => {
         const title = titleOf(id);
-        const removed = library.removeRefused(id);
-        if (removed === null) {
+        const row_id = library.removeRefused(id);
+        if (row_id === null) {
             notify({ severity: 'warning', text: NOT_REMOVED_MESSAGE });
             return;
         }
-        offerUndo(removedBuildMessage(title), {
-            keeps_form: true,
-            onExpire: () => setRemovalOffered(false),
-            revert: () => {
-                const back = library.putBackRefused(removed);
-                setRemovalOffered(back === null);
-                if (back === null) {
-                    showNotPutBack(removed, title);
-                } else if (back.beside) notify({ severity: 'info', text: putBackBesideMessage(titleOf(back.meta.id, back.meta)) });
-                else announce(putBackAnnouncement(title));
-            },
+        const message_id = notify({
+            severity: 'info', duration_ms: null, text: removedBuildMessage(title),
+            action: { label: REMOVED_BUILD_UNDO, onClick: () => handleUndoRemoved(row_id, title) },
+            returnFocus: () => switcher_ref.current,
         });
-        // after the offer, since a removal before this one ends with it
-        setRemovalOffered(true);
-    }, [library, notify, titleOf, offerUndo, announce, setRemovalOffered, showNotPutBack]);
-    const switcher_ref = useRef<HTMLButtonElement>(null);
+        removal_message_ref.current = { row_id, message_id };
+    }, [library, notify, titleOf, handleUndoRemoved]);
     const focusSwitcher = useCallback(() => switcher_ref.current?.focus(), []);
 
     // Single effect showing the one status banner derived from the whole sync state (storage full > conflict > deleted).
@@ -162,7 +141,7 @@ export function useBuildLibrary({
         told_not_saving_ref.current = true;
         const text = notSavingBannerMessage(banner_reason);
         if (attachNoticeToUndo?.(text)) return;
-        banner_message_ref.current = notify({ severity: 'warning', is_news: true, duration_ms: null, text });
+        banner_message_ref.current = notify({ severity: 'warning', duration_ms: null, text });
     }, [is_initialized, banner_kind, banner_reason, attachNoticeToUndo, notify]);
     const showConflictBanner = useCallback((text: string) => {
         const holder: { id: number | null } = { id: null };
@@ -205,24 +184,17 @@ export function useBuildLibrary({
     useEffect(() => {
         if (banner_kind === 'not-saving') return;
         if (banner_kind === 'storage-full') {
-            banner_message_ref.current = notify({ severity: 'warning', is_news: true, text: STORAGE_FULL_MESSAGE });
+            banner_message_ref.current = notify({ severity: 'warning', text: STORAGE_FULL_MESSAGE });
         } else if (banner_kind === 'conflict' && banner_text !== null) {
-            // the way back to a removed build stays and tells of the conflict, and Load comes after it
-            conflict_waits_ref.current = removal_offered_ref.current && notify({ severity: 'warning', is_news: true, text: banner_text }) === 0;
-            if (!conflict_waits_ref.current) showConflictBanner(banner_text);
+            showConflictBanner(banner_text);
         } else if (banner_kind === 'deleted') {
-            banner_message_ref.current = notify({ severity: 'warning', is_news: true, text: DELETED_ELSEWHERE_MESSAGE });
+            banner_message_ref.current = notify({ severity: 'warning', text: DELETED_ELSEWHERE_MESSAGE });
         } else if (banner_message_ref.current !== null) {
             const id = banner_message_ref.current;
             banner_message_ref.current = null;
             dismiss(id);
         }
     }, [banner_kind, banner_text, banner_stored_text, notify, showConflictBanner, dismiss]);
-    useEffect(() => {
-        if (removal_offered || !conflict_waits_ref.current) return;
-        conflict_waits_ref.current = false;
-        if (banner_kind === 'conflict' && banner_text !== null) showConflictBanner(banner_text);
-    }, [removal_offered, banner_kind, banner_text, showConflictBanner]);
 
     const restoreBuild = useCallback((snapshot: Parameters<BuildLibrary['restore']>[0]) => {
         library.restore(snapshot);
@@ -359,6 +331,7 @@ export function useBuildLibrary({
         onDelete: handleDeleteBuild,
         onDownloadRefused: handleDownloadRefused,
         onRemoveRefused: handleRemoveRefused,
+        onUndoRemoved: handleUndoRemoved,
         read_only: library.unsaved_reason !== null,
     };
 

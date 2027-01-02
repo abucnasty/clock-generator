@@ -546,6 +546,10 @@ const KEPT_BUILD_ACTIONS = `It stays in ${BUILDS_HEADING}, where you can downloa
 const LISTED_BUILD_ACTIONS = `${BUILDS_HEADING} lets you download or remove it.`;
 export const REFUSED_BUILD_DOWNLOAD = 'Download';
 export const REFUSED_BUILD_REMOVE = 'Remove';
+// the row of a removed build, whose text only this page has
+export const REMOVED_BUILD_UNDO = 'Undo';
+export const REMOVED_BUILD_SENTENCE = 'Removed. You can undo this until you leave the page.';
+export const REMOVED_BUILD_NOT_BACK = 'Removed. Undo could not put it back, because this browser has no room for it or this page cannot save. You can try again or download it until you leave the page.';
 
 /** The one notice when the build the page would open first is not opened: a new build is open in its place */
 export function refusedStartNotice({ problem, reason }: RefusedText, text = ''): string {
@@ -599,7 +603,7 @@ export function putBackAnnouncement(name: string): string {
 export function putBackBesideMessage(name: string): string {
     return `Another tab saved a build in its place, so the removed build came back beside it: ${name}.`;
 }
-export const NOT_PUT_BACK_MESSAGE = 'The removed build could not be put back, because this browser has no room for it or does not let the site save. Download it to keep it. Your builds lists it until you close or reload this page.';
+export const NOT_PUT_BACK_MESSAGE = `The removed build could not be put back, because this browser has no room for it or this page cannot save. ${BUILDS_HEADING} has Undo and Download for it.`;
 export const NOTHING_TO_DOWNLOAD_MESSAGE = 'This build could not be read from this browser, so nothing was downloaded. Another tab may have removed it.';
 export const NOT_REMOVED_MESSAGE = 'This build was not removed, because another tab changed it or this page cannot save.';
 
