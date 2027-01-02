@@ -2321,7 +2321,7 @@ it('opens Getting started from Results by switching to Configure and moves focus
     expect(document.activeElement?.id).toBe('target-item');
     cleanup();
 
-    // On a narrow screen (390 px) where nothing can be placed, Build by hand leaves focus on a useful element
+    // On a narrow screen (390 px) where nothing can be placed, Build by hand is omitted and dismissing leaves focus on a useful element
     localStorage.clear();
     sessionStorage.clear();
     pageWidth(390);
@@ -2329,12 +2329,47 @@ it('opens Getting started from Results by switching to Configure and moves focus
     await waitFor(() => header().getByRole('button', { name: 'Paste from Factorio' }), SLOW);
     const narrow_card = document.querySelector<HTMLElement>('#intro-card');
     expect(narrow_card).not.toBeNull();
-    const by_hand = within(narrow_card!).getByRole('button', { name: 'Build by hand' });
-    act(() => by_hand.focus());
-    await click(by_hand);
+    expect(within(narrow_card!).queryByRole('button', { name: 'Build by hand' })).toBeNull();
+    const narrow_hide = within(narrow_card!).getByRole('button', { name: 'Hide this introduction' });
+    act(() => narrow_hide.focus());
+    await click(narrow_hide);
     expect(document.querySelector('#intro-card')).toBeNull();
     expect(document.activeElement).not.toBe(document.body);
     expect(document.activeElement?.closest('[data-layout-editor="layout"]')).not.toBeNull();
+});
+
+it('omits Build by hand from the introduction card and empty build on a narrow screen, keeps it on a wide screen, and updates Terms', async () => {
+    pageWidth(390);
+    render(<MessageProvider><App /></MessageProvider>);
+    await waitFor(() => header().getByRole('button', { name: 'Paste from Factorio' }), SLOW);
+    const narrow_card = document.querySelector<HTMLElement>('#intro-card')!;
+    expect(narrow_card).not.toBeNull();
+    expect(within(narrow_card).getByRole('button', { name: 'Paste from Factorio' })).toBeTruthy();
+    expect(within(narrow_card).getByRole('button', { name: 'Try an example' })).toBeTruthy();
+    expect(within(narrow_card).queryByRole('button', { name: 'Build by hand' })).toBeNull();
+    expect(narrow_card.textContent).not.toMatch(/build by hand/i);
+    await click(within(narrow_card).getByRole('button', { name: 'Hide this introduction' }));
+    expect(screen.queryByText(/build by hand/i)).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Start with a blueprint' })).toBeTruthy();
+    cleanup();
+
+    localStorage.clear();
+    sessionStorage.clear();
+    pageWidth(1400);
+    render(<MessageProvider><App /></MessageProvider>);
+    await waitFor(() => header().getByRole('button', { name: 'Paste from Factorio' }), SLOW);
+    const wide_card = document.querySelector<HTMLElement>('#intro-card')!;
+    expect(wide_card).not.toBeNull();
+    expect(within(wide_card).getByRole('button', { name: 'Build by hand' })).toBeTruthy();
+    expect(wide_card.textContent).toContain('Or put the build on a grid yourself with Build by hand.');
+
+    // Terms omits share link and describes Layout view without mentioning the form
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Terms'));
+    const terms = await screen.findByRole('dialog', { name: 'Terms' }, SLOW);
+    expect(terms.textContent).not.toContain('share link');
+    expect(terms.textContent).toContain('The editor in which you put the entities of a build on a grid, as in the game. The site finds from their positions what each inserter takes and where it puts it.');
+    expect(terms.textContent).not.toContain('The form is the other editor');
 });
 
 it('opens an example directly in the Layout view on the first click without a Form/Layout choice', async () => {

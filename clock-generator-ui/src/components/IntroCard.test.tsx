@@ -28,6 +28,19 @@ describe('the introduction card', () => {
         expect(onDismiss).toHaveBeenCalledTimes(1);
     });
 
+    it('omits the Build by hand button and sentence when onBuildByHand is omitted', async () => {
+        const onPaste = vi.fn(), onTryExample = vi.fn(), onDismiss = vi.fn();
+        const { user } = show(<IntroCard onPaste={onPaste} onTryExample={onTryExample} onDismiss={onDismiss} />);
+        expect(screen.queryByRole('button', { name: 'Build by hand' })).toBeNull();
+        expect(document.querySelector('#intro-card')?.textContent).not.toMatch(/build by hand/i);
+        await user.click(screen.getByRole('button', { name: 'Paste from Factorio' }));
+        await user.click(screen.getByRole('button', { name: 'Try an example' }));
+        await user.click(screen.getByRole('button', { name: 'Hide this introduction' }));
+        expect(onPaste).toHaveBeenCalledTimes(1);
+        expect(onTryExample).toHaveBeenCalledTimes(1);
+        expect(onDismiss).toHaveBeenCalledTimes(1);
+    });
+
     it('moves focus to the setpoint item field, else empty start, else form heading when the focused card unmounts', () => {
         const handlers = { onPaste: vi.fn(), onTryExample: vi.fn(), onBuildByHand: vi.fn(), onDismiss: vi.fn() };
         const item = <input id={ELEMENT_IDS.targetItem} />;

@@ -10,7 +10,7 @@ import { BuildPanel } from '@/components/BuildPanel';
 import { LayoutView } from '@/components/LayoutView';
 import { advancedSetCount } from '@/utils/advancedSummary';
 import { PickupGeometrySummary } from '@/components/PickupGeometrySummary';
-import { LayoutEditor } from '@/features/layout-editor';
+import { canUseCommand, LayoutEditor, useIsNarrow } from '@/features/layout-editor';
 import { page_local } from '@/hooks/browserStorage';
 import { AppValidationPanel } from './AppDialogs';
 import { LayoutResearch } from './LayoutResearch';
@@ -51,6 +51,7 @@ export function AppConfigureView() {
     } = useConfigurationActions();
     // the docked layout's zoom buttons sit in its header
     const [layout_zoom_slot, setLayoutZoomSlot] = useState<HTMLDivElement | null>(null);
+    const can_place = canUseCommand('add-entity', useIsNarrow());
     return (
     <Box data-build-view="configure" data-build-anchor="configure" sx={{ display: view === 'configure' ? 'block' : 'none' }}>
         {load_notice && (
@@ -74,7 +75,7 @@ export function AppConfigureView() {
             <IntroCard
                 onPaste={() => build_entry_ref.current?.pasteFromFactorio()}
                 onTryExample={() => build_entry_ref.current?.openExamples()}
-                onBuildByHand={handleBuildByHand}
+                onBuildByHand={can_place ? handleBuildByHand : undefined}
                 onDismiss={dismissIntro}
             />
         )}
