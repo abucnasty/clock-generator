@@ -8,6 +8,11 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: check every product by the sum over its output belts
+
+- config-IRON_GEAR_WHEEL_AND_IRON_STICK_DIRECT, config-INSERTER_AND_TRANSPORT_BELT_SIDELOADED: new jobs, the two sample builds with two products. Each has a check that both products leave at their stated rates.
+- No existing job moved.
+
 ## feature: plan Backward Scheduling with and without output turns (#1797)
 
 Backward Scheduling now plans both with output inserters taking turns and without, offering up to six clocks from each way and each distinct clock once. 26 of the 106 record jobs move: 14 select a clock planned without output turns at the same or fewer wakeups a minute and the same period, verdict and rate, and 12 only list further Backward Scheduling clocks with the same selected clock. No selected clock got worse, and no clock of another strategy moved.
