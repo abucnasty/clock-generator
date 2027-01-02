@@ -97,6 +97,8 @@ export interface BuildFacts {
     ground_inserters: ReadonlyMap<number, GroundInserterEnds>;
     /** Chests that inserters take from with no incoming inserter, drill, recycler, active request, or positive infinity stock supplying them */
     unsupplied_chests: ReadonlySet<number>;
+    /** Detailed unsourced-chest entry by entity number across the chosen section and excluded whole-build entities */
+    unsourced_chest_of?: ReadonlyMap<number, NonNullable<ImportBuild['unsourced_chests']>[number]>;
     /** Chests that an input loader fills; loaders are not modelled as a supply in the clock */
     loader_fed_chests: ReadonlySet<number>;
     /** Whole-build rows when a chosen section excludes entities from `entity.row`; null when no section is chosen or before the first read */
@@ -354,6 +356,14 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
     const beacons = read?.beacons ?? [];
     const reached_by = new Map<number, number[]>();
     for (const { entity_number, reaches } of beacons) for (const reached of reaches) reached_by.set(reached, [...reached_by.get(reached) ?? [], entity_number]);
+    const active_entities = new Set((read?.build.entities ?? []).map(({ entity_number }) => entity_number));
+    const unsourced_chest_of = new Map<number, NonNullable<ImportBuild['unsourced_chests']>[number]>();
+    for (const entry of unsourced_chests) unsourced_chest_of.set(entry.entity_number, entry);
+    for (const entry of whole?.unsourced_chests ?? []) {
+        if (!active_entities.has(entry.entity_number) && !unsourced_chest_of.has(entry.entity_number)) {
+            unsourced_chest_of.set(entry.entity_number, entry);
+        }
+    }
     const { read_state, read_ready, read_error } = readStatusOf(raw_read, is_empty);
     return {
         questions: (read?.questions ?? []).map(questionOf),
@@ -373,6 +383,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
             { end, chained, ...(connected !== undefined && { connected: { type: KIND_OF_LIST[connected.list], id: connected.id } }) },
         ])),
         unsupplied_chests: unsuppliedChestsOf(read),
+        unsourced_chest_of,
         loader_fed_chests: new Set(read?.loader_fed_chests ?? []),
         whole_rows,
         whole_row_index,

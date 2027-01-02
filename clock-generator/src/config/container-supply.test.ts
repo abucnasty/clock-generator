@@ -1068,7 +1068,7 @@ describe("import marks unsourced and removing containers as incomplete", () => {
             arm(12, 9.5, 4.5),
             at(52, "infinity-chest", 10.5, 4.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
         ]);
-        expect(unfilled_silo.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "sourced" }]);
+        expect(unfilled_silo.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "sourced", reason: "empty-silo" }]);
         expect(unfilled_silo.read.status).toBe("partial");
 
         // Empty infinity chest (no rows, removal off) tells the user to set an item with a count above 0, not to use an infinity chest.
@@ -1230,5 +1230,232 @@ describe("import marks unsourced and removing containers as incomplete", () => {
         expect(filtered_out_two_item.build.unsourced_chests).toEqual([
             { entity_number: 50, kind: "sourced" },
         ]);
+    });
+
+    it("names the belt when a filtered pickup asks for an unsimulated item, and the drill when quality modules produce higher-quality ore", () => {
+        const only = (name: string, quality = "normal"): Raw => ({
+            use_filters: true, filter_mode: "whitelist",
+            filters: [{ index: 1, name, quality, comparator: "=" }],
+        });
+        const checkOf = (build: ReturnType<typeof readBlueprint>["build"], setpoint: Config["setpoint"]) => {
+            const parsed = ConfigSchema.safeParse({
+                setpoint,
+                machines: build.machines,
+                ...(build.drills.length > 0 && { drills: { configs: build.drills } }),
+                belts: build.belts,
+                chests: build.chests,
+                inserters: build.inserters,
+            });
+            expect(parsed.success).toBe(true);
+            return parsed.success ? unsourcedContainersProblem(parsed.data) : null;
+        };
+
+        const readAnswered = (entities: RawEntity[], answers: Record<string, unknown>) =>
+            importOf(encode(blueprintOf(entities)), { research: RESEARCH, answers } as never);
+
+        // Quality assembler -> belt -> uncommon gear filter -> steel chest -> belt.
+        const quality_assembler_belt = [
+            stock(1, -2.5, 0.5, "iron-plate"),
+            at(2, "bulk-inserter", -1.5, 0.5, { direction: 12 }),
+            at(3, "assembling-machine-3", 0.5, 0.5, {
+                recipe: "iron-gear-wheel",
+                items: [{ id: { name: "quality-module-3" }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 4 }] } }],
+            }),
+            at(4, "bulk-inserter", 2.5, 0.5, { direction: 12 }),
+            at(200, "turbo-transport-belt", 3.5, 0.5, { direction: 8 }),
+            at(201, "turbo-transport-belt", 3.5, 1.5, { direction: 8 }),
+            at(202, "turbo-transport-belt", 3.5, 2.5, { direction: 8 }),
+            at(5, "bulk-inserter", 4.5, 2.5, { direction: 12, ...only("iron-gear-wheel", "uncommon") }),
+        ];
+        const quality_to_steel = readAnswered([
+            ...quality_assembler_belt,
+            at(50, "steel-chest", 5.5, 2.5),
+            at(6, "bulk-inserter", 6.5, 2.5, { direction: 12 }),
+            at(300, "turbo-transport-belt", 7.5, 2.5, { direction: 8 }),
+            at(301, "turbo-transport-belt", 7.5, 3.5, { direction: 8 }),
+            at(302, "turbo-transport-belt", 7.5, 4.5, { direction: 8 }),
+        ], { "lane-item:300:1": itemRef("iron-gear-wheel", "uncommon"), "lane-item:300:2": null });
+        expect(quality_to_steel.unsourced_chests).toEqual([
+            { entity_number: 50, kind: "sourced", reason: "unsimulated-belt-item", source_entity: 200 },
+        ]);
+        expect(containerSupplyMessage("Chest 1", "sourced", "unsimulated-belt-item", "Belt 1")).toBe(
+            "Chest 1 is emptied, and an inserter takes an item from Belt 1 that the clock generator does not simulate there. Use an infinity chest that supplies its item.",
+        );
+
+        // Quality assembler -> belt -> uncommon gear filter -> car -> belt (inserter is kept in config; import and Check agree).
+        const quality_to_car = readAnswered([
+            ...quality_assembler_belt,
+            at(50, "car", 6, 2.5, { orientation: 0 }),
+            at(6, "bulk-inserter", 7.5, 2.5, { direction: 12 }),
+            at(300, "turbo-transport-belt", 8.5, 2.5, { direction: 8 }),
+            at(301, "turbo-transport-belt", 8.5, 3.5, { direction: 8 }),
+        ], { "lane-item:300:1": itemRef("iron-gear-wheel", "uncommon"), "lane-item:300:2": null });
+        expect(quality_to_car.unsourced_chests).toEqual([
+            { entity_number: 50, kind: "sourced", reason: "unsimulated-belt-item", source_entity: 200 },
+        ]);
+        expect(checkOf(quality_to_car, { item: GEAR, items_per_second: 1, copies: 1 })).toBe(
+            containerSupplyMessage("Car 2", "sourced", "unsimulated-belt-item", "Belt 1"),
+        );
+
+        // Second product on an outside belt answered with one item -> steel chest -> copper-cable assembler.
+        const second_product = readAnswered([
+            at(200, "turbo-transport-belt", 0.5, 0.5, { direction: 8 }),
+            at(201, "turbo-transport-belt", 0.5, 1.5, { direction: 8 }),
+            at(202, "turbo-transport-belt", 0.5, 2.5, { direction: 8 }),
+            at(203, "turbo-transport-belt", 0.5, 3.5, { direction: 8 }),
+            at(5, "bulk-inserter", 1.5, 2.5, { direction: 12, ...only("copper-plate") }),
+            at(50, "steel-chest", 2.5, 2.5),
+            at(6, "bulk-inserter", 3.5, 2.5, { direction: 12 }),
+            at(60, "assembling-machine-3", 5.5, 2.5, { recipe: "copper-cable" }),
+            at(61, "bulk-inserter", 7.5, 2.5, { direction: 12 }),
+            voidSink(62, 8.5),
+            at(7, "bulk-inserter", -0.5, 3.5, { direction: 4 }),
+            at(8, "assembling-machine-3", -2.5, 3.5, { recipe: "iron-gear-wheel" }),
+            at(9, "bulk-inserter", -4.5, 3.5, { direction: 4 }),
+            at(10, "infinity-chest", -5.5, 3.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
+        ], { "lane-item:200:1": PLATE, "lane-item:200:2": null });
+        expect(second_product.unsourced_chests).toEqual([
+            { entity_number: 50, kind: "sourced", reason: "unsimulated-belt-item", source_entity: 200 },
+        ]);
+        expect(checkOf(second_product, { item: itemRef("copper-cable"), items_per_second: 1, copies: 1 })).toBe(
+            containerSupplyMessage("Chest 2", "sourced", "unsimulated-belt-item", "Belt 1"),
+        );
+
+        // Quality mining drill -> car -> uncommon iron-ore filter -> steel chest -> furnace.
+        // Import names the drill (it knows the quality modules); Check keeps the normal wording.
+        const quality_drill = readAnswered([
+            at(1, "electric-mining-drill", 0.5, 0.5, {
+                direction: 8,
+                items: [{ id: { name: "quality-module-3" }, items: { in_inventory: [{ inventory: 2, stack: 0, count: 3 }] } }],
+            }),
+            at(2, "car", 0.5, 2.5, { orientation: 0 }),
+            at(3, "bulk-inserter", 2.5, 2.5, { direction: 12, ...only("iron-ore", "uncommon") }),
+            at(4, "steel-chest", 3.5, 2.5),
+            at(5, "bulk-inserter", 4.5, 2.5, { direction: 12 }),
+            at(6, "electric-furnace", 6.5, 2.5),
+            at(7, "bulk-inserter", 8.5, 2.5, { direction: 12 }),
+            at(8, "infinity-chest", 9.5, 2.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
+        ], { "drill-ore:1": itemRef("iron-ore") });
+        expect(quality_drill.unsourced_chests).toEqual([
+            { entity_number: 4, kind: "sourced", reason: "unsimulated-drill-item", source_entity: 1 },
+        ]);
+        expect(containerSupplyMessage("Chest 2", "sourced", "unsimulated-drill-item", "Drill 1")).toBe(
+            "Chest 2 is emptied, and Drill 1 produces an item that the clock generator does not simulate there. Use an infinity chest that supplies its item.",
+        );
+        expect(checkOf(quality_drill, { item: itemRef("iron-plate", "uncommon"), items_per_second: 1, copies: 1 })).toBe(
+            containerSupplyMessage("Chest 2", "sourced"),
+        );
+
+        // A belt stated empty stays an ordinary empty container, not an unsimulated belt item.
+        const stated_empty = readBlueprint([
+            ...north(200, -1.5),
+            arm(9, -0.5, 1.5, only("copper-plate")),
+            at(50, "steel-chest", 0.5, 1.5),
+            arm(10, 1.5, 1.5),
+            gearsMachine(3.5),
+            arm(12, 5.5, 1.5),
+            voidSink(52, 6.5),
+        ], undefined, { "200:1": { item: null }, "200:2": { item: null } });
+        expect(stated_empty.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "sourced" }]);
+    });
+
+    it("does not report a container fed by a machine whose recipe is still missing", () => {
+        // Assembler with no recipe -> steel chest -> gears machine: machine:no-recipe stands alone.
+        const missing_recipe = readBlueprint([
+            at(1, "assembling-machine-3", -2.5, 1.5),
+            arm(2, -0.5, 1.5),
+            at(50, "steel-chest", 0.5, 1.5),
+            arm(3, 1.5, 1.5),
+            gearsMachine(3.5, 4),
+            arm(5, 5.5, 1.5),
+            voidSink(6, 6.5),
+        ]);
+        expect(missing_recipe.build.notes).toContainEqual(expect.objectContaining({ code: "machine:no-recipe", entity_number: 1 }));
+        expect(missing_recipe.build.unsourced_chests).toBeUndefined();
+
+        // Furnace with no product -> steel chest -> gears machine: furnace:no-product stands alone.
+        const missing_furnace = readBlueprint([
+            at(1, "electric-furnace", -2.5, 1.5),
+            arm(2, -0.5, 1.5),
+            at(50, "steel-chest", 0.5, 1.5),
+            arm(3, 1.5, 1.5),
+            gearsMachine(3.5, 4),
+            arm(5, 5.5, 1.5),
+            voidSink(6, 6.5),
+        ]);
+        expect(missing_furnace.build.notes).toContainEqual(expect.objectContaining({ code: "furnace:no-product", entity_number: 1 }));
+        expect(missing_furnace.build.unsourced_chests).toBeUndefined();
+    });
+
+    it("treats a ground pickup as an ordinary empty container when the build has no unknown entity", () => {
+        const bare_ground = readBlueprint([
+            arm(9, -0.5, 1.5),
+            at(50, "steel-chest", 0.5, 1.5),
+            arm(10, 1.5, 1.5),
+            gearsMachine(3.5),
+            arm(12, 5.5, 1.5),
+            voidSink(52, 6.5),
+        ]);
+        expect(bare_ground.build.ignored).toEqual([]);
+        expect(bare_ground.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "sourced" }]);
+    });
+
+    it("lets validateConfig give the simulator message when a recycler places results into a removing infinity chest emptied onto a belt", () => {
+        const recycler_to_belt = ConfigSchema.parse({
+            setpoint: { item: GEAR, items_per_second: 0.5, copies: 1, counts: "destroyed" },
+            machines: [{
+                id: 1,
+                recipe: { name: "iron-gear-wheel-recycling", quality: "normal" },
+                prototype: "recycler",
+                crafting_speed: 1,
+                productivity: 0,
+                result_target: { type: "chest", id: 2 },
+            }],
+            belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: PLATE, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
+            chests: [
+                { id: 1, type: "infinity-chest", item_filter: [{ item_name: GEAR, request_count: 100 }] },
+                { id: 2, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
+            ],
+            inserters: [
+                { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "bulk-inserter" },
+                { id: 2, source: { type: "chest", id: 2 }, sink: { type: "belt", id: 1 }, prototype: "bulk-inserter" },
+            ],
+        });
+        expect(unsourcedContainersProblem(recycler_to_belt)).toBeNull();
+        expect(() => validateConfig(recycler_to_belt)).toThrow(
+            "Machine 1 places its results into infinity chest 2. The clock generator cannot clock that yet.",
+        );
+    });
+
+    it("gives accurate guidance for an ordinary chest whose item setting rejects incoming items and for an unsourced rocket silo", () => {
+        const wrong_item_buffer = gearsConfig({
+            chests: [
+                { id: 1, type: "infinity-chest", item_filter: [{ item_name: COPPER, request_count: 100 }] },
+                { id: 2, type: "buffer-chest", storage_size: 48, item_filter: PLATE },
+                { id: 3, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
+            ],
+            inserters: [
+                { id: 1, source: { type: "chest", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "bulk-inserter" },
+                { id: 2, source: { type: "chest", id: 2 }, sink: { type: "machine", id: 1 }, prototype: "bulk-inserter" },
+                { id: 3, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 3 }, prototype: "bulk-inserter" },
+            ],
+        });
+        expect(unsourcedContainersProblem(wrong_item_buffer)).toBe(
+            "Chest 2 is emptied, and its item setting accepts nothing that is brought. Change its item or what fills it, or remove the inserter that empties it.",
+        );
+
+        const empty_silo = gearsConfig({
+            chests: [
+                { id: 1, type: "rocket-silo", remove_cargo: false },
+                { id: 2, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
+            ],
+            inserters: [
+                { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, prototype: "bulk-inserter" },
+                { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 2 }, prototype: "bulk-inserter" },
+            ],
+        });
+        expect(unsourcedContainersProblem(empty_silo)).toBe(
+            "Rocket silo 1 is emptied, and nothing in the build puts items into it. Add an inserter or a drill that fills it, or use an infinity chest that supplies its item.",
+        );
     });
 });

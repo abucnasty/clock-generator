@@ -734,7 +734,8 @@ function siloBeltPickupProblem(config: BeltPickupCellConfig, inserter: ScopedIns
 
 /**
  * What of a build is out of scope, or null when nothing is: what `siloDropRefusals` refuses at a rocket silo,
- * then the refusal of the inserters. The live editor shows it in place of the coverage check, as Check does.
+ * then the refusal of the inserters. The live editor shows it in place of the coverage check; Check also runs
+ * `unsourcedContainersProblem` afterwards in `assertInsertersInScope`.
  */
 export function insertersScopeProblem(config: BeltPickupSinkConfig): string | null {
     const texts = siloDropRefusals(config).map(refusal => refusal.text);

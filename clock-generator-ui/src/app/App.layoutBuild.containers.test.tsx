@@ -1981,4 +1981,57 @@ it('shows the real reason in Layout view when a chest is filled only by an unsim
     expect(document.body.textContent).toMatch(/Chest 1 is emptied, and an inserter fills it from something the clock generator does not know\. Use an infinity chest that supplies its item\./);
     await selectEntity(towerNow, 2);
     expect(document.querySelector('[data-unsupplied-chest]')?.textContent).toMatch(/Inserters take from it, and an inserter fills it from something the clock generator does not know\. Use an infinity chest that supplies its item\./);
+
+    cleanup();
+    (EDITOR_PARTS as EditorPart[]).length = own_parts;
+    localStorage.clear();
+    sessionStorage.clear();
+
+    // Non-supplying infinity chest fed by an input loader: settings reason must win in both problem list and panel.
+    const loader_inf_build = makeBuild([
+        at('turbo-transport-belt', -3.5, 1.5, { direction: 4 }), // 1
+        at('turbo-loader', -2, 1.5, { direction: 4, type: 'input' }), // 2
+        at('infinity-chest', -0.5, 1.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }), // 3 (Infinity chest 1)
+        at('stack-inserter', 0.5, 1.5, { direction: 12 }), // 4
+        at('assembling-machine-3', 2.5, 1.5), // 5
+        at('stack-inserter', 4.5, 1.5, { direction: 12 }), // 6
+        at('infinity-chest', 5.5, 1.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }), // 7
+    ], setValues([5], { recipe: 'iron-gear-wheel' }));
+    const loaderInfNow = await openBuild({
+        ...loader_inf_build,
+        setpoint: { ...loader_inf_build.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
+    });
+    expect(loaderInfNow().build_state.kind).toBe('problems');
+    expect(document.body.textContent).toMatch(/Infinity chest 1 is emptied, but its settings supply nothing\./);
+    await selectEntity(loaderInfNow, 3);
+    expect(document.querySelector('[data-unsupplied-chest]')?.textContent).toMatch(/its settings supply nothing/i);
+    expect(document.querySelector('[data-unsupplied-chest]')?.textContent).not.toMatch(/loader fills this chest/i);
+
+    cleanup();
+    (EDITOR_PARTS as EditorPart[]).length = own_parts;
+    localStorage.clear();
+    sessionStorage.clear();
+
+    // Closed-slot steel chest outside the chosen section must keep its real reason in the panel.
+    const two_section_build = makeBuild([
+        // Section A (valid gears unit, chosen)
+        at('infinity-chest', -0.5, 1.5, { infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }] } }), // 1
+        at('stack-inserter', 0.5, 1.5, { direction: 12 }), // 2
+        at('assembling-machine-3', 2.5, 1.5), // 3
+        at('stack-inserter', 4.5, 1.5, { direction: 12 }), // 4
+        at('infinity-chest', 5.5, 1.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }), // 5
+        // Section B (excluded, closed-slots steel chest)
+        at('steel-chest', -0.5, 11.5, { bar: 0 }), // 6
+        at('stack-inserter', 0.5, 11.5, { direction: 12 }), // 7
+        at('assembling-machine-3', 2.5, 11.5), // 8
+        at('stack-inserter', 4.5, 11.5, { direction: 12 }), // 9
+        at('infinity-chest', 5.5, 11.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }), // 10
+    ], setValues([3, 8], { recipe: 'iron-gear-wheel' }));
+    const sectionNow = await openBuild({
+        ...two_section_build,
+        section: { entities: [1, 2, 3, 4, 5] },
+        setpoint: { ...two_section_build.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
+    });
+    await selectEntity(sectionNow, 6);
+    expect(document.querySelector('[data-unsupplied-chest]')?.textContent).toMatch(/all of its slots are closed/i);
 });

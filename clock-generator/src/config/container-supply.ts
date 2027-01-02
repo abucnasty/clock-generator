@@ -1,4 +1,5 @@
 import { chestName } from "../common/entity-types";
+import { strongComponents } from "../crafting/graph/components";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { ITEM_QUALITIES, ItemSet, itemRef, type ItemRef } from "../data/item-ref";
 import { filterRowsOf } from "./belt-buffer";
@@ -48,6 +49,8 @@ export function supplyOfChest(chest: ChestConfig, containerSlots?: ContainerSlot
     return { kind: "sourced", mayEnter: item => chestAcceptsItem(chest, item, containerSlots) };
 }
 
+export type UnsimulatedReason = "unsimulated-source" | "unsimulated-belt-item" | "unsimulated-drill-item";
+
 /** One transfer into or out of a container. External sources (`from` absent from `containers`) bring `brings` (default: full U). */
 export interface SupplyMove {
     from: number | null;
@@ -56,6 +59,7 @@ export interface SupplyMove {
     lets?: (item: ItemRef) => boolean;
     simulated?: boolean;
     source_entity?: number;
+    unsimulated_reason?: UnsimulatedReason;
 }
 
 export interface MachineSupplyMeta {
@@ -106,9 +110,22 @@ export function machinePossibleItems(
 export interface UnsourcedContainer {
     id: number;
     kind: "sourced" | "nothing";
-    reason?: Extract<ContainerSupplyReason, "closed-slots" | "slots-reject" | "unsimulated-source" | "unknown-source">;
+    reason?: Extract<
+        ContainerSupplyReason,
+        "closed-slots" | "slots-reject" | "unsimulated-source" | "unsimulated-belt-item" | "unsimulated-drill-item" | "unknown-source"
+    >;
     source_entity?: number;
 }
+
+interface UnsimOrigin {
+    reason: UnsimulatedReason | "unknown-source";
+    source_entity?: number;
+}
+
+const refKey = (item: ItemRef): string => `${item.name}\0${item.quality}`;
+const originOfMove = (move: SupplyMove): UnsimOrigin => move.source_entity !== undefined
+    ? { reason: move.unsimulated_reason ?? "unsimulated-source", source_entity: move.source_entity }
+    : { reason: "unknown-source" };
 
 /**
  * Emptied containers without a simulated supply, solved as a least fixed point over a finite item universe U
@@ -131,9 +148,31 @@ export function unsourcedContainers(
         ...moves.flatMap(m => m.brings ? [...m.brings] : []),
     ]);
     const all_items = [...universe];
+    const closure = new Map<string, ItemRef[]>(
+        all_items.map(item => [refKey(item), spoilOf ? withSpoilResults([item], spoilOf) : [item]]),
+    );
+    const closureOf = (item: ItemRef): readonly ItemRef[] => closure.get(refKey(item)) ?? [item];
+
+    const ext_brought = new Map<SupplyMove, ItemRef[]>();
+    const moves_into = new Map<number, SupplyMove[]>();
+    const taken_from = new Set<number>();
+    for (const move of moves) {
+        if (move.from !== null) taken_from.add(move.from);
+        if (move.to !== null) {
+            let list = moves_into.get(move.to);
+            if (!list) moves_into.set(move.to, (list = []));
+            list.push(move);
+        }
+        if (move.from === null || !containers.has(move.from)) {
+            const raw = move.brings ? [...expand(move.brings)] : all_items;
+            ext_brought.set(move, move.lets ? raw.filter(move.lets) : raw);
+        }
+    }
 
     const broughtBy = (move: SupplyMove, held: ReadonlyMap<number, ItemSet>): ItemRef[] => {
-        const src = move.from !== null && containers.has(move.from) ? held.get(move.from) : (move.brings ? expand(move.brings) : universe);
+        const external = ext_brought.get(move);
+        if (external !== undefined) return external;
+        const src = held.get(move.from!);
         if (src === undefined) return [];
         const list = [...src];
         return move.lets ? list.filter(move.lets) : list;
@@ -141,33 +180,90 @@ export function unsourcedContainers(
     const arrivesAt = (move: SupplyMove, held: ReadonlyMap<number, ItemSet>, supply: ContainerSupply): ItemRef[] =>
         supply.kind === "sourced" ? broughtBy(move, held).filter(supply.mayEnter) : [];
 
-    const solve = (active: readonly SupplyMove[]): Map<number, ItemSet> => {
+    const solve = (
+        active: readonly SupplyMove[],
+        baseline?: ReadonlyMap<number, ItemSet>,
+    ): { held: Map<number, ItemSet>; origins?: Map<number, Map<string, UnsimOrigin>> } => {
         const held = new Map<number, ItemSet>();
-        for (const [id, s] of containers) if (s.kind === "itself") held.set(id, expand(s.gives));
-        for (let changed = true; changed;) {
-            changed = false;
-            for (const move of active) {
-                const supply = move.to === null ? undefined : containers.get(move.to);
-                if (supply?.kind !== "sourced") continue;
-                const arriving = arrivesAt(move, held, supply);
-                if (arriving.length === 0) continue;
-                let target = held.get(move.to!);
-                if (!target) held.set(move.to!, (target = new ItemSet()));
-                const before = target.size;
-                for (const item of expand(arriving)) target.add(item);
-                if (target.size !== before) changed = true;
+        const origins = baseline ? new Map<number, Map<string, UnsimOrigin>>() : undefined;
+        const out_of = new Map<number, SupplyMove[]>();
+        const external_active: SupplyMove[] = [];
+        for (const move of active) {
+            if (move.to === null || containers.get(move.to)?.kind !== "sourced") continue;
+            if (move.from === null || !containers.has(move.from)) external_active.push(move);
+            else {
+                let list = out_of.get(move.from);
+                if (!list) out_of.set(move.from, (list = []));
+                list.push(move);
             }
         }
-        return held;
+        const queue: number[] = [];
+        const in_queue = new Set<number>();
+        const enqueue = (id: number) => {
+            if (!in_queue.has(id)) { in_queue.add(id); queue.push(id); }
+        };
+        const recordItem = (to: number, item: ItemRef, src_origin?: UnsimOrigin) => {
+            let target = held.get(to);
+            if (!target) held.set(to, (target = new ItemSet()));
+            const base = baseline?.get(to);
+            let grew = false;
+            for (const expanded of closureOf(item)) {
+                if (!target.has(expanded)) { target.add(expanded); grew = true; }
+                if (origins && src_origin && !base?.has(expanded)) {
+                    const key = refKey(expanded);
+                    let map = origins.get(to);
+                    if (!map) origins.set(to, (map = new Map()));
+                    const prev = map.get(key);
+                    if (!prev || (prev.source_entity === undefined && src_origin.source_entity !== undefined)) {
+                        map.set(key, src_origin);
+                        grew = true;
+                    }
+                }
+            }
+            if (grew) enqueue(to);
+        };
+
+        for (const [id, s] of containers) {
+            if (s.kind === "itself") { held.set(id, expand(s.gives)); enqueue(id); }
+        }
+        for (const move of external_active) {
+            const supply = containers.get(move.to!)!;
+            if (supply.kind !== "sourced") continue;
+            const origin = move.simulated === false ? originOfMove(move) : undefined;
+            for (const item of ext_brought.get(move)!) {
+                if (supply.mayEnter(item)) recordItem(move.to!, item, origin);
+            }
+        }
+        for (let head = 0; head < queue.length; head += 1) {
+            const u = queue[head];
+            in_queue.delete(u);
+            const src = held.get(u);
+            if (!src || src.size === 0) continue;
+            const base_u = baseline?.get(u);
+            const orig_u = origins?.get(u);
+            for (const move of out_of.get(u) ?? []) {
+                const supply = containers.get(move.to!)!;
+                if (supply.kind !== "sourced") continue;
+                const move_origin = move.simulated === false ? originOfMove(move) : undefined;
+                for (const item of src) {
+                    if ((move.lets && !move.lets(item)) || !supply.mayEnter(item)) continue;
+                    const item_origin = move_origin ?? (!base_u?.has(item) ? orig_u?.get(refKey(item)) : undefined);
+                    recordItem(move.to!, item, item_origin);
+                }
+            }
+        }
+        return { held, origins };
     };
 
     const sourcedIn = (held: ReadonlyMap<number, ItemSet>, id: number) => (held.get(id)?.size ?? 0) > 0;
-    const held1 = solve(moves.filter(m => m.simulated !== false));
-    const takers = (id: number) => moves.filter(m => m.from === id);
-    const open = [...containers.keys()].filter(id => !sourcedIn(held1, id) && takers(id).length > 0);
+    const { held: held1 } = solve(moves.filter(m => m.simulated !== false));
+    const open = [...containers.keys()].filter(id => !sourcedIn(held1, id) && taken_from.has(id));
     if (open.length === 0) return [];
 
-    const held2 = moves.some(m => m.simulated === false) ? solve(moves) : held1;
+    const has_unsim = moves.some(m => m.simulated === false);
+    const run2 = has_unsim ? solve(moves, held1) : { held: held1, origins: undefined };
+    const { held: held2, origins: origins2 } = run2;
+
     const open_set = new Set(open);
     const canLink = (m: SupplyMove): boolean => {
         if (m.from === null || m.to === null || !open_set.has(m.from) || !open_set.has(m.to)) return false;
@@ -175,33 +271,56 @@ export function unsourcedContainers(
         const supply = containers.get(m.to)!;
         return supply.kind === "sourced" && all_items.some(item => (!m.lets || m.lets(item)) && supply.mayEnter(item));
     };
-    const reach = (starts: readonly number[]): Set<number> => {
-        const seen = new Set<number>();
-        const pending = [...starts];
-        for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
-            for (const m of takers(id)) {
-                if (m.to !== null && canLink(m) && !seen.has(m.to)) { seen.add(m.to); pending.push(m.to); }
-            }
-        }
-        return seen;
-    };
 
-    const first = open.filter(id => containers.get(id)!.kind === "nothing" || !moves.some(m => m.to === id && canLink(m)));
-    const behind = reach(first);
-    const rings = open.filter(id => !first.includes(id) && !behind.has(id) && reach([id]).has(id));
+    const link_out = new Map<number, number[]>();
+    const link_out_str = new Map<string, string[]>();
+    const has_in = new Set<number>();
+    const self_loop = new Set<number>();
+    for (const m of moves) {
+        if (!canLink(m)) continue;
+        const u = m.from!;
+        const v = m.to!;
+        has_in.add(v);
+        if (u === v) self_loop.add(u);
+        let out = link_out.get(u);
+        if (!out) link_out.set(u, (out = []));
+        out.push(v);
+        const u_str = String(u);
+        let out_str = link_out_str.get(u_str);
+        if (!out_str) link_out_str.set(u_str, (out_str = []));
+        out_str.push(String(v));
+    }
+
+    const first = open.filter(id => containers.get(id)!.kind === "nothing" || !has_in.has(id));
+    const first_set = new Set(first);
+    const behind = new Set<number>();
+    const pending = [...first];
+    for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+        for (const next of link_out.get(id) ?? []) {
+            if (!behind.has(next)) { behind.add(next); pending.push(next); }
+        }
+    }
+    const in_cycle = new Set<number>(self_loop);
+    for (const comp of strongComponents(open.map(String), link_out_str)) {
+        if (comp.length > 1) for (const member of comp) in_cycle.add(Number(member));
+    }
+    const rings = open.filter(id => !first_set.has(id) && !behind.has(id) && in_cycle.has(id));
 
     return [...first, ...rings].map((id): UnsourcedContainer => {
         const supply = containers.get(id)!;
         if (supply.kind !== "sourced") return { id, kind: "nothing" };
         if (!all_items.some(supply.mayEnter)) return { id, kind: "sourced", reason: "closed-slots" };
         if (sourcedIn(held2, id)) {
-            const unsim = moves.filter(m => m.to === id && m.simulated === false && arrivesAt(m, held2, supply).length > 0);
-            const named_src = unsim.find(m => m.source_entity !== undefined);
-            if (named_src) return { id, kind: "sourced", reason: "unsimulated-source", source_entity: named_src.source_entity };
-            if (unsim.length > 0) return { id, kind: "sourced", reason: "unknown-source" };
+            const unsim = (moves_into.get(id) ?? []).filter(m => m.simulated === false && arrivesAt(m, held2, supply).length > 0);
+            const named_direct = unsim.find(m => m.source_entity !== undefined);
+            if (named_direct) return { id, kind: "sourced", reason: named_direct.unsimulated_reason ?? "unsimulated-source", source_entity: named_direct.source_entity };
+            const propagated = [...(origins2?.get(id)?.values() ?? [])];
+            const named_prop = propagated.find(o => o.source_entity !== undefined);
+            if (named_prop) return { id, kind: "sourced", reason: named_prop.reason, source_entity: named_prop.source_entity };
+            if (unsim.length > 0 || propagated.length > 0) return { id, kind: "sourced", reason: "unknown-source" };
             return { id, kind: "sourced" };
         }
-        return moves.some(m => m.to === id && broughtBy(m, held2).length > 0)
+        return (moves_into.get(id) ?? []).some(m => broughtBy(m, held2).length > 0)
             ? { id, kind: "sourced", reason: "slots-reject" }
             : { id, kind: "sourced" };
     });
@@ -273,22 +392,29 @@ export function unsourcedContainersProblem(config: ContainerSupplyConfig): strin
     const chestOf = (end: { type: string; id: number }) => (end.type === "chest" && containers.has(end.id) ? end.id : null);
 
     const moves: SupplyMove[] = [
-        ...config.inserters.map((ins): SupplyMove => {
+        ...config.inserters.flatMap((ins): SupplyMove[] => {
             const from = chestOf(ins.source);
             const to = chestOf(ins.sink);
             const lets = ins.filters?.length
                 ? (item: ItemRef) => !filtersExclude({ filters: [...ins.filters!], filter_mode: ins.filter_mode as "whitelist" | "blacklist" | undefined }, item)
                 : undefined;
             let brings: readonly ItemRef[] | undefined;
+            let extra: SupplyMove | undefined;
             if (from === null) {
                 if (ins.source.type === "belt") {
                     const items = config.belts?.find(b => b.id === ins.source.id)?.lanes.flatMap(l => l.ingredient ? [l.ingredient] : []) ?? [];
-                    if (items.length > 0) brings = items;
+                    if (items.length > 0) {
+                        brings = items;
+                        if (to !== null && lets !== undefined && !items.some(lets)) {
+                            extra = { from: null, to, lets, simulated: false, source_entity: ins.source.id, unsimulated_reason: "unsimulated-belt-item" };
+                        }
+                    }
                 } else if (ins.source.type === "machine") {
                     brings = machineResultItems(machine_by_id.get(ins.source.id), spoilOf);
                 }
             }
-            return { from, to, ...(brings !== undefined && { brings }), ...(lets !== undefined && { lets }) };
+            const main: SupplyMove = { from, to, ...(brings !== undefined && { brings }), ...(lets !== undefined && { lets }) };
+            return extra ? [main, extra] : [main];
         }),
         ...machines.flatMap((m): SupplyMove[] => {
             if (m.result_target?.type !== "chest") return [];
@@ -303,20 +429,25 @@ export function unsourcedContainersProblem(config: ContainerSupplyConfig): strin
     ];
 
     const result_targets = new Set(machines.flatMap(m => m.result_target?.type === "chest" ? [m.result_target.id] : []));
+    // Keep the simulator's more exact refusal from `validateConfig` ("Machine <id> places its results into infinity chest / buffer chest <id>. The clock generator cannot clock that yet.").
     const unsourced = unsourcedContainers(containers, moves, named, spoilOf).filter(({ id, kind }) => {
         const chest = chest_by_id.get(id)!;
         return !(result_targets.has(id) && (chest.type === "infinity-chest" && kind === "nothing" || chest.type === "buffer-chest"));
     });
     if (unsourced.length === 0) return null;
-    return unsourced.map(({ id, kind, reason }) => {
+    return unsourced.map(({ id, kind, reason, source_entity }) => {
         const chest = chest_by_id.get(id)!;
         if (chest.type === "rocket-silo" && kind === "nothing") {
             const silo_problem = removedCargoProblem(config.inserters, id);
             if (silo_problem !== null) return silo_problem;
         }
         const label = chest.type === "infinity-chest" ? `Infinity chest ${chest.id}` : chestName(chest.type, chest.id);
-        const final_reason: ContainerSupplyReason | undefined = reason
-            ?? (chest.type === "infinity-chest" && kind === "sourced" ? "empty-infinity" : undefined);
-        return containerSupplyMessage(label, kind, final_reason);
+        const final_reason: ContainerSupplyReason | undefined = reason === "slots-reject" && chest.type === "buffer-chest"
+            ? "item-reject"
+            : reason
+                ?? (chest.type === "infinity-chest" && kind === "sourced" ? "empty-infinity"
+                    : chest.type === "rocket-silo" && kind === "sourced" ? "empty-silo" : undefined);
+        const source_name = reason === "unsimulated-belt-item" && source_entity !== undefined ? `Belt ${source_entity}` : undefined;
+        return containerSupplyMessage(label, kind, final_reason, source_name);
     }).join(" ");
 }

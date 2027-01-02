@@ -1127,9 +1127,14 @@ describe("a belt pickup into a chest", () => {
                 expect(thrown).toBeInstanceOf(Error);
                 if (thrown instanceof Error) {
                     expect(thrown.message).toBe(
-                        "Chest 1 is emptied, and its open slots accept nothing that is brought. Open a slot or change its slot filters, or remove the inserter that empties it.",
+                        "Chest 1 is emptied, and its item setting accepts nothing that is brought. Change its item or what fills it, or remove the inserter that empties it.",
                     );
                 }
+            });
+
+            it("keeps BeltPickupSinkError ahead of the unsimulated belt item message when a whitelist misses every lane", () => {
+                const config = throughChest(steel48, { lanes: [lane, lane], filters: [itemRef("copper-plate")] });
+                expect(throwsOf(() => assertInsertersInScope(config))).toBeInstanceOf(BeltPickupSinkError);
             });
 
             it("admits a blacklisted pickup into an unused chest", () => {

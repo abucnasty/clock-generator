@@ -160,14 +160,24 @@ describe("container supply: multi-taker empty chests, filtered cars, oracle, and
             source_entity?: number;
         };
 
+        type OracleOrigin = {
+            reason: "unsimulated-source" | "unsimulated-belt-item" | "unsimulated-drill-item" | "unknown-source";
+            source_entity?: number;
+        };
+
         const runOracle = (
             nodes: ReadonlyMap<number, OracleContainer>,
             edges: readonly OracleMove[],
         ): { refused: UnsourcedContainer[]; has_ring: boolean } => {
-            const propagate = (only_simulated: boolean): Map<number, Set<string>> => {
+            const propagate = (
+                only_simulated: boolean,
+                baseline?: ReadonlyMap<number, Set<string>>,
+            ): { bags: Map<number, Set<string>>; origins: Map<number, Map<string, OracleOrigin>> } => {
                 const bags = new Map<number, Set<string>>();
+                const origins = new Map<number, Map<string, OracleOrigin>>();
                 for (const [id, node] of nodes) {
                     bags.set(id, node.kind === "itself" ? new Set(node.gives) : new Set());
+                    origins.set(id, new Map());
                 }
                 let moved = true;
                 while (moved) {
@@ -177,26 +187,44 @@ describe("container supply: multi-taker empty chests, filtered cars, oracle, and
                         if (edge.to === null) continue;
                         const dest = nodes.get(edge.to);
                         if (!dest || dest.kind !== "sourced") continue;
-                        const src_bag = edge.from !== null && nodes.has(edge.from) ? bags.get(edge.from)! : edge.brings;
+                        const from_node = edge.from !== null && nodes.has(edge.from) ? edge.from : null;
+                        const src_bag = from_node !== null ? bags.get(from_node)! : edge.brings;
                         for (const token of src_bag) {
-                            if (edge.lets.has(token) && dest.accepts.has(token) && !bags.get(edge.to)!.has(token)) {
+                            if (!edge.lets.has(token) || !dest.accepts.has(token)) continue;
+                            if (!bags.get(edge.to)!.has(token)) {
                                 bags.get(edge.to)!.add(token);
                                 moved = true;
+                            }
+                            if (baseline && !baseline.get(edge.to)!.has(token)) {
+                                const orig: OracleOrigin | undefined = !edge.simulated
+                                    ? (edge.source_entity !== undefined
+                                        ? { reason: "unsimulated-source", source_entity: edge.source_entity }
+                                        : { reason: "unknown-source" })
+                                    : (from_node !== null && !baseline.get(from_node)!.has(token)
+                                        ? origins.get(from_node)!.get(token)
+                                        : undefined);
+                                if (orig) {
+                                    const prev = origins.get(edge.to)!.get(token);
+                                    if (!prev || (prev.source_entity === undefined && orig.source_entity !== undefined)) {
+                                        origins.get(edge.to)!.set(token, orig);
+                                        moved = true;
+                                    }
+                                }
                             }
                         }
                     }
                 }
-                return bags;
+                return { bags, origins };
             };
 
-            const run1 = propagate(true);
+            const { bags: run1 } = propagate(true);
             const open: number[] = [];
             for (const id of nodes.keys()) {
                 const emptied = edges.some(e => e.from === id);
                 if (emptied && run1.get(id)!.size === 0) open.push(id);
             }
             if (open.length === 0) return { refused: [], has_ring: false };
-            const run2 = propagate(false);
+            const { bags: run2, origins: origins2 } = propagate(false, run1);
             const open_set = new Set(open);
 
             // Directed edges among open nodes that could transfer at least one token from U (or originate at a "nothing" node).
@@ -242,7 +270,10 @@ describe("container supply: multi-taker empty chests, filtered cars, oracle, and
                     });
                     const with_src = feeders.find(e => e.source_entity !== undefined);
                     if (with_src) return { id, kind: "sourced", reason: "unsimulated-source", source_entity: with_src.source_entity };
-                    if (feeders.length > 0) return { id, kind: "sourced", reason: "unknown-source" };
+                    const prop_vals = [...origins2.get(id)!.values()];
+                    const prop_named = prop_vals.find(o => o.source_entity !== undefined);
+                    if (prop_named) return { id, kind: "sourced", reason: prop_named.reason, source_entity: prop_named.source_entity };
+                    if (feeders.length > 0 || prop_vals.length > 0) return { id, kind: "sourced", reason: "unknown-source" };
                     return { id, kind: "sourced" };
                 }
                 const any_brought = edges.some(e => {
@@ -360,6 +391,26 @@ describe("container supply: multi-taker empty chests, filtered cars, oracle, and
                     ...(!simulated && { simulated: false }),
                     ...(source_entity !== undefined && { source_entity }),
                 });
+
+                // Also exercise paired run-1 and run-2 moves from the same external source (as belt and quality-drill moves do).
+                if (simulated && from === null && to !== null && nextInt(3) === 0) {
+                    const paired_source = 700 + e;
+                    oracle_edges.push({
+                        from: null,
+                        to,
+                        brings: new Set(UNIVERSE.map(keyOf)),
+                        lets: oracle_lets,
+                        simulated: false,
+                        source_entity: paired_source,
+                    });
+                    fn_moves.push({
+                        from: null,
+                        to,
+                        ...(fnLets !== undefined && { lets: fnLets }),
+                        simulated: false,
+                        source_entity: paired_source,
+                    });
+                }
             }
 
             const { refused: expected, has_ring } = runOracle(oracle_nodes, oracle_edges);
@@ -510,7 +561,34 @@ describe("container supply: multi-taker empty chests, filtered cars, oracle, and
         expect(bio_bl.read.status).toBe("ready");
         expect(bio_bl.build.unsourced_chests).toBeUndefined();
         const bio_bl_cfg = configFromBuild(bio_bl.build, itemRef("nutrients"));
-        expect(unsourcedContainersProblem(bio_bl_cfg)).toMatch(/its open slots accept nothing that is brought/);
+        expect(unsourcedContainersProblem(bio_bl_cfg)).toMatch(/its item setting accepts nothing that is brought/);
         expect(() => assertBuildChecks(bio_bl_cfg)).toThrow(/filter_mode.*"blacklist".*is refused/);
+    });
+
+    it("solves a 500-container reverse chain and a 500-container unfilled ring in linear time", () => {
+        const count = 500;
+        const plate = itemRef("iron-plate");
+        const chain_containers = new Map<number, ContainerSupply>();
+        chain_containers.set(1, { kind: "itself", gives: new ItemSet([plate]) });
+        for (let i = 2; i <= count; i += 1) chain_containers.set(i, { kind: "sourced", mayEnter: () => true });
+        const chain_moves: SupplyMove[] = [];
+        for (let i = count; i >= 2; i -= 1) chain_moves.push({ from: i - 1, to: i });
+        chain_moves.push({ from: count, to: null });
+
+        const ring_containers = new Map<number, ContainerSupply>();
+        for (let i = 1; i <= count; i += 1) ring_containers.set(i, { kind: "sourced", mayEnter: () => true });
+        const ring_moves: SupplyMove[] = [];
+        for (let i = 1; i <= count; i += 1) ring_moves.push({ from: i, to: i === count ? 1 : i + 1 });
+
+        const t0 = performance.now();
+        expect(unsourcedContainers(chain_containers, chain_moves, [plate])).toEqual([]);
+        const chain_ms = performance.now() - t0;
+
+        const t1 = performance.now();
+        expect(unsourcedContainers(ring_containers, ring_moves, [plate]).length).toBe(count);
+        const ring_ms = performance.now() - t1;
+
+        expect(chain_ms).toBeLessThan(25);
+        expect(ring_ms).toBeLessThan(25);
     });
 });

@@ -10,7 +10,7 @@ import {
     type SupplyMove,
 } from "../config/container-supply";
 import type { FactorioData } from "../data/factorio-data-types";
-import { ItemSet, type ItemQuality, type ItemRef } from "../data/item-ref";
+import { ITEM_QUALITIES, ItemSet, itemRef, type ItemQuality, type ItemRef } from "../data/item-ref";
 import { byNumber, own } from "./assemble-data";
 import { ofKind, type BuildEntity } from "./build-entity";
 import { filterLetsThrough, recipeItems, requestsOf, resolveInserterFilters, type BuildFlows, type FlowsData } from "./flows-helpers";
@@ -35,6 +35,8 @@ interface UnsourcedChestsInput {
     line_of_piece: ReadonlyMap<number, number>;
     left_out_inserters: readonly { entity_number: number; end: "pickup" | "drop" }[];
     held_inserters: ReadonlySet<number>;
+    not_clocked?: readonly { entity_number: number; code: string }[];
+    quality_module_owners?: readonly number[];
     data: FactorioData;
 }
 
@@ -113,7 +115,7 @@ export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_ches
     const {
         world, geometry, entity_of, flows, flows_data, inserter_filters,
         chest_overrides, throttle_chests, throttle_inserters, omitted_supplies, omitted_supply_chests,
-        stated_empty_lines, line_of_piece, left_out_inserters, held_inserters, data,
+        stated_empty_lines, line_of_piece, left_out_inserters, held_inserters, not_clocked, quality_module_owners, data,
     } = input;
 
     const containerSlots = (type: ChestConfig["type"], quality: string) => scaledSlots(own(data.container, type), quality, data, Infinity);
@@ -157,41 +159,73 @@ export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_ches
         return machinePossibleItems(results, ingredients, own(data.crafting_machine, entity.prototype), spoilOf);
     };
 
+    const waiting_recipe = new Set(
+        (not_clocked ?? [])
+            .filter(m => m.code === "machine:no-recipe" || m.code === "furnace:no-product" || m.code === "circuit:wired-recipe")
+            .map(m => m.entity_number),
+    );
+    const quality_owners = new Set(quality_module_owners ?? []);
+    const has_unknown_entity = world.entities.some(e => e.prototype === null);
     const left_out_pickup = new Set(
         left_out_inserters.filter(e => e.end === "pickup" && !held_inserters.has(e.entity_number)).map(e => e.entity_number),
     );
     const moves: SupplyMove[] = [
         ...[...geometry.ends].sort((a, b) => byNumber(a.inserter, b.inserter)).flatMap((end): SupplyMove[] => {
             if (end.sink === null || omitted_supplies.has(end.inserter) || throttle_inserters.has(end.inserter)) return [];
-            const simulated = !left_out_pickup.has(end.inserter);
+            const waiting_machine = end.source?.target === "machine" && waiting_recipe.has(end.source.entity_number);
+            const simulated = waiting_machine || !left_out_pickup.has(end.inserter);
             const from = end.source?.target === "chest" && containers.has(end.source.entity_number) ? end.source.entity_number : null;
             const to = end.sink.target === "chest" && containers.has(end.sink.entity_number) ? end.sink.entity_number : null;
             const filter = inserter_filters.get(end.inserter);
             const lets = filter ? (item: ItemRef) => filterLetsThrough(filter, item) : undefined;
             let brings: Iterable<ItemRef> | undefined;
-            if (from === null && end.source !== null) {
-                if (end.source.target === "belt") {
-                    const line = line_of_piece.get(end.source.entity_number);
-                    if (line !== undefined && stated_empty_lines.has(line)) brings = [];
-                    else if (line !== undefined && !open_belt_lines.has(line)) {
-                        const line_items = items_of_line.get(line);
-                        if (line_items && line_items.size > 0) brings = line_items;
+            let extra: SupplyMove | undefined;
+            let belt_line: number | undefined;
+            if (from === null) {
+                if (end.source === null) {
+                    if (!has_unknown_entity) brings = [];
+                } else if (end.source.target === "belt") {
+                    belt_line = line_of_piece.get(end.source.entity_number);
+                    if (belt_line !== undefined && stated_empty_lines.has(belt_line)) brings = [];
+                    else if (belt_line !== undefined && !open_belt_lines.has(belt_line)) {
+                        const line_items = items_of_line.get(belt_line);
+                        if (line_items && line_items.size > 0) {
+                            if (simulated) {
+                                brings = line_items;
+                                if (to !== null && lets !== undefined && ![...line_items].some(lets)) {
+                                    extra = { from: null, to, lets, simulated: false, source_entity: belt_line, unsimulated_reason: "unsimulated-belt-item" };
+                                }
+                            }
+                        }
                     }
                 } else if (end.source.target === "machine") {
                     brings = machineProducts(end.source.entity_number);
                 }
             }
-            return [{
+            const unsim_source = end.source === null ? undefined : (belt_line ?? end.source.entity_number);
+            const main: SupplyMove = {
                 from,
                 to,
                 ...(brings !== undefined && { brings }),
                 ...(lets !== undefined && { lets }),
-                ...(!simulated && { simulated: false, ...(end.source !== null && { source_entity: end.source.entity_number }) }),
-            }];
+                ...(!simulated && {
+                    simulated: false,
+                    ...(unsim_source !== undefined && { source_entity: unsim_source }),
+                    ...(end.source?.target === "belt" && { unsimulated_reason: "unsimulated-belt-item" as const }),
+                }),
+            };
+            return extra ? [main, extra] : [main];
         }),
-        ...flows.drills.flatMap((d): SupplyMove[] =>
-            d.target?.kind === "chest" ? [{ from: null, to: d.target.entity_number, ...(d.ore && { brings: [d.ore.item] }) }] : [],
-        ),
+        ...flows.drills.flatMap((d): SupplyMove[] => {
+            if (d.target?.kind !== "chest") return [];
+            const main: SupplyMove = { from: null, to: d.target.entity_number, ...(d.ore && { brings: [d.ore.item] }) };
+            if (!d.ore || !quality_owners.has(d.entity_number)) return [main];
+            const qi = ITEM_QUALITIES.indexOf(d.ore.item.quality);
+            const higher = qi >= 0 ? ITEM_QUALITIES.slice(qi + 1).map(q => itemRef(d.ore!.item.name, q)) : [];
+            return higher.length > 0
+                ? [main, { from: null, to: d.target.entity_number, brings: higher, simulated: false, source_entity: d.entity_number, unsimulated_reason: "unsimulated-drill-item" }]
+                : [main];
+        }),
         ...flows.recyclers.flatMap((r): SupplyMove[] => {
             if (r.target?.kind !== "chest") return [];
             const brings = machineProducts(r.entity_number);
@@ -201,6 +235,7 @@ export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_ches
 
     const loader_fed = new Set(world.pieces.flatMap(p => p.kind === "loader" && p.end === "input" && p.loader?.chest != null ? [p.loader.chest] : []));
     const recycler_targets = new Set(flows.recyclers.flatMap(r => r.target?.kind === "chest" ? [r.target.entity_number] : []));
+    // Keep the simulator's more exact refusal from `validateConfig` ("Machine <id> places its results into infinity chest <id>. The clock generator cannot clock that yet.") and the rocket silo's continuous-removal message.
     const found = unsourcedContainers(containers, moves, named, spoilOf)
         .filter(({ id, kind }) => {
             const proto = world.entity(id)?.prototype;
@@ -212,7 +247,8 @@ export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_ches
             if (reason !== undefined) return { entity_number: id, kind, reason, ...(source_entity !== undefined && { source_entity }) };
             const final_reason: ContainerSupplyReason | undefined = kind === "sourced" && loader_fed.has(id)
                 ? "loader"
-                : kind === "sourced" && proto === "infinity-container" ? "empty-infinity" : undefined;
+                : kind === "sourced" && proto === "infinity-container" ? "empty-infinity"
+                    : kind === "sourced" && proto === "rocket-silo" ? "empty-silo" : undefined;
             return { entity_number: id, kind, ...(final_reason !== undefined && { reason: final_reason }) };
         })
         .sort((a, b) => byNumber(a.entity_number, b.entity_number));
