@@ -1,9 +1,9 @@
+import { DRAWING, LAYOUT_GROUND, LAYOUT_MARKS } from '@/theme/layoutColors';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useMediaQuery } from '@mui/material';
 import { laneTracksOf, pieceTrackOf, type PieceTrack } from '@/utils/layoutBeltArt';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { contextOf } from '@/utils/layoutCanvas';
-import { LAYOUT_GROUND, LAYOUT_MARKS } from '@/utils/layoutColours';
 import { RUN } from '@/utils/layoutPainter';
 import type { RouteCamera, ViewSize } from '@/utils/layoutRouteCamera';
 import { footprintOf, type RoutePiece, type TileRect } from '@/utils/layoutRouteScene';
@@ -97,7 +97,7 @@ function paintRouteArrows(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, 
         ctx.strokeStyle = UNDER;
         ctx.stroke();
         ctx.lineWidth = Math.max(1, 2.5 * unit);
-        ctx.strokeStyle = '#ffffff';
+        ctx.strokeStyle = DRAWING.text;
         ctx.stroke();
     }
 
@@ -245,7 +245,7 @@ function paintRoute(ctx: CanvasRenderingContext2D, route: BeltTraceRoute, active
         if (drew_stops) {
             ctx.lineCap = 'round';
             stroked(5, UNDER);
-            stroked(2.5, '#f59e0b');
+            stroked(2.5, DRAWING.route);
         }
     }
 

@@ -13,7 +13,7 @@
   // The files below hold exports that only tests read, each with its reason. A dead export in a file not listed fails the check.
   "ignoreIssues": {
     // ITEM_COLOR_COUNT: only a test reads it, and it needs the private ITEM_COLORS
-    "src/components/colors.ts": ["exports"],
+    "src/theme/chartColors.ts": ["exports"],
     // GenerationState: only WorkflowBar.test.tsx takes it from here, as lint forbids it the file inside the feature
     "src/features/generation/index.ts": ["types"],
     // rankOrderOf: only tests outside the feature take it from here, as lint forbids them the file inside it

@@ -728,9 +728,9 @@ async function checkFurnace(browser, url) {
         await diagnostics.getByRole('heading', {name: 'Fuel timeline'}).waitFor();
         await diagnostics.getByRole('button', {name: 'Close', exact: true}).click();
         await page.getByRole('button', {name: 'Activity', exact: true}).click();
-        await page.getByText(/One modelled copy · blueprint clock, including circuit latency/).waitFor();
-        await page.getByRole('group', {name: 'Simulation shown in the timelines'}).getByRole('button', {name: 'Plan'}).click();
-        await page.getByText(/One modelled copy · planning controls/).waitFor();
+        await page.getByRole('button', {name: 'Activity', exact: true, pressed: true}).waitFor();
+        await page.locator('[data-row]').first().waitFor();
+        if (await page.getByRole('button', {name: 'Plan', exact: true}).count()) throw new Error('Unexpected planning replay');
 
         // A new page cannot show a previously generated clock on a refused build.
         await page.goto(url);
@@ -739,7 +739,7 @@ async function checkFurnace(browser, url) {
                 rules: [{left: {type: 'CONSTANT', value: 1}, operator: '>', right: {type: 'CONSTANT', value: 0}}]}}}})});
         await page.getByRole('button', {name: 'Check only', exact: true}).click();
         await page.getByText('Choose another mode for inserter 2: it uses a Conditional rule. The clock generator cannot clock that yet.').first().waitFor();
-        console.log('  Checked inferred coal, fuel levels, clock and plan timelines, and conditional refusal');
+        console.log('  Checked inferred coal, fuel levels, blueprint activity, and conditional refusal');
         return [];
     } catch (error) {
         return [`furnace: ${await failure(page, error)}\n${(await page.locator('body').innerText()).slice(-3500)}`];
@@ -983,7 +983,7 @@ async function phoneResultsAt(browser, url, viewport) {
     });
     const A7 = s => check('A7', s, async () => {
         const out = [];
-        for (const [name, locator] of [['Diagnostics', page.locator('[aria-label="Diagnostics"]')], ['Read this as text', page.locator('[data-read-as-text]')], ['Install guide', page.getByRole('button', { name: 'Install guide' })]]) {
+        for (const [name, locator] of [['Diagnostics', page.locator('[aria-label="Diagnostics"]')], ['Install guide', page.getByRole('button', { name: 'Install guide' })]]) {
             await fingerReach(page, locator).catch(error => out.push(`${name}: ${error.message.split('\n')[0]}`));
         }
         return out;
@@ -1059,7 +1059,7 @@ async function phoneResultsAt(browser, url, viewport) {
     const A23 = s => check('A23', s, () => page.evaluate(canvasSelector => {
         const out = [];
         const now = document.querySelector('[data-on-now]').getBoundingClientRect();
-        if (now.width < window.innerWidth - 64) out.push(`"On at tick" is ${now.width.toFixed(0)} px wide on a ${window.innerWidth} px screen`);
+        if (now.width < window.innerWidth - 64) out.push(`"Enabled summary" is ${now.width.toFixed(0)} px wide on a ${window.innerWidth} px screen`);
         const canvas = document.querySelector(canvasSelector).getBoundingClientRect();
         for (const chip of document.querySelectorAll('[data-test-chip]')) {
             const r = chip.getBoundingClientRect();
@@ -1163,19 +1163,21 @@ async function phoneResultsAt(browser, url, viewport) {
         });
 
         await state('text', async () => {
+            const dialog = page.getByRole('dialog', { name: /^Diagnostics/ });
+            await fingerTap(page, page.getByRole('button', { name: 'Diagnostics', exact: true }));
+            await dialog.waitFor({ state: 'visible', timeout: 5_000 });
             await check('A21', 'text', async () => {
-                const button = page.locator('[data-read-as-text]');
-                await fingerTap(page, button);
                 const out = [];
-                if (await button.getAttribute('aria-expanded') !== 'true') out.push('Read this as text did not open');
-                const panel = await rectOf(page, '[data-text-panel]');
-                if (!panel || panel.height === 0) out.push('the text panel is not visible');
-                else if (panel.clientHeight < Math.min(panel.scrollHeight, 120)) out.push(`the text panel shows ${panel.clientHeight} of ${panel.scrollHeight} px`);
+                for (const name of ['Copy report', 'Download .txt']) {
+                    await fingerReach(page, dialog.getByRole('button', { name, exact: true }))
+                        .catch(error => out.push(`${name}: ${error.message.split('\n')[0]}`));
+                }
                 return out;
             });
             await A1('text');
             await shoot('text');
-            await fingerTap(page, page.locator('[data-read-as-text]'));
+            await fingerTap(page, dialog.getByRole('button', { name: 'Close', exact: true }));
+            await dialog.waitFor({ state: 'hidden', timeout: 5_000 });
         });
 
         await state('install', async () => {

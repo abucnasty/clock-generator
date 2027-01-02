@@ -1,4 +1,3 @@
-import { type ReactNode, useState } from 'react';
 import { Box, Typography } from '@mui/material';
 import {
     PRISM_1_0_PRICES,
@@ -12,10 +11,10 @@ import {
     type PrismPriceRule,
     type PrismUnpricedItemId,
 } from 'clock-generator/light';
-import { Disclosure } from '@/controls/Disclosure';
 import { formatNumberText } from '@/utils/numberText';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
+import { prismUncertaintyDisplayOf, type PrismUncertaintyDisplay } from '../rankingModelDisplay';
 import { rankOrderOf } from '../recommendedClock';
 import type { ClockTableRow } from '../table/clockTable';
 
@@ -278,39 +277,49 @@ export interface PrismCostDetailsProps {
     alternatives: readonly ClockAlternativeView[];
     table_rows: readonly ClockTableRow[];
     uncertainty: PrismPickUncertainty | null;
-    /** Everything open at the full width and height, under a heading, for a dialog that scrolls as a whole */
-    expanded?: boolean;
 }
 
-interface CostSectionProps {
-    /** No line to unfold: the children stand there as they are */
-    expanded: boolean;
-    summary: string;
-    open: boolean;
-    onToggle(open: boolean): void;
-    divided?: boolean;
-    children: ReactNode;
-    [data_attribute: `data-${string}`]: string | undefined;
+function PrismReasons({ uncertainty, doubt, table_rows }: {
+    uncertainty: PrismPickUncertainty;
+    doubt: PrismUncertaintyDisplay;
+    table_rows: readonly ClockTableRow[];
+}) {
+    return <Box role="note" aria-label="Why Prism marks this pick uncertain" data-prism-uncertainty-reasons={doubt.cause}>
+        <Typography variant="body2" sx={{ fontSize: 12.5, color: 'var(--studio-text)' }}>
+            <strong>{clockLabelOf(uncertainty.pick_index, table_rows).full}.</strong> {doubt.explanation}
+        </Typography>
+        <Box component="ul" sx={{ m: 0, mt: 0.45, pl: 2.25, display: 'grid', gap: 0.25, fontSize: 12, color: 'var(--studio-detail)' }}>
+            {uncertainty.price_uncertain && uncertainty.turning_rivals.map(reversal => {
+                const rival = clockLabelOf(reversal.rival_index, table_rows);
+                return (
+                    <Box component="li" key={reversal.rival_index} data-uncertainty-reason="price">
+                        {formatReversalSentence(reversal, rival.full)}
+                    </Box>
+                );
+            })}
+            {uncertainty.unpriced_differences.length > 0 && (
+                <Box component="li" data-uncertainty-reason="unpriced">
+                    Unpriced differences against {uncertainty.unpriced_comparison_index !== null ? clockLabelOf(uncertainty.unpriced_comparison_index, table_rows).full : 'the compared clock'}:{' '}
+                    {uncertainty.unpriced_differences.map((item, idx) => {
+                        const decimals = unpricedDecimalsFor(item.pick_count, item.compared_count);
+                        const diff = formatUnpricedDiff(item.pick_count - item.compared_count, item.id, item.unit, decimals);
+                        const same_text = formatCount(item.pick_count, item.id, item.unit, decimals) === formatCount(item.compared_count, item.id, item.unit, decimals);
+                        return (
+                            <span key={item.id}>
+                                {idx > 0 ? ', ' : ''}
+                                <strong>{item.label}</strong> ({formatCount(item.pick_count, item.id, item.unit, decimals)} vs {formatCount(item.compared_count, item.id, item.unit, decimals)}
+                                {same_text && diff.text !== 'same' ? `, diff ${diff.text}` : ''})
+                            </span>
+                        );
+                    })}
+                    .
+                </Box>
+            )}
+        </Box>
+    </Box>;
 }
 
-function CostSection({ expanded, divided = false, children, ...disclosure }: CostSectionProps) {
-    const border = divided ? { borderTop: CELL_BORDER } : undefined;
-    if (expanded) return <Box sx={border}>{children}</Box>;
-    return (
-        <Disclosure
-            {...disclosure}
-            sx={{ ...border, '& summary': { fontWeight: 600, fontSize: 13, color: 'var(--studio-title)', py: 0.45 } }}
-        >
-            {children}
-        </Disclosure>
-    );
-}
-
-/**
- * Prism 1.0 cost breakdown, side-by-side comparison, uncertainty explanation and approved limits: folded and compact in
- * Results, or `expanded` in Diagnostics.
- * Reads engine estimates and uncertainty directly without starting worker work or inventing missing zeroes.
- */
+/** Show Prism's stored estimates, uncertainty and limits in Diagnostics without requesting new simulations. */
 export function PrismCostDetails({
     selected,
     selected_index,
@@ -319,10 +328,7 @@ export function PrismCostDetails({
     alternatives,
     table_rows,
     uncertainty,
-    expanded = false,
 }: PrismCostDetailsProps) {
-    const [cost_open, setCostOpen] = useState(false);
-    const [limits_open, setLimitsOpen] = useState(false);
     const a_estimate = selected.prism_estimate ?? null;
     const a_label = clockLabelOf(selected_index, table_rows);
     const ref = resolveComparison(selected_index, compared, compared_index, alternatives, table_rows, uncertainty);
@@ -330,365 +336,240 @@ export function PrismCostDetails({
     const ref_estimate = ref?.clock.prism_estimate ?? null;
     const source_estimate = a_estimate ?? ref_estimate;
     const both_estimated = a_estimate !== null && ref_estimate !== null;
-    const show_doubt = uncertainty !== null && uncertainty.uncertain && uncertainty.pick_index === selected_index;
-    const has_price = show_doubt && uncertainty.price_uncertain;
-    const has_unpriced = show_doubt && uncertainty.unpriced_differences.length > 0;
-    const doubt_cause = has_price && has_unpriced ? 'both' : has_price ? 'prices' : 'unpriced';
+    const doubt = prismUncertaintyDisplayOf(uncertainty, selected_index)
+        ?? (compared && compared_index != null ? prismUncertaintyDisplayOf(uncertainty, compared_index) : null);
     const max_part_ns = source_estimate ? Math.max(0, ...source_estimate.parts.map(part => part.ns_per_tick)) : 0;
 
-    // only a part with a scroll area of its own needs a stop of the Tab key
-    const scroll_tab_stop = expanded ? undefined : 0;
-
     return (
-        <Box data-prism-details={expanded ? 'expanded' : ''} sx={{ display: 'grid', gridTemplateColumns: expanded ? 'minmax(0, 1fr)' : undefined, gap: expanded ? 1 : 0.5, mb: expanded ? 0 : 0.65, flexShrink: 0 }}>
-            {expanded && <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 700, color: 'var(--studio-title)' }}>Estimated cost</Typography>}
-            {show_doubt && (
-                <Box
-                    role="note"
-                    aria-label="Why Prism marks this pick uncertain"
-                    data-prism-uncertainty-reasons={doubt_cause}
-                    data-prism-scroll-region=""
-                    tabIndex={scroll_tab_stop}
-                    sx={theme => ({
-                        px: 1.25,
-                        py: 0.65,
-                        borderRadius: '6px',
-                        border: '1px solid color-mix(in srgb, var(--studio-warning) 42%, transparent)',
-                        borderLeft: '3px solid var(--studio-warning)',
-                        bgcolor: 'color-mix(in srgb, var(--studio-warning) 9%, transparent)',
-                        ...(!expanded && { maxHeight: 'min(18vh, 130px)', overflowY: 'auto', overscrollBehavior: 'contain' }),
-                        ...SCROLL_REGION_FOCUS_SX,
-                        [theme.breakpoints.down('md')]: { maxHeight: 'none', overflowY: 'visible' },
-                    })}
-                >
-                    <Typography variant="body2" sx={{ fontSize: 12.5, color: 'var(--studio-text)' }}>
-                        <Box component="strong" sx={{ color: 'var(--studio-warning)' }}>Uncertain pick.</Box>{' '}
-                        {has_price && has_unpriced
-                            ? 'Both alternative price readings and differing unpriced work could change the order.'
-                            : has_price
-                                ? 'Alternative price readings could put another clock first.'
-                                : 'This pick differs in work that Prism does not price.'}
-                    </Typography>
-                    <Box component="ul" sx={{ m: 0, mt: 0.45, pl: 2.25, display: 'grid', gap: 0.25, fontSize: 12, color: 'var(--studio-detail)' }}>
-                        {has_price && uncertainty.turning_rivals.map(reversal => {
-                            const rival = clockLabelOf(reversal.rival_index, table_rows);
-                            return (
-                                <Box component="li" key={reversal.rival_index} data-uncertainty-reason="price">
-                                    {formatReversalSentence(reversal, rival.full)}
-                                </Box>
-                            );
-                        })}
-                        {has_unpriced && (
-                            <Box component="li" data-uncertainty-reason="unpriced">
-                                Unpriced differences against {uncertainty.unpriced_comparison_index !== null ? clockLabelOf(uncertainty.unpriced_comparison_index, table_rows).full : 'the compared clock'}:{' '}
-                                {uncertainty.unpriced_differences.map((item, idx) => {
-                                    const decimals = unpricedDecimalsFor(item.pick_count, item.compared_count);
-                                    const diff = formatUnpricedDiff(item.pick_count - item.compared_count, item.id, item.unit, decimals);
-                                    const same_text = formatCount(item.pick_count, item.id, item.unit, decimals) === formatCount(item.compared_count, item.id, item.unit, decimals);
-                                    return (
-                                        <span key={item.id}>
-                                            {idx > 0 ? ', ' : ''}
-                                            <strong>{item.label}</strong> ({formatCount(item.pick_count, item.id, item.unit, decimals)} vs {formatCount(item.compared_count, item.id, item.unit, decimals)}
-                                            {same_text && diff.text !== 'same' ? `, diff ${diff.text}` : ''})
-                                        </span>
-                                    );
-                                })}
-                                .
-                            </Box>
-                        )}
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1 }}>
+            <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 700, color: 'var(--studio-title)' }}>Estimated cost</Typography>
+            <Box role="region" aria-label="Estimated cost details" sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1.25 }}>
+                {doubt && uncertainty && <PrismReasons uncertainty={uncertainty} doubt={doubt} table_rows={table_rows} />}
+                {source_estimate === null ? (
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+                        <Box component="span" data-cost-badge="missing" sx={BADGE_TONE.missing}>Missing estimate</Box>
+                        <Typography variant="body2" sx={{ fontSize: 12.5, color: 'var(--studio-detail)' }}>
+                            {ref && ref_label
+                                ? `A count required by Prism is missing for both ${a_label.full} and ${ref_label.full} (${ref.role}). Missing counts are never treated as zero, so Prism lists them after estimated clocks in their group.`
+                                : `A count required by Prism is missing for ${a_label.full}. Missing counts are never treated as zero, so Prism lists this clock after estimated clocks in its group.`}
+                        </Typography>
                     </Box>
-                </Box>
-            )}
+                ) : (
+                    <>
+                        <Typography variant="caption" sx={{ fontSize: 12, color: 'var(--studio-quiet)' }}>
+                            Estimated cost in ns/tick for one copy with its own exported clock.
+                            {ref && ref_label && ` Comparing ${a_label.full} with ${ref_label.full} (${ref.role}).`}
+                        </Typography>
 
-            <Box
-                data-prism-disclosures=""
-                sx={theme => ({
-                    bgcolor: 'var(--studio-panel)',
-                    border: '1px solid var(--studio-frame)',
-                    borderRadius: '6px',
-                    px: 1.25,
-                    py: 0.25,
-                    display: 'grid',
-                    gridTemplateColumns: 'minmax(0, 1fr)',
-                    ...(!expanded && { maxHeight: 'clamp(140px, 32vh, 290px)', overflowY: 'auto', overscrollBehavior: 'contain' }),
-                    [theme.breakpoints.down('md')]: { maxHeight: 'none', overflowY: 'visible' },
-                })}
-            >
-                <CostSection
-                    expanded={expanded}
-                    summary="Estimated cost"
-                    open={cost_open}
-                    onToggle={setCostOpen}
-                    data-prism-cost-disclosure=""
-                >
-                    {(expanded || cost_open) && <Box
-                        data-prism-scroll-region=""
-                        role="region"
-                        aria-label="Estimated cost details"
-                        tabIndex={scroll_tab_stop}
-                        sx={{
-                            pb: 1,
-                            pt: 0.35,
-                            display: 'grid',
-                            gap: 1.25,
-                            ...SCROLL_REGION_FOCUS_SX,
-                        }}
-                    >
-                        {source_estimate === null ? (
+                        {a_estimate === null && (
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
                                 <Box component="span" data-cost-badge="missing" sx={BADGE_TONE.missing}>Missing estimate</Box>
-                                <Typography variant="body2" sx={{ fontSize: 12.5, color: 'var(--studio-detail)' }}>
-                                    {ref && ref_label
-                                        ? `A count required by Prism is missing for both ${a_label.full} and ${ref_label.full} (${ref.role}). Missing counts are never treated as zero, so Prism lists them after estimated clocks in their group.`
-                                        : `A count required by Prism is missing for ${a_label.full}. Missing counts are never treated as zero, so Prism lists this clock after estimated clocks in its group.`}
+                                <Typography variant="caption" sx={{ fontSize: 12, color: 'var(--studio-detail)' }}>
+                                    {a_label.full} has no estimate because a required count is missing. Missing counts are never treated as zero, so no difference is shown.
+                                    {ref && ref_label && ` Available evidence for ${ref_label.full} (${ref.role}) is shown below.`}
                                 </Typography>
                             </Box>
-                        ) : (
-                            <>
-                                <Typography variant="caption" sx={{ fontSize: 12, color: 'var(--studio-quiet)' }}>
-                                    Estimated cost in ns/tick for one copy with its own exported clock.
-                                    {ref && ref_label && ` Comparing ${a_label.full} with ${ref_label.full} (${ref.role}).`}
-                                </Typography>
-
-                                {a_estimate === null && (
-                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-                                        <Box component="span" data-cost-badge="missing" sx={BADGE_TONE.missing}>Missing estimate</Box>
-                                        <Typography variant="caption" sx={{ fontSize: 12, color: 'var(--studio-detail)' }}>
-                                            {a_label.full} has no estimate because a required count is missing. Missing counts are never treated as zero, so no difference is shown.
-                                            {ref && ref_label && ` Available evidence for ${ref_label.full} (${ref.role}) is shown below.`}
-                                        </Typography>
-                                    </Box>
-                                )}
-
-                                {ref && ref_label && ref_estimate === null && (
-                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-                                        <Box component="span" data-cost-badge="missing" sx={BADGE_TONE.missing}>Missing estimate</Box>
-                                        <Typography variant="caption" sx={{ fontSize: 12, color: 'var(--studio-detail)' }}>
-                                            {ref_label.full} ({ref.role}) has no estimate because a required count is missing. Missing counts are never treated as zero, so no difference is shown.
-                                        </Typography>
-                                    </Box>
-                                )}
-
-                                <Box
-                                    data-prism-table-scroller=""
-                                    role="region"
-                                    aria-label="Estimated cost comparison table"
-                                    tabIndex={0}
-                                    sx={{
-                                        // holds the hidden caption, which would else stretch the dialog
-                                        position: 'relative',
-                                        overflowX: 'auto',
-                                        ...SCROLL_REGION_FOCUS_SX,
-                                    }}
-                                >
-                                    <Box component="table" sx={TABLE_SX}>
-                                        <caption>Prism 1.0 estimated cost breakdown in ns per tick for one copy</caption>
-                                        <thead>
-                                            <tr>
-                                                <th scope="col">Part</th>
-                                                <th scope="col">{a_label.tag} ns/tick</th>
-                                                {ref && ref_label && <th scope="col">{ref_label.tag} ns/tick</th>}
-                                                {both_estimated && <th scope="col">Difference ({a_label.tag} − {ref_label!.tag})</th>}
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {source_estimate.parts.map(template_part => {
-                                                const a_part = a_estimate?.parts.find(entry => entry.id === template_part.id);
-                                                const ref_part = ref_estimate?.parts.find(entry => entry.id === template_part.id);
-                                                const borrowed_here = Boolean(a_part?.borrowed) || Boolean(ref_part?.borrowed) || template_part.borrowed;
-                                                const borrowed_lines = [
-                                                    ...(a_estimate ? borrowedDetailFor(a_estimate, template_part.id) : []),
-                                                    ...(ref_estimate && ref_label
-                                                        ? borrowedDetailFor(ref_estimate, template_part.id).map(line => `${ref_label.tag}: ${line}`)
-                                                        : []),
-                                                ];
-                                                const diff = a_part && ref_part ? formatNsDiff(a_part.ns_per_tick - ref_part.ns_per_tick) : null;
-                                                const bar_value = a_part?.ns_per_tick ?? ref_part?.ns_per_tick ?? 0;
-                                                const bar_width = max_part_ns > 0 ? Math.max(0, Math.min(100, (bar_value / max_part_ns) * 100)) : 0;
-                                                return (
-                                                    <tr key={template_part.id}>
-                                                        <th scope="row">
-                                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6, flexWrap: 'wrap' }}>
-                                                                <span>{template_part.label}</span>
-                                                                {borrowed_here && (
-                                                                    <Box component="span" data-cost-badge="borrowed" sx={BADGE_TONE.borrowed}>
-                                                                        Borrowed
-                                                                    </Box>
-                                                                )}
-                                                            </Box>
-                                                            <Typography component="div" variant="caption" sx={{ fontSize: 11.5, color: 'var(--studio-quiet)', mt: 0.15 }}>
-                                                                {a_part
-                                                                    ? `${formatCount(a_part.count, a_part.id, a_part.unit)} at ${formatPriceText(a_part.price_ns, a_part.unit)}`
-                                                                    : `${ref_label!.tag}: ${formatCount(ref_part!.count, ref_part!.id, ref_part!.unit)} at ${formatPriceText(ref_part!.price_ns, ref_part!.unit)}`}
-                                                                {template_part.alternative_price_ns !== null && ` · other reading: ${formatNumberText(template_part.alternative_price_ns)} ns`}
-                                                                {a_part && ref_part && Math.abs(ref_part.count - a_part.count) > 1e-9 && ` · ${ref_label!.tag}: ${formatCount(ref_part.count, ref_part.id, ref_part.unit)}`}
-                                                            </Typography>
-                                                            {borrowed_lines.map(line => (
-                                                                <Typography key={line} component="div" variant="caption" sx={{ fontSize: 11, color: 'var(--studio-other-text)' }}>
-                                                                    {line}
-                                                                </Typography>
-                                                            ))}
-                                                            {bar_width > 0 && (
-                                                                <Box aria-hidden="true" sx={{ height: 4, mt: 0.35, width: `${bar_width}%`, bgcolor: 'var(--studio-other)', borderRadius: '0 2px 2px 0' }} />
-                                                            )}
-                                                        </th>
-                                                        <td style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums', color: a_part ? undefined : 'var(--studio-danger)' }}>
-                                                            {a_part ? formatNumberText(a_part.ns_per_tick) : 'Missing'}
-                                                        </td>
-                                                        {ref && (
-                                                            <td style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums', color: ref_part ? undefined : 'var(--studio-danger)' }}>
-                                                                {ref_part ? formatNumberText(ref_part.ns_per_tick) : 'Missing'}
-                                                            </td>
-                                                        )}
-                                                        {both_estimated && (
-                                                            <td style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums', color: diff?.color }}>
-                                                                {diff?.text ?? '—'}
-                                                            </td>
-                                                        )}
-                                                    </tr>
-                                                );
-                                            })}
-                                        </tbody>
-                                        <tfoot>
-                                            {(() => {
-                                                const total_diff = both_estimated ? formatNsDiff(a_estimate.ns_per_tick - ref_estimate.ns_per_tick) : null;
-                                                return (
-                                                    <tr>
-                                                        <th scope="row">Total of priced costs (ns/tick)</th>
-                                                        <td style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums', color: a_estimate ? undefined : 'var(--studio-danger)' }}>
-                                                            {a_estimate ? formatNumberText(a_estimate.ns_per_tick) : 'Missing estimate'}
-                                                        </td>
-                                                        {ref && (
-                                                            <td style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums', color: ref_estimate ? undefined : 'var(--studio-danger)' }}>
-                                                                {ref_estimate ? formatNumberText(ref_estimate.ns_per_tick) : 'Missing estimate'}
-                                                            </td>
-                                                        )}
-                                                        {both_estimated && (
-                                                            <td style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums', color: total_diff?.color }}>
-                                                                {total_diff?.text}
-                                                            </td>
-                                                        )}
-                                                    </tr>
-                                                );
-                                            })()}
-                                        </tfoot>
-                                    </Box>
-                                </Box>
-
-                                <Box data-prism-unpriced-section="" sx={{ display: 'grid', gap: 0.4 }}>
-                                    <Typography variant="subtitle2" component="h4" sx={{ fontSize: 12.5, fontWeight: 700, color: 'var(--studio-title)' }}>
-                                        Unpriced work (not in total)
-                                    </Typography>
-                                    <Typography variant="caption" sx={{ fontSize: 11.5, color: 'var(--studio-quiet)' }}>
-                                        These items have no measured price in Prism 1.0. They are never added to the total or treated as free.
-                                    </Typography>
-                                    <Box
-                                        data-prism-table-scroller=""
-                                        role="region"
-                                        aria-label="Unpriced work comparison table"
-                                        tabIndex={0}
-                                        sx={{
-                                            // holds the hidden caption, which would else stretch the dialog
-                                            position: 'relative',
-                                            overflowX: 'auto',
-                                            ...SCROLL_REGION_FOCUS_SX,
-                                        }}
-                                    >
-                                        <Box component="table" sx={TABLE_SX}>
-                                            <caption>Unpriced items excluded from the Prism 1.0 total</caption>
-                                            <thead>
-                                                <tr>
-                                                    <th scope="col">Unpriced item</th>
-                                                    <th scope="col">{a_label.tag}</th>
-                                                    {ref && ref_label && <th scope="col">{ref_label.tag}</th>}
-                                                    {both_estimated && <th scope="col">Difference</th>}
-                                                    <th scope="col">Cost</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {source_estimate.unpriced.map(template_item => {
-                                                    const a_item = a_estimate?.unpriced.find(entry => entry.id === template_item.id);
-                                                    const ref_item = ref_estimate?.unpriced.find(entry => entry.id === template_item.id);
-                                                    const decimals = a_item && ref_item ? unpricedDecimalsFor(a_item.count, ref_item.count) : 2;
-                                                    const diff = a_item && ref_item
-                                                        ? formatUnpricedDiff(a_item.count - ref_item.count, template_item.id, template_item.unit, decimals)
-                                                        : null;
-                                                    const note = UNPRICED_NOTES[template_item.id];
-                                                    return (
-                                                        <tr key={template_item.id}>
-                                                            <th scope="row">
-                                                                <div>{template_item.label}</div>
-                                                                {note && (
-                                                                    <Typography component="div" variant="caption" sx={{ fontSize: 11, color: 'var(--studio-quiet)' }}>
-                                                                        {note}
-                                                                    </Typography>
-                                                                )}
-                                                            </th>
-                                                            <td style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: a_item ? undefined : 'var(--studio-danger)' }}>
-                                                                {a_item ? formatCount(a_item.count, a_item.id, a_item.unit, decimals) : 'Missing'}
-                                                            </td>
-                                                            {ref && (
-                                                                <td style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: ref_item ? undefined : 'var(--studio-danger)' }}>
-                                                                    {ref_item ? formatCount(ref_item.count, ref_item.id, ref_item.unit, decimals) : 'Missing'}
-                                                                </td>
-                                                            )}
-                                                            {both_estimated && (
-                                                                <td style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: diff?.color }}>
-                                                                    {diff?.text ?? '—'}
-                                                                </td>
-                                                            )}
-                                                            <td>
-                                                                <Box component="span" data-cost-badge="unpriced" sx={BADGE_TONE.unpriced}>
-                                                                    Unpriced
-                                                                </Box>
-                                                            </td>
-                                                        </tr>
-                                                    );
-                                                })}
-                                            </tbody>
-                                        </Box>
-                                    </Box>
-                                </Box>
-                            </>
                         )}
-                    </Box>}
-                </CostSection>
 
-                <CostSection
-                    expanded={expanded}
-                    divided
-                    summary="What Prism does not know"
-                    open={limits_open}
-                    onToggle={setLimitsOpen}
-                    data-prism-limits-disclosure=""
-                >
-                    {(expanded || limits_open) && <Box
-                        role="region"
-                        aria-label="What Prism does not know"
-                        data-prism-scroll-region=""
-                        tabIndex={scroll_tab_stop}
-                        sx={{ pb: 0.85, pt: expanded ? 0.85 : 0.25, ...SCROLL_REGION_FOCUS_SX }}
-                    >
-                        {expanded && <Typography variant="subtitle2" component="h4" sx={{ fontSize: 12.5, fontWeight: 700, color: 'var(--studio-title)', mb: 0.4 }}>
-                            What Prism does not know
-                        </Typography>}
+                        {ref && ref_label && ref_estimate === null && (
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+                                <Box component="span" data-cost-badge="missing" sx={BADGE_TONE.missing}>Missing estimate</Box>
+                                <Typography variant="caption" sx={{ fontSize: 12, color: 'var(--studio-detail)' }}>
+                                    {ref_label.full} ({ref.role}) has no estimate because a required count is missing. Missing counts are never treated as zero, so no difference is shown.
+                                </Typography>
+                            </Box>
+                        )}
+
                         <Box
-                            component="ul"
+                            data-prism-table-scroller=""
+                            role="region"
+                            aria-label="Estimated cost comparison table"
+                            tabIndex={0}
                             sx={{
-                                m: 0,
-                                pl: 2.25,
-                                display: 'grid',
-                                gap: 0.35,
-                                fontSize: 12,
-                                color: 'var(--studio-detail)',
+                                // holds the hidden caption, which would else stretch the dialog
+                                position: 'relative',
+                                overflowX: 'auto',
+                                ...SCROLL_REGION_FOCUS_SX,
                             }}
                         >
-                            {PRISM_LIMITS.map(line => (
-                                <li key={line}>{line}</li>
-                            ))}
+                            <Box component="table" sx={TABLE_SX}>
+                                <caption>Prism 1.0 estimated cost breakdown in ns per tick for one copy</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Part</th>
+                                        <th scope="col">{a_label.tag} ns/tick</th>
+                                        {ref && ref_label && <th scope="col">{ref_label.tag} ns/tick</th>}
+                                        {both_estimated && <th scope="col">Difference ({a_label.tag} − {ref_label!.tag})</th>}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {source_estimate.parts.map(template_part => {
+                                        const a_part = a_estimate?.parts.find(entry => entry.id === template_part.id);
+                                        const ref_part = ref_estimate?.parts.find(entry => entry.id === template_part.id);
+                                        const borrowed_here = Boolean(a_part?.borrowed) || Boolean(ref_part?.borrowed) || template_part.borrowed;
+                                        const borrowed_lines = [
+                                            ...(a_estimate ? borrowedDetailFor(a_estimate, template_part.id) : []),
+                                            ...(ref_estimate && ref_label
+                                                ? borrowedDetailFor(ref_estimate, template_part.id).map(line => `${ref_label.tag}: ${line}`)
+                                                : []),
+                                        ];
+                                        const diff = a_part && ref_part ? formatNsDiff(a_part.ns_per_tick - ref_part.ns_per_tick) : null;
+                                        const bar_value = a_part?.ns_per_tick ?? ref_part?.ns_per_tick ?? 0;
+                                        const bar_width = max_part_ns > 0 ? Math.max(0, Math.min(100, (bar_value / max_part_ns) * 100)) : 0;
+                                        return (
+                                            <tr key={template_part.id}>
+                                                <th scope="row">
+                                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6, flexWrap: 'wrap' }}>
+                                                        <span>{template_part.label}</span>
+                                                        {borrowed_here && (
+                                                            <Box component="span" data-cost-badge="borrowed" sx={BADGE_TONE.borrowed}>
+                                                                Borrowed
+                                                            </Box>
+                                                        )}
+                                                    </Box>
+                                                    <Typography component="div" variant="caption" sx={{ fontSize: 11.5, color: 'var(--studio-quiet)', mt: 0.15 }}>
+                                                        {a_part
+                                                            ? `${formatCount(a_part.count, a_part.id, a_part.unit)} at ${formatPriceText(a_part.price_ns, a_part.unit)}`
+                                                            : `${ref_label!.tag}: ${formatCount(ref_part!.count, ref_part!.id, ref_part!.unit)} at ${formatPriceText(ref_part!.price_ns, ref_part!.unit)}`}
+                                                        {template_part.alternative_price_ns !== null && ` · other reading: ${formatNumberText(template_part.alternative_price_ns)} ns`}
+                                                        {a_part && ref_part && Math.abs(ref_part.count - a_part.count) > 1e-9 && ` · ${ref_label!.tag}: ${formatCount(ref_part.count, ref_part.id, ref_part.unit)}`}
+                                                    </Typography>
+                                                    {borrowed_lines.map(line => (
+                                                        <Typography key={line} component="div" variant="caption" sx={{ fontSize: 11, color: 'var(--studio-other-text)' }}>
+                                                            {line}
+                                                        </Typography>
+                                                    ))}
+                                                    {bar_width > 0 && (
+                                                        <Box aria-hidden="true" sx={{ height: 4, mt: 0.35, width: `${bar_width}%`, bgcolor: 'var(--studio-other)', borderRadius: '0 2px 2px 0' }} />
+                                                    )}
+                                                </th>
+                                                <td style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums', color: a_part ? undefined : 'var(--studio-danger)' }}>
+                                                    {a_part ? formatNumberText(a_part.ns_per_tick) : 'Missing'}
+                                                </td>
+                                                {ref && (
+                                                    <td style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums', color: ref_part ? undefined : 'var(--studio-danger)' }}>
+                                                        {ref_part ? formatNumberText(ref_part.ns_per_tick) : 'Missing'}
+                                                    </td>
+                                                )}
+                                                {both_estimated && (
+                                                    <td style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums', color: diff?.color }}>
+                                                        {diff?.text ?? '—'}
+                                                    </td>
+                                                )}
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                                <tfoot>
+                                    {(() => {
+                                        const total_diff = both_estimated ? formatNsDiff(a_estimate.ns_per_tick - ref_estimate.ns_per_tick) : null;
+                                        return (
+                                            <tr>
+                                                <th scope="row">Total of priced costs (ns/tick)</th>
+                                                <td style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums', color: a_estimate ? undefined : 'var(--studio-danger)' }}>
+                                                    {a_estimate ? formatNumberText(a_estimate.ns_per_tick) : 'Missing estimate'}
+                                                </td>
+                                                {ref && (
+                                                    <td style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums', color: ref_estimate ? undefined : 'var(--studio-danger)' }}>
+                                                        {ref_estimate ? formatNumberText(ref_estimate.ns_per_tick) : 'Missing estimate'}
+                                                    </td>
+                                                )}
+                                                {both_estimated && (
+                                                    <td style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums', color: total_diff?.color }}>
+                                                        {total_diff?.text}
+                                                    </td>
+                                                )}
+                                            </tr>
+                                        );
+                                    })()}
+                                </tfoot>
+                            </Box>
                         </Box>
-                    </Box>}
-                </CostSection>
+
+                        <Box data-prism-unpriced-section="" sx={{ display: 'grid', gap: 0.4 }}>
+                            <Typography variant="subtitle2" component="h4" sx={{ fontSize: 12.5, fontWeight: 700, color: 'var(--studio-title)' }}>
+                                Unpriced work (not in total)
+                            </Typography>
+                            <Typography variant="caption" sx={{ fontSize: 11.5, color: 'var(--studio-quiet)' }}>
+                                These items have no measured price in Prism 1.0. They are never added to the total or treated as free.
+                            </Typography>
+                            <Box
+                                data-prism-table-scroller=""
+                                role="region"
+                                aria-label="Unpriced work comparison table"
+                                tabIndex={0}
+                                sx={{
+                                    // holds the hidden caption, which would else stretch the dialog
+                                    position: 'relative',
+                                    overflowX: 'auto',
+                                    ...SCROLL_REGION_FOCUS_SX,
+                                }}
+                            >
+                                <Box component="table" sx={TABLE_SX}>
+                                    <caption>Unpriced items excluded from the Prism 1.0 total</caption>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Unpriced item</th>
+                                            <th scope="col">{a_label.tag}</th>
+                                            {ref && ref_label && <th scope="col">{ref_label.tag}</th>}
+                                            {both_estimated && <th scope="col">Difference</th>}
+                                            <th scope="col">Cost</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {source_estimate.unpriced.map(template_item => {
+                                            const a_item = a_estimate?.unpriced.find(entry => entry.id === template_item.id);
+                                            const ref_item = ref_estimate?.unpriced.find(entry => entry.id === template_item.id);
+                                            const decimals = a_item && ref_item ? unpricedDecimalsFor(a_item.count, ref_item.count) : 2;
+                                            const diff = a_item && ref_item
+                                                ? formatUnpricedDiff(a_item.count - ref_item.count, template_item.id, template_item.unit, decimals)
+                                                : null;
+                                            const note = UNPRICED_NOTES[template_item.id];
+                                            return (
+                                                <tr key={template_item.id}>
+                                                    <th scope="row">
+                                                        <div>{template_item.label}</div>
+                                                        {note && (
+                                                            <Typography component="div" variant="caption" sx={{ fontSize: 11, color: 'var(--studio-quiet)' }}>
+                                                                {note}
+                                                            </Typography>
+                                                        )}
+                                                    </th>
+                                                    <td style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: a_item ? undefined : 'var(--studio-danger)' }}>
+                                                        {a_item ? formatCount(a_item.count, a_item.id, a_item.unit, decimals) : 'Missing'}
+                                                    </td>
+                                                    {ref && (
+                                                        <td style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: ref_item ? undefined : 'var(--studio-danger)' }}>
+                                                            {ref_item ? formatCount(ref_item.count, ref_item.id, ref_item.unit, decimals) : 'Missing'}
+                                                        </td>
+                                                    )}
+                                                    {both_estimated && (
+                                                        <td style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: diff?.color }}>
+                                                            {diff?.text ?? '—'}
+                                                        </td>
+                                                    )}
+                                                    <td>
+                                                        <Box component="span" data-cost-badge="unpriced" sx={BADGE_TONE.unpriced}>
+                                                            Unpriced
+                                                        </Box>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </Box>
+                            </Box>
+                        </Box>
+                    </>
+                )}
+            </Box>
+            <Box role="region" aria-label="What Prism does not know" sx={{ borderTop: CELL_BORDER, pt: 1 }}>
+                <Typography variant="subtitle2" component="h4" sx={{ fontSize: 12.5, fontWeight: 700, color: 'var(--studio-title)', mb: 0.4 }}>
+                    What Prism does not know
+                </Typography>
+                <Box component="ul" sx={{ m: 0, pl: 2.25, display: 'grid', gap: 0.35, fontSize: 12, color: 'var(--studio-detail)' }}>
+                    {PRISM_LIMITS.map(line => <li key={line}>{line}</li>)}
+                </Box>
             </Box>
         </Box>
     );

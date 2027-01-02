@@ -1,5 +1,5 @@
 import { compareItems, ItemMap, ItemSet, type ItemRef } from "clock-generator/light";
-import { COLOR_BLIND_PALETTE as colors } from '../components/colors';
+import { COLOR_BLIND_PALETTE as colors } from './chartColors';
 
 // Browser rendering of belt-charts/src/charts/constants.ts and styles.ts (belt-charts 1.24).
 

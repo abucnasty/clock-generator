@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { alpha } from '@mui/material/styles';
-import { COLOR_BLIND_PALETTE as colors } from '../components/colors';
+import { COLOR_BLIND_PALETTE as colors } from './chartColors';
 import { itemChartStyles } from './beltCharts';
 import { AA, contrastRatio, parseColor } from './contrast';
 import { flowRouteStyle, flowNodeTitleColor, type FlowRouteKind } from './flowDiagram';
 import { createAppTheme } from './theme';
 import { TILE_GRID_SHADE } from './tileGrid';
-import { timingColor, timingPaint, UNRECORDED_PAINT } from './timingPaint';
+import { PREVIEW_OPACITY, timingColor, timingPaint, UNRECORDED_PAINT } from './timingPaint';
 import { CONTROL, ROLE, SURFACE, TEXT, tokensFor, type ResolvedColorScheme } from './tokens';
 
 const modes = ['dark', 'light'] as const;
@@ -167,10 +167,13 @@ describe('the grey mark of a clock with no lane check (text.secondary) in the cl
 describe('timing colours', () => {
     const series = ['blue', 'skyBlue', 'orange', 'yellow', 'green', 'vermillion', 'reddishPurple', 'neutral'];
 
-    it('pairs slate and warm stone surfaces with the same timing variables', () => {
+    it('pairs neutral dark and warm stone surfaces with the same timing variables', () => {
         const dark = tokensFor('dark');
         const light = tokensFor('light');
-        expect(dark.surface).toMatchObject({ page: '#0f1217', panel: '#161a22', inset: '#0a0d12' });
+        expect(dark.surface).toMatchObject({ page: '#000000', panel: '#121212', inset: '#080808' });
+        expect(dark.studio['--studio-panel']).toBe(dark.surface.panel);
+        expect(dark.studio['--studio-accent']).toBe('#fca300');
+        expect(dark.control.focus).toBe(dark.studio['--studio-accent']);
         expect(light.surface).toMatchObject({ page: '#d8d5ce', panel: '#ffffff' });
         expect(Object.keys(dark.studio).sort()).toEqual(Object.keys(light.studio).sort());
         expect(dark.studio).not.toHaveProperty('--studio-series-filter');
@@ -306,6 +309,8 @@ describe('timing paint', () => {
             for (const mode of modes) {
                 const { studio } = tokensFor(mode);
                 expect(contrastRatio(studio[variable], studio['--studio-track']), mode).toBeGreaterThanOrEqual(AA.nonText);
+                const inList = (paint: string) => composite(alpha(paint, PREVIEW_OPACITY[mode]), studio['--studio-rail']);
+                expect(contrastRatio(inList(studio[variable]), inList(studio['--studio-track'])), `${mode} preview ${key}`).toBeGreaterThanOrEqual(AA.nonText);
             }
         }
     });

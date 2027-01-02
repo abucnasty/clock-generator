@@ -2,7 +2,7 @@ import type { EntitySelection, SelectorEntityType } from '@/utils/entitySelector
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import type { ResultDetail } from '@/features/results/selection';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
-import { CATEGORY_COLORS, DRILL_STATUS_COLORS, INSERTER_STATUS_COLORS, MACHINE_STATUS_COLORS } from '@/components/colors';
+import { CATEGORY_COLORS, DRILL_STATUS_COLORS, INSERTER_STATUS_COLORS, MACHINE_STATUS_COLORS } from '@/theme/chartColors';
 import { validInspection, type TimelineInspection } from '@/utils/timelineInspection';
 import { sortedJson } from '@/utils/sortedJson';
 

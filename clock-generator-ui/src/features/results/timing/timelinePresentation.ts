@@ -1,3 +1,4 @@
+import { COLOR_BLIND_PALETTE as colors, DISABLED_GREY } from '@/theme/chartColors';
 import type { ItemChartStyle } from '@/theme/beltCharts';
 
 const STATE_LABELS: Record<string, string> = {
@@ -13,22 +14,22 @@ export function timelineStateLabel(state: string): string {
 }
 
 const STATE_STYLES: Record<string, ItemChartStyle> = {
-    working: { color: '#009E73', pattern: 'solid' },
-    waiting_for_source_items: { color: '#F0E442', pattern: 'diagonal' },
-    waiting_for_more_items: { color: '#E69F00', pattern: 'horizontal' },
-    item_ingredient_shortage: { color: '#F0E442', pattern: 'dots' },
-    no_fuel: { color: '#D55E00', pattern: 'diagonal' },
-    full_output: { color: '#CC79A7', pattern: 'dots' },
-    waiting_for_space_in_destination: { color: '#CC79A7', pattern: 'horizontal' },
-    disabled_by_control_behavior: { color: '#707070', pattern: 'horizontal' },
-    disabled: { color: '#707070', pattern: 'horizontal' },
+    working: { color: colors.green, pattern: 'solid' },
+    waiting_for_source_items: { color: colors.yellow, pattern: 'diagonal' },
+    waiting_for_more_items: { color: colors.orange, pattern: 'horizontal' },
+    item_ingredient_shortage: { color: colors.yellow, pattern: 'dots' },
+    no_fuel: { color: colors.vermillion, pattern: 'diagonal' },
+    full_output: { color: colors.reddishPurple, pattern: 'dots' },
+    waiting_for_space_in_destination: { color: colors.reddishPurple, pattern: 'horizontal' },
+    disabled_by_control_behavior: { color: DISABLED_GREY, pattern: 'horizontal' },
+    disabled: { color: DISABLED_GREY, pattern: 'horizontal' },
 };
 
 /** Distinct recorded states keep distinct cues in both the legend and plotted bands. */
 export function timelineStateStyle(state: string): ItemChartStyle {
     const value = state.toLowerCase();
     if (STATE_STYLES[value]) return STATE_STYLES[value];
-    if (value.includes('full') || value.includes('space')) return { color: '#CC79A7', pattern: 'dots' };
-    if (value.includes('shortage') || value.includes('waiting') || value === 'no_fuel') return { color: '#F0E442', pattern: 'diagonal' };
-    return { color: '#707070', pattern: 'solid' };
+    if (value.includes('full') || value.includes('space')) return { color: colors.reddishPurple, pattern: 'dots' };
+    if (value.includes('shortage') || value.includes('waiting') || value === 'no_fuel') return { color: colors.yellow, pattern: 'diagonal' };
+    return { color: DISABLED_GREY, pattern: 'solid' };
 }

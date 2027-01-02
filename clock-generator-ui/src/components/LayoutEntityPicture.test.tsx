@@ -1,3 +1,4 @@
+import { LAYOUT_MARKS } from '@/theme/layoutColors';
 // @vitest-environment happy-dom
 import { createEvent, fireEvent } from '@testing-library/react';
 import { act, createRef, useState } from 'react';
@@ -5,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { show } from '../test/fixtures';
 import { recordingContext } from '../test/routeScenes';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
-import { LAYOUT_MARKS } from '../utils/layoutColours';
 import { entityKey, entitySceneOf, sceneItemOf, type PlacedEntity } from '../utils/layoutEntityScene';
 import { paintRouteScene } from '../utils/layoutRouteCanvas';
 import type { RouteCamera } from '../utils/layoutRouteCamera';

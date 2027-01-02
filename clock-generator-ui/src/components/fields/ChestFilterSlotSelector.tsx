@@ -1,3 +1,4 @@
+import { OVERLAY } from '@/theme/tokens';
 import { Box, Typography } from '@mui/material';
 import type { ItemRef } from 'clock-generator/light';
 import { useGameNames } from '@/hooks/useGameNames';
@@ -46,7 +47,7 @@ export function ChestFilterSlotSelector({ filters, item_names, onFilterChange, o
                     sx={{ width: 36, height: 36 }}>
                     {filter?.item_name && <>
                         <ItemIcon item={filter.item_name} size={26} alt="" />
-                        {show_quantity && <Box component="span" aria-hidden sx={{ position: 'absolute', bottom: 0, right: 2, fontSize: 11, fontWeight: 700, lineHeight: 1.1, color: '#fff', bgcolor: '#1a1a1a', px: '2px', borderRadius: '3px' }}>{filter.quantity}</Box>}
+                        {show_quantity && <Box component="span" aria-hidden sx={{ position: 'absolute', bottom: 0, right: 2, fontSize: 11, fontWeight: 700, lineHeight: 1.1, color: OVERLAY.label, bgcolor: OVERLAY.backing, px: '2px', borderRadius: '3px' }}>{filter.quantity}</Box>}
                     </>}
                 </FilterSlotTrigger>;
             })}

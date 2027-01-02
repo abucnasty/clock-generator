@@ -1,3 +1,4 @@
+import { OVERLAY } from '@/theme/tokens';
 import { sameItem, type ItemRef } from "clock-generator/light";
 import ArrowForward from '@mui/icons-material/ArrowForward';
 import LocalFireDepartmentOutlined from '@mui/icons-material/LocalFireDepartmentOutlined';
@@ -95,7 +96,7 @@ function CountedIcon({ name, quantity }: { name: ItemRef; quantity: string }) {
         <Box component="span" sx={{ gridArea: '1 / 1', alignSelf: 'start', display: 'flex' }}>
             <ItemIcon item={name} size={28} alt="" />
         </Box>
-        <Typography component="span" sx={{ gridArea: '1 / 1', alignSelf: 'end', zIndex: 1, color: '#fff', fontSize: 11, fontWeight: 700, lineHeight: '13px', whiteSpace: 'nowrap', bgcolor: '#1a1a1a', px: '2px', borderRadius: '3px' }}>
+        <Typography component="span" sx={{ gridArea: '1 / 1', alignSelf: 'end', zIndex: 1, color: OVERLAY.label, fontSize: 11, fontWeight: 700, lineHeight: '13px', whiteSpace: 'nowrap', bgcolor: OVERLAY.backing, px: '2px', borderRadius: '3px' }}>
             {quantity}
         </Typography>
     </Box>;

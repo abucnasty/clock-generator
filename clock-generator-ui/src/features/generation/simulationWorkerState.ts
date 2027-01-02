@@ -3,7 +3,7 @@ import { BrowserAttempt } from './browserAttempt';
 import { heldMatchesWait, type HeldClock } from './heldClock';
 import type { InternalError } from '@/utils/internalError';
 import type { ValidationDiagnostic } from '@/utils/buildValidation';
-import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
+import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SwingBackoffReport, ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
 import { followChange, withLongerRun, canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, proofRequested, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, outputSwingLimitInsights, qualifiesAtOutputWait, type OrdinaryState, type OrdinaryTicket, type RankingModelId, type RatedClockLoss, type SelectedClockCheck, fillsAreObserved, REGION_LAYER_LABEL, TAKT_WITNESS_MAKER } from 'clock-generator/light';
 import type { FindPreviewTracker } from 'clock-generator/light';
 import type { CraftingMachineData, DispatchTicket, ProofIdentity, RecipeLookup, WorkerRequest, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, TaskCompletedResponse } from '@/worker/types';
@@ -62,8 +62,6 @@ export interface UseSimulationWorkerResult {
     item_stack_sizes: Readonly<Record<string, number>>;
     logs: LogMessage[];
     blueprint_string: string | null;
-    transfer_history: SerializableTransferHistory | null;
-    state_transition_history: PortableStateTransitionHistory | null;
     /** The selected clock's fuel use and exported fuel clocks; null when no inserter only fills a fuel slot */
     fuel_view: FuelViewData | null;
     clock_windows: SerializableClockWindows | null;

@@ -1,3 +1,4 @@
+import { DRAWING } from '@/theme/layoutColors';
 import { inserterRowsOf } from './timingRows';
 import type { EntitySelection } from '@/utils/entitySelector';
 import { Box, Button, IconButton, Typography, useMediaQuery, useTheme } from '@mui/material';
@@ -106,7 +107,7 @@ export const LayoutDock = memo(function LayoutDock({ config, build_picture, inst
 
     // a menu of the playback controls opens outside the dock and holds the focus itself
     return <FocusTrap open={full} disableRestoreFocus isEnabled={() => document.querySelector('.MuiPopover-root') === null}><Box ref={dock} {...(full && { tabIndex: -1, role: 'dialog', 'aria-modal': true, 'aria-label': title })} data-build-dock=""
-        sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%', bgcolor: 'var(--studio-rail)', border: '1px solid var(--studio-edge)', borderRadius: '6px', overflow: 'hidden', outline: 'none',
+        sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%', bgcolor: 'var(--studio-rail)', borderRadius: '6px', overflow: 'hidden', outline: 'none',
             ...(full && { position: 'fixed', inset: 0, zIndex: 'modal', height: 'auto', border: 0, borderRadius: 0 }) }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap', px: 1.25, py: 0.6, bgcolor: 'var(--studio-bar)', borderBottom: '1px solid var(--studio-edge)' }}>
             <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
@@ -121,11 +122,11 @@ export const LayoutDock = memo(function LayoutDock({ config, build_picture, inst
             {full && <div ref={onPlayerSlot} />}
             <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
                 <Box sx={{ display: fold_legend && !legend_open ? 'none' : 'inline-flex', alignItems: 'center', gap: 0.45 }}>
-                    <Box sx={{ width: 13, height: 9, background: 'radial-gradient(circle at 2px 2px, #111 2px, var(--studio-badge-on) 2.5px)', border: '1px solid var(--studio-shadow)', borderRadius: '3px' }} />
+                    <Box sx={{ width: 13, height: 9, background: `radial-gradient(circle at 2px 2px, ${DRAWING.dot} 2px, var(--studio-badge-on) 2.5px)`, border: '1px solid var(--studio-shadow)', borderRadius: '3px' }} />
                     <Typography variant="caption" sx={{ color: 'var(--studio-secondary)', fontSize: 11 }}>on now</Typography>
                 </Box>
                 <Box sx={{ display: fold_legend && !legend_open ? 'none' : 'inline-flex', alignItems: 'center', gap: 0.45 }}>
-                    <Box sx={{ width: 13, height: 9, border: '2px solid #ffa600', bgcolor: '#191919', borderRadius: '2px' }} />
+                    <Box sx={{ width: 13, height: 9, border: `2px solid ${DRAWING.outline}`, bgcolor: DRAWING.clockKey, borderRadius: '2px' }} />
                     <Typography variant="caption" sx={{ color: 'var(--studio-secondary)', fontSize: 11 }}>hovered</Typography>
                 </Box>
                 <div ref={setZoomSlot} />
