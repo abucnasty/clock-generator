@@ -6,14 +6,14 @@ import type { SerializableMachineFacts } from '../../data-types/machine-facts';
 import type { PlannerGraph } from '../../data-types/planner-graph';
 import { Entity, handSizeFor } from '../../entities';
 import type { AlwaysOnReason } from '../clock/enable-control-router';
-import { exportedItemsOf } from '../trial/export-delivery';
+import { exportedProductsOf } from '../trial/export-delivery';
 import { graphOf } from './feasibility/assert-feasible';
 import { CodedError } from '../run-log/maker-log';
 import { stockSeriesOf, type InserterHandSeries, type MachineStockSeries, type StockRecording } from '../wake-ups/machine-stock';
 import { inserterEnds } from '../wake-ups/inserter-counters';
 import { wakeUpsOfStock } from '../wake-ups/wake-ups';
 import { coverWitnessMasks, directWitnessMask, encodeWitnessGate, expandWitnessFlags, mixedWitnessMask, mixedWitnessWidth, nextWitnessWidth, phaseOf, producerWitnessBus, terminalWitnessBus, widenDirectWitnessMask, witnessWindows, type DirectWitnessMask, type WitnessBus } from './witness-feed-gates';
-import { outputArmsOf, targetItemOf } from '../sequence/cycle/target-ends';
+import { outputArmsOf } from '../sequence/cycle/target-ends';
 import { alwaysEnabledInserters, byProductOnlyInserters, fuelOnlyInserters } from '../sequence/unplanned-inserter-clock';
 import { withTickPurpose } from '../run-log/tick-ledger';
 import { AS_BUILT_START_PHASES, exportShortfallsOfStock, runClockOnBuild, withExportedWiring, type ClockTrialOptions } from '../trial/trial-core';
@@ -47,7 +47,7 @@ export function outputWitnessClock(plan: UnclockedRun, options: GenerateClockOpt
     const upstream = upstreamItems(graph.graph.edges, machines);
     const auxiliary = new Set([...fuelOnlyInserters(registry), ...byProductOnlyInserters(registry), ...alwaysEnabledInserters(registry)]
         .map(arm => arm.entity_id.id));
-    const exported = exportedItemsOf(registry, outputs, targetItemOf(config.setpoint).item);
+    const exported = exportedProductsOf(config, registry);
     if (exported.some(item => item.filler_ids.some(id => !outputs.has(id) && !auxiliary.has(id)))) {
         return witnessRefusal("The build exports an item outside the verified output routes.");
     }

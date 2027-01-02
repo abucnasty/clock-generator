@@ -52,6 +52,14 @@ describe("a clock that the check of the selected clock refused", () => {
             message: "The recommended clock (Round robin) moves 80 a second, but Belt 3 gets 0.67 a second of electronic circuit, and 2 a second is taken off it (inserter 5 fills it)." });
     });
 
+    it("names every belt of a product on several, and what the build takes back", () => {
+        const sticks = { belt_id: 2, belt_ids: [2, 3], item: { name: "iron-stick", quality: "normal" } as const, item_label: "iron stick",
+            expected_per_second: 8, delivered_per_second: 7, inserter_ids: [4, 5], taker_ids: [6] };
+        const refused = withLongerRun(clock, { answer: "falls_short", loss: { ...loss, start: "judged", output_items_per_window_cycle: 16, items_per_second: 80, rate_off_target: 0, export_shortfalls: [sticks] } });
+        expect(refused.insights[0].what).toBe("Driven only by its enable windows, the build made its output, but belts 2 and 3 got 7 a second of iron stick together "
+            + "on average over a long run, and 8 a second is taken off them. This leaves out what the build takes back itself (inserter 6).");
+    });
+
     it("is the closest where no clock holds", () => {
         const refused = withLongerRun(clock, { answer: "falls_short", loss });
         const listed = whyNotStableClockOf({ ...refused, as_built: { holds: true, actual_output_items: 16, start_phases_checked: 12 }, expected_output_items: 16 });

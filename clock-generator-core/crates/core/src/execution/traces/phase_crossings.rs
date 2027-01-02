@@ -16,8 +16,16 @@ pub fn record(mut world: World, labels: &Labels, request: &Request) -> Result<Va
     let outputs = indices(&request.output_ids)?;
     let exports = request.exports.iter().map(|export| {
         let item = world.items.iter().position(|item| *item == export.item).ok_or("start phase proof: an exported item is not in the build")?;
-        Ok((indices(&export.filler_ids)?, item))
+        Ok((indices(&export.filler_ids)?, indices(&export.taker_ids)?, item))
     }).collect::<Result<Vec<_>, String>>()?;
+    // a taker that carries several items counts each of them
+    for (_, takers, _) in &exports {
+        for &k in takers {
+            if world.inserters[k].items.len() > 1 && world.inserters[k].dropped_by_item.is_empty() {
+                return Err("start phase proof: a taker that carries several items and does not count them apart".into());
+            }
+        }
+    }
     let mut rows = vec![];
     let mut own = HashSet::new();
     let mut until = request.offset;
@@ -27,7 +35,13 @@ pub fn record(mut world: World, labels: &Labels, request: &Request) -> Result<Va
         let mut key = format!("{}:", (request.circuit_latency - world.tick).max(0));
         for word in &words { write!(key, "{word:x},").expect("write to String"); }
         let dropped = outputs.iter().map(|&id| world.inserters[id].output_dropped()).sum::<f64>();
-        let exported = exports.iter().map(|(ids, item)| ids.iter().map(|&id| world.inserters[id].dropped_of(*item)).sum::<f64>()).collect::<Vec<_>>();
+        // what a product's belts got so far: its fillers' drops, less what its takers took (dropped and held)
+        let taken = |id: usize, item: usize| {
+            let arm = &world.inserters[id];
+            arm.dropped_of(item) + arm.held.filter(|&(held, _)| held == item).map_or(0.0, |(_, q)| q)
+        };
+        let exported = exports.iter().map(|(fillers, takers, item)| fillers.iter().map(|&id| world.inserters[id].dropped_of(*item)).sum::<f64>()
+            - takers.iter().map(|&id| taken(id, *item)).sum::<f64>()).collect::<Vec<_>>();
         let done = request.known.contains(&key) || !own.insert(key.clone());
         rows.push(json!({"key":key,"tick":world.tick,"dropped":dropped,"exports":exported}));
         if done { break; }

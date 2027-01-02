@@ -16,7 +16,7 @@ import type { StockRecording } from "../wake-ups/machine-stock";
 import { withMakerLog, type MakerLogEvent } from "../run-log/maker-log";
 import { resultEvents } from "../run-log/maker-log-events";
 import { copiesDisturbanceTrial } from "../shared-lanes/shared-lane-trial";
-import type { ExportedItem } from "../trial/export-delivery";
+import type { ExportedProduct } from "../trial/export-delivery";
 import { currentRunBackend } from "../plan/run-backend";
 import { checkedClock, clockOfPlan, clockOfWindows } from "../plan/unclocked-run";
 import { runBuild, unclockedRun, type UnclockedRun } from "../plan/unclocked-run-build";
@@ -487,7 +487,7 @@ describe("the export amounts of a window cycle", () => {
         const config = atCount(await loadConfigFromFile(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT), 1);
         const plan = unclockedRun(config, { logger: quiet });
         const T = plan.run.duration.ticks;
-        const pairs = exportsOf(plan, armSetsOf(plan, discoveryRunOf(plan))).flatMap(it => it.filler_ids.map(filler => ({ filler, item: it.item })));
+        const pairs = exportsOf(plan).flatMap(it => it.filler_ids.map(filler => ({ filler, item: it.item })));
         expect(pairs.length).toBeGreaterThan(0);
         const span = (n: number): RecordedSpan => {
             const run = runBuild(config, { ...plan.planning_inputs, logger: quiet, simulate_window_cycles: n, raw_transfers: true });
@@ -599,7 +599,7 @@ describe("the window room step where a window cycle's exports cannot be measured
 
     it("refuses the export amounts of the first window cycle of a build with an inserter always enabled", () => {
         const plan = { run: { duration: { ticks: 60 }, always_enabled_by_config: new Set(["inserter:9"]), entity_registry: { getAll: () => [] } } } as unknown as UnclockedRun;
-        const exported = [{ belt_id: "belt:1", belt_number: 1, item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, filler_ids: ["inserter:1"], filler_numbers: [1], hand: 1 }] as ExportedItem[];
+        const exported = [{ item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, belt_numbers: [1], filler_ids: ["inserter:1"], filler_numbers: [1], taker_ids: [], taker_numbers: [], mixed_ids: new Set(), hand: 1 }] as ExportedProduct[];
         const through = { final_history: { entries: () => new Map().entries() } } as unknown as BuildRun;
         expect(cycleExportShortfalls(plan, exported, 0, through, () => true)).toEqual({ shortfalls: [],
             refused: "the build exports and has an inserter always enabled, whose windows the core takes from the plan" });
@@ -611,7 +611,7 @@ describe("the window room step where a window cycle's exports cannot be measured
         expect(plan.run.always_enabled_by_config.has("inserter:1")).toBe(true);
         const recording = discoveryRunOf(plan);
         const arms = armSetsOf(plan, recording);
-        expect(exportsOf(plan, arms).length).toBeGreaterThan(0);
+        expect(exportsOf(plan).length).toBeGreaterThan(0);
         const verdict = cycleVerdictOf(plan, recording, arms, 0);
         expect({ refused: verdict.refused, code: verdict.code, holds: verdict.check.holds }).toEqual({ holds: false, code: "exports_with_always_enabled",
             refused: "the build exports and has an inserter always enabled, whose windows the core takes from the plan" });

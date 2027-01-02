@@ -1,3 +1,4 @@
+import { productsOfClock } from "./product-rates";
 import { bindOutputControls } from "../search/verification/worker-controls";
 import { estimatePrismClock, openOrdinaryModel, findQualification, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, type PreferenceModel, SMALLER_TIME_STUDY_MAKER } from "../search";
 import { recording, recordListing, recordLosses } from "../search/verification/record";
@@ -643,7 +644,10 @@ export function runAlternativeOfWithModel(
             feed_gates: final.result.output_witness?.feed_gates !== undefined,
         }) : null;
         const prism_estimate = estimatePrismClock(prism_counts);
-        const listed = { ...final, prism_counts, prism_estimate, ranking: final === clock ? ranking : rankingOf(final, config, no_enable_windows) };
+        const listed_ranking = final === clock ? ranking : rankingOf(final, config, no_enable_windows);
+        // each product's rate, where the build states more than one; no assessment or digest reads it
+        const products = productsOfClock(config, trial.result, { items_per_second: final.assessment.items_per_second, ranking: listed_ranking });
+        const listed = { ...final, prism_counts, prism_estimate, ranking: listed_ranking, ...(products !== undefined && { products }) };
         return { ...listed, qualification: findQualification(listed, topology, activeOutputSwingPass(config)) };
     };
     const exact_trial: Trial = { result, held, loss, start_dependence, clock_window_cycle: window_cycle_ticks, exact_window_cycle: result.simulation_duration.exact_ticks };

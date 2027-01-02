@@ -11,7 +11,7 @@ import { assessTargetProduction, TargetProduction } from '../assessment';
 import { LCM_STABILITY_TOLERANCE, type FractionalSwings } from '../plan/unclocked-run-types';
 import { provenRepeatBin } from '../plan/unclocked-run-helpers';
 import { runBuild, type TrialRun } from '../plan/unclocked-run-build';
-import { exportShortfallOfBins, exportedItemsOf } from './export-delivery';
+import { exportShortfallOfBins, exportedProductsOf } from './export-delivery';
 import { beginTickLoop } from '../run-log/tick-ledger';
 import { buildAsBuiltConfig, clockBuildRun, quietLogger } from './trial-core';
 import { measuredAmountOf } from './trial-long-run';
@@ -90,11 +90,11 @@ export function exhaustiveStartPhases(
         return exhaustiveFluidStartPhases(config, decider_windows, window_cycle_ticks, counter_ticks, quiet, report, swings);
     }
     const stride_window_cycles = proof_bin.ticks / window_cycle_ticks;
-    // the belts with a consumption rate are held to what their consumers take, in the bins the output is
+    // the products that leave on belts are held to what their consumers take, in the bins the output is
     const registry = base.entity_registry, target = targetItemOf(config.setpoint);
     const output_ids = new Set(targetMachinesOf(target, registry)
         .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
-    const exported = exportedItemsOf(registry, output_ids, target.item);
+    const exported = exportedProductsOf(config, registry);
     // at a crossing of one phase's run a fuel clock of its own modulus stands elsewhere than at another's, so only
     // a build whose clocks all share the window cycle merges phases into one another's orbits
     // (the build as built gives every window as the config's, so those of the user are read off the config itself)

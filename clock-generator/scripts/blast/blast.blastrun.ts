@@ -139,16 +139,8 @@ async function fluidJobs(): Promise<Job[]> {
     const fluid = await import(file);
     return fluid.fluidClockJobs();
 }
-/**
- * Samples of `config_paths` that are not blast jobs yet, with the reason. A later change adds their jobs and their files in
- * record/; until then `record check` stays green without them.
- */
-const NOT_JOBS_YET: Record<string, string> = {
-    IRON_GEAR_WHEEL_AND_IRON_STICK_DIRECT: 'a build of two setpoints: its generation test checks it until the record can hold the rate of each product',
-    INSERTER_AND_TRANSPORT_BELT_SIDELOADED: 'a build of two setpoints: its generation test checks it until the record can hold the rate of each product',
-};
 const base_jobs: Job[] = [
-    ...Object.entries(config_paths).filter(([name]) => !(name in NOT_JOBS_YET))
+    ...Object.entries(config_paths)
         .map(([name, file]) => ({ group: 'config', name, config: () => loadConfigFromFile(file as string) })),
     ...(['electromagnetic', 'same-item'] as const).flatMap(family => pickupClockSpeedCases(family).map(variant =>
         ({ group: 'pickup', name: variant.name, config: () => pickupClockConfig(variant) }))),

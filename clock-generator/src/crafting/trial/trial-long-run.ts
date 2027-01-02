@@ -28,11 +28,11 @@ import { runBuild, trialRunOf, type TrialRun } from '../plan/unclocked-run-build
 import { CLOCK_STARTS, ClockStart, StartDependence, StartOutcome, cycleOf, startVerdictOf, startsReachingTarget } from './start-dependence';
 import { withChestDrillWindows } from '../generate/chest-drill-windows';
 import type { FullOutputChest } from './full-output-chests';
-import { ExportedItem, ExportShortfall, exportedItemsOf } from './export-delivery';
+import { ExportedProduct, ExportShortfall, exportedProductsOf, type ProductRatesOfRun } from './export-delivery';
 import { ResultsTaken, resultTakersOf, resultsTakenOf } from '../explain/results-taken';
 import { WakeUpsFromStarts, hasStockTheClockDoesNotSet, meanInserterCounters, rememberStartCounters, wakeUpsFromStarts } from '../wake-ups/wake-ups-from-starts';
 import { withTickPurpose } from '../run-log/tick-ledger';
-import { clockBuildInputs, clockBuildRun, exportShortfallsOfStock, heldOfItem, quietLogger, runClockOnBuild } from './trial-core';
+import { clockBuildInputs, clockBuildRun, exportShortfallsOfStock, heldOfItem, productRatesOfStock, quietLogger, runClockOnBuild } from './trial-core';
 import type { ClockTrialOptions } from './trial-core';
 import { windowMap } from '../installation';
 import { withRoomForTheOutput } from './room-for-the-output';
@@ -164,7 +164,7 @@ function recordedOutputOf(recorded: StockRecording, { output_ids, fluid_machines
 }
 
 interface LongRunExtraChecks {
-    exported: readonly ExportedItem[];
+    exported: readonly ExportedProduct[];
     result_takers?: ReturnType<typeof resultTakersOf>;
     window_cycle_ticks: number;
 }
@@ -174,11 +174,11 @@ function longRunExtraChecks(recorded: StockRecording, bins: ReturnType<typeof ju
     // A repeat that starts at tick zero ends in the state it started from: its last tick supplies the hand before a drop on the first.
     const wrap = proved && bins.first_judged_tick === 0;
     const prefix = wrap ? 1 : 0;
-    const export_shortfalls = exportShortfallsOfStock(exported, recorded,
-        { first_tick: bins.first_judged_tick + prefix, bin_ticks: bins.bin_ticks, ticks: recorded.ticks + prefix, count: bins.judged.length, proven: proved }, wrap);
+    const judged_bins = { first_tick: bins.first_judged_tick + prefix, bin_ticks: bins.bin_ticks, ticks: recorded.ticks + prefix, count: bins.judged.length, proven: proved };
+    const export_shortfalls = exportShortfallsOfStock(exported, recorded, judged_bins, wrap);
     const results_taken = result_takers === undefined ? undefined : resultsTakenOf(recorded, result_takers, bins.first_judged_tick, window_cycle_ticks);
     const results_kept_up = results_taken === undefined || results_taken.every(it => it.waiting_ticks === 0 && it.takers.every(taker => !taker.short));
-    return { export_shortfalls, results_taken, results_kept_up };
+    return { export_shortfalls, results_taken, results_kept_up, product_rates: () => productRatesOfStock(exported, recorded, judged_bins, wrap) };
 }
 
 /** Keep only the judgment inputs alive while the proof row can still be selected. */
@@ -279,6 +279,8 @@ export function longRunOfFreeRunningBuild(
     full_output_chests: FullOutputChest[] | undefined;
     /** The export belts that received less than their consumers take over the judged part; undefined when none did */
     export_shortfalls: ExportShortfall[] | undefined;
+    /** What each product that leaves on belts got a second over the judged part, of one copy; empty where there is none */
+    product_rates: ProductRatesOfRun;
     /** For a target that counts an item destroyed: what was taken of the results its machines place, over the judged part */
     results_taken: ResultsTaken[] | undefined;
 } | null {
@@ -294,7 +296,7 @@ export function longRunOfFreeRunningBuild(
     // Count at the same boundary as the plan: after an output buffer, not where machines fill it. Machines sharing
     // a buffer share its takers too, so each taker contributes only once.
     const output = targetOutputOf(target, registry);
-    const { output_ids, fluid_machines, hand } = output;
+    const { fluid_machines, hand } = output;
     // only its stock is read, which names the state of every inserter itself
     const runOf = (options: RunOptions, stop_off_output?: RunOptions["stop_off_output"]) => {
         const observe = observe_proof && options.detect_repeat;
@@ -354,15 +356,15 @@ export function longRunOfFreeRunningBuild(
     const start_up_shortfall = proven
         ? startUpShortfallOf(held, verdict.first_judged_tick, window_cycle_ticks, expected_output_items, build_run.output_dropped_at_first_tick, produced)
         : undefined;
-    // the exports are judged in the bins of the output: a belt with a consumption rate has to receive it in every bin
+    // the products are judged in the bins of the output: their belts have to receive their rate in every bin
     const extras = {
-        exported: exportedItemsOf(registry, output_ids, target.item),
+        exported: exportedProductsOf(config, registry),
         result_takers: target.counts === "destroyed" ? resultTakersOf(registry) : undefined,
         window_cycle_ticks,
     };
-    const { export_shortfalls, results_taken, results_kept_up } = longRunExtraChecks(stock, verdict, proven, extras);
+    const { export_shortfalls, results_taken, results_kept_up, product_rates } = longRunExtraChecks(stock, verdict, proven, extras);
     if (export_shortfalls.length > 0) {
-        logger.log(`Free running build: ${export_shortfalls.map(it => `belt ${it.belt_id} got ${Number(it.delivered_per_second.toFixed(2))} ${itemLabel(it.item)} a second, consumers take ${it.expected_per_second}`).join("; ")}`);
+        logger.log(`Free running build: ${export_shortfalls.map(it => `${it.belt_ids === undefined ? `belt ${it.belt_id}` : `belts ${it.belt_ids.join(", ")}`} got ${Number(it.delivered_per_second.toFixed(2))} ${itemLabel(it.item)} a second, consumers take ${it.expected_per_second}`).join("; ")}`);
     }
     const bins = verdict.bin_ticks === null ? "span(s)" : verdict.window_cycles_per_bin === 1 ? "periods" : `repeats of ${verdict.window_cycles_per_bin} periods (${verdict.bin_ticks} ticks)`;
     logger.log(`Free running build${ended_early ? ", ended where its output fell off," : ""} over ${verdict.judged.length} ${bins}${proven ? " (repeats forever)" : ""}: moved ${verdict.total} of ${verdict.expected_total}, ${verdict.off_bins.length} more than a hand off the expected ${verdict.expected_per_bin} (${verdict.off_bins.map(it => `${it.index}: ${it.items}`).join(", ") || "none"})`);
@@ -413,6 +415,7 @@ export function longRunOfFreeRunningBuild(
             ? build_run.clock_tick_at_start + verdict.first_judged_tick : undefined,
         full_output_chests: run.stability_check.full_output_chests,
         export_shortfalls: export_shortfalls.length > 0 ? export_shortfalls : undefined,
+        product_rates: extras.exported.length > 0 ? product_rates() : [],
     };
 }
 

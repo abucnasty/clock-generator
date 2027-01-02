@@ -1,11 +1,13 @@
 use serde::Deserialize;
 use std::collections::HashSet;
 
-/// The inserters whose drops of an item are counted together
+/// A product's fillers, whose drops of its item are counted together, and its takers, whose pickups of it are taken off
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Export {
     pub filler_ids: Vec<String>,
+    #[serde(default)]
+    pub taker_ids: Vec<String>,
     pub item: crate::ItemRef,
 }
 

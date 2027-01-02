@@ -87,6 +87,21 @@ describe("a configuration with setpoints", () => {
         expect(lanesOf(raw).map(it => it.rates)).toEqual([[undefined, 4], [undefined, undefined]]);
     });
 
+    it("puts first the first product that the build does not take back, and the others after it in their order", () => {
+        // machine 3 makes transport belts from gears that inserter 5 takes back off belt 1: the gears cannot set the clock
+        const takes_gears = { machines: [maker(1, gear), maker(2, stick), maker(3, item("transport-belt"))],
+            inserters: [...build().inserters, arm(5, "belt 1", "machine 3"), arm(6, "chest 1", "machine 3")] };
+        const gears_first = listed(takes_gears);
+        const sticks_first = listed({ ...takes_gears, setpoints: [{ item: stick, items_per_second: 4 }, { item: gear, items_per_second: 2 }] });
+        expect(parsed(gears_first)).toEqual(parsed(sticks_first));
+        expect(parsed(gears_first).setpoint).toMatchObject({ item: stick, items_per_second: 4 });
+        expect(lanesOf(gears_first)).toEqual([{ id: 1, strategy: "export", rates: [2, undefined] }]);
+        // a setpoint written by hand stays as it is written
+        const by_hand = build({ ...takes_gears, setpoint: { item: gear, items_per_second: 2, copies: 1 },
+            belts: [{ ...belt(1, lane(gear), lane(stick, { consumption_per_second: 4 })), strategy: "export" }] });
+        expect(parsed(by_hand).setpoint.item).toEqual(gear);
+    });
+
     it("drops a stated infinite end of a lane that gets a rate", () => {
         const raw = listed({ belts: [belt(1, lane(gear), lane(stick, { lane_end: { kind: "infinite" } }))] });
         expect(parsed(raw).belts[0].lanes[1]).toEqual(lane(stick, { consumption_per_second: 4 }));

@@ -6,21 +6,26 @@ import Fraction, { fraction } from "../../data-types/fraction";
 import { TargetProductionRate } from "../generate/target-production-rate";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
-import { validateConfig } from "./validate-config";
+import { validateConfig, type ConfigValidation } from "./validate-config";
+import { coreFluidCheck } from "./core-check";
 
-/** The sticks a second that each inserter moves in the plan, in hands of 16, by the planner in TypeScript and by the one in the core */
-function plannedSticks(config: Config): Record<"typescript" | "core", Map<number, Fraction>> {
-    const { transfer_plan, output_swings_per_cycle, window_cycle_ticks, used_lcm } = validateConfig(config);
-    const plan = OutputCyclePlan.create(TargetProductionRate.fromConfig(config.setpoint), createEntityRegistryFromConfig(config), config, fraction(output_swings_per_cycle));
+/**
+ * The sticks a second that each inserter moves in the plan, in hands of 16: by the output cycle plan in TypeScript, by the plan
+ * that Check makes of the config, and by the planner of the simulator as a generation asks it
+ */
+function plannedSticks(config: Config): Record<"output_cycle" | "check" | "simulator", Map<number, Fraction>> {
+    const plan = OutputCyclePlan.create(TargetProductionRate.fromConfig(config.setpoint), createEntityRegistryFromConfig(config), config, fraction(validateConfig(config).output_swings_per_cycle));
     const ofSticks = (entity: string, item: { name: string }, hands: Fraction, cycle_ticks: Fraction) => item.name !== "iron-stick" ? []
         : [[Number(entity.split(":")[1]), hands.multiply(16 * 60).divide(cycle_ticks)] as const];
     // two lanes that ask for sticks can be two entries of one inserter
     const summed = (rows: (readonly [number, Fraction])[]) => rows.reduce((sums, [id, sticks]) => sums.set(id, sticks.add(sums.get(id) ?? 0)), new Map<number, Fraction>());
+    const ofTransferPlan = ({ transfer_plan, window_cycle_ticks, used_lcm }: ConfigValidation) => summed(transfer_plan.entities.flatMap(({ entity_id, item_transfers }) =>
+        item_transfers.flatMap(it => ofSticks(entity_id, it.item_name, fraction(it.numerator, it.denominator), fraction(window_cycle_ticks, used_lcm)))));
     return {
-        typescript: summed([...plan.entity_transfer_map.values()].flatMap(({ entity, item_transfers }) =>
+        output_cycle: summed([...plan.entity_transfer_map.values()].flatMap(({ entity, item_transfers }) =>
             item_transfers.flatMap(it => ofSticks(entity.entity_id.id, it.item_name, it.transfer_count, plan.total_duration_ticks)))),
-        core: summed(transfer_plan.entities.flatMap(({ entity_id, item_transfers }) =>
-            item_transfers.flatMap(it => ofSticks(entity_id, it.item_name, fraction(it.numerator, it.denominator), fraction(window_cycle_ticks, used_lcm))))),
+        check: ofTransferPlan(validateConfig(config)),
+        simulator: ofTransferPlan(coreFluidCheck(config)),
     };
 }
 

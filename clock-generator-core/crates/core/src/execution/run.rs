@@ -302,12 +302,9 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
         }
         // a one-copy loss trial with the belt shuts its end (execution/loss.rs)
     }
-    // an export lane (execution/exports.rs): its fillers in a run of the copies are every copy's (not read); its check reads the
-    // final history, refused below as the member is
+    // an export lane (execution/exports.rs): a run of the copies holds each copy's products to their rates; its check reads
+    // the final history, refused below as the member is
     let exports = input.config.belts.iter().flat_map(|b| &b.lanes).any(|l| l.consumption_per_second.is_some());
-    if exports && input.copies.is_some() {
-        return Err("a run of the copies with an export lane (exportedItemsOf over every copy, not ported)".into());
-    }
     // the loss trials' options, read before any tick; a run of the copies keys its trials with the lanes, which only a
     // trial of the copies (`copies`, as `runOnSharedLanes` gives it) does
     if let Some(v) = &o.disturbance_trial {
@@ -563,6 +560,9 @@ fn run_clock(
     // over the cold build's registry, unclocked-run.ts 1247; only the fuel clocks read them)
     let cold_plan_build = cold_build.plan_build();
     let inserter_clocks = cold_inserter_clocks(&cold_plan_build, plan)?;
+    // the products that leave on belts, of every copy (`exportedProductsOf`, execution/exports.rs): the output check holds
+    // them to their rates from the final history, the loss trials in bins
+    let exported = crate::export::exported_items(&cold_plan_build, copies.is_some())?;
 
     // the config the install of the output section reads: a run of the copies reads the copies record's where given
     let lines_config = copies.map_or(input.config, |c| c.install_config(input.config));
@@ -744,11 +744,12 @@ fn run_clock(
                 .iter()
                 .map(|id| labels.inserters.iter().position(|(l, _)| l == id).ok_or(format!("output inserter {id} not in the build")))
                 .collect::<Res<_>>()?;
-            // of the inserters that carry several items, those of the output (of every copy) and those onto a belt count each item
+            // of the inserters that carry several items, those of the output (of every copy), those onto a belt and those that
+            // take a product back off its output belts count each item
             let target = plan.made_item.as_ref().and_then(|item| world.items.iter().position(|i| i == item));
             for (arm, (id, _)) in world.inserters.iter_mut().zip(&labels.inserters).filter(|(arm, _)| arm.items.len() > 1) {
                 arm.output_item = target.filter(|_| plan.all_output_inserters.contains(&crate::copies::twin_of(id)));
-                if arm.output_item.is_some() || matches!(arm.drop, crate::world::Drop::Belt { .. }) {
+                if arm.output_item.is_some() || matches!(arm.drop, crate::world::Drop::Belt { .. }) || exported.iter().any(|e| e.takers.contains(id)) {
                     arm.dropped_by_item = vec![0.0; world.items.len()];
                 }
             }
@@ -1018,8 +1019,6 @@ fn run_clock(
     let transfers = world.transfers.as_mut().expect("the run's transfer counter");
     // a log per entity: every inserter, then every drill
     let n_entities = transfers.entities();
-    // the export belts the output check holds to their consumption (`exportedItemsOf`, execution/exports.rs): they read the final history
-    let exported = crate::export::exported_items(&build.plan_build(), &plan.all_output_inserters, plan.made_item.as_ref());
     let watched_exports = if exported.is_empty() {
         Vec::new()
     } else {
@@ -1033,8 +1032,9 @@ fn run_clock(
     transfers.set_output_counts(
         (!transfers.recording && repeat_cycles.is_some() && orbit_cycles.is_none()).then_some(outputs.as_slice()),
     );
+    // the fillers and takers, whose transfers the check of the products reads where no history is recorded
     let export_fillers: Vec<usize> = if !transfers.recording && !watched_exports.is_empty() {
-        watched_exports.iter().flat_map(|w| w.fillers.iter().copied()).collect()
+        watched_exports.iter().flat_map(crate::export::Watched::counted).collect()
     } else {
         Vec::new()
     };
@@ -1479,13 +1479,16 @@ fn run_clock(
         if !watched_exports.is_empty() {
             export_shortfalls = watched_exports.iter().filter_map(|export| {
                 let mut delivered = vec![0.0; orbit_output.len()];
-                for &filler in &export.fillers {
-                    for transfer in transfers.export_records(filler).expect("the export belts' transfer log") {
-                        // Transfer ticks start at 1, so a bin includes the tick at its end.
-                        if transfer.end > 0 {
-                            let bin = ((transfer.end - 1) / w as i64) as usize;
-                            if bin < delivered.len() && world.items[transfer.item] == export.exported.item {
-                                delivered[bin] += transfer.amount;
+                // what the fillers moved, less what the takers moved
+                for (inserters, sign) in [(&export.fillers, 1.0), (&export.takers, -1.0)] {
+                    for &k in inserters {
+                        for transfer in transfers.export_records(k).expect("the export belts' transfer log") {
+                            // Transfer ticks start at 1, so a bin includes the tick at its end.
+                            if transfer.end > 0 {
+                                let bin = ((transfer.end - 1) / w as i64) as usize;
+                                if bin < delivered.len() && world.items[transfer.item] == export.exported.item {
+                                    delivered[bin] += sign * transfer.amount;
+                                }
                             }
                         }
                     }

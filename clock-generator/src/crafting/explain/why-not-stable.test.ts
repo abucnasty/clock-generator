@@ -400,6 +400,16 @@ describe("an export belt that gets less than it is taken off at", () => {
             "and 80 a second is taken off it (inserters 16 and 17 fill it). Belt 3 gets 0.5 a second of copper cable, and 1 a second is taken off it (inserter 4 fills it).");
     });
 
+    it("names every belt of a product on several, and what the build takes back", () => {
+        const sticks: ExportShortfall = { belt_id: 2, belt_ids: [2, 3], item: { name: "iron-stick", quality: "normal" }, item_label: "iron stick",
+            expected_per_second: 8, delivered_per_second: 5.5, inserter_ids: [4, 5], taker_ids: [6] };
+        expect(whyNotStable([short([sticks])], 0, build)?.message).toContain("but Belts 2 and 3 get 5.5 a second of iron stick together, "
+            + "and 8 a second is taken off them (inserters 4 and 5 fill them). This leaves out what the build takes back itself (inserter 6).");
+        const { belt_ids: _belts, ...on_one } = sticks;
+        expect(whyNotStable([short([on_one])], 0, build)?.message).toContain("but Belt 2 gets 5.5 a second of iron stick, "
+            + "and 8 a second is taken off it (inserters 4 and 5 fill it). This leaves out what the build takes back itself (inserter 6).");
+    });
+
     it("is told of a clock above the target too, which makes enough and still leaves the belt short", () => {
         const at = (items_per_second: number) => whyNotStable([short([circuits], { assessment: { holds: false, items_per_second, disturbance_trial: null } })], 0, build);
         expect(at(80.01)).toEqual({ cause: "export belt short", message: expect.stringContaining("moves 80.01 a second, but Belt 2 gets 73.4 a second") as string });

@@ -264,7 +264,7 @@ export function cycleVerdictOf(plan: UnclockedRun, discovery: BuildRun, arms: Ar
     const expected = own.expected_output_items;
     const refused = (why: string, code: CycleVerdict["code"] = "cycle_verdict_refused"): CycleVerdict => ({ check: { ...own, holds: false }, refused: why, code });
     // before any run: no window cycle's exports can be measured on such a build, the first one's neither
-    const exported = exportsOf(plan, arms);
+    const exported = exportsOf(plan);
     const unmeasured = exportsUnmeasuredOf(plan, exported);
     if (unmeasured !== undefined) return refused(unmeasured, "exports_with_always_enabled");
     if (discovery.stability_check.repeat_window_cycles !== undefined) return refused("the planning recording has a repeat");

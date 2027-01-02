@@ -1377,7 +1377,7 @@ pub(super) fn loss_trials_with_jump(
     let run_bin = |world: &mut World, series: &mut Option<Vec<TickSums>>, r: &mut Recovery, fork: bool| -> Res<Option<&'static str>> {
         let before = group_dropped(world);
         let branch_before: Vec<Vec<f64>> = (0..groups.len()).map(|g| branch_dropped(world, g)).collect();
-        let exported_before: Vec<f64> = args.watched_exports.iter().map(|w| w.dropped(world)).collect();
+        let exported_before: Vec<f64> = args.watched_exports.iter().map(|w| w.delivered(world)).collect();
         // a step from tick t runs tick t + 1: the clock counts 1 in the step `mark` of the bin
         let mark = on_the_clock.map_or(-1, |at| ((at - world.tick - 1) % bin + bin) % bin);
         let mut counter_marks = r.counter_order.iter().peekable();
@@ -1408,7 +1408,7 @@ pub(super) fn loss_trials_with_jump(
             }
         }
         for ((bins, w), before) in r.exports.iter_mut().zip(&args.watched_exports).zip(&exported_before) {
-            bins.push(w.dropped(world) - before);
+            bins.push(w.delivered(world) - before);
         }
         // only boundaries a whole stride apart have every clock standing at the same place
         if let Some(stride) = args.proof_stride {

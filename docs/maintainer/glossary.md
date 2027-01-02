@@ -60,9 +60,15 @@ The rate at which entities outside the configuration take items off an export la
 configuration's `consumption_per_second` on the lane. It tells what leaves the end of the lane, so the lane states no
 lane end.
 On the lane of a by-product it has no effect ([lane ends](../../clock-generator/docs/belt-pickup/lane-ends.md)).
+The secondary setpoints of one item add up to the rate of its product, over all its **Output belts**.
 A project technical noun, related to **Setpoint** (STE rule 1.6): STE approves SECONDARY (adj), and has no entry for
 setpoint.
 _Avoid_: export rate, consumption
+
+**Output belt**:
+A belt that a product of the build leaves on: a lane of the item states a **Secondary setpoint**, and an inserter of the
+build drops the item onto it. The product gets what those inserters drop, less what inserters of the build take back off
+its output belts, also through a splitter. A belt with a rate that nothing in the build fills is not an output belt.
 
 **Copies**:
 How many identical builds the user puts in the game; can be partial (0.5, 2.25). The site's **Copies** field. STE:
