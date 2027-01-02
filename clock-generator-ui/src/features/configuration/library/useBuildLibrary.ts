@@ -21,6 +21,7 @@ import {
     LOADED_OTHER_TAB_MESSAGE,
     NEW_BUILD_ANNOUNCEMENT,
     NEW_BUILD_NOT_SAVED_MESSAGE,
+    notKeptMessage,
     notSavingBannerMessage,
     openedBesideMessage,
     openedBuildAnnouncement,
@@ -188,6 +189,12 @@ export function useBuildLibrary({
         return { previous_stays: added.previous_stays };
     }, [isEditHeld, saveDeparture, library, warnBlockedSwitch, forgetBuild, withdrawUndo, handleBuildSwitched]);
     const handleDuplicateBuild = useCallback(() => {
+        const unsaved = library.unsavedReason();
+        if (unsaved !== null) {
+            library.noteNotSaving(unsaved);
+            notify({ severity: 'warning', text: notSavingBannerMessage(unsaved) });
+            return;
+        }
         if (isEditHeld()) {
             warnBlockedSwitch(UNSAVED_BUILD_STAYS_MESSAGE);
             return;
@@ -197,7 +204,7 @@ export function useBuildLibrary({
         forgetBuild(copy.id);
         withdrawUndo();
         handleBuildSwitched(duplicatedAnnouncement(titleOf(copy.id, copy)));
-    }, [isEditHeld, warnBlockedSwitch, saveDeparture, forgetBuild, library, withdrawUndo, handleBuildSwitched, titleOf]);
+    }, [isEditHeld, warnBlockedSwitch, saveDeparture, forgetBuild, library, notify, withdrawUndo, handleBuildSwitched, titleOf]);
     // a new dialog for each opening, so its field starts from the name
     const [renaming, setRenaming] = useState({ key: 0, open: false });
     const handleRenameBuild = useCallback(() => setRenaming((state) => ({ key: state.key + 1, open: true })), []);
@@ -205,6 +212,13 @@ export function useBuildLibrary({
     // the field starts from the name shown; left as the recipe's name, the build stays named after its recipe
     const automatic_name = library.current_meta.item === null ? UNTITLED_BUILD : itemTitle(library.current_meta.item, itemLabel);
     const handleRenameSave = useCallback((text: string) => {
+        const unsaved = library.unsavedReason();
+        if (unsaved !== null) {
+            library.noteNotSaving(unsaved);
+            closeRename();
+            notify({ severity: 'warning', text: notSavingBannerMessage(unsaved) });
+            return;
+        }
         const typed = cleanName(text);
         const name = typed === automatic_name ? null : typed;
         const id = library.current_id;
@@ -213,13 +227,19 @@ export function useBuildLibrary({
         if (!saved) return;
         const renamed = renameBuild({ version: 1, builds: [library.current_meta] }, id, name).builds[0];
         announce(renamedAnnouncement(titleOf(id, renamed)));
-    }, [library, automatic_name, closeRename, announce, titleOf]);
+    }, [library, automatic_name, closeRename, notify, announce, titleOf]);
     const restoreBuild = useCallback((snapshot: Parameters<BuildLibrary['restore']>[0]) => {
         library.restore(snapshot);
     }, [library]);
 
     // Delete offers Undo, which brings the build back and opens it
     const handleDeleteBuild = useCallback(async () => {
+        const unsaved = library.unsavedReason();
+        if (unsaved !== null) {
+            library.noteNotSaving(unsaved);
+            notify({ severity: 'warning', text: notSavingBannerMessage(unsaved) });
+            return;
+        }
         retireConversion();
         stopImport();
         saveDeparture();
@@ -239,7 +259,7 @@ export function useBuildLibrary({
             clearForBuildChange();
         });
         await deleting;
-    }, [retireConversion, stopImport, saveDeparture, cancelRestore, forgetBuild, library, current_title, offerUndoOfBuild, clearForBuildChange, restoreBuild]);
+    }, [retireConversion, stopImport, saveDeparture, cancelRestore, forgetBuild, library, notify, current_title, offerUndoOfBuild, clearForBuildChange, restoreBuild]);
 
     // a share link: asked first, then added as a new build (or in the place of an empty one), with Undo
     const shared = useSharedBuildLink(is_initialized);
@@ -262,17 +282,21 @@ export function useBuildLibrary({
         const build = shared.accept();
         if (!build) return;
         const form = configToFormData(build.config);
-        if (library.hasOtherTabChange()) {
+        const unsaved = library.unsavedReason();
+        if (unsaved !== null) {
+            library.noteNotSaving(unsaved);
+        } else if (library.hasOtherTabChange()) {
             const opened = openBeside(form, build.name);
             if (opened !== null) notify({ severity: 'info', text: openedBesideMessage(opened.previous_stays) });
             return;
         }
         saveDeparture();
         const previous = library.current_meta;
-        const replace_id = is_untouched && library.current_meta.name === null ? previous.id : undefined;
+        const replace_id = (unsaved !== null || (is_untouched && library.current_meta.name === null)) ? previous.id : undefined;
         // the build the link added, which its Undo takes out again (none when it took the empty build's place)
         const added: { id?: string; last_text?: string | null } = {};
-        const complete = offerUndoOfBuild(sharedOpenedMessage(sharedTitle(build)), {
+        const shared_message = [sharedOpenedMessage(sharedTitle(build)), unsaved !== null && notKeptMessage(unsaved, !is_untouched)].filter(Boolean).join(' ');
+        const complete = offerUndoOfBuild(shared_message, {
             defer_announcement: true,
             revert: (before) => restoreBuild({
                 meta: previous,
@@ -300,7 +324,7 @@ export function useBuildLibrary({
         onDelete: handleDeleteBuild,
         onDownloadRefused: handleDownloadRefused,
         onRemoveRefused: library.removeRefused,
-        read_only: !library.writable,
+        read_only: library.unsaved_reason !== null,
     };
 
     // the app adds Paste from Factorio, offered in place of a refused shared build

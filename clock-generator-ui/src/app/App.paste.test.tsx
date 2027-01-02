@@ -906,6 +906,50 @@ describe('a paste that opens nothing', () => {
                 }
             },
         );
+
+        it.each(['newer site', 'blocked storage'] as const)('keeps Undo on the first replacement after saving becomes unavailable mid-session (%s)', async mode => {
+            const before = await openPage('a Layout build');
+            const before_entities = page.form!.layout!.build.entities.length;
+            const before_rate = page.form!.config.setpoint.items_per_second;
+            const upgraded_index = JSON.stringify({
+                version: 2,
+                builds: [{ id: before.id, name: null, item: itemRef('copper-cable'), createdAt: 1, openedAt: 1 }],
+            });
+            if (mode === 'newer site') {
+                localStorage.setItem(LIBRARY_KEY, upgraded_index);
+            } else {
+                blockLocalStorage();
+            }
+
+            await click(document.querySelector('header h1 ~ [aria-haspopup="menu"], header h1 ~ * [aria-haspopup="menu"]')!);
+            await click(menuItem('New build'));
+            await waitFor(() => expect(openItem()).toBeNull(), SLOW);
+            await settled();
+
+            expect(message()).toContain(ONLY_IN_UNDO_MESSAGE);
+            expect(message()).toContain(mode === 'blocked storage' ? NOT_KEPT_MESSAGE : NEWER_SITE_NOT_KEPT_MESSAGE);
+            expect(offeredUndo()).not.toBeNull();
+
+            await click(offeredUndo()!);
+            await waitFor(() => expect(openItem()).toBe('copper-cable'), SLOW);
+            await settled();
+            expect(page.form!.layout?.build.entities).toHaveLength(before_entities);
+            expect(page.form!.config.setpoint.items_per_second).toBe(before_rate);
+            expect(tabBuild()).toBe(before.id);
+            if (mode === 'newer site') {
+                expect(localStorage.getItem(LIBRARY_KEY)).toBe(upgraded_index);
+                expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
+            }
+        });
+
+        it('disables Duplicate, Rename and Delete under blocked storage so no unstored second row can discard work, while keeping New build available', async () => {
+            await openTouchedUnsaved('blocked storage');
+            await click(document.querySelector('header h1 ~ [aria-haspopup="menu"], header h1 ~ * [aria-haspopup="menu"]')!);
+            expect(menuItem('Duplicate build').closest('[role="menuitem"]')!.getAttribute('aria-disabled')).toBe('true');
+            expect(menuItem('Rename build…').closest('[role="menuitem"]')!.getAttribute('aria-disabled')).toBe('true');
+            expect(menuItem('Delete build').closest('[role="menuitem"]')!.getAttribute('aria-disabled')).toBe('true');
+            expect(menuItem('New build').closest('[role="menuitem"]')!.getAttribute('aria-disabled')).not.toBe('true');
+        });
     });
 
     it.each([

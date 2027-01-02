@@ -16,8 +16,12 @@ export interface BuildLibrary {
     builds: BuildMeta[];
     /** False when a newer version of the site wrote the list: it is read, and never written here */
     writable: boolean;
-    /** Why this page cannot save builds at all; null when saving is allowed (full storage is still null). */
+    /** Current known reason this page cannot save builds at all; null while saving is allowed. */
+    unsaved_reason: UnsavedReason | null;
+    /** Live check for why this page cannot save builds at all; null when saving is allowed (full storage is still null). */
     unsavedReason: () => UnsavedReason | null;
+    /** Counts an action's own not-saving message as the one notice and marks the page read-only. */
+    noteNotSaving: (reason: UnsavedReason) => void;
     current_id: string;
     current_meta: BuildMeta;
     /** Checks and opens a saved build; false when invalid or superseded by a newer action */

@@ -198,7 +198,10 @@ export function useBuildEntryWiring({
     const openIncomingBuild = useCallback((incoming: IncomingEntry): boolean => {
         const unsaved = library.unsavedReason();
         const untouched = isUntouchedNow();
-        if (unsaved === null) {
+        if (unsaved !== null) {
+            // this replacement message carries the not-saving notice, so the save effect must not replace it and withdraw Undo
+            library.noteNotSaving(unsaved);
+        } else {
             const openItBeside = () => {
                 const opened = openBeside(incoming.form, incoming.name);
                 if (opened === null) return false;

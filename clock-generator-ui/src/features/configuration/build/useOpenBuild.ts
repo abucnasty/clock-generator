@@ -77,6 +77,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
     const unsavedReason = useCallback((): UnsavedReason | null =>
         !writable ? 'newer-site' : storage.unsavedReason(), [writable, storage]);
     const [initial_unsaved] = useState<UnsavedReason | null>(() => !opened.writable ? 'newer-site' : storage.unsavedReason());
+    const [unsaved_reason, setUnsavedReason] = useState<UnsavedReason | null>(initial_unsaved);
     const [stored] = useState(() => readStoredBuild(storage.readBuild(opened.active_id)));
     const [default_config] = useState(createDefaultConfig);
     // the build the page would open first is not read: a new untitled build opens, and the refused one stays listed
@@ -186,8 +187,12 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         was_deleted: sync_ref.current.deleted_elsewhere,
     }), [storage]);
 
-    // once the page has raised its one-time not-saving banner, later edits never raise it again
+    // once the page has raised its one-time not-saving banner (or a replacement said it), later edits never raise it again
     const told_not_saving_ref = useRef(initial_unsaved !== null);
+    const noteNotSaving = useCallback((reason: UnsavedReason) => {
+        told_not_saving_ref.current = true;
+        setUnsavedReason(previous => previous ?? reason);
+    }, []);
     const applySync = useCallback((decision: BuildSyncDecision, failed: boolean) => {
         const next = failed ? decision.on_failure : decision.next;
         sync_ref.current = next;
@@ -329,6 +334,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         const unsaved = unsavedReason();
         if (unsaved !== null) {
             // keep the title in memory in step with the build on screen (for Save build file), writing nothing to storage
+            setUnsavedReason(previous => previous ?? unsaved);
             const own = index_ref.current.builds.find((build) => build.id === current.id);
             const item = current.form.setpoint.item;
             if (own && !sameItem(own.item, item)) showIndex(setBuildItem(index_ref.current, current.id, item));
@@ -374,7 +380,11 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
 
     // the other tabs: the browser tells every tab of this site but the one that wrote
     useEffect(() => storage.subscribeOtherTabs((event) => {
-        if (unsavedReason() !== null) return;
+        const unsaved = unsavedReason();
+        if (unsaved !== null) {
+            setUnsavedReason(previous => previous ?? unsaved);
+            return;
+        }
         const saved = event.key === null ? storage.indexNow(index_ref.current) : index_ref.current;
         const change = classifyStorageEvent(event, { active_id: id_ref.current, last_text: sync_ref.current.last_text, index: saved });
         const affects_build = event.key === null || event.key === buildKey(id_ref.current) || event.key === LIBRARY_KEY;
@@ -651,7 +661,9 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
     const library = useMemo((): BuildLibrary => ({
         builds: index.builds,
         writable,
+        unsaved_reason,
         unsavedReason,
+        noteNotSaving,
         current_id: current.id,
         current_meta,
         openBuild,
@@ -672,7 +684,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         loadOtherTabVersion,
         retireLoad,
         closeConflict,
-    }), [index.builds, writable, unsavedReason, current.id, current_meta, openBuild, addSavedBuild, saveInPlace, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, isEditHeld, hasOtherTabChange, isDeletedElsewhere, banner, conflict, loadOtherTabVersion, retireLoad, closeConflict]);
+    }), [index.builds, writable, unsaved_reason, unsavedReason, noteNotSaving, current.id, current_meta, openBuild, addSavedBuild, saveInPlace, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, isEditHeld, hasOtherTabChange, isDeletedElsewhere, banner, conflict, loadOtherTabVersion, retireLoad, closeConflict]);
 
     return {
         config: current.form, setConfig, resetConfig, readAgain, captureBuildMutation, commitBuildReplacement,
