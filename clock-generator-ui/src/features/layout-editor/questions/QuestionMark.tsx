@@ -37,7 +37,10 @@ export function QuestionMark({ entity }: { entity: EditorEntity }) {
             sx={{ ...MARK_BADGE, bgcolor: 'warning.main', color: 'warning.contrastText' }}>?</Box>;
     }
     if (own_questions.length > 0) {
-        return <Box component="span" role="img" aria-label="Default in use" title="Optional question (default in use)"
+        const outside_only = own_questions.every(question => question.kind === 'circuit-recipe');
+        const label = outside_only ? 'Outside the chosen section' : 'Default in use';
+        const title = outside_only ? 'Outside the chosen section (does not stop Generate)' : 'Optional question (default in use)';
+        return <Box component="span" role="img" aria-label={label} title={title}
             data-default-mark={entity.entity_number}
             sx={{ ...MARK_BADGE, border: '1px solid', borderColor: 'info.main', color: 'info.main', fontSize: 11 }}>◇</Box>;
     }
@@ -63,7 +66,11 @@ export function EntityOpenQuestions({ entity }: { entity: EditorEntity }) {
                 : question.kind === 'belt-conflict'
                     ? beltConflictHeading(question)
                     : questionText(question, itemLabel);
-            const prefix = question.blocks ? 'Open question: ' : 'Optional question (default in use): ';
+            const prefix = question.blocks
+                ? 'Open question: '
+                : question.kind === 'circuit-recipe'
+                    ? 'Outside the chosen section: '
+                    : 'Optional question (default in use): ';
             return <Typography key={question.key} variant="body2" sx={{ pl: 1, borderLeft: '3px solid', borderLeftColor: question.blocks ? 'var(--studio-warning)' : 'info.main' }}>
                 {prefix}{title}{' '}
                 <Link component="button" type="button" variant="inherit" color="inherit" sx={{ verticalAlign: 'baseline', fontWeight: 600 }}

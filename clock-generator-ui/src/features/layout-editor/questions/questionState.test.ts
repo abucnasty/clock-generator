@@ -82,24 +82,27 @@ describe('questionState ordering, pending transitions, and read errors', () => {
         candidates: [itemRef('iron-plate')], blocks: true,
     };
 
-    it('orders blocking questions before non-blocking defaults so Show more never hides a blocker', () => {
+    it('orders blocking questions before non-blocking defaults and outside-section circuit recipes so Show more never hides a blocker', () => {
         const entities = [
             makeEntity({ entity_number: 10, kind: 'belt' }),
             makeEntity({ entity_number: 20, kind: 'drill' }),
             makeEntity({ entity_number: 30, kind: 'belt' }),
             makeEntity({ entity_number: 40, kind: 'machine' }),
+            makeEntity({ entity_number: 50, kind: 'machine' }),
         ];
         const by_number = new Map(entities.map(entity => [entity.entity_number, entity]));
         const facts = makeFacts({
             questions: [output_q, drill_q, belt_q],
             blockers: { missing_circuit_recipes: [40], requester_blockers: [], silo_blockers: [], unsourced_chests: [], paste_causes: [], stated_contradictions: [] },
-            circuit_recipes: new Map([[40, ['iron-gear-wheel']]]),
-            circuit_blueprint_recipes: new Map([[40, { name: 'iron-gear-wheel', quality: 'normal' }]]),
+            outside_circuit_recipes: [50],
+            circuit_recipes: new Map([[40, ['iron-gear-wheel']], [50, ['copper-cable']]]),
+            circuit_blueprint_recipes: new Map([[40, { name: 'iron-gear-wheel', quality: 'normal' }], [50, { name: 'copper-cable', quality: 'normal' }]]),
         });
         const ordered = allQuestionsOf(facts, n => by_number.get(n) ?? null);
-        expect(ordered.map(q => q.key)).toEqual(['drill-ore:20', 'lane-item:30:1', 'circuit-recipe:40', 'output-end:10']);
-        expect(ordered.map(q => q.blocks)).toEqual([true, true, true, false]);
+        expect(ordered.map(q => q.key)).toEqual(['drill-ore:20', 'lane-item:30:1', 'circuit-recipe:40', 'output-end:10', 'circuit-recipe:50']);
+        expect(ordered.map(q => q.blocks)).toEqual([true, true, true, false, false]);
         expect(ordered[2]).toMatchObject({ kind: 'circuit-recipe', blueprint_recipe: { name: 'iron-gear-wheel', quality: 'normal' } });
+        expect(ordered[4]).toMatchObject({ kind: 'circuit-recipe', blocks: false, blueprint_recipe: { name: 'copper-cable', quality: 'normal' } });
     });
 
     it('clears questions when a finished read failed, was refused, or had a problem', () => {
