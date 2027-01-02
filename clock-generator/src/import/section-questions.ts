@@ -9,26 +9,19 @@
 import { ConnectedComponents } from "../common/connected-components";
 import { groupBy, pushTo } from "../common/group-by";
 import { isBeltBuffer } from "../config/belt-buffer";
-import type { FactorioData, FluidPortPrototype } from "../data/factorio-data-types";
+import type { FactorioData } from "../data/factorio-data-types";
 import { byNumber, own } from "./assemble-data";
+import { placeFluidPort, type PlacedFluidPort } from "./fluid-topology";
 import type { BuildFlows } from "./flows-helpers";
 import type { BuildGeometry } from "./geometry-paths";
 import type { ImportBuild, ImportUnit, RequesterBlocker } from "./outcome";
-import { prototypeVectorOf, tileOf, turnedVector, type BuildWorld, type PlacedEntity, type Point } from "./world";
+import { OFF_GRID_TYPES, prototypeVectorOf, tileOf, turnedVector, type BuildWorld, type PlacedEntity, type Point } from "./world";
 
 const FLUID_STORAGE_TYPES = new Set(["pipe", "pipe-to-ground", "storage-tank", "pump", "infinity-pipe"]);
 
 const unitMembers = (unit: ImportUnit): number[] => [...unit.machines, ...unit.drills, ...unit.chests, ...unit.inserters];
 
-interface PlacedFluidPort {
-    entity_number: number;
-    position: Point;
-    direction: number;
-    flow: "input" | "output" | "input-output";
-    kind: "surface" | "underground";
-    categories: readonly string[];
-    reach: number;
-}
+type EntityFluidPort = PlacedFluidPort & { entity_number: number };
 
 const pointKey = ({ x, y }: Point): string => `${x},${y}`;
 const portKey = (position: Point, direction: number): string => `${pointKey(position)}:${direction}`;
@@ -37,26 +30,6 @@ const advance = (from: Point, direction: number, distance = 1): Point => {
     const delta = turnedVector({ x: 0, y: -distance }, direction);
     return { x: from.x + delta.x, y: from.y + delta.y };
 };
-
-function placeFluidPort(entity: PlacedEntity, prototype: FluidPortPrototype): PlacedFluidPort | null {
-    const { direction, mirror, position } = entity;
-    const kind = prototype.connection_type ?? "normal";
-    if ((kind !== "normal" && kind !== "underground") || prototype.direction === undefined || !Number.isInteger(prototype.direction)
-        || prototype.direction % 4 !== 0 || direction % 4 !== 0) return null;
-    const point = prototypeVectorOf(prototype.positions?.[direction / 4] ?? prototype.position);
-    if (point === null) return null;
-    const turned = prototype.positions ? point : turnedVector({ x: mirror ? -point.x : point.x, y: point.y }, direction);
-    if (prototype.positions && mirror) return null;
-    return {
-        entity_number: entity.entity_number,
-        position: { x: position.x + turned.x, y: position.y + turned.y },
-        direction: (direction + (mirror ? 16 - prototype.direction : prototype.direction)) % 16,
-        flow: prototype.flow_direction ?? "input-output",
-        kind: kind === "normal" ? "surface" : "underground",
-        categories: typeof prototype.connection_category === "string" ? [prototype.connection_category] : prototype.connection_category ?? ["default"],
-        reach: prototype.max_underground_distance ?? 0,
-    };
-}
 
 /** Forward belt/loader/chest/inserter reachability on the whole paste. */
 interface PasteReach {
@@ -286,7 +259,7 @@ function buildPasteReach({
         }
         if (candidate_machines.length === 0) return false;
 
-        const ports: PlacedFluidPort[] = [];
+        const ports: EntityFluidPort[] = [];
         const fluid_entities = new Set<number>();
         const addBoxes = (entity: PlacedEntity, box_indexes?: ReadonlySet<number>): boolean => {
             if (!entity.placed || bad_fluid_placement.has(entity.entity_number)) return false;
@@ -297,7 +270,7 @@ function buildPasteReach({
                 for (const row of box.pipe_connections) {
                     const placed = placeFluidPort(entity, row);
                     if (placed === null) all_placed = false;
-                    else ports.push(placed);
+                    else ports.push({ ...placed, entity_number: entity.entity_number });
                 }
             }
             fluid_entities.add(entity.entity_number);
@@ -342,13 +315,23 @@ function buildPasteReach({
 
     const hasUncertain = (component: ReadonlySet<number>): boolean => {
         for (const n of component) {
-            if (uncertain.has(n) || !world.entity(n)?.placed) return true;
+            const entity = world.entity(n);
+            // Parked vehicles are intentionally unplaced off-grid; geometry reports bad-orientation/no-box separately.
+            if (uncertain.has(n) || entity === undefined || (!entity.placed && !OFF_GRID_TYPES.includes(entity.prototype ?? ""))) return true;
         }
         return false;
     };
 
     return { unitComponentOf, reachesKeptByFlow, reachesKeptByFluid, hasUncertain, kept_set };
 }
+
+const overlapsRequested = (component: ReadonlySet<number>, requested?: ReadonlySet<number>): boolean => {
+    if (requested === undefined || requested.size === 0) return false;
+    for (const member of component) {
+        if (requested.has(member)) return true;
+    }
+    return false;
+};
 
 /**
  * Partitions open wired circuit-recipe machines for a section cut:
@@ -359,6 +342,7 @@ function buildPasteReach({
 export function partitionCircuitRecipesForCut({
     missing,
     kept,
+    requested,
     whole,
     world,
     geometry,
@@ -367,6 +351,7 @@ export function partitionCircuitRecipesForCut({
 }: {
     missing: readonly number[];
     kept: readonly ImportUnit[];
+    requested?: ReadonlySet<number>;
     whole: ImportBuild;
     world: BuildWorld;
     geometry: BuildGeometry;
@@ -381,7 +366,8 @@ export function partitionCircuitRecipesForCut({
 
     for (const entity_number of missing) {
         const component = reach.unitComponentOf(entity_number);
-        const belongs = reach.hasUncertain(component)
+        const belongs = overlapsRequested(component, requested)
+            || reach.hasUncertain(component)
             || reach.reachesKeptByFlow(component)
             || reach.reachesKeptByFluid(component);
         if (belongs) {
@@ -401,6 +387,7 @@ export function partitionCircuitRecipesForCut({
 export function requesterBlockersForCut({
     blockers,
     kept,
+    requested,
     whole,
     world,
     geometry,
@@ -409,6 +396,7 @@ export function requesterBlockersForCut({
 }: {
     blockers: readonly RequesterBlocker[];
     kept: readonly ImportUnit[];
+    requested?: ReadonlySet<number>;
     whole: ImportBuild;
     world: BuildWorld;
     geometry: BuildGeometry;
@@ -419,6 +407,6 @@ export function requesterBlockersForCut({
     const reach = buildPasteReach({ kept, whole, world, geometry, flows, data });
     return blockers.filter(blocker => {
         const component = reach.unitComponentOf(blocker.entity_number);
-        return reach.hasUncertain(component) || reach.reachesKeptByFlow([blocker.entity_number]);
+        return overlapsRequested(component, requested) || reach.hasUncertain(component) || reach.reachesKeptByFlow([blocker.entity_number]);
     });
 }
