@@ -509,15 +509,9 @@ describe("import marks unsourced and removing containers as incomplete", () => {
         ]);
         expect(loader_belt.build.unsourced_chests).toEqual([{ entity_number: 51, kind: "sourced", reason: "loader" }]);
         expect(loader_belt.read.status).toBe("partial");
-        const chest_id = loader_belt.read.numbers.chests[51];
-        const loader_belt_cfg = ConfigSchema.parse({
-            setpoint: { item: GEAR, items_per_second: 1, copies: 1 },
-            machines: loader_belt.build.machines,
-            belts: loader_belt.build.belts,
-            chests: loader_belt.build.chests,
-            inserters: loader_belt.build.inserters,
-        });
-        expect(() => validateConfig(loader_belt_cfg)).toThrow(containerSupplyMessage(`Chest ${chest_id}`, "sourced"));
+        // Without a simulated incoming item, the empty steel chest is unlisted in the config and refused in import.
+        expect(loader_belt.build.entities.find(e => e.entity_number === 51)?.row).toBeUndefined();
+        expect(loader_belt.build.notes).toContainEqual(expect.objectContaining({ code: "chest:item-unknown", entity_number: 51 }));
 
         const loader_machine = readBlueprint([
             at(100, "turbo-transport-belt", -2.5, 1.5, { direction: 4 }),
@@ -757,28 +751,29 @@ describe("import marks unsourced and removing containers as incomplete", () => {
                         continue;
                     }
                     // Ordinary and logistic chests (including requester-chest without requests).
-                    const is_no_req = spec.label === "requester-chest (no request)";
-                    const expect_listed = bar !== 0 && brought !== 2 && !(is_no_req && brought === 0);
+                    const expect_listed = bar !== 0 && brought === 1;
                     expect(row.listed, `${spec.label} bar=${bar} brought=${brought} listed`).toBe(expect_listed);
                     expect(row.refused, `${spec.label} bar=${bar} brought=${brought} refused`).toBe(brought === 0 || bar === 0);
-                    if (brought === 2 || (is_no_req && brought === 0)) {
-                        expect(row.notes, `${spec.label} bar=${bar} brought=${brought} keeps item-unknown`).toContain("chest:item-unknown");
-                    } else if (bar === 0) {
+                    if (bar === 0) {
                         expect(row.notes, `${spec.label} bar=0 brought=${brought} keeps no-slots`).toContain("chest:no-slots");
+                    } else if (brought !== 1) {
+                        expect(row.notes, `${spec.label} bar=${bar} brought=${brought} keeps item-unknown`).toContain("chest:item-unknown");
                     }
                 }
 
                 // Unlisted 0-brought (blank belt taker) and unlisted 1-brought (mismatched copper->gears) for ordinary/logistic chests.
                 if (spec.label !== "infinity-chest (control)" && spec.label !== "requester-chest (active request)" && !spec.vehicle) {
+                    const expected_note = bar === 0 ? "chest:no-slots" : "chest:item-unknown";
                     const unlisted_zero = runBlankBeltTaker(spec, bar);
                     expect(unlisted_zero.listed, `${spec.label} unlisted 0-brought bar=${bar}`).toBe(false);
                     expect(unlisted_zero.refused, `${spec.label} unlisted 0-brought bar=${bar}`).toBe(true);
-                    expect(unlisted_zero.notes, `${spec.label} unlisted 0-brought bar=${bar}`).toContain("chest:item-unknown");
+                    expect(unlisted_zero.notes, `${spec.label} unlisted 0-brought bar=${bar}`).toContain(expected_note);
 
-                    const unlisted_one = runMachineTaker(spec, bar, 1, "copper-plate");
-                    expect(unlisted_one.listed, `${spec.label} unlisted 1-brought bar=${bar}`).toBe(false);
-                    expect(unlisted_one.refused, `${spec.label} unlisted 1-brought bar=${bar}`).toBe(bar === 0);
-                    expect(unlisted_one.notes, `${spec.label} unlisted 1-brought bar=${bar}`).toContain("chest:item-unknown");
+                    // A 1-brought chest with a mismatched machine taker is now listed with its brought item (bar !== 0), because takers no longer add items.
+                    const one_mismatched = runMachineTaker(spec, bar, 1, "copper-plate");
+                    expect(one_mismatched.listed, `${spec.label} mismatched 1-brought bar=${bar}`).toBe(bar !== 0);
+                    expect(one_mismatched.refused, `${spec.label} mismatched 1-brought bar=${bar}`).toBe(bar === 0);
+                    if (bar === 0) expect(one_mismatched.notes, `${spec.label} mismatched 1-brought bar=0`).toContain("chest:no-slots");
                 }
             }
         }
@@ -1163,10 +1158,26 @@ describe("import marks unsourced and removing containers as incomplete", () => {
                     { entity_number: 50, kind: "sourced", ...test_case.expected },
                 ]);
                 expect(read.status, `${test_case.label} -> ${sink_label} read`).toBe("partial");
-                expect(check_problem, `${test_case.label} -> ${sink_label} check`).toMatch(/Chest \d+ is emptied, and nothing in the build puts items into it\./);
+                if (test_case.label === "two-item steel chest") {
+                    expect(check_problem, `${test_case.label} -> ${sink_label} check`).toMatch(/Chest \d+ is emptied, and nothing in the build puts items into it\./);
+                } else {
+                    expect(build.entities.find(e => e.entity_number === 50)?.row, `${test_case.label} -> ${sink_label} unlisted`).toBeUndefined();
+                }
                 const msg = containerSupplyMessage("Chest 2", "sourced", test_case.expected.reason, "Chest 1");
                 expect(msg, `${test_case.label} -> ${sink_label} msg`).toMatch(test_case.message_re);
             }
+            const car_check = checkBuild([
+                ...test_case.source,
+                at(50, "car", 1, 1.5, { orientation: 0 }),
+                arm(10, 2.5, 1.5, only("iron-plate")),
+                gearsMachine(4.5),
+                arm(12, 6.5, 1.5),
+                voidSink(52, 7.5),
+            ]);
+            expect(car_check.build.unsourced_chests, `${test_case.label} -> car`).toEqual([
+                { entity_number: 50, kind: "sourced", ...test_case.expected },
+            ]);
+            expect(car_check.check_problem, `${test_case.label} -> car check`).toMatch(/Car \d+ is emptied, and nothing in the build puts items into it\./);
         }
 
         // A chest that also has a real simulated source stays accepted in both import and Check.
@@ -1317,9 +1328,7 @@ describe("import marks unsourced and removing containers as incomplete", () => {
         expect(second_product.unsourced_chests).toEqual([
             { entity_number: 50, kind: "sourced", reason: "unsimulated-belt-item", source_entity: 200 },
         ]);
-        expect(checkOf(second_product, { item: itemRef("copper-cable"), items_per_second: 1, copies: 1 })).toBe(
-            containerSupplyMessage("Chest 2", "sourced", "unsimulated-belt-item", "Belt 1"),
-        );
+        expect(second_product.notes).toContainEqual(expect.objectContaining({ code: "chest:item-unknown", entity_number: 50 }));
 
         // Quality mining drill -> car -> uncommon iron-ore filter -> steel chest -> furnace.
         // Import names the drill (it knows the quality modules); Check keeps the normal wording.
@@ -1342,8 +1351,23 @@ describe("import marks unsourced and removing containers as incomplete", () => {
         expect(containerSupplyMessage("Chest 2", "sourced", "unsimulated-drill-item", "Drill 1")).toBe(
             "Chest 2 is emptied, and Drill 1 produces an item that the clock generator does not simulate there. Use an infinity chest that supplies its item.",
         );
-        expect(checkOf(quality_drill, { item: itemRef("iron-plate", "uncommon"), items_per_second: 1, copies: 1 })).toBe(
-            containerSupplyMessage("Chest 2", "sourced"),
+        expect(quality_drill.notes).toContainEqual(expect.objectContaining({ code: "chest:item-unknown", entity_number: 4 }));
+        const quality_drill_car = readAnswered([
+            at(1, "electric-mining-drill", 0.5, 0.5, {
+                direction: 8,
+                items: [{ id: { name: "quality-module-3" }, items: { in_inventory: [{ inventory: 2, stack: 0, count: 3 }] } }],
+            }),
+            at(2, "car", 0.5, 2.5, { orientation: 0 }),
+            at(3, "bulk-inserter", 2.5, 2.5, { direction: 12, ...only("iron-ore", "uncommon") }),
+            at(4, "car", 4, 2.5, { orientation: 0 }),
+            at(5, "bulk-inserter", 5.5, 2.5, { direction: 12 }),
+            at(8, "infinity-chest", 6.5, 2.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
+        ], { "drill-ore:1": itemRef("iron-ore") });
+        expect(quality_drill_car.unsourced_chests).toEqual([
+            { entity_number: 4, kind: "sourced", reason: "unsimulated-drill-item", source_entity: 1 },
+        ]);
+        expect(checkOf(quality_drill_car, { item: itemRef("iron-plate", "uncommon"), items_per_second: 1, copies: 1 })).toBe(
+            containerSupplyMessage("Car 2", "sourced"),
         );
 
         // A belt stated empty stays an ordinary empty container, not an unsimulated belt item.

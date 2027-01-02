@@ -98,6 +98,9 @@ export function flowsDataOf(data: FactorioData): FlowsData {
         rocket_silo_recipes: Object.fromEntries(Object.entries(data.rocket_silo).flatMap(([name, row]) =>
             row.fixed_recipe === undefined ? [] : [[name, row.fixed_recipe] as const])),
         items: Object.keys(data.item),
+        chest: data.chest,
+        container: data.container,
+        quality_inventory: data.quality_inventory,
     };
 }
 

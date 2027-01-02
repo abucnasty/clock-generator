@@ -305,6 +305,7 @@
  "src/import/by-product-lane.test.ts",
  "src/import/captive-spawner.test.ts",
  "src/import/configuration-from-import.test.ts",
+ "src/import/container-supply-flows.test.ts",
  "src/import/decode.test.ts",
  "src/import/drill-belts.test.ts",
  "src/import/ee-loader.test.ts",

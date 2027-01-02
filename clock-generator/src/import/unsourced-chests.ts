@@ -1,25 +1,21 @@
 import { groupBy } from "../common/group-by";
-import type { ChestConfig } from "../config";
-import { decodedItemRef, slotFilterRowStanding } from "../config/chest-filters";
+import { slotFilterRowStanding } from "../config/chest-filters";
 import {
     beltPickupMoves,
     higherQualitiesOf,
-    infinitySupply,
     machinePossibleItems,
-    PLAIN_SUPPLY,
-    supplyOfChest,
     unsourcedContainers,
     type ContainerSupply,
     type SupplyMove,
 } from "../config/container-supply";
 import type { FactorioData } from "../data/factorio-data-types";
-import { ItemSet, type ItemQuality, type ItemRef } from "../data/item-ref";
+import type { ItemQuality, ItemRef } from "../data/item-ref";
 import { byNumber, own } from "./assemble-data";
 import { ofKind, type BuildEntity } from "./build-entity";
-import { filterLetsThrough, recipeItems, requestsOf, resolveInserterFilters, type BuildFlows, type FlowsData } from "./flows-helpers";
+import { placedContainerSupply } from "./chest-offer";
+import { filterLetsThrough, recipeItems, resolveInserterFilters, type BuildFlows, type FlowsData } from "./flows-helpers";
 import type { BuildGeometry } from "./geometry-paths";
 import type { UnsourcedChest } from "./outcome";
-import { withSlotsBehindRedBarBlocked } from "./wagon-red-bar";
 import type { BuildWorld } from "./world";
 
 interface UnsourcedChestsInput {
@@ -39,69 +35,6 @@ interface UnsourcedChestsInput {
     not_clocked?: readonly { entity_number: number; code: string }[];
     quality_module_owners?: readonly number[];
     data: FactorioData;
-}
-
-const BLOCKED_SUPPLY: ContainerSupply = { kind: "sourced", mayEnter: () => false };
-
-function scaledSlots(
-    row: { inventory_size?: number; quality_affects_inventory_size?: boolean } | undefined,
-    quality: string,
-    data: FactorioData,
-    fallback: number,
-): number {
-    if (row?.inventory_size === undefined) return fallback;
-    const factor = own(data.quality_inventory, quality)?.cargo_wagon_inventory_size_multiplier ?? 1;
-    return Math.floor(row.inventory_size * (row.quality_affects_inventory_size ? factor : 1));
-}
-
-function chestOpenSlots(entity: BuildEntity, data: FactorioData): number {
-    const total = scaledSlots(own(data.chest, entity.prototype), entity.quality, data, 0);
-    const bar = ofKind(entity, "chest")?.bar;
-    return bar === undefined ? total : Math.min(total, Math.max(0, bar));
-}
-
-function placedVehicleChest(entity: BuildEntity, type: "car" | "tank" | "cargo-wagon", data: FactorioData): ChestConfig {
-    const raw = (ofKind(entity, "vehicle")?.inventory?.filters ?? []).flatMap(row => {
-        const standing = slotFilterRowStanding(row);
-        if (standing.kind === "ignored") return [];
-        return [standing.kind === "blocks" ? { slot: row.index, blocked: true as const } : { slot: row.index, item: standing.item }];
-    });
-    const slot_filters = type === "cargo-wagon" ? withSlotsBehindRedBarBlocked(raw, entity, data) : raw;
-    return {
-        type,
-        id: entity.entity_number,
-        ...(type === "cargo-wagon" && { quality: entity.quality }),
-        ...(slot_filters.length > 0 && { slot_filters }),
-    } as ChestConfig;
-}
-
-function placedContainerSupply(
-    entity: BuildEntity,
-    prototype: string,
-    removes_cargo: boolean,
-    item_names: ReadonlySet<string>,
-    data: FactorioData,
-): ContainerSupply {
-    if (prototype === "car" || prototype === "cargo-wagon") {
-        const type = prototype === "cargo-wagon" ? "cargo-wagon" : entity.prototype === "tank" ? "tank" : "car";
-        return supplyOfChest(placedVehicleChest(entity, type, data), (type, quality) => scaledSlots(own(data.container, type), quality, data, Infinity));
-    }
-    if (prototype === "rocket-silo") return removes_cargo ? { kind: "nothing" } : { ...PLAIN_SUPPLY, when_empty: "empty-silo" };
-    const chest = ofKind(entity, "chest");
-    if (prototype === "infinity-container") {
-        const rows = (chest?.infinity?.filters ?? []).flatMap(({ item: name, quality, count, mode }) => {
-            const item = decodedItemRef(name, quality);
-            return item === undefined ? [] : [{ item, count, mode }];
-        });
-        const supply = infinitySupply(rows, chest?.infinity?.remove_unfiltered_items === true);
-        if (supply.kind !== "sourced") return supply;
-        return chestOpenSlots(entity, data) > 0 ? supply : BLOCKED_SUPPLY;
-    }
-    if (chest && entity.prototype === "requester-chest") {
-        const requested = requestsOf(chest, item_names);
-        if (requested instanceof ItemSet && requested.size > 0) return { kind: "itself", gives: requested };
-    }
-    return chestOpenSlots(entity, data) > 0 ? PLAIN_SUPPLY : BLOCKED_SUPPLY;
 }
 
 /** The emptied containers of this view that the clock has no supply for, each with the reason */
@@ -126,7 +59,10 @@ export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_ches
     const chestOf = (end: { target: string; entity_number: number } | null) =>
         end?.target === "chest" && containers.has(end.entity_number) ? end.entity_number : null;
 
-    const open_belt_lines = new Set(flows.questions.filter(q => q.type === "lane-item").map(q => q.subject.entity_number));
+    const open_belt_lines = new Set([
+        ...flows.questions.filter(q => q.type === "lane-item").map(q => q.subject.entity_number),
+        ...flows.lanes.filter(l => l.waiting).map(l => l.line),
+    ]);
     const items_of_line = groupBy(flows.lanes.flatMap(({ line, items }) => items.map(item => ({ line, item }))), lane => lane.line);
     const machine_flows = new Map(flows.machines.map(m => [m.entity_number, m]));
     const machineProducts = (n: number): ItemRef[] | undefined => {
@@ -153,8 +89,9 @@ export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_ches
         if (source.target === "belt") {
             const line = line_of_piece.get(n);
             if (line !== undefined && stated_empty_lines.has(line)) return [{ ...move, brings: [] }];
+            if (line !== undefined && open_belt_lines.has(line)) return [move];
             if (left_out_pickup.has(inserter)) return [{ ...move, unsimulated: { reason: "unsimulated-belt-item", source_entity: line ?? n } }];
-            const items = line === undefined || open_belt_lines.has(line) ? undefined : items_of_line.get(line)?.map(lane => lane.item);
+            const items = line === undefined ? undefined : items_of_line.get(line)?.map(lane => lane.item);
             return items ? beltPickupMoves(move, items, line!) : [move];
         }
         return [{

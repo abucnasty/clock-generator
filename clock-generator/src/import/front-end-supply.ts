@@ -1,14 +1,14 @@
 import { ofKind, type BuildEntity } from "./build-entity";
+import { infinityChestSupply } from "./chest-offer";
 import type { Landing } from "./geometry-paths";
 import type { BeltPiece, BuildWorld } from "./world";
 
 /**
- * Whether what takes from an entity brings items from outside the build: it is an infinity chest that stocks an item. A
- * row that only removes what is above its count stocks nothing.
+ * Whether what takes from an entity brings items from outside the build: it is an infinity chest that supplies itself.
  */
 export function stocksItems(world: BuildWorld, entity_number: number | undefined, reads: ReadonlyMap<number, BuildEntity>): boolean {
     if (entity_number === undefined || world.entity(entity_number)?.prototype !== "infinity-container") return false;
-    return (ofKind(reads.get(entity_number), "chest")?.infinity?.filters ?? []).some(({ count, mode }) => (count ?? 0) > 0 && mode !== "at-most");
+    return infinityChestSupply(ofKind(reads.get(entity_number), "chest")).kind === "itself";
 }
 
 /**

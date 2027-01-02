@@ -4,7 +4,6 @@ import { canBurnFuel, soleFuelOf } from './burner-fuels';
 import type { BuildGeometry } from './geometry-paths';
 import type { LaneFeedConflict } from './outcome';
 import type { BeltPiece, PlacedEntity } from './world';
-import { chestOffer } from './chest-offer';
 import { PHYSICAL_LANES, compareText, dropLanesAtOutlets, intersect, laneKey, listOf, nextLanes, own, sortedOf, splitterLetsThrough, stepFrom, walkBeltLane } from './flows-helpers';
 import type { BuildFlows, ChestFlow, DrillFlow, DropHand, Found, LaneFeed, LeftOutDrill, MachineRecipe, OreStep, PieceLane, SectionSupplies, Solved, Tag } from './flows-helpers';
 import { laneDropsOf } from './shared-lanes';
@@ -25,7 +24,7 @@ export function solveFlows(
 ): Solved {
     const {
         world, geometry, data, reads, filters, protoOf, isItem, itemsOf, circuit_set,
-        whitelist, lets, infinityFilters, slotFilters, hasStatedContents, statedContents, blueprint_recipes, categoriesOf,
+        whitelist, lets, containerSupply, slotFilters, hasStatedContents, statedContents, blueprint_recipes, categoriesOf,
         furnaceRecipes, smelters, inserters, wired_arms, incoming, drill_rules, recyclers,
         requester_stock, requesterPickup, line_of_piece, read_lines, outlet_of,
         drop_basis, fuel_takers, machineFuels, hasStatedFuel, walkLane, silo_takers, wired_reach,
@@ -80,6 +79,12 @@ export function solveFlows(
         }
     };
     const chestSet = (n: number) => chest.get(n) ?? (chest.set(n, new ItemSet()), chest.get(n)!);
+    const givesOf = (n: number): ItemSet => { const s = containerSupply(n); return s.kind === "itself" ? s.gives : new ItemSet(); };
+    const putIntoChest = (n: number, items: Iterable<ItemRef>) => {
+        const supply = containerSupply(n);
+        const accepted = supply.kind === "sourced" && !belt_chest_set.has(n) ? [...items].filter(supply.mayEnter) : [];
+        if (accepted.length > 0) grow(chestSet(n), accepted);
+    };
     const laneSet = (key: string) => lane.get(key) ?? (lane.set(key, new ItemSet()), lane.get(key)!);
     const tag = (key: string, value: Tag) => {
         const set = tags.get(key) ?? (tags.set(key, new Set()), tags.get(key)!);
@@ -108,9 +113,7 @@ export function solveFlows(
         if (target.prototype === "furnace") {
             const found = furnaceRecipes(target.name, ore.item);
             if (found.length === 1 && !recipe.has(target.entity_number)) recipe.set(target.entity_number, { how: "ore", recipe: found[0], via: ore.item });
-        } else if (target.kind === "chest") {
-            if (!requester_stock.has(target.entity_number)) grow(chestSet(target.entity_number), [ore.item]);
-        }
+        } else if (target.kind === "chest") putIntoChest(target.entity_number, [ore.item]);
     }
 
     // an answered lane, and a filled one, goes onto the pieces its line is read at
@@ -162,36 +165,32 @@ export function solveFlows(
         for (const l of [1, 2]) for (const x of lane.get(laneKey(n, l)) ?? []) set.add(x);
         return set.size > 0 ? set : null;
     };
-    const chestOfferOf = (n: number) => chestOffer(
-        slotFilters(n), chest.get(n), statedActive(n) ? statedContents(n) : undefined,
-    );
     const sourceItems = (ins: Inserter): ItemSet | null => {
         const src = ins.source;
         if (!src) return null;
         if (src.target === "machine") return products(src.entity_number);
         if (src.target === "chest") {
-            const requested = requester_stock.get(src.entity_number);
-            if (requested !== undefined) return new ItemSet([...requested].filter(item => lets(ins, item)));
-            if (protoOf(src.entity_number) === "infinity-container") {
-                const f = infinityFilters(src.entity_number);
-                if (f.size > 0) return f;
+            const supply = containerSupply(src.entity_number);
+            if (supply.kind === "itself") return requester_stock.has(src.entity_number) ? new ItemSet([...supply.gives].filter(item => lets(ins, item))) : supply.gives;
+            if (supply.kind === "nothing" || requester_stock.has(src.entity_number)) return new ItemSet();
+            if (belt_chest_set.has(src.entity_number)) {
                 // a belt-fed one gives its item only to an inserter whose filters let it through
                 const item = latched.get(src.entity_number);
                 return item === undefined ? null : new ItemSet(lets(ins, item) ? [item] : []);
             }
-            return chestOfferOf(src.entity_number).items;
+            const brought = chest.get(src.entity_number);
+            if (statedActive(src.entity_number)) return new ItemSet([...statedContents(src.entity_number), ...(brought ?? [])]);
+            return brought ?? null;
         }
         return world.piece(src.entity_number) ? beltItems(src.entity_number) : null;
     };
     /**
      * What an inserter that takes from no belt brings: what its source is known to hold, past its filters. Null where
-     * that is not known: its source's items are not known, or its source is a plain chest,
-     * a car or a wagon (what such a chest holds is read from its takers' whitelists, which a whitelist alone would then
-     * make known)
+     * that is not known: its source's items are not known, or its source is a sourced container whose feeds may still be open.
      */
     const feedOf = (ins: Inserter): ItemSet | null => {
         const src = ins.source;
-        if (src === null || (src.target === "chest" && protoOf(src.entity_number) !== "infinity-container")) return null;
+        if (src === null || (src.target === "chest" && containerSupply(src.entity_number).kind === "sourced" && !belt_chest_set.has(src.entity_number))) return null;
         const holds = sourceItems(ins);
         return holds === null ? null : new ItemSet([...holds].filter((x) => lets(ins, x)));
     };
@@ -376,24 +375,25 @@ export function solveFlows(
             const [item] = hand;
             const source = ins.source;
             const proven = source !== null && (source.target === "machine" && products(source.entity_number)?.has(item) === true
-                || source.target === "chest" && (chestOfferOf(source.entity_number).proven.has(item) || requester_stock.get(source.entity_number)?.has(item) === true)
+                || source.target === "chest" && givesOf(source.entity_number).has(item)
                 || source.target === "belt" && PHYSICAL_LANES.some(lane => proven_feeds.get(laneKey(source.entity_number, lane))?.has(item) === true));
             push(piece, landing.line, hand, landing.mark !== null && drop_basis.get(ins.n) === "unread" ? "drop-lane-outside-pin" : null, "inserter", ins.n, proven);
         }
-        // loaders taking out of an infinity chest onto a belt: the chest's filter items on both lanes of what follows
+        // loaders taking out of an infinity chest onto a belt: what the chest gives on both lanes of what follows
         for (const piece of world.pieces) {
             if (piece.kind !== "loader" || piece.end !== "output" || !piece.loader || piece.loader.chest === null) continue;
             if (protoOf(piece.loader.chest) !== "infinity-container") continue;
-            const f = infinityFilters(piece.loader.chest);
+            const f = givesOf(piece.loader.chest);
             if (f.size === 0) continue;
             for (const next of world.lineAfter(piece)) for (const l of PHYSICAL_LANES) push(next, l, f, "infinity-loader", "loader", piece.entity_number, true);
         }
+        for (const r of recyclers) if (r.target?.kind === "chest") putIntoChest(r.target.entity_number, products(r.entity_number) ?? []);
         // Read all offers before assigning a furnace recipe, including offers from separate arms.
         const furnace_offers = new Map<number, ItemSet>();
         for (const ins of inserters) {
-            const { sink, source } = ins;
+            const { sink } = ins;
             const hand = handItems(ins);
-            if (sink?.target === "chest" && !requester_stock.has(sink.entity_number) && protoOf(sink.entity_number) !== "infinity-container" && hand && hand.size > 0) grow(chestSet(sink.entity_number), hand);
+            if (sink?.target === "chest" && hand && hand.size > 0) putIntoChest(sink.entity_number, hand);
             if (sink && protoOf(sink.entity_number) === "furnace" && !recipe.has(sink.entity_number) && !waitsOnChest(ins)) {
                 let give = sourceItems(ins);
                 const wl = requesterPickup(ins) ? null : whitelist(ins.n);
@@ -408,12 +408,6 @@ export function solveFlows(
                     }
                     if (offered.size > 0) furnace_offers.set(sink.entity_number, offered);
                 }
-            }
-            if (source?.target === "chest" && !requester_stock.has(source.entity_number) && protoOf(source.entity_number) !== "infinity-container" && !statedActive(source.entity_number)) {
-                const wl = whitelist(ins.n);
-                const accepts = sinkAccepts(ins);
-                if (wl && wl.size === 1) grow(chestSet(source.entity_number), wl);
-                else if (accepts && accepts.size === 1) grow(chestSet(source.entity_number), accepts);
             }
         }
         for (const [number, offered] of furnace_offers) {
@@ -580,7 +574,7 @@ export function solveFlows(
     }
     for (const piece of world.pieces) {
         if (piece.kind !== "loader" || piece.end !== "output") continue;
-        const read = piece.loader?.chest != null && protoOf(piece.loader.chest) === "infinity-container" && infinityFilters(piece.loader.chest).size > 0;
+        const read = piece.loader?.chest != null && protoOf(piece.loader.chest) === "infinity-container" && givesOf(piece.loader.chest).size > 0;
         if (!read) for (const next of world.lineAfter(piece)) for (const l of PHYSICAL_LANES) walkLane(next, l, unread_fed, () => {});
     }
 

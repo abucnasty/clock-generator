@@ -677,7 +677,7 @@ describe("the lanes that rest on a value with no game read", () => {
 
     it("gives infinity-loader on both lanes that a loader out of an infinity chest feeds (no game read; the world's graph is stubbed, since it gives an output loader no belt to feed)", () => {
         const entities = [
-            ent(1, "infinity-chest", 5.5, 3.5, { infinity: { filters: [{ item: "iron-plate", quality: "normal" }], remove_unfiltered_items: false } }),
+            ent(1, "infinity-chest", 5.5, 3.5, { infinity: { filters: [{ item: "iron-plate", quality: "normal", count: 100 }], remove_unfiltered_items: false } }),
             ent(2, "turbo-loader", 5.5, 5, { direction: 0, type: "output" }),
             ent(3, "turbo-transport-belt", 7.5, 5.5, { direction: 4 }),
             ent(4, "stack-inserter", 7.5, 4.5, { direction: 8 }),
@@ -977,7 +977,7 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
         ent(42, "stack-inserter", 21.5, 12.5, { direction: 12 }),
     ];
     const chestFeed = (y: number, item: string, west = true) => [
-        ent(70, "infinity-chest", west ? 18.5 : 22.5, y, { infinity: { filters: [{ item, quality: "normal" }], remove_unfiltered_items: false } }),
+        ent(70, "infinity-chest", west ? 18.5 : 22.5, y, { infinity: { filters: [{ item, quality: "normal", count: 100 }], remove_unfiltered_items: false } }),
         ent(71, "stack-inserter", west ? 19.5 : 21.5, y, { direction: west ? 12 : 4 }),
     ];
     const laneQuestions = (flows: BuildFlows, line = 10) => flows.questions.filter(q => q.subject.entity_number === line);
@@ -1356,7 +1356,7 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
     /** Belt 8 runs south at x 2.5 under the chest; arm 7 takes from it into the chest */
     const second_arm = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8 }), ent(8, "turbo-transport-belt", 2.5, 2.5, { direction: 8 }), ent(9, "turbo-transport-belt", 2.5, 3.5, { direction: 8 })];
     const chestFeed = (chest: BlueprintEntityRead, arm_extra: Partial<BlueprintEntityRead> = {}) => [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8, ...arm_extra }), chest];
-    const infinityChest = (n: number, x: number, y: number, item: string) => ent(n, "infinity-chest", x, y, { infinity: { filters: [filter(item)], remove_unfiltered_items: false } });
+    const infinityChest = (n: number, x: number, y: number, item: string) => ent(n, "infinity-chest", x, y, { infinity: { filters: [{ ...filter(item), count: 100 }], remove_unfiltered_items: false } });
     const chest4 = (flows: BuildFlows) => flows.chests.find((c) => c.entity_number === 4);
     const furnace = (flows: BuildFlows, n = 6) => flows.machines.find((m) => m.entity_number === n);
 
@@ -1379,7 +1379,7 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
     });
 
     it("gives the chest's filter, not the belt's item, where the chest has a filter row", () => {
-        const flows = flowsFor(build({ chest: { infinity: { filters: [filter("copper-ore")], remove_unfiltered_items: false } } }), { answers: ORE });
+        const flows = flowsFor(build({ chest: { infinity: { filters: [{ ...filter("copper-ore"), count: 100 }], remove_unfiltered_items: false } } }), { answers: ORE });
         expect(furnace(flows)).toMatchObject({ recipe: "copper-plate", via: fixtureItem("copper-ore") });
     });
 
@@ -1576,7 +1576,7 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
 
         it("by the output rule onto a belt that already brings the chest's item: the furnace fed from the chest gets no recipe", () => {
             // inserter 30 drops iron ore from infinity chest 31 onto belt 8's other lane, known from the first pass
-            const ore = [ent(30, "stack-inserter", 1.5, 4.5, { direction: 12 }), ent(31, "infinity-chest", 0.5, 4.5, { infinity: { filters: [filter("iron-ore")], remove_unfiltered_items: false } })];
+            const ore = [ent(30, "stack-inserter", 1.5, 4.5, { direction: 12 }), ent(31, "infinity-chest", 0.5, 4.5, { infinity: { filters: [{ ...filter("iron-ore"), count: 100 }], remove_unfiltered_items: false } })];
             const flows = flowsFor(late({ inventory: { filters: [filter("copper-plate")] } }, ore), { answers: ORE });
             expect(furnace(flows, 16)).toMatchObject({ recipe: "copper-plate", how: "output" });
             expect(flows.lanes.filter((l) => l.line === 8).flatMap((l) => l.items)).toEqual(expect.arrayContaining([{ name: "iron-ore", quality: "normal" }, { name: "copper-plate", quality: "normal" }]));

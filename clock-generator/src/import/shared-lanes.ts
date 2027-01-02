@@ -13,7 +13,7 @@ export type LaneDrops = ReadonlyMap<string, ItemRef[]>;
 export function laneDropsOf(
     ctx: FlowsSolveContext, handItems: (ins: FlowInserter) => ItemSet | null, products: (machine: number) => ItemSet | null,
 ): LaneDrops {
-    const { world, reads, filters, protoOf, lets, infinityFilters, inserters, read_lines, outlet_of } = ctx;
+    const { world, reads, filters, protoOf, lets, containerSupply, inserters, read_lines, outlet_of } = ctx;
     const dropped = new Map<string, ItemSet>();
     let grew: boolean;
     const drop = (start: number, lane: number, items: ItemSet) => {
@@ -55,7 +55,9 @@ export function laneDropsOf(
         const belt = ahead === undefined ? undefined : world.piece(ahead);
         if (chest === undefined || belt === undefined || protoOf(chest) !== 'infinity-container') continue;
         const rows = new ItemSet(read.filters.flatMap(row => decodedItemRef(row.item ?? '', row.quality) ?? []));
-        const items = new ItemSet([...infinityFilters(chest)].filter(item => rows.size === 0 || rows.has(item) !== (read.filter_mode === 'blacklist')));
+        const supply = containerSupply(chest);
+        const given = supply.kind === 'itself' ? supply.gives : new ItemSet();
+        const items = new ItemSet([...given].filter(item => rows.size === 0 || rows.has(item) !== (read.filter_mode === 'blacklist')));
         for (const lane of loaderDropLanes(belt, loader.direction)) drop(belt.entity_number, lane, items);
     }
     const onto_belts = inserters.flatMap(ins => {

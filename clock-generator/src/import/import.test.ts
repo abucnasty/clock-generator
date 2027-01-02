@@ -1938,10 +1938,10 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
 });
 
 describe("an inserter that drops onto a belt that side-loads onto a belt running east (the game's reads in four facings)", () => {
-    /** A stack inserter west of the side belt's first tile, taking iron plates from a wooden chest and dropping onto the belt's lane 1 */
+    /** A stack inserter west of the side belt's first tile, taking iron plates from a stocked infinity chest and dropping onto the belt's lane 1 */
     const arm: Raw[] = [
         { entity_number: 6, name: "stack-inserter", position: { x: 3.5, y: -1.5 }, direction: 12, use_filters: true, filters: [{ index: 1, name: "iron-plate", quality: "normal", comparator: "=" }] },
-        { entity_number: 7, name: "wooden-chest", position: { x: 2.5, y: -1.5 } },
+        { entity_number: 7, name: "infinity-chest", position: { x: 2.5, y: -1.5 }, infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: "iron-plate", quality: "normal", count: 100, mode: "at-least" }] } },
     ];
     /** The side belt: two tiles running south onto the receiver's left at x 4.5 */
     const side: Raw[] = [

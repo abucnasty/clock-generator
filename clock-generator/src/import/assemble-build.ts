@@ -273,7 +273,7 @@ export function assemble(
     for (const e of world.entities) {
         if (!touched.has(e.entity_number) || chest_rows.has(e.entity_number)) continue;
         if (e.prototype === "linked-container") notes.add("chest:linked", e.entity_number);
-        else if (e.prototype === "container" || e.prototype === "logistic-container") notes.add("chest:item-unknown", e.entity_number);
+        else if (e.prototype === "container" || e.prototype === "logistic-container") notes.add(storageOf(entity_of.get(e.entity_number)!) <= 0 ? "chest:no-slots" : "chest:item-unknown", e.entity_number);
     }
 
     // ------------------------------------------------ inserters (b, e)
@@ -616,7 +616,7 @@ export function assemble(
     const held_inserters = new Set(numbered.held.inserters.map((i) => i.entity_number));
     const waiting_drills = new Set([...questions.filter((q) => q.kind === "drill-ore").map((q) => q.subject.entity_number), ...numbered.held.drills.map((d) => d.entity_number)]);
     // the pickup comes before the drop: one whose drop reaches nothing but whose pickup is a chest with no slot gets the pickup's note
-    const no_slot_chests = new Set(ids.chests.filter((c) => no_slots.has(c.id)).map((c) => c.entity_number));
+    const no_slot_chests = new Set(notes.list().filter((n) => n.code === "chest:no-slots").map((n) => n.entity_number));
     const pickup_at_no_slots = new Set(geometry.ends.filter((e) => e.source?.target === "chest" && no_slot_chests.has(e.source.entity_number)).map((e) => e.inserter));
     const tileKey = ({ x, y }: Point): string => `${x},${y}`;
     const unplaced_tiles = new Set(world.entities.filter(e => !e.placed).map(e => tileKey(tileOf(e.position))));

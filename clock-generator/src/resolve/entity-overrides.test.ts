@@ -259,7 +259,12 @@ describe("vehicle and silo contents find starting fuels without acting as a stea
         expect(machineFuelOf(machineByNumber(read, 1)!, config)).toEqual(COAL);
 
         // An unrelated car holding coal with no inserter taking from it answers no open question on the belt.
-        const with_extra = editBelt(savedBlueprinted([...entities, at(60, "car", 30.5, 30.5, { orientation: 0 })], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } }), 31, { lane_1: { item: null } });
+        const with_extra = editBelt(savedBlueprinted([
+            ...entities,
+            stock(59, 0.5, -4.5, "iron-plate"),
+            at(14, "stack-inserter", 0.5, -3.5, { direction: 0, quality: "legendary" }),
+            at(60, "car", 30.5, 30.5, { orientation: 0 }),
+        ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } }), 31, { lane_1: { item: null } });
         const extra_read = readOf(edit(with_extra, 60, { contents: [{ slot: 1, item: COAL, count: 5 }] }));
         expect(extra_read.questions.map(question => question.key)).toEqual(["lane-item:31:2"]);
         expect(extra_read.build.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient))).not.toContainEqual(COAL);
@@ -643,26 +648,28 @@ describe("furnace settling and stated contents replacing slot filters", () => {
         ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } }), 31, { lane_1: { item: null } });
 
         // Slot 1 filtered to wood, slot 2 holds coal, contents state coal -> fuel is coal, no open question for wood.
+        const bare_read = readOf(carBeltBuild());
         const wood_filtered = carBeltBuild({ trunk_inventory: { filters: [{ index: 1, name: "wood", quality: "normal", comparator: "=" }] } });
         const coal_stated = readOf(edit(wood_filtered, 50, { contents: [{ slot: 2, item: COAL, count: 5 }] }));
         expect(coal_stated.questions).toEqual([]);
         expect(machineFuelOf(machineByNumber(coal_stated, 1)!, unsourcedConfigOf(coal_stated, 50))).toEqual(COAL);
-        // Clearing restores the slot filter as source.
+        // Clearing contents leaves the unfilled car with no supply: its slot filter does not act as a source.
         const wood_cleared = readOf(edit(edit(wood_filtered, 50, { contents: [{ slot: 2, item: COAL, count: 5 }] }), 50, { contents: undefined }));
-        expect(machineFuelOf(machineByNumber(wood_cleared, 1)!, unsourcedConfigOf(wood_cleared, 50))).toEqual(WOOD);
+        expect(wood_cleared.questions).toEqual(bare_read.questions);
+        expect(wood_cleared.build.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient))).not.toContainEqual(WOOD);
 
-        // Slot 1 filtered to coal, contents: [], no incoming feed -> matches unfiltered empty car (no coal).
-        const bare_read = readOf(carBeltBuild());
+        // Slot 1 filtered to coal, contents: [] or absent, no incoming feed -> matches unfiltered empty car (no coal).
         const coal_filtered = carBeltBuild({ trunk_inventory: { filters: [{ index: 1, name: "coal", quality: "normal", comparator: "=" }] } });
         const coal_filtered_read = readOf(coal_filtered);
-        expect(machineFuelOf(machineByNumber(coal_filtered_read, 1)!, unsourcedConfigOf(coal_filtered_read, 50))).toEqual(COAL);
+        expect(coal_filtered_read.questions).toEqual(bare_read.questions);
+        expect(coal_filtered_read.build.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient))).not.toContainEqual(COAL);
         const empty_filtered = readOf(edit(coal_filtered, 50, { contents: [] }));
         expect(empty_filtered.questions).toEqual(bare_read.questions);
         expect(empty_filtered.status).toBe(bare_read.status);
         expect(empty_filtered.build.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient))).not.toContainEqual(COAL);
-        // Clearing restores coal from the slot filter.
         const restored_coal = readOf(edit(edit(coal_filtered, 50, { contents: [] }), 50, { contents: undefined }));
-        expect(machineFuelOf(machineByNumber(restored_coal, 1)!, unsourcedConfigOf(restored_coal, 50))).toEqual(COAL);
+        expect(restored_coal.questions).toEqual(bare_read.questions);
+        expect(restored_coal.build.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient))).not.toContainEqual(COAL);
 
         // Slot 1 filtered to coal, contents: [], inserter puts coal in -> coal comes from the inserter.
         const fed_filtered = carBeltBuild(
@@ -1122,7 +1129,8 @@ describe("shared unknown-feed rule table", () => {
         const expects_ore = taker !== "one";
         const expects_plate = has_plate && taker !== "none" || has_plate;
         if (target === "auto-silo") {
-            const carries_cargo = expects_ore || expects_plate;
+            // An unfilled steel chest is unlisted now that takers no longer supply it, so the silo check's own walk does not see arm 61.
+            const carries_cargo = expects_ore || (expects_plate && feed !== "filter");
             expect(Boolean(stated_read.build.silo_blockers?.length)).toBe(carries_cargo);
             return;
         }

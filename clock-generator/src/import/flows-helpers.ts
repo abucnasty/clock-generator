@@ -1,6 +1,7 @@
 import { pushTo } from '../common/group-by';
 import { inserterFilterRowStanding, isActiveRequestSection, requestRowStanding } from '../config/chest-filters';
 import { endTypeOf, ofKind, type BuildEntity } from './build-entity';
+import type { FactorioData } from '../data/factorio-data-types';
 import { ITEM_QUALITIES, ItemSet, compareItems, isItemRef, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { DrillBelts } from './drill-belts';
 import type { BuildGeometry } from './geometry-paths';
@@ -36,6 +37,10 @@ export type FlowsData = {
     rocket_silo_recipes?: Readonly<Record<string, string>>;
     /** The item catalog, also used to check outside-fed lane answers */
     items: readonly string[];
+    /** Optional slot-count and quality-scaling tables for container supply acceptance */
+    chest?: FactorioData["chest"];
+    container?: FactorioData["container"];
+    quality_inventory?: FactorioData["quality_inventory"];
 };
 
 

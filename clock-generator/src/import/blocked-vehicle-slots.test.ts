@@ -1,16 +1,13 @@
 /**
  * Blocked vehicle inventory slots (`no-item` and `deconstruction-planner`) mark slots that take no item.
  * Importing item flows must ignore those markers while preserving genuine slot filters and the cargo wagon red bar.
- *
- * Known interim outcome kept outside this focused fix until downstream inference changes:
- * - A blocked slot beside a genuine filter for another item and free slots loses its clock when supplied with a
- *   different item, because the marker no longer hides the genuine filter from downstream inference.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import * as pako from "pako";
 import { describe, expect, it } from "vitest";
 import { pasteConfigOf } from "../../tests/import/paste-clock/paste-clock-helpers";
+import { unsourcedContainersProblem } from "../config/container-supply";
 import { ConfigSchema } from "../config/schema";
 import { BLOCKED_SLOT_MARKERS } from "../config/slot-markers";
 import { assertBuildChecks } from "../crafting/plan/unclocked-run-build";
@@ -155,17 +152,17 @@ describe("blocked vehicle slots during item-flow import", () => {
             expect(checkOf(build)).toBeNull();
         });
 
-        it("lets a genuine copper-plate filter hide iron-plate supply once the marker is ignored (accepted interim outcome)", () => {
+        it("keeps brought iron-plate supply past a genuine copper-plate filter beside free slots", () => {
             const build = imported(plateVehicleToGear("car", [slotFilter(1, marker), slotFilter(2, "copper-plate")]));
-            expect(beltItemsOf(build)).toEqual(["copper-plate"]);
-            expect(checkOf(build)).toContain("missing input inserter for 'iron-plate'");
+            expect(beltItemsOf(build)).toEqual(["iron-plate"]);
+            expect(checkOf(build)).toBeNull();
         });
 
         it("refuses a car whose 80 slots are all blocked even when supplied with iron plates", () => {
             const all_blocked = Array.from({ length: 80 }, (_, index) => slotFilter(index + 1, marker));
             const build = imported(plateVehicleToGear("car", all_blocked));
             expect(build.unsourced_chests).toEqual([{ entity_number: 3, kind: "sourced", reason: "closed-slots" }]);
-            expect(checkOf(build)).toBe(
+            expect(unsourcedContainersProblem(ConfigSchema.parse(pasteConfigOf(build, GEAR_SETPOINT)))).toBe(
                 "Car 2 is emptied, but all of its slots are closed so nothing can enter it. Open at least one slot, or remove the inserter that empties it.",
             );
         });
@@ -186,7 +183,7 @@ describe("blocked vehicle slots during item-flow import", () => {
         it("refuses red bar at 0 even when supplied with iron plates", () => {
             const build = imported(plateVehicleToGear("cargo-wagon", [], 0));
             expect(build.unsourced_chests).toEqual([{ entity_number: 3, kind: "sourced", reason: "closed-slots" }]);
-            expect(checkOf(build)).toBe(
+            expect(unsourcedContainersProblem(ConfigSchema.parse(pasteConfigOf(build, GEAR_SETPOINT)))).toBe(
                 "Cargo wagon 2 is emptied, but all of its slots are closed so nothing can enter it. Open at least one slot, or remove the inserter that empties it.",
             );
         });

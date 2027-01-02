@@ -541,7 +541,10 @@ describe("container supply: multi-taker empty chests, filtered cars, oracle, and
         expect(blank_belt_bl.read.status).toBe("partial");
         expect(blank_belt_bl.build.unsourced_chests).toBeUndefined();
 
-        // Biochamber (nutrients-from-spoilage, burner -> unknown products U, no lane question) -> blacklist(nutrients) -> steel chest -> whitelist(nutrients) -> void sink.
+        // Biochamber (nutrients-from-spoilage, burner -> unknown products U, no lane question) -> blacklist(nutrients) -> car -> whitelist(nutrients) -> void sink.
+        const all_nutrients = Array.from({ length: 80 }, (_, index) => ({
+            index: index + 1, name: "nutrients", quality: "normal", comparator: "=",
+        }));
         const bio_bl = readBlueprint([
             stock(70, -4.5, 1.5, "spoilage"),
             arm(71, -3.5, 1.5),
@@ -551,15 +554,15 @@ describe("container supply: multi-taker empty chests, filtered cars, oracle, and
             at(74, "stack-inserter", -1.5, 3.5, { direction: 0, quality: "legendary" }),
             voidSink(75, -1.5, 4.5),
             arm(9, 0.5, 1.5, blacklist("nutrients")),
-            at(50, "steel-chest", 1.5, 1.5),
-            arm(10, 2.5, 1.5, only("nutrients")),
-            voidSink(52, 3.5),
+            at(50, "car", 2, 1.5, { orientation: 0, trunk_inventory: { filters: all_nutrients } }),
+            arm(10, 3.5, 1.5, only("nutrients")),
+            voidSink(52, 4.5),
         ], itemRef("nutrients"));
         expect(bio_bl.build.questions).toEqual([]);
-        expect(bio_bl.read.status).toBe("ready");
-        expect(bio_bl.build.unsourced_chests).toBeUndefined();
+        expect(bio_bl.read.status).toBe("partial");
+        expect(bio_bl.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "sourced", reason: "slots-reject" }]);
         const bio_bl_cfg = configFromBuild(bio_bl.build, itemRef("nutrients"));
-        expect(unsourcedContainersProblem(bio_bl_cfg)).toMatch(/its item setting accepts nothing that is brought/);
+        expect(unsourcedContainersProblem(bio_bl_cfg)).toMatch(/its open slots accept nothing that is brought/);
         expect(() => assertBuildChecks(bio_bl_cfg)).toThrow(/filter_mode.*"blacklist".*is refused/);
     });
 

@@ -1,4 +1,5 @@
 import { groupBy, pushTo } from '../common/group-by';
+import type { ContainerSupply } from '../config/container-supply';
 import { ItemMap, ItemSet, isItemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import { soleFuelOf } from './burner-fuels';
 import type { BuildGeometry, InserterEnds } from './geometry-paths';
@@ -97,7 +98,7 @@ export interface FlowsSolveContext {
     circuit_set: CircuitSet[];
     whitelist: (n: number) => ItemSet | null;
     lets: (ins: { n: number }, item: ItemRef) => boolean;
-    infinityFilters: (n: number) => ItemSet;
+    containerSupply: (n: number) => ContainerSupply;
     slotFilters: (n: number) => ItemSet;
     hasStatedContents: (n: number) => boolean;
     statedContents: (n: number) => ItemSet;

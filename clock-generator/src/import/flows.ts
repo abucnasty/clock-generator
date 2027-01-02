@@ -11,6 +11,7 @@
  */
 import { pushTo } from '../common/group-by';
 import { decodedItemRef, slotFilterRowStanding } from '../config/chest-filters';
+import { PLAIN_SUPPLY, type ContainerSupply } from '../config/container-supply';
 import { entitiesByNumber, ofKind, type BuildEntity } from './build-entity';
 import { effectiveBurnerFuels } from './burner-fuels';
 import { ITEM_QUALITIES, ItemSet, isItemRef, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
@@ -18,7 +19,7 @@ import type { BuildGeometry, InserterEnds } from './geometry-paths';
 import type { LaneFeedConflict, MixedLaneCause, RequesterBlocker } from './outcome';
 import { BeltPiece, BuildWorld, PlacedEntity, Point, resultDropOf, tileOf } from './world';
 import { DROP_TILE_REACH, SINK_TYPES, reaches } from './inserter-ends';
-import { extractableChestContents, siloIngredients } from './chest-offer';
+import { extractableChestContents, placedContainerSupply, siloIngredients } from './chest-offer';
 import { allowedBurnerFuels, compareText, directFeedsOf, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, recipeItems, requestsOf, resolveInserterFilters, sortedOf, unprovenLanes, walkBeltLane } from './flows-helpers';
 import type { BuildFlows, CircuitSet, DrillRule, DrillTargetRef, FlowsData, FlowsEntry, FlowsInputs, Found, LaneFeed, OreStep, RecyclerFlow, SectionSupplies } from './flows-helpers';
 
@@ -315,6 +316,7 @@ export function flowsOf(
     const item_names = new Set(data.items);
     const requester_stock = new Map<number, ItemSet>();
     const requester_blockers: RequesterBlocker[] = [];
+    const blocked_requesters = new Set<number>();
     for (const n of [...requester_pickups].sort((a, b) => a - b)) {
         const chest = ofKind(reads.get(n), "chest");
         if (chest?.prototype !== "requester-chest" || protoOf(n) !== "logistic-container") continue;
@@ -325,10 +327,24 @@ export function flowsOf(
         const blocker: RequesterBlocker | undefined = requested instanceof ItemSet
             ? (has_incoming ? { entity_number: n, reason: "incoming" } : undefined)
             : requested;
+        if (blocker) blocked_requesters.add(n);
         if (blocker && routed_requesters.has(n)) requester_blockers.push(blocker);
         requester_stock.set(n, !blocker && requested instanceof ItemSet ? requested : new ItemSet());
     }
     const requesterPickup = (ins: Inserter) => ins.source?.target === "chest" && requester_stock.has(ins.source.entity_number);
+
+    const supply_by_entity = new Map<number, ContainerSupply>();
+    const containerSupply = (n: number): ContainerSupply => {
+        const cached = supply_by_entity.get(n);
+        if (cached !== undefined) return cached;
+        const proto = protoOf(n);
+        const entity = reads.get(n);
+        const supply: ContainerSupply = proto === null || entity === undefined ? PLAIN_SUPPLY
+            : proto === "linked-container" || blocked_requesters.has(n) ? { kind: "nothing" }
+            : placedContainerSupply(entity, proto, inputs.chest_overrides?.[n]?.remove_cargo === true, item_names, data);
+        supply_by_entity.set(n, supply);
+        return supply;
+    };
 
     // ------------------------------------------------------------ the lines that inserters touch
     const line_of_piece = new Map<number, number>();
@@ -398,17 +414,19 @@ export function flowsOf(
     // ------------------------------------------------------------ one run of the fixed point, with the answers given so far
     // an infinity chest with removal off and no filter row that an inserter from a belt drops into: a chest of the one item
     // its feeds bring it, as the engine reads such a chest (config/belt-buffer.ts)
-    const belt_chests = world.entities.filter((e) => e.kind === "chest" && protoOf(e.entity_number) === "infinity-container"
-        && ofKind(reads.get(e.entity_number), "chest")?.infinity?.remove_unfiltered_items !== true && infinityFilters(e.entity_number).size === 0
-        && inserters.some((ins) => ins.sink?.target === "chest" && ins.sink.entity_number === e.entity_number && ins.source !== null && world.piece(ins.source.entity_number) !== undefined))
-        .map((e) => e.entity_number);
+    const belt_chests = world.entities.filter((e) => {
+        if (e.kind !== "chest" || protoOf(e.entity_number) !== "infinity-container") return false;
+        const supply = containerSupply(e.entity_number);
+        return supply.kind === "sourced" && supply.when_empty === "empty-infinity"
+            && inserters.some((ins) => ins.sink?.target === "chest" && ins.sink.entity_number === e.entity_number && ins.source !== null && world.piece(ins.source.entity_number) !== undefined);
+    }).map((e) => e.entity_number);
 
     const belt_chest_set = new Set(belt_chests);
 
     const solve_ctx: FlowsSolveContext = {
         editor_loader_items: editorLoaderItems(world, geometry, reads),
         world, geometry, data, reads, answers, filters, protoOf, isItem, itemsOf, circuit_set,
-        whitelist, lets, infinityFilters, slotFilters, hasStatedContents, statedContents, blueprint_recipes, categoriesOf,
+        whitelist, lets, containerSupply, slotFilters, hasStatedContents, statedContents, blueprint_recipes, categoriesOf,
         furnaceRecipes, smelters, inserters, wired_arms, incoming, drill_rules, recyclers,
         requester_stock, requesterPickup, line_of_piece, read_lines, outlet_of,
         drop_basis, line_takers, fuel_takers, machineFuels, hasStatedFuel, walkLane, outside_paths, unproven_lanes, may_settle: inputs.settled_lanes,
