@@ -34,9 +34,569 @@
         "items_per_count": 16
       },
       {
+        "entity_id": "inserter:5",
+        "entity_type": "inserter",
+        "entity_number": 5,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:6",
+        "entity_type": "inserter",
+        "entity_number": 6,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:8",
+        "entity_type": "inserter",
+        "entity_number": 8,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:9",
+        "entity_type": "inserter",
+        "entity_number": 9,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:11",
+        "entity_type": "inserter",
+        "entity_number": 11,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:12",
+        "entity_type": "inserter",
+        "entity_number": 12,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:14",
+        "entity_type": "inserter",
+        "entity_number": 14,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:15",
+        "entity_type": "inserter",
+        "entity_number": 15,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:17",
+        "entity_type": "inserter",
+        "entity_number": 17,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:18",
+        "entity_type": "inserter",
+        "entity_number": 18,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:20",
+        "entity_type": "inserter",
+        "entity_number": 20,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:21",
+        "entity_type": "inserter",
+        "entity_number": 21,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:23",
+        "entity_type": "inserter",
+        "entity_number": 23,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:24",
+        "entity_type": "inserter",
+        "entity_number": 24,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:26",
+        "entity_type": "inserter",
+        "entity_number": 26,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:27",
+        "entity_type": "inserter",
+        "entity_number": 27,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:29",
+        "entity_type": "inserter",
+        "entity_number": 29,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:30",
+        "entity_type": "inserter",
+        "entity_number": 30,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:32",
+        "entity_type": "inserter",
+        "entity_number": 32,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:33",
+        "entity_type": "inserter",
+        "entity_number": 33,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "electromagnetic-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 5,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
         "entity_id": "inserter:1",
         "entity_type": "inserter",
         "entity_number": 1,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
+            "numerator": 20,
+            "denominator": 11
+          },
+          {
+            "item_name": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
+            "numerator": 20,
+            "denominator": 11
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:4",
+        "entity_type": "inserter",
+        "entity_number": 4,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
+            "numerator": 20,
+            "denominator": 11
+          },
+          {
+            "item_name": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
+            "numerator": 20,
+            "denominator": 11
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:7",
+        "entity_type": "inserter",
+        "entity_number": 7,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
+            "numerator": 20,
+            "denominator": 11
+          },
+          {
+            "item_name": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
+            "numerator": 20,
+            "denominator": 11
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:10",
+        "entity_type": "inserter",
+        "entity_number": 10,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
+            "numerator": 20,
+            "denominator": 11
+          },
+          {
+            "item_name": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
+            "numerator": 20,
+            "denominator": 11
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:13",
+        "entity_type": "inserter",
+        "entity_number": 13,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
+            "numerator": 20,
+            "denominator": 11
+          },
+          {
+            "item_name": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
+            "numerator": 20,
+            "denominator": 11
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:16",
+        "entity_type": "inserter",
+        "entity_number": 16,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
+            "numerator": 20,
+            "denominator": 11
+          },
+          {
+            "item_name": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
+            "numerator": 20,
+            "denominator": 11
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:19",
+        "entity_type": "inserter",
+        "entity_number": 19,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
+            "numerator": 20,
+            "denominator": 11
+          },
+          {
+            "item_name": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
+            "numerator": 20,
+            "denominator": 11
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:22",
+        "entity_type": "inserter",
+        "entity_number": 22,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
+            "numerator": 20,
+            "denominator": 11
+          },
+          {
+            "item_name": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
+            "numerator": 20,
+            "denominator": 11
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:25",
+        "entity_type": "inserter",
+        "entity_number": 25,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
+            "numerator": 20,
+            "denominator": 11
+          },
+          {
+            "item_name": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
+            "numerator": 20,
+            "denominator": 11
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:28",
+        "entity_type": "inserter",
+        "entity_number": 28,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "supercapacitor",
+              "quality": "normal"
+            },
+            "numerator": 20,
+            "denominator": 11
+          },
+          {
+            "item_name": {
+              "name": "accumulator",
+              "quality": "normal"
+            },
+            "numerator": 20,
+            "denominator": 11
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:31",
+        "entity_type": "inserter",
+        "entity_number": 31,
         "item_transfers": [
           {
             "item_name": {
