@@ -15,7 +15,7 @@ import { isFluidSetpoint } from '@/utils/fluids';
 import { fluidSetpointCaption, NO_TARGET_NOTE, targetRowCaption } from '@/utils/pasteTarget';
 import { setpointRefusalWords } from '@/utils/setpointRefusalText';
 import { COUNTS_CHOICES, COUNTS_TEXT, countsOf } from '@/utils/targetCounts';
-import { highestRoundedRate, highestSetpointOf, targetRateLineOf } from '@/utils/targetRateLimit';
+import { highestRoundedRate, highestSetpointOf, RATE_LIMIT_STATUS_TEXT, targetRateLineOf } from '@/utils/targetRateLimit';
 import { useBuildEditor } from './editorPart';
 import { wholeCopiesHint } from './model/buildState';
 import { ProblemLinkedText } from './questions/EntityLink';
@@ -25,7 +25,7 @@ import { useTypedStep } from './useTypedStep';
 
 /** The setpoint of the build above the register, with the research beside the copies */
 export function SetpointBar({ research, rate_draft }: { research: ReactNode; rate_draft: [RateDraft, (draft: RateDraft) => void] }) {
-    const { config, engine_config, machines_max, item_names_composite, eligible_outputs, destroyed_item_names, checked_coverage } = useConfigurationState();
+    const { config, engine_config, machines_max, rate_limit_status = null, item_names_composite, eligible_outputs, destroyed_item_names, checked_coverage } = useConfigurationState();
     const { updateSetpoint } = useConfigurationActions();
     const { names } = useGameNames();
     const target_refusal = checked_coverage?.targetRefusal;
@@ -58,11 +58,13 @@ export function SetpointBar({ research, rate_draft }: { research: ReactNode; rat
                 : null)
         : null;
     const capacity_problem = targetRateLineOf({ items_per_second, copies, max: machines_max, counts, fluid });
+    const rate_limit_note = rate_limit_status === null ? null : RATE_LIMIT_STATUS_TEXT[rate_limit_status];
     const suggested = facts.suggested_target;
     const suggested_caption = made
         && fluid_caption === null
         && read_refusal === null
         && capacity_problem === null
+        && rate_limit_note === null
         && facts.read_state === 'current'
         && suggested != null
         && item !== null
@@ -84,6 +86,7 @@ export function SetpointBar({ research, rate_draft }: { research: ReactNode; rat
             <Box onBlur={rate_step.endStep} sx={{ display: 'grid', gridColumn: 'span 2', minWidth: 0 }}>
                 <SetpointRateField value={items_per_second} copies={copies} fluid={fluid} draft_state={rate_draft} onChange={value => updateSetpoint('items_per_second', value, rate_step.joins)}
                     capacity_problem={capacity_problem}
+                    rate_limit_note={rate_limit_note}
                     highest={highestSetpointOf(machines_max, copies)} onUseHighest={value => updateSetpoint('items_per_second', value)} />
             </Box>
             {fluid_caption !== null && <Typography variant="caption" color="textSecondary" data-fluid-setpoint-caption="" sx={{ gridColumn: '1 / -1' }}>

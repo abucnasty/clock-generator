@@ -16,8 +16,8 @@ interface TargetRateMaxResult {
 
 /**
  * The most the target can be before the engine's feasibility pass refuses it (`targetRateMaxOf`), for the build as it is.
- * Asked after edits settle. While a new answer is on its way, the last one stays for the same build at another rate, whose
- * maximum does not move; for another build it is not shown, and the machines' own maximum stands.
+ * Asked after edits settle. While a new answer is on its way, the last one stays only for the same build at another rate,
+ * whose maximum does not move; for another build it is dropped at once so an older build's answer is never offered.
  */
 export function useTargetRateMax(config: Config, enabled: boolean, attempt = 0, limit_ms?: number, wait_again = 0): TargetRateMaxResult {
     const { key: base_key, config: snapshot } = useConfigSnapshot(config);

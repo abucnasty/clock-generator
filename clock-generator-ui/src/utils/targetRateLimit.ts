@@ -31,13 +31,13 @@ interface FeasibleMax {
 
 /**
  * The most the target can be: the engine's feasibility pass's, which counts the machines' speed with the inserters, belts
- * and hands, the same pass that refuses a target above it. Where that is not known (the pass cannot be run on the build,
- * or has not answered yet) it is the machines' alone. Where the machines are what stops the target, the machines'
- * clause stays; otherwise `otherLimit` says what does.
+ * and hands, the same pass that refuses a target above it. Null while that answer is missing, pending or failed: never
+ * falls back to the machines' speed alone. Where the machines are what stops the target, the machines' clause stays;
+ * otherwise `other_limit` says what does.
  */
 export function rateMaxOf(machines: MachinesMax | null, feasible: FeasibleMax, rate?: SetpointRate): MachinesMax | null {
     const found = feasible.max;
-    if (found === null) return machines;
+    if (found === null) return null;
     // the same to within the float noise of the facts' yields, which the pass leaves unrefused too (a billionth)
     const same = machines !== null && Math.abs(machines.per_copy - found.per_copy_per_second) <= 1e-9 * found.per_copy_per_second;
     const parts = machines && capacityParts(machines);
@@ -251,4 +251,42 @@ export function targetRateLineOf(
     return copies !== 1
         ? `At most ${total}: ${machines}, times ${copies} copies. Lower the rate or raise Copies. Describe only one copy of the build.`
         : `At most ${total}: ${machines}. Lower the rate or raise Copies. Describe only one copy of the build.`;
+}
+
+/** Non-numeric status of the rate field while the real build limit is not available. */
+export type RateLimitStatus = 'checking' | 'unavailable' | null;
+
+export const RATE_LIMIT_STATUS_TEXT: Record<Exclude<RateLimitStatus, null>, string> = {
+    checking: 'Checking rate limit…',
+    unavailable: 'The rate limit could not be checked.',
+};
+
+/**
+ * Status note for the rate field when the real build limit is not available:
+ * - `'unavailable'` when the limit query failed (or timed out), so the page says so instead of falling back.
+ * - `'checking'` while the limit is still being worked out and the typed rate already exceeds what the machines alone can
+ *   make, holding the line with no number so it does not jump when the real limit arrives while normal builds stay quiet.
+ * - `null` otherwise (real limit is known, no setpoint item, build cannot be read yet, or normal pending build).
+ */
+export function rateLimitStatusOf({
+    has_item,
+    has_unknown_recipe,
+    items_per_second,
+    copies,
+    machines_only_max,
+    feasible,
+    checking,
+}: {
+    has_item: boolean;
+    has_unknown_recipe: boolean;
+    items_per_second: SetpointRate;
+    copies: number;
+    machines_only_max: MachinesMax | null;
+    feasible: Pick<FeasibleMax, 'max'> & { failed: boolean };
+    checking: boolean;
+}): RateLimitStatus {
+    if (!has_item || has_unknown_recipe || feasible.max !== null) return null;
+    if (feasible.failed) return 'unavailable';
+    if (checking && isTargetAboveMax(items_per_second, copies, machines_only_max)) return 'checking';
+    return null;
 }

@@ -20,7 +20,7 @@ import { itemsPerSecondHelper } from '@/utils/numberText';
 import { fluidSetpointCaption } from '@/utils/pasteTarget';
 import { setpointRefusalWords } from '@/utils/setpointRefusalText';
 import { COUNTS_CHOICES, COUNTS_TEXT, countsOf } from '@/utils/targetCounts';
-import { highestSetpointOf, targetRateLineOf } from '@/utils/targetRateLimit';
+import { highestSetpointOf, RATE_LIMIT_STATUS_TEXT, targetRateLineOf } from '@/utils/targetRateLimit';
 import { useConfigurationActions, useConfigurationState } from './useConfiguration';
 
 interface SetpointFormProps {
@@ -34,6 +34,7 @@ export function SetpointForm({ research_slot }: SetpointFormProps) {
         config,
         engine_config,
         machines_max,
+        rate_limit_status = null,
         item_names_composite: item_names,
         eligible_outputs: made_items,
         destroyed_item_names: used_items,
@@ -89,6 +90,7 @@ export function SetpointForm({ research_slot }: SetpointFormProps) {
                 />
                 <SetpointRateField value={items_per_second} copies={copies} onChange={value => updateSetpoint('items_per_second', value)} fluid={fluid}
                     capacity_problem={targetRateLineOf({ items_per_second, copies, max: machines_max, counts, fluid })}
+                    rate_limit_note={rate_limit_status === null ? null : RATE_LIMIT_STATUS_TEXT[rate_limit_status]}
                     highest={highestSetpointOf(machines_max, copies)} onUseHighest={undoable.setRate} />
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
                     <SelectField fullWidth label={COUNTS_TEXT.label} value={counts} options={COUNTS_CHOICES.map(choice => choice.value)}
