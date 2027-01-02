@@ -1,19 +1,19 @@
+import { DRAWING, LAYOUT_GROUND, LAYOUT_MARKS } from '@/theme/layoutColors';
 import { referenceOf } from '../utils/importSessionModel';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import type { PixelRect } from '../utils/layoutBoxHits';
-import { LAYOUT_GROUND, LAYOUT_MARKS } from '../utils/layoutColours';
 import type { RouteAnswer } from '../utils/layoutPainter';
 import { placeCallouts, visibleTiles, type CalloutTag, type RouteActive, type RouteCamera, type RouteSubject, type ViewBox, type ViewSize } from '../utils/layoutRouteCamera';
 import { footprintOf, stretchOf, undergroundLinksOf, type RouteScene, type TileRect } from '../utils/layoutRouteScene';
 
 /** The current subject and its active lane, in the colour of a selection */
 const CURRENT = LAYOUT_MARKS.selection.light;
-const FOCUS_RING = '#4fc3f7';
-const HOVER = '#ffffff';
-const MARK = '#ffffff';
-const TAKEN = '#4fc3f7';
-const INK = '#1a1a1a';
-const WARNING = '#ff6b5e';
+const FOCUS_RING = DRAWING.focus;
+const HOVER = DRAWING.text;
+const MARK = DRAWING.text;
+const TAKEN = DRAWING.focus;
+const INK = DRAWING.ink;
+const WARNING = DRAWING.warning;
 const TAG_HEIGHT = 18;
 /** At most this many entrance tags in view */
 const MAX_ENTRANCE_TAGS = 12;
@@ -68,7 +68,7 @@ export function LayoutRouteOverlay({ scene, camera, size, active, subjects, focu
         <svg width="100%" height="100%" aria-hidden="true" focusable="false" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} data-route-overlay="">
             {frames.map(frame => {
                 const bounds = box(frame.rect, 0.4 * scale);
-                const colour = frame.kept === true ? '#ffc400' : frame.kept === false ? '#9e9e9e' : WARNING;
+                const colour = frame.kept === true ? DRAWING.active : frame.kept === false ? DRAWING.inactive : WARNING;
                 return <g key={`unit-${frame.unit}`} data-unit-frame={frame.unit} data-kept={frame.kept === null ? undefined : String(frame.kept)}>
                     {frame.kept === false && <rect {...bounds} fill={LAYOUT_GROUND} fillOpacity={0.62} rx={6} />}
                     <rect {...bounds} fill="none" stroke={colour} strokeWidth={frame.kept === true ? 4 : 2} strokeDasharray={frame.kept === false ? '6 4' : undefined} rx={6} />
@@ -94,12 +94,12 @@ export function LayoutRouteOverlay({ scene, camera, size, active, subjects, focu
             {hover !== null && <rect data-route-hover="" {...box(hover, 1)} fill="none" stroke={HOVER} strokeWidth={1.5} strokeDasharray="3 2" />}
             {tags.map(tag => (
                 <g key={tag.key} data-route-tag={tag.key}>
-                    <rect x={tag.left} y={tag.top} width={tag.width} height={tag.height} rx={4} fill="#1d1d1d" stroke={tag.key.startsWith('belt:') ? CURRENT : '#bdbdbd'} />
-                    <text x={tag.left + tag.width / 2} y={tag.top + tag.height / 2} fill="#ffffff" fontSize={12} textAnchor="middle" dominantBaseline="central">{tag.text}</text>
+                    <rect x={tag.left} y={tag.top} width={tag.width} height={tag.height} rx={4} fill={DRAWING.tag} stroke={tag.key.startsWith('belt:') ? CURRENT : DRAWING.tagEdge} />
+                    <text x={tag.left + tag.width / 2} y={tag.top + tag.height / 2} fill={DRAWING.text} fontSize={12} textAnchor="middle" dominantBaseline="central">{tag.text}</text>
                 </g>
             ))}
-            {marquee !== null && <rect data-layout-box="" x={marquee.x0} y={marquee.y0} width={marquee.x1 - marquee.x0} height={marquee.y1 - marquee.y0} fill="#4fc3f7" fillOpacity={0.15}
-                stroke="#4fc3f7" strokeWidth={2} strokeDasharray="6 4" />}
+            {marquee !== null && <rect data-layout-box="" x={marquee.x0} y={marquee.y0} width={marquee.x1 - marquee.x0} height={marquee.y1 - marquee.y0} fill={DRAWING.focus} fillOpacity={0.15}
+                stroke={DRAWING.focus} strokeWidth={2} strokeDasharray="6 4" />}
             {marked !== null && <g data-route-mark={marked.key} fill="none">
                 {[{ stroke: INK, width: 7 }, { stroke: MARK, width: 3 }].map(({ stroke, width }) => marked.rects.map((rect, index) =>
                     <rect key={`${stroke}-${index}`} {...box(rect, 3)} rx={4} stroke={stroke} strokeWidth={width} />))}

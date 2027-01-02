@@ -1,6 +1,6 @@
 import { useTheme } from '@mui/material/styles';
 import { useMemo } from 'react';
-import { chartColorsFor } from '../components/colors';
+import { chartColorsFor } from '../theme/chartColors';
 
 export function useChartColors() {
     const { palette: { mode } } = useTheme();

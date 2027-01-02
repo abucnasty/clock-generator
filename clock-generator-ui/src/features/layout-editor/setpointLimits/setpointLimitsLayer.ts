@@ -1,8 +1,9 @@
+import { DRAWING } from '@/theme/layoutColors';
 import type { PictureLayer, PictureSurface } from '@/utils/layoutTools';
 import type { Editor } from '../editorPart';
 
-const INK = '#090d14';
-const WARN_AMBER = '#f5a623';
+const INK = DRAWING.markerInk;
+const WARN_AMBER = DRAWING.limit;
 
 function drawRoundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, radius: number) {
     ctx.beginPath();

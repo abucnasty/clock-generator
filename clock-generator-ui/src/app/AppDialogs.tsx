@@ -78,8 +78,9 @@ export function AppFooter({ onOpenChangelog }: { onOpenChangelog: () => void }) 
             '& .MuiButton-root': { textTransform: 'none', py: 0, px: 1, minHeight: 24, fontSize: 12.5, borderColor: 'var(--studio-control)' },
         }}
     >
-        <Button variant="outlined" size="small" color="inherit" onClick={onOpenChangelog} title="View changelog"
-            sx={{ color: 'var(--studio-pulse)' }}>v{APP_VERSION} · Changelog</Button>
+        <Button variant="outlined" size="small" color="inherit" onClick={onOpenChangelog} title="View changelog">
+            v{APP_VERSION} · Changelog
+        </Button>
         <Typography sx={{ fontSize: 13 }}>
             Created by <Link href="https://www.youtube.com/@abucnasty" target="_blank" rel="noopener noreferrer"
                 color="inherit" underline="always">abucnasty</Link>

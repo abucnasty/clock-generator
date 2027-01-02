@@ -76,7 +76,6 @@ export const SCROLL_REGION_NAMES = {
     stateTimeline: 'State transition timeline',
     transferTimeline: 'Transfer activity timeline',
     shiftRange: 'Shift range chart',
-    swingComparison: 'Swing comparison chart',
     transferPlan: 'Transfer plan table',
 } as const;
 

@@ -34,7 +34,7 @@ export function QuestionMark({ entity }: { entity: EditorEntity }) {
     if (blocking) {
         return <Box component="span" role="img" aria-label="Open question" title="Open question"
             data-question-mark={entity.entity_number}
-            sx={{ ...MARK_BADGE, bgcolor: 'var(--studio-warning)', color: '#090d14' }}>?</Box>;
+            sx={{ ...MARK_BADGE, bgcolor: 'warning.main', color: 'warning.contrastText' }}>?</Box>;
     }
     if (own_questions.length > 0) {
         return <Box component="span" role="img" aria-label="Default in use" title="Optional question (default in use)"

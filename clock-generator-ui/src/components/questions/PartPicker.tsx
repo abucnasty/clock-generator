@@ -1,3 +1,4 @@
+import { regionColour } from '@/theme/layoutColors';
 import { Box, Button, Checkbox, Chip, FormControlLabel, Radio, RadioGroup, Typography } from '@mui/material';
 import { ActionLink } from '@/controls/ActionLink';
 import { useId } from 'react';
@@ -6,7 +7,6 @@ import type { ImportCutLane, ImportInputs, ImportPart, ImportUnit } from 'clock-
 import { isItemRef, RecipeSet, sameItem, type ItemRef } from 'clock-generator/light';
 import { useGameNames } from '@/hooks/useGameNames';
 import { beltLaneLabel, entityListLabel } from '@/utils/entityLabel';
-import { regionColour } from '@/utils/layoutColours';
 import { IMPORT_CAUSE_WORDS, NOTHING, PLEASE_CHECK, PRODUCT_UNAVAILABLE } from '@/utils/blueprintPaste';
 import type { DraftAccess } from '@/utils/importSessionModel';
 import { pictureOf } from '@/utils/questionLayoutFeed';

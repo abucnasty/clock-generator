@@ -1,3 +1,4 @@
+import { DRAWING, PLACEMENT } from '@/theme/layoutColors';
 import { beaconReachIn, inserterEndsIn, type BeaconReachInBuild, type InserterEndsInBuild, type LayoutEdit } from 'clock-generator/light';
 import { entityKey } from '@/utils/layoutEntityScene';
 import type { SceneItem, TileRect } from '@/utils/layoutRouteScene';
@@ -10,8 +11,8 @@ import { placeOf, pointerOn } from './pointerPlace';
 import { prototypeLabel } from './prototypeLabel';
 
 /** The same in both themes, as the ground of the picture is */
-export const CAN = '#37b26c', CANNOT = '#e5534b', NOT_KNOWN = '#b9b9c9';
-const END = '#f6dbb0', INK = '#14181d', TEXT = '#f2f8fa';
+export const CAN = PLACEMENT.allowed, CANNOT = PLACEMENT.blocked, NOT_KNOWN = PLACEMENT.unknown;
+const END = DRAWING.endpoint, INK = PLACEMENT.ink, TEXT = DRAWING.highlight;
 /** The distance between the words and what is in hand, and the edge of the view, in pixels */
 const GAP = 8;
 

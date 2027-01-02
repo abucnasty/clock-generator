@@ -17,7 +17,7 @@ export function ClockStatusMark({ kind, sampled = false }: { kind: ClockStatus['
     switch (kind) {
         case 'stable': {
             const Mark = sampled ? CheckCircleOutline : CheckCircle;
-            return <Mark fontSize="small" aria-hidden sx={{ color: 'secondary.light' }} data-status-mark={kind} />;
+            return <Mark fontSize="small" aria-hidden sx={{ color: 'var(--studio-secondary)' }} data-status-mark={kind} />;
         }
         case 'start-dependent':
         case 'no-recovery':

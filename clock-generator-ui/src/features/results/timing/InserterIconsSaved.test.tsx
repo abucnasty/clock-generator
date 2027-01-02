@@ -69,7 +69,7 @@ describe("a run's saved inserters", () => {
             inserterClocks: { 'inserter:2': { kind, modulus: 7, own_clock: true, window: { start: 3, end: 4 } } } });
         const texts: string[] = [];
         for (let tick = 0; tick < 12; tick++) {
-            texts.push(document.querySelector('[data-on-now]')!.textContent!.replace(/^On at tick \d+: /, ''));
+            texts.push(document.querySelector('[data-enabled-summary]')!.getAttribute('title')!);
             await user.keyboard('{ArrowRight}');
         }
         expect(texts.flatMap((text, tick) => text === 'Inserters 2, 9' ? [tick] : [])).toEqual([3, 4, 10, 11]);
@@ -94,7 +94,7 @@ describe("a run's saved inserters", () => {
         for (const tick of checked) {
             moveRight(tick - at);
             at = tick;
-            on.set(tick, document.querySelector('[data-on-now]')!.textContent!.split(' · ')[1]);
+            on.set(tick, document.querySelectorAll('[data-enabled-summary]')[1].getAttribute('title')!);
         }
         const ticksWith = (inserter: string) => checked.filter(tick => new RegExp(`Inserters .*\\b${inserter}\\b`).test(on.get(tick)!));
         expect(ticksWith('2')).toEqual([0, 1, 9, 120, 129]);
@@ -102,11 +102,13 @@ describe("a run's saved inserters", () => {
         expect(ticksWith('9')).toEqual([0, 72]);
     });
 
-    it('shows transferred items for a blacklisted belt pickup absent from the saved state history', () => {
+    it.each(['metadata', 'legacy'] as const)('shows transferred items for a blacklisted belt pickup without state history (%s)', format => {
         const saved: Config = { ...config, inserters: config.inserters.map((arm, index) => index === 0 ? arm : {
             ...arm, source: { type: 'belt', id: 1 }, filter_mode: 'blacklist', filters: [{ name: "copper-plate", quality: "normal" }],
         }) };
-        const { container } = showTimeline(saved, { transferHistory: { total_duration_ticks: 120, entities: [{
+        const { container } = showTimeline(saved, format === 'metadata' ? {
+            timing: { entities: [], transferred: [{ entity_id: 'inserter:2', items: [{ name: 'iron-plate', quality: 'normal' }] }] },
+        } : { transferHistory: { total_duration_ticks: 120, entities: [{
             entity_id: 'inserter:2', entity_type: 'inserter', label: 'Recorded transfers',
             transfers: [{ item_name: { name: "iron-plate", quality: "normal" }, start_tick: 0, end_tick: 10, amount: 4 }],
         }] } });

@@ -1,3 +1,4 @@
+import { BADGE_FILL, BOX_COLOURS, COMBINATOR_INK, DRAWING, LAYOUT_GROUND, LAYOUT_MARKS, NOT_CLOCKED_COLOURS, beltColour, combinatorColour, regionColour } from '@/theme/layoutColors';
 import type { EntitySelection, SelectorEntityType } from '../utils/entitySelector';
 import { isItemRef, type ItemRef, entityLabel } from "clock-generator/light";
 import { createPortal } from 'react-dom';
@@ -7,9 +8,7 @@ import { NO_ROW_STATUS, type Layout, type LayoutBeltTile, type LayoutBox, type L
 import { TILE_GRID_SHADE } from '../theme/tileGrid';
 import { LAYOUT_TILE_PX as PX } from '../utils/layoutBounds';
 import { badgeBox, MARK_HEIGHT, px, type Box, type LayoutMarks } from '../utils/layoutMarks';
-import { combinatorColour, COMBINATOR_INK } from '../utils/combinatorColours';
 import type { LayoutCombinator } from '../utils/layoutCombinators';
-import { BADGE_FILL, beltColour, BOX_COLOURS, LAYOUT_GROUND, LAYOUT_MARKS, NOT_CLOCKED_COLOURS, regionColour } from '../utils/layoutColours';
 import type { RegionTints } from '../utils/layoutRegions';
 import { useGameNames } from '../hooks/useGameNames';
 import { groundInserterLine } from '../utils/blueprintPaste';
@@ -17,13 +16,13 @@ import { factorioIconPath } from '../utils/factorioIcon';
 import { WithQuality } from '@/controls/QualityBadge';
 
 /** The colours of the picture: it is drawn on its own dark ground, so they hold in either theme */
-const INK = '#1a1a1a';
-const WARNING = '#ff6b5e';
-const HAND = '#f5c400';
+const INK = DRAWING.ink;
+const WARNING = DRAWING.warning;
+const HAND = DRAWING.hand;
 /** The stroke of a unit that the selection takes, the colour of the box that is drawn */
-const TAKEN = '#4fc3f7';
+const TAKEN = DRAWING.focus;
 /** An outline that shows on the dark ground */
-const RIM = '#e4e4e4';
+const RIM = DRAWING.rim;
 const DIRECTION_VECTOR: Record<number, [number, number]> = { 0: [0, -1], 4: [1, 0], 8: [0, 1], 12: [-1, 0] };
 
 interface LayoutPictureProps {
@@ -59,7 +58,7 @@ export interface LayoutPlayback {
     /** The pointer entered an entity, or left it (null) */
     onPoint?(entity: EntitySelection | null): void;
 }
-const OUTLINE = '#FFA600';
+const OUTLINE = DRAWING.outline;
 
 /** The focus runs this far outside an entity, in tiles: clear of the selection, which is on the edge itself */
 const FOCUS_GAP = 6.5 / PX;
@@ -128,7 +127,7 @@ function UnitFrames({ layout, tints }: { layout: Layout; tints: RegionTints }) {
             const min_x = Math.min(...parts.map(p => p.x - p.w / 2)) - 0.4, max_x = Math.max(...parts.map(p => p.x + p.w / 2)) + 0.4;
             const min_y = Math.min(...parts.map(p => p.y - p.h / 2)) - 0.4, max_y = Math.max(...parts.map(p => p.y + p.h / 2)) + 0.4;
             const bounds = { x: (min_x + max_x) / 2, y: (min_y + max_y) / 2, width: max_x - min_x, height: max_y - min_y };
-            const colour = frame.kept === true ? '#ffc400' : frame.kept === false ? '#9e9e9e' : WARNING;
+            const colour = frame.kept === true ? DRAWING.active : frame.kept === false ? DRAWING.inactive : WARNING;
             return <g key={frame.unit} data-unit-frame={frame.unit} data-kept={frame.kept === null ? undefined : String(frame.kept)}>
                 {frame.kept === false && <Rect {...bounds} fill={LAYOUT_GROUND} fillOpacity={0.62} rx={6} />}
                 <Rect {...bounds} fill="none" stroke={colour} strokeWidth={frame.kept === true ? 4 : 2} strokeDasharray={frame.kept === false ? '6 4' : undefined} rx={6} />
@@ -217,7 +216,7 @@ function NotClockedBox({ box, entity = 'machine' }: { box: LayoutNotClocked; ent
                     <path d="M0 0V8" stroke={NOT_CLOCKED_COLOURS.hatch} strokeWidth={3} />
                 </pattern>
             </defs>
-            <text x={px(box.x)} y={px(box.y) - font_size / 2} textAnchor="middle" dominantBaseline="middle" fontSize={font_size} fontWeight={700} fill="#ffffff" stroke={INK} strokeWidth={2} paintOrder="stroke" pointerEvents="none">
+            <text x={px(box.x)} y={px(box.y) - font_size / 2} textAnchor="middle" dominantBaseline="middle" fontSize={font_size} fontWeight={700} fill={DRAWING.text} stroke={INK} strokeWidth={2} paintOrder="stroke" pointerEvents="none">
                 <tspan>{name}</tspan>
                 <tspan x={px(box.x)} dy={font_size + 2}>{NO_ROW_STATUS[entity]}</tspan>
             </text>
@@ -300,7 +299,7 @@ function BoxLabel({ box, name, on = false }: { box: LayoutBox; name: BoxName; on
             <rect data-box-number-bg="" x={left + 2} y={top + 2} width={badge_width} height={badge_height} fill={on ? BADGE_FILL.on : INK} stroke={RIM} strokeWidth={1} data-on={on ? '' : undefined} />
             {on && <circle cx={left + 3} cy={top + 3} r={3.2} fill={INK} stroke={BADGE_FILL.on} strokeWidth={1.3} />}
             <text data-box-number="" x={left + 2 + badge_width / 2} y={top + 2 + badge_height / 2 + 0.5} textAnchor="middle" dominantBaseline="central"
-                fontSize={10} fontWeight={700} fontFamily="sans-serif" fill={on ? INK : '#ffffff'}>{id_text}</text>
+                fontSize={10} fontWeight={700} fontFamily="sans-serif" fill={on ? INK : DRAWING.text}>{id_text}</text>
         </g>
     );
 }
@@ -316,7 +315,7 @@ function BeltTile({ tile, focus_layer, onPick, description, selected, onPoint }:
             <Rect x={tile.x} y={tile.y} width={1} height={1} fill={colour} stroke={RIM} strokeWidth={1.5} />
             {selected && <MarkStrokes mark="selection" {...boxAround(tile.x, tile.y, 1, 1)} />}
             {tile.direction !== null && (
-                <g transform={`translate(${px(tile.x)} ${px(tile.y)})`}><Arrow direction={tile.direction} size={PX * 0.3} fill="#ffffff" /></g>
+                <g transform={`translate(${px(tile.x)} ${px(tile.y)})`}><Arrow direction={tile.direction} size={PX * 0.3} fill={DRAWING.text} /></g>
             )}
         </Pickable>
     );
@@ -327,7 +326,7 @@ function InserterBody({ inserter }: { inserter: LayoutInserter }) {
     const vector = inserter.direction === null ? null : DIRECTION_VECTOR[inserter.direction];
     return (
         <g transform={`translate(${px(inserter.x)} ${px(inserter.y)})`}>
-            <rect x={-PX * 0.22} y={-PX * 0.22} width={PX * 0.44} height={PX * 0.44} rx={3} fill="#6b6b6b" stroke={INK} strokeWidth={1} />
+            <rect x={-PX * 0.22} y={-PX * 0.22} width={PX * 0.44} height={PX * 0.44} rx={3} fill={DRAWING.base} stroke={INK} strokeWidth={1} />
             {vector !== null && (
                 <>
                     <line x1={vector[0] * PX * 0.42} y1={vector[1] * PX * 0.42} x2={-vector[0] * PX * 0.3} y2={-vector[1] * PX * 0.3} stroke={HAND} strokeWidth={3} />
@@ -350,7 +349,7 @@ function GroundInserterMark({ inserter, badge }: { inserter: GroundInserter; bad
     };
     const from = towards(pickup), to = towards(drop);
     const direction = Math.atan2(to.x, -to.y) * 8 / Math.PI;
-    const hand = '#dedede';
+    const hand = DRAWING.idleHand;
     return (
         <g role="img" aria-label={label} data-ground-inserter={inserter.entity_number}>
             <title>{label}</title>
@@ -360,7 +359,7 @@ function GroundInserterMark({ inserter, badge }: { inserter: GroundInserter; bad
                 <circle cx={from.x * 10} cy={from.y * 10} r={2.5} fill={hand} stroke={INK} />
                 <g transform={`translate(${to.x * 9} ${to.y * 9})`}><Arrow direction={direction} size={4.5} fill={hand} /></g>
             </g>
-            <rect {...badge} rx={4} fill="#aeaeae" stroke="#454545" strokeWidth={1.5} />
+            <rect {...badge} rx={4} fill={DRAWING.idleBadge} stroke={DRAWING.idleEdge} strokeWidth={1.5} />
             <text x={badge.x + badge.width / 2} y={badge.y + 11.5} textAnchor="middle" fontSize={11} fontWeight={700} fill={INK}>{inserter.entity_number}</text>
         </g>
     );
@@ -376,7 +375,7 @@ function InserterBadge({ inserter, twins, selected, on = false }: { inserter: La
             {on && <circle cx={x + 1} cy={y + 1} r={3.2} fill={INK} stroke={BADGE_FILL.on} strokeWidth={1.3} />}
             <text x={x + width / 2} y={y + 11.5} textAnchor="middle" fontSize={11} fontWeight={700} fill={INK}>{text}</text>
             {twins !== undefined && twins.length > 0 && (
-                <text x={x + width + 2} y={y + 11} fontSize={9.5} fontWeight={700} fill="#f4f4f4" stroke={INK} strokeWidth={2.5} paintOrder="stroke" data-twin-label>{`=${twins.join(',')}`}</text>
+                <text x={x + width + 2} y={y + 11} fontSize={9.5} fontWeight={700} fill={DRAWING.twinLabel} stroke={INK} strokeWidth={2.5} paintOrder="stroke" data-twin-label>{`=${twins.join(',')}`}</text>
             )}
         </g>
     );
@@ -493,7 +492,7 @@ function LayoutPictureComponent({ docked, layout, marks, names, tints, outline =
             {layout.belt_tiles.map((tile, index) => {
                 const label = { x: marks.belt_labels[index].x, y: marks.belt_labels[index].y + 8 };
                 return (
-                    <text key={`label-${tile.belt_id}|${tile.x}|${tile.y}`} x={label.x} y={label.y} fontSize={docked ? 11.5 : 8.5} fontWeight={700} fill="#ffffff" stroke={INK} strokeWidth={2} paintOrder="stroke" pointerEvents="none" data-belt-label>
+                    <text key={`label-${tile.belt_id}|${tile.x}|${tile.y}`} x={label.x} y={label.y} fontSize={docked ? 11.5 : 8.5} fontWeight={700} fill={DRAWING.text} stroke={INK} strokeWidth={2} paintOrder="stroke" pointerEvents="none" data-belt-label>
                         {`b${tile.belt_id}`}
                     </text>
                 );

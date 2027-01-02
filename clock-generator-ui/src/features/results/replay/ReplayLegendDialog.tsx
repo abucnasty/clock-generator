@@ -1,3 +1,4 @@
+import { REPLAY } from '@/theme/replayColors';
 import { Box, Typography } from '@mui/material';
 import type { TimelineRecording } from 'clock-generator/browser';
 import { isItemRef } from 'clock-generator/light';
@@ -53,23 +54,23 @@ export function ReplayLegendDialog({ open, onClose, recording }: ReplayLegendDia
             </Typography>
             <Box component="ul" aria-label="Layout replay item cues" sx={{ listStyle: 'none', m: 0, mb: 1.75, p: 0, display: 'grid', gap: 0.65 }}>
                 <Box component="li" sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                    <Box aria-hidden sx={{ width: 22, height: 5, borderRadius: '2px', bgcolor: '#009E73', flexShrink: 0 }} />
+                    <Box aria-hidden sx={{ width: 22, height: 5, borderRadius: '2px', bgcolor: REPLAY.craft, flexShrink: 0 }} />
                     <Typography variant="caption" sx={{ fontSize: 12.5 }}>Craft progress bar (bottom of a machine)</Typography>
                 </Box>
                 <Box component="li" sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                    <Box aria-hidden sx={{ width: 22, height: 4, borderRadius: '2px', bgcolor: '#b678f5', flexShrink: 0 }} />
+                    <Box aria-hidden sx={{ width: 22, height: 4, borderRadius: '2px', bgcolor: REPLAY.bonus, flexShrink: 0 }} />
                     <Typography variant="caption" sx={{ fontSize: 12.5 }}>Productivity bonus bar (above craft progress)</Typography>
                 </Box>
                 <Box component="li" sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                    <Box aria-hidden sx={{ width: 22, height: 12, borderRadius: '3px', bgcolor: 'rgba(13, 16, 22, 0.88)', border: '1.5px solid #ffd84d', flexShrink: 0 }} />
+                    <Box aria-hidden sx={{ width: 22, height: 12, borderRadius: '3px', bgcolor: REPLAY.count, border: `1.5px solid ${REPLAY.held}`, flexShrink: 0 }} />
                     <Typography variant="caption" sx={{ fontSize: 12.5 }}>Items held in an inserter hand</Typography>
                 </Box>
                 <Box component="li" sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                    <Box aria-hidden sx={{ width: 22, height: 12, borderRadius: '3px', bgcolor: 'rgba(13, 16, 22, 0.88)', border: '1.5px solid #47c985', flexShrink: 0 }} />
+                    <Box aria-hidden sx={{ width: 22, height: 12, borderRadius: '3px', bgcolor: REPLAY.count, border: `1.5px solid ${REPLAY.output}`, flexShrink: 0 }} />
                     <Typography variant="caption" sx={{ fontSize: 12.5 }}>Machine output buffer (neutral border for ingredients, fuel, and chests)</Typography>
                 </Box>
                 <Box component="li" sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                    <Box aria-hidden sx={{ width: 12, height: 12, borderRadius: '50%', border: '2px solid #47c985', flexShrink: 0, ml: 0.6 }} />
+                    <Box aria-hidden sx={{ width: 12, height: 12, borderRadius: '50%', border: `2px solid ${REPLAY.output}`, flexShrink: 0, ml: 0.6 }} />
                     <Typography variant="caption" sx={{ fontSize: 12.5 }}>Pickup or drop at this tick (hidden under reduced motion)</Typography>
                 </Box>
             </Box>
