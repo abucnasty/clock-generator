@@ -919,8 +919,8 @@ describe("import marks unsourced and removing containers as incomplete", () => {
             return { build, read, check_problem };
         };
 
-        // B1a: Biochamber inserter filtered to spoilage -> chest -> sink (must not refuse).
-        runBoth("B1a biochamber spoilage filter", [
+        // Biochamber inserter filtered to spoilage -> chest -> sink (must not refuse).
+        runBoth("biochamber spoilage filter", [
             stock(70, -4.5, 1.5, "yumako"),
             arm(71, -3.5, 1.5),
             stock(72, -1.5, -1.5, "nutrients"),
@@ -932,8 +932,8 @@ describe("import marks unsourced and removing containers as incomplete", () => {
             voidSink(52, 3.5),
         ], false, { setpoint: itemRef("yumako-mash") });
 
-        // B1b: Electric assembling machine (iron-gear-wheel) -> inserter filtered to uncommon iron-gear-wheel -> car -> sink (must not refuse).
-        runBoth("B1b quality-module product filter", [
+        // Electric assembling machine (iron-gear-wheel) -> inserter filtered to uncommon iron-gear-wheel -> car -> sink (must not refuse).
+        runBoth("quality-module product filter", [
             stock(70, -4.5, 1.5, "iron-plate"),
             arm(71, -3.5, 1.5),
             at(2, "assembling-machine-3", -1.5, 1.5, { recipe: "iron-gear-wheel" }),
@@ -943,8 +943,8 @@ describe("import marks unsourced and removing containers as incomplete", () => {
             voidSink(52, 3.5),
         ], false);
 
-        // B1c: Burner stone-furnace -> inserter filtered to burnt fuel -> car -> sink (must not refuse).
-        runBoth("B1c burner machine burnt-fuel filter", [
+        // Burner stone-furnace -> inserter filtered to burnt fuel -> car -> sink (must not refuse).
+        runBoth("burner machine burnt-fuel filter", [
             stock(70, -4.5, 1.5, "iron-ore"),
             arm(71, -3.5, 1.5),
             stock(72, -2, -0.5, "coal"),
@@ -956,8 +956,8 @@ describe("import marks unsourced and removing containers as incomplete", () => {
             voidSink(52, 2.5),
         ], false, { setpoint: PLATE });
 
-        // B1d: Belt carrying nutrients -> inserter filtered to spoilage -> car -> sink (must not refuse).
-        runBoth("B1d belt carrying nutrients filtered to spoilage", [
+        // Belt carrying nutrients -> inserter filtered to spoilage -> car -> sink (must not refuse).
+        runBoth("belt carrying nutrients filtered to spoilage", [
             ...north(200, -1.5),
             arm(9, -0.5, 1.5, only("spoilage")),
             at(50, "car", 0.5, 1.5, { orientation: 0 }),
@@ -965,8 +965,8 @@ describe("import marks unsourced and removing containers as incomplete", () => {
             voidSink(52, 2.5),
         ], false, { lane_values: { "200:1": { item: itemRef("nutrients") }, "200:2": { item: null } } });
 
-        // B1e: Electric assembling machine (iron-gear-wheel) -> inserter filtered to copper-plate (impossible) -> car -> sink (must refuse).
-        runBoth("B1e impossible filter on electric machine", [
+        // Electric assembling machine (iron-gear-wheel) -> inserter filtered to copper-plate (impossible) -> car -> sink (must refuse).
+        runBoth("impossible filter on electric machine", [
             stock(70, -4.5, 1.5, "iron-plate"),
             arm(71, -3.5, 1.5),
             at(2, "assembling-machine-3", -1.5, 1.5, { recipe: "iron-gear-wheel" }),
@@ -976,8 +976,8 @@ describe("import marks unsourced and removing containers as incomplete", () => {
             voidSink(52, 3.5),
         ], true);
 
-        // B1f: Review 1 case — copper infinity chest -> iron whitelist inserter -> car -> gear assembler (must refuse).
-        runBoth("B1f copper infinity chest with iron whitelist", [
+        // Copper infinity chest -> iron whitelist inserter -> car -> gear assembler (must refuse).
+        runBoth("copper infinity chest with iron whitelist", [
             stock(60, -1.5, 1.5, "copper-plate"),
             arm(9, -0.5, 1.5, only("iron-plate")),
             at(50, "car", 0.5, 1.5, { orientation: 0 }),
@@ -987,8 +987,8 @@ describe("import marks unsourced and removing containers as incomplete", () => {
             voidSink(52, 6.5),
         ], true);
 
-        // B2a: Belt stated as empty on both lanes -> inserter -> car -> gear assembler (must refuse in both import and Check).
-        runBoth("B2a belt stated as empty", [
+        // Belt stated as empty on both lanes -> inserter -> car -> gear assembler (must refuse in both import and Check).
+        runBoth("belt stated as empty", [
             ...north(200, -1.5),
             arm(9, -0.5, 1.5),
             at(50, "car", 0.5, 1.5, { orientation: 0 }),
@@ -998,7 +998,7 @@ describe("import marks unsourced and removing containers as incomplete", () => {
             voidSink(52, 6.5),
         ], true, { lane_values: { "200:1": { item: null }, "200:2": { item: null } } });
 
-        // B2b: In a hand-written Config, a belt row with only blank (null) lanes means unstated items (unknown), so Check does not refuse it.
+        // In a hand-written Config, a belt row with only blank (null) lanes means unstated items (unknown), so Check does not refuse it.
         const blank_belt_cfg = gearsConfig({
             belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: null, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
             chests: [
@@ -1015,7 +1015,7 @@ describe("import marks unsourced and removing containers as incomplete", () => {
     });
 
     it("lets the rocket silo continuous-removal message win over unsourced_chests while still refusing an unfilled silo", () => {
-        // B3: Fed rocket silo with continuous cargo removal and a taking inserter -> no unsourced_chests, read stays ready, Check gives exact silo text.
+        // Fed rocket silo with continuous cargo removal and a taking inserter -> no unsourced_chests, read stays ready, Check gives exact silo text.
         const fed_removed = readBlueprint([
             stock(60, -5.5, 4.5, "iron-plate"),
             arm(9, -4.5, 4.5),
@@ -1071,7 +1071,7 @@ describe("import marks unsourced and removing containers as incomplete", () => {
         expect(unfilled_silo.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "sourced" }]);
         expect(unfilled_silo.read.status).toBe("partial");
 
-        // B7: Empty infinity chest (no rows, removal off) tells the user to set an item with a count above 0, not to use an infinity chest.
+        // Empty infinity chest (no rows, removal off) tells the user to set an item with a count above 0, not to use an infinity chest.
         const empty_inf = readBlueprint([
             at(50, "infinity-chest", 0.5, 1.5, { infinity_settings: { remove_unfiltered_items: false, filters: [] } }),
             arm(10, 1.5, 1.5),

@@ -63,7 +63,7 @@ function configFromBuild(build: ReturnType<typeof readBlueprint>["build"], setpo
     });
 }
 
-describe("container supply proof: review 4 reproductions and import/Check agreement", () => {
+describe("container supply: multi-taker empty chests, filtered cars, oracle, and import/Check agreement", () => {
     it("names an empty steel chest emptied by two filtered inserters, with and without an independent downstream supply", () => {
         // Base: empty steel chest 60 emptied by iron arm into steel chest 50 (feeding gear assembler) and copper arm into void sink 61.
         const base_entities: RawEntity[] = [
@@ -163,7 +163,7 @@ describe("container supply proof: review 4 reproductions and import/Check agreem
         const runOracle = (
             nodes: ReadonlyMap<number, OracleContainer>,
             edges: readonly OracleMove[],
-        ): UnsourcedContainer[] => {
+        ): { refused: UnsourcedContainer[]; has_ring: boolean } => {
             const propagate = (only_simulated: boolean): Map<number, Set<string>> => {
                 const bags = new Map<number, Set<string>>();
                 for (const [id, node] of nodes) {
@@ -195,7 +195,7 @@ describe("container supply proof: review 4 reproductions and import/Check agreem
                 const emptied = edges.some(e => e.from === id);
                 if (emptied && run1.get(id)!.size === 0) open.push(id);
             }
-            if (open.length === 0) return [];
+            if (open.length === 0) return { refused: [], has_ring: false };
             const run2 = propagate(false);
             const open_set = new Set(open);
 
@@ -229,7 +229,7 @@ describe("container supply proof: review 4 reproductions and import/Check agreem
             const behind = reachable(first);
             const rings = open.filter(id => !first.includes(id) && !behind.has(id) && reachable([id]).has(id));
 
-            return [...first, ...rings].map((id): UnsourcedContainer => {
+            const refused = [...first, ...rings].map((id): UnsourcedContainer => {
                 const node = nodes.get(id)!;
                 if (node.kind !== "sourced") return { id, kind: "nothing" };
                 if (node.accepts.size === 0) return { id, kind: "sourced", reason: "closed-slots" };
@@ -253,14 +253,37 @@ describe("container supply proof: review 4 reproductions and import/Check agreem
                 });
                 return any_brought ? { id, kind: "sourced", reason: "slots-reject" } : { id, kind: "sourced" };
             });
+            return { refused, has_ring: rings.length > 0 };
         };
 
         let seed = 0x1234abcd;
         const nextInt = (bound: number) => {
             seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-            return seed % bound;
+            return (seed >>> 16) % bound;
         };
-        const randomSubset = (items: readonly ItemRef[]): ItemRef[] => items.filter(() => nextInt(2) === 1);
+        const seen_subsets = new Set<number>();
+        const randomSubset = (items: readonly ItemRef[]): ItemRef[] => {
+            let mask = 0;
+            const out: ItemRef[] = [];
+            for (let i = 0; i < items.length; i += 1) {
+                if (nextInt(2) === 1) {
+                    mask |= 1 << i;
+                    out.push(items[i]);
+                }
+            }
+            seen_subsets.add(mask);
+            return out;
+        };
+
+        const seen_outcomes = {
+            plain: 0,
+            nothing: 0,
+            unsimulated: 0,
+            unknown_source: 0,
+            closed_slots: 0,
+            slots_reject: 0,
+            ring: 0,
+        };
 
         for (let trial = 0; trial < 400; trial += 1) {
             const count = 1 + nextInt(5);
@@ -339,10 +362,29 @@ describe("container supply proof: review 4 reproductions and import/Check agreem
                 });
             }
 
-            const expected = runOracle(oracle_nodes, oracle_edges);
+            const { refused: expected, has_ring } = runOracle(oracle_nodes, oracle_edges);
             const actual = unsourcedContainers(fn_containers, fn_moves, [A, B, C]);
             expect(actual, `oracle mismatch on trial ${trial}`).toEqual(expected);
+
+            if (has_ring) seen_outcomes.ring += 1;
+            for (const item of actual) {
+                if (item.kind === "nothing") seen_outcomes.nothing += 1;
+                else if (item.reason === "unsimulated-source") seen_outcomes.unsimulated += 1;
+                else if (item.reason === "unknown-source") seen_outcomes.unknown_source += 1;
+                else if (item.reason === "closed-slots") seen_outcomes.closed_slots += 1;
+                else if (item.reason === "slots-reject") seen_outcomes.slots_reject += 1;
+                else seen_outcomes.plain += 1;
+            }
         }
+        // Prove full subset and outcome variety over the fixed seeds.
+        expect(seen_subsets.size).toBe(8);
+        expect(seen_outcomes.plain).toBeGreaterThan(0);
+        expect(seen_outcomes.nothing).toBeGreaterThan(0);
+        expect(seen_outcomes.unsimulated).toBeGreaterThan(0);
+        expect(seen_outcomes.unknown_source).toBeGreaterThan(0);
+        expect(seen_outcomes.closed_slots).toBeGreaterThan(0);
+        expect(seen_outcomes.slots_reject).toBeGreaterThan(0);
+        expect(seen_outcomes.ring).toBeGreaterThan(0);
     });
 
     it("agrees between import and Check across every container in the 13-container import matrix, naming all rowless cases", () => {

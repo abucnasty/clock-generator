@@ -1870,7 +1870,7 @@ it('refuses a loader-only-fed chest with a loader message and keeps at-most 100 
 });
 
 it('shows exact rocket-silo continuous-removal text and closed-slots text in Layout view', async () => {
-    // B3: Fed rocket silo with continuous cargo removal and a taking inserter keeps the exact silo refusal.
+    // Fed rocket silo with continuous cargo removal and a taking inserter keeps the exact silo refusal.
     const silo_build = makeBuild([
         at('infinity-chest', -5.5, 4.5, { infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }] } }),
         at('stack-inserter', -4.5, 4.5, { direction: 12 }),
@@ -1893,7 +1893,7 @@ it('shows exact rocket-silo continuous-removal text and closed-slots text in Lay
     localStorage.clear();
     sessionStorage.clear();
 
-    // B4: Steel chest with bar 0 shows the closed-slots text instead of asking to add an inserter.
+    // Steel chest with bar 0 shows the closed-slots text instead of asking to add an inserter.
     const bar_zero_build = makeBuild([
         at('steel-chest', 1.5, -0.5, { bar: 0 }), // 1
         at('stack-inserter', 1.5, 0.5, { direction: 0 }),
