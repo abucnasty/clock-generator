@@ -32,7 +32,7 @@ export function BeltStrategyField({ belt, onChange }: {
 }
 
 export function BeltLaneFields({ belt, read_only, onChange, facts = null, copies = 1 }: {
-    belt: BeltFormData; item_names: string[]; read_only: boolean; onChange: (update: Partial<BeltFormData>) => void;
+    belt: BeltFormData; read_only: boolean; onChange: (update: Partial<BeltFormData>) => void;
     /** The lanes as the engine reads them: a lane's role says which facts it has, and a fact it does not state shows the engine's in grey */
     facts?: FormLaneFacts | null;
     /** The copies of the build: the sharing of a lane is asked where there is more than one */

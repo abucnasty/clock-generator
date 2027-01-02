@@ -19,7 +19,7 @@ import { createDefaultConfig } from '@/utils/configForm/formData';
 import { parseFormConfig } from '@/utils/configForm/formConfig';
 import type { EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
 
-// Form-only page tests (List view, Diagram edit dialog, Build check, SetpointForm, format-2 files).
+// Form-only page tests (List view, Build check, SetpointForm, format-2 files).
 vi.setConfig({ testTimeout: 20_000 });
 
 const VALIDATION: ConfigValidation = { counts: 'made', output_swings_per_cycle: 2, cycle_ticks: 60, used_lcm: 1, window_cycle_ticks: 60, transfer_plan: { entities: [], computed_lcm: 1 } };

@@ -122,8 +122,6 @@ export interface EnableControlFormState {
     draft?: EnableControlDraft;
     override: EnableControlOverride | undefined;
     changed: boolean;
-    /** In reading order; a host's Save refuses while there is one and focuses the first one's field */
-    problems: RuleProblem[];
 }
 
 interface EnableControlFormContentProps {
@@ -230,8 +228,8 @@ export function EnableControlFormContent({
 
     // a layout effect, so that the host knows of a change before it handles the next key (an Esc right after a click)
     useLayoutEffect(() => {
-        onDraftChange?.({ draft, override, changed, problems });
-    }, [draft, override, changed, problems, onDraftChange]);
+        onDraftChange?.({ draft, override, changed });
+    }, [draft, override, changed, onDraftChange]);
 
     useEffect(() => {
         const target = focus_after_render.current;

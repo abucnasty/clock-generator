@@ -32,8 +32,7 @@ function afterFocusRelease(released: boolean, run: () => void, clear: () => void
     };
 }
 
-// A route from the entity editor already waits for its own exit. Fullscreen
-// can still own the focus trap until its separate exit transition completes.
+// Fullscreen can still own the focus trap until its separate exit transition completes.
 export function useConfigurationFocus(build: string, revision: number, section: BuildSection | null) {
     const [pending, setPending] = useState<ConfigurationTarget | null>(null);
     const [blocked, setBlocked] = useState(false);

@@ -23,7 +23,7 @@ it('switches normal belts by removing external consumption without mutating the 
 
 it('keeps imported lane geometry read-only while external consumption stays editable', async () => {
     const onChange = vi.fn();
-    const { user } = show(<BeltLaneFields belt={belt} item_names={[]} read_only onChange={onChange} />);
+    const { user } = show(<BeltLaneFields belt={belt} read_only onChange={onChange} />);
     const consumed = screen.getAllByRole('spinbutton', { name: 'Consumed /s' });
     expect(consumed).toHaveLength(2);
     expect(screen.getAllByRole('spinbutton')).toEqual(consumed);
@@ -37,7 +37,7 @@ it('keeps imported lane geometry read-only while external consumption stays edit
 
 it('stores a fraction as a numeric consumption rate', async () => {
     const onChange = vi.fn();
-    const { user } = show(<BeltLaneFields belt={belt} item_names={[]} read_only onChange={onChange} />);
+    const { user } = show(<BeltLaneFields belt={belt} read_only onChange={onChange} />);
     const [consumed] = screen.getAllByRole('spinbutton', { name: 'Consumed /s' });
     await user.clear(consumed);
     await user.type(consumed, '16/7');
@@ -48,7 +48,7 @@ it('stores a fraction as a numeric consumption rate', async () => {
 it('opens a stored fractional rate unchanged and saves nothing on focus then blur or Enter', async () => {
     const onChange = vi.fn();
     const stored = beltRow(3, { strategy: 'export', lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 8, consumption_per_second: 16 / 7 }, { ingredient: fixtureItem('iron-plate'), stack_size: 8 }] });
-    const { user } = show(<BeltLaneFields belt={stored} item_names={[]} read_only onChange={onChange} />);
+    const { user } = show(<BeltLaneFields belt={stored} read_only onChange={onChange} />);
     const [consumed] = screen.getAllByRole('spinbutton', { name: 'Consumed /s' });
     await user.click(consumed);
     await user.tab();
@@ -59,7 +59,7 @@ it('opens a stored fractional rate unchanged and saves nothing on focus then blu
 
 it('names a read-only lane with no item as having no item', () => {
     const lanes = [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }];
-    show(<BeltLaneFields belt={beltRow(5, { lanes: lanes as never })} item_names={[]} read_only onChange={vi.fn()} />);
+    show(<BeltLaneFields belt={beltRow(5, { lanes: lanes as never })} read_only onChange={vi.fn()} />);
     expect(screen.getByText('No item. Stack size: 4 (read-only).')).toBeDefined();
     const ingredient_lines = screen.queryAllByText((_, element) => element?.tagName === 'P' && /^Ingredient:/.test(element.textContent ?? ''));
     expect(ingredient_lines.map(line => line.textContent)).toEqual(['Ingredient: iron-plate. Stack size: 4 (read-only).']);
@@ -98,7 +98,7 @@ function editBelt(initial = fixtureItem('iron-plate')) {
     const changed = vi.fn();
     function Editor() {
         const [value, setValue] = useState({ ...belt, lanes: [{ ...belt.lanes[0], ingredient: initial }, belt.lanes[1]] } as typeof belt);
-        return <BeltLaneFields belt={value} item_names={['iron-plate']} read_only={false}
+        return <BeltLaneFields belt={value} read_only={false}
             onChange={update => { changed(update); setValue({ ...value, ...update }); }} />;
     }
     return { ...show(<Editor />, { names: names({ 'iron-plate': 'Iron plate' }) }), changed };

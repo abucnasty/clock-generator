@@ -338,7 +338,7 @@ describe('lane fields follow the engine across different belt setups', () => {
             const engine = laneFactsOfConfig(config);
             const facts = factsOf(form);
             for (const belt of form.belts) {
-                const { unmount } = show(<BeltLaneFields belt={belt} item_names={[]} read_only={false} facts={facts} copies={form.setpoint.copies} onChange={vi.fn()} />);
+                const { unmount } = show(<BeltLaneFields belt={belt} read_only={false} facts={facts} copies={form.setpoint.copies} onChange={vi.fn()} />);
                 belt.lanes.forEach((lane, index) => {
                     const fact = engine.of(belt.id, index + 1 as 1 | 2);
                     const taken = fact.role === 'input' || fact.role === 'buffer';
@@ -455,7 +455,7 @@ describe('the rate of a by-product on an export belt', () => {
     const showLanes = (form: ConfigFormData, roles: ReturnType<typeof rolesOf> | null = rolesOf(form)) => {
         const belt = form.belts[3];
         const facts = formLaneFactsOf(formDataToConfig(form), roles);
-        return show(<BeltLaneFields belt={belt} item_names={[]} read_only={false} facts={facts} onChange={vi.fn()} />,
+        return show(<BeltLaneFields belt={belt} read_only={false} facts={facts} onChange={vi.fn()} />,
             { names: names({ 'jellynut-seed': 'Jellynut seed', jelly: 'Jelly' }) });
     };
     const rates = () => screen.getAllByRole('spinbutton', { name: 'Consumed /s' });

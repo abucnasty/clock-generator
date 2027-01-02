@@ -20,7 +20,7 @@ import { InfinityChestSettings } from './InfinityChestSettings';
 import { NumberField } from '@/controls/NumberField';
 import { SelectField } from '@/controls/SelectField';
 
-/** Controlled type fields shared by the list and diagram editors. Draft ownership stays with the caller. */
+/** Controlled type field. Draft ownership stays with the caller. */
 export function EntityTypeField<T extends string>({ label, value, options, nameOf, iconOf = value => value, icons = true,
     onChange, input_aria_label = label, read_only = false, described_by, first = false, input_ref, sx,
 }: {

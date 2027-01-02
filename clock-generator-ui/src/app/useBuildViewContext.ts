@@ -30,7 +30,7 @@ export function useBuildViewContext({ build_id, ready, form, form_key, has_resul
     const [state, setState] = useState<{ owner: string; hydrated: boolean; structure: string; context: BuildViewContext }>(() => ({ owner: owner_key, hydrated: false, structure, context: defaultForForm() }));
     let context = state.owner === owner_key ? state.context : defaultForForm();
     if (state.owner === owner_key && (state.structure !== structure || (context.entity && selectBuildEntity(form, context.entity)?.signature !== context.entity.signature))) {
-        context = { ...context, entity: null, position: {}, sections: Object.fromEntries(Object.entries(context.sections).filter(([key]) => !key.startsWith('machine-facts:'))) };
+        context = { ...context, entity: null, position: {} };
         setState({ ...state, structure, context });
     }
     const latest = useRef({ buildId: build_id, ownerKey: owner_key, revision: replacement_revision, formKey: form_key, structure, context, ready });

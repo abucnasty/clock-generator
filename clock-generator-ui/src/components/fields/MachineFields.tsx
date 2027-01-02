@@ -80,8 +80,8 @@ export function MachineIconPicker({ machine, onPatch, button_name, row_name, chi
 }
 
 /**
- * The row's recipe among those its machine makes. The List row and the dialog pick it alike: a new recipe may also
- * choose the machine for it. A recipe that the game data does not have is marked.
+ * The row's recipe among those its machine makes: a new recipe may also choose the machine for it.
+ * A recipe that the game data does not have is marked.
  */
 export function MachineRecipeField({ machine, recipe_names, onPatch, input_aria_label, input_id, sx }: {
     machine: MachineFormData; recipe_names: string[]; onPatch: Patch; input_aria_label: string; input_id?: string; sx?: ComponentProps<typeof ItemPickerField>['sx'];
