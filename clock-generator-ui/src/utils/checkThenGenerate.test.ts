@@ -16,9 +16,9 @@ import {
     type CheckStatus,
 } from './checkThenGenerate';
 import { formDataToConfig } from './configForm/configMapping';
-import * as edits from './configForm/edits';
-import { updateInserter, updateMachine, updateSetpoint } from '@/features/configuration/editor';
-import { createDefaultConfig, type ConfigFormData } from './configForm/formData';
+import { updateOverrides } from './configForm/edits';
+import { build, inserter, machine } from '@/test/fixtures';
+import type { ConfigFormData } from './configForm/formData';
 import { PROBLEM_TEXT, type Problem } from './firstProblem';
 import factorioData from 'clock-generator/resources/data-filtered.json';
 import { ENGINE_DATA_SECTIONS, bugReportText, missingDataSections } from './internalError';
@@ -26,11 +26,11 @@ import { pendingStartupStep, startupFailureText, startupTimeoutText, type Startu
 
 /** A build as the page holds it: a target, a machine, and two inserters */
 function form(): ConfigFormData {
-    let config = createDefaultConfig();
-    config = updateSetpoint(config, 'item', fixtureItem('logistic-science-pack'));
-    config = updateSetpoint(config, 'items_per_second', 240);
-    config = updateMachine(config, 0, 'recipe', { name: 'logistic-science-pack', quality: 'normal' });
-    return edits.addInserter(edits.addInserter(config));
+    return build({
+        setpoint: { item: fixtureItem('logistic-science-pack'), items_per_second: 240, copies: 1 },
+        machines: [machine(1, { recipe: { name: 'logistic-science-pack', quality: 'normal' } })],
+        inserters: [inserter(1), inserter(2)],
+    });
 }
 
 type Edit = (config: ConfigFormData) => ConfigFormData;
@@ -41,7 +41,7 @@ const keyOf = (edit?: Edit) => checkKeyOf(configOf(edit));
 
 /** An edit setting these overrides, in this order */
 const withOverrides = (overrides: Overrides): Edit => (config) =>
-    Object.entries(overrides).reduce((c, [field, value]) => edits.updateOverrides(c, field as keyof Overrides, value), config);
+    Object.entries(overrides).reduce((c, [field, value]) => updateOverrides(c, field as keyof Overrides, value), config);
 
 const problems = (...texts: string[]): Problem[] => texts.map((text) => ({ text, target: { kind: 'target-item' } }));
 
@@ -135,9 +135,9 @@ describe('checkKeyOf', () => {
     it('changes the Check key after a relevant edit', () => {
         const cases: [string, Edit][] = [
             ['the forced output swings', withOverrides({ terminal_swing_count: 3 })],
-            ['a machine recipe', (c) => updateMachine(c, 0, 'recipe', { name: 'automation-science-pack', quality: 'normal' })],
-            ['the target rate', (c) => updateSetpoint(c, 'items_per_second', 200)],
-            ['an inserter enable rule', (c) => updateInserter(c, 0, { overrides: { enable_control: { mode: 'ALWAYS' } } })],
+            ['a machine recipe', (c) => ({ ...c, machines: [{ ...c.machines[0], recipe: { name: 'automation-science-pack', quality: 'normal' } }] })],
+            ['the target rate', (c) => ({ ...c, setpoint: { ...c.setpoint, items_per_second: 200 } })],
+            ['an inserter enable rule', (c) => ({ ...c, inserters: [{ ...c.inserters[0], overrides: { enable_control: { mode: 'ALWAYS' } } }, ...c.inserters.slice(1)] })],
         ];
         for (const [, edit] of cases) {
             expect(keyOf(edit)).not.toBe(base);
@@ -164,7 +164,7 @@ describe('checkStatusOf', () => {
         expect(checkStatusOf(valid, key)).toBe('valid');
         expect(checkStatusOf(invalid, key)).toBe('invalid');
 
-        const edited = keyOf((c) => updateSetpoint(c, 'items_per_second', 200));
+        const edited = keyOf((c) => ({ ...c, setpoint: { ...c.setpoint, items_per_second: 200 } }));
         expect(checkStatusOf(valid, edited)).toBe('out-of-date');
         expect(checkStatusOf(invalid, edited)).toBe('out-of-date');
 

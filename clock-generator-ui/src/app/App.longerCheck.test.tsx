@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ConfigSchema, type ConfigValidation } from 'clock-generator/browser';
+import * as engine from 'clock-generator/browser';
+import type { ConfigValidation } from 'clock-generator/browser';
 import {
     estimatePrismClock,
     PRISM_1_0_PRICES,
@@ -17,32 +18,20 @@ import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
 import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
+import { cableLayout, seedLayoutBuild } from '@/test/layoutBuild';
 import { planAdmission } from '@/test/planAdmission';
-import { parseFormConfig } from '@/utils/configForm/formConfig';
 import { openResultsStore } from '@/utils/resultsStore';
-import { belt, build, infinityChest, inserter, machine } from '@/test/fixtures';
-import { LEGACY_BUILD_KEY } from '@/utils/buildLibrary';
-import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { EngineQuery, LongerCheckRequest, WorkerRequest, WorkerResponse } from '@/worker/types';
 import type { ResultsStore } from '@/features/results/storage/keptResults';
 
 vi.setConfig({ testTimeout: 20_000 });
+const { build: cableBuild } = cableLayout(engine);
 
 const VALIDATION: ConfigValidation = {
     counts: 'made', output_swings_per_cycle: 2, cycle_ticks: 60, used_lcm: 1, window_cycle_ticks: 60,
     transfer_plan: { entities: [], computed_lcm: 1 },
 };
-
-const sample_build = build({
-    machines: [machine(1)],
-    belts: [belt(1)],
-    chests: [infinityChest(1)],
-    inserters: [
-        inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }),
-        inserter(2),
-    ],
-});
 
 function countsFor(
     priced_overrides: Partial<Record<PrismPartId, number>> = {},
@@ -186,23 +175,9 @@ vi.mock('@/utils/previewBuild', () => ({ IS_PREVIEW_BUILD: false }));
 vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
 vi.mock('@/worker/engineClient', () => ({
     askEngine: async (query: EngineQuery) => {
-        if (query.kind === 'config-file') {
-            const read = parseFormConfig(ConfigSchema, query.config);
-            if (!read.success) throw read.error;
-            return read.data;
-        }
-        if (query.kind === 'saved-config') {
-            const { format: _format, ...form } = query.config as Record<string, unknown>;
-            void _format;
-            return { problem: null, form };
-        }
-        if (query.kind === 'lookups') return queryWorker(query);
-        if (query.kind === 'inserter-coverage') {
-            const answer = await queryWorker(query);
-            coverageDone();
-            return answer;
-        }
-        return new Promise(() => {});
+        const answer = await queryWorker(query);
+        if (query.kind === 'inserter-coverage') coverageDone();
+        return answer;
     },
     createSimulationWorker: () => {
         let terminated = false;
@@ -295,7 +270,7 @@ beforeEach(() => {
     vi.stubGlobal('fetch', () => new Promise(() => {}));
     localStorage.clear();
     sessionStorage.clear();
-    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(sample_build));
+    seedLayoutBuild(cableBuild(1));
     idb_factory = createCloningIndexedDb();
     shown_marker = null;
     hold_validation = false;
@@ -315,8 +290,9 @@ async function openApp() {
     coverage_settled = new Promise<void>(resolve => { coverageDone = resolve; });
     const user = userEvent.setup();
     render(<MessageProvider><App /></MessageProvider>);
-    await screen.findByRole('button', { name: /^Generate$/ });
+    const generate_btn = await screen.findByRole<HTMLButtonElement>('button', { name: /^Generate$/ });
     await coverage_settled;
+    await waitFor(() => expect(generate_btn.disabled).toBe(false));
     await act(async () => {});
     return user;
 }

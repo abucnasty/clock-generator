@@ -3,6 +3,7 @@ import cableScaffold from 'clock-generator/resources/config-samples/intermediate
 import data from 'clock-generator/resources/data-filtered.json?raw';
 import type { FactorioData, ImportInputs, LayoutBuild, LayoutBuildRead } from 'clock-generator/browser';
 import { itemRef, setBeltAdditions, setValues, type ItemRef } from 'clock-generator/light';
+import { buildKey, LIBRARY_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 
 /** The copper cable sample, a build with one machine, as a paste of it is saved. The engine comes from the test, which alone may load it. */
 export function cableLayout(engine: Pick<typeof import('clock-generator/browser'), 'importBlueprint' | 'layoutBuildOfPaste' | 'editDataOf'>) {
@@ -19,6 +20,62 @@ export function cableLayout(engine: Pick<typeof import('clock-generator/browser'
         return saved;
     };
     return { factorio_data, text, inputs, build, edit_data: engine.editDataOf(factorio_data) };
+}
+
+export interface SeededLayoutBuild {
+    id?: string;
+    name?: string | null;
+    build: LayoutBuild;
+    created_at?: number;
+    opened_at?: number;
+}
+
+/** Seeds one saved Layout build into localStorage and selects it in sessionStorage as the tab's open build. */
+export function seedLayoutBuild(build: LayoutBuild, options: { id?: string; name?: string | null } = {}): string {
+    const id = options.id ?? 'default';
+    return seedLayoutBuilds([{ id, name: options.name ?? null, build }], id);
+}
+
+/** Seeds saved Layout builds into localStorage and selects `active_id` (first by default) in sessionStorage. */
+export function seedLayoutBuilds(entries: readonly SeededLayoutBuild[], active_id?: string): string {
+    const builds = entries.map((entry, index) => {
+        const id = entry.id ?? `build-${index + 1}`;
+        const at = entries.length - index;
+        localStorage.setItem(buildKey(id), JSON.stringify(entry.build));
+        return {
+            id,
+            name: entry.name ?? null,
+            item: entry.build.setpoint.item,
+            createdAt: entry.created_at ?? at,
+            openedAt: entry.opened_at ?? at,
+        };
+    });
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify({ version: 1, builds }));
+    const open_id = active_id ?? builds[0].id;
+    sessionStorage.setItem(TAB_BUILD_KEY, open_id);
+    return open_id;
+}
+
+/** Builds a saved LayoutBuild from hand-written blueprint entities, with the given setpoint and research. */
+export function layoutBuildOfEntities(
+    engine: Pick<typeof import('clock-generator/browser'), 'encodeBlueprintFileBrowser' | 'importBlueprint' | 'layoutBuildOfPaste'>,
+    factorio_data: FactorioData,
+    research: ImportInputs['research'],
+    entities: readonly object[],
+    setpoint: { item: ItemRef | null; items_per_second?: LayoutBuild['setpoint']['items_per_second']; copies?: number },
+    wires: readonly (readonly number[])[] = [],
+): LayoutBuild {
+    const text = engine.encodeBlueprintFileBrowser({
+        blueprint: { item: 'blueprint', version: 562949954076673, entities, wires },
+    } as unknown as Parameters<typeof engine.encodeBlueprintFileBrowser>[0]);
+    const inputs: ImportInputs = { research, answers: {}, setpoint: { item: setpoint.item, copies: setpoint.copies ?? 1 } };
+    const pasted = engine.importBlueprint(text, inputs, factorio_data);
+    if (pasted.kind === 'problem') throw new Error(pasted.problem);
+    const saved = engine.layoutBuildOfPaste(text, inputs, pasted, factorio_data, {
+        items_per_second: setpoint.items_per_second ?? 1,
+    });
+    if ('kind' in saved) throw new Error(saved.problem);
+    return saved;
 }
 
 /** The build of a paste in which circuits set these things on an entity: a test that knows no format of a build has it from here */

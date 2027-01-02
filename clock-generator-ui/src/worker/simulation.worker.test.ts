@@ -22,7 +22,7 @@ import { readSavedConfig, serializeConfig } from '@/features/configuration/build
 import { readSavedBuild } from '@/test/savedBuild';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { createDefaultConfig, laneFieldUpdate, type ConfigFormData } from '@/utils/configForm/formData';
-import { addBelt, duplicateEntity, enableChestRemoval, removeInserter, switchChestType } from '@/utils/configForm/edits';
+import { duplicateEntity, removeInserter } from '@/utils/configForm/edits';
 import { updateInserter } from '@/features/configuration/editor';
 import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
 import { withPickupType } from '@/utils/pickupGeometry';
@@ -1248,9 +1248,12 @@ if (part === 'generate') describe('a belt pickup into a chest moves one item', (
             getRecipeInfo: ({ name, quality }) => recipeVariants.get(name)?.get(quality) ?? null });
         expect(issues).toEqual([{ kind: 'finite', chest: form.chests[3], index: 3 }]);
         // the cargo removal is no way out: the engine refuses it for this silo
-        expect(await validate(63, formDataToConfig(enableChestRemoval(form, 3)))).toMatchObject({
+        const with_removal = { ...form, chests: form.chests.map((chest, i) => i === 3 ? { ...chest, remove_cargo: true } as typeof chest : chest) };
+        expect(await validate(63, formDataToConfig(with_removal))).toMatchObject({
             message: expect.stringContaining('Rocket silo 4 uses Low density structure for rocket parts') });
-        const { results: [messages], selections: [selected] } = await generate(formDataToConfig(switchChestType(form, 3, ChestType.INFINITY_CHEST, true)),
+        const as_infinity = { ...form, chests: form.chests.map((chest, i) => i === 3
+            ? { id: chest.id, _uuid: chest._uuid, type: ChestType.INFINITY_CHEST, item_filter: [], remove_unfiltered_items: true } : chest) };
+        const { results: [messages], selections: [selected] } = await generate(formDataToConfig(as_infinity),
             core_assets, 1, undefined, undefined, sendAll);
         expect(selectedClockView(messages, selected).verdict).toBe('stable');
     }, 60_000);
@@ -2421,11 +2424,13 @@ if (part === 'main') describe('the supply length of a lane, which has no field o
     });
 
     it('is left out for Check while no inserter takes from the lane, and counts again when one does', async () => {
-        const before = addBelt(start());
-        const to = (form: ConfigFormData, id: number) => updateInserter(form, 0, { source: { type: 'belt', id } });
+        const initial = start();
+        const before: ConfigFormData = { ...initial, belts: [...initial.belts, { id: 3, _uuid: 'belt-3', type: 'turbo-transport-belt', lanes: [{ ingredient: null, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }] };
+        const to = (form: ConfigFormData, id: number): ConfigFormData => ({ ...form, inserters: form.inserters.map((arm, i) => i === 0 ? { ...arm, source: { type: 'belt', id } } : arm) });
         const moved = to(before, 3);
-        const copper_only = updateInserter(before, 0, { filters: [fixtureItem('copper-plate')] });
-        for (const [form, left] of [[removeInserter(before, 0), [undefined, undefined]], [moved, [undefined, undefined]], [copper_only, [undefined, 11]]] as const) {
+        const copper_only: ConfigFormData = { ...before, inserters: before.inserters.map((arm, i) => i === 0 ? { ...arm, filters: [fixtureItem('copper-plate')] } : arm) };
+        const without_first: ConfigFormData = { ...before, inserters: before.inserters.slice(1).map((arm, i) => ({ ...arm, id: i + 1 })) };
+        for (const [form, left] of [[without_first, [undefined, undefined]], [moved, [undefined, undefined]], [copper_only, [undefined, 11]]] as const) {
             expect(await checked(form)).not.toContain('supply_tiles');
             expect(supplies(formDataToConfig(form))[0]).toEqual(left);
             expect(await openFile({ format: 2, ...formDataToConfig(form) })).toBeDefined();
