@@ -12,7 +12,7 @@ import { planAdmission } from '@/test/planAdmission';
 import { pointerHits } from '@/test/pointerHits';
 import { encodeShareLink } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
-import { buildKey, LOAD_OTHER_TAB_LABEL, OPENED_BESIDE_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { buildKey, LOAD_OTHER_TAB_LABEL, PREVIOUS_STAYS_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -239,7 +239,7 @@ it.each(CELLS)('incoming %s over %s -> %s', async (way, open, expected) => {
             await waitFor(() => expect(tabBuild()).toBe(before.id), SLOW);
             expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
         } else {
-            expect(message()).toContain(OPENED_BESIDE_MESSAGE);
+            expect(message()).toContain(PREVIOUS_STAYS_MESSAGE);
         }
         return;
     }

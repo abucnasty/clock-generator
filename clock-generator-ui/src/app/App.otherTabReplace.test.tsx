@@ -22,8 +22,8 @@ import {
     LIBRARY_KEY,
     LOAD_OTHER_TAB_LABEL,
     NEW_BUILD_NOT_SAVED_MESSAGE,
-    OPENED_AFTER_DELETE_MESSAGE,
-    OPENED_BESIDE_MESSAGE,
+    PREVIOUS_DELETED_MESSAGE,
+    PREVIOUS_STAYS_MESSAGE,
     STORAGE_FULL_MESSAGE,
     TAB_BUILD_KEY,
     type LibraryIndex,
@@ -278,7 +278,7 @@ describe('do not overwrite another tab build when an untouched build is replaced
         expect(localStorage.getItem(buildKey(start_id))).toBe(tab_a_text);
         const index = JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: { id: string; item: { name: string } | null }[] };
         expect(index.builds.find(b => b.id === start_id)?.item?.name).toBe('steel-plate');
-        expect(messageText()).toContain(OPENED_BESIDE_MESSAGE);
+        expect(messageText()).toContain(PREVIOUS_STAYS_MESSAGE);
     });
 
     it('keeps another tab save intact even when pressing Undo after opening a shared link', async () => {
@@ -542,7 +542,7 @@ describe('deleted elsewhere does not falsely say the previous build stays in You
         const index = JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: { id: string }[] };
         expect(index.builds.some(b => b.id === start_id)).toBe(false);
         if (way !== 'shared') {
-            expect(messageText()).toContain(OPENED_AFTER_DELETE_MESSAGE);
+            expect(messageText()).toContain(PREVIOUS_DELETED_MESSAGE);
             expect(messageText()).not.toContain('stays in Your builds');
         }
     });
@@ -601,7 +601,7 @@ describe('deleted elsewhere does not falsely say the previous build stays in You
         await waitFor(() => expect(activeBuildId()).not.toBe(start_id), SLOW);
 
         expect(localStorage.getItem(buildKey(start_id))).toBe(text);
-        expect(messageText()).toContain(OPENED_BESIDE_MESSAGE);
+        expect(messageText()).toContain(PREVIOUS_STAYS_MESSAGE);
     });
 
     it.each([true, false] as const)('shared link dialog updates when another tab restores a deleted build while the dialog is open (told=%s)', async (told) => {

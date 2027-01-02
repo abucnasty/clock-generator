@@ -17,7 +17,7 @@ import { encodeShareLink } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { DEFAULT_LOOK } from '@/utils/layoutLook';
-import { buildKey, CHANGED_ELSEWHERE_MESSAGE, CHANGED_ELSEWHERE_UNSAVED_MESSAGE, DELETED_ELSEWHERE_MESSAGE, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, NEW_BUILD_NOT_SAVED_MESSAGE, OPENED_BESIDE_MESSAGE, SAVED_AGAIN_MESSAGE, STORAGE_FULL_MESSAGE, TAB_BUILD_KEY, UNSAVED_BUILD_STAYS_MESSAGE } from '@/utils/buildLibrary';
+import { buildKey, CHANGED_ELSEWHERE_MESSAGE, CHANGED_ELSEWHERE_UNSAVED_MESSAGE, DELETED_ELSEWHERE_MESSAGE, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, NEW_BUILD_NOT_SAVED_MESSAGE, PREVIOUS_STAYS_MESSAGE, SAVED_AGAIN_MESSAGE, STORAGE_FULL_MESSAGE, TAB_BUILD_KEY, UNSAVED_BUILD_STAYS_MESSAGE } from '@/utils/buildLibrary';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
@@ -2010,7 +2010,7 @@ it('has one New build entry that always opens an empty Layout view with a new id
     expect(saved()).toMatchObject({ format: '3.0', entities: [], setpoint: { item: null, items_per_second: 1, copies: 1 } });
     expect(localStorage.getItem(buildKey(initial_id))).toBe(blank_form_text);
     expect(listedBuild(initial_id)).toBeDefined();
-    expect(message()).toContain(OPENED_BESIDE_MESSAGE);
+    expect(message()).toContain(PREVIOUS_STAYS_MESSAGE);
     expect(within(document.querySelector<HTMLElement>('[data-message]')!).queryByText('Undo', { selector: 'button' })).toBeNull();
 
     // from an untouched empty Layout build (two clicks make two empty builds), also from Diagram, List, Results and with Getting started open
@@ -2078,7 +2078,7 @@ it('has one New build entry that always opens an empty Layout view with a new id
     await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
     expect(localStorage.getItem(buildKey(touched_form.id))).toBe(touched_form.text);
     expect(listedBuild(touched_form.id)).toBeDefined();
-    expect(message()).toContain(OPENED_BESIDE_MESSAGE);
+    expect(message()).toContain(PREVIOUS_STAYS_MESSAGE);
 
     // from a touched layout build: opens empty Layout beside it and keeps the layout build saved
     await openFile(JSON.stringify(cableBuild()));
@@ -2091,7 +2091,7 @@ it('has one New build entry that always opens an empty Layout view with a new id
     expect(saved()).toMatchObject({ format: '3.0', entities: [] });
     expect(localStorage.getItem(buildKey(cable_id))).toBe(cable_saved);
     expect(listedBuild(cable_id)).toBeDefined();
-    expect(message()).toContain(OPENED_BESIDE_MESSAGE);
+    expect(message()).toContain(PREVIOUS_STAYS_MESSAGE);
 });
 
 it('keeps an existing form build in the form with unchanged saved text on open, across a visit to New build, reload, Duplicate, Rename and Reset', async () => {
@@ -2326,7 +2326,7 @@ it.each([
     await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
     expect(localStorage.getItem(key)).toBe(other_text);
     expect(listedBuild(id)).toBeDefined();
-    expect(message()).toContain(OPENED_BESIDE_MESSAGE);
+    expect(message()).toContain(PREVIOUS_STAYS_MESSAGE);
     // editing the new build leaves the other tab's saved build untouched byte for byte
     await act(async () => { page.layout!.edit(build => placeEntities([{ name: 'iron-chest', position: { x: 0.5, y: 0.5 } }])(build, edit_data)); });
     await waitFor(() => expect(saved().entities).toHaveLength(1), SLOW);

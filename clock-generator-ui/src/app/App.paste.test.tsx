@@ -15,7 +15,7 @@ import { pointerHits } from '@/test/pointerHits';
 import { shareLinkData } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, CIRCUITS_REMOVED } from '@/utils/blueprintPaste';
-import { buildKey, LIBRARY_KEY, NEW_BUILD_NOT_SAVED_MESSAGE, OPENED_AFTER_DELETE_MESSAGE, OPENED_BESIDE_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { buildKey, LIBRARY_KEY, NEW_BUILD_NOT_SAVED_MESSAGE, PREVIOUS_DELETED_MESSAGE, PREVIOUS_STAYS_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
 import { PASTE_DIALOG, PASTE_PROMPTS } from '@/utils/wayIn';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
@@ -266,8 +266,10 @@ describe('which build a paste replaces', () => {
         await pressPaste();
         await waitFor(() => expect(tabBuild()).not.toBe(before.id), SLOW);
         await expectOpened('iron-gear-wheel');
-        expect(message()).toContain(OPENED_BESIDE_MESSAGE);
-        expect(message()).toContain('It has 1 machine, 2 inserters, and 2 chests.');
+        expect(message()).toContain(PREVIOUS_STAYS_MESSAGE);
+        // the facts are of the new build, so they stand before the sentence on the old one
+        expect(message()).toContain('Opened as a new build. It has 1 machine, 2 inserters, and 2 chests.');
+        expect(message().trim().endsWith(PREVIOUS_STAYS_MESSAGE)).toBe(true);
         expect(message()).toContain(CIRCUITS_REMOVED);
         expect(offeredUndo()).toBeNull();
         expect(savedText(before.id)).toBe(before.text);
@@ -380,7 +382,7 @@ describe('another tab between the press and the answer', () => {
         await waitFor(() => expect(tabBuild()).not.toBe(before.id), SLOW);
         await expectOpened('copper-cable');
         expect(savedText(before.id)).toBe(theirs);
-        expect(message()).toContain(OPENED_BESIDE_MESSAGE);
+        expect(message()).toContain(PREVIOUS_STAYS_MESSAGE);
     });
 
     it.each(ALL_STARTS.flatMap(start => [true, false].map(told => ({ start, told }))))('deleted $start (told: $told)', async ({ start, told }) => {
@@ -397,8 +399,8 @@ describe('another tab between the press and the answer', () => {
         await expectOpened('copper-cable');
         await waitFor(() => expect(saved()).toMatchObject({ setpoint: { item: itemRef('copper-cable') } }), SLOW);
         expect(listed()).toEqual([tabBuild()]);
-        if (TOUCHED.includes(start)) expect(message()).toContain(OPENED_AFTER_DELETE_MESSAGE);
-        expect(message()).not.toContain(OPENED_BESIDE_MESSAGE);
+        if (TOUCHED.includes(start)) expect(message()).toContain(PREVIOUS_DELETED_MESSAGE);
+        expect(message()).not.toContain(PREVIOUS_STAYS_MESSAGE);
     });
 });
 
