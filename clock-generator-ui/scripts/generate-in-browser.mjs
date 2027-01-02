@@ -753,9 +753,9 @@ async function checkFurnace(browser, url) {
         await diagnostics.getByRole('heading', {name: 'Fuel timeline'}).waitFor();
         await diagnostics.getByRole('button', {name: 'Close', exact: true}).click();
         await page.getByRole('button', {name: 'Activity', exact: true}).click();
-        await page.getByText(/One modelled copy · blueprint clock, including circuit latency/).waitFor();
-        await page.getByRole('group', {name: 'Simulation shown in the timelines'}).getByRole('button', {name: 'Plan'}).click();
-        await page.getByText(/One modelled copy · planning controls/).waitFor();
+        await page.getByRole('button', {name: 'Activity', exact: true, pressed: true}).waitFor();
+        await page.locator('[data-row]').first().waitFor();
+        if (await page.getByRole('button', {name: 'Plan', exact: true}).count()) throw new Error('Unexpected planning replay');
 
         // A new page cannot show a previously generated clock on a refused build.
         await page.goto(url);
@@ -764,7 +764,7 @@ async function checkFurnace(browser, url) {
                 rules: [{left: {type: 'CONSTANT', value: 1}, operator: '>', right: {type: 'CONSTANT', value: 0}}]}}}})});
         await page.getByRole('button', {name: 'Check only', exact: true}).click();
         await page.getByText('Choose another mode for inserter 2: it uses a Conditional rule. The clock generator cannot clock that yet.').first().waitFor();
-        console.log('  Checked inferred coal, fuel levels, clock and plan timelines, and conditional refusal');
+        console.log('  Checked inferred coal, fuel levels, blueprint activity, and conditional refusal');
         return [];
     } catch (error) {
         return [`furnace: ${await failure(page, error)}\n${(await page.locator('body').innerText()).slice(-3500)}`];

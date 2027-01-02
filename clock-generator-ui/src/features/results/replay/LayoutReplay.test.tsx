@@ -617,7 +617,7 @@ describe('LayoutReplay in TimingResults', () => {
         for (const count of expected_counts) expect(drawn_texts, `expected count ${count} in ${drawn_texts.join(',')}`).toContain(count);
     });
 
-    it('preserves non-replay playback across view switches and clock changes, and stops only on Plan/Clock', async () => {
+    it('preserves non-replay playback across view switches and clock changes', async () => {
         installRealRecordingSpy();
         const clock_a = clockOf({ id: 'clock-a', simulationDurationTicks: 120, cycleTicks: 120 });
         const clock_b = clockOf({ id: 'clock-b', simulationDurationTicks: 180, cycleTicks: 180 });
@@ -646,11 +646,6 @@ describe('LayoutReplay in TimingResults', () => {
             onSelect={i => { selected = i; }} recommended_index={0}
             config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />);
         expect(document.querySelector('[data-play]')?.textContent).toBe('Pause');
-        expect(document.querySelector('[data-on-now]')?.textContent).toContain('On at tick 30');
-
-        // Toggle Clock -> Plan -> pauses playback while keeping tick (matching master)
-        fireEvent.click(screen.getByRole('button', { name: 'Plan' }));
-        expect(document.querySelector('[data-play]')?.textContent).toBe('Play');
         expect(document.querySelector('[data-on-now]')?.textContent).toContain('On at tick 30');
     });
 
@@ -1117,7 +1112,7 @@ describe('LayoutReplay in TimingResults', () => {
         const chest_picture = lds.picture;
         const chestSpy = installRealRecordingSpy();
         await openLayoutReplay({ config: lds.config, build_picture: chest_picture });
-        fireEvent.click(screen.getByRole('button', { name: 'Plan' }));
+        expect(screen.queryByRole('button', { name: 'Plan' })).toBeNull();
         await waitFor(() => expect(screen.getByRole('button', { name: 'Play' })).not.toHaveProperty('disabled', true));
         act(() => flushFrames(16));
         const chest_rec = await chestSpy.mock.results.at(-1)!.value as engine.TimelineRecording;

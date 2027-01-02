@@ -211,14 +211,12 @@ it.each([
 });
 
 it.each([
-    { rounded: 76, mode: 'Clock', end: 76 },
-    { rounded: 76, mode: 'Plan', end: 77 },
-    { rounded: undefined, mode: 'Clock', end: 77 },
-])('ends the activity of a clock of 76.769 ticks where its recording does: rounded to $rounded, $mode', async ({ rounded, mode, end }) => {
+    { rounded: 76, end: 76 },
+    { rounded: undefined, end: 77 },
+])('ends the activity of a clock of 76.769 ticks where its recording does: rounded to $rounded', async ({ rounded, end }) => {
     vi.spyOn(client, 'requestTimelineRecording').mockReturnValue(new Promise(() => {}));
     show(page([clockOf({ simulationDurationTicks: 76.769, cycleTicks: 76.769, roundedWindowCycleTicks: rounded })]));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Activity' })); });
-    if (mode === 'Plan') await act(async () => { fireEvent.click(screen.getByRole('button', { name: mode })); });
     expect(screen.getByRole('slider').getAttribute('aria-valuemax')).toBe(String(end - 1));
 });
 
@@ -267,13 +265,14 @@ describe('an inserter that the blueprint gives no combinator', () => {
         expect(enabledAt([[1, 2]])).toEqual(['2 enabled', '0 enabled']);
         expect(enabledAt([[1]])).toEqual(['2 enabled', '1 enabled']);
     });
-    it('has the windows of the plan in a recording of the plan', async () => {
+    it('replays only the blueprint wiring without a simulation selector', async () => {
         vi.spyOn(client, 'requestTimelineRecording').mockReturnValue(new Promise(() => {}));
         show(page([clockOf({ install: { book: false, wiring: [], drills: [], lines: {} } })]));
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Activity' })); });
         expect(lineAt(30)).toContain('Inserters 1');
-        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Plan' })); });
-        expect(lineAt(30)).toBe('On at tick 30: none');
+        expect(screen.queryByRole('button', { name: 'Plan' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Clock' })).toBeNull();
+        expect(vi.mocked(client.requestTimelineRecording).mock.calls.map(([request]) => request.mode)).toEqual(['clock']);
     });
     it('names the compared clock that leaves it on', () => {
         show(page([clockOf({ id: 'a' }), clockOf({ id: 'b', install: { book: false, wiring: [], drills: [], lines: {} } })]));

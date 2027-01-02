@@ -18,7 +18,7 @@ import type { Config, SharedLaneCause } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { useGameNames } from '@/hooks/useGameNames';
 import { useTimelineRecording } from './useTimelineRecording';
-import { recordedTicksOf, timelineRequestFor } from '@/utils/timelineRequest';
+import { timelineRequestFor } from '@/utils/timelineRequest';
 import { makesText, recoversOf, showsWakeUps, signalsText, statusOf, SUMMARY_COPY, wakeUpsText } from '@/utils/clockSummary';
 import { UNCLOCKED_RECOVERY_UNAVAILABLE } from '@/utils/rateWarning';
 import { strategyNameOf } from '@/utils/strategyNames';
@@ -246,9 +246,9 @@ interface TimingResultsProps {
 
 const swatch = (background: string, extra: object = {}) => <Box sx={{ width: 18, height: 10, borderRadius: '2px', background, flexShrink: 0, ...extra }} />;
 
-function changesFor(rows: TimingRow[], clock: ClockAlternativeView, range: { start: number; end: number }, mode: 'clock' | 'plan') {
+function changesFor(rows: TimingRow[], clock: ClockAlternativeView, range: { start: number; end: number }) {
     const ids = rows.filter(row => row.kind !== 'machine').map(row => row.id);
-    return enableChanges(ids, wiredWindowsOf(clock, mode), windowCycleTicksOf(clock), range, clock.inserterClocks);
+    return enableChanges(ids, wiredWindowsOf(clock), windowCycleTicksOf(clock), range, clock.inserterClocks);
 }
 
 function currentAt(changes: EnableChange[], tick: number) {
@@ -273,7 +273,6 @@ export function TimingResults(props: TimingResultsProps) {
     const compare_index = compare_id === null ? null : table.rows.find(row => row.key === compare_id)?.index ?? null;
     const B = compare_index !== null && compare_index !== selected_index ? alternatives[compare_index] : undefined;
     const [view, setView] = useState<TimingView>('windows');
-    const [recording_mode, setRecordingMode] = useState<'clock' | 'plan'>('clock');
     const [group_by, setGroupBy] = useState<GroupBy>('route');
     const [open, setOpen] = useState<Set<string>>(new Set());
     const [hover, setHover] = useState<Hover | null>(null);
@@ -302,28 +301,24 @@ export function TimingResults(props: TimingResultsProps) {
     const active_view: TimingView = view === 'replay' && !has_build_picture ? 'windows' : view;
     const is_flow = active_view === 'flow';
     const is_replay = active_view === 'replay';
-    const recording_choice = active_view === 'activity' || is_flow || is_replay;
-    const needs_recording = recording_choice || active_view === 'transfers';
-    const mode = recording_choice ? recording_mode : 'clock';
-    const request_a = useMemo(() => A ? timelineRequestFor(config, A, mode) : null, [config, A, mode]);
+    const request_a = useMemo(() => A ? timelineRequestFor(config, A) : null, [config, A]);
     const request_a_key = useMemo(() => request_a ? timelineRecordingKey(request_a) : '', [request_a]);
     const { data: rec_a, error: recording_error_a, status: status_a } = useTimelineRecording(request_a);
-    const request_b = useMemo(() => B ? timelineRequestFor(config, B, mode) : null, [config, B, mode]);
+    const request_b = useMemo(() => B ? timelineRequestFor(config, B) : null, [config, B]);
     const { data: rec_b, error: recording_error_b, status: status_b } = useTimelineRecording(request_b);
     const no_rec_a = !rec_a && status_a !== 'loading', no_rec_b = !rec_b && status_b !== 'loading';
-    const recording_errors = needs_recording && !is_flow && !is_replay ? { a: recording_error_a, b: recording_error_b } : null;
+    const recording_errors = active_view === 'activity' || active_view === 'transfers'
+        ? { a: recording_error_a, b: recording_error_b } : null;
 
     const WA = Math.max(1, Math.ceil(A ? windowCycleTicksOf(A) : 1));
     const WB = Math.max(1, Math.ceil(B ? windowCycleTicksOf(B) : WA));
-    // a view of a recording runs to the end of the recording: in planning mode that is the end of the exact ticks
-    const endOf = (clock: ClockAlternativeView, ticks: number, recording: typeof rec_a) => (is_flow || is_replay) && recording ? recording.end_tick + 1
-        : needs_recording ? Math.max(1, Math.ceil(recordedTicksOf(clock, mode))) : ticks;
-    const end = Math.max(A ? endOf(A, WA, rec_a) : WA, B ? endOf(B, WB, rec_b) : 0);
+    const endOf = (ticks: number, recording: typeof rec_a) => (is_flow || is_replay) && recording ? recording.end_tick + 1 : ticks;
+    const end = Math.max(A ? endOf(WA, rec_a) : WA, B ? endOf(WB, rec_b) : 0);
     // tick 0 is the baseline before tick 1 and end_tick is after the last tick, so Flow playback repeats after end_tick ticks
-    const loopOf = (clock: ClockAlternativeView, ticks: number, recording: typeof rec_a) => is_flow && recording
+    const loopOf = (ticks: number, recording: typeof rec_a) => is_flow && recording
         ? Math.max(1, recording.end_tick)
-        : endOf(clock, ticks, recording);
-    const loop_end = Math.max(A ? loopOf(A, WA, rec_a) : WA, B ? loopOf(B, WB, rec_b) : 0);
+        : endOf(ticks, recording);
+    const loop_end = Math.max(A ? loopOf(WA, rec_a) : WA, B ? loopOf(WB, rec_b) : 0);
     const longest_tick_time = useMemo(() => secondsText(end - 1, { fixed_decimals: true }), [end]);
     // a rounded clock has the same number of parts in its shorter period
     const cycle = A?.cycleTicks && A.cycleTicks < A.simulationDurationTicks ? A.cycleTicks * (windowCycleTicksOf(A) / A.simulationDurationTicks) : WA;
@@ -335,12 +330,12 @@ export function TimingResults(props: TimingResultsProps) {
     const data_view = active_view === 'cycles' || is_flow || is_replay ? 'windows' : active_view;
     const rows_a = useMemo(() => {
         if (!A) return [];
-        return tiledRows(rowsOf(data_view, config, A, styles, rec_a, itemLabel, known, no_rec_a, mode), windowCycleTicksOf(A), domain);
-    }, [A, data_view, config, styles, rec_a, itemLabel, known, no_rec_a, mode, domain]);
+        return tiledRows(rowsOf(data_view, config, A, styles, rec_a, itemLabel, known, no_rec_a), windowCycleTicksOf(A), domain);
+    }, [A, data_view, config, styles, rec_a, itemLabel, known, no_rec_a, domain]);
     const rows_b = useMemo(() => {
         if (!B) return null;
-        return new Map(tiledRows(rowsOf(data_view, config, B, styles, rec_b, itemLabel, known, no_rec_b, mode), windowCycleTicksOf(B), domain).map(row => [row.id, row]));
-    }, [B, data_view, config, styles, rec_b, itemLabel, known, no_rec_b, mode, domain]);
+        return new Map(tiledRows(rowsOf(data_view, config, B, styles, rec_b, itemLabel, known, no_rec_b), windowCycleTicksOf(B), domain).map(row => [row.id, row]));
+    }, [B, data_view, config, styles, rec_b, itemLabel, known, no_rec_b, domain]);
     const groups = useMemo(() => groupRows(rows_a, group_by, itemLabel), [rows_a, group_by, itemLabel]);
     const missed = useMemo(() => missedOf(A), [A]);
     const missed_b = useMemo(() => missedOf(B), [B]);
@@ -389,8 +384,8 @@ export function TimingResults(props: TimingResultsProps) {
         return () => window.removeEventListener('keydown', keys);
     }, [active, compare_id, end, is_replay]);
 
-    const changes = useMemo(() => A ? changesFor(rows_a, A, domain, mode) : [], [A, domain, rows_a, mode]);
-    const changes_b = useMemo(() => B && rows_b ? changesFor([...rows_b.values()], B, domain, mode) : [], [B, domain, rows_b, mode]);
+    const changes = useMemo(() => A ? changesFor(rows_a, A, domain) : [], [A, domain, rows_a]);
+    const changes_b = useMemo(() => B && rows_b ? changesFor([...rows_b.values()], B, domain) : [], [B, domain, rows_b]);
     const pin = useCallback((entity: typeof pinned) => { setPinned(entity); setHover(null); }, [setPinned, setHover]);
     // stable across renders, so the memoized rail keeps its cards while the playhead moves
     const selectClock = useEventCallback((index: number) => {
@@ -428,7 +423,7 @@ export function TimingResults(props: TimingResultsProps) {
     const drills = rows_a.some(row => row.kind === 'drill');
     const overview = { changes, current, drills, tag: tags?.a };
     const on_now = current?.on ?? NONE_ON;
-    const wired_windows = wiredWindowsOf(A, mode);
+    const wired_windows = wiredWindowsOf(A);
     const always_on = on_now.filter(id => wired_windows[id] === undefined && !A.inserterClocks?.[id]?.own_clock);
     const on_now_b = currentAt(changes_b, tick)?.on ?? NONE_ON;
     const exceptions = tests.filter(box => box.state !== 'passed');
@@ -504,9 +499,9 @@ export function TimingResults(props: TimingResultsProps) {
         return <Box sx={{ minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', border: tag ? `2px solid ${color}` : undefined, borderRadius: '4px', p: tag ? 0.75 : 0 }} data-flow-clock={tag ?? 'A'}>
             {tag && <Typography variant="subtitle2" sx={{ fontWeight: 700, color, mb: 0.5 }}>{tag}: {strategyNameOf(clock)}</Typography>}
             {past && recording && <Typography variant="body2" role="status" data-flow-unrecorded="" sx={{ mb: 0.5, px: 1, py: 0.25, background: UNRECORDED_PAINT, borderLeft: '2px solid var(--studio-control)' }}>
-                <b>Not recorded at tick {tick}.</b> This clock’s recording ends at tick {recording.end_tick} (one period of {recordedTicksOf(clock, mode)} ticks); it shows its last recorded tick.
+                <b>Not recorded at tick {tick}.</b> This clock’s recording ends at tick {recording.end_tick} (one period of {windowCycleTicksOf(clock)} ticks); it shows its last recorded tick.
             </Typography>}
-            {recording && config ? <FlowReplay config={config} recording={recording} tick={Math.min(recording.end_tick, tick)} inspection={flow_inspection} cycle_ticks={clock.cycleTicks * (recordedTicksOf(clock, mode) / clock.simulationDurationTicks)}
+            {recording && config ? <FlowReplay config={config} recording={recording} tick={Math.min(recording.end_tick, tick)} inspection={flow_inspection} cycle_ticks={clock.cycleTicks * (windowCycleTicksOf(clock) / clock.simulationDurationTicks)}
                 onTick={seek} onChange={patchFlow} highlight={flow_highlight} />
                 : <Typography role="status" sx={{ p: 2 }}>{error ?? (!config ? 'This recording needs the saved build.' : not_recorded ? 'Not recorded' : 'Recording this clock’s activity…')}</Typography>}
         </Box>;
@@ -678,16 +673,7 @@ export function TimingResults(props: TimingResultsProps) {
                         })}
                     </Box>}
                 </Box>}
-                {(recording_choice || recording_errors?.a || recording_errors?.b) && <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.15, py: 0.3, borderBottom: '1px solid var(--studio-rule)' }}>
-                    {recording_choice && <><ToggleButtonGroup data-view-tabs="" value={recording_mode} exclusive size="small" aria-label="Simulation shown in the timelines"
-                        onChange={(_, value: 'clock' | 'plan' | null) => { if (value) { setPlaying(false); setRecordingMode(value); } }}
-                        sx={{ '& button': { py: 0, px: 0.65, fontSize: 11.5 } }}>
-                        <ToggleButton value="clock">Clock</ToggleButton>
-                        <ToggleButton value="plan">Plan</ToggleButton>
-                    </ToggleButtonGroup>
-                    <Typography variant="caption" sx={{ color: 'var(--studio-muted)', fontSize: 11.5 }}>
-                        One modelled copy · {recording_mode === 'clock' ? 'blueprint clock, including circuit latency' : 'planning controls'}
-                    </Typography></>}
+                {(recording_errors?.a || recording_errors?.b) && <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.15, py: 0.3, borderBottom: '1px solid var(--studio-rule)' }}>
                     {recording_errors?.a && <Typography variant="caption" role="status" color="error">{tags && `${tags.a}${recording_errors.b === recording_errors.a ? `, ${tags.b}` : ''}: `}{recording_errors.a}</Typography>}
                     {recording_errors?.b && recording_errors.b !== recording_errors.a && <Typography variant="caption" role="status" color="error">{tags && `${tags.b}: `}{recording_errors.b}</Typography>}
                 </Box>}

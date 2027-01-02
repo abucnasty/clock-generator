@@ -5,6 +5,7 @@ import type { z } from 'zod';
 import { laneTakersOf } from '../utils/laneTakers';
 import type { GameNames } from '../utils/gameNames';
 import { withBurnerFuels } from './burnerFuels';
+import { timingMetadata } from './timingMetadata';
 import { installFactsOf } from './installFacts';
 import { proofIdentityKey } from './types';
 import type { FactorioLookups, RecipeInfo } from './types';
@@ -212,9 +213,7 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
             cycleTicks: result.output_cycle_plan.total_duration.ticks,
             blueprintString: clock_generator.encodeBlueprintFileBrowser(clock_generator.blueprintFileFor(result)),
             install: installFactsOf(result),
-            transferHistory: result.serializable_transfer_history,
-            // the columns go as they are, copied by the structured clone (never transferred: alternatives share them)
-            stateTransitionHistory: clock_generator.toPortable(result.serializable_state_transition_history),
+            timing: timingMetadata(result.serializable_state_transition_history.entities, result.serializable_transfer_history),
             fuelView: fuelViewOf(clock_generator, result, config),
             clockWindows: result.clock_windows,
             alwaysOnReasons: result.always_on_reasons ?? {},

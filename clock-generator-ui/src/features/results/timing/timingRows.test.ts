@@ -184,7 +184,7 @@ describe('an inserter that its combinator never switches on, or switches on by a
         const [row] = rowsOf('windows', build, saved, new ItemMap(), null, itemLabel);
         const cycle = saved.roundedWindowCycleTicks ?? saved.simulationDurationTicks;
         const changes = enableChanges(['inserter:1'], wiredWindowsOf(saved), cycle, { start: 0, end: 120 }, saved.inserterClocks);
-        const request = timelineRequestFor(build, saved, 'clock')!;
+        const request = timelineRequestFor(build, saved)!;
         return { note: row.note, reason: row.reason, bars: row.bars.map(bar => [bar.start, bar.end]),
             on_from: changes.filter(change => change.on.length > 0).map(change => change.tick),
             recorded: { windows: request.windows['inserter:1'], clock: request.inserter_clocks?.['inserter:1'] } };

@@ -115,11 +115,13 @@ describe("a run's saved inserters", () => {
         expect(ticksWith('9')).toEqual([0, 72]);
     });
 
-    it('shows transferred items for a blacklisted belt pickup absent from the saved state history', () => {
+    it.each(['metadata', 'legacy'] as const)('shows transferred items for a blacklisted belt pickup without state history (%s)', format => {
         const saved: Config = { ...config, inserters: config.inserters.map((arm, index) => index === 0 ? arm : {
             ...arm, source: { type: 'belt', id: 1 }, filter_mode: 'blacklist', filters: [{ name: "copper-plate", quality: "normal" }],
         }) };
-        const { container } = showTimeline(saved, { transferHistory: { total_duration_ticks: 120, entities: [{
+        const { container } = showTimeline(saved, format === 'metadata' ? {
+            timing: { entities: [], transferred: [{ entity_id: 'inserter:2', items: [{ name: 'iron-plate', quality: 'normal' }] }] },
+        } : { transferHistory: { total_duration_ticks: 120, entities: [{
             entity_id: 'inserter:2', entity_type: 'inserter', label: 'Recorded transfers',
             transfers: [{ item_name: { name: "iron-plate", quality: "normal" }, start_tick: 0, end_tick: 10, amount: 4 }],
         }] } });

@@ -2,6 +2,7 @@ import type { EntitySelection } from '@/utils/entitySelector';
 import { compareItems, isItemRef, ItemMap, ItemSet, sameItem, recipeRef, type ItemRef, type RecipeRef, entityLabel } from 'clock-generator/light';
 /** Timing rows from programmed enable windows and the selected simulation recording. */
 import type { Config, TimelineRecording } from 'clock-generator/browser';
+import { timingEntitiesOf, transferredItemsOf } from '@/worker/timingMetadata';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { windowCycleTicksOf } from '@/utils/swingCounts';
 import { wiredWindowsOf } from '@/utils/wiredWindows';
@@ -104,7 +105,7 @@ type RouteRow = Pick<TimingRow, 'id' | 'kind' | 'number' | 'label' | 'items' | '
 
 function moverRowIds(config: Config | null | undefined, clock: ClockAlternativeView): Set<string> {
     return new Set<string>([
-        ...clock.stateTransitionHistory.entities.filter(entity => entity.entity_type === 'inserter' || entity.entity_type === 'drill').map(entity => entity.entity_id),
+        ...timingEntitiesOf(clock).filter(entity => entity.entity_type === 'inserter' || entity.entity_type === 'drill').map(entity => entity.entity_id),
         ...Object.keys(clock.clockWindows).filter(id => id.startsWith('inserter:') || id.startsWith('drill:')),
         ...(config?.inserters ?? []).map((inserter, index) => `inserter:${inserter.id ?? index + 1}`),
         ...(config?.drills?.configs ?? []).map(drill => `drill:${drill.id}`),
@@ -118,11 +119,9 @@ export function moverRowCount(config: Config | null | undefined, clock: ClockAlt
 
 /** Inserters and drills of the build in number order (inserters first), with their items and ends */
 function baseRows(config: Config | null | undefined, clock: ClockAlternativeView, recording: TimelineRecording | null, known?: Map<string, ItemRef[]>): RouteRow[] {
-    const entities = new Map(clock.stateTransitionHistory.entities.map(entity => [entity.entity_id, entity]));
+    const entities = new Map(timingEntitiesOf(clock).map(entity => [entity.entity_id, entity]));
     const ids = moverRowIds(config, clock);
-    const transferred = new Map(clock.transferHistory?.entities.map(entity => [
-        entity.entity_id, [...new ItemSet(entity.transfers.map(transfer => transfer.item_name))],
-    ]));
+    const transferred = new Map(transferredItemsOf(clock).map(row => [row.entity_id, row.items]));
     const recorded = new Map((recording?.entities ?? []).map(entity => [entity.id, entity]));
     const itemsOf = (id: string, fallback: ItemRef[]) => {
         const items = recorded.get(id)?.items ?? entities.get(id)?.items ?? known?.get(id);
@@ -157,12 +156,12 @@ function baseRows(config: Config | null | undefined, clock: ClockAlternativeView
     return rows.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'inserter' ? -1 : 1) || a.number - b.number);
 }
 
-/** One colour per item for every view and every clock: from the clocks' histories, then the build's belts and filters */
+/** One colour per item for every view and every clock: from the clocks' items, then the build's belts and filters */
 export function itemStylesOf(clocks: ClockAlternativeView[], config?: Config | null): ItemMap<ItemChartStyle> {
     return itemChartStyles([
-        ...clocks.flatMap(clock => clock.stateTransitionHistory.entities.flatMap(entity => entity.items)),
+        ...clocks.flatMap(clock => timingEntitiesOf(clock).flatMap(entity => entity.items)),
         ...(config?.belts ?? []).flatMap(belt => belt.lanes.map(lane => lane.ingredient)),
-        ...clocks.flatMap(clock => clock.transferHistory?.entities.flatMap(entity => entity.transfers.map(transfer => transfer.item_name)) ?? []),
+        ...clocks.flatMap(clock => transferredItemsOf(clock).flatMap(row => row.items)),
         ...(config?.inserters ?? []).flatMap(inserter => inserter.filter_mode === 'blacklist' ? [] : inserter.filters ?? []),
         ...(config?.drills?.configs ?? []).map(drill => drill.mined_item_name),
     ].filter(isItemRef));
@@ -171,7 +170,7 @@ export function itemStylesOf(clocks: ClockAlternativeView[], config?: Config | n
 /** What each inserter and drill carries, from any clock's history (the build is the same for every clock) */
 export function knownItemsOf(clocks: ClockAlternativeView[]): Map<string, ItemRef[]> {
     const out = new Map<string, ItemRef[]>();
-    for (const clock of clocks) for (const entity of clock.stateTransitionHistory.entities) if (entity.items.length && !out.has(entity.entity_id)) out.set(entity.entity_id, [...entity.items]);
+    for (const clock of clocks) for (const entity of timingEntitiesOf(clock)) if (entity.items.length && !out.has(entity.entity_id)) out.set(entity.entity_id, [...entity.items]);
     return out;
 }
 
@@ -220,16 +219,14 @@ function swingBars(loads: Load[], styles: ItemMap<ItemChartStyle>, itemLabel: (i
 /**
  * The rows of one clock in one view. Swings and activity need the clock's recording. Enable windows take the colour of
  * the item the inserter carries; with the recording, a window splits along the time axis by the item of its swings,
- * solid where a swing is, paler where the inserter is on without one. `not_recorded`: no recording will come. `mode`: the
- * run the rows stand for, the blueprint's or the plan's.
+ * solid where a swing is, paler where the inserter is on without one. `not_recorded`: no recording will come.
  */
 export function rowsOf(view: TimingView, config: Config | null | undefined, clock: ClockAlternativeView, styles: ItemMap<ItemChartStyle>,
-    recording: TimelineRecording | null, itemLabel: (item: ItemRef) => string, known?: Map<string, ItemRef[]>, not_recorded = false,
-    mode: 'clock' | 'plan' = 'clock'): TimingRow[] {
+    recording: TimelineRecording | null, itemLabel: (item: ItemRef) => string, known?: Map<string, ItemRef[]>, not_recorded = false): TimingRow[] {
     const W = windowCycleTicksOf(clock);
     const no_recording = not_recorded ? 'Not recorded' : 'Recording…';
     const by_entity = loadsByEntity(recording);
-    const wired_windows = wiredWindowsOf(clock, mode);
+    const wired_windows = wiredWindowsOf(clock);
     const rows = baseRows(config, clock, recording, known).map((route): TimingRow => {
         const loads = by_entity.get(route.id) ?? [];
         const control = clock.inserterClocks?.[route.id], own_clock = control?.own_clock ? control : undefined;
