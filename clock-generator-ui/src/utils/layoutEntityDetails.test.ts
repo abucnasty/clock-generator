@@ -38,6 +38,11 @@ it('puts the items that stand for a circuit in the place of the own ones, and ke
     expect(filtersOf(stone, [itemRef('copper-plate')])).toEqual({ items: [itemRef('copper-plate')], excludes: true });
     expect(filtersOf({ ...stone, filters: [] }, [itemRef('copper-plate')])).toEqual({ items: [itemRef('copper-plate')], excludes: true });
     expect(filtersOf(stone, [])).toBeUndefined();
+
+    const unanswered = withRecord(withModules(), 1, { circuit_set: { recipe: null } });
+    expect(entitySceneInputOf({ build: unanswered, read: null }).details.get(1)?.corner).toBeUndefined();
+    const answered = withRecord(withModules(), 1, { circuit_set: { recipe: itemRef('iron-gear-wheel') } });
+    expect(entitySceneInputOf({ build: answered, read: null }).details.get(1)?.corner).toEqual({ name: 'iron-gear-wheel', quality: 'normal', recipe: true });
 });
 
 it('shows only counting blueprint inserter filters in index order, matching the engine rule', () => {

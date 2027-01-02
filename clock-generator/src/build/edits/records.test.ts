@@ -80,6 +80,13 @@ describe("what is stated and then cleared", () => {
         expect(edit(stated, setEntityAdditions([1], { recipe: undefined }), setEntityAdditions([2], { filters: undefined })).build).toStrictEqual(given);
     });
 
+    it("states and clears a circuit recipe even where the blueprint has a recipe too", () => {
+        const given = recordsOf(buildOf([at(1, "assembling-machine-3", 1.5, 1.5, { recipe: "pipe" })], { circuit_set: { 1: ["recipe"] } }));
+        const stated = edit(given, setEntityAdditions([1], { recipe: { name: "pipe", quality: "normal" } })).build;
+        expect(stated.entities[0]).toMatchObject({ recipe: "pipe", circuit_set: { recipe: { name: "pipe", quality: "normal" } } });
+        expect(edit(stated, setEntityAdditions([1], { recipe: undefined })).build).toStrictEqual(given);
+    });
+
     it("leaves no Advanced settings", () => {
         const given = recordsOf(buildOf([]));
         const stated = edit(given, setAdvanced({ terminal_swing_count: 3, judged_start: "cold" })).build;
@@ -91,14 +98,6 @@ describe("what is stated and then cleared", () => {
 });
 
 describe("a refusal that only a build of records has", () => {
-    it("is one for a recipe where the blueprint has a recipe too", () => {
-        const given = recordsOf(buildOf([at(1, "assembling-machine-3", 1.5, 1.5, { recipe: "pipe" })], { circuit_set: { 1: ["recipe"] } }));
-        const outcome = setEntityAdditions([1], { recipe: { name: "pipe", quality: "normal" } })(given, EDIT_DATA);
-        expect(outcome).toMatchObject({ kind: "refused", code: "not-a-setting", entities: [1] });
-        expect("reason" in outcome && outcome.reason).toMatch(/recipe.*paste the build again\.$/);
-        expect(setEntityAdditions([1], { recipe: undefined })(given, EDIT_DATA)).toMatchObject({ kind: "edited", build: given });
-    });
-
     it.each(["HAND_QUANTITY", "INSERTER_STACK_SIZE"])("is one for the rule of a drill that reads %s", type => {
         const rules = [{ left: { type }, operator: ">", right: { type: "CONSTANT", value: 1 } }];
         const outcome = setEntityAdditions([1], { enable_control: { mode: "CONDITIONAL", rule_set: { operator: "AND", rules } } as never })(recordsOf(buildOf([at(1, "electric-mining-drill", 1.5, 1.5)])), EDIT_DATA);

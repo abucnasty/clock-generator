@@ -65,9 +65,15 @@ function ownDetailsOf(entity: PicturedRecord): EntityDetails {
     }
     const [held] = kind === 'chest' ? listOf(entity.infinity_settings?.filters).flatMap(itemOf) : [];
     const modules = modulesOf(entity);
+    const circuit_recipe = entity.circuit_set?.recipe;
+    const corner = circuit_recipe !== undefined
+        ? (circuit_recipe === null ? undefined : { ...circuit_recipe, recipe: true })
+        : typeof recipe === 'string'
+            ? { name: recipe, recipe: true, ...(recipe_quality !== undefined && { quality: recipe_quality }) }
+            : held !== undefined ? { ...held, recipe: false } : undefined;
     return {
         ...(quality !== undefined && { quality }), ...(modules !== undefined && { modules }),
-        ...(typeof recipe === 'string' ? { corner: { name: recipe, recipe: true, ...(recipe_quality !== undefined && { quality: recipe_quality }) } } : held !== undefined && { corner: { ...held, recipe: false } }),
+        ...(corner !== undefined && { corner }),
     };
 }
 

@@ -94,10 +94,12 @@ describe('questionState ordering, pending transitions, and read errors', () => {
             questions: [output_q, drill_q, belt_q],
             blockers: { missing_circuit_recipes: [40], requester_blockers: [], silo_blockers: [], unsourced_chests: [], paste_causes: [], stated_contradictions: [] },
             circuit_recipes: new Map([[40, ['iron-gear-wheel']]]),
+            circuit_blueprint_recipes: new Map([[40, { name: 'iron-gear-wheel', quality: 'normal' }]]),
         });
         const ordered = allQuestionsOf(facts, n => by_number.get(n) ?? null);
         expect(ordered.map(q => q.key)).toEqual(['drill-ore:20', 'lane-item:30:1', 'circuit-recipe:40', 'output-end:10']);
         expect(ordered.map(q => q.blocks)).toEqual([true, true, true, false]);
+        expect(ordered[2]).toMatchObject({ kind: 'circuit-recipe', blueprint_recipe: { name: 'iron-gear-wheel', quality: 'normal' } });
     });
 
     it('clears questions when a finished read failed, was refused, or had a problem', () => {

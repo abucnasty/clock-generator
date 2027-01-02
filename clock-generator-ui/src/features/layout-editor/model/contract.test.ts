@@ -180,6 +180,20 @@ it('takes the choice of what a circuit sets, also that it is nothing', () => {
     expect(answered.facts.blockers.missing_circuit_recipes).toEqual([]);
     // the recipe of the blueprint is another statement, which that machine cannot have
     expect(recipeEdit(MACHINE, recipeRef('copper-cable'), itemRef('copper-cable'))(wired, edit_data)).toMatchObject({ kind: 'refused', reason: expect.stringMatching(/circuit/) });
+    // a circuit sets the recipe even when the blueprint also has a saved recipe: never taken silently, blueprint recipe offered first
+    const wired_with_bp = withCircuits(made(handMade(), stateEdit([MACHINE], { recipe: recipeRef('copper-cable') })), MACHINE, ['recipe']);
+    const before_answer = seen(wired_with_bp);
+    expect(before_answer.facts.blockers.missing_circuit_recipes).toEqual([MACHINE]);
+    expect(before_answer.facts.circuit_recipes.get(MACHINE)?.[0]).toBe('copper-cable');
+    expect(before_answer.facts.circuit_blueprint_recipes?.get(MACHINE)).toEqual(recipeRef('copper-cable'));
+    expect(before_answer.entityOf(MACHINE, 'machine').stated.recipe).toBeUndefined();
+    const answered_bp = seen(made(wired_with_bp, stateEdit([MACHINE], { recipe: recipeRef('iron-gear-wheel') })));
+    expect(answered_bp.entityOf(MACHINE, 'machine')).toMatchObject({ stated: { recipe: recipeRef('iron-gear-wheel') }, row: { recipe: recipeRef('iron-gear-wheel') } });
+    expect(answered_bp.facts.blockers.missing_circuit_recipes).toEqual([]);
+    const cleared_bp = seen(made(made(wired_with_bp, stateEdit([MACHINE], { recipe: recipeRef('iron-gear-wheel') })), stateEdit([MACHINE], { recipe: undefined })));
+    expect(cleared_bp.entityOf(MACHINE, 'machine').stated.recipe).toBeUndefined();
+    expect(cleared_bp.facts.blockers.missing_circuit_recipes).toEqual([MACHINE]);
+    expect(cleared_bp.facts.circuit_blueprint_recipes?.get(MACHINE)).toEqual(recipeRef('copper-cable'));
 });
 
 it('refuses as a whole what one of the entities cannot have, with a reason', () => {
@@ -190,9 +204,6 @@ it('refuses as a whole what one of the entities cannot have, with a reason', () 
         stateEdit([99], { crafting_speed: 2 }),
     ];
     for (const edit of refused) expect(edit(build, edit_data)).toMatchObject({ kind: 'refused', reason: expect.stringMatching(/\.$/) });
-    // a circuit sets the recipe and the blueprint has one too: no clock takes a third
-    const wired = withCircuits(made(build, stateEdit([MACHINE], { recipe: recipeRef('copper-cable') })), MACHINE, ['recipe']);
-    expect(stateEdit([MACHINE], { recipe: recipeRef('iron-gear-wheel') })(wired, edit_data)).toMatchObject({ kind: 'refused', reason: expect.stringMatching(/circuit/) });
 });
 
 it('has the whole belt of a tile, and on which tile each value of a lane is stated', () => {

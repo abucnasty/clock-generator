@@ -89,6 +89,8 @@ export interface BuildFacts {
     blockers: Required<Pick<ImportBuild, 'missing_circuit_recipes' | 'requester_blockers' | 'silo_blockers' | 'unsourced_chests' | 'paste_causes' | 'stated_contradictions'>>;
     /** The recipes to choose from for each machine whose recipe a circuit sets */
     circuit_recipes: ReadonlyMap<number, readonly string[]>;
+    /** Blueprint recipe saved alongside `set_recipe: true`, offered first when compatible */
+    circuit_blueprint_recipes?: ReadonlyMap<number, RecipeRef>;
     /** Inserters whose filters a circuit sets (from the open build); `true` when a circuit answer is stated, `false` when using the blueprint fallback */
     circuit_filters: ReadonlyMap<number, boolean>;
     /** Chests whose logistic requests a circuit sets (from the open build) */
@@ -378,6 +380,8 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         read_error,
         blockers: { missing_circuit_recipes, requester_blockers, silo_blockers, unsourced_chests, paste_causes, stated_contradictions },
         circuit_recipes: new Map(circuit_recipe_choices.map(({ entity_number, options }) => [entity_number, options])),
+        circuit_blueprint_recipes: new Map(circuit_recipe_choices.flatMap(({ entity_number, blueprint_recipe }) =>
+            blueprint_recipe === undefined ? [] : [[entity_number, blueprint_recipe] as const])),
         ground_inserters: new Map(all_ground_inserters.map(({ entity_number, end, chained, connected }) => [
             entity_number,
             { end, chained, ...(connected !== undefined && { connected: { type: KIND_OF_LIST[connected.list], id: connected.id } }) },

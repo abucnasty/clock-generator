@@ -16,6 +16,7 @@ import { cableLayout, withCircuits, withRecord } from '@/test/layoutBuild';
 import { planAdmission } from '@/test/planAdmission';
 import { pointerHits } from '@/test/pointerHits';
 import { startWorker } from '@/test/simulationWorker';
+import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
 import { ANNOUNCER_ATTRIBUTE } from '@/utils/announcer';
 import { buildKey, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
@@ -1353,5 +1354,317 @@ it('re-waits on a late coverage query when Generate is pressed without asking tw
     } finally {
         worker = origWorker;
         err.mockRestore();
+    }
+});
+
+/** Opens the Setpoint Item picker, checks that "Made by this build" is the first selected tab, picks `item_name`, and clicks Apply. */
+async function pickSetpointFromBuild(item_name: string) {
+    const field = await waitFor(() => screen.getByRole('button', { name: TARGET_ITEM_NAME }), SLOW);
+    await click(field);
+    const picker = await waitFor(() => screen.getByRole('dialog'), SLOW);
+    const tabs = within(picker).getAllByRole('tab');
+    expect(tabs[0].getAttribute('aria-label')).toBe('Made by this build');
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    await click(within(picker).getByRole('button', { name: item_name }));
+    await click(within(picker).getByRole('button', { name: 'Apply' }));
+}
+
+it('asks the circuit-recipe question with the blueprint recipe offered first and leaves an empty setpoint empty until chosen (one machine and circuit-only)', async () => {
+    const bp = {
+        blueprint: {
+            item: 'blueprint',
+            version: 562949958139904,
+            entities: [
+                at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'copper-cable', control_behavior: { set_recipe: true } }),
+                at(2, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+                at(3, 'infinity-chest', 1.5, -1.5, { infinity_settings: { filters: [{ index: 1, name: 'copper-plate', quality: 'normal', count: 100, mode: 'exactly' }], remove_unfiltered_items: false } }),
+                at(4, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+                at(5, 'infinity-chest', 1.5, 4.5, { infinity_settings: { filters: [], remove_unfiltered_items: true } }),
+                at(6, 'constant-combinator', 5.5, 1.5),
+            ],
+            wires: [[1, 1, 6, 1]],
+        },
+    };
+    const blueprint_text = `0${deflateSync(Buffer.from(JSON.stringify(bp))).toString('base64')}`;
+    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(blueprint_text);
+
+    await openPage();
+    await click(header().getByText('Paste from Factorio'));
+
+    // Opens with the existing circuit-recipe question, never "The build is not complete" and never takes the recipe silently
+    await waitFor(() => expect(questionEl('circuit-recipe:')).not.toBeNull(), SLOW);
+    expect(issuesBox()?.textContent).not.toContain('The build is not complete');
+    expect(generateButton().disabled).toBe(true);
+    const card = questionEl('circuit-recipe:')!;
+    expect(within(card).getByRole('button', { name: 'Machine 1' })).toBeDefined();
+    expect(card.textContent).toContain('The circuit sets this machine’s recipe in game. Choose a fixed recipe for the clock.');
+    // The blueprint's recipe is offered first as an immediate suggestion and in the picker's first tab
+    const offered_button = within(card).getByRole('button', { name: 'Copper cable' });
+    await click(within(card).getByRole('button', { name: /Machine 1 recipe/i }));
+    const dialog = await waitFor(() => screen.getByRole('dialog', { name: /Choose a recipe for Machine 1 recipe/i }), SLOW);
+    const tabs = within(dialog).getAllByRole('tab');
+    expect(tabs[0].getAttribute('aria-label')).toBe('Found in the blueprint');
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(within(dialog).getByRole('button', { name: 'Copper cable' })).toBeDefined();
+    await click(within(dialog).getByRole('button', { name: 'Cancel recipe selection' }));
+
+    // Answering states only the recipe: setpoint stays empty, the page names the missing setpoint item, and choosing it turns Generate on
+    await click(offered_button);
+    await waitFor(() => expect(questionEl('circuit-recipe:')).toBeNull(), SLOW);
+    expect(saved().setpoint.item).toBeNull();
+    expect(saved().entities.find(entity => entity.entity_number === 1)).toMatchObject({
+        recipe: 'copper-cable',
+        circuit_set: { recipe: { name: 'copper-cable', quality: 'normal' } },
+    });
+    await waitFor(() => expect(issuesBox()?.textContent).toContain('Set the item in Setpoint'), SLOW);
+    expect(issuesBox()?.textContent).not.toContain('The build is not complete');
+    expect(generateButton().disabled).toBe(true);
+
+    await pickSetpointFromBuild('Copper cable');
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+    expect(saved().setpoint.item).toEqual(itemRef('copper-cable'));
+
+    // Circuit-only machine acts as on master: no blueprint suggestion, empty setpoint stays empty until chosen
+    cleanup();
+    const circuit_only_bp = {
+        blueprint: {
+            item: 'blueprint',
+            version: 562949958139904,
+            entities: [
+                at(1, 'assembling-machine-3', 1.5, 1.5, { control_behavior: { set_recipe: true } }),
+                ...bp.blueprint.entities.slice(1),
+            ],
+            wires: [[1, 1, 6, 1]],
+        },
+    };
+    const circuit_only_text = `0${deflateSync(Buffer.from(JSON.stringify(circuit_only_bp))).toString('base64')}`;
+    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(circuit_only_text);
+
+    await openPage();
+    await click(header().getByText('Paste from Factorio'));
+    await waitFor(() => expect(questionEl('circuit-recipe:')).not.toBeNull(), SLOW);
+    const circuit_card = questionEl('circuit-recipe:')!;
+    expect(within(circuit_card).queryByRole('button', { name: 'Copper cable' })).toBeNull();
+    await click(within(circuit_card).getByRole('button', { name: /Machine 1 recipe/i }));
+    const search = await waitFor(() => screen.getByLabelText('Search recipes'), SLOW);
+    await act(async () => {
+        fireEvent.change(search, { target: { value: 'copper-cable' } });
+        fireEvent.keyDown(search, { key: 'Enter' });
+    });
+    await waitFor(() => expect(questionEl('circuit-recipe:')).toBeNull(), SLOW);
+    expect(saved().setpoint.item).toBeNull();
+    expect(saved().entities.find(entity => entity.entity_number === 1)).toMatchObject({
+        circuit_set: { recipe: { name: 'copper-cable', quality: 'normal' } },
+    });
+    await waitFor(() => expect(issuesBox()?.textContent).toContain('Set the item in Setpoint'), SLOW);
+    await pickSetpointFromBuild('Copper cable');
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+});
+
+it('leaves empty setpoint empty after answering two same-product dual-recipe machines (by question and by settings) and preserves a chosen setpoint item', async () => {
+    const pair_bp = {
+        blueprint: {
+            item: 'blueprint',
+            version: 562949958139904,
+            entities: [
+                at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'copper-cable', control_behavior: { set_recipe: true } }),
+                at(3, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+                at(4, 'infinity-chest', 1.5, -1.5, { infinity_settings: { filters: [{ index: 1, name: 'copper-plate', quality: 'normal', count: 100, mode: 'exactly' }], remove_unfiltered_items: false } }),
+                at(5, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+                at(6, 'infinity-chest', 1.5, 4.5, { infinity_settings: { filters: [], remove_unfiltered_items: true } }),
+                at(2, 'assembling-machine-3', 7.5, 1.5, { recipe: 'copper-cable', control_behavior: { set_recipe: true } }),
+                at(7, 'bulk-inserter', 7.5, -0.5, { direction: 0 }),
+                at(8, 'infinity-chest', 7.5, -1.5, { infinity_settings: { filters: [{ index: 1, name: 'copper-plate', quality: 'normal', count: 100, mode: 'exactly' }], remove_unfiltered_items: false } }),
+                at(9, 'bulk-inserter', 7.5, 3.5, { direction: 0 }),
+                at(10, 'infinity-chest', 7.5, 4.5, { infinity_settings: { filters: [], remove_unfiltered_items: true } }),
+                at(20, 'constant-combinator', 4.5, 1.5),
+            ],
+            wires: [[1, 1, 20, 1], [2, 1, 20, 1]],
+        },
+    };
+    const pair_text = `0${deflateSync(Buffer.from(JSON.stringify(pair_bp))).toString('base64')}`;
+    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(pair_text);
+
+    await openPage();
+    await click(header().getByText('Paste from Factorio'));
+    await waitFor(() => expect(questionEl('circuit-recipe:1')).not.toBeNull(), SLOW);
+    expect(questionEl('circuit-recipe:2')).not.toBeNull();
+    expect(generateButton().disabled).toBe(true);
+
+    // Answer Machine 1 via question and Machine 2 via machine settings: setpoint stays empty after both
+    await click(within(questionEl('circuit-recipe:1')!).getByRole('button', { name: 'Copper cable' }));
+    await waitFor(() => expect(questionEl('circuit-recipe:1')).toBeNull(), SLOW);
+    expect(saved().setpoint.item).toBeNull();
+    await click(within(questionEl('circuit-recipe:2')!).getByRole('button', { name: 'Machine 2' }));
+    const settings_recipe = await waitFor(() => screen.getByRole('button', { name: 'Recipe' }), SLOW);
+    await click(settings_recipe);
+    const settings_dialog = await waitFor(() => screen.getByRole('dialog', { name: /Choose a recipe for Recipe/i }), SLOW);
+    expect(within(settings_dialog).getAllByRole('tab')[0].getAttribute('aria-label')).toBe('Found in the blueprint');
+    await click(within(settings_dialog).getByRole('button', { name: 'Copper cable' }));
+    await click(within(settings_dialog).getByRole('button', { name: 'Apply' }));
+
+    await waitFor(() => expect(saved().entities.find(entity => entity.entity_number === 2)).toMatchObject({
+        recipe: 'copper-cable',
+        circuit_set: { recipe: { name: 'copper-cable', quality: 'normal' } },
+    }), SLOW);
+    expect(saved().setpoint.item).toBeNull();
+    expect(generateButton().disabled).toBe(true);
+    await click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => expect(issuesBox()?.textContent).toContain('Set the item in Setpoint'), SLOW);
+    expect(issuesBox()?.textContent).not.toContain('The build is not complete');
+
+    await pickSetpointFromBuild('Copper cable');
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+    expect(saved().setpoint.item).toEqual(itemRef('copper-cable'));
+
+    // An item chosen before answering the remaining question stays set
+    cleanup();
+    await openPage();
+    await click(header().getByText('Paste from Factorio'));
+    await waitFor(() => expect(questionEl('circuit-recipe:1')).not.toBeNull(), SLOW);
+    await click(within(questionEl('circuit-recipe:1')!).getByRole('button', { name: 'Copper cable' }));
+    await waitFor(() => expect(questionEl('circuit-recipe:1')).toBeNull(), SLOW);
+    await pickSetpointFromBuild('Copper cable');
+    expect(saved().setpoint.item).toEqual(itemRef('copper-cable'));
+    await click(within(questionEl('circuit-recipe:2')!).getByRole('button', { name: 'Copper cable' }));
+    await waitFor(() => expect(questionEl('circuit-recipe:2')).toBeNull(), SLOW);
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+    expect(saved().setpoint.item).toEqual(itemRef('copper-cable'));
+});
+
+it('handles a dual-recipe gears to transport belts chain in both answer orders and offers Transport belt in Made by this build', async () => {
+    const chain_bp = {
+        blueprint: {
+            item: 'blueprint',
+            version: 562949958139904,
+            entities: [
+                at(1, 'assembling-machine-2', 1.5, 1.5, { recipe: 'iron-gear-wheel', control_behavior: { set_recipe: true } }),
+                at(11, 'infinity-chest', 1.5, -1.5, { infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 50, mode: 'at-least' }] } }),
+                at(12, 'fast-inserter', 1.5, -0.5, { direction: 0 }),
+                at(13, 'fast-inserter', 1.5, 3.5, { direction: 0 }),
+                at(2, 'assembling-machine-2', 4.5, 7.5, { recipe: 'transport-belt', control_behavior: { set_recipe: true } }),
+                at(21, 'infinity-chest', 4.5, 10.5, { infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 50, mode: 'at-least' }] } }),
+                at(22, 'fast-inserter', 4.5, 9.5, { direction: 8 }),
+                at(23, 'fast-inserter', 4.5, 5.5, { direction: 0 }),
+                at(24, 'fast-inserter', 6.5, 7.5, { direction: 12 }),
+                at(25, 'steel-chest', 7.5, 7.5),
+                ...[0.5, 1.5, 2.5, 3.5, 4.5, 5.5].map((x, index) => at(30 + index, 'fast-transport-belt', x, 4.5, { direction: 4 })),
+                at(40, 'constant-combinator', 7.5, 1.5),
+            ],
+            wires: [[1, 1, 40, 1], [2, 1, 40, 1]],
+        },
+    };
+    const chain_text = `0${deflateSync(Buffer.from(JSON.stringify(chain_bp))).toString('base64')}`;
+    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(chain_text);
+
+    for (const order of [[1, 2], [2, 1]] as const) {
+        cleanup();
+        await openPage();
+        await click(header().getByText('Paste from Factorio'));
+        await waitFor(() => expect(questionEl('circuit-recipe:1')).not.toBeNull(), SLOW);
+        expect(questionEl('circuit-recipe:2')).not.toBeNull();
+        expect(generateButton().disabled).toBe(true);
+
+        const label_of: Record<1 | 2, string> = { 1: 'Iron gear wheel', 2: 'Transport belt' };
+        for (const entity_number of order) {
+            const key = `circuit-recipe:${entity_number}`;
+            await click(within(questionEl(key)!).getByRole('button', { name: label_of[entity_number] }));
+            await waitFor(() => expect(questionEl(key)).toBeNull(), SLOW);
+            expect(saved().setpoint.item).toBeNull();
+            expect(generateButton().disabled).toBe(true);
+        }
+
+        await waitFor(() => expect(issuesBox()?.textContent).toContain('Set the item in Setpoint'), SLOW);
+        expect(issuesBox()?.textContent).not.toContain('The build is not complete');
+        await pickSetpointFromBuild('Transport belt');
+        await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+        expect(saved().setpoint.item).toEqual(itemRef('transport-belt'));
+    }
+});
+
+it('surfaces the machine and reason at panel level instead of only "The build is not complete" for a lone recycler or crusher', async () => {
+    const recycler_bp = {
+        blueprint: {
+            item: 'blueprint',
+            version: 562949958139904,
+            entities: [at(1, 'recycler', 1, 2)],
+        },
+    };
+    const recycler_text = `0${deflateSync(Buffer.from(JSON.stringify(recycler_bp))).toString('base64')}`;
+    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(recycler_text);
+
+    await openPage();
+    await click(header().getByText('Paste from Factorio'));
+    await waitFor(() => expect(issuesBox()?.textContent).toContain('its results go into nothing the site reads.'), SLOW);
+    expect(issuesBox()?.textContent).not.toContain('The build is not complete');
+    expect(within(issuesBox()!).getByRole('button', { name: 'Machine 1' })).toBeDefined();
+
+    cleanup();
+    const crusher_bp = {
+        blueprint: {
+            item: 'blueprint',
+            version: 562949958139904,
+            entities: [at(1, 'crusher', 1, 1.5, { recipe: 'carbonic-asteroid-crushing' })],
+        },
+    };
+    const crusher_text = `0${deflateSync(Buffer.from(JSON.stringify(crusher_bp))).toString('base64')}`;
+    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(crusher_text);
+
+    await openPage();
+    await click(header().getByText('Paste from Factorio'));
+    await waitFor(() => expect(issuesBox()?.textContent).toContain('a crusher: left out, as the site makes no clock for it.'), SLOW);
+    expect(issuesBox()?.textContent).not.toContain('The build is not complete');
+    expect(within(issuesBox()!).getByRole('button', { name: 'Crusher' })).toBeDefined();
+
+    // Two crushers and nothing else: both are reachable from Problems and neither falls into collapsed notes
+    cleanup();
+    const two_crushers_bp = {
+        blueprint: {
+            item: 'blueprint',
+            version: 562949958139904,
+            entities: [
+                at(1, 'crusher', 1, 1.5, { recipe: 'carbonic-asteroid-crushing' }),
+                at(2, 'crusher', 6, 1.5, { recipe: 'carbonic-asteroid-crushing' }),
+            ],
+        },
+    };
+    const two_crushers_text = `0${deflateSync(Buffer.from(JSON.stringify(two_crushers_bp))).toString('base64')}`;
+    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(two_crushers_text);
+
+    await openPage();
+    await click(header().getByText('Paste from Factorio'));
+    await waitFor(() => expect(within(issuesBox()!).getAllByRole('button', { name: 'Crusher' })).toHaveLength(2), SLOW);
+    expect(within(issuesBox()!).queryByRole('button', { name: /Show .*note/i })).toBeNull();
+});
+
+it('leaves a wired crusher out without a recipe question beside an ordinary machine so Generate stays on (with or without a saved recipe)', async () => {
+    for (const saved_recipe of ['carbonic-asteroid-crushing', undefined] as const) {
+        cleanup();
+        const bp = {
+            blueprint: {
+                item: 'blueprint',
+                version: 562949958139904,
+                entities: [
+                    at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'copper-cable' }),
+                    at(2, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+                    at(3, 'infinity-chest', 1.5, -1.5, { infinity_settings: { filters: [{ index: 1, name: 'copper-plate', quality: 'normal', count: 100, mode: 'exactly' }], remove_unfiltered_items: false } }),
+                    at(4, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+                    at(5, 'infinity-chest', 1.5, 4.5, { infinity_settings: { filters: [], remove_unfiltered_items: true } }),
+                    at(10, 'crusher', 8, 1.5, { control_behavior: { set_recipe: true }, ...(saved_recipe !== undefined && { recipe: saved_recipe }) }),
+                    at(11, 'constant-combinator', 11.5, 1.5),
+                ],
+                wires: [[10, 1, 11, 1]],
+            },
+        };
+        const text = `0${deflateSync(Buffer.from(JSON.stringify(bp))).toString('base64')}`;
+        vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(text);
+
+        await openPage();
+        await click(header().getByText('Paste from Factorio'));
+        await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+        expect(questionEl('circuit-recipe:')).toBeNull();
+        const show_notes = await waitFor(() => within(issuesBox()!).getByRole('button', { name: /Show .*note/i }), SLOW);
+        await click(show_notes);
+        await waitFor(() => expect(issuesBox()?.textContent).toContain('Crusher: not read: a circuit wire sets its recipe, so the site cannot tell what it makes.'), SLOW);
     }
 });

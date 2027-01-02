@@ -17,13 +17,15 @@ const CONFLICTS = 'conflicts with its feed';
  * The first eight suggested items, each applied immediately at its offered quality. `labelled` names each with its icon,
  * quality pip and full name, in the column `columns` gives it (so the same item lines up across rows), with its state in words.
  */
-export function ItemPickerSuggestions({ options, value, onChange, labelFor = label => label, labelled = false, columns, inferred, conflict, nothing }: {
+export function ItemPickerSuggestions({ options, value, onChange, labelFor = label => label, labelled = false, recipe = false, columns, inferred, conflict, nothing }: {
     options: readonly ItemRef[];
     value: ItemRef | null | undefined;
     onChange: (item: ItemRef) => void;
     labelFor?: (itemLabel: string) => string;
     /** Names each suggestion in a row of its own group, rather than an icon alone */
     labelled?: boolean;
+    /** Entries are recipes rather than items */
+    recipe?: boolean;
     /** The order of the columns the labelled suggestions take, shared by the rows that line up; the options' own order by default */
     columns?: readonly ItemRef[];
     /** The item the import infers for the field, marked as inferred; no answer is written for it */
@@ -33,14 +35,15 @@ export function ItemPickerSuggestions({ options, value, onChange, labelFor = lab
     /** The labelled choice of no item, in a column after the items; shown without suggestions too */
     nothing?: { label: string; selected: boolean; conflict: boolean; onChoose: () => void };
 }) {
-    const { itemLabel } = useGameNames();
+    const { itemLabel, recipeLabel } = useGameNames();
+    const nameOf = recipe ? recipeLabel : itemLabel;
     const shown = options.slice(0, SUGGESTION_LIMIT);
     if (!labelled) {
         return shown.map(item => {
             const selected = sameItem(value, item);
-            return <IconButton key={itemKey(item)} size="small" aria-label={labelFor(itemLabel(item))} aria-pressed={selected}
+            return <IconButton key={itemKey(item)} size="small" aria-label={labelFor(nameOf(item))} aria-pressed={selected}
                 onClick={() => onChange(item)} sx={selected ? { outline: '2px solid', outlineColor: 'secondary.main' } : undefined}>
-                <ItemIcon item={item} size={20} alt="" />
+                <ItemIcon item={item} recipe={recipe} size={20} alt="" />
             </IconButton>;
         });
     }
@@ -55,7 +58,7 @@ export function ItemPickerSuggestions({ options, value, onChange, labelFor = lab
     // in a box too narrow for every column (a phone), the suggestions wrap in rows of their own width rather than overlap;
     // the box that measures it takes the whole row, as a size container has no width of its own
     const wraps = `@container (max-width: ${width * SUGGESTION_COLUMN_PX}px)`;
-    return <Box sx={{ containerType: 'inline-size', width: '100%', minWidth: 0 }}><Box role="group" aria-label={labelFor('Suggested items')} sx={{
+    return <Box sx={{ containerType: 'inline-size', width: '100%', minWidth: 0 }}><Box role="group" aria-label={labelFor(recipe ? 'Suggested recipes' : 'Suggested items')} sx={{
         display: 'grid', gridAutoFlow: 'row dense', gridTemplateColumns: `repeat(${width}, max-content)`, gap: 0.5, alignItems: 'center',
         [wraps]: { display: 'flex', flexWrap: 'wrap', '& > *': { gridColumn: 'auto' } },
     }}>
@@ -64,10 +67,10 @@ export function ItemPickerSuggestions({ options, value, onChange, labelFor = lab
             const states = [selected ? 'selected' : null, sameItem(inferred, item) ? 'inferred' : null, sameItem(conflict, item) ? CONFLICTS : null].filter(Boolean);
             const column = columnOf(item);
             return <Button key={itemKey(item)} size="small" variant={selected ? 'contained' : 'outlined'} color={sameItem(conflict, item) ? 'error' : 'inherit'}
-                aria-label={[labelFor(itemLabel(item)), ...states].join(', ')} aria-pressed={selected} data-column={column}
-                onClick={() => onChange(item)} startIcon={<ItemIcon item={item} size={20} alt="" />}
+                aria-label={[labelFor(nameOf(item)), ...states].join(', ')} aria-pressed={selected} data-column={column}
+                onClick={() => onChange(item)} startIcon={<ItemIcon item={item} recipe={recipe} size={20} alt="" />}
                 sx={{ gridColumn: column, justifyContent: 'flex-start', textTransform: 'none', whiteSpace: 'nowrap', ...(sameItem(inferred, item) && { borderStyle: 'dashed' }) }}>
-                {itemLabel(item.name)}
+                {nameOf(item.name)}
             </Button>;
         })}
         {nothing && <Button size="small" variant={nothing.selected ? 'contained' : 'outlined'} color={nothing.conflict ? 'error' : 'inherit'}
@@ -130,6 +133,8 @@ interface RecipeFieldProps extends FieldProps {
     kind: 'recipe';
     value: RecipeRef | null;
     onChange: (value: RecipeRef | null) => void;
+    /** A first tab of entries, each at its own quality */
+    priority?: { label: string; items: readonly RecipeRef[] };
     allow_custom?: boolean;
     search_only_ids?: readonly string[];
     locked_names?: readonly string[];
@@ -199,7 +204,7 @@ export function ItemPickerField(props: ItemFieldProps | RecipeFieldProps | NameF
         {anchor && <FilterItemPicker anchor={anchor} label={`${choose} for ${input_aria_label}`} title={picker_title} kind={kind} allow_custom={recipe ? props.allow_custom : undefined}
             initial_item={value} item_names={offered}
             search_only_ids={recipe ? props.search_only_ids ?? search_only_context : undefined} detailOf={detailOf}
-            allow_fluids={item_props?.allow_fluids} priority={item_props?.priority} locked_names={props.kind === 'recipe' ? props.locked_names ?? no_quality_recipes : item_props?.locked_names} no_quality={item_props?.no_quality}
+            allow_fluids={item_props?.allow_fluids} priority={props.kind === 'recipe' ? props.priority : item_props?.priority} locked_names={props.kind === 'recipe' ? props.locked_names ?? no_quality_recipes : item_props?.locked_names} no_quality={item_props?.no_quality}
             clear_label={clear_label ?? (recipe ? 'Clear recipe' : 'Clear item')} hide_clear={hide_clear_when_empty} onClose={close} onApply={item => { change(item); close(); }}
             onClear={value && clearable ? () => { change(null); close(); } : undefined} />}
     </>;

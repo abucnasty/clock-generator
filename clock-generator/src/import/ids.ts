@@ -163,6 +163,12 @@ export function numbersMachine(row: IdsMachineData): boolean {
     return true;
 }
 
+/** Whether a crafting machine prototype can take a circuit-set recipe choice: an assembling machine with no fixed recipe that `numbersMachine` clocks once it has one. */
+export function asksCircuitRecipe<T extends Omit<IdsMachineData, "burner_fuel_categories"> & { burner_fuel_categories?: readonly string[] }>(row: T | undefined): row is T {
+    return row !== undefined && row.type === "assembling-machine" && row.fixed_recipe === undefined
+        && numbersMachine({ ...row, burner_fuel_categories: row.burner_fuel_categories ?? [] });
+}
+
 /**
  * The ids of a build. A machine is numbered by the entity number, a belt by the smallest piece number of its first line,
  * a chest, a drill and an inserter by the entity number.
