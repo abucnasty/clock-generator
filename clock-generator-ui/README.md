@@ -88,10 +88,9 @@ other features may import only those under `direct_import` past the feature's en
   The [table](src/features/results/table/clockTable.ts) groups visible rows and preserves comparison order.
   [Kept results](src/features/results/storage/keptResults.ts) defines the stored format and eviction rules.
 
-Replay ([FlowReplay.tsx](src/features/results/timing/FlowReplay.tsx)) uses the configuration saved with the generated
-results. Node values describe one modeled copy, and transfer quantities belong to their recorded tick. The diagram is
-schematic: it does not simulate physical belt positions or inserter-arm motion. Preserve these distinctions when changing
-labels or animation.
+Layout replay ([LayoutReplay.tsx](src/features/results/replay/LayoutReplay.tsx)) draws recorded activity on the build's
+layout picture. Values describe one modelled copy, and arm turns come from recorded pickups and drops rather than
+simulated belt positions. Preserve these distinctions when changing labels or animation.
 
 ### Keyboard and colour checks
 

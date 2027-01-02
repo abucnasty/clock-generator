@@ -26,6 +26,7 @@ export type GlossaryId =
     | 'output-machine'
     | 'output-swings'
     | 'crafting-cycle'
+    | 'output-cycle'
     | 'strategy'
     | 'enable_control_strategy'
     | 'belt_strategy'
@@ -147,15 +148,24 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         term: 'output swings in a row',
         definition: 'How many output swings the clock plans one after another for each output machine. '
             + 'The swings of one group can start in one enable window or in several.',
-        instead_of: 'output cycle, crafting cycle, cycle',
+        instead_of: 'crafting cycle, output cycle (for the count)',
+    },
+    {
+        id: 'output-cycle',
+        term: 'output cycle',
+        definition: 'The part of a period from one group of output swings in a row to the next. '
+            + 'For an item to destroy, it runs from one group of input swings in a row to the next. '
+            + 'A period has one or more equal output cycles. '
+            + 'If a machine needs a fraction of a swing in one output cycle, some output cycles have one swing fewer than the others, or no swing.',
+        instead_of: 'period part, part of the period, crafting cycle, cycle (bare)',
     },
     {
         id: 'window-cycle-time',
         term: 'period',
         definition: 'The time after which a pattern repeats, in ticks. The period of a clock is the time after which the whole clock '
-            + 'starts again. It can include a fraction of a tick. The period has equal parts, one for each group of output swings in a row. '
-            + 'If a machine needs a fraction of a swing in a part, some parts have one swing fewer than the others, or no swing.',
-        instead_of: 'window cycle, window cycle time, clock period, LCM, LCM period',
+            + 'starts again. It can include a fraction of a tick. The period has equal output cycles, one for each group of output swings in a row. '
+            + 'If a machine needs a fraction of a swing in an output cycle, some output cycles have one swing fewer than the others, or no swing.',
+        instead_of: 'window cycle, window cycle time, clock period, LCM, LCM period, cycle (bare)',
     },
     {
         id: 'repeat-every',

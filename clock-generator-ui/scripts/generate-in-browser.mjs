@@ -800,7 +800,6 @@ const RESULTS_EXAMPLE = /^Chemical science pack/;
 const CANVAS = '[data-timing-canvas]';
 const AXIS_MARK = '[data-axis-mark]';
 const AXIS_SECONDS = '[data-axis-seconds]';
-const VIEW_BODY = '[data-timing-view]';
 const CONTROLS = '[data-timing-results] :is(button, [role=button]:not(svg *), [role=combobox], [role=slider], input:not([type=radio]):not([type=checkbox]):not([aria-hidden=true]))';
 const BOXES = `[data-clock-header], [data-transport], ${CANVAS}, [data-timing-rows], [data-clock-rail]`;
 
@@ -955,16 +954,9 @@ async function phoneResultsAt(browser, url, viewport) {
         }
     };
     const timeline = name => page.locator('[role=group][aria-label="Timeline view"]').getByRole('button', { name, exact: true });
-    const waitForView = async (name) => {
+    const waitForView = async () => {
         await page.waitForFunction(() => ![...document.querySelectorAll('[role=status]')].some(el => el.textContent.includes('Recording this clock’s activity…')), undefined, { timeout: PHONE_TIMEOUT_MS });
-        if (name === 'Flow replay') {
-            await page.waitForFunction(() => {
-                const clocks = [...document.querySelectorAll('[data-flow-clock]')];
-                return clocks.length > 0 && clocks.every(clock => !clock.querySelector(':scope > [role=status]:not([data-flow-unrecorded])'));
-            }, undefined, { timeout: PHONE_TIMEOUT_MS });
-        } else {
-            await page.locator('[data-row]').first().waitFor({ timeout: PHONE_TIMEOUT_MS });
-        }
+        await page.locator('[data-row]').first().waitFor({ timeout: PHONE_TIMEOUT_MS });
         await settle(page);
     };
 
@@ -1133,31 +1125,22 @@ async function phoneResultsAt(browser, url, viewport) {
         });
 
         await state('views', async () => {
-            for (const name of ['Activity', 'Period parts', 'Item transfers', 'Flow replay', 'Enable windows']) {
+            for (const name of ['Activity', 'One output cycle', 'Item transfers', 'Enable windows']) {
                 const s = `view ${name}`;
                 await fingerTap(page, timeline(name));
-                await waitForView(name);
+                await waitForView();
                 await shoot(`view-${name.toLowerCase().replace(/ /g, '-')}`);
                 await check('A5', s, async () => {
                     const out = [];
                     if (await timeline(name).getAttribute('aria-pressed') !== 'true') out.push(`${name} is not pressed after a tap`);
-                    const content = await rectOf(page, name === 'Flow replay' ? VIEW_BODY : '[data-timing-rows]');
+                    const content = await rectOf(page, '[data-timing-rows]');
                     if (!content) return [...out, 'no view content'];
                     if (content.height < 300) out.push(`the view is ${content.height.toFixed(0)} px tall`);
                     if (content.clientHeight < content.scrollHeight - 2) out.push(`the view shows ${content.clientHeight} of ${content.scrollHeight} px`);
                     return out;
                 });
                 await F2(s); await A1(s); await A13(s); await A17reach(s);
-                if (name === 'Period parts' || name === 'Flow replay') await A12(s);
-                if (name === 'Flow replay') {
-                    await check('A19', s, () => page.evaluate(canvasSelector => {
-                        const canvas = document.querySelector(canvasSelector).getBoundingClientRect();
-                        return [...document.querySelectorAll('[data-flow-group]')].flatMap(el => {
-                            const r = el.getBoundingClientRect();
-                            return r.left < canvas.left - 1 || r.right > canvas.right + 1 ? [`the route "${el.textContent.slice(0, 30)}" runs from ${r.left.toFixed(0)} to ${r.right.toFixed(0)}, outside ${canvas.left.toFixed(0)}–${canvas.right.toFixed(0)}`] : [];
-                        });
-                    }, CANVAS));
-                }
+                if (name === 'One output cycle') await A12(s);
             }
         });
 
@@ -1166,22 +1149,6 @@ async function phoneResultsAt(browser, url, viewport) {
             await page.locator('[data-clock-heading="B"]').waitFor({ timeout: 5_000 });
             await shoot('compare');
             await A1('compare'); await A6('compare'); await A11('compare'); await A12('compare'); await A13('compare'); await A15('compare');
-            await check('A20', 'compare', async () => {
-                await fingerTap(page, timeline('Flow replay'));
-                await waitForView('Flow replay');
-                await shoot('compare-flow');
-                const out = await page.evaluate(() => {
-                    const [a, b] = [...document.querySelectorAll('[data-flow-clock]')].map(el => el.getBoundingClientRect());
-                    if (!a || !b) return ['Flow replay shows fewer than two clocks'];
-                    const problems = [];
-                    if (b.top < a.bottom - 0.5) problems.push('the two clocks of Flow replay do not stack');
-                    for (const r of [a, b]) if (r.width < window.innerWidth - 48) problems.push(`a clock of Flow replay is ${r.width.toFixed(0)} px wide`);
-                    return problems;
-                });
-                await fingerTap(page, timeline('Enable windows'));
-                await waitForView('Enable windows');
-                return out;
-            });
             await fingerTap(page, page.locator('[data-rail-compare][aria-label^="Stop comparing"]'));
             await page.locator('[data-clock-heading="B"]').waitFor({ state: 'detached', timeout: 5_000 });
         });
@@ -1324,7 +1291,7 @@ async function timelineTransportAtWrap(page) {
     // At this viewport the toolbar is 996 px wide, where Group by and Compare wrapped at tick 101 but fit at 102.
     await page.setViewportSize({ width: 1786, height: 1080 });
     const toolbar = page.getByRole('toolbar', { name: 'Timeline controls' });
-    await toolbar.getByRole('button', { name: 'Period parts', exact: true }).click();
+    await toolbar.getByRole('button', { name: 'One output cycle', exact: true }).click();
     const tickField = toolbar.getByRole('spinbutton', { name: 'Tick' });
     const step = toolbar.getByRole('button', { name: 'Step forward one tick' });
     await tickField.fill('99');

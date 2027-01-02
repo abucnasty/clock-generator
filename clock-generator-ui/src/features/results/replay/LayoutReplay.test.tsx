@@ -635,12 +635,12 @@ describe('LayoutReplay in TimingResults', () => {
         expect(document.querySelector('[data-play]')?.textContent).toBe('Pause');
         expect(document.querySelector('[data-on-now]')?.textContent).toContain('On at tick 30');
 
-        // Switch between non-replay views (Windows -> Activity -> Flow replay) -> stays playing and keeps tick
-        fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
+        // Switch between non-replay views (Windows -> Item transfers -> Activity) -> stays playing and keeps tick
+        fireEvent.click(screen.getByRole('button', { name: 'Item transfers' }));
         expect(document.querySelector('[data-play]')?.textContent).toBe('Pause');
         expect(document.querySelector('[data-on-now]')?.textContent).toContain('On at tick 30');
 
-        fireEvent.click(screen.getByRole('button', { name: 'Flow replay' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
         expect(document.querySelector('[data-play]')?.textContent).toBe('Pause');
         expect(document.querySelector('[data-on-now]')?.textContent).toContain('On at tick 30');
 

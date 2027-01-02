@@ -17,7 +17,7 @@ import { SelectField } from '@/controls/SelectField';
 import { useGameNames } from '@/hooks/useGameNames';
 import { ANNOUNCER_ATTRIBUTE } from '@/utils/announcer';
 import { entityLabelIn } from '@/utils/entityLabel';
-import { adjacentTransfer } from '@/utils/flowReplay';
+import { adjacentTransfer } from '@/utils/recordingIndex';
 import type { BuildPicture } from '@/utils/layoutBuildPicture';
 import { pinnedOf } from '@/utils/layoutClockLayers';
 import { DEFAULT_LOOK, type PictureLook } from '@/utils/layoutLook';

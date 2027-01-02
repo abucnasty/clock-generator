@@ -35,8 +35,7 @@ import { timelineStateLabel, timelineStateStyle } from './timelinePresentation';
 import type { ItemChartStyle } from '@/theme/beltCharts';
 import { timingPaint, UNRECORDED_PAINT } from '@/theme/timingPaint';
 import { enableChanges, type EnableChange } from './enableChanges';
-import { ChangeButtons, EnableProfile, NextChanges } from './EnableOverview';
-import { TickScrubberRuler } from './TickScrubberRuler';
+import { NextChanges } from './EnableOverview';
 import { AppDialog } from '@/controls/AppDialog';
 import { ClockDiagnostics } from '../details/ClockDiagnostics';
 import { ClockStatusMark } from '../table/ClockStatusMark';
@@ -46,19 +45,18 @@ import { ClockRail } from '../table/ClockRail';
 import { PrismCostDetails } from './PrismCostDetails';
 import { LONGER_CHECK_TONE, longerCheckDisplayOf, prismEstimateText, prismUncertaintyDisplayOf } from '../rankingModelDisplay';
 import { LayoutDock } from './LayoutDock';
-import { FlowReplay } from './FlowReplay';
 import { LayoutReplay } from '../replay/LayoutReplay';
 import { timelineRecordingKey } from '@/worker/timelineClient';
 import { SelectField } from '@/controls/SelectField';
 import type { BuildPicture } from '@/utils/layoutBuildPicture';
-import { DEFAULT_INSPECTION, type TimelineInspection } from '@/utils/timelineInspection';
+import { outputCycleView } from '@/utils/outputCycles';
 import { HOVER, MISS, OTHER, TimingChart, type Hover, type LaneChip } from './TimingChart';
 import { ticks as ticksText, tiledRows, type CompareTags, type Missed } from './chartLogic';
 import { diagnosticsNoteOf } from '@/utils/diagnostics';
 import { stateLabelOf, stateTone } from '@/utils/checkedLanes';
 import { outputSwingDetail, outputSwingText, outputSwingTile, windowCycleTicksOf } from '@/utils/swingCounts';
 import { wiredWindowsOf } from '@/utils/wiredWindows';
-import { enabledNumbers, enabledText, groupRows, inserterRowsOf, itemStylesOf, knownItemsOf, rangesText, rowsOf, spansText, VIEW_NAMES, type GroupBy, type TimingRow, type TimingView } from './timingRows';
+import { enabledNumbers, enabledText, groupRows, inserterRowsOf, itemStylesOf, knownItemsOf, rowsOf, VIEW_NAMES, type GroupBy, type TimingRow, type TimingView } from './timingRows';
 
 const n = (value: number) => formatNumberText(value, { max_decimals: 2 });
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
@@ -307,17 +305,16 @@ export function TimingResults(props: TimingResultsProps) {
         // a build opened in fullscreen stays shown when the window gets narrower
         if (slot) setBuildShown(true);
     }, [setPlayerSlot, setBuildShown]);
-    const [flow_inspection, setFlowInspection] = useState<TimelineInspection>({ ...DEFAULT_INSPECTION, view: 'flow', replayTransferScope: 'all' });
-    const patchFlow = useCallback((change: Partial<TimelineInspection>) => setFlowInspection(previous => ({ ...previous, ...change })), []);
     const styles = useMemo(() => itemStylesOf(alternatives, config), [alternatives, config]);
     const known = useMemo(() => knownItemsOf(alternatives), [alternatives]);
     const rankOf = (index: number | null) => index === null ? undefined : table.rows.find(clock => clock.index === index)?.rank;
+    const rank_a = rankOf(selected_index), rank_b = rankOf(compare_index);
+    const tags = useMemo<CompareTags | null>(() => A && B ? { a: `#${rank_a}`, b: `#${rank_b}`, period_a: windowCycleTicksOf(A), period_b: windowCycleTicksOf(B) } : null, [A, B, rank_a, rank_b]);
 
     const has_build_picture = props.build_picture != null;
     const active_view: TimingView = view === 'replay' && !has_build_picture ? 'windows' : view;
-    const is_flow = active_view === 'flow';
     const is_replay = active_view === 'replay';
-    const recording_choice = active_view === 'activity' || is_flow || is_replay;
+    const recording_choice = active_view === 'activity' || is_replay;
     const needs_recording = recording_choice || active_view === 'transfers';
     const mode = recording_choice ? recording_mode : 'clock';
     const request_a = useMemo(() => A ? timelineRequestFor(config, A, mode) : null, [config, A, mode]);
@@ -326,28 +323,23 @@ export function TimingResults(props: TimingResultsProps) {
     const request_b = useMemo(() => B ? timelineRequestFor(config, B, mode) : null, [config, B, mode]);
     const { data: rec_b, error: recording_error_b, status: status_b } = useTimelineRecording(request_b);
     const no_rec_a = !rec_a && status_a !== 'loading', no_rec_b = !rec_b && status_b !== 'loading';
-    const recording_errors = needs_recording && !is_flow && !is_replay ? { a: recording_error_a, b: recording_error_b } : null;
+    const recording_errors = needs_recording && !is_replay ? { a: recording_error_a, b: recording_error_b } : null;
 
     const WA = Math.max(1, Math.ceil(A ? windowCycleTicksOf(A) : 1));
     const WB = Math.max(1, Math.ceil(B ? windowCycleTicksOf(B) : WA));
     // a view of a recording runs to the end of the recording: in planning mode that is the end of the exact ticks
-    const endOf = (clock: ClockAlternativeView, ticks: number, recording: typeof rec_a) => (is_flow || is_replay) && recording ? recording.end_tick + 1
+    const endOf = (clock: ClockAlternativeView, ticks: number, recording: typeof rec_a) => is_replay && recording ? recording.end_tick + 1
         : needs_recording ? Math.max(1, Math.ceil(recordedTicksOf(clock, mode))) : ticks;
-    const end = Math.max(A ? endOf(A, WA, rec_a) : WA, B ? endOf(B, WB, rec_b) : 0);
-    // tick 0 is the baseline before tick 1 and end_tick is after the last tick, so Flow playback repeats after end_tick ticks
-    const loopOf = (clock: ClockAlternativeView, ticks: number, recording: typeof rec_a) => is_flow && recording
-        ? Math.max(1, recording.end_tick)
-        : endOf(clock, ticks, recording);
-    const loop_end = Math.max(A ? loopOf(A, WA, rec_a) : WA, B ? loopOf(B, WB, rec_b) : 0);
+    const end = active_view === 'cycles' ? WA : Math.max(A ? endOf(A, WA, rec_a) : WA, B ? endOf(B, WB, rec_b) : 0);
     const longest_tick_time = useMemo(() => secondsText(end - 1, { fixed_decimals: true }), [end]);
-    // a rounded clock has the same number of parts in its shorter period
-    const cycle = A?.cycleTicks && A.cycleTicks < A.simulationDurationTicks ? A.cycleTicks * (windowCycleTicksOf(A) / A.simulationDurationTicks) : WA;
-    const cycle_index = active_view === 'cycles' ? Math.floor(Math.min(tick, end - 1) / cycle) : 0;
-    const start = cycle_index * cycle;
-    const stop = active_view === 'cycles' ? Math.min(end, start + cycle) : end;
-    const domain = useMemo(() => ({ start: Math.floor(start), end: Math.ceil(stop) }), [start, stop]);
+    const cycle_view = useMemo(() => active_view === 'cycles' && A
+        ? outputCycleView(A, tick, B && tags ? { clock: B, tag_a: tags.a, tag_b: tags.b } : null)
+        : null, [active_view, A, tick, B, tags]);
+    const domain_start = cycle_view ? cycle_view.domain.start : 0;
+    const domain_end = cycle_view ? cycle_view.domain.end : end;
+    const domain = useMemo(() => ({ start: domain_start, end: domain_end }), [domain_start, domain_end]);
 
-    const data_view = active_view === 'cycles' || is_flow || is_replay ? 'windows' : active_view;
+    const data_view = active_view === 'cycles' || is_replay ? 'windows' : active_view;
     const rows_a = useMemo(() => {
         if (!A) return [];
         return tiledRows(rowsOf(data_view, config, A, styles, rec_a, itemLabel, known, no_rec_a, mode), windowCycleTicksOf(A), domain);
@@ -360,7 +352,7 @@ export function TimingResults(props: TimingResultsProps) {
     const missed = useMemo(() => missedOf(A), [A]);
     const missed_b = useMemo(() => missedOf(B), [B]);
 
-    const setTick = useCallback((value: number) => setTickState(Math.max(0, Math.min(end - 1, Math.round(value)))), [end]);
+    const setTick = useCallback((value: number) => setTickState(Math.max(0, Math.min(end - 1, Math.round(value)))), [end, setTickState]);
     const pos = useRef(0);
     const published = useRef(0);
     const transport_ref = useRef<HTMLDivElement>(null);
@@ -374,14 +366,14 @@ export function TimingResults(props: TimingResultsProps) {
             const elapsed = Math.max(0, time - origin.time);
             const t = origin.tick + elapsed * 60 * speed / 1000;
             pos.current = t;
-            const shown = elapsed === 0 && origin.tick < end ? Math.floor(origin.tick) : Math.floor(t) % loop_end;
+            const shown = elapsed === 0 && origin.tick < end ? Math.floor(origin.tick) : Math.floor(t) % end;
             if (shown !== published.current) { published.current = shown; setTickState(shown); }
             if (transport_ref.current) transport_ref.current.dataset.played = (t - origin.tick).toFixed(2);
             frame = requestAnimationFrame(step);
         };
         frame = requestAnimationFrame(step);
         return () => cancelAnimationFrame(frame);
-    }, [active, playing, is_replay, speed, end, loop_end]);
+    }, [active, playing, is_replay, speed, end]);
     if (tick >= end && tick !== 0) setTickState(0);
 
     useEffect(() => {
@@ -422,8 +414,6 @@ export function TimingResults(props: TimingResultsProps) {
         return next;
     }), [setOpen]);
     const seek = useCallback((value: number) => { setPlaying(false); setTick(value); }, [setTick, setPlaying]);
-    const rank_a = rankOf(selected_index), rank_b = rankOf(compare_index);
-    const tags = useMemo<CompareTags | null>(() => A && B ? { a: `#${rank_a}`, b: `#${rank_b}`, period_a: windowCycleTicksOf(A), period_b: windowCycleTicksOf(B) } : null, [A, B, rank_a, rank_b]);
     const lanes = useMemo<LaneChip[]>(() => (A?.checkedLanes?.rows ?? []).map(row => ({
         belt: row.belt_id, lane: row.lane, label: stateLabelOf(row, A.copies === 1), tone: stateTone(row.state),
     })), [A]);
@@ -515,38 +505,6 @@ export function TimingResults(props: TimingResultsProps) {
     const dock_under = is_replay ? false : narrow ? build_shown : !wide && build_shown && !tall_build;
     const dock = config && (dock_beside || dock_under) && createPortal(<LayoutDock config={config} build_picture={props.build_picture ?? null} install={A.install ?? null} on={on_now} hover={hover} onHover={setHover} pinned={pinned}
         onPin={pin} title="Build · Layout" fold_legend={!wide} onPlayerSlot={holdPlayer} />, dock_host);
-    const flow_highlight = hover && hover.from === 'chart' ? hover.rows : undefined;
-    const flow = (clock: ClockAlternativeView, recording: typeof rec_a, error: string | null, not_recorded: boolean, tag?: string, color?: string) => {
-        const past = recording ? tick > recording.end_tick : false;
-        return <Box sx={{ minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', border: tag ? `2px solid ${color}` : undefined, borderRadius: '4px', p: tag ? 0.75 : 0 }} data-flow-clock={tag ?? 'A'}>
-            {tag && <Typography variant="subtitle2" sx={{ fontWeight: 700, color, mb: 0.5 }}>{tag}: {strategyNameOf(clock)}</Typography>}
-            {past && recording && <Typography variant="body2" role="status" data-flow-unrecorded="" sx={{ mb: 0.5, px: 1, py: 0.25, background: UNRECORDED_PAINT, borderLeft: '2px solid var(--studio-control)' }}>
-                <b>Not recorded at tick {tick}.</b> This clock’s recording ends at tick {recording.end_tick} (one period of {recordedTicksOf(clock, mode)} ticks); it shows its last recorded tick.
-            </Typography>}
-            {recording && config ? <FlowReplay config={config} recording={recording} tick={Math.min(recording.end_tick, tick)} inspection={flow_inspection} cycle_ticks={clock.cycleTicks * (recordedTicksOf(clock, mode) / clock.simulationDurationTicks)}
-                onTick={seek} onChange={patchFlow} highlight={flow_highlight} />
-                : <Typography role="status" sx={{ p: 2 }}>{error ?? (!config ? 'This recording needs the saved build.' : not_recorded ? 'Not recorded' : 'Recording this clock’s activity…')}</Typography>}
-        </Box>;
-    };
-    const flow_groups = is_flow && groups.some(group => group.title) && <Box component="ul" aria-label="Routes, as grouped" data-flow-groups="" sx={{ listStyle: 'none', m: 0, mb: 0.5, px: 1, pt: 0.75, display: 'flex', flexWrap: 'wrap', gap: 0.65 }}>
-        {groups.filter(group => group.title).map(group => {
-            const ends = [...group.sources, ...group.sinks].map(end => `${end.type}:${end.id}`);
-            const point = () => setHover({ rows: group.rows.map(row => row.id), ends, from: 'chart' });
-            const pointed = hover?.from === 'chart' && group.rows.every(row => hover.rows.includes(row.id));
-            return <Box component="li" key={group.key} sx={{ [down]: { maxWidth: '100%', minWidth: 0 } }}>
-                <ButtonBase title={`${group.title} · Inserters ${rangesText(group.rows.map(row => row.number))}`} onMouseEnter={point} onFocus={point} onMouseLeave={() => setHover(null)} onBlur={() => setHover(null)} data-flow-group=""
-                    sx={{ px: 0.75, py: 0.25, bgcolor: 'var(--studio-group)', border: 1, borderColor: pointed ? HOVER : 'var(--studio-control)', borderRadius: '4px', gap: 0.5, '&:focus-visible': { outline: `2px solid ${HOVER}` },
-                        [down]: { maxWidth: '100%', flexWrap: 'wrap', justifyContent: 'flex-start', textAlign: 'left' } }}>
-                    <Typography variant="body2" sx={{ fontWeight: 700, fontSize: 12, whiteSpace: 'nowrap', [down]: { whiteSpace: 'normal' } }}>
-                        {group_by === 'item' && group.items.length ? group.items.map((item, index) => <span key={index}>
-                            {index > 0 && ' + '}<GameName id={item} icon_size={15} />
-                        </span>) : group.title}
-                    </Typography>
-                    <Typography variant="caption" sx={{ display: B ? 'none' : 'inline', color: 'var(--studio-quiet)', fontFamily: MONO, fontSize: 11, whiteSpace: 'nowrap', [down]: { whiteSpace: 'normal' } }}>{spansText(group.rows.flatMap(row => row.note ? [] : row.bars), 2) || group.rows[0]?.note?.toLowerCase()} · {group.rows.length === 1 ? 'Inserter' : 'Inserters'} {rangesText(group.rows.map(row => row.number))}</Typography>
-                </ButtonBase>
-            </Box>;
-        })}
-    </Box>;
 
     const player = <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.35, pl: 0.5, borderLeft: '1px solid var(--studio-edge)', [down]: { flexWrap: 'wrap' } }}>
         <Tooltip title="Step back one tick (←)" disableInteractive>
@@ -575,8 +533,8 @@ export function TimingResults(props: TimingResultsProps) {
                 '& .MuiInputAdornment-root svg': { fontSize: 11 } }} />
         <Typography variant="caption" sx={{ display: 'inline-grid', fontFamily: MONO, fontVariantNumeric: 'tabular-nums',
             whiteSpace: 'nowrap', color: 'var(--studio-quiet)', fontSize: 11.5, '& > span': { gridArea: '1 / 1' } }}>
-            <span>/ {loop_end} · {secondsText(tick)}</span>
-            <span aria-hidden="true" style={{ visibility: 'hidden' }}>/ {loop_end} · {longest_tick_time}</span>
+            <span>/ {end} · {secondsText(tick)}</span>
+            <span aria-hidden="true" style={{ visibility: 'hidden' }}>/ {end} · {longest_tick_time}</span>
         </Typography>
     </Box>;
 
@@ -617,10 +575,9 @@ export function TimingResults(props: TimingResultsProps) {
         <b style={{ color: 'var(--studio-title)' }}>{on_now.length ? enabledText(on_now) : 'none'}</b>
         {always_on.length > 0 && <Box component="span" sx={{ color: 'var(--studio-muted)', fontSize: 12 }}> ({enabledNumbers(always_on, drills).toLowerCase()} always on)</Box>}
         {B && tags && <Box component="span" sx={{ color: OTHER, fontWeight: 600 }}> · {tags.b}: {on_now_b.length ? enabledText(on_now_b) : 'none'}</Box>}
-        {active_view === 'cycles' && <Box component="span" sx={{ color: 'var(--studio-muted)', fontSize: 12 }} data-cycle-now=""> · Part {cycle_index + 1}/{Math.floor((end - 1) / cycle) + 1} ({domain.start}–{domain.end}t)</Box>}
     </Typography>;
 
-    const chart = <TimingChart overview={overview} inserters={config?.inserters} view={active_view} groups={groups} other={is_flow ? null : rows_b} other_mode={ghost ? 'ghost' : 'outline'} tags={tags}
+    const chart = <TimingChart overview={overview} inserters={config?.inserters} view={active_view} groups={groups} other={rows_b} other_mode={ghost ? 'ghost' : 'outline'} tags={tags}
         domain={domain} tick={tick} missed={missed} missed_b={missed_b} hover={hover ?? pinned_hover} onHover={setHover} open={open}
         onToggle={toggle}
         onSeek={seek}
@@ -711,18 +668,26 @@ export function TimingResults(props: TimingResultsProps) {
                 {show_text && <Box data-text-panel="" sx={{ maxHeight: '30%', overflowY: 'auto', borderBottom: '1px solid var(--studio-edge)', px: 1.25, py: 0.85, display: 'grid', gap: 0.6, bgcolor: 'var(--studio-inset)' }}>
                     {text_parts.map(text => <Typography key={text} variant="body2" sx={{ fontSize: 12.5, color: 'var(--studio-detail)' }}>{text}</Typography>)}
                 </Box>}
-                <Box data-timing-view="" sx={{ flex: dock_under ? '0 1 auto' : 1, maxHeight: dock_under ? '56%' : undefined, minHeight: 0, display: 'flex', flexDirection: 'column', ...(is_flow ? { overflowY: 'auto' } : {}), [down]: { flex: 'none', maxHeight: 'none' } }}>
+                {cycle_view && <Box data-output-cycle-bar="" sx={{
+                    display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 1, rowGap: 0.25,
+                    px: 1.15, py: 0.45, bgcolor: 'var(--studio-head)', borderBottom: '1px solid var(--studio-rule)',
+                }}>
+                    <Typography component="span" data-cycle-now="" sx={{ fontFamily: MONO, fontWeight: 700, fontSize: 12.5, color: 'var(--studio-title)', whiteSpace: 'nowrap' }}>
+                        {cycle_view.readout}
+                    </Typography>
+                    <Typography component="span" data-cycle-explanation="" sx={{ fontSize: 12, color: 'var(--studio-label)' }}>
+                        {cycle_view.explanation}
+                    </Typography>
+                    {cycle_view.compare_note && <Typography component="span" data-cycle-compare="" sx={{ fontSize: 12, fontWeight: 600, color: OTHER }}>
+                        {cycle_view.compare_note}
+                    </Typography>}
+                </Box>}
+                <Box data-timing-view="" sx={{ flex: dock_under ? '0 1 auto' : 1, maxHeight: dock_under ? '56%' : undefined, minHeight: 0, display: 'flex', flexDirection: 'column', [down]: { flex: 'none', maxHeight: 'none' } }}>
                     {is_replay && props.build_picture ? (
                         <LayoutReplay active={active} running={props.running} picture={props.build_picture} config={config} recording={rec_a} status={status_a} error={recording_error_a}
                             identity={request_a_key} tick={tick} onTick={setTick}
                             clock_label={B && tags ? `${tags.a}: ${strategyNameOf(A)}` : undefined} />
-                    ) : is_flow ? <>
-                        <TickScrubberRuler domain={domain} tick={tick} onSeek={seek} columns={narrow ? 'minmax(0, 1fr)' : '190px minmax(0, 1fr) 6px'} label="Recording · ticks"
-                            left_controls={<ChangeButtons overview={overview} tick={tick} onSeek={seek} />}
-                            profile={(changes.length > 0 && <EnableProfile changes={changes} start={domain.start} end={domain.end} drills={drills} />) || undefined} />
-                        {flow_groups}
-                        <Box sx={{ display: 'grid', flex: 1, minHeight: 0, gridTemplateColumns: B && !narrow ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: 1, p: 1 }}>{flow(A, rec_a, recording_error_a, no_rec_a, tags?.a, HOVER)}{B && flow(B, rec_b, recording_error_b, no_rec_b, tags?.b, OTHER)}</Box>
-                    </> : chart}
+                    ) : chart}
                 </Box>
                 {dock_under && <Box ref={placeDock} data-build-under="" sx={{ flex: '1 1 0', minHeight: 258, p: 0.25, borderTop: '1px solid var(--studio-edge)', [down]: { flex: 'none', minHeight: 0, height: 'min(60vh, 480px)' } }} />}
             </Box>
