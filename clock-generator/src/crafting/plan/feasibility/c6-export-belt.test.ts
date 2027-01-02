@@ -30,6 +30,63 @@ const exporting = (consumed: number): Config => ({
     ],
 } as Config);
 
+/** Each inserter's 72 sticks a second onto a belt of its own, the consumers of each belt taking the given rates */
+const twoBelts = (...consumed: [number, number]): Config => {
+    const config = exporting(consumed[0]);
+    return {
+        ...config,
+        belts: [...config.belts, belt(4, [lane("iron-stick", { consumption_per_second: consumed[1] }), lane("")], { strategy: "export" })],
+        inserters: [...config.inserters, inserter(6, { type: "machine", id: 2 }, { type: "belt", id: 4 }, { stack_size: 12 })],
+    } as Config;
+};
+
+describe("C6: a product on two belts is judged by its sum", () => {
+    it("passes where one belt's rate is above what its inserter carries and the sum is not: 80 and 60 of 72 and 72", () => {
+        const { cut, issues } = feasibilityOfConfig(twoBelts(80, 60));
+        const exported = cut("C6 belt:3+belt:4#iron-stick");
+        expect([exported.need.toString(), exported.capacity!.toString()]).toEqual(["140", "144"]);
+        expect(issues).toEqual([]);
+    });
+
+    it("is refused where the sum is above what both inserters carry, with both belts named: 145 of 144", () => {
+        const { rules, issues, texts } = feasibilityOfConfig(twoBelts(80, 65));
+        expect(rules).toEqual(["C6"]);
+        expect(issues[0]).toMatchObject({ edges: ["inserter:4/1", "inserter:6/1"], need: 145, capacity: 144, terms: { rule: "C6", belts: [3, 4] } });
+        expect(texts[0]).toBe("Inserters 4 and 6 can put at most 144 a second of iron stick onto belts 3 and 4 (2 hands of 12 every 10 ticks), and the consumers outside the build "
+            + "take 145 a second off them. Lower the consumption of the belts, or give them more inserters.");
+    });
+});
+
+/**
+ * Inserters 3 and 4 put gears, the target, and sticks into car 2, and inserter 5 alone carries both onto belt 3. The sticks come
+ * from a machine of their own, so they have a limit: at speed 1 machine 2 crafts twice a second, 2 sticks a craft, 4 a second.
+ */
+describe("C6: an item of its own machine that shares an inserter with the target", () => {
+    const sharing = (sticks: number): Config => ({
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
+        machines: [
+            { id: 1, recipe: { name: "iron-gear-wheel", quality: 'normal' as const }, productivity: 0, crafting_speed: 1 },
+            { id: 2, recipe: { name: "iron-stick", quality: 'normal' as const }, productivity: 0, crafting_speed: 1 },
+        ],
+        belts: [belt(3, [lane("iron-gear-wheel"), lane("iron-stick", { consumption_per_second: sticks })], { strategy: "export" })],
+        chests: [infinityChest(1, ["iron-plate"]), { id: 2, type: "car" }],
+        inserters: [
+            inserter(1, { type: "chest", id: 1 }, { type: "machine", id: 1 }),
+            inserter(2, { type: "chest", id: 1 }, { type: "machine", id: 2 }),
+            inserter(3, { type: "machine", id: 1 }, { type: "chest", id: 2 }),
+            inserter(4, { type: "machine", id: 2 }, { type: "chest", id: 2 }),
+            inserter(5, { type: "chest", id: 2 }, { type: "belt", id: 3 }, { filters: [{ name: "iron-gear-wheel", quality: "normal" }, { name: "iron-stick", quality: "normal" }] }),
+        ],
+    } as Config);
+
+    it("has a limit, what its machine makes: 4 a second passes and 4.01 does not", () => {
+        expect(feasibilityOfConfig(sharing(4)).issues).toEqual([]);
+        const { rules, texts } = feasibilityOfConfig(sharing(4.01));
+        expect(rules).toEqual(["C1"]);
+        expect(texts[0]).toContain("Machine 2 (iron stick) crafts at most 2 a second");
+    });
+});
+
 describe("C6: an export belt gets at most what its fillers put onto it", () => {
     it("1 hand of 12 every 10 ticks puts 72 sticks a second onto belt 3, and its consumers take 72: it passes, exactly at the bound", () => {
         const { cut, issues } = feasibilityOfConfig(exporting(72));

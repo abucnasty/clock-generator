@@ -362,7 +362,7 @@ export type { BeltTargetRate, BeltTargetRateScope } from '../crafting/generate/b
 export type { BeltDropLanding, BeltLineConnections, BeltRateHints, BeltRateHintsBuild } from '../common/belt-stretch';
 export { setpointLimitsOf } from '../crafting/generate/setpoint-limits';
 export type { SetpointLimitPool, SetpointLimitProducer, SetpointLimits } from '../crafting/generate/setpoint-limits';
-export { targetRateMaxOf, type TargetRateMax } from '../crafting/plan/max-rate';
+export { highestEqualRateOf, highestRateOf, targetRateMaxOf, type TargetRateMax } from '../crafting/plan/max-rate';
 export { targetRefusalOf, type TargetRefusal } from '../crafting/sequence/cycle/target-ends';
 export type { ClockInsight, MachineFactsEntry, SwingComparison } from '../crafting/explain/insights-core';
 export type { DisturbanceTrialVerdict, TrialCount } from '../crafting/trial/disturbance-trial';

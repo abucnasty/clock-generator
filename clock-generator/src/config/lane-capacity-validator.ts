@@ -170,16 +170,16 @@ function lineBeltsOf(config: Config, planned: PlannedOutputLines | null): Readon
 }
 
 /**
- * The loads the capacity checks weigh (the refusal, the lanes exactly full, the warnings): those of `laneLoads` with the
+ * The loads the lanes exactly full and the warnings weigh: those of `laneLoads` with the
  * drops the output lines plan (the inserters whose every drop is eligible for them, output-lines-plan.ts) left to
  * `outputLinesLoads`, which holds them to the lanes at the lines' ends. The checked lanes keep `laneLoads`: the sum of the
  * drops onto a belt, as for a hand section. The warnings read `landing_loads`, each drop held to the lane it lands on; on
  * the belts of the drops planned on the lines (`line_belts`), they read the sides of an either-lane belt only.
  */
-function capacityLoadsOf(config: Config, cycle?: OutputCyclePlan): { loads: LaneLoad[]; landing_loads: LaneLoad[]; line_belts: ReadonlySet<number> } {
+function capacityLoadsOf(config: Config): { loads: LaneLoad[]; landing_loads: LaneLoad[]; line_belts: ReadonlySet<number> } {
     const planned = plannedOutputLinesOf(config);
     const line_belts = lineBeltsOf(config, planned);
-    const flows = laneFlowsOf(config, planned?.inserters, cycle);
+    const flows = laneFlowsOf(config, planned?.inserters);
     return { loads: loadsOf(flows, config), line_belts,
         landing_loads: loadsOf(flows.map(flow => ({ ...flow, lanes: line_belts.has(flow.belt_id) ? flow.side_lanes : flow.landing_lanes })), config) };
 }
@@ -360,13 +360,15 @@ function loadsOf(flows: LaneFlow[], config: Config): LaneLoad[] {
         || a.lanes.length - b.lanes.length || a.lanes[0] - b.lanes[0]);
 }
 
+/** Whether a load's lanes are all among those of another load of the same kind */
+const isInside = (inner: LaneLoad, outer: LaneLoad): boolean => inner.belt_id === outer.belt_id && inner.kind === outer.kind
+    && inner.lanes.every(lane => outer.lanes.includes(lane));
+
 /** The loads over capacity, leaving out a set of lanes whose excess a smaller set already shows */
 function overCapacity(loads: LaneLoad[], copies: Fraction): LaneLoad[] {
     const found: LaneLoad[] = [];
     for (const load of loads) {
-        const inside = (other: LaneLoad) => other.belt_id === load.belt_id && other.kind === load.kind
-            && other.lanes.every(lane => load.lanes.includes(lane));
-        if (above(load.items_per_second.multiply(copies), load.capacity_per_second) && !found.some(inside)) found.push(load);
+        if (above(load.items_per_second.multiply(copies), load.capacity_per_second) && !found.some(other => isInside(other, load))) found.push(load);
     }
     return found;
 }
@@ -381,11 +383,64 @@ const asIssue = (load: LaneLoad, copies: number): LaneCapacityIssue => ({
     copies,
 });
 
+/** What a lane limit holds: one copy's lanes, the lanes at the ends of the output lines, or what the copies together take from lanes */
+type LaneLimitKind = 'one copy' | 'output lines' | 'shared';
+
+/** One set of lanes as the refusal weighs it: what is asked of it, and what it gives */
+export interface LaneLimit {
+    readonly kind: LaneLimitKind;
+    readonly load: LaneLoad;
+    readonly asked: Fraction;
+    readonly gives: Fraction;
+}
+
+/**
+ * Source of truth: every lane load that `assertLaneCapacity` weighs, over its limit or not, from one transfer plan. First
+ * the lanes of one copy, then the ends of the output lines, whose loads are every copy's already, then the takes of all
+ * copies against what the lanes get: their supply rate, once for a lane the copies share and once for each copy on a lane
+ * that is per copy.
+ */
+export function laneLimitsOf(config: Config, cycle: OutputCyclePlan = ratePlanOf(config)): LaneLimit[] {
+    const copies = fraction(config.setpoint.copies);
+    const planned = plannedOutputLinesOf(config);
+    const loads = loadsOf(laneFlowsOf(config, planned?.inserters, cycle), config);
+    const carried = (kind: LaneLimitKind) => (load: LaneLoad): LaneLimit => ({ kind, load, asked: load.items_per_second, gives: load.capacity_per_second });
+    return [
+        ...loads.map(carried('one copy')),
+        ...outputLinesLoads(config, planned, cycle).map(carried('output lines')),
+        ...loads.filter(load => load.kind === 'take').map((load): LaneLimit =>
+            ({ kind: 'shared', load, asked: load.items_per_second.multiply(copies), gives: sharedLaneSupplyOf(config, load) })),
+    ];
+}
+
+/** Whether a lane limit refuses. As for a machine, a take over the supply by no more than the noise of decimals is not over it. */
+export const isOverLaneLimit = ({ kind, asked, gives }: LaneLimit): boolean => kind === 'shared' ? aboveRounded(asked, gives) : above(asked, gives);
+
+/** The limits of a kind that refuse, leaving out a set of lanes whose excess a smaller set already shows */
+function overLimits(limits: readonly LaneLimit[], kind: LaneLimitKind): LaneLimit[] {
+    const found: LaneLimit[] = [];
+    for (const limit of limits) {
+        if (limit.kind === kind && isOverLaneLimit(limit) && !found.some(other => isInside(other.load, limit.load))) found.push(limit);
+    }
+    return found;
+}
+
+/** The refusal of one lane limit, as `assertLaneCapacity` throws it */
+export const laneLimitError = (config: Config, limit: LaneLimit): LaneCapacityError | SharedLaneSupplyError => limit.kind === 'shared'
+    ? new SharedLaneSupplyError([asSupplyIssue(config, limit)]) : new LaneCapacityError([asCapacityIssue(config, limit)]);
+
+/** The loads of the output lines are every copy's already: an issue of them is told as of one copy */
+const asCapacityIssue = (config: Config, { kind, load }: LaneLimit): LaneCapacityIssue => asIssue(load, kind === 'output lines' ? 1 : config.setpoint.copies);
+
+function asSupplyIssue(config: Config, { load, gives }: LaneLimit): SharedLaneSupplyIssue {
+    const per_copy = onePerCopy(laneFactsOfConfig(config), load);
+    return { belt_id: load.belt_id, lanes: load.lanes, inserter_ids: load.inserter_ids, copies: config.setpoint.copies, per_copy,
+        items_per_second: load.items_per_second.toDecimal(), supply_per_second: (per_copy ? gives.divide(fraction(config.setpoint.copies)) : gives).toDecimal() };
+}
+
 /** The lanes one unit's inserters ask for more than they carry, which refuse the config */
-export function laneCapacityIssues(config: Config, cycle?: OutputCyclePlan): LaneCapacityIssue[] {
-    // the loads of the output lines are every copy's already: an issue of them is told as of one copy
-    return [...overCapacity(capacityLoadsOf(config, cycle).loads, fraction(1)).map(load => asIssue(load, config.setpoint.copies)),
-        ...overCapacity(outputLinesLoads(config, undefined, cycle), fraction(1)).map(load => asIssue(load, 1))];
+export function laneCapacityIssues(config: Config, cycle?: OutputCyclePlan, limits = laneLimitsOf(config, cycle)): LaneCapacityIssue[] {
+    return [...overLimits(limits, 'one copy'), ...overLimits(limits, 'output lines')].map(limit => asCapacityIssue(config, limit));
 }
 
 /**
@@ -667,21 +722,8 @@ export function sharedLaneSupplyOf(config: Config, load: LaneLoad): Fraction {
  * and once for each copy on a lane that is per copy. A set of lanes whose excess a smaller set already shows is left
  * out. As for a machine, a take over the supply by no more than the noise of decimals is not over it.
  */
-export function sharedLaneSupplyIssues(config: Config, cycle?: OutputCyclePlan): SharedLaneSupplyIssue[] {
-    const copies = fraction(config.setpoint.copies);
-    const facts = laneFactsOfConfig(config);
-    const found: SharedLaneSupplyIssue[] = [];
-    const shown: LaneLoad[] = [];
-    for (const load of laneLoads(config, cycle).filter(load => load.kind === 'take')) {
-        const supply = sharedLaneSupplyOf(config, load);
-        const inside = (other: LaneLoad) => other.belt_id === load.belt_id && other.lanes.every(lane => load.lanes.includes(lane));
-        if (!aboveRounded(load.items_per_second.multiply(copies), supply) || shown.some(inside)) continue;
-        shown.push(load);
-        found.push({ belt_id: load.belt_id, lanes: load.lanes, inserter_ids: load.inserter_ids, copies: config.setpoint.copies,
-            per_copy: onePerCopy(facts, load), items_per_second: load.items_per_second.toDecimal(),
-            supply_per_second: (onePerCopy(facts, load) ? supply.divide(copies) : supply).toDecimal() });
-    }
-    return found;
+export function sharedLaneSupplyIssues(config: Config, cycle?: OutputCyclePlan, limits = laneLimitsOf(config, cycle)): SharedLaneSupplyIssue[] {
+    return overLimits(limits, 'shared').map(limit => asSupplyIssue(config, limit));
 }
 
 /**
@@ -695,11 +737,12 @@ export function assertLaneCapacity(config: Config, cycle?: OutputCyclePlan): voi
     if (rates.length > 0) {
         throw new LaneRateError(rates);
     }
-    const issues = laneCapacityIssues(config, cycle);
+    const limits = laneLimitsOf(config, cycle);
+    const issues = laneCapacityIssues(config, cycle, limits);
     if (issues.length > 0) {
         throw new LaneCapacityError(issues);
     }
-    const shared = sharedLaneSupplyIssues(config, cycle);
+    const shared = sharedLaneSupplyIssues(config, cycle, limits);
     if (shared.length > 0) {
         throw new SharedLaneSupplyError(shared);
     }

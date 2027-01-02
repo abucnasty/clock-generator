@@ -13,11 +13,11 @@ import { itemLabel, ItemSet, sameItem, type ItemRef } from "../../../data/item-r
  * - C2, the supply of an item: the lanes that bring it from outside (at most their ceilings) and the machines that make
  *   it, where the target takes it from more than one of them (the split is the planner's), against what the target needs
  *   of it from there.
- * - C3, the target taken out: the edges that take it out of the build, onto a belt at most its ceiling.
+ * - C3, the target taken out: the edges that take it out of the build (target-edges.ts), onto a belt at most its ceiling.
  * - C4, one inserter that carries several items, one a swing: the share of its swings each item takes at the least it
  *   must carry (what its demand needs past the most its other edges carry) adds up to at most 1.
  * - C5, a belt lane: what its takers must take off it against its ceiling, or what is put onto it.
- * - C6, an export belt: what its consumers take against what its fillers can put onto it.
+ * - C6, a product on export belts: what the consumers of all its belts take against what its fillers can put onto them.
  * - C7, the target destroyed: the machines' crafts times what a craft destroys, and the edges that bring it in.
  */
 import { CAPACITY_ROUNDING_PARTS } from "../../../config/setpoint-rate";
@@ -131,9 +131,15 @@ function limitsOf(capacities: readonly MachineCapacity[]): FeasibilityLimit[] {
     });
 }
 
+/** The belts of an export, as a text names them: one by `belt`, several by `belts` */
+function beltsOf(of: Demand): { belt: number } | { belts: number[] } {
+    const belts = of.belts.map(numberOf);
+    return belts.length === 1 ? { belt: belts[0] } : { belts };
+}
+
 /** Who takes what a demand carries, as a text names them */
 function takerOf(demand: DemandResult, of: Demand): FeasibilityTaker {
-    if (of.kind === "export") return { kind: "export", belt: numberOf(of.belt!) };
+    if (of.kind === "export") return { kind: "export", ...beltsOf(of) };
     if (of.kind === "input") {
         const group = demand.view.groups.find(it => it.key === of.consumer)!;
         return { kind: "producers", producer: group.kind, ids: group.members.map(member => numberOf(member.key)) };
@@ -358,7 +364,7 @@ export function cutsOf(demand: DemandResult): Cut[] {
             continue;
         }
         const key = `${node.entity}#${portIndex(port)}`;
-        const brings = spoiled || ports.some(other => laneBrings(view.node.get(nodeKeyOf(other))!, item));
+        const brings = spoiled || ports.some(other => laneBrings(view, view.node.get(nodeKeyOf(other))!, item));
         const put = brings ? null : ceilingOf(fed);
         units.set(key, { ports, belt: node.entity, lane: null, capacity: lowest(belt_ceilings.get(node.entity)!, put)!, put, fed });
         unit_of.set(port, key);
@@ -391,16 +397,16 @@ export function cutsOf(demand: DemandResult): Cut[] {
         });
     }
 
-    // C6: an export belt
+    // C6: a product on its export belts
     for (const of of demands.filter(it => it.kind === "export")) {
         const { capacity, capped, timed, lanes, elsewhere } = throughEnds(of.edges);
         cuts.push({
-            rule: "C6", name: `C6 ${of.belt}#${itemLabel(of.item)}`, group: null, need: of.amount, capacity,
+            rule: "C6", name: `C6 ${of.belts.join("+")}#${itemLabel(of.item)}`, group: null, need: of.amount, capacity,
             issues: () => [{
                 rule: "C6", nodes: unique(of.edges.map(edge => edge.to)), edges: of.edges.map(edge => edge.key),
                 need: of.amount.toDecimal(), capacity: capacity!.toDecimal(),
                 terms: {
-                    rule: "C6", belt: numberOf(of.belt!), item: of.item, carriers: carriersOf(of.edges), capped,
+                    rule: "C6", ...beltsOf(of), item: of.item, carriers: carriersOf(of.edges), capped,
                     per_second: capacity!.toDecimal(), consumed_per_second: of.amount.toDecimal(),
                     ...(timed && { timed }), ...(lanes.length > 0 && { output_lanes: lanes, output_elsewhere: elsewhere.toDecimal() }),
                 },

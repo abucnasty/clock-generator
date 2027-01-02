@@ -8,7 +8,7 @@ import { ItemSet, ItemMap, sameItem, type ItemRef } from "../../../data/item-ref
  *
  * - **Producers.** A recipe's machines (or a resource's drills) that make the same results from the same ingredients form
  *   one producer group; the split between them is the planner's.
- * - **Demands.** The target taken out of the build, each export belt's consumption, the target destroyed, and each
+ * - **Demands.** The target taken out of the build, each other product's rate, the target destroyed, and each
  *   group's inputs at its crafts. A demand is carried by its edges; it is fed from its roots, found by walking back from
  *   its edges through the ports that pass the item on: a producer group, a lane that brings the item from outside (at most
  *   its ceiling), or a source of no known bound (an infinity chest, a chest or lane nothing fills).
@@ -22,9 +22,10 @@ import { ItemSet, ItemMap, sameItem, type ItemRef } from "../../../data/item-ref
  */
 import { laneRateOf } from "../../../config/setpoint-rate";
 import Fraction, { fraction } from "../../../data-types/fraction";
-import type { DrillNode, FactsRatio, LaneNode, MachineNode, PlannerFacts, PlannerNode } from "../../../data-types/planner-facts";
+import type { DrillNode, FactsRatio, MachineNode, PlannerFacts, PlannerNode } from "../../../data-types/planner-facts";
 import type { GraphEdge, PlannerGraph } from "../../../data-types/planner-graph";
 import { condense } from "../../../common/strong-components";
+import { targetEdgesOf, type TargetEdges } from "./target-edges";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Exact arithmetic; null is a bound nobody knows, which never refuses
@@ -97,8 +98,8 @@ export interface Demand {
     /** The edges that carry it */
     readonly edges: readonly GraphEdge[];
     readonly roots: Roots;
-    /** For an export, the belt */
-    readonly belt: string | null;
+    /** For an export, the belts it leaves on */
+    readonly belts: readonly string[];
 }
 
 /** A loop that cannot make what is asked of it, whatever it crafts (S3): one row per group of the certificate */
@@ -120,6 +121,8 @@ export interface BuildView {
     readonly out_of: ReadonlyMap<string, readonly GraphEdge[]>;
     readonly groups: readonly ProducerGroup[];
     readonly group_of: ReadonlyMap<string, ProducerGroup>;
+    /** What takes the target out of the build */
+    readonly target_edges: TargetEdges;
 }
 
 /** The node of a vertex: a machine or drill is its node, a port belongs to the node before its `#` */
@@ -170,7 +173,8 @@ export function buildViewOf(facts: PlannerFacts, graph: PlannerGraph): BuildView
         };
     });
     const group_of = new Map(groups.flatMap(group => group.members.map(member => [member.key, group] as const)));
-    return { facts, graph, node, carrying, into, out_of, groups, group_of };
+    const view = { facts, graph, node, carrying, into, out_of, groups, group_of };
+    return { ...view, target_edges: targetEdgesOf(view) };
 }
 
 /**
@@ -211,9 +215,10 @@ export function spoilsInto(node: PlannerNode, item: ItemRef): boolean {
     return node.kind !== "drill" && node.spoilage.items.some(it => sameItem(it.spoil_result, item));
 }
 
-/** Whether a lane brings an item from outside: it lists the item and consumers outside do not empty it */
-export function laneBrings(node: PlannerNode, item: ItemRef): boolean {
-    return node.kind === "lane" && sameItem(node.lane.item, item) && !(node.lane.export_per_second !== null && node.lane.export_per_second > 0);
+/** Whether a lane brings an item from outside: it lists the item, and consumers outside do not empty it, by its rate or as an output lane of the target */
+export function laneBrings(view: BuildView, node: PlannerNode, item: ItemRef): boolean {
+    return node.kind === "lane" && sameItem(node.lane.item, item) && !(node.lane.export_per_second !== null && node.lane.export_per_second > 0)
+        && !(sameItem(item, view.facts.target.item) && view.target_edges.taken_back_from.has(node.entity));
 }
 
 /** The roots of an item at a vertex: a producer, a lane from outside, or what feeds a port that passes it on */
@@ -241,7 +246,7 @@ export function rootsOf(view: BuildView, vertices: readonly string[], item: Item
         }
         const fed = (view.into.get(vertex) ?? []).filter(edge => sameItem(edge.item, item));
         let outside = false;
-        if (laneBrings(node, item)) {
+        if (laneBrings(view, node, item)) {
             lanes.set(vertex, exact((node as Extract<PlannerNode, { kind: "lane" }>).lane.items_per_second_ceiling));
             outside = true;
         }
@@ -420,7 +425,7 @@ interface DemandSkeleton {
     readonly per_craft: Fraction | null;
     readonly edges: readonly GraphEdge[];
     readonly roots: Roots;
-    readonly belt: string | null;
+    readonly belts: readonly string[];
 }
 
 /** A demand's charge to the machines of one producer group: what its takers need less what their lanes from outside can bring */
@@ -467,6 +472,39 @@ function chargesTo(view: BuildView, skeleton: DemandSkeleton, producer: string):
     })).filter(charge => charge.makers.size > 0);
 }
 
+/** A product beside the target that the pass holds to its rate */
+export interface BuildExport {
+    readonly item: ItemRef;
+    /** What one copy must deliver of it a second, on all its belts together */
+    readonly per_copy: Fraction;
+    /** The belts it leaves on, each with what the lanes of that belt state */
+    readonly belts: readonly { readonly belt: string; readonly per_second: Fraction }[];
+    readonly edges: readonly GraphEdge[];
+}
+
+/**
+ * Source of truth: the other products of the build (`setpointsOf`) that the pass holds to their rates. A co-product is left
+ * out: every machine that it comes from makes the target too, and an output inserter of the target also carries it. The checks
+ * of a clock hold it to its rate and name the belt that runs short, but the build has a clock at its target.
+ */
+export function exportsOf(view: BuildView): BuildExport[] {
+    const { facts, carrying } = view;
+    const { target } = facts;
+    const outputs = new Set(view.target_edges.edges.map(edge => edge.entity));
+    return (facts.other_targets ?? []).flatMap(({ item, per_copy }) => {
+        const edges = carrying.filter(edge => edge.terminal === "export-lane" && sameItem(edge.item, item));
+        const makers = [...rootsOf(view, edges.flatMap(edge => edge.from_ports), item).makers];
+        if (edges.some(edge => outputs.has(edge.entity)) && makers.every(key => view.group_of.get(key)!.yields.has(target.item))) return [];
+        const filled = new Set(edges.map(edge => view.node.get(nodeKeyOf(edge.to))?.entity));
+        const belts = new Map<string, Fraction>();
+        for (const node of facts.nodes) {
+            if (node.kind !== "lane" || !filled.has(node.entity) || !sameItem(node.lane.item, item) || !(node.lane.export_per_second !== null && node.lane.export_per_second > 0)) continue;
+            belts.set(node.entity, (belts.get(node.entity) ?? ZERO).add(laneRateOf(node.lane.export_per_second)));
+        }
+        return [{ item, per_copy: exact(per_copy), belts: [...belts].map(([belt, per_second]) => ({ belt, per_second })), edges }];
+    });
+}
+
 function skeletonsOf(view: BuildView, takes: ReadonlyMap<string, ItemMap<Fraction>>): DemandSkeleton[] {
     const { facts, carrying } = view;
     const target = facts.target;
@@ -479,41 +517,15 @@ function skeletonsOf(view: BuildView, takes: ReadonlyMap<string, ItemMap<Fractio
     };
 
     if (target.counts === "made") {
-        add({ key: "target", kind: "target", item: target.item, consumer: null, fixed: exact(target.per_copy), per_craft: null, belt: null,
-            edges: carrying.filter(edge => edge.terminal !== null && edge.terminal !== "destroyed" && sameItem(edge.item, target.item)) });
+        add({ key: "target", kind: "target", item: target.item, consumer: null, fixed: exact(target.per_copy), per_craft: null, belts: [],
+            edges: view.target_edges.edges });
     } else {
-        add({ key: "destroyed", kind: "destroyed", item: target.item, consumer: null, fixed: exact(target.per_copy), per_craft: null, belt: null,
+        add({ key: "destroyed", kind: "destroyed", item: target.item, consumer: null, fixed: exact(target.per_copy), per_craft: null, belts: [],
             edges: carrying.filter(edge => edge.terminal === "destroyed") });
     }
 
-    // export belts, per belt and item: what consumers outside take off its lanes of the item. The target's own item is
-    // left out, as in `exportedProductsOf` (export-delivery.ts), and so is every other item that an output inserter puts there:
-    // the checks of a clock hold it to its rate and name the belt that runs short, but the build has a clock at its target.
-    // An output inserter has a terminal edge of the target; an inserter fills a belt with an item where it drops onto the
-    // belt and the item is among those it carries
-    const outputs = new Set(target.counts === "made"
-        ? carrying.filter(edge => edge.terminal !== null && edge.terminal !== "destroyed" && sameItem(edge.item, target.item)).map(edge => edge.entity)
-        : []);
-    const fillsBelt = (belt: string, item: ItemRef) => facts.edges.filter(edge => edge.via === "inserter"
-        && view.node.get(edge.to)?.kind === "lane" && (view.node.get(edge.to) as LaneNode).entity === belt && edge.hand.items.some(entry => sameItem(entry, item)))
-        .map(edge => edge.entity);
-    const per_belt = new Map<string, ItemMap<Fraction>>();
-    for (const node of facts.nodes) {
-        if (node.kind !== "lane" || node.lane.item === null || !(node.lane.export_per_second !== null && node.lane.export_per_second > 0)) continue;
-        const items = per_belt.get(node.entity) ?? new ItemMap<Fraction>();
-        items.set(node.lane.item, (items.get(node.lane.item) ?? ZERO).add(laneRateOf(node.lane.export_per_second)));
-        per_belt.set(node.entity, items);
-    }
-    for (const [belt, items] of per_belt) {
-        let index = 0;
-        for (const [item, amount] of items) {
-            index++;
-            if (target.counts === "made" && sameItem(item, target.item)) continue;
-            if (fillsBelt(belt, item).some(entity => outputs.has(entity))) continue;
-            add({ key: `export:${belt}#${index}`, kind: "export", item, consumer: null, fixed: amount, per_craft: null, belt,
-                edges: carrying.filter(edge => edge.terminal === "export-lane" && sameItem(edge.item, item) && view.node.get(nodeKeyOf(edge.to))?.entity === belt) });
-        }
-    }
+    exportsOf(view).forEach(({ item, per_copy, belts, edges }, index) =>
+        add({ key: `export:${index + 1}`, kind: "export", item, consumer: null, fixed: per_copy, per_craft: null, belts: belts.map(it => it.belt), edges }));
 
     // a machine's input that something it holds spoils into can come without an edge: no demand on the edges (a lower bound)
     for (const group of view.groups) {
@@ -522,7 +534,7 @@ function skeletonsOf(view: BuildView, takes: ReadonlyMap<string, ItemMap<Fractio
         for (const [item, per_craft] of takes.get(group.key)!) {
             index++;
             if (group.members.some(member => spoilsInto(member, item))) continue;
-            add({ key: `input:${group.key}#${index}`, kind: "input", item, consumer: group.key, fixed: null, per_craft, belt: null,
+            add({ key: `input:${group.key}#${index}`, kind: "input", item, consumer: group.key, fixed: null, per_craft, belts: [],
                 edges: carrying.filter(edge => members.has(edge.to) && sameItem(edge.item, item)) });
         }
     }
@@ -753,7 +765,7 @@ export function demandOf(facts: PlannerFacts, graph: PlannerGraph): DemandResult
 
     const demands: Demand[] = skeletons.map(skeleton => ({
         key: skeleton.key, kind: skeleton.kind, item: skeleton.item, consumer: skeleton.consumer, amount: amountOf(skeleton),
-        edges: skeleton.edges, roots: skeleton.roots, belt: skeleton.belt,
+        edges: skeleton.edges, roots: skeleton.roots, belts: skeleton.belts,
     }));
     return { view, crafts, basis, parts, capacities, takes, demands, destroyers, loop_traps };
 }

@@ -38,9 +38,12 @@ light entry, and each sample's facts are kept in `src/crafting/facts/__snapshots
 - **Standings.** Each floor carries its standing (`floor_standing`, from `TRAIT_BASIS`). A floor whose standing is below
   "measured" is null, as is a belt pickup by an inserter whose belt pickup is not calibrated, and nothing may refuse a
   build on a null.
-- **Export demand is per belt and item.** `export_per_second` is set per lane, but the demand to check is the sum over
-  the lanes of one belt that carry the item, filled by every edge onto any of those lanes
-  (`src/crafting/trial/export-delivery.ts`): both lanes of a belt may export an item that every filler drops on one of them.
+- **Export demand is per item.** `export_per_second` is set per lane, but the demand to check is the sum over the lanes of
+  all output belts of the item, filled by every edge onto any of those belts (`src/crafting/trial/export-delivery.ts`,
+  `plan/feasibility/demand.ts`): a belt is held to no rate of its own.
+- **Target lanes that the build takes from.** `endless_target_lanes` lists those that state an infinite end, and
+  `supplied_target_lanes` those that state a supply from outside. Only the feasibility pass reads them, to know where a
+  target that the build takes back in part leaves it (`plan/feasibility/target-edges.ts`).
 - **Read-only.** A node's trait fields are the objects of the traits built for that call.
 
 **The planner reads the same traits** where it works a figure out of a build (`traitsOf(config)`,

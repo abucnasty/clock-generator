@@ -7,7 +7,9 @@ import { computeMachineFacts } from "../entities/traits/machine-facts-of";
 import { targetRateMaxOf } from "../crafting/plan/max-rate";
 import { BeltConfig, Config, ConfigSchema } from "./schema";
 import { InserterConfig, MachineConfiguration } from "./schema-entities";
-import { inferSuggestedTarget, parseSuggestedTarget, suggestedTargetOf } from "./suggested-target";
+import { inferSuggestedTarget, parseSuggestedTarget, suggestedSetpointsOf, suggestedTargetOf } from "./suggested-target";
+import { config_paths } from "./config-paths";
+import { twoProductBuild } from "../../tests/configs/gears-and-sticks";
 import { FactorioDataService } from "../data/factorio-data-service";
 import type { FactorioData } from "../data/factorio-data-types";
 
@@ -382,4 +384,38 @@ describe("a paste whose machines make a recipe with several outputs", () => {
 
 it("keeps Sidecar suggestions numeric", () => {
     expect(parseSuggestedTarget({ item: fixtureItem("iron-gear-wheel"), copies: 1, items_per_second: { numerator: 16, denominator: 7 } })).toEqual(O.none);
+});
+
+describe("suggestedSetpointsOf", () => {
+    const INSERTER = fixtureItem("inserter"), BELT = fixtureItem("transport-belt"), GEAR = fixtureItem("iron-gear-wheel");
+    /** The machines of both products make 2.5 crafts a second, of one inserter or two transport belts */
+    const products = [{ item: INSERTER, producers: [{ rate: 2.5 }] }, { item: BELT, producers: [{ rate: 5 }] }];
+    const sample = twoProductBuild(config_paths.INSERTER_AND_TRANSPORT_BELT_SIDELOADED);
+    /** The side-loaded sample as a paste, the lanes of its belt with a rate each, and gears that leave on belt 2 */
+    const pasted = (gears?: number) => {
+        const [belt] = sample.belts;
+        const outlet = { ...sample.inserters.find(it => it.id === 2)!, id: 8, sink: { type: "belt", id: 2 } };
+        const gear_belt = { ...belt, id: 2, strategy: "export", lanes: [{ ingredient: GEAR, stack_size: 4, consumption_per_second: gears }, { ingredient: null, stack_size: 4 }] };
+        return {
+            machines: sample.machines as unknown as MachineConfiguration[],
+            outputs: { inserters: [...sample.inserters, ...(gears === undefined ? [] : [outlet])] as InserterConfig[],
+                belts: [{ ...belt, strategy: "export", lanes: belt.lanes.map(lane => ({ ...lane, consumption_per_second: 4 })) }, ...(gears === undefined ? [] : [gear_belt])] as unknown as BeltConfig[] },
+            rest: { chests: sample.chests as NonNullable<Config["chests"]>, drills: [] },
+        };
+    };
+    const suggested = ({ machines: rows, outputs, rest }: ReturnType<typeof pasted>) => suggestedSetpointsOf(products, rows, outputs, rest).suggested_setpoints;
+
+    it("drops the stated rates of the products' lanes, and holds the rate of another product", () => {
+        // 2.5 gears a second, and an inserter with a transport belt takes 1.5. With 1 gear a second that leaves, 1.5 are left.
+        expect(suggested(pasted())?.setpoints.map(it => it.items_per_second)).toEqual([expect.closeTo(5 / 3, 12), expect.closeTo(5 / 3, 12)]);
+        expect(suggested(pasted(1))?.setpoints).toEqual([{ item: INSERTER, items_per_second: 1 }, { item: BELT, items_per_second: 1 }]);
+    });
+
+    it("suggests nothing where no rate is left, where no list is accepted and where the rows cannot be read", () => {
+        expect(suggested(pasted(3))).toBeUndefined();
+        const both_in_chest = pasted();
+        const inserters = both_in_chest.outputs.inserters.map(it => it.sink.type === "belt" ? { ...it, sink: { type: "chest", id: 1 } } : it) as InserterConfig[];
+        expect(suggested({ ...both_in_chest, outputs: { ...both_in_chest.outputs, inserters } })).toBeUndefined();
+        expect(suggested({ ...pasted(), machines: [{ id: 1 }] as unknown as MachineConfiguration[] })).toBeUndefined();
+    });
 });

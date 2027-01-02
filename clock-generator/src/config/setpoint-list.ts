@@ -8,6 +8,7 @@ import { laneItemsOf, takersOf } from "./splitter-feeds";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { outputPartsOf, outputPathOf } from "../crafting/sequence/cycle/swing-counts";
 import { rateSharesOf, recipeSharesOf } from "../crafting/sequence/cycle/output-shares";
+import { outputBeltsOf } from "./output-belts";
 import { exceedsRatePrecision, isRatePair, perCopyRateOf, RATE_PRECISION_ERROR } from "./setpoint-rate";
 import { setpointRefusalIssueOf, setpointSchemaRefusalOf } from "./setpoint-check";
 import { SetpointListConfigSchema, type TargetProductionRateConfig } from "./schema-entities";
@@ -156,9 +157,8 @@ function mixedHandsOf(config: Config, item: ItemRef): string | null {
 /**
  * The rate of one copy divided over the output belts of `item`, as the planner divides the setpoint over its output inserters:
  * a machine's part by its weight among the machines of its recipe (`recipeSharesOf`), over its output inserters
- * (`outputPartsOf`), and a belt's part evenly over its lanes of the item. A belt that the build takes the item from is no output
- * belt where others are, unless a lane of the item on it states an infinite end. By belt id, the rate of each lane by its index.
- * A text that a user reads where the item cannot have one.
+ * (`outputPartsOf`), and a belt's part evenly over its lanes of the item. The output belts are those of `outputBeltsOf`.
+ * By belt id, the rate of each lane by its index. A text that a user reads where the item cannot have one.
  */
 function laneRatesOf(config: Config, item: ItemRef, rate: Fraction): Map<number, Map<number, number>> | string {
     let registry;
@@ -195,8 +195,7 @@ function laneRatesOf(config: Config, item: ItemRef, rate: Fraction): Map<number,
     const fillersOf = (belt: number) => inserters.filter(it => EntityId.isBelt(it.sink.entity_id) && it.sink.entity_id.number === belt);
     const takenFrom = (belt: number) => takersOf(inserters, [belt], item, fillersOf(belt), laneItemsOf(registry)).length > 0;
     const endless = (id: number) => config.belts.find(belt => belt.id === id)?.lanes.some(lane => sameItem(lane.ingredient, item) && lane.lane_end?.kind === "infinite") ?? false;
-    const outputs = [...by_belt.keys()].filter(belt => !takenFrom(belt) || endless(belt));
-    const kept = outputs.length > 0 ? outputs : [...by_belt.keys()];
+    const kept = outputBeltsOf([...by_belt.keys()], takenFrom, endless);
     const total = kept.reduce((sum, belt) => sum.add(by_belt.get(belt)!), fraction(0));
     const result = new Map<number, Map<number, number>>();
     for (const id of kept) {

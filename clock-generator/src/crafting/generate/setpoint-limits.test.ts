@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { itemRef } from "../../data/item-ref";
 import { parseConfigFromObject } from "../../config/config-browser";
 import type { Config } from "../../config/schema";
+import { sticksAndRails } from "../../../tests/configs/sticks-and-rails";
 import { setpointLimitsOf } from "./setpoint-limits";
 
 const item = (name: string, quality: "normal" | "uncommon" = "normal") => itemRef(name, quality);
@@ -455,6 +456,16 @@ describe("setpointLimitsOf", () => {
             expect(m.capacity_per_second).toBeCloseTo(0.625, 9);
             expect(m.planned_per_second).toBeCloseTo(1, 9);
             expect(m.planned_share).toBeCloseTo(1.6, 9);
+        }
+    });
+
+    it("counts what the build takes back of the setpoint, also where its lane states an infinite end", () => {
+        // a craft of half a second at speed 1.25 makes 2 sticks, 5 a second. 2 rails a second take 1 stick.
+        for (const lane_end of [undefined, { kind: "infinite" }]) {
+            const raw = sticksAndRails(20, 2);
+            const [sticks, rails] = raw.belts[0].lanes;
+            const config = parseConfigFromObject({ ...raw, belts: [{ ...raw.belts[0], lanes: [{ ...sticks, ...(lane_end !== undefined && { lane_end }) }, rails] }] });
+            expect(setpointLimitsOf(config)).toMatchObject({ highest_setpoint: 4, limited: [{ kind: "machine", id: 1, item: item("iron-stick") }] });
         }
     });
 

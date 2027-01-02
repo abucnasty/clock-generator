@@ -373,6 +373,10 @@ export interface PlannerFacts {
     readonly target: PlannerTarget;
     /** The other products, in the order of `setpointsOf`; left out for a build of one product */
     readonly other_targets?: readonly PlannerOtherTarget[];
+    /** The lanes of the target's item that state an infinite end and that the build takes the item from; left out where none does */
+    readonly endless_target_lanes?: readonly string[];
+    /** The lanes of the target's item that state a supply from outside and that the build takes the item from; left out where none does */
+    readonly supplied_target_lanes?: readonly string[];
     /**
      * Lanes (by belt), machines, containers and drills: the entity registry's order (crafting/sequence/config-registry.ts)
      * with the inserters, which are edges, left out. Ties are broken by this order

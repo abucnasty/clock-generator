@@ -216,12 +216,19 @@ export function toPlannerFacts(given: Config): PlannerFacts {
     }));
 
     const [target, ...others] = setpointsOf(config);
+    const taken_lanes = new Set(inserter_edges.flat().filter(edge => sameItem(edge.item, target.item)).flatMap(edge => edge.from_lanes));
+    const takenTargetLanes = (states: (lane: Config["belts"][number]["lanes"][number]) => boolean) => config.belts.flatMap(belt => belt.lanes.flatMap((lane, index) =>
+        states(lane) && sameItem(lane.ingredient, target.item) && taken_lanes.has(laneKey(belt.id, index + 1)) ? [laneKey(belt.id, index + 1)] : []));
+    const endless_target_lanes = takenTargetLanes(lane => lane.lane_end?.kind === "infinite");
+    const supplied_target_lanes = takenTargetLanes(lane => lane.supply_rate !== undefined && lane.supply_rate > 0);
     return {
         schema: 1,
         target: { item: target.item, counts: target.counts, items_per_second: target.items_per_second, copies: config.setpoint.copies, per_copy: ratioOf(target.per_copy) },
         ...(others.length > 0 && {
             other_targets: others.map(({ item, counts, items_per_second, per_copy }) => ({ item, counts, items_per_second, per_copy: ratioOf(per_copy) })),
         }),
+        ...(endless_target_lanes.length > 0 && { endless_target_lanes }),
+        ...(supplied_target_lanes.length > 0 && { supplied_target_lanes }),
         nodes,
         edges,
         capacity_groups,

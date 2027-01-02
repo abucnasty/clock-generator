@@ -4,7 +4,7 @@ import type { BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, Min
 import type { OutputLines } from '../config/output-lines';
 import { decodedItemRef, slotFilterRowStanding } from '../config/chest-filters';
 import { laneStack, MAX_BELT_STACK_SIZE } from '../config/research-values';
-import { inferSuggestedTarget, suggestedTargetOf } from '../config/suggested-target';
+import { inferSuggestedTarget, suggestedSetpointsOf, suggestedTargetOf } from '../config/suggested-target';
 import { terminalFluidProducts, unsupportedFluidRefusalOf } from '../config/setpoint-check';
 import assert from '../common/assert';
 import { isBendPickup } from '../common/belt-pickup-layout';
@@ -737,6 +737,7 @@ export function assemble(
         chests: listed.chests ?? [],
         ...(ground_inserters.length > 0 && { ground_inserters }),
         suggested_target: O.toNullable(suggestion),
+        ...(needs_product && suggestedSetpointsOf(products, listed.machines, outputs, rest)),
         ...(setpoint_refusal !== undefined && { setpoint_refusal }),
         output_lines: lines.section,
         output_lines_item: lines.section === null || fluid_target ? null : walk_target,

@@ -1,10 +1,11 @@
 import { pushTo } from "../../common/group-by";
-import { ItemMap, sameItem, sameRecipe, type ItemRef, type RecipeRef } from "../../data/item-ref";
+import { sameItem, sameRecipe, type ItemRef, type RecipeRef } from "../../data/item-ref";
 import type { Config } from "../../config/schema";
 import type { MachineNode, PlannerNode } from "../../data-types/planner-facts";
 import {
     destroyersOf,
     exact,
+    exportsOf,
     isConstantSupplyOf,
     nodeKeyOf,
     spoilsInto,
@@ -144,32 +145,9 @@ export function targetRequirementsOf(config: Config, view: BuildView): Map<strin
     return reqs;
 }
 
-/** Fixed export demands per (belt entity key, item), matching demand.ts `skeletonsOf`. */
+/** The rates of the exports that the feasibility pass counts (`exportsOf`), for each belt and item */
 export function exportDemandsOf(view: BuildView): { readonly belt: string; readonly item: ItemRef; readonly amount: number }[] {
-    const { facts, carrying } = view;
-    const target = facts.target;
-    const outputs = new Set(target.counts === "made"
-        ? carrying.filter(edge => edge.terminal !== null && edge.terminal !== "destroyed" && sameItem(edge.item, target.item)).map(edge => edge.entity)
-        : []);
-    const fillsBelt = (belt: string, item: ItemRef) => facts.edges.filter(edge => edge.via === "inserter"
-        && view.node.get(edge.to)?.kind === "lane" && view.node.get(edge.to)?.entity === belt
-        && edge.hand.items.some(entry => sameItem(entry, item))).map(edge => edge.entity);
-    const per_belt = new Map<string, ItemMap<number>>();
-    for (const node of facts.nodes) {
-        if (node.kind !== "lane" || node.lane.item === null || !(node.lane.export_per_second !== null && node.lane.export_per_second > 0)) continue;
-        const items = per_belt.get(node.entity) ?? new ItemMap<number>();
-        items.set(node.lane.item, (items.get(node.lane.item) ?? 0) + node.lane.export_per_second);
-        per_belt.set(node.entity, items);
-    }
-    const result: { belt: string; item: ItemRef; amount: number }[] = [];
-    for (const [belt, items] of per_belt) {
-        for (const [item, amount] of items) {
-            if (target.counts === "made" && sameItem(item, target.item)) continue;
-            if (fillsBelt(belt, item).some(entity => outputs.has(entity))) continue;
-            result.push({ belt, item, amount });
-        }
-    }
-    return result;
+    return exportsOf(view).flatMap(({ item, belts }) => belts.map(({ belt, per_second }) => ({ belt, item, amount: per_second.toDecimal() })));
 }
 
 function statedBeltSupplyOf(config: Config, belt_key: string, item: ItemRef, copies: number): { unlimited: boolean; rate_per_copy: number } {
@@ -278,6 +256,8 @@ export function buildItemTransport(
                 markOutside(v);
                 continue;
             }
+            // the setpoint leaves the build on this belt, as on a belt with a rate, and no supply is stated: its lanes of the setpoint bring none
+            if (sameItem(item, view.facts.target.item) && view.target_edges.taken_back_from.has(v)) continue;
             const stated = statedBeltSupplyOf(config, v, item, copies);
             if (stated.unlimited) markOutside(v);
             else if (stated.rate_per_copy > 0) stated_supply.set(v, stated.rate_per_copy);

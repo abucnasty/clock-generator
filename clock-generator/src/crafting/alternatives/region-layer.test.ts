@@ -2,6 +2,7 @@ import { type PlanningOverrides } from "../../config/planning-period";
 import path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../../config/loader";
+import { BeltType } from "../../common/entity-types";
 import { config_paths } from "../../config/config-paths";
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import { withBuildFeeders } from "../shared-lanes/copies-verdict";
@@ -89,13 +90,18 @@ describe("the cut of a group that drops onto lanes the groups share", () => {
         }
     });
 
-    it("refuses an infeasible export share even when each group has the same number of arms on each belt", async () => {
+    /**
+     * The same build with a second belt, belt 6, of the same item, and an arm more in each group: machine 5 has inserters 16 and 25 and
+     * machine 6 has 17 and 26, onto belts 2 and 6. Inserters 16 and 26 have the small hand and the others one of 16: 16 items in
+     * 11 ticks, 960/11 = 87.3 a second. Each group has both hands, with opposite destinations.
+     */
+    async function twoSharedBelts(small_hand: number, each_lane_of_belt_2: number, each_lane_of_belt_6: number, more: { belt_6?: BeltType; speed?: number } = {}) {
         const build = structuredClone(await loadConfigFromFile(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT));
         const high = build.belts.find(belt => belt.id === 2)!;
-        const low = structuredClone(high);
-        low.id = 6;
-        for (const lane of high.lanes) if ("consumption_per_second" in lane) lane.consumption_per_second = 36;
-        for (const lane of low.lanes) if ("consumption_per_second" in lane) lane.consumption_per_second = 1;
+        const low = { ...structuredClone(high), id: 6, type: more.belt_6 ?? high.type };
+        for (const [belt, rate] of [[high, each_lane_of_belt_2], [low, each_lane_of_belt_6]] as const) {
+            for (const lane of belt.lanes) if ("consumption_per_second" in lane) lane.consumption_per_second = rate;
+        }
         build.belts.push(low);
         for (const id of [16, 17]) {
             const arm = build.inserters.find(arm => arm.id === id)!;
@@ -103,17 +109,32 @@ describe("the cut of a group that drops onto lanes the groups share", () => {
             second.id = id + 9;
             second.sink.id = 6;
             second.position!.y += 1;
-            if (id === 16) arm.stack_size = 4;
-            else second.stack_size = 4;
+            (id === 16 ? arm : second).stack_size = small_hand;
             build.inserters.push(second);
         }
+        for (const machine of build.machines) machine.crafting_speed! *= more.speed ?? 1;
         const config = ConfigSchema.parse(build);
         expect(() => assertFeasible(config)).not.toThrow();
         const orbit = firstOrbitOf(buildRegionsOf(config))!;
         expect(orbit.shared_lanes).toEqual(["belt:2/lane:1", "belt:6/lane:1"]);
-        // Each region has one 4-item hand and one 16-item hand, with opposite destinations. Half of belt 2's
-        // 72/s export is more than inserter 16's 30/s capacity, though the whole build can supply both exports.
-        expect(cutRegionConfig(config, orbit, 0)).toMatchObject({ kind: "not_cut", reason: "infeasible" });
+        return orbit.regions.map((_, k) => cutRegionConfig(config, orbit, k));
+    }
+
+    it("judges a group's share of an export by the sum over its belts, as the whole build is judged", async () => {
+        // A hand of 4 carries 4 items in 8 ticks, 30 a second. Half of belt 2's 72 is more than inserter 16's 30, but a group's half of
+        // both belts is 37, and its two hands carry 30 + 87.3.
+        expect((await twoSharedBelts(4, 36, 1)).map(cut => cut.kind)).toEqual(["cut", "cut"]);
+    });
+
+    it("refuses a group whose two hands carry less than its share of both belts, though the whole build carries all", async () => {
+        // A hand of 3 carries 3 items in 8 ticks, 22.5 a second. Belt 6 is a basic belt: 15 stacks of 4 a second, 60. Group 1 drops its big
+        // hand there: 22.5 + 60 = 82.5. Group 2 drops its small one there: 87.3 + 22.5. The whole build carries 22.5 + 87.3 + 60 = 169.8.
+        // At 2 x 54 + 2 x 30 = 168 a group's share is 84, and at 2 x 52 + 2 x 30 = 164 it is 82. The machines are twice as fast, to make that.
+        const cutsAt = (each_lane_of_belt_2: number) => twoSharedBelts(3, each_lane_of_belt_2, 30, { belt_6: BeltType.TRANSPORT_BELT, speed: 2 });
+        const [first, second] = await cutsAt(54);
+        expect(first).toMatchObject({ kind: "not_cut", reason: "infeasible", detail: expect.stringContaining("Inserters 16 and 25 can put at most 82.5 a second") });
+        expect(second.kind).toBe("cut");
+        expect((await cutsAt(52)).map(cut => cut.kind)).toEqual(["cut", "cut"]);
     });
 });
 

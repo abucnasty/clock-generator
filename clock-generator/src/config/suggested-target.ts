@@ -4,7 +4,8 @@ import { pipe } from "fp-ts/function";
 import * as O from "fp-ts/Option";
 import { RecipeMetadata } from "../entities/machine/recipe/recipe-metadata";
 import { computeMachineFacts } from "../entities/traits/machine-facts-of";
-import { decimalAtMost, targetRateMaxOf } from "../crafting/plan/max-rate";
+import { highestEqualRateOf, targetRateMaxOf } from "../crafting/plan/max-rate";
+import { decimalAtMost } from "../crafting/plan/rate-limits";
 import { dropLanesOf, lanesCapacityOf, outputLinesLimitOf, outputLinesLoads } from "./lane-capacity-validator";
 import { plannedOutputLinesOf, type PlannedOutputLines } from "./output-lines-plan";
 import type { OutputLines } from "./output-lines";
@@ -39,6 +40,15 @@ export interface SuggestedTarget {
      * null where it has none). The target's rate is then that most.
      */
     build_limit?: { machines_per_second: number; text: string | null };
+}
+
+/** The setpoints that a paste of several products suggests: each product at the highest rate that all of them can have at once */
+export interface SuggestedSetpoints {
+    /** In an order that a list of setpoints takes: only the first may leave the build into a chest */
+    setpoints: { item: ItemRef; items_per_second: number }[];
+    copies: 1;
+    /** What the limit that decides says of the machines' own rate; null where that passes no limit */
+    limit: string | null;
 }
 
 /** The inserters and belts of a paste, for the belt the product is put on */
@@ -308,6 +318,48 @@ function heldToBuild(suggestion: SuggestedTarget, machines: readonly MachineConf
         target: { ...suggestion.target, items_per_second },
         build_limit: { machines_per_second: made, text: most.limit },
     };
+}
+
+/** The belts without the rates on lanes of these items, which a list of setpoints refuses. A belt with no rate left is no export belt. */
+function withoutRatesOf(items: readonly ItemRef[], belts: readonly BeltConfig[]): object[] {
+    return belts.map(belt => {
+        const { strategy: _strategy, ...rest } = belt;
+        const lanes = belt.lanes.map((lane): object => {
+            const { consumption_per_second: _rate, ...kept } = lane as typeof lane & { consumption_per_second?: number };
+            return items.some(item => sameItem(item, lane.ingredient)) ? kept : lane;
+        });
+        return lanes.some(lane => "consumption_per_second" in lane) ? { ...belt, lanes } : { ...rest, lanes };
+    });
+}
+
+/**
+ * The setpoints to suggest for a paste of several products: all at the highest equal rate of the build (`highestEqualRateOf`),
+ * rounded down to a decimal. The build states each product at the most that the machines of one product make, so the engine's words
+ * say what stops that rate. Only the first setpoint may leave the build into a chest, so where a list is refused, another product
+ * is stated first. None where no list is accepted or no rate above 0 holds. Never throws.
+ */
+export function suggestedSetpointsOf(products: readonly { item: ItemRef; producers: readonly { rate: number }[] }[], machines: readonly MachineConfiguration[],
+    outputs: PastedOutputs, rest: PastedRest): { suggested_setpoints?: SuggestedSetpoints } {
+    const items = products.map(product => product.item);
+    const items_per_second = Math.max(...products.map(product => product.producers.reduce((sum, { rate }) => sum + rate, 0)));
+    try {
+        const belts = withoutRatesOf(items, outputs.belts);
+        for (const first of items) {
+            const order = [first, ...items.filter(item => !sameItem(item, first))];
+            const parsed = ConfigSchema.safeParse({
+                setpoints: order.map(item => ({ item, items_per_second })), copies: 1, overrides: {},
+                machines, inserters: outputs.inserters, belts, chests: rest.chests, output_lines: outputs.output_lines,
+                ...(rest.drills.length > 0 && { drills: { configs: rest.drills } }),
+            });
+            if (!parsed.success) continue;
+            const most = highestEqualRateOf(parsed.data as Config, order);
+            const rate = most === null ? 0 : decimalAtMost(fractionOf(most.per_copy));
+            return most !== null && rate > 0 ? { suggested_setpoints: { setpoints: order.map(item => ({ item, items_per_second: rate })), copies: 1, limit: most.limit } } : {};
+        }
+    } catch {
+        // a paste that the engine cannot read
+    }
+    return {};
 }
 
 /**

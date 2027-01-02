@@ -5,7 +5,7 @@ import type { BeltConfig, ChestConfig } from "../config/schema";
 import type { InserterConfig, MachineConfiguration, MiningDrillConfig } from "../config";
 import type { ResearchBlock } from "../config/research-block";
 import type { OutputLines } from "../config/output-lines";
-import type { SuggestedTarget } from "../config/suggested-target";
+import type { SuggestedSetpoints, SuggestedTarget } from "../config/suggested-target";
 import type { DecodeOutcome } from "./decode";
 import type { BeltShape, EndType, PieceKind, Point, WorldEntityIdentity } from "./world";
 
@@ -652,6 +652,8 @@ export interface ImportBuild {
     ground_inserters?: GroundInserter[];
     /** The setpoint the machines suggest; null while a product choice is needed or no final product is suggested. */
     suggested_target: SuggestedTarget | null;
+    /** Where a product choice is needed: every product at the highest rate that all can have at once; absent where there is no such rate */
+    suggested_setpoints?: SuggestedSetpoints;
     /** Why a selection with only one fluid recipe cannot suggest its product. */
     setpoint_refusal?: import("../config/setpoint-refusal").SetpointReason;
     /**

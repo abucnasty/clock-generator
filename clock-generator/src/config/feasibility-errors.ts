@@ -19,7 +19,7 @@ export const listed = (values: readonly (string | number)[]): string =>
 
 /**
  * The rules of the feasibility pass (P3 design 3.2, 3.3): C1 a recipe's machines, C2 supply from outside, C3 the target
- * taken out, C4 one inserter's swings, C5 a belt lane, C6 an export belt, C7 the target destroyed; S1 a result with no
+ * taken out, C4 one inserter's swings, C5 a belt lane, C6 a product on its export belts, C7 the target destroyed; S1 a result with no
  * way out, S2 a shared hand at a placer's target, S3 a loop that uses up all it makes
  */
 export type FeasibilityRule = 'C1' | 'C2' | 'C3' | 'C4' | 'C5' | 'C6' | 'C7' | 'S1' | 'S2' | 'S3';
@@ -57,6 +57,10 @@ interface SingleItemOutputTerms {
 }
 
 
+/** The belts that a product after the first leaves on: one by `belt`, several by `belts` */
+type FeasibilityExportBelts = { belt: number; belts?: undefined } | { belts: number[]; belt?: undefined };
+
+
 /** "machine", "drill": what a producer is called */
 export type FeasibilityProducerKind = 'machine' | 'drill';
 
@@ -73,10 +77,10 @@ export type FeasibilitySource =
     | { kind: 'producers'; producer: FeasibilityProducerKind; ids: number[]; recipe: string; per_second: number };
 
 
-/** Who must take an item (C2, C5): the target, an export belt, or a recipe's machines */
+/** Who must take an item (C2, C5): the target, the consumers of export belts, or a recipe's machines */
 export type FeasibilityTaker =
     | { kind: 'target' }
-    | { kind: 'export'; belt: number }
+    | ({ kind: 'export' } & FeasibilityExportBelts)
     | { kind: 'producers'; producer: FeasibilityProducerKind; ids: number[] };
 
 
@@ -104,7 +108,7 @@ export type FeasibilityTerms =
         lane: number | null;
         item: ItemRef; fillers: FeasibilityCarriers | null; per_second: number; takers: number[]; need_per_second: number;
     }
-    | ({ rule: 'C6'; belt: number; item: ItemRef; carriers: FeasibilityCarriers; capped: FeasibilityBeltCap[]; per_second: number; consumed_per_second: number } & SingleItemOutputTerms)
+    | ({ rule: 'C6'; item: ItemRef; carriers: FeasibilityCarriers; capped: FeasibilityBeltCap[]; per_second: number; consumed_per_second: number } & FeasibilityExportBelts & SingleItemOutputTerms)
     | {
         rule: 'C7'; item: ItemRef; target_per_second: number; copies: number; per_second: number;
         /** The machines that destroy it, or the inserters that bring it in from outside */
@@ -192,9 +196,11 @@ const withHands = (carriers: FeasibilityCarriers): string => {
 };
 
 
+const exportBeltsOf = ({ belt, belts }: FeasibilityExportBelts): number[] => belts ?? [belt];
+
 function takerNamed(taker: FeasibilityTaker): string {
     if (taker.kind === 'target') return 'the target';
-    if (taker.kind === 'export') return `the consumers of belt ${taker.belt}`;
+    if (taker.kind === 'export') return `the consumers of ${named('belt', exportBeltsOf(taker))}`;
     return producersNamed(taker.producer, taker.ids);
 }
 
@@ -321,10 +327,11 @@ function describeFeasibilityIssueIn(issue: FeasibilityIssue, shared_hand_chests:
             const single = singleItemOutputText(terms);
             if (single !== null) return single;
             const capped = terms.capped.map(cap => `belt ${cap.belt} carries at most ${formatRate(cap.per_second)} a second`);
+            const belts = exportBeltsOf(terms);
             return `${capitalized(named('inserter', terms.carriers.inserters))} can put at most ${formatRate(terms.per_second, terms.consumed_per_second)} `
-                + `a second of ${textWords().item(terms.item)} onto belt ${terms.belt}${withHands(terms.carriers)}${capped.length === 0 ? '' : `, and ${capped.join(' and ')}`}, `
-                + `and the consumers outside the build take ${formatRate(terms.consumed_per_second, terms.per_second)} a second off it. `
-                + "Lower the belt's consumption, or give it more inserters.";
+                + `a second of ${textWords().item(terms.item)} onto ${named('belt', belts)}${withHands(terms.carriers)}${capped.length === 0 ? '' : `, and ${capped.join(' and ')}`}, `
+                + `and the consumers outside the build take ${formatRate(terms.consumed_per_second, terms.per_second)} a second off ${verb(belts, 'it', 'them')}. `
+                + verb(belts, "Lower the belt's consumption, or give it more inserters.", "Lower the consumption of the belts, or give them more inserters.");
         }
         case 'C7': {
             const target = targetText(terms.target_per_second, terms.per_second);
