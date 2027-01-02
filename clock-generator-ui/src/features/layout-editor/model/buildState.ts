@@ -297,8 +297,9 @@ function blockingStateFrom(source: BlockingSource): BuildState {
     const found: LayoutProblem[] = [];
     const seen_texts = new Set<string>();
     const add = (problem: LayoutProblem) => {
-        if (problem.kind === 'problem' && seen_texts.has(problem.text)) return;
-        if (problem.kind === 'problem') seen_texts.add(problem.text);
+        const dedupe = problem.entity_number === null ? problem.text : `${problem.entity_number}:${problem.text}`;
+        if (problem.kind === 'problem' && seen_texts.has(dedupe)) return;
+        if (problem.kind === 'problem') seen_texts.add(dedupe);
         found.push(problem);
     };
 

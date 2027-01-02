@@ -10,6 +10,7 @@ import { assembleWhole, chosenPartOf, type AssembledWhole, type BuildContext, ty
 import { geometryDataOf, Notes, own, worldDataOf } from "../import/assemble-data";
 import { ofKind, type BuildEntity } from "../import/build-entity";
 import { geometryOf } from "../import/geometry";
+import { asksCircuitRecipe } from "../import/ids";
 import type { ImportBuild, ImportInputs, ImportOutcome } from "../import/outcome";
 import { isCombinator } from "../import/stored-blueprint";
 import { admitWorldEntities, worldOf } from "../import/world";
@@ -32,7 +33,7 @@ function withRecipes(admitted: readonly BuildEntity[], circuit_recipes: CircuitR
         // Model only the explicit choice. Never read a live circuit value as a fixed recipe.
         if (!entity.circuit_set?.recipe?.wired) return entity;
         const machine = own(data.crafting_machine, entity.prototype);
-        if (machine?.type !== "assembling-machine" || machine.fixed_recipe) return entity;
+        if (!asksCircuitRecipe(machine)) return entity;
         let options = options_by_machine.get(entity.prototype);
         if (!options) {
             options = Object.values(data.recipe)

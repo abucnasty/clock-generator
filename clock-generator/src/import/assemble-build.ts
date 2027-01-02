@@ -23,7 +23,7 @@ import { flowsOf } from './flows';
 import { isFilledByBuild } from './front-end-supply';
 import { knownLaneItem, laneSettledEmpty, resolveInserterFilters, type FlowsData, type FlowsInputs } from './flows-helpers';
 import { laneAtHeadOf, pathPositionsOf, type PlaceOnPath, type BuildGeometry, type EndEntity } from './geometry-paths';
-import { idsOf, type BuildIds, type DrillId, type IdsData, type InserterId } from './ids';
+import { asksCircuitRecipe, idsOf, type BuildIds, type DrillId, type IdsData, type InserterId } from './ids';
 import type { DropLane, DropPosition, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportQuestion, ImportUnit, LayoutHeldBack, NoteCode, OutputEndAnswer, OutputLine } from './outcome';
 import { NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, OUTPUT_END_DEFAULT, READ_KINDS, SHARING_ANSWERS } from './outcome';
 import { withPlaceNumbers, withRowNumbers } from './numbered-ids';
@@ -447,7 +447,7 @@ export function assemble(
     // ------------------------------------------------ the crafting machines that get no row: one note each, with the first reason that holds
     const not_clocked = notClockedOf(world, build_entities, flows, ids);
     const missing_circuit_recipes = cut === undefined
-        ? not_clocked.filter(m => m.code === "circuit:wired-recipe" && own(data.crafting_machine, m.name)?.type === "assembling-machine" && !own(data.crafting_machine, m.name)?.fixed_recipe).map(m => m.entity_number)
+        ? not_clocked.filter(m => m.code === "circuit:wired-recipe" && asksCircuitRecipe(own(data.crafting_machine, m.name))).map(m => m.entity_number)
         : [];
     for (const { entity_number, code } of not_clocked) {
         for (const other of NOT_CLOCKED_CODES) if (other !== code) notes.remove(other, entity_number);

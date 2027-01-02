@@ -187,3 +187,25 @@ it("uses only explicit compatible recipes for wired foundries without saved reci
     expect(complete.machines.filter(m => m.recipe.name === steel.name)).toHaveLength(2);
     expect(run(file).missing_circuit_recipes).toEqual([1, 2]);
 });
+
+it("asks no circuit-recipe question for a wired machine the import cannot clock (crusher with or without saved recipe)", () => {
+    for (const saved_recipe of ["carbonic-asteroid-crushing", undefined] as const) {
+        const file = {
+            blueprint: {
+                item: "blueprint",
+                version: 562949958139904,
+                entities: [
+                    { entity_number: 1, name: "crusher", position: { x: 1, y: 1.5 }, control_behavior: { set_recipe: true }, ...(saved_recipe !== undefined && { recipe: saved_recipe }) },
+                    { entity_number: 2, name: "constant-combinator", position: { x: 4.5, y: 1.5 } },
+                    { entity_number: 3, name: "assembling-machine-3", position: { x: 10.5, y: 1.5 }, recipe: "copper-cable" },
+                ],
+                wires: [[1, 1, 2, 1]],
+            },
+        };
+        const build = run(file);
+        expect(build.missing_circuit_recipes).toBeUndefined();
+        expect(build.circuit_recipe_choices).toBeUndefined();
+        expect(notedAs(build, "circuit:wired-recipe")).toEqual([1]);
+        expect(build.machines.map(m => m.recipe.name)).toEqual(["copper-cable"]);
+    }
+});

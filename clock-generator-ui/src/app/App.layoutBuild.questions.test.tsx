@@ -1615,4 +1615,56 @@ it('surfaces the machine and reason at panel level instead of only "The build is
     await waitFor(() => expect(issuesBox()?.textContent).toContain('a crusher: left out, as the site makes no clock for it.'), SLOW);
     expect(issuesBox()?.textContent).not.toContain('The build is not complete');
     expect(within(issuesBox()!).getByRole('button', { name: 'Crusher' })).toBeDefined();
+
+    // Two crushers and nothing else: both are reachable from Problems and neither falls into collapsed notes
+    cleanup();
+    const two_crushers_bp = {
+        blueprint: {
+            item: 'blueprint',
+            version: 562949958139904,
+            entities: [
+                at(1, 'crusher', 1, 1.5, { recipe: 'carbonic-asteroid-crushing' }),
+                at(2, 'crusher', 6, 1.5, { recipe: 'carbonic-asteroid-crushing' }),
+            ],
+        },
+    };
+    const two_crushers_text = `0${deflateSync(Buffer.from(JSON.stringify(two_crushers_bp))).toString('base64')}`;
+    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(two_crushers_text);
+
+    await openPage();
+    await click(header().getByText('Paste from Factorio'));
+    await waitFor(() => expect(within(issuesBox()!).getAllByRole('button', { name: 'Crusher' })).toHaveLength(2), SLOW);
+    expect(within(issuesBox()!).queryByRole('button', { name: /Show .*note/i })).toBeNull();
+});
+
+it('leaves a wired crusher out without a recipe question beside an ordinary machine so Generate stays on (with or without a saved recipe)', async () => {
+    for (const saved_recipe of ['carbonic-asteroid-crushing', undefined] as const) {
+        cleanup();
+        const bp = {
+            blueprint: {
+                item: 'blueprint',
+                version: 562949958139904,
+                entities: [
+                    at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'copper-cable' }),
+                    at(2, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+                    at(3, 'infinity-chest', 1.5, -1.5, { infinity_settings: { filters: [{ index: 1, name: 'copper-plate', quality: 'normal', count: 100, mode: 'exactly' }], remove_unfiltered_items: false } }),
+                    at(4, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+                    at(5, 'infinity-chest', 1.5, 4.5, { infinity_settings: { filters: [], remove_unfiltered_items: true } }),
+                    at(10, 'crusher', 8, 1.5, { control_behavior: { set_recipe: true }, ...(saved_recipe !== undefined && { recipe: saved_recipe }) }),
+                    at(11, 'constant-combinator', 11.5, 1.5),
+                ],
+                wires: [[10, 1, 11, 1]],
+            },
+        };
+        const text = `0${deflateSync(Buffer.from(JSON.stringify(bp))).toString('base64')}`;
+        vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(text);
+
+        await openPage();
+        await click(header().getByText('Paste from Factorio'));
+        await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+        expect(questionEl('circuit-recipe:')).toBeNull();
+        const show_notes = await waitFor(() => within(issuesBox()!).getByRole('button', { name: /Show .*note/i }), SLOW);
+        await click(show_notes);
+        await waitFor(() => expect(issuesBox()?.textContent).toContain('Crusher: not read: a circuit wire sets its recipe, so the site cannot tell what it makes.'), SLOW);
+    }
 });
