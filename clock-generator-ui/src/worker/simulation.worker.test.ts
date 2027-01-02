@@ -264,15 +264,24 @@ if (part === 'main') describe('Check for a blacklisted steel chest feeder', () =
         }
     });
 
-    it('passes when a steel chest has no feeder and the machine has its own iron plate supply', async () => {
+    it('refuses an emptied steel chest with no feeder clearly, and passes once its taker is removed too', async () => {
         const sample = blacklisted(['iron-plate']);
-        const config = ConfigSchema.parse({
+        const with_empty_chest = ConfigSchema.parse({
             ...sample,
             chests: [...sample.chests!, { id: 4, type: 'infinity-chest', item_filter: [{ item_name: fixtureItem("iron-plate"), request_count: 100 }] }],
             inserters: [...sample.inserters.filter(arm => arm.id !== 1),
                 { id: 5, source: { type: 'chest', id: 4 }, sink: { type: 'machine', id: 1 } }],
         });
-        expect(await validate(333, config)).toMatchObject({ type: 'validated' });
+        expect(await validate(333, with_empty_chest)).toMatchObject({
+            type: 'validation-failed',
+            requestId: 333,
+            message: 'Chest 1 is emptied, and nothing in the build puts items into it. Add an inserter, a drill or a recycler that fills it, or use an infinity chest that supplies its item.',
+        });
+        const without_empty_taker = ConfigSchema.parse({
+            ...with_empty_chest,
+            inserters: with_empty_chest.inserters.filter(arm => !(arm.source.type === 'chest' && arm.source.id === 1)),
+        });
+        expect(await validate(334, without_empty_taker)).toMatchObject({ type: 'validated' });
     });
 });
 

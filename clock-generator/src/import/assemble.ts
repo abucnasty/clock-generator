@@ -145,6 +145,7 @@ export function chosenPartOf(assembled: AssembledWhole, inputs: ImportInputs, da
                 paste_causes: whole.paste_causes,
                 ...(whole.ground_inserters && { ground_inserters: whole.ground_inserters }),
                 output_lines: whole.output_lines, output_lines_item: whole.output_lines_item,
+                ...(whole.unsourced_chests && { unsourced_chests: whole.unsourced_chests }),
                 ...(whole.fluid_topology && { fluid_topology: whole.fluid_topology }),
             },
         }),

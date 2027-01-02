@@ -239,9 +239,9 @@ export function lossFrom(clock: CheckedClock, start: CheckedStart, logger: Logge
         if (run.proven) {
             const loss = { start: start.build, clock_tick, expected_output_items, output_items_per_window_cycle: run.output_items_per_window_cycle };
             if (run.span_items < -FLOAT_ERROR) return loss;
-            // an export belt is let off the item of rounding that the long run lets it off
+            // the long run also names a belt for a bin more than a hand short, which the rest of the repeat can make good
             const repeat_ticks = run.cycle_window_cycles! * window_cycle_ticks;
-            const export_shortfalls = run.export_shortfalls?.filter(it => missingExportItems(it, repeat_ticks) > PROVEN_CYCLE_TOLERANCE + FLOAT_ERROR) ?? [];
+            const export_shortfalls = run.export_shortfalls?.filter(it => missingExportItems(it, repeat_ticks) > PROVEN_CYCLE_TOLERANCE) ?? [];
             if (export_shortfalls.length > 0) return { ...loss, export_shortfalls };
             logger.log(`Longer run ${at}: nothing is missing over the ${run.cycle_window_cycles} periods that repeat`);
             return null;

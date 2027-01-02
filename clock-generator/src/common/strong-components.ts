@@ -1,14 +1,14 @@
 /**
- * The loops of a planner graph and its one topological order (P3 1.3): Tarjan's strongly connected components over the
- * vertices (machines and drills whole, containers and lanes per item port), the condensation, and Kahn's order of it
- * with ties broken by registry order. Linear in vertices and arcs, but for the choice of the lowest ready component at
- * each step, linear in the ready ones: the graphs have a few hundred vertices at most.
+ * The loops of a directed graph and its one topological order: Tarjan's strongly connected components over the vertices,
+ * the condensation, and Kahn's order of it with ties broken by the order the vertices are given in. Linear in vertices
+ * and arcs, but for the choice of the lowest ready component at each step, linear in the ready ones: the graphs have a
+ * few hundred vertices at most.
  */
 
 /** An arc of one edge from a vertex it takes from to the vertex it drops into */
-export interface Arc {
-    readonly from: string;
-    readonly to: string;
+export interface Arc<Vertex = string> {
+    readonly from: Vertex;
+    readonly to: Vertex;
 }
 
 /** The strongly connected components of a graph, its loops among them, and the order of the condensed graph */
@@ -27,16 +27,16 @@ export interface Condensation {
  * Iterative Tarjan in completion order. Each component follows all its successors outside it.
  * Callers put the members of each component in their own order.
  */
-export function strongComponents(vertices: readonly string[], successors: ReadonlyMap<string, readonly string[]>): string[][] {
-    const index = new Map<string, number>();
-    const low = new Map<string, number>();
-    const stack: string[] = [];
-    const on_stack = new Set<string>();
-    const found: string[][] = [];
+export function strongComponents<Vertex>(vertices: readonly Vertex[], successors: ReadonlyMap<Vertex, readonly Vertex[]>): Vertex[][] {
+    const index = new Map<Vertex, number>();
+    const low = new Map<Vertex, number>();
+    const stack: Vertex[] = [];
+    const on_stack = new Set<Vertex>();
+    const found: Vertex[][] = [];
     for (const root of vertices) {
         if (index.has(root)) continue;
         // each frame: a vertex and how many of its successors it has gone through
-        const frames: { vertex: string; next: number }[] = [{ vertex: root, next: 0 }];
+        const frames: { vertex: Vertex; next: number }[] = [{ vertex: root, next: 0 }];
         index.set(root, index.size);
         low.set(root, index.get(root)!);
         stack.push(root);
@@ -63,8 +63,8 @@ export function strongComponents(vertices: readonly string[], successors: Readon
                 low.set(parent, Math.min(low.get(parent)!, low.get(frame.vertex)!));
             }
             if (low.get(frame.vertex) === index.get(frame.vertex)) {
-                const component: string[] = [];
-                let member: string;
+                const component: Vertex[] = [];
+                let member: Vertex;
                 do {
                     member = stack.pop()!;
                     on_stack.delete(member);
@@ -77,17 +77,17 @@ export function strongComponents(vertices: readonly string[], successors: Readon
     return found;
 }
 
-function partition(vertices: readonly string[], arcs: readonly Arc[]) {
-    const successors = new Map<string, string[]>();
+function partition<Vertex>(vertices: readonly Vertex[], arcs: readonly Arc<Vertex>[]) {
+    const successors = new Map<Vertex, Vertex[]>();
     for (const arc of arcs) {
         if (!successors.has(arc.from)) successors.set(arc.from, []);
         successors.get(arc.from)!.push(arc.to);
     }
     const rank = new Map(vertices.map((vertex, at) => [vertex, at]));
-    const byRank = (a: string, b: string) => rank.get(a)! - rank.get(b)!;
+    const byRank = (a: Vertex, b: Vertex) => rank.get(a)! - rank.get(b)!;
     const components = strongComponents(vertices, successors)
         .map(component => component.sort(byRank)).sort((a, b) => byRank(a[0], b[0]));
-    const component_of = new Map<string, number>();
+    const component_of = new Map<Vertex, number>();
     components.forEach((component, at) => component.forEach(vertex => component_of.set(vertex, at)));
     const to_itself = new Set(arcs.filter(arc => arc.from === arc.to).map(arc => arc.from));
     const loops = components.flatMap((component, at) => component.length > 1 || to_itself.has(component[0]) ? [at] : []);
@@ -96,10 +96,10 @@ function partition(vertices: readonly string[], arcs: readonly Arc[]) {
 }
 
 /** Directed loops, including self loops. Only compare the group numbers within one graph. */
-export function loopMembership(arcs: readonly Arc[]): ReadonlyMap<string, number> {
+export function loopMembership<Vertex>(arcs: readonly Arc<Vertex>[]): ReadonlyMap<Vertex, number> {
     const vertices = new Set(arcs.flatMap(({ from, to }) => [from, to]));
     const { components, loops } = partition([...vertices], arcs);
-    const group = new Map<string, number>();
+    const group = new Map<Vertex, number>();
     for (const index of loops) for (const vertex of components[index]) group.set(vertex, index);
     return group;
 }

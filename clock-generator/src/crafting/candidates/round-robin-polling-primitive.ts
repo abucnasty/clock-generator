@@ -13,7 +13,7 @@ import { OpenRange } from "../../data-types/open-range";
 import { Entity, type ReadableEntityRegistry } from "../../entities";
 import { mainProductRateOf, neverRefuses, traitsOf } from "../../entities/traits/traits-of";
 import { TargetProductionRate } from "../generate/target-production-rate";
-import { loopMembership } from "../graph/components";
+import { loopMembership } from "../../common/strong-components";
 import { OutputCyclePlan, plannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
 import { EntityTransferCountMap, outputPartsOf, outputPathOf, type SerializableTransferPlan } from "../sequence/cycle/swing-counts";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";

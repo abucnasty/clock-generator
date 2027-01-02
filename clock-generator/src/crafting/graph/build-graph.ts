@@ -9,7 +9,7 @@ import type {
     SharedVertex,
     TerminalKind,
 } from "../../data-types/planner-graph";
-import { Arc, condense } from "./components";
+import { Arc, condense } from "../../common/strong-components";
 
 /** The node every terminal edge goes on into: the build's outside */
 export const SINK = "sink";

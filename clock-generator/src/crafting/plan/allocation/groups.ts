@@ -9,7 +9,7 @@ import type { PlannerFacts } from "../../../data-types/planner-facts";
 import type { PlannerGraph } from "../../../data-types/planner-graph";
 import type { UnboundedSource } from "../../../data-types/build-plan";
 import { arcsOf, SINK } from "../../graph/build-graph";
-import type { Arc } from "../../graph/components";
+import type { Arc } from "../../../common/strong-components";
 import { isConstantSupplyOf, nodeKeyOf } from "../feasibility/demand";
 
 /** A group before its window cycles and utilization are planned */

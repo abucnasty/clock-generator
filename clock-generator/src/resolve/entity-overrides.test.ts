@@ -45,6 +45,24 @@ const configOf = (read: LayoutBuildRead) => {
     return read.config;
 };
 
+/** Config assembled from a partial read whose only blocker is an unsourced container. */
+const unsourcedConfigOf = (read: LayoutBuildRead, entity_number: number, reason?: "empty-silo") => {
+    const expected = { entity_number, kind: "sourced" as const, ...(reason !== undefined && { reason }) };
+    expect(read.status).toBe("partial");
+    expect(read.build.unsourced_chests).toEqual([expected]);
+    if (read.status === "partial") {
+        expect(read.missing).toEqual([{ kind: "unsourced-chest", chest: expected }]);
+    }
+    return ConfigSchema.parse({
+        setpoint: { item: PLATE, items_per_second: 1, copies: 1 },
+        machines: read.build.machines,
+        belts: read.build.belts,
+        chests: read.build.chests,
+        inserters: read.build.inserters,
+        ...(read.build.drills.length > 0 && { drills: { configs: read.build.drills } }),
+    });
+};
+
 const outcomeOf = (read: LayoutBuildRead) => ({
     build: read.build,
     questions: read.questions,
@@ -202,8 +220,9 @@ describe("vehicle and silo contents find starting fuels without acting as a stea
         expect(unusedOf(stocked_read)).toEqual([]);
         expect(stocked_read.questions).toEqual([]);
         expect(chestByNumber(stocked_read, 50)).toMatchObject({ type: "car", contents: [{ slot: 1, item: COAL, count: 5 }] });
-        expect(fuelReachesMachine(configOf(stocked_read), furnace_id, COAL)).toBe(true);
-        expect(machineFuelOf(machineByNumber(stocked_read, 1)!, configOf(stocked_read))).toEqual(COAL);
+        const stocked_config = unsourcedConfigOf(stocked_read, 50);
+        expect(fuelReachesMachine(stocked_config, furnace_id, COAL)).toBe(true);
+        expect(machineFuelOf(machineByNumber(stocked_read, 1)!, stocked_config)).toEqual(COAL);
         // Contents do not raise the suggested rate above the stone furnace's own output rate.
         expect(stocked_read.build.suggested_target?.target.items_per_second).toEqual(base.build.suggested_target?.target.items_per_second);
 
@@ -235,8 +254,9 @@ describe("vehicle and silo contents find starting fuels without acting as a stea
         const read = readOf(stocked);
         expect(unusedOf(read)).toEqual([]);
         expect(read.questions).toEqual([]);
-        expect(fuelReachesMachine(configOf(read), machineByNumber(read, 1)!.id, COAL)).toBe(true);
-        expect(machineFuelOf(machineByNumber(read, 1)!, configOf(read))).toEqual(COAL);
+        const config = unsourcedConfigOf(read, 50);
+        expect(fuelReachesMachine(config, machineByNumber(read, 1)!.id, COAL)).toBe(true);
+        expect(machineFuelOf(machineByNumber(read, 1)!, config)).toEqual(COAL);
 
         // An unrelated car holding coal with no inserter taking from it answers no open question on the belt.
         const with_extra = editBelt(savedBlueprinted([...entities, at(60, "car", 30.5, 30.5, { orientation: 0 })], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } }), 31, { lane_1: { item: null } });
@@ -254,8 +274,9 @@ describe("vehicle and silo contents find starting fuels without acting as a stea
         const direct_stored = savedBlueprinted(direct, { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
         const direct_read = readOf(edit(direct_stored, 50, { contents: [{ slot: 1, item: COAL, count: 5 }] }));
         expect(unusedOf(direct_read)).toEqual([]);
-        expect(fuelReachesMachine(configOf(direct_read), machineByNumber(direct_read, 1)!.id, COAL)).toBe(false);
-        expect(machineFuelOf(machineByNumber(direct_read, 1)!, configOf(direct_read))).toEqual(WOOD);
+        const direct_config = unsourcedConfigOf(direct_read, 50);
+        expect(fuelReachesMachine(direct_config, machineByNumber(direct_read, 1)!.id, COAL)).toBe(false);
+        expect(machineFuelOf(machineByNumber(direct_read, 1)!, direct_config)).toEqual(WOOD);
 
         const belted = [
             at(50, "car", -0.5, -1.5, { orientation: 0 }),
@@ -287,8 +308,9 @@ describe("vehicle and silo contents find starting fuels without acting as a stea
         const coal_read = readOf(edit(stored, 26, { contents: [{ item: COAL, count: 5 }] }));
         expect(unusedOf(coal_read)).toEqual([]);
         expect(coal_read.questions).toEqual([]);
-        expect(fuelReachesMachine(configOf(coal_read), machineByNumber(coal_read, 1)!.id, COAL)).toBe(true);
-        expect(machineFuelOf(machineByNumber(coal_read, 1)!, configOf(coal_read))).toEqual(COAL);
+        const coal_config = unsourcedConfigOf(coal_read, 26, "empty-silo");
+        expect(fuelReachesMachine(coal_config, machineByNumber(coal_read, 1)!.id, COAL)).toBe(true);
+        expect(machineFuelOf(machineByNumber(coal_read, 1)!, coal_config)).toEqual(COAL);
 
         // Rocket fuel is an ingredient of rocket-part so it stays in the silo's input slots.
         const ingredient_read = readOf(edit(stored, 26, { contents: [{ item: ROCKET_FUEL, count: 5 }] }));
@@ -624,22 +646,23 @@ describe("furnace settling and stated contents replacing slot filters", () => {
         const wood_filtered = carBeltBuild({ trunk_inventory: { filters: [{ index: 1, name: "wood", quality: "normal", comparator: "=" }] } });
         const coal_stated = readOf(edit(wood_filtered, 50, { contents: [{ slot: 2, item: COAL, count: 5 }] }));
         expect(coal_stated.questions).toEqual([]);
-        expect(machineFuelOf(machineByNumber(coal_stated, 1)!, configOf(coal_stated))).toEqual(COAL);
+        expect(machineFuelOf(machineByNumber(coal_stated, 1)!, unsourcedConfigOf(coal_stated, 50))).toEqual(COAL);
         // Clearing restores the slot filter as source.
         const wood_cleared = readOf(edit(edit(wood_filtered, 50, { contents: [{ slot: 2, item: COAL, count: 5 }] }), 50, { contents: undefined }));
-        expect(machineFuelOf(machineByNumber(wood_cleared, 1)!, configOf(wood_cleared))).toEqual(WOOD);
+        expect(machineFuelOf(machineByNumber(wood_cleared, 1)!, unsourcedConfigOf(wood_cleared, 50))).toEqual(WOOD);
 
         // Slot 1 filtered to coal, contents: [], no incoming feed -> matches unfiltered empty car (no coal).
         const bare_read = readOf(carBeltBuild());
         const coal_filtered = carBeltBuild({ trunk_inventory: { filters: [{ index: 1, name: "coal", quality: "normal", comparator: "=" }] } });
-        expect(machineFuelOf(machineByNumber(readOf(coal_filtered), 1)!, configOf(readOf(coal_filtered)))).toEqual(COAL);
+        const coal_filtered_read = readOf(coal_filtered);
+        expect(machineFuelOf(machineByNumber(coal_filtered_read, 1)!, unsourcedConfigOf(coal_filtered_read, 50))).toEqual(COAL);
         const empty_filtered = readOf(edit(coal_filtered, 50, { contents: [] }));
         expect(empty_filtered.questions).toEqual(bare_read.questions);
         expect(empty_filtered.status).toBe(bare_read.status);
         expect(empty_filtered.build.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient))).not.toContainEqual(COAL);
         // Clearing restores coal from the slot filter.
         const restored_coal = readOf(edit(edit(coal_filtered, 50, { contents: [] }), 50, { contents: undefined }));
-        expect(machineFuelOf(machineByNumber(restored_coal, 1)!, configOf(restored_coal))).toEqual(COAL);
+        expect(machineFuelOf(machineByNumber(restored_coal, 1)!, unsourcedConfigOf(restored_coal, 50))).toEqual(COAL);
 
         // Slot 1 filtered to coal, contents: [], inserter puts coal in -> coal comes from the inserter.
         const fed_filtered = carBeltBuild(
@@ -1127,8 +1150,9 @@ describe("shared unknown-feed rule table", () => {
         const stated = readOf(edit(stored, 50, { contents: coal }));
         expect(outcomeOf(stated)).toEqual(outcomeOf(unstated));
         expect(unusedOf(stated)).toEqual([...unusedOf(unstated), { entity_number: 50, field: "contents" }]);
-        expect(fuelReachesMachine(configOf(stated), machineByNumber(stated, 1)!.id, COAL)).toBe(false);
-        expect(machineFuelOf(machineByNumber(stated, 1)!, configOf(stated))).toEqual(WOOD);
+        const stated_config = unsourcedConfigOf(stated, 60);
+        expect(fuelReachesMachine(stated_config, machineByNumber(stated, 1)!.id, COAL)).toBe(false);
+        expect(machineFuelOf(machineByNumber(stated, 1)!, stated_config)).toEqual(WOOD);
     });
 
     it("preserves a separate known incoming feed when unused contents are ignored behind an unknown feed", () => {
