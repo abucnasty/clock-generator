@@ -180,7 +180,7 @@ export function solveFlows(
             }
             const brought = chest.get(src.entity_number);
             if (statedActive(src.entity_number)) return new ItemSet([...statedContents(src.entity_number), ...(brought ?? [])]);
-            return brought ?? null;
+            return brought ?? (incoming.has(src.entity_number) || supply.when_empty === "closed-slots" ? new ItemSet() : null);
         }
         return world.piece(src.entity_number) ? beltItems(src.entity_number) : null;
     };
@@ -254,9 +254,12 @@ export function solveFlows(
         }
         return from_requester || candidates === null ? candidates : new ItemSet([...candidates].filter((x) => lets(ins, x)));
     };
+    const unknownFeed = (ins: Inserter): boolean => handItems(ins) === null || (ins.source?.target === "chest"
+        && whitelist(ins.n) === null && containerSupply(ins.source.entity_number).kind === "sourced"
+        && !belt_chest_set.has(ins.source.entity_number) && !statedActive(ins.source.entity_number) && !(chest.get(ins.source.entity_number)?.size));
     const hasUnknownFeed = (n: number): boolean => inserters.some(ins =>
         ins.sink?.target === "chest" && ins.sink.entity_number === n
-        && (wired_arms.has(ins.n) || (!(ins.source !== null && stated_reaches.get(n)?.has(ins.source.entity_number) === true) && handItems(ins) === null)));
+        && (wired_arms.has(ins.n) || (!(ins.source !== null && stated_reaches.get(n)?.has(ins.source.entity_number) === true) && unknownFeed(ins))));
 
     /** Items made here whose known drops reach a pickup into a machine here. Answers alone are not a drop. */
     const internalItems = (): ItemSet => {
@@ -534,6 +537,7 @@ export function solveFlows(
     // lane of its line is answered or filled, or a known drop feeds the line, and no unread feed, wired drop or drill
     // not yet answered reaches it
     const unread_fed = new Set<string>();
+    const empty_drop = new Set<string>();
     const possible_drops = new Map<string, ItemSet>();
     const beltKnown = (piece: number): boolean => {
         const line = line_of_at.get(piece);
@@ -557,11 +561,15 @@ export function solveFlows(
             const piece = world.piece(ins.sink.entity_number);
             const hand = handItems(ins);
             if (!piece || (hand && hand.size === 1)) continue;
-            if (hand?.size === 0 && noFeed(ins)) continue;
+            const landing = world.laneOfDrop(ins.drop, piece, ins.mirror);
+            const drop_lanes = landing ? [landing.line] : PHYSICAL_LANES;
+            if (hand?.size === 0) {
+                for (const l of drop_lanes) walkLane(piece, l, empty_drop, () => {});
+                if (noFeed(ins)) continue;
+            }
             counted.add(ins.n);
             grew = true;
-            const landing = world.laneOfDrop(ins.drop, piece, ins.mirror);
-            for (const l of landing ? [landing.line] : PHYSICAL_LANES) {
+            for (const l of drop_lanes) {
                 walkLane(piece, l, unread_fed, () => {});
                 if (!hand?.size) continue;
                 walkLane(piece, l, new Set(), key => {
@@ -660,7 +668,7 @@ export function solveFlows(
 
     const { fills, conflicts, lanes, unread, questions, mixed_lanes, proven_lane_feeds, offered_lane_answers, settled_lanes, settled_outlets } = classifyReadLines(ctx, {
         applied, rejected, lane, dropped, upstream_stated, upstream_empty, possible_drops, proven_feeds, known_feeds, tags,
-        unread_fed, drill_reach, fit_ingredients, ingredients, sinkAccepts, handItems, waitsForDrill,
+        unread_fed, empty_drop, drill_reach, fit_ingredients, ingredients, sinkAccepts, handItems, waitsForDrill,
     });
     for (const r of recyclers) if (r.mirrored) unread.push({ code: "mirrored-recycler", entity_number: r.entity_number });
     // a belt whose lane is still asked or waits for a drill, or whose lane with no answer or fill is fed what the flows

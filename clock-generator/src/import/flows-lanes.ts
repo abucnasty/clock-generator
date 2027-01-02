@@ -152,6 +152,7 @@ export interface ClassifyReadLinesState {
     known_feeds: ReadonlyMap<string, ItemMap<LaneFeedConflict>>;
     tags: ReadonlyMap<string, Set<Tag>>;
     unread_fed: ReadonlySet<string>;
+    empty_drop: ReadonlySet<string>;
     drill_reach: ReadonlySet<string>;
     fit_ingredients: ReadonlyMap<number, ItemSet>;
     ingredients: (n: number) => ItemSet | null;
@@ -178,7 +179,7 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
     } = ctx;
     const {
         applied, rejected, lane, dropped, upstream_stated, upstream_empty, possible_drops, proven_feeds, known_feeds, tags,
-        unread_fed, drill_reach, fit_ingredients, ingredients, sinkAccepts, handItems, waitsForDrill,
+        unread_fed, empty_drop, drill_reach, fit_ingredients, ingredients, sinkAccepts, handItems, waitsForDrill,
     } = state;
     type Inserter = FlowInserter;
     /**
@@ -435,7 +436,7 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
                     items = takers;
                     source = "takers";
                     outside_feed = true;
-                } else if (fed) {
+                } else if (fed || (!unresolved_feed && !outside_paths.has(key) && read_drop_at.some(p => empty_drop.has(laneKey(p, 3 - l))))) {
                     items = new ItemSet();
                     source = "other-lane";
                 } else if (loader_item && !filtered_silo && other_answer === undefined) {

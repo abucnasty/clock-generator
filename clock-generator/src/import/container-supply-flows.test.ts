@@ -215,4 +215,81 @@ describe("recipe finder container supply rules", () => {
         expect(build.questions.map(q => q.key)).toEqual(["lane-item:20:1", "lane-item:20:2"]);
         expect(build.unsourced_chests).toBeUndefined();
     });
+
+    it("does not invent phantom items from a taker's whitelist regardless of inserter entity numbering", () => {
+        const multiWhitelist = (...names: string[]): Raw => ({
+            use_filters: true,
+            filter_mode: "whitelist",
+            filters: names.map((name, index) => slotFilter(index + 1, name)),
+        });
+
+        // 1. iron-ore -> feeder -> car (iron-ore filter + free slots) -> taker(copper-ore, iron-ore) -> steel-chest -> furnace
+        for (const [feeder_id, taker_id] of [[2, 4], [4, 2]] as const) {
+            const build = importOf(encode(blueprintOf([
+                infinityChest(1, 0.5, 1.5, [{ name: "iron-ore", count: 100, mode: "at-least" }]),
+                at(feeder_id, "stack-inserter", 1.5, 1.5, EAST),
+                at(3, "car", 3.5, 1.5, { orientation: 0, trunk_inventory: { filters: [slotFilter(1, "iron-ore")] } }),
+                at(taker_id, "stack-inserter", 5.5, 1.5, { ...EAST, ...multiWhitelist("copper-ore", "iron-ore") }),
+                at(5, "steel-chest", 6.5, 1.5),
+                at(6, "stack-inserter", 7.5, 1.5, EAST),
+                at(7, "electric-furnace", 9.5, 1.5),
+                at(8, "stack-inserter", 11.5, 1.5, EAST),
+                infinityChest(9, 12.5, 1.5, [], true),
+            ])));
+            expect(build.machines.map(m => m.recipe.name), `feeder=${feeder_id} taker=${taker_id}`).toEqual(["iron-plate"]);
+            expect(build.notes.filter(n => n.code === "chest:item-unknown"), `feeder=${feeder_id} taker=${taker_id}`).toEqual([]);
+        }
+
+        // 2. iron-ore -> feeder -> car -> copper-only taker directly into furnace
+        for (const [feeder_id, taker_id] of [[2, 4], [4, 2]] as const) {
+            const build = importOf(encode(blueprintOf([
+                infinityChest(1, 0.5, 1.5, [{ name: "iron-ore", count: 100, mode: "at-least" }]),
+                at(feeder_id, "stack-inserter", 1.5, 1.5, EAST),
+                at(3, "car", 3.5, 1.5, { orientation: 0 }),
+                at(taker_id, "stack-inserter", 5.5, 1.5, { ...EAST, ...whitelist("copper-ore") }),
+                at(7, "electric-furnace", 7.5, 1.5),
+                at(8, "stack-inserter", 9.5, 1.5, EAST),
+                infinityChest(9, 10.5, 1.5, [], true),
+            ])));
+            expect(build.machines, `direct feeder=${feeder_id} taker=${taker_id}`).toEqual([]);
+        }
+
+        // 3. iron-ore -> feeder -> car -> copper-only taker -> belt -> furnace
+        for (const [feeder_id, taker_id] of [[2, 4], [4, 2]] as const) {
+            const build = importOf(encode(blueprintOf([
+                infinityChest(1, 0.5, 1.5, [{ name: "iron-ore", count: 100, mode: "at-least" }]),
+                at(feeder_id, "stack-inserter", 1.5, 1.5, EAST),
+                at(3, "car", 3.5, 1.5, { orientation: 0 }),
+                at(taker_id, "stack-inserter", 5.5, 1.5, { ...EAST, ...whitelist("copper-ore") }),
+                ...beltsNorth(10, 6.5, 3.5, 4),
+                at(6, "stack-inserter", 7.5, 1.5, EAST),
+                at(7, "electric-furnace", 9.5, 1.5),
+                at(8, "stack-inserter", 11.5, 1.5, EAST),
+                infinityChest(9, 12.5, 1.5, [], true),
+            ])));
+            expect(build.machines, `belted feeder=${feeder_id} taker=${taker_id}`).toEqual([]);
+        }
+    });
+
+    it("refuses slots-reject and non-supplying containers through Check without mixed-stack belt noise", () => {
+        const all_copper = Array.from({ length: 80 }, (_, index) => slotFilter(index + 1, "copper-plate"));
+        const checkMsg = (container: RawEntity, out_x: number) => {
+            const build = importOf(encode(blueprintOf([
+                infinityChest(1, 1.5, 0.5, [{ name: "iron-plate", count: 100, mode: "exactly" }], true),
+                at(2, "bulk-inserter", 2.5, 0.5, { direction: 12 }),
+                container,
+                at(4, "bulk-inserter", out_x, 0.5, { direction: 12 }),
+                at(5, "transport-belt", out_x + 1, 0.5, { direction: 4 }),
+                at(6, "transport-belt", out_x + 2, 0.5, { direction: 4 }),
+                at(7, "bulk-inserter", out_x + 1, 1.5, { direction: 0 }),
+                at(8, "assembling-machine-2", out_x + 1, 3.5, { recipe: "iron-gear-wheel" }),
+                at(9, "bulk-inserter", out_x + 1, 5.5, { direction: 0 }),
+                at(10, "steel-chest", out_x + 1, 6.5),
+            ])));
+            const cfg = ConfigSchema.parse(pasteConfigOf(build, GEAR_SETPOINT));
+            try { assertBuildChecks(cfg); return null; } catch (error) { return error instanceof Error ? error.message : String(error); }
+        };
+        expect(checkMsg(at(3, "car", 4, 0, { orientation: 0, trunk_inventory: { filters: all_copper } }), 5.5)).toMatch(/its open slots accept nothing that is brought/);
+        expect(checkMsg(infinityChest(3, 3.5, 0.5, [], true), 4.5)).toMatch(/its settings supply nothing/);
+    });
 });

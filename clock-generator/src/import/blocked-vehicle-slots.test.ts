@@ -7,7 +7,6 @@ import path from "node:path";
 import * as pako from "pako";
 import { describe, expect, it } from "vitest";
 import { pasteConfigOf } from "../../tests/import/paste-clock/paste-clock-helpers";
-import { unsourcedContainersProblem } from "../config/container-supply";
 import { ConfigSchema } from "../config/schema";
 import { BLOCKED_SLOT_MARKERS } from "../config/slot-markers";
 import { assertBuildChecks } from "../crafting/plan/unclocked-run-build";
@@ -162,7 +161,7 @@ describe("blocked vehicle slots during item-flow import", () => {
             const all_blocked = Array.from({ length: 80 }, (_, index) => slotFilter(index + 1, marker));
             const build = imported(plateVehicleToGear("car", all_blocked));
             expect(build.unsourced_chests).toEqual([{ entity_number: 3, kind: "sourced", reason: "closed-slots" }]);
-            expect(unsourcedContainersProblem(ConfigSchema.parse(pasteConfigOf(build, GEAR_SETPOINT)))).toBe(
+            expect(checkOf(build)).toBe(
                 "Car 2 is emptied, but all of its slots are closed so nothing can enter it. Open at least one slot, or remove the inserter that empties it.",
             );
         });
@@ -183,7 +182,7 @@ describe("blocked vehicle slots during item-flow import", () => {
         it("refuses red bar at 0 even when supplied with iron plates", () => {
             const build = imported(plateVehicleToGear("cargo-wagon", [], 0));
             expect(build.unsourced_chests).toEqual([{ entity_number: 3, kind: "sourced", reason: "closed-slots" }]);
-            expect(unsourcedContainersProblem(ConfigSchema.parse(pasteConfigOf(build, GEAR_SETPOINT)))).toBe(
+            expect(checkOf(build)).toBe(
                 "Cargo wagon 2 is emptied, but all of its slots are closed so nothing can enter it. Open at least one slot, or remove the inserter that empties it.",
             );
         });
