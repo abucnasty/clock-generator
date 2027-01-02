@@ -204,8 +204,8 @@ describe('placed chest filter edits preserve untouched record data byte for byte
         }]);
         expect(chestInfinityRowsOf(build, 1)).toEqual({
             rows: [
-                { row: 0, item: itemRef('iron-plate'), count: 50 },
-                { row: 1, item: itemRef('copper-plate', 'rare'), count: 10 },
+                { row: 0, item: itemRef('iron-plate'), count: 50, mode: 'exactly' },
+                { row: 1, item: itemRef('copper-plate', 'rare'), count: 10, mode: 'at-most' },
             ],
             ignored: [],
             remove_unfiltered_items: true,
@@ -329,7 +329,7 @@ describe('placed chest filter edits preserve untouched record data byte for byte
             },
         }]);
         expect(chestInfinityRowsOf(build, 1)).toEqual({
-            rows: [{ row: 1, item: itemRef('copper-plate'), count: 50 }],
+            rows: [{ row: 1, item: itemRef('copper-plate'), count: 50, mode: 'at-least' }],
             ignored: [{ row: 0, item: 'iron-plate', quality: 'quality-unknown', count: 10 }],
             remove_unfiltered_items: false,
         });

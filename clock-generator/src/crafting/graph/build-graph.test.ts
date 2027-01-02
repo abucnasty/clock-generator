@@ -454,12 +454,13 @@ describe("the planner graph of hand-made facts", () => {
     });
 
     it("builds from planner facts and shared item values without importing simulator modules", () => {
-        for (const file of ["build-graph.ts", "components.ts", "snapshot.ts", "invariants.ts"]) {
+        const shared = ["../../data/item-ref", "../../common/strong-components"];
+        for (const file of ["build-graph.ts", "../../common/strong-components.ts", "snapshot.ts", "invariants.ts"]) {
             const source = fs.readFileSync(path.join(__dirname, file), "utf8");
             // an import written over several lines too
             const imports = [...source.matchAll(/^import\s+(type\s+)?[\s\S]*?\s+from\s+"([^"]+)";/gm)];
             expect(imports.length, file).toBe((source.match(/^import\b/gm) ?? []).length);
-            expect(imports.filter(([, type, from]) => type === undefined && !from.startsWith("./") && from !== "../../data/item-ref"), file).toEqual([]);
+            expect(imports.filter(([, type, from]) => type === undefined && !from.startsWith("./") && !shared.includes(from)), file).toEqual([]);
         }
     });
 });

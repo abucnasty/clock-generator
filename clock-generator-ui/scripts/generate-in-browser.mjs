@@ -695,7 +695,8 @@ async function onDefaultSimulator(browser, url, sample, example, server) {
         await page.goto(url);
         await pickExample(page, example);
         await page.getByRole('button', { name: 'Generate', exact: true }).click();
-        await page.getByRole('button', { name: 'Copy blueprint' }).waitFor();
+        // Layout electromagnetic can exceed the 180 s default on a slow runner (the CI job has 20 min).
+        await page.getByRole('button', { name: 'Copy blueprint' }).waitFor({ timeout: 6 * 60_000 });
         await page.waitForFunction(() => window.__generationFinished);
         const results = await page.evaluate(() => window.__generated);
         const reference = readCommittedJson(new URL(`../src/test/worker-reference/${sample}.json.zst`, import.meta.url));
@@ -896,8 +897,18 @@ async function startsGeneration(page) {
     page.setDefaultTimeout(TIMEOUT_MS);
     // Configure's card with the examples, which a page without a build shows by itself
     await ensureToggle(page, page.getByRole('button', { name: 'Configure', exact: true }), 'aria-pressed', 'true');
-    await page.getByRole('button', { name: 'More options' }).click();
-    await page.getByRole('menuitem', { name: 'Getting started' }).click();
+    await settle(page);
+    const tryExample = page.getByRole('button', { name: 'Try an example' });
+    for (let attempt = 0; attempt < 2; attempt++) {
+        await page.getByRole('button', { name: 'More options' }).click();
+        await page.getByRole('menuitem', { name: 'Getting started' }).click();
+        if (await tryExample.waitFor({ state: 'visible', timeout: 2_000 }).then(() => true, () => false)) break;
+        if (attempt === 0) {
+            console.log('  startsGeneration retry: Getting started did not show Try an example after the first click');
+            await page.keyboard.press('Escape');
+            await settle(page);
+        }
+    }
     await pickExample(page, RESULTS_EXAMPLE);
     await page.getByRole('button', { name: 'Generate', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('[role="progressbar"][aria-label="Generating clocks"][aria-valuenow]')

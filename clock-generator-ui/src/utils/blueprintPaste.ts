@@ -1,4 +1,4 @@
-import { isItemQuality, itemLabel as defaultItemLabel, type ItemRef, entityLabel, laneStack } from "clock-generator/light";
+import { containerSupplyMessage, isItemQuality, itemLabel as defaultItemLabel, type ItemRef, entityLabel, laneStack } from "clock-generator/light";
 import type { ImportBuild, ImportCutLane, ImportEntity, ImportNote, ImportProblem, ImportQuestion, NoteCode, OutputEndAnswer, ResearchBonuses } from 'clock-generator/browser';
 import { beltLaneLabel, entityLabelIn, nameInSentence, sentenceStart } from './entityLabel';
 import { asksCopyOffset, copyOffsetShown } from './copyOffset';
@@ -343,6 +343,7 @@ export const IMPORT_CAUSE_WORDS = {
     },
     layoutAutomaticSilo: (name: string) =>
         `${name} is set to "Automatic requests from space platforms", so inserters and mining drills cannot load its cargo. Uncheck "Automatic requests from space platforms" in its settings.`,
+    unsourcedChest: containerSupplyMessage,
     missingCircuitRecipe: (number: number) =>
         `${entityLabel('machine', number)} gets its recipe from the circuit network. Choose a fixed recipe for the model.`,
 } as const;

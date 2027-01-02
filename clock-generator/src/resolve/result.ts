@@ -14,6 +14,7 @@ import {
     type RequesterBlocker,
     type SiloBlocker,
     type StatedContradiction,
+    type UnsourcedChest,
 } from "../import/outcome";
 import { NO_CALCULATED, type AssemblyMarks, type CalculatedValue, type StatedMark, type StatedValueState } from "../import/stated-marks";
 
@@ -91,6 +92,7 @@ export type ReadMissing =
     | { kind: "missing-circuit-recipe"; entity_number: number }
     | { kind: "requester-blocker"; blocker: RequesterBlocker }
     | { kind: "silo-blocker"; blocker: SiloBlocker }
+    | { kind: "unsourced-chest"; chest: UnsourcedChest }
     | { kind: "paste-cause"; cause: ImportBuild["paste_causes"][number] }
     | { kind: "stated-contradiction"; contradiction: StatedContradiction };
 
@@ -346,6 +348,7 @@ export function missingOf(
     for (const entity_number of build.missing_circuit_recipes ?? []) missing.push({ kind: "missing-circuit-recipe", entity_number });
     for (const blocker of build.requester_blockers ?? []) missing.push({ kind: "requester-blocker", blocker });
     for (const blocker of build.silo_blockers ?? []) missing.push({ kind: "silo-blocker", blocker });
+    for (const chest of build.unsourced_chests ?? []) missing.push({ kind: "unsourced-chest", chest });
     for (const cause of build.paste_causes) missing.push({ kind: "paste-cause", cause });
     for (const contradiction of build.stated_contradictions ?? []) missing.push({ kind: "stated-contradiction", contradiction });
     return missing;

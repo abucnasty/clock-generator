@@ -1,5 +1,6 @@
 /** The types of the import's one interface, and the codes of its questions and notes */
 import type { ItemQuality, ItemRef, RecipeRef } from "../data/item-ref";
+import type { ContainerSupplyReason } from "../config/chest-filters";
 import type { BeltConfig, ChestConfig } from "../config/schema";
 import type { InserterConfig, MachineConfiguration, MiningDrillConfig } from "../config";
 import type { ResearchBlock } from "../config/research-block";
@@ -589,7 +590,15 @@ export interface ImportWhole {
     /** The whole paste's own output lines and the item they were walked for (see `ImportBuild`) */
     output_lines: OutputLines | null;
     output_lines_item: ItemRef | null;
+    unsourced_chests?: UnsourcedChest[];
     fluid_topology?: ImportBuild["fluid_topology"];
+}
+
+export interface UnsourcedChest {
+    entity_number: number;
+    kind: "sourced" | "nothing";
+    reason?: ContainerSupplyReason;
+    source_entity?: number;
 }
 
 export type RequesterBlocker = { entity_number: number } & (
@@ -630,6 +639,8 @@ export interface ImportBuild {
     requester_blockers?: RequesterBlocker[];
     /** Rocket silos of this selection whose cargo the build cannot load, by entity number; absent where there is none */
     silo_blockers?: SiloBlocker[];
+    /** Containers of this selection that inserters empty and that have no supply, by entity number; absent where there is none */
+    unsourced_chests?: UnsourcedChest[];
     /** The five lists, in the configuration's own types, each sorted by id. In a saved build each is in the order of the entity numbers, whatever the ids are. */
     machines: MachineConfiguration[];
     drills: MiningDrillConfig[];

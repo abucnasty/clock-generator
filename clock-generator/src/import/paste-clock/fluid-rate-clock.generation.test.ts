@@ -446,10 +446,9 @@ describe("a molten setpoint through a passive caster pool", () => {
         const config = await parseConfig(JSON.stringify(buildConfig(metal)));
         const constrained = { ...config, chests: config.chests?.map(chest =>
             chest.id === 2 && chest.type === "infinity-chest" ? { ...chest, item_filter: [] } : chest) };
-        expect(() => validateConfig(constrained, { logger: quiet })).toThrow(expect.objectContaining({
-            name: "InserterCoverageError",
-            message: `Missing inserter coverage (1 issue):\n  - Machine 1 (${metal}-ore-melting): missing input inserter for 'calcite'`,
-        }));
+        expect(() => validateConfig(constrained, { logger: quiet })).toThrow(
+            "Infinity chest 2 is emptied, and nothing in the build puts items into it. Set an item with a count above 0, or feed it from a belt pickup.",
+        );
     });
 
     it.each(["iron", "copper"] as const)("keeps the assumed %s rate for a stub pipe without a consumer", async metal => {

@@ -17,6 +17,7 @@ import {
     isRocketSilo,
     type InfinityChestFormData,
 } from '@/utils/configForm/formData';
+import { chestLabel, nameInSentence } from '@/utils/entityLabel';
 import { shownSlotFilter } from '@/utils/containerSlotFilters';
 import { formatNumberText } from '@/utils/numberText';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
@@ -416,15 +417,28 @@ export function ContainerGeneralTab({ entity }: { entity: EditorEntity }) {
     return entity.kind === 'chest' ? <ChestGeneralBody entity={entity} /> : null;
 }
 
+function sourceNameOf(source_entity: EditorEntity | undefined, itemLabel: (item: string) => string): string {
+    if (source_entity === undefined) return 'its source';
+    if (source_entity.kind === 'chest' && source_entity.id !== null) {
+        return source_entity.prototype === 'infinity-chest'
+            ? `Infinity chest ${source_entity.id}`
+            : chestLabel({ id: source_entity.id, type: source_entity.prototype });
+    }
+    return source_entity.label ?? `the ${nameInSentence(itemLabel(source_entity.prototype))}`;
+}
+
 function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
-    const { build, edit, edit_data, facts, view } = useBuildEditor();
+    const { build, edit, edit_data, entities, facts, view } = useBuildEditor();
     const { item_names_composite } = useConfigurationState();
+    const { itemLabel } = useGameNames();
     const stack_sizes = useItemStackSizes();
     const disabled = view === 'diagram';
     const category = containerCategoryOf(entity.prototype);
     const max_slots = prototypeSlotCountOf(entity.prototype, entity.quality, edit_data);
     const unused = unusedChestFieldsOf(entity, facts);
     const is_unsupplied = facts.unsupplied_chests.has(entity.entity_number);
+    const unsourced_chest = facts.unsourced_chest_of?.get(entity.entity_number)
+        ?? facts.blockers.unsourced_chests.find(entry => entry.entity_number === entity.entity_number);
     const is_loader_fed = facts.loader_fed_chests.has(entity.entity_number);
     const is_circuit_requests = facts.circuit_requests.has(entity.entity_number);
     const known_items = useMemo(() => {
@@ -466,19 +480,41 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
     const non_normal_inferred = inferred_buffer_item !== null && inferred_buffer_item.quality !== 'normal';
     const can_requester = canSwitchToRequester(entity.prototype);
     const can_infinity = canSwitchToInfinity(entity.prototype);
-    const unsupplied_text = is_loader_fed
-        ? (can_infinity
-            ? 'A loader fills this chest, which is not modelled as a supply in the clock. Replace the loader with an incoming inserter, drill, or recycler, or change Type to an infinity chest with stock above 0.'
-            : 'A loader fills this chest, which is not modelled as a supply in the clock. Replace the loader with an incoming inserter, drill, or recycler.')
-        : category === 'requester'
-            ? 'Inserters take from it, and it has no active requested item or incoming supply. Add a requested item, or add an incoming inserter, drill, or recycler.'
-            : category === 'infinity'
-                ? 'Inserters take from it, and no filter maintains stock above 0. Set a stock above 0, or add an incoming supply.'
-                : can_requester && !non_normal_inferred
-                    ? 'Inserters take from it, and nothing puts items in. Add an incoming inserter, drill, or recycler, or change Type to a requester chest and add a requested item.'
-                    : can_requester && non_normal_inferred
-                        ? 'Inserters take from it, and nothing puts items in. A requester chest can only supply normal-quality items in this clock. Add an incoming inserter, drill, or recycler, or change Type to an infinity chest with stock above 0.'
-                        : 'Inserters take from it, and nothing puts items in. Add an incoming inserter, drill, or recycler to supply it.';
+    const has_at_most_rows = infinity_rows?.rows.some(entry => entry.mode === 'at-most') === true;
+    const source_name = unsourced_chest?.source_entity === undefined
+        ? 'its source'
+        : sourceNameOf(entities.find(entry => entry.entity_number === unsourced_chest.source_entity), itemLabel);
+    const unsupplied_text = unsourced_chest?.reason === 'closed-slots'
+        ? 'Inserters take from it, but all of its slots are closed so nothing can enter it. Open at least one slot, or remove the inserter that empties it.'
+        : unsourced_chest?.reason === 'slots-reject'
+            ? 'Inserters take from it, and its open slots accept nothing that is brought. Open a slot or change its slot filters, or remove the inserter that empties it.'
+            : unsourced_chest?.reason === 'unsimulated-belt-item'
+                ? `Inserters take from it, and an inserter takes an item from ${source_name} that the clock generator does not simulate there. Use an infinity chest that supplies its item.`
+                : unsourced_chest?.reason === 'unsimulated-drill-item'
+                    ? `Inserters take from it, and ${source_name} produces an item that the clock generator does not simulate there. Use an infinity chest that supplies its item.`
+                    : unsourced_chest?.reason === 'unsimulated-source'
+                        ? `Inserters take from it, and ${source_name} is not simulated. Use an infinity chest that supplies its item.`
+                        : unsourced_chest?.reason === 'unknown-source'
+                            ? 'Inserters take from it, and the inserter that should fill it takes from a place where the clock generator knows no source. Use an infinity chest that supplies its item.'
+                            : category === 'infinity' && unsourced_chest?.kind === 'nothing'
+                                ? unsourced_chest.reason === 'at-most' || has_at_most_rows
+                                    ? 'Inserters take from it, but its "at most" filter supplies nothing. Clear the "at most" filter and add the item again with a count above 0, or remove the inserter that empties it. If something fills it, use an ordinary chest in its place.'
+                                    : 'Inserters take from it, but its settings supply nothing. Set a count above 0 for the item it shall supply, or remove the inserter that empties it. If something fills it, use an ordinary chest in its place.'
+                                : is_loader_fed
+                                    ? (can_infinity
+                                        ? 'A loader fills this chest, which is not modelled as a supply in the clock. Replace the loader with an incoming inserter, drill, or recycler, or change Type to an infinity chest with stock above 0.'
+                                        : 'A loader fills this chest, which is not modelled as a supply in the clock. Replace the loader with an incoming inserter, drill, or recycler.')
+                                    : category === 'requester'
+                                        ? 'Inserters take from it, and it has no active requested item or incoming supply. Add a requested item, or add an incoming inserter, drill, or recycler.'
+                                        : category === 'infinity'
+                                            ? 'Inserters take from it, and nothing puts items in. Set an item with a count above 0, or feed it from a belt pickup.'
+                                            : category === 'rocket-silo'
+                                                ? 'Inserters take from it, and nothing puts items in. Add an incoming inserter or drill to supply it.'
+                                                : can_requester && !non_normal_inferred
+                                                    ? 'Inserters take from it, and nothing puts items in. Add an incoming inserter, drill, or recycler, or change Type to a requester chest and add a requested item.'
+                                                    : can_requester && non_normal_inferred
+                                                        ? 'Inserters take from it, and nothing puts items in. A requester chest can only supply normal-quality items in this clock. Add an incoming inserter, drill, or recycler, or change Type to an infinity chest with stock above 0.'
+                                                        : 'Inserters take from it, and nothing puts items in. Add an incoming inserter, drill, or recycler to supply it.';
 
     return <Box sx={{ display: 'grid', gap: 1.5 }}>
         {facts.read_state === 'reading' && <Typography role="status" variant="caption" color="textSecondary">Updating…</Typography>}
@@ -601,8 +637,13 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
                 />
             </InfinityChestSettings>
             <Typography variant="caption" color="textSecondary">
-                Stock above 0 supplies that item; 0 removes it. With removal off and no filters, a belt pickup uses it as a 48-slot buffer.
+                Stock above 0 (&ldquo;at least&rdquo; or &ldquo;exactly&rdquo;) supplies that item; 0 or &ldquo;at most&rdquo; supplies nothing. With removal off and no filters, a belt pickup uses it as a 48-slot buffer.
             </Typography>
+            {has_at_most_rows && <Typography data-at-most-infinity="" variant="caption" color="textSecondary">
+                Mode &ldquo;at most&rdquo; supplies nothing (editing its count keeps &ldquo;at most&rdquo;):{' '}
+                {infinity_rows.rows.filter(entry => entry.mode === 'at-most').map(entry => `${itemLabel(entry.item)}: at most ${entry.count}`).join('; ')}.
+                {' '}Clear that filter and add the item again with a count above 0 to supply it.
+            </Typography>}
             {infinity_rows.ignored.length > 0 && <Typography data-ignored-infinity="" variant="caption" color="textSecondary">
                 Not counted and kept untouched:{' '}
                 {infinity_rows.ignored.map(entry => `${entry.item ?? 'Empty filter'} (${entry.quality}, ×${entry.count})`).join('; ')}.
