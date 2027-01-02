@@ -221,7 +221,7 @@ describe('every way in opens the blueprint in the Layout view with no window bet
         for (const [text, item, said] of [
             [two_products, null, 'This build has more than one product. Choose what to clock.'],
             [automation_text, 'automation-science-pack', 'It has '],
-            [no_machine, null, 'It has no setpoint yet.'],
+            [no_machine, null, 'It has 1 chest. It has no setpoint yet.'],
         ] as const) {
             await openPage();
             copied(text);

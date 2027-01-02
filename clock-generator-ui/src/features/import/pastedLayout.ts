@@ -25,11 +25,10 @@ export const hasNothingToClock = ({ build }: Pasted): boolean => build.entities.
 
 /** What is said of a pasted blueprint wherever it opens: what was read, the setpoint, the research, and what was removed */
 export function pastedDetails(pasted: Pasted): string {
-    const { machines, drills, inserters, belts, chests } = pasted.read.build;
-    const counts = [
-        [machines.length, 'machine'], [drills.length, 'mining drill'], [inserters.length, 'inserter'], [belts.length, 'belt'], [chests.length, 'chest'],
-    ] as const;
-    const read = counts.filter(([count]) => count > 0).map(([count, name]) => countOf(count, name, `${name}s`));
+    // the entities, as the list beside the picture counts them: a row can be missing for one that waits for an answer
+    const read = ([['machine', 'machine'], ['drill', 'mining drill'], ['inserter', 'inserter'], ['chest', 'chest']] as const)
+        .map(([kind, name]) => ({ name, count: pasted.build.entities.filter(entity => entity.kind === kind).length }))
+        .filter(({ count }) => count > 0).map(({ name, count }) => countOf(count, name, `${name}s`));
     return [
         ...(read.length > 0 ? [`It has ${listed(read)}.`] : []),
         setpointText(pasted),
