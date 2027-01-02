@@ -11,18 +11,16 @@ import type { CircuitSet, DrillRule, DropHand, FlowQuestion, FlowsData, FlowsEnt
 export type FlowInserter = { n: number; pickup: Point; drop: Point; source: InserterEnds["source"]; sink: InserterEnds["sink"]; mirror: boolean };
 
 /**
- * Static reachability from each stated-contents chest (geometry only, ignoring items: too wide is safe, too narrow is a bug).
+ * The machines, chests and belt pieces that something at an entity can get to (geometry only, ignoring items: too wide is safe, too narrow is a bug).
  * Follows inserters, output/input loaders, recycler targets, and downstream belt lanes (splitters and side loads via `walkLane`).
  */
-export function statedChestReaches(
-    stated_chests: ReadonlySet<number>,
+export function downstreamOf(
     world: BuildWorld,
     inserters: readonly FlowInserter[],
     recyclers: readonly RecyclerFlow[],
     walkLane: (piece: BeltPiece, lane: number, seen: Set<string>, visit: (key: string, piece: BeltPiece) => void | false) => void,
-): ReadonlyMap<number, ReadonlySet<number>> {
+): (start: number) => ReadonlySet<number> {
     const reaches = new Map<number, Set<number>>();
-    if (stated_chests.size === 0) return reaches;
     const ins_by_source = new Map<number, FlowInserter[]>();
     for (const ins of inserters) {
         if (ins.source !== null) pushTo(ins_by_source, ins.source.entity_number, ins);
@@ -34,7 +32,9 @@ export function statedChestReaches(
         }
     }
     const recycler_target = new Map(recyclers.flatMap(r => r.target === null ? [] : [[r.entity_number, r.target.entity_number] as const]));
-    for (const start of stated_chests) {
+    return start => {
+        const known = reaches.get(start);
+        if (known !== undefined) return known;
         const seen_entities = new Set<number>([start]);
         const seen_lanes = new Set<string>();
         const reached = new Set<number>();
@@ -66,8 +66,8 @@ export function statedChestReaches(
             }
         }
         reaches.set(start, reached);
-    }
-    return reaches;
+        return reached;
+    };
 }
 
 /**
@@ -131,6 +131,11 @@ export interface FlowsSolveContext {
     wired_reach_other: ReadonlySet<string>;
     belt_chests: number[];
     belt_chest_set: ReadonlySet<number>;
+    /** Whether an inserter's items stay in this chest for its takers: no requester and no infinity chest */
+    fillsChest: (n: number) => boolean;
+    /** By inserter, the lanes its drop runs onto: of both sides where its lane is not known */
+    drop_lanes: ReadonlyMap<number, ReadonlySet<string>>;
+    downstream: (start: number) => ReadonlySet<number>;
 }
 
 /** The pieces at which a line's lanes are read where no pickup says it */

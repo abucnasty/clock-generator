@@ -19,14 +19,14 @@ import type { LaneFeedConflict, MixedLaneCause, RequesterBlocker } from './outco
 import { BeltPiece, BuildWorld, PlacedEntity, Point, resultDropOf, tileOf } from './world';
 import { DROP_TILE_REACH, SINK_TYPES, reaches } from './inserter-ends';
 import { extractableChestContents, siloIngredients } from './chest-offer';
-import { allowedBurnerFuels, compareText, directFeedsOf, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, recipeItems, requestsOf, resolveInserterFilters, sortedOf, unprovenLanes, walkBeltLane } from './flows-helpers';
+import { PHYSICAL_LANES, allowedBurnerFuels, compareText, directFeedsOf, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, recipeItems, requestsOf, resolveInserterFilters, sortedOf, unprovenLanes, walkBeltLane } from './flows-helpers';
 import type { BuildFlows, CircuitSet, DrillRule, DrillTargetRef, FlowsData, FlowsEntry, FlowsInputs, Found, LaneFeed, OreStep, RecyclerFlow, SectionSupplies } from './flows-helpers';
 
 import type { DrillBeltTarget } from './drill-belts';
 import { editorLoaderItems } from "./ee-loader";
 import { solveFlows } from './flows-solve';
 import type { LaneDrops } from './shared-lanes';
-import type { FlowInserter, FlowsSolveContext } from './flows-lanes';
+import { downstreamOf, type FlowInserter, type FlowsSolveContext } from './flows-lanes';
 
 export function flowsOf(
     world: BuildWorld,
@@ -404,6 +404,16 @@ export function flowsOf(
         .map((e) => e.entity_number);
 
     const belt_chest_set = new Set(belt_chests);
+    const fillsChest = (n: number): boolean => world.entity(n)?.kind === "chest" && !requester_stock.has(n) && protoOf(n) !== "infinity-container";
+    const drop_lanes = new Map<number, Set<string>>();
+    for (const ins of inserters) {
+        const piece = ins.sink?.target === "belt" ? world.piece(ins.sink.entity_number) : undefined;
+        if (piece === undefined) continue;
+        const landing = world.laneOfDrop(ins.drop, piece, ins.mirror);
+        const lanes = new Set<string>();
+        for (const l of landing ? [landing.line] : PHYSICAL_LANES) walkLane(piece, l, lanes, () => {});
+        drop_lanes.set(ins.n, lanes);
+    }
 
     const solve_ctx: FlowsSolveContext = {
         editor_loader_items: editorLoaderItems(world, geometry, reads),
@@ -413,6 +423,7 @@ export function flowsOf(
         requester_stock, requesterPickup, line_of_piece, read_lines, outlet_of,
         drop_basis, line_takers, fuel_takers, machineFuels, hasStatedFuel, walkLane, outside_paths, unproven_lanes, may_settle: inputs.settled_lanes,
         silo_takers, wired_reach, wired_reach_other, belt_chests, belt_chest_set,
+        fillsChest, drop_lanes, downstream: downstreamOf(world, inserters, recyclers, walkLane),
     };
     const solve = (applied: ReadonlyMap<string, ItemRef | null>, filled: ReadonlyMap<string, ItemRef>, rejected: ReadonlyMap<string, LaneFeedConflict>) =>
         solveFlows(solve_ctx, applied, filled, rejected);
