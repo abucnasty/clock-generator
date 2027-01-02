@@ -139,15 +139,17 @@ export const TARGET_COUNTS = ["made", "destroyed"] as const;
 export type TargetCounts = typeof TARGET_COUNTS[number];
 
 
+const SetpointRateSchema = z.union([z.number().positive(), strictObject({
+    numerator: z.number().int().positive().describe("A positive whole number, in lowest terms with the denominator."),
+    denominator: z.number().int().positive().describe("The positive whole number that divides the numerator."),
+}).refine(isRatePair, "Use a reduced positive fraction.")]);
+
+const CopiesSchema = z.number().positive().refine(isShortDecimalCopies, { message: COPIES_DECIMAL_ERROR });
+
 export const TargetProductionRateConfigSchema = z.object({
     item: ItemRefSchema.describe("The item or fluid that the setpoint counts."),
-    items_per_second: z.union([z.number().positive(), strictObject({
-        numerator: z.number().int().positive().describe("A positive whole number, in lowest terms with the denominator."),
-        denominator: z.number().int().positive().describe("The positive whole number that divides the numerator."),
-    }).refine(isRatePair, "Use a reduced positive fraction.")]).describe("The rate of the setpoint for all copies together, in items per second, as a positive number or a reduced fraction. For a fluid, the rate is fluid units per second across all copies."),
-    copies: z.number().positive().refine(isShortDecimalCopies, {
-        message: COPIES_DECIMAL_ERROR,
-    }).describe("The number of identical builds in the game, which can be partial, for example 2.25. "
+    items_per_second: SetpointRateSchema.describe("The rate of the setpoint for all copies together, in items per second, as a positive number or a reduced fraction. For a fluid, the rate is fluid units per second across all copies."),
+    copies: CopiesSchema.describe("The number of identical builds in the game, which can be partial, for example 2.25. "
         + "The fraction is a part copy: on each lane that the copies share, it holds that fraction of a copy's inserters, with the machines that they feed. "
         + "In the check of the shared lanes, a machine of the part copy is held to its share of a whole copy's target "
         + "([stability](../../clock-generator/docs/stability.md#copies-that-share-a-lane))."),
@@ -173,6 +175,22 @@ export const TargetProductionRateConfigSchema = z.object({
 
 
 export type TargetProductionRateConfig = z.infer<typeof TargetProductionRateConfigSchema>;
+
+
+/**
+ * The form of a configuration with several products: a list of setpoints in place of `setpoint`, with the copies once beside
+ * it. The schema reads it as `setpoint` and lane rates (config/setpoint-list.ts), so a parsed configuration has no list.
+ */
+export const SetpointListConfigSchema = z.object({
+    setpoints: z.array(z.object({
+        item: ItemRefSchema.describe("The item that the setpoint counts."),
+        items_per_second: SetpointRateSchema.describe("The rate of the item for all copies together, in items per second, as a positive number or a reduced fraction."),
+        counts: z.enum(TARGET_COUNTS).optional().describe("What the rate counts: \"made\" (default) or \"destroyed\". With more than one setpoint, every one counts an item made."),
+    })).min(1).describe("In place of setpoint: the products that the build must make, each with the rate it must hold. The first one sets the output cycle, "
+        + "as setpoint does. Each other one is a rate on the lanes of its output belts. A product without a rate is left out."),
+    copies: CopiesSchema.describe("With setpoints: the number of identical builds in the game, as in setpoint. Every rate of setpoints is for all copies together."),
+    copy_offset: MapPositionSchema.optional().describe("With setpoints: the distance from this build to the next copy, in tiles, as in setpoint."),
+});
 
 
 /**

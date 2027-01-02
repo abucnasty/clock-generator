@@ -1,5 +1,6 @@
 import { setpointOutputOf, setpointOutputOfRecipe, SetpointOutput } from "../data/setpoint-output";
-import { fluidSetpointProductOf, modeledFluidProducts, refusalOfPickIn, SetpointReason } from "./setpoint-refusal";
+import { fluidSetpointProductOf, modeledFluidProducts, reasonString, refusalOfPickIn, SetpointReason } from "./setpoint-refusal";
+import { BETWEEN_FIELDS } from "./between-fields";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { ItemSet, itemRef, sameItem, type ItemRef } from "../data/item-ref";
 import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
@@ -57,6 +58,14 @@ export function setpointSchemaRefusalOf(config: {
         : refusalOfFluidSetpoint(item, counts, recipes, config.fluid_topology)
             ?? (counts === "destroyed" ? null : refusalOfSetpoint(item, config.machines));
     return reason === null ? null : { kind: "reason", reason };
+}
+
+/** The schema issue of a refusal of `setpointSchemaRefusalOf`, at `path` (the item of a setpoint) */
+export function setpointRefusalIssueOf(refusal: SetpointSchemaRefusal, path: (string | number)[]) {
+    return refusal.kind === "fluid-quality"
+        ? { code: "custom" as const, ...BETWEEN_FIELDS, path, message: refusal.message }
+        : { code: "custom" as const, path, params: { reason: refusal.reason },
+            message: reasonString(refusal.reason, item => FactorioDataService.itemErrorLabel(item)) };
 }
 
 /**

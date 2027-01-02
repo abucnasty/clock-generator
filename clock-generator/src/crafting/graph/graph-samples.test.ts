@@ -62,6 +62,10 @@ const TERMINAL: Readonly<Record<string, number>> = {
     ELECTRONIC_CIRCUIT_2_BELT_CHEST: 1,
     ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END: 1,
     IRON_GEAR_WHEEL_BULK: 1,
+    // the gears' inserter (2) onto an output lane, the sticks' (4) onto an export lane
+    IRON_GEAR_WHEEL_AND_IRON_STICK_DIRECT: 2,
+    // the inserters' inserter (6) onto an output lane, the transport belts' (7) onto an export lane
+    INSERTER_AND_TRANSPORT_BELT_SIDELOADED: 2,
     COPPER_CABLE_FAST: 1,
     ELECTRONIC_CIRCUIT_LONG_HANDED: 1,
     ELECTROMAGNETIC_SCIENCE_330: 2,

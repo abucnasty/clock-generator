@@ -1,0 +1,48 @@
+{
+  "sample": "INSERTER_AND_TRANSPORT_BELT_SIDELOADED",
+  "swings 1": [
+    "inserter:6 | inserter 1 | total 1 | hand 16",
+    "inserter:7 | transport-belt 2 | total 2 | hand 16",
+    "inserter:2 | iron-gear-wheel 1 | total 1 | needed 1 | hand 16",
+    "inserter:4 | electronic-circuit 1, iron-plate 1 | total 2 | needed 2 | hand 16",
+    "inserter:1 | iron-plate 4 | total 4 | needed 4 | hand 16",
+    "inserter:3 | iron-gear-wheel 1 | total 1 | needed 1 | hand 16",
+    "inserter:5 | iron-plate 1 | total 1 | needed 1 | hand 16"
+  ],
+  "swings 2": [
+    "inserter:6 | inserter 2 | total 2 | hand 16",
+    "inserter:7 | transport-belt 4 | total 4 | hand 16",
+    "inserter:2 | iron-gear-wheel 2 | total 2 | needed 2 | hand 16",
+    "inserter:4 | electronic-circuit 2, iron-plate 2 | total 4 | needed 4 | hand 16",
+    "inserter:1 | iron-plate 8 | total 8 | needed 8 | hand 16",
+    "inserter:3 | iron-gear-wheel 2 | total 2 | needed 2 | hand 16",
+    "inserter:5 | iron-plate 2 | total 2 | needed 2 | hand 16"
+  ],
+  "swings 3": [
+    "inserter:6 | inserter 3 | total 3 | hand 16",
+    "inserter:7 | transport-belt 6 | total 6 | hand 16",
+    "inserter:2 | iron-gear-wheel 3 | total 3 | needed 3 | hand 16",
+    "inserter:4 | electronic-circuit 3, iron-plate 3 | total 6 | needed 6 | hand 16",
+    "inserter:1 | iron-plate 12 | total 12 | needed 12 | hand 16",
+    "inserter:3 | iron-gear-wheel 3 | total 3 | needed 3 | hand 16",
+    "inserter:5 | iron-plate 3 | total 3 | needed 3 | hand 16"
+  ],
+  "swings 7/3": [
+    "inserter:6 | inserter 7/3 | total 7/3 | hand 16",
+    "inserter:7 | transport-belt 14/3 | total 14/3 | hand 16",
+    "inserter:2 | iron-gear-wheel 7/3 | total 7/3 | needed 7/3 | hand 16",
+    "inserter:4 | electronic-circuit 7/3, iron-plate 7/3 | total 14/3 | needed 14/3 | hand 16",
+    "inserter:1 | iron-plate 28/3 | total 28/3 | needed 28/3 | hand 16",
+    "inserter:3 | iron-gear-wheel 7/3 | total 7/3 | needed 7/3 | hand 16",
+    "inserter:5 | iron-plate 7/3 | total 7/3 | needed 7/3 | hand 16"
+  ],
+  "swings 5/2": [
+    "inserter:6 | inserter 5/2 | total 5/2 | hand 16",
+    "inserter:7 | transport-belt 5 | total 5 | hand 16",
+    "inserter:2 | iron-gear-wheel 5/2 | total 5/2 | needed 5/2 | hand 16",
+    "inserter:4 | electronic-circuit 5/2, iron-plate 5/2 | total 5 | needed 5 | hand 16",
+    "inserter:1 | iron-plate 10 | total 10 | needed 10 | hand 16",
+    "inserter:3 | iron-gear-wheel 5/2 | total 5/2 | needed 5/2 | hand 16",
+    "inserter:5 | iron-plate 5/2 | total 5/2 | needed 5/2 | hand 16"
+  ]
+}
