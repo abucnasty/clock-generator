@@ -1647,13 +1647,20 @@ describe("fuel lane choices in an encoded paste", () => {
             for (const answer of [nutrients, null]) expect(conflictOf(one, answer)).toEqual({ entity_number: 41, item: jellynut, source: "inserter" });
         });
 
+        const pastSplitter = (output_priority: string) => [...line.filter(e => e.entity_number !== 6),
+            at(6, "turbo-splitter", 1, 5.5, { direction: 8, filter: { name: "jellynut", quality: "normal", comparator: "=" }, output_priority }),
+            ...taker(30, 8.5), ...dropper(40, 4.5, "jellynut"), ...dropper(42, 6.5, "nutrients")];
+
         it("names no second item where one of them comes through a filtered splitter", () => {
-            const split = [...line.filter(e => e.entity_number !== 6), at(6, "turbo-splitter", 1, 5.5, { direction: 8, filter: { name: "jellynut", quality: "normal", comparator: "=" }, output_priority: "left" }),
-                ...taker(30, 8.5), ...dropper(40, 4.5, "jellynut"), ...dropper(42, 6.5, "nutrients")];
+            const split = pastSplitter("right");
             const key = paste(split).questions.find(q => q.reason === "fuel" && q.subject.lane === 1)!.key;
             // both items are known there, and each one refuses the answer of the other
             expect(conflictOf(split, nutrients, {}, key)).toEqual({ entity_number: 41, item: jellynut, source: "inserter" });
             expect(conflictOf(split, jellynut, {}, key)).toEqual({ entity_number: 43, item: nutrients, source: "inserter" });
+        });
+
+        it("does not ask a lane where a splitter's filter keeps the second item away", () => {
+            expect(paste(pastSplitter("left")).questions.filter(q => q.subject.entity_number !== 1 && q.subject.lane === 1)).toEqual([]);
         });
 
         it("names no item that only the user's own answer brings back by a loop", () => {

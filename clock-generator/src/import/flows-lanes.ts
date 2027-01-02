@@ -121,7 +121,8 @@ export interface FlowsSolveContext {
     fuel_takers: ReadonlyMap<number, { piece: number; fuels: ItemRef[] }[]>;
     machineFuels: (entity_number: number, machine_name: string) => readonly ItemRef[];
     hasStatedFuel: (entity_number: number) => boolean;
-    walkLane: (piece: BeltPiece, lane: number, seen: Set<string>, visit: (key: string, piece: BeltPiece) => void | false) => void;
+    /** Follows a lane downstream: to both outputs of a splitter, or with an item only to those that the splitter's filter lets it to */
+    walkLane: (piece: BeltPiece, lane: number, seen: Set<string>, visit: (key: string, piece: BeltPiece) => void | false, item?: ItemRef) => void;
     outside_paths: ReadonlySet<string>;
     unproven_lanes: ReadonlySet<string>;
     /** In a section, the only lanes that may be settled without their question */
@@ -133,8 +134,12 @@ export interface FlowsSolveContext {
     belt_chest_set: ReadonlySet<number>;
     /** Whether an inserter's items stay in this chest for its takers: no requester and no infinity chest */
     fillsChest: (n: number) => boolean;
-    /** By inserter, the lanes its drop runs onto: of both sides where its lane is not known */
-    drop_lanes: ReadonlyMap<number, ReadonlySet<string>>;
+    /** The belt pieces that an inserter's drop of this item comes to and that another inserter takes from: of both lanes where its lane is not known */
+    dropPieces: (inserter: number, item: ItemRef) => ReadonlySet<number>;
+    /** What a furnace makes of an item, a set for each recipe */
+    smeltsTo: (machine: string, item: ItemRef) => readonly ItemSet[];
+    /** Whether a recipe of a machine makes an item */
+    couldMake: (machine: string, item: ItemRef) => boolean;
     downstream: (start: number) => ReadonlySet<number>;
 }
 

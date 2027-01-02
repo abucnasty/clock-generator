@@ -1,34 +1,44 @@
-import { ItemSet, type ItemRef } from '../data/item-ref';
+import { ItemMap, ItemSet, type ItemRef } from '../data/item-ref';
 import { canBurnFuel } from './burner-fuels';
+import { pushTo } from '../common/group-by';
 import { PHYSICAL_LANES, laneKey, listOf, own } from './flows-helpers';
 import type { FlowInserter, FlowsSolveContext } from './flows-lanes';
 
-/** The items at each place of a build: on a lane of a belt piece, in a chest, in front of a furnace and behind it. */
-export interface Places {
-    lane: Map<string, ItemSet>;
-    chest: Map<number, ItemSet>;
-    /** What is offered to each furnace with no recipe */
-    offered: Map<number, ItemSet>;
-    /** What each furnace with no recipe could make of it */
-    made: Map<number, ItemSet>;
-}
-
 /** What one run of the fixed point knows when it asks. */
 export interface Known {
-    /** The items found so far */
-    places: Pick<Places, "lane" | "chest">;
     /** The furnaces with no recipe yet */
     undecided: ReadonlySet<number>;
-    /** The belt-fed infinity chests whose item is not settled yet */
-    unsettled: ReadonlySet<number>;
+    /** The belt-fed infinity chests whose item is not settled yet, with what is in them so far */
+    unsettled: ReadonlyMap<number, ItemSet>;
     /** What the filters that were used as a hint said, by inserter */
     hints: ReadonlyMap<number, ItemSet>;
     /** The ores that drills put straight into a furnace and that it can smelt */
     drilled: ReadonlyMap<number, ItemSet>;
-    /** What an inserter's source gives where the places hold these items; null where nothing is known to be there */
-    sourceItems: (ins: FlowInserter, at: Pick<Places, "lane" | "chest">) => ItemSet | null;
+    /** What an inserter's source gives, with `more` there beside what was found; null where nothing is there */
+    sourceItems: (ins: FlowInserter, more?: ItemSet) => ItemSet | null;
     /** What an inserter can carry of these items */
     carried: (ins: FlowInserter, given: ItemSet | null) => ItemSet | null;
+}
+
+/** Items by entity. The mark of an item says what it depends on, one bit for each thing; 0 for nothing. */
+type Marked = Map<number, ItemMap<bigint>>;
+
+interface Run {
+    /** What comes to a belt piece or a chest beside what was found there, and what a furnace with no recipe could make */
+    at: Marked;
+    /** What is offered to each furnace with no recipe */
+    offered: Marked;
+}
+
+interface RunOptions {
+    /** The inserters that bring all that their filters name */
+    naming?: ReadonlySet<number>;
+    /** What a furnace makes of an item that is offered to it. Without this, no furnace makes anything. */
+    make?: (n: number, item: ItemRef, mark: bigint) => Iterable<[ItemRef, bigint]>;
+    /** Items that are there from the start */
+    start?: Iterable<[number, ItemRef, bigint]>;
+    /** The mark of an item that comes on two ways */
+    join?: (a: bigint, b: bigint) => bigint;
 }
 
 const NOTHING: ReadonlySet<number> = new Set();
@@ -47,106 +57,113 @@ export function countsForFurnace({ world, data, furnaceRecipes, hasStatedFuel }:
 }
 
 /**
- * What may still arrive while furnaces have no recipe and filters are unused. It only holds a decision back, and never
- * gives an item as a fact. Each question is answered for the state at hand, so the order of the inserters has no part in it.
+ * What may still arrive while furnaces have no recipe and filters are unused. `inHand` and `atFurnace` only hold a
+ * decision back. `hints` gives what a filter says of its source: the solver takes that as what the inserter carries, and
+ * it stays. Each question is answered for the state at hand, so the order of the inserters has no part in it.
  */
 export function mayArrive(ctx: FlowsSolveContext, known: Known) {
-    const { world, data, inserters, itemsOf, categoriesOf, furnaceRecipes, whitelist, fillsChest, drop_lanes, downstream, outside_paths, unproven_lanes, line_of_piece } = ctx;
+    const { world, inserters, smeltsTo, couldMake, whitelist, fillsChest, dropPieces, downstream, outside_paths, unproven_lanes, line_of_piece } = ctx;
     const { undecided, unsettled, hints, drilled, sourceItems, carried } = known;
 
-    /** What a furnace makes of these items, a set for each recipe */
-    const productsOf = (n: number, offered: Iterable<ItemRef>): ItemSet[] =>
-        [...offered].flatMap(item => furnaceRecipes(world.entity(n)!.name, item).map(recipe => itemsOf(recipe, "results", item.quality)));
-    /** Lets items go on until nothing new arrives. The inserters in `naming` bring all that their filters name; the furnaces in `silent` make nothing but what `made` says. */
-    const spread = (naming: ReadonlySet<number>, silent: ReadonlySet<number>, made?: readonly [number, ItemSet]): Places => {
-        const copy = <K>(sets: ReadonlyMap<K, ItemSet>) => new Map([...sets].map(([key, set]) => [key, new ItemSet(set)]));
-        const at: Places = { lane: copy(known.places.lane), chest: copy(known.places.chest), offered: new Map(), made: new Map() };
-        let grew = true;
-        const add = <K>(sets: Map<K, ItemSet>, key: K, items: Iterable<ItemRef>) => {
-            const set = sets.get(key) ?? new ItemSet();
-            const before = set.size;
-            for (const item of items) set.add(item);
-            if (set.size === before) return;
-            sets.set(key, set);
-            grew = true;
+    const sourceOf = (ins: FlowInserter): number => ins.source?.entity_number ?? 0;
+    const takers = new Map<number, FlowInserter[]>();
+    for (const ins of inserters) pushTo(takers, sourceOf(ins), ins);
+    const found = new Map(inserters.map(ins => [ins.n, sourceItems(ins)]));
+    /** What was found at an inserter's source, or what its filter said of it */
+    const first = (ins: FlowInserter): ItemSet | null => found.get(ins.n) ?? hints.get(ins.n) ?? null;
+    /** What is at an inserter's source in a run: null for nothing */
+    const given = (ins: FlowInserter, { at }: Pick<Run, "at">): ItemSet | null => {
+        const n = sourceOf(ins), more = at.get(n);
+        if (more === undefined) return first(ins);
+        const there = new ItemSet(more.keys());
+        return new ItemSet([...(unsettled.has(n) || undecided.has(n) ? there : sourceItems(ins, there) ?? []), ...(first(ins) ?? [])]);
+    };
+    /** Lets items go on until nothing new arrives */
+    const spread = ({ naming = NOTHING, make = () => [], start = [], join = (a, b) => a & b }: RunOptions = {}): Run => {
+        const at: Marked = new Map(), offered: Marked = new Map();
+        const todo = new Set(inserters);
+        /** Whether this item, or its mark, is new there */
+        const add = (places: Marked, n: number, item: ItemRef, mark: bigint): boolean => {
+            const there = places.get(n) ?? new ItemMap<bigint>();
+            const before = there.get(item), after = before === undefined ? mark : join(before, mark);
+            if (after === before) return false;
+            places.set(n, there.set(item, after));
+            return true;
         };
-        for (const [n, ores] of drilled) if (undecided.has(n)) add(at.offered, n, ores);
-        if (made !== undefined) add(at.made, ...made);
-        while (grew) {
-            grew = false;
-            for (const ins of inserters) {
-                if (ins.sink === null) continue;
-                const n = ins.sink.entity_number;
-                const items = carried(ins, naming.has(ins.n) ? whitelist(ins.n) : given(ins, at));
-                if (items === null || items.size === 0) continue;
-                if (ins.sink.target === "belt") for (const key of drop_lanes.get(ins.n) ?? []) add(at.lane, key, items);
-                else if (fillsChest(n) || unsettled.has(n)) add(at.chest, n, items);
-                else if (undecided.has(n)) add(at.offered, n, [...items].filter(item => countsForFurnace(ctx, n, item)));
-            }
-            for (const [n, offered] of at.offered) {
-                if (silent.has(n)) continue;
-                for (const products of productsOf(n, offered)) add(at.made, n, products);
+        const bring = (n: number, item: ItemRef, mark: bigint) => {
+            if (add(at, n, item, mark)) for (const ins of takers.get(n) ?? []) todo.add(ins);
+        };
+        const offer = (n: number, item: ItemRef, mark: bigint) => {
+            if (add(offered, n, item, mark)) for (const [product, its_mark] of make(n, item, mark)) bring(n, product, its_mark);
+        };
+        for (const [n, items] of unsettled) for (const item of items) bring(n, item, 0n);
+        for (const [n, ores] of drilled) if (undecided.has(n)) for (const ore of ores) offer(n, ore, 0n);
+        for (const [n, item, mark] of start) bring(n, item, mark);
+        // an inserter that gets something new comes back to the end of this set
+        for (const ins of todo) {
+            todo.delete(ins);
+            if (ins.sink === null) continue;
+            const n = ins.sink.entity_number, names = naming.has(ins.n);
+            for (const item of carried(ins, names ? whitelist(ins.n) : given(ins, { at })) ?? []) {
+                const mark = names || first(ins)?.has(item) ? 0n : at.get(sourceOf(ins))?.get(item) ?? 0n;
+                if (ins.sink.target === "belt") for (const piece of dropPieces(ins.n, item)) bring(piece, item, mark);
+                else if (fillsChest(n) || unsettled.has(n)) bring(n, item, mark);
+                else if (undecided.has(n) && countsForFurnace(ctx, n, item)) offer(n, item, mark);
             }
         }
-        return at;
+        return { at, offered };
     };
-    /** Whether a recipe of a furnace makes an item, whatever is offered to the furnace */
-    const couldMake = (n: number, item: ItemRef): boolean => {
-        const categories = categoriesOf(world.entity(n)!.name);
-        return Object.entries(data.recipes).some(([name, row]) => listOf(row.categories).some(c => categories.has(c)) && itemsOf(name, "results", item.quality).has(item));
-    };
-    /** What is at an inserter's source, with what its filter said where nothing is known there: null for nothing */
-    const given = (ins: FlowInserter, at: Places): ItemSet | null => {
-        const n = ins.source?.entity_number ?? 0;
-        const items = (unsettled.has(n) ? at.chest.get(n) : undecided.has(n) ? at.made.get(n) : sourceItems(ins, at)) ?? [];
-        const said = hints.has(ins.n) && sourceItems(ins, known.places) === null ? hints.get(ins.n)! : [];
-        const all = new ItemSet([...items, ...said]);
-        return all.size > 0 ? all : null;
-    };
+    /** What a furnace makes of an item, a set for each recipe */
+    const productsOf = (n: number, item: ItemRef): readonly ItemSet[] => smeltsTo(world.entity(n)!.name, item);
 
-    /** The furnaces and chests still to be settled that can change what is at an inserter's source */
-    const upstream = (ins: FlowInserter): number[] => {
-        const n = ins.source?.entity_number;
-        return n === undefined ? [] : [...undecided, ...unsettled].filter(open => open === n || downstream(open).has(n));
-    };
     /** Whether a belt from outside the blueprint may bring items to an inserter's source */
     const fromOutside = (ins: FlowInserter): boolean => ins.source?.target === "belt" && PHYSICAL_LANES.some(l =>
         unproven_lanes.has(laneKey(ins.source!.entity_number, l)) || outside_paths.has(`lane-item:${line_of_piece.get(ins.source!.entity_number)}:${l}`));
     /** The inserters whose filter could stand in for a source where nothing is known yet. What a furnace makes follows from its recipe alone. */
-    const unused = inserters.filter(ins => {
-        const n = ins.source?.entity_number ?? 0;
-        return ins.sink !== null && whitelist(ins.n) !== null && !hints.has(ins.n) && !undecided.has(n) && carried(ins, null) === null
-            && (unsettled.has(n) || sourceItems(ins, known.places) === null);
-    });
+    const unused = inserters.filter(ins => ins.sink !== null && whitelist(ins.n) !== null && !hints.has(ins.n) && !undecided.has(sourceOf(ins))
+        && carried(ins, null) === null && (unsettled.has(sourceOf(ins)) || found.get(ins.n) === null));
+    const bits = new Map([...undecided].map((n, i) => [n, 1n << BigInt(i)]));
+    /** Each product depends on the furnace that makes it, and on all that its input depends on */
+    const make: RunOptions["make"] = (n, item, mark) =>
+        productsOf(n, item).flatMap(products => [...products].map((product): [ItemRef, bigint] => [product, mark | bits.get(n)!]));
     /** What arrives whatever the furnaces with no recipe make */
-    const sure = onDemand(() => spread(NOTHING, undecided));
+    const sure = onDemand(() => spread());
     /** Where something arrives for sure, a filter only lets part of it through, or nothing. The others here may still name what arrives. */
     const naming = onDemand((): ReadonlySet<number> => {
         const numbers = (arms: readonly FlowInserter[]) => new Set(arms.map(ins => ins.n));
         const open = unused.filter(ins => given(ins, sure()) === null);
         if (open.length === 0) return NOTHING;
-        const most = spread(numbers(open), NOTHING);
-        // a furnace that surely gets something also brings something, where each of its recipes does
-        const by_recipe = [...sure().offered.keys()].map(n =>
-            productsOf(n, most.offered.get(n) ?? []).map(products => spread(NOTHING, undecided, [n, products])));
-        return numbers(open.filter(ins => !by_recipe.some(runs => runs.length > 0 && runs.every(at => given(ins, at) !== null))));
+        const most = spread({ naming: numbers(open), make });
+        // a furnace that surely gets something also brings something, where each of its recipes does: a bit for each recipe
+        const start: [number, ItemRef, bigint][] = [], recipes: bigint[] = [];
+        let next = 1n;
+        for (const n of sure().offered.keys()) {
+            let all = 0n;
+            for (const item of most.offered.get(n)?.keys() ?? []) for (const products of productsOf(n, item)) {
+                for (const product of products) start.push([n, product, next]);
+                all |= next;
+                next <<= 1n;
+            }
+            if (all !== 0n) recipes.push(all);
+        }
+        const { at } = spread({ start, join: (a, b) => a | b });
+        return numbers(open.filter(ins => {
+            const brought = [...(at.get(sourceOf(ins))?.values() ?? [])].reduce((a, b) => a | b, 0n);
+            return !recipes.some(all => (brought & all) === all);
+        }));
     });
-    const views = new Map<string, Places>();
-    /** What may arrive: also what the filters name whose source gets nothing for sure. What `silent` furnaces make is left out. */
-    const named = (silent: readonly number[] = []): Places => {
-        const key = silent.join();
-        let found = views.get(key);
-        if (found === undefined) views.set(key, found = spread(naming(), new Set(silent)));
-        return found;
-    };
+    /** What may arrive: also what the filters name whose source gets nothing for sure. A mark has the furnaces without which the item does not come. */
+    const named = onDemand(() => spread({ naming: naming(), make }));
+    /** The same while no furnace with no recipe makes anything */
+    const unmade = onDemand(() => spread({ naming: naming() }));
 
     return {
         /** What an inserter may still carry */
         inHand: (ins: FlowInserter): ItemSet => carried(ins, given(ins, named())) ?? new ItemSet(),
-        /** What may still be offered to a furnace with no recipe. What it makes itself does not count: it needs something else first. */
+        /** What may still be offered to a furnace with no recipe. What only comes through the furnace itself does not count: it needs something else first. */
         atFurnace: (n: number): ItemSet => {
-            const items = named().offered.get(n) ?? new ItemSet();
-            return items.size < 2 ? items : named([n]).offered.get(n) ?? new ItemSet();
+            const items = [...(named().offered.get(n) ?? [])];
+            return new ItemSet((items.length < 2 ? items : items.filter(([, mark]) => (mark & bits.get(n)!) === 0n)).map(([item]) => item));
         },
         /**
          * What the filters say that can be used as a hint now. Where nothing arrives, a filter stands in for the source; where
@@ -156,15 +173,15 @@ export function mayArrive(ctx: FlowsSolveContext, known: Known) {
          */
         hints: (waiting: boolean): Map<number, ItemSet> => {
             const next = new Map<number, ItemSet>();
-            // the sets of one source only grow from `sure` over silent furnaces to all that may arrive, so a count tells them apart
-            const count = (ins: FlowInserter, at: Places) => given(ins, at)?.size ?? 0;
+            // the sets of one source only grow from `sure` over `unmade` to `named`, so a count tells them apart
+            const count = (ins: FlowInserter, run: Run) => given(ins, run)?.size ?? 0;
             for (const ins of unused) {
-                const open = upstream(ins);
-                if (open.some(n => unsettled.has(n)) || count(ins, named(open)) !== count(ins, named())) continue;
+                const source = sourceOf(ins), may = count(ins, named());
+                const isUpstream = (n: number) => n === source || downstream(n).has(source);
+                if (count(ins, unmade()) !== may || waiting !== (may !== count(ins, sure())) || [...unsettled.keys()].some(isUpstream)) continue;
                 // a furnace that nothing is offered to could make anything: its belt says more only where it comes from outside
-                const unfed = fromOutside(ins) ? [] : open.filter(n => !named().offered.has(n));
-                if (unfed.some(n => [...whitelist(ins.n)!].some(item => couldMake(n, item)))) continue;
-                if (waiting !== (count(ins, named()) !== count(ins, sure()))) continue;
+                if (!fromOutside(ins) && [...undecided].some(n => !named().offered.has(n)
+                    && [...whitelist(ins.n)!].some(item => couldMake(world.entity(n)!.name, item)) && isUpstream(n))) continue;
                 next.set(ins.n, carried(ins, given(ins, named()) ?? whitelist(ins.n)) ?? new ItemSet());
             }
             return next;

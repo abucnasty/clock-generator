@@ -579,6 +579,65 @@ function filterBehindFirstFurnace(second_feed: "open-belt" | "copper-ore", ids: 
     ];
 }
 
+/**
+ * Ore and iron plates on one belt, then a splitter that may send the plates away, and its other output to two furnaces.
+ * The plates are those of the two furnaces, over a belt back to the start, or come over a chest.
+ */
+function oreBranchPastSplitter(plates: "furnaces" | "chest", filtered: boolean, ids: readonly number[]): RawEntity[] {
+    const [ore_in, first_in, first_out, second_in] = ids;
+    const row = (first: number, xs: readonly number[], y: number, direction: number) => xs.map((x, i) => at(first + i, "turbo-transport-belt", x, y, { direction }));
+    return [
+        ...row(20, [0.5, 1.5, 2.5, 3.5, 4.5], 1.5, 4),
+        at(30, "turbo-splitter", 5.5, 2, { direction: 4, ...(filtered && { filter: { name: "iron-plate", quality: "normal", comparator: "=" }, output_priority: "left" }) }),
+        ...row(31, [6.5, 7.5, 8.5], 1.5, 4),
+        at(34, "stack-inserter", 7.5, 0.5, NORTH),
+        infChest(35, 7.5, -0.5, [], true),
+        ...row(40, [6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5, 13.5], 2.5, 4),
+        infChest(1, 1.5, -0.5, ["iron-ore"]),
+        at(ore_in, "stack-inserter", 1.5, 0.5, SOUTH),
+        ...[[60, first_in, first_out, 8.5], [70, second_in, 71, 12.5]].flatMap(([furnace, takes, gives, x]) => [
+            at(takes, "stack-inserter", x, 3.5, SOUTH),
+            at(furnace, "electric-furnace", x, 5.5),
+            at(gives, "stack-inserter", x, 7.5, SOUTH),
+            ...(plates === "chest" ? [infChest(furnace + 5, x, 8.5, [], true)] : []),
+        ]),
+        ...(plates === "chest" ? [
+            at(80, "steel-chest", -0.5, 1.5),
+            infChest(81, 3.5, -2.5, ["iron-plate"]),
+            at(82, "stack-inserter", 3.5, -1.5, SOUTH),
+            at(83, "steel-chest", 3.5, -0.5),
+            at(84, "stack-inserter", 3.5, 0.5, SOUTH),
+        ] : [
+            ...row(80, Array.from({ length: 14 }, (_, i) => 12.5 - i), 8.5, 12),
+            ...[8.5, 7.5, 6.5, 5.5, 4.5, 3.5, 2.5].map((y, i) => at(100 + i, "turbo-transport-belt", -1.5, y, { direction: 0 })),
+            ...row(110, [-1.5, -0.5], 1.5, 4),
+        ]),
+    ];
+}
+
+/** Copper plates on a belt, and beside them on the same lane what a steel chest gives: iron ore and what a furnace makes of iron ore and a second ore. */
+function heldBackBesideKnownDrop(second_ore: string, ids: readonly number[]): RawEntity[] {
+    const [plates_in, chest_out, ore_in, furnace_out] = ids;
+    return [
+        at(20, "steel-chest", -0.5, 1.5),
+        ...[0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5].map((x, i) => at(21 + i, "turbo-transport-belt", x, 1.5, { direction: 4 })),
+        infChest(1, 1.5, -0.5, ["copper-plate"]),
+        at(plates_in, "stack-inserter", 1.5, 0.5, SOUTH),
+        at(3, "steel-chest", 4.5, -0.5),
+        at(chest_out, "stack-inserter", 4.5, 0.5, SOUTH),
+        infChest(5, 6.5, -0.5, ["iron-ore"]),
+        at(ore_in, "stack-inserter", 5.5, -0.5, WEST),
+        at(furnace_out, "stack-inserter", 4.5, -1.5, SOUTH),
+        at(40, "electric-furnace", 4.5, -3.5),
+        infChest(41, 1.5, -3.5, ["iron-ore"]),
+        at(42, "stack-inserter", 2.5, -3.5, EAST),
+        infChest(43, 7.5, -3.5, [second_ore]),
+        at(44, "stack-inserter", 6.5, -3.5, WEST),
+        at(45, "stack-inserter", 7.5, 2.5, SOUTH),
+        infChest(46, 7.5, 3.5, [], true),
+    ];
+}
+
 describe("may-arrive guards on early import decisions", () => {
     interface OrderCase {
         name: string;
@@ -1016,6 +1075,27 @@ describe("may-arrive guards on early import decisions", () => {
                 infChest(5, 7.5, 1.5, [], true),
             ], { answers: { [`drill-ore:${west_drill}`]: itemRef(west), [`drill-ore:${north_drill}`]: itemRef(north) } });
             expect(recipesOf(build), `west drill ${west_drill}`).toEqual(recipes);
+        }
+    });
+
+    it.each([
+        ["furnaces", true, ["iron-plate", "iron-plate"]],
+        ["furnaces", false, []],
+        ["chest", true, ["iron-plate", "iron-plate"]],
+        ["chest", false, []],
+    ] as const)("furnaces behind a splitter, plates from the %s, plates sent away: %s", (plates, filtered, recipes) => {
+        for (const ids of permute([2, 4, 6, 8])) {
+            const build = importOf(oreBranchPastSplitter(plates, filtered, ids));
+            expect(recipesOf(build), ids.join()).toEqual(recipes);
+            // the lanes to the furnaces hold the ore alone, so they are not asked
+            if (filtered) expect(build.questions.filter(q => q.subject.entity_number === 40), ids.join()).toEqual([]);
+        }
+    });
+
+    it.each(["copper-ore", "iron-ore"])("asks a lane where a held-back item may join a known one (second ore %s)", second_ore => {
+        for (const ids of permute([2, 4, 6, 8])) {
+            const lanes = importOf(heldBackBesideKnownDrop(second_ore, ids)).questions.filter(q => q.key === "lane-item:21:2");
+            expect(lanes.map(q => q.candidates), ids.join()).toEqual([["copper-plate", "iron-ore", "iron-plate"].map(name => itemRef(name))]);
         }
     });
 
