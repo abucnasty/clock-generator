@@ -336,11 +336,15 @@ it('exposes ground-pickup and ground-drop inserters with their connected entity 
         at('stack-inserter', 1.5, 3.5, { direction: 0 }), // 2: picks north from machine (1.5, 2.5), drops south on ground (1.5, 4.5)
         at('stack-inserter', 3.5, 1.5, { direction: 4 }), // 3: picks east from ground (4.5, 1.5), drops west into machine (2.5, 1.5)
         at('stack-inserter', 10.5, 1.5, { direction: 8 }), // 4: ground at both ends
+        at('stack-inserter', 14.5, 1.5, { direction: 12 }), // 5: drops east on ground (15.5, 1.5)
+        at('stack-inserter', 16.5, 1.5, { direction: 12 }), // 6: picks west from ground (15.5, 1.5), chained with 5
     ]), stateEdit([1], { recipe: recipeRef('iron-gear-wheel') }));
     const { facts } = seen(build);
-    expect(facts.ground_inserters.get(2)).toEqual({ end: 'drop', connected: { type: 'machine', id: 1 } });
-    expect(facts.ground_inserters.get(3)).toEqual({ end: 'pickup', connected: { type: 'machine', id: 1 } });
-    expect(facts.ground_inserters.get(4)).toEqual({ end: 'both' });
+    expect(facts.ground_inserters.get(2)).toEqual({ end: 'drop', chained: false, connected: { type: 'machine', id: 1 } });
+    expect(facts.ground_inserters.get(3)).toEqual({ end: 'pickup', chained: false, connected: { type: 'machine', id: 1 } });
+    expect(facts.ground_inserters.get(4)).toEqual({ end: 'both', chained: false });
+    expect(facts.ground_inserters.get(5)).toEqual({ end: 'both', chained: true });
+    expect(facts.ground_inserters.get(6)).toEqual({ end: 'both', chained: true });
 });
 
 it('keeps the same object for an entity that an edit did not change', () => {
