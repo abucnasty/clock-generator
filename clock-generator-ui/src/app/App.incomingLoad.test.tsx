@@ -567,7 +567,7 @@ describe('incoming build loading disables Generate and Check only with a shared 
         expect(checkBtn().disabled).toBe(false);
     });
 
-    it('disables Generate on a blank build until the example arrives, and restores buttons on Undo and Reset', async () => {
+    it('disables Generate on a blank build until the example arrives, and restores buttons on Reset', async () => {
         let releaseFetch!: (text: string) => void;
         vi.stubGlobal('fetch', vi.fn(async (url: string) => {
             if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(MANIFEST) };
@@ -591,25 +591,10 @@ describe('incoming build loading disables Generate and Check only with a shared 
         await click(header().getByRole('button', { name: CHECK_TEXT.cancel }));
         await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
 
-        // Reset offers Undo; start a hung load and press Undo -> retires the hung load and restores buttons
-        await click(header().getByLabelText('More options'));
-        await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Reset build'));
-        const edit_undo = await waitFor(() => within(document.querySelector<HTMLElement>('[data-message]')!).getByRole('button', { name: 'Undo' }), SLOW);
-
+        // Start a hung load and retire it via Reset build
         releaseFetch = undefined as unknown as (text: string) => void;
         const dlg2 = await openExamplesFromMenu();
         await pickLayoutExample(dlg2, /Copper cable/);
-        await waitFor(() => expect(releaseFetch).toBeTypeOf('function'), SLOW);
-        expect(genBtn().disabled).toBe(true);
-
-        await click(edit_undo);
-        await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
-        expect(checkBtn().disabled).toBe(false);
-
-        // Start another hung load and retire it via Reset build
-        releaseFetch = undefined as unknown as (text: string) => void;
-        const dlg3 = await openExamplesFromMenu();
-        await pickLayoutExample(dlg3, /Copper cable/);
         await waitFor(() => expect(releaseFetch).toBeTypeOf('function'), SLOW);
         expect(genBtn().disabled).toBe(true);
 

@@ -3,7 +3,7 @@ import { planAdmission } from '@/test/planAdmission';
 import { act, cleanup, fireEvent, isInaccessible, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
 import { ConfigSchema, type Config, type ConfigValidation, type LayoutBuild } from 'clock-generator/browser';
-import { itemRef as fixtureItem, sameItem, setEntityAdditions } from 'clock-generator/light';
+import { itemRef as fixtureItem, sameItem, setEntityAdditions, withoutPastedBuild } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import cultivation from 'clock-generator/resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.json?raw';
@@ -13,14 +13,16 @@ import { MessageProvider } from '@/components/Messages';
 import { page_results } from './pageResults';
 import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
 import { core_assets } from '@/test/coreWasm';
-import { cableLayout, layoutBuildOfEntities, seedLayoutBuild } from '@/test/layoutBuild';
+import { cableLayout, layoutBuildOfEntities, seedLayoutBuild, seedLayoutBuilds } from '@/test/layoutBuild';
 import { pointerHits } from '@/test/pointerHits';
 import { buildKey, LOAD_OTHER_TAB_LABEL, LOADED_OTHER_TAB_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
-import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
+import { formDataToConfig } from '@/utils/configForm/configMapping';
+import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
 import { contextKeyOf, readBuildViewContext, writeBuildViewContext } from './buildViewContext';
 import { matchingTargetIndex, type KeptResults, type MatchingResultUpdate, type ResultsStore } from '@/features/results/storage/keptResults';
 import type { KeptPick } from '@/features/results/selection';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
+import { generatedForOf } from '@/utils/resultsStaleness';
 import { encodeShareLink } from '@/test/shareLink';
 import type { EngineAnswers, EngineQuery, PlannedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
@@ -356,6 +358,8 @@ describe('a build whose two drills drop different ores into the free slots of on
         expect(linesIn('results')).toHaveLength(beside);
         const state_btn = document.getElementById('build-validation') as HTMLButtonElement;
         expect(state_btn.disabled).toBe(false);
+        await click(state_btn);
+        expect(within(screen.getByRole('dialog')).getAllByText(TITLE)).toHaveLength(1);
     });
 });
 
@@ -467,6 +471,53 @@ it('cannot mark a clock shown after a new mount moved to a blank build', async (
     const touch = vi.spyOn(kept, 'touch');
     await act(async () => release());
     expect.soft(markers.readShownMarker()).toBeNull();
+    expect(touch).not.toHaveBeenCalled();
+});
+
+it('ignores a late clock restore from build A after switching to build B on the same mount', async () => {
+    const { page_results: markers } = await vi.importActual<typeof import('./pageResults')>('./pageResults');
+    vi.spyOn(page_results, 'writeShownMarker').mockImplementation(markers.writeShownMarker);
+    const { createMemoryResultsStore } = await vi.importActual<typeof import('@/utils/resultsStore')>('@/utils/resultsStore');
+    const kept = createMemoryResultsStore();
+    const build_a = cableBuild(4);
+    const build_b = cableBuild(2);
+    const read_a = engine.readLayoutBuild(build_a, factorio_data);
+    if (read_a.kind !== 'read' || read_a.status !== 'ready') throw new Error('expected ready read for build A');
+    const engine_a = withoutPastedBuild(formDataToConfig(layoutForm(build_a, read_a)));
+    await kept.put({
+        ranking_model: 'axiom-1-0',
+        generatedFor: generatedForOf(engine_a),
+        generationAssumptions: null,
+        alternatives: [clock(false)],
+        pickRule: null,
+        skippedSearches: [],
+        searchedDeeper: false,
+        stopped: false,
+        lean: false,
+    }, null, 1);
+    vi.spyOn(page_results, 'open').mockResolvedValue(kept);
+
+    seedLayoutBuilds([
+        { id: 'build-b', name: 'Build B', build: build_b, created_at: 2, opened_at: 2 },
+        { id: 'build-a', name: 'Build A', build: build_a, created_at: 1, opened_at: 1 },
+    ], 'build-b');
+    await mountApp();
+    expect(markers.readShownMarker()).toBeNull();
+
+    const { reads, release } = await holdClockRead(kept, 'first read');
+    await switchBuild('Build A');
+    await waitFor(() => expect(reads).toHaveBeenCalledOnce(), SLOW);
+
+    // Switch back to Build B on the same live mount while Build A's restore read is still in flight.
+    await switchBuild('Build B');
+    await waitFor(() => expect(activeBuild()).toBe('build-b'), SLOW);
+    expect(markers.readShownMarker()).toBeNull();
+
+    const touch = vi.spyOn(kept, 'touch');
+    await act(async () => release());
+    await showResults();
+    expect(clockName()).toBeNull();
+    expect(markers.readShownMarker()).toBeNull();
     expect(touch).not.toHaveBeenCalled();
 });
 

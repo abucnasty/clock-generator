@@ -7,6 +7,7 @@ import type { CraftingMachineData } from '../worker/types';
 import { machine } from '../test/fixtures';
 import { cableLayout } from '../test/layoutBuild';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
+import { patchMachine } from '@/features/configuration/editor';
 import type { MachineFormData } from './configForm/formData';
 import { layoutForm } from './configForm/layoutForm';
 import machinePickerGroups from '../data/machinePickerGroups.json';
@@ -35,14 +36,9 @@ describe('a machine row and its machine', () => {
 
     it('keeps its fuel when it changes to a machine that burns it, and loses it otherwise', () => {
         const coal = row({ prototype: 'stone-furnace', fuel: fixtureItem('coal') });
-        const fuelAs = (prototype: string) => {
-            const next = { ...coal, ...machineChoicePatch(prototype, coal, data) };
-            if (next.fuel === undefined) delete next.fuel;
-            return next;
-        };
-        expect(fuelAs('steel-furnace').fuel).toEqual(fixtureItem('coal'));
-        expect('fuel' in fuelAs('biochamber')).toBe(false);
-        expect('fuel' in fuelAs('electric-furnace')).toBe(false);
+        expect(machineChoicePatch('steel-furnace', coal, data)).toEqual({ prototype: 'steel-furnace', _prototype_source: 'hand' });
+        expect(machineChoicePatch('biochamber', coal, data)).toEqual({ prototype: 'biochamber', _prototype_source: 'hand', fuel: undefined });
+        expect(machineChoicePatch('electric-furnace', coal, data)).toEqual({ prototype: 'electric-furnace', _prototype_source: 'hand', fuel: undefined });
     });
 
     it('gets a machine that can make its recipe when it has none, picked for it', () => {
@@ -102,14 +98,9 @@ describe('where a machine came from', () => {
 
     it('is by hand once chosen, and goes with the machine', () => {
         const form = configToFormData(imported, 'sample');
-        const chosen = { ...form, machines: form.machines.map((m, i) => i === 1 ? { ...m, prototype: 'cryogenic-plant', _prototype_source: 'hand' as const } : m) };
+        const chosen = patchMachine(form, 1, { prototype: 'cryogenic-plant', _prototype_source: 'hand' });
         expect(chosen.machines[1]).toMatchObject({ prototype: 'cryogenic-plant', _prototype_source: 'hand' });
-        const cleared = { ...chosen, machines: chosen.machines.map((m, i) => {
-            if (i !== 1) return m;
-            const { prototype: _p, _prototype_source: _s, ...rest } = m;
-            void _p; void _s;
-            return rest;
-        }) };
+        const cleared = patchMachine(chosen, 1, { prototype: undefined, _prototype_source: undefined });
         expect(cleared.machines[1]).not.toHaveProperty('prototype');
         expect(cleared.machines[1]).not.toHaveProperty('_prototype_source');
     });
