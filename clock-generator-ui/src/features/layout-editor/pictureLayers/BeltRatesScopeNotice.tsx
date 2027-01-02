@@ -2,6 +2,7 @@ import { Box, Typography } from '@mui/material';
 import { isPositiveRate } from 'clock-generator/light';
 import { useConfigurationState } from '@/features/configuration';
 import { useEditor, type Editor } from '../editorPart';
+import { hasBlockingQuestions } from '../questions/questionState';
 
 function assertNever(value: never): never {
     throw new Error(`Unhandled belt rates notice state: ${String(value)}`);
@@ -41,7 +42,7 @@ function noticeOf(
             if (entities.length === 0) {
                 return { text: 'Lane rates at target · no belts in build', settled: true, unavailable: false };
             }
-            if (open_questions.length > 0) {
+            if (hasBlockingQuestions(open_questions)) {
                 return { text: 'Lane rates at target unavailable · answer open questions first', settled: false, unavailable: true };
             }
             if (facts.read_ready !== true) {

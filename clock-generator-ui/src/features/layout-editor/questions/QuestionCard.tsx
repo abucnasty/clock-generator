@@ -19,11 +19,12 @@ import { questionEntityNumber, type QuestionEntry } from './questionState';
 
 const OUTPUT_END_OPTIONS: readonly { value: OutputEndAnswer; label: string }[] = OUTPUT_END_ANSWERS.map(value => ({ value, label: OUTPUT_END_ANSWER_TEXT[value] }));
 
-type QuestionMarkState = 'open' | 'default' | 'conflict';
+type QuestionMarkState = 'open' | 'default' | 'outside' | 'conflict';
 
 const STATE_TEXT: Record<QuestionMarkState, { mark: string; text: string }> = {
     open: { mark: '○', text: 'Open' },
     default: { mark: '◇', text: 'Default' },
+    outside: { mark: '◇', text: 'Outside section' },
     conflict: { mark: '!', text: 'Conflict' },
 };
 
@@ -57,7 +58,13 @@ export function QuestionCard({ question, item_names, mined_item_names, onAnswer 
     const entity_present = editor.entityOf(entity_number) !== null;
     const read_only = editor.view === 'diagram';
     const has_conflict = question.kind === 'lane-item' && question.feed_conflict !== undefined;
-    const state = has_conflict ? 'conflict' : question.blocks ? 'open' : 'default';
+    const state: QuestionMarkState = has_conflict
+        ? 'conflict'
+        : question.blocks
+            ? 'open'
+            : question.kind === 'circuit-recipe'
+                ? 'outside'
+                : 'default';
 
     const title = question.kind === 'circuit-recipe'
         ? `${question.label} recipe`
@@ -86,6 +93,9 @@ export function QuestionCard({ question, item_names, mined_item_names, onAnswer 
             </Typography>
             <StateMark state={state} />
         </Box>
+        {!question.blocks && question.kind === 'circuit-recipe' && <Typography variant="caption" color="textSecondary">
+            Outside the chosen section. Does not stop Generate.
+        </Typography>}
         {!question.blocks && question.kind === 'output-end' && (() => {
             const word = wordValue(question.default_answer);
             const fallback = OUTPUT_END_ANSWERS.find(answer => answer === word);
@@ -116,10 +126,13 @@ function QuestionControls({ question, title, item_names, mined_item_names, onAns
             ? [question.blueprint_recipe]
             : [];
         const answerRecipe = (recipe: RecipeRef) => onAnswer(stateEdit([question.entity_number], { recipe }));
+        const prompt = !question.blocks
+            ? null
+            : editor.facts.chosen !== null
+                ? 'The circuit sets this machine’s recipe in game, and its answer can affect the chosen section. Choose a fixed recipe for the clock.'
+                : 'The circuit sets this machine’s recipe in game. Choose a fixed recipe for the clock.';
         return <Box sx={{ display: 'flex', flexDirection: 'column', gap: suggested.length > 0 ? 1 : 0.5 }}>
-            <Typography variant="caption" color="textSecondary">
-                The circuit sets this machine’s recipe in game. Choose a fixed recipe for the clock.
-            </Typography>
+            {prompt !== null && <Typography variant="caption" color="textSecondary">{prompt}</Typography>}
             {suggested.length > 0 && <ItemPickerSuggestions labelled recipe options={suggested} value={value} onChange={answerRecipe} />}
             <ItemPickerField kind="recipe" label={title} input_aria_label={title} options={question.options}
                 priority={suggested.length > 0 ? { label: FOUND_IN_BLUEPRINT, items: suggested } : undefined}

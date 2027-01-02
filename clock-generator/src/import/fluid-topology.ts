@@ -42,8 +42,19 @@ const storageCapacity = (volume?: number): Capacity => volume !== undefined && N
     : { kind: "unresolved", reason: "storage-volume" };
 const machine_capacity = { kind: "unresolved", reason: "effective-machine-volume" } as const;
 
-function placePort(node: Node, prototype: FluidPortPrototype, box: number, local_index: number): Port | null {
-    const { direction, mirror, position } = node.entity;
+export interface PlacedFluidPort {
+    position: Point;
+    direction: number;
+    flow: "input" | "output" | "input-output";
+    kind: "surface" | "underground";
+    categories: string[];
+    reach: number;
+    layers: string[];
+}
+
+/** Places one prototype fluid port in blueprint coordinates, respecting entity rotation and mirroring. */
+export function placeFluidPort(entity: PlacedEntity, prototype: FluidPortPrototype): PlacedFluidPort | null {
+    const { direction, mirror, position } = entity;
     const kind = prototype.connection_type ?? "normal";
     if ((kind !== "normal" && kind !== "underground") || prototype.direction === undefined || !Number.isInteger(prototype.direction)
         || prototype.direction % 4 !== 0 || direction % 4 !== 0) return null;
@@ -52,16 +63,23 @@ function placePort(node: Node, prototype: FluidPortPrototype, box: number, local
     const turned = prototype.positions ? point : turnedVector({ x: mirror ? -point.x : point.x, y: point.y }, direction);
     if (prototype.positions && mirror) return null;
     return {
-        id: `${node.id}:${box}:${local_index + 1}`,
         position: { x: position.x + turned.x, y: position.y + turned.y },
         direction: (direction + (mirror ? 16 - prototype.direction : prototype.direction)) % 16,
         flow: prototype.flow_direction ?? "input-output",
         kind: kind === "normal" ? "surface" : "underground",
-        prototype_box: box,
-        node,
         categories: typeof prototype.connection_category === "string" ? [prototype.connection_category] : prototype.connection_category ?? ["default"],
         reach: prototype.max_underground_distance ?? 0,
         layers: prototype.underground_layers ?? [],
+    };
+}
+
+function placePort(node: Node, prototype: FluidPortPrototype, box: number, local_index: number): Port | null {
+    const placed = placeFluidPort(node.entity, prototype);
+    return placed === null ? null : {
+        ...placed,
+        id: `${node.id}:${box}:${local_index + 1}`,
+        prototype_box: box,
+        node,
     };
 }
 

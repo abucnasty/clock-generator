@@ -87,6 +87,8 @@ export interface BuildFacts {
     read_error: string | null;
     /** What no answer to a question settles and what keeps the build from a clock */
     blockers: Required<Pick<ImportBuild, 'missing_circuit_recipes' | 'requester_blockers' | 'silo_blockers' | 'unsourced_chests' | 'paste_causes' | 'stated_contradictions'>>;
+    /** Open circuit-recipe questions outside the chosen section that stay listed without stopping Generate */
+    outside_circuit_recipes?: readonly number[];
     /** The recipes to choose from for each machine whose recipe a circuit sets */
     circuit_recipes: ReadonlyMap<number, readonly string[]>;
     /** Blueprint recipe saved alongside `set_recipe: true`, offered first when compatible */
@@ -366,6 +368,8 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
             unsourced_chest_of.set(entry.entity_number, entry);
         }
     }
+    const blocking_circuit_set = new Set(missing_circuit_recipes);
+    const outside_circuit_recipes = (whole?.missing_circuit_recipes ?? []).filter(entity_number => !blocking_circuit_set.has(entity_number));
     const { read_state, read_ready, read_error } = readStatusOf(raw_read, is_empty);
     return {
         questions: (read?.questions ?? []).map(questionOf),
@@ -379,6 +383,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         read_ready,
         read_error,
         blockers: { missing_circuit_recipes, requester_blockers, silo_blockers, unsourced_chests, paste_causes, stated_contradictions },
+        ...(outside_circuit_recipes.length > 0 && { outside_circuit_recipes }),
         circuit_recipes: new Map(circuit_recipe_choices.map(({ entity_number, options }) => [entity_number, options])),
         circuit_blueprint_recipes: new Map(circuit_recipe_choices.flatMap(({ entity_number, blueprint_recipe }) =>
             blueprint_recipe === undefined ? [] : [[entity_number, blueprint_recipe] as const])),
