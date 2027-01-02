@@ -221,7 +221,7 @@ async function queryWorker<K extends EngineQuery['kind']>(query: Extract<EngineQ
 const MANIFEST = [
     {
         id: 'grenade',
-        file: 'grenade.json',
+        file: 'grenade-layout.json',
         item: itemRef('grenade'),
         items_per_second: 240,
         copies: 1,
@@ -229,11 +229,10 @@ const MANIFEST = [
         inserters: 2,
         belts: 1,
         chests: 1,
-        layout: { file: 'grenade-layout.json', copies: 1, machines: 1, inserters: 2, belts: 1, chests: 1 },
     },
     {
         id: 'copper-cable',
-        file: 'copper-cable.json',
+        file: 'copper-cable-layout.json',
         item: itemRef('copper-cable'),
         items_per_second: 4,
         copies: 1,
@@ -241,7 +240,6 @@ const MANIFEST = [
         inserters: 2,
         belts: 2,
         chests: 0,
-        layout: { file: 'copper-cable-layout.json', copies: 1, machines: 1, inserters: 2, belts: 2, chests: 0 },
     },
 ];
 
@@ -273,7 +271,6 @@ async function openExamplesFromMenu() {
 
 async function pickLayoutExample(dialog: HTMLElement, name: RegExp) {
     await within(dialog).findByRole('button', { name });
-    await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
     await click(within(dialog).getByRole('button', { name }));
 }
 

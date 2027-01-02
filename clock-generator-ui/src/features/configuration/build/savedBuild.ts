@@ -168,6 +168,11 @@ export function isEmptyLayout(form: ConfigFormData): boolean {
     return build !== undefined && build.entities.length === 0 && build.setpoint.item === null;
 }
 
+/** Whether a Layout build is saved as a fresh empty one is, so no entities or settings of its own are lost */
+export function isUntouchedLayout(form: ConfigFormData, fresh_empty: ConfigFormData): boolean {
+    return form._layout !== undefined && sortedJson(JSON.parse(serializeConfig(form))) === sortedJson(JSON.parse(serializeConfig(fresh_empty)));
+}
+
 
 interface StoredBuild {
     /** As saved */

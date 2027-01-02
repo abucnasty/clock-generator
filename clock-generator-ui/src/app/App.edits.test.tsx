@@ -11,7 +11,9 @@ import { MessageProvider } from '@/components/Messages';
 import { core_assets } from '@/test/coreWasm';
 import { mixedEndsPickup, straightTurboPickup } from '@/test/straightTurboPickup';
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
+import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { buildKey, LEGACY_BUILD_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { createDefaultConfig } from '@/utils/configForm/formData';
 import { parseFormConfig } from '@/utils/configForm/formConfig';
 import type { EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
 
@@ -146,14 +148,15 @@ async function importFile(config: object, name = 'build.json') {
 }
 
 describe('the blank build introduction', () => {
-    it.each(['Build by hand', 'Hide this introduction'])('reveals Build check when choosing %s', async (action) => {
+    it('reveals Build check on a saved blank form when choosing Hide this introduction', async () => {
+        localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(createDefaultConfig()));
         const { container } = await mountApp();
         const intro = screen.getByRole('region', { name: 'Make a clock for your build' });
         expect({
             buildCheck: container.querySelector('#build-validation') !== null,
             startNote: container.querySelector('#workflow-block-reason') !== null,
         }).toEqual({ buildCheck: false, startNote: false });
-        fireEvent.click(within(intro).getByRole('button', { name: action }));
+        fireEvent.click(within(intro).getByRole('button', { name: 'Hide this introduction' }));
         expect(container.querySelector('#intro-card')).toBeNull();
         expect(container.querySelector('#build-validation')).toBe(screen.getByRole('region', { name: 'Build check' }));
         expect(container.querySelector('#workflow-block-reason')).not.toBeNull();

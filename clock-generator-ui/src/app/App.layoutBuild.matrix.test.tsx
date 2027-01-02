@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
-import { itemRef, placeEntities, removeEntities, withConfigFormat } from 'clock-generator/light';
+import { itemRef, placeEntities, removeEntities } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
@@ -12,7 +12,9 @@ import { planAdmission } from '@/test/planAdmission';
 import { pointerHits } from '@/test/pointerHits';
 import { encodeShareLink } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
-import { buildKey, LOAD_OTHER_TAB_LABEL, PREVIOUS_STAYS_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { serializeConfig } from '@/features/configuration/build/savedBuild';
+import { createDefaultConfig } from '@/utils/configForm/formData';
+import { buildKey, LEGACY_BUILD_KEY, LOAD_OTHER_TAB_LABEL, PREVIOUS_STAYS_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -72,7 +74,7 @@ const saved = () => JSON.parse(localStorage.getItem(buildKey(tabBuild()))!) as R
 const message = () => document.querySelector('[data-message]')?.textContent ?? '';
 const offeredUndo = () => waitFor(() => within(document.querySelector<HTMLElement>('[data-message]')!).getByText('Undo', { selector: 'button' }), SLOW);
 const menuItem = (name: string) => within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText(name);
-const layoutButton = () => screen.getByText('Build in the Layout view', { selector: 'button' });
+const layoutButton = () => screen.getByText('Build by hand', { selector: 'button' });
 
 type OpenKind = 'form blank' | 'form filled' | 'layout empty' | 'layout empty with a past' | 'layout filled';
 type WayKind = 'paste' | 'file' | 'example' | 'empty layout' | 'shared link' | 'other tab';
@@ -82,7 +84,7 @@ const openFile = (text: string) => act(async () => {
     fireEvent.change(document.querySelector<HTMLInputElement>('input[type="file"]')!, { target: { files: [new File([text], 'build.json')] } });
 });
 const openBuildInLayoutCard = async () => {
-    if (!screen.queryByText('Build in the Layout view', { selector: 'button' })) {
+    if (!screen.queryByText('Build by hand', { selector: 'button' })) {
         await click(header().getByLabelText('More options'));
         await click(menuItem('Getting started'));
     }
@@ -97,15 +99,16 @@ async function openPage() {
 
 interface Prepared { id: string; text: string; prior_msg: string }
 async function prepareOpen(kind: OpenKind): Promise<Prepared> {
+    if (kind === 'form blank' || kind === 'form filled') {
+        localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(createDefaultConfig()));
+    }
     await openPage();
     if (kind === 'form filled') {
         await act(async () => { page.updateSetpoint!('copies', 4); page.updateSetpoint!('items_per_second', 12); });
         await waitFor(() => expect(saved()).toMatchObject({ setpoint: { copies: 4, items_per_second: 12 } }), SLOW);
     } else if (kind === 'layout empty') {
-        await click(layoutButton());
         await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
     } else if (kind === 'layout empty with a past') {
-        await click(layoutButton());
         await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
         await act(async () => { page.layout!.edit(build => placeEntities([{ name: 'iron-chest', position: { x: 0.5, y: 0.5 } }])(build, edit_data)); });
         await waitFor(() => expect((saved().entities as unknown[]).length).toBe(1), SLOW);
@@ -115,6 +118,7 @@ async function prepareOpen(kind: OpenKind): Promise<Prepared> {
         await act(async () => { fireEvent.change(copies, { target: { value: '0' } }); });
     } else if (kind === 'layout filled') {
         await openFile(JSON.stringify(cableBuild()));
+        await waitFor(() => expect(page.layout?.build.entities.length).toBeGreaterThan(0), SLOW);
         await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
         await act(async () => { page.updateSetpoint!('items_per_second', 77); });
         await waitFor(() => expect(saved()).toMatchObject({ setpoint: { items_per_second: 77 } }), SLOW);
@@ -124,7 +128,6 @@ async function prepareOpen(kind: OpenKind): Promise<Prepared> {
 }
 
 const layout_file = cableBuild(2);
-let real_form_file: Record<string, unknown>;
 let share_hash: string;
 
 const OPEN_KINDS: OpenKind[] = ['form blank', 'form filled', 'layout empty', 'layout empty with a past', 'layout filled'];
@@ -143,7 +146,6 @@ beforeAll(async () => {
     const read = engine.readLayoutBuild(cableBuild(), factorio_data);
     if (read.kind !== 'read' || read.status !== 'ready') throw new Error('expected readable cable layout');
     cable_config = read.config;
-    real_form_file = withConfigFormat({ ...cable_config });
     share_hash = await encodeShareLink({ name: 'Shared', config: cable_config }, '');
     const start = await startWorker([]);
     vi.unstubAllGlobals();
@@ -173,12 +175,10 @@ beforeEach(() => {
         inserters: 2,
         belts: 2,
         chests: 0,
-        layout: { file: 'copper-cable-layout.json', copies: 1, machines: 1, inserters: 2, belts: 2, chests: 0 },
     }];
     const files: Record<string, string> = {
         '/examples/index.json': JSON.stringify(manifest),
-        '/examples/copper-cable.json': JSON.stringify(real_form_file),
-        '/examples/copper-cable-layout.json': JSON.stringify(layout_file),
+        '/examples/copper-cable.json': JSON.stringify(layout_file),
     };
     vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: url in files, status: url in files ? 200 : 404, text: async () => files[url] ?? '' })));
 });
@@ -202,7 +202,6 @@ it.each(CELLS)('incoming %s over %s -> %s', async (way, open, expected) => {
         await click(menuItem('Try an example…'));
         const dialog = await screen.findByRole('dialog', { name: 'Try an example' });
         await within(dialog).findByRole('button', { name: /Copper cable/ });
-        await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
         await click(within(dialog).getByRole('button', { name: /Copper cable/ }));
     } else if (way === 'empty layout') {
         await openBuildInLayoutCard();

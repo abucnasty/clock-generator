@@ -98,9 +98,8 @@ type FormActions = Pick<ReturnType<typeof useConfigForm>,
 /** What the Configure view and the dialogs do to the build. Each keeps its identity and always calls the latest handler */
 export interface ConfigurationActions extends FormActions, ReturnType<typeof useUndoableActions> {
     dismissLoadNotice: () => void;
+    /** Keeps an untouched empty Layout build or opens a new empty Layout build, hides the card and moves focus */
     handleBuildByHand: () => void;
-    /** Makes the open build an empty one that is edited in the Layout view */
-    handleBuildInLayout: () => void;
     dismissIntro: () => void;
     reviewPickup: (id: number) => void;
     editOutputInserter: (id: number) => void;

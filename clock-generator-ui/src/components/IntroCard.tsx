@@ -1,38 +1,34 @@
-import ViewQuilt from '@mui/icons-material/ViewQuilt';
 import Build from '@mui/icons-material/Build';
 import Close from '@mui/icons-material/Close';
 import ContentPaste from '@mui/icons-material/ContentPaste';
 import Science from '@mui/icons-material/Science';
 import { Box, Button, IconButton, Paper, Typography } from '@mui/material';
 import { useLayoutEffect, useRef } from 'react';
-import { focusSetpointHeading } from '../utils/introCard';
+import { focusAfterIntro, focusAfterIntroIfLost } from '../utils/introCard';
 import {
     INTRO_BUTTONS,
     INTRO_HEADING,
     INTRO_SENTENCE,
     INTRO_WAYS,
-    INTRO_WAYS_LAYOUT,
 } from '../utils/wayIn';
 
 interface IntroCardProps {
     onPaste: () => void;
     onTryExample: () => void;
-    /** Omitted while a Layout build is open, where the form is not shown */
-    onBuildByHand?: () => void;
-    /** None while no build can be added */
-    onBuildInLayout?: () => void;
+    onBuildByHand: () => void;
     onDismiss: () => void;
 }
 
-/** The first-visit actions above Target Output. */
-export function IntroCard({ onPaste, onTryExample, onBuildByHand, onBuildInLayout, onDismiss }: IntroCardProps) {
+/** The first-visit actions above the build. */
+export function IntroCard({ onPaste, onTryExample, onBuildByHand, onDismiss }: IntroCardProps) {
     // Move focus before the card unmounts so it does not fall to the page.
     const root_ref = useRef<HTMLElement>(null);
     useLayoutEffect(() => {
         const root = root_ref.current;
         return () => {
             if (root?.contains(document.activeElement)) {
-                focusSetpointHeading();
+                focusAfterIntro();
+                focusAfterIntroIfLost();
             }
         };
     }, []);
@@ -73,7 +69,7 @@ export function IntroCard({ onPaste, onTryExample, onBuildByHand, onBuildInLayou
                         {INTRO_SENTENCE}
                     </Typography>
                     <Typography variant="body2" sx={{ color: 'var(--studio-secondary)', lineHeight: 1.5, mt: 0.75 }}>
-                        {onBuildByHand ? INTRO_WAYS : INTRO_WAYS_LAYOUT}
+                        {INTRO_WAYS}
                     </Typography>
                 </Box>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.25 }}>
@@ -85,13 +81,9 @@ export function IntroCard({ onPaste, onTryExample, onBuildByHand, onBuildInLayou
                         sx={{ borderColor: 'var(--studio-control)', color: 'var(--studio-title)', fontWeight: 600, px: 2, py: 0.85, '&:hover': { borderColor: 'var(--studio-accent)', bgcolor: 'color-mix(in srgb, var(--studio-accent) 8%, transparent)' } }}>
                         {INTRO_BUTTONS.example}
                     </Button>
-                    {onBuildByHand && <Button variant="text" color="inherit" size="medium" startIcon={<Build fontSize="small" />} onClick={onBuildByHand}
+                    <Button variant="text" color="inherit" size="medium" startIcon={<Build fontSize="small" />} onClick={onBuildByHand}
                         sx={{ color: 'var(--studio-secondary)', '&:hover': { color: 'var(--studio-title)' } }}>
                         {INTRO_BUTTONS.byHand}
-                    </Button>}
-                    <Button variant="text" color="inherit" size="medium" startIcon={<ViewQuilt fontSize="small" />} onClick={onBuildInLayout} disabled={onBuildInLayout === undefined}
-                        sx={{ color: 'var(--studio-secondary)', '&:hover': { color: 'var(--studio-title)' } }}>
-                        {INTRO_BUTTONS.layout}
                     </Button>
                 </Box>
                 <IconButton size="small" onClick={onDismiss} aria-label={INTRO_BUTTONS.hide} sx={{ color: 'var(--studio-muted)', minWidth: 32, minHeight: 32 }}>

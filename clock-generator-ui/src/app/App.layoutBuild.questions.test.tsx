@@ -1314,15 +1314,7 @@ it('re-waits on a late coverage query when Generate is pressed without asking tw
     let releaseCoverage!: () => void;
     const origWorker = worker;
     try {
-        let start_answered = false;
-        worker = async request => {
-            const answer = await origWorker(request);
-            if (request.type === 'query' && request.query.kind === 'inserter-coverage') start_answered = true;
-            return answer;
-        };
         await openPage();
-        // The page checks its empty start build too: that query must be over before the queries of the opened build are counted
-        await waitFor(() => expect(start_answered).toBe(true), SLOW);
         worker = async request => {
             if (request.type === 'query' && request.query.kind === 'inserter-coverage') {
                 coverage_calls++;
@@ -1331,6 +1323,7 @@ it('re-waits on a late coverage query when Generate is pressed without asking tw
             return origWorker(request);
         };
         await openFile(JSON.stringify(cableBuild()));
+        await waitFor(() => expect(page.layout?.build.entities.length).toBeGreaterThan(0), SLOW);
         await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
         await waitFor(() => expect(coverage_calls).toBe(1), SLOW);
         await waitFor(() => expect(late_timers.size).toBeGreaterThanOrEqual(1), SLOW);

@@ -1,3 +1,4 @@
+import type { BuildView } from '@/components/BuildPanel';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import type { ItemRef } from 'clock-generator/light';
@@ -56,7 +57,8 @@ interface BuildLibraryShell {
     offerUndoOfBuild: (message: string, options?: OfferUndoOptions) => ((suffix?: string) => void) | undefined;
     attachNoticeToUndo?: (text: string) => boolean;
     clearForBuildChange: () => void;
-    handleBuildReplaced: () => void;
+    isLayoutNow: () => boolean;
+    handleBuildReplaced: (next_view?: BuildView) => void;
     handleBuildSwitched: (message: string | ((restored: boolean) => void)) => void;
 }
 
@@ -66,7 +68,7 @@ export type BuildLibraryControls = ReturnType<typeof useBuildLibrary>;
 export function useBuildLibrary({
     library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, saveDeparture,
     cancelRestore, forgetBuild, withdrawUndo, onNewBuild, offerUndoOfBuild, attachNoticeToUndo,
-    clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
+    clearForBuildChange, isLayoutNow, handleBuildReplaced, handleBuildSwitched,
 }: BuildLibraryShell) {
     const announce = useAnnounce();
     const notify = useNotify();
@@ -122,9 +124,14 @@ export function useBuildLibrary({
                 label: LOAD_OTHER_TAB_LABEL,
                 onClick: () => {
                     stopImport();
-                    loadOtherTabVersion(() => offerUndoOfBuild(LOADED_OTHER_TAB_MESSAGE)).then((loaded) => {
+                    let was_layout = false;
+                    loadOtherTabVersion(() => {
+                        was_layout = isLayoutNow();
+                        offerUndoOfBuild(LOADED_OTHER_TAB_MESSAGE);
+                    }).then((loaded) => {
                         if (loaded) {
-                            handleBuildReplaced();
+                            const now_layout = isLayoutNow();
+                            handleBuildReplaced(now_layout === was_layout ? undefined : now_layout ? 'layout' : 'list');
                             focusSwitcher();
                         }
                     });
@@ -140,7 +147,7 @@ export function useBuildLibrary({
         });
         holder.id = id;
         banner_message_ref.current = id;
-    }, [notify, loadOtherTabVersion, closeConflict, offerUndoOfBuild, handleBuildReplaced, focusSwitcher, stopImport]);
+    }, [notify, loadOtherTabVersion, closeConflict, offerUndoOfBuild, isLayoutNow, handleBuildReplaced, focusSwitcher, stopImport]);
     const warnBlockedSwitch = useCallback((text: string) => {
         if (library.conflict.status !== 'none') showConflictBanner(text);
         else notify({ severity: 'warning', text });
@@ -285,7 +292,8 @@ export function useBuildLibrary({
     const shared = useSharedBuildLink(is_initialized);
     const sharedPlacement = useCallback(() => {
         const unsaved = library.unsavedReason();
-        const replaces_blank = is_untouched && library.current_meta.name === null && (unsaved !== null || !library.hasOtherTabChange());
+        const replaces_blank = is_untouched && library.current_meta.name === null
+            && (unsaved !== null ? !library.hasUnsavedBuild() : !library.hasOtherTabChange());
         return { unsaved, replaces_blank };
     }, [library, is_untouched]);
     const shared_place_note = (() => {
