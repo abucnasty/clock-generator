@@ -261,15 +261,18 @@ export function useBuildLibrary({
         await deleting;
     }, [retireConversion, stopImport, saveDeparture, cancelRestore, forgetBuild, library, notify, current_title, offerUndoOfBuild, clearForBuildChange, restoreBuild]);
 
-    // a share link: asked first, then added as a new build (or in the place of an empty one), with Undo
+    // a share link: asked first, then added as a new build (or in the place of the open build), with Undo
     const shared = useSharedBuildLink(is_initialized);
-    const shared_place_note = shared.pending !== null
-        ? sharedPlaceNote(
-            is_untouched && library.current_meta.name === null && !library.hasOtherTabChange(),
-            current_title,
-            library.isDeletedElsewhere(),
-        )
-        : null;
+    const sharedPlacement = useCallback(() => {
+        const unsaved = library.unsavedReason();
+        const replaces_blank = is_untouched && library.current_meta.name === null && (unsaved !== null || !library.hasOtherTabChange());
+        return { unsaved, replaces_blank };
+    }, [library, is_untouched]);
+    const shared_place_note = (() => {
+        if (shared.pending === null) return null;
+        const { unsaved, replaces_blank } = sharedPlacement();
+        return sharedPlaceNote(replaces_blank, current_title, unsaved === null && library.isDeletedElsewhere(), unsaved);
+    })();
     // kept while the dialog closes, so its text does not go blank
     const [shared_shown, setSharedShown] = useState<{ build: SharedBuild; place_note: string } | null>(null);
     if (shared.pending !== null && shared_place_note !== null
@@ -282,7 +285,7 @@ export function useBuildLibrary({
         const build = shared.accept();
         if (!build) return;
         const form = configToFormData(build.config);
-        const unsaved = library.unsavedReason();
+        const { unsaved, replaces_blank } = sharedPlacement();
         if (unsaved !== null) {
             library.noteNotSaving(unsaved);
         } else if (library.hasOtherTabChange()) {
@@ -292,10 +295,10 @@ export function useBuildLibrary({
         }
         saveDeparture();
         const previous = library.current_meta;
-        const replace_id = (unsaved !== null || (is_untouched && library.current_meta.name === null)) ? previous.id : undefined;
-        // the build the link added, which its Undo takes out again (none when it took the empty build's place)
+        const replace_id = (unsaved !== null || replaces_blank) ? previous.id : undefined;
+        // the build the link added, which its Undo takes out again (none when it took the open build's place)
         const added: { id?: string; last_text?: string | null } = {};
-        const shared_message = [sharedOpenedMessage(sharedTitle(build)), unsaved !== null && notKeptMessage(unsaved, !is_untouched)].filter(Boolean).join(' ');
+        const shared_message = [sharedOpenedMessage(sharedTitle(build)), unsaved !== null && notKeptMessage(unsaved, !replaces_blank)].filter(Boolean).join(' ');
         const complete = offerUndoOfBuild(shared_message, {
             defer_announcement: true,
             revert: (before) => restoreBuild({
@@ -310,7 +313,7 @@ export function useBuildLibrary({
         added.last_text = result.last_text;
         forgetBuild(result.id);
         handleBuildSwitched((back) => complete?.(back ? ANNOUNCEMENTS.itsClocksBack : undefined));
-    }, [saveDeparture, forgetBuild, shared, library, openBeside, notify, is_untouched, sharedTitle, offerUndoOfBuild, handleBuildSwitched, restoreBuild]);
+    }, [saveDeparture, forgetBuild, shared, sharedPlacement, library, openBeside, notify, sharedTitle, offerUndoOfBuild, handleBuildSwitched, restoreBuild]);
 
     const switcher: ComponentProps<typeof BuildSwitcher> = {
         ref: switcher_ref,

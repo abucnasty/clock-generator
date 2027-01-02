@@ -789,6 +789,7 @@ describe('a paste that opens nothing', () => {
                 const call = storage[name].bind(storage) as (...args: unknown[]) => never;
                 vi.spyOn(storage, name).mockImplementation((...args: unknown[]) => on ? blocked() : call(...args));
             }
+            return () => { on = false; };
         }
 
         const newer_saved_text = JSON.stringify(cableBuild(2));
@@ -949,6 +950,71 @@ describe('a paste that opens nothing', () => {
             expect(menuItem('Rename build…').closest('[role="menuitem"]')!.getAttribute('aria-disabled')).toBe('true');
             expect(menuItem('Delete build').closest('[role="menuitem"]')!.getAttribute('aria-disabled')).toBe('true');
             expect(menuItem('New build').closest('[role="menuitem"]')!.getAttribute('aria-disabled')).not.toBe('true');
+        });
+
+        it.each(['blocked storage', 'newer site'] as const)('never overwrites the saved original if saving returns after an unsaved replacement (%s)', async mode => {
+            const before = await openPage('a Layout build');
+            const original_index = localStorage.getItem(LIBRARY_KEY)!;
+            let restoreStorage: () => void;
+            if (mode === 'blocked storage') {
+                restoreStorage = blockLocalStorage();
+            } else {
+                const upgraded_index = JSON.stringify({
+                    version: 2,
+                    builds: [{ id: before.id, name: null, item: itemRef('copper-cable'), createdAt: 1, openedAt: 1 }],
+                });
+                localStorage.setItem(LIBRARY_KEY, upgraded_index);
+                restoreStorage = () => { localStorage.setItem(LIBRARY_KEY, original_index); };
+            }
+
+            copied(with_combinator);
+            await pressPaste();
+            await expectOpened('iron-gear-wheel');
+            await settled();
+            expect(message()).toContain(ONLY_IN_UNDO_MESSAGE);
+            expect(message()).toContain(mode === 'blocked storage' ? NOT_KEPT_MESSAGE : NEWER_SITE_NOT_KEPT_MESSAGE);
+
+            // storage access / v1 list returns without reloading, then the user edits the replacement
+            restoreStorage();
+            await act(async () => { page.form!.updateSetpoint('copies', 7); });
+            await settled();
+
+            // the original saved build must remain intact
+            expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
+        });
+
+        it.each(['blocked storage', 'newer site'] as const)('warns in the share-link confirmation that accepting replaces the open build when saving is unavailable (%s)', async mode => {
+            const { before_entities, before_rate } = await openTouchedUnsaved(mode);
+            const data = await shareLinkData(JSON.stringify({ name: 'Shared gear', config: JSON.parse(gear_text) }));
+            window.history.replaceState(null, '', `#build=1.${data}`);
+            await act(async () => { window.dispatchEvent(new Event('hashchange')); });
+
+            const dialog = within(await screen.findByRole('dialog', { name: 'Open a shared build?' }, SLOW));
+            const place = dialog.getByText(/takes the place of the build open now, Copper cable/i);
+            expect(place.textContent).not.toContain('added to Your builds');
+            expect(place.textContent).not.toContain('stays as it is');
+            expect(place.textContent).toContain(mode === 'blocked storage'
+                ? 'this browser does not let the site save builds'
+                : 'a newer version of the site wrote your saved builds');
+            expect(place.textContent).toContain('only in Undo');
+            expect(place.textContent).toContain('save it to a file');
+
+            await click(dialog.getByRole('button', { name: 'Open build' }));
+            await waitFor(() => expect(openItem()).toBe('iron-gear-wheel'), SLOW);
+            await settled();
+            expect(message()).toContain(ONLY_IN_UNDO_MESSAGE);
+            expect(message()).toContain(mode === 'blocked storage' ? NOT_KEPT_MESSAGE : NEWER_SITE_NOT_KEPT_MESSAGE);
+            expect(offeredUndo()).not.toBeNull();
+
+            await click(offeredUndo()!);
+            await waitFor(() => expect(openItem()).toBe('copper-cable'), SLOW);
+            await settled();
+            expect(page.form!.layout?.build.entities).toHaveLength(before_entities);
+            expect(page.form!.config.setpoint.items_per_second).toBe(before_rate);
+            if (mode === 'newer site') {
+                expect(localStorage.getItem(buildKey('open'))).toBe(newer_saved_text);
+                expect(localStorage.getItem(LIBRARY_KEY)).toBe(newer_index_text);
+            }
         });
     });
 
