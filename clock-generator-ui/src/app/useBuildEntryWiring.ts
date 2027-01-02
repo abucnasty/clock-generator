@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { ItemRef } from 'clock-generator/light';
 import type { BuildView } from '@/components/BuildPanel';
 import { useBuildLibrary } from '@/features/configuration';
@@ -6,10 +6,11 @@ import { isEmptyLayout, isUntouchedForm } from '@/features/configuration/build/s
 import type { BuildEntryHandle, IncomingBuild } from '@/features/import';
 import { useNotify } from '@/hooks/useMessages';
 import { useUndo } from '@/hooks/useUndo';
-import { openedBesideMessage } from '@/utils/buildLibrary';
+import { NEW_BUILD_NOT_SAVED_MESSAGE, openedBesideMessage } from '@/utils/buildLibrary';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import { NO_ROWS_KEY } from '@/utils/configForm/layoutForm';
 import { UNDO_EMPTY_LAYOUT_MESSAGE } from '@/utils/undoSnapshot';
+import { unfinishedText } from '@/utils/unfinishedText';
 
 type BuildLibrary = Parameters<typeof useBuildLibrary>[0]['library'];
 
@@ -131,18 +132,21 @@ export function useBuildEntryWiring({
     }, [resetForReplacement, clearForBuildChange]);
 
     // whether the build was edited or renamed since; a file that is still being read does not go over such an edit
+    const [unfinished] = useState(unfinishedText);
+    useEffect(() => unfinished.listen(), [unfinished]);
     const watchEdits = useCallback(() => {
+        unfinished.start();
         const { build_id, revision, form, name } = captureBuildMutation();
         return {
             is_layout: form._layout !== undefined,
             wasEdited: () => {
-                // a dialog that edits an entity has a draft that is in no revision yet
-                if (isEditing()) return true;
+                // what an open editor or a field still holds is in no revision yet
+                if (isEditing() || unfinished.isThere()) return true;
                 const now = captureBuildMutation();
                 return now.build_id !== build_id || now.revision !== revision || now.name !== name;
             },
         };
-    }, [captureBuildMutation, isEditing]);
+    }, [captureBuildMutation, isEditing, unfinished]);
 
     // the same for a switch to another build, which says `message` once it is known whether its clocks come back
     const handleBuildSwitched = useCallback((message: string | ((restored: boolean) => void)) => {
@@ -150,6 +154,7 @@ export function useBuildEntryWiring({
         clearForBuildChange();
     }, [onSwitchMessage, clearForBuildChange]);
 
+    /** A build file, example or paste that is still on its way ends, as when a run is started after it */
     const stopImport = useCallback(() => build_entry_ref.current?.stopImport(), []);
     const retireCurrentConversion = useCallback(() => retire_conversion_ref.current(), []);
     const builds = useBuildLibrary({
@@ -185,6 +190,10 @@ export function useBuildEntryWiring({
             if (opened === null) return false;
             notify({ severity: incoming.notice ? 'warning' : 'info', text: openedBesideMessage(opened.previous_stays, incoming.details, incoming.notice) });
             return true;
+        }
+        if (incoming.must_be_saved && !library.saveInPlace(incoming.form)) {
+            notify({ severity: 'warning', text: NEW_BUILD_NOT_SAVED_MESSAGE });
+            return false;
         }
         const { name: name_before } = library.current_meta;
         const renames = incoming.name !== null && incoming.name !== name_before;
@@ -223,6 +232,7 @@ export function useBuildEntryWiring({
         handleBuildReplaced,
         handleBuildSwitched,
         watchEdits,
+        stopImport,
         handleEntryStart,
         openIncomingBuild,
         handleBuildInLayout,

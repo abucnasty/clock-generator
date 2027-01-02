@@ -37,11 +37,15 @@ blueprint.
 
 5. Read the message. It tells you what the site read, and which research profile it used.
 
-   If the build that was open is empty, the new build takes its place. **Undo** in the message then brings the old one
-   back. If it is not empty, the new build opens as a new build. The old one stays in **Your builds**.
+   If the build that was open is empty and you gave it no name, the new build takes its place. **Undo** in the message
+   then brings the old one back. If it is not empty or has a name, the blueprint opens as a new build. The old one stays
+   in **Your builds**.
 
    If you change the open build while the site reads the blueprint, the site keeps your change and does not open the
-   blueprint. Paste it again.
+   blueprint. Text that you type and a window that you open to change the build count as a change. Paste the blueprint
+   again.
+
+   If the browser has no more room to save a build, the blueprint does not open, and the message tells you why.
 
 6. In **Research**, choose the research of your game.
 

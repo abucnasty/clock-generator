@@ -30,7 +30,7 @@ import { ExamplesDialog } from './ExamplesDialog';
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, isJsonText } from '@/utils/blueprintPaste';
 import { openProfileStore, STARTING_TEMPLATE_ID } from '@/utils/researchProfiles';
 import { researchChoiceOf } from '@/utils/researchLine';
-import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, SAVED_MESSAGE, configurationFileText, editedMeanwhileMessage, wasEditedSince, isSidecarExportText, leftOutOverridesNotice, withRouteGeometry,
+import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, SAVED_MESSAGE, configurationFileText, editedMeanwhileMessage, isSidecarExportText, leftOutOverridesNotice, withRouteGeometry,
     type ConfigImportExportProps, type EditWatch } from './configImportExportHelpers';
 import { hasCurrentProduct, heldSetpoint, pendingBlueprintImport, withPlanOverrides, type BlueprintChange, type BlueprintSession, type PendingImport } from './preview/pendingImport';
 import { withoutBoundaryAnswers } from '@/components/questions/answers';
@@ -180,7 +180,7 @@ export function ConfigImportExport({
             const read = await askEngine({ kind: 'layout-read', build: value });
             if (request !== entry_request_ref.current) return;
             if (read.kind === 'refused') throw new Error(read.reason);
-            if (wasEditedSince(watch)) return tellEdited();
+            if (watch?.wasEdited()) return tellEdited();
             open_incoming_ref.current?.({ kind: 'layout', form: layoutForm(build, read), name: name === undefined ? null : cleanName(name), message: undo_message });
             return;
         }
@@ -196,7 +196,7 @@ export function ConfigImportExport({
             return;
         }
         if (request !== entry_request_ref.current) return;
-        if (watch?.is_layout && wasEditedSince(watch)) return tellEdited();
+        if (watch?.is_layout && watch.wasEdited()) return tellEdited();
         if (onOpenIncoming !== undefined) {
             open_incoming_ref.current?.({
                 kind: 'form',
@@ -310,12 +310,12 @@ export function ConfigImportExport({
         if (request !== entry_request_ref.current) return null;
         if (pasted.kind === 'problem') return BLUEPRINT_PROMPTS[pasted.problem];
         if (hasNothingToClock(pasted)) return PASTE_PROMPTS['nothing-known'];
-        if (wasEditedSince(watch)) {
+        if (watch?.wasEdited()) {
             error_id_ref.current = notify({ severity: 'warning', text: editedMeanwhileMessage('blueprint') });
             return null;
         }
         const form = layoutForm(pasted.build, pasted.read);
-        if (open_incoming_ref.current?.({ kind: 'layout', form, name: null, message: PASTED_MESSAGE, details: pastedDetails(pasted) })) focusPictureIfLost(leaving_dialog_ref.current);
+        if (open_incoming_ref.current?.({ kind: 'layout', form, name: null, message: PASTED_MESSAGE, details: pastedDetails(pasted), must_be_saved: true })) focusPictureIfLost(leaving_dialog_ref.current);
         return null;
     }, [profile_store, notify]);
 

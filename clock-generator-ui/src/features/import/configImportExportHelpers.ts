@@ -9,7 +9,6 @@ import type { Config, LayoutBuild, LayoutRoutePiece } from 'clock-generator/brow
 import type { DisplayScheme } from '@/utils/displayPreferences';
 import { isBuildFile } from '@/utils/sidecarExport';
 import type { TargetValues } from '@/utils/pasteTarget';
-import { isInOtherDialog, isTextField } from '@/utils/undoKeys';
 import type { PastedBlueprint } from '@/worker/types';
 
 export const SAVED_MESSAGE = 'Build saved to a file.';
@@ -18,22 +17,8 @@ export const SAVED_MESSAGE = 'Build saved to a file.';
 export interface EditWatch {
     /** Whether it is saved as its entities */
     is_layout: boolean;
+    /** Also while a field or an open dialog holds something that is not in the build yet */
     wasEdited: () => boolean;
-}
-
-/**
- * Whether the build was edited since the press. A field that writes its text only when it is left is left first, so that
- * this text counts as the edit it is; the user then goes on in the same field.
- */
-export function wasEditedSince(watch: EditWatch | undefined): boolean {
-    if (watch === undefined) return false;
-    if (watch.wasEdited()) return true;
-    const field = document.activeElement;
-    if (!(field instanceof HTMLElement) || !isTextField(field) || isInOtherDialog(field)) return false;
-    field.blur();
-    if (!watch.wasEdited()) return false;
-    field.focus({ preventScroll: true });
-    return true;
 }
 
 export function editedMeanwhileMessage(source: 'file' | 'example' | 'blueprint'): string {
@@ -140,6 +125,8 @@ export interface IncomingBuild {
     /** What is said of it wherever it opens */
     details?: string;
     notice?: string;
+    /** Refused, with the page as it was, when the browser cannot save it */
+    must_be_saved?: boolean;
     /** Runs instead of replacing with `form` when the incoming build takes the open build's place. */
     apply?: () => void;
     /** Runs when Undo takes back this replacement (e.g. restoring the previous research profile after a paste). */

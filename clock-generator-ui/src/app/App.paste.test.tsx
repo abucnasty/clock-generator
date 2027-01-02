@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild } from 'clock-generator/browser';
-import { itemRef, setEntityAdditions } from 'clock-generator/light';
+import { itemRef } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import automationScaffold from 'clock-generator/resources/config-samples/science/automation/automation-240.scaffold?raw';
 import App from './App';
@@ -10,7 +10,7 @@ import { MessageProvider } from '@/components/Messages';
 import type * as Configuration from '@/features/configuration';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { belt, build, infinityChest, inserter, machine } from '@/test/fixtures';
-import { cableLayout, recordIn } from '@/test/layoutBuild';
+import { cableLayout } from '@/test/layoutBuild';
 import { pointerHits } from '@/test/pointerHits';
 import { shareLinkData } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
@@ -24,7 +24,7 @@ import { startingResearch } from './startingResearch';
 // A pasted blueprint opens straight in the Layout view: the whole page on the real worker, whose answers a test can hold back.
 vi.setConfig({ testTimeout: 30_000 });
 const SLOW = { timeout: 10_000 };
-const { build: cableBuild, text: cable_text, edit_data } = cableLayout(engine);
+const { build: cableBuild, text: cable_text } = cableLayout(engine);
 const automation_text = automationScaffold.trim();
 
 const encode = (blueprint: object) => engine.encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, ...blueprint } } as Parameters<typeof engine.encodeBlueprintFileBrowser>[0]);
@@ -36,6 +36,14 @@ const line = (first: number, y: number, item: string, recipe: string) => [
 ];
 const two_products = encode({ entities: [...line(1, 0.5, 'iron-plate', 'iron-gear-wheel'), ...line(11, 8.5, 'copper-plate', 'copper-cable')] });
 const with_combinator = encode({ entities: [...line(1, 0.5, 'iron-plate', 'iron-gear-wheel'), at(20, 'decider-combinator', 12.5, 1)] });
+const row = (first: number, y: number) => [0, 1, 2, 3].map(index => at(first + index, 'turbo-transport-belt', index - 0.5, y, { direction: 4 }));
+/** Asks for the rate of a lane, the item of a lane and the ore of a drill */
+const with_questions = encode({ entities: [
+    at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'iron-gear-wheel' }), ...row(31, -1.5), ...row(41, 4.5),
+    at(12, 'bulk-inserter', 1.5, -0.5, { direction: 0 }), at(13, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+    at(90, 'bulk-inserter', 2.5, -2.5, { direction: 8 }), at(91, 'infinity-chest', 2.5, -3.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
+    at(20, 'electric-mining-drill', 15.5, 1.5, { direction: 8 }), at(24, 'steel-chest', 15.5, 3.5),
+] });
 const no_machine = encode({ entities: [at(1, 'steel-chest', 0.5, 0.5)] });
 
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
@@ -320,7 +328,8 @@ describe('work done while the blueprint is read', () => {
         expect(tabBuild()).toBe(before.id);
         expect(field().value).toBe(text);
         expect(document.activeElement).toBe(field());
-        expect(saved()).toMatchObject({ setpoint: copies ? { copies: 12 } : { items_per_second: 12.5 } });
+        await act(async () => { field().blur(); });
+        await waitFor(() => expect(saved()).toMatchObject({ setpoint: copies ? { copies: 12 } : { items_per_second: 12.5 } }), SLOW);
         expect(openItem()).not.toBe('automation-science-pack');
         await waitFor(() => expect(header().queryByText('Loading build…')).toBeNull());
 
@@ -330,22 +339,84 @@ describe('work done while the blueprint is read', () => {
         await expectOpened('automation-science-pack');
     });
 
-    it('keeps a value that its field writes only when it is left', async () => {
-        const before = await openPage('a Layout build');
+    const question = (kind: string) => document.querySelector<HTMLElement>(`[data-layout-question^="${kind}:"]`);
+    /** Opens a build with questions by a paste, then presses Paste once more and holds its answer */
+    async function pasteOverQuestions() {
+        await openPage();
+        copied(with_questions);
+        await pressPaste();
+        await waitFor(() => expect(question('drill-ore')).not.toBeNull(), SLOW);
+        if (question('lane-item')) await click(within(question('lane-item')!).getByRole('button', { name: /Iron plate/i }));
+        await waitFor(() => expect(question('lane-export')).not.toBeNull(), SLOW);
+        await settled();
+        const before = { id: tabBuild(), text: savedText() }, held = holdPastes();
+        copied(automation_text);
+        await pressPaste();
+        await waitFor(() => expect(held).toHaveLength(1), SLOW);
+        return { before, held };
+    }
+
+    it.each(['12/', '12'])('keeps "%s" in the field of a question, which goes on as it was', async text => {
+        const { before, held } = await pasteOverQuestions();
+        const field = within(question('lane-export')!).getByLabelText<HTMLInputElement>(/How many/i);
+        await type(field, text);
+        await held[0].release();
+        await waitFor(() => expect(message()).toContain('The blueprint was not opened'), SLOW);
+        expect(tabBuild()).toBe(before.id);
+        expect(savedText()).toBe(before.text);
+        expect(field.isConnected).toBe(true);
+        expect(field.value).toBe(text);
+        expect(document.activeElement).toBe(field);
+        // the rest of the number is typed, and Enter writes it
+        await type(field, `${text}5`);
+        await act(async () => { fireEvent.keyDown(field, { key: 'Enter' }); });
+        await waitFor(() => expect(question('lane-export')).toBeNull(), SLOW);
+        expect(tabBuild()).toBe(before.id);
+    });
+
+    it('keeps an item picker with a choice that is not applied yet', async () => {
+        const { before, held } = await pasteOverQuestions();
+        await click(within(question('drill-ore')!).getByRole('button', { name: /Drill 1 mines/i }));
+        await click(await screen.findByRole('button', { name: /^Iron ore/i }, SLOW));
+        await held[0].release();
+        await waitFor(() => expect(message()).toContain('The blueprint was not opened'), SLOW);
+        await click(screen.getByRole('button', { name: 'Apply' }));
+        await waitFor(() => expect(question('drill-ore')).toBeNull(), SLOW);
+        expect(tabBuild()).toBe(before.id);
+    });
+
+    it.each(TOUCHED)('keeps the name that is being typed for %s, and gives it to that build', async start => {
+        const before = await openPage(start);
         const held = holdPastes();
         copied(automation_text);
         await pressPaste();
         await waitFor(() => expect(held).toHaveLength(1), SLOW);
-        // a field as those of the lanes: its text is in the field alone until the focus leaves it
-        const field = document.body.appendChild(document.createElement('input'));
-        field.addEventListener('blur', () => { page.form!.layout!.edit(open => setEntityAdditions([1], { crafting_speed: 12.5 })(open, edit_data)); });
-        field.focus();
+        await click(document.querySelector('header h1 ~ [aria-haspopup="menu"], header h1 ~ * [aria-haspopup="menu"]')!);
+        await click(menuItem('Rename build…'));
+        const dialog = within(await screen.findByRole('dialog', { name: 'Rename build' }, SLOW));
+        await type(dialog.getByLabelText('Name'), 'Keep me');
         await held[0].release();
         await waitFor(() => expect(message()).toContain('The blueprint was not opened'), SLOW);
+        expect(dialog.getByLabelText<HTMLInputElement>('Name').value).toBe('Keep me');
+        await click(dialog.getByText('Save', { selector: 'button' }));
+        await noDialog();
         expect(tabBuild()).toBe(before.id);
-        expect(recordIn(saved(), 1).overrides).toMatchObject({ crafting_speed: 12.5 });
-        expect(document.activeElement).toBe(field);
-        field.remove();
+        expect(savedText()).toBe(before.text);
+        expect(header().getByText('Keep me')).toBeTruthy();
+        expect(listed()).toEqual([before.id]);
+    });
+
+    it('opens the blueprint when the rename dialog was closed again', async () => {
+        await openPage('a Layout build');
+        const held = holdPastes();
+        copied(automation_text);
+        await pressPaste();
+        await waitFor(() => expect(held).toHaveLength(1), SLOW);
+        await click(document.querySelector('header h1 ~ [aria-haspopup="menu"], header h1 ~ * [aria-haspopup="menu"]')!);
+        await click(menuItem('Rename build…'));
+        await click(within(await screen.findByRole('dialog', { name: 'Rename build' }, SLOW)).getByText('Cancel', { selector: 'button' }));
+        await held[0].release();
+        await expectOpened('automation-science-pack');
     });
 
     it('does not take a read of the open build for an edit of it', async () => {
@@ -486,26 +557,34 @@ describe('the newest press counts', () => {
         expect(savedText(before.id)).toBe(before.text);
     });
 
-    it('stops a run that was started while the browser asked for the clipboard, and shows no clock of it', async () => {
+    it.each(['Generate', 'Check only'])('lets %s, pressed while the browser asks for the clipboard, end the paste', async name => {
         const before = await openPage('a Layout build');
         let allow!: (text: string) => void;
         vi.spyOn(navigator.clipboard, 'readText').mockReturnValue(new Promise(resolve => { allow = resolve; }));
+        const held = holdPastes();
         await pressPaste();
         await waitFor(() => expect(generate().disabled).toBe(false), SLOW);
-        await click(generate());
-        await waitFor(() => expect(plans).toBe(1), SLOW);
+        await click(header().getByText(name, { selector: 'button' }));
+        if (name === 'Generate') await waitFor(() => expect(plans).toBe(1), SLOW);
         await act(async () => { allow(automation_text); });
-        await waitFor(() => expect(tabBuild()).not.toBe(before.id), SLOW);
+        await settled();
+        expect(held).toHaveLength(0);
+        expect(tabBuild()).toBe(before.id);
+        expect(savedText()).toBe(before.text);
+        // the run goes on
+        if (name === 'Generate') expect(header().getByText('Cancel', { selector: 'button' })).toBeTruthy();
+        // and the next press opens the blueprint
+        beforeAnswer = async () => {};
+        copied(automation_text);
+        await pressPaste();
         await expectOpened('automation-science-pack');
-        await waitFor(() => expect(header().queryByText('Cancel', { selector: 'button' })).toBeNull(), SLOW);
         expect(document.querySelector('[data-clock-name]')).toBeNull();
-        expect(savedText(before.id)).toBe(before.text);
     });
 });
 
 describe('a paste that opens nothing', () => {
-    it.each(TOUCHED.flatMap(start => ['the button', 'the box'].map(way => ({ start, way }))))('keeps $start when the storage is full, by $way', async ({ start, way }) => {
-        const before = await openPage(start);
+    it.each(ALL_STARTS.flatMap(start => ['the button', 'the box'].map(way => ({ start, way }))))('keeps $start when the storage is full, by $way', async ({ start, way }) => {
+        const before = await openPage(start), list = localStorage.getItem(LIBRARY_KEY), item = openItem(), view = editor() === null;
         const setItem = localStorage.setItem.bind(localStorage);
         let full = true;
         onTestFinished(() => { full = false; });
@@ -519,7 +598,26 @@ describe('a paste that opens nothing', () => {
         await noDialog();
         expect(tabBuild()).toBe(before.id);
         expect(savedText()).toBe(before.text);
-        expect(listed()).toEqual([before.id]);
+        expect(localStorage.getItem(LIBRARY_KEY)).toBe(list);
+        expect(openItem()).toBe(item);
+        expect(editor() === null).toBe(view);
+        expect(offeredUndo()).toBeNull();
+    });
+
+    it.each(['a blank form', 'an empty Layout build'] as const)('keeps %s when only the list of builds cannot be written', async start => {
+        const before = await openPage(start);
+        const setItem = localStorage.setItem.bind(localStorage);
+        let full = true;
+        onTestFinished(() => { full = false; });
+        vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+            if (full && key === LIBRARY_KEY) throw new DOMException('quota', 'QuotaExceededError');
+            setItem(key, value);
+        });
+        copied(cable_text);
+        await pressPaste();
+        await waitFor(() => expect(message()).toContain(NEW_BUILD_NOT_SAVED_MESSAGE), SLOW);
+        expect(savedText()).toBe(before.text);
+        expect(openItem()).toBeNull();
     });
 
     it.each([

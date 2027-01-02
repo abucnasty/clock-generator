@@ -473,6 +473,22 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         return { meta, previous_stays };
     }, [writable, storage, show, showIndex]);
 
+    const saveInPlace = useCallback((form: ConfigFormData): boolean => {
+        // a list of a newer version of the site: nothing is saved on this page, which says so
+        if (!writable) return true;
+        const id = id_ref.current, item = form.setpoint.item, before = storage.readBuild(id), text = serializeConfig(form);
+        const decision = decideBuildSync(sync_ref.current, readStoredStatus(), { kind: 'edit', text });
+        if (storage.saveBuild(id, text) === 'failed') return false;
+        const own = index_ref.current.builds.find((build) => build.id === id) ?? newBuildMeta(id, form, null, Date.now());
+        if (!commitIndex((saved) => upsertBuild(saved, { ...(saved.builds.find((build) => build.id === id) ?? own), item }))) {
+            if (before === null) storage.removeBuild(id);
+            else storage.saveBuild(id, before);
+            return false;
+        }
+        applySync(decision, false);
+        return true;
+    }, [writable, storage, readStoredStatus, commitIndex, applySync]);
+
     const duplicateBuild = useCallback(() => {
         const source = ownMeta();
         const { _layout: layout } = form_ref.current;
@@ -611,6 +627,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         current_meta,
         openBuild,
         addSavedBuild,
+        saveInPlace,
         duplicateBuild,
         renameBuild,
         deleteBuild,
@@ -626,7 +643,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         loadOtherTabVersion,
         retireLoad,
         closeConflict,
-    }), [index.builds, writable, current.id, current_meta, openBuild, addSavedBuild, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, isEditHeld, hasOtherTabChange, isDeletedElsewhere, banner, conflict, loadOtherTabVersion, retireLoad, closeConflict]);
+    }), [index.builds, writable, current.id, current_meta, openBuild, addSavedBuild, saveInPlace, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, isEditHeld, hasOtherTabChange, isDeletedElsewhere, banner, conflict, loadOtherTabVersion, retireLoad, closeConflict]);
 
     return {
         config: current.form, setConfig, resetConfig, readAgain, captureBuildMutation, commitBuildReplacement,
