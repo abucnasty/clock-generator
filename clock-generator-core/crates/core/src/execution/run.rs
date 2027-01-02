@@ -751,7 +751,7 @@ fn run_clock(
             // take a product back off its output belts count each item
             let target = plan.made_item.as_ref().and_then(|item| world.items.iter().position(|i| i == item));
             for (arm, (id, _)) in world.inserters.iter_mut().zip(&labels.inserters).filter(|(arm, _)| arm.items.len() > 1) {
-                arm.output_item = target.filter(|_| plan.all_output_inserters.contains(&crate::copies::twin_of(id)));
+                arm.output_item = target.filter(|_| if copies.is_some() { plan.all_output_inserters.contains(&crate::copies::twin_of(id)) } else { plan.all_output_inserters.contains(id) });
                 if arm.output_item.is_some() || matches!(arm.drop, crate::world::Drop::Belt { .. }) || exported.iter().any(|e| e.takers.contains(id)) || output_taker_keys.contains(id) {
                     arm.dropped_by_item = vec![0.0; world.items.len()];
                 }
@@ -1625,8 +1625,8 @@ fn run_clock(
             let mut args = crate::loss::args_of(&world, input.config, plan, &plan_build, &labels, &trial, loss_period, &inserter_clocks, &in_context_order)?;
             // `watched_exports` (unclocked-run.ts 1876-1879): the export belts, but for the target that an output inserter puts there
             args.watched_exports = watched_exports;
-            // the takers of every copy's target, a copy's by its twins of the output inserters
-            args.output_takers = takers.as_ref().map(|(item, takers)| (*item, if copies.is_none() { takers.clone() } else {
+            // in a trial of the copies the takers of every copy's target, a copy's by its twins of the output inserters
+            args.output_takers = takers.as_ref().map(|(item, takers)| (*item, if trial.copies.is_none() { takers.clone() } else {
                 let keys = crate::export::output_takers(&cold_plan_build, |key| plan.all_output_inserters.contains(&crate::copies::twin_of(key)));
                 keys.iter().filter_map(|key| labels.inserters.iter().position(|(l, _)| l == key)).collect()
             }));

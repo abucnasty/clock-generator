@@ -1183,6 +1183,9 @@ pub(super) fn loss_trials_with_jump(
         Output::Inserter(k) | Output::Taker(k, _) => &labels.inserters[k].0,
         Output::FluidMachine(m) => &labels.machines[m],
     };
+    // outside a trial of the copies an entity's number says nothing of a copy, however high it is: one group, its ids whole
+    let copy_of_number = |number: u64| if copies.is_some() { number / crate::copies::COPY_NUMBER_STRIDE } else { 0 };
+    let own_id = |id: &str| if copies.is_some() { crate::copies::twin_of(id) } else { id.to_string() };
     let mut groups: Vec<(u64, Vec<Output>)> = Vec::new();
     let mut add = |copy, k| match groups.iter_mut().find(|g| g.0 == copy) {
         Some(g) => g.1.push(k),
@@ -1190,16 +1193,15 @@ pub(super) fn loss_trials_with_jump(
     };
     if args.fluid_output {
         for (k, id) in labels.machines.iter().enumerate() {
-            let twin = crate::copies::twin_of(id);
-            if args.output_ids.contains(&twin) {
+            if args.output_ids.contains(&own_id(id)) {
                 let number: u64 = id.strip_prefix("machine:").and_then(|n| n.parse().ok()).ok_or("a fluid producer without a number")?;
-                add(number / crate::copies::COPY_NUMBER_STRIDE, Output::FluidMachine(k));
+                add(copy_of_number(number), Output::FluidMachine(k));
             }
         }
     } else if copies.is_some() {
         for (k, (id, number)) in labels.inserters.iter().enumerate() {
-            if args.output_ids.contains(&crate::copies::twin_of(id)) {
-                add(number / crate::copies::COPY_NUMBER_STRIDE, Output::Inserter(k));
+            if args.output_ids.contains(&own_id(id)) {
+                add(copy_of_number(*number), Output::Inserter(k));
             }
         }
     } else {
@@ -1221,9 +1223,9 @@ pub(super) fn loss_trials_with_jump(
     // a copy's takers of the target: in the copy's group, and with its branch (there is one, as nothing takes the target back
     // out of a chest); a copy judged in parts cannot say which part they take from, so it is not judged
     let takers_of = |copy: u64| -> Vec<Output> { args.output_takers.iter().flat_map(|(item, takers)| takers.iter()
-        .filter(|&&k| labels.inserters[k].1 / crate::copies::COPY_NUMBER_STRIDE == copy).map(|&k| Output::Taker(k, *item))).collect() };
+        .filter(|&&k| copy_of_number(labels.inserters[k].1) == copy).map(|&k| Output::Taker(k, *item))).collect() };
     for (copy, outputs) in std::mem::take(&mut groups) {
-        let twins: Vec<String> = outputs.iter().map(|&k| crate::copies::twin_of(id_of(k))).collect();
+        let twins: Vec<String> = outputs.iter().map(|&k| own_id(id_of(k))).collect();
         if outputs.len() == args.output_ids.len() {
             // each copy's members of each branch: its twins of the branch's inserters
             members.push(branch_ids.iter().map(|ids| outputs.iter().zip(&twins).filter(|(_, t)| ids.contains(t)).map(|(&k, _)| k).collect()).collect());

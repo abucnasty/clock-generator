@@ -118,6 +118,17 @@ describe.each(["iron-stick", "rail"])("a clock of the sticks and rails build wri
         expect([holds(...clockOf(false)), holds(...clockOf(true))]).toEqual([true, false]);
     });
 
+    // the schema lets a build number its inserters as high as it likes, also as the copies of a run are numbered
+    it.each([["the inserter that takes sticks back", 3], ["the output inserter of the sticks", 2], ["the output inserter of the rails", 5]])("every check judges it alike where %s has a number above 100,000", (_name, id) => {
+        const renumbered = ([clock, picked]: ReturnType<typeof clockOf>): ReturnType<typeof clockOf> => {
+            const key = (it: string) => it === `inserter:${id}` ? `inserter:${100_000 + id}` : it;
+            const raw = withSetpoint(first);
+            const config = parseConfigFromObject({ ...raw, inserters: raw.inserters.map(it => it.id === id ? { ...it, id: 100_000 + id } : it) });
+            return [{ ...clock, config, windows: new Map([...clock.windows].map(([it, list]) => [key(it), list])) }, Object.fromEntries(Object.entries(picked).map(([it, list]) => [key(it), list]))];
+        };
+        expect(checks.map(([name, holds]) => [name, holds(...renumbered(clockOf(false))), holds(...renumbered(clockOf(true)))])).toEqual(checks.map(([name]) => [name, true, false]));
+    });
+
     // inserter 1 brings plates in 2 of its 3 windows, and inserter 4 the rail machine's stone and steel in 1 of its 2: machine 1
     // makes 2 sticks a second where it has to make 3, and machine 2 1 rail a second, of the 2 it has to make
     it("tells of the other product beside a loss of the first, where both products fall short", () => {
