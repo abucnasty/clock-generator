@@ -1,11 +1,16 @@
-import type { BuildMeta, BuildSyncBanner, ConflictState, SavedBuildProblem, UnsavedReason } from '@/utils/buildLibrary';
+import type { BuildMeta, BuildSyncBanner, ConflictState, RefusedText, UnsavedReason } from '@/utils/buildLibrary';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 
 
-/** A saved build that is not read for its format, as Your builds lists it */
-export interface RefusedBuild {
-    problem: SavedBuildProblem;
-    /** As saved, for Download */
+/** A saved build that is not opened, as Your builds lists it. Its text is read from storage when it is asked for. */
+export interface RefusedBuild extends RefusedText {
+    /** Why, as the list says it */
+    sentence: string;
+}
+
+/** A build that Remove took out, for its Undo */
+export interface RemovedBuild {
+    meta: BuildMeta;
     text: string;
 }
 
@@ -40,19 +45,22 @@ export interface BuildLibrary {
     /** Null names it after its target recipe. Returns false when saving the new name failed. */
     renameBuild: (name: string | null) => boolean;
     /**
-     * Removes the open build and opens the most recently opened other one, or a new blank one; gives the removed row,
-     * and the id of the blank build made in its place (which an Undo removes again). Null when superseded.
-     * `beforeApply` runs only once the load is checked and still current, just before the deletion.
+     * Removes the open build and opens the most recently opened other one that can be opened, or a new blank one; gives the
+     * removed row, and the id of the blank build made in its place (which an Undo removes again). Null when superseded.
+     * `beforeApply` runs only once the load is checked and still current, just before the deletion. A text that another tab
+     * saved under its id and that does not open here stays, with its row.
      */
     deleteBuild: (beforeApply?: () => void) => Promise<{ deleted: BuildMeta; made_id: string | null } | null>;
-    /** Adds a build and opens it, or puts it in the place of `replaceId`; gives its id, the row of the build open before, and the text this tab last read or wrote for it */
-    addBuild: (form: ConfigFormData, name: string | null, options?: { replace_id?: string }) => { id: string; previous: BuildMeta; last_text: string | null };
     /** For an Undo: removes `removeId`, puts `meta` back with `form`, and opens it, with no check (the form was open before) */
-    restore: (args: { meta: BuildMeta; form: ConfigFormData; remove_id?: string; last_text?: string | null }) => void;
-    /** The listed builds that are not read for their format, by id: never opened, offered for Download and Remove */
+    restore: (args: { meta: BuildMeta; form: ConfigFormData; remove_id?: string }) => void;
+    /** The listed builds that are not opened, by id: offered for Download and Remove */
     refused: ReadonlyMap<string, RefusedBuild>;
-    /** Removes a listed build that is not read; it is not the open one */
-    removeRefused: (id: string) => void;
+    /** The text saved for a build right now; null when there is none or it cannot be read */
+    readSaved: (id: string) => string | null;
+    /** Removes a listed build that is not opened; null, with nothing removed, when it cannot be or opens by now */
+    removeRefused: (id: string) => RemovedBuild | null;
+    /** For Undo of Remove: gives the row it is back under, `beside` when another tab saved under its id since. Null when it could not be saved. */
+    putBackRefused: (removed: RemovedBuild) => { meta: BuildMeta; beside: boolean } | null;
     /** True while a conflict on the page holds back an edit, so the open build has to stay */
     isEditHeld: () => boolean;
     /** True when storage now holds different text for the open build than this tab last read or wrote, whether told yet or not */

@@ -1,0 +1,493 @@
+// @vitest-environment happy-dom
+import { act, cleanup, renderHook } from '@testing-library/react';
+import * as engine from 'clock-generator/browser';
+import type { LayoutBuild } from 'clock-generator/browser';
+import { itemRef } from 'clock-generator/light';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useConfigForm } from '@/features/configuration';
+import { serializeConfig } from '@/features/configuration/build/savedBuild';
+import { cableLayout } from '@/test/layoutBuild';
+import { buildKey, buildTitles, LIBRARY_KEY, refusedOpenNotice, refusedStartNotice, savedAsNewMessage, TAB_BUILD_KEY, type LibraryIndex } from '@/utils/buildLibrary';
+import { createDefaultConfig } from '@/utils/configForm/formData';
+import { savedTextProblem } from '@/utils/formatProblem';
+import type { MessageInput } from '@/utils/messages';
+import { page_builds } from './pageBuilds';
+
+// A saved text that the page does not open stays byte for byte under its key until the user removes it, whatever else
+// happens to the page, its storage and the other tabs.
+const { ask, notify, quiet } = vi.hoisted(() => ({ ask: vi.fn(), notify: vi.fn<(input: MessageInput) => number>(), quiet: vi.fn() }));
+vi.mock('@/worker/engineClient', () => ({ askEngine: ask }));
+vi.mock('@/hooks/useMessages', () => ({ useNotify: () => notify, useDismissMessage: () => quiet, useAnnounce: () => quiet, useAnnounceMessage: () => quiet }));
+
+const { build: cableBuild, factorio_data } = cableLayout(engine);
+const gears = { ...createDefaultConfig(), setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 } };
+/** As no page writes it, so that a text written again would differ */
+const spaced = (value: object) => `${JSON.stringify(value, null, 3)}\n`;
+const form_text = spaced(JSON.parse(serializeConfig(gears)) as object);
+const layoutText = (items_per_second = 4) => JSON.stringify(cableBuild(items_per_second));
+
+const KINDS = {
+    'made before the Layout view': form_text,
+    'made before the Layout view, with a setting of its own time': spaced({ ...JSON.parse(form_text) as object, overrides: { lcm: 3 } }),
+    'made before the Layout view, damaged': '{ "format": 2, "setpoint": 7 }',
+    'cut off': form_text.slice(0, 90),
+    'empty': '',
+    'of a Layout build that the reader refuses': spaced({ ...cableBuild(), section: { entities: [999] } }),
+    'made before there was a format': spaced(gears),
+    'of a newer page': spaced({ ...cableBuild(), format: '3.10' }),
+} as const;
+type Kind = keyof typeof KINDS;
+const KIND_NAMES = Object.keys(KINDS) as Kind[];
+const READER_REFUSES: Kind = 'of a Layout build that the reader refuses';
+
+const isRefused = (text: string) => savedTextProblem(text) !== null || (JSON.parse(text) as LayoutBuild).section !== undefined;
+const refusalOf = (kind: Kind) => {
+    const problem = savedTextProblem(KINDS[kind]);
+    if (problem !== null) return { problem };
+    const read = engine.readLayoutBuild(JSON.parse(KINDS[kind]) as LayoutBuild, factorio_data);
+    return { problem: 'unreadable' as const, reason: read.kind === 'refused' ? read.reason : 'it reads' };
+};
+
+const settle = () => act(async () => { for (let turn = 0; turn < 12; turn++) await Promise.resolve(); });
+let hold: Promise<void> | null;
+/** What the browser does with the storage of the site. `full` takes nothing; a browser at its limit still takes a text that is no longer than the one in its place. */
+type StorageState = 'with room' | 'full' | 'full for the list alone' | 'at its limit' | 'blocked';
+let storage_state: StorageState;
+const isListed = (key: string) => key === LIBRARY_KEY;
+const isBuild = (key: string) => key.startsWith('clock-generator-build:') || key === buildKey('default');
+/** Past the faults above, as another tab or a test sees it */
+const raw = { getItem: localStorage.getItem.bind(localStorage), setItem: localStorage.setItem.bind(localStorage), removeItem: localStorage.removeItem.bind(localStorage) };
+
+beforeEach(() => {
+    localStorage.clear(); sessionStorage.clear(); ask.mockReset(); notify.mockReset();
+    storage_state = 'with room';
+    hold = null;
+    const stop = () => { throw new DOMException('no', 'QuotaExceededError'); };
+    vi.spyOn(localStorage, 'getItem').mockImplementation(key => storage_state === 'blocked' ? stop() : raw.getItem(key));
+    vi.spyOn(localStorage, 'removeItem').mockImplementation(key => storage_state === 'blocked' ? stop() : raw.removeItem(key));
+    vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+        if (storage_state === 'blocked' || (storage_state === 'full' && (isListed(key) || isBuild(key))) || (storage_state === 'full for the list alone' && isListed(key))
+            || (storage_state === 'at its limit' && value.length > (raw.getItem(key)?.length ?? 0))) stop();
+        raw.setItem(key, value);
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    ask.mockImplementation(async (query: { kind: string; build: LayoutBuild }) => {
+        if (query.kind !== 'layout-read') throw new Error(`asked for ${query.kind}`);
+        const build = structuredClone(query.build);
+        if (hold !== null) await hold;
+        return structuredClone(engine.readLayoutBuild(build, factorio_data));
+    });
+});
+afterEach(() => { storage_state = 'with room'; cleanup(); });
+
+const indexText = (ids: readonly string[], version = 1) =>
+    JSON.stringify({ version, builds: ids.map((id, n) => ({ id, name: `Build ${id}`, item: null, createdAt: n, openedAt: 100 - n })) });
+/** Saves builds, the most recently opened one first, which this tab had open */
+function save(builds: Record<string, string>, version = 1) {
+    raw.setItem(LIBRARY_KEY, indexText(Object.keys(builds), version));
+    for (const [id, text] of Object.entries(builds)) raw.setItem(buildKey(id), text);
+    sessionStorage.setItem(TAB_BUILD_KEY, Object.keys(builds)[0]);
+}
+async function open() {
+    const page = renderHook(() => useConfigForm(page_builds));
+    await settle();
+    return page;
+}
+type Page = Awaited<ReturnType<typeof open>>;
+const library = (page: Page) => page.result.current.library;
+const edit = async (page: Page, copies: number) => { act(() => page.result.current.updateSetpoint('copies', copies)); await settle(); };
+const savedText = (id: string) => raw.getItem(buildKey(id));
+/** The list as it is saved; empty when there is none, which the next start finds the builds without */
+const listedIds = () => (JSON.parse(raw.getItem(LIBRARY_KEY) ?? '{"builds":[]}') as LibraryIndex).builds.map(({ id }) => id);
+/** Another tab writes a build, or deletes it; with `told` the browser tells this page */
+async function otherTab(id: string, text: string | null, told = true) {
+    if (text === null) raw.removeItem(buildKey(id));
+    else raw.setItem(buildKey(id), text);
+    if (told) act(() => { window.dispatchEvent(new StorageEvent('storage', { key: buildKey(id), newValue: text, storageArea: localStorage })); });
+    await settle();
+}
+
+describe.each(KIND_NAMES)('a saved text %s', kind => {
+    const text = KINDS[kind];
+
+    it.each([['with room', 1], ['full', 1], ['full for the list alone', 1], ['with room', 2], ['blocked', 1]] as const)(
+        'that the page would open first stays, with a storage %s and a list of version %i', async (state, version) => {
+            save({ kept: text, other: layoutText() }, version);
+            const list = raw.getItem(LIBRARY_KEY);
+            storage_state = state;
+            const page = await open();
+            expect(page.result.current.is_loaded).toBe(true);
+            expect(page.result.current.layout?.build.entities).toEqual([]);
+            if (state !== 'blocked') {
+                expect(library(page).current_id).not.toBe('kept');
+                expect(page.result.current.load_notice).toBe(refusedStartNotice(refusalOf(kind), text));
+                expect(library(page).refused.get('kept')).toMatchObject({ problem: refusalOf(kind).problem });
+                expect(page.result.current.started_in_place).toBe(true);
+            }
+            expect(savedText('kept')).toBe(text);
+
+            await edit(page, 3);
+            act(() => { library(page).renameBuild('Mine'); });
+            act(() => page.result.current.resetConfig());
+            await edit(page, 5);
+            expect(savedText('kept')).toBe(text);
+            const made = library(page).current_id;
+            if (state === 'with room' && version === 1) {
+                expect(JSON.parse(savedText(made)!)).toMatchObject({ format: '3.0', setpoint: { copies: 5 } });
+                expect(listedIds()).toEqual(['kept', 'other', made]);
+            } else {
+                expect(raw.getItem(LIBRARY_KEY)).toBe(list);
+                expect(savedText(made)).toBe(state === 'blocked' && made === 'kept' ? text : null);
+            }
+            page.unmount();
+
+            const again = await open();
+            await edit(again, 6);
+            expect(savedText('kept')).toBe(text);
+        });
+
+    it.each(['with room', 'full'] as const)('that is asked to open from the list stays with its row, and so does the open build (%s)', async state => {
+        save({ mine: layoutText(), kept: text });
+        storage_state = state;
+        const page = await open();
+        expect(library(page).current_id).toBe('mine');
+        let opened: boolean | undefined;
+        await act(async () => { opened = await library(page).openBuild('kept'); });
+        expect(opened).toBe(false);
+        expect(library(page).current_id).toBe('mine');
+        expect(page.result.current.load_notice).toBe(refusedOpenNotice(refusalOf(kind), text));
+        expect(library(page).refused.has('kept')).toBe(true);
+        await edit(page, 3);
+        expect(savedText('kept')).toBe(text);
+        expect(listedIds()).toEqual(['mine', 'kept']);
+    });
+
+    describe.each([true, false])('that another tab saves over the open build (told: %s)', told => {
+        const ACTIONS: Record<string, (page: Page) => Promise<unknown> | void> = {
+            'two edits': async page => { await edit(page, 3); await edit(page, 9); },
+            'a new name and an edit': async page => { act(() => { library(page).renameBuild('Mine'); }); await settle(); await edit(page, 3); },
+            'a reset': async page => { act(() => page.result.current.resetConfig()); await settle(); await edit(page, 9); },
+            'a build in its place': async page => {
+                let outcome = '';
+                act(() => { outcome = library(page).saveInPlace(page.result.current.config); });
+                expect(outcome).toBe('newer');
+                await edit(page, 3);
+                await edit(page, 9);
+            },
+        };
+        it.each(Object.keys(ACTIONS).flatMap(action => (['with room', 'full', 'full for the list alone'] as const).map(state => [action, state] as const)))(
+            'stays after %s, %s', async (action, state) => {
+                save({ mine: layoutText() });
+                const page = await open();
+                await edit(page, 2);
+                await otherTab('mine', text, told);
+                storage_state = state;
+                await ACTIONS[action](page);
+                expect(savedText('mine')).toBe(text);
+                // what is on the page is not lost: under a new id, or still on the page where it says that it is not saved
+                if (state === 'with room') {
+                    const id = library(page).current_id;
+                    expect(id).not.toBe('mine');
+                    expect(savedText(id)).toBe(serializeConfig(page.result.current.config));
+                    expect(listedIds()).toEqual(['mine', id]);
+                    expect(library(page).refused.has('mine')).toBe(true);
+                    expect(library(page).banner.kind).toBe('none');
+                    expect(notify).toHaveBeenCalledWith({ severity: 'info', text: savedAsNewMessage(buildTitles(library(page).builds).get(id)!) });
+                } else {
+                    expect(library(page).current_id).toBe('mine');
+                    expect(library(page).banner.kind).toBe('storage-full');
+                    expect(listedIds()).toEqual(['mine']);
+                    // and it is saved once there is room
+                    storage_state = 'with room';
+                    await edit(page, 8);
+                    expect(savedText('mine')).toBe(text);
+                    expect(JSON.parse(savedText(library(page).current_id)!)).toMatchObject({ setpoint: { copies: 8 } });
+                }
+            });
+
+        it.each([true, false])('keeps its name and its row when the open build is renamed (listed: %s)', async listed => {
+            save({ mine: layoutText() });
+            const page = await open();
+            await otherTab('mine', text, told);
+            if (!listed) raw.setItem(LIBRARY_KEY, indexText([]));
+            act(() => { library(page).renameBuild('Mine'); });
+            await edit(page, 3);
+            // a text that the reader has not answered for goes on as the open build, with its name, until the next edit
+            const is_known = told || !listed || kind !== READER_REFUSES;
+            const { builds } = JSON.parse(raw.getItem(LIBRARY_KEY)!) as LibraryIndex;
+            expect(builds.map(({ id, name }) => [id, name])).toEqual([['mine', is_known ? 'Build mine' : 'Mine'], [library(page).current_id, 'Mine']]);
+            expect(savedText('mine')).toBe(text);
+        });
+
+        it('stays with its row after Delete build, and after the Undo of it', async () => {
+            save({ mine: layoutText(), other: layoutText(2) });
+            const page = await open();
+            await otherTab('mine', text, told);
+            const { current_meta: meta } = library(page), form = page.result.current.config;
+            await act(async () => { await library(page).deleteBuild(); });
+            await settle();
+            expect(library(page).current_id).toBe('other');
+            expect(savedText('mine')).toBe(text);
+            expect(listedIds()).toContain('mine');
+            act(() => library(page).restore({ meta, form }));
+            // at once where the page knows that the text does not open, else from the next edit on
+            if (told || kind !== READER_REFUSES) expect(library(page).current_id).not.toBe('mine');
+            await edit(page, 7);
+            expect(savedText('mine')).toBe(text);
+            const id = library(page).current_id;
+            expect(['mine', 'other']).not.toContain(id);
+            expect(JSON.parse(savedText(id)!)).toMatchObject({ setpoint: { copies: 7, items_per_second: 4 } });
+        });
+    });
+
+    it('that another tab saves after Delete build stays after the Undo, which has a new id', async () => {
+        save({ mine: layoutText() });
+        const page = await open();
+        const { current_meta: meta } = library(page), form = page.result.current.config;
+        let made_id: string | null | undefined;
+        await act(async () => { made_id = (await library(page).deleteBuild())?.made_id; });
+        expect(savedText('mine')).toBeNull();
+        await otherTab('mine', text, false);
+        act(() => library(page).restore({ meta, form, remove_id: made_id ?? undefined }));
+        await edit(page, 7);
+        expect(savedText('mine')).toBe(text);
+        expect(library(page).current_id).not.toBe('mine');
+    });
+
+    it('is not what opens after Delete build, also when it was open last', async () => {
+        save({ mine: layoutText(), kept: text, other: layoutText(2) });
+        const page = await open();
+        await act(async () => { await library(page).deleteBuild(); });
+        expect(library(page).current_id).toBe('other');
+        expect(page.result.current.config.setpoint.items_per_second).toBe(2);
+        await act(async () => { await library(page).deleteBuild(); });
+        // nothing that opens is left: an empty build does
+        expect(['kept', 'mine', 'other']).not.toContain(library(page).current_id);
+        expect(page.result.current.layout?.build.entities).toEqual([]);
+        expect(savedText('kept')).toBe(text);
+        expect(listedIds()).toContain('kept');
+    });
+
+    it('stays when the list of builds is lost, and is listed again', async () => {
+        save({ mine: layoutText(), kept: text });
+        raw.removeItem(LIBRARY_KEY);
+        const page = await open();
+        await edit(page, 3);
+        expect(savedText('kept')).toBe(text);
+        expect(listedIds()).toContain('kept');
+        const item = library(page).builds.find(({ id }) => id === 'kept')!.item;
+        const named = ['made before the Layout view', 'made before the Layout view, with a setting of its own time'].includes(kind);
+        if (named) expect(item).toEqual(itemRef('iron-gear-wheel'));
+        else if (kind !== READER_REFUSES) expect(item).toBeNull();
+    });
+
+    it.each([['full', 1], ['with room', 2]] as const)('is not removed by Remove where the page cannot write the list (%s, version %i)', async (state, version) => {
+        save({ mine: layoutText(), kept: text }, version);
+        const page = await open();
+        await act(async () => { await library(page).openBuild('kept'); });
+        // a removal makes room, so only the list is out of reach here
+        storage_state = state === 'full' ? 'full for the list alone' : state;
+        let removed: unknown;
+        act(() => { removed = library(page).removeRefused('kept'); });
+        expect(removed).toBeNull();
+        expect(savedText('kept')).toBe(text);
+        expect(listedIds()).toContain('kept');
+    });
+
+    it('is removed by Remove alone, and its Undo puts text, name and row back', async () => {
+        save({ mine: layoutText(), kept: text });
+        const page = await open();
+        await act(async () => { await library(page).openBuild('kept'); });
+        const row = library(page).builds.find(({ id }) => id === 'kept');
+        let removed: ReturnType<ReturnType<typeof library>['removeRefused']> = null;
+        act(() => { removed = library(page).removeRefused('kept'); });
+        expect(savedText('kept')).toBeNull();
+        expect(listedIds()).toEqual(['mine']);
+        expect(library(page).refused.size).toBe(0);
+        act(() => { expect(library(page).putBackRefused(removed!)).toEqual({ meta: row, beside: false }); });
+        expect(savedText('kept')).toBe(text);
+        expect(library(page).builds.find(({ id }) => id === 'kept')).toEqual(row);
+        expect(library(page).refused.has('kept')).toBe(true);
+    });
+
+    it.each([['a build that opens', layoutText(7)], ['another one that does not', '{"format":2}']])('comes back beside %s that another tab saved under its id since', async (_what, theirs) => {
+        save({ mine: layoutText(), kept: text });
+        const page = await open();
+        await act(async () => { await library(page).openBuild('kept'); });
+        let removed: ReturnType<ReturnType<typeof library>['removeRefused']> = null;
+        act(() => { removed = library(page).removeRefused('kept'); });
+        await otherTab('kept', theirs);
+        let back: ReturnType<ReturnType<typeof library>['putBackRefused']> = null;
+        act(() => { back = library(page).putBackRefused(removed!); });
+        expect(back).toMatchObject({ beside: true, meta: { name: 'Build kept' } });
+        expect(savedText('kept')).toBe(theirs);
+        const id = back!.meta.id;
+        expect(savedText(id)).toBe(text);
+        expect(library(page).refused.has(id)).toBe(true);
+    });
+
+    it.each(['full', 'full for the list alone', 'blocked'] as const)('that no longer fits is not put back, and nothing of it is left (%s)', async state => {
+        save({ mine: layoutText(), kept: text });
+        const page = await open();
+        await act(async () => { await library(page).openBuild('kept'); });
+        let removed: ReturnType<ReturnType<typeof library>['removeRefused']> = null;
+        act(() => { removed = library(page).removeRefused('kept'); });
+        storage_state = state;
+        act(() => { expect(library(page).putBackRefused(removed!)).toBeNull(); });
+        expect(removed!.text).toBe(text);
+        expect(savedText('kept')).toBeNull();
+        expect(listedIds()).toEqual(['mine']);
+    });
+});
+
+it('asks the worker nothing of a text that its format alone refuses', async () => {
+    save({ kept: KINDS['made before the Layout view, damaged'], older: form_text });
+    const page = await open();
+    await act(async () => { await library(page).openBuild('older'); });
+    // only the empty build that is open is read
+    expect(ask.mock.calls.map(([query]) => (query as { build: LayoutBuild }).build.format)).not.toContain(2);
+    expect(ask.mock.calls.every(([query]) => (query as { build: LayoutBuild }).build.entities.length === 0)).toBe(true);
+});
+
+it('keeps an edit made before the reader refused the build, under a new id', async () => {
+    const text = KINDS[READER_REFUSES];
+    save({ kept: text });
+    let answer!: () => void;
+    hold = new Promise(resolve => { answer = resolve; });
+    const page = await open();
+    expect(page.result.current.is_loaded).toBe(false);
+    act(() => page.result.current.updateSetpoint('copies', 4));
+    answer();
+    await settle();
+    await edit(page, 5);
+    expect(savedText('kept')).toBe(text);
+    const id = library(page).current_id;
+    expect(id).not.toBe('kept');
+    expect(JSON.parse(savedText(id)!)).toMatchObject({ setpoint: { copies: 5 } });
+});
+
+it('writes to a text of another tab only once the reader answered that it opens', async () => {
+    save({ mine: layoutText() });
+    const page = await open();
+    let answer!: () => void;
+    hold = new Promise(resolve => { answer = resolve; });
+    await otherTab('mine', layoutText(9));
+    await edit(page, 3);
+    await edit(page, 4);
+    expect(savedText('mine')).toBe(layoutText(9));
+    answer();
+    hold = null;
+    await settle();
+    expect(savedText('mine')).toBe(layoutText(9));
+});
+
+it('removes a text that another page changed since the list was shown, and puts back that one', async () => {
+    save({ mine: layoutText(), kept: form_text });
+    const page = await open();
+    const newest = form_text.replace('"copies": 1', '"copies": 8');
+    await otherTab('kept', newest, false);
+    expect(library(page).readSaved('kept')).toBe(newest);
+    let removed: ReturnType<ReturnType<typeof library>['removeRefused']> = null;
+    act(() => { removed = library(page).removeRefused('kept'); });
+    expect(removed!.text).toBe(newest);
+    act(() => { library(page).putBackRefused(removed!); });
+    expect(savedText('kept')).toBe(newest);
+});
+
+it('does not remove a build that opens by now', async () => {
+    save({ mine: layoutText(), kept: form_text });
+    const page = await open();
+    await otherTab('kept', layoutText(9), false);
+    act(() => { expect(library(page).removeRefused('kept')).toBeNull(); });
+    expect(savedText('kept')).toBe(layoutText(9));
+});
+
+it('saves what did not fit once Remove made room', async () => {
+    save({ mine: layoutText(), kept: form_text });
+    const page = await open();
+    storage_state = 'at its limit';
+    await edit(page, 600);
+    expect(library(page).banner.kind).toBe('storage-full');
+    vi.mocked(localStorage.removeItem).mockImplementation(key => { storage_state = 'with room'; raw.removeItem(key); });
+    act(() => { expect(library(page).removeRefused('kept')).not.toBeNull(); });
+    await settle();
+    expect(JSON.parse(savedText('mine')!)).toMatchObject({ setpoint: { copies: 600 } });
+    expect(library(page).banner.kind).toBe('none');
+});
+
+describe('in any order of what the user, the storage and the other tabs do', () => {
+    /** A small generator of numbers from a seed (mulberry32), so that a failure can be run again */
+    function numbersOf(seed: number) {
+        let state = seed;
+        return (below: number) => {
+            state = (state + 0x6d2b79f5) | 0;
+            let t = Math.imul(state ^ (state >>> 15), 1 | state);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) % below;
+        };
+    }
+
+    it.each(Array.from({ length: 150 }, (_, seed) => seed))('a text that does not open is never lost (seed %i)', async seed => {
+        const pick = numbersOf(seed), one = <T>(of: readonly T[]) => of[pick(of.length)];
+        const texts = [...Object.values(KINDS), layoutText(), layoutText(3), layoutText(5)];
+        save(Object.fromEntries(['default', 'a', 'b', 'c'].map(id => [id, one(texts)])), pick(12) === 0 ? 2 : 1);
+        let page = await open();
+        let deleted: Parameters<ReturnType<typeof library>['restore']>[0] | null = null;
+        let removed: Parameters<ReturnType<typeof library>['putBackRefused']>[0] | null = null;
+        const keys = () => Object.keys(localStorage).filter(isBuild);
+        const refusedNow = () => new Map(keys().map(key => [key, raw.getItem(key)!] as const).filter(([, text]) => isRefused(text)));
+        const anyId = () => one([...listedIds(), library(page).current_id]);
+        const log: string[] = [];
+        for (let step = 0; step < 30; step++) {
+            const before = refusedNow();
+            const steps: Record<string, () => Promise<unknown> | void> = {
+                edit: () => edit(page, 1 + pick(50)),
+                rename: () => act(() => { library(page).renameBuild(pick(2) ? `Name ${pick(9)}` : null); }),
+                reset: () => act(() => page.result.current.resetConfig()),
+                open: async () => { const id = anyId(); await act(async () => { await library(page).openBuild(id); }); },
+                delete: () => act(async () => {
+                    const { current_meta: meta } = library(page), { config: form } = page.result.current;
+                    const done = await library(page).deleteBuild();
+                    if (done) deleted = { meta, form, remove_id: done.made_id ?? undefined };
+                }),
+                undoDelete: () => { const back = deleted; deleted = null; if (back) act(() => library(page).restore(back)); },
+                duplicate: () => act(() => { library(page).duplicateBuild(); }),
+                add: () => act(() => { library(page).addSavedBuild(page.result.current.config, null); }),
+                inPlace: () => act(() => { library(page).saveInPlace(page.result.current.config); }),
+                loadOther: () => act(async () => { await library(page).loadOtherTabVersion(() => {}); }),
+                remove: () => {
+                    const id = anyId();
+                    act(() => { const taken = library(page).removeRefused(id); if (taken) { removed = taken; before.delete(buildKey(id)); } });
+                },
+                undoRemove: () => act(() => { if (removed) library(page).putBackRefused(removed); }),
+                otherTab: () => {
+                    const id = listedIds().length > 0 ? one(listedIds()) : 'a';
+                    before.delete(buildKey(id)); return otherTab(id, pick(4) ? one(texts) : null, pick(3) > 0);
+                },
+                storage: () => { storage_state = one(['with room', 'with room', 'full', 'full for the list alone', 'at its limit', 'blocked'] as const); },
+                reload: async () => { page.unmount(); page = await open(); },
+                loseList: async () => { page.unmount(); raw.removeItem(LIBRARY_KEY); page = await open(); },
+            };
+            const name = one(Object.keys(steps).flatMap(key => key === 'edit' ? [key, key, key] : key === 'loseList' ? [] : [key]).concat(pick(8) ? [] : ['loseList']));
+            log.push(name);
+            await steps[name]();
+            await settle();
+            for (const [key, text] of before) expect(raw.getItem(key), `${key} after ${log.join(', ')}`).toBe(text);
+            // and it can be found: in the list as it is saved, or as the page has it where that could not be written
+            if (raw.getItem(LIBRARY_KEY) !== null) for (const key of before.keys()) {
+                expect(listedIds().map(buildKey), `listed after ${log.join(', ')}`).toContain(key);
+            }
+        }
+        // what the user made last is saved and listed once it can be
+        storage_state = 'with room';
+        if (library(page).unsaved_reason === null) {
+            await edit(page, 77);
+            await edit(page, 78);
+            const id = library(page).current_id;
+            expect(savedText(id), `saved after ${log.join(', ')}`).toBe(serializeConfig(page.result.current.config));
+            // where the list itself was lost, the next start finds the builds by their keys
+            if (raw.getItem(LIBRARY_KEY) !== null) expect(listedIds(), `own row after ${log.join(', ')}`).toContain(id);
+        }
+        page.unmount();
+    });
+});

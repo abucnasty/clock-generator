@@ -23,8 +23,6 @@ import { configToFormData, formDataToConfig } from '@/utils/configForm/configMap
 import { addChest, switchChestType, switchedChest, updateChest } from '@/utils/configForm/edits';
 import { type ChestFormData, type ConfigFormData, type SlotFilterFormData, chestConfigItems } from '@/utils/configForm/formData';
 import { readSavedConfig, serializeConfig } from './build/savedBuild';
-import { encodeShareLink } from '@/test/shareLink';
-import { decodeShareLink, readShareHash } from '@/utils/shareLink';
 import { containerChest, show, infinityChest, inserter, machine, bufferChest } from '@/test/fixtures';
 import { ContainerChestSummary } from '@/components/fields/ContainerChestFields';
 import { ChestFields } from '@/components/fields/EntityFields';
@@ -91,11 +89,6 @@ describe('cars, tanks, cargo wagons and rocket silos in the form', () => {
             const saved = readSavedConfig(serializeConfig(configToFormData(config)))!;
             expect(formDataToConfig(saved)).toEqual(config);
             expect(JSON.stringify(formDataToConfig(saved).chests![0])).toBe(JSON.stringify({ id: 1, ...container }));
-            const link = readShareHash(new URL(await encodeShareLink({ name: 'Container', config }, 'https://example.com/')).hash);
-            if (link.kind !== 'link') throw new Error('not a share link');
-            const shared = await decodeShareLink(link);
-            if (shared.kind !== 'build') throw new Error('not a build');
-            expect(shared.config).toEqual({ format: 2, ...config });
         }
     });
 
@@ -641,17 +634,10 @@ describe('infinity chests', () => {
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
     };
 
-    it('retains empty disposal filters and the removal switch through import, saved builds, export and share links', async () => {
+    it('retains empty disposal filters and the removal switch through import, saved builds and export', () => {
         const form = configToFormData(config), saved = readSavedConfig(serializeConfig(form))!;
         expect(formDataToConfig(saved)).toEqual(config);
         expect(ConfigSchema.parse(formDataToConfig(saved))).toEqual(config);
-        const link = readShareHash(new URL(await encodeShareLink({ name: 'Disposal', config }, 'https://example.com/')).hash);
-        expect(link.kind).toBe('link');
-        if (link.kind === 'link') {
-            const result = await decodeShareLink(link);
-            expect(result.kind).toBe('build');
-            if (result.kind === 'build') expect(result.config).toEqual({ format: 2, ...config });
-        }
     });
 
     it('keeps an unchecked empty chest as an editable saved draft while strict simulation validation explains how to fix it', () => {

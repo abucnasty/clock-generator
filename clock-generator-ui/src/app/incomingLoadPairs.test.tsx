@@ -14,8 +14,7 @@ import { page_local } from '@/hooks/browserStorage';
 import { useIncomingBuildLoad } from '@/hooks/useIncomingBuildLoad';
 import { core_assets } from '@/test/coreWasm';
 import { cableLayout, seedLayoutBuilds } from '@/test/layoutBuild';
-import { backupKey, buildKey, LOAD_OTHER_TAB_LABEL } from '@/utils/buildLibrary';
-import { configToFormData } from '@/utils/configForm/configMapping';
+import { buildKey, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL } from '@/utils/buildLibrary';
 import { isBlankBuild } from '@/utils/introCard';
 import { emptyLayoutForm, rowsWaitOf } from '@/utils/configForm/layoutForm';
 import type { EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
@@ -179,10 +178,6 @@ function OwnersHarness({ onHandle }: { onHandle: (handle: HarnessHandle) => void
         onBuildCleared,
     });
 
-    const onImport = useCallback((parsed: engine.Config, source?: 'sample') => {
-        setConfig(configToFormData(parsed, source));
-    }, [setConfig]);
-
     const rows_wait = rowsWaitOf(config);
     const generate_disabled = incoming_load.loading || rows_wait === 'reading';
 
@@ -218,7 +213,6 @@ function OwnersHarness({ onHandle }: { onHandle: (handle: HarnessHandle) => void
                 onEntryStart={handleEntryStart}
                 onBeginIncomingLoad={incoming_load.begin}
                 config={null}
-                onImport={onImport}
                 onOpenIncoming={openIncomingBuild}
                 watchEdits={watchEdits}
                 onReset={resetConfig}
@@ -638,8 +632,9 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
         }
     });
 
-    it('discards parked invalid startup without backing up when deleteBuild runs clearForBuildChange', async () => {
+    it('discards parked invalid startup without opening a build in its place when deleteBuild runs clearForBuildChange', async () => {
         seedLibrary();
+        const seeded = (JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: unknown[] }).builds.length;
         const handle_ref: { current: HarnessHandle | null } = { current: null };
         const saved_gates: Deferred[] = [];
         let call = 0;
@@ -652,7 +647,7 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
         };
         layoutReadReply = () => {
             call++;
-            // First layout-read is startup for `start` (returns refused so completing it would back up and raise load_notice).
+            // First layout-read is startup for `start` (returns refused so completing it would open an empty build and raise load_notice).
             return call === 1 ? { kind: 'refused', reason: 'invalid' } : undefined;
         };
 
@@ -670,7 +665,9 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
         // Delete finishes -> beforeApply calls clearForBuildChange(), then show() opens `next`.
         await act(async () => { saved_gates[1].resolve(); });
         await waitFor(() => expect(handle_ref.current!.currentId()).toBe('next'));
-        expect(localStorage.getItem(backupKey('start'))).toBeNull();
+        expect((JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: unknown[] }).builds).toHaveLength(seeded);
+        // the reader refused its text before the delete, so the text stays with its row
+        expect(localStorage.getItem(buildKey('start'))).toBe(JSON.stringify(cableBuild(RATE_START)));
         expect(handle_ref.current!.loadNotice()).toBeNull();
     });
 

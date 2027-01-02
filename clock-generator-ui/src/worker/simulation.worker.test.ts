@@ -1,4 +1,5 @@
 import { ChestType, ORDINARY_MODEL_VERSION, ItemSet, itemRef as fixtureItem, researchTemplateOf as templateOf, tightenSelectedTaskOf, type TightenSelectedInput } from 'clock-generator/light';
+import { refusedConfigOf } from '@/test/refusedConfig';
 import { core_assets } from '@/test/coreWasm';
 import { applyRepeatedUnitConversion } from '@/utils/configForm/repeatedUnitConversion';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
@@ -16,7 +17,7 @@ import allResearchJson from 'clock-generator/test-data/import/parts/all-research
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyResearch, decodeBlueprintFileBrowser, encodeBlueprintFileBrowser, ConfigSchema, importBlueprint, researchDifferences,
     type Config, type FactorioData, type ImportInputs, type NotMadeClock } from 'clock-generator/browser';
-import { REFUSED_CONFIG_ERRORS, refusedConfigOf, type EngineAnswers, type EngineQuery, type LiveCoverage, type PrimaryCompletedResponse, type ValidationFailedResponse, type WorkerRequest, type WorkerResponse } from './types';
+import { REFUSED_CONFIG_ERRORS, type EngineAnswers, type EngineQuery, type LiveCoverage, type PrimaryCompletedResponse, type ValidationFailedResponse, type WorkerRequest, type WorkerResponse } from './types';
 import { readConfigFile } from '@/utils/configForm/formConfig';
 import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { readSavedBuild } from '@/test/savedBuild';
@@ -26,8 +27,6 @@ import { duplicateEntity, removeInserter } from '@/utils/configForm/edits';
 import { updateInserter } from '@/features/configuration/editor';
 import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
 import { withPickupType } from '@/utils/pickupGeometry';
-import { encodeShareLink } from '@/test/shareLink';
-import { decodeShareLink, readShareHash } from '@/utils/shareLink';
 import { outputChestIssues } from '@/utils/outputChestIssues';
 import { problemsOf } from '@/utils/firstProblem';
 import { buildValidationIssues, refusedInserterIdsOf, type ValidationDiagnostic } from '@/utils/buildValidation';
@@ -985,13 +984,10 @@ if (part === 'main') describe('a build from before a right bend named its physic
     });
     const named = { pickup_layout: 'bend-right-upstream', near_lane: 1, pickup_lane_lines: [1, 2], pickup_capture: { ...capture, model_version: 4 } };
 
-    it('opens saved, as a file and from a share link with the lines, and passes Check', async () => {
+    it('opens saved and as a file with the lines, and passes Check', async () => {
         const saved = await openSaved(readSavedBuild(JSON.stringify(older())));
         expect(saved.problem).toBeNull();
-        const link = await encodeShareLink({ name: 'Bend', config: older() as unknown as Config }, 'https://example.test/');
-        const shared = await decodeShareLink(readShareHash(link.slice(link.indexOf('#'))) as { version: string; data: string });
-        if (!('config' in shared)) throw new Error('Expected the shared build');
-        const forms = { saved: saved.form as ConfigFormData, file: configToFormData(await openFile(older())), link: configToFormData(await openFile(shared.config)) };
+        const forms = { saved: saved.form as ConfigFormData, file: configToFormData(await openFile(older())) };
         for (const [way, form] of Object.entries(forms)) {
             expect(form.inserters[0].source, way).toMatchObject(named);
             const config = formDataToConfig(form);
@@ -2292,12 +2288,6 @@ if (part === 'main') describe("the format key at the site's doors", () => {
         });
         const exported = JSON.stringify({ format: 2, ...formDataToConfig(form) }, null, 2);
         expect((await openFile(readConfigFile(exported))).setpoint.item).toEqual(fixtureItem("iron-gear-wheel"));
-        const link = await encodeShareLink({ name: 'Gears', config: formDataToConfig(form) }, 'https://example.test/');
-        const decoded = await decodeShareLink(readShareHash(link.slice(link.indexOf('#'))) as { version: string; data: string });
-        expect(decoded.kind).toBe('build');
-        const shared = (decoded as { config: unknown }).config;
-        expect(Object.keys(shared as object)[0]).toBe('format');
-        expect((await openFile(readConfigFile(JSON.stringify(shared)))).setpoint.item).toEqual(fixtureItem("iron-gear-wheel"));
     });
 
     it('opens and saves a build with a Conditional rule unchanged, and refuses it in Check and Generate', async () => {

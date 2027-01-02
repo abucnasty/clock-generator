@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ConfigSchema, type Config } from 'clock-generator/browser';
 import { BELT_PICKUP_LAYOUTS } from 'clock-generator/light';
 import { configSampleFiles } from 'clock-generator/test-data';
-import { encodeShareLink } from '@/test/shareLink';
 import { readSavedBuild } from '@/test/savedBuild';
 import { startWorker } from '@/test/simulationWorker';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
@@ -11,7 +10,6 @@ import { parseSavedForm } from '@/utils/configForm/formConfig';
 import type { ConfigFormData, EntityKind } from '@/utils/configForm/formData';
 import { removeEntity } from '@/utils/configForm/rowEdits';
 import { withPickupType } from '@/utils/pickupGeometry';
-import { decodeShareLink, readShareHash } from '@/utils/shareLink';
 import type { EngineAnswers, WorkerResponse } from '@/worker/types';
 import { serializeConfig } from './savedBuild';
 
@@ -159,16 +157,9 @@ describe('a saved build with a problem in it', () => {
     });
 });
 
-it('leaves a file and a share link refused for a rule between fields, with the words of that rule', async () => {
+it('leaves a file refused for a rule between fields, with the words of that rule', async () => {
     const config = formDataToConfig(removeEntity(sampleForm(CAR), 'chests', 0));
-    const link = await encodeShareLink({ name: 'build', config }, 'https://example.invalid/');
-    const hash = readShareHash(new URL(link).hash);
-    if (hash.kind !== 'link') throw new Error('no link');
-    const decoded = await decodeShareLink(hash);
-    if (decoded.kind !== 'build') throw new Error('no build');
-    for (const entered of [JSON.parse(serializeConfig(configToFormData(config))) as unknown, decoded.config]) {
-        const answer = await openFile(entered);
-        expect(answer).not.toMatchObject({ type: 'answer' });
-        expect(JSON.stringify(answer)).toContain('Drill 1 drops into chest 0, which is not in the configuration');
-    }
+    const answer = await openFile(JSON.parse(serializeConfig(configToFormData(config))) as unknown);
+    expect(answer).not.toMatchObject({ type: 'answer' });
+    expect(JSON.stringify(answer)).toContain('Drill 1 drops into chest 0, which is not in the configuration');
 });

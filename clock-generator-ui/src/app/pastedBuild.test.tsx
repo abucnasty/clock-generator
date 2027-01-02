@@ -2,9 +2,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { Config } from 'clock-generator/browser';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import type * as Configuration from '@/features/configuration';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
 import { entityNumbers, pastedUnits, SAMPLE_BLUEPRINT } from '@/test/pastedBuild';
+import { showForm } from '@/test/openForm';
 import { startWorker } from '@/test/simulationWorker';
 import { buildKey, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
@@ -13,6 +15,11 @@ import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types'
 vi.setConfig({ testTimeout: 20_000 });
 
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
+vi.mock('@/features/configuration', async (importOriginal) => {
+    const original = await importOriginal<typeof Configuration>();
+    const { withSavedForm } = await import('@/test/openForm');
+    return { ...original, useConfigForm: withSavedForm(original.useConfigForm) };
+});
 vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
 vi.mock('@/worker/engineClient', () => ({
     askEngine: async (query: EngineQuery) => {
@@ -78,9 +85,8 @@ async function openPage() {
     render(<MessageProvider><App /></MessageProvider>);
     await act(async () => {});
 }
-async function openFile(config: object) {
-    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
-    await act(async () => { fireEvent.change(input, { target: { files: [new File([JSON.stringify({ format: 2, ...config })], 'build.json')] } }); });
+async function openForm(config: object) {
+    await showForm(config);
     return storedOnce(build => expect(build.machines).toHaveLength((config as Config).machines.length));
 }
 async function savedFile() {
@@ -89,18 +95,18 @@ async function savedFile() {
     return JSON.parse(await blobs[0].text()) as Config;
 }
 
-it.each(['car', 'buffer-chest'] as const)('keeps the pasted blueprint through a file, a reload, a duplicate and the saved file (%s)', async chest => {
+it.each(['car', 'buffer-chest'] as const)('keeps the pasted blueprint through a reload, a duplicate and the saved file (%s)', async chest => {
     const pasted = { ...pastedUnits(chest), pasted_build: { blueprint: SAMPLE_BLUEPRINT, changed: true as const } };
     const kept = (build: Config) => {
         expect(build.pasted_build).toEqual(pasted.pasted_build);
         expect(entityNumbers(build)).toEqual(entityNumbers(pasted));
     };
     await openPage();
-    kept(await openFile(pasted));
+    kept(await openForm(pasted));
 
     cleanup();
     await openPage();
-    await waitFor(() => expect(document.body.textContent).toContain('Chests (4)'), { timeout: 5000 });
+    await waitFor(() => expect(document.body.textContent).toContain('Inserters (8)'), { timeout: 5000 });
     const original = activeKey();
     await choose(/^Build: /, 'Duplicate build');
     expect(activeKey()).not.toBe(original);
@@ -114,24 +120,11 @@ it.each(['car', 'buffer-chest'] as const)('keeps the pasted blueprint through a 
 
 it.each(['car', 'cargo-wagon', 'buffer-chest'] as const)('converts the repeated copies after a check: each kept row keeps its own number (%s)', async chest => {
     await openPage();
-    await openFile(pastedUnits(chest));
+    await openForm(pastedUnits(chest));
     await choose('More options', 'Check only');
     await click(await screen.findByRole('button', { name: 'Use 1 machine × 4 copies' }, { timeout: 10_000 }));
     const converted = await storedOnce(build => expect(build.machines).toHaveLength(1));
     expect(converted.setpoint.copies).toBe(4);
     expect(entityNumbers(converted)).toEqual({ machines: [101], inserters: [201, 301], belts: [7], chests: [401], drills: [] });
     expect(converted.pasted_build).toEqual({ blueprint: SAMPLE_BLUEPRINT });
-});
-
-it('opens a saved draft with a damaged blueprint and wrong numbers without them, and says nothing', async () => {
-    const build = pastedUnits();
-    const draft = { format: 2, ...build, setpoint: { ...build.setpoint, item: null },
-        machines: build.machines.map((machine, index) => index === 0 ? { ...machine, entity_number: -1 } : machine),
-        pasted_build: { blueprint: SAMPLE_BLUEPRINT.slice(0, 200) } };
-    localStorage.setItem(buildKey('default'), JSON.stringify(draft));
-    await openPage();
-    const opened = await storedOnce(saved => expect(saved).not.toHaveProperty('pasted_build'));
-    expect(opened.setpoint.item).toBeNull();
-    expect(entityNumbers(opened)).toEqual({ ...entityNumbers(build), machines: [undefined, 102, 103, 104] });
-    expect(document.body.textContent).not.toMatch(/blueprint (?:cannot|could not)|pasted_build|invalid/i);
 });

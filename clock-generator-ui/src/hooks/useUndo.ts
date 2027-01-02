@@ -149,6 +149,8 @@ export function useUndo(
                 defer_announcement?: boolean;
                 /** An already guarded whole-build snapshot supplied by its authoritative owner. */
                 snapshot?: ConfigFormData;
+                /** The action leaves the form as it is, as Remove of another build, so the next edit ends the offer */
+                keeps_form?: boolean;
                 /** Say what was done and offer no Undo of it, by the button or the key */
                 without_undo?: boolean;
             },
@@ -165,7 +167,7 @@ export function useUndo(
             return_ref.current = record;
             // before the saved build is loaded, the form is the default one, which is not the player's to go back to
             const entry = createUndoEntry(++counter_ref.current, text, form, is_loaded_ref.current && options?.without_undo !== true);
-            return show({ ...entry, onUndo: options?.onUndo, revert: options?.revert, onExpire: options?.onExpire }, record, options?.defer_announcement);
+            return show({ ...entry, settled: options?.keeps_form === true, onUndo: options?.onUndo, revert: options?.revert, onExpire: options?.onExpire }, record, options?.defer_announcement);
         };
 
         const registerEditor = () => {

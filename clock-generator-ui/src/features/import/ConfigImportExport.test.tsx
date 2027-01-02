@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { itemRef as fixtureItem, configFormatProblem } from "clock-generator/light";
+import { itemRef as fixtureItem, configFormatProblem, researchTemplateOf } from "clock-generator/light";
+import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
 import { page_local } from '@/hooks/browserStorage';
 import { core_assets } from '@/test/coreWasm';
 import { show } from '@/test/fixtures';
@@ -9,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigImportExport } from './ConfigImportExport';
 import type { BuildEntryHandle } from './configImportExportHelpers';
 import { PasteFromFactorioDialog } from './PasteFromFactorioDialog';
-import { REFUSED_CONFIG_ERRORS, type EngineQuery, type WorkerRequest, type WorkerResponse } from '@/worker/types';
+import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import { parseConfigFromJson, withConfigFormat } from 'clock-generator/browser';
 import { BLUEPRINT_COPY_STEPS } from '@/utils/blueprintPaste';
@@ -43,7 +44,7 @@ function resetBuildEntry() {
     }
     vi.clearAllMocks(); entry = { current: null };
     validate.mockResolvedValue({ setpoint: { item: fixtureItem('iron-gear-wheel'), items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [], chests: [] });
-    props = { ref: entry, profile_storage: page_local, config: null, onImport: vi.fn(), onReset: vi.fn(), onBuildReplaced: vi.fn(), onUndoable: vi.fn(), onShowIntro: vi.fn(),
+    props = { ref: entry, profile_storage: page_local, config: null, onOpenIncoming: vi.fn(() => true), onReset: vi.fn(), onBuildReplaced: vi.fn(), onUndoable: vi.fn(), onShowIntro: vi.fn(),
         paste_is_next_step: false, build_title: 'Test build' };
 }
 beforeEach(resetBuildEntry);
@@ -214,30 +215,24 @@ it('only opens the most recently chosen file, even if the first read finishes la
     vi.spyOn(first, 'text').mockReturnValue(new Promise(resolve => { finish = resolve; }));
     fireEvent.change(input, { target: { files: [first] } });
     expect(props.onEntryStart).toHaveBeenCalledOnce();
-    const second = new File(['{"format":2,"setpoint":{}}'], 'second.json');
+    const layout = JSON.stringify(emptyLayoutForm({ profile: 'No research', template: 'no-research', bonuses: researchTemplateOf('no-research')!.bonuses })._layout!.build);
+    validate.mockImplementation(async (query: { build: object }) => ({ kind: 'read', status: 'incomplete', build: { ...query.build, machines: [], inserters: [], belts: [], chests: [], drills: [] } }));
+    const second = new File([layout], 'second.json');
     await act(async () => { fireEvent.change(input, { target: { files: [second] } }); });
-    expect(props.onImport).toHaveBeenCalledOnce();
-    await act(async () => finish('{"format":2,"setpoint":{}}'));
-    expect(props.onImport).toHaveBeenCalledOnce();
-    expect(props.onUndoable).toHaveBeenCalledOnce();
+    expect(props.onOpenIncoming).toHaveBeenCalledOnce();
+    await act(async () => finish(layout));
+    expect(props.onOpenIncoming).toHaveBeenCalledOnce();
 });
 
 describe('a configuration of another format', () => {
     const old = { setpoint: { item: fixtureItem("iron-plate"), items_per_second: 1, copies: 1 }, machines: [] };
-    // the worker refuses it at its door, before any check, with the message its answer carries
-    const refusing = (problem: 'old' | 'newer') => validate.mockImplementation(async (request: EngineQuery) => {
-        if (request.kind === 'config-file') throw new Error(REFUSED_CONFIG_ERRORS[problem]);
-        return old;
-    });
-
     it.each(['old', 'newer'] as const)('opened as a file (%s), says so in place of the build, with Paste a blueprint', async problem => {
-        refusing(problem);
         const { container } = render(<ConfigImportExport {...props} />);
         const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
-        fireEvent.change(input, { target: { files: [new File([JSON.stringify(old)], 'build.json')] } });
+        fireEvent.change(input, { target: { files: [new File([JSON.stringify(problem === 'old' ? old : { format: 4, ...old })], 'build.json')] } });
         const dialog = await screen.findByRole('dialog', { name: problem === 'old' ? 'This build is no longer supported' : 'This build was made by a newer version of the site' });
         expect(within(dialog).getByRole('button', { name: 'Paste a blueprint' })).toBeDefined();
-        expect(props.onImport).not.toHaveBeenCalled();
+        expect(props.onOpenIncoming).not.toHaveBeenCalled();
         expect(props.onBuildReplaced).not.toHaveBeenCalled();
     });
 
@@ -267,18 +262,32 @@ describe('a configuration of another format', () => {
         }
     });
 
-    it('pasted with this format, is a build file to open, as before', async () => {
+    it('pasted, tells the user to open the file when it is a build of the Layout view', async () => {
         Render();
-        await pasteText(JSON.stringify({ format: 2, ...old }));
+        await pasteText(JSON.stringify({ ...old, format: '3.0' }));
         expect(await screen.findByText(PASTE_PROMPTS['build-file'].text)).toBeDefined();
         expect(screen.queryByRole('dialog', { name: 'This build is no longer supported' })).toBeNull();
     });
+});
 
-    it.each([['lcm', 3, 'LCM Override'], ['ignored_lcm_ingredients', [{ name: 'coal', quality: 'normal' }], 'Exclude from LCM']] as const)(
-        'pasted with this format and the retired overrides.%s, names the setting, not the Open instruction', async (key, value, name) => {
-            Render();
-            await pasteText(JSON.stringify({ format: 2, ...old, overrides: { [key]: value } }));
-            expect(await screen.findByText(new RegExp(`This build uses the ${name} setting, which this version removed\\. Remove it from the file to load the build\\.`))).toBeDefined();
-            expect(screen.queryByText(PASTE_PROMPTS['build-file'].text)).toBeNull();
-        });
+describe('a build made before the Layout view', () => {
+    const before_layout = 'It was made before the Layout view. Copy the build as a blueprint in Factorio and paste it here.';
+    const whole = { format: 2, setpoint: { item: fixtureItem('iron-plate'), items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [], chests: [] };
+    const texts = [['whole', whole], ['damaged', { format: 2, machines: 7 }], ['with a setting of its own time', { ...whole, overrides: { lcm: 3 } }]] as const;
+
+    it.each(texts)('opened as a file (%s), is refused for its format without asking the engine', async (_name, value) => {
+        const { container } = Render();
+        fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File([JSON.stringify(value)], 'build.json')] } });
+        expect((await screen.findByRole('dialog', { name: 'This build is no longer supported' })).textContent).toContain(before_layout);
+        expect(validate).not.toHaveBeenCalled();
+        expect(props.onOpenIncoming).not.toHaveBeenCalled();
+    });
+
+    it.each(texts)('pasted as text (%s), is refused the same way', async (_name, value) => {
+        Render();
+        await pasteText(JSON.stringify(value));
+        expect((await screen.findByRole('dialog', { name: 'This build is no longer supported' })).textContent).toContain(before_layout);
+        expect(screen.queryByText(PASTE_PROMPTS['build-file'].text)).toBeNull();
+        expect(validate).not.toHaveBeenCalled();
+    });
 });

@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild } from 'clock-generator/browser';
-import { copyEntities, itemRef, moveEntities, placeEntities, removeEntities, researchTemplateOf, setBeltAdditions, setEntityAdditions, setValues, turnEntities, withConfigFormat } from 'clock-generator/light';
+import { copyEntities, itemRef, moveEntities, placeEntities, removeEntities, researchTemplateOf, setBeltAdditions, setEntityAdditions, setValues, turnEntities } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
@@ -13,15 +13,12 @@ import { pageWidth } from '@/test/fixtures';
 import { cableLayout, recordIn } from '@/test/layoutBuild';
 import { pointerHits } from '@/test/pointerHits';
 import { planAdmission } from '@/test/planAdmission';
-import { encodeShareLink } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { DEFAULT_LOOK } from '@/utils/layoutLook';
-import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { page_local } from '@/hooks/browserStorage';
-import { createDefaultConfig } from '@/utils/configForm/formData';
 import { openProfileStore, PROFILES_KEY, STARTING_TEMPLATE_ID } from '@/utils/researchProfiles';
-import { buildKey, CHANGED_ELSEWHERE_MESSAGE, CHANGED_ELSEWHERE_UNSAVED_MESSAGE, DELETED_ELSEWHERE_MESSAGE, LEGACY_BUILD_KEY, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, NEW_BUILD_NOT_SAVED_MESSAGE, PREVIOUS_STAYS_MESSAGE, SAVED_AGAIN_MESSAGE, STORAGE_FULL_MESSAGE, TAB_BUILD_KEY, UNSAVED_BUILD_STAYS_MESSAGE } from '@/utils/buildLibrary';
+import { buildKey, CHANGED_ELSEWHERE_MESSAGE, CHANGED_ELSEWHERE_UNSAVED_MESSAGE, DELETED_ELSEWHERE_MESSAGE, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, NEW_BUILD_NOT_SAVED_MESSAGE, PREVIOUS_STAYS_MESSAGE, SAVED_AGAIN_MESSAGE, STORAGE_FULL_MESSAGE, TAB_BUILD_KEY, UNSAVED_BUILD_STAYS_MESSAGE } from '@/utils/buildLibrary';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
@@ -267,23 +264,22 @@ it('takes the name back on Undo, and opens a second layout file beside the first
     await waitFor(() => expect(header().queryByText('Cable one')).toBeNull(), SLOW);
 });
 
-it.each([['saved as its entities', () => cableBuild(2)], ['saved as its rows', () => ({ format: 2, setpoint: cableBuild().setpoint, machines: [], inserters: [], belts: [], chests: [] })]])(
-    'does not put a file of a build %s over an edit made while the file was read', async (_kind, other) => {
-        await openPage();
-        await openFile(JSON.stringify(cableBuild()));
-        await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
-        let finish!: (text: string) => void;
-        const file = new File([], 'build.json');
-        vi.spyOn(file, 'text').mockReturnValue(new Promise(resolve => { finish = resolve; }));
-        const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
-        await act(async () => { fireEvent.change(input, { target: { files: [file] } }); });
-        await setSpeed(12.5);
-        await waitFor(() => expect(page.layout!.read?.kind).toBe('read'), SLOW);
-        await act(async () => { finish(JSON.stringify(other())); });
-        await waitFor(() => expect(message()).toContain('The file was not opened'), SLOW);
-        expect(saved()).toMatchObject({ format: '3.0', setpoint: { items_per_second: 4 } });
-        expect(recordIn(saved(), 1).overrides).toMatchObject({ crafting_speed: 12.5 });
-    });
+it('does not put a file over an edit made while the file was read', async () => {
+    await openPage();
+    await openFile(JSON.stringify(cableBuild()));
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    let finish!: (text: string) => void;
+    const file = new File([], 'build.json');
+    vi.spyOn(file, 'text').mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await act(async () => { fireEvent.change(input, { target: { files: [file] } }); });
+    await setSpeed(12.5);
+    await waitFor(() => expect(page.layout!.read?.kind).toBe('read'), SLOW);
+    await act(async () => { finish(JSON.stringify(cableBuild(2))); });
+    await waitFor(() => expect(message()).toContain('The file was not opened'), SLOW);
+    expect(saved()).toMatchObject({ format: '3.0', setpoint: { items_per_second: 4 } });
+    expect(recordIn(saved(), 1).overrides).toMatchObject({ crafting_speed: 12.5 });
+});
 
 it('does not put a file over a name given while the file was read', async () => {
     await openPage();
@@ -303,17 +299,8 @@ it('does not put a file over a name given while the file was read', async () => 
 const editor = () => document.querySelector('[data-layout-editor]');
 const menuItem = (name: string) => within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText(name);
 
-it('starts a build in the Layout view from the introduction card or Your builds, and Reset keeps the choice', async () => {
-    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(createDefaultConfig()));
+it('starts a build in the Layout view from Your builds, and Reset empties it with Undo', async () => {
     await openPage();
-    expect(editor()).toBeNull();
-    await click(screen.getByText('Build by hand', { selector: 'button' }));
-    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
-    expect(saved()).toMatchObject({ format: '3.0', entities: [], setpoint: { item: null } });
-    expect(message()).toContain('Empty layout opened.');
-    await click(await offeredUndo());
-    await waitFor(() => expect(editor()).toBeNull(), SLOW);
-
     await openNew('New build');
     await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
     expect(saved()).toMatchObject({ format: '3.0' });
@@ -730,43 +717,31 @@ async function getStarted() {
     await click(header().getByLabelText('More options'));
     await click(menuItem('Getting started'));
 }
-/** A form with no item and no recipe, in which the user typed a rate and Copies */
-async function openTouchedForm() {
-    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(createDefaultConfig()));
+/** A build in which the user put a chest and typed a rate and Copies */
+async function openTouched() {
     await openPage();
+    await waitFor(async () => {
+        await act(async () => { page.layout!.edit(build => placeEntities([{ name: 'iron-chest', position: { x: 0.5, y: 0.5 } }])(build, edit_data)); });
+        expect(saved().entities).toHaveLength(1);
+    }, SLOW);
     await act(async () => { page.updateSetpoint!('copies', 4); page.updateSetpoint!('items_per_second', 12); });
+    await waitFor(() => expect(saved()).toMatchObject({ setpoint: { copies: 4, items_per_second: 12 } }), SLOW);
     return { id: tabBuild(), text: localStorage.getItem(buildKey(tabBuild()))! };
 }
 
-it('keeps a form in which only the setpoint was typed, and starts the Layout view beside it', async () => {
-    const before = await openTouchedForm();
-    expect(JSON.parse(before.text)).toMatchObject({ setpoint: { copies: 4, items_per_second: 12 } });
+it('keeps a build with something in it, and starts an empty one beside it', async () => {
+    const before = await openTouched();
     await getStarted();
     await click(layoutButton());
-    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    await waitFor(() => expect(page.layout?.build.entities).toEqual([]), SLOW);
     expect(tabBuild()).not.toBe(before.id);
     await waitFor(() => expect(localStorage.getItem(buildKey(tabBuild()))).not.toBeNull(), SLOW);
     expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
     expect((JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: { id: string }[] }).builds.map(({ id }) => id).sort()).toEqual([before.id, tabBuild()].sort());
 });
 
-it('puts the empty layout in the place of a form as it was made, also after the page read it again', async () => {
-    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(createDefaultConfig()));
-    await openPage();
-    const id = tabBuild();
-    cleanup();
-    await openPage();
-    await click(layoutButton());
-    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
-    expect(tabBuild()).toBe(id);
-    expect((JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: unknown[] }).builds).toHaveLength(1);
-});
-
 it('opens an empty layout in place with Undo where a newer version of the site wrote the list, leaving storage untouched', async () => {
-    const newer_list = JSON.stringify({ version: 99, builds: [] });
-    localStorage.setItem(LIBRARY_KEY, newer_list);
-    const before = await openTouchedForm();
-    // openTouchedForm saves a version-1 index; restore the newer list and remount
+    const before = await openTouched();
     cleanup();
     localStorage.setItem(LIBRARY_KEY, JSON.stringify({ version: 99, builds: [{ id: before.id, name: null, item: itemRef('iron-gear-wheel'), createdAt: 1, openedAt: 1 }] }));
     const expected_list = localStorage.getItem(LIBRARY_KEY);
@@ -774,19 +749,19 @@ it('opens an empty layout in place with Undo where a newer version of the site w
     await getStarted();
     expect(layoutButton().disabled).toBe(false);
     await click(layoutButton());
-    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    await waitFor(() => expect(page.layout?.build.entities).toEqual([]), SLOW);
     expect(tabBuild()).toBe(before.id);
     expect(localStorage.getItem(LIBRARY_KEY)).toBe(expected_list);
     expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
     await click(within(document.querySelector<HTMLElement>('[data-message]')!).getByText('Undo', { selector: 'button' }));
-    await waitFor(() => expect(editor()).toBeNull(), SLOW);
+    await waitFor(() => expect(page.layout?.build.entities).toHaveLength(1), SLOW);
     expect(localStorage.getItem(LIBRARY_KEY)).toBe(expected_list);
     expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
 });
 
 it.each([['the build', (key: string) => key !== LIBRARY_KEY], ['the list of builds', (key: string) => key === LIBRARY_KEY]])(
     'leaves the open build and says so when the storage has no room for %s', async (_what, isFull) => {
-        const before = await openTouchedForm();
+        const before = await openTouched();
         await getStarted();
         const keys = Object.keys(localStorage).sort();
         const setItem = localStorage.setItem.bind(localStorage);
@@ -796,34 +771,19 @@ it.each([['the build', (key: string) => key !== LIBRARY_KEY], ['the list of buil
         });
         await click(layoutButton());
         await waitFor(() => expect(message()).toContain('This browser could not save a new build, so the open one stays.'), SLOW);
-        expect(editor()).toBeNull();
+        expect(page.layout?.build.entities).toHaveLength(1);
         expect(tabBuild()).toBe(before.id);
         expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
         expect(Object.keys(localStorage).sort()).toEqual(keys);
         storage.mockImplementation(setItem);
     });
 
-it('opens a file of a layout beside a form with something in it', async () => {
-    const again = await openTouchedForm();
+it('opens a file beside a build with something in it', async () => {
+    const again = await openTouched();
     await openFile(JSON.stringify({ ...cableBuild(), name: 'Cable line' }));
     await waitFor(() => expect(header().getByText('Cable line')).toBeTruthy(), SLOW);
     expect(tabBuild()).not.toBe(again.id);
     expect(localStorage.getItem(buildKey(again.id))).toBe(again.text);
-});
-
-it('opens a share link beside a form in which only the setpoint was typed', async () => {
-    await openCable();
-    const { read } = page.layout!;
-    const config = read?.kind === 'read' && read.status === 'ready' ? read.config : null;
-    cleanup();
-    localStorage.clear();
-    sessionStorage.clear();
-    const before = await openTouchedForm();
-    window.history.replaceState(null, '', await encodeShareLink({ name: 'Shared', config: config! }, ''));
-    await act(async () => { window.dispatchEvent(new Event('hashchange')); });
-    await click(await waitFor(() => screen.getByText('Open build', { selector: 'button' }), SLOW));
-    await waitFor(() => expect(tabBuild()).not.toBe(before.id), SLOW);
-    expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
 });
 
 it('keeps typed Copies through the first recipe, which sets the item, and through a read that is asked again', async () => {
@@ -1799,7 +1759,7 @@ it('takes a belt with Q to draw another one like it, turns it both ways, and rev
     await waitFor(() => expect(now().entities).toHaveLength(count), SLOW);
 });
 
-it('opens an example in the Layout view with Undo, and beside a touched form', async () => {
+it('opens an example in the Layout view with Undo, and beside a build with something in it', async () => {
     const layout_example = cableBuild();
     const manifest = [{
         id: 'copper-cable', file: 'copper-cable.json', item: itemRef('copper-cable'), items_per_second: 4,
@@ -1829,11 +1789,11 @@ it('opens an example in the Layout view with Undo, and beside a touched form', a
     await click(await offeredUndo());
     await waitFor(() => expect(saved()).toEqual(blank), SLOW);
 
-    // Touched form: Layout example opens beside it and leaves the form untouched
+    // A build with something in it: the example opens beside it and leaves it as it is
     cleanup();
     localStorage.clear();
     sessionStorage.clear();
-    const before = await openTouchedForm();
+    const before = await openTouched();
     await openExample();
     await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
     expect(tabBuild()).not.toBe(before.id);
@@ -1883,20 +1843,6 @@ it('warns about the example (not a file) when the build is edited while a Layout
     expect(message()).not.toMatch(/\bfile\b/i);
     expect(message()).not.toMatch(/\breplace\b/i);
     expect(recordIn(saved(), 1).overrides).toMatchObject({ crafting_speed: 12.5 });
-});
-
-it('keeps form over form replacing in place with Undo as on master', async () => {
-    const form_file = withConfigFormat({
-        setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 10, copies: 1 },
-        machines: [{ id: 1, recipe: itemRef('iron-gear-wheel'), productivity: 0, crafting_speed: 1 }],
-        inserters: [], belts: [], chests: [],
-    });
-    const touched_form = await openTouchedForm();
-    await openFile(JSON.stringify(form_file));
-    await waitFor(() => expect(message()).toContain('Build file opened.'), SLOW);
-    expect(tabBuild()).toBe(touched_form.id);
-    await click(await offeredUndo());
-    await waitFor(() => expect(localStorage.getItem(buildKey(touched_form.id))).toBe(touched_form.text), SLOW);
 });
 
 it('replaces an empty Layout when Research changed inside it and restores it on Undo', async () => {
@@ -2005,19 +1951,19 @@ it('shows the engine refusal when a Layout example is refused, and connection er
 it('has one New build entry that always opens an empty Layout view with a new id beside the open build', async () => {
     await openPage();
     const initial_id = tabBuild();
-    const blank_form_text = localStorage.getItem(buildKey(initial_id))!;
+    const blank_text = localStorage.getItem(buildKey(initial_id))!;
     await click(document.querySelector('header h1 ~ [aria-haspopup="menu"], header h1 ~ * [aria-haspopup="menu"]')!);
     const menu = within(document.querySelector<HTMLElement>('[role="menu"]')!);
     expect(menu.getByText('New build')).toBeTruthy();
     expect(menu.queryByText('New build in the Layout view')).toBeNull();
 
-    // from an untouched blank form build: opens empty Layout beside it with a new id, no Undo, blank form stays saved
+    // from an untouched empty build: opens another beside it with a new id, no Undo, the first stays saved
     await click(menu.getByText('New build'));
     await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
     const first_layout = tabBuild();
     expect(first_layout).not.toBe(initial_id);
     expect(saved()).toMatchObject({ format: '3.0', entities: [], setpoint: { item: null, items_per_second: 1, copies: 1 } });
-    expect(localStorage.getItem(buildKey(initial_id))).toBe(blank_form_text);
+    expect(localStorage.getItem(buildKey(initial_id))).toBe(blank_text);
     expect(listedBuild(initial_id)).toBeDefined();
     expect(message()).toContain(PREVIOUS_STAYS_MESSAGE);
     expect(within(document.querySelector<HTMLElement>('[data-message]')!).queryByText('Undo', { selector: 'button' })).toBeNull();
@@ -2077,18 +2023,6 @@ it('has one New build entry that always opens an empty Layout view with a new id
     expect(listedBuild(configured_id)).toBeDefined();
     expect(within(document.querySelector<HTMLElement>('[data-message]')!).queryByText('Undo', { selector: 'button' })).toBeNull();
 
-    // from a touched form build: opens empty Layout beside it and keeps the form build saved
-    cleanup();
-    localStorage.clear();
-    sessionStorage.clear();
-    const touched_form = await openTouchedForm();
-    await openNew('New build');
-    await waitFor(() => expect(tabBuild()).not.toBe(touched_form.id), SLOW);
-    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
-    expect(localStorage.getItem(buildKey(touched_form.id))).toBe(touched_form.text);
-    expect(listedBuild(touched_form.id)).toBeDefined();
-    expect(message()).toContain(PREVIOUS_STAYS_MESSAGE);
-
     // from a touched layout build: opens empty Layout beside it and keeps the layout build saved
     await openFile(JSON.stringify(cableBuild()));
     await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
@@ -2103,75 +2037,11 @@ it('has one New build entry that always opens an empty Layout view with a new id
     expect(message()).toContain(PREVIOUS_STAYS_MESSAGE);
 });
 
-it('keeps an existing form build in the form with unchanged saved text on open, across a visit to New build, reload, Duplicate, Rename and Reset', async () => {
-    const form_data = withConfigFormat({
-        setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 10, copies: 2 },
-        machines: [{ id: 1, recipe: itemRef('iron-gear-wheel'), productivity: 0, crafting_speed: 1 }],
-        inserters: [], belts: [], chests: [],
-    });
-    const seeded_text = JSON.stringify(form_data);
-    localStorage.setItem(buildKey('default'), seeded_text);
-    localStorage.setItem(LIBRARY_KEY, JSON.stringify({
-        version: 1,
-        builds: [{ id: 'default', name: 'Gear form', item: itemRef('iron-gear-wheel'), createdAt: 1, openedAt: 1 }],
-    }));
-
-    await openPage();
-    expect(editor()).toBeNull();
-    expect(tabBuild()).toBe('default');
-    expect(localStorage.getItem(buildKey('default'))).toBe(seeded_text);
-
-    // visit a new build (opens Layout), then return to the form build
-    await openNew('New build');
-    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
-    expect(tabBuild()).not.toBe('default');
-    expect(localStorage.getItem(buildKey('default'))).toBe(seeded_text);
-
-    await click(document.querySelector('header h1 ~ [aria-haspopup="menu"], header h1 ~ * [aria-haspopup="menu"]')!);
-    await click(menuItem('Gear form'));
-    await waitFor(() => expect(tabBuild()).toBe('default'), SLOW);
-    expect(editor()).toBeNull();
-    expect(localStorage.getItem(buildKey('default'))).toBe(seeded_text);
-
-    // edit and save through the visible form field
-    const copies_input = screen.getByLabelText<HTMLInputElement>(/^Copies/);
-    expect(copies_input.disabled).toBe(false);
-    expect(copies_input.value).toBe('2');
-    await act(async () => { fireEvent.change(copies_input, { target: { value: '5' } }); fireEvent.blur(copies_input); });
-    await waitFor(() => expect(saved()).toMatchObject({ format: 2, setpoint: { copies: 5, items_per_second: 10 } }), SLOW);
-    const edited_text = localStorage.getItem(buildKey('default'))!;
-
-    // reload keeps it in the form with unchanged saved text, and another visible edit saves
-    cleanup();
-    await openPage();
-    expect(editor()).toBeNull();
-    expect(tabBuild()).toBe('default');
-    expect(localStorage.getItem(buildKey('default'))).toBe(edited_text);
-    const rate_input = screen.getByLabelText<HTMLInputElement>(/^Items per Second/);
-    expect(rate_input.disabled).toBe(false);
-    expect(rate_input.value).toBe('10');
-    await act(async () => { fireEvent.change(rate_input, { target: { value: '15' } }); fireEvent.blur(rate_input); });
-    await waitFor(() => expect(saved()).toMatchObject({ format: 2, setpoint: { copies: 5, items_per_second: 15 } }), SLOW);
-
-    // Duplicate and Rename keep it in the form; Reset opens an empty Layout build
-    await openNew('Duplicate build');
-    await waitFor(() => expect(tabBuild()).not.toBe('default'), SLOW);
-    expect(editor()).toBeNull();
-    expect(saved()).toMatchObject({ format: 2, setpoint: { copies: 5, items_per_second: 15 } });
-    await act(async () => { page.renameBuild!('Gear form copy'); });
-    expect(editor()).toBeNull();
-    expect(header().getByText('Gear form copy')).toBeTruthy();
-    await click(header().getByLabelText('More options'));
-    await click(menuItem('Reset build'));
-    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
-    expect(saved()).toMatchObject({ format: '3.0', entities: [], setpoint: { item: null } });
-});
-
 it('protects a held-back edit (touched and untouched), refuses New build on full storage leaving page, storage and results unchanged, and opens New build in place with Undo on a newer list', async () => {
     const buildKeys = () => Object.keys(localStorage).filter(k => k.startsWith('clock-generator-build:')).sort();
 
     // (1) Held-back edit on an untouched build (Reset after another tab saved v2)
-    const touched = await openTouchedForm();
+    const touched = await openTouched();
     const key = buildKey(touched.id);
     const v2 = JSON.stringify({ ...JSON.parse(touched.text), setpoint: { ...JSON.parse(touched.text).setpoint, copies: 9 } });
     localStorage.setItem(key, v2);
@@ -2187,11 +2057,11 @@ it('protects a held-back edit (touched and untouched), refuses New build on full
     expect(localStorage.getItem(LIBRARY_KEY)).toBe(index_reset);
     expect(screen.getByRole('button', { name: LOAD_OTHER_TAB_LABEL })).toBeTruthy();
 
-    // (2) Held-back edit on a touched form
+    // (2) Held-back edit on a touched build
     cleanup();
     localStorage.clear();
     sessionStorage.clear();
-    const touched_edit = await openTouchedForm();
+    const touched_edit = await openTouched();
     const key_edit = buildKey(touched_edit.id);
     const v2_edit = JSON.stringify({ ...JSON.parse(touched_edit.text), setpoint: { ...JSON.parse(touched_edit.text).setpoint, copies: 9 } });
     localStorage.setItem(key_edit, v2_edit);
@@ -2201,16 +2071,14 @@ it('protects a held-back edit (touched and untouched), refuses New build on full
     await openNew('New build');
     await waitFor(() => expect(message()).toContain(UNSAVED_BUILD_STAYS_MESSAGE), SLOW);
     expect(tabBuild()).toBe(touched_edit.id);
-    expect(editor()).toBeNull();
     expect(localStorage.getItem(key_edit)).toBe(v2_edit);
     expect(localStorage.getItem(LIBRARY_KEY)).toBe(index_edit);
     expect(screen.getByRole('button', { name: LOAD_OTHER_TAB_LABEL })).toBeTruthy();
 
-    // (3) Full storage on an untouched blank form (build-key write fails)
+    // (3) Full storage on an untouched empty build (build-key write fails)
     cleanup();
     localStorage.clear();
     sessionStorage.clear();
-    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(createDefaultConfig()));
     await openPage();
     const blank_id = tabBuild();
     const blank_text = localStorage.getItem(buildKey(blank_id))!;
@@ -2220,7 +2088,6 @@ it('protects a held-back edit (touched and untouched), refuses New build on full
     await openNew('New build');
     await waitFor(() => expect(message()).toContain(NEW_BUILD_NOT_SAVED_MESSAGE), SLOW);
     expect(tabBuild()).toBe(blank_id);
-    expect(editor()).toBeNull();
     expect(localStorage.getItem(buildKey(blank_id))).toBe(blank_text);
     expect(localStorage.getItem(LIBRARY_KEY)).toBe(blank_index);
     expect(buildKeys()).toEqual(blank_keys);
@@ -2243,22 +2110,21 @@ it('protects a held-back edit (touched and untouched), refuses New build on full
     expect(buildKeys()).toEqual(empty_layout_keys);
     fullIndex.mockRestore();
 
-    // (5) Full storage on a touched form build
+    // (5) Full storage on a touched build
     cleanup();
     localStorage.clear();
     sessionStorage.clear();
-    const full_form = await openTouchedForm();
-    const form_index = localStorage.getItem(LIBRARY_KEY)!;
-    const form_keys = buildKeys();
-    const fullForm = fullStorageFor(k => k !== buildKey(full_form.id));
+    const full_touched = await openTouched();
+    const touched_index = localStorage.getItem(LIBRARY_KEY)!;
+    const touched_keys = buildKeys();
+    const fullTouched = fullStorageFor(k => k !== buildKey(full_touched.id));
     await openNew('New build');
     await waitFor(() => expect(message()).toContain(NEW_BUILD_NOT_SAVED_MESSAGE), SLOW);
-    expect(tabBuild()).toBe(full_form.id);
-    expect(editor()).toBeNull();
-    expect(localStorage.getItem(buildKey(full_form.id))).toBe(full_form.text);
-    expect(localStorage.getItem(LIBRARY_KEY)).toBe(form_index);
-    expect(buildKeys()).toEqual(form_keys);
-    fullForm.mockRestore();
+    expect(tabBuild()).toBe(full_touched.id);
+    expect(localStorage.getItem(buildKey(full_touched.id))).toBe(full_touched.text);
+    expect(localStorage.getItem(LIBRARY_KEY)).toBe(touched_index);
+    expect(buildKeys()).toEqual(touched_keys);
+    fullTouched.mockRestore();
 
     // (6) Full storage on a touched Layout build with generated clocks on Results: page, text, list and results all stay intact
     cleanup();
@@ -2299,28 +2165,14 @@ it('protects a held-back edit (touched and untouched), refuses New build on full
 });
 
 it.each([
-    ['untouched form', true],
-    ['untouched form', false],
-    ['touched form', true],
-    ['touched form', false],
     ['untouched layout', true],
     ['untouched layout', false],
     ['touched layout', true],
     ['touched layout', false],
 ] as const)('opens a new Layout build beside another tab\'s save without touching it (%s, storage event %s)', async (kind, emit_event) => {
-    const other_form = JSON.stringify(withConfigFormat({
-        setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 10, copies: 2 },
-        machines: [{ id: 1, recipe: itemRef('iron-gear-wheel'), productivity: 0, crafting_speed: 1 }],
-        inserters: [], belts: [], chests: [],
-    }));
-    const other_layout = JSON.stringify(cableBuild(2));
+    const other_text = JSON.stringify(cableBuild(2));
 
-    if (kind === 'untouched form') {
-        localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(createDefaultConfig()));
-        await openPage();
-    } else if (kind === 'touched form') {
-        await openTouchedForm();
-    } else if (kind === 'untouched layout') {
+    if (kind === 'untouched layout') {
         await openPage();
         await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
     } else {
@@ -2328,7 +2180,6 @@ it.each([
     }
 
     const id = tabBuild(), key = buildKey(id);
-    const other_text = kind.includes('form') ? other_form : other_layout;
     localStorage.setItem(key, other_text);
     if (emit_event) {
         act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key, newValue: other_text })); });
@@ -2347,21 +2198,12 @@ it.each([
     expect(localStorage.getItem(key)).toBe(other_text);
 });
 
-it('shows one Build by hand button on the introduction card for both Layout and saved form builds', async () => {
+it('shows one Build by hand button on the introduction card', async () => {
     await openPage();
     const card = () => document.querySelector<HTMLElement>('#intro-card')!;
     expect(card()).not.toBeNull();
     expect(within(card()).getByRole('button', { name: 'Paste from Factorio' })).toBeTruthy();
     expect(within(card()).getByRole('button', { name: 'Try an example' })).toBeTruthy();
-    expect(within(card()).getByRole('button', { name: 'Build by hand' })).toBeTruthy();
-    expect(within(card()).queryByRole('button', { name: 'Build in the Layout view' })).toBeNull();
-
-    cleanup();
-    localStorage.clear();
-    sessionStorage.clear();
-    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(createDefaultConfig()));
-    await openPage();
-    expect(editor()).toBeNull();
     expect(within(card()).getByRole('button', { name: 'Build by hand' })).toBeTruthy();
     expect(within(card()).queryByRole('button', { name: 'Build in the Layout view' })).toBeNull();
 });
@@ -2373,7 +2215,7 @@ function selectOtherStartingResearch(): string {
     return other.name;
 }
 
-it('opens an empty Layout build with the research chosen last on first visit, delete-last, listed-unsaved, Reset and corrupt fallback', async () => {
+it('opens an empty Layout build with the research chosen last on first visit, delete-last, listed-unsaved, Reset and a saved text that does not open', async () => {
     const chosen_research = selectOtherStartingResearch();
 
     // 1. First visit: empty Layout build with starting research and the intro card with one Build by hand button
@@ -2423,34 +2265,23 @@ it('opens an empty Layout build with the research chosen last on first visit, de
     expect(page.layout?.build.research.profile).toBe(other_research);
     cleanup();
 
-    // 4. Reset build on a saved form build -> empty Layout build with starting research in Layout view, card back, Undo restores form
+    // 4. Reset build on a saved build -> empty Layout build with the research of the build in Layout view, card back, Undo restores it
     localStorage.clear();
     sessionStorage.clear();
-    const reset_research = selectOtherStartingResearch();
-    const saved_form = withConfigFormat({
-        setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 10, copies: 1 },
-        machines: [{ id: 1, recipe: itemRef('iron-gear-wheel'), productivity: 0, crafting_speed: 1 }],
-        inserters: [], belts: [], chests: [],
-    });
-    localStorage.setItem(LIBRARY_KEY, JSON.stringify({
-        version: 1,
-        builds: [{ id: 'old-form', name: 'Old form', item: itemRef('iron-gear-wheel'), createdAt: 1, openedAt: 1 }],
-    }));
-    localStorage.setItem(buildKey('old-form'), JSON.stringify(saved_form));
-    sessionStorage.setItem(TAB_BUILD_KEY, 'old-form');
     await openPage();
-    expect(editor()).toBeNull();
+    await openFile(JSON.stringify(cableBuild()));
+    await waitFor(() => expect(saved()).toEqual(cableBuild()), SLOW);
     await click(header().getByLabelText('More options'));
     await click(menuItem('Reset build'));
     await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
     expect(page.layout?.build.entities).toEqual([]);
-    expect(page.layout?.build.research.profile).toBe(reset_research);
+    expect(page.layout?.build.research.profile).toBe(cableBuild().research.profile);
     expect(document.querySelector('#intro-card')).not.toBeNull();
     await click(await offeredUndo());
-    await waitFor(() => expect(editor()).toBeNull(), SLOW);
+    await waitFor(() => expect(saved()).toEqual(cableBuild()), SLOW);
     cleanup();
 
-    // 5. Fallback on corrupt saved text -> empty Layout build with starting research
+    // 5. Saved text that does not open -> empty Layout build with starting research beside it
     localStorage.clear();
     sessionStorage.clear();
     const fallback_research = selectOtherStartingResearch();
@@ -2465,6 +2296,8 @@ it('opens an empty Layout build with the research chosen last on first visit, de
     expect(editor()?.getAttribute('data-layout-editor')).toBe('layout');
     expect(page.layout?.build.entities).toEqual([]);
     expect(page.layout?.build.research.profile).toBe(fallback_research);
+    expect(tabBuild()).not.toBe('bad');
+    expect(localStorage.getItem(buildKey('bad'))).toBe('{not valid json');
 });
 
 it('opens Getting started from Results by switching to Configure and moves focus after the card on non-empty and narrow empty builds', async () => {
@@ -2889,52 +2722,4 @@ it('shows the introduction card again after deleting the last build even if New 
     await openNew('Delete build');
     await waitFor(() => expect(tabBuild()).not.toBe(hidden_id), SLOW);
     expect(document.querySelector('#intro-card')).toBeNull();
-});
-
-it('switches to a fitting view when Load other tab version changes between a form build and a Layout build', async () => {
-    const saved_form = withConfigFormat({
-        setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 10, copies: 1 },
-        machines: [{ id: 1, recipe: itemRef('iron-gear-wheel'), productivity: 0, crafting_speed: 1 }],
-        inserters: [], belts: [], chests: [],
-    });
-
-    // 1. Form build in List view -> other tab saves Layout build -> loads in Layout view, Undo returns to Form in List view
-    localStorage.setItem(LIBRARY_KEY, JSON.stringify({
-        version: 1,
-        builds: [{ id: 'swap-1', name: 'Swap', item: itemRef('iron-gear-wheel'), createdAt: 1, openedAt: 1 }],
-    }));
-    localStorage.setItem(buildKey('swap-1'), JSON.stringify(saved_form));
-    sessionStorage.setItem(TAB_BUILD_KEY, 'swap-1');
-    await openPage();
-    expect(editor()).toBeNull();
-
-    const layout_text = JSON.stringify(cableBuild());
-    localStorage.setItem(buildKey('swap-1'), layout_text);
-    act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: buildKey('swap-1'), newValue: layout_text })); });
-    await click(await screen.findByRole('button', { name: LOAD_OTHER_TAB_LABEL }, SLOW));
-    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
-    await click(await offeredUndo());
-    await waitFor(() => expect(editor()).toBeNull(), SLOW);
-    cleanup();
-
-    // 2. Layout build in Layout view -> other tab saves Form build -> loads in List view, Undo returns to Layout in Layout view
-    localStorage.clear();
-    sessionStorage.clear();
-    localStorage.setItem(LIBRARY_KEY, JSON.stringify({
-        version: 1,
-        builds: [{ id: 'swap-2', name: 'Swap', item: itemRef('copper-cable'), createdAt: 1, openedAt: 1 }],
-    }));
-    localStorage.setItem(buildKey('swap-2'), layout_text);
-    sessionStorage.setItem(TAB_BUILD_KEY, 'swap-2');
-    await openPage();
-    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
-
-    const form_text = JSON.stringify(saved_form);
-    localStorage.setItem(buildKey('swap-2'), form_text);
-    act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: buildKey('swap-2'), newValue: form_text })); });
-    await click(await screen.findByRole('button', { name: LOAD_OTHER_TAB_LABEL }, SLOW));
-    await waitFor(() => expect(editor()).toBeNull(), SLOW);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'List view' }).getAttribute('aria-pressed')).toBe('true'), SLOW);
-    await click(await offeredUndo());
-    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
 });

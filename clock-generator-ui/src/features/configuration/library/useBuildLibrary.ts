@@ -4,11 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps 
 import type { ItemRef } from 'clock-generator/light';
 import type { BuildSwitcher } from './BuildSwitcher';
 import type { BuildLibraryDialogs } from './BuildLibraryDialogs';
-import { useSharedBuildLink } from './useSharedBuildLink';
+import { useShareLink } from './useShareLink';
 import { useAnnounce, useDismissMessage, useNotify } from '@/hooks/useMessages';
 import type { BuildLibrary } from './libraryTypes';
 import type { useUndo } from '@/hooks/useUndo';
-import { configToFormData } from '@/utils/configForm/configMapping';
 import { ANNOUNCEMENTS } from '@/utils/workflowAnnouncement';
 import {
     buildFileName,
@@ -22,11 +21,16 @@ import {
     LOADED_OTHER_TAB_MESSAGE,
     NEW_BUILD_ANNOUNCEMENT,
     NEW_BUILD_NOT_SAVED_MESSAGE,
-    notKeptMessage,
+    NOT_PUT_BACK_MESSAGE,
+    NOT_REMOVED_MESSAGE,
+    NOTHING_TO_DOWNLOAD_MESSAGE,
     notSavingBannerMessage,
     ONLY_IN_UNDO_MESSAGE,
-    openedBesideMessage,
     openedBuildAnnouncement,
+    putBackAnnouncement,
+    putBackBesideMessage,
+    REFUSED_BUILD_DOWNLOAD,
+    removedBuildMessage,
     renameBuild,
     renamedAnnouncement,
     STORAGE_FULL_MESSAGE,
@@ -35,16 +39,14 @@ import {
     type BuildMeta,
 } from '@/utils/buildLibrary';
 import { downloadText } from '@/utils/downloadText';
-import { sharedBuildSummary, sharedOpenedMessage, sharedPlaceNote, type SharedBuild } from '@/utils/shareLink';
 
-type OfferUndoOptions = Parameters<ReturnType<typeof useUndo>['offerUndo']>[1];
+type OfferUndo = ReturnType<typeof useUndo>['offerUndo'];
+type OfferUndoOptions = Parameters<OfferUndo>[1];
 
 /** The app owns and persists `library`; the callbacks retire the page's work for the build being left */
 interface BuildLibraryShell {
     library: BuildLibrary;
     is_initialized: boolean;
-    /** Whether the open build is as a fresh one, so that another can take its place */
-    is_untouched: boolean;
     itemLabel: (id: string | ItemRef) => string;
     retireConversion: () => void;
     /** Before a build is checked for opening: an import that still waits would write into the build being left */
@@ -54,6 +56,7 @@ interface BuildLibraryShell {
     forgetBuild: (id: string) => void;
     withdrawUndo: () => void;
     onNewBuild: () => void;
+    offerUndo: OfferUndo;
     offerUndoOfBuild: (message: string, options?: OfferUndoOptions) => ((suffix?: string) => void) | undefined;
     attachNoticeToUndo?: (text: string) => boolean;
     clearForBuildChange: () => void;
@@ -64,10 +67,10 @@ interface BuildLibraryShell {
 
 export type BuildLibraryControls = ReturnType<typeof useBuildLibrary>;
 
-/** Your builds: the switcher, rename, delete with Undo, another tab's save and an opened share link */
+/** Your builds: the switcher, rename, delete with Undo, another tab's save, and what a share link gets */
 export function useBuildLibrary({
-    library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, saveDeparture,
-    cancelRestore, forgetBuild, withdrawUndo, onNewBuild, offerUndoOfBuild, attachNoticeToUndo,
+    library, is_initialized, itemLabel, retireConversion, stopImport, saveDeparture,
+    cancelRestore, forgetBuild, withdrawUndo, onNewBuild, offerUndo, offerUndoOfBuild, attachNoticeToUndo,
     clearForBuildChange, isLayoutNow, handleBuildReplaced, handleBuildSwitched,
 }: BuildLibraryShell) {
     const announce = useAnnounce();
@@ -87,15 +90,34 @@ export function useBuildLibrary({
             id: build.id,
             title: titles.get(build.id) ?? UNTITLED_BUILD,
             secondary: build.name !== null && build.item !== null ? itemTitle(build.item, itemLabel) : null,
-            // a saved build that is not read for its format: listed with Download and Remove, never opened
+            // one that is not opened is listed with Download and Remove
             refused: library.refused.get(build.id) ?? null,
         })), [library.builds, library.refused, titles, itemLabel]);
-    // Download of a refused build: its saved text as it is, as a file named after it
+    // as it is saved at the press: a page of an earlier version can still be saving it, which changes nothing in the list
     const handleDownloadRefused = useCallback((id: string) => {
-        const refused = library.refused.get(id);
-        if (!refused) return;
-        downloadText(refused.text, buildFileName(titles.get(id) ?? UNTITLED_BUILD));
-    }, [library.refused, titles]);
+        const text = library.readSaved(id);
+        if (text === null) notify({ severity: 'warning', text: NOTHING_TO_DOWNLOAD_MESSAGE });
+        else downloadText(text, buildFileName(titleOf(id)));
+    }, [library, notify, titleOf]);
+    const handleRemoveRefused = useCallback((id: string) => {
+        const title = titleOf(id);
+        const removed = library.removeRefused(id);
+        if (removed === null) {
+            notify({ severity: 'warning', text: NOT_REMOVED_MESSAGE });
+            return;
+        }
+        offerUndo(removedBuildMessage(title), {
+            keeps_form: true,
+            revert: () => {
+                const back = library.putBackRefused(removed);
+                if (back === null) {
+                    notify({ severity: 'error', duration_ms: null, text: NOT_PUT_BACK_MESSAGE,
+                        action: { label: REFUSED_BUILD_DOWNLOAD, onClick: () => downloadText(removed.text, buildFileName(title)) } });
+                } else if (back.beside) notify({ severity: 'info', text: putBackBesideMessage(titleOf(back.meta.id, back.meta)) });
+                else announce(putBackAnnouncement(title));
+            },
+        });
+    }, [library, notify, titleOf, offerUndo, announce]);
     const switcher_ref = useRef<HTMLButtonElement>(null);
     const focusSwitcher = useCallback(() => switcher_ref.current?.focus(), []);
 
@@ -288,60 +310,7 @@ export function useBuildLibrary({
         await deleting;
     }, [retireConversion, stopImport, saveDeparture, cancelRestore, forgetBuild, library, notify, current_title, offerUndoOfBuild, clearForBuildChange, restoreBuild]);
 
-    // a share link: asked first, then added as a new build (or in the place of the open build), with Undo
-    const shared = useSharedBuildLink(is_initialized);
-    const sharedPlacement = useCallback(() => {
-        const unsaved = library.unsavedReason();
-        const replaces_blank = is_untouched && library.current_meta.name === null
-            && (unsaved !== null ? !library.hasUnsavedBuild() : !library.hasOtherTabChange());
-        return { unsaved, replaces_blank };
-    }, [library, is_untouched]);
-    const shared_place_note = (() => {
-        if (shared.pending === null) return null;
-        const { unsaved, replaces_blank } = sharedPlacement();
-        return sharedPlaceNote(replaces_blank, current_title, unsaved === null && library.isDeletedElsewhere(), unsaved);
-    })();
-    // kept while the dialog closes, so its text does not go blank
-    const [shared_shown, setSharedShown] = useState<{ build: SharedBuild; place_note: string } | null>(null);
-    if (shared.pending !== null && shared_place_note !== null
-        && (shared.pending !== shared_shown?.build || shared_place_note !== shared_shown.place_note)) {
-        setSharedShown({ build: shared.pending, place_note: shared_place_note });
-    }
-    const sharedTitle = useCallback((build: SharedBuild) => build.name
-        ?? (build.config.setpoint.item === null ? UNTITLED_BUILD : itemTitle(build.config.setpoint.item, itemLabel)), [itemLabel]);
-    const handleOpenShared = useCallback(() => {
-        const build = shared.accept();
-        if (!build) return;
-        const form = configToFormData(build.config);
-        const { unsaved, replaces_blank } = sharedPlacement();
-        if (unsaved !== null) {
-            library.noteNotSaving(unsaved);
-        } else if (library.hasOtherTabChange()) {
-            const opened = openBeside(form, build.name);
-            if (opened !== null) notify({ severity: 'info', text: openedBesideMessage(opened.previous_stays) });
-            return;
-        }
-        saveDeparture();
-        const previous = library.current_meta;
-        const replace_id = (unsaved !== null || replaces_blank) ? previous.id : undefined;
-        // the build the link added, which its Undo takes out again (none when it took the open build's place)
-        const added: { id?: string; last_text?: string | null } = {};
-        const shared_message = [sharedOpenedMessage(sharedTitle(build)), unsaved !== null && notKeptMessage(unsaved, !replaces_blank)].filter(Boolean).join(' ');
-        const complete = offerUndoOfBuild(shared_message, {
-            defer_announcement: true,
-            revert: (before) => restoreBuild({
-                meta: previous,
-                form: before,
-                remove_id: replace_id === undefined ? added.id : undefined,
-                last_text: added.last_text,
-            }),
-        });
-        const result = library.addBuild(form, build.name, { replace_id });
-        added.id = result.id;
-        added.last_text = result.last_text;
-        forgetBuild(result.id);
-        handleBuildSwitched((back) => complete?.(back ? ANNOUNCEMENTS.itsClocksBack : undefined));
-    }, [saveDeparture, forgetBuild, shared, sharedPlacement, library, openBeside, notify, sharedTitle, offerUndoOfBuild, handleBuildSwitched, restoreBuild]);
+    const link = useShareLink(is_initialized);
 
     const switcher: ComponentProps<typeof BuildSwitcher> = {
         ref: switcher_ref,
@@ -354,11 +323,11 @@ export function useBuildLibrary({
         onRename: handleRenameBuild,
         onDelete: handleDeleteBuild,
         onDownloadRefused: handleDownloadRefused,
-        onRemoveRefused: library.removeRefused,
+        onRemoveRefused: handleRemoveRefused,
         read_only: library.unsaved_reason !== null,
     };
 
-    // the app adds Paste from Factorio, offered in place of a refused shared build
+    // the app adds Paste from Factorio, offered in place of a share link's build
     const dialogs: Omit<ComponentProps<typeof BuildLibraryDialogs>, 'onPasteRefused'> = {
         rename: {
             key_value: renaming.key,
@@ -367,16 +336,8 @@ export function useBuildLibrary({
             onSave: handleRenameSave,
             onClose: closeRename,
         },
-        shared: {
-            open: shared.pending !== null,
-            title: shared_shown ? sharedTitle(shared_shown.build) : '',
-            summary: shared_shown ? sharedBuildSummary(shared_shown.build.config, itemLabel, { withItem: shared_shown.build.name !== null }) : '',
-            place_note: shared_place_note ?? shared_shown?.place_note ?? '',
-            onOpen: handleOpenShared,
-            onCancel: shared.cancel,
-        },
-        refused: shared.refused,
-        onCloseRefused: shared.closeRefused,
+        refused: link.refused,
+        onCloseRefused: link.close,
         onExited: focusSwitcher,
     };
 

@@ -111,6 +111,7 @@ function App() {
         load_error: config_load_error,
         load_notice,
         dismissLoadNotice,
+        started_in_place,
         library,
         replaceConfig,
         captureBuildMutation,
@@ -136,7 +137,6 @@ function App() {
         updateOverrides,
         applyResearch,
         applyInserterFix,
-        importConfig,
         engine_config,
         exportable_config,
         exportable_layout,
@@ -459,17 +459,18 @@ function App() {
         config_key_ref.current = config_key;
     }, [config_key]);
 
-    // on load: the clocks kept for the saved build, else the ones shown last (out of date, as they were on screen)
+    // on load: the clocks kept for the saved build, else the ones shown last (out of date, as they were on screen),
+    // which are of no build here when an empty one opened in place of one that the page does not open
     useEffect(() => {
         if (is_config_loaded && results_store_ready && !results_restored) {
             const requested = context_identity.current;
-            void restoreResultsFor(config_key_ref.current, 'load').then(outcome => {
+            void restoreResultsFor(config_key_ref.current, started_in_place ? 'replace' : 'load', { announce: false }).then(outcome => {
                 // On a miss the empty Results lookup below still has to settle before repairing the saved view.
                 if (outcome === true && sameBuildOpening(context_identity.current, requested)) setContextReady(requested);
                 setResultsRestored(true);
             });
         }
-    }, [is_config_loaded, results_store_ready, results_restored, restoreResultsFor]);
+    }, [is_config_loaded, results_store_ready, results_restored, started_in_place, restoreResultsFor]);
     // an empty Results shows the clocks kept for the build it now has: after an Undo of Import, Paste or Reset, a
     // build switched back to, or an edit back to a build that has them
     const results_empty = alternatives.length === 0;
@@ -656,7 +657,6 @@ function App() {
                             onBeginIncomingLoad={incoming_load.begin}
                             ref={build_entry_ref}
                             config={exportable_config}
-                            onImport={importConfig}
                             layout_build={layout_file}
                             onOpenIncoming={openIncomingBuild}
                             watchEdits={watchEdits}

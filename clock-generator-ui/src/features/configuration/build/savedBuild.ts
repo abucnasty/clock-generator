@@ -1,9 +1,9 @@
-import { canonicalRate, ChestType, isItemRef, isRatePair, retiredPeriodSettingsOf, withConfigFormat } from 'clock-generator/light';
+import { canonicalRate, ChestType, isItemRef, isRatePair, withConfigFormat } from 'clock-generator/light';
 import { hasFormItemRefs, withFormItemQualities } from '@/utils/configForm/formConfig';
 import type { LayoutBuild } from 'clock-generator/browser';
-import type { BuildMeta, classifyStorageEvent, LibraryIndex, SavedBuildProblem, UnsavedReason } from '@/utils/buildLibrary';
+import type { BuildMeta, classifyStorageEvent, LibraryIndex, RefusedText, UnsavedReason } from '@/utils/buildLibrary';
 import { layoutBuildOfText, layoutForm } from '@/utils/configForm/layoutForm';
-import { formatProblemOf } from '@/utils/formatProblem';
+import { savedTextProblem } from '@/utils/formatProblem';
 import { createDefaultConfig, sanitizePickupPathPositions, type ConfigFormData, type GroundInserterNote } from '@/utils/configForm/formData';
 import { sortedJson } from '@/utils/sortedJson';
 
@@ -41,24 +41,6 @@ function chestRow(value: unknown): unknown {
 }
 
 
-/**
- * Why a saved build is not read (made before this format, by a newer version of the site or by a preview, or stating a
- * setting this version removed), before any other test of it; null when it can be read, or is not a JSON object at all (then it is
- * not a build). A build that is not read stays listed as it is, to download or remove.
- */
-export function savedFormatProblem(stored: string): SavedBuildProblem | null {
-    if (layoutBuildOfText(stored) !== null) return null;
-    let parsed: unknown;
-    try {
-        parsed = JSON.parse(stored);
-    } catch {
-        return null;
-    }
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
-    return formatProblemOf(parsed) ?? (retiredPeriodSettingsOf(parsed).length > 0 ? 'retired' : null);
-}
-
-
 function isSavedGroundInserter(value: unknown): value is GroundInserterNote {
     if (value === null || typeof value !== 'object') return false;
     const { entity_number, name, quality, end, chained, connected } = value as Partial<GroundInserterNote>;
@@ -77,7 +59,7 @@ function isSavedPoint(value: unknown): boolean {
 
 
 /** Supplies UI row identities before the worker checks a saved build against the config schema. */
-export function prepareSavedConfig(stored: string): Record<string, unknown> | null {
+function prepareSavedConfig(stored: string): Record<string, unknown> | null {
     try {
         const parsed = recordOf(JSON.parse(stored));
         const target = recordOf(parsed?.setpoint);
@@ -113,7 +95,7 @@ export function prepareSavedConfig(stored: string): Record<string, unknown> | nu
 
 
 /** The structure needed to display or download an editable saved form. The worker checks the config itself. */
-export function isPreparedForm(value: unknown): value is ConfigFormData {
+function isPreparedForm(value: unknown): value is ConfigFormData {
     const form = recordOf(value);
     if (!form) return false;
     const target = recordOf(form.setpoint);
@@ -131,18 +113,6 @@ export function readSavedConfig(stored: string): ConfigFormData | null {
     if (prepared && prepared.belts === undefined) prepared.belts = [];
     if (prepared && prepared.inserters === undefined) prepared.inserters = [];
     return isPreparedForm(prepared) ? prepared : null;
-}
-
-
-/** `form`, read from the saved `text`, as the worker's 'saved-config' check takes it: with the `format` the text holds */
-export function withSavedFormat(text: string, form: object): unknown {
-    let format: unknown;
-    try {
-        format = (JSON.parse(text) as { format?: unknown }).format;
-    } catch {
-        format = undefined;
-    }
-    return format === undefined ? form : { format, ...form };
 }
 
 
@@ -177,30 +147,27 @@ export function isUntouchedLayout(form: ConfigFormData, fresh_empty: ConfigFormD
 interface StoredBuild {
     /** As saved */
     text: string;
-    /** Null when it cannot be read as the form state, or is refused */
-    config: Record<string, unknown> | null;
-    /** The build when it is saved as its entities, which has no form state until it is read */
+    /** The build, which has no form state until the worker has read it; null when its text is refused */
     layout: LayoutBuild | null;
-    /** Not read for its format: kept as it is, listed, and never loaded or saved over */
-    refused: SavedBuildProblem | null;
+    /** Not opened, for what its text says alone: kept as it is, listed, and never saved over */
+    refused: RefusedText | null;
 }
 
-/** Interprets a saved build's text before the worker validates it; null when nothing is saved */
+/** Interprets a saved build's text before the worker reads it; null when nothing is saved */
 export function readStoredBuild(text: string | null): StoredBuild | null {
-    if (!text) return null;
-    const refused = savedFormatProblem(text);
-    const layout = layoutBuildOfText(text);
-    return { text, config: refused === null && layout === null ? prepareSavedConfig(text) : null, layout, refused };
+    if (text === null) return null;
+    const problem = savedTextProblem(text);
+    return { text, layout: problem === null ? layoutBuildOfText(text) : null, refused: problem === null ? null : { problem } };
 }
 
 /** The form that a stored build is exported from while the worker checks it; null when it has not even the parts of one */
 export function uncheckedFormOf(stored: StoredBuild | null): ConfigFormData | null {
-    if (!stored?.layout) return isPreparedForm(stored?.config) ? stored.config : null;
+    if (!stored?.layout) return null;
     const own_values = { setpoint: stored.layout.setpoint, machines: [], inserters: [], belts: [], chests: [] };
     return isPreparedForm(own_values) ? layoutForm(stored.layout, null) : null;
 }
 
-/** Browser storage port for Your builds; the shell supplies the localStorage/sessionStorage adapter. */
+/** Browser storage port for Your builds; the shell supplies the localStorage/sessionStorage adapter. `savedTexts` alone calls `saveBuild` and `removeBuild`. */
 export interface BuildStorage {
     openLibrary(now: number): { index: LibraryIndex; active_id: string; writable: boolean };
     /** Why this page cannot save builds at all (blocked storage or a list written by a newer site); null when saving is allowed. */
@@ -208,7 +175,6 @@ export interface BuildStorage {
     readBuild(id: string): string | null;
     saveBuild(id: string, text: string): 'written' | 'unchanged' | 'failed';
     removeBuild(id: string): void;
-    backUpBuild(id: string, text: string): string;
     readIndex(): LibraryIndex | null;
     indexNow(memory: LibraryIndex): LibraryIndex;
     /** False when the index could not be saved. */

@@ -5,16 +5,14 @@ import { build, infinityChest, machine, pageWidth } from '@/test/fixtures';
 import { LEGACY_BUILD_KEY } from '@/utils/buildLibrary';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { createDefaultConfig } from '@/utils/configForm/formData';
-import { formDataToConfig } from '@/utils/configForm/configMapping';
-import { encodeShareLink } from '@/test/shareLink';
 import { MessageProvider } from '@/components/Messages';
 import App from './App';
 
-vi.mock('@/features/configuration', async importOriginal => ({
-    ...await importOriginal<typeof import('@/features/configuration')>(),
-    SetpointForm: () => null,
-    BuildSwitcher: () => null,
-}));
+vi.mock('@/features/configuration', async importOriginal => {
+    const original = await importOriginal<typeof import('@/features/configuration')>();
+    const { withSavedForm } = await import('@/test/openForm');
+    return { ...original, useConfigForm: withSavedForm(original.useConfigForm), SetpointForm: () => null, BuildSwitcher: () => null };
+});
 vi.mock('@/components/OverridesForm', () => ({
     OverridesForm: ({ expanded, onExpandedChange }: { expanded: boolean; onExpandedChange: (open: boolean) => void }) => (
         <button type="button" aria-expanded={expanded} onClick={() => onExpandedChange(!expanded)}>Advanced</button>
@@ -340,39 +338,5 @@ describe('the selected entity and the entity of the edit dialog', () => {
         fireEvent.click(box(buildPanel(), 1));
         expect(editors()).toEqual(['Machine 1']);
         expect(selected(buildPanel())).toBe('Selected: Machine 1.');
-    });
-
-    it.each([
-        ['diagram on the page', 'diagram'],
-        ['fullscreen diagram', 'fullscreen'],
-        ['Layout view', 'layout'],
-        ['layout beside the list', 'dock'],
-    ] as const)('closes the dialog of the %s when a share link opens another build', async (_name, place) => {
-        const pick = place === 'dock' || place === 'layout' ? box : node;
-        if (place === 'dock') {
-            pageWidth(1366);
-            onTestFinished(() => pageWidth(1024));
-        }
-        saveRows();
-        await mountApp();
-        if (place !== 'dock') fireEvent.click(within(buildPanel()).getByLabelText(place === 'layout' ? 'Layout view' : 'Diagram view'));
-        if (place === 'fullscreen') fireEvent.click(within(buildPanel()).getByRole('button', { name: 'Fullscreen' }));
-        const host = () => place === 'dock' ? document.querySelector<HTMLElement>('[data-configure-layout-dock]')! : place === 'fullscreen' ? fullscreen() : buildPanel();
-        fireEvent.click(pick(host(), 1));
-        setSpeed('3');
-        const shared = formDataToConfig(build({ machines: [machine(1, { ...at(3.5), crafting_speed: 7 })] }));
-        window.location.hash = new URL(await encodeShareLink({ name: 'Shared', config: shared }, 'https://example.com/')).hash;
-        fireEvent(window, new Event('hashchange'));
-        fireEvent.click(await screen.findByRole('button', { name: 'Open build' }));
-        await act(async () => {});
-        expect(editors()).toEqual([]);
-        // the page selects nothing, and the draft of the build before is gone without a question
-        expect(screen.queryByRole('dialog', { name: /^Discard changes/, hidden: true })).toBeNull();
-        // the new build opens on Configure's list or stays in the view: its machine opens with its own speed
-        if (place === 'diagram' || place === 'layout') fireEvent.click(within(buildPanel()).getByLabelText(place === 'layout' ? 'Layout view' : 'Diagram view'));
-        expect(selected(host())).toBeNull();
-        fireEvent.click(pick(host(), 1));
-        expect(editors()).toEqual(['Machine 1']);
-        expect(editor().getByRole('spinbutton', { name: 'Crafting Speed', hidden: true })).toHaveProperty('value', '7');
     });
 });

@@ -22,7 +22,7 @@ import {
     useTheme,
 } from '@mui/material';
 import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
-import { BUILDS_HEADING, REFUSED_BUILD_DOWNLOAD, REFUSED_BUILD_REMOVE, refusedBuildText } from '@/utils/buildLibrary';
+import { BUILDS_HEADING, REFUSED_BUILD_DOWNLOAD, REFUSED_BUILD_REMOVE } from '@/utils/buildLibrary';
 import type { RefusedBuild } from './libraryTypes';
 
 interface BuildRow {
@@ -30,7 +30,7 @@ interface BuildRow {
     title: string;
     /** The recipe's name under a name of the player's own; null otherwise */
     secondary: string | null;
-    /** A saved build that is not read for its format: listed with Download and Remove, never opened; null or absent otherwise */
+    /** Why it is not opened: listed with Download and Remove instead; null or absent otherwise */
     refused?: RefusedBuild | null;
 }
 
@@ -57,7 +57,7 @@ interface BuildSwitcherProps {
 /**
  * Your builds, in the app bar after the title: the open build's name, which opens a menu of the builds and of New,
  * Duplicate, Rename and Delete build. Below 600px it is an icon button, with the name in its accessible name. A saved
- * build that is not read for its format is listed as such, with Download and Remove in place of opening it.
+ * build that is not opened comes last, with the reason, Download and Remove.
  */
 export function BuildSwitcher({ ref, builds, current_id, current_title, onOpen, onNew, onDuplicate, onRename, onDelete, onDownloadRefused, onRemoveRefused,
     read_only = false }: BuildSwitcherProps) {
@@ -195,26 +195,7 @@ export function BuildSwitcher({ ref, builds, current_id, current_title, onOpen, 
                 }}
             >
                 <ListSubheader sx={{ lineHeight: 2.5, bgcolor: 'background.paper' }}>{BUILDS_HEADING}</ListSubheader>
-                {builds.map((build) => build.refused ? [
-                    <Box key={build.id} role="presentation" sx={{ display: 'flex', alignItems: 'center', px: 2, pt: 0.75, gap: 2 }}>
-                        <WarningAmber fontSize="small" sx={{ color: 'warning.main' }} />
-                        <ListItemText
-                            primary={build.title}
-                            secondary={refusedBuildText(build.refused)}
-                            slotProps={{ primary: { noWrap: true } }}
-                        />
-                    </Box>,
-                    <MenuItem key={`${build.id}-download`} dense onClick={run(() => onDownloadRefused?.(build.id))} sx={{ pl: 7 }}
-                        aria-label={`${REFUSED_BUILD_DOWNLOAD} ${build.title}`}>
-                        <ListItemIcon><Download fontSize="small" /></ListItemIcon>
-                        <ListItemText>{REFUSED_BUILD_DOWNLOAD}</ListItemText>
-                    </MenuItem>,
-                    <MenuItem key={`${build.id}-remove`} dense onClick={run(() => onRemoveRefused?.(build.id))} disabled={read_only}
-                        sx={{ pl: 7, color: 'error.light' }} aria-label={`${REFUSED_BUILD_REMOVE} ${build.title}`}>
-                        <ListItemIcon sx={{ color: 'inherit' }}><DeleteOutline fontSize="small" /></ListItemIcon>
-                        <ListItemText>{REFUSED_BUILD_REMOVE}</ListItemText>
-                    </MenuItem>,
-                ] : (
+                {builds.map((build) => !build.refused && (
                     <MenuItem key={build.id} role="menuitemradio" aria-checked={build.id === current_id} onClick={pick(build.id)}>
                         <ListItemIcon>{build.id === current_id && <Check fontSize="small" />}</ListItemIcon>
                         <ListItemText
@@ -250,6 +231,28 @@ export function BuildSwitcher({ ref, builds, current_id, current_title, onOpen, 
                     </ListItemIcon>
                     <ListItemText>Delete build</ListItemText>
                 </MenuItem>
+                {/* last, since there can be many: the builds that open and the actions stay in reach */}
+                {builds.some((build) => build.refused) && <Divider />}
+                {builds.map((build) => build.refused && [
+                    <Box key={build.id} role="presentation" sx={{ display: 'flex', alignItems: 'center', px: 2, pt: 0.75, gap: 2 }}>
+                        <WarningAmber fontSize="small" sx={{ color: 'warning.main' }} />
+                        <ListItemText
+                            primary={build.title}
+                            secondary={build.refused.sentence}
+                            slotProps={{ primary: { noWrap: true } }}
+                        />
+                    </Box>,
+                    <MenuItem key={`${build.id}-download`} dense onClick={run(() => onDownloadRefused?.(build.id))} sx={{ pl: 7 }}
+                        aria-label={`${REFUSED_BUILD_DOWNLOAD} ${build.title}`}>
+                        <ListItemIcon><Download fontSize="small" /></ListItemIcon>
+                        <ListItemText>{REFUSED_BUILD_DOWNLOAD}</ListItemText>
+                    </MenuItem>,
+                    <MenuItem key={`${build.id}-remove`} dense onClick={run(() => onRemoveRefused?.(build.id))} disabled={read_only}
+                        sx={{ pl: 7, color: 'error.light' }} aria-label={`${REFUSED_BUILD_REMOVE} ${build.title}`}>
+                        <ListItemIcon sx={{ color: 'inherit' }}><DeleteOutline fontSize="small" /></ListItemIcon>
+                        <ListItemText>{REFUSED_BUILD_REMOVE}</ListItemText>
+                    </MenuItem>,
+                ])}
             </Menu>
         </>
     );
