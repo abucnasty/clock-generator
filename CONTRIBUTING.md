@@ -524,12 +524,14 @@ Each job prints its processor in its first steps, and its peak memory and proces
 ## The UI's worker references
 
 [`clock-generator-ui/src/test/worker-reference/`](clock-generator-ui/src/test/worker-reference/) holds six files for three examples of the
-site: `utility` (utility science 120), `chemical` (chemical science 240, shared foundry) and `electromagnetic` (electromagnetic science 330).
+site, opened as Layout builds (`src/test/workerReferenceExample.ts`, built from each sample's blueprint and answers by
+`scripts/example-layout.ts`): `utility` (utility science 120), `chemical` (chemical science 240, shared foundry) and
+`electromagnetic` (electromagnetic science 330).
 Each example has two files:
 
-- `<name>.json.zst`: every result the worker posts for one generation of the example (the plan, the primary run and each task), then the
-  clock the page selects and the order it lists the clocks in. Typed columns and explicit `undefined` values are tagged.
-- `<name>-check.json`: the example's Check, as `validateConfig` gives it through the Rust core.
+- `<name>.json.zst`: every result the worker posts for one generation of the example's Layout build (the plan, the primary run and each task),
+  then the clock the page selects and the order it lists the clocks in. Typed columns and explicit `undefined` values are tagged.
+- `<name>-check.json`: the example's Check, as `validateConfig` gives it through the Rust core for that Layout build.
 
 Three readers compare against these files:
 
@@ -537,14 +539,14 @@ Three readers compare against these files:
 | --- | --- | --- |
 | `src/worker/core.samples.test.ts` and `src/worker/coreUtility.samples.test.ts` (`npm run test:samples`) | the generation files | `UI samples` |
 | `src/worker/coreCheck.test.ts` (`npm run test:fast`) | the Check files | `UI unit`, step "Unit tests" |
-| `scripts/generate-in-browser.mjs` (`npm run test:browser`) | the generation files without their last entry, in Chromium | `UI browser` |
+| `scripts/generate-in-browser.mjs` (`npm run test:browser`) | the generation files without their last entry, in Chromium (each example opened in the Layout view) | `UI browser` |
 
 The browser check is the strictest. A member that is missing on one side and `undefined` on the other is a difference there. No reader
 counts a blueprint string as different when only the generator's version in it is different.
 
-**When to refresh.** Refresh the files after a change to what the worker posts, or to what the engine generates or checks for the three
-examples. The three examples are also blast jobs. So an engine change that moves them also moves the record, with its entry in
-`record/MOVES.md` ([the record](#the-record-of-the-blast-jobs)).
+**When to refresh.** Refresh the files after a change to what the worker posts, to how the three examples' Layout builds are read, or to
+what the engine generates or checks for them. The three science samples also have format 2 blast jobs in the record, so an engine change
+that moves them moves the record too, with its entry in `record/MOVES.md` ([the record](#the-record-of-the-blast-jobs)).
 
 **How.** From `clock-generator-ui/`, install the packages, build the engine and the Rust core's module, then refresh:
 

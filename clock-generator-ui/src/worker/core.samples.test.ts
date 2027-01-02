@@ -1,12 +1,9 @@
 import { referenceMessage } from '../test/ordinaryReference';
-import chemicalSample from 'clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.json?raw';
-import electromagneticSample from 'clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.json?raw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Config } from 'clock-generator/browser';
 import { generationReference, versionFree } from '../test/generationReference';
 import { generate } from '../test/coreGeneration';
 import { core_assets as core } from '../test/coreWasm';
-import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
+import { workerReferenceExample } from '../test/workerReferenceExample';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -25,17 +22,11 @@ function formsOf(requests: string[]): Record<string, number> {
     return forms;
 }
 
-// the examples as the page sends them: read into the form, and the build made from the form
-const example = (sample: string) => formDataToConfig(configToFormData(JSON.parse(sample) as Config));
-
 describe('generation through the WebAssembly simulator', () => {
     // the chemical example's rate is a pair (480/11 a second): its runs ask for an exact window cycle; electromagnetic 330 has the
     // lane check's run of one copy alone and ladder runs read to their end
-    it.each([
-        ['chemical', chemicalSample],
-        ['electromagnetic', electromagneticSample],
-    ] as const)('%s: the preserved worker results, with runs the core answered at the seam and at the hooks', async (name, sample) => {
-        const config = example(sample);
+    it.each(['chemical', 'electromagnetic'] as const)('%s: the preserved worker results, with runs the core answered at the seam and at the hooks', async (name) => {
+        const config = workerReferenceExample(name);
         const requests: string[] = [];
         const with_core = await generate(config, core, 1, request => requests.push(request));
         expect(versionFree(with_core.results[0].map(referenceMessage))).toEqual(versionFree(generationReference(name)));

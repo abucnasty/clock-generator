@@ -1,22 +1,15 @@
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
-import chemicalSample from 'clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.json?raw';
-import electromagneticSample from 'clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.json?raw';
-import utilitySample from 'clock-generator/resources/config-samples/science/utility/utility-120.json?raw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Config } from 'clock-generator/browser';
 import utilityCheck from '../test/worker-reference/utility-check.json';
 import chemicalCheck from '../test/worker-reference/chemical-check.json';
 import electromagneticCheck from '../test/worker-reference/electromagnetic-check.json';
 import { watchRequests } from '../test/coreGeneration';
 import { core_module } from '../test/coreWasm';
-import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
+import { workerReferenceExample } from '../test/workerReferenceExample';
 import { openCoreJob } from './coreSession';
 import type { CoreAssets, WorkerRequest, WorkerResponse } from './types';
 
 const module = core_module;
-
-// the example as the page sends it: read into the form, and the build made from the form
-const example = (sample: string) => formDataToConfig(configToFormData(JSON.parse(sample) as Config));
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -45,13 +38,13 @@ const kindOf = (request: string) => (JSON.parse(request) as { kind?: string }).k
 
 describe('Check through the WebAssembly simulator', () => {
     it.each([
-        ['utility science 120', utilitySample, utilityCheck],
-        ['chemical science 240', chemicalSample, chemicalCheck],
-        ['electromagnetic science 330', electromagneticSample, electromagneticCheck],
-    ] as const)('%s Check preserves its answer with actual prepare_only requests', async (_name, sample, expected) => {
+        ['utility science 120', 'utility', utilityCheck],
+        ['chemical science 240', 'chemical', chemicalCheck],
+        ['electromagnetic science 330', 'electromagnetic', electromagneticCheck],
+    ] as const)('%s Check preserves its answer with actual prepare_only requests', async (_name, example, expected) => {
         const engine = await import('clock-generator/browser');
         engine.FactorioDataService.initialize(JSON.parse(factorioData));
-        const config = example(sample);
+        const config = workerReferenceExample(example);
         const job = openCoreJob(module, factorioData);
         const answers: { kind?: string; ok: boolean }[] = [];
         engine.installRunBackend({ core: { run: request => {
@@ -70,8 +63,9 @@ describe('Check through the WebAssembly simulator', () => {
     }, 120_000);
 
     it("the worker's Check: the result from before the cutover, its prepares asked of the core, and no backend left installed", async () => {
-        const config = example(utilitySample);
-        const expected = [{ type: 'validated', requestId: 1, validation: utilityCheck }];
+        const config = workerReferenceExample('utility');
+        const expected = [{ type: 'validated', requestId: 1, validation: utilityCheck,
+            recovery: expect.objectContaining({ kind: 'repeated-units', detectedCopies: 7 }) }];
         const requests: string[] = [];
         const send = await workerOf({ module }, requests);
         expect(await send({ type: 'validate', requestId: 1, config })).toEqual(expected);
@@ -87,7 +81,7 @@ describe('Check through the WebAssembly simulator', () => {
         // Lose the native job while the worker still owns an open session.
         let lost = false;
         const send = await workerOf({ module }, requests, closeJob => { lost = closeJob(); });
-        expect(await send({ type: 'validate', requestId: 3, config: example(utilitySample) })).toMatchObject([
+        expect(await send({ type: 'validate', requestId: 3, config: workerReferenceExample('utility') })).toMatchObject([
             { type: 'validation-failed', requestId: 3, message: expect.stringContaining('no job '), internal: expect.any(Object) },
         ]);
         expect(lost).toBe(true);
@@ -100,7 +94,7 @@ describe('Check through the WebAssembly simulator', () => {
     ] as const)('returns an internal error for unavailable assets', async (given, message) => {
         const requests: string[] = [];
         const send = await workerOf(given, requests);
-        expect(await send({ type: 'validate', requestId: 2, config: example(utilitySample) })).toMatchObject([
+        expect(await send({ type: 'validate', requestId: 2, config: workerReferenceExample('utility') })).toMatchObject([
             { type: 'validation-failed', requestId: 2, message: expect.stringContaining(message), internal: expect.any(Object) },
         ]);
         expect(requests).toEqual([]);
