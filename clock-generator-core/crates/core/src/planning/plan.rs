@@ -996,11 +996,11 @@ impl View<'_> {
             asked.placed.push((machine.to_string(), (*item).clone(), items));
         }
         let mut capped = Vec::new();
-        for (item, hands) in taken {
+        for (item, _) in taken {
             capped.push(match &asked.export_cycle {
                 Some(cycle) if placers.is_empty() => {
                     let sharers: Vec<&String> = fillers.iter().filter(|f| self.carries(f, item) && !closers_of(item).contains(f)).collect();
-                    self.capped_filler_shares(&sharers, item, &hands.mul(&parse(self.hand_of(downstream, item)?)?)?, cycle, &asked.machines, Some(container))?
+                    self.capped_filler_shares(&sharers, item, &summed(taken, item)?.mul(&parse(self.hand_of(downstream, item)?)?)?, cycle, &asked.machines, Some(container))?
                 }
                 _ => None,
             });
@@ -1013,6 +1013,7 @@ impl View<'_> {
                     continue;
                 }
                 let hands = match capped.iter().flatten().find(|(key, _)| key == filler) {
+                    Some(_) if items.iter().any(|(listed, _)| listed == item) => continue,
                     Some((_, hands)) => *hands,
                     None => hands.div(&sharing(item)?)?.mul(&parse(self.hand_of(downstream, item)?)?)?.div(&parse(self.hand_of(filler, item)?)?)?,
                 };
@@ -1082,10 +1083,10 @@ impl View<'_> {
         let path = &[belt];
         let closers: Vec<Vec<&String>> = taken.iter().map(|(item, _)| self.ring_closers(fillers.iter().filter(|f| self.carries(f, item)), item, path)).collect();
         let mut capped = Vec::new();
-        for ((item, hands), closers) in taken.iter().zip(&closers) {
+        for ((item, _), closers) in taken.iter().zip(&closers) {
             let sharers: Vec<&String> = fillers.iter().filter(|f| self.carries(f, item) && !closers.contains(f)).collect();
             capped.push(match &asked.export_cycle {
-                Some(cycle) => self.capped_filler_shares(&sharers, item, hands, cycle, &asked.machines, None)?,
+                Some(cycle) => self.capped_filler_shares(&sharers, item, &summed(taken, item)?, cycle, &asked.machines, None)?,
                 None => None,
             });
         }
@@ -1099,6 +1100,7 @@ impl View<'_> {
                 }
                 let sharing = fillers.iter().filter(|f| feeds(f)).count() as f64;
                 let hands = match capped.iter().flatten().find(|(key, _)| key == filler) {
+                    Some(_) if items.iter().any(|(listed, _)| listed == item) => continue,
                     Some((_, hands)) => *hands,
                     None => hands.div(&parse(sharing)?)?.mul(&parse(1.0)?)?.div(&parse(self.hand_of(filler, item)?)?)?,
                 };
@@ -1113,6 +1115,12 @@ impl View<'_> {
         }
         Ok(())
     }
+}
+
+/// summedByItem: what is taken of the item in all. Two lanes of a belt that ask for one item are two entries of what is taken,
+/// and a machine has its output only once to give to both. Where it cannot make an even share, its one share is for all of them.
+fn summed(taken: &[(ItemRef, Fraction)], item: &ItemRef) -> Res<Fraction> {
+    taken.iter().filter(|(of, _)| of == item).try_fold(Fraction::whole(0), |sum, (_, items)| sum.add(items))
 }
 
 /// partsOf: the strongly connected parts of the machine rows (Tarjan), each after every part that asks of it
@@ -1437,23 +1445,19 @@ fn finish_balance(view: &View, mut listing: Listing, mut direct: Asked, cycle_ti
                 left.push((item.clone(), hands.mul(&parse(view.hand_of(&t.entity, item)?)?)?));
             }
         }
-        // one demand an item, its lanes added up: an inserter fills either lane, and a machine has its output only once to give
         let mut consumed: Vec<(ItemRef, Fraction)> = Vec::new();
         for (lane_item, consumption) in lanes {
             if let (Some(lane_item), Some(c)) = (lane_item, consumption.filter(|&c| c > 0.0)) {
-                let items = Fraction::of_lane_rate(c)?.mul(cycle_ticks)?.div(&parse(60.0)?)?;
-                match consumed.iter_mut().find(|(item, _)| item == lane_item) {
-                    Some((_, sum)) => *sum = sum.add(&items)?,
-                    None => consumed.push((lane_item.clone(), items)),
+                let mut hands = Fraction::of_lane_rate(c)?.mul(cycle_ticks)?.div(&parse(60.0)?)?;
+                for (_, part) in left.iter_mut().filter(|(item, _)| item == lane_item) {
+                    let taken = if part.sub(&hands)?.numerator() > 0.0 { hands } else { *part };
+                    (*part, hands) = (part.sub(&taken)?, hands.sub(&taken)?);
+                }
+                if hands.numerator() > 0.0 {
+                    consumed.push((lane_item.clone(), hands));
                 }
             }
         }
-        for (item, items) in &mut consumed {
-            for (_, part) in left.iter().filter(|(set, _)| set == item) {
-                *items = items.sub(part)?;
-            }
-        }
-        consumed.retain(|(_, items)| items.numerator() > 0.0);
         if !consumed.is_empty() {
             let export_view = View { listed_output, destroyed: view.destroyed, targets: view.targets.clone(), ..View::of(view.build, &[]) };
             export_view.export_fillers_of(belt, &consumed, &mut listing, &mut direct, &output_machines, &set)?;

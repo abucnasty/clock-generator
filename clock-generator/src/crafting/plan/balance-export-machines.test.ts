@@ -14,10 +14,12 @@ function plannedSticks(config: Config): Record<"typescript" | "core", Map<number
     const plan = OutputCyclePlan.create(TargetProductionRate.fromConfig(config.setpoint), createEntityRegistryFromConfig(config), config, fraction(output_swings_per_cycle));
     const ofSticks = (entity: string, item: { name: string }, hands: Fraction, cycle_ticks: Fraction) => item.name !== "iron-stick" ? []
         : [[Number(entity.split(":")[1]), hands.multiply(16 * 60).divide(cycle_ticks)] as const];
+    // two lanes that ask for sticks can be two entries of one inserter
+    const summed = (rows: (readonly [number, Fraction])[]) => rows.reduce((sums, [id, sticks]) => sums.set(id, sticks.add(sums.get(id) ?? 0)), new Map<number, Fraction>());
     return {
-        typescript: new Map([...plan.entity_transfer_map.values()].flatMap(({ entity, item_transfers }) =>
+        typescript: summed([...plan.entity_transfer_map.values()].flatMap(({ entity, item_transfers }) =>
             item_transfers.flatMap(it => ofSticks(entity.entity_id.id, it.item_name, it.transfer_count, plan.total_duration_ticks)))),
-        core: new Map(transfer_plan.entities.flatMap(({ entity_id, item_transfers }) =>
+        core: summed(transfer_plan.entities.flatMap(({ entity_id, item_transfers }) =>
             item_transfers.flatMap(it => ofSticks(entity_id, it.item_name, fraction(it.numerator, it.denominator), fraction(window_cycle_ticks, used_lcm))))),
     };
 }

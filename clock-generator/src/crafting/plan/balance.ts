@@ -435,6 +435,16 @@ function placersOf(view: BalanceView, container: string): { machine: MachineNode
 }
 
 /**
+ * What is taken of each item in all. Two lanes of a belt that ask for one item are two entries of what is taken, and a machine
+ * has its output only once to give to both. Where it cannot make an even share, its one share is for all the entries.
+ */
+function summedByItem(taken: readonly BalancedItem[]): BalancedItem[] {
+    const sums = new ItemMap<Fraction>();
+    for (const { item, count } of taken) sums.set(item, sums.get(item)?.add(count) ?? count);
+    return [...sums].map(([item, count]) => ({ item, count }));
+}
+
+/**
  * A container passes on what is taken from it, item by item: an even share among the inserters that bring the item into it,
  * each in its own hands, and the machines that place it there; the machines of the target are asked for nothing more.
  * Listed inserters are not counted where the others share the rest: `askLessOf` takes off once what those bring.
@@ -450,7 +460,7 @@ function containerFillersOf(
     const sharing = (item: ItemRef) => placers.filter(it => sameItem(it.item, item)).length
         + fillers.filter(filler => carries(view, filler, item) && !closers.get(item)!.includes(filler)
             && !(isListedOutput(view, filler, item) && sharesRest(view, container, item))).length;
-    const capped = new ItemMap(taken.map(({ item, count }) => [item, asked.export_cycle === undefined || placers.length > 0 ? null
+    const capped = new ItemMap(summedByItem(taken).map(({ item, count }) => [item, asked.export_cycle === undefined || placers.length > 0 ? null
         : cappedFillerShares(view, fillers.filter(it => carries(view, it, item) && !closers.get(item)!.includes(it)), item,
             count.multiply(downstreamHand(item)), { cycle_ticks: asked.export_cycle, asked: asked.machines }, it => handOf(view, it, item), container)]));
     for (const { machine, item } of placers.filter(it => !view.targets.has(it.machine.key))) {
@@ -464,7 +474,9 @@ function containerFillersOf(
         let total = fraction(0);
         for (const take of taken) {
             if (!carries(view, filler, take.item) || closers.get(take.item)!.includes(filler) || isListedOutput(view, filler, take.item)) continue;
-            const hands = capped.get(take.item)?.get(filler)
+            const of_all = capped.get(take.item)?.get(filler);
+            if (of_all !== undefined && items.some(it => sameItem(it.item, take.item))) continue;
+            const hands = of_all
                 ?? take.count.divide(sharing(take.item)).multiply(downstreamHand(take.item)).divide(handOf(view, filler, take.item));
             items.push({ item: take.item, count: hands });
             total = total.add(hands);
@@ -501,7 +513,7 @@ function beltFillersOf(
     const closers = new ItemMap(taken.map(({ item }) => [item, ringClosersOf(view, fillers.filter(it => reaches(it, item)), item, path)]));
     const feeds = (filler: string, item: ItemRef) => reaches(filler, item) && !closers.get(item)!.includes(filler);
     // a belt on the way to the export belt can have other takers, which ask for their own part: the shares stay even there
-    const capped = new ItemMap(taken.map(({ item, count }) => [item, asked.export_cycle === undefined || path.length > 1 ? null
+    const capped = new ItemMap(summedByItem(taken).map(({ item, count }) => [item, asked.export_cycle === undefined || path.length > 1 ? null
         : cappedFillerShares(view, fillers.filter(it => feeds(it, item)), item, count.multiply(downstreamHand(item)), { cycle_ticks: asked.export_cycle, asked: asked.machines }, it => handOf(view, it, item))]));
     for (const filler of fillers) {
         const items: BalancedItem[] = [];
@@ -509,7 +521,9 @@ function beltFillersOf(
         for (const take of taken) {
             if (!feeds(filler, take.item) || isListedOutput(view, filler, take.item)) continue;
             const sharing = fillers.filter(it => feeds(it, take.item)).length;
-            const hands = capped.get(take.item)?.get(filler)
+            const of_all = capped.get(take.item)?.get(filler);
+            if (of_all !== undefined && items.some(it => sameItem(it.item, take.item))) continue;
+            const hands = of_all
                 ?? take.count.divide(sharing).multiply(downstreamHand(take.item)).divide(handOf(view, filler, take.item));
             items.push({ item: take.item, count: hands });
             total = total.add(hands);
