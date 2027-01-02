@@ -1,6 +1,6 @@
 //! The products that leave on belts (crafting/trial/export-delivery.ts): each product after the first, with its output belts,
 //! whose lanes consumers outside the build empty, and whether those belts got that rate: what the fillers dropped less what the
-//! takers took back off them, over a window cycle from the final history (`checkOutput`), over bins (the loss trials).
+//! takers took back off them, over a window cycle from the recorded transfers (`checkOutput`), over bins (the loss trials).
 #![forbid(unsafe_code)]
 
 use crate::serialization::json_numbers::{serialize_number, serialize_numbers};

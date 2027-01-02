@@ -186,7 +186,7 @@ function longRunExtraChecks(recorded: StockRecording, bins: ReturnType<typeof ju
     const export_shortfalls = exportShortfallsOfStock(exported, recorded, judged_bins, wrap);
     const results_taken = result_takers === undefined ? undefined : resultsTakenOf(recorded, result_takers, bins.first_judged_tick, window_cycle_ticks);
     const results_kept_up = results_taken === undefined || results_taken.every(it => it.waiting_ticks === 0 && it.takers.every(taker => !taker.short));
-    return { export_shortfalls, results_taken, results_kept_up, product_rates: () => productRatesOfStock(exported, recorded, judged_bins, wrap) };
+    return { export_shortfalls, results_taken, results_kept_up, productRates: () => productRatesOfStock(exported, recorded, judged_bins, wrap) };
 }
 
 /** Keep only the judgment inputs alive while the proof row can still be selected. */
@@ -379,7 +379,7 @@ export function longRunOfFreeRunningBuild(
         result_takers: target.counts === "destroyed" ? resultTakersOf(registry) : undefined,
         window_cycle_ticks,
     };
-    const { export_shortfalls, results_taken, results_kept_up, product_rates } = longRunExtraChecks(stock, verdict, proven, extras);
+    const { export_shortfalls, results_taken, results_kept_up, productRates } = longRunExtraChecks(stock, verdict, proven, extras);
     if (export_shortfalls.length > 0) {
         logger.log(`Free running build: ${export_shortfalls.map(it => `${it.belt_ids === undefined ? `belt ${it.belt_id}` : `belts ${it.belt_ids.join(", ")}`} got ${Number(it.delivered_per_second.toFixed(2))} ${itemLabel(it.item)} a second, consumers take ${it.expected_per_second}`).join("; ")}`);
     }
@@ -432,7 +432,7 @@ export function longRunOfFreeRunningBuild(
             ? build_run.clock_tick_at_start + verdict.first_judged_tick : undefined,
         full_output_chests: run.stability_check.full_output_chests,
         export_shortfalls: export_shortfalls.length > 0 ? export_shortfalls : undefined,
-        product_rates: extras.exported.length > 0 ? product_rates().map(rate =>
+        product_rates: extras.exported.length > 0 ? productRates().map(rate =>
             export_shortfalls.some(it => sameItem(it.item, rate.item)) ? { ...rate, short: true as const } : rate) : [],
     };
 }

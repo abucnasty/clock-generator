@@ -303,7 +303,7 @@ pub fn refused_before_the_run(input: &RunInput, build: Option<&crate::config::Bu
         // a one-copy loss trial with the belt shuts its end (execution/loss.rs)
     }
     // an export lane (execution/exports.rs): a run of the copies holds each copy's products to their rates; its check reads
-    // the final history, refused below as the member is
+    // the recorded transfers, refused below where the final history is
     let exports = input.config.belts.iter().flat_map(|b| &b.lanes).any(|l| l.consumption_per_second.is_some());
     // the loss trials' options, read before any tick; a run of the copies keys its trials with the lanes, which only a
     // trial of the copies (`copies`, as `runOnSharedLanes` gives it) does
