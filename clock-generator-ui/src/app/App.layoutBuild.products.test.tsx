@@ -243,8 +243,8 @@ it('shows Choose what to clock for two products (including a single section), ga
     await click(problem_link);
     expect(document.activeElement).toBe(within(product_region).getByRole('combobox'));
 
-    // Choosing Iron gear wheel sets section.product, setpoint item, and suggested rate (1.5/s) in one Undo step
-    // Point 3: after choosing, Section to clock says "Whole build" and Choose what to clock carries the clocked machine count
+    // Choosing Iron gear wheel sets section.product, setpoint item, and suggested rate (1.5/s) in one Undo step;
+    // Section to clock says "Whole build" and Choose what to clock carries the clocked machine count
     await chooseProduct(/Iron gear wheel/i);
     await waitFor(() => expect(page.layout?.build.section?.product).toEqual(itemRef('iron-gear-wheel')), SLOW);
     await waitFor(() => expect(getEditor().build_state.kind).toBe('ready'), SLOW);
@@ -264,13 +264,19 @@ it('shows Choose what to clock for two products (including a single section), ga
     expect(generateButton().disabled).toBe(true);
     expect(checkOnlyButton().disabled).toBe(true);
 
-    // Re-choose Iron gear wheel, persist to localStorage, and verify it survives a reload
+    // Re-choose Iron gear wheel, wait for the page to autosave it to localStorage, and verify it survives a reload
     await chooseProduct(/Iron gear wheel/i);
     await waitFor(() => expect(getEditor().build_state.kind).toBe('ready'), SLOW);
-    const saved_build = page.layout!.build;
     const tab_id = sessionStorage.getItem(TAB_BUILD_KEY);
     expect(tab_id).not.toBeNull();
-    localStorage.setItem(buildKey(tab_id!), JSON.stringify(saved_build));
+    await waitFor(() => {
+        const stored = localStorage.getItem(buildKey(tab_id!));
+        expect(stored).not.toBeNull();
+        const parsed = JSON.parse(stored!) as LayoutBuild;
+        expect(parsed.section?.product).toEqual(itemRef('iron-gear-wheel'));
+        expect(parsed.setpoint.item).toEqual(itemRef('iron-gear-wheel'));
+        expect(parsed.setpoint.items_per_second).toBe(1.5);
+    }, SLOW);
     cleanup();
 
     const afterReload = await reloadPage();
@@ -544,7 +550,7 @@ it('chooses a product inside a chosen section without marking Section to clock a
 });
 
 it('shows what is really clocked when setpoint names an intermediate item in a chosen product cut', async () => {
-    // Point 1: saved two-product build with typed intermediate Copper cable explains how to clock it,
+    // A saved two-product build with typed intermediate Copper cable explains how to clock it,
     // and after choosing Electronic circuit and setting Item to Copper cable, Generate stays on and the chooser names Copper cable
     const intermediate_saved: LayoutBuild = {
         ...intermediateAndGearProductsBuild(),
@@ -570,7 +576,7 @@ it('shows what is really clocked when setpoint names an intermediate item in a c
 });
 
 it('keeps a hand-typed rate when confirming the same product on a saved two-product build', async () => {
-    // Point 2: saved two-product build with Iron gear wheel at 0.5/s keeps 0.5/s when Iron gear wheel is chosen
+    // A saved two-product build with Iron gear wheel at 0.5/s keeps 0.5/s when Iron gear wheel is chosen
     const typed_rate_saved: LayoutBuild = {
         ...twoSectionProductsBuild(),
         setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 0.5, copies: 1 },
