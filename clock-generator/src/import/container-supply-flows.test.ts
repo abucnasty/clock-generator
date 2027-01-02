@@ -269,6 +269,54 @@ describe("recipe finder container supply rules", () => {
             ])));
             expect(build.machines, `belted feeder=${feeder_id} taker=${taker_id}`).toEqual([]);
         }
+
+        // 4. iron-ore -> car -> unfiltered arm -> eastbound belt -> whitelisted belt pickup -> steel-chest -> furnace (and direct copper-only belt pickup -> furnace)
+        const belt_to_chest = importOf(encode(blueprintOf([
+            infinityChest(1, 0.5, 1.5, [{ name: "iron-ore", count: 100, mode: "at-least" }]),
+            at(2, "stack-inserter", 1.5, 1.5, EAST),
+            at(3, "car", 3.5, 1.5, { orientation: 0, trunk_inventory: { filters: [slotFilter(1, "iron-ore")] } }),
+            at(4, "stack-inserter", 5.5, 1.5, EAST),
+            at(5, "transport-belt", 6.5, 1.5, { direction: 4 }),
+            at(6, "transport-belt", 7.5, 1.5, { direction: 4 }),
+            at(7, "bulk-inserter", 7.5, 2.5, { direction: 0, ...multiWhitelist("iron-ore", "copper-ore") }),
+            at(8, "steel-chest", 7.5, 3.5),
+            at(9, "stack-inserter", 8.5, 3.5, EAST),
+            at(10, "electric-furnace", 10.5, 3.5),
+            at(11, "stack-inserter", 12.5, 3.5, EAST),
+            infinityChest(12, 13.5, 3.5, [], true),
+        ])));
+        expect(belt_to_chest.machines.map(m => m.recipe.name)).toEqual(["iron-plate"]);
+        expect(belt_to_chest.notes.filter(n => n.code === "chest:item-unknown")).toEqual([]);
+
+        const belt_copper_only = importOf(encode(blueprintOf([
+            infinityChest(1, 0.5, 1.5, [{ name: "iron-ore", count: 100, mode: "at-least" }]),
+            at(2, "stack-inserter", 1.5, 1.5, EAST),
+            at(3, "car", 3.5, 1.5, { orientation: 0, trunk_inventory: { filters: [slotFilter(1, "iron-ore")] } }),
+            at(4, "stack-inserter", 5.5, 1.5, EAST),
+            at(5, "transport-belt", 6.5, 1.5, { direction: 4 }),
+            at(6, "transport-belt", 7.5, 1.5, { direction: 4 }),
+            at(7, "bulk-inserter", 7.5, 2.5, { direction: 0, ...whitelist("copper-ore") }),
+            at(10, "electric-furnace", 7.5, 4.5),
+            at(11, "stack-inserter", 9.5, 4.5, EAST),
+            infinityChest(12, 10.5, 4.5, [], true),
+        ])));
+        expect(belt_copper_only.machines).toEqual([]);
+
+        // 5. Competing feeds to a furnace: fed car (iron-ore) + direct copper-ore infinity chest must stay ambiguous in either ID order.
+        for (const [feeder_id, taker_id] of [[2, 4], [4, 2]] as const) {
+            const build = importOf(encode(blueprintOf([
+                infinityChest(1, 0.5, 1.5, [{ name: "iron-ore", count: 100, mode: "at-least" }]),
+                at(feeder_id, "stack-inserter", 1.5, 1.5, EAST),
+                at(3, "car", 3.5, 1.5, { orientation: 0, trunk_inventory: { filters: [slotFilter(1, "iron-ore")] } }),
+                at(taker_id, "stack-inserter", 5.5, 1.5, { ...EAST, ...whitelist("iron-ore") }),
+                at(7, "electric-furnace", 7.5, 1.5),
+                infinityChest(13, 7.5, -1.5, [{ name: "copper-ore", count: 100, mode: "at-least" }]),
+                at(14, "stack-inserter", 7.5, -0.5, { direction: 0, quality: "legendary" }),
+                at(8, "stack-inserter", 9.5, 1.5, EAST),
+                infinityChest(9, 10.5, 1.5, [], true),
+            ])));
+            expect(build.machines, `competing feeder=${feeder_id} taker=${taker_id}`).toEqual([]);
+        }
     });
 
     it("refuses slots-reject and non-supplying containers through Check without mixed-stack belt noise", () => {
