@@ -10,8 +10,6 @@ import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { readSavedBuild } from '@/test/savedBuild';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import type { ConfigFormData } from '@/utils/configForm/formData';
-import { encodeShareLink } from '@/test/shareLink';
-import { decodeShareLink, readShareHash } from '@/utils/shareLink';
 
 // Each way a build enters the form, through the real worker as the page asks it: the copy spacing and the facts the
 // belts state of their lanes come out of the form as they went in, and nothing is added
@@ -101,14 +99,6 @@ async function opened(text: string, prototype_source?: 'sample'): Promise<Config
 const PATHS: Record<string, (text: string) => Promise<Config>> = {
     'a build file opened': async text => formDataToConfig(await opened(text)),
     'an example tried': async text => formDataToConfig(await opened(text, 'sample')),
-    'a share link opened': async text => {
-        const link = await encodeShareLink({ name: 'build', config: formDataToConfig(await opened(text)) }, 'https://example.invalid/');
-        const hash = readShareHash(new URL(link).hash);
-        if (hash.kind !== 'link') throw new Error('no link');
-        const decoded = await decodeShareLink(hash);
-        if (decoded.kind !== 'build') throw new Error(decoded.problem);
-        return formDataToConfig(await opened(JSON.stringify(decoded.config)));
-    },
     'a saved build reopened': async text => {
         const saved = readSavedBuild(serializeConfig(await opened(text)));
         const checked = await ask({ kind: 'saved-config', config: saved });

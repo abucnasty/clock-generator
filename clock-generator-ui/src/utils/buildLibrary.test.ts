@@ -4,7 +4,7 @@ import { build } from '../test/fixtures';
 import { DEFAULT_DISPLAY_PREFERENCES, DISPLAY_PREFERENCES_KEY, readDisplayPreferences, writeDisplayPreferences } from './displayPreferences';
 import { INTRO_STORAGE_KEY, readIntroDismissed, writeIntroDismissed } from './introCard';
 import {
-    backupKey,
+    byRecency,
     buildFileName,
     buildKey,
     buildSyncBanner,
@@ -18,12 +18,12 @@ import {
     INITIAL_BUILD_SYNC,
     LEGACY_BUILD_KEY,
     LIBRARY_KEY,
-    mostRecent,
     nextConflict,
     NO_CONFLICT,
     openLibrary,
     readIndex,
-    REFUSED_BUILD_LABELS,
+    REFUSED_ELSEWHERE_MESSAGE,
+    refusedBuildText,
     refusedOpenNotice,
     refusedStartNotice,
     removeBuild,
@@ -46,9 +46,9 @@ import {
 
 describe('older saved build messages', () => {
     it.each([
-        ['listed build label', REFUSED_BUILD_LABELS.old],
-        ['startup notice', refusedStartNotice('old')],
-        ['open notice', refusedOpenNotice('old')],
+        ['listed build label', refusedBuildText({ problem: 'old' }, '{}')],
+        ['startup notice', refusedStartNotice({ problem: 'old' })],
+        ['open notice', refusedOpenNotice({ problem: 'old' })],
     ])('names the 0.34.0 cutoff in the %s', (_, message) => {
         expect(message).toContain('before 0.34.0');
     });
@@ -207,9 +207,7 @@ describe('openLibrary: which build a tab opens', () => {
 describe('keys', () => {
     it('keeps the default build under the old key, and every other under its own', () => {
         expect(buildKey('default')).toBe('clock-generator-config');
-        expect(backupKey('default')).toBe('clock-generator-config.backup');
         expect(buildKey('3f2b-11')).toBe('clock-generator-build:3f2b-11');
-        expect(backupKey('3f2b-11')).toBe('clock-generator-build:3f2b-11.backup');
     });
 });
 
@@ -234,10 +232,9 @@ describe('edits of the index', () => {
         expect(setBuildItem(index, 'a', null)).toBe(index);
     });
 
-    it('finds the most recently opened build, leaving one out', () => {
-        expect(mostRecent(index)?.id).toBe('b');
-        expect(mostRecent(index, 'b')?.id).toBe('a');
-        expect(mostRecent(indexOf(meta('a')), 'a')).toBeNull();
+    it('gives the builds with the most recently opened one first', () => {
+        expect(byRecency(index.builds).map(({ id }) => id)).toEqual(['b', 'a']);
+        expect(idsOf(index)).toEqual(['a', 'b']);
     });
 });
 
@@ -433,16 +430,20 @@ describe('decideBuildSync rule table', () => {
 });
 
 describe('buildSyncBanner', () => {
+    // texts of builds that open by their format; any other is never saved over
+    const V2 = '{"format":"3.0","v":2}', V3 = '{"format":"3.0","v":3}', BEFORE_LAYOUT = '{"format":2}';
     const base = (over: Partial<BuildSyncState> = {}): BuildSyncState => ({ ...INITIAL_BUILD_SYNC, last_text: 'v1', ...over });
 
     it.each<[string, BuildSyncState, ReturnType<typeof buildSyncBanner>]>([
         ['clean', base(), { kind: 'none' }],
         ['deleted', base({ deleted_elsewhere: true }), { kind: 'deleted' }],
-        ['conflict', base({ conflict: { status: 'raised', text: 'v2' } }), { kind: 'conflict', text: CHANGED_ELSEWHERE_MESSAGE, stored_text: 'v2' }],
-        ['conflict quiet', base({ conflict: { status: 'quiet', text: 'v3' } }), { kind: 'conflict', text: CHANGED_ELSEWHERE_MESSAGE, stored_text: 'v3' }],
-        ['conflict with held edit', base({ conflict: { status: 'raised', text: 'v2' }, unsaved_edit: true }), { kind: 'conflict', text: CHANGED_ELSEWHERE_UNSAVED_MESSAGE, stored_text: 'v2' }],
-        ['storage full beats conflict and deleted', base({ storage_full: true, deleted_elsewhere: true, conflict: { status: 'raised', text: 'v2' }, unsaved_edit: true }), { kind: 'storage-full' }],
-        ['conflict beats deleted', base({ deleted_elsewhere: true, conflict: { status: 'raised', text: 'v2' } }), { kind: 'conflict', text: CHANGED_ELSEWHERE_MESSAGE, stored_text: 'v2' }],
+        ['conflict', base({ conflict: { status: 'raised', text: V2 } }), { kind: 'conflict', text: CHANGED_ELSEWHERE_MESSAGE, stored_text: V2 }],
+        ['conflict quiet', base({ conflict: { status: 'quiet', text: V3 } }), { kind: 'conflict', text: CHANGED_ELSEWHERE_MESSAGE, stored_text: V3 }],
+        ['conflict with held edit', base({ conflict: { status: 'raised', text: V2 }, unsaved_edit: true }), { kind: 'conflict', text: CHANGED_ELSEWHERE_UNSAVED_MESSAGE, stored_text: V2 }],
+        ['conflict with a build that is not opened', base({ conflict: { status: 'raised', text: BEFORE_LAYOUT } }), { kind: 'conflict', text: REFUSED_ELSEWHERE_MESSAGE, stored_text: BEFORE_LAYOUT }],
+        ['conflict with a build that the reader refused, and a held edit', base({ conflict: { status: 'raised', text: V2, unreadable: true }, unsaved_edit: true }), { kind: 'conflict', text: REFUSED_ELSEWHERE_MESSAGE, stored_text: V2 }],
+        ['storage full beats conflict and deleted', base({ storage_full: true, deleted_elsewhere: true, conflict: { status: 'raised', text: V2 }, unsaved_edit: true }), { kind: 'storage-full' }],
+        ['conflict beats deleted', base({ deleted_elsewhere: true, conflict: { status: 'raised', text: V2 } }), { kind: 'conflict', text: CHANGED_ELSEWHERE_MESSAGE, stored_text: V2 }],
     ])('%s', (_label, state, expected) => {
         expect(buildSyncBanner(state)).toEqual(expected);
     });

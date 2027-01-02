@@ -111,6 +111,7 @@ function App() {
         load_error: config_load_error,
         load_notice,
         dismissLoadNotice,
+        started_in_place,
         library,
         replaceConfig,
         captureBuildMutation,
@@ -136,7 +137,6 @@ function App() {
         updateOverrides,
         applyResearch,
         applyInserterFix,
-        importConfig,
         engine_config,
         exportable_config,
         exportable_layout,
@@ -459,11 +459,16 @@ function App() {
         config_key_ref.current = config_key;
     }, [config_key]);
 
+    // The clocks shown last are of no build here when an empty one opened in place of one that the page does not open:
+    // they are forgotten before the effect below asks for them, and a reload does not bring them back.
+    useEffect(() => {
+        if (started_in_place) page_results.writeShownMarker(null);
+    }, [started_in_place]);
     // on load: the clocks kept for the saved build, else the ones shown last (out of date, as they were on screen)
     useEffect(() => {
         if (is_config_loaded && results_store_ready && !results_restored) {
             const requested = context_identity.current;
-            void restoreResultsFor(config_key_ref.current, 'load').then(outcome => {
+            void restoreResultsFor(config_key_ref.current, 'load', { announce: false }).then(outcome => {
                 // On a miss the empty Results lookup below still has to settle before repairing the saved view.
                 if (outcome === true && sameBuildOpening(context_identity.current, requested)) setContextReady(requested);
                 setResultsRestored(true);
@@ -656,7 +661,6 @@ function App() {
                             onBeginIncomingLoad={incoming_load.begin}
                             ref={build_entry_ref}
                             config={exportable_config}
-                            onImport={importConfig}
                             layout_build={layout_file}
                             onOpenIncoming={openIncomingBuild}
                             watchEdits={watchEdits}

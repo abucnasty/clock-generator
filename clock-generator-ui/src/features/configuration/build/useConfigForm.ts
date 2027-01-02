@@ -2,14 +2,14 @@ import { setAdvanced, withoutPastedBuild } from 'clock-generator/light';
 import type { EditOutcome } from 'clock-generator/light';
 import type { Config, LayoutBuild } from 'clock-generator/browser';
 import { editedTo, editLayout, editLayoutSetpoint, redoLayout, undoLayout, type LayoutChange } from '@/utils/configForm/layoutForm';
-import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
+import { formDataToConfig } from '@/utils/configForm/configMapping';
 import { removeEntity, reorderEntity } from '@/utils/configForm/rowEdits';
 import * as formEdits from '@/utils/configForm/edits';
 import { applyInserterFix } from '@/utils/configForm/inserterFix';
 import { markPastedBuild } from '@/utils/configForm/pastedBuildMark';
 import { patchMachine, updateBelt, updateInserter, updateInserters, updateMachine, updateSetpoint } from '../editor';
 import { useCallback, useMemo, useRef } from 'react';
-import type { ConfigFormData, MachineFormData } from '@/utils/configForm/formData';
+import type { ConfigFormData } from '@/utils/configForm/formData';
 import type { BuildStorage } from './savedBuild';
 import { useOpenBuild } from './useOpenBuild';
 
@@ -105,10 +105,6 @@ export function useConfigForm(
         can_undo: layout_state.past.length > 0, can_redo: layout_state.future.length > 0,
     }, [layout_state, layout_edits]);
 
-    const importConfig = useCallback((imported: Config, prototype_source?: MachineFormData['_prototype_source']) => {
-        replaceConfig(configToFormData(imported, prototype_source));
-    }, [replaceConfig]);
-
     const saved_config = useMemo(() => formDataToConfig(config), [config]);
     // checks and clocks are of the build alone: the pasted blueprint kept with it goes into its files only
     const engine_config = useMemo(() => withoutPastedBuild(saved_config), [saved_config]);
@@ -125,5 +121,5 @@ export function useConfigForm(
         }
     }, [unchecked, saved_config]);
 
-    return { ...build, ...edits, layout, exportable_layout: (unchecked ?? config)._layout?.build ?? null, replaceConfig, importConfig, engine_config, exportable_config };
+    return { ...build, ...edits, layout, exportable_layout: (unchecked ?? config)._layout?.build ?? null, replaceConfig, engine_config, exportable_config };
 }

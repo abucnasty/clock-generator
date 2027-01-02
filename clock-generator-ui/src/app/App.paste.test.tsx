@@ -8,23 +8,19 @@ import automationScaffold from 'clock-generator/resources/config-samples/science
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
 import type * as Configuration from '@/features/configuration';
-import { serializeConfig } from '@/features/configuration/build/savedBuild';
-import { belt, build, infinityChest, inserter, machine } from '@/test/fixtures';
-import { cableLayout } from '@/test/layoutBuild';
+import { cableLayout, layoutBuildOfEntities } from '@/test/layoutBuild';
 import { pointerHits } from '@/test/pointerHits';
-import { shareLinkData } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS } from '@/utils/blueprintPaste';
 import { BLOCKED_BANNER_MESSAGE, buildKey, LEGACY_BUILD_KEY, LIBRARY_KEY, NEW_BUILD_NOT_SAVED_MESSAGE, NEWER_SITE_BANNER_MESSAGE, NEWER_SITE_NOT_KEPT_MESSAGE, NOT_KEPT_MESSAGE, ONLY_IN_UNDO_MESSAGE, PREVIOUS_DELETED_MESSAGE, PREVIOUS_STAYS_MESSAGE, STORAGE_FULL_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { openProfileStore, PROFILES_KEY } from '@/utils/researchProfiles';
-import { createDefaultConfig } from '@/utils/configForm/formData';
 import { PASTE_DIALOG, PASTE_PROMPTS } from '@/utils/wayIn';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
 // A pasted blueprint opens straight in the Layout view: the whole page on the real worker, whose answers a test can hold back.
 vi.setConfig({ testTimeout: 30_000 });
 const SLOW = { timeout: 10_000 };
-const { build: cableBuild, text: cable_text } = cableLayout(engine);
+const { build: cableBuild, text: cable_text, factorio_data } = cableLayout(engine);
 const automation_text = automationScaffold.trim();
 
 const encode = (blueprint: object) => engine.encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, ...blueprint } } as Parameters<typeof engine.encodeBlueprintFileBrowser>[0]);
@@ -144,21 +140,18 @@ function holdPastes() {
     return held;
 }
 
-const gear_text = serializeConfig(build({
-    setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 10, copies: 1 }, machines: [machine(1)], belts: [belt(1)], chests: [infinityChest(1)],
-    inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }), inserter(2)],
-}));
+/** A build of the Layout view that makes another item than the pasted ones */
+const gear_text = JSON.stringify(layoutBuildOfEntities(engine, factorio_data, cableBuild().research, line(1, 0.5, 'iron-plate', 'iron-gear-wheel'),
+    { item: itemRef('iron-gear-wheel'), items_per_second: 10, copies: 1 }));
 const STARTS = {
-    'a blank form': () => serializeConfig(createDefaultConfig()),
     'an empty Layout build': null,
-    'a form with a build': () => gear_text,
     'a Layout build': () => JSON.stringify(cableBuild(2)),
 } as const;
 type Start = keyof typeof STARTS;
-const TOUCHED: readonly Start[] = ['a form with a build', 'a Layout build'];
+const TOUCHED: readonly Start[] = ['a Layout build'];
 const ALL_STARTS = Object.keys(STARTS) as Start[];
 
-async function openPage(start: Start = 'a blank form') {
+async function openPage(start: Start = 'an empty Layout build') {
     const text = STARTS[start]?.() ?? null;
     if (text !== null) {
         localStorage.setItem(buildKey('open'), text);
@@ -209,7 +202,7 @@ describe('every way in opens the blueprint in the Layout view with no window bet
         },
         'the dialog of a refused link': async () => {
             await openPage();
-            window.history.replaceState(null, '', `#build=1.${await shareLinkData(JSON.stringify({ name: null, config: { format: '9.0' } }))}`);
+            window.history.replaceState(null, '', `#build=1.not-even-read`);
             await act(async () => { window.dispatchEvent(new Event('hashchange')); });
             await click(await screen.findByText('Paste a blueprint', { selector: 'button' }, SLOW));
         },
@@ -246,8 +239,8 @@ describe('every way in opens the blueprint in the Layout view with no window bet
 });
 
 describe('which build a paste replaces', () => {
-    it.each(['a blank form', 'an empty Layout build'] as const)('takes the place of %s, which one Undo brings back whole, and is there after a reload', async start => {
-        const before = await openPage(start);
+    it('takes the place of an empty Layout build, which one Undo brings back whole, and is there after a reload', async () => {
+        const before = await openPage();
         copied(cable_text);
         await pressPaste();
         await expectOpened('copper-cable');
@@ -255,7 +248,7 @@ describe('which build a paste replaces', () => {
         expect(message()).toContain(`Research profile: ${saved().research.profile}.`);
         await click(offeredUndo()!);
         await waitFor(() => expect(openItem()).toBeNull(), SLOW);
-        expect(editor() === null).toBe(start === 'a blank form');
+        expect(editor()).not.toBeNull();
         expect(tabBuild()).toBe(before.id);
         if (before.text !== null) expect(savedText()).toBe(before.text);
 
@@ -289,12 +282,12 @@ describe('which build a paste replaces', () => {
     });
 
     it('takes the research chosen last, and no advanced setting of the build that was open', async () => {
-        const text = JSON.stringify({ ...JSON.parse(gear_text), overrides: { search_for_fewer_wake_ups: true } });
+        const text = JSON.stringify({ ...JSON.parse(gear_text), advanced: { search_for_fewer_wake_ups: true } });
         await openPage('an empty Layout build');
         await act(async () => { fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Research' }), { button: 0 }); });
         await click(await screen.findByRole('option', { name: /^No research/ }));
         await openFile(text);
-        await waitFor(() => expect(saved()).toMatchObject({ overrides: { search_for_fewer_wake_ups: true } }), SLOW);
+        await waitFor(() => expect(saved()).toMatchObject({ advanced: { search_for_fewer_wake_ups: true } }), SLOW);
         copied(cable_text);
         await pressPaste();
         await expectOpened('copper-cable');
@@ -550,9 +543,9 @@ describe('another tab between the press and the answer', () => {
         expect(message()).toContain(PREVIOUS_STAYS_MESSAGE);
     });
 
-    describe.each(['a blank form', 'an empty Layout build'] as const)('and %s, while the paste is being saved', start => {
+    describe('and an empty Layout build, while the paste is being saved', () => {
         it('opens beside what the other tab saved after the page looked for it', async () => {
-            const before = await openPage(start), key = buildKey(before.id);
+            const before = await openPage(), key = buildKey(before.id);
             const held = holdPastes();
             copied(cable_text);
             await pressPaste();
@@ -573,7 +566,7 @@ describe('another tab between the press and the answer', () => {
         });
 
         it('takes back only its own text when the list of builds cannot be written', async () => {
-            const before = await openPage(start), key = buildKey(before.id);
+            const before = await openPage(), key = buildKey(before.id);
             const setItem = localStorage.setItem.bind(localStorage);
             let full = true, theirs = false;
             onTestFinished(() => { full = false; });
@@ -595,7 +588,6 @@ describe('another tab between the press and the answer', () => {
 
     it.each(ALL_STARTS.flatMap(start => [true, false].map(told => ({ start, told }))))('deleted $start (told: $told)', async ({ start, told }) => {
         const before = await openPage(start);
-        // a blank form is listed once it was saved
         const held = holdPastes();
         copied(cable_text);
         await pressPaste();
@@ -626,7 +618,7 @@ describe('the newest press counts', () => {
     });
 
     it('says nothing of a first text that failed after the second was pasted, and opens nothing once the box is closed', async () => {
-        const before = await openPage('a form with a build');
+        const before = await openPage('a Layout build');
         const held = holdPastes();
         const error = vi.spyOn(console, 'error').mockImplementation(() => {});
         const box = await openBox();
@@ -682,7 +674,7 @@ describe('the newest press counts', () => {
     });
 
     it('lets an Undo stop the paste, and a paste end the offer', async () => {
-        const before = await openPage('a form with a build');
+        const before = await openPage('a Layout build');
         await OTHERS['a reset'].act();
         const held = holdPastes();
         copied(cable_text);
@@ -690,7 +682,8 @@ describe('the newest press counts', () => {
         await waitFor(() => expect(held).toHaveLength(1), SLOW);
         await click(offeredUndo()!);
         await held[0].release();
-        expect(openItem()).toBe('iron-gear-wheel');
+        expect(openItem()).toBe('copper-cable');
+        expect(page.form!.config.setpoint.items_per_second).toBe(2);
         expect(savedText(before.id)).toBe(before.text);
     });
 
@@ -741,8 +734,8 @@ describe('a paste that opens nothing', () => {
         expect(offeredUndo()).toBeNull();
     });
 
-    it.each(['a blank form', 'an empty Layout build'] as const)('keeps %s when only the list of builds cannot be written', async start => {
-        const before = await openPage(start);
+    it('keeps an empty Layout build when only the list of builds cannot be written', async () => {
+        const before = await openPage();
         const setItem = localStorage.setItem.bind(localStorage);
         let full = true;
         onTestFinished(() => { full = false; });
@@ -991,40 +984,6 @@ describe('a paste that opens nothing', () => {
             expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
         });
 
-        it.each(['blocked storage', 'newer site'] as const)('warns in the share-link confirmation that accepting replaces the open build when saving is unavailable (%s)', async mode => {
-            const { before_entities, before_rate } = await openTouchedUnsaved(mode);
-            const data = await shareLinkData(JSON.stringify({ name: 'Shared gear', config: JSON.parse(gear_text) }));
-            window.history.replaceState(null, '', `#build=1.${data}`);
-            await act(async () => { window.dispatchEvent(new Event('hashchange')); });
-
-            const dialog = within(await screen.findByRole('dialog', { name: 'Open a shared build?' }, SLOW));
-            const place = dialog.getByText(/takes the place of the build open now, Copper cable/i);
-            expect(place.textContent).not.toContain('added to Your builds');
-            expect(place.textContent).not.toContain('stays as it is');
-            expect(place.textContent).toContain(mode === 'blocked storage'
-                ? 'this browser does not let the site save builds'
-                : 'a newer version of the site wrote your saved builds');
-            expect(place.textContent).toContain('only in Undo');
-            expect(place.textContent).toContain('save it to a file');
-
-            await click(dialog.getByRole('button', { name: 'Open build' }));
-            await waitFor(() => expect(openItem()).toBe('iron-gear-wheel'), SLOW);
-            await settled();
-            expect(message()).toContain(ONLY_IN_UNDO_MESSAGE);
-            expect(message()).toContain(mode === 'blocked storage' ? NOT_KEPT_MESSAGE : NEWER_SITE_NOT_KEPT_MESSAGE);
-            expect(offeredUndo()).not.toBeNull();
-
-            await click(offeredUndo()!);
-            await waitFor(() => expect(openItem()).toBe('copper-cable'), SLOW);
-            await settled();
-            expect(page.form!.layout?.build.entities).toHaveLength(before_entities);
-            expect(page.form!.config.setpoint.items_per_second).toBe(before_rate);
-            if (mode === 'newer site') {
-                expect(localStorage.getItem(buildKey('open'))).toBe(newer_saved_text);
-                expect(localStorage.getItem(LIBRARY_KEY)).toBe(newer_index_text);
-            }
-        });
-
         it('offers Undo when switching away from an unsaved build on a newer-site list, and leaves untouched switches without Undo', async () => {
             const two_builds_index = JSON.stringify({
                 version: 2,
@@ -1066,7 +1025,7 @@ describe('a paste that opens nothing', () => {
 
             await click(switcher());
             await click(menuItem('Gear line'));
-            await waitFor(() => expect(page.form!.layout).toBeNull(), SLOW);
+            await waitFor(() => expect(switcher().textContent).toContain('Gear line'), SLOW);
             await settled();
             expect(message()).toContain('Opened build: Gear line.');
             expect(message()).toContain(ONLY_IN_UNDO_MESSAGE);
@@ -1074,7 +1033,7 @@ describe('a paste that opens nothing', () => {
 
             // Undo brings B back whole without touching storage
             await click(offeredUndo()!);
-            await waitFor(() => expect(page.form!.layout).not.toBeNull(), SLOW);
+            await waitFor(() => expect(switcher().textContent).not.toContain('Gear line'), SLOW);
             await settled();
             expect(page.form!.layout?.build.entities).toHaveLength(b_entities);
             expect(page.form!.config.setpoint.items_per_second).toBe(b_rate);
@@ -1234,8 +1193,8 @@ describe('a paste that opens nothing', () => {
             expect(localStorage.getItem(LIBRARY_KEY)).toBe(named_index);
         });
 
-        it.each(['blocked storage', 'newer site'] as const)('keeps Undo for an ordinary form edit when saving ends mid-session (%s) and shows the notice once', async mode => {
-            const before = await openPage('a form with a build');
+        it.each(['blocked storage', 'newer site'] as const)('keeps the steps of Undo when saving ends mid-session (%s) and shows the notice once', async mode => {
+            const before = await openPage('a Layout build');
             const expected_notice = mode === 'blocked storage' ? BLOCKED_BANNER_MESSAGE : NEWER_SITE_BANNER_MESSAGE;
             if (mode === 'blocked storage') {
                 blockLocalStorage();
@@ -1248,16 +1207,18 @@ describe('a paste that opens nothing', () => {
 
             await act(async () => { page.form!.updateSetpoint('copies', 4); });
             await waitFor(() => expect(message()).toContain(expected_notice), SLOW);
-            expect(offeredUndo()).not.toBeNull();
+            expect(page.form!.layout!.can_undo).toBe(true);
 
-            await click(offeredUndo()!);
+            await act(async () => { page.form!.layout!.undo(); });
             await waitFor(() => expect(page.form!.config.setpoint.copies).toBe(1), SLOW);
 
-            // later edit does not repeat the one-time notice
+            // once closed, the one-time notice does not come back with a later edit
+            await click(within(document.querySelector<HTMLElement>('[data-message]')!).getByLabelText('Close'));
+            await waitFor(() => expect(message()).not.toContain(expected_notice), SLOW);
             await act(async () => { page.form!.updateSetpoint('copies', 5); });
             await waitFor(() => expect(page.form!.config.setpoint.copies).toBe(5), SLOW);
             expect(message()).not.toContain(expected_notice);
-            expect(offeredUndo()).not.toBeNull();
+            expect(page.form!.layout!.can_undo).toBe(true);
         });
 
         it.each([
@@ -1267,7 +1228,7 @@ describe('a paste that opens nothing', () => {
             ['newer site', 'copies'],
             ['newer site', 'research'],
             ['newer site', 'advanced'],
-        ] as const)('says the build before is only in Undo when New build or a shared link replaces a configured empty Layout build (%s, %s)', async (mode, setting) => {
+        ] as const)('says the build before is only in Undo when New build replaces a configured empty Layout build (%s, %s)', async (mode, setting) => {
             if (mode === 'blocked storage') {
                 blockLocalStorage();
                 render(<MessageProvider><App /></MessageProvider>);
@@ -1312,29 +1273,13 @@ describe('a paste that opens nothing', () => {
                 await settled();
             };
 
-            // 1. New build says the configured empty Layout build before is only in Undo, and Undo restores it
+            // New build says the configured empty Layout build before is only in Undo, and Undo restores it
             await applySetting();
             await click(document.querySelector('header h1 ~ [aria-haspopup="menu"], header h1 ~ * [aria-haspopup="menu"]')!);
             await click(menuItem('New build'));
             await settled();
             expect(message()).toContain(ONLY_IN_UNDO_MESSAGE);
             expect(offeredUndo()).not.toBeNull();
-            await click(offeredUndo()!);
-            await settled();
-            if (setting === 'copies') expect(page.form!.config.setpoint.copies).toBe(4);
-            else if (setting === 'research') expect(page.form!.layout?.build.research.profile).toBe('No research');
-            else expect(page.form!.config.overrides?.judged_start).toBe('cold');
-
-            // 2. Shared link warns and says only in Undo too
-            const data = await shareLinkData(JSON.stringify({ name: 'Shared gear', config: JSON.parse(gear_text) }));
-            window.history.replaceState(null, '', `#build=1.${data}`);
-            await act(async () => { window.dispatchEvent(new Event('hashchange')); });
-            const dialog = within(await screen.findByRole('dialog', { name: 'Open a shared build?' }, SLOW));
-            expect(dialog.getByText(/only in Undo/i)).toBeTruthy();
-            await click(dialog.getByRole('button', { name: 'Open build' }));
-            await waitFor(() => expect(openItem()).toBe('iron-gear-wheel'), SLOW);
-            await settled();
-            expect(message()).toContain(ONLY_IN_UNDO_MESSAGE);
             await click(offeredUndo()!);
             await settled();
             if (setting === 'copies') expect(page.form!.config.setpoint.copies).toBe(4);
@@ -1375,7 +1320,7 @@ describe('a paste that opens nothing', () => {
         ['a build file', gear_text, PASTE_PROMPTS['build-file'].text],
         ['nothing', '  ', /^Your clipboard has no text\./],
     ])('opens the box for %s, leaves the build, and keeps a text typed there', async (_name, text, said) => {
-        const before = await openPage('a form with a build');
+        const before = await openPage('a Layout build');
         copied(text);
         await pressPaste();
         const box = within(await screen.findByRole('dialog', { name: PASTE_DIALOG.title }, SLOW));
@@ -1390,7 +1335,7 @@ describe('a paste that opens nothing', () => {
     });
 
     it('says of a text file that its text is not a blueprint, and names no clipboard', async () => {
-        const before = await openPage('a form with a build');
+        const before = await openPage('a Layout build');
         await openFile('hello', 'notes.txt');
         const box = within(await screen.findByRole('dialog', { name: PASTE_DIALOG.title }, SLOW));
         expect(box.getByText(/^This text is not a blueprint\./)).toBeTruthy();
@@ -1399,7 +1344,7 @@ describe('a paste that opens nothing', () => {
     });
 
     it('opens the box when the worker gives no answer, and takes the text from there again', async () => {
-        const before = await openPage('a form with a build');
+        const before = await openPage('a Layout build');
         vi.spyOn(console, 'error').mockImplementation(() => {});
         beforeAnswer = async query => { if (query.kind === 'layout-paste') throw new Error('The worker stopped.'); };
         copied(cable_text);

@@ -1,84 +1,40 @@
-import { researchTemplateOf, sameItem } from 'clock-generator/light';
+import { sameItem } from 'clock-generator/light';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { askEngine } from '@/worker/engineClient';
-import { buildFileName, buildKey, buildSyncBanner, buildTitles, CANNOT_READ_BUILD_MESSAGE, classifyStorageEvent, copyName, decideBuildSync, INITIAL_BUILD_SYNC, isEditHeldByConflict, LIBRARY_KEY, mostRecent, newerTextOf, nextConflict, NO_CONFLICT, otherTabProblemMessage, REFUSED_BUILD_DOWNLOAD, refusedOpenNotice, refusedStartNotice, removeBuild, renameBuild as renameIndexBuild, SAVED_AGAIN_MESSAGE, setBuildItem, storedBuildStatus, touchBuild, upsertBuild, type BuildMeta, type BuildSyncBanner, type BuildSyncDecision, type BuildSyncState, type ConflictState, type LibraryIndex, type UnsavedReason, UNTITLED_BUILD } from '@/utils/buildLibrary';
+import { buildFileName, buildKey, buildSyncBanner, buildTitles, byRecency, CANNOT_READ_BUILD_MESSAGE, classifyStorageEvent, copyName, decideBuildSync, INITIAL_BUILD_SYNC, isEditHeldByConflict, isToldOnPage, LIBRARY_KEY, newerTextOf, nextConflict, NO_CONFLICT, otherTabProblemMessage, otherTabRefusal, REFUSED_BUILD_DOWNLOAD, refusedOpenNotice, refusedStartNotice, removeBuild, renameBuild as renameIndexBuild, SAVED_AGAIN_MESSAGE, savedAsNewMessage, setBuildItem, storedBuildStatus, touchBuild, uncheckedBuildNotice, upsertBuild, type BuildMeta, type BuildSyncBanner, type BuildSyncDecision, type BuildSyncState, type ConflictState, type LibraryIndex, type UnsavedReason, UNTITLED_BUILD } from '@/utils/buildLibrary';
 import { useNotify } from '@/hooks/useMessages';
 import { useIncomingLoadSlot } from '@/hooks/useIncomingBuildLoad';
 import type { ConfigFormData } from '@/utils/configForm/formData';
-import { emptyLayoutForm, layoutBuildOfText, layoutForm, readLayoutAgain, withLayoutRead } from '@/utils/configForm/layoutForm';
+import { emptyLayoutForm, layoutForm, readLayoutAgain, withLayoutRead } from '@/utils/configForm/layoutForm';
 import { downloadText } from '@/utils/downloadText';
-import { formatSentenceOfText, type FormatProblem } from '@/utils/formatProblem';
-import { STARTING_TEMPLATE_ID } from '@/utils/researchProfiles';
 import type { LayoutBuild } from 'clock-generator/browser';
 import type { LayoutRead } from '@/worker/layoutTypes';
-import type { BuildLibrary, RefusedBuild } from '../library/libraryTypes';
+import type { BuildLibrary } from '../library/libraryTypes';
 import { useLayoutReads } from './useLayoutReads';
-import { isPreparedForm, isUntouchedForm, isUntouchedLayout, newBuildMeta, prepareSavedConfig, readSavedConfig, readStoredBuild, savedFormatProblem, serializeConfig, uncheckedFormOf, withSavedFormat, type BuildMutationSnapshot, type BuildStorage } from './savedBuild';
-
-const DEFAULT_TEMPLATE = researchTemplateOf(STARTING_TEMPLATE_ID)!;
-const defaultEmptyLayout = (): ConfigFormData =>
-    emptyLayoutForm({ profile: DEFAULT_TEMPLATE.name, template: DEFAULT_TEMPLATE.id, bonuses: DEFAULT_TEMPLATE.bonuses });
-
-/** The build open in this tab: its id and its form, which always change together */
-interface OpenBuild {
-    id: string;
-    form: ConfigFormData;
-    /** Counts the changes of the build in this tab; a read of its rows is none */
-    revision: number;
-}
-
-type CheckedSavedText =
-    | { kind: 'ok'; form: ConfigFormData }
-    | { kind: 'refused'; refused: FormatProblem; problem: string }
-    | { kind: 'invalid'; problem: string };
-
-/** The form the engine's 'saved-config' check gives back; null when it cannot be loaded */
-function checkedForm(answer: { problem: string | null; form: unknown }): ConfigFormData | null {
-    return answer.problem === null && isPreparedForm(answer.form) ? answer.form : null;
-}
-
-/** A build saved as its entities, opened with the rows that the worker reads from it */
-async function readSavedLayout(build: LayoutBuild): Promise<Exclude<CheckedSavedText, { kind: 'refused' }>> {
-    const read = await askEngine({ kind: 'layout-read', build });
-    return read.kind === 'refused' ? { kind: 'invalid', problem: read.reason } : { kind: 'ok', form: layoutForm(build, read) };
-}
-
-/** Prepares and asks the worker to validate saved build text for open/delete/cross-tab loads. */
-async function checkSavedText(text: string, invalid_problem: string, failed_problem: string): Promise<CheckedSavedText> {
-    // nothing is read from a text that this version refuses
-    const format = savedFormatProblem(text), sentence = formatSentenceOfText(text);
-    if (format !== null && format !== 'retired' && sentence !== null) return { kind: 'refused', refused: format, problem: sentence };
-    const layout = layoutBuildOfText(text);
-    try {
-        if (layout !== null) return await readSavedLayout(layout);
-        const prepared = prepareSavedConfig(text);
-        if (prepared === null) return { kind: 'invalid', problem: invalid_problem };
-        const checked = await askEngine({ kind: 'saved-config', config: withSavedFormat(text, prepared) });
-        if (checked.refused !== undefined) return { kind: 'refused', refused: checked.refused, problem: checked.problem ?? invalid_problem };
-        const form = checkedForm(checked);
-        return form !== null ? { kind: 'ok', form } : { kind: 'invalid', problem: checked.problem ?? invalid_problem };
-    } catch (e) {
-        return { kind: 'invalid', problem: e instanceof Error ? e.message : failed_problem };
-    }
-}
+import { defaultEmptyLayout, isUntouchedForm, isUntouchedLayout, newBuildMeta, readSavedConfig, readStoredBuild, serializeConfig, uncheckedFormOf, type BuildMutationSnapshot, type LoadedBuild, type OpenBuild, type BuildStorage } from './savedBuild';
+import { savedTexts, type CheckedText } from './savedTexts';
+import { useOtherTabText, type OtherTabText } from './useOtherTabText';
+import { useRefusedBuilds } from './useRefusedBuilds';
 
 /**
  * The open build, its edits, and Your builds persisted through the shell's `storage` port.
  *
- * The engine's worker checks the saved build against the config schema first, so it is loaded (`is_loaded`) once that
- * worker is up. Until then the state is the default config, nothing is saved, and `exportable_config` still reads the
- * unchecked saved build; if the check fails, `load_error` says why. A saved build that cannot be loaded is backed up
- * before the defaults are saved over it, and `load_notice` tells the user so.
+ * The worker reads the saved build first, so it is loaded (`is_loaded`) once that worker is up. Until then the state is
+ * an empty build, nothing is saved, and `exportable_config` still reads the unchecked saved build; if there is no answer,
+ * `load_error` says why. A saved build that does not open stays as it is under its id: an empty build opens under a new
+ * one, and `load_notice` tells the user so. `savedTexts` has the rule for every write.
  *
  * Cross-tab events from `storage.subscribeOtherTabs` raise `library.conflict` once per episode on edits, warn on
  * deletion elsewhere, and refresh the build list without a reload.
  */
 export function useOpenBuild(
-    storage: BuildStorage,
+    page_storage: BuildStorage,
     onBeginIncomingLoad?: () => () => void,
     emptyBuild: () => ConfigFormData = defaultEmptyLayout,
 ) {
     const notify = useNotify();
+    // what writes or removes a build's text goes through `texts`
+    const storage: Omit<BuildStorage, 'saveBuild' | 'removeBuild'> = page_storage;
+    const [texts] = useState(() => savedTexts(page_storage));
     const load_slot = useIncomingLoadSlot(onBeginIncomingLoad);
     const [opened] = useState(() => storage.openLibrary(Date.now()));
     const writable = opened.writable;
@@ -105,18 +61,16 @@ export function useOpenBuild(
     const [start_meta] = useState(() => (stored?.refused ? newBuildMeta(crypto.randomUUID(), default_config, null, Date.now()) : null));
     const [index, setIndex] = useState(() => (start_meta === null ? opened.index : upsertBuild(opened.index, start_meta)));
     const [current, setCurrent] = useState<OpenBuild>(() => ({ id: start_meta?.id ?? opened.active_id, form: default_config, revision: 0 }));
-    const [is_loaded, setIsLoaded] = useState(stored?.config == null && stored?.layout == null);
+    const [is_loaded, setIsLoaded] = useState(stored === null || stored.layout === null);
     const is_loaded_ref = useRef(is_loaded);
-    const following_research_ref = useRef(stored === null || stored.refused !== null || (stored.config === null && stored.layout === null));
+    const following_research_ref = useRef(stored === null || stored.layout === null);
     // why the saved config could not be checked, e.g. the engine's worker did not start
     const [load_error, setLoadError] = useState<string | null>(null);
-    // one that cannot be read at all is backed up at once, before the first save (never written when a newer site owns storage)
-    const [load_notice, setLoadNotice] = useState(() => {
-        if (stored?.refused) return refusedStartNotice(stored.refused, stored.text);
-        if (stored === null || stored.config !== null || stored.layout !== null) return null;
-        console.warn('Saved config in localStorage is not the form state, using defaults');
-        return initial_unsaved === null ? storage.backUpBuild(opened.active_id, stored.text) : 'Your saved build could not be loaded.';
-    });
+    const [load_notice, setLoadNotice] = useState(() => (stored?.refused ? refusedStartNotice(stored.refused, stored.text) : null));
+    /** Whether the page opened an empty build in place of one that it does not open */
+    const [started_in_place, setStartedInPlace] = useState(start_meta !== null);
+    const [refused_count, setRefusedCount] = useState(0);
+    const [conflict_check_failed, setConflictCheckFailed] = useState(0);
     const [conflict, setConflictState] = useState<ConflictState>(NO_CONFLICT);
     const [banner, setBanner] = useState<BuildSyncBanner>(() =>
         initial_unsaved === null ? { kind: 'none' } : { kind: 'not-saving', reason: initial_unsaved });
@@ -144,10 +98,25 @@ export function useOpenBuild(
     // before a commit (e.g. renameBuild during Undo) must not count as already shown to the user.
     const shown_conflict_ref = useRef<string | null>(null);
 
+    const readStoredStatus = useCallback(() => storedBuildStatus({
+        stored_text: storage.readBuild(id_ref.current),
+        stored_index: storage.readIndex(),
+        active_id: id_ref.current,
+        last_text: sync_ref.current.last_text,
+        was_deleted: sync_ref.current.deleted_elsewhere,
+    }), [storage]);
+
+    /** What the browser holds for the open build right now, to compare with later: its text, and whether it is deleted */
+    const storedNow = useCallback(() => JSON.stringify([id_ref.current, readStoredStatus().kind === 'gone', storage.readBuild(id_ref.current)]), [readStoredStatus, storage]);
+    const toldNow = useCallback(() => (isToldOnPage(readStoredStatus(), sync_ref.current, shown_conflict_ref.current) ? storedNow() : null), [readStoredStatus, storedNow]);
+    // What the last edit may replace: what was stored then, if the page had told of it. A save later than its edit writes only while that is still stored.
+    const edit_over_ref = useRef<string | null>(null);
+    const is_late_ref = useRef(false);
+
     const captureBuildMutation = useCallback((): BuildMutationSnapshot => ({
-        build_id: id_ref.current, revision: revision_ref.current, form: form_ref.current,
+        build_id: id_ref.current, revision: revision_ref.current, form: form_ref.current, stored: toldNow(),
         name: index_ref.current.builds.find(build => build.id === id_ref.current)?.name ?? null,
-    }), []);
+    }), [toldNow]);
     // each change of the build counts a revision; the rows and numbers that the worker reads from it are no change of it
     const matchesBuildMutation = useCallback((expected: BuildMutationSnapshot): boolean =>
         expected.build_id === id_ref.current && expected.revision === revision_ref.current, []);
@@ -166,6 +135,8 @@ export function useOpenBuild(
         // This callback runs once in the continuation, never in a replayable React updater.
         beforeCommit();
         following_research_ref.current = false;
+        edit_over_ref.current = expected.stored;
+        is_late_ref.current = true;
         form_ref.current = next;
         setCurrent({ id: expected.build_id, form: next, revision: ++revision_ref.current });
         clearPendingLoad('complete');
@@ -205,14 +176,6 @@ export function useOpenBuild(
         setBanner(next_banner);
     }, []);
 
-    const readStoredStatus = useCallback(() => storedBuildStatus({
-        stored_text: storage.readBuild(id_ref.current),
-        stored_index: storage.readIndex(),
-        active_id: id_ref.current,
-        last_text: sync_ref.current.last_text,
-        was_deleted: sync_ref.current.deleted_elsewhere,
-    }), [storage]);
-
     // once the page has raised its one-time not-saving banner (or a replacement said it), later edits never raise it again
     const told_not_saving_ref = useRef(initial_unsaved !== null);
     const noteNotSaving = useCallback((reason: UnsavedReason) => {
@@ -239,11 +202,11 @@ export function useOpenBuild(
         if (!failed && decision.notice === 'saved-again') notify({ text: SAVED_AGAIN_MESSAGE });
     }, [notify]);
 
-    /** The index to show: as given, with this tab's build kept while it is open here after another tab deleted it */
+    /** The index to show: as given, with this tab's build also when it is not listed: another tab deleted it, or there was no room */
     const showIndex = useCallback((next: LibraryIndex) => {
         const id = id_ref.current;
         const own = index_ref.current.builds.find((build) => build.id === id);
-        const shown = sync_ref.current.deleted_elsewhere && own && !next.builds.some((build) => build.id === id) ? upsertBuild(next, own) : next;
+        const shown = own && !next.builds.some((build) => build.id === id) ? upsertBuild(next, own) : next;
         index_ref.current = shown;
         setIndex(shown);
     }, []);
@@ -277,16 +240,15 @@ export function useOpenBuild(
         held_text_ref.current = null;
         shown_conflict_ref.current = null;
         sync_ref.current = { ...INITIAL_BUILD_SYNC, last_text: text };
+        if (text !== null) texts.noteOpen(next.id, text);
         saved_snapshot_ref.current = saved_snapshot;
         setBanner({ kind: 'none' });
         setCurrent({ ...next, revision });
         setConflict((state) => nextConflict(state, { kind: 'switched' }));
-    }, [setConflict, clearPendingLoad, emptyBuild]);
+    }, [setConflict, clearPendingLoad, emptyBuild, texts]);
 
     useEffect(() => {
-        if (stored === null || (stored.config === null && stored.layout === null)) {
-            return;
-        }
+        if (stored === null || stored.layout === null) return;
         const load = beginLoad();
         let alive = true;
         const complete = (apply: () => void) => {
@@ -301,38 +263,42 @@ export function useOpenBuild(
             if (load.intent !== load_intent_ref.current && pending_load_ref.current !== null) initial_completion_ref.current = finish;
             else finish();
         };
-        const opening = stored.layout !== null ? readSavedLayout(stored.layout)
-            : askEngine({ kind: 'saved-config', config: withSavedFormat(stored.text, stored.config!) }).then(answer => ({ form: checkedForm(answer), problem: answer.problem }));
-        opening.then(
-            (answer) => complete(() => {
-                const form = 'form' in answer ? answer.form : null;
-                if (form !== null) {
-                    // unless the config was replaced (imported or reset) in the meantime
-                    if (load.owner.form === default_config && commitBuildReplacement(load.owner, form, () => {})) {
-                        written_revision_ref.current = revision_ref.current;
-                        const saved_name = opened.index.builds.find(build => build.id === opened.active_id)?.name ?? null;
-                        saved_snapshot_ref.current = { serialized: serializeConfig(form), name: saved_name };
-                        following_research_ref.current = saved_name === null && isUntouchedLayout(form, emptyBuild());
-                    }
-                } else {
-                    console.warn('Saved config in localStorage is invalid, using defaults:', 'problem' in answer ? answer.problem : null);
-                    setLoadNotice(checkUnsaved() === null ? storage.backUpBuild(opened.active_id, stored.text) : 'Your saved build could not be loaded.');
-                }
-                is_loaded_ref.current = true;
-                setIsLoaded(true);
-            }),
-            (e) => complete(() => {
-                console.warn('Failed to check the config from localStorage:', e);
-                setLoadError(e instanceof Error ? e.message : 'Failed to check the saved build');
-            }),
-        );
+        const { active_id } = opened;
+        void texts.check(active_id, stored.text).then(answer => complete(() => {
+            if (answer.kind === 'failed') {
+                console.warn('Failed to read the saved build:', answer.problem);
+                setLoadError(answer.problem);
+                return;
+            }
+            if (answer.kind === 'refused') {
+                // its text stays under its id, and the empty build is saved under a new one from its first edit on
+                const meta = newBuildMeta(crypto.randomUUID(), default_config, null, Date.now());
+                show({ id: meta.id, form: default_config }, null);
+                written_revision_ref.current = revision_ref.current;
+                if (!commitIndex((saved) => upsertBuild(saved, meta))) showIndex(upsertBuild(index_ref.current, meta));
+                setStartedInPlace(true);
+                setLoadNotice(refusedStartNotice(answer.refusal, stored.text));
+                return;
+            }
+            // unless the build was replaced (imported or reset) in the meantime
+            if (load.owner.form === default_config && commitBuildReplacement(load.owner, answer.form, () => {})) {
+                texts.noteOpen(active_id, stored.text);
+                written_revision_ref.current = revision_ref.current;
+                is_late_ref.current = false;
+                const saved_name = opened.index.builds.find(build => build.id === active_id)?.name ?? null;
+                saved_snapshot_ref.current = { serialized: serializeConfig(answer.form), name: saved_name };
+                following_research_ref.current = saved_name === null && isUntouchedLayout(answer.form, emptyBuild());
+            }
+            is_loaded_ref.current = true;
+            setIsLoaded(true);
+        }));
         return () => {
             alive = false;
             initial_completion_ref.current = null;
         };
-    }, [stored, default_config, opened.active_id, opened.index.builds, checkUnsaved, storage, beginLoad, matchesBuildMutation, commitBuildReplacement, emptyBuild]);
+    }, [stored, default_config, opened, texts, beginLoad, matchesBuildMutation, commitBuildReplacement, show, commitIndex, showIndex, emptyBuild]);
 
-    // the empty form build opened in place of a refused one is listed in the index at once (the list shown has it)
+    // the empty build opened in place of a refused one is listed in the index at once (the list shown has it)
     useEffect(() => {
         if (start_meta === null || checkUnsaved() !== null) return;
         storage.writeIndex(upsertBuild(storage.readIndex() ?? opened.index, start_meta));
@@ -343,25 +309,78 @@ export function useOpenBuild(
         storage.rememberTabBuild(current.id);
     }, [current.id, storage]);
 
-    /** Saves `text` for `id`, updates the index if needed, and removes newly written text when listing a gone build fails. */
-    const saveTextAndIndex = useCallback((id: string, text: string, decision: BuildSyncDecision, writeIndex: (outcome: 'written' | 'unchanged') => boolean): boolean => {
+    /** The key of the open build holds a text that is not this page's to replace: the open build goes on under a new id, and that text stays */
+    const moveToNewId = useCallback((text: string, name: string | null): boolean => {
+        // the list can be out of reach since the edit: the build stays on the page, which says that it is not saved
+        const unsaved = checkUnsaved();
+        if (unsaved !== null) {
+            raiseNotSavingOnce(unsaved);
+            return false;
+        }
+        const old_id = id_ref.current;
+        const own = index_ref.current.builds.find((build) => build.id === old_id) ?? newBuildMeta(old_id, form_ref.current, null, Date.now());
+        const meta = newBuildMeta(crypto.randomUUID(), form_ref.current, name, Date.now());
+        const written = texts.write(meta.id, text) === 'written';
+        const keepOld = (saved: LibraryIndex) => (saved.builds.some((build) => build.id === old_id) ? saved : upsertBuild(saved, own));
+        if (!written || !commitIndex((saved) => upsertBuild(keepOld(saved), meta))) {
+            if (written) texts.remove(meta.id);
+            applySync(decideBuildSync(sync_ref.current, readStoredStatus(), { kind: 'edit', text }), true);
+            return false;
+        }
+        id_ref.current = meta.id;
+        written_revision_ref.current = revision_ref.current;
+        held_text_ref.current = null;
+        saved_snapshot_ref.current = { serialized: text, name };
+        sync_ref.current = { ...INITIAL_BUILD_SYNC, last_text: text };
+        setConflict(() => NO_CONFLICT);
+        setCurrent({ id: meta.id, form: form_ref.current, revision: revision_ref.current });
+        notify({ severity: 'info', text: savedAsNewMessage(buildTitles(index_ref.current.builds).get(meta.id) ?? UNTITLED_BUILD) });
+        return true;
+    }, [texts, checkUnsaved, raiseNotSavingOnce, commitIndex, applySync, readStoredStatus, setConflict, notify]);
+
+    /** Tries the last edit again */
+    const saveLate = useCallback(() => {
+        is_late_ref.current = true;
+        written_revision_ref.current = null;
+        setCurrent((now) => ({ ...now }));
+    }, []);
+    const takeAnswer = useCallback(({ id, text }: OtherTabText, kind: CheckedText['kind'], edit_waits: boolean) => {
+        if (id_ref.current !== id) return;
+        // the answer is for this text alone: what another tab did since has a warning and an answer of its own
+        const now = conflict_ref.current;
+        if (now.status === 'none' || now.text !== text || newerTextOf(readStoredStatus()) !== text) return;
+        if (kind === 'failed') { if (edit_waits) setConflictCheckFailed((count) => count + 1); return; }
+        if (kind !== 'refused') return kind === 'ok' && edit_waits ? saveLate() : undefined;
+        setConflict(() => ({ ...now, unreadable: true }));
+        if (sync_ref.current.unsaved_edit) moveToNewId(serializeConfig(form_ref.current), index_ref.current.builds.find((build) => build.id === id)?.name ?? null);
+    }, [readStoredStatus, saveLate, setConflict, moveToNewId]);
+    const waitForAnswer = useOtherTabText({ texts, id: current.id, conflict, is_loaded, onAnswer: takeAnswer });
+
+    /** Saves `text` for `id`, updates the index if needed, and removes newly written text when listing a gone build fails. `name`: of the build, if it has to move to a new id. */
+    const saveTextAndIndex = useCallback((id: string, text: string, name: string | null, decision: BuildSyncDecision, writeIndex: (outcome: 'written' | 'unchanged') => boolean): boolean => {
         if (checkUnsaved() !== null) return false;
         if (decision.write === 'none') {
             applySync(decision, false);
             return true;
         }
         const prev_text = storage.readBuild(id);
-        const outcome = storage.saveBuild(id, text);
+        const outcome = texts.write(id, text);
+        const { conflict: told } = sync_ref.current;
+        if (outcome === 'unknown' && told.status !== 'none') {
+            // the page said that this edit saves over the other tab's text, which it does once the reader answers that it opens
+            sync_ref.current = { ...sync_ref.current, unsaved_edit: true };
+            setConflict((state) => state);
+            waitForAnswer({ id, text: told.text });
+            return false;
+        }
+        if (outcome === 'kept' || outcome === 'unknown') return moveToNewId(text, name);
         if (outcome === 'failed') {
             applySync(decision, true);
             return false;
         }
         if (!writeIndex(outcome)) {
             // Undo the text write this try made so storage matches before; if rollback fails too, nothing more to do.
-            if (outcome === 'written') {
-                if (prev_text === null) storage.removeBuild(id);
-                else storage.saveBuild(id, prev_text);
-            }
+            if (outcome === 'written') texts.takeBack(id, prev_text);
             applySync(decision, true);
             return false;
         }
@@ -369,12 +388,14 @@ export function useOpenBuild(
         saved_snapshot_ref.current = { serialized: text, name: saved_name };
         applySync(decision, false);
         return true;
-    }, [storage, checkUnsaved, applySync]);
+    }, [storage, texts, checkUnsaved, applySync, moveToNewId, setConflict, waitForAnswer]);
 
     // Save the build to its own key whenever it changes, once the saved one is loaded; text equal to what is saved is
     // not written again (one less write, and no storage event in the other tabs).
     useEffect(() => {
         if (!is_loaded) return;
+        const is_late = is_late_ref.current;
+        is_late_ref.current = false;
         const unsaved = checkUnsaved();
         if (unsaved !== null) {
             // keep the title in memory in step with the build on screen (for Save build file), writing nothing to storage
@@ -391,6 +412,17 @@ export function useOpenBuild(
             if (status.kind !== 'same' || sync_ref.current.last_text === text) return;
         }
         written_revision_ref.current = current.revision;
+        const own = index_ref.current.builds.find((build) => build.id === current.id);
+        if (texts.isRefused(current.id)) {
+            moveToNewId(text, own?.name ?? null);
+            return;
+        }
+        if (is_late && storedNow() !== edit_over_ref.current) {
+            // another tab saved or deleted the build since the edit, which stays on the page until the user edits again
+            applySync(decideBuildSync({ ...sync_ref.current, storage_full: false, unsaved_edit: true }, status, { kind: 'nothing', form_text: text }), false);
+            return;
+        }
+        if (!is_late) edit_over_ref.current = toldNow();
         if (held_text_ref.current === text && status.kind !== 'gone' && sync_ref.current.conflict.status !== 'none') return;
         const sync = sync_ref.current;
         // Only a conflict banner already shown on the page counts as warned; one raised synchronously
@@ -400,18 +432,20 @@ export function useOpenBuild(
             : sync;
         const decision = decideBuildSync(sync_for_edit, status, { kind: 'edit', text });
         held_text_ref.current = decision.write === 'none' ? text : null;
-        const own = index_ref.current.builds.find((build) => build.id === current.id);
         const item = current.form.setpoint.item;
-        saveTextAndIndex(current.id, text, decision, (outcome) => {
+        saveTextAndIndex(current.id, text, own?.name ?? null, decision, (outcome) => {
             if (status.kind === 'gone') {
                 const meta = own ? { ...own, item } : newBuildMeta(current.id, current.form, null, Date.now());
                 return commitIndex((saved) => upsertBuild(saved, meta), { force: true });
             }
+            // opened while the list could not be saved
+            const is_listed = storage.readIndex()?.builds.some((build) => build.id === current.id) ?? true;
+            if (own && !is_listed) return commitIndex((saved) => upsertBuild(saved, { ...own, item }));
             return outcome === 'unchanged' || !own || sameItem(own.item, item)
                 ? true
                 : commitIndex((saved) => setBuildItem(saved, current.id, item));
         });
-    }, [current, is_loaded, checkUnsaved, showIndex, raiseNotSavingOnce, readStoredStatus, applySync, saveTextAndIndex, commitIndex]);
+    }, [current, is_loaded, storage, texts, checkUnsaved, showIndex, raiseNotSavingOnce, readStoredStatus, storedNow, toldNow, applySync, moveToNewId, saveTextAndIndex, commitIndex]);
 
     // Runs after the save effect so a conflict banner only counts as warned once committed to the page.
     useEffect(() => {
@@ -470,40 +504,20 @@ export function useOpenBuild(
     const dismissLoadNotice = useCallback(() => setLoadNotice(null), []);
 
     /** Read and check a saved build; stale requests have no visible or storage side effects. */
-    const loadBuild = useCallback(async function loadBuild(id: string, current: () => boolean): Promise<{ form: ConfigFormData; text: string | null } | null> {
+    const loadBuild = useCallback(async function loadBuild(id: string, current: () => boolean): Promise<LoadedBuild> {
         const text = storage.readBuild(id);
-        if (text === null) {
-            if (storage.unsavedReason() === 'blocked') {
-                checkUnsaved();
-                if (current()) notify({ severity: 'warning', text: CANNOT_READ_BUILD_MESSAGE });
-                return null;
-            }
-            // listed but never saved: a new build is saved on its first change
-            return { form: emptyBuild(), text: null };
-        }
-        // not read for its format or a removed setting: kept as it is, never backed up or saved over
-        const format = savedFormatProblem(text);
-        if (format !== null) {
-            if (current()) setLoadNotice(refusedOpenNotice(format, text));
-            return null;
-        }
-        const checked = await checkSavedText(text, 'not the form state', 'the check failed');
-        if (!current()) return null;
+        // listed but never saved: a new build is saved on its first change
+        if (text === null) return storage.unsavedReason() === 'blocked' ? { kind: 'blocked' } : { kind: 'ok', form: emptyBuild(), text: null };
+        const checked = await texts.check(id, text);
+        if (!current()) return { kind: 'gone' };
         // another tab saved or deleted it meanwhile: this answer is of an earlier build
         const saved = storage.readBuild(id);
-        if (saved === null) return null;
+        if (saved === null) return { kind: 'gone' };
         if (saved !== text) return loadBuild(id, current);
-        if (checked.kind === 'refused') {
-            setLoadNotice(refusedOpenNotice(checked.refused, text));
-            return null;
-        }
-        if (checked.kind === 'invalid') {
-            console.warn('A saved build cannot be loaded:', checked.problem);
-            setLoadNotice(checkUnsaved() === null ? storage.backUpBuild(id, text) : 'Your saved build could not be loaded.');
-            return null;
-        }
-        return { form: checked.form, text };
-    }, [storage, checkUnsaved, notify, emptyBuild]);
+        // kept as it is, and listed with what the user can do
+        if (checked.kind === 'refused') setRefusedCount((count) => count + 1);
+        return checked.kind === 'failed' ? checked : { ...checked, text };
+    }, [storage, texts, emptyBuild]);
 
     const ownMeta = useCallback((): BuildMeta => {
         const id = id_ref.current;
@@ -526,6 +540,7 @@ export function useOpenBuild(
         } else if (storage.readBuild(id_ref.current) === text) {
             // Another tab on the same untouched draft already saved this exact followed research: adopt it with no conflict.
             sync_ref.current = { ...sync_ref.current, last_text: text };
+            texts.noteOpen(id_ref.current, text);
             saved_snapshot_ref.current = { serialized: text, name: null };
             if (conflict_ref.current.status !== 'none' && conflict_ref.current.text === text) {
                 setConflict(() => NO_CONFLICT);
@@ -533,7 +548,7 @@ export function useOpenBuild(
         }
         form_ref.current = next;
         setCurrent({ id: id_ref.current, form: next, revision: revision_ref.current });
-    }, [ownMeta, unsavedReason, storage, setConflict]);
+    }, [ownMeta, unsavedReason, storage, texts, setConflict]);
 
     const hasUnsavedBuild = useCallback((): boolean => {
         if (unsavedReason() === null) return false;
@@ -555,13 +570,23 @@ export function useOpenBuild(
     const openBuild = useCallback(async (id: string, beforeApply?: () => void) => {
         const load = beginLoad(true);
         const loaded = await loadBuild(id, () => isCurrentLoad(load));
-        if (loaded === null || !isCurrentLoad(load)) { finishLoad(load); return false; }
+        if (!isCurrentLoad(load)) { finishLoad(load); return false; }
+        if (loaded.kind !== 'ok') {
+            if (loaded.kind === 'refused') setLoadNotice(refusedOpenNotice(loaded.refusal, loaded.text));
+            else if (loaded.kind === 'failed') setLoadNotice(uncheckedBuildNotice(loaded.problem));
+            else if (loaded.kind === 'blocked') {
+                checkUnsaved();
+                notify({ severity: 'warning', text: CANNOT_READ_BUILD_MESSAGE });
+            }
+            finishLoad(load);
+            return false;
+        }
         const saved_name = (storage.readIndex() ?? index_ref.current).builds.find(build => build.id === id)?.name ?? null;
         beforeApply?.();
         show({ id, form: loaded.form }, loaded.text, loaded.text === null ? null : { serialized: serializeConfig(loaded.form), name: saved_name });
         commitIndex((saved) => touchBuild(saved, id, Date.now()));
         return true;
-    }, [beginLoad, isCurrentLoad, finishLoad, loadBuild, storage, show, commitIndex]);
+    }, [beginLoad, isCurrentLoad, finishLoad, loadBuild, storage, show, commitIndex, checkUnsaved, notify]);
 
     const addSavedBuild = useCallback((form: ConfigFormData, name: string | null) => {
         // the last changes of the open build are on the page alone while the storage is full
@@ -569,19 +594,19 @@ export function useOpenBuild(
         const previous_id = id_ref.current;
         const meta = newBuildMeta(crypto.randomUUID(), form, name, Date.now());
         const text = serializeConfig(form);
-        if (storage.saveBuild(meta.id, text) === 'failed') return null;
+        if (texts.write(meta.id, text) !== 'written') return null;
         const base = storage.readIndex() ?? (sync_ref.current.deleted_elsewhere ? removeBuild(index_ref.current, previous_id) : index_ref.current);
         storage.writeIndex(upsertBuild(base, meta));
         const listed = storage.readIndex();
         if (!listed?.builds.some(build => build.id === meta.id)) {
-            storage.removeBuild(meta.id);
+            texts.remove(meta.id);
             return null;
         }
         const previous_stays = listed.builds.some(build => build.id === previous_id);
         show({ id: meta.id, form }, text, { serialized: text, name: meta.name });
         showIndex(listed);
         return { meta, previous_stays };
-    }, [checkUnsaved, storage, show, showIndex]);
+    }, [checkUnsaved, storage, texts, show, showIndex]);
 
     const saveInPlace = useCallback((form: ConfigFormData): ReturnType<BuildLibrary['saveInPlace']> => {
         if (checkUnsaved() !== null) return 'saved';
@@ -590,20 +615,19 @@ export function useOpenBuild(
         const status = readStoredStatus();
         if (newerTextOf(status) !== null) return 'newer';
         const decision = decideBuildSync(sync_ref.current, status, { kind: 'edit', text });
-        if (storage.saveBuild(id, text) === 'failed') return 'failed';
+        const outcome = texts.write(id, text);
+        if (outcome === 'kept' || outcome === 'unknown') return 'newer';
+        if (outcome === 'failed') return 'failed';
         const own = index_ref.current.builds.find((build) => build.id === id) ?? newBuildMeta(id, form, null, Date.now());
         if (!commitIndex((saved) => upsertBuild(saved, { ...(saved.builds.find((build) => build.id === id) ?? own), item }))) {
             // only this text is taken back, never one that another tab saved over it
-            if (storage.readBuild(id) === text) {
-                if (before === null) storage.removeBuild(id);
-                else storage.saveBuild(id, before);
-            }
+            if (storage.readBuild(id) === text) texts.takeBack(id, before);
             return 'failed';
         }
         saved_snapshot_ref.current = { serialized: text, name: index_ref.current.builds.find(build => build.id === id)?.name ?? own.name };
         applySync(decision, false);
         return 'saved';
-    }, [checkUnsaved, storage, readStoredStatus, commitIndex, applySync]);
+    }, [checkUnsaved, storage, texts, readStoredStatus, commitIndex, applySync]);
 
     const duplicateBuild = useCallback(() => {
         const source = ownMeta();
@@ -625,90 +649,101 @@ export function useOpenBuild(
             return true;
         }
         const form_text = serializeConfig(form_ref.current);
+        // the row goes on with the other tab's text, so the new name is not for it
+        if (texts.isRefused(own.id)) return moveToNewId(form_text, name);
         const decision = decideBuildSync(sync_ref.current, readStoredStatus(), { kind: 'rename', form_text });
         if (decision.write === 'text-then-index') {
             // the item too: an edit that could not be saved never reached the list
             const { item } = form_ref.current.setpoint;
-            return saveTextAndIndex(own.id, form_text, decision, () => commitIndex((saved) =>
+            return saveTextAndIndex(own.id, form_text, name, decision, () => commitIndex((saved) =>
                 upsertBuild(saved, { ...(saved.builds.find((build) => build.id === own.id) ?? own), name, item }), { force: true }));
         }
         const ok = commitIndex((saved) => renameIndexBuild(saved, own.id, name));
         if (ok && saved_snapshot_ref.current !== null) saved_snapshot_ref.current = { ...saved_snapshot_ref.current, name };
         applySync(decision, !ok);
         return ok;
-    }, [ownMeta, checkUnsaved, showIndex, readStoredStatus, saveTextAndIndex, commitIndex, applySync]);
+    }, [ownMeta, texts, checkUnsaved, showIndex, readStoredStatus, moveToNewId, saveTextAndIndex, commitIndex, applySync]);
 
-    const deleteBuild = useCallback(async (beforeApply?: () => void) => {
+    const deleteBuild = useCallback(async (beforeApply?: (other_stays: boolean) => void) => {
         const load = beginLoad(true);
-        const deleted = ownMeta();
-        const next = mostRecent(index_ref.current, deleted.id);
+        const deleted = ownMeta(), at_press = storage.readBuild(deleted.id);
         // the next build is checked before anything goes, so the page never shows a build that is no longer saved
-        const loaded = next ? await loadBuild(next.id, () => isCurrentLoad(load)) : null;
+        let next: BuildMeta | null = null, loaded: LoadedBuild | null = null;
+        for (const build of byRecency(index_ref.current.builds)) {
+            if (build.id === deleted.id) continue;
+            loaded = await loadBuild(build.id, () => isCurrentLoad(load));
+            if (!isCurrentLoad(load)) { finishLoad(load); return null; }
+            if (loaded.kind === 'blocked') break;
+            if (loaded.kind !== 'ok') continue;
+            next = build;
+            break;
+        }
         if (!isCurrentLoad(load)) { finishLoad(load); return null; }
-        beforeApply?.();
-        if (checkUnsaved() === null) storage.removeBuild(deleted.id);
+        // a text that another tab saved here since the press, or that is not known to open, stays with its row
+        const is_other = !texts.isOurs(deleted.id) || (storage.readBuild(deleted.id) !== at_press && !texts.isOwn(deleted.id));
+        beforeApply?.(checkUnsaved() === null && is_other);
+        const is_gone = checkUnsaved() !== null || (!is_other && texts.remove(deleted.id));
+        const withoutDeleted = (saved: LibraryIndex) => (is_gone ? removeBuild(saved, deleted.id) : saved);
         const now = Date.now();
-        if (next && loaded) {
-            show({ id: next.id, form: loaded.form }, loaded.text, loaded.text === null ? null : { serialized: serializeConfig(loaded.form), name: next.name });
-            commitIndex((saved) => touchBuild(removeBuild(saved, deleted.id), next.id, now));
+        if (next !== null && loaded?.kind === 'ok') {
+            const { id, name } = next;
+            show({ id, form: loaded.form }, loaded.text, loaded.text === null ? null : { serialized: serializeConfig(loaded.form), name });
+            commitIndex((saved) => touchBuild(withoutDeleted(saved), id, now));
             return { deleted, made_id: null };
         }
         const form = emptyBuild();
         const meta = newBuildMeta(crypto.randomUUID(), form, null, now);
         show({ id: meta.id, form }, null);
-        commitIndex((saved) => upsertBuild(removeBuild(saved, deleted.id), meta));
+        commitIndex((saved) => upsertBuild(withoutDeleted(saved), meta));
         return { deleted, made_id: meta.id };
-    }, [beginLoad, isCurrentLoad, finishLoad, ownMeta, loadBuild, checkUnsaved, storage, show, commitIndex, emptyBuild]);
+    }, [beginLoad, isCurrentLoad, finishLoad, ownMeta, loadBuild, checkUnsaved, storage, texts, show, commitIndex, emptyBuild]);
 
-    const addBuild = useCallback((form: ConfigFormData, name: string | null, options?: { replace_id?: string }) => {
-        const previous = ownMeta();
-        const previous_last_text = sync_ref.current.last_text;
-        const now = Date.now();
-        const replaced = options?.replace_id ? index_ref.current.builds.find((build) => build.id === options.replace_id) : undefined;
-        const meta = { ...newBuildMeta(replaced?.id ?? crypto.randomUUID(), form, name, now), createdAt: replaced?.createdAt ?? now };
-        show({ id: meta.id, form }, replaced?.id === id_ref.current ? previous_last_text : null);
-        commitIndex((saved) => upsertBuild(saved, meta));
-        return { id: meta.id, previous, last_text: previous_last_text };
-    }, [ownMeta, show, commitIndex]);
-
-    const restore = useCallback(({ meta, form, remove_id, last_text }: { meta: BuildMeta; form: ConfigFormData; remove_id?: string; last_text?: string | null }) => {
+    const restore = useCallback(({ meta: before, form, remove_id }: { meta: BuildMeta; form: ConfigFormData; remove_id?: string }) => {
         const unsaved = checkUnsaved() !== null;
-        if (!unsaved && remove_id !== undefined) storage.removeBuild(remove_id);
+        // the build that was made in its place goes, unless another tab saved there
+        const is_removed = !unsaved && remove_id !== undefined && texts.isOwn(remove_id) && texts.remove(remove_id);
+        // a text that does not open was saved under its id since: that one stays, and this build comes back under a new id
+        const meta = !unsaved && texts.isRefused(before.id) ? { ...before, id: crypto.randomUUID(), createdAt: Date.now() } : before;
         const stored_text = unsaved ? null : storage.readBuild(meta.id);
         const form_text = serializeConfig(form);
-        // Compare storage against what this tab last read or wrote for `meta.id` (not `form_text`),
+        // Compare storage against what this tab last read or wrote for `meta.id` (not `form_text`, and nothing once another build is open),
         // so an unsaved local edit after full storage is not mistaken for another tab's save.
-        const known_text = remove_id === undefined ? sync_ref.current.last_text : (last_text ?? null);
+        const known_text = before.id === id_ref.current ? sync_ref.current.last_text : null;
         const other_tab_saved = !unsaved && stored_text !== null && stored_text !== form_text && stored_text !== known_text;
         show({ id: meta.id, form }, other_tab_saved ? form_text : stored_text, !unsaved && !other_tab_saved && stored_text === form_text ? { serialized: form_text, name: meta.name } : null);
         commitIndex((saved) => {
-            const without_added = remove_id === undefined ? saved : removeBuild(saved, remove_id);
+            const without_added = remove_id !== undefined && (unsaved || is_removed) ? removeBuild(saved, remove_id) : saved;
             const existing = other_tab_saved ? without_added.builds.find((build) => build.id === meta.id) : undefined;
             return upsertBuild(without_added, { ...(existing ?? meta), openedAt: Date.now() });
         });
         if (other_tab_saved) {
-            const action = known_text !== null && form_text !== known_text
-                ? { kind: 'edit' as const, text: form_text }
-                : { kind: 'nothing' as const, form_text };
-            applySync(decideBuildSync(sync_ref.current, readStoredStatus(), action), false);
+            // what only this page has is an edit that is not saved, so the build stays open until it is
+            const action = form_text === known_text ? { kind: 'nothing' as const, form_text } : { kind: 'edit' as const, text: form_text };
+            const decision = decideBuildSync(sync_ref.current, readStoredStatus(), action);
+            // nothing is written here: a build to write is one that the full storage could not list again
+            applySync(decision, decision.write !== 'none');
         }
-    }, [checkUnsaved, storage, show, commitIndex, applySync, readStoredStatus]);
+    }, [checkUnsaved, storage, texts, show, commitIndex, applySync, readStoredStatus]);
+
+    const closeConflict = useCallback(() => { if (!sync_ref.current.unsaved_edit) setConflict((state) => nextConflict(state, { kind: 'closed' })); }, [setConflict]);
 
     const loadOtherTabVersion = useCallback(async (beforeApply: () => void) => {
         const episode = conflict_ref.current;
         if (episode.status === 'none') return false;
+        // pressing Load gives up the edit's pending wait so a late answer does not overwrite what the user chose to load
+        waitForAnswer(null);
         const load = beginLoad(true);
         const id = id_ref.current;
-        const checked = await checkSavedText(episode.text, 'It is not a build.', 'The check failed.');
-        // the click that starts this load also closes the notice, which ends the episode: only a newer save raises another
+        const checked = await texts.check(id, episode.text);
+        // the click that starts this load also closes the notice; only a newer save raises another
         const now = conflict_ref.current;
         if (!isCurrentLoad(load) || (now !== episode && now.status !== 'none')) { finishLoad(load); return false; }
         if (checked.kind !== 'ok') {
-            setConflict((state) => nextConflict(state, { kind: 'closed' }));
-            // the build is open here, so the list does not offer the refused text, and the next edit saves over it
+            closeConflict();
+            // the build is open here, so the list does not offer the other text until the next edit moves this build to a new id
             const file_name = buildFileName(buildTitles(index_ref.current.builds).get(id) ?? UNTITLED_BUILD);
-            notify({ severity: 'error', text: otherTabProblemMessage(checked.problem), ...(checked.kind === 'refused' && {
-                action: { label: REFUSED_BUILD_DOWNLOAD, onClick: () => downloadText(episode.text, file_name) },
+            notify({ severity: 'error', text: otherTabProblemMessage(checked.kind === 'refused' ? otherTabRefusal(checked.refusal, episode.text) : checked.problem), ...(checked.kind === 'refused' && {
+                action: { label: REFUSED_BUILD_DOWNLOAD, onClick: () => downloadText(storage.readBuild(id) ?? episode.text, file_name) },
             }) });
             finishLoad(load);
             return false;
@@ -717,63 +752,28 @@ export function useOpenBuild(
         show({ id, form: checked.form }, episode.text, { serialized: serializeConfig(checked.form), name: ownMeta().name });
         setConflict((state) => nextConflict(state, { kind: 'loaded' }));
         return true;
-    }, [beginLoad, isCurrentLoad, finishLoad, notify, setConflict, show, ownMeta]);
+    }, [waitForAnswer, beginLoad, isCurrentLoad, finishLoad, notify, closeConflict, setConflict, show, ownMeta, storage, texts]);
 
-    const closeConflict = useCallback(() => setConflict((state) => nextConflict(state, { kind: 'closed' })), [setConflict]);
-
-    // the listed builds whose saved text is not read for its format; read again whenever the list changes
-    const refused = useMemo(() => {
-        const found = new Map<string, RefusedBuild>();
-        for (const build of index.builds) {
-            if (build.id === current.id) continue;
-            const text = storage.readBuild(build.id);
-            const problem = text === null ? null : savedFormatProblem(text);
-            if (text !== null && problem !== null) found.set(build.id, { problem, text });
-        }
-        return found;
-    }, [index.builds, current.id, storage]);
-
-    const removeRefused = useCallback((id: string) => {
-        if (id === id_ref.current || checkUnsaved() !== null) return;
-        storage.removeBuild(id);
-        commitIndex((saved) => removeBuild(saved, id));
-    }, [checkUnsaved, storage, commitIndex]);
+    const canSave = useCallback(() => checkUnsaved() === null, [checkUnsaved]);
+    /** What did not fit before is saved now */
+    const saveAgain = useCallback(() => { if (sync_ref.current.storage_full) saveLate(); }, [saveLate]);
+    const { builds, refused, readSaved, removeRefused, putBackRefused } = useRefusedBuilds({
+        storage, texts, builds: index.builds, current_id: current.id, found_count: refused_count, canSave, commitIndex, onRoom: saveAgain,
+    });
 
     const current_meta = useMemo(
         () => index.builds.find((build) => build.id === current.id) ?? newBuildMeta(current.id, current.form, null, 0),
         [index.builds, current.id, current.form],
     );
     const library = useMemo((): BuildLibrary => ({
-        builds: index.builds,
-        writable,
-        unsaved_reason,
-        unsavedReason,
-        noteNotSaving,
-        hasUnsavedBuild,
-        current_id: current.id,
-        current_meta,
-        openBuild,
-        addSavedBuild,
-        saveInPlace,
-        duplicateBuild,
-        renameBuild,
-        deleteBuild,
-        addBuild,
-        restore,
-        refused,
-        removeRefused,
-        isEditHeld,
-        hasOtherTabChange,
-        isDeletedElsewhere,
-        banner,
-        conflict,
-        loadOtherTabVersion,
-        retireLoad,
-        closeConflict,
-    }), [index.builds, writable, unsaved_reason, unsavedReason, noteNotSaving, hasUnsavedBuild, current.id, current_meta, openBuild, addSavedBuild, saveInPlace, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, isEditHeld, hasOtherTabChange, isDeletedElsewhere, banner, conflict, loadOtherTabVersion, retireLoad, closeConflict]);
+        builds, writable, unsaved_reason, unsavedReason, noteNotSaving, hasUnsavedBuild, current_id: current.id, current_meta,
+        openBuild, addSavedBuild, saveInPlace, duplicateBuild, renameBuild, deleteBuild, restore,
+        refused, readSaved, removeRefused, putBackRefused,
+        isEditHeld, hasOtherTabChange, isDeletedElsewhere, banner, conflict, conflict_check_failed, loadOtherTabVersion, retireLoad, closeConflict,
+    }), [builds, writable, unsaved_reason, unsavedReason, noteNotSaving, hasUnsavedBuild, current.id, current_meta, openBuild, addSavedBuild, saveInPlace, duplicateBuild, renameBuild, deleteBuild, restore, refused, readSaved, removeRefused, putBackRefused, isEditHeld, hasOtherTabChange, isDeletedElsewhere, banner, conflict, conflict_check_failed, loadOtherTabVersion, retireLoad, closeConflict]);
 
     return {
         config: current.form, setConfig, resetConfig, followResearch, readAgain, captureBuildMutation, commitBuildReplacement,
-        is_loaded, load_error, unchecked, load_notice, dismissLoadNotice, library,
+        is_loaded, load_error, unchecked, load_notice, dismissLoadNotice, started_in_place, library,
     };
 }

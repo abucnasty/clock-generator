@@ -1,17 +1,15 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
-import { ConfigSchema, type LayoutBuild } from 'clock-generator/browser';
+import type { LayoutBuild } from 'clock-generator/browser';
 import { itemRef } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
-import grenadeSample from 'clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
 import { core_assets } from '@/test/coreWasm';
 import { cableLayout, layoutBuildOfEntities, seedLayoutBuild } from '@/test/layoutBuild';
 import { pointerHits } from '@/test/pointerHits';
-import { encodeShareLink } from '@/test/shareLink';
 import {
     buildKey,
     CHANGED_ELSEWHERE_MESSAGE,
@@ -23,7 +21,6 @@ import {
     NEW_BUILD_NOT_SAVED_MESSAGE,
     PREVIOUS_DELETED_MESSAGE,
     PREVIOUS_STAYS_MESSAGE,
-    STORAGE_FULL_MESSAGE,
     TAB_BUILD_KEY,
     type LibraryIndex,
 } from '@/utils/buildLibrary';
@@ -184,7 +181,7 @@ function saveFromOtherTab(id: string, told: boolean): string {
     return tab_a_text;
 }
 
-type WayIn = 'paste' | 'file-layout' | 'example-layout' | 'shared' | 'card-layout';
+type WayIn = 'paste' | 'file-layout' | 'example-layout' | 'card-layout';
 
 async function runWayIn(way: WayIn) {
     if (way === 'paste') {
@@ -216,18 +213,6 @@ async function runWayIn(way: WayIn) {
         await waitFor(() => expect((document.getElementById('target-items-per-second') as HTMLInputElement)?.value).toBe('4'), SLOW);
         return;
     }
-    if (way === 'shared') {
-        const parsed = ConfigSchema.parse(JSON.parse(grenadeSample));
-        const link = await encodeShareLink({ name: 'Shared Grenade', config: parsed }, '');
-        act(() => {
-            window.history.replaceState(null, '', link);
-            window.dispatchEvent(new HashChangeEvent('hashchange'));
-        });
-        const dialog = await screen.findByRole('dialog', {}, SLOW);
-        await click(within(dialog).getByRole('button', { name: 'Open build' }));
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
-        return;
-    }
     // card-layout: open Getting started when the intro card is not already shown
     if (!screen.queryByRole('button', { name: 'Build by hand' })) {
         await click(header().getByLabelText('More options'));
@@ -250,7 +235,7 @@ afterEach(() => {
 });
 
 const OTHER_TAB_CASES: readonly { way: WayIn; told: boolean }[] =
-    (['paste', 'file-layout', 'example-layout', 'shared', 'card-layout'] as const).flatMap(way =>
+    (['paste', 'file-layout', 'example-layout', 'card-layout'] as const).flatMap(way =>
         ([true, false] as const).map(told => ({ way, told })),
     );
 
@@ -270,16 +255,17 @@ describe('do not overwrite another tab build when an untouched build is replaced
         expect(messageText()).toContain(PREVIOUS_STAYS_MESSAGE);
     });
 
-    it('keeps another tab save intact even when pressing Undo after opening a shared link', async () => {
-        const saved_id = 'shared-undo-base';
+    it('keeps another tab save intact even when pressing Undo of Delete build', async () => {
+        const saved_id = 'undo-base';
         seedLayoutBuild(gear_build, { id: saved_id, name: 'Original' });
         await mountApp();
         expect(activeBuildId()).toBe(saved_id);
 
-        await runWayIn('shared');
+        await click(header().getByRole('button', { name: /Build: Original/ }));
+        await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Delete build'));
         await waitFor(() => expect(activeBuildId()).not.toBe(saved_id), SLOW);
 
-        // Another tab edits and saves `saved_id` while the shared link is open in this tab
+        // Another tab edits and saves `saved_id` after this tab deleted it
         const tab_a_text = saveFromOtherTab(saved_id, false);
 
         // Pressing Undo returns to `saved_id` without overwriting Tab A's saved bytes or index entry
@@ -293,7 +279,7 @@ describe('do not overwrite another tab build when an untouched build is replaced
         expect(index.builds.find(b => b.id === saved_id)?.item?.name).toBe('steel-plate');
     });
 
-    it.each(['paste', 'file-layout', 'example-layout', 'shared'] as const)(
+    it.each(['paste', 'file-layout', 'example-layout'] as const)(
         'without another tab save, %s still replaces an untouched Layout build in place with Undo',
         async (way) => {
             const start_id = await setupUntouchedLayout();
@@ -308,7 +294,7 @@ describe('do not overwrite another tab build when an untouched build is replaced
         },
     );
 
-    const NAMED_UNDO_CASES = (['file-layout', 'example-layout', 'shared'] as const).flatMap(way =>
+    const NAMED_UNDO_CASES = (['file-layout', 'example-layout'] as const).flatMap(way =>
         ([true, false] as const).map(told => ({ way, told })),
     );
 
@@ -323,7 +309,7 @@ describe('do not overwrite another tab build when an untouched build is replaced
                 const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
                 await act(async () => { fireEvent.change(input, { target: { files: [file] } }); });
                 await waitFor(() => expect((document.getElementById('target-items-per-second') as HTMLInputElement)?.value).toBe('4'), SLOW);
-            } else if (way === 'example-layout') {
+            } else {
                 const named_json = JSON.stringify({ ...cableBuild(), name: 'Named cable example' });
                 vi.stubGlobal('fetch', vi.fn(async (url: string) => {
                     if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(MANIFEST) };
@@ -336,8 +322,6 @@ describe('do not overwrite another tab build when an untouched build is replaced
                 await click(within(dialog).getByRole('button', { name: /Grenade/ }));
                 await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
                 await waitFor(() => expect((document.getElementById('target-items-per-second') as HTMLInputElement)?.value).toBe('4'), SLOW);
-            } else {
-                await runWayIn('shared');
             }
 
             expect(activeBuildId()).toBe(start_id);
@@ -369,62 +353,10 @@ describe('do not overwrite another tab build when an untouched build is replaced
         },
     );
 
-    it.each([true, false] as const)(
-        'single-tab full storage: Undo of a shared link over a touched build with an unsaved edit never falsely blames another tab (still_full=%s)',
-        async (still_full) => {
-            const start_id = 'saved-open';
-            seedLayoutBuild(steel_build, { id: start_id, name: 'My build' });
-            const v1 = localStorage.getItem(buildKey(start_id))!;
-            await mountApp();
-            await waitFor(() => expect((document.getElementById('target-items-per-second') as HTMLInputElement)?.value).toBe('15'), SLOW);
-
-            const setItem = localStorage.setItem.bind(localStorage);
-            let block_storage = true;
-            const spy = vi.spyOn(localStorage, 'setItem').mockImplementation((k, v) => {
-                if (block_storage && (k === LEGACY_BUILD_KEY || k.startsWith('clock-generator-build:') || k === LIBRARY_KEY)) {
-                    throw new DOMException('quota', 'QuotaExceededError');
-                }
-                setItem(k, v);
-            });
-            try {
-                // Make an edit while storage is full -> unsaved edit held in memory, v1 stays in storage
-                const rate_input = document.getElementById('target-items-per-second') as HTMLInputElement;
-                await act(async () => { fireEvent.change(rate_input, { target: { value: '20' } }); });
-                await waitFor(() => expect(messageText()).toContain(STORAGE_FULL_MESSAGE), SLOW);
-                expect(localStorage.getItem(buildKey(start_id))).toBe(v1);
-
-                // Open a shared link (added as a second build with Undo; smaller shared build fits so Undo stays open)
-                block_storage = false;
-                await runWayIn('shared');
-                await waitFor(() => expect(activeBuildId()).not.toBe(start_id), SLOW);
-
-                block_storage = still_full;
-                const msg_el = document.querySelector<HTMLElement>('[data-message]')!;
-                await click(within(msg_el).getByRole('button', { name: 'Undo' }));
-                await waitFor(() => expect(activeBuildId()).toBe(start_id), SLOW);
-                await act(async () => { await Promise.resolve(); await Promise.resolve(); });
-
-                expect((document.getElementById('target-items-per-second') as HTMLInputElement).value).toBe('20');
-                expect(messageText()).not.toContain(CHANGED_ELSEWHERE_MESSAGE);
-                expect(messageText()).not.toContain(CHANGED_ELSEWHERE_UNSAVED_MESSAGE);
-                if (still_full) {
-                    await waitFor(() => expect(messageText()).toContain(STORAGE_FULL_MESSAGE), SLOW);
-                    expect(localStorage.getItem(buildKey(start_id))).toBe(v1);
-                } else {
-                    await waitFor(() => {
-                        const saved = JSON.parse(localStorage.getItem(buildKey(start_id))!) as { setpoint: { items_per_second: number } };
-                        expect(saved.setpoint.items_per_second).toBe(20);
-                    }, SLOW);
-                }
-            } finally {
-                spy.mockRestore();
-            }
-        },
-    );
 });
 
 describe('deleted elsewhere does not falsely say the previous build stays in Your builds', () => {
-    const BESIDE_WAYS = ['new-build', 'paste', 'file-layout', 'example-layout', 'card-layout', 'shared'] as const;
+    const BESIDE_WAYS = ['new-build', 'paste', 'file-layout', 'example-layout', 'card-layout'] as const;
     const DELETE_CASES = BESIDE_WAYS.flatMap(way => ([true, false] as const).map(told => ({ way, told })));
 
     it.each(DELETE_CASES)('$way after another tab deleted the open build (told=$told) says nothing false in the message', async ({ way, told }) => {
@@ -461,18 +393,6 @@ describe('deleted elsewhere does not falsely say the previous build stays in You
             await click(within(dialog).getByRole('button', { name: /Grenade/ }));
             await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
             await waitFor(() => expect((document.getElementById('target-items-per-second') as HTMLInputElement)?.value).toBe('4'), SLOW);
-        } else if (way === 'shared') {
-            const parsed = ConfigSchema.parse(JSON.parse(grenadeSample));
-            const link = await encodeShareLink({ name: 'Shared Grenade', config: parsed }, '');
-            act(() => {
-                window.history.replaceState(null, '', link);
-                window.dispatchEvent(new HashChangeEvent('hashchange'));
-            });
-            const dialog = await screen.findByRole('dialog', {}, SLOW);
-            expect(dialog.textContent).not.toContain('stays as it is');
-            expect(dialog.textContent).toContain('was deleted in another tab');
-            await click(within(dialog).getByRole('button', { name: 'Open build' }));
-            await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
         } else {
             await runWayIn(way);
         }
@@ -481,10 +401,8 @@ describe('deleted elsewhere does not falsely say the previous build stays in You
         expect(localStorage.getItem(buildKey(start_id))).toBeNull();
         const index = JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: { id: string }[] };
         expect(index.builds.some(b => b.id === start_id)).toBe(false);
-        if (way !== 'shared') {
-            expect(messageText()).toContain(PREVIOUS_DELETED_MESSAGE);
-            expect(messageText()).not.toContain('stays in Your builds');
-        }
+        expect(messageText()).toContain(PREVIOUS_DELETED_MESSAGE);
+        expect(messageText()).not.toContain('stays in Your builds');
     });
 
     it.each([true, false] as const)('Try an example updates when another tab restores a deleted build while the dialog is open (told=%s)', async (told) => {
@@ -537,51 +455,6 @@ describe('deleted elsewhere does not falsely say the previous build stays in You
         expect(messageText()).toContain(PREVIOUS_STAYS_MESSAGE);
     });
 
-    it.each([true, false] as const)('shared link dialog updates when another tab restores a deleted build while the dialog is open (told=%s)', async (told) => {
-        const start_id = 'saved-open';
-        seedLayoutBuild(steel_build, { id: start_id, name: 'My build' });
-        const text = localStorage.getItem(buildKey(start_id))!;
-        const index_with = localStorage.getItem(LIBRARY_KEY)!;
-        await mountApp();
-
-        // Another tab deletes the open build
-        localStorage.removeItem(buildKey(start_id));
-        localStorage.setItem(LIBRARY_KEY, JSON.stringify({ version: 1, builds: [] }));
-        if (told) {
-            act(() => {
-                window.dispatchEvent(new StorageEvent('storage', { key: buildKey(start_id), oldValue: text, newValue: null, storageArea: window.localStorage }));
-            });
-            await waitFor(() => expect(messageText()).toContain(DELETED_ELSEWHERE_MESSAGE), SLOW);
-        }
-
-        const parsed = ConfigSchema.parse(JSON.parse(grenadeSample));
-        const link = await encodeShareLink({ name: 'Shared Grenade', config: parsed }, '');
-        act(() => {
-            window.history.replaceState(null, '', link);
-            window.dispatchEvent(new HashChangeEvent('hashchange'));
-        });
-        const dialog = await screen.findByRole('dialog', {}, SLOW);
-        expect(dialog.textContent).toContain('was deleted in another tab');
-
-        // Another tab clicks Undo while the shared dialog stays open
-        localStorage.setItem(buildKey(start_id), text);
-        localStorage.setItem(LIBRARY_KEY, index_with);
-        act(() => {
-            window.dispatchEvent(new StorageEvent('storage', { key: buildKey(start_id), oldValue: null, newValue: text, storageArea: window.localStorage }));
-            window.dispatchEvent(new StorageEvent('storage', { key: LIBRARY_KEY, oldValue: JSON.stringify({ version: 1, builds: [] }), newValue: index_with, storageArea: window.localStorage }));
-        });
-
-        await waitFor(() => {
-            expect(dialog.textContent).not.toContain('was deleted in another tab');
-            expect(dialog.textContent).toContain('stays as it is');
-        }, SLOW);
-
-        await click(within(dialog).getByRole('button', { name: 'Open build' }));
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
-        await waitFor(() => expect(activeBuildId()).not.toBe(start_id), SLOW);
-        expect(localStorage.getItem(buildKey(start_id))).toBe(text);
-    });
-
     it('Try an example updates when another tab deletes the open build while the dialog is open', async () => {
         const start_id = 'saved-open';
         seedLayoutBuild(steel_build, { id: start_id, name: 'My build' });
@@ -610,7 +483,7 @@ describe('deleted elsewhere does not falsely say the previous build stays in You
         }, SLOW);
     });
 
-    it.each(['card-layout', 'shared'] as const)('refuses cleanly on full storage when %s opens beside another tab build', async (way) => {
+    it('refuses cleanly on full storage when a build by hand opens beside another tab build', async () => {
         const start_id = await setupUntouchedLayout();
         const tab_a_text = saveFromOtherTab(start_id, false);
         const setItem = localStorage.setItem.bind(localStorage);
@@ -619,7 +492,7 @@ describe('deleted elsewhere does not falsely say the previous build stays in You
             setItem(k, v);
         });
         try {
-            await runWayIn(way);
+            await runWayIn('card-layout');
             await act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
             expect(activeBuildId()).toBe(start_id);

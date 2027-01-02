@@ -24,7 +24,6 @@ import { matchingTargetIndex, type KeptResults, type MatchingResultUpdate, type 
 import type { KeptPick } from '@/features/results/selection';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { generatedForOf } from '@/utils/resultsStaleness';
-import { encodeShareLink } from '@/test/shareLink';
 import type { EngineAnswers, EngineQuery, PlannedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 
@@ -41,20 +40,6 @@ const supply = (item: string, quality = 'normal') => ({
     infinity_settings: { filters: [{ index: 1, name: item, quality, count: 100, mode: 'at-least' }] },
 });
 const sink = { infinity_settings: { filters: [], remove_unfiltered_items: true } };
-
-const SHARED_CONFIG = {
-    format: 2, setpoint: { item: { name: 'iron-gear-wheel', quality: 'normal' }, items_per_second: 1, copies: 1 },
-    machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],
-    belts: [],
-    inserters: [
-        { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 } },
-        { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 } },
-    ],
-    chests: [
-        { id: 1, type: 'infinity-chest', item_filter: [{ item_name: { name: 'iron-plate', quality: 'normal' }, request_count: 100 }] },
-        { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
-    ],
-};
 
 function makeTwoDrillCarBuild(): LayoutBuild {
     const base = layoutBuildOfEntities(
@@ -417,18 +402,10 @@ it.each(['Clear item', 'a right-click'])('keeps the page and its clock when %s e
     expect(document.querySelector('[data-build-view="results"]')!.textContent).toContain('Item (copper cable → none)');
 });
 
-it.each(['Delete', 'Open shared'])('brings back the clock set aside for %s when the store has no record', async action => {
+it('brings back the clock set aside for Delete build when the store has no record', async () => {
     const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
     await generated({ ...clock(false), blueprintString: 'uncached-clock' });
-    if (action === 'Delete') {
-        await switchBuild('Delete build');
-    } else {
-        const link = await encodeShareLink({ name: 'Shared', config: ConfigSchema.parse(SHARED_CONFIG) }, '');
-        window.history.replaceState(null, '', link);
-        await act(async () => { window.dispatchEvent(new Event('hashchange')); });
-        const dialog = await screen.findByRole('dialog', { name: 'Open a shared build?' }, { timeout: 5000 });
-        await click(within(dialog).getByRole('button', { name: 'Open build' }));
-    }
+    await switchBuild('Delete build');
     expect(activeBuild()).not.toBe('default');
     await undo();
     await waitFor(() => expect(activeBuild()).toBe('default'), SLOW);

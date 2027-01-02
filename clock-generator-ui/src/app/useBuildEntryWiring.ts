@@ -110,7 +110,6 @@ export function useBuildEntryWiring({
             : isUntouchedLayout(config, emptyLayout())),
         [is_config_loaded, library.current_meta.name, blank_build, is_layout, config, emptyLayout],
     );
-    const is_untouched = isUntouchedNow();
 
     const clearForBuildChange = useCallback((reason?: 'undo') => {
         cancelRestore();
@@ -148,10 +147,9 @@ export function useBuildEntryWiring({
     const watchEdits = useCallback(() => {
         unfinished_ref.current?.end();
         const unfinished = unfinished_ref.current = watchUnfinishedText();
-        const { build_id, revision, form, name } = captureBuildMutation();
+        const { build_id, revision, name } = captureBuildMutation();
         const profile_revision = getActiveProfileRevision?.() ?? 0;
         return {
-            is_layout: form._layout !== undefined,
             wasEdited: () => {
                 // what an open editor or a field still holds is in no revision yet
                 if (isEditing() || unfinished.isThere()) return true;
@@ -178,7 +176,6 @@ export function useBuildEntryWiring({
     const builds = useBuildLibrary({
         library,
         is_initialized,
-        is_untouched,
         itemLabel,
         retireConversion: retireCurrentConversion,
         stopImport,
@@ -203,7 +200,7 @@ export function useBuildEntryWiring({
 
     // Source of truth: where this page cannot save at all (blocked storage or a list written by a newer site), there is
     // no "beside": every incoming build and New build takes the open build's place with Undo. Otherwise, another tab's
-    // newer save, New build, or a touched build meeting a Layout build opens beside; the rest take its place with Undo.
+    // newer save, New build, or a build meeting a touched one opens beside; the rest take its place with Undo.
     const openIncomingBuild = useCallback((incoming: IncomingEntry): boolean => {
         const unsaved = library.unsavedReason();
         const untouched = isUntouchedNow();
@@ -218,7 +215,7 @@ export function useBuildEntryWiring({
                 notify({ severity: 'info', text: openedBesideMessage(opened.previous_stays, incoming.details) });
                 return true;
             };
-            if (incoming.prefer_beside || library.hasOtherTabChange() || (!untouched && (is_layout || incoming.kind === 'layout'))) return openItBeside();
+            if (incoming.prefer_beside || library.hasOtherTabChange() || !untouched) return openItBeside();
             const kept = incoming.must_be_saved ? library.saveInPlace(incoming.form) : 'saved';
             if (kept === 'newer') return openItBeside();
             if (kept === 'failed') {
@@ -229,7 +226,6 @@ export function useBuildEntryWiring({
         const { name: name_before } = library.current_meta;
         const sets_name = unsaved !== null || incoming.name !== null;
         const renames = sets_name && incoming.name !== name_before;
-        const next_view: BuildView | undefined = incoming.kind === 'layout' ? 'layout' : is_layout ? 'list' : undefined;
         offerUndoOfBuild([
             incoming.message,
             incoming.details,
@@ -240,16 +236,15 @@ export function useBuildEntryWiring({
                 replaceConfig(before);
             },
         });
-        if (incoming.apply) incoming.apply();
-        else replaceConfig(incoming.form);
+        replaceConfig(incoming.form);
         if (renames) library.renameBuild(incoming.name);
         closeIntro();
-        handleBuildReplaced(next_view);
+        handleBuildReplaced('layout');
         return true;
-    }, [isUntouchedNow, is_layout, openBeside, closeIntro, notify, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced]);
+    }, [isUntouchedNow, openBeside, closeIntro, notify, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced]);
 
     const handleNewBuild = useCallback(() => {
-        if (openIncomingBuild({ kind: 'layout', form: emptyLayout(), name: null, message: UNDO_EMPTY_LAYOUT_MESSAGE, prefer_beside: true })) {
+        if (openIncomingBuild({ form: emptyLayout(), name: null, message: UNDO_EMPTY_LAYOUT_MESSAGE, prefer_beside: true })) {
             buildByHand(captureBuildMutation().build_id);
         }
     }, [openIncomingBuild, emptyLayout, buildByHand, captureBuildMutation]);
@@ -269,7 +264,7 @@ export function useBuildEntryWiring({
         }
         let opened = false;
         flushSync(() => {
-            opened = openIncomingBuild({ kind: 'layout', form: emptyLayout(), name: null, message: UNDO_EMPTY_LAYOUT_MESSAGE });
+            opened = openIncomingBuild({ form: emptyLayout(), name: null, message: UNDO_EMPTY_LAYOUT_MESSAGE });
             if (opened) buildByHand(captureBuildMutation().build_id);
         });
         if (opened) focusAfterIntro();

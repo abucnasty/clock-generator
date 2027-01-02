@@ -10,19 +10,15 @@ import { pageWidth } from '@/test/fixtures';
 import { cableLayout } from '@/test/layoutBuild';
 import { planAdmission } from '@/test/planAdmission';
 import { pointerHits } from '@/test/pointerHits';
-import { encodeShareLink } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
-import { serializeConfig } from '@/features/configuration/build/savedBuild';
-import { createDefaultConfig } from '@/utils/configForm/formData';
-import { buildKey, LEGACY_BUILD_KEY, LOAD_OTHER_TAB_LABEL, PREVIOUS_STAYS_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { buildKey, LOAD_OTHER_TAB_LABEL, PREVIOUS_STAYS_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
 vi.setConfig({ testTimeout: 30_000 });
-const { build: cableBuild, edit_data, text: cable_text, factorio_data } = cableLayout(engine);
+const { build: cableBuild, edit_data, text: cable_text } = cableLayout(engine);
 const SLOW = { timeout: 10_000 };
 
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
-let cable_config: Extract<ReturnType<typeof engine.readLayoutBuild>, { kind: 'read'; status: 'ready' }>['config'];
 type Form = ReturnType<typeof Configuration.useConfigForm>;
 const page = vi.hoisted((): { layout: Form['layout']; updateSetpoint: Form['updateSetpoint'] | null } => ({ layout: null, updateSetpoint: null }));
 
@@ -76,8 +72,8 @@ const offeredUndo = () => waitFor(() => within(document.querySelector<HTMLElemen
 const menuItem = (name: string) => within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText(name);
 const layoutButton = () => screen.getByText('Build by hand', { selector: 'button' });
 
-type OpenKind = 'form blank' | 'form filled' | 'layout empty' | 'layout empty with a past' | 'layout filled';
-type WayKind = 'paste' | 'file' | 'example' | 'empty layout' | 'shared link' | 'other tab';
+type OpenKind = 'layout empty' | 'layout empty with a past' | 'layout filled';
+type WayKind = 'paste' | 'file' | 'example' | 'empty layout' | 'other tab';
 type Outcome = 'replace' | 'beside' | 'noop';
 
 const openFile = (text: string) => act(async () => {
@@ -99,14 +95,8 @@ async function openPage() {
 
 interface Prepared { id: string; text: string; prior_msg: string }
 async function prepareOpen(kind: OpenKind): Promise<Prepared> {
-    if (kind === 'form blank' || kind === 'form filled') {
-        localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(createDefaultConfig()));
-    }
     await openPage();
-    if (kind === 'form filled') {
-        await act(async () => { page.updateSetpoint!('copies', 4); page.updateSetpoint!('items_per_second', 12); });
-        await waitFor(() => expect(saved()).toMatchObject({ setpoint: { copies: 4, items_per_second: 12 } }), SLOW);
-    } else if (kind === 'layout empty') {
+    if (kind === 'layout empty') {
         await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
     } else if (kind === 'layout empty with a past') {
         await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
@@ -128,25 +118,20 @@ async function prepareOpen(kind: OpenKind): Promise<Prepared> {
 }
 
 const layout_file = cableBuild(2);
-let share_hash: string;
 
-const OPEN_KINDS: OpenKind[] = ['form blank', 'form filled', 'layout empty', 'layout empty with a past', 'layout filled'];
-const WAY_KINDS: WayKind[] = ['paste', 'file', 'example', 'empty layout', 'shared link', 'other tab'];
+const OPEN_KINDS: OpenKind[] = ['layout empty', 'layout empty with a past', 'layout filled'];
+const WAY_KINDS: WayKind[] = ['paste', 'file', 'example', 'empty layout', 'other tab'];
 
 const expectedOutcome = (way: WayKind, open: OpenKind): Outcome => {
     if (way === 'other tab') return 'replace';
     if (way === 'empty layout' && (open === 'layout empty' || open === 'layout empty with a past')) return 'noop';
-    if (open === 'form filled' || open === 'layout filled') return 'beside';
+    if (open === 'layout filled') return 'beside';
     return 'replace';
 };
 
 const CELLS = WAY_KINDS.flatMap(way => OPEN_KINDS.map(open => [way, open, expectedOutcome(way, open)] as const));
 
 beforeAll(async () => {
-    const read = engine.readLayoutBuild(cableBuild(), factorio_data);
-    if (read.kind !== 'read' || read.status !== 'ready') throw new Error('expected readable cable layout');
-    cable_config = read.config;
-    share_hash = await encodeShareLink({ name: 'Shared', config: cable_config }, '');
     const start = await startWorker([]);
     vi.unstubAllGlobals();
     let last: Promise<unknown> = Promise.resolve();
@@ -205,10 +190,6 @@ it.each(CELLS)('incoming %s over %s -> %s', async (way, open, expected) => {
         await click(within(dialog).getByRole('button', { name: /Copper cable/ }));
     } else if (way === 'empty layout') {
         await openBuildInLayoutCard();
-    } else if (way === 'shared link') {
-        window.history.replaceState(null, '', share_hash);
-        await act(async () => { window.dispatchEvent(new Event('hashchange')); });
-        await click(await waitFor(() => screen.getByText('Open build', { selector: 'button' }), SLOW));
     } else if (way === 'other tab') {
         // Different saved bytes are required for the browser storage event to raise the conflict notice
         const next_text = open === 'layout empty with a past'
@@ -233,13 +214,7 @@ it.each(CELLS)('incoming %s over %s -> %s', async (way, open, expected) => {
     if (expected === 'beside') {
         await waitFor(() => expect(tabBuild()).not.toBe(before.id), SLOW);
         expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
-        if (way === 'shared link') {
-            await click(await offeredUndo());
-            await waitFor(() => expect(tabBuild()).toBe(before.id), SLOW);
-            expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
-        } else {
-            expect(message()).toContain(PREVIOUS_STAYS_MESSAGE);
-        }
+        expect(message()).toContain(PREVIOUS_STAYS_MESSAGE);
         return;
     }
 
@@ -250,10 +225,7 @@ it.each(CELLS)('incoming %s over %s -> %s', async (way, open, expected) => {
         await waitFor(() => expect(localStorage.getItem(buildKey(before.id))).not.toBe(before.text), SLOW);
     }
     await click(await offeredUndo());
-    if (open === 'form blank' || open === 'form filled') {
-        await waitFor(() => expect(editor()).toBeNull(), SLOW);
-        if (open === 'form filled') expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
-    } else if (open === 'layout empty') {
+    if (open === 'layout empty') {
         await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
         await waitFor(() => expect((saved().entities as unknown[]).length).toBe(0), SLOW);
     } else if (open === 'layout empty with a past') {

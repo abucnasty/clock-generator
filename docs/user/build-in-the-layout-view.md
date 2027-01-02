@@ -149,7 +149,9 @@ Press **?** in the picture to see this list on the site. A shortcut does not wor
 
 The build is in **Your builds**, in this browser. To keep it in a file, use **Save build file** in the ⋮ menu. **Open build file…** opens it again.
 
-A build of the form still opens in the form. **New build** in **Your builds** and **Build by hand** on the introduction card open the Layout view.
+The site no longer opens a build that was made before the Layout view, from **Your builds**, from a file or from a share link. Copy that build as a blueprint in Factorio, and paste it in the site.
+
+Such a build stays in **Your builds** until you remove it. Click **Download** beside it to keep it in a file, or click **Remove** to delete it. A removed build stays in the list with **Undo** and **Download** until you close or reload the page.
 
 ## Related information
 

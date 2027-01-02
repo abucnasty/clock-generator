@@ -1,10 +1,10 @@
 import { Button } from '@mui/material';
 import { configFormatMessage } from 'clock-generator/light';
 import { AppDialog } from '@/controls/AppDialog';
-import type { FormatProblem } from '@/utils/formatProblem';
+import type { BuildProblem } from '@/utils/formatProblem';
 
-/** Why an opened file, a paste or a share link is not read: its format, or it is an export of the Sidecar mod */
-type RefusedKind = FormatProblem | 'sidecar';
+/** Why an opened file or a paste is not opened: its format, or it is an export of the Sidecar mod. `link`: any share link */
+type RefusedKind = BuildProblem | 'sidecar' | 'link';
 
 export interface RefusedConfig {
     kind: RefusedKind;
@@ -12,10 +12,20 @@ export interface RefusedConfig {
     sentence?: string | null;
 }
 
+const NOT_SUPPORTED = 'This build is no longer supported';
+
 const MESSAGES: Record<RefusedKind, { title: string; lines: string[] }> = {
     old: {
-        title: 'This build is no longer supported',
+        title: NOT_SUPPORTED,
         lines: [configFormatMessage('old')],
+    },
+    form: {
+        title: NOT_SUPPORTED,
+        lines: ['It was made before the Layout view. Copy the build as a blueprint in Factorio and paste it here.'],
+    },
+    link: {
+        title: NOT_SUPPORTED,
+        lines: ['This link holds a build that was made before the Layout view. Ask for its blueprint, or copy the build as a blueprint in Factorio, and paste it here.'],
     },
     sidecar: {
         title: 'Sidecar exports are no longer supported',
