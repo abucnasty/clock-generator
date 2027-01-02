@@ -306,7 +306,7 @@ describe('classifyStorageEvent', () => {
     const indexText = (...builds: BuildMeta[]) => JSON.stringify(indexOf(...builds));
 
     it('classifies storage writes for the current build and other tabs', () => {
-        const cases: [string, ReturnType<typeof classifyStorageEvent>, string | null, string | null, Partial<typeof context>?][] = [
+        const cases: [string, ReturnType<typeof classifyStorageEvent>, string | null, string | null, Partial<Parameters<typeof classifyStorageEvent>[1]>?][] = [
             ["this tab's build saved elsewhere", 'changed-elsewhere', own_key, 'theirs'],
             ["this tab's build saved with the text this tab wrote", 'ignore', own_key, 'mine'],
             ["this tab's build deleted elsewhere", 'deleted-elsewhere', own_key, null],
@@ -323,6 +323,8 @@ describe('classifyStorageEvent', () => {
             // the default build is watched under the old key
             ['the old key, for the default build', 'changed-elsewhere', LEGACY_BUILD_KEY, 'theirs', { active_id: 'default' }],
             ["another build's key, for the default build", 'ignore', own_key, 'theirs', { active_id: 'default' }],
+            ['first visit before first save: identical form text is ignored', 'ignore', own_key, 'empty', { last_text: null, form_text: 'empty' }],
+            ['first visit before first save: different text is changed elsewhere', 'changed-elsewhere', own_key, 'other', { last_text: null, form_text: 'empty' }],
         ];
         for (const [, change, key, new_value, more] of cases) {
             expect(classifyStorageEvent({ key, newValue: new_value }, { ...context, ...more })).toBe(change);
@@ -363,6 +365,8 @@ describe('storedBuildStatus', () => {
         ['brought back identical', { stored_text: 'v1', stored_index: listed_index, active_id: 'abc', last_text: 'v1', was_deleted: true }, { kind: 'brought-back', text: 'v1', same: true }],
         ['brought back newer', { stored_text: 'v2', stored_index: listed_index, active_id: 'abc', last_text: 'v1', was_deleted: true }, { kind: 'brought-back', text: 'v2', same: false }],
         ['new build listed before first write', { stored_text: null, stored_index: listed_index, active_id: 'abc', last_text: null, was_deleted: false }, { kind: 'same' }],
+        ['new build with identical text saved by another tab', { stored_text: 'empty', stored_index: listed_index, active_id: 'abc', last_text: null, was_deleted: false, form_text: 'empty' }, { kind: 'same' }],
+        ['new build with different text saved by another tab', { stored_text: 'other', stored_index: listed_index, active_id: 'abc', last_text: null, was_deleted: false, form_text: 'empty' }, { kind: 'newer', text: 'other' }],
         ['new build unlisted before first write', { stored_text: null, stored_index: empty_index, active_id: 'abc', last_text: null, was_deleted: false }, { kind: 'gone' }],
         ['unreadable index with stored text kept', { stored_text: 'v2', stored_index: null, active_id: 'abc', last_text: 'v1', was_deleted: false }, { kind: 'newer', text: 'v2' }],
     ])('%s', (_label, input, expected) => {

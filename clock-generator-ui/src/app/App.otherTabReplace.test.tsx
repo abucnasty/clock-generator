@@ -10,6 +10,7 @@ import { MessageProvider } from '@/components/Messages';
 import { core_assets } from '@/test/coreWasm';
 import { cableLayout, layoutBuildOfEntities, seedLayoutBuild } from '@/test/layoutBuild';
 import { pointerHits } from '@/test/pointerHits';
+import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import {
     buildKey,
     CHANGED_ELSEWHERE_MESSAGE,
@@ -22,6 +23,7 @@ import {
     PREVIOUS_DELETED_MESSAGE,
     PREVIOUS_STAYS_MESSAGE,
     TAB_BUILD_KEY,
+    UNSAVED_BUILD_STAYS_MESSAGE,
     type LibraryIndex,
 } from '@/utils/buildLibrary';
 import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
@@ -277,6 +279,136 @@ describe('do not overwrite another tab build when an untouched build is replaced
         expect(localStorage.getItem(buildKey(saved_id))).toBe(tab_a_text);
         const index = JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: { id: string; item: { name: string } | null }[] };
         expect(index.builds.find(b => b.id === saved_id)?.item?.name).toBe('steel-plate');
+    });
+
+    it('Undo of Delete after another build opened and another tab saved the deleted one again does not say an edit is unsaved or block switching', async () => {
+        const deleted_id = 'undo-deleted';
+        const other_id = 'undo-other';
+        localStorage.setItem(buildKey(deleted_id), JSON.stringify(gear_build));
+        localStorage.setItem(buildKey(other_id), JSON.stringify(cableBuild()));
+        localStorage.setItem(LIBRARY_KEY, JSON.stringify({
+            version: 1,
+            builds: [
+                { id: deleted_id, name: 'Original', item: itemRef('iron-gear-wheel'), createdAt: 1, openedAt: 20 },
+                { id: other_id, name: 'Other', item: itemRef('copper-cable'), createdAt: 2, openedAt: 10 },
+            ],
+        }));
+        sessionStorage.setItem(TAB_BUILD_KEY, deleted_id);
+        await mountApp();
+        expect(activeBuildId()).toBe(deleted_id);
+
+        await click(header().getByRole('button', { name: /Build: Original/ }));
+        await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Delete build'));
+        await waitFor(() => expect(activeBuildId()).toBe(other_id), SLOW);
+
+        // Another tab saves a newer build under the deleted id before Undo
+        const tab_a_text = saveFromOtherTab(deleted_id, false);
+
+        const undo_btn = within(document.querySelector<HTMLElement>('[data-message]')!).getByRole('button', { name: 'Undo' });
+        await click(undo_btn);
+        await waitFor(() => expect(activeBuildId()).toBe(deleted_id), SLOW);
+        await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+        expect(localStorage.getItem(buildKey(deleted_id))).toBe(tab_a_text);
+        expect(messageText()).toContain(CHANGED_ELSEWHERE_MESSAGE);
+        expect(messageText()).not.toContain(CHANGED_ELSEWHERE_UNSAVED_MESSAGE);
+
+        // Nothing was edited here, so switching back to Other is not blocked
+        await click(header().getByRole('button', { name: /^Build: / }));
+        await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByRole('menuitemradio', { name: /Other/ }));
+        await waitFor(() => expect(activeBuildId()).toBe(other_id), SLOW);
+        expect(messageText()).not.toContain(UNSAVED_BUILD_STAYS_MESSAGE);
+        expect(localStorage.getItem(buildKey(deleted_id))).toBe(tab_a_text);
+    });
+
+    it.each([false, true] as const)('paste replaces in place with Undo when another tab saved the same empty build on a first visit (told=%s)', async (told) => {
+        const empty_text = serializeConfig(emptyLayoutForm(startingResearch()));
+        // Tab A just ran openLibrary on a first visit (writing LIBRARY_KEY, not yet saving the empty build)
+        localStorage.setItem(LIBRARY_KEY, JSON.stringify({ version: 1, builds: [{ id: 'default', name: null, item: null, createdAt: 1, openedAt: 1 }] }));
+        const getItem = localStorage.getItem.bind(localStorage);
+        let saw_stored_read = false;
+        const getSpy = vi.spyOn(localStorage, 'getItem').mockImplementation((key) => {
+            const value = getItem(key);
+            if (!saw_stored_read && key === LEGACY_BUILD_KEY && value === null) {
+                saw_stored_read = true;
+                // Tab A's effect writes the identical empty build right after Tab B's initial read returned null
+                localStorage.setItem(LEGACY_BUILD_KEY, empty_text);
+                return null;
+            }
+            return value;
+        });
+        try {
+            await mountApp();
+            await waitFor(() => expect(document.querySelector('[data-layout-editor]')).not.toBeNull(), SLOW);
+        } finally {
+            getSpy.mockRestore();
+        }
+        const start_id = activeBuildId();
+        expect(localStorage.getItem(buildKey(start_id))).toBe(empty_text);
+        if (told) {
+            act(() => {
+                window.dispatchEvent(new StorageEvent('storage', {
+                    key: buildKey(start_id),
+                    oldValue: null,
+                    newValue: empty_text,
+                    storageArea: window.localStorage,
+                }));
+            });
+            await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+        }
+        expect(messageText()).not.toContain(CHANGED_ELSEWHERE_MESSAGE);
+
+        await runWayIn('paste');
+        await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+        expect(activeBuildId()).toBe(start_id);
+        expect(messageText()).not.toContain(PREVIOUS_STAYS_MESSAGE);
+        const undo_btn = within(document.querySelector<HTMLElement>('[data-message]')!).getByRole('button', { name: 'Undo' });
+        expect(undo_btn).not.toBeNull();
+    });
+
+    it.each([
+        { with_text_edit: false, told: false },
+        { with_text_edit: false, told: true },
+        { with_text_edit: true, told: false },
+    ])('Undo after opening a named file keeps a rename made in another tab (with_text_edit=$with_text_edit, told=$told)', async ({ with_text_edit, told }) => {
+        const start_id = await setupUntouchedLayout();
+        const named_json = JSON.stringify({ ...cableBuild(), name: 'Named cable file' });
+        const file = { name: 'named-cable.json', text: async () => named_json } as unknown as File;
+        const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+        await act(async () => { fireEvent.change(input, { target: { files: [file] } }); });
+        await waitFor(() => expect((document.getElementById('target-items-per-second') as HTMLInputElement)?.value).toBe('4'), SLOW);
+        expect(activeBuildId()).toBe(start_id);
+
+        // Another tab renames the build (and optionally saves new build text too)
+        const current_index = JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as LibraryIndex;
+        const renamed_index = JSON.stringify({
+            ...current_index,
+            builds: current_index.builds.map(b => b.id === start_id ? { ...b, name: 'Renamed in other tab' } : b),
+        });
+        localStorage.setItem(LIBRARY_KEY, renamed_index);
+        let tab_a_text: string | null = null;
+        if (with_text_edit) {
+            tab_a_text = otherTabText();
+            localStorage.setItem(buildKey(start_id), tab_a_text);
+        }
+        if (told) {
+            act(() => {
+                window.dispatchEvent(new StorageEvent('storage', { key: LIBRARY_KEY, newValue: renamed_index, storageArea: window.localStorage }));
+            });
+            await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+        }
+
+        const undo_btn = within(document.querySelector<HTMLElement>('[data-message]')!).getByRole('button', { name: 'Undo' });
+        await click(undo_btn);
+        await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+        const saved_index = JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as LibraryIndex;
+        expect(saved_index.builds.find(b => b.id === start_id)?.name).toBe('Renamed in other tab');
+        expect(header().getByRole('button', { name: /Build: Renamed in other tab/ })).toBeTruthy();
+        if (tab_a_text !== null) {
+            expect(localStorage.getItem(buildKey(start_id))).toBe(tab_a_text);
+        }
     });
 
     it.each(['paste', 'file-layout', 'example-layout'] as const)(

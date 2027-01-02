@@ -299,7 +299,7 @@ type StorageChange = 'ignore' | 'index' | 'changed-elsewhere' | 'deleted-elsewhe
  */
 export function classifyStorageEvent(
     event: { key: string | null; newValue: string | null },
-    context: { active_id: string; last_text: string | null; index: LibraryIndex },
+    context: { active_id: string; last_text: string | null; index: LibraryIndex; form_text?: string },
 ): StorageChange {
     const listed = (index: LibraryIndex) => index.builds.some((build) => build.id === context.active_id);
     if (event.key === null) {
@@ -307,7 +307,8 @@ export function classifyStorageEvent(
     }
     if (event.key === buildKey(context.active_id)) {
         if (event.newValue === null) return 'deleted-elsewhere';
-        return event.newValue === context.last_text ? 'ignore' : 'changed-elsewhere';
+        const known = context.last_text ?? context.form_text;
+        return event.newValue === known ? 'ignore' : 'changed-elsewhere';
     }
     if (event.key === LIBRARY_KEY) {
         const read = readIndex(event.newValue);
@@ -378,11 +379,13 @@ export function storedBuildStatus(input: {
     active_id: string;
     last_text: string | null;
     was_deleted: boolean;
+    /** This tab's current serialized form; before its first save (`last_text` null), identical stored text is no change. */
+    form_text?: string;
 }): StoredBuildStatus {
     const listed = input.stored_index === null ? input.stored_text !== null : input.stored_index.builds.some((build) => build.id === input.active_id);
     if (input.stored_text === null) return input.last_text === null && listed ? { kind: 'same' } : { kind: 'gone' };
     if (!listed) return { kind: 'gone' };
-    const same = input.stored_text === input.last_text;
+    const same = input.stored_text === input.last_text || (input.last_text === null && input.stored_text === input.form_text);
     return input.was_deleted ? { kind: 'brought-back', text: input.stored_text, same } : same ? { kind: 'same' } : { kind: 'newer', text: input.stored_text };
 }
 

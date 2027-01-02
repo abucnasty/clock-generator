@@ -1,5 +1,5 @@
 import { page_local, page_session } from '@/hooks/browserStorage';
-import { buildKey, LIBRARY_KEY, openLibrary, readIndex, TAB_BUILD_KEY, type LibraryIndex } from '@/utils/buildLibrary';
+import { buildKey, LIBRARY_KEY, openLibrary, readIndex, TAB_BUILD_KEY, type LibraryIndex, type UnsavedReason } from '@/utils/buildLibrary';
 import type { BuildStorage } from '@/features/configuration/build/savedBuild';
 
 /** A localStorage read; null when there is nothing, or the storage is blocked */
@@ -24,21 +24,25 @@ function storedIndex(): LibraryIndex | null {
     return read.kind === 'ok' ? read.index : null;
 }
 
+/** Why this page cannot save builds at all: blocked storage, or a list written by a newer version of the site. */
+function unsavedReason(): UnsavedReason | null {
+    let text: string | null;
+    try {
+        text = page_local.getItem(LIBRARY_KEY);
+    } catch {
+        return 'blocked';
+    }
+    const read = readIndex(text);
+    return read.kind === 'ok' && !read.writable ? 'newer-site' : null;
+}
+
 /** Browser storage adapter for Your builds: localStorage keys, session tab id and cross-tab storage events. */
 export const page_builds: BuildStorage = {
     openLibrary: (now) => openLibrary(page_local, page_session, now),
-    unsavedReason: () => {
-        let text: string | null;
-        try {
-            text = page_local.getItem(LIBRARY_KEY);
-        } catch {
-            return 'blocked';
-        }
-        const read = readIndex(text);
-        return read.kind === 'ok' && !read.writable ? 'newer-site' : null;
-    },
+    unsavedReason,
     readBuild: (id) => readItem(buildKey(id)),
     saveBuild: (id, text) => {
+        if (unsavedReason() !== null) return 'failed';
         const key = buildKey(id);
         try {
             if (page_local.getItem(key) === text) return 'unchanged';
@@ -50,6 +54,7 @@ export const page_builds: BuildStorage = {
         }
     },
     removeBuild: (id) => {
+        if (unsavedReason() !== null) return;
         try {
             page_local.removeItem(buildKey(id));
         } catch (e) {
@@ -60,6 +65,7 @@ export const page_builds: BuildStorage = {
     indexNow: (memory) =>
         storedIndex() ?? { ...memory, builds: memory.builds.filter((build) => readItem(buildKey(build.id)) !== null) },
     writeIndex: (index) => {
+        if (unsavedReason() !== null) return false;
         try {
             page_local.setItem(LIBRARY_KEY, JSON.stringify(index));
             return true;
