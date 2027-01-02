@@ -173,7 +173,7 @@ export function plannedLineOf(label: string, timing: RuleTiming, key: string): s
     return `In the clock on Results, ${label} is on at ${windowsText(planned.ranges)}${every}.`;
 }
 
-/** The clock's period, its equal parts (one for each group of output swings in a row), and where they come from */
+/** The clock's period, its equal output cycles (one for each group of output swings in a row), and where they come from */
 export function windowCycleLineOf(timing: RuleTiming): string {
     const { cycle_ticks, window_cycle_ticks, from } = timing;
     if (from === null || cycle_ticks === null || window_cycle_ticks === null) return RULE_COPY.windowCycleUnknown;
@@ -181,6 +181,6 @@ export function windowCycleLineOf(timing: RuleTiming): string {
     if (!Number.isInteger(window_cycle_ticks)) {
         return `The period is ${ticksText(window_cycle_ticks)} ticks, not a whole number. To repeat with it, leave Repeat every empty.${source}`;
     }
-    const parts = Math.round(window_cycle_ticks / cycle_ticks);
-    return `Period: ${window_cycle_ticks} ticks${parts === 1 ? '' : `, in ${parts} parts of ${ticksText(window_cycle_ticks / parts)} ticks`}.${source}`;
+    const cycles = Math.round(window_cycle_ticks / cycle_ticks);
+    return `Period: ${window_cycle_ticks} ticks${cycles === 1 ? '' : `, in ${cycles} output cycles of ${ticksText(window_cycle_ticks / cycles)} ticks`}.${source}`;
 }

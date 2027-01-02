@@ -28,8 +28,25 @@ it('discards legacy A/B choices while retaining workspace context', () => {
     expect(restored).not.toHaveProperty('comparisonId');
 });
 
-it('persists planned crafting-cycle navigation without altering normal timeline ranges', () => {
+it('persists planned output-cycle navigation without altering normal timeline ranges', () => {
     const saved = validInspection({ view: 'cycles', cycleIndex: 4, tick: 384, ranges: { windows: { start: 10, end: 60 } } });
     expect(saved).toMatchObject({ view: 'cycles', cycleIndex: 4, tick: 384, ranges: { windows: { start: 10, end: 60 } } });
     expect(validInspection({ cycleIndex: -1 })).not.toHaveProperty('cycleIndex');
+});
+
+it('migrates a remembered Flow replay view to Enable windows and drops Flow replay settings without error', () => {
+    const saved = validInspection({
+        view: 'flow',
+        tick: 42,
+        entityId: 'inserter:1',
+        replaySpeed: 4,
+        replayCycleOnly: true,
+        replayFocus: true,
+        replayTransferScope: 'selection',
+        replayViewport: { x: 20, y: -30, zoom: 0.8 },
+    });
+    expect(saved).toMatchObject({ view: 'windows', tick: 42, entityId: 'inserter:1' });
+    for (const key of ['replaySpeed', 'replayCycleOnly', 'replayFocus', 'replayTransferScope', 'replayViewport']) {
+        expect(saved).not.toHaveProperty(key);
+    }
 });

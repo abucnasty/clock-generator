@@ -50,7 +50,7 @@ const SETTING_LINES: Record<string, string> = {
     'drill_windows:a_tick_longer': 'The mining drills that fill a chest get enable windows a tick longer than planned.',
     'belt_pickups:room_for_a_hand_of_fuel': 'An inserter takes fuel off a belt. It has room in its enable window for one more hand.',
     'belt_pickups:counted_from_entry': 'Belt pickups are counted from the time the inserter reaches the belt.',
-    'window_cycle:harmonic_window_cycle': 'An inserter fills a machine. It needs a fraction of a hand in each part of the period, such as 15/8. It plans the next whole number of hands. '
+    'window_cycle:harmonic_window_cycle': 'An inserter fills a machine. It needs a fraction of a hand in each output cycle, such as 15/8. It plans the next whole number of hands. '
         + 'The period is cut so the output inserters move whole hands. Each swing rate is then a whole multiple of one base rate. '
         + 'A harmonic is a whole multiple of a base frequency. Source: J. O. Smith III, Spectral Audio Signal Processing, "Periodic Signals" (https://ccrma.stanford.edu/~jos/sasp/Periodic_Signals.html).',
 };

@@ -1,6 +1,6 @@
 import { isItemRef, ItemMap, type ItemRef } from 'clock-generator/light';
 import type { Config, TimelineEntity, TimelineEvent, TimelineRecording, TimelineSeries, TimelineValue } from 'clock-generator/browser';
-import { flowReplayIndex, flowReplaySnapshot } from '@/utils/flowReplay';
+import { recordingIndex, recordingSnapshot } from '@/utils/recordingIndex';
 import type { BuildPicture } from '@/utils/layoutBuildPicture';
 import { timelineValueAt, upperBound } from '@/utils/timelineInspection';
 
@@ -171,7 +171,7 @@ interface EntityExtras {
 
 export interface LayoutReplayIndex {
     recording: TimelineRecording;
-    flow: ReturnType<typeof flowReplayIndex>;
+    flow: ReturnType<typeof recordingIndex>;
     picture: BuildPicture;
     recorded_keys: ReadonlySet<string>;
     recorded_inserter_keys: ReadonlySet<string>;
@@ -202,7 +202,7 @@ function firstDropWaitTick(
 
 /** Builds the replay lookup index once per `(picture, recording, config)` triple. */
 export function createLayoutReplayIndex(picture: BuildPicture, recording: TimelineRecording, config: Config | null): LayoutReplayIndex {
-    const flow = flowReplayIndex(recording);
+    const flow = recordingIndex(recording);
     const all_events = [...recording.events].sort((a, b) => a.tick - b.tick);
     const all_event_ticks = all_events.map(ev => ev.tick);
     const config_rows = new Set<string>();
@@ -332,7 +332,7 @@ export function entityStateAt(index: LayoutReplayIndex, entity_key: string, tick
         return { kind: 'belt', row_id: row_id!, items: entry.entity.items, note: entry.entity.note, transfers };
     }
 
-    const snapshot = flowReplaySnapshot(index.flow, row_id!, discrete_tick);
+    const snapshot = recordingSnapshot(index.flow, row_id!, discrete_tick);
     const extra = index.extras.get(row_id!);
     const arm = entry.entity.type === 'inserter' ? index.arms.get(row_id!) : undefined;
     const bonus_raw = extra?.bonus ? timelineValueAt(extra.bonus, discrete_tick) : undefined;

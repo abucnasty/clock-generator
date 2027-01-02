@@ -147,7 +147,7 @@ it('keeps the count of a recording apart from its length', () => {
 
 it('defines the terms of the period and the output swings as the glossary in docs does', () => {
     const glossary = inject('maintainer_glossary').replace(/\s+/g, ' ');
-    const ids = ['output-machine', 'crafting-cycle', 'window-cycle-time', 'repeat-every', 'swings-each-period', 'startup-duration'] as const;
+    const ids = ['output-machine', 'crafting-cycle', 'output-cycle', 'window-cycle-time', 'repeat-every', 'swings-each-period', 'startup-duration'] as const;
     const { related } = glossaryWithFocus(ids);
     expect(related).toHaveLength(ids.length);
     for (const { term, definition } of related) {
