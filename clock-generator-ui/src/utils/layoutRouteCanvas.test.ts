@@ -1,6 +1,6 @@
 import type { BeltLanes } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
-import { inserterAt, largeRouteScene, layoutWith, machineBox, piece, recordingContext, routeSceneOf, strokedSegments, type RouteSceneInput } from '../test/routeScenes';
+import { inserterAt, largeRouteScene, layoutWith, machineBox, piece, recordingContext, routeSceneOf, strokedSegments } from '../test/routeScenes';
 import { LAYOUT_TILE_PX } from './layoutBounds';
 import { ROUTE_GRID_TILES, queryRouteScene, stretchOf } from './layoutRouteScene';
 import { laneTracksOf, pieceTrackOf } from './layoutBeltArt';
@@ -121,7 +121,6 @@ describe('the marks of boxes and inserters', () => {
         lines: [],
         layout: {
             boxes: [machineBox(1, 1.5, 1.5)], inserters: [],
-            not_clocked: [{ entity_number: 40, number: 40, name: 'assembling-machine-2', x: 6.5, y: 1.5, width: 3, height: 3, unsized: false, words: 'no recipe' }],
             ground_inserters: [{ entity_number: 41, name: 'inserter', position: { x: 9.5, y: 1.5 }, pickup: { x: 9.5, y: 0.5 }, drop: { x: 9.5, y: 2.5 }, end: 'drop', chained: false }],
         },
         tints: new Map([['machine:1', 2]]),
@@ -145,46 +144,15 @@ describe('the marks of boxes and inserters', () => {
         expect(calls.some(([name, args]) => name === 'fillText' && args[0] === '1')).toBe(true);
     });
 
-    it('hatches a machine that is not clocked and names it in detail, with no stroke longer than a tile\'s diagonal', () => {
+    it('draws a ground inserter badge in detail', () => {
         const calls = paint(1);
         const texts = calls.filter(([name]) => name === 'fillText').map(([, args]) => args[0]);
-        expect(texts).toEqual(expect.arrayContaining(['Machine 40', 'not clocked', '41']));
-        for (const { x0, y0, x1, y1 } of strokedSegments(calls)) expect(Math.hypot(x1 - x0, y1 - y0)).toBeLessThanOrEqual(Math.SQRT2 * LAYOUT_TILE_PX + 1e-6);
+        expect(texts).toContain('41');
     });
 
     it('reads no cell outside the build, however far the view reaches', () => {
         expect(queryRouteScene(scene, { min_x: -5000, min_y: -5000, max_x: 5000, max_y: 5000 }).cells).toBe(1);
         expect(queryRouteScene(scene, { min_x: 100, min_y: 100, max_x: 200, max_y: 200 })).toEqual({ items: [], cells: 0 });
-    });
-});
-
-describe('the mark of a drill that is left out', () => {
-    const left_out_drills = [{ entity_number: 40, number: 40, name: 'electric-mining-drill', x: 6.5, y: 1.5, width: 3, height: 3, unsized: false, words: 'left out: w' }];
-    const machine = { ...left_out_drills[0], name: 'assembling-machine-2' };
-    const sceneWith = (layout: Partial<NonNullable<RouteSceneInput['layout']>>) =>
-        routeSceneOf({ lines: [], layout: { boxes: [], inserters: [], not_clocked: [], ...layout }, tints: new Map([['drill:40', 2]]) });
-    const paint = (scene: ReturnType<typeof routeSceneOf>, zoom: number) => {
-        const context = recordingContext();
-        paintRouteScene(context, scene, { camera: at(zoom), ...VIEW }, {});
-        return context.calls;
-    };
-    const scene = sceneWith({ left_out_drills });
-
-    it('is the hatched box of a machine that is not clocked, with its own words', () => {
-        const texts = (calls: ReturnType<typeof paint>) => calls.filter(([name]) => name === 'fillText').map(([, args]) => args[0]);
-        const shapes = (calls: ReturnType<typeof paint>) => calls.filter(([name]) => name !== 'fillText');
-        expect(texts(paint(scene, 1))).toEqual(['Drill 40', 'left out']);
-        const not_clocked = sceneWith({ not_clocked: [machine] });
-        for (const zoom of [0.2, 0.5, 1]) expect(shapes(paint(scene, zoom))).toEqual(shapes(paint(not_clocked, zoom)));
-    });
-
-    it('is in the bounds of the scene', () => {
-        expect(scene.bounds).toEqual({ min_x: 5, min_y: 0, max_x: 8, max_y: 3 });
-    });
-
-    it('stands beside a machine that is not clocked with a key of its own', () => {
-        const keys = sceneWith({ not_clocked: [machine], left_out_drills }).boxes.map(box => box.key);
-        expect(new Set(keys).size).toBe(2);
     });
 });
 

@@ -1,6 +1,6 @@
 import type { BeltLanes, GroundInserter, LayoutRoutePiece } from 'clock-generator/browser';
 import type { ItemRef } from 'clock-generator/light';
-import type { LayoutBox, LayoutInserter, NO_ROW_STATUS } from './layoutOf';
+import type { LayoutBox, LayoutInserter } from './layoutOf';
 
 /** The side of one cell of the spatial index, in tiles */
 export const ROUTE_GRID_TILES = 16;
@@ -33,15 +33,12 @@ export type SceneInserter = LayoutInserter & {
 };
 
 /**
- * A box of the scene: a machine, drill or chest of the lists, or a machine that is not clocked or a drill that is left out.
- * A picture of a blueprint's own entities also has beacons, and boxes for what the import does not read (`other`)
+ * A box of the scene: a machine, drill or chest, a beacon, or another blueprint entity (`other`).
  */
 export interface SceneBox {
-    /** The picture key: "machine:3", "drill:1", "chest:2", "not-clocked:<entity number>", "left-out-drill:<entity number>" */
+    /** The picture key: "machine:3", "drill:1", "chest:2", or "entity:<entity number>" */
     key: string;
-    /** A drill that is left out is of the kind of a machine that is not clocked: `no_row` tells them apart */
-    kind: LayoutBox['kind'] | 'not-clocked' | 'beacon' | 'other';
-    no_row?: keyof typeof NO_ROW_STATUS;
+    kind: LayoutBox['kind'] | 'beacon' | 'other';
     id: number;
     name: string;
     x: number;
@@ -54,8 +51,6 @@ export interface SceneBox {
     icon?: string;
     /** The small picture at its lower right: a machine's recipe or a drill's ore, with its quality */
     corner?: { name: string; quality?: string; recipe: boolean };
-    /** Why a machine that is not clocked or a drill that is left out has no row */
-    words?: string;
     quality?: string;
     /** Its module slots in their order, null where one is empty */
     modules?: readonly (ItemRef | null)[];

@@ -57,22 +57,40 @@ async function ask<K extends EngineQuery['kind']>(query: Extract<EngineQuery, { 
 }
 
 describe('layout-paste query', () => {
-    it('reads every sample blueprint into a Layout build that matches layout-read', async () => {
+    it('reads every sample blueprint into a Layout build matching importBlueprint and layout-read', async () => {
         expect(SAMPLE_BLUEPRINTS.length).toBeGreaterThan(0);
         for (const { file, text } of SAMPLE_BLUEPRINTS) {
             const direct = await ask({ kind: 'layout-paste', text, research: RESEARCH });
             expect(direct.kind, file).toBe('pasted');
             if (direct.kind !== 'pasted') continue;
 
+            const base_inputs: ImportInputs = { research: RESEARCH, answers: {}, setpoint: { copies: 1 } };
+            const first = engine.importBlueprint(text, base_inputs, cable.factorio_data);
+            expect(first.kind, `${file}: importBlueprint kind`).toBe('build');
+            if (first.kind !== 'build') continue;
+            const { setpoint } = suggestedPasteSetpoint(first);
+            expect(direct.build.setpoint, `${file}: setpoint`).toEqual(setpoint);
+
             const reread = await ask({ kind: 'layout-read', build: direct.build });
             expect(reread.kind, file).toBe('read');
             if (reread.kind !== 'read') continue;
 
+            const final_inputs: ImportInputs = setpoint.item !== null
+                ? { research: RESEARCH, answers: {}, setpoint: { item: setpoint.item, copies: 1 } }
+                : base_inputs;
+            const settled_numbered = engine.importBlueprint(text, { ...final_inputs, numbers: reread.numbers }, cable.factorio_data);
+            expect(settled_numbered.kind, `${file}: numbered importBlueprint kind`).toBe('build');
+            if (settled_numbered.kind !== 'build') continue;
+
             expect(direct.read.status, `${file}: read status`).toBe(reread.status);
             expect(direct.read.questions, `${file}: questions vs layout-read`).toEqual(reread.questions);
+            expect(direct.read.questions, `${file}: questions vs importBlueprint`).toEqual(settled_numbered.questions);
             for (const list of ['machines', 'drills', 'inserters', 'belts', 'chests'] as const) {
                 expect(direct.read.build[list], `${file}: ${list} vs layout-read`).toEqual(reread.build[list]);
+                expect(direct.read.build[list], `${file}: ${list} vs importBlueprint`).toEqual(settled_numbered[list]);
             }
+            const expected_suggestion = (first.products?.length ?? 0) > 1 ? null : settled_numbered.suggested_target;
+            expect(direct.suggestion, `${file}: suggestion vs importBlueprint`).toEqual(expected_suggestion);
             if (direct.suggestion?.belt_limit !== undefined) {
                 expect(direct.read.build.belts.some(belt => belt.id === direct.suggestion!.belt_limit!.belt_id), `${file}: belt_limit id exists in Layout belts`).toBe(true);
             }

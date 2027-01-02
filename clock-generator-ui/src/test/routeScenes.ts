@@ -1,5 +1,5 @@
 import type { LayoutRoutePiece } from 'clock-generator/browser';
-import type { Layout, LayoutBox, LayoutInserter, LayoutNotClocked, NO_ROW_STATUS } from '../utils/layoutOf';
+import type { Layout, LayoutBox, LayoutInserter } from '../utils/layoutOf';
 import { footprintOf, sceneOfItems, type RoutePiece, type RouteScene, type SceneBox, type SceneInserter, type SceneItem, type SceneLine } from '../utils/layoutRouteScene';
 
 interface LinePiece { entity_number: number; x: number; y: number; direction: number; shape: 'straight' | 'left' | 'right' | null }
@@ -8,7 +8,7 @@ export interface RouteSceneInput {
     pieces?: readonly RoutePiece[];
     lines: readonly (SceneLine & { pieces?: readonly LinePiece[] })[];
     entrances?: readonly number[];
-    layout?: Pick<Layout, 'boxes' | 'inserters' | 'not_clocked'> & Partial<Pick<Layout, 'ground_inserters' | 'left_out_drills'>>;
+    layout?: Pick<Layout, 'boxes' | 'inserters'> & Partial<Pick<Layout, 'ground_inserters'>>;
     pictures?: ReadonlyMap<string, Pick<SceneBox, 'icon' | 'corner'>>;
     tints?: ReadonlyMap<string, number> | null;
     drills?: readonly { place: number; drill: number | null }[];
@@ -24,11 +24,6 @@ const boxOf = (box: LayoutBox, tints: ReadonlyMap<string, number> | null | undef
         icon: picture?.icon ?? box.name, ...(picture?.corner === undefined ? {} : { corner: picture.corner }) };
 };
 
-const noRowBoxOf = (no_row: keyof typeof NO_ROW_STATUS) => (box: LayoutNotClocked): SceneBox => ({
-    key: `${no_row === 'drill' ? 'left-out-drill' : 'not-clocked'}:${box.entity_number}`, kind: 'not-clocked', no_row, id: box.number,
-    name: box.name, x: box.x, y: box.y, width: box.width, height: box.height, icon: box.name, words: box.words,
-});
-
 /** Builds a synthetic RouteScene for canvas, belt-label and overlay unit tests. */
 export function routeSceneOf({ pieces, lines, entrances = [], layout, tints, drills = [], pictures }: RouteSceneInput): RouteScene {
     const routed: RoutePiece[] = pieces !== undefined
@@ -37,11 +32,7 @@ export function routeSceneOf({ pieces, lines, entrances = [], layout, tints, dri
             entity_number: it.entity_number, line: line.first, kind: 'belt', x: it.x, y: it.y, width: 1, height: 1, direction: it.direction,
             ...(it.shape === null ? {} : { shape: it.shape }), reached: true,
         })));
-    const boxes = [
-        ...(layout?.boxes ?? []).filter(placed).map(box => boxOf(box, tints, pictures)),
-        ...(layout?.not_clocked ?? []).filter(placed).map(noRowBoxOf('machine')),
-        ...(layout?.left_out_drills ?? []).filter(placed).map(noRowBoxOf('drill')),
-    ];
+    const boxes = (layout?.boxes ?? []).filter(placed).map(box => boxOf(box, tints, pictures));
     const inserters = (layout?.inserters ?? []).filter(placed).map((it): SceneInserter => {
         const name = pictures?.get(`inserter:${it.id}`)?.icon;
         return name === undefined ? it : { ...it, name };
@@ -74,7 +65,7 @@ export const inserterAt = (id: number, x: number, y: number, direction: 0 | 4 | 
     number: id, id, x, y, direction, ends: [], same_place: [],
 });
 
-export const layoutWith = (boxes: LayoutBox[], inserters: LayoutInserter[] = []): Pick<Layout, 'boxes' | 'inserters' | 'not_clocked'> => ({ boxes, inserters, not_clocked: [] });
+export const layoutWith = (boxes: LayoutBox[], inserters: LayoutInserter[] = []): Pick<Layout, 'boxes' | 'inserters'> => ({ boxes, inserters });
 
 /**
  * A large synthetic paste of `belts` straight lines, each `length` pieces long and running east, with one machine and

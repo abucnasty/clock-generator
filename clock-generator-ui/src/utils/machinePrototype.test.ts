@@ -1,11 +1,14 @@
 import { itemRef as fixtureItem } from "clock-generator/light";
 import { describe, expect, it } from 'vitest';
+import * as engine from 'clock-generator/browser';
 import { configSampleFiles, testConfigFiles } from 'clock-generator/test-data';
 import factorioData from 'clock-generator/resources/data-filtered.json';
 import type { CraftingMachineData } from '../worker/types';
 import { machine } from '../test/fixtures';
+import { cableLayout } from '../test/layoutBuild';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
 import { createDefaultConfig, type MachineFormData } from './configForm/formData';
+import { layoutForm } from './configForm/layoutForm';
 import { patchMachine } from '@/features/configuration/editor';
 import machinePickerGroups from '../data/machinePickerGroups.json';
 import itemPickerGroups from '../data/itemPickerGroups.json';
@@ -84,6 +87,15 @@ describe('where a machine came from', () => {
         expect(sample.machines.map(machine => machine._prototype_source)).toEqual(['sample', undefined]);
         expect(configToFormData(imported).machines[0]._prototype_source).toBeUndefined();
         expect(formDataToConfig(sample).machines[0]).not.toHaveProperty('_prototype_source');
+    });
+
+    it("is the blueprint's for a Layout read", () => {
+        const cable = cableLayout(engine);
+        const stored = cable.build();
+        const base = engine.readLayoutBuild(stored, cable.factorio_data);
+        if (base.kind !== 'read') throw new Error(`expected read, got ${base.kind}`);
+        const form = layoutForm(stored, { ...base, status: 'ready', config: imported });
+        expect(form.machines.map(machine => machine._prototype_source)).toEqual(['blueprint', undefined]);
     });
 
     it('is by hand once chosen, and goes with the machine', () => {
