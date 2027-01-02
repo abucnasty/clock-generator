@@ -70,6 +70,7 @@ export function useOpenBuild(
     /** Whether the page opened an empty build in place of one that it does not open */
     const [started_in_place, setStartedInPlace] = useState(start_meta !== null);
     const [refused_count, setRefusedCount] = useState(0);
+    const [conflict_check_failed, setConflictCheckFailed] = useState(0);
     const [conflict, setConflictState] = useState<ConflictState>(NO_CONFLICT);
     const [banner, setBanner] = useState<BuildSyncBanner>(() =>
         initial_unsaved === null ? { kind: 'none' } : { kind: 'not-saving', reason: initial_unsaved });
@@ -348,6 +349,7 @@ export function useOpenBuild(
         // the answer is for this text alone: what another tab did since has a warning and an answer of its own
         const now = conflict_ref.current;
         if (now.status === 'none' || now.text !== text || newerTextOf(readStoredStatus()) !== text) return;
+        if (kind === 'failed') { if (edit_waits) setConflictCheckFailed((count) => count + 1); return; }
         if (kind !== 'refused') return kind === 'ok' && edit_waits ? saveLate() : undefined;
         setConflict(() => ({ ...now, unreadable: true }));
         if (sync_ref.current.unsaved_edit) moveToNewId(serializeConfig(form_ref.current), index_ref.current.builds.find((build) => build.id === id)?.name ?? null);
@@ -728,6 +730,8 @@ export function useOpenBuild(
     const loadOtherTabVersion = useCallback(async (beforeApply: () => void) => {
         const episode = conflict_ref.current;
         if (episode.status === 'none') return false;
+        // pressing Load gives up the edit's pending wait so a late answer does not overwrite what the user chose to load
+        waitForAnswer(null);
         const load = beginLoad(true);
         const id = id_ref.current;
         const checked = await texts.check(id, episode.text);
@@ -748,13 +752,11 @@ export function useOpenBuild(
         show({ id, form: checked.form }, episode.text, { serialized: serializeConfig(checked.form), name: ownMeta().name });
         setConflict((state) => nextConflict(state, { kind: 'loaded' }));
         return true;
-    }, [beginLoad, isCurrentLoad, finishLoad, notify, closeConflict, setConflict, show, ownMeta, storage, texts]);
+    }, [waitForAnswer, beginLoad, isCurrentLoad, finishLoad, notify, closeConflict, setConflict, show, ownMeta, storage, texts]);
 
     const canSave = useCallback(() => checkUnsaved() === null, [checkUnsaved]);
     /** What did not fit before is saved now */
-    const saveAgain = useCallback(() => {
-        if (sync_ref.current.storage_full) saveLate();
-    }, [saveLate]);
+    const saveAgain = useCallback(() => { if (sync_ref.current.storage_full) saveLate(); }, [saveLate]);
     const { builds, refused, readSaved, removeRefused, putBackRefused } = useRefusedBuilds({
         storage, texts, builds: index.builds, current_id: current.id, found_count: refused_count, canSave, commitIndex, onRoom: saveAgain,
     });
@@ -764,34 +766,11 @@ export function useOpenBuild(
         [index.builds, current.id, current.form],
     );
     const library = useMemo((): BuildLibrary => ({
-        builds,
-        writable,
-        unsaved_reason,
-        unsavedReason,
-        noteNotSaving,
-        hasUnsavedBuild,
-        current_id: current.id,
-        current_meta,
-        openBuild,
-        addSavedBuild,
-        saveInPlace,
-        duplicateBuild,
-        renameBuild,
-        deleteBuild,
-        restore,
-        refused,
-        readSaved,
-        removeRefused,
-        putBackRefused,
-        isEditHeld,
-        hasOtherTabChange,
-        isDeletedElsewhere,
-        banner,
-        conflict,
-        loadOtherTabVersion,
-        retireLoad,
-        closeConflict,
-    }), [builds, writable, unsaved_reason, unsavedReason, noteNotSaving, hasUnsavedBuild, current.id, current_meta, openBuild, addSavedBuild, saveInPlace, duplicateBuild, renameBuild, deleteBuild, restore, refused, readSaved, removeRefused, putBackRefused, isEditHeld, hasOtherTabChange, isDeletedElsewhere, banner, conflict, loadOtherTabVersion, retireLoad, closeConflict]);
+        builds, writable, unsaved_reason, unsavedReason, noteNotSaving, hasUnsavedBuild, current_id: current.id, current_meta,
+        openBuild, addSavedBuild, saveInPlace, duplicateBuild, renameBuild, deleteBuild, restore,
+        refused, readSaved, removeRefused, putBackRefused,
+        isEditHeld, hasOtherTabChange, isDeletedElsewhere, banner, conflict, conflict_check_failed, loadOtherTabVersion, retireLoad, closeConflict,
+    }), [builds, writable, unsaved_reason, unsavedReason, noteNotSaving, hasUnsavedBuild, current.id, current_meta, openBuild, addSavedBuild, saveInPlace, duplicateBuild, renameBuild, deleteBuild, restore, refused, readSaved, removeRefused, putBackRefused, isEditHeld, hasOtherTabChange, isDeletedElsewhere, banner, conflict, conflict_check_failed, loadOtherTabVersion, retireLoad, closeConflict]);
 
     return {
         config: current.form, setConfig, resetConfig, followResearch, readAgain, captureBuildMutation, commitBuildReplacement,

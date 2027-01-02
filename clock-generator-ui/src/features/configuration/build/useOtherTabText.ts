@@ -20,7 +20,7 @@ interface OtherTabTextOptions {
  * Gives the function for an edit that has to wait for that answer. A check that failed says nothing of the text, so the
  * next edit asks again.
  */
-export function useOtherTabText({ texts, id, conflict, is_loaded, onAnswer }: OtherTabTextOptions): (other: OtherTabText) => void {
+export function useOtherTabText({ texts, id, conflict, is_loaded, onAnswer }: OtherTabTextOptions): (other: OtherTabText | null) => void {
     const asked_ref = useRef<OtherTabText | null>(null);
     const waits_ref = useRef<OtherTabText | null>(null);
     const ask = useCallback((asked: OtherTabText) => {
@@ -42,8 +42,8 @@ export function useOtherTabText({ texts, id, conflict, is_loaded, onAnswer }: Ot
         if (told === undefined || told?.problem === 'unreadable') ask({ id, text: other_text });
     }, [id, other_text, is_loaded, texts, ask]);
 
-    return useCallback((other: OtherTabText) => {
+    return useCallback((other: OtherTabText | null) => {
         waits_ref.current = other;
-        ask(other);
+        if (other !== null) ask(other);
     }, [ask]);
 }

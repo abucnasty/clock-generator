@@ -12,7 +12,7 @@ import { cableLayout } from '@/test/layoutBuild';
 import { refusedConfigOf } from '@/test/refusedConfig';
 import { encodeShareLink } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
-import { buildKey, CHANGED_ELSEWHERE_MESSAGE, DELETED_ELSEWHERE_MESSAGE, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, NOT_PUT_BACK_MESSAGE, NOT_REMOVED_MESSAGE, NOTHING_TO_DOWNLOAD_MESSAGE, REMOVED_BUILD_NOT_BACK, REMOVED_BUILD_SENTENCE, TAB_BUILD_KEY, UNSAVED_BUILD_STAYS_MESSAGE, type LibraryIndex } from '@/utils/buildLibrary';
+import { buildKey, buildTitles, CHANGED_ELSEWHERE_MESSAGE, CHANGED_ELSEWHERE_UNCHECKED_MESSAGE, DELETED_ELSEWHERE_MESSAGE, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, NOT_PUT_BACK_MESSAGE, NOT_REMOVED_MESSAGE, NOTHING_TO_DOWNLOAD_MESSAGE, REMOVED_BUILD_NOT_BACK, REMOVED_BUILD_SENTENCE, TAB_BUILD_KEY, UNSAVED_BUILD_STAYS_MESSAGE, type LibraryIndex } from '@/utils/buildLibrary';
 import { createDefaultConfig } from '@/utils/configForm/formData';
 import { savedTextProblem } from '@/utils/formatProblem';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
@@ -48,14 +48,15 @@ vi.mock('@/features/configuration', async importOriginal => {
     const original = await importOriginal<typeof Configuration>();
     return { ...original, useConfigForm: (...args: Parameters<typeof original.useConfigForm>) => (page.form = original.useConfigForm(...args)) };
 });
-/** When set, the reader answers once this is done, and says that it cannot when this is rejected */
-const reads = vi.hoisted(() => ({ after: null as Promise<void> | null, by_rate: new Map<number, Promise<void>>() }));
+/** When set, the reader answers once this is done, and says that it cannot when this is rejected. `by_rate` queues separate gates per read of that rate. */
+const reads = vi.hoisted(() => ({ after: null as Promise<void> | null, by_rate: new Map<number, Promise<void>[]>() }));
 vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
 vi.mock('@/worker/engineClient', () => ({
     askEngine: (query: EngineQuery) => {
         if (query.kind !== 'layout-read') return ask(query);
         const rate = (query.build as { setpoint?: { items_per_second?: unknown } } | null)?.setpoint?.items_per_second;
-        const gate = reads.after ?? (typeof rate === 'number' ? reads.by_rate.get(rate) ?? null : null);
+        const queued = typeof rate === 'number' ? reads.by_rate.get(rate) : undefined;
+        const gate = reads.after ?? (queued && queued.length > 0 ? queued.shift()! : null);
         return gate === null ? ask(query) : gate.then(() => ask(query));
     },
     createSimulationWorker: () => {
@@ -625,6 +626,115 @@ describe('an edit that is not saved, since another tab saved the build', () => {
             await expectHeld(leave, newest);
         });
     });
+
+    /** Queues one deferred read gate for `rate` (so two concurrent reads of the same text answer separately) */
+    function queueRead(rate: number) {
+        let resolve!: () => void;
+        let reject!: (err: Error) => void;
+        const gate = new Promise<void>((res, rej) => { resolve = res; reject = rej; });
+        gate.catch(() => {});
+        const list = reads.by_rate.get(rate) ?? [];
+        list.push(gate);
+        reads.by_rate.set(rate, list);
+        return async (ok: boolean) => {
+            await act(async () => { if (ok) resolve(); else reject(new Error('The worker stopped.')); });
+            await settle();
+        };
+    }
+
+    async function reloadBuild() {
+        cleanup();
+        reads.by_rate.clear();
+        reads.after = null;
+        await openPage();
+        return page.form!.config.setpoint;
+    }
+
+    describe('pressing Load while an edit waits for another tab\'s text', () => {
+        async function setupPendingLoad() {
+            await start();
+            const read1 = queueRead(9);
+            const read2 = queueRead(9);
+            await act(async () => {
+                localStorage.setItem(buildKey('cable'), theirs);
+                window.dispatchEvent(new StorageEvent('storage', { key: buildKey('cable'), newValue: theirs, storageArea: localStorage }));
+            });
+            await settle();
+            await edit(3);
+            await click(inMessage(LOAD_OTHER_TAB_LABEL));
+            await settle();
+            return { read1, read2 };
+        }
+
+        it.each([['first read first', [0, 1]], ['second read first', [1, 0]]] as const)(
+            'loads the other tab\'s version and keeps it in storage and on reload (%s)', async (_how, order) => {
+                const { read1, read2 } = await setupPendingLoad();
+                const both = [read1, read2];
+                for (const i of order) await both[i](true);
+                expect(localStorage.getItem(buildKey('cable'))).toBe(theirs);
+                expect(page.form!.config.setpoint).toMatchObject({ items_per_second: 9, copies: 1 });
+                expect(message()).toContain('Loaded the version from the other tab.');
+                expect(inMessage('Undo')).toBeTruthy();
+                expect(await reloadBuild()).toMatchObject({ items_per_second: 9, copies: 1 });
+            });
+
+        it.each([['first read ok, then Load fails', [0, 1]], ['Load fails, then first read ok', [1, 0]]] as const)(
+            'keeps the other tab\'s text and holds the edit when Load fails (%s)', async (_how, order) => {
+                const { read1, read2 } = await setupPendingLoad();
+                const steps: [() => Promise<void>, () => Promise<void>] = [() => read1(true), () => read2(false)];
+                for (const i of order) await steps[i]();
+                expect(localStorage.getItem(buildKey('cable'))).toBe(theirs);
+                expect(page.form!.config.setpoint).toMatchObject({ items_per_second: 4, copies: 3 });
+                expect(message()).toContain('The other tab\'s version could not be loaded');
+                expect(page.form!.library.isEditHeld()).toBe(true);
+                expect(await reloadBuild()).toMatchObject({ items_per_second: 9, copies: 1 });
+            });
+
+        it.each([['first read first', [0, 1]], ['second read first', [1, 0]]] as const)(
+            'saves an edit made after pressing Load (%s)', async (_how, order) => {
+                const { read1, read2 } = await setupPendingLoad();
+                await edit(4);
+                const both = [read1, read2];
+                for (const i of order) await both[i](true);
+                expect(copiesOf('cable')).toBe(4);
+                expect(page.form!.config.setpoint).toMatchObject({ items_per_second: 4, copies: 4 });
+                expect(message()).toBe('');
+                expect(await reloadBuild()).toMatchObject({ items_per_second: 4, copies: 4 });
+            });
+    });
+
+    it('shows the warning again when a repeated edit\'s check fails after the warning was closed, without storming while visible', async () => {
+        await start();
+        const check1 = queueRead(9);
+        await act(async () => {
+            localStorage.setItem(buildKey('cable'), theirs);
+            window.dispatchEvent(new StorageEvent('storage', { key: buildKey('cable'), newValue: theirs, storageArea: localStorage }));
+        });
+        await settle();
+        await edit(3);
+        const visible_warning = document.querySelector('[data-message]');
+        expect(visible_warning).not.toBeNull();
+        // Check 1 fails while the warning is still on screen: no message storm (same DOM element stays)
+        await check1(false);
+        expect(document.querySelector('[data-message]')).toBe(visible_warning);
+        // Close the warning, then edit again and fail check 2: warning must be shown again
+        await click(within(document.querySelector<HTMLElement>('[data-message]')!).getByLabelText('Close'));
+        expect(message()).toBe('');
+        const check2 = queueRead(9);
+        await edit(4);
+        await check2(false);
+        expect(localStorage.getItem(buildKey('cable'))).toBe(theirs);
+        expect(page.form!.config.setpoint.copies).toBe(4);
+        const shown_again = document.querySelector('[data-message]');
+        expect(shown_again).not.toBeNull();
+        expect(message()).toContain(CHANGED_ELSEWHERE_UNCHECKED_MESSAGE);
+        expect(inMessage(LOAD_OTHER_TAB_LABEL)).toBeTruthy();
+        // A third failed check while the re-shown warning is still visible does not storm
+        const check3 = queueRead(9);
+        await edit(5);
+        await check3(false);
+        expect(document.querySelector('[data-message]')).toBe(shown_again);
+    });
 });
 
 describe('in any order of page actions, real messages and another tab', () => {
@@ -671,35 +781,59 @@ describe('in any order of page actions, real messages and another tab', () => {
         await flush();
     }
 
-    const STEPS = [
+    const ALL_STEPS = [
         'edit', 'edit', 'edit',
         'otherTabGood', 'otherTabGood', 'otherTabUnreadable', 'otherTabDelete', 'otherTabOverDeleted',
-        'answer', 'answer', 'answer', 'failAnswer', 'tellLate',
+        'answer', 'answer', 'answer', 'failAnswer', 'failAnswer', 'tellLate',
         'remove', 'undoRemove', 'deleteBuild', 'undoDelete',
-        'plainMessage', 'closeMessage', 'loadOther',
+        'plainMessage', 'closeMessage', 'loadOther', 'loadOther',
         'open', 'open', 'newBuild', 'newBuild',
     ] as const;
 
-    it.each(Array.from({ length: 16 }, (_, seed) => seed))('keeps the last edit and another tab\'s text with real messages (seed %i)', async seed => {
+    it.each(Array.from({ length: 24 }, (_, seed) => seed))('keeps the last edit and another tab\'s text with real messages (seed %i)', async seed => {
         const pick = numbersOf(seed + 1), one = <T,>(list: readonly T[]) => list[pick(list.length)];
+        const is_race = seed % 2 === 1;
         saveBuilds(['cable', cable_text], ['wire', JSON.stringify(cableBuild(2))], ['old', form_text]);
         render(<MessageProvider><PlainBridge /><App /></MessageProvider>);
         await waitFor(() => header().getByText('Paste from Factorio'), SLOW);
         await waitFor(() => expect(page.form!.is_loaded).toBe(true), SLOW);
 
         let saves = 0, edits = 0;
-        const unanswered: { rate: number; finish: (ok: boolean) => void }[] = [];
+        type PendingRead = { kind: 'other' | 'load'; rate: number; id: string; text: string; had_edit?: boolean; finish: (ok: boolean) => void };
+        const unanswered: PendingRead[] = [];
         let untold: string | null = null;
         let deleted_id: string | null = null;
         const log: string[] = [];
 
         /** Last edit made by this tab: must stay in storage, on the page, or in an offered Undo */
         let last_edit: { text: string; saved: boolean; in_undo: boolean } | null = null;
+        /** Conflict `{ id, text }` whose check currently has an edit waiting on it */
+        let waiting_edit: { id: string; text: string } | null = null;
         /** Latest text written or deleted by another tab per build key */
         const theirs = new Map<string, { text: string | null; told: boolean; pressed: boolean }>();
         let delete_pressed: { key: string; text: string | null } | null = null;
         /** Removed refused rows kept in memory until put back */
         const removed = new Map<string, string>();
+
+        const rateOfText = (text: string): number | null => {
+            try {
+                const rate = (JSON.parse(text) as { setpoint?: { items_per_second?: unknown } } | null)?.setpoint?.items_per_second;
+                return typeof rate === 'number' && rate > 4 ? rate : null;
+            } catch {
+                return null;
+            }
+        };
+        const enqueueGate = (entry: Omit<PendingRead, 'finish'>) => {
+            let finish!: (ok: boolean) => void;
+            const gate = new Promise<void>((resolve, reject) => {
+                finish = ok => ok ? resolve() : reject(new Error('The worker stopped.'));
+            });
+            gate.catch(() => {});
+            const list = reads.by_rate.get(entry.rate) ?? [];
+            list.push(gate);
+            reads.by_rate.set(entry.rate, list);
+            unanswered.push({ ...entry, finish });
+        };
 
         const noteShownWarning = () => {
             const { current_id: id, banner } = page.form!.library;
@@ -713,6 +847,7 @@ describe('in any order of page actions, real messages and another tab', () => {
             const prev = localStorage.getItem(key);
             if (text !== prev) {
                 theirs.set(key, { text, told: false, pressed: false });
+                if (waiting_edit?.id === id) waiting_edit = null;
                 if (last_edit?.saved && prev === last_edit.text && !buildKeys().some(k => k !== key && localStorage.getItem(k) === last_edit!.text)) {
                     last_edit = null;
                 }
@@ -721,17 +856,11 @@ describe('in any order of page actions, real messages and another tab', () => {
         const writeOtherTab = async (id: string, text: string | null, hold_read: boolean, rate?: number) => {
             const key = buildKey(id);
             recordOtherTab(id, text);
-            if (hold_read && rate !== undefined) {
-                let finish!: (ok: boolean) => void;
-                const gate = new Promise<void>((resolve, reject) => {
-                    finish = ok => ok ? resolve() : reject(new Error('The worker stopped.'));
-                });
-                gate.catch(() => {});
-                reads.by_rate.set(rate, gate);
-                unanswered.push({ rate, finish });
-            }
-            const is_told = pick(4) > 0;
+            const is_told = is_race ? true : pick(4) > 0;
             const affects_open = is_told && id === openId();
+            if (hold_read && rate !== undefined && text !== null && affects_open) {
+                enqueueGate({ kind: 'other', rate, id, text });
+            }
             await act(async () => {
                 if (text === null) {
                     localStorage.removeItem(key);
@@ -754,26 +883,59 @@ describe('in any order of page actions, real messages and another tab', () => {
         };
 
         const refusedNow = () => new Map(buildKeys().map(k => [k, localStorage.getItem(k)!] as const).filter(([, t]) => isRefusedText(t)));
+        /** Picks only applicable actions in race seeds so two-tab conflicts, Load, failed retries and message changes actually collide */
+        const pickRaceStep = (): (typeof ALL_STEPS)[number] => {
+            const pool: (typeof ALL_STEPS)[number][] = ['edit', 'edit', 'edit', 'plainMessage', 'open', 'newBuild'];
+            if (page.form!.library.conflict.status === 'none') pool.push('otherTabGood', 'otherTabGood', 'otherTabGood');
+            else pool.push('otherTabGood');
+            if (unanswered.length > 0) pool.push('answer', 'answer', 'answer', 'failAnswer', 'failAnswer', 'failAnswer');
+            if (msgButton(LOAD_OTHER_TAB_LABEL) !== null) pool.push('loadOther', 'loadOther', 'loadOther');
+            if (msgClose() !== null) pool.push('closeMessage', 'closeMessage');
+            if ([...page.form!.library.refused.values()].some(info => !info.removed)) pool.push('remove');
+            return one(pool);
+        };
 
-        for (let step = 0; step < 25; step++) {
-            const name = one(STEPS);
+        for (let step = 0; step < 30; step++) {
+            const name = is_race ? pickRaceStep() : one(ALL_STEPS);
             log.push(name);
             const before_refused = refusedNow();
             let put_back: string | null = null;
+            let failed_waiting_edit = false;
+            let completed_load: { id: string; text: string } | null = null;
             noteShownWarning();
 
             if (name === 'edit') {
-                const entry = theirs.get(buildKey(openId()));
-                if (entry && (entry.text === null || entry.told || entry.text === serializeConfig(page.form!.config))) entry.pressed = true;
+                const cur_id = openId();
+                const entry = theirs.get(buildKey(cur_id));
+                const { conflict } = page.form!.library;
+                const warned_for_conflict = entry !== undefined && (entry.text === null || (entry.told && conflict.status !== 'none' && conflict.text === entry.text) || entry.text === serializeConfig(page.form!.config));
+                if (warned_for_conflict) entry.pressed = true;
+                const conflict_rate = conflict.status !== 'none' ? rateOfText(conflict.text) : null;
+                // Queue a dedicated gate for a retry check so repeated edits can fail or succeed without touching useLayoutReads
+                const has_pending_other = conflict_rate !== null && unanswered.some(u => u.kind === 'other' && u.rate === conflict_rate);
+                const queued_retry = warned_for_conflict && conflict.status !== 'none' && conflict_rate !== null && !has_pending_other;
+                if (queued_retry) enqueueGate({ kind: 'other', rate: conflict_rate, id: cur_id, text: conflict.text });
                 await act(async () => { page.form!.updateSetpoint('copies', 10 + ++edits); });
                 await flush();
-                last_edit = { text: serializeConfig(page.form!.config), saved: false, in_undo: false };
+                const edited_text = serializeConfig(page.form!.config);
+                last_edit = { text: edited_text, saved: false, in_undo: false };
+                const saved_now = buildKeys().some(k => localStorage.getItem(k) === edited_text);
+                if (saved_now && queued_retry) {
+                    // The text was already known to open, so the retry gate was not consumed; drop it
+                    reads.by_rate.get(conflict_rate!)?.pop();
+                    unanswered.pop();
+                }
+                if (!saved_now && warned_for_conflict && page.form!.library.conflict.status !== 'none') {
+                    waiting_edit = { id: openId(), text: page.form!.library.conflict.text };
+                } else {
+                    waiting_edit = null;
+                }
             } else if (name === 'otherTabGood') {
-                const id = pick(4) > 0 ? openId() : one([...listedIds(), openId()]);
+                const id = is_race || pick(4) > 0 ? openId() : one([...listedIds(), openId()]);
                 if (listedIds().includes(id)) {
                     before_refused.delete(buildKey(id));
                     const rate = 5 + ++saves / 100;
-                    await writeOtherTab(id, JSON.stringify(cableBuild(rate)), pick(3) > 0, rate);
+                    await writeOtherTab(id, JSON.stringify(cableBuild(rate)), is_race ? true : pick(3) > 0, rate);
                 }
             } else if (name === 'otherTabUnreadable') {
                 const id = pick(4) > 0 ? openId() : one([...listedIds(), openId()]);
@@ -802,10 +964,22 @@ describe('in any order of page actions, real messages and another tab', () => {
             } else if (name === 'answer' || name === 'failAnswer') {
                 if (unanswered.length > 0) {
                     const idx = pick(unanswered.length);
-                    const { rate, finish } = unanswered.splice(idx, 1)[0];
-                    await act(async () => { finish(name === 'answer'); });
-                    reads.by_rate.delete(rate);
+                    const pending = unanswered.splice(idx, 1)[0];
+                    const ok = name === 'answer';
+                    const was_waiting = !ok && pending.kind === 'other' && waiting_edit !== null
+                        && waiting_edit.id === openId() && waiting_edit.text === pending.text
+                        && page.form!.library.conflict.status !== 'none' && page.form!.library.conflict.text === pending.text
+                        && localStorage.getItem(buildKey(pending.id)) === pending.text;
+                    await act(async () => { pending.finish(ok); });
                     await flush();
+                    if (pending.kind === 'other' && waiting_edit?.id === pending.id && waiting_edit.text === pending.text) {
+                        waiting_edit = null;
+                        if (was_waiting) failed_waiting_edit = true;
+                    }
+                    if (pending.kind === 'load' && ok && message().includes('Loaded the version from the other tab.')) {
+                        if (pending.had_edit && last_edit) last_edit.in_undo = true;
+                        completed_load = { id: pending.id, text: pending.text };
+                    }
                 }
             } else if (name === 'tellLate') {
                 const key = untold;
@@ -818,20 +992,21 @@ describe('in any order of page actions, real messages and another tab', () => {
             } else if (name === 'remove') {
                 const removable = [...page.form!.library.refused.entries()].filter(([, info]) => !info.removed).map(([id]) => id);
                 if (removable.length > 0) {
+                    const chosen_id = one(removable);
+                    const chosen_key = buildKey(chosen_id);
+                    const chosen_bytes = localStorage.getItem(chosen_key);
+                    const chosen_title = buildTitles(page.form!.library.builds).get(chosen_id);
                     const menu = await openMenu();
-                    const btns = menu.queryAllByLabelText(/^Remove /);
-                    if (btns.length > 0) {
+                    const btn = chosen_title ? menu.queryByLabelText(`Remove ${chosen_title}`) : null;
+                    if (btn) {
                         const before_rows = new Set(page.form!.library.refused.keys());
-                        await click(one(btns));
+                        await click(btn);
                         await flush();
-                        for (const [rid, info] of page.form!.library.refused) {
-                            if (info.removed && !before_rows.has(rid)) {
-                                const kept = page.form!.library.readSaved(rid);
-                                if (kept !== null) removed.set(rid, kept);
-                            }
-                        }
-                        for (const [k] of [...before_refused]) {
-                            if (localStorage.getItem(k) === null) before_refused.delete(k);
+                        const new_row = [...page.form!.library.refused.entries()].find(([rid, info]) => info.removed && !before_rows.has(rid));
+                        if (new_row) {
+                            expect(page.form!.library.readSaved(new_row[0]), `removed row bytes after ${log.join(', ')}`).toBe(chosen_bytes);
+                            removed.set(new_row[0], chosen_bytes!);
+                            before_refused.delete(chosen_key);
                         }
                         if (last_edit?.in_undo) last_edit = null;
                     } else {
@@ -871,6 +1046,7 @@ describe('in any order of page actions, real messages and another tab', () => {
                 await click(menu.getByText('Delete build'));
                 await flush();
                 deleted_id = before_id;
+                waiting_edit = null;
                 if (had_edit && last_edit) last_edit.in_undo = true;
                 else if (last_edit?.in_undo) last_edit = null;
             } else if (name === 'undoDelete') {
@@ -885,6 +1061,7 @@ describe('in any order of page actions, real messages and another tab', () => {
                     await click(btn);
                     await flush();
                     deleted_id = null;
+                    waiting_edit = null;
                     if (last_edit?.in_undo) last_edit.in_undo = false;
                 }
             } else if (name === 'plainMessage') {
@@ -900,20 +1077,32 @@ describe('in any order of page actions, real messages and another tab', () => {
                 }
             } else if (name === 'loadOther') {
                 const btn = msgButton(LOAD_OTHER_TAB_LABEL);
-                if (btn) {
+                const { conflict } = page.form!.library;
+                if (btn && conflict.status !== 'none') {
+                    const cur_id = openId();
                     const had_edit = last_edit !== null && serializeConfig(page.form!.config) === last_edit.text;
-                    const fail_load = pick(2) === 0;
-                    if (fail_load) {
-                        reads.after = Promise.reject(new Error('The worker stopped.'));
-                        reads.after.catch(() => {});
+                    // Pressing Load chooses the other tab's version and gives up any prior overwrite wait
+                    const entry = theirs.get(buildKey(cur_id));
+                    if (entry && entry.text === conflict.text) {
+                        entry.pressed = false;
+                        if (!page.form!.library.isEditHeld()) entry.told = false;
                     }
-                    await click(btn);
-                    await flush();
-                    reads.after = null;
-                    if (!fail_load && message().includes('Loaded the version from the other tab.')) {
-                        if (had_edit && last_edit) last_edit.in_undo = true;
-                    } else if (last_edit?.in_undo && msgButton('Undo') === null) {
-                        last_edit = null;
+                    waiting_edit = null;
+                    const load_rate = rateOfText(conflict.text);
+                    if (load_rate !== null && (is_race || pick(3) < 2)) {
+                        // Give Load its own independently held read
+                        enqueueGate({ kind: 'load', rate: load_rate, id: cur_id, text: conflict.text, had_edit });
+                        await click(btn);
+                        await flush();
+                    } else {
+                        await click(btn);
+                        await flush();
+                        if (message().includes('Loaded the version from the other tab.')) {
+                            if (had_edit && last_edit) last_edit.in_undo = true;
+                            completed_load = { id: cur_id, text: conflict.text };
+                        } else if (last_edit?.in_undo && msgButton('Undo') === null) {
+                            last_edit = null;
+                        }
                     }
                 }
             } else if (name === 'open') {
@@ -926,6 +1115,7 @@ describe('in any order of page actions, real messages and another tab', () => {
                     await flush();
                     if (openId() !== before_id) {
                         deleted_id = null;
+                        waiting_edit = null;
                         if (last_edit?.in_undo) last_edit = null;
                         if (was_deleted_banner && last_edit && !last_edit.saved) last_edit = null;
                     }
@@ -940,6 +1130,7 @@ describe('in any order of page actions, real messages and another tab', () => {
                 await flush();
                 if (openId() !== before_id) {
                     deleted_id = null;
+                    waiting_edit = null;
                     if (last_edit?.in_undo) last_edit = null;
                     if (was_deleted_banner && last_edit && !last_edit.saved) last_edit = null;
                 }
@@ -947,13 +1138,26 @@ describe('in any order of page actions, real messages and another tab', () => {
 
             noteShownWarning();
 
-            // Property 1: the last edit of this tab is in storage, on the page in the open build, or in an offered Undo
+            // Property 1: the last edit of this tab is in storage, on the page in the open build, or in an offered Undo;
+            // if neither in storage nor in Undo, a message on the page says so or Open/New build refuses;
+            // and right after an edit whose check failed, the message is there.
             if (last_edit !== null) {
                 const in_storage = buildKeys().some(k => localStorage.getItem(k) === last_edit!.text);
                 if (in_storage) last_edit.saved = true;
                 const on_page = serializeConfig(page.form!.config) === last_edit.text;
                 const in_undo = last_edit.in_undo && msgButton('Undo') !== null;
                 expect(in_storage || on_page || in_undo, `last edit lost after ${log.join(', ')}`).toBe(true);
+                if (!in_storage && !in_undo) {
+                    const says_so = message().includes('not saved') || message().includes('deleted in another tab');
+                    expect(says_so || page.form!.library.isEditHeld(), `unsaved edit neither told nor held after ${log.join(', ')}`).toBe(true);
+                }
+            }
+            if (failed_waiting_edit) {
+                expect(message(), `failed edit check not told after ${log.join(', ')}`).toContain('not saved');
+                expect(msgButton(LOAD_OTHER_TAB_LABEL), `failed edit check missing Load after ${log.join(', ')}`).not.toBeNull();
+            }
+            if (completed_load !== null && openId() === completed_load.id && theirs.get(buildKey(completed_load.id))?.text === completed_load.text) {
+                expect(localStorage.getItem(buildKey(completed_load.id)), `storage disagrees with loaded build after ${log.join(', ')}`).toBe(completed_load.text);
             }
 
             // Property 2: another tab's text is replaced only by an edit or press made after the page told of exactly that text

@@ -474,6 +474,7 @@ export function isEditHeldByConflict(state: BuildSyncState): boolean {
 export const BUILDS_HEADING = 'Your builds';
 export const CHANGED_ELSEWHERE_MESSAGE = 'This build was changed in another tab. Your next edit here will save over that change.';
 export const CHANGED_ELSEWHERE_UNSAVED_MESSAGE = 'This build was changed in another tab, so your latest edit here is not saved. Your next edit here will save over that change.';
+export const CHANGED_ELSEWHERE_UNCHECKED_MESSAGE = "This build was changed in another tab and could not be checked, so your latest edit here is not saved. Try another edit, or load the other tab's version.";
 /** The other tab's text is never written over when this page cannot open it */
 export const REFUSED_ELSEWHERE_MESSAGE = 'Another tab saved a version of this build that this page cannot open. Your next edit here is saved as a new build, and the other version stays in Your builds.';
 export function savedAsNewMessage(name: string): string {

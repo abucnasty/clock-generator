@@ -12,6 +12,7 @@ import { ANNOUNCEMENTS } from '@/utils/workflowAnnouncement';
 import {
     buildFileName,
     buildTitles,
+    CHANGED_ELSEWHERE_UNCHECKED_MESSAGE,
     cleanName,
     DELETED_ELSEWHERE_MESSAGE,
     deletedBuildMessage,
@@ -130,7 +131,7 @@ export function useBuildLibrary({
     const focusSwitcher = useCallback(() => switcher_ref.current?.focus(), []);
 
     // Single effect showing the one status banner derived from the whole sync state (storage full > conflict > deleted).
-    const { banner, loadOtherTabVersion, closeConflict, isEditHeld } = library;
+    const { banner, conflict_check_failed, loadOtherTabVersion, closeConflict, isEditHeld } = library;
     const banner_kind = banner.kind;
     const banner_reason = banner.kind === 'not-saving' ? banner.reason : null;
     const banner_text = banner.kind === 'conflict' ? banner.text : null;
@@ -196,6 +197,15 @@ export function useBuildLibrary({
             dismiss(id);
         }
     }, [banner_kind, banner_text, banner_stored_text, notify, showConflictBanner, dismiss]);
+    // Each edit that is not saved after its check fails is told, when no conflict warning is on the page at that moment.
+    const last_failed_check_ref = useRef(conflict_check_failed);
+    useEffect(() => {
+        if (conflict_check_failed === last_failed_check_ref.current) return;
+        last_failed_check_ref.current = conflict_check_failed;
+        if (banner_kind === 'conflict' && banner_message_ref.current === null) {
+            showConflictBanner(CHANGED_ELSEWHERE_UNCHECKED_MESSAGE);
+        }
+    }, [conflict_check_failed, banner_kind, showConflictBanner]);
 
     const restoreBuild = useCallback((snapshot: Parameters<BuildLibrary['restore']>[0]) => {
         library.restore(snapshot);

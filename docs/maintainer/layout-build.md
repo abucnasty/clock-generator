@@ -289,7 +289,9 @@ Such a text stays in the browser byte for byte until the user clicks **Remove**.
   deleted the build since, nothing is written, and the edit stays on the page under the warning about that change.
 - A message that goes away never changes what the page knows. Closing or replacing the conflict warning while the last edit is not
   saved keeps the conflict, so leaving the build still refuses to drop the edit and shows the warning again with
-  **Load the other tab's version**, and a late answer acts as if the warning still stood.
+  **Load the other tab's version**, and a late answer acts as if the warning still stood. Pressing **Load the other tab's version**
+  gives up an edit's pending wait so a late answer does not overwrite what the user chose to load. When a check fails while an edit
+  waits and no conflict warning is on the page, the page shows the warning again.
 - **Delete build** does not remove a text that is not known to open, or one that another tab saved after the click. The message says that the version of the other tab stays.
 - **Remove** writes the list first and then removes the text, because a shorter list always fits. From then on the memory of this page
   has the text (`useRefusedBuilds.ts`), and **Your builds** still shows the build in its place, with **Undo** and **Download**. Only an

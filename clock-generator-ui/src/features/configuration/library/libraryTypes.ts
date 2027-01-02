@@ -69,6 +69,8 @@ export interface BuildLibrary {
     banner: BuildSyncBanner;
     /** Another tab saving this build */
     conflict: ConflictState;
+    /** Incremented when a check of another tab's text fails while an edit waits on it */
+    conflict_check_failed: number;
     /** Loads the other tab's version, calling `beforeApply` just before (for Undo); false when it could not */
     loadOtherTabVersion: (beforeApply: () => void) => Promise<boolean>;
     /** Invalidates any in-flight saved-build load (open, delete, other-tab reload) and releases its loading indicator. */
