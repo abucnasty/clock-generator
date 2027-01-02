@@ -1441,7 +1441,7 @@ it('preserves empty-setpoint behavior for a circuit-only machine and when multip
         circuit_set: { recipe: { name: 'copper-cable', quality: 'normal' } },
     });
 
-    // Two dual-recipe machines awaiting answers with an empty setpoint: answering the first does not silently pick an intermediate
+    // Two dual-recipe machines making different products: answering both leaves an ambiguous empty setpoint unset
     cleanup();
     const two_bp = {
         blueprint: {
@@ -1465,6 +1465,54 @@ it('preserves empty-setpoint behavior for a circuit-only machine and when multip
     await waitFor(() => expect(questionEl('circuit-recipe:1')).toBeNull(), SLOW);
     expect(saved().setpoint.item).toBeNull();
     expect(questionEl('circuit-recipe:2')).not.toBeNull();
+    await click(within(questionEl('circuit-recipe:2')!).getByRole('button', { name: 'Electronic circuit' }));
+    await waitFor(() => expect(questionEl('circuit-recipe:2')).toBeNull(), SLOW);
+    expect(saved().setpoint.item).toBeNull();
+
+    // Two supplied dual-recipe machines making the same product: setpoint stays empty after the first answer, fills on the last, and Generate turns on
+    cleanup();
+    const pair_bp = {
+        blueprint: {
+            item: 'blueprint',
+            version: 562949958139904,
+            entities: [
+                at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'copper-cable', control_behavior: { set_recipe: true } }),
+                at(3, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+                at(4, 'infinity-chest', 1.5, -1.5, { infinity_settings: { filters: [{ index: 1, name: 'copper-plate', quality: 'normal', count: 100, mode: 'exactly' }], remove_unfiltered_items: false } }),
+                at(5, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+                at(6, 'infinity-chest', 1.5, 4.5, { infinity_settings: { filters: [], remove_unfiltered_items: true } }),
+                at(2, 'assembling-machine-3', 7.5, 1.5, { recipe: 'copper-cable', control_behavior: { set_recipe: true } }),
+                at(7, 'bulk-inserter', 7.5, -0.5, { direction: 0 }),
+                at(8, 'infinity-chest', 7.5, -1.5, { infinity_settings: { filters: [{ index: 1, name: 'copper-plate', quality: 'normal', count: 100, mode: 'exactly' }], remove_unfiltered_items: false } }),
+                at(9, 'bulk-inserter', 7.5, 3.5, { direction: 0 }),
+                at(10, 'infinity-chest', 7.5, 4.5, { infinity_settings: { filters: [], remove_unfiltered_items: true } }),
+                at(20, 'constant-combinator', 4.5, 1.5),
+            ],
+            wires: [[1, 1, 20, 1], [2, 1, 20, 1]],
+        },
+    };
+    const pair_text = `0${deflateSync(Buffer.from(JSON.stringify(pair_bp))).toString('base64')}`;
+    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(pair_text);
+
+    await openPage();
+    await click(header().getByText('Paste from Factorio'));
+    await waitFor(() => expect(questionEl('circuit-recipe:1')).not.toBeNull(), SLOW);
+    expect(questionEl('circuit-recipe:2')).not.toBeNull();
+    expect(generateButton().disabled).toBe(true);
+    await click(within(questionEl('circuit-recipe:1')!).getByRole('button', { name: 'Copper cable' }));
+    await waitFor(() => expect(questionEl('circuit-recipe:1')).toBeNull(), SLOW);
+    expect(saved().setpoint.item).toBeNull();
+    expect(generateButton().disabled).toBe(true);
+    // Answer the second machine through its MachineGeneralTab settings picker to verify both entry points
+    await click(within(questionEl('circuit-recipe:2')!).getByRole('button', { name: 'Machine 2' }));
+    const settings_recipe = await waitFor(() => screen.getByRole('button', { name: 'Recipe' }), SLOW);
+    await click(settings_recipe);
+    const settings_dialog = await waitFor(() => screen.getByRole('dialog', { name: /Choose a recipe for Recipe/i }), SLOW);
+    expect(within(settings_dialog).getAllByRole('tab')[0].getAttribute('aria-label')).toBe('Found in the blueprint');
+    await click(within(settings_dialog).getByRole('button', { name: 'Copper cable' }));
+    await click(within(settings_dialog).getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+    expect(saved().setpoint.item).toEqual(itemRef('copper-cable'));
 });
 
 it('surfaces the machine and reason at panel level instead of only "The build is not complete" for a lone recycler or crusher', async () => {

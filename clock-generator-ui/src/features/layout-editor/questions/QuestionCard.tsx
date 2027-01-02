@@ -13,7 +13,7 @@ import { MINED_NO_QUALITY } from '@/utils/minedItems';
 import { useBuildEditor } from '../editorPart';
 import { LookOnly } from '../LookOnly';
 import { answerEdit } from '../model/facts';
-import { circuitRecipeEdit, stateEdit } from '../model/statements';
+import { circuitRecipeAnswerEdit } from '../model/statements';
 import { ProblemLinkedText } from './EntityLink';
 import { beltConflictHeading, conflictValueText } from './formatConflict';
 import { questionEntityNumber, type QuestionEntry } from './questionState';
@@ -117,14 +117,14 @@ function QuestionControls({ question, title, item_names, mined_item_names, onAns
         const suggested = question.blueprint_recipe !== undefined && question.options.includes(question.blueprint_recipe.name)
             ? [question.blueprint_recipe]
             : [];
-        const answerRecipe = (recipe: RecipeRef) => {
-            if (suggested.length > 0 && editor.entities.filter(entry => entry.kind === 'machine').length === 1) {
-                const output = getRecipeInfo(recipe)?.output;
-                onAnswer(circuitRecipeEdit(question.entity_number, recipe, output?.kind === 'output' ? output.item : null));
-                return;
-            }
-            onAnswer(stateEdit([question.entity_number], { recipe }));
-        };
+        const answerRecipe = (recipe: RecipeRef) => onAnswer(circuitRecipeAnswerEdit({
+            entity_number: question.entity_number,
+            recipe,
+            has_dual_recipe: (editor.facts.circuit_blueprint_recipes?.size ?? 0) > 0,
+            entities: editor.entities,
+            missing_circuit_recipes: editor.facts.blockers.missing_circuit_recipes,
+            getRecipeInfo,
+        }));
         return <Box sx={{ display: 'flex', flexDirection: 'column', gap: suggested.length > 0 ? 1 : 0.5 }}>
             <Typography variant="caption" color="textSecondary">
                 The circuit sets this machine’s recipe in game. Choose a fixed recipe for the clock.

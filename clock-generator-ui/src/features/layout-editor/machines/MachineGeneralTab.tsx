@@ -20,7 +20,7 @@ import type { EntityOf } from '../model/entities';
 import { shownMachineOf } from '../model/entityShown';
 import { overridesOf } from '../model/overrides';
 import { calculatedValueOf, calculatedValueOr } from '../model/resolved';
-import { circuitRecipeEdit, recipeEdit, stateEdit } from '../model/statements';
+import { circuitRecipeAnswerEdit, recipeEdit, stateEdit } from '../model/statements';
 import { OverrideField, UsedForTheClock } from '../OverrideField';
 import { SetpointWarningSlot } from './SetpointWarningSlot';
 
@@ -65,12 +65,14 @@ export function MachineGeneralTab({ entity }: { entity: EntityOf<'machine'> }) {
 
     const chooseRecipe = (next: MachineFormData['recipe']) => {
         if (is_circuit_recipe) {
-            if (next !== null && circuit_blueprint_recipe !== undefined && entities.filter(entry => entry.kind === 'machine').length === 1) {
-                const output = getRecipeInfo(next)?.output;
-                edit(circuitRecipeEdit(entity.entity_number, next, output?.kind === 'output' ? output.item : null));
-                return;
-            }
-            edit(stateEdit([entity.entity_number], { recipe: next ?? undefined }));
+            edit(circuitRecipeAnswerEdit({
+                entity_number: entity.entity_number,
+                recipe: next,
+                has_dual_recipe: (facts.circuit_blueprint_recipes?.size ?? 0) > 0,
+                entities,
+                missing_circuit_recipes: facts.blockers.missing_circuit_recipes,
+                getRecipeInfo,
+            }));
             return;
         }
         const output = next === null ? undefined : getRecipeInfo(next)?.output;
