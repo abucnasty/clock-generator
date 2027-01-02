@@ -1,6 +1,6 @@
 import { isItemRef, ItemMap, ItemSet, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import { ofKind } from './build-entity';
-import { canBurnFuel, soleFuelOf } from './burner-fuels';
+import { soleFuelOf } from './burner-fuels';
 import type { BuildGeometry } from './geometry-paths';
 import type { LaneFeedConflict } from './outcome';
 import type { BeltPiece, PlacedEntity } from './world';
@@ -8,7 +8,8 @@ import { chestOffer } from './chest-offer';
 import { PHYSICAL_LANES, compareText, dropLanesAtOutlets, intersect, laneKey, listOf, nextLanes, own, sortedOf, splitterLetsThrough, stepFrom, walkBeltLane } from './flows-helpers';
 import type { BuildFlows, ChestFlow, DrillFlow, DropHand, Found, LaneFeed, LeftOutDrill, MachineRecipe, OreStep, PieceLane, SectionSupplies, Solved, Tag } from './flows-helpers';
 import { laneDropsOf } from './shared-lanes';
-import { classifyReadLines, findSectionSupplies, laneReadPieces, sourceLoopStated, statedChestReaches, type FlowInserter, type FlowsSolveContext } from './flows-lanes';
+import { classifyReadLines, findInternalItems, findSectionSupplies, laneReadPieces, sourceLoopStated, statedChestReaches, type FlowInserter, type FlowsSolveContext } from './flows-lanes';
+import { countsForFurnace, createMayArrive } from './may-arrive';
 
 /**
  * One run of the fixed point. `barred` holds the belt-fed infinity chests whose one item a later feed broke in an
@@ -28,7 +29,7 @@ export function solveFlows(
         whitelist, lets, infinityFilters, slotFilters, hasStatedContents, statedContents, blueprint_recipes, categoriesOf,
         furnaceRecipes, smelters, inserters, wired_arms, incoming, drill_rules, recyclers,
         requester_stock, requesterPickup, line_of_piece, read_lines, outlet_of,
-        drop_basis, fuel_takers, machineFuels, hasStatedFuel, walkLane, silo_takers, wired_reach,
+        drop_basis, fuel_takers, machineFuels, walkLane, silo_takers, wired_reach,
         belt_chests, belt_chest_set,
     } = ctx;
     type Inserter = FlowInserter;
@@ -49,10 +50,7 @@ export function solveFlows(
     const statedActive = (n: number): boolean => hasStatedContents(n) && !ignored_stated.has(n);
     const stated_chests = new Set([...incoming].filter(statedActive));
     const settled_stated = new Set<number>();
-    // A furnace or a stated chest is decided only when no undecided stated chest lies upstream of it.
     const stated_reaches = statedChestReaches(stated_chests, world, inserters, recyclers, walkLane);
-    const reachedByUnsettledStated = (target: number, exclude?: number): boolean =>
-        [...stated_reaches].some(([start, reached]) => start !== exclude && !settled_stated.has(start) && reached.has(target));
     /** An inserter out of an unsettled belt-fed infinity chest or stated-contents chest: nothing is read from it until the chest settles */
     const waitsOnChest = (ins: Inserter): boolean => ins.source?.target === "chest"
         && ((belt_chest_set.has(ins.source.entity_number) && !latched.has(ins.source.entity_number) && !itemless.has(ins.source.entity_number))
@@ -105,10 +103,7 @@ export function solveFlows(
         const ore = ore_of.get(d.entity_number);
         if (d.target === null || !ore) continue;
         const target = world.entity(d.target.entity_number)!;
-        if (target.prototype === "furnace") {
-            const found = furnaceRecipes(target.name, ore.item);
-            if (found.length === 1 && !recipe.has(target.entity_number)) recipe.set(target.entity_number, { how: "ore", recipe: found[0], via: ore.item });
-        } else if (target.kind === "chest") {
+        if (target.kind === "chest") {
             if (!requester_stock.has(target.entity_number)) grow(chestSet(target.entity_number), [ore.item]);
         }
     }
@@ -244,12 +239,31 @@ export function solveFlows(
         if (fuel !== null) need.add(fuel);
         return need;
     };
+    const may_arrive = createMayArrive(ctx, {
+        recipe, applied, filled, ore_of, products, sinkAccepts,
+        requester_stock, belt_chest_set, latched, itemless, statedActive,
+    });
+    for (const d of drill_rules) {
+        const ore = ore_of.get(d.entity_number);
+        if (d.target === null || !ore) continue;
+        const target = world.entity(d.target.entity_number)!;
+        if (target.prototype !== "furnace" || recipe.has(target.entity_number)) continue;
+        const found = furnaceRecipes(target.name, ore.item);
+        if (found.length === 1 && may_arrive.canCommitFurnace(target.entity_number, ore.item)) {
+            recipe.set(target.entity_number, { how: "ore", recipe: found[0], via: ore.item });
+            may_arrive.invalidate();
+        }
+    }
     /** What an inserter's hand can hold: its whitelist, its source's items and its sink's ingredients met, past a blacklist too */
     const handItems = (ins: Inserter): ItemSet | null => {
         if (waitsOnChest(ins)) return null;
         let candidates: ItemSet | null = null;
         const from_requester = requesterPickup(ins);
-        for (const part of [from_requester ? null : whitelist(ins.n), sourceItems(ins), sinkAccepts(ins)]) {
+        const src = sourceItems(ins);
+        const raw_wl = from_requester ? null : whitelist(ins.n);
+        const wl = raw_wl && src === null ? may_arrive.narrowWhitelist(ins, raw_wl) : raw_wl;
+        if (raw_wl && src === null && wl === null) return null;
+        for (const part of [wl, src, sinkAccepts(ins)]) {
             if (part === null) continue;
             candidates = candidates === null ? new ItemSet(part) : intersect(candidates, part);
         }
@@ -259,44 +273,7 @@ export function solveFlows(
         ins.sink?.target === "chest" && ins.sink.entity_number === n
         && (wired_arms.has(ins.n) || (!(ins.source !== null && stated_reaches.get(n)?.has(ins.source.entity_number) === true) && handItems(ins) === null)));
 
-    /** Items made here whose known drops reach a pickup into a machine here. Answers alone are not a drop. */
-    const internalItems = (): ItemSet => {
-        const by_number = new Map(inserters.map(ins => [ins.n, ins]));
-        // A known pickup can take from either lane of its piece. The near lane gives the pickup order.
-        const accepts_at = new Map<number, ItemSet>();
-        for (const pickup of geometry.pickups) {
-            const { value: lane, basis } = pickup.near_lane;
-            if (lane === null || basis !== "game" || pickup.problem.value !== null) continue;
-            const ins = by_number.get(pickup.inserter);
-            if (ins?.sink?.target !== "machine") continue;
-            const machine = ins.sink.entity_number;
-            const need = ingredients(machine);
-            const fuels = machineFuels(machine, ins.sink.name);
-            const accepted = accepts_at.get(pickup.piece) ?? new ItemSet();
-            for (const item of [...(need ?? []), ...fuels]) if (lets(ins, item)) accepted.add(item);
-            if (accepted.size > 0) accepts_at.set(pickup.piece, accepted);
-        }
-        const internal = new ItemSet();
-        if (accepts_at.size === 0) return internal;
-        for (const drop of geometry.drops) {
-            const { value: lane, basis } = drop.line;
-            if (lane === null || basis !== "game") continue;
-            const ins = by_number.get(drop.inserter);
-            const piece = world.piece(drop.piece);
-            if (ins?.source?.target !== "machine" || piece === undefined || piece.kind === "splitter") continue;
-            const hand = handItems(ins);
-            if (hand?.size !== 1) continue;
-            const [item] = hand;
-            if (internal.has(item) || !products(ins.source.entity_number)?.has(item)) continue;
-            walkLane(piece, lane, new Set(), (_, reached) => {
-                // The general flow walk follows both outputs. It cannot prove the path through a filtered splitter.
-                if (reached.kind === "splitter" && ofKind(reads.get(reached.entity_number), "splitter")?.filter !== undefined) return false;
-                if (accepts_at.get(reached.entity_number)?.has(item)) internal.add(item);
-                if (internal.has(item)) return false;
-            });
-        }
-        return internal;
-    };
+    const internalItems = (): ItemSet => findInternalItems(ctx, ingredients, products, handItems);
 
     /**
      * The output rule of a furnace with no recipe: the recipes of its categories with one item ingredient that make an
@@ -374,6 +351,7 @@ export function solveFlows(
             const landing = world.laneOfDrop(ins.drop, piece, ins.mirror);
             if (!landing) continue;
             const [item] = hand;
+            if (!may_arrive.canDrop(ins, item)) continue;
             const source = ins.source;
             const proven = source !== null && (source.target === "machine" && products(source.entity_number)?.has(item) === true
                 || source.target === "chest" && (chestOfferOf(source.entity_number).proven.has(item) || requester_stock.get(source.entity_number)?.has(item) === true)
@@ -397,13 +375,12 @@ export function solveFlows(
             if (sink && protoOf(sink.entity_number) === "furnace" && !recipe.has(sink.entity_number) && !waitsOnChest(ins)) {
                 let give = sourceItems(ins);
                 const wl = requesterPickup(ins) ? null : whitelist(ins.n);
-                if (wl) give = give === null ? wl : intersect(give, wl);
+                if (wl) give = give === null ? may_arrive.narrowWhitelist(ins, wl) : intersect(give, wl);
                 if (give !== null) {
-                    const fuels = hasStatedFuel(sink.entity_number) ? listOf(own(data.crafting_machines, sink.name)?.burner_fuels) : [];
                     const offered = furnace_offers.get(sink.entity_number) ?? new ItemSet();
                     for (const item of give) {
                         if (!lets(ins, item)) continue;
-                        if (fuels.length > 0 && canBurnFuel(fuels, item) && furnaceRecipes(sink.name, item).length === 0) continue;
+                        if (!countsForFurnace(ctx, sink.entity_number, sink.name, item)) continue;
                         offered.add(item);
                     }
                     if (offered.size > 0) furnace_offers.set(sink.entity_number, offered);
@@ -417,22 +394,33 @@ export function solveFlows(
             }
         }
         for (const [number, offered] of furnace_offers) {
-            if (reachedByUnsettledStated(number)) continue;
             if (offered.size !== 1) continue;
             const [item] = offered;
             const found = furnaceRecipes(world.entity(number)!.name, item);
             if (found.length !== 1) continue;
+            if (!may_arrive.canCommitFurnace(number, item)) continue;
             const quality = item.quality;
             recipe.set(number, { how: "input", recipe: found[0], via: item,
                 ...(quality !== undefined && quality !== "normal" && { quality }) });
             changes += 1;
+            may_arrive.invalidate();
+        }
+        // a belt-fed infinity chest whose belts are all known and bring one item holds that item
+        for (const n of belt_chests) {
+            if (latched.has(n) || itemless.has(n)) continue;
+            const found = beltChestItem(n);
+            if (found.kind === "unknown") continue;
+            if (found.kind === "item") latched.set(n, found.item);
+            else itemless.add(n);
+            changes += 1;
+            may_arrive.invalidate();
         }
         // once nothing that reaches a furnace gives more, the output rule runs before stated chests settle so an upstream
         // furnace decided only by its output still feeds them
         if (changes === before) {
             for (const furnace of smelters) {
                 if (recipe.has(furnace.entity_number)) continue;
-                if (reachedByUnsettledStated(furnace.entity_number)) continue;
+                if ([...stated_reaches].some(([start, reached]) => !settled_stated.has(start) && reached.has(furnace.entity_number))) continue;
                 const offered = furnace_offers.get(furnace.entity_number);
                 if (offered !== undefined && offered.size > 1 && [...offered].some(item => item.quality !== "normal")) continue;
                 // a furnace fed from a belt-fed infinity chest not yet settled waits for the chest's item
@@ -441,24 +429,12 @@ export function solveFlows(
                 if (fits === null || fits.length !== 1) continue;
                 recipe.set(furnace.entity_number, { ...fits[0], how: "output" });
                 changes += 1;
+                may_arrive.invalidate();
             }
         }
-        // once the output rule gives no more either, a belt-fed infinity chest whose belts are all known and bring one
-        // item holds that item, and its takers then carry it; one that two or more items reach holds none
-        if (changes === before) {
-            for (const n of belt_chests) {
-                if (latched.has(n) || itemless.has(n)) continue;
-                const found = beltChestItem(n);
-                if (found.kind === "unknown") continue;
-                if (found.kind === "item") latched.set(n, found.item);
-                else itemless.add(n);
-                changes += 1;
-            }
-        }
-        // settle stated chests that no other unsettled stated chest reaches (and no unsettled belt-fed infinity chest feeds)
+        // settle stated chests that no unsettled belt-fed infinity chest feeds
         if (changes === before && settled_stated.size < stated_chests.size) {
             const ready = [...stated_chests].filter(n => !settled_stated.has(n)
-                && !reachedByUnsettledStated(n, n)
                 && !inserters.some(ins => ins.sink?.target === "chest" && ins.sink.entity_number === n && waitsOnChest(ins)));
             if (ready.length > 0) {
                 for (const n of ready) settled_stated.add(n);
@@ -473,6 +449,7 @@ export function solveFlows(
             }
             if (changes === before) {
                 for (const n of belt_chests) if (!latched.has(n) && !itemless.has(n)) { itemless.add(n); changes += 1; }
+                if (changes > before) may_arrive.invalidate();
             }
         }
         if (changes === before) break;

@@ -2,7 +2,7 @@ import { groupBy, pushTo } from '../common/group-by';
 import { ItemMap, ItemSet, isItemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import { soleFuelOf } from './burner-fuels';
 import type { BuildGeometry, InserterEnds } from './geometry-paths';
-import type { BuildEntity } from './build-entity';
+import { ofKind, type BuildEntity } from './build-entity';
 import type { LaneFeedConflict, MixedLaneCause } from './outcome';
 import type { BeltPiece, BuildWorld, PlacedEntity, Point } from './world';
 import { PHYSICAL_LANES, allowsSplitterFeed, compareText, filterLetsThrough, intersect, laneKey, own, soleOutlet, sortedOf, walkBeltLane } from './flows-helpers';
@@ -543,4 +543,49 @@ export function findSectionSupplies(
         else unused.push(drop.inserter);
     }
     return { unused, unlinked };
+}
+
+/** Items made here whose known drops reach a pickup into a machine here. Answers alone are not a drop. */
+export function findInternalItems(
+    ctx: FlowsSolveContext,
+    ingredients: (n: number) => ItemSet | null,
+    products: (n: number) => ItemSet | null,
+    handItems: (ins: FlowInserter) => ItemSet | null,
+): ItemSet {
+    const { world, geometry, reads, inserters, lets, machineFuels, walkLane } = ctx;
+    const by_number = new Map(inserters.map(ins => [ins.n, ins]));
+    // A known pickup can take from either lane of its piece. The near lane gives the pickup order.
+    const accepts_at = new Map<number, ItemSet>();
+    for (const pickup of geometry.pickups) {
+        const { value: lane, basis } = pickup.near_lane;
+        if (lane === null || basis !== "game" || pickup.problem.value !== null) continue;
+        const ins = by_number.get(pickup.inserter);
+        if (ins?.sink?.target !== "machine") continue;
+        const machine = ins.sink.entity_number;
+        const need = ingredients(machine);
+        const fuels = machineFuels(machine, ins.sink.name);
+        const accepted = accepts_at.get(pickup.piece) ?? new ItemSet();
+        for (const item of [...(need ?? []), ...fuels]) if (lets(ins, item)) accepted.add(item);
+        if (accepted.size > 0) accepts_at.set(pickup.piece, accepted);
+    }
+    const internal = new ItemSet();
+    if (accepts_at.size === 0) return internal;
+    for (const drop of geometry.drops) {
+        const { value: lane, basis } = drop.line;
+        if (lane === null || basis !== "game") continue;
+        const ins = by_number.get(drop.inserter);
+        const piece = world.piece(drop.piece);
+        if (ins?.source?.target !== "machine" || piece === undefined || piece.kind === "splitter") continue;
+        const hand = handItems(ins);
+        if (hand?.size !== 1) continue;
+        const [item] = hand;
+        if (internal.has(item) || !products(ins.source.entity_number)?.has(item)) continue;
+        walkLane(piece, lane, new Set(), (_, reached) => {
+            // The general flow walk follows both outputs. It cannot prove the path through a filtered splitter.
+            if (reached.kind === "splitter" && ofKind(reads.get(reached.entity_number), "splitter")?.filter !== undefined) return false;
+            if (accepts_at.get(reached.entity_number)?.has(item)) internal.add(item);
+            if (internal.has(item)) return false;
+        });
+    }
+    return internal;
 }

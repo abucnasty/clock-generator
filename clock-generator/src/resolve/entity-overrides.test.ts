@@ -1195,10 +1195,10 @@ describe("shared unknown-feed rule table", () => {
         ["unstated-car", [at(55, "car", 5.5, -1.5, { orientation: 0 }), at(11, "stack-inserter", 6.5, -1.5, { direction: 12, quality: "legendary" }), at(1, "stone-furnace", 8, -2)]],
     ] as const)("matches the cleared build for both inserter orders when unused contents sit beside two separate feeds (%s)", (_kind, end_entities) => {
         const arm_x = _kind === "direct" ? 5.5 : _kind === "belt" ? 9.5 : 8.5;
-        for (const [ore_arm, first_item, second_item, expected_recipes] of [
-            [63, "iron-ore", "iron-plate", ["steel-plate"]],
-            [63, "iron-plate", "iron-ore", ["iron-plate"]],
-            [3, "iron-ore", "iron-plate", _kind === "belt" ? ["steel-plate"] : []],
+        for (const [ore_arm, first_item, second_item] of [
+            [63, "iron-ore", "iron-plate"],
+            [63, "iron-plate", "iron-ore"],
+            [3, "iron-ore", "iron-plate"],
         ] as const) {
             const stored = savedBlueprinted([
                 at(60, "steel-chest", -3.5, -1.5),
@@ -1213,7 +1213,7 @@ describe("shared unknown-feed rule table", () => {
             ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
             const unstated = readOf(stored);
             const stated = readOf(edit(stored, 50, { contents: [] }));
-            expect(unstated.build.machines.map(machine => machine.recipe.name)).toEqual(expected_recipes);
+            expect(unstated.build.machines.map(machine => machine.recipe.name)).toEqual([]);
             expect(outcomeOf(stated)).toEqual(outcomeOf(unstated));
             expect(unusedOf(stated)).toEqual([...unusedOf(unstated), { entity_number: 50, field: "contents" }]);
         }

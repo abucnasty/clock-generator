@@ -1332,7 +1332,7 @@ describe("import marks unsourced and removing containers as incomplete", () => {
             at(3, "bulk-inserter", 2.5, 2.5, { direction: 12, ...only("iron-ore", "uncommon") }),
             at(4, "steel-chest", 3.5, 2.5),
             at(5, "bulk-inserter", 4.5, 2.5, { direction: 12 }),
-            at(6, "electric-furnace", 6.5, 2.5),
+            at(6, "electric-furnace", 6.5, 2.5, { recipe: "iron-plate", recipe_quality: "uncommon" }),
             at(7, "bulk-inserter", 8.5, 2.5, { direction: 12 }),
             at(8, "infinity-chest", 9.5, 2.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }),
         ], { "drill-ore:1": itemRef("iron-ore") });
