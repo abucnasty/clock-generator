@@ -36,9 +36,9 @@ describe('a machine row and its machine', () => {
 
     it('keeps its fuel when it changes to a machine that burns it, and loses it otherwise', () => {
         const coal = row({ prototype: 'stone-furnace', fuel: fixtureItem('coal') });
-        expect(machineChoicePatch('steel-furnace', coal, data)).toEqual({ prototype: 'steel-furnace', _prototype_source: 'hand' });
-        expect(machineChoicePatch('biochamber', coal, data)).toEqual({ prototype: 'biochamber', _prototype_source: 'hand', fuel: undefined });
-        expect(machineChoicePatch('electric-furnace', coal, data)).toEqual({ prototype: 'electric-furnace', _prototype_source: 'hand', fuel: undefined });
+        expect(machineChoicePatch('steel-furnace', coal, data)).toStrictEqual({ prototype: 'steel-furnace', _prototype_source: 'hand' });
+        expect(machineChoicePatch('biochamber', coal, data)).toStrictEqual({ prototype: 'biochamber', _prototype_source: 'hand', fuel: undefined });
+        expect(machineChoicePatch('electric-furnace', coal, data)).toStrictEqual({ prototype: 'electric-furnace', _prototype_source: 'hand', fuel: undefined });
     });
 
     it('gets a machine that can make its recipe when it has none, picked for it', () => {
