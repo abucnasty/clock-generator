@@ -5,13 +5,14 @@ import { cappedShares } from "./balance-capacity";
 // the core's `capped_shares` has the same cases (planning/capped_shares.rs)
 describe("items shared among the fillers of an export belt", () => {
     it.each([
-        ["the slower one makes what it can", 56, [16, 16], [40, 20], ["5/2", "1"]],
-        ["two full, the third takes the rest", 90, [10, 10, 10], [20, 15, 60], ["2", "1", "6"]],
+        ["the slower one makes less, and neither all it can", 56, [16, 16], [40, 20], ["7/3", "7/6"]],
+        ["two slower ones, the third takes the rest", 60, [10, 10, 10], [15, 15, 60], ["1", "1", "4"]],
         ["at all that they can make", 60, [16, 16], [40, 20], ["5/2", "5/4"]],
-        ["hands of two sizes", 48, [8, 16], [16, 64], ["2", "2"]],
-        ["an even share that fits stays", 40, [16, 16], [40, 20], null],
+        ["hands of two sizes", 48, [8, 16], [20, 64], ["2", "2"]],
+        ["an even share that fits stays", 40, [16, 16], [40, 20], "even"],
         ["more than all can make", 61, [16, 16], [40, 20], null],
     ])("%s", (_name, items, hands, capacities, expected) => {
-        expect(cappedShares(fraction(items), hands, capacities.map(it => fraction(it)))?.map(String) ?? null).toEqual(expected);
+        const shares = cappedShares(fraction(items), hands, capacities.map(it => fraction(it)));
+        expect(Array.isArray(shares) ? shares.map(String) : shares).toEqual(expected);
     });
 });

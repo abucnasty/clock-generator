@@ -452,7 +452,7 @@ function containerFillersOf(
             && !(isListedOutput(view, filler, item) && sharesRest(view, container, item))).length;
     const capped = new ItemMap(taken.map(({ item, count }) => [item, asked.export_cycle === undefined || placers.length > 0 ? null
         : cappedFillerShares(view, fillers.filter(it => carries(view, it, item) && !closers.get(item)!.includes(it)), item,
-            count.multiply(downstreamHand(item)), asked.export_cycle, it => handOf(view, it, item), container)]));
+            count.multiply(downstreamHand(item)), { cycle_ticks: asked.export_cycle, asked: asked.machines }, it => handOf(view, it, item), container)]));
     for (const { machine, item } of placers.filter(it => !view.targets.has(it.machine.key))) {
         const take = taken.find(it => sameItem(it.item, item));
         if (take === undefined) continue;
@@ -502,7 +502,7 @@ function beltFillersOf(
     const feeds = (filler: string, item: ItemRef) => reaches(filler, item) && !closers.get(item)!.includes(filler);
     // a belt on the way to the export belt can have other takers, which ask for their own part: the shares stay even there
     const capped = new ItemMap(taken.map(({ item, count }) => [item, asked.export_cycle === undefined || path.length > 1 ? null
-        : cappedFillerShares(view, fillers.filter(it => feeds(it, item)), item, count.multiply(downstreamHand(item)), asked.export_cycle, it => handOf(view, it, item))]));
+        : cappedFillerShares(view, fillers.filter(it => feeds(it, item)), item, count.multiply(downstreamHand(item)), { cycle_ticks: asked.export_cycle, asked: asked.machines }, it => handOf(view, it, item))]));
     for (const filler of fillers) {
         const items: BalancedItem[] = [];
         let total = fraction(0);

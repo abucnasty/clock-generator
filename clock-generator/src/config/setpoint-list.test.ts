@@ -149,6 +149,16 @@ describe("a configuration with setpoints is refused", () => {
             message: "Inserter 4 puts iron stick into a chest. Each setpoint after the first leaves the build on a belt." }]);
     });
 
+    it("with output inserters of different hand sizes for an item, in either order of the list", () => {
+        const [gears, sticks] = [{ item: gear, items_per_second: 2 }, { item: stick, items_per_second: 4 }];
+        const inserters = [...build().inserters, { ...arm(5, "machine 2", "belt 1"), stack_size: 12 }];
+        const message = "The output inserters of iron stick have hands of different sizes: inserter 4 has 16 and inserter 5 has 12. Give them the same hand size.";
+        expect(refusals(listed({ inserters, setpoints: [gears, sticks] }))).toEqual([{ path: ["setpoints", 1, "item"], message }]);
+        expect(refusals(listed({ inserters, setpoints: [sticks, gears] }))).toEqual([{ path: ["setpoints", 0, "item"], message }]);
+        // a rate stated on the lane keeps its build as it was
+        expect(refusals(build({ inserters, setpoint: { ...gears, copies: 1 }, belts: [{ ...belt(1, lane(gear), lane(stick, { consumption_per_second: 4 })), strategy: "export" }] }))).toEqual([]);
+    });
+
     it("with an item whose output lane is a dead end", () => {
         expect(refusals(listed({ belts: [belt(1, lane(gear), lane(stick, { lane_end: { kind: "dead_end" } }))] }))).toEqual([{ path: ["setpoints", 1, "item"],
             message: "Lane 2 of belt 1 is a dead end, and iron stick leaves the build on it. Remove the lane end: the rate in setpoints gives the lane an infinite end." }]);

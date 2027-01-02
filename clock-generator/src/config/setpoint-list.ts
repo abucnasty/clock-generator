@@ -3,7 +3,7 @@ import { BeltStrategy } from "../common/entity-types";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { sameItem, type ItemRef } from "../data/item-ref";
 import Fraction, { fraction } from "../data-types/fraction";
-import { Entity, EntityId, type Inserter } from "../entities";
+import { Entity, EntityId, handSizeFor, type Inserter } from "../entities";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { outputPartsOf, outputPathOf } from "../crafting/sequence/cycle/swing-counts";
 import { rateSharesOf, recipeSharesOf } from "../crafting/sequence/cycle/output-shares";
@@ -59,7 +59,12 @@ export function withSetpointList(value: unknown, context: z.RefinementCtx, parse
     const rates = new Map<number, Map<number, number>>();
     let refused = false;
     setpoints.forEach((entry, index) => {
-        if (index === 0) return;
+        const mixed = mixedHandsOf(build, entry.item);
+        if (mixed !== null) {
+            refuse({ code: "custom", path: ["setpoints", index, "item"], message: mixed });
+            refused = true;
+        }
+        if (index === 0 || mixed !== null) return;
         const config = { ...build, setpoint: setpointOf(entry) };
         const path = ["setpoints", index, "item"];
         const refusal = setpointSchemaRefusalOf(config);
@@ -125,6 +130,26 @@ function listIsReadable(setpoints: readonly Entry[], copies: number, belts: unkn
         }));
     }
     return !before.refused;
+}
+
+/**
+ * The refusal of an item that output inserters with hands of different sizes take out of the build, or null. The plan of the
+ * output cycle has one hand size, so the first setpoint needs it, and the order of the list must not decide whether a build
+ * is accepted. A build whose output inserters are not found has a refusal of its own.
+ */
+function mixedHandsOf(config: Config, item: ItemRef): string | null {
+    let hands: { inserter: number; hand: number }[];
+    try {
+        const registry = createEntityRegistryFromConfig(config);
+        hands = registry.getAll().filter(Entity.isMachine).filter(machine => sameItem(machine.output.item_name, item))
+            .flatMap(machine => outputPartsOf(outputPathOf(machine, registry)))
+            .map(({ inserter }) => ({ inserter: inserter.entity_id.number, hand: handSizeFor(inserter, item) }));
+    } catch {
+        return null;
+    }
+    const other = hands.find(it => it.hand !== hands[0].hand);
+    return other === undefined ? null : `The output inserters of ${label(item)} have hands of different sizes: inserter ${hands[0].inserter} `
+        + `has ${hands[0].hand} and inserter ${other.inserter} has ${other.hand}. Give them the same hand size.`;
 }
 
 /**
