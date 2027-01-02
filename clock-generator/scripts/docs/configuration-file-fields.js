@@ -17,7 +17,11 @@ const SAFE_INTEGER = Number.MAX_SAFE_INTEGER;
 
 const { z } = require("zod");
 const { ConfigSchema } = require(path.join(__dirname, "..", "..", "dist", "config", "schema"));
+const { SetpointListConfigSchema } = require(path.join(__dirname, "..", "..", "dist", "config", "schema-entities"));
 const schema = z.toJSONSchema(ConfigSchema, { unrepresentable: "any" });
+// the schema reads `setpoints` into `setpoint` before its checks, so a parsed configuration and its JSON Schema have no list:
+// its fields are listed beside the others, and `setpoint` is required only where the file states no list
+const list = z.toJSONSchema(SetpointListConfigSchema, { unrepresentable: "any" });
 
 const code = value => `\`${typeof value === "string" ? value : JSON.stringify(value)}\``;
 const cell = text => String(text).replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ");
@@ -49,7 +53,7 @@ let anyCount = 0;
 function rows(node, field, required) {
     const { type, below, description } = typeOf(node, field);
     const defaulted = node.default !== undefined ? `, default ${code(node.default)}` : "";
-    return [{ field, type: type + defaulted, required: required && node.default === undefined, description: node.description ?? description ?? "" }, ...below];
+    return [{ field, type: type + defaulted, required: typeof required === "string" ? required : required && node.default === undefined, description: node.description ?? description ?? "" }, ...below];
 }
 
 /** The rows of the properties of an object, each path from `field` */
@@ -127,15 +131,18 @@ function typeOf(node, field) {
 
 const sections = [];
 let fieldCount = 0;
-for (const [name, child] of Object.entries(schema.properties)) {
-    const out = rows(child, name, schema.required.includes(name));
+const required = (name, node) => name === "setpoint" ? "without setpoints" : name in list.properties
+    ? list.required.includes(name) && "with setpoints" : node.required.includes(name);
+for (const [name, child, node] of [...Object.entries(schema.properties).map(([name, child]) => [name, child, schema]),
+    ...Object.entries(list.properties).map(([name, child]) => [name, child, list])]) {
+    const out = rows(child, name, required(name, node));
     fieldCount += out.length;
     sections.push([
         `## ${name}`,
         "",
         "| Field | Type | Required | Description |",
         "|---|---|---|---|",
-        ...out.map(row => `| \`${cell(row.field)}\` | ${cell(row.type)} | ${row.required ? "yes" : "no"} | ${cell(row.description)} |`),
+        ...out.map(row => `| \`${cell(row.field)}\` | ${cell(row.type)} | ${typeof row.required === "string" ? row.required : row.required ? "yes" : "no"} | ${cell(row.description)} |`),
     ].join("\n"));
 }
 
@@ -158,6 +165,7 @@ There is one table for each top-level field. A field below another has the path 
 
 The type comes from the JSON Schema that zod makes of \`ConfigSchema\`. The type of a field that JSON Schema cannot
 show, such as a custom check or a transform, is "${ANY}". "Required" is yes when the field must be in the file.
+A file states \`setpoint\` or, in its place, \`setpoints\` with \`copies\` and \`copy_offset\` beside it.
 The engine supplies the value of an omitted field with a default.
 
 ${sections.join("\n\n")}

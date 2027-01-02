@@ -5,8 +5,8 @@ import { z } from 'zod';
 import { retiredPeriodSettingMessage, retiredPeriodSettingsIn } from './format';
 import { BeltType, BeltStrategy, ChestType } from '../common/entity-types';
 import { EnableControlMode, TargetType } from '../common/enable-control-types';
-import { reasonString } from './setpoint-refusal';
-import { setpointSchemaRefusalOf } from './setpoint-check';
+import { setpointRefusalIssueOf, setpointSchemaRefusalOf } from './setpoint-check';
+import { withSetpointList } from './setpoint-list';
 import { FactorioDataService } from '../data/factorio-data-service';
 import { sameItem } from '../data/item-ref';
 import { machinePlacesResults } from './machine-prototype';
@@ -490,15 +490,7 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
     // or of a recipe that has no item result, is refused with the code and its data (the page words it,
     // and opens a build by the reason, as it does by the mark of a rule between fields)
     const setpoint_refusal = setpointSchemaRefusalOf(config);
-    if (setpoint_refusal !== null) {
-        if (setpoint_refusal.kind === "fluid-quality") {
-            context.addIssue({ code: "custom", ...BETWEEN_FIELDS, path: ["setpoint", "item"], message: setpoint_refusal.message });
-        } else {
-            const { reason } = setpoint_refusal;
-            context.addIssue({ code: "custom", path: ["setpoint", "item"], params: { reason },
-                message: reasonString(reason, item => FactorioDataService.itemErrorLabel(item)) });
-        }
-    }
+    if (setpoint_refusal !== null) context.addIssue(setpointRefusalIssueOf(setpoint_refusal, ["setpoint", "item"]));
     if (config.output_belt !== undefined && config.setpoint !== undefined) {
         const { item, copy_offset } = config.setpoint;
         // the output inserters of a copy: those that drop the target item onto a belt that carries it
@@ -726,7 +718,12 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
 }
 
 
-export const ConfigSchema = z.preprocess(withReadablePastedBuild, z.preprocess(normalizePickupCaptureConfig, config_fields.superRefine(validateConfigFields)));
+const SingleSetpointConfigSchema = z.preprocess(withReadablePastedBuild, z.preprocess(normalizePickupCaptureConfig, config_fields.superRefine(validateConfigFields)));
+
+
+/** A configuration in either form: `setpoint`, or `setpoints` read as `setpoint` and lane rates (setpoint-list.ts) before every other check */
+export const ConfigSchema = z.preprocess((value, context) => withSetpointList(value, context, config => SingleSetpointConfigSchema.safeParse(config)),
+    SingleSetpointConfigSchema);
 
 
 /** Validate pasted build rows before a setpoint is chosen for a repeat. */

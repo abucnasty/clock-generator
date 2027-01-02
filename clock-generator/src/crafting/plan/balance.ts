@@ -54,6 +54,7 @@ import Fraction, { fraction, lcm } from "../../data-types/fraction";
 import type { MachineNode, PlannerFacts } from "../../data-types/planner-facts";
 import type { GraphEdge, PlannerGraph } from "../../data-types/planner-graph";
 import { toPlannerFacts } from "../facts/to-planner-facts";
+import { cappedFillerShares } from "./balance-capacity";
 import { fillerViewOf, ringClosersOf, sourceOf, stepOf } from "./balance-rings";
 import { assertSomethingToBring, isListedOutput, sharesRest, type SeededView } from "./balance-shares";
 import { loopUsesAll, solveMade } from "./balance-solve";
@@ -262,6 +263,8 @@ class Asked {
     readonly placed: { readonly machine: string; readonly item: ItemRef; readonly items: Fraction }[] = [];
     /** Set while the source of a fuel-only inserter is asked: an infinity chest that gives the fuel then asks nothing */
     for_fuel = false;
+    /** Set while the export belts are filled: the cycle in which a machine makes no more than it can (`cappedFillerShares`) */
+    export_cycle?: Fraction;
 
     /** `taker`: the machine that all of it is for; none for what leaves the build */
     constructor(readonly taker?: string) {}
@@ -432,6 +435,16 @@ function placersOf(view: BalanceView, container: string): { machine: MachineNode
 }
 
 /**
+ * What is taken of each item in all. Two lanes of a belt that ask for one item are two entries of what is taken, and a machine
+ * has its output only once to give to both. Where it cannot make an even share, its one share is for all the entries.
+ */
+function summedByItem(taken: readonly BalancedItem[]): BalancedItem[] {
+    const sums = new ItemMap<Fraction>();
+    for (const { item, count } of taken) sums.set(item, sums.get(item)?.add(count) ?? count);
+    return [...sums].map(([item, count]) => ({ item, count }));
+}
+
+/**
  * A container passes on what is taken from it, item by item: an even share among the inserters that bring the item into it,
  * each in its own hands, and the machines that place it there; the machines of the target are asked for nothing more.
  * Listed inserters are not counted where the others share the rest: `askLessOf` takes off once what those bring.
@@ -447,6 +460,9 @@ function containerFillersOf(
     const sharing = (item: ItemRef) => placers.filter(it => sameItem(it.item, item)).length
         + fillers.filter(filler => carries(view, filler, item) && !closers.get(item)!.includes(filler)
             && !(isListedOutput(view, filler, item) && sharesRest(view, container, item))).length;
+    const capped = new ItemMap(summedByItem(taken).map(({ item, count }) => [item, asked.export_cycle === undefined || placers.length > 0 ? null
+        : cappedFillerShares(view, fillers.filter(it => carries(view, it, item) && !closers.get(item)!.includes(it)), item,
+            count.multiply(downstreamHand(item)), { cycle_ticks: asked.export_cycle, asked: asked.machines }, it => handOf(view, it, item), container)]));
     for (const { machine, item } of placers.filter(it => !view.targets.has(it.machine.key))) {
         const take = taken.find(it => sameItem(it.item, item));
         if (take === undefined) continue;
@@ -458,7 +474,10 @@ function containerFillersOf(
         let total = fraction(0);
         for (const take of taken) {
             if (!carries(view, filler, take.item) || closers.get(take.item)!.includes(filler) || isListedOutput(view, filler, take.item)) continue;
-            const hands = take.count.divide(sharing(take.item)).multiply(downstreamHand(take.item)).divide(handOf(view, filler, take.item));
+            const of_all = capped.get(take.item)?.get(filler);
+            if (of_all !== undefined && items.some(it => sameItem(it.item, take.item))) continue;
+            const hands = of_all
+                ?? take.count.divide(sharing(take.item)).multiply(downstreamHand(take.item)).divide(handOf(view, filler, take.item));
             items.push({ item: take.item, count: hands });
             total = total.add(hands);
         }
@@ -471,7 +490,8 @@ function containerFillersOf(
 
 /**
  * A belt passes on what is taken off it, item by item: each inserter that drops an item onto it moves its share of what
- * is taken of the item, an even share among those that drop the item, in its own hands. A belt nothing fills brings its
+ * is taken of the item, an even share among those that drop the item, in its own hands. On an export belt, a machine that
+ * cannot make an even share makes what it can, and the others share the rest. A belt nothing fills brings its
  * items from outside the build. `path` ends with the belt's step.
  */
 function beltFillersOf(
@@ -492,13 +512,19 @@ function beltFillersOf(
         && (through_splitters === undefined || direct.includes(filler) || through_splitters.get(item)?.includes(filler) === true);
     const closers = new ItemMap(taken.map(({ item }) => [item, ringClosersOf(view, fillers.filter(it => reaches(it, item)), item, path)]));
     const feeds = (filler: string, item: ItemRef) => reaches(filler, item) && !closers.get(item)!.includes(filler);
+    // a belt on the way to the export belt can have other takers, which ask for their own part: the shares stay even there
+    const capped = new ItemMap(summedByItem(taken).map(({ item, count }) => [item, asked.export_cycle === undefined || path.length > 1 ? null
+        : cappedFillerShares(view, fillers.filter(it => feeds(it, item)), item, count.multiply(downstreamHand(item)), { cycle_ticks: asked.export_cycle, asked: asked.machines }, it => handOf(view, it, item))]));
     for (const filler of fillers) {
         const items: BalancedItem[] = [];
         let total = fraction(0);
         for (const take of taken) {
             if (!feeds(filler, take.item) || isListedOutput(view, filler, take.item)) continue;
             const sharing = fillers.filter(it => feeds(it, take.item)).length;
-            const hands = take.count.divide(sharing).multiply(downstreamHand(take.item)).divide(handOf(view, filler, take.item));
+            const of_all = capped.get(take.item)?.get(filler);
+            if (of_all !== undefined && items.some(it => sameItem(it.item, take.item))) continue;
+            const hands = of_all
+                ?? take.count.divide(sharing).multiply(downstreamHand(take.item)).divide(handOf(view, filler, take.item));
             items.push({ item: take.item, count: hands });
             total = total.add(hands);
         }
@@ -638,12 +664,14 @@ function fuelRoundedUp(with_fuel: BalancedTransfer, without_fuel: BalancedTransf
 function exportFillersOf(view: BalanceView, cycle_ticks: Fraction | undefined, listing: Listing, direct: Asked): void {
     if (cycle_ticks === undefined) return;
     const belts = [...new Set([...view.node.values()].flatMap(node => node.kind === "lane" ? [node.entity] : []))];
+    direct.export_cycle = cycle_ticks;
     for (const belt of belts) {
         const set = !view.destroyed ? [] : entitiesOf(view.into.get(belt) ?? []).filter(it => isListedOutput(view, it)).flatMap(it =>
             listing.by_entity.get(it)!.items.map(({ item, count }) => ({ item, items: count.multiply(handOf(view, it, item)) })));
         beltFillersOf(view, belt, () => 1, exportDemandOf(view.node, belt, cycle_ticks, set), listing, direct, [belt],
             filler => !view.targets.has(nodeKeyOf(view.edges_of.get(filler)![0].from)) && !(view.destroyed && isListedOutput(view, filler)));
     }
+    direct.export_cycle = undefined;
 }
 
 /** Lists the loaders of every machine that something is asked of, and gives what the machines make */

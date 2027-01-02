@@ -23,7 +23,7 @@ function configsIn(dir: string): string[] {
         if (!entry.name.endsWith(".json")) return [];
         const name = path.relative(ENGINE, file);
         const value: unknown = read(name);
-        return object(value) && Array.isArray(value.machines) && object(value.setpoint) ? [name] : [];
+        return object(value) && Array.isArray(value.machines) && (object(value.setpoint) || Array.isArray(value.setpoints)) ? [name] : [];
     });
 }
 
@@ -131,12 +131,23 @@ describe("the stored builds", () => {
             return config;
         };
 
+        /** A build of several setpoints: the list as `setpoint`, which the schema reads from its first entry and the copies */
+        const listed = (config: Raw): { first: Raw; rows: Raw } | undefined => {
+            if (!Array.isArray(config.setpoints)) return undefined;
+            const { setpoints, copies, copy_offset, ...rows } = config;
+            return { first: { ...rows, setpoint: { ...(setpoints[0] as Raw), copies, ...(copy_offset !== undefined && { copy_offset }) } }, rows };
+        };
+
         it("keeps its stated values in ConfigSchema and gains only the known defaults", () => {
-            expect(ConfigSchema.parse(read(file))).toStrictEqual(withDefaults(stated()));
+            const list = listed(stated());
+            // the other setpoints become rates on the lanes of their belts, which the tests of setpoint-list.ts check
+            if (list !== undefined) expect(ConfigSchema.parse(read(file))).toMatchObject(withDefaults(list.first));
+            else expect(ConfigSchema.parse(read(file))).toStrictEqual(withDefaults(stated()));
         });
 
         it("keeps its stated values but output_belt in RepeatedUnitConfigSchema and gains only the known defaults", () => {
-            const { output_belt: _output_belt, ...kept } = stated();
+            // the rows of a pasted build come before its setpoints
+            const { output_belt: _output_belt, ...kept } = listed(stated())?.rows ?? stated();
             expect(RepeatedUnitConfigSchema.parse(read(file))).toStrictEqual(withDefaults(kept));
         });
 

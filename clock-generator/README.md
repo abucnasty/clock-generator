@@ -222,6 +222,28 @@ values of the entities without research (`base`, by entity number), so that the 
 without its blueprint. Generation does not read it. Its fields are in
 [configuration-file-fields.md](../docs/maintainer/configuration-file-fields.md).
 
+#### Several setpoints
+
+A build that makes several products, such as inserters and transport belts on the two lanes of one belt, states
+`setpoints` in place of `setpoint`: a list of items, each with its rate for all copies. `copies` and `copy_offset` stand
+once beside the list. A product without a rate is not in the list.
+
+```json
+"setpoints": [
+    { "item": { "name": "inserter", "quality": "normal" }, "items_per_second": 1 },
+    { "item": { "name": "transport-belt", "quality": "normal" }, "items_per_second": 2 }
+],
+"copies": 1
+```
+
+The schema reads the list before its other checks (`src/config/setpoint-list.ts`). The first setpoint becomes `setpoint`,
+and it sets the output cycle. Each other rate becomes `consumption_per_second` on the lanes of its output belts, and these
+belts become export belts. The rate of one copy is divided as the planner divides the setpoint: over the machines that make
+the item, by their rates, then over their output inserters, then evenly over the lanes of a belt that carry the item. So a
+parsed configuration has only `setpoint`, and the rest of the engine reads it as before. `setpointsOf`
+(`src/config/setpoints-of.ts`) gives the list again from a parsed configuration. Copies that share an output lane are not
+checked for the second product yet: the rate on a lane is the rate of one copy.
+
 ### Configuration Example (JSON)
 
 Here is a complete configuration for a utility science pack build. An item and a recipe are objects with a `name` and an optional `quality`, normal when left out. Recipe names are Factorio recipe names; a machine's crafting speed comes from hovering it in Factorio and running `/c game.print(game.player.selected.crafting_speed)`.

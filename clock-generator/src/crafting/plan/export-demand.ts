@@ -1,5 +1,6 @@
 import { sameItem, type ItemRef } from "../../data/item-ref";
-import Fraction, { fraction } from "../../data-types/fraction";
+import { laneRateOf } from "../../config/setpoint-rate";
+import type Fraction from "../../data-types/fraction";
 import type { PlannerNode } from "../../data-types/planner-facts";
 
 /**
@@ -16,7 +17,7 @@ export function exportDemandOf(
     return [...nodes.values()].flatMap(node => {
         if (node.kind !== "lane" || node.entity !== belt || !node.lane.listed || node.lane.item === null || !((node.lane.export_per_second ?? 0) > 0)) return [];
         const { item } = node.lane;
-        let count = fraction(node.lane.export_per_second!).multiply(cycle_ticks).divide(60);
+        let count = laneRateOf(node.lane.export_per_second!).multiply(cycle_ticks).divide(60);
         for (const part of left.filter(it => sameItem(it.item, item))) {
             const taken = part.items.subtract(count).get_numerator > 0 ? count : part.items;
             part.items = part.items.subtract(taken);

@@ -1,7 +1,7 @@
 import { isItemRef, sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { withByProductLanes } from "../../config/by-product-lanes";
-import { exactRateUnits } from "../../config/setpoint-rate";
+import { setpointsOf } from "../../config/setpoints-of";
 import { Config } from "../../config/schema";
 import { InserterConfig } from "../../config";
 import { fraction } from "../../data-types/fraction";
@@ -215,17 +215,13 @@ export function toPlannerFacts(given: Config): PlannerFacts {
         edges: group.map(edge => ({ edge: edge.key, item: edge.item, hand: edge.timed_belt_hand ?? edge.hand.by_item, floor_cycle: edge.floor.cycle })),
     }));
 
-    const target = config.setpoint;
+    const [target, ...others] = setpointsOf(config);
     return {
         schema: 1,
-        target: {
-            item: target.item,
-            counts: target.counts ?? "made",
-            items_per_second: target.items_per_second,
-            copies: target.copies,
-            per_copy: ratioOf(typeof target.items_per_second === "number" ? fraction(target.items_per_second).divide(target.copies)
-                : exactRateUnits(target.items_per_second, target.copies).copy_second),
-        },
+        target: { item: target.item, counts: target.counts, items_per_second: target.items_per_second, copies: config.setpoint.copies, per_copy: ratioOf(target.per_copy) },
+        ...(others.length > 0 && {
+            other_targets: others.map(({ item, counts, items_per_second, per_copy }) => ({ item, counts, items_per_second, per_copy: ratioOf(per_copy) })),
+        }),
         nodes,
         edges,
         capacity_groups,

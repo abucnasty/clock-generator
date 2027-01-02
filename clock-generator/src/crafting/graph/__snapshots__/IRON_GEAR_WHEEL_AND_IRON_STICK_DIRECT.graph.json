@@ -1,0 +1,177 @@
+{
+  "schema": 1,
+  "sample": "IRON_GEAR_WHEEL_AND_IRON_STICK_DIRECT",
+  "target": {
+    "item": {
+      "name": "iron-gear-wheel",
+      "quality": "normal"
+    },
+    "counts": "made",
+    "per_copy": {
+      "numerator": 2,
+      "denominator": 1
+    }
+  },
+  "nodes": [
+    {
+      "key": "belt:1/lane:1",
+      "kind": "lane",
+      "ports": [
+        "belt:1/lane:1#1"
+      ]
+    },
+    {
+      "key": "belt:1/lane:2",
+      "kind": "lane",
+      "ports": [
+        "belt:1/lane:2#3"
+      ]
+    },
+    {
+      "key": "machine:1",
+      "kind": "machine",
+      "ports": []
+    },
+    {
+      "key": "machine:2",
+      "kind": "machine",
+      "ports": []
+    },
+    {
+      "key": "chest:1",
+      "kind": "container",
+      "ports": [
+        "chest:1#2"
+      ]
+    },
+    {
+      "key": "sink",
+      "kind": "sink",
+      "ports": []
+    }
+  ],
+  "edges": [
+    {
+      "key": "inserter:1/1",
+      "via": "inserter",
+      "entity": "inserter:1",
+      "group": "inserter:1",
+      "item": {
+        "name": "iron-plate",
+        "quality": "normal"
+      },
+      "from": "chest:1#2",
+      "from_ports": [
+        "chest:1#2"
+      ],
+      "to": "machine:1",
+      "lands_in": "ingredients",
+      "hand": 16,
+      "floor_cycle": 8,
+      "ceiling": {
+        "numerator": 120,
+        "denominator": 1
+      },
+      "terminal": null
+    },
+    {
+      "key": "inserter:2/1",
+      "via": "inserter",
+      "entity": "inserter:2",
+      "group": "inserter:2",
+      "item": {
+        "name": "iron-gear-wheel",
+        "quality": "normal"
+      },
+      "from": "machine:1",
+      "from_ports": [
+        "machine:1"
+      ],
+      "to": "belt:1/lane:1#1",
+      "lands_in": "lane",
+      "hand": 16,
+      "floor_cycle": 11,
+      "ceiling": {
+        "numerator": 960,
+        "denominator": 11
+      },
+      "terminal": "output-lane"
+    },
+    {
+      "key": "inserter:3/1",
+      "via": "inserter",
+      "entity": "inserter:3",
+      "group": "inserter:3",
+      "item": {
+        "name": "iron-plate",
+        "quality": "normal"
+      },
+      "from": "chest:1#2",
+      "from_ports": [
+        "chest:1#2"
+      ],
+      "to": "machine:2",
+      "lands_in": "ingredients",
+      "hand": 16,
+      "floor_cycle": 8,
+      "ceiling": {
+        "numerator": 120,
+        "denominator": 1
+      },
+      "terminal": null
+    },
+    {
+      "key": "inserter:4/1",
+      "via": "inserter",
+      "entity": "inserter:4",
+      "group": "inserter:4",
+      "item": {
+        "name": "iron-stick",
+        "quality": "normal"
+      },
+      "from": "machine:2",
+      "from_ports": [
+        "machine:2"
+      ],
+      "to": "belt:1/lane:2#3",
+      "lands_in": "lane",
+      "hand": 16,
+      "floor_cycle": 11,
+      "ceiling": {
+        "numerator": 960,
+        "denominator": 11
+      },
+      "terminal": "export-lane"
+    }
+  ],
+  "components": [],
+  "order": [
+    "chest:1#2",
+    "machine:1",
+    "belt:1/lane:1#1",
+    "machine:2",
+    "belt:1/lane:2#3",
+    "sink"
+  ],
+  "shared": {
+    "out": [
+      {
+        "at": "chest:1#2",
+        "item": {
+          "name": "iron-plate",
+          "quality": "normal"
+        },
+        "edges": [
+          "inserter:1/1",
+          "inserter:3/1"
+        ]
+      }
+    ],
+    "in": [],
+    "lanes": []
+  },
+  "terminal": [
+    "inserter:2/1",
+    "inserter:4/1"
+  ]
+}

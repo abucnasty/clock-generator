@@ -8,7 +8,7 @@ import type { ZodType } from 'zod';
 import { parseConfig } from '../../src/config/loader';
 import { CONFIG_FORMAT, configFormatProblem } from '../../src/config/format';
 import { ChestConfigSchema, ConfigOverridesSchema } from '../../src/config/schema';
-import { DrillsConfigSchema, InserterConfigSchema } from '../../src/config/schema-entities';
+import { DrillsConfigSchema, InserterConfigSchema, SetpointListConfigSchema } from '../../src/config/schema-entities';
 import { OutputBeltSchema } from '../../src/config/output-belt';
 
 const README = fs.readFileSync(path.resolve(__dirname, '../../README.md'), 'utf8');
@@ -21,6 +21,7 @@ const EXAMPLES: Example[] = [...README.matchAll(/^```json\n([\s\S]*?)^```$/gm)]
 const PARTS: Record<string, ZodType> = {
     drills: DrillsConfigSchema, chests: ChestConfigSchema.array(), inserters: InserterConfigSchema.array(),
     output_belt: OutputBeltSchema, overrides: ConfigOverridesSchema,
+    setpoints: SetpointListConfigSchema.shape.setpoints, copies: SetpointListConfigSchema.shape.copies,
 };
 
 function schemasOf(example: unknown): [string, ZodType, unknown][] {

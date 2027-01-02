@@ -58,6 +58,10 @@ export const config_paths = {
     /** One assembling machine 3 makes 2 electronic circuits a second, taking iron directly from a kept-fed straight turbo belt end. */
     ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END: path.join(CONFIG_SAMPLES_DIR, 'intermediates', 'electronic-circuit', 'electronic-circuit-2-front-straight-end.json'),
     IRON_GEAR_WHEEL_BULK: path.join(CONFIG_SAMPLES_DIR, 'intermediates', 'iron-gear-wheel', 'iron-gear-wheel-bulk.json'),
+    /** Two products on the two lanes of one output belt (setpoints): one chest of iron plates feeds a gear assembler and an iron stick assembler, whose output inserters drop onto the belt */
+    IRON_GEAR_WHEEL_AND_IRON_STICK_DIRECT: path.join(CONFIG_SAMPLES_DIR, 'intermediates', 'iron-gear-wheel', 'iron-gear-wheel-and-iron-stick-direct.json'),
+    /** Two products on the two lanes of one output belt (setpoints): one gear assembler feeds an inserter assembler and a transport belt assembler, whose drops side-load onto the belt */
+    INSERTER_AND_TRANSPORT_BELT_SIDELOADED: path.join(CONFIG_SAMPLES_DIR, 'intermediates', 'inserter-crafting', 'inserter-and-transport-belt-sideloaded.json'),
     COPPER_CABLE_FAST: path.join(CONFIG_SAMPLES_DIR, 'intermediates', 'copper-cable', 'copper-cable-fast.json'),
     ELECTRONIC_CIRCUIT_LONG_HANDED: path.join(CONFIG_SAMPLES_DIR, 'intermediates', 'electronic-circuit', 'electronic-circuit-long-handed.json'),
     /** The original duplicated electromagnetic science scaffold, described as one cell: five cells make 240/s */
