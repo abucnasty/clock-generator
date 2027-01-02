@@ -10,12 +10,13 @@ import {
     INTRO_HEADING,
     INTRO_SENTENCE,
     INTRO_WAYS,
+    INTRO_WAYS_NARROW,
 } from '../utils/wayIn';
 
 interface IntroCardProps {
     onPaste: () => void;
     onTryExample: () => void;
-    onBuildByHand: () => void;
+    onBuildByHand?: () => void;
     onDismiss: () => void;
 }
 
@@ -69,7 +70,7 @@ export function IntroCard({ onPaste, onTryExample, onBuildByHand, onDismiss }: I
                         {INTRO_SENTENCE}
                     </Typography>
                     <Typography variant="body2" sx={{ color: 'var(--studio-secondary)', lineHeight: 1.5, mt: 0.75 }}>
-                        {INTRO_WAYS}
+                        {onBuildByHand ? INTRO_WAYS : INTRO_WAYS_NARROW}
                     </Typography>
                 </Box>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.25 }}>
@@ -81,10 +82,12 @@ export function IntroCard({ onPaste, onTryExample, onBuildByHand, onDismiss }: I
                         sx={{ borderColor: 'var(--studio-control)', color: 'var(--studio-title)', fontWeight: 600, px: 2, py: 0.85, '&:hover': { borderColor: 'var(--studio-accent)', bgcolor: 'color-mix(in srgb, var(--studio-accent) 8%, transparent)' } }}>
                         {INTRO_BUTTONS.example}
                     </Button>
-                    <Button variant="text" color="inherit" size="medium" startIcon={<Build fontSize="small" />} onClick={onBuildByHand}
-                        sx={{ color: 'var(--studio-secondary)', '&:hover': { color: 'var(--studio-title)' } }}>
-                        {INTRO_BUTTONS.byHand}
-                    </Button>
+                    {onBuildByHand && (
+                        <Button variant="text" color="inherit" size="medium" startIcon={<Build fontSize="small" />} onClick={onBuildByHand}
+                            sx={{ color: 'var(--studio-secondary)', '&:hover': { color: 'var(--studio-title)' } }}>
+                            {INTRO_BUTTONS.byHand}
+                        </Button>
+                    )}
                 </Box>
                 <IconButton size="small" onClick={onDismiss} aria-label={INTRO_BUTTONS.hide} sx={{ color: 'var(--studio-muted)', minWidth: 32, minHeight: 32 }}>
                     <Close fontSize="small" />

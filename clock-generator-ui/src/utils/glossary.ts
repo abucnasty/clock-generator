@@ -56,7 +56,6 @@ export type GlossaryId =
     | 'region'
     | 'section'
     | 'group'
-    | 'share-link'
     | 'clock'
     | 'rank'
     | 'blueprint'
@@ -230,8 +229,7 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         id: 'layout-view',
         term: 'Layout view',
         definition: 'The editor in which you put the entities of a build on a grid, as in the game. The site finds from their positions '
-            + 'what each inserter takes and where it puts it. A build that you start in the Layout view, or open in it from a blueprint or an example, '
-            + 'stays a build of the Layout view. The form is the other editor: there you type the machines, inserters and belts.',
+            + 'what each inserter takes and where it puts it.',
         instead_of: 'layout editor, builder',
     },
     {
@@ -269,12 +267,6 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         term: 'Your builds',
         definition: 'The builds kept in this browser, one per name.',
         instead_of: 'Your configurations, library, saved configs',
-    },
-    {
-        id: 'share-link',
-        term: 'share link',
-        definition: 'A link that carries a build; opening it adds the build to Your builds.',
-        instead_of: 'permalink, URL',
     },
     {
         id: 'clock',
