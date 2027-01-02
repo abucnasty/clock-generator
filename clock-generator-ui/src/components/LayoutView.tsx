@@ -26,12 +26,9 @@ import { beltColour, LAYOUT_GROUND, regionColour } from '../utils/layoutColours'
 import { layoutOf, type EntityRef, type Layout, type NotClockedRow } from '../utils/layoutOf';
 import { layoutMarks } from '../utils/layoutMarks';
 import { regionTintsOf, type UnitOutline } from '../utils/layoutRegions';
-import type { PartTints } from '../utils/partTints';
 import { isBoxDrag, machineIdsInBox, pixelRectIn, tileRectOf, type PixelRect } from '../utils/layoutBoxHits';
 import { tileSizeOf } from '../utils/layoutSizes';
 import { LayoutGround, LayoutPicture, type BoxName, type LayoutPlayback } from './LayoutPicture';
-import { LayoutRouteView, type LayoutRouteMode } from './LayoutRouteView';
-import type { ScenePictures } from '../utils/layoutRouteScene';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { CombinatorLegend } from './CombinatorLegend';
 import type { ClockInstallFacts } from '../worker/installFacts';
@@ -71,8 +68,6 @@ interface LayoutViewProps {
     zoom_slot?: HTMLElement | null;
     /** The original paste's units and the subset selected for planning. */
     unit_outline?: UnitOutline | null;
-    /** The parts of a paste cut at its belts: each is a fill on the picture and a line in the legend, and the unit outlines stay the stroke */
-    part_tints?: PartTints | null;
     /**
      * Where this is given, the tool strip has a "Draw a box" toggle: while it is on, a drag draws a rectangle instead of panning. The
      * view reports the machines (by their id in the picture) whose centre is inside it, live while it is drawn and once when it is
@@ -83,12 +78,6 @@ interface LayoutViewProps {
     taken?: ReadonlyMap<string, number> | null;
     /** Highlight entities beside a timeline and hide the legend's help text. */
     playback?: LayoutPlayback | null;
-    /**
-     * The import's full-route mode, off where it is absent: the whole paste is drawn on a canvas from its route pieces, with
-     * one keyboard stop, and the SVG picture, its legend and its lane editor are not mounted. Selection and editing go
-     * through the mode's own `onActivate`.
-     */
-    route?: LayoutRouteMode | null;
 }
 
 
@@ -127,14 +116,8 @@ function Swatch({ colour }: { colour: string }) {
     return <Box component="span" sx={{ display: 'inline-block', width: 14, height: 14, bgcolor: colour, border: '1px solid', borderColor: 'text.primary', borderRadius: '2px', verticalAlign: 'text-bottom', mr: 0.75 }} />;
 }
 
-/** The mark of a unit in the legend where the fill is the part's: an outline with no fill, as the units are drawn */
-function OutlineMark() {
-    return <Box component="span" data-outline-mark="" sx={{ display: 'inline-block', width: 14, height: 14, border: '2px solid', borderColor: 'text.primary', borderRadius: '2px', verticalAlign: 'text-bottom', mr: 0.75 }} />;
-}
-
 interface LegendProps {
     unit_outline?: UnitOutline | null;
-    part_tints?: PartTints | null;
     layout: Layout;
     regions: ReturnType<typeof regionTintsOf>;
     belts: readonly BeltFormData[];
@@ -148,18 +131,15 @@ interface LegendProps {
     docked?: boolean;
 }
 
-function Legend({ unit_outline, part_tints = null, layout, regions, belts, combinators, selected_combinator, onSelectCombinator, editable, docked, brief = false }: LegendProps) {
+function Legend({ unit_outline, layout, regions, belts, combinators, selected_combinator, onSelectCombinator, editable, docked, brief = false }: LegendProps) {
     const region_numbers = regions === null ? [] : unit_outline ? unit_outline.frames.map(frame => frame.unit) : Array.from({ length: regions.count }, (_, index) => index + 1);
     const machinesIn = (region: number) => [...(regions?.of ?? [])].flatMap(([key, number]) => number === region && key.startsWith('machine:') ? [Number(key.slice('machine:'.length))] : []).sort((a, b) => a - b);
     return (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2.5, rowGap: 0.5, mt: 1 }} data-layout-legend>
-            {part_tints !== null && Array.from({ length: part_tints.count }, (_, index) => index + 1).map(part => (
-                <Typography variant="caption" key={`part-${part}`} data-layout-part={part}><Swatch colour={regionColour(part)} />Section {part}: machines {[...part_tints.of].flatMap(([key, number]) => number === part && key.startsWith('machine:') ? [Number(key.slice('machine:'.length))] : []).sort((a, b) => a - b).join(', ')}{part_tints.picked.has(part) && ' (picked)'}</Typography>
-            ))}
             {region_numbers.map(region => (
-                <Typography variant="caption" key={`region-${region}`}>{part_tints === null ? <Swatch colour={regionColour(region)} /> : <OutlineMark />}{unit_outline?.frames.find(frame => frame.unit === region)?.label ?? `Region ${region}`}: machines {machinesIn(region).join(', ')}</Typography>
+                <Typography variant="caption" key={`region-${region}`}><Swatch colour={regionColour(region)} />{unit_outline?.frames.find(frame => frame.unit === region)?.label ?? `Region ${region}`}: machines {machinesIn(region).join(', ')}</Typography>
             ))}
-            {regions !== null && !regions.named_belts && part_tints === null && <Typography variant="caption"><Swatch colour={regionColour(0)} />{unit_outline ? 'Outside the groups' : 'Between the regions'}</Typography>}
+            {regions !== null && !regions.named_belts && <Typography variant="caption"><Swatch colour={regionColour(0)} />{unit_outline ? 'Outside the groups' : 'Between the regions'}</Typography>}
             {unit_outline?.belt_label && <Typography variant="caption"><Box component="span" sx={{ display: 'inline-block', width: 14, height: 14, border: '3px solid #ff6b5e', verticalAlign: 'text-bottom', mr: 0.75 }} />{unit_outline.belt_label}</Typography>}
             {combinators.length === 0 && regions !== null && regions.twins.size > 0 && <Typography variant="caption">=N: the matching inserter of another region</Typography>}
             <CombinatorLegend combinators={combinators} selected={selected_combinator} onSelect={onSelectCombinator} />
@@ -192,44 +172,17 @@ export function EditableLayout(props: Pick<LayoutViewProps, 'orbits' | 'selectio
         chests={config.chests} drills={drill_configs} ground_inserters={config._ground_inserters} editing={editing} />;
 }
 
-/** A selection-only picture, or the paste's full route when supplied. */
+/** A selection-only SVG picture of a build. */
 export function LayoutView(props: LayoutViewProps) {
-    return props.route ? <LayoutRoutePicture {...props} route={props.route} /> : <LayoutSvgView {...props} />;
+    return <LayoutSvgView {...props} />;
 }
 
-/** A machine's prototype with its recipe and quality at the corner, a drill's type with its ore, a chest's type */
-function routePicturesOf({ machines, drills, chests, inserters }: Pick<LayoutViewProps, 'machines' | 'drills' | 'chests' | 'inserters'>): ScenePictures {
-    const named = (it: string | { name: string; quality?: string }) => typeof it === 'string' ? { name: it } : { name: it.name, ...(it.quality === undefined || it.quality === 'normal' ? {} : { quality: it.quality }) };
-    return new Map([
-        ...machines.map(machine => [`machine:${machine.id}`, { icon: machineIconName(machine), ...(machine.recipe ? { corner: { ...named(machine.recipe), recipe: true } } : {}) }] as const),
-        ...drills.map(drill => [`drill:${drill.id}`, { icon: drill.type, ...(drill.mined_item_name ? { corner: { ...named(drill.mined_item_name), recipe: false } } : {}) }] as const),
-        ...chests.map(chest => [`chest:${chest.id}`, { icon: chestTypeIcon(chest.type) }] as const),
-        ...inserters.flatMap(({ id, prototype }) => prototype === undefined ? [] : [[`inserter:${id}`, { icon: prototype }] as const]),
-    ]);
-}
-
-/** The import's full-route picture of the paste: its boxes and inserters from the lists, its belts from the route pieces */
-function LayoutRoutePicture({ machines, inserters, belts, chests, drills, not_clocked, left_out_drills, ground_inserters, orbits, unit_outline = null, part_tints = null, taken = null, height = 640, box, zoom_slot, route }: LayoutViewProps & { route: LayoutRouteMode }) {
-    const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests, not_clocked, left_out_drills, ground_inserters }, tileSizeOf), [machines, drills, inserters, belts, chests, not_clocked, left_out_drills, ground_inserters]);
-    // as the SVG picture: the units' frames are the outline's (or the found regions'), the fill is the parts' where they are given
-    const outline = useMemo(() => unit_outline ?? regionTintsOf(orbits), [unit_outline, orbits]);
-    const fill = (part_tints ?? outline)?.of ?? null;
-    const pictures = useMemo(() => routePicturesOf({ machines, drills, chests, inserters }), [machines, drills, chests, inserters]);
-    return (
-        <Box sx={{ mb: 3 }}>
-            <LayoutRouteView route={route} layout={layout} fill={fill} outline={outline} taken={taken} pictures={pictures} height={height} box={box} empty={NO_POSITIONS} zoom_slot={zoom_slot} />
-            <Notes layout={layout} chests={chests} />
-        </Box>
-    );
-}
-
-function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked, left_out_drills, ground_inserters, orbits, selection, onSelectionChange, install = null, height = 640, zoom_slot, unit_outline = null, part_tints = null, box, taken = null, editing = null, playback = null }: LayoutViewProps & { editing?: ReturnType<typeof useEntityEditDialog> | null }) {
+function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked, left_out_drills, ground_inserters, orbits, selection, onSelectionChange, install = null, height = 640, zoom_slot, unit_outline = null, box, taken = null, editing = null, playback = null }: LayoutViewProps & { editing?: ReturnType<typeof useEntityEditDialog> | null }) {
     const editable = editing !== null;
     const { recipeLabel } = useGameNames();
     const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests, not_clocked, left_out_drills, ground_inserters }, tileSizeOf), [machines, drills, inserters, belts, chests, not_clocked, left_out_drills, ground_inserters]);
     const tints = useMemo(() => unit_outline ?? regionTintsOf(orbits), [orbits, unit_outline]);
-    // the fill is the part's where parts are given, else the tints' own
-    const fill = part_tints ?? tints;
+    const fill = tints;
     const combinator_list = useMemo(() => summarisedCombinatorsOf(install, { inserters, drills, chests }), [install, inserters, drills, chests]);
     // null with no clock: the view is then exactly the view of the build alone
     const combinators = useMemo(() => combinator_list.length === 0 ? null : combinatorOfEntity(combinator_list), [combinator_list]);
@@ -410,7 +363,7 @@ function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked
                 </svg>
                 {zoom_slot ? createPortal(controls, zoom_slot) : controls}
             </Box>
-            <Legend unit_outline={unit_outline} part_tints={part_tints} layout={layout} regions={tints} belts={belts} combinators={combinator_list} selected_combinator={selected_combinator}
+            <Legend unit_outline={unit_outline} layout={layout} regions={tints} belts={belts} combinators={combinator_list} selected_combinator={selected_combinator}
                 onSelectCombinator={combinator => onSelectionChange({ kind: combinator.kind, id: combinator.ids[0] })} editable={editable} docked={Boolean(zoom_slot)} brief={playback !== null} />
             <Notes layout={layout} chests={chests} />
             {editing?.dialog}

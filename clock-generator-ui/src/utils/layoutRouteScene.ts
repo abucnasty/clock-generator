@@ -1,6 +1,6 @@
 import type { BeltLanes, GroundInserter, LayoutRoutePiece } from 'clock-generator/browser';
 import type { ItemRef } from 'clock-generator/light';
-import type { Layout, LayoutBox, LayoutInserter, LayoutNotClocked, NO_ROW_STATUS } from './layoutOf';
+import type { LayoutBox, LayoutInserter, NO_ROW_STATUS } from './layoutOf';
 
 /** The side of one cell of the spatial index, in tiles */
 export const ROUTE_GRID_TILES = 16;
@@ -68,9 +68,6 @@ export interface SceneBox {
     reaches?: readonly string[];
 }
 
-/** The pictures of a box of the lists, by its picture key, as the owner names them; of an inserter its prototype, as `icon` */
-export type ScenePictures = ReadonlyMap<string, Pick<SceneBox, 'icon' | 'corner'>>;
-
 /** One thing the index holds, with the tiles it covers */
 export type SceneItem = SceneMarks & (
     | { kind: 'piece'; key: string; rect: TileRect; piece: RoutePiece }
@@ -131,22 +128,6 @@ export interface RouteScene {
     index: RouteGrid;
 }
 
-/** A reached piece as the layout lines give it, where the import gives no route */
-interface LinePiece { entity_number: number; x: number; y: number; direction: number; shape: 'straight' | 'left' | 'right' | null }
-
-export interface RouteSceneInput {
-    /** The whole paste's route pieces; where the import gives none, each line's reached pieces are drawn */
-    pieces?: readonly RoutePiece[];
-    lines: readonly (SceneLine & { pieces?: readonly LinePiece[] })[];
-    entrances?: readonly number[];
-    layout?: Pick<Layout, 'boxes' | 'inserters' | 'not_clocked'> & Partial<Pick<Layout, 'ground_inserters' | 'left_out_drills'>>;
-    pictures?: ScenePictures;
-    /** The section or region of each entity by its picture key */
-    tints?: ReadonlyMap<string, number> | null;
-    drills?: readonly { place: number; drill: number | null }[];
-}
-
-const placed = (thing: { x: number; y: number }) => Number.isFinite(thing.x) && Number.isFinite(thing.y);
 export const footprintOf = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }): TileRect =>
     ({ min_x: x - width / 2, min_y: y - height / 2, max_x: x + width / 2, max_y: y + height / 2 });
 
@@ -169,54 +150,6 @@ function gridOf(items: readonly SceneItem[]): RouteGrid {
         }
     });
     return { cells, seen: new Uint32Array(items.length), query: 0 };
-}
-
-const boxOf = (box: LayoutBox, tints: ReadonlyMap<string, number> | null | undefined, pictures: ScenePictures | undefined): SceneBox => {
-    const key = `${box.kind}:${box.id}`;
-    const tint = tints?.get(key);
-    const picture = pictures?.get(key);
-    return { key, kind: box.kind, id: box.id, name: box.name, x: box.x, y: box.y, width: box.width, height: box.height, ...(tint === undefined ? {} : { tint }),
-        icon: picture?.icon ?? box.name, ...(picture?.corner === undefined ? {} : { corner: picture.corner }) };
-};
-
-const noRowBoxOf = (no_row: keyof typeof NO_ROW_STATUS) => (box: LayoutNotClocked): SceneBox => ({
-    key: `${no_row === 'drill' ? 'left-out-drill' : 'not-clocked'}:${box.entity_number}`, kind: 'not-clocked', no_row, id: box.number,
-    name: box.name, x: box.x, y: box.y, width: box.width, height: box.height, icon: box.name, words: box.words,
-});
-
-/**
- * The scene of a whole paste: its route pieces (or, without them, the reached pieces of its lines), its boxes and inserters,
- * each line's pieces and the spatial index over all of them. One pass over each list; nothing compares every pair.
- */
-export function routeSceneOf({ pieces, lines, entrances = [], layout, tints, drills = [], pictures }: RouteSceneInput): RouteScene {
-    const routed: RoutePiece[] = pieces !== undefined
-        ? pieces.filter(placed)
-        : lines.flatMap(line => (line.pieces ?? []).filter(placed).map((it): RoutePiece => ({
-            entity_number: it.entity_number, line: line.first, kind: 'belt', x: it.x, y: it.y, width: 1, height: 1, direction: it.direction,
-            ...(it.shape === null ? {} : { shape: it.shape }), reached: true,
-        })));
-    const boxes = [
-        ...(layout?.boxes ?? []).filter(placed).map(box => boxOf(box, tints, pictures)),
-        ...(layout?.not_clocked ?? []).filter(placed).map(noRowBoxOf('machine')),
-        ...(layout?.left_out_drills ?? []).filter(placed).map(noRowBoxOf('drill')),
-    ];
-    const inserters = (layout?.inserters ?? []).filter(placed).map((it): SceneInserter => {
-        const name = pictures?.get(`inserter:${it.id}`)?.icon;
-        return name === undefined ? it : { ...it, name };
-    });
-    const ground_inserters = (layout?.ground_inserters ?? []).filter(it => placed(it.position));
-    const items: SceneItem[] = [
-        ...boxes.map((box): SceneItem => ({ kind: 'box', key: box.key, rect: footprintOf(box), box })),
-        ...routed.map((it): SceneItem => ({ kind: 'piece', key: `piece:${it.entity_number}`, rect: footprintOf(it), piece: it })),
-        ...inserters.map((it): SceneItem => {
-            const tint = tints?.get(`inserter:${it.id}`);
-            return { kind: 'inserter', key: `inserter:${it.id}`, rect: footprintOf({ x: it.x, y: it.y, width: 1, height: 1 }), inserter: it, ...(tint === undefined ? {} : { tint }) };
-        }),
-        ...ground_inserters.map((it): SceneItem => ({ kind: 'ground', key: `ground:${it.entity_number}`, rect: footprintOf({ ...it.position, width: 1, height: 1 }), ground: it })),
-    ];
-    const drill_places = new Map<number, number>();
-    for (const drill of drills) if (drill.drill !== null) drill_places.set(drill.drill, drill.place);
-    return sceneOfItems(items, { lines, entrances, drill_places });
 }
 
 /** The scene of these items, in the order they are drawn: each line's pieces, the bounds and the spatial index over all of them */
@@ -288,40 +221,3 @@ export function queryRouteScene(scene: RouteScene, wanted: TileRect): { items: S
 
 /** The pieces of the line whose first piece is `first`, by entity number: a splitter beside it is a line of its own */
 export const stretchOf = (scene: RouteScene, first: number): readonly RoutePiece[] => scene.by_line.get(first) ?? [];
-
-/**
- * The dotted links of a line's underground pairs: from each entrance to its partner, only where the partner is known and
- * placed. An unpaired entrance has none.
- */
-export function undergroundLinksOf(scene: RouteScene, first: number): { from: { x: number; y: number }; to: { x: number; y: number } }[] {
-    return stretchOf(scene, first).flatMap(it => {
-        if (it.kind !== 'underground' || it.end !== 'input' || it.partner === undefined) return [];
-        const partner = scene.by_entity.get(it.partner);
-        return partner === undefined ? [] : [{ from: { x: it.x, y: it.y }, to: { x: partner.x, y: partner.y } }];
-    });
-}
-
-
-/**
- * The tiles of each unit, by the number `unitOf` gives an entity's picture key: the extent of its boxes (each its longer side
- * both ways) and inserters. One pass over the scene; an entity of no unit is left out.
- */
-export function unitExtentsOf(scene: RouteScene, unitOf: (key: string) => number | undefined): Map<number, TileRect> {
-    const extents = new Map<number, TileRect>();
-    const grow = (unit: number | undefined, rect: TileRect) => {
-        if (unit === undefined) return;
-        const extent = extents.get(unit);
-        if (extent === undefined) { extents.set(unit, { ...rect }); return; }
-        extent.min_x = Math.min(extent.min_x, rect.min_x);
-        extent.min_y = Math.min(extent.min_y, rect.min_y);
-        extent.max_x = Math.max(extent.max_x, rect.max_x);
-        extent.max_y = Math.max(extent.max_y, rect.max_y);
-    };
-    for (const box of scene.boxes) {
-        if (box.kind === 'not-clocked') continue;
-        const side = Math.max(box.width, box.height);
-        grow(unitOf(box.key), footprintOf({ x: box.x, y: box.y, width: side, height: side }));
-    }
-    for (const it of scene.inserters) grow(unitOf(`inserter:${it.id}`), footprintOf({ x: it.x, y: it.y, width: 1, height: 1 }));
-    return extents;
-}

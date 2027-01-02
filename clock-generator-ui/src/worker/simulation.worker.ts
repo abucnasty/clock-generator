@@ -1,5 +1,5 @@
 import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, TaskCompletedResponse, TaskRequest, WorkerRequest, WorkerResponse, PricedProofRequest } from './types';
-import { buildKeyOf, canonicalRate, isItemRef, Option, outputLineFallbackFact, withoutPastedBuild } from 'clock-generator/light';
+import { buildKeyOf, canonicalRate, isItemRef, outputLineFallbackFact, withoutPastedBuild } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
 import { formatProblemOf, formatSentence } from '../utils/formatProblem';
 import { missingDataSections, type InternalError } from '../utils/internalError';
@@ -22,7 +22,7 @@ import { proofIdentityKey, REFUSED_CONFIG_ERRORS, ticketOf } from './types';
 import { createWorkerCore } from './workerCore';
 import { preflightOf } from './coreSession';
 
-import { buildLookups, buildRunView, FLUID_MODEL_MESSAGE, insertersOf, reasonOf, validateEntries, type WorkerClockGenerator } from './workerViews';
+import { buildLookups, buildRunView, FLUID_MODEL_MESSAGE, insertersOf, reasonOf, type WorkerClockGenerator } from './workerViews';
 
 type ClockGenerator = WorkerClockGenerator;
 
@@ -303,75 +303,6 @@ function lookups(): FactorioLookups {
     return buildLookups(clock_generator, game_names, hidden_recipes);
 }
 
-/**
- * A pasted blueprint, through the import: each list checked against its schema on every call. The import writes each
- * pickup's capture itself.
- */
-function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint' }>): EngineAnswers['pasted-blueprint'] {
-    const outcome = clock_generator.importBlueprint(pasted.text, pasted.inputs, game_data);
-    if (outcome.kind === 'problem') return outcome;
-    return {
-        kind: 'build',
-        machines: validateEntries(clock_generator.MachineConfigurationSchema, outcome.machines, 'machine'),
-        drills: validateEntries(clock_generator.MiningDrillConfigSchema, outcome.drills, 'drill'),
-        inserters: validateEntries(clock_generator.InserterConfigSchema, outcome.inserters, 'inserter'),
-        belts: validateEntries(clock_generator.BeltConfigSchema, outcome.belts, 'belt'),
-        chests: validateEntries(clock_generator.ChestConfigSchema, outcome.chests, 'chest'),
-        guidance: Option.none,
-        suggested_target: Option.fromNullable(outcome.suggested_target),
-        ...(outcome.setpoint_refusal && { setpoint_refusal: outcome.setpoint_refusal }),
-        // the output lines of this view, walked on its own entities: Apply attaches these, never the other view's
-        output_lines: outcome.output_lines,
-        output_lines_item: outcome.output_lines_item,
-        ...(outcome.fluid_products !== undefined && { fluid_products: outcome.fluid_products }),
-        ...(outcome.fluid_topology !== undefined && { fluid_topology: outcome.fluid_topology }),
-        ...(outcome.ground_inserters && { ground_inserters: outcome.ground_inserters }),
-        questions: outcome.questions,
-        notes: outcome.notes,
-        paste_causes: outcome.paste_causes,
-        ...(outcome.requester_blockers && { requester_blockers: outcome.requester_blockers }),
-        ...(outcome.silo_blockers && { silo_blockers: outcome.silo_blockers }),
-        ...(outcome.circuit_recipe_choices && { circuit_recipe_choices: outcome.circuit_recipe_choices }),
-        ...(outcome.missing_circuit_recipes && { missing_circuit_recipes: outcome.missing_circuit_recipes }),
-        read: outcome.read,
-        ignored: outcome.ignored,
-        research: outcome.research,
-        copy_offset: outcome.copy_offset,
-        layout: outcome.layout,
-        ...(outcome.shared_lanes && { shared_lanes: outcome.shared_lanes }),
-        ...(outcome.single_item_lanes && { single_item_lanes: outcome.single_item_lanes }),
-        entities: outcome.entities,
-        speeds: outcome.speeds,
-        units: outcome.units,
-        parts: outcome.parts,
-        products: outcome.products,
-        selection: outcome.selection,
-        removed_entities: outcome.removed_entities,
-        // the whole paste, where a selection cut it: its lists are checked as the cut's are
-        whole: outcome.whole === null ? null : {
-            machines: validateEntries(clock_generator.MachineConfigurationSchema, outcome.whole.machines, 'machine'),
-            drills: validateEntries(clock_generator.MiningDrillConfigSchema, outcome.whole.drills, 'drill'),
-            inserters: validateEntries(clock_generator.InserterConfigSchema, outcome.whole.inserters, 'inserter'),
-            belts: validateEntries(clock_generator.BeltConfigSchema, outcome.whole.belts, 'belt'),
-            chests: validateEntries(clock_generator.ChestConfigSchema, outcome.whole.chests, 'chest'),
-            ...(outcome.whole.ground_inserters && { ground_inserters: outcome.whole.ground_inserters }),
-            layout: outcome.whole.layout,
-            entities: outcome.whole.entities,
-            paste_causes: outcome.whole.paste_causes,
-            output_lines: outcome.whole.output_lines,
-            output_lines_item: outcome.whole.output_lines_item,
-        },
-    };
-}
-
-/** The blueprint a build keeps of its paste. One that the saved build could not be read back with fails here. */
-function storedBlueprint({ text, removed_entities }: Extract<EngineQuery, { kind: 'stored-blueprint' }>): string {
-    const blueprint = clock_generator.storedBlueprint(text, { removed_entities });
-    const saved = clock_generator.withReadablePastedBuild({ pasted_build: { blueprint } }) as Partial<Config>;
-    if (saved.pasted_build === undefined) throw new Error('The stored blueprint cannot be read back.');
-    return blueprint;
-}
-
 /** The saved form state, with its belt pickups as this version writes them and without a pasted blueprint that cannot be read, and why it cannot be loaded, or null when it can */
 function savedConfig(config: unknown): EngineAnswers['saved-config'] {
     const refused = formatProblemOf(config);
@@ -476,8 +407,6 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
                 ...(target_refusal !== null && { targetRefusal: target_refusal }),
             };
         }
-        case 'paste-refusals':
-            return clock_generator.pasteRefusals(query.config, query.already_refused);
         case 'machine-target-rates':
             return clock_generator.computeMachineTargetRates(query.config);
         case 'target-rate-max':
@@ -491,8 +420,6 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             return clock_generator.regionOrbitsOfConfig(query.config);
         case 'repeated-unit-conversion':
             return checkRepeatedUnitConversion(query.config);
-        case 'repeated-unit-structure':
-            return clock_generator.repeatedUnitStructure(query.source);
         case 'lane-roles':
             return laneRolesAnswer(query.config, clock_generator.laneFactsOfConfig(query.config),
                 query.config.setpoint.item ? clock_generator.byProductRuleOf(query.config, query.config.setpoint.item) : undefined,
@@ -501,10 +428,6 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             return savedConfig(query.config);
         case 'config-file':
             return configFile(query.config);
-        case 'pasted-blueprint':
-            return pastedBlueprint(query);
-        case 'stored-blueprint':
-            return storedBlueprint(query);
         case 'apply-research':
             return clock_generator.applyResearch(query.build, query.base, query.choice, game_data);
         case 'research-differences':

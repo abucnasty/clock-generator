@@ -5,11 +5,9 @@ import LightModeOutlined from '@mui/icons-material/LightModeOutlined';
 import BrightnessAutoOutlined from '@mui/icons-material/BrightnessAutoOutlined';
 import { canonicalRate, withConfigFormat } from 'clock-generator/light';
 import type { ReactNode, Ref } from 'react';
-import type { Config, LayoutBuild, LayoutRoutePiece } from 'clock-generator/browser';
+import type { Config, LayoutBuild } from 'clock-generator/browser';
 import type { DisplayScheme } from '@/utils/displayPreferences';
 import { isBuildFile } from '@/utils/sidecarExport';
-import type { TargetValues } from '@/utils/pasteTarget';
-import type { PastedBlueprint } from '@/worker/types';
 
 export const SAVED_MESSAGE = 'Build saved to a file.';
 
@@ -45,27 +43,6 @@ export interface LayoutBuildFile {
     name: string | null;
 }
 
-const LEFT_OUT_OVERRIDE_LABELS: Readonly<Record<string, string>> = {
-    check_start_dependence: 'Other-start checks',
-    kick_start_items: 'Kick start',
-    disturbance_trials_on_copies: 'Disturbance trials on copies',
-    derive_clock_windows: 'Derive clock windows',
-};
-
-const storedAdvancedKeyOf = (key: string) => (key === 'terminal_swing_count' ? 'setpoint_swing_count' : key);
-
-/** Tells the user which overrides of the open configuration were left out of the Layout build; undefined when none were */
-export function leftOutOverridesNotice(overrides: Config['overrides'] | undefined, kept: LayoutBuild['advanced'] | undefined): string | undefined {
-    if (overrides === undefined) return undefined;
-    const kept_record: Readonly<Record<string, unknown>> = kept ?? {};
-    const dropped = Object.entries(overrides)
-        .filter(([key, value]) => value !== undefined && kept_record[storedAdvancedKeyOf(key)] === undefined)
-        .map(([key]) => LEFT_OUT_OVERRIDE_LABELS[key] ?? key.replaceAll('_', ' '));
-    if (dropped.length === 0) return undefined;
-    const names = new Intl.ListFormat('en', { type: 'conjunction' }).format(dropped);
-    return `Left out ${names}, which the Layout view does not hold.`;
-}
-
 /** The configuration text shared by Save build file and Copy configuration. */
 export function configurationFileText(config: Config, layout?: LayoutBuildFile | null): string {
     if (layout) {
@@ -74,19 +51,6 @@ export function configurationFileText(config: Config, layout?: LayoutBuildFile |
         return JSON.stringify({ format, ...(layout.name !== null && { name: layout.name }), ...build }, null, 2);
     }
     return JSON.stringify(withConfigFormat(canonicalRate(config)), null, 2);
-}
-
-
-/**
- * A reply with the route pieces the session keeps: the reply's own where it gives them (the first reply for a text), else
- * the kept ones put back on the whole paste's layout (the cut's whole, or the reply itself where it is not cut)
- */
-export function withRouteGeometry(pasted: PastedBlueprint, kept: readonly LayoutRoutePiece[] | undefined): { pasted: PastedBlueprint; route_pieces: readonly LayoutRoutePiece[] | undefined } {
-    const whole = pasted.whole ?? pasted;
-    const given = whole.layout.route_pieces;
-    if (given !== undefined || kept === undefined) return { pasted, route_pieces: given ?? kept };
-    const layout = { ...whole.layout, route_pieces: kept as LayoutRoutePiece[] };
-    return { pasted: pasted.whole ? { ...pasted, whole: { ...pasted.whole, layout } } : { ...pasted, layout }, route_pieces: kept };
 }
 
 export const THEME_CHOICES = [
@@ -112,7 +76,7 @@ export interface BuildEntryHandle {
     pasteFromFactorio: () => void;
     openExamples: () => void;
     retireEntry: () => void;
-    /** Stops an Import that waits for its stored blueprint; its dialog stays open */
+    /** Stops a pending file, example or paste load without closing any open dialog */
     stopImport: () => void;
 }
 
@@ -126,13 +90,10 @@ export interface IncomingBuild {
     message: string;
     /** What is said of it wherever it opens */
     details?: string;
-    notice?: string;
     /** Refused, with the page as it was, when the browser has no room to save it */
     must_be_saved?: boolean;
     /** Runs instead of replacing with `form` when the incoming build takes the open build's place. */
     apply?: () => void;
-    /** Runs when Undo takes back this replacement (e.g. restoring the previous research profile after a paste). */
-    onUndo?: () => void;
 }
 
 export interface ConfigImportExportProps {
@@ -143,10 +104,6 @@ export interface ConfigImportExportProps {
     ref?: Ref<BuildEntryHandle>;
     /** Null disables Save build file */
     config: Config | null;
-    /** Raw destination counts/references remain available even while the build cannot be exported. */
-    current_form: ConfigFormData;
-    /** The form's Target Output, which a paste fills in only when its recipe is empty */
-    target: TargetValues;
     onImport: (config: Config, prototypeSource?: 'sample') => void;
     /** Given while the open build is saved as its entities: Save and Copy then write it and not `config` */
     layout_build?: LayoutBuildFile | null;
@@ -156,8 +113,6 @@ export interface ConfigImportExportProps {
     watchEdits?: () => EditWatch;
     /** Live storage check for whether the open build was deleted in another tab */
     isOpenBuildDeleted?: () => boolean;
-    /** Commits a selected paste as one form edit, preserving retained raw fields and row identity. */
-    onApplyPaste: (form: ConfigFormData) => void;
     onReset: () => void;
     /** Called after Open, Paste, an example or Reset replaced the build, so the clocks and the check of the old one go */
     onBuildReplaced: () => void;
@@ -184,10 +139,6 @@ export interface ConfigImportExportProps {
     check_disabled?: boolean;
     /** Opens the research profiles; the menu shows its item only when this is given */
     onOpenResearchProfiles?: () => void;
-    /** The items a question of a pasted blueprint and its setpoint can name */
-    item_names?: string[];
-    /** What a drill can mine, for the question of what a pasted drill mines */
-    mined_item_names?: readonly string[];
 }
 
 

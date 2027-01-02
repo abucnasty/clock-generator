@@ -205,7 +205,7 @@ function beltConfig(belt: BeltFormData, inserters: ConfigFormData['inserters']) 
 }
 
 /** The connections with each profile at the speed and productivity that its machine has now */
-export function withMachineValues(topology: NonNullable<Config['fluid_topology']>,
+function withMachineValues(topology: NonNullable<Config['fluid_topology']>,
     machines: readonly { id: number; crafting_speed: number; productivity: number }[]): NonNullable<Config['fluid_topology']> {
     const row_of = new Map(machines.map(machine => [machine.id, machine]));
     return { ...topology, machines: topology.machines.map(profile => {

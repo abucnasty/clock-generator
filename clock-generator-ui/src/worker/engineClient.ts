@@ -88,12 +88,9 @@ function startQueryWorker(): QueryWorker {
 
 /** Queries that run the simulator or output-line preflight, so the query worker needs the compiled core. */
 const CORE_QUERIES: ReadonlySet<EngineQuery['kind']> = new Set([
-    'pasted-blueprint',
     'target-rate-max',
     'inserter-coverage',
-    'paste-refusals',
     'layout-read',
-    'layout-of-paste',
     'layout-paste',
     'layout-setpoint-limits',
     'machine-target-rates',

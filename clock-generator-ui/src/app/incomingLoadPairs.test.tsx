@@ -73,7 +73,6 @@ vi.mock('@/worker/engineClient', () => ({
             if (!hit) throw new Error(`Unexpected layout rate in test: ${String(rate)}`);
             return structuredClone(hit);
         }
-        if (query.kind === 'stored-blueprint') return 'stored';
         return new Promise(() => {});
     },
 }));
@@ -242,12 +241,9 @@ function OwnersHarness({ onHandle }: { onHandle: (handle: HarnessHandle) => void
                 onEntryStart={handleEntryStart}
                 onBeginIncomingLoad={incoming_load.begin}
                 config={null}
-                current_form={config}
-                target={config.setpoint}
                 onImport={onImport}
                 onOpenIncoming={openIncomingBuild}
                 watchEdits={watchEdits}
-                onApplyPaste={setConfig}
                 onReset={resetConfig}
                 onBuildReplaced={handleBuildReplaced}
                 onUndoable={offerUndoOfBuild}
