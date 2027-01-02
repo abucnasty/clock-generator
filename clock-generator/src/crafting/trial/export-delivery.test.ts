@@ -121,6 +121,45 @@ describe("what a belt with a consumption rate receives", () => {
         });
     });
 
+    describe("over a proven repeat that two inserters fill the belt in", () => {
+        // three bins of 160 ticks from tick 160, in each of which the lanes take 16
+        type Drop = [tick: number, items: number];
+        const held = (drops: Drop[]) => {
+            const series = new Array<number>(640).fill(0);
+            for (const [tick, items] of drops) series.fill(items, tick - 8, tick);
+            return series;
+        };
+        const shortfalls = (inserter_4: Drop[], inserter_5: Drop[], proven = true) => exportShortfallsOfRun(
+            exportedItemsOf(createEntityRegistryFromConfig(config), new Set()),
+            new Map([["inserter:4", held(inserter_4)], ["inserter:5", held(inserter_5)]]),
+            { first_tick: 160, bin_ticks: 160, ticks: 640, count: 3, proven });
+        const eights: Drop[] = [[200, 8], [360, 8], [520, 8]];
+
+        it("is short by one item, which a run that is not proven to repeat may be", () => {
+            const one_less: Drop[] = [[200, 8], [360, 7], [520, 8]];
+            // 47 of the 48 items in 8 seconds
+            expect(shortfalls(eights, one_less)).toMatchObject([{ belt_id: 2, expected_per_second: 6, delivered_per_second: 47 / 8 }]);
+            expect(shortfalls(eights, one_less, false)).toEqual([]);
+        });
+
+        it("is not short when it gets what is taken, also where a later bin makes good the hand that one lacks", () => {
+            expect(shortfalls(eights, eights)).toEqual([]);
+            expect(shortfalls([[200, 16], [520, 16]], [[540, 16]])).toEqual([]);
+        });
+
+        it("counts a drop on the first and on the last tick of the repeat", () => {
+            expect(shortfalls([[160, 8], [360, 8], [520, 8]], eights)).toEqual([]);
+            expect(shortfalls(eights, [[200, 8], [360, 8], [639, 8]])).toEqual([]);
+        });
+
+        it("is not short by the rounding of a rate that is no whole number of items", () => {
+            // 16/7 a second is 16 items in 420 ticks. 25/11 a second is 25 in 660, and its product comes out just over 25.
+            const [exported] = exportedItemsOf(createEntityRegistryFromConfig(config), new Set());
+            expect(exportShortfallOfBins({ ...exported, items_per_second: 16 / 7 }, [6, 5, 5], 140, true)).toBeNull();
+            expect(exportShortfallOfBins({ ...exported, items_per_second: 25 / 11 }, [13, 12], 330, true)).toBeNull();
+        });
+    });
+
     describe("in the bins a build ends in after a loss", () => {
         const exported = () => exportedItemsOf(createEntityRegistryFromConfig(config), new Set())[0];
 
