@@ -75,7 +75,7 @@ export interface BuildFacts {
     note_context: (BlueprintNoteValues & { entities: readonly Pick<ImportEntity, 'entity_number' | 'row'>[] }) | null;
     /** Lanes that carry more than the item they are read with */
     shared_lanes: NonNullable<ImportBuild['shared_lanes']>;
-    /** Supply belts and chests of the chosen section touched by left-out machines */
+    /** Input belts of the chosen section touched by left-out machines */
     shared_supply?: NonNullable<ImportBuild['shared_supply']>;
     /** Lanes read with stack size 1 under research that gives larger stacks */
     single_item_lanes: NonNullable<ImportBuild['single_item_lanes']>;

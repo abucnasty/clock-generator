@@ -174,7 +174,6 @@ export function sectionEdgeSupplyText(lane: Pick<ImportCutLane, 'place' | 'lane'
 }
 
 type SharedLane = NonNullable<ImportBuild['shared_lanes']>[number];
-type SharedSupply = NonNullable<ImportBuild['shared_supply']>[number];
 
 /** The warning at the top of the dialog on a lane that carries more than the item it is imported with */
 export function sharedLaneText({ place, lane, item, others }: SharedLane, itemLabel: (item: ItemRef) => string): string {
@@ -195,33 +194,44 @@ function machineNamesText(labels: readonly string[]): string {
 /** One warning on a chosen section's input belt touched by left-out machines. */
 export function sharedSupplyText(
     subject: string,
-    way: SharedSupply['way'],
-    machine_labels: readonly string[],
-    possible?: boolean,
+    groups: { readonly feeders: readonly string[]; readonly takers: readonly string[]; readonly open_takers: readonly string[] },
     include_assumption = true,
 ): string {
-    const who = machineNamesText(machine_labels);
-    const plural = machine_labels.length > 1;
-    const is_are = plural ? 'are' : 'is';
-    let clause: string;
-    switch (way) {
-        case 'takes':
-            clause = possible
-                ? `${who} may also take from this belt and ${is_are} left out.`
-                : `${who} also ${plural ? 'take' : 'takes'} from this belt and ${is_are} left out.`;
-            break;
-        case 'feeds':
-            clause = `${who} ${plural ? 'feed' : 'feeds'} this belt and ${is_are} left out.`;
-            break;
-        case 'both':
-            clause = possible
-                ? `${who} may share this belt and ${is_are} left out.`
-                : `${who} ${plural ? 'share' : 'shares'} this belt and ${is_are} left out.`;
-            break;
+    const { feeders, takers, open_takers } = groups;
+    const lowerFirst = (text: string) => text.length > 0 ? text[0].toLowerCase() + text.slice(1) : text;
+    const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+    const clauses: string[] = [];
+    if (feeders.length > 0) {
+        clauses.push(`${machineNamesText(feeders)} ${feeders.length > 1 ? 'feed' : 'feeds'} this belt`);
+    }
+    if (takers.length > 0) {
+        if (clauses.length === 0) {
+            const also = open_takers.length === 0 ? 'also ' : '';
+            clauses.push(`${machineNamesText(takers)} ${also}${takers.length > 1 ? 'take' : 'takes'} from this belt`);
+        } else if (sameList(feeders, takers)) {
+            clauses.push(`${takers.length > 1 ? 'take' : 'takes'} from it`);
+        } else {
+            clauses.push(`${lowerFirst(machineNamesText(takers))} ${takers.length > 1 ? 'take' : 'takes'} from it`);
+        }
+    }
+    if (open_takers.length > 0) {
+        if (clauses.length === 0) {
+            clauses.push(`${machineNamesText(open_takers)} may also take from this belt`);
+        } else {
+            clauses.push(`${lowerFirst(machineNamesText(open_takers))} may take from it`);
+        }
+    }
+    const unique_count = new Set([...feeders, ...takers, ...open_takers]).size;
+    let body: string;
+    if (clauses.length === 1) {
+        body = `${clauses[0]} and ${unique_count > 1 ? 'are' : 'is'} left out.`;
+    } else {
+        const joined = `${clauses.slice(0, -1).join(', ')} and ${clauses[clauses.length - 1]}`;
+        body = `${joined}. ${unique_count > 1 ? 'They are' : 'It is'} left out.`;
     }
     return include_assumption
-        ? `${subject}: ${clause} The clock assumes this section gets all it needs.`
-        : `${subject}: ${clause}`;
+        ? `${subject}: ${body} The clock assumes this section gets all it needs.`
+        : `${subject}: ${body}`;
 }
 
 const listed = (names: readonly string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(names);

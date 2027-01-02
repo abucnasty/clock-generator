@@ -51,6 +51,7 @@ const run = (entities: Raw[], inputs: Pick<Partial<ImportInputs>, "selection" | 
 };
 
 const iron = itemRef("iron-plate");
+const iron_ore = itemRef("iron-ore");
 const copper = itemRef("copper-plate");
 const gear = itemRef("iron-gear-wheel");
 const uncommon_gear = itemRef("iron-gear-wheel", "uncommon");
@@ -121,6 +122,96 @@ function feedsBuild(mover: Mover, filter_extra: Raw = {}): Raw[] {
 }
 
 describe("section shared supply notes (belts only)", () => {
+    it("separates fixed takers, fixed feeders and open-recipe takers on the same belt", () => {
+        // One fixed taker (20) + one wired open-recipe taker (30) on Belt 1
+        const fixed_and_open_takers = [
+            ...takesBuild("inserter"),
+            ...beltStrip(111, 10.5, 0.5, 4),
+            at(31, "bulk-inserter", 12.5, 1.5, { direction: 0 }),
+            at(30, "assembling-machine-3", 12.5, 3.5, { recipe: "pipe", control_behavior: { set_recipe: true } }),
+            at(32, "bulk-inserter", 12.5, 5.5, { direction: 0 }),
+            at(34, "steel-chest", 12.5, 6.5),
+            at(99, "constant-combinator", 15.5, 3.5),
+        ];
+        expect(run(fixed_and_open_takers, { selection: [10] }, [[30, 1, 99, 1]]).shared_supply).toEqual([
+            { line: 101, place: 1, feeders: [], takers: [20], open_takers: [30] },
+        ]);
+
+        // Fixed feeder (3) + open-recipe taker (30) on Belt 1
+        const feeder_and_open_taker = [
+            at(1, "infinity-chest", -2.5, -2.5, stock(iron)),
+            at(2, "bulk-inserter", -2.5, -1.5, { direction: 0 }),
+            at(3, "assembling-machine-3", -2.5, 0.5, { recipe: "iron-gear-wheel" }),
+            at(4, "bulk-inserter", -2.5, 2.5, { direction: 0 }),
+            ...beltStrip(100, -2.5, 3.5, 12),
+            at(21, "bulk-inserter", 2.5, 4.5, { direction: 0 }),
+            at(20, "assembling-machine-3", 2.5, 6.5, { recipe: "transport-belt" }),
+            at(25, "infinity-chest", 5.5, 6.5, stock(iron)),
+            at(26, "bulk-inserter", 4.5, 6.5, { direction: 4 }),
+            at(22, "bulk-inserter", 2.5, 8.5, { direction: 0 }),
+            at(24, "steel-chest", 2.5, 9.5),
+            at(31, "bulk-inserter", 7.5, 4.5, { direction: 0 }),
+            at(30, "assembling-machine-3", 7.5, 6.5, { recipe: "transport-belt", control_behavior: { set_recipe: true } }),
+            at(32, "bulk-inserter", 7.5, 8.5, { direction: 0 }),
+            at(34, "steel-chest", 7.5, 9.5),
+            at(99, "constant-combinator", 10.5, 6.5),
+        ];
+        expect(run(feeder_and_open_taker, { selection: [20] }, [[30, 1, 99, 1]]).shared_supply).toEqual([
+            { line: 100, place: 1, feeders: [3], takers: [], open_takers: [30] },
+        ]);
+    });
+
+    it("does not name a feeder when the section takes that item from a chest instead of the belt, or when it feeds a lane the section does not take", () => {
+        // Gears come from chest 25 while Belt 1 carries only iron-plate on lane 2 (lane 1 empty)
+        const gears_from_chest = [
+            ...feedsBuild("loader").map(e => e.entity_number === 25 ? at(25, "infinity-chest", 7.5, 3.5, stock(gear)) : e),
+            at(90, "infinity-chest", 2.5, -1.5, stock(iron)),
+            at(91, "bulk-inserter", 2.5, -0.5, { direction: 0 }),
+        ];
+        expect(run(gears_from_chest, { selection: [20] }).shared_supply).toBeUndefined();
+
+        // Belt 1 carries copper-plate on lane 1 (not taken by section) and iron-plate on lane 2 (taken by section).
+        // Left-out furnace 3 drops iron-plate onto lane 1 (north lane, via south inserter facing south), NOT lane 2.
+        const wrong_lane_feeder = [
+            ...beltStrip(10, 0.5, 0.5, 10),
+            // Iron-plate onto lane 2 (south lane, from north inserter facing north)
+            at(90, "infinity-chest", 0.5, -1.5, stock(iron)),
+            at(91, "bulk-inserter", 0.5, -0.5, { direction: 0 }),
+            // Copper-plate onto lane 1 (north lane, from south inserter facing south)
+            at(92, "infinity-chest", 0.5, 2.5, stock(copper)),
+            at(93, "bulk-inserter", 0.5, 1.5, { direction: 8 }),
+            // Left-out furnace 3 drops iron-plate onto lane 1 (north lane, from south inserter facing south)
+            at(1, "infinity-chest", 3.5, 6.5, stock(iron_ore)),
+            at(2, "bulk-inserter", 3.5, 5.5, { direction: 8 }),
+            at(3, "electric-furnace", 3.5, 3.5),
+            at(4, "bulk-inserter", 3.5, 1.5, { direction: 8 }),
+            // Section machine 20 takes iron-plate from Belt 1 (lane 2 only; lane 1 is answered copper-plate)
+            at(21, "bulk-inserter", 7.5, -0.5, { direction: 8 }),
+            at(20, "assembling-machine-3", 7.5, -2.5, { recipe: "iron-gear-wheel" }),
+            at(22, "bulk-inserter", 7.5, -4.5, { direction: 8 }),
+            at(24, "steel-chest", 7.5, -5.5),
+        ];
+        expect(run(wrong_lane_feeder, { selection: [20], answers: { "lane-item:10:1": copper } }).shared_supply).toBeUndefined();
+    });
+
+    it("lists one machine in both feeders and takers when it both takes from and feeds the same belt", () => {
+        // Belt 100 carries iron-plate on lane 2 (from outside) and iron-gear-wheel on lane 1 (from left-out machine 3).
+        // Machine 3 takes iron-plate from belt 100 and drops iron-gear-wheel onto belt 100 upstream of section machine 20.
+        const self_feed_and_take = [
+            ...beltStrip(100, 0.5, 0.5, 12),
+            at(4, "bulk-inserter", 3.5, 1.5, { direction: 0 }),
+            at(5, "bulk-inserter", 4.5, 1.5, { direction: 8 }),
+            at(3, "assembling-machine-3", 3.5, 3.5, { recipe: "iron-gear-wheel" }),
+            at(21, "bulk-inserter", 8.5, 1.5, { direction: 0 }),
+            at(20, "assembling-machine-3", 8.5, 3.5, { recipe: "transport-belt" }),
+            at(22, "bulk-inserter", 8.5, 5.5, { direction: 0 }),
+            at(24, "steel-chest", 8.5, 6.5),
+        ];
+        expect(run(self_feed_and_take, { selection: [20], answers: { "lane-item:100:2": iron } }).shared_supply).toEqual([
+            { line: 100, place: 1, feeders: [3], takers: [3], open_takers: [] },
+        ]);
+    });
+
     it.each<{ role: "takes" | "feeds"; mover: Mover; filter: FilterKind }>([
         { role: "takes", mover: "inserter", filter: "none" },
         { role: "takes", mover: "inserter", filter: "allows" },
@@ -143,7 +234,7 @@ describe("section shared supply notes (belts only)", () => {
         if (role === "takes") {
             const build = run(takesBuild(mover, filter_extra), { selection: [10] });
             expect(build.shared_supply).toEqual(
-                filter === "blocks" ? undefined : [{ line: 101, place: 1, way: "takes", machines: [20] }],
+                filter === "blocks" ? undefined : [{ line: 101, place: 1, feeders: [], takers: [20], open_takers: [] }],
             );
             return;
         }
@@ -152,26 +243,23 @@ describe("section shared supply notes (belts only)", () => {
             answers: { "lane-item:10:1": gear, "lane-item:10:2": gear },
         });
         expect(build.shared_supply).toEqual(
-            filter === "blocks" ? undefined : [{ line: 10, place: 1, way: "feeds", machines: [3] }],
+            filter === "blocks" ? undefined : [{ line: 10, place: 1, feeders: [3], takers: [], open_takers: [] }],
         );
     });
 
-    it("names upstream and downstream takers once per belt, and reports 'both' when left-out machines both feed and take", () => {
+    it("names upstream and downstream takers once per belt, and lists both feeders and takers on one belt", () => {
         const entities = [
             ...beltStrip(101, 0.5, 0.5, 14),
             at(90, "infinity-chest", 0.5, -1.5, stock(iron)),
             at(91, "bulk-inserter", 0.5, -0.5, { direction: 0 }),
-            // upstream taker (machine 20)
             at(21, "bulk-inserter", 2.5, 1.5, { direction: 0 }),
             at(20, "assembling-machine-3", 2.5, 3.5, { recipe: "iron-stick" }),
             at(22, "bulk-inserter", 2.5, 5.5, { direction: 0 }),
             at(24, "steel-chest", 2.5, 6.5),
-            // middle section (machine 10)
             at(11, "bulk-inserter", 7.5, 1.5, { direction: 0 }),
             at(10, "assembling-machine-3", 7.5, 3.5, { recipe: "iron-gear-wheel" }),
             at(12, "bulk-inserter", 7.5, 5.5, { direction: 0 }),
             at(14, "steel-chest", 7.5, 6.5),
-            // downstream taker (machine 30)
             at(31, "bulk-inserter", 12.5, 1.5, { direction: 0 }),
             at(30, "assembling-machine-3", 12.5, 3.5, { recipe: "pipe" }),
             at(32, "bulk-inserter", 12.5, 5.5, { direction: 0 }),
@@ -179,13 +267,12 @@ describe("section shared supply notes (belts only)", () => {
         ];
         expect(run(entities).shared_supply).toBeUndefined();
         expect(run(entities, { selection: [10] }).shared_supply).toEqual([
-            { line: 101, place: 1, way: "takes", machines: [20, 30] },
+            { line: 101, place: 1, feeders: [], takers: [20, 30], open_takers: [] },
         ]);
         expect(run(entities, { selection: [20] }).shared_supply).toEqual([
-            { line: 101, place: 1, way: "takes", machines: [10, 30] },
+            { line: 101, place: 1, feeders: [], takers: [10, 30], open_takers: [] },
         ]);
 
-        // Both feed and take on the same belt
         const feed_and_take = [
             at(1, "infinity-chest", -2.5, -2.5, stock(iron)),
             at(2, "bulk-inserter", -2.5, -1.5, { direction: 0 }),
@@ -206,12 +293,11 @@ describe("section shared supply notes (belts only)", () => {
             at(34, "steel-chest", 7.5, 9.5),
         ];
         expect(run(feed_and_take, { selection: [20] }).shared_supply).toEqual([
-            { line: 100, place: 1, way: "both", machines: [3, 30] },
+            { line: 100, place: 1, feeders: [3], takers: [30], open_takers: [] },
         ]);
     });
 
     it("does not name a feeder that puts items down only after the section's last pickup", () => {
-        // Eastbound belt 10..21: infinity-chest feeds at x=1.5, section pickup is at x=4.5, left-out feeder drops at x=10.5
         const after_pickup_inserter = [
             at(90, "infinity-chest", 1.5, -1.5, stock(gear)),
             at(91, "bulk-inserter", 1.5, -0.5, { direction: 0 }),
@@ -222,7 +308,6 @@ describe("section shared supply notes (belts only)", () => {
             at(26, "bulk-inserter", 6.5, 3.5, { direction: 4 }),
             at(22, "bulk-inserter", 4.5, 5.5, { direction: 0 }),
             at(24, "steel-chest", 4.5, 6.5),
-            // Left-out feeder drops at x=10.5 (strictly downstream of pickup x=4.5)
             at(1, "infinity-chest", 10.5, -4.5, stock(iron)),
             at(2, "bulk-inserter", 10.5, -3.5, { direction: 0 }),
             at(3, "assembling-machine-3", 10.5, -2.5, { recipe: "iron-gear-wheel" }),
@@ -230,7 +315,6 @@ describe("section shared supply notes (belts only)", () => {
         ];
         expect(run(after_pickup_inserter, { selection: [20] }).shared_supply).toBeUndefined();
 
-        // Side output loader feeding southbound onto belt 10 at x=10.5 (past pickup x=4.5)
         const after_pickup_loader = [
             at(90, "infinity-chest", 1.5, -1.5, stock(gear)),
             at(91, "bulk-inserter", 1.5, -0.5, { direction: 0 }),
@@ -249,7 +333,7 @@ describe("section shared supply notes (belts only)", () => {
         expect(run(after_pickup_loader, { selection: [20] }).shared_supply).toBeUndefined();
     });
 
-    it("marks a taking machine with an open circuit recipe with possible: true (the only 'may') and stays silent when blocked", () => {
+    it("puts a taking machine with an open circuit recipe in open_takers (the only 'may') and stays silent when blocked", () => {
         for (const mover of ["inserter", "loader"] as const) {
             const open_entities = [
                 ...takesBuild(mover).map(e => e.entity_number === 20 ? { ...e, control_behavior: { set_recipe: true } } : e),
@@ -259,7 +343,7 @@ describe("section shared supply notes (belts only)", () => {
             const section = run(open_entities, { selection: [10] }, [[20, 1, 99, 1]]);
             expect(section.missing_circuit_recipes).toBeUndefined();
             expect(section.shared_supply).toEqual([
-                { line: 101, place: 1, way: "takes", machines: [20], possible: true },
+                { line: 101, place: 1, feeders: [], takers: [], open_takers: [20] },
             ]);
 
             const blocked_entities = [
@@ -273,7 +357,6 @@ describe("section shared supply notes (belts only)", () => {
     });
 
     it("follows an unfiltered splitter for feeders, and stays silent for every uncertain or out-of-scope case", () => {
-        // Unfiltered splitter between feeder and section belt -> warns
         const throughSplitter = (splitter_extra: Raw = {}): Raw[] => [
             at(1, "infinity-chest", -5.5, 0.5, stock(iron)),
             at(2, "bulk-inserter", -4.5, 0.5, { direction: 12 }),
@@ -290,7 +373,7 @@ describe("section shared supply notes (belts only)", () => {
             at(24, "steel-chest", 6.5, -5.5),
         ];
         expect(run(throughSplitter(), { selection: [20], answers: { "lane-item:30:1": gear, "lane-item:30:2": gear } }).shared_supply).toEqual([
-            { line: 30, place: 1, way: "feeds", machines: [3] },
+            { line: 30, place: 1, feeders: [3], takers: [], open_takers: [] },
         ]);
 
         // Silent 1: splitter with a filter
@@ -347,7 +430,6 @@ describe("section shared supply notes (belts only)", () => {
     });
 
     it("emits no note when sections are independent, share only an output belt, or use different items on one belt", () => {
-        // Shared output belt only
         const shared_output = [
             at(1, "infinity-chest", 0.5, -2.5, stock(iron)),
             at(2, "bulk-inserter", 0.5, -1.5, { direction: 0 }),
@@ -361,7 +443,6 @@ describe("section shared supply notes (belts only)", () => {
         ];
         expect(run(shared_output, { selection: [3] }).shared_supply).toBeUndefined();
 
-        // Two-item belt where section takes iron-plate and left-out machine needs only copper-plate
         const different_items = takesBuild("inserter").map(e =>
             e.entity_number === 20 ? { ...e, recipe: "copper-cable" } : e,
         );

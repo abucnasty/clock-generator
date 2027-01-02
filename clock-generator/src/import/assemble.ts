@@ -101,7 +101,6 @@ export function chosenPartOf(assembled: AssembledWhole, inputs: ImportInputs, da
             kept, requested, whole, entities, world, geometry, flows: assembled.flows, data,
         });
         const removed = new Set([...removedEntities(all_units, kept), ...extra_removed]);
-        const shared_supply = sharedSupplyForCut({ kept, removed, whole, entities, world, geometry, flows: assembled.flows, inserter_filters, data });
         const removed_belt_pieces = new Set<number>();
         for (const { inserter, source, sink } of geometry.ends) {
             if (!removed.has(inserter)) continue;
@@ -126,6 +125,9 @@ export function chosenPartOf(assembled: AssembledWhole, inputs: ImportInputs, da
             ...wholeEdgesOfPaste(world),
         });
         if ("kind" in cut_result) return cut_result;
+        const shared_supply = sharedSupplyForCut({
+            kept, removed, cut_lanes: cut_result.build.selection!.lanes, entities, world, geometry, flows: assembled.flows, inserter_filters, data,
+        });
         const requester_blockers = requesterBlockersForCut({
             blockers: cut_result.build.requester_blockers ?? [],
             kept, requested, whole, entities, world, geometry, flows: assembled.flows, data,

@@ -371,11 +371,12 @@ describe('formatConflict', () => {
 });
 
 describe('section shared supply notes', () => {
-    it('surfaces non-blocking check notes per shared input belt with clickable mentions and states the assumption once', () => {
+    it('surfaces non-blocking check notes per shared input belt with separate clauses, clickable mentions, and one assumption', () => {
         const entities = [
             makeEntity({ entity_number: 101, kind: 'belt', id: 1, label: 'Belt 1' }),
             makeEntity({ entity_number: 110, kind: 'belt', id: 2, label: 'Belt 2' }),
             makeEntity({ entity_number: 120, kind: 'belt', id: 3, label: 'Belt 3' }),
+            makeEntity({ entity_number: 130, kind: 'belt', id: 4, label: 'Belt 4' }),
             makeEntity({ entity_number: 20, kind: 'machine', id: 2, label: 'Machine 2' }),
             makeEntity({ entity_number: 30, kind: 'machine', id: 4, label: 'Machine 4' }),
             makeEntity({ entity_number: 40, kind: 'machine', id: 5, label: 'Machine 5' }),
@@ -386,9 +387,10 @@ describe('section shared supply notes', () => {
             entityOf: n => by_number.get(n) ?? null,
             facts: makeFacts({
                 shared_supply: [
-                    { line: 101, place: 1, way: 'takes', machines: [30, 20, 40] },
-                    { line: 110, place: 2, way: 'takes', machines: [20], possible: true },
-                    { line: 120, place: 3, way: 'feeds', machines: [30] },
+                    { line: 101, place: 1, feeders: [], takers: [30, 20, 40], open_takers: [] },
+                    { line: 110, place: 2, feeders: [20], takers: [30], open_takers: [40] },
+                    { line: 120, place: 3, feeders: [20], takers: [20], open_takers: [] },
+                    { line: 130, place: 4, feeders: [], takers: [20], open_takers: [30] },
                 ],
             }),
             validation_issues: [],
@@ -397,12 +399,13 @@ describe('section shared supply notes', () => {
         });
 
         expect(collected.problems).toEqual([]);
-        expect(collected.check_notes).toHaveLength(3);
+        expect(collected.check_notes).toHaveLength(4);
         expect(collected.check_notes.every(item => !item.blocks && item.severity === 'warning')).toBe(true);
         expect(collected.check_notes.map(item => item.text)).toEqual([
             'Belt 1: Machines 2, 4 and 5 also take from this belt and are left out.',
-            'Belt 2: Machine 2 may also take from this belt and is left out.',
-            'Belt 3: Machine 4 feeds this belt and is left out. The clock assumes this section gets all it needs.',
+            'Belt 2: Machine 2 feeds this belt, machine 4 takes from it and machine 5 may take from it. They are left out.',
+            'Belt 3: Machine 2 feeds this belt and takes from it. It is left out.',
+            'Belt 4: Machine 2 takes from this belt and machine 4 may take from it. They are left out. The clock assumes this section gets all it needs.',
         ]);
         expect(collected.check_notes[0].mentions).toEqual([
             { name: 'Belt 1', entity: { entity_number: 101 } },

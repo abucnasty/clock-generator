@@ -245,29 +245,37 @@ export function collectIssues({ entities, entityOf, facts, build_state, validati
     }
 
     const shared_supplies = facts.shared_supply ?? [];
+    const machineEntriesOf = (numbers: readonly number[]) => numbers.map(entity_number => {
+        const machine = entityOf(entity_number);
+        const id = machine?.id ?? entity_number;
+        return { entity_number, id, label: machine?.label ?? entityLabel('machine', entity_number) };
+    }).sort((a, b) => a.id - b.id || a.entity_number - b.entity_number);
     for (const [index, shared] of shared_supplies.entries()) {
         const subject_entity = entityOf(shared.line);
         const subject = entityLabel('belt', shared.place);
-        const machine_entries = shared.machines.map(entity_number => {
-            const machine = entityOf(entity_number);
-            const id = machine?.id ?? entity_number;
-            return { entity_number, id, label: machine?.label ?? entityLabel('machine', entity_number) };
-        }).sort((a, b) => a.id - b.id || a.entity_number - b.entity_number);
+        const feeders = machineEntriesOf(shared.feeders);
+        const takers = machineEntriesOf(shared.takers);
+        const open_takers = machineEntriesOf(shared.open_takers);
+        const seen_machines = new Set<number>();
+        const machine_mentions: NamedEntity[] = [];
+        for (const { entity_number, id, label } of [...feeders, ...takers, ...open_takers]) {
+            if (seen_machines.has(entity_number)) continue;
+            seen_machines.add(entity_number);
+            machine_mentions.push({ name: label, entity: { entity_number }, listed: id });
+        }
         const mentions: NamedEntity[] = [
             ...(subject_entity ? [{ name: subject, entity: { entity_number: shared.line } }] : []),
-            ...machine_entries.map(({ entity_number, id, label }) => ({
-                name: label,
-                entity: { entity_number },
-                listed: id,
-            })),
+            ...machine_mentions,
         ];
         check_notes.push({
             key: `shared-supply:${shared.line}`,
             text: sharedSupplyText(
                 subject,
-                shared.way,
-                machine_entries.map(entry => entry.label),
-                shared.possible,
+                {
+                    feeders: feeders.map(entry => entry.label),
+                    takers: takers.map(entry => entry.label),
+                    open_takers: open_takers.map(entry => entry.label),
+                },
                 index === shared_supplies.length - 1,
             ),
             severity: 'warning',
