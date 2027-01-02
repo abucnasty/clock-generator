@@ -108,7 +108,6 @@ export function useOpenBuild(
     const [is_loaded, setIsLoaded] = useState(stored?.config == null && stored?.layout == null);
     const is_loaded_ref = useRef(is_loaded);
     const following_research_ref = useRef(stored === null || stored.refused !== null || (stored.config === null && stored.layout === null));
-    const skip_save_ref = useRef<{ id: string; revision: number } | null>(null);
     // why the saved config could not be checked, e.g. the engine's worker did not start
     const [load_error, setLoadError] = useState<string | null>(null);
     // one that cannot be read at all is backed up at once, before the first save (never written when a newer site owns storage)
@@ -167,7 +166,6 @@ export function useOpenBuild(
         // This callback runs once in the continuation, never in a replayable React updater.
         beforeCommit();
         following_research_ref.current = false;
-        skip_save_ref.current = null;
         form_ref.current = next;
         setCurrent({ id: expected.build_id, form: next, revision: ++revision_ref.current });
         clearPendingLoad('complete');
@@ -276,7 +274,6 @@ export function useOpenBuild(
         const next_name = saved_snapshot !== null ? saved_snapshot.name
             : index_ref.current.builds.find(build => build.id === next.id)?.name ?? null;
         following_research_ref.current = next_name === null && isUntouchedLayout(next.form, emptyBuild());
-        skip_save_ref.current = null;
         held_text_ref.current = null;
         shown_conflict_ref.current = null;
         sync_ref.current = { ...INITIAL_BUILD_SYNC, last_text: text };
@@ -378,7 +375,6 @@ export function useOpenBuild(
     // not written again (one less write, and no storage event in the other tabs).
     useEffect(() => {
         if (!is_loaded) return;
-        if (skip_save_ref.current?.id === current.id && skip_save_ref.current.revision === current.revision) return;
         const unsaved = checkUnsaved();
         if (unsaved !== null) {
             // keep the title in memory in step with the build on screen (for Save build file), writing nothing to storage
@@ -446,7 +442,6 @@ export function useOpenBuild(
         // the rows of a build saved as its entities are read from it: an edit of a row alone would be gone with the next read
         if (form === previous || (form._layout !== undefined && form._layout === previous._layout)) return;
         following_research_ref.current = false;
-        skip_save_ref.current = null;
         form_ref.current = form;
         setCurrent({ id: id_ref.current, form, revision: ++revision_ref.current });
         clearPendingLoad('complete');
@@ -515,7 +510,8 @@ export function useOpenBuild(
         return index_ref.current.builds.find((build) => build.id === id) ?? newBuildMeta(id, form_ref.current, null, 0);
     }, []);
 
-    // An untouched empty Layout follows the chosen starting research without creating an Undo step or writing storage.
+    // An untouched empty Layout follows the chosen starting research without creating an Undo step or revision bump;
+    // the normal save effect persists it only while storage still holds what this tab last saw.
     const followResearch = useCallback((next_research: LayoutBuild['research']) => {
         if (!is_loaded_ref.current || !following_research_ref.current) return;
         const form = form_ref.current;
@@ -524,11 +520,20 @@ export function useOpenBuild(
         if (!isUntouchedLayout(form, emptyLayoutForm(form._layout.build.research))) return;
         if (JSON.stringify(form._layout.build.research) === JSON.stringify(next_research)) return;
         const next = emptyLayoutForm(next_research);
-        skip_save_ref.current = { id: id_ref.current, revision: revision_ref.current };
-        saved_snapshot_ref.current = null;
+        const text = serializeConfig(next);
+        if (unsavedReason() !== null) {
+            saved_snapshot_ref.current = null;
+        } else if (storage.readBuild(id_ref.current) === text) {
+            // Another tab on the same untouched draft already saved this exact followed research: adopt it with no conflict.
+            sync_ref.current = { ...sync_ref.current, last_text: text };
+            saved_snapshot_ref.current = { serialized: text, name: null };
+            if (conflict_ref.current.status !== 'none' && conflict_ref.current.text === text) {
+                setConflict(() => NO_CONFLICT);
+            }
+        }
         form_ref.current = next;
         setCurrent({ id: id_ref.current, form: next, revision: revision_ref.current });
-    }, [ownMeta]);
+    }, [ownMeta, unsavedReason, storage, setConflict]);
 
     const hasUnsavedBuild = useCallback((): boolean => {
         if (unsavedReason() === null) return false;
@@ -614,44 +619,20 @@ export function useOpenBuild(
 
     const renameBuild = useCallback((name: string | null): boolean => {
         const own = ownMeta();
-        const had_skipped_follow = skip_save_ref.current?.id === own.id && skip_save_ref.current.revision === revision_ref.current;
+        if (name !== null) following_research_ref.current = false;
         if (checkUnsaved() !== null) {
-            if (name !== null) {
-                following_research_ref.current = false;
-                skip_save_ref.current = null;
-            }
             showIndex(renameIndexBuild(index_ref.current, own.id, name));
             return true;
         }
         const form_text = serializeConfig(form_ref.current);
-        const status = readStoredStatus();
-        const decision = decideBuildSync(sync_ref.current, status, { kind: 'rename', form_text });
-        // Naming an empty draft whose research followed a profile in memory must persist that visible research too.
-        const persist_followed = had_skipped_follow && name !== null && status.kind === 'same' && decision.write === 'index';
-        if (decision.write === 'text-then-index' || persist_followed) {
-            const write_decision = persist_followed
-                ? {
-                    ...decision,
-                    write: 'text-then-index' as const,
-                    next: { ...decision.next, last_text: form_text },
-                    on_failure: { ...decision.on_failure, unsaved_edit: true },
-                }
-                : decision;
+        const decision = decideBuildSync(sync_ref.current, readStoredStatus(), { kind: 'rename', form_text });
+        if (decision.write === 'text-then-index') {
             // the item too: an edit that could not be saved never reached the list
             const { item } = form_ref.current.setpoint;
-            const saved = saveTextAndIndex(own.id, form_text, write_decision, () => commitIndex((saved_index) =>
-                upsertBuild(saved_index, { ...(saved_index.builds.find((build) => build.id === own.id) ?? own), name, item }), { force: true }));
-            if (saved && name !== null) {
-                following_research_ref.current = false;
-                skip_save_ref.current = null;
-            }
-            return saved;
+            return saveTextAndIndex(own.id, form_text, decision, () => commitIndex((saved) =>
+                upsertBuild(saved, { ...(saved.builds.find((build) => build.id === own.id) ?? own), name, item }), { force: true }));
         }
         const ok = commitIndex((saved) => renameIndexBuild(saved, own.id, name));
-        if (ok && name !== null) {
-            following_research_ref.current = false;
-            skip_save_ref.current = null;
-        }
         if (ok && saved_snapshot_ref.current !== null) saved_snapshot_ref.current = { ...saved_snapshot_ref.current, name };
         applySync(decision, !ok);
         return ok;

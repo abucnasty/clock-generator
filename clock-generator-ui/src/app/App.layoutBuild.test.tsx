@@ -20,7 +20,7 @@ import { DEFAULT_LOOK } from '@/utils/layoutLook';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { page_local } from '@/hooks/browserStorage';
 import { createDefaultConfig } from '@/utils/configForm/formData';
-import { openProfileStore, STARTING_TEMPLATE_ID } from '@/utils/researchProfiles';
+import { openProfileStore, PROFILES_KEY, STARTING_TEMPLATE_ID } from '@/utils/researchProfiles';
 import { buildKey, CHANGED_ELSEWHERE_MESSAGE, CHANGED_ELSEWHERE_UNSAVED_MESSAGE, DELETED_ELSEWHERE_MESSAGE, LEGACY_BUILD_KEY, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, NEW_BUILD_NOT_SAVED_MESSAGE, PREVIOUS_STAYS_MESSAGE, SAVED_AGAIN_MESSAGE, STORAGE_FULL_MESSAGE, TAB_BUILD_KEY, UNSAVED_BUILD_STAYS_MESSAGE } from '@/utils/buildLibrary';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
@@ -2623,7 +2623,7 @@ it('keeps an entityless Layout build with its settings and name when Build by ha
     expect(document.querySelector('[data-message]')).toBeNull();
 });
 
-it('makes an untouched empty Layout follow Research profiles without Undo or saving, while a touched build never changes by itself', async () => {
+it('makes an untouched empty Layout follow Research profiles without Undo, keeping storage in step, while a touched build never changes by itself', async () => {
     const manifest = [{
         id: 'copper-cable', file: 'copper-cable.json', item: itemRef('copper-cable'),
         items_per_second: 4, copies: 1, machines: 1, inserters: 4, belts: 0, chests: 3,
@@ -2636,7 +2636,6 @@ it('makes an untouched empty Layout follow Research profiles without Undo or sav
     // 1. Fresh untouched empty Layout follows choosing another profile and editing a custom profile in use
     await openPage();
     const start_id = tabBuild();
-    const saved_before = localStorage.getItem(buildKey(start_id));
     expect(page.layout?.build.research.profile).toBe('All research');
 
     await click(header().getByLabelText('More options'));
@@ -2647,7 +2646,7 @@ it('makes an untouched empty Layout follow Research profiles without Undo or sav
     await waitFor(() => expect(page.layout?.build.research.profile).toBe('No research'), SLOW);
     expect(page.layout?.can_undo).toBe(false);
     expect(document.querySelector('[data-message]')).toBeNull();
-    expect(localStorage.getItem(buildKey(start_id))).toBe(saved_before);
+    expect(JSON.parse(localStorage.getItem(buildKey(start_id))!).research.profile).toBe('No research');
 
     // Create a custom profile and edit one of its numbers while the build is still untouched
     await click(within(dialog).getByRole('button', { name: 'New' }));
@@ -2663,7 +2662,7 @@ it('makes an untouched empty Layout follow Research profiles without Undo or sav
     });
     await waitFor(() => expect(page.layout?.build.research.bonuses.mining_drill_productivity_bonus).toBe(50), SLOW);
     expect(page.layout?.can_undo).toBe(false);
-    expect(localStorage.getItem(buildKey(start_id))).toBe(saved_before);
+    expect(JSON.parse(localStorage.getItem(buildKey(start_id))!).research.bonuses.mining_drill_productivity_bonus).toBe(50);
     await click(within(dialog).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Research profiles' })).toBeNull(), SLOW);
 
@@ -2697,7 +2696,6 @@ it('makes an untouched empty Layout follow Research profiles without Undo or sav
     sessionStorage.clear();
     await openPage();
     const draft_id = tabBuild();
-    const saved_before_rename = localStorage.getItem(buildKey(draft_id));
     await click(header().getByLabelText('More options'));
     await click(menuItem('Research profiles…'));
     const dialog3 = await screen.findByRole('dialog', { name: 'Research profiles' }, SLOW);
@@ -2712,7 +2710,6 @@ it('makes an untouched empty Layout follow Research profiles without Undo or sav
         fireEvent.blur(mining3);
     });
     await waitFor(() => expect(page.layout?.build.research.bonuses.mining_drill_productivity_bonus).toBe(25), SLOW);
-    expect(localStorage.getItem(buildKey(draft_id))).toBe(saved_before_rename);
     await click(within(dialog3).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Research profiles' })).toBeNull(), SLOW);
 
@@ -2735,6 +2732,140 @@ it('makes an untouched empty Layout follow Research profiles without Undo or sav
     await click(await screen.findByRole('option', { name: /All research/ }, SLOW));
     await click(within(dialog4).getByRole('button', { name: 'Close' }));
     expect(page.layout?.build.research.profile).toBe('Custom draft');
+});
+
+it('keeps followed research on an unnamed empty draft across reload and continues following', async () => {
+    await openPage();
+    expect(page.layout?.build.research.profile).toBe('All research');
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Research profiles…'));
+    const dialog = await screen.findByRole('dialog', { name: 'Research profiles' }, SLOW);
+    await act(async () => { fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Profile' })); });
+    await click(await screen.findByRole('option', { name: /No research/ }, SLOW));
+    await waitFor(() => expect(page.layout?.build.research.profile).toBe('No research'), SLOW);
+    await click(within(dialog).getByRole('button', { name: 'Close' }));
+
+    // Reload without naming or editing
+    cleanup();
+    await openPage();
+    expect(page.layout?.build.research.profile).toBe('No research');
+
+    // Still untouched, so it continues following
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Research profiles…'));
+    const dialog2 = await screen.findByRole('dialog', { name: 'Research profiles' }, SLOW);
+    await act(async () => { fireEvent.mouseDown(within(dialog2).getByRole('combobox', { name: 'Profile' })); });
+    await click(await screen.findByRole('option', { name: /All research/ }, SLOW));
+    await waitFor(() => expect(page.layout?.build.research.profile).toBe('All research'), SLOW);
+});
+
+it('keeps followed research on an unnamed empty draft across switching away and back and continues following', async () => {
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify({
+        version: 1,
+        builds: [
+            { id: 'draft', name: null, item: null, createdAt: 1, openedAt: 2 },
+            { id: 'other', name: 'Cable', item: itemRef('copper-cable'), createdAt: 2, openedAt: 1 },
+        ],
+    }));
+    localStorage.setItem(buildKey('other'), JSON.stringify(cableBuild()));
+    sessionStorage.setItem(TAB_BUILD_KEY, 'draft');
+    await openPage();
+    expect(tabBuild()).toBe('draft');
+    expect(page.layout?.build.research.profile).toBe('All research');
+
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Research profiles…'));
+    const dialog = await screen.findByRole('dialog', { name: 'Research profiles' }, SLOW);
+    await act(async () => { fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Profile' })); });
+    await click(await screen.findByRole('option', { name: /No research/ }, SLOW));
+    await waitFor(() => expect(page.layout?.build.research.profile).toBe('No research'), SLOW);
+    await click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Research profiles' })).toBeNull(), SLOW);
+
+    // Switch away to Cable and back to the unnamed draft
+    await openNew('Cable');
+    await waitFor(() => expect(tabBuild()).toBe('other'), SLOW);
+    await openNew('Untitled build');
+    await waitFor(() => expect(tabBuild()).toBe('draft'), SLOW);
+    expect(page.layout?.build.research.profile).toBe('No research');
+
+    // Still untouched, so it continues following
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Research profiles…'));
+    const dialog2 = await screen.findByRole('dialog', { name: 'Research profiles' }, SLOW);
+    await act(async () => { fireEvent.mouseDown(within(dialog2).getByRole('combobox', { name: 'Profile' })); });
+    await click(await screen.findByRole('option', { name: /All research/ }, SLOW));
+    await waitFor(() => expect(page.layout?.build.research.profile).toBe('All research'), SLOW);
+});
+
+it('keeps two tabs on the same untouched draft free of conflicts when following research and never overwrites another tab edit or writes in no-save mode', async () => {
+    // 1. Another tab selects No research and saves the followed draft: this tab follows without raising a conflict (both event orders)
+    await openPage();
+    const id = tabBuild();
+    const no_research = researchTemplateOf('no-research')!;
+    const all_research = researchTemplateOf('all-finite-research')!;
+    const followed_no_text = JSON.stringify({
+        format: '3.0',
+        setpoint: { item: null, items_per_second: 1, copies: 1 },
+        research: { profile: no_research.name, template: no_research.id, bonuses: no_research.bonuses },
+        entities: [],
+    });
+    const store = openProfileStore(page_local);
+    store.select('no-research');
+    localStorage.setItem(buildKey(id), followed_no_text);
+    act(() => {
+        window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: PROFILES_KEY }));
+        window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: buildKey(id), newValue: followed_no_text }));
+    });
+    await waitFor(() => expect(page.layout?.build.research.profile).toBe('No research'), SLOW);
+    expect(document.querySelector('[data-message]')).toBeNull();
+
+    // Reverse order: buildKey event arrives before PROFILES_KEY event
+    const followed_all_text = JSON.stringify({
+        format: '3.0',
+        setpoint: { item: null, items_per_second: 1, copies: 1 },
+        research: { profile: all_research.name, template: all_research.id, bonuses: all_research.bonuses },
+        entities: [],
+    });
+    store.select('all-finite-research');
+    localStorage.setItem(buildKey(id), followed_all_text);
+    act(() => {
+        window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: buildKey(id), newValue: followed_all_text }));
+        window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: PROFILES_KEY }));
+    });
+    await waitFor(() => expect(page.layout?.build.research.profile).toBe('All research'), SLOW);
+    expect(document.querySelector('[data-message]')).toBeNull();
+
+    // 2. Another tab saved a real edit to this build before profiles changed: following must NEVER overwrite the other tab's edit
+    const other_tab_edit = JSON.stringify(cableBuild());
+    localStorage.setItem(buildKey(id), other_tab_edit);
+    store.select('no-research');
+    act(() => {
+        window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: PROFILES_KEY }));
+    });
+    await waitFor(() => expect(page.layout?.build.research.profile).toBe('No research'), SLOW);
+    expect(localStorage.getItem(buildKey(id))).toBe(other_tab_edit);
+    cleanup();
+
+    // 3. In no-save mode (newer-site list), following writes nothing to storage
+    localStorage.clear();
+    sessionStorage.clear();
+    const newer_index = JSON.stringify({
+        version: 2,
+        builds: [{ id: 'open', name: null, item: null, createdAt: 1, openedAt: 1 }],
+    });
+    localStorage.setItem(LIBRARY_KEY, newer_index);
+    sessionStorage.setItem(TAB_BUILD_KEY, 'open');
+    await openPage();
+    expect(localStorage.getItem(buildKey('open'))).toBeNull();
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Research profiles…'));
+    const dialog = await screen.findByRole('dialog', { name: 'Research profiles' }, SLOW);
+    await act(async () => { fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Profile' })); });
+    await click(await screen.findByRole('option', { name: /No research/ }, SLOW));
+    await waitFor(() => expect(page.layout?.build.research.profile).toBe('No research'), SLOW);
+    expect(localStorage.getItem(buildKey('open'))).toBeNull();
+    expect(localStorage.getItem(LIBRARY_KEY)).toBe(newer_index);
 });
 
 it('shows the introduction card again after deleting the last build even if New build hid it earlier in the visit, unless dismissed', async () => {
