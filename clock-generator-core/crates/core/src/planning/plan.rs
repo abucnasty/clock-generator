@@ -1386,7 +1386,7 @@ fn lcm_of(transfers: &[Transfer], exact: Option<(f64, f64)>) -> Res<f64> {
 
 /// `exactCycleLcm` (setpoint-rate.ts 84-89)
 fn exact_cycle_lcm(a: f64, b: f64, (n, d): (f64, f64)) -> Res<f64> {
-    let message = || format!("The number of parts of the period at {n}/{d} items/s exceeds exact precision.");
+    let message = || format!("The number of output cycles at {n}/{d} items/s exceeds exact precision.");
     if !(safe_positive(a) && safe_positive(b)) {
         return Err(message());
     }
@@ -1542,7 +1542,7 @@ pub fn plan_of(
         Some(rate) => {
             let tick_rate = exact_copy_tick(rate, s.copies)?;
             let numerators = [stack, targets.len() as f64, tick_rate.denominator(), swings.numerator()];
-            exact_period(rate, &numerators, &[tick_rate.numerator(), swings.denominator()], "a part of the period")?
+            exact_period(rate, &numerators, &[tick_rate.numerator(), swings.denominator()], "an output cycle")?
         }
         None => {
             let tick_rate = parse(s.items_per_second)?.div(&parse(60.0)?)?.div(&parse(s.copies)?)?;
@@ -1657,7 +1657,7 @@ fn fluid_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides, targets: &[&Pla
         Some(rate) => {
             let tick_rate = exact_copy_tick(rate, s.copies)?;
             exact_period(rate, &[fluid_per_cycle.numerator(), tick_rate.denominator()],
-                &[fluid_per_cycle.denominator(), tick_rate.numerator()], "a part of the period")?
+                &[fluid_per_cycle.denominator(), tick_rate.numerator()], "an output cycle")?
         }
         None => fluid_per_cycle.div(&parse(s.items_per_second)?.div(&parse(60.0)?)?.div(&parse(s.copies)?)?)?,
     };
@@ -1932,7 +1932,7 @@ fn results_fit_container(b: &PlanBuild, m: &PlanMachine, cycle_ticks: f64, craft
 /// recognizes it by its last sentence (`saysCannotClockYet`, core-check.ts).
 fn results_too_slow(m: &PlanMachine) -> String {
     let number = m.key.trim_start_matches("machine:");
-    format!("Machine {number} makes some of its results too slowly to fill an inserter's hand in each part of the period. The clock generator cannot clock that yet.")
+    format!("Machine {number} makes some of its results too slowly to fill an inserter's hand in each output cycle. The clock generator cannot clock that yet.")
 }
 
 /// The plan of a target that counts an item destroyed (`createDestroyedPlan`, `exhaustDecisionOf`): by arithmetic, no
@@ -2260,14 +2260,14 @@ mod tests {
         const MAX: f64 = 9007199254740991.0;
         let one = (1.0, 1.0);
         assert_eq!(exact_cycle_lcm(MAX, 1.0, one), Ok(MAX));
-        assert_eq!(exact_cycle_lcm(MAX, 2.0, one), Err("The number of parts of the period at 1/1 items/s exceeds exact precision.".into()));
+        assert_eq!(exact_cycle_lcm(MAX, 2.0, one), Err("The number of output cycles at 1/1 items/s exceeds exact precision.".into()));
         for bad in [0.0, -1.0, 1.5, f64::NAN, f64::INFINITY, f64::NEG_INFINITY, MAX + 1.0] {
             assert!(exact_cycle_lcm(bad, 1.0, one).is_err() && exact_cycle_lcm(1.0, bad, one).is_err());
         }
         // "reduces the selected swing count before checking the base period"
         let rate = (342857142857143.0, 150000000000000.0);
         let tick = exact_copy_tick(rate, 1.0).unwrap();
-        let period = exact_period(rate, &[4.0, 1.0, tick.denominator(), 1.0], &[tick.numerator(), 4.0], "a part of the period").unwrap();
+        let period = exact_period(rate, &[4.0, 1.0, tick.denominator(), 1.0], &[tick.numerator(), 4.0], "an output cycle").unwrap();
         assert_eq!((period.numerator(), period.denominator()), (9000000000000000.0, 342857142857143.0));
         // "reports exact unit conversion precision at the rate field": 1/1e14 holds at one copy, not at two; 1/MAX not at all
         assert!(exact_copy_tick((1.0, 100_000_000_000_000.0), 1.0).is_ok());

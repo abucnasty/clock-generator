@@ -31,7 +31,9 @@ export function outputCycleIndex(cycles: OutputCycles | null, tick: number): num
     return cycles ? Math.max(0, Math.min(cycles.count - 1, Math.floor(tick / cycles.cycle_ticks + EPS))) : 0;
 }
 
-type CycleClock = Pick<ClockAlternativeView, 'cycleTicks' | 'simulationDurationTicks' | 'roundedWindowCycleTicks'>;
+type CycleClock = Pick<ClockAlternativeView, 'cycleTicks' | 'simulationDurationTicks' | 'roundedWindowCycleTicks'> & {
+    counts?: ClockAlternativeView['counts'];
+};
 
 interface ClockOutputCycleSummary {
     period: number;
@@ -89,11 +91,12 @@ export function outputCycleView(
         }
     }
 
+    const swings_kind = clock_a.counts === 'destroyed' ? 'input swings' : 'output swings';
     const explanation = a.count === 1
         ? compare_note
             ? 'This clock’s whole period is one output cycle.'
             : 'This clock’s whole period is one output cycle, so this view matches Enable windows.'
-        : 'The enable windows from one group of output swings to the next. Move the tick to see another output cycle.';
+        : `The enable windows from one group of ${swings_kind} to the next. Move the tick to see another output cycle.`;
 
     return { index, count: a.count, domain: { start, end }, ticks_label, readout, explanation, compare_note };
 }

@@ -806,4 +806,12 @@ describe('One output cycle view and Flow replay removal', () => {
         expect(text('[data-transport]')).toContain('/ 120');
         expect(text('[data-cycle-compare]')).toBe('#1 sets the output cycle and ticks for both (#4 has 4 output cycles of 60 ticks).');
     });
+
+    it('keeps the One output cycle tab label and names input swings for a destroyed-item setpoint', () => {
+        const destroyed = clockOf({ id: 'destroyed', counts: 'destroyed', cycleTicks: 1920, simulationDurationTicks: 5760 });
+        show(page([destroyed]));
+        fireEvent.click(screen.getByRole('button', { name: 'One output cycle' }));
+        expect(text('[data-cycle-now]')).toBe('Cycle 1 of 3 · ticks 0–1919');
+        expect(text('[data-cycle-explanation]')).toBe('The enable windows from one group of input swings to the next. Move the tick to see another output cycle.');
+    });
 });

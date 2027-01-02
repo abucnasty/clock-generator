@@ -477,7 +477,14 @@ describe('entityStateAt against real layout builds and recordings', () => {
 
         const { recording: agri_rec, picture: agri_picture, index: agri_index } = recorded.get('agriculture')!;
         const craft_ev = agri_rec.events.find(ev => ev.kind === 'craft-start' || ev.kind === 'craft-complete' || ev.kind === 'productivity-payout')!;
-        const burner_state = entityStateAt(agri_index, agri_picture.keys.get(craft_ev.entity_id)![0], craft_ev.tick);
+        const burner_key = agri_picture.keys.get(craft_ev.entity_id)![0];
+        const burner_at_0 = entityStateAt(agri_index, burner_key, 0);
+        expect(burner_at_0.kind).toBe('recorded');
+        if (burner_at_0.kind === 'recorded') {
+            expect(burner_at_0.inventory.length).toBeGreaterThan(0);
+            expect(burner_at_0.fuel.some(f => f.unit === 'MJ' && typeof f.value === 'number' && f.value > 0)).toBe(true);
+        }
+        const burner_state = entityStateAt(agri_index, burner_key, craft_ev.tick);
         expect(burner_state.kind).toBe('recorded');
         if (burner_state.kind === 'recorded') {
             expect(burner_state.fuel.some(f => f.unit === 'MJ' && typeof f.value === 'number' && f.value > 0)).toBe(true);

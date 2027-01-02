@@ -28,14 +28,10 @@ const recording = {
 const index = recordingIndex(recording);
 
 describe('recording index', () => {
-    it('supports exact backward seeking, partial deliveries and baseline inventory/fuel without mutating the recording', () => {
+    it('supports exact backward seeking and partial deliveries without mutating the recording', () => {
         expect(recordingSnapshot(index, 'inserter:1', 8)).toMatchObject({ hand: 0, hand_item: null, enabled: false });
         expect(recordingSnapshot(index, 'inserter:1', 5)).toMatchObject({ hand: 10, hand_item: { name: 'iron-plate', quality: 'normal' }, enabled: true });
         expect(recordingSnapshot(index, 'inserter:1', 0).hand).toBe(0);
-        expect(recordingSnapshot(index, 'machine:1', 0).inventory).toEqual([
-            { label: 'Ingredient', item: { name: 'iron-plate', quality: 'normal' }, value: 2, unit: 'items' },
-            { label: 'Burning fuel remaining', item: undefined, value: 3.2, unit: 'MJ' },
-        ]);
         expect(recording.events[0].tick).toBe(8);
     });
 

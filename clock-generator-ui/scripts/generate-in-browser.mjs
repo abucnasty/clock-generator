@@ -800,7 +800,6 @@ const RESULTS_EXAMPLE = /^Chemical science pack/;
 const CANVAS = '[data-timing-canvas]';
 const AXIS_MARK = '[data-axis-mark]';
 const AXIS_SECONDS = '[data-axis-seconds]';
-const VIEW_BODY = '[data-timing-view]';
 const CONTROLS = '[data-timing-results] :is(button, [role=button]:not(svg *), [role=combobox], [role=slider], input:not([type=radio]):not([type=checkbox]):not([aria-hidden=true]))';
 const BOXES = `[data-clock-header], [data-transport], ${CANVAS}, [data-timing-rows], [data-clock-rail]`;
 

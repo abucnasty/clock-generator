@@ -335,7 +335,9 @@ export function TimingResults(props: TimingResultsProps) {
     const cycle_view = useMemo(() => active_view === 'cycles' && A
         ? outputCycleView(A, tick, B && tags ? { clock: B, tag_a: tags.a, tag_b: tags.b } : null)
         : null, [active_view, A, tick, B, tags]);
-    const domain = useMemo(() => cycle_view ? cycle_view.domain : { start: 0, end }, [cycle_view, end]);
+    const domain_start = cycle_view ? cycle_view.domain.start : 0;
+    const domain_end = cycle_view ? cycle_view.domain.end : end;
+    const domain = useMemo(() => ({ start: domain_start, end: domain_end }), [domain_start, domain_end]);
 
     const data_view = active_view === 'cycles' || is_replay ? 'windows' : active_view;
     const rows_a = useMemo(() => {

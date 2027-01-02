@@ -477,7 +477,7 @@ This is the plan. The page shows the count only where every output inserter take
 _Avoid_: crafting cycle, output cycle (for the count)
 
 **Output cycle**:
-The part of a period from one group of output swings in a row to the next. A period has one or more equal output cycles. If a machine needs a fraction of a swing in one output cycle, some output cycles have one swing fewer than the others, or no swing. STE: OUTPUT (n), CYCLE (n), approved.
+The part of a period from one group of output swings in a row to the next. For an item to destroy, it runs from one group of input swings in a row to the next. A period has one or more equal output cycles. If a machine needs a fraction of a swing in one output cycle, some output cycles have one swing fewer than the others, or no swing. STE: OUTPUT (n), CYCLE (n), approved.
 _Avoid_: period part, part of the period, crafting cycle, cycle (bare)
 
 **Swing count**:

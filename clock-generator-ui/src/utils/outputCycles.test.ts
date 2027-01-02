@@ -102,4 +102,10 @@ describe('outputCycleView', () => {
         expect(single_a.explanation).toBe('This clock’s whole period is one output cycle.');
         expect(single_a.compare_note).toBe('#1 sets the output cycle and ticks for both (#2 has 2 output cycles of 60 ticks).');
     });
+
+    it('names input swings in the explanation when the setpoint counts items destroyed', () => {
+        const destroyed = outputCycleView({ cycleTicks: 1920, simulationDurationTicks: 5760, counts: 'destroyed' }, 0);
+        expect(destroyed.readout).toBe('Cycle 1 of 3 · ticks 0–1919');
+        expect(destroyed.explanation).toBe('The enable windows from one group of input swings to the next. Move the tick to see another output cycle.');
+    });
 });
