@@ -1978,9 +1978,9 @@ it('shows the real reason in Layout view when a chest is filled only by an unsim
         setpoint: { ...tower_build.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
     });
     expect(towerNow().build_state.kind).toBe('problems');
-    expect(document.body.textContent).toMatch(/Chest 1 is emptied, and an inserter fills it from something the clock generator does not know\. Use an infinity chest that supplies its item\./);
+    expect(document.body.textContent).toMatch(/Chest 1 is emptied, and the inserter that should fill it takes from a place where the clock generator knows no source\. Use an infinity chest that supplies its item\./);
     await selectEntity(towerNow, 2);
-    expect(document.querySelector('[data-unsupplied-chest]')?.textContent).toMatch(/Inserters take from it, and an inserter fills it from something the clock generator does not know\. Use an infinity chest that supplies its item\./);
+    expect(document.querySelector('[data-unsupplied-chest]')?.textContent).toMatch(/Inserters take from it, and the inserter that should fill it takes from a place where the clock generator knows no source\. Use an infinity chest that supplies its item\./);
 
     cleanup();
     (EDITOR_PARTS as EditorPart[]).length = own_parts;

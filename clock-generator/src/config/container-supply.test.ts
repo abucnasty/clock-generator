@@ -1129,13 +1129,13 @@ describe("import marks unsourced and removing containers as incomplete", () => {
                 label: "agricultural tower",
                 source: [at(60, "agricultural-tower", -2.5, 1.5), arm(9, -0.5, 1.5)],
                 expected: { reason: "unknown-source" },
-                message_re: /an inserter fills it from something the clock generator does not know\. Use an infinity chest that supplies its item\./,
+                message_re: /the inserter that should fill it takes from a place where the clock generator knows no source\. Use an infinity chest that supplies its item\./,
             },
             {
                 label: "nuclear reactor",
                 source: [at(60, "nuclear-reactor", -3.5, 1.5), arm(9, -0.5, 1.5)],
                 expected: { reason: "unknown-source" },
-                message_re: /an inserter fills it from something the clock generator does not know\. Use an infinity chest that supplies its item\./,
+                message_re: /the inserter that should fill it takes from a place where the clock generator knows no source\. Use an infinity chest that supplies its item\./,
             },
             {
                 label: "two-item steel chest",
@@ -1387,17 +1387,57 @@ describe("import marks unsourced and removing containers as incomplete", () => {
         expect(missing_furnace.build.unsourced_chests).toBeUndefined();
     });
 
-    it("treats a ground pickup as an ordinary empty container when the build has no unknown entity", () => {
-        const bare_ground = readBlueprint([
+    it("refuses an empty chest whose requests a circuit sets, and leaves a wired requester chest to its own message", () => {
+        const WIRED: Raw = { control_behavior: { set_requests: true } };
+        const readWired = (chest: RawEntity, more: RawEntity[] = [], wired = true) => {
+            const text = encode(blueprintOf(
+                [...more, chest, at(90, "constant-combinator", 0.5, 6.5), arm(10, 1.5), gearsMachine(3.5), arm(12, 5.5), voidSink(52, 6.5)],
+                wired ? { wires: [[50, 1, 90, 1]] } : {},
+            ));
+            const inputs = { research: RESEARCH, answers: {}, setpoint: { item: GEAR, items_per_second: 1, copies: 1 } };
+            const build = importOf(text, inputs as never);
+            return { build, status: readStored(saved(text, inputs as never, build, { items_per_second: 1 })).status };
+        };
+        const fed = [stock(60, -1.5, 1.5, "iron-plate"), arm(9, -0.5)];
+        const other_iron = [stock(70, 3.5, -1.5, "iron-plate"), at(71, "stack-inserter", 3.5, -0.5, { direction: 0, quality: "legendary" })];
+
+        const empty = readWired(at(50, "buffer-chest", 0.5, 1.5, WIRED));
+        expect(empty.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "sourced" }]);
+        expect(empty.status).toBe("partial");
+
+        const closed = readWired(at(50, "buffer-chest", 0.5, 1.5, { ...WIRED, bar: 0 }), [...fed, ...other_iron]);
+        expect(closed.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "sourced", reason: "closed-slots" }]);
+        expect(closed.status).toBe("partial");
+
+        const filled = readWired(at(50, "buffer-chest", 0.5, 1.5, WIRED), fed);
+        expect(filled.build.unsourced_chests).toBeUndefined();
+        expect(filled.status).toBe("ready");
+
+        // Without a wire the circuit sets no requests, so the requester chest is an ordinary empty chest.
+        const unwired_requester = readWired(at(50, "requester-chest", 0.5, 1.5, WIRED), [], false);
+        expect(unwired_requester.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "sourced" }]);
+
+        const wired_requester = readWired(at(50, "requester-chest", 0.5, 1.5, WIRED));
+        expect(wired_requester.build.requester_blockers).toEqual([{ entity_number: 50, reason: "circuit" }]);
+        expect(wired_requester.build.unsourced_chests).toBeUndefined();
+        expect(wired_requester.status).toBe("partial");
+    });
+
+    it("gives one reason for a pickup from bare ground, whatever else stands in the build", () => {
+        const bare_ground = [
             arm(9, -0.5, 1.5),
             at(50, "steel-chest", 0.5, 1.5),
             arm(10, 1.5, 1.5),
             gearsMachine(3.5),
             arm(12, 5.5, 1.5),
             voidSink(52, 6.5),
-        ]);
-        expect(bare_ground.build.ignored).toEqual([]);
-        expect(bare_ground.build.unsourced_chests).toEqual([{ entity_number: 50, kind: "sourced" }]);
+        ];
+        for (const entities of [bare_ground, [...bare_ground, at(99, "nuclear-reactor", 40.5, 30.5)]]) {
+            expect(readBlueprint(entities).build.unsourced_chests).toEqual([{ entity_number: 50, kind: "sourced", reason: "unknown-source" }]);
+        }
+        expect(containerSupplyMessage("Chest 1", "sourced", "unknown-source")).toBe(
+            "Chest 1 is emptied, and the inserter that should fill it takes from a place where the clock generator knows no source. Use an infinity chest that supplies its item.",
+        );
     });
 
     it("lets validateConfig give the simulator message when a recycler places results into a removing infinity chest emptied onto a belt", () => {

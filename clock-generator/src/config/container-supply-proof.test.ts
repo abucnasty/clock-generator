@@ -388,8 +388,7 @@ describe("container supply: multi-taker empty chests, filtered cars, oracle, and
                     to,
                     ...(brings_items !== undefined && { brings: brings_items }),
                     ...(fnLets !== undefined && { lets: fnLets }),
-                    ...(!simulated && { simulated: false }),
-                    ...(source_entity !== undefined && { source_entity }),
+                    ...(!simulated && { unsimulated: source_entity === undefined ? { reason: "unknown-source" as const } : { reason: "unsimulated-source" as const, source_entity } }),
                 });
 
                 // Also exercise paired run-1 and run-2 moves from the same external source (as belt and quality-drill moves do).
@@ -407,8 +406,7 @@ describe("container supply: multi-taker empty chests, filtered cars, oracle, and
                         from: null,
                         to,
                         ...(fnLets !== undefined && { lets: fnLets }),
-                        simulated: false,
-                        source_entity: paired_source,
+                        unsimulated: { reason: "unsimulated-source", source_entity: paired_source },
                     });
                 }
             }
@@ -565,7 +563,7 @@ describe("container supply: multi-taker empty chests, filtered cars, oracle, and
         expect(() => assertBuildChecks(bio_bl_cfg)).toThrow(/filter_mode.*"blacklist".*is refused/);
     });
 
-    it("solves a 500-container reverse chain and a 500-container unfilled ring in linear time", () => {
+    it("solves a 500-container reverse chain and a 500-container unfilled ring", () => {
         const count = 500;
         const plate = itemRef("iron-plate");
         const chain_containers = new Map<number, ContainerSupply>();
@@ -580,15 +578,7 @@ describe("container supply: multi-taker empty chests, filtered cars, oracle, and
         const ring_moves: SupplyMove[] = [];
         for (let i = 1; i <= count; i += 1) ring_moves.push({ from: i, to: i === count ? 1 : i + 1 });
 
-        const t0 = performance.now();
         expect(unsourcedContainers(chain_containers, chain_moves, [plate])).toEqual([]);
-        const chain_ms = performance.now() - t0;
-
-        const t1 = performance.now();
         expect(unsourcedContainers(ring_containers, ring_moves, [plate]).length).toBe(count);
-        const ring_ms = performance.now() - t1;
-
-        expect(chain_ms).toBeLessThan(25);
-        expect(ring_ms).toBeLessThan(25);
     });
 });

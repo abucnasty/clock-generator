@@ -495,7 +495,7 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
                     : unsourced_chest?.reason === 'unsimulated-source'
                         ? `Inserters take from it, and ${source_name} is not simulated. Use an infinity chest that supplies its item.`
                         : unsourced_chest?.reason === 'unknown-source'
-                            ? 'Inserters take from it, and an inserter fills it from something the clock generator does not know. Use an infinity chest that supplies its item.'
+                            ? 'Inserters take from it, and the inserter that should fill it takes from a place where the clock generator knows no source. Use an infinity chest that supplies its item.'
                             : category === 'infinity' && unsourced_chest?.kind === 'nothing'
                                 ? unsourced_chest.reason === 'at-most' || has_at_most_rows
                                     ? 'Inserters take from it, but its "at most" filter supplies nothing. Clear the "at most" filter and add the item again with a count above 0, or remove the inserter that empties it. If something fills it, use an ordinary chest in its place.'

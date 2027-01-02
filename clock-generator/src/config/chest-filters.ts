@@ -147,7 +147,7 @@ export function containerSupplyMessage(
         return `${name} is emptied, and ${source_name ?? "its source"} is not simulated. Use an infinity chest that supplies its item.`;
     }
     if (reason === "unknown-source") {
-        return `${name} is emptied, and an inserter fills it from something the clock generator does not know. Use an infinity chest that supplies its item.`;
+        return `${name} is emptied, and the inserter that should fill it takes from a place where the clock generator knows no source. Use an infinity chest that supplies its item.`;
     }
     if (reason === "loader") {
         return `${name} is emptied, and only a loader fills it. Loaders are not modelled as a supply. Replace the loader with an inserter, or use an infinity chest that supplies its item.`;
