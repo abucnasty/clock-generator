@@ -162,6 +162,7 @@
  "src/crafting/plan/allocation/plan-build.test.ts",
  "src/crafting/plan/allocation/shared-result-hand.test.ts",
  "src/crafting/plan/allocation/window-cycles.test.ts",
+ "src/crafting/plan/balance-capacity.test.ts",
  "src/crafting/plan/balance.test.ts",
  "src/crafting/plan/batched-arithmetic.test.ts",
  "src/crafting/plan/clock-from-windows.test.ts",
