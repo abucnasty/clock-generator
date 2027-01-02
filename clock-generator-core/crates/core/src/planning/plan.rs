@@ -1344,7 +1344,7 @@ fn finish_balance(view: &View, mut listing: Listing, mut direct: Asked, cycle_ti
         let mut consumed: Vec<(ItemRef, Fraction)> = Vec::new();
         for (lane_item, consumption) in lanes {
             if let (Some(lane_item), Some(c)) = (lane_item, consumption.filter(|&c| c > 0.0)) {
-                let mut hands = parse(c)?.mul(cycle_ticks)?.div(&parse(60.0)?)?;
+                let mut hands = Fraction::of_lane_rate(c)?.mul(cycle_ticks)?.div(&parse(60.0)?)?;
                 for (_, part) in left.iter_mut().filter(|(item, _)| item == lane_item) {
                     let taken = if part.sub(&hands)?.numerator() > 0.0 { hands } else { *part };
                     (*part, hands) = (part.sub(&taken)?, hands.sub(&taken)?);

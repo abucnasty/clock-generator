@@ -206,7 +206,9 @@ def main(commit, out_path):
         name = config_of(job)
         if name is None:
             return 1.0
-        return float(repo.json(config_paths[name])["setpoint"].get("copies", 1))
+        raw = repo.json(config_paths[name])
+        # a config states its copies in `setpoint`, or beside `setpoints`
+        return float(raw["setpoint"].get("copies", 1) if "setpoint" in raw else raw.get("copies", 1))
 
     # ------------------------------------------------------------------ recordings
     recs = []  # one dict each

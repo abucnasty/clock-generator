@@ -222,6 +222,10 @@ describe("the roles of the lanes of the samples", () => {
     ELECTRONIC_CIRCUIT_2_BELT_CHEST: "input input",
     ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END: "input input",
     IRON_GEAR_WHEEL_BULK: "input input empty output",
+    // gears on lane 1 and iron sticks on lane 2, each dropped onto the belt
+    IRON_GEAR_WHEEL_AND_IRON_STICK_DIRECT: "output output",
+    // inserters on lane 1 and transport belts on lane 2
+    INSERTER_AND_TRANSPORT_BELT_SIDELOADED: "output output",
     COPPER_CABLE_FAST: "input input empty output",
     ELECTRONIC_CIRCUIT_LONG_HANDED: "input input empty output",
     GRENADE_240_FILLS_BELT_EXACTLY: "output output",
@@ -247,6 +251,6 @@ describe("the roles of the lanes of the samples", () => {
             }
             for (const role of expected ?? []) counts.set(role, (counts.get(role) ?? 0) + 1);
         }
-        expect(Object.fromEntries(counts)).toEqual({ input: 104, buffer: 3, output: 71, empty: 26 });
+        expect(Object.fromEntries(counts)).toEqual({ input: 104, buffer: 3, output: 75, empty: 26 });
     });
 });

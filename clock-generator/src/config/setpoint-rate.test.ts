@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TargetProductionRateConfigSchema } from "./schema-entities";
 import { AssertionError } from "../common/assert";
-import { compareRateToCapacity, exactCycleLcm, exceedsRatePrecision, isAboveCapacity } from "./setpoint-rate";
+import { compareRateToCapacity, exactCycleLcm, exceedsRatePrecision, isAboveCapacity, laneRateOf } from "./setpoint-rate";
 import { copiesValueIssue } from "./copies-value";
 
 describe("exact cycle multipliers", () => {
@@ -86,5 +86,18 @@ describe("a rate against a capacity", () => {
             expect(compareRateToCapacity(total, [{ numerator: 2, denominator: 3 }, { numerator: 1, denominator: 2 }], copies)).toMatchObject(expected);
         }
         if (billionths !== 1) expect(isAboveCapacity(rate.numerator / rate.denominator, capacity.numerator / capacity.denominator)).toBe(expected.above);
+    });
+});
+
+describe("the rate that a lane states", () => {
+    it.each([
+        ["a third", 10 / 3, "10/3"],
+        ["a share of a third", 10 / 3 / 2 / 7, "5/21"],
+        ["a whole number", 40, "40"],
+        ["a short decimal", 7.25, "29/4"],
+        ["six places", 0.123457, "123457/1000000"],
+        ["more places than a simple fraction has", 0.12345678, "6172839/50000000"],
+    ])("is the simplest fraction that the decimal stands for: %s", (_name, rate, expected) => {
+        expect(laneRateOf(rate).toString()).toBe(expected);
     });
 });

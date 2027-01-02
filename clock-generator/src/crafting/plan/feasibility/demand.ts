@@ -20,6 +20,7 @@ import { ItemSet, ItemMap, sameItem, type ItemRef } from "../../../data/item-ref
  *   Where the system is an M-matrix its solution is the least crafts the loop can run at; where it is not, and a
  *   certificate shows the loop cannot make what is asked of it, the loop is a trap (S3).
  */
+import { laneRateOf } from "../../../config/setpoint-rate";
 import Fraction, { fraction } from "../../../data-types/fraction";
 import type { DrillNode, FactsRatio, LaneNode, MachineNode, PlannerFacts, PlannerNode } from "../../../data-types/planner-facts";
 import type { GraphEdge, PlannerGraph } from "../../../data-types/planner-graph";
@@ -500,7 +501,7 @@ function skeletonsOf(view: BuildView, takes: ReadonlyMap<string, ItemMap<Fractio
     for (const node of facts.nodes) {
         if (node.kind !== "lane" || node.lane.item === null || !(node.lane.export_per_second !== null && node.lane.export_per_second > 0)) continue;
         const items = per_belt.get(node.entity) ?? new ItemMap<Fraction>();
-        items.set(node.lane.item, (items.get(node.lane.item) ?? ZERO).add(fraction(node.lane.export_per_second)));
+        items.set(node.lane.item, (items.get(node.lane.item) ?? ZERO).add(laneRateOf(node.lane.export_per_second)));
         per_belt.set(node.entity, items);
     }
     for (const [belt, items] of per_belt) {

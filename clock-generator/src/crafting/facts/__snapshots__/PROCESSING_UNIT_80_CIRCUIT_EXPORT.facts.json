@@ -13,6 +13,20 @@
       "denominator": 1
     }
   },
+  "other_targets": [
+    {
+      "item": {
+        "name": "electronic-circuit",
+        "quality": "normal"
+      },
+      "counts": "made",
+      "items_per_second": 80,
+      "per_copy": {
+        "numerator": 80,
+        "denominator": 1
+      }
+    }
+  ],
   "nodes": [
     {
       "key": "belt:1/lane:1",

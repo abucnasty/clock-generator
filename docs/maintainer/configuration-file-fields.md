@@ -17,13 +17,14 @@ There is one table for each top-level field. A field below another has the path 
 
 The type comes from the JSON Schema that zod makes of `ConfigSchema`. The type of a field that JSON Schema cannot
 show, such as a custom check or a transform, is "any, see schema.ts". "Required" is yes when the field must be in the file.
+A file states `setpoint` or, in its place, `setpoints` with `copies` and `copy_offset` beside it.
 The engine supplies the value of an omitted field with a default.
 
 ## setpoint
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `setpoint` | object | yes | The setpoint: the product that the build must make, and the rate it must hold. The clock never changes it. |
+| `setpoint` | object | without setpoints | The setpoint: the product that the build must make, and the rate it must hold. The clock never changes it. |
 | `setpoint.item` | object | yes | The item or fluid that the setpoint counts. |
 | `setpoint.item.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
 | `setpoint.item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
@@ -685,3 +686,30 @@ The engine supplies the value of an omitted field with a default.
 | `pasted_build` | object | no | The blueprint from which the build was pasted. Nothing reads it when the clock is made. A blueprint that cannot be read is ignored. |
 | `pasted_build.blueprint` | string | yes | The blueprint string, without circuits. |
 | `pasted_build.changed` | `true` | no | true when the build is not the same as the blueprint. |
+
+## setpoints
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `setpoints` | array (at least 1) of objects | with setpoints | In place of setpoint: the products that the build must make, each with the rate it must hold. The first one sets the output cycle, as setpoint does. Each other one is a rate on the lanes of its output belts. A product without a rate is left out. |
+| `setpoints[].item` | object | yes | The item that the setpoint counts. |
+| `setpoints[].item.name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
+| `setpoints[].item.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
+| `setpoints[].items_per_second` | number > 0 or object | yes | The rate of the item for all copies together, in items per second, as a positive number or a reduced fraction. |
+| `setpoints[].items_per_second.numerator` | integer > 0 | yes | A positive whole number, in lowest terms with the denominator. |
+| `setpoints[].items_per_second.denominator` | integer > 0 | yes | The positive whole number that divides the numerator. |
+| `setpoints[].counts` | one of `made`, `destroyed` | no | What the rate counts: "made" (default) or "destroyed". With more than one setpoint, every one counts an item made. |
+
+## copies
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `copies` | number > 0 | with setpoints | With setpoints: the number of identical builds in the game, as in setpoint. Every rate of setpoints is for all copies together. |
+
+## copy_offset
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `copy_offset` | object | no | With setpoints: the distance from this build to the next copy, in tiles, as in setpoint. |
+| `copy_offset.x` | number | yes | The x coordinate, in tiles. |
+| `copy_offset.y` | number | yes | The y coordinate, in tiles. |

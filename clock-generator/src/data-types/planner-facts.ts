@@ -359,9 +359,20 @@ export interface PlannerTarget {
     readonly per_copy: FactsRatio;
 }
 
+/** Another product that the build must deliver, beside the target (config/setpoints-of.ts `setpointsOf`) */
+export interface PlannerOtherTarget {
+    readonly item: ItemRef;
+    readonly counts: "made" | "destroyed";
+    readonly items_per_second: SetpointRate;
+    readonly per_copy: FactsRatio;
+}
+
 export interface PlannerFacts {
     readonly schema: 1;
+    /** The first setpoint, which sets the output cycle */
     readonly target: PlannerTarget;
+    /** The other products, in the order of `setpointsOf`; left out for a build of one product */
+    readonly other_targets?: readonly PlannerOtherTarget[];
     /**
      * Lanes (by belt), machines, containers and drills: the entity registry's order (crafting/sequence/config-registry.ts)
      * with the inserters, which are edges, left out. Ties are broken by this order

@@ -154,6 +154,25 @@ impl Fraction {
         Fraction::of(if x < 0.0 { -n } else { n }, d)
     }
 
+    /// laneRateOf (config/setpoint-rate.ts): the simplest fraction that a lane's rate, a double above 0, cannot be told
+    /// from, up to a denominator of a million, so that 3.3333333333333335 is 10/3. Else the double as `parse` reads it.
+    pub(crate) fn of_lane_rate(rate: f64) -> Res<Fraction> {
+        let tolerance = rate * 4.0 * f64::EPSILON;
+        let (mut h2, mut h1, mut k2, mut k1) = (0.0, 1.0, 1.0, 0.0);
+        let mut rest = rate;
+        loop {
+            let whole = rest.floor();
+            (h2, h1, k2, k1) = (h1, whole * h1 + h2, k1, whole * k1 + k2);
+            if !(k1 <= 1_000_000.0 && is_safe_integer(h1)) {
+                return Fraction::parse(rate);
+            }
+            if (h1 / k1 - rate).abs() <= tolerance {
+                return Fraction::of(h1, k1);
+            }
+            rest = 1.0 / (rest - whole);
+        }
+    }
+
     pub fn whole(x: i64) -> Fraction {
         Fraction { n: x as f64, d: 1.0 }
     }
@@ -272,6 +291,20 @@ mod tests {
             gcd(27021597764222976.0, 18014398509481984.0),
             9007199254740992.0
         );
+    }
+
+    #[test]
+    fn a_lane_rate_is_the_simplest_fraction_it_stands_for() {
+        for (rate, n, d) in [
+            (10.0 / 3.0, 10.0, 3.0),
+            (10.0 / 3.0 / 2.0 / 7.0, 5.0, 21.0),
+            (40.0, 40.0, 1.0),
+            (7.25, 29.0, 4.0),
+            (0.123457, 123457.0, 1000000.0),
+            (0.12345678, 6172839.0, 50000000.0),
+        ] {
+            assert_eq!(Fraction::of_lane_rate(rate), Ok(Fraction { n, d }), "{rate}");
+        }
     }
 
     #[test]

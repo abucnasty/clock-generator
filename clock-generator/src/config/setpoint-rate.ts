@@ -65,6 +65,33 @@ export function exactRateUnits(rate: Ratio, copies: number) {
     };
 }
 
+/** The rate of one copy, exact: the rate of all copies over `copies` */
+export function perCopyRateOf(rate: SetpointRate, copies: number): Fraction {
+    return typeof rate === "number" ? fraction(rate).divide(copies) : exactRateUnits(rate, copies).copy_second;
+}
+
+/** The largest denominator that `laneRateOf` gives a rate that is no short decimal */
+const LANE_RATE_MAX_DENOMINATOR = 1_000_000;
+
+/**
+ * The exact rate that a lane's `consumption_per_second` stands for. The file holds a decimal, and a rate divided over
+ * copies, belts and lanes is often none: 10/3 is written 3.3333333333333335, whose own fraction has a denominator near
+ * 10^16 and makes a window cycle that no clock can have. So the simplest fraction that the decimal cannot be told from is
+ * read, up to a denominator of a million. A decimal of six places or fewer is itself, as is one that no such fraction matches.
+ * The core reads it the same way (`Fraction::of_lane_rate`).
+ */
+export function laneRateOf(rate: number): Fraction {
+    const tolerance = rate * 4 * Number.EPSILON;
+    let [h2, h1, k2, k1] = [0, 1, 1, 0];
+    for (let rest = rate; ; ) {
+        const whole = Math.floor(rest);
+        [h2, h1, k2, k1] = [h1, whole * h1 + h2, k1, whole * k1 + k2];
+        if (k1 > LANE_RATE_MAX_DENOMINATOR || !Number.isSafeInteger(h1)) return fraction(rate);
+        if (Math.abs(h1 / k1 - rate) <= tolerance) return fraction(h1, k1);
+        rest = 1 / (rest - whole);
+    }
+}
+
 /**
  * Whether an exact rate at this Copies value leaves the exact range (`RATE_PRECISION_ERROR`). A decimal rate has no exact
  * limit, and a Copies value that is not accepted is a problem of Copies, not of the rate: both are false.

@@ -1,0 +1,205 @@
+{
+  "format": 2,
+  "setpoints": [
+    {
+      "item": {
+        "name": "inserter",
+        "quality": "normal"
+      },
+      "items_per_second": 1
+    },
+    {
+      "item": {
+        "name": "transport-belt",
+        "quality": "normal"
+      },
+      "items_per_second": 2
+    }
+  ],
+  "copies": 1,
+  "machines": [
+    {
+      "id": 1,
+      "recipe": {
+        "name": "iron-gear-wheel",
+        "quality": "normal"
+      },
+      "prototype": "assembling-machine-3",
+      "crafting_speed": 1.25,
+      "productivity": 0
+    },
+    {
+      "id": 2,
+      "recipe": {
+        "name": "inserter",
+        "quality": "normal"
+      },
+      "prototype": "assembling-machine-3",
+      "crafting_speed": 1.25,
+      "productivity": 0
+    },
+    {
+      "id": 3,
+      "recipe": {
+        "name": "transport-belt",
+        "quality": "normal"
+      },
+      "prototype": "assembling-machine-3",
+      "crafting_speed": 1.25,
+      "productivity": 0
+    }
+  ],
+  "belts": [
+    {
+      "id": 1,
+      "type": "turbo-transport-belt",
+      "flow_direction": 4,
+      "lanes": [
+        {
+          "ingredient": {
+            "name": "inserter",
+            "quality": "normal"
+          },
+          "stack_size": 4
+        },
+        {
+          "ingredient": {
+            "name": "transport-belt",
+            "quality": "normal"
+          },
+          "stack_size": 4
+        }
+      ]
+    }
+  ],
+  "chests": [
+    {
+      "id": 1,
+      "type": "infinity-chest",
+      "item_filter": [
+        {
+          "item_name": {
+            "name": "iron-plate",
+            "quality": "normal"
+          },
+          "request_count": 200
+        },
+        {
+          "item_name": {
+            "name": "electronic-circuit",
+            "quality": "normal"
+          },
+          "request_count": 200
+        }
+      ]
+    }
+  ],
+  "inserters": [
+    {
+      "id": 1,
+      "source": {
+        "type": "chest",
+        "id": 1
+      },
+      "sink": {
+        "type": "machine",
+        "id": 1
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "stack_size": 16
+    },
+    {
+      "id": 2,
+      "source": {
+        "type": "machine",
+        "id": 1
+      },
+      "sink": {
+        "type": "machine",
+        "id": 2
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "stack_size": 16
+    },
+    {
+      "id": 3,
+      "source": {
+        "type": "machine",
+        "id": 1
+      },
+      "sink": {
+        "type": "machine",
+        "id": 3
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "stack_size": 16
+    },
+    {
+      "id": 4,
+      "source": {
+        "type": "chest",
+        "id": 1
+      },
+      "sink": {
+        "type": "machine",
+        "id": 2
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "stack_size": 16
+    },
+    {
+      "id": 5,
+      "source": {
+        "type": "chest",
+        "id": 1
+      },
+      "sink": {
+        "type": "machine",
+        "id": 3
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "stack_size": 16
+    },
+    {
+      "id": 6,
+      "source": {
+        "type": "machine",
+        "id": 2
+      },
+      "sink": {
+        "type": "belt",
+        "id": 1,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 2
+        }
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "stack_size": 16
+    },
+    {
+      "id": 7,
+      "source": {
+        "type": "machine",
+        "id": 3
+      },
+      "sink": {
+        "type": "belt",
+        "id": 1,
+        "drop_capture": {
+          "status": "side-loaded",
+          "tiles": 2
+        }
+      },
+      "prototype": "stack-inserter",
+      "quality": "legendary",
+      "stack_size": 16
+    }
+  ]
+}
