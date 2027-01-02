@@ -228,6 +228,18 @@ describe("the check of a clock that makes its target and leaves an export belt s
         expect(check).toHaveProperty("loss.export_shortfalls", [short(1, 1.5)]);
     });
 
+    it("refuses one that gives the belt two of its three circuits in every period, in a run that repeats", async () => {
+        const clock = await exportClock({ taken: 2 });
+        expect(longRunFrom(clock, {})).toMatchObject({ proven: true, span_items: 0, off_bins: 0 });
+        const check = checkSelectedClock(clock, quiet);
+        expect(check).toMatchObject({ answer: "falls_short", loss: { start: "judged", clock_tick: 0, output_items_per_window_cycle: 1, expected_output_items: 1 } });
+        expect(check).toHaveProperty("loss.export_shortfalls", [short(expect.closeTo(2 * 60 / 90, 9), 2)]);
+    });
+
+    it("keeps one whose consumers take exactly the two circuits that the belt gets in every period", async () => {
+        expect(checkSelectedClock(await exportClock({ taken: 2 * 60 / 90 }), quiet)).toEqual({ answer: "holds" });
+    });
+
     it("refuses one in a run that does not repeat", async () => {
         // the productivity bar of machine 2 stands elsewhere after each window cycle
         const clock = await exportClock({ taken: 2, productivity: 0.1373 });
@@ -253,10 +265,15 @@ describe("the check of a clock that makes its target and leaves an export belt s
         expect(checkSelectedClock(await exportClock({ taken: 2 / 3, productivity }), quiet)).toEqual({ answer: "holds" });
     });
 
-    it("keeps one whose belt is more than a hand short in one window cycle of the repeat and within the item of rounding over all of it", async () => {
-        const clock = await exportClock({ taken: 1, ticks: 180, speed: 1.1, hands: [4, 12, 2], windows: [[7, 15], [102, 109], [15, 25]] });
-        expect(longRunFrom(clock, full)).toMatchObject({ keeps_up: false, proven: true, span_items: 0, cycle_window_cycles: 3, export_shortfalls: [{ belt_id: 1 }] });
+    it("keeps one whose belt is more than a hand short in one window cycle of the repeat and gets all of it over the repeat", async () => {
+        // four circuits, none and four in the 9 seconds of the repeat, by a hand of two
+        const dipping = (taken: number) => exportClock({ taken, ticks: 180, speed: 1.1, hands: [4, 12, 2], windows: [[7, 15], [102, 109], [15, 25]] });
+        const clock = await dipping(8 / 9);
+        // the belt gets its rate, so what the long run holds against it is the period without a circuit, 8/3 short
+        expect(longRunFrom(clock, full)).toMatchObject({ keeps_up: false, proven: true, span_items: 0, cycle_window_cycles: 3, export_shortfalls: [short(expect.closeTo(8 / 9, 9), 8 / 9)] });
         expect(lossFrom(clock, { build: "full", place: 0 }, quiet)).toBeNull();
+        // nine taken is one more than the repeat gives
+        expect(lossFrom(await dipping(1), { build: "full", place: 0 }, quiet)).toHaveProperty("export_shortfalls", [short(expect.closeTo(8 / 9, 9), 1)]);
     });
 
     it("counts the hand that drops on the first tick of a run that repeats from there", async () => {

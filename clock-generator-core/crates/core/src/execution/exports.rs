@@ -9,8 +9,11 @@ use crate::world::World;
 use crate::{ItemRef, Quality, RecipeRef};
 use serde_json::Value;
 
-/// `LCM_STABILITY_TOLERANCE` and `PROVEN_CYCLE_TOLERANCE` (export-delivery.ts 111): an item
+/// `LCM_STABILITY_TOLERANCE`, for one window cycle: an item
 const TOLERANCE: f64 = 1.0;
+
+/// `PROVEN_CYCLE_TOLERANCE` (export-delivery.ts), in items: what floating point sums can be off
+const PROVEN_CYCLE_TOLERANCE: f64 = 1e-6;
 
 /// `ExportedItem`: a belt with a consumption of an item, and the inserters that fill it with the item
 #[derive(Debug, Clone, PartialEq)]
@@ -171,14 +174,14 @@ pub fn shortfalls_of_window_cycle(data: &Value, exported: &[Exported], moved: im
     short
 }
 
-/// `exportShortfallOfBins`: short if a bin is more than a hand under, or the bins as a whole more than a hand under (an
-/// item where `proven`)
+/// `exportShortfallOfBins`: short if a bin is more than a hand under, or the bins as a whole more than a hand under
+/// (more than rounding where `proven`)
 pub fn shortfall_of_bins(w: &Watched, delivered: &[f64], bin_ticks: f64, proven: bool) -> Option<Shortfall> {
     let e = &w.exported;
     let expected_per_bin = e.items_per_second * bin_ticks / 60.0;
     let total = delivered.iter().fold(0.0, |sum, items| sum + items);
     let bin_short = delivered.iter().any(|items| expected_per_bin - items > e.hand);
-    let total_short = expected_per_bin * delivered.len() as f64 - total > if proven { TOLERANCE } else { e.hand };
+    let total_short = expected_per_bin * delivered.len() as f64 - total > if proven { PROVEN_CYCLE_TOLERANCE } else { e.hand };
     (bin_short || total_short).then(|| shortfall_labelled(w.label.clone(), e, total * 60.0 / (bin_ticks * delivered.len() as f64)))
 }
 
