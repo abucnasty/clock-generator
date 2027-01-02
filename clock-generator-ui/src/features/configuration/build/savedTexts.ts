@@ -24,8 +24,8 @@ export interface SavedTexts {
     isRefused: (id: string) => boolean;
     /** Whether the key of the build is this page's to write to or to remove right now */
     isOurs: (id: string) => boolean;
-    /** `kept`: the key holds a text that is not this page's to replace */
-    write: (id: string, text: string) => 'written' | 'unchanged' | 'failed' | 'kept';
+    /** Nothing is written for `kept`, where the key holds a text that does not open, and `unknown`, where the reader has not answered for it */
+    write: (id: string, text: string) => 'written' | 'unchanged' | 'failed' | 'kept' | 'unknown';
     /** Undoes the last `write` for the build, whose row could not be saved: puts the text `before` it back, or leaves the key empty */
     takeBack: (id: string, before: string | null) => void;
     /** False when something stays under the key */
@@ -81,7 +81,7 @@ export function savedTexts(storage: Pick<BuildStorage, 'readBuild' | 'saveBuild'
             }
         },
         write: (id, text) => {
-            if (!isOurs(id) && storage.readBuild(id) !== text) return 'kept';
+            if (!isOurs(id) && storage.readBuild(id) !== text) return isRefused(id) ? 'kept' : 'unknown';
             const outcome = storage.saveBuild(id, text);
             if (outcome !== 'failed') {
                 open_before.set(id, open.get(id));

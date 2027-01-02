@@ -279,7 +279,11 @@ Such a text stays in the browser byte for byte until the user clicks **Remove**.
 
 - The page writes to the key of a build only while the key holds nothing, or a text that is known to open. A text that the reader has not
   answered for yet is not known to open.
-- When the key holds another text, the open build is saved under a new key, and both are in the list.
+- When the key holds a text that does not open, the open build is saved under a new key, and both are in the list.
+- When the reader has not answered yet for what another tab saved over the open build, the edit waits and the page says that it is not
+  saved (`useOtherTabText.ts`). It is saved over the text once the reader answers that it opens. After a failed check, the next edit asks
+  again.
+- **Delete build** does not remove a text that is not known to open. The message says that the version of the other tab stays.
 - **Remove** writes the list first and then removes the text, because a shorter list always fits. From then on the memory of this page
   has the text (`useRefusedBuilds.ts`), and **Your builds** still shows the build in its place, with **Undo** and **Download**. Only an
   **Undo** that saved the build again, or leaving the page, ends that row. The saved list does not have it, and no other tab shows it.

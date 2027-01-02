@@ -108,8 +108,8 @@ export function useRefusedBuilds({ storage, texts, builds, current_id, found_cou
         changeRemoved(rows => back === 'failed'
             ? rows.map(row => row === build ? { ...row, undo_failed: true } : row)
             : rows.filter(row => row !== build));
-        return back;
-    }, [putBack, changeRemoved]);
+        return back === 'failed' ? back : { ...back, builds: withRemoved(storage.readIndex()?.builds ?? [], removed_ref.current) };
+    }, [putBack, changeRemoved, storage]);
 
     return { builds: listed, refused, readSaved, removeRefused, putBackRefused };
 }

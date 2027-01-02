@@ -43,9 +43,9 @@ export interface BuildLibrary {
      * Removes the open build and opens the most recently opened other one that can be opened, or a new blank one; gives the
      * removed row, and the id of the blank build made in its place (which an Undo removes again). Null when superseded.
      * `beforeApply` runs only once the load is checked and still current, just before the deletion. A text that another tab
-     * saved under its id and that does not open here stays, with its row.
+     * saved under its id and that is not known to open stays, with its row, which `beforeApply` is told.
      */
-    deleteBuild: (beforeApply?: () => void) => Promise<{ deleted: BuildMeta; made_id: string | null } | null>;
+    deleteBuild: (beforeApply?: (other_stays: boolean) => void) => Promise<{ deleted: BuildMeta; made_id: string | null } | null>;
     /** For an Undo: removes `removeId`, puts `meta` back with `form`, and opens it, with no check (the form was open before) */
     restore: (args: { meta: BuildMeta; form: ConfigFormData; remove_id?: string }) => void;
     /** The listed builds that are not opened, by id: offered for Download and Remove, or for Undo once removed */
@@ -55,10 +55,10 @@ export interface BuildLibrary {
     /** Removes a listed build that is not opened, and gives the id of its row from then on; null, with nothing removed, when it cannot be or opens by now */
     removeRefused: (id: string) => string | null;
     /**
-     * Undo of Remove, by the id of the removed build's row: gives the row it is back under, `beside` when another tab saved
+     * Undo of Remove, by the id of the removed build's row: gives the row it is back under and the list with it, `beside` when another tab saved
      * under its id since. 'failed' when it could not be saved: the removed row stays. 'gone' when it is back already.
      */
-    putBackRefused: (row_id: string) => { meta: BuildMeta; beside: boolean } | 'failed' | 'gone';
+    putBackRefused: (row_id: string) => { meta: BuildMeta; beside: boolean; builds: BuildMeta[] } | 'failed' | 'gone';
     /** True while a conflict on the page holds back an edit, so the open build has to stay */
     isEditHeld: () => boolean;
     /** True when storage now holds different text for the open build than this tab last read or wrote, whether told yet or not */

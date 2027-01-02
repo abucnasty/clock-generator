@@ -291,9 +291,26 @@ it('comes back beside what another tab saved since under its id', async () => {
     await click((await buildsMenu('Build cable')).getByLabelText('Remove Build older'));
     localStorage.setItem(buildKey('older'), cable_text);
     await click(inMessage('Undo'));
-    expect(message()).toContain('Another tab saved a build in its place, so the removed build came back beside it: Build older');
+    expect(message()).toContain('Another tab saved a build in its place, so the removed build came back beside it: Build older.');
+    expect((await buildsMenu('Build cable')).getByLabelText('Download Build older')).toBeTruthy();
     expect(localStorage.getItem(buildKey('older'))).toBe(cable_text);
     expect(Object.values(keysNow()).filter(text => text === form_text)).toHaveLength(1);
+});
+
+it('says that the version of the other tab stays when the open build is deleted, and brings the own one back beside it', async () => {
+    saveBuilds(['cable', cable_text], ['wire', JSON.stringify(cableBuild(2))]);
+    await openPage();
+    await act(async () => {
+        localStorage.setItem(buildKey('cable'), form_text);
+        window.dispatchEvent(new StorageEvent('storage', { key: buildKey('cable'), newValue: form_text, storageArea: localStorage }));
+    });
+    await click((await buildsMenu('Build cable')).getByText('Delete build'));
+    await waitFor(() => expect(openId()).toBe('wire'), SLOW);
+    expect(message()).toContain('Your version of Build cable is deleted. The version from the other tab stays in Your builds.');
+    expect(localStorage.getItem(buildKey('cable'))).toBe(form_text);
+    await click(inMessage('Undo'));
+    await waitFor(() => expect(openId()).not.toBe('wire'), SLOW);
+    expect(localStorage.getItem(buildKey('cable'))).toBe(form_text);
 });
 
 it('says so when Remove finds another build in its place', async () => {

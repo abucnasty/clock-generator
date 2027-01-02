@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConfigForm } from '@/features/configuration';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { cableLayout } from '@/test/layoutBuild';
-import { buildKey, buildTitles, LIBRARY_KEY, refusedOpenNotice, refusedStartNotice, REMOVED_BUILD_NOT_BACK, REMOVED_BUILD_SENTENCE, savedAsNewMessage, TAB_BUILD_KEY, type LibraryIndex } from '@/utils/buildLibrary';
+import { buildKey, buildTitles, CHANGED_ELSEWHERE_UNSAVED_MESSAGE, LIBRARY_KEY, refusedOpenNotice, refusedStartNotice, REMOVED_BUILD_NOT_BACK, REMOVED_BUILD_SENTENCE, savedAsNewMessage, TAB_BUILD_KEY, type LibraryIndex } from '@/utils/buildLibrary';
 import { createDefaultConfig } from '@/utils/configForm/formData';
 import { savedTextProblem } from '@/utils/formatProblem';
 import type { MessageInput } from '@/utils/messages';
@@ -307,7 +307,7 @@ describe.each(KIND_NAMES)('a saved text %s', kind => {
         expect(library(page).builds.map(({ id }) => id)).toEqual(['mine', removed]);
         expect(library(page).refused.get(removed!)).toMatchObject({ problem: refusalOf(kind).problem, removed: true, sentence: REMOVED_BUILD_SENTENCE });
         expect(library(page).readSaved(removed!)).toBe(text);
-        act(() => { expect(library(page).putBackRefused(removed!)).toEqual({ meta: row, beside: false }); });
+        act(() => { expect(library(page).putBackRefused(removed!)).toMatchObject({ meta: row, beside: false }); });
         expect(library(page).builds.map(({ id }) => id).sort()).toEqual(['kept', 'mine']);
         act(() => { expect(library(page).putBackRefused(removed!)).toBe('gone'); });
         expect(savedText('kept')).toBe(text);
@@ -394,19 +394,115 @@ it('keeps an edit made before the reader refused the build, under a new id', asy
     expect(JSON.parse(savedText(id)!)).toMatchObject({ setpoint: { copies: 5 } });
 });
 
-it('writes to a text of another tab only once the reader answered that it opens', async () => {
-    save({ mine: layoutText() });
-    const page = await open();
-    let answer!: () => void;
-    hold = new Promise(resolve => { answer = resolve; });
-    await otherTab('mine', layoutText(9));
-    await edit(page, 3);
-    await edit(page, 4);
-    expect(savedText('mine')).toBe(layoutText(9));
-    answer();
-    hold = null;
-    await settle();
-    expect(savedText('mine')).toBe(layoutText(9));
+describe('a good text that another tab saves over the open build', () => {
+    const theirs = layoutText(9);
+    const copies = (id: string) => (JSON.parse(savedText(id)!) as LayoutBuild).setpoint.copies;
+    /** The other tab saves, and the answer of the reader comes with the call */
+    async function savesUnanswered(text: string, told = true) {
+        let answer!: () => void;
+        hold = new Promise(resolve => { answer = resolve; });
+        await otherTab('mine', text, told);
+        hold = null;
+        return async () => { answer(); await settle(); };
+    }
+    const stops = () => ask.mockImplementationOnce(async () => { throw new Error('The worker stopped.'); });
+
+    it('is saved over by an edit once the reader answers that it opens, and until then the page says that the edit is not saved', async () => {
+        save({ mine: layoutText() });
+        const page = await open();
+        const answer = await savesUnanswered(theirs);
+        await edit(page, 3);
+        await edit(page, 4);
+        expect(savedText('mine')).toBe(theirs);
+        expect(library(page).banner).toMatchObject({ kind: 'conflict', text: CHANGED_ELSEWHERE_UNSAVED_MESSAGE });
+        expect(library(page).isEditHeld()).toBe(true);
+        await answer();
+        expect(copies('mine')).toBe(4);
+        expect(listedIds()).toEqual(['mine']);
+        expect(library(page).banner.kind).toBe('none');
+    });
+
+    it('holds back an edit that came before the page told of it, also after the answer', async () => {
+        save({ mine: layoutText() });
+        const page = await open();
+        const answer = await savesUnanswered(theirs, false);
+        hold = new Promise(() => {});
+        await edit(page, 3);
+        hold = null;
+        await answer();
+        expect(savedText('mine')).toBe(theirs);
+        expect(library(page).isEditHeld()).toBe(true);
+    });
+
+    it('is asked for again by the next edit when the check failed', async () => {
+        save({ mine: layoutText() });
+        const page = await open();
+        stops();
+        await otherTab('mine', theirs);
+        stops();
+        await edit(page, 3);
+        expect(savedText('mine')).toBe(theirs);
+        expect(library(page).isEditHeld()).toBe(true);
+        await edit(page, 4);
+        expect(copies('mine')).toBe(4);
+        expect(listedIds()).toEqual(['mine']);
+    });
+
+    it('stays when the edit that waited learns that it does not open', async () => {
+        save({ mine: layoutText() });
+        const page = await open();
+        const answer = await savesUnanswered(KINDS[READER_REFUSES]);
+        await edit(page, 3);
+        await answer();
+        const id = library(page).current_id;
+        expect(savedText('mine')).toBe(KINDS[READER_REFUSES]);
+        expect(copies(id)).toBe(3);
+        expect(listedIds()).toEqual(['mine', id]);
+    });
+
+    it('stays with the edit on the page when a newer page has the list by the time of the answer', async () => {
+        save({ mine: layoutText() });
+        const page = await open();
+        const answer = await savesUnanswered(KINDS[READER_REFUSES]);
+        await edit(page, 3);
+        raw.setItem(LIBRARY_KEY, indexText(['mine'], 2));
+        const before = Object.keys(localStorage).sort();
+        await answer();
+        expect(library(page).current_id).toBe('mine');
+        expect(library(page).banner.kind).toBe('not-saving');
+        expect(library(page).hasUnsavedBuild()).toBe(true);
+        expect(notify).not.toHaveBeenCalled();
+        expect(Object.keys(localStorage).sort()).toEqual(before);
+    });
+
+    it.each([['the only build', {}, 9], ['beside another one', { other: layoutText(2) }, 9], ['with the text of the other one', { other: layoutText(2) }, 2]] as const)(
+        'after Delete build stays when that is undone, and the page says that the build is not saved (%s)', async (_what, others, rate) => {
+            save({ mine: layoutText(), ...others });
+            const page = await open();
+            const { current_meta: meta } = library(page), { config: form } = page.result.current;
+            let made_id: string | null | undefined;
+            await act(async () => { made_id = (await library(page).deleteBuild())?.made_id; });
+            await otherTab('mine', layoutText(rate));
+            act(() => library(page).restore({ meta, form, remove_id: made_id ?? undefined }));
+            await settle();
+            expect(savedText('mine')).toBe(layoutText(rate));
+            expect(library(page).banner).toMatchObject({ kind: 'conflict', text: CHANGED_ELSEWHERE_UNSAVED_MESSAGE });
+            expect(library(page).isEditHeld()).toBe(true);
+            await edit(page, 3);
+            expect(copies('mine')).toBe(3);
+        });
+
+    it.each([['not answered for', true], ['known to open', false]])('is told to Delete build while it is %s: %s', async (_what, stays) => {
+        save({ mine: layoutText(), other: layoutText(2) });
+        const page = await open();
+        const answer = await savesUnanswered(theirs);
+        if (!stays) await answer();
+        const told = vi.fn();
+        await act(async () => { await library(page).deleteBuild(told); });
+        expect(told).toHaveBeenCalledWith(stays);
+        expect(savedText('mine')).toBe(stays ? theirs : null);
+        expect(listedIds()).toEqual(stays ? ['mine', 'other'] : ['other']);
+    });
 });
 
 it('removes a text that another page changed since the list was shown, and puts back that one', async () => {
@@ -455,7 +551,7 @@ describe('in any order of what the user, the storage and the other tabs do', () 
         };
     }
 
-    it.each(Array.from({ length: 150 }, (_, seed) => seed))('a text that does not open is in the storage, or in the row of a removed build (seed %i)', async seed => {
+    it.each(Array.from({ length: 300 }, (_, seed) => seed))('a text that does not open is in the storage, or in the row of a removed build (seed %i)', async seed => {
         const pick = numbersOf(seed), one = <T>(of: readonly T[]) => of[pick(of.length)];
         const texts = [...Object.values(KINDS), layoutText(), layoutText(3), layoutText(5)];
         save(Object.fromEntries(['default', 'a', 'b', 'c'].map(id => [id, one(texts)])), pick(12) === 0 ? 2 : 1);
@@ -467,11 +563,35 @@ describe('in any order of what the user, the storage and the other tabs do', () 
         const refusedNow = () => new Map(keys().map(key => [key, raw.getItem(key)!] as const).filter(([, text]) => isRefused(text)));
         const anyId = () => one([...listedIds(), library(page).current_id]);
         const log: string[] = [];
+        /** The checks of the other tabs' texts that the reader has not answered */
+        const unanswered: (() => void)[] = [];
+        // the open build is in the storage, or this page says that it is not: but for a save that the browser did not tell of, or what a message said
+        let told = true;
+        const expectSavedOrSaid = () => {
+            if (raw.getItem(LIBRARY_KEY) === null || !told) return;
+            const { current_id: id, banner, unsaved_reason } = library(page);
+            const text = serializeConfig(page.result.current.config);
+            const is_empty = page.result.current.layout?.build.entities.length === 0 && savedText(id) === null;
+            if (savedText(id) !== text && !is_empty) expect(banner.kind !== 'none' || unsaved_reason !== null, `said after ${log.join(', ')}`).toBe(true);
+        };
+        /** What only this page has is held as an edit that is not saved, so that no other build opens over it */
+        const expectNotLost = () => {
+            const { current_id: id, banner, unsaved_reason } = library(page);
+            if (savedText(id) !== serializeConfig(page.result.current.config)) {
+                expect(library(page).isEditHeld() || banner.kind === 'storage-full' || unsaved_reason !== null, `held after ${log.join(', ')}`).toBe(true);
+            }
+        };
         for (let step = 0; step < 30; step++) {
             const before = refusedNow();
             let back: string | null = null;
             const steps: Record<string, () => Promise<unknown> | void> = {
-                edit: () => edit(page, 1 + pick(50)),
+                edit: async () => {
+                    const { current_id: id } = library(page), text = savedText(id), is_listed = listedIds().includes(id);
+                    await edit(page, 1 + pick(50));
+                    expectNotLost();
+                    // a good text of another tab makes no second build of it
+                    if (is_listed && text !== null && !isRefused(text)) expect(library(page).current_id, `the same build after ${log.join(', ')}`).toBe(id);
+                },
                 rename: () => act(() => { library(page).renameBuild(pick(2) ? `Name ${pick(9)}` : null); }),
                 reset: () => act(() => page.result.current.resetConfig()),
                 open: async () => { const id = anyId(); await act(async () => { await library(page).openBuild(id); }); },
@@ -480,11 +600,14 @@ describe('in any order of what the user, the storage and the other tabs do', () 
                     const done = await library(page).deleteBuild();
                     if (done) deleted = { meta, form, remove_id: done.made_id ?? undefined };
                 }),
-                undoDelete: () => { const back = deleted; deleted = null; if (back) act(() => library(page).restore(back)); },
+                undoDelete: () => { const back = deleted; deleted = null; if (back) { told = true; act(() => library(page).restore(back)); expectNotLost(); } },
                 duplicate: () => act(() => { library(page).duplicateBuild(); }),
                 add: () => act(() => { library(page).addSavedBuild(page.result.current.config, null); }),
                 inPlace: () => act(() => { library(page).saveInPlace(page.result.current.config); }),
-                loadOther: () => act(async () => { await library(page).loadOtherTabVersion(() => {}); }),
+                loadOther: () => act(async () => {
+                    // why it cannot be loaded is a message of its own, in place of the warning
+                    if (library(page).conflict.status !== 'none' && !await library(page).loadOtherTabVersion(() => {})) told = false;
+                }),
                 remove: () => {
                     const id = anyId();
                     const text = savedText(id);
@@ -495,9 +618,34 @@ describe('in any order of what the user, the storage and the other tabs do', () 
                     const row = one([...removed.keys()]);
                     act(() => { if (library(page).putBackRefused(row) !== 'failed') { back = removed.get(row)!; removed.delete(row); } });
                 },
+                otherTabUnanswered: async () => {
+                    const id = library(page).current_id;
+                    if (!listedIds().includes(id)) return;
+                    before.delete(buildKey(id));
+                    hold = new Promise(resolve => { unanswered.push(resolve); });
+                    await otherTab(id, one(texts));
+                    hold = null;
+                },
+                otherTabCheckFails: async () => {
+                    const id = library(page).current_id;
+                    if (!listedIds().includes(id)) return;
+                    before.delete(buildKey(id));
+                    const answers = ask.getMockImplementation()!;
+                    ask.mockImplementation(async () => { throw new Error('The worker stopped.'); });
+                    await otherTab(id, one(texts));
+                    ask.mockImplementation(answers);
+                },
+                otherTabOverDeleted: () => {
+                    if (deleted === null || listedIds().includes(deleted.meta.id)) return;
+                    before.delete(buildKey(deleted.meta.id));
+                    return otherTab(deleted.meta.id, one([layoutText(), layoutText(3), layoutText(5)]));
+                },
+                answer: () => { unanswered.shift()?.(); },
                 otherTab: () => {
                     const id = listedIds().length > 0 ? one(listedIds()) : 'a';
-                    before.delete(buildKey(id)); return otherTab(id, pick(4) ? one(texts) : null, pick(3) > 0);
+                    const is_told = pick(3) > 0;
+                    if (!is_told && id === library(page).current_id) told = false;
+                    before.delete(buildKey(id)); return otherTab(id, pick(4) ? one(texts) : null, is_told);
                 },
                 storage: () => { storage_state = one(['with room', 'with room', 'full', 'full for the list alone', 'at its limit', 'blocked'] as const); },
                 reload: async () => { page.unmount(); removed.clear(); page = await open(); },
@@ -505,8 +653,10 @@ describe('in any order of what the user, the storage and the other tabs do', () 
             };
             const name = one(Object.keys(steps).flatMap(key => key === 'edit' ? [key, key, key] : key === 'loseList' ? [] : [key]).concat(pick(8) ? [] : ['loseList']));
             log.push(name);
+            if (['edit', 'reload', 'loseList', 'otherTabUnanswered', 'otherTabCheckFails'].includes(name)) told = true;
             await steps[name]();
             await settle();
+            expectSavedOrSaid();
             for (const [key, text] of before) expect(raw.getItem(key), `${key} after ${log.join(', ')}`).toBe(text);
             // one that was removed is in its row with exactly these bytes, or in the storage again
             for (const [row, text] of removed) {
@@ -520,6 +670,8 @@ describe('in any order of what the user, the storage and the other tabs do', () 
             }
         }
         // what the user made last is saved and listed once it can be
+        for (const answer of unanswered) answer();
+        await settle();
         storage_state = 'with room';
         if (library(page).unsaved_reason === null) {
             await edit(page, 77);

@@ -614,6 +614,10 @@ export function otherTabProblemMessage(problem: string): string {
 export function deletedBuildMessage(name: string): string {
     return `Build deleted: ${name}.`;
 }
+/** The text that another tab saved for the build is not this page's to delete */
+export function deletedHereMessage(name: string): string {
+    return `Your version of ${name} is deleted. The version from the other tab stays in ${BUILDS_HEADING}.`;
+}
 
 export function openedBuildAnnouncement(name: string): string {
     return `Opened build: ${name}.`;

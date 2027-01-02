@@ -15,6 +15,7 @@ import {
     cleanName,
     DELETED_ELSEWHERE_MESSAGE,
     deletedBuildMessage,
+    deletedHereMessage,
     duplicatedAnnouncement,
     itemTitle,
     LOAD_OTHER_TAB_LABEL,
@@ -108,9 +109,9 @@ export function useBuildLibrary({
         }
         // the message after Remove offers the same Undo, which is done
         if (removal_message_ref.current?.row_id === row_id) dismiss(removal_message_ref.current.message_id);
-        if (back.beside) notify({ severity: 'info', text: putBackBesideMessage(titleOf(back.meta.id, back.meta)) });
+        if (back.beside) notify({ severity: 'info', text: putBackBesideMessage(buildTitles(back.builds, itemLabel).get(back.meta.id) ?? title) });
         else announce(putBackAnnouncement(title));
-    }, [library, notify, dismiss, announce, titleOf]);
+    }, [library, notify, dismiss, announce, titleOf, itemLabel]);
     // the removed build's row in the list has the way back: the message is at hand, and any other may replace it
     const handleRemoveRefused = useCallback((id: string) => {
         const title = titleOf(id);
@@ -303,8 +304,8 @@ export function useBuildLibrary({
         const deleted = library.current_meta;
         // Only offer Undo and clear this build's results if the checked deletion is still current.
         let deleting: ReturnType<typeof library.deleteBuild> | null = null;
-        deleting = library.deleteBuild(() => {
-            offerUndoOfBuild(deletedBuildMessage(current_title), {
+        deleting = library.deleteBuild((other_stays) => {
+            offerUndoOfBuild(other_stays ? deletedHereMessage(current_title) : deletedBuildMessage(current_title), {
                 revert: (form) => {
                     void deleting?.then(result => {
                         if (result) restoreBuild({ meta: deleted, form, remove_id: result.made_id ?? undefined });
