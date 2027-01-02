@@ -99,6 +99,14 @@ export function useBuildLibrary({
         if (text === null) notify({ severity: 'warning', text: NOTHING_TO_DOWNLOAD_MESSAGE });
         else downloadText(text, buildFileName(titleOf(id)));
     }, [library, notify, titleOf]);
+    /** Whether the Undo of a removal is shown, which takes the news that comes meanwhile; the ref for an effect that the end of it must not run again */
+    const [removal_offered, setRemovalOfferedState] = useState(false);
+    const removal_offered_ref = useRef(false);
+    const conflict_waits_ref = useRef(false);
+    const setRemovalOffered = useCallback((offered: boolean) => {
+        removal_offered_ref.current = offered;
+        setRemovalOfferedState(offered);
+    }, []);
     const handleRemoveRefused = useCallback((id: string) => {
         const title = titleOf(id);
         const removed = library.removeRefused(id);
@@ -108,7 +116,9 @@ export function useBuildLibrary({
         }
         offerUndo(removedBuildMessage(title), {
             keeps_form: true,
+            onExpire: () => setRemovalOffered(false),
             revert: () => {
+                setRemovalOffered(false);
                 const back = library.putBackRefused(removed);
                 if (back === null) {
                     notify({ severity: 'error', duration_ms: null, text: NOT_PUT_BACK_MESSAGE,
@@ -117,7 +127,9 @@ export function useBuildLibrary({
                 else announce(putBackAnnouncement(title));
             },
         });
-    }, [library, notify, titleOf, offerUndo, announce]);
+        // after the offer, since a removal before this one ends with it
+        setRemovalOffered(true);
+    }, [library, notify, titleOf, offerUndo, announce, setRemovalOffered]);
     const switcher_ref = useRef<HTMLButtonElement>(null);
     const focusSwitcher = useCallback(() => switcher_ref.current?.focus(), []);
 
@@ -177,17 +189,24 @@ export function useBuildLibrary({
     useEffect(() => {
         if (banner_kind === 'not-saving') return;
         if (banner_kind === 'storage-full') {
-            banner_message_ref.current = notify({ severity: 'warning', text: STORAGE_FULL_MESSAGE });
+            banner_message_ref.current = notify({ severity: 'warning', is_news: true, text: STORAGE_FULL_MESSAGE });
         } else if (banner_kind === 'conflict' && banner_text !== null) {
-            showConflictBanner(banner_text);
+            // the Undo of a removal is the only way back to that build: it stays, tells of the conflict, and Load comes after it
+            conflict_waits_ref.current = removal_offered_ref.current && attachNoticeToUndo?.(banner_text) === true;
+            if (!conflict_waits_ref.current) showConflictBanner(banner_text);
         } else if (banner_kind === 'deleted') {
-            banner_message_ref.current = notify({ severity: 'warning', text: DELETED_ELSEWHERE_MESSAGE });
+            banner_message_ref.current = notify({ severity: 'warning', is_news: true, text: DELETED_ELSEWHERE_MESSAGE });
         } else if (banner_message_ref.current !== null) {
             const id = banner_message_ref.current;
             banner_message_ref.current = null;
             dismiss(id);
         }
-    }, [banner_kind, banner_text, banner_stored_text, notify, showConflictBanner, dismiss]);
+    }, [banner_kind, banner_text, banner_stored_text, notify, attachNoticeToUndo, showConflictBanner, dismiss]);
+    useEffect(() => {
+        if (removal_offered || !conflict_waits_ref.current) return;
+        conflict_waits_ref.current = false;
+        if (banner_kind === 'conflict' && banner_text !== null) showConflictBanner(banner_text);
+    }, [removal_offered, banner_kind, banner_text, showConflictBanner]);
 
     const restoreBuild = useCallback((snapshot: Parameters<BuildLibrary['restore']>[0]) => {
         library.restore(snapshot);

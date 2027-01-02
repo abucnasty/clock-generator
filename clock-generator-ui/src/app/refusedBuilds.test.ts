@@ -192,7 +192,7 @@ describe.each(KIND_NAMES)('a saved text %s', kind => {
                     expect(listedIds()).toEqual(['mine', id]);
                     expect(library(page).refused.has('mine')).toBe(true);
                     expect(library(page).banner.kind).toBe('none');
-                    expect(notify).toHaveBeenCalledWith({ severity: 'info', text: savedAsNewMessage(buildTitles(library(page).builds).get(id)!) });
+                    expect(notify).toHaveBeenCalledWith({ severity: 'info', is_news: true, text: savedAsNewMessage(buildTitles(library(page).builds).get(id)!) });
                 } else {
                     expect(library(page).current_id).toBe('mine');
                     expect(library(page).banner.kind).toBe('storage-full');

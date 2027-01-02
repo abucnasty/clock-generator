@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
 import { itemRef } from 'clock-generator/light';
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
 import type * as Configuration from '@/features/configuration';
@@ -11,7 +11,7 @@ import { cableLayout } from '@/test/layoutBuild';
 import { refusedConfigOf } from '@/test/refusedConfig';
 import { encodeShareLink } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
-import { buildKey, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, NOT_PUT_BACK_MESSAGE, NOT_REMOVED_MESSAGE, NOTHING_TO_DOWNLOAD_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { buildKey, CHANGED_ELSEWHERE_MESSAGE, DELETED_ELSEWHERE_MESSAGE, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, NOT_PUT_BACK_MESSAGE, NOT_REMOVED_MESSAGE, NOTHING_TO_DOWNLOAD_MESSAGE, SAVED_AGAIN_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { createDefaultConfig } from '@/utils/configForm/formData';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
@@ -61,9 +61,11 @@ vi.mock('@/worker/engineClient', () => ({
     },
     loadFactorioData: async () => '{}',
 }));
-const shown_marker = vi.hoisted(() => ({ read: vi.fn(() => null) }));
+/** The clocks kept in this browser, by their key, and the key that this tab showed last, which a reload keeps */
+const clocks = vi.hoisted(() => ({ kept: [] as string[], shown: null as string | null, get: vi.fn<(key: string) => Promise<null>>(async () => null), read: vi.fn((): string | null => null) }));
 vi.mock('./pageResults', () => ({ page_results: {
-    open: async () => ({ entries: () => [], put: () => {}, setPick: async () => {} }), readShownMarker: shown_marker.read, writeShownMarker: () => {},
+    open: async () => ({ entries: () => clocks.kept.map(key => ({ key, shownAt: 1, pick: null })), get: clocks.get, has: (key: string) => clocks.kept.includes(key), touch: async () => {}, put: () => {}, setPick: async () => {} }),
+    readShownMarker: clocks.read, writeShownMarker: (key: string | null) => { clocks.shown = key; },
 } }));
 
 const blobs: Blob[] = [];
@@ -84,7 +86,9 @@ beforeEach(() => {
     sessionStorage.clear();
     blobs.length = 0;
     window.history.replaceState(null, '', '/');
-    shown_marker.read.mockClear();
+    Object.assign(clocks, { kept: [], shown: null });
+    clocks.get.mockClear();
+    clocks.read.mockReset().mockImplementation(() => clocks.shown);
     vi.spyOn(URL, 'createObjectURL').mockImplementation(blob => { blobs.push(blob as Blob); return 'blob:saved'; });
 });
 afterEach(() => {
@@ -220,17 +224,28 @@ it.each([
     await openPage();
     await waitFor(() => expect(screen.getByText(notice)).toBeTruthy(), SLOW);
     expect(openId()).not.toBe('old');
-    // the clocks shown last are of the build that did not open
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
-    expect(shown_marker.read).not.toHaveBeenCalled();
     expect((await buildsMenu('Untitled build')).getByText(sentence)).toBeTruthy();
     expect(localStorage.getItem(buildKey('old'))).toBe(text);
 });
 
+it.each([['made before the Layout view', form_text], ['that the reader refuses', unreadable_text]])(
+    'does not show the clocks of the last build, %s, beside the new one, also after reloads', async (_name, text) => {
+        saveBuilds(['old', text], ['cable', cable_text]);
+        Object.assign(clocks, { kept: ['of-the-last-build'], shown: 'of-the-last-build' });
+        for (let visit = 0; visit < 3; visit++) {
+            await openPage();
+            await waitFor(() => expect(openId()).not.toBe('old'), SLOW);
+            await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+            cleanup();
+        }
+        expect(clocks.get).not.toHaveBeenCalled();
+    });
+
 it('asks for the clocks shown last at a start with a build that opens', async () => {
     saveBuilds(['cable', cable_text]);
+    Object.assign(clocks, { kept: ['of-the-last-build'], shown: 'of-the-last-build' });
     await openPage();
-    await waitFor(() => expect(shown_marker.read).toHaveBeenCalled(), SLOW);
+    await waitFor(() => expect(clocks.get).toHaveBeenCalledWith('of-the-last-build'), SLOW);
 });
 
 it('names an old build after its item when the list of builds was lost', async () => {
@@ -321,4 +336,73 @@ it.each(['in the address at the start', 'put in the address later'])('says what 
     expect(inflate).not.toHaveBeenCalled();
     expect(keysNow()).toEqual(before);
     expect(openId()).toBe('cable');
+});
+
+describe('the Undo of Remove stays with what the page does and says by itself', () => {
+    const tell = (key: string, value: string | null) => act(async () => {
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+        window.dispatchEvent(new StorageEvent('storage', { key, newValue: value, storageArea: localStorage }));
+    });
+    const edit = (copies: number) => act(async () => { page.form!.updateSetpoint('copies', copies); });
+    /** A browser with no room for a build until the old one is out. `again` is full once the edit is saved. */
+    function fullUntilRemoved(again = false) {
+        const setItem = localStorage.setItem.bind(localStorage), removeItem = localStorage.removeItem.bind(localStorage);
+        let is_full = true;
+        const full = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+            if (is_full && key !== LIBRARY_KEY) throw new DOMException('no', 'QuotaExceededError');
+            setItem(key, value);
+            if (again && key !== LIBRARY_KEY && key.startsWith('clock-generator-build:')) is_full = true;
+        });
+        const freed = vi.spyOn(localStorage, 'removeItem').mockImplementation(key => { removeItem(key); if (key === buildKey('old')) is_full = false; });
+        return () => { full.mockImplementation(setItem); freed.mockImplementation(removeItem); };
+    }
+
+    it.each([[false, 'saved as a new build', form_text], [true, 'saved as a new build', form_text], [false, 'saved again', null], [true, 'saved again', null]] as const)(
+        'when the room is used at once (full again: %s), for the open build %s', async (again, _how, theirs) => {
+            saveBuilds(['cable', cable_text], ['old', form_text]);
+            await openPage();
+            await tell(buildKey('cable'), theirs);
+            const restore = fullUntilRemoved(again);
+            await edit(7);
+            await waitFor(() => expect(message()).toContain("This browser's storage is full"), SLOW);
+            await click((await buildsMenu('Build cable')).getByLabelText('Remove Build old'));
+            await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+            expect(JSON.parse(localStorage.getItem(buildKey(openId()))!)).toMatchObject({ setpoint: { copies: 7 } });
+            expect(localStorage.getItem(buildKey('cable')) === theirs).toBe(theirs !== null);
+            expect(message()).toContain('Build removed: Build old.');
+            expect(message()).toContain(theirs === null ? SAVED_AGAIN_MESSAGE : 'This build is now saved as a new one');
+            await click(inMessage('Undo'));
+            if (again) {
+                expect(message()).toContain(NOT_PUT_BACK_MESSAGE);
+                await click(inMessage('Download'));
+                expect(await blobs[0].text()).toBe(form_text);
+            } else {
+                expect(localStorage.getItem(buildKey('old'))).toBe(form_text);
+            }
+            restore();
+        });
+
+    it('when another tab saves the open build, and the offer to load that comes after it', async () => {
+        saveBuilds(['cable', cable_text], ['old', form_text]);
+        await openPage();
+        await click((await buildsMenu('Build cable')).getByLabelText('Remove Build old'));
+        await tell(buildKey('cable'), JSON.stringify(cableBuild(2)));
+        expect(message()).toContain('Build removed: Build old.');
+        expect(message()).toContain(CHANGED_ELSEWHERE_MESSAGE);
+        await click(inMessage('Undo'));
+        expect(localStorage.getItem(buildKey('old'))).toBe(form_text);
+        await waitFor(() => expect(inMessage(LOAD_OTHER_TAB_LABEL)).toBeTruthy(), SLOW);
+    });
+
+    it('when another tab saves the open build and then deletes it', async () => {
+        saveBuilds(['cable', cable_text], ['old', form_text]);
+        await openPage();
+        await click((await buildsMenu('Build cable')).getByLabelText('Remove Build old'));
+        await tell(buildKey('cable'), JSON.stringify(cableBuild(2)));
+        await tell(buildKey('cable'), null);
+        expect(message()).toContain(DELETED_ELSEWHERE_MESSAGE);
+        await click(inMessage('Undo'));
+        expect(localStorage.getItem(buildKey('old'))).toBe(form_text);
+    });
 });

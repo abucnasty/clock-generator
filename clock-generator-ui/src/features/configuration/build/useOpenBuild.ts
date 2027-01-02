@@ -210,7 +210,7 @@ export function useOpenBuild(
             shown_conflict_ref.current = null;
         }
         setBanner(next_banner);
-        if (!failed && decision.notice === 'saved-again') notify({ text: SAVED_AGAIN_MESSAGE });
+        if (!failed && decision.notice === 'saved-again') notify({ text: SAVED_AGAIN_MESSAGE, is_news: true });
     }, [notify]);
 
     /** The index to show: as given, with this tab's build also when it is not listed: another tab deleted it, or there was no room */
@@ -338,7 +338,7 @@ export function useOpenBuild(
         sync_ref.current = { ...INITIAL_BUILD_SYNC, last_text: text };
         setConflict(() => NO_CONFLICT);
         setCurrent({ id: meta.id, form: form_ref.current, revision: revision_ref.current });
-        notify({ severity: 'info', text: savedAsNewMessage(buildTitles(index_ref.current.builds).get(meta.id) ?? UNTITLED_BUILD) });
+        notify({ severity: 'info', is_news: true, text: savedAsNewMessage(buildTitles(index_ref.current.builds).get(meta.id) ?? UNTITLED_BUILD) });
         return true;
     }, [texts, commitIndex, applySync, readStoredStatus, setConflict, notify]);
 

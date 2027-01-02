@@ -22,6 +22,8 @@ interface UndoCallbacks {
     /** Runs right before the snapshot is put back when the user accepts Undo. */
     onUndo?: () => void;
     revert?: (snapshot: ConfigFormData) => void;
+    /** The action leaves the form as it is, as Remove of another build: the next edit ends the offer, and what the page does and says by itself does not */
+    keeps_form?: boolean;
     /** Release what was set aside when this offer expires without being accepted. */
     onExpire?: () => void;
 }
@@ -113,6 +115,7 @@ export function useUndo(
                     },
                     returnFocus: () => returnTarget(record),
                 }),
+                ...(next.keeps_form ? { takesNews: attachNotice } : {}),
                 ...(defer_announcement ? { defer_announcement: true } : {}),
             });
             message_id_ref.current = message_id;
@@ -149,8 +152,6 @@ export function useUndo(
                 defer_announcement?: boolean;
                 /** An already guarded whole-build snapshot supplied by its authoritative owner. */
                 snapshot?: ConfigFormData;
-                /** The action leaves the form as it is, as Remove of another build, so the next edit ends the offer */
-                keeps_form?: boolean;
                 /** Say what was done and offer no Undo of it, by the button or the key */
                 without_undo?: boolean;
             },
@@ -167,7 +168,7 @@ export function useUndo(
             return_ref.current = record;
             // before the saved build is loaded, the form is the default one, which is not the player's to go back to
             const entry = createUndoEntry(++counter_ref.current, text, form, is_loaded_ref.current && options?.without_undo !== true);
-            return show({ ...entry, settled: options?.keeps_form === true, onUndo: options?.onUndo, revert: options?.revert, onExpire: options?.onExpire }, record, options?.defer_announcement);
+            return show({ ...entry, settled: options?.keeps_form === true, onUndo: options?.onUndo, revert: options?.revert, onExpire: options?.onExpire, keeps_form: options?.keeps_form }, record, options?.defer_announcement);
         };
 
         const registerEditor = () => {
@@ -185,16 +186,19 @@ export function useUndo(
             if (typing_ref.current?.id === current.id) typing_ref.current = { ...typing_ref.current, id: next.id };
             entry_ref.current = next;
             const record = return_ref.current ?? { offered_from: null, next: null, restored_label: null, undone: false };
-            const message_id = notify(undoMessageInput(next, {
-                hint: UNDO_HINT,
-                onUndo: () => undo(next.id),
-                onClose: () => {
-                    if (entry_ref.current?.id !== next.id) return;
-                    message_id_ref.current = null;
-                    withdrawUndo();
-                },
-                returnFocus: () => returnTarget(record),
-            }));
+            const message_id = notify({
+                ...undoMessageInput(next, {
+                    hint: UNDO_HINT,
+                    onUndo: () => undo(next.id),
+                    onClose: () => {
+                        if (entry_ref.current?.id !== next.id) return;
+                        message_id_ref.current = null;
+                        withdrawUndo();
+                    },
+                    returnFocus: () => returnTarget(record),
+                }),
+                ...(next.keeps_form ? { takesNews: attachNotice } : {}),
+            });
             message_id_ref.current = message_id;
             return true;
         };
@@ -206,7 +210,8 @@ export function useUndo(
     useEffect(() => {
         const previous = observed_ref.current;
         observed_ref.current = { config, isLoaded: is_loaded, buildId: build_id };
-        if (config === previous.config && build_id === previous.buildId) return;
+        // the same form under another id: the page saved the open build as a new one, and no other build was opened
+        if (config === previous.config && (build_id === previous.buildId || entry_ref.current?.keeps_form)) return;
         const before = previous.config._layout, layout = config._layout;
         // the rows that the worker read from the build are no edit: what Undo offers stays
         if (build_id === previous.buildId && layout !== undefined && before?.past === layout.past && before.future === layout.future) return;
