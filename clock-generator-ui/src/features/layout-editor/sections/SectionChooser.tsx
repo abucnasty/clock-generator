@@ -59,7 +59,7 @@ function ProductLabel({ item }: { item: ItemRef }) {
 }
 
 interface ProbeState {
-    build: object;
+    epoch: number;
     checking: ItemRef | null;
     refusals: ReadonlyMap<string, ProductRefusal>;
     last_refusal: ProductRefusal | null;
@@ -76,22 +76,36 @@ export function SectionChooser() {
     const scope = useMemo(() => sectionScopeOf(facts), [facts]);
     const connected = useMemo(() => connectedOutsideOf(facts), [facts]);
 
-    // Local probe state is keyed by the exact build object so any edit, Undo, Redo, or build switch resets it immediately.
+    // Every build transition gets a new monotonic epoch (even when Undo restores an identical build object reference).
+    const [build_epoch, setBuildEpoch] = useState<{ build: object; epoch: number }>(() => ({ build, epoch: 0 }));
+    const current_epoch = build_epoch.build === build ? build_epoch.epoch : build_epoch.epoch + 1;
+    if (build_epoch.build !== build) {
+        setBuildEpoch({ build, epoch: current_epoch });
+    }
+
+    // Local probe state is keyed by the monotonic build epoch so edits, Undo, Redo, or build switches invalidate it permanently.
     const [probe_state, setProbeState] = useState<ProbeState>(() => ({
-        build,
+        epoch: 0,
         checking: null,
         refusals: EMPTY_REFUSALS,
         last_refusal: null,
     }));
-    const active_probe = probe_state.build === build
+    const active_probe = probe_state.epoch === current_epoch
         ? probe_state
-        : { build, checking: null, refusals: EMPTY_REFUSALS, last_refusal: null };
+        : { epoch: current_epoch, checking: null, refusals: EMPTY_REFUSALS, last_refusal: null };
 
     const current_build_ref = useRef(build);
-    useLayoutEffect(() => { current_build_ref.current = build; }, [build]);
+    const current_epoch_ref = useRef(current_epoch);
     const editor_ref = useRef(editor);
-    useLayoutEffect(() => { editor_ref.current = editor; }, [editor]);
     const probe_seq_ref = useRef(0);
+    useLayoutEffect(() => {
+        current_build_ref.current = build;
+        editor_ref.current = editor;
+        if (current_epoch_ref.current !== current_epoch) {
+            current_epoch_ref.current = current_epoch;
+            probe_seq_ref.current++;
+        }
+    }, [build, editor, current_epoch]);
     const mounted_ref = useRef(true);
     useEffect(() => {
         mounted_ref.current = true;
@@ -161,19 +175,25 @@ export function SectionChooser() {
     const handleChooseProduct = (item: ItemRef) => {
         if (view === 'diagram' || sameItem(facts.chosen?.product, item)) return;
         const asked_build = build;
+        const asked_epoch = current_epoch;
         const seq = ++probe_seq_ref.current;
         setProbeState(prev => ({
-            build: asked_build,
+            epoch: asked_epoch,
             checking: item,
-            refusals: prev.build === asked_build ? prev.refusals : EMPTY_REFUSALS,
+            refusals: prev.epoch === asked_epoch ? prev.refusals : EMPTY_REFUSALS,
             last_refusal: null,
         }));
+        const isCurrent = () =>
+            mounted_ref.current
+            && current_epoch_ref.current === asked_epoch
+            && current_build_ref.current === asked_build
+            && probe_seq_ref.current === seq;
         void askEngine({ kind: 'layout-read', build: productProbeBuild(asked_build, item) }).then(
             outcome => {
-                if (!mounted_ref.current || current_build_ref.current !== asked_build || probe_seq_ref.current !== seq) return;
+                if (!isCurrent()) return;
                 const result = productProbeResultOf(outcome, item, asked_build);
                 if (result.kind === 'ok') {
-                    setProbeState({ build: asked_build, checking: null, refusals: EMPTY_REFUSALS, last_refusal: null });
+                    setProbeState({ epoch: asked_epoch, checking: null, refusals: EMPTY_REFUSALS, last_refusal: null });
                     editor_ref.current.edit(asUserSectionEdit(chooseProductEdit(item, result.suggested)));
                     return;
                 }
@@ -183,21 +203,21 @@ export function SectionChooser() {
                     ...(result.message !== undefined && { message: result.message }),
                 };
                 setProbeState(prev => {
-                    const next_refusals = new Map(prev.build === asked_build ? prev.refusals : EMPTY_REFUSALS);
+                    const next_refusals = new Map(prev.epoch === asked_epoch ? prev.refusals : EMPTY_REFUSALS);
                     next_refusals.set(productKeyOf(item), refusal);
-                    return { build: asked_build, checking: null, refusals: next_refusals, last_refusal: refusal };
+                    return { epoch: asked_epoch, checking: null, refusals: next_refusals, last_refusal: refusal };
                 });
             },
             error => {
-                if (!mounted_ref.current || current_build_ref.current !== asked_build || probe_seq_ref.current !== seq) return;
+                if (!isCurrent()) return;
                 const message = error instanceof Error && error.message.trim() !== ''
                     ? error.message.trim()
                     : 'the page got no answer';
                 const refusal: ProductRefusal = { item, reason: 'error', message };
                 setProbeState(prev => ({
-                    build: asked_build,
+                    epoch: asked_epoch,
                     checking: null,
-                    refusals: prev.build === asked_build ? prev.refusals : EMPTY_REFUSALS,
+                    refusals: prev.epoch === asked_epoch ? prev.refusals : EMPTY_REFUSALS,
                     last_refusal: refusal,
                 }));
             },
@@ -255,9 +275,9 @@ export function SectionChooser() {
                 if (active_probe.checking !== null) {
                     probe_seq_ref.current++;
                     setProbeState(prev => ({
-                        build,
+                        epoch: current_epoch,
                         checking: null,
-                        refusals: prev.build === build ? prev.refusals : EMPTY_REFUSALS,
+                        refusals: prev.epoch === current_epoch ? prev.refusals : EMPTY_REFUSALS,
                         last_refusal: null,
                     }));
                 }

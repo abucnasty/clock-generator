@@ -85,13 +85,14 @@ let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 type QueryInterceptor = (query: EngineQuery, run: () => Promise<unknown>) => Promise<unknown>;
 let interceptQuery: QueryInterceptor | null = null;
 type Form = ReturnType<typeof Configuration.useConfigForm>;
-const page = vi.hoisted((): { layout: Form['layout'] } => ({ layout: null }));
+const page = vi.hoisted((): { layout: Form['layout']; updateSetpoint: Form['updateSetpoint'] | null } => ({ layout: null, updateSetpoint: null }));
 
 vi.mock('@/features/configuration', async importOriginal => {
     const original = await importOriginal<typeof Configuration>();
     return { ...original, useConfigForm: (...args: Parameters<typeof original.useConfigForm>) => {
         const form = original.useConfigForm(...args);
         page.layout = form.layout;
+        page.updateSetpoint = form.updateSetpoint;
         return form;
     } };
 });
@@ -153,6 +154,7 @@ beforeEach(() => {
     pointerHits();
     vi.stubGlobal('fetch', () => new Promise(() => {}));
     page.layout = null;
+    page.updateSetpoint = null;
     interceptQuery = null;
     localStorage.clear();
     sessionStorage.clear();
@@ -326,36 +328,85 @@ it('never commits or enables Generate when a product cannot be cut out, and igno
     expect(generateButton().disabled).toBe(true);
     expect(checkOnlyButton().disabled).toBe(true);
 
-    // Hold a probe for Copper cable, edit the build before it resolves, and release the late answer: nothing applies
-    let releaseProbe!: () => void;
-    const probe_started = new Promise<void>(resolve => {
-        interceptQuery = async (query, run) => {
-            if (query.kind === 'layout-read') {
-                const candidate = query.build as LayoutBuild;
-                if (candidate.section?.product?.name === 'copper-cable' && candidate.setpoint.item === null) {
-                    const answer = await run();
-                    resolve();
-                    await new Promise<void>(done => { releaseProbe = done; });
-                    return answer;
+    // Hold a probe for Copper cable, edit Copies 1 -> 2, then Undo before releasing the reply (restores identical build object):
+    // late reply must not apply, Checking indicator must stay gone, and Redo history must stay intact
+    const holdCopperCableProbe = () => {
+        let release!: () => void;
+        const started = new Promise<void>(resolve => {
+            interceptQuery = async (query, run) => {
+                if (query.kind === 'layout-read') {
+                    const candidate = query.build as LayoutBuild;
+                    if (candidate.section?.product?.name === 'copper-cable' && candidate.setpoint.item === null) {
+                        const answer = await run();
+                        resolve();
+                        await new Promise<void>(done => { release = done; });
+                        return answer;
+                    }
                 }
-            }
-            return run();
-        };
-    });
+                return run();
+            };
+        });
+        return { started, release: () => release() };
+    };
 
+    const setCopies = async (value: number) => {
+        await act(async () => { page.updateSetpoint!('copies', value); });
+        await waitFor(() => expect(page.layout?.build.setpoint.copies).toBe(value), SLOW);
+    };
+
+    // Timing 1: change Copies 1 -> 2, Undo (back to identical build object), THEN release delayed reply
+    const first_hold = holdCopperCableProbe();
     await chooseProduct(/Copper cable/i);
-    await probe_started;
-    // Edit the build before the probe reply arrives
+    await first_hold.started;
+    expect(document.querySelector('[data-product-checking]')?.textContent).toContain('Checking Copper cable');
+    await setCopies(2);
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    await act(async () => { getEditor().undo(); });
+    await waitFor(() => expect(page.layout?.build).toBe(build_before), SLOW);
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    expect(getEditor().can_redo).toBe(true);
+    expect(document.querySelector('[data-product-checking]')).toBeNull();
+
+    await act(async () => { first_hold.release(); });
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(page.layout!.build).toBe(build_before);
+    expect(page.layout!.build.section).toBeUndefined();
+    expect(page.layout!.build.setpoint.item).toBeNull();
+    expect(document.querySelector('[data-product-checking]')).toBeNull();
+    expect(getEditor().can_redo).toBe(true);
+    expect(generateButton().disabled).toBe(true);
+
+    // Timing 2: change Copies 1 -> 2, release delayed reply while on Copies=2, THEN Undo back to identical build object
+    const second_hold = holdCopperCableProbe();
+    await chooseProduct(/Copper cable/i);
+    await second_hold.started;
+    await setCopies(2);
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    await act(async () => { second_hold.release(); });
+    await new Promise(resolve => setTimeout(resolve, 50));
+    await act(async () => { getEditor().undo(); });
+    await waitFor(() => expect(page.layout?.build).toBe(build_before), SLOW);
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    expect(page.layout!.build.section).toBeUndefined();
+    expect(page.layout!.build.setpoint.item).toBeNull();
+    expect(document.querySelector('[data-product-checking]')).toBeNull();
+    expect(getEditor().can_redo).toBe(true);
+    expect(generateButton().disabled).toBe(true);
+
+    // Also verify a recipe edit invalidates a delayed probe cleanly
+    const third_hold = holdCopperCableProbe();
+    await chooseProduct(/Copper cable/i);
+    await third_hold.started;
     await act(async () => { getEditor().edit(setValues([2], { recipe: 'pipe' })); });
     await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
     const build_after_edit = page.layout!.build;
 
-    await act(async () => { releaseProbe(); });
-    // Wait a tick for any erroneous promise continuation to settle
+    await act(async () => { third_hold.release(); });
     await new Promise(resolve => setTimeout(resolve, 50));
     expect(page.layout!.build).toBe(build_after_edit);
     expect(page.layout!.build.section).toBeUndefined();
     expect(page.layout!.build.setpoint.item).toBeNull();
+    expect(document.querySelector('[data-product-checking]')).toBeNull();
     expect(generateButton().disabled).toBe(true);
 });
 
@@ -411,15 +462,23 @@ it('chooses a product inside a chosen section without marking Section to clock a
     expect(generateButton().disabled).toBe(true);
     expect(inEditor().getByText('This section has more than one product. Choose what to clock.')).toBeTruthy();
 
-    // Open Choose what to clock with keyboard (ArrowDown) and select Pipe
+    // Open Choose what to clock with keyboard (ArrowDown), move to Pipe with ArrowDown, and select with Enter (no mouse click)
     const product_region = inEditor().getByRole('region', { name: 'Choose what to clock' });
     const combobox = within(product_region).getByRole('combobox');
     await act(async () => {
         combobox.focus();
         fireEvent.keyDown(combobox, { key: 'ArrowDown' });
     });
-    const pipe_option = await screen.findByRole('option', { name: /^Pipe$/i }, SLOW);
-    await click(pipe_option);
+    const listbox = await screen.findByRole('listbox', {}, SLOW);
+    const options = within(listbox).getAllByRole('option');
+    const pipe_index = options.findIndex(option => /^Pipe$/i.test(option.textContent?.trim() ?? ''));
+    expect(pipe_index).toBeGreaterThanOrEqual(0);
+    await act(async () => {
+        for (let step = 0; step < pipe_index; step++) {
+            fireEvent.keyDown(document.activeElement ?? listbox, { key: 'ArrowDown' });
+        }
+        fireEvent.keyDown(document.activeElement ?? options[pipe_index], { key: 'Enter' });
+    });
 
     await waitFor(() => expect(getEditor().build_state.kind).toBe('ready'), SLOW);
     expect(page.layout?.build.section?.product).toEqual(itemRef('pipe'));
@@ -429,6 +488,18 @@ it('chooses a product inside a chosen section without marking Section to clock a
     expect(document.querySelector('[data-section-partial]')).toBeNull();
     expect(inEditor().getByRole('combobox', { name: 'Section to clock' }).textContent).toMatch(/^Section 1:/);
     expect(generateButton().disabled).toBe(false);
+
+    // Changing Machine 1's recipe to pipe leaves only Pipe in Section 1 (read drops selection.product while stored_product stays):
+    // excluded entities in Section 2 must NOT show inactive Add to section or Add connected buttons
+    await act(async () => { getEditor().edit(setValues([1], { recipe: 'pipe' })); });
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    expect(document.querySelector('[data-add-connected]')).toBeNull();
+    await click(inEditor().getByRole('button', { name: /Machine 3.*Left out/ }));
+    expect(document.querySelector('[data-section-settings-note]')?.textContent).toContain('Left out of the chosen section.');
+    expect(document.querySelector('[data-add-to-section]')).toBeNull();
+    await click(inEditor().getByRole('button', { name: 'Back' }));
+    await act(async () => { getEditor().undo(); });
+    await waitFor(() => expect(getEditor().build_state.kind).toBe('ready'), SLOW);
 
     // List shows Choose what to clock; Diagram wraps it in LookOnly
     await clickView('List');
