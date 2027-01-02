@@ -216,6 +216,7 @@ function App() {
         offerUndoOfBuild,
         handleBuildReplaced,
         watchEdits,
+        stopImport,
         handleEntryStart,
         openIncomingBuild,
         handleBuildInLayout,
@@ -535,7 +536,7 @@ function App() {
         run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, coverage_query, coverage_attempt: retry_state.coverage, rate_attempt: retry_state.rate, wait_again: retry_state.wait, retryQueries, checked_plan,
         chest_issues, output_generation_issues, game_names,
         resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand: builtByHand, blueprint_string,
-        results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, isEditing,
+        results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, onRunStart: stopImport, isEditing,
         validate, cancel, runSimulation, updateOverrides, captureBuildMutation, commitBuildReplacement,
         offerUndo, offerUndoOfBuild, onBuildReplaced: handleBuildReplaced,
     });

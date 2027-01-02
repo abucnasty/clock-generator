@@ -41,10 +41,10 @@ export const BROWSER_STEPS = [
     step(BUILT, 'Repair the output route with focus preserved', 11),
     onDev('Turn the cold start switch on and off', 7),
     onResult('The Results view keeps its desktop columns, and the Timeline controls stay in place as ticks advance', 11),
-    onDev('Paste setpoint item names fit at 900 and 390 px', 5),
+    onDev('A pasted blueprint opens in the Layout view, and its setpoint fits at 900 and 390 px', 5),
     step(BUILT, 'Turn the cold start switch on and off', 3),
     onDev('A missing simulator shows its error and no result', 3),
-    step(BUILT, 'Paste setpoint item names fit at 900 and 390 px', 2),
+    step(BUILT, 'A pasted blueprint opens in the Layout view, and its setpoint fits at 900 and 390 px', 2),
     step(BUILT, 'A missing simulator shows its error and no result', 1),
 ];
 

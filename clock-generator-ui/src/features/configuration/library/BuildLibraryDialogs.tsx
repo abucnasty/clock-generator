@@ -1,6 +1,7 @@
 import { Button, TextField, Typography } from '@mui/material';
 import { useState } from 'react';
 import { AppDialog } from '@/controls/AppDialog';
+import { HOLDS_DRAFT, NOT_OF_BUILD } from '@/utils/unfinishedText';
 import { RefusedConfigDialog, type RefusedConfig } from '@/components/RefusedConfigDialog';
 
 const SUMMARY_ID = 'shared-build-summary';
@@ -66,7 +67,7 @@ function RenameBuildDialog({ open, initial_name, onSave, onClose, onExited }: Om
                 fullWidth
                 margin="dense"
                 helperText="Leave it empty to name the build after its target recipe."
-                slotProps={{ htmlInput: { maxLength: 200 } }}
+                slotProps={{ htmlInput: { maxLength: 200, ...(open ? HOLDS_DRAFT : NOT_OF_BUILD) } }}
             />
         </AppDialog>
     );

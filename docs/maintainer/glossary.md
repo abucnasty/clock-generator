@@ -132,17 +132,15 @@ belts. The **Layout** view tints each region. No source has the word for this: i
 _Avoid_: zone, area, section (a **Section** is a different thing)
 
 **Section**:
-One piece of a pasted blueprint or of a build of the Layout view, cut at every belt the pieces share, that the user picks to clock alone.
-The Layout view draws the entities that are left out in pale colors. The paste dialog
-lists the sections and the **Layout** tints each one. A box drawn on the layout takes groups or copies from one or more sections.
-Not a **Region**: a region is a copy the generator finds, a section is what the user picks. Not the "parts" of the
-paste dialog's first line, which are the kinds of entity (machines, inserters, belts, chests).
+One piece of a build of the Layout view, cut at every belt the pieces share, that the user picks to clock alone. A pasted
+blueprint opens as such a build. The field **Section to clock** lists the sections, and the Layout view draws the entities
+that are left out in pale colors.
+Not a **Region**: a region is a copy the generator finds, a section is what the user picks.
 _Avoid_: part (for this meaning), piece (of a paste)
 
 **Group**:
 One or more machines that the user can select together within a section. Inserters join machines in a group.
-A belt does not join groups. The group can also contain buffer chests and mining drills. The paste dialog calls
-identical groups in one section copies. Not a **Region**. Not a machine group used to calculate **Utilization**.
+A belt does not join groups. The group can also contain buffer chests and mining drills. Not a **Region**. Not a machine group used to calculate **Utilization**.
 STE: GROUP (n), approved.
 _Avoid_: unit
 

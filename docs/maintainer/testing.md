@@ -23,14 +23,13 @@ The correct reply must add the proof to the recommended clock and leave the user
 Prefer a pure function for a decision. Give it the current state and the new input, then verify its return value.
 Keep the function in its module. Avoid exports just for tests. Mock only an external effect you need to control, such as the arrival of a reply.
 
-Consider a user who edits a rate while a blueprint is on its way and presses **Import Selected** again.
-The [dialog tests](../../clock-generator-ui/src/features/import/ConfigImportExport.test.tsx) deliver the two replies in both orders.
-Only the second request can apply. The [cuts entry point](../../clock-generator-ui/src/features/import/ConfigImportExport.cuts.test.tsx) runs these cases.
-Another case restores the original research profile after an edit. The first request must still stay invalid.
+Consider a user who pastes a blueprint and types a rate while the worker reads it.
+The [paste tests](../../clock-generator-ui/src/app/App.paste.test.tsx) hold the reply, type the rate and release the reply before the field loses focus.
+The rate must survive in the field and in the saved build, and the blueprint must not open.
+They also paste a second text before the first reply arrives, and deliver the two replies in both orders. Only the second text can open.
 
-The [page tests](../../clock-generator-ui/src/app/App.pastedBuild.test.tsx) can catch a separate fault in how the page saves the result.
-Hold the reply, type a rate and release the reply before the field loses focus.
-The text must survive and the saved build must stay unchanged until the user imports the edit.
+The [tests of ordered pairs](../../clock-generator-ui/src/app/incomingLoadPairs.test.tsx) can catch a separate fault between two ways to open a build.
+They press each way after each other way and release the replies in both orders. The last press must win.
 Test persistence across a reload and verify that one **Undo** after a replacement restores the previous build.
 
 ## Before you remove a case
@@ -99,11 +98,11 @@ The verdict tells you that the core answered. Without `CLOCK_CORE_REQUIRED=1`, a
 Add `--reporter=verbose` after the file name to see the reason.
 
 From `clock-generator-ui/`, use the engine and WebAssembly module from the same revision.
-The [UI build](../../clock-generator-ui/README.md#commands) prepares both. The waiting cases have their own entry point.
+The [UI build](../../clock-generator-ui/README.md#commands) prepares both.
 
 ```sh
 npm run build
-npm run test:fast -- src/app/App.pastedBuild.waiting.test.tsx
+npm run test:fast -- src/app/App.paste.test.tsx
 ```
 
 ## Read the result

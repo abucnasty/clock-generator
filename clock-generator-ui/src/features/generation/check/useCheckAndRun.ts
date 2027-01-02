@@ -83,6 +83,8 @@ interface UseCheckAndRunArgs {
     showResults: () => void;
     cancelRestore: () => void;
     withdrawUndo: () => void;
+    /** At each run or check that a press starts: what was pressed before it and has not opened yet ends */
+    onRunStart: () => void;
     isEditing: () => boolean;
     validate: (config: Config) => Promise<CheckOutcome>;
     cancel: () => void;
@@ -102,7 +104,7 @@ export function useCheckAndRun({
     run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, coverage_query = { settled: true, failed: false, late: false, error: null }, coverage_attempt = 0, rate_attempt = 0, wait_again = 0, retryQueries, checked_plan,
     chest_issues, output_generation_issues, game_names,
     resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand, blueprint_string,
-    results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, isEditing,
+    results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, onRunStart, isEditing,
     validate, cancel, runSimulation, updateOverrides, captureBuildMutation, commitBuildReplacement,
     offerUndo, offerUndoOfBuild, onBuildReplaced,
 }: UseCheckAndRunArgs) {
@@ -305,9 +307,12 @@ export function useCheckAndRun({
         }
         const decision = decide({ initialized: is_initialized && rows_wait === null, generating: generating || conversion_pending_ref.current, check_status, problems: issues, last_check_crashed: check_crashed });
         // running the build accepts it: an Undo offered before this press ends here, once (not when the check's own generation starts later)
-        if (startsRun(decision)) withdrawUndo();
+        if (startsRun(decision)) {
+            withdrawUndo();
+            onRunStart();
+        }
         return decision;
-    }, [incoming_loading, isIncomingLoading, cancelRestore, is_initialized, rows_wait, readRowsAgain, layout_query_failed, layout_wait.failures, retryQueries, generating, check_status, check_crashed, withdrawUndo]);
+    }, [incoming_loading, isIncomingLoading, cancelRestore, is_initialized, rows_wait, readRowsAgain, layout_query_failed, layout_wait.failures, retryQueries, generating, check_status, check_crashed, withdrawUndo, onRunStart]);
 
     /**
      * What Generate and Search deeper share: go to the first problem, or to the reason the last check failed; or check

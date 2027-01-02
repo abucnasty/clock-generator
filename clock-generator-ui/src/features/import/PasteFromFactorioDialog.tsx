@@ -1,6 +1,7 @@
 import { Alert, Box, Button, TextField, Typography } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
 import { useAnnounce } from '@/hooks/useMessages';
+import { NOT_OF_BUILD } from '@/utils/unfinishedText';
 import { PASTE_DIALOG, type PastePrompt } from '@/utils/wayIn';
 import { AppDialog } from '@/controls/AppDialog';
 import { BLUEPRINT_COPY_STEPS, BLUEPRINT_WAY_IN } from '@/utils/blueprintPaste';
@@ -71,7 +72,7 @@ export function PasteFromFactorioDialog({ prompt, prompt_id, onSubmit, onClose }
                 fullWidth
                 autoFocus
                 sx={{ mt: 2 }}
-                slotProps={{ htmlInput: { spellCheck: false } }}
+                slotProps={{ htmlInput: { spellCheck: false, ...NOT_OF_BUILD } }}
             />
         </AppDialog>
     );

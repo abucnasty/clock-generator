@@ -28,56 +28,64 @@ blueprint.
 
 4. On the clock generator site, click **Paste from Factorio**.
 
-   The **Confirm Import from Factorio** dialog opens.
+   The build opens in the Layout view. There you see each entity at its position.
 
    If your browser does not let the site read the clipboard, the **Paste from Factorio** dialog opens. Paste the text
    into **Paste the blueprint here**. If you type or change the text, click **Continue**.
 
-5. In **Research profile**, choose the research of your game.
+   If the site cannot use the text, the dialog opens and tells you why. The build that was open does not change.
 
-   The values of the build follow the profile. To make a profile or change its numbers, use **Research profiles…** in
-   the ⋮ menu.
+5. Read the message. It tells you what the site read, and which research profile it used.
 
-6. If the dialog shows **Section to clock**, choose the section or the product to make a clock for.
+   If the build that was open is empty and you gave it no name, the new build takes its place. **Undo** in the message
+   then brings the old one back. If it is not empty or has a name, the blueprint opens as a new build. The old one stays
+   in **Your builds**.
 
-7. Answer each question that the dialog shows. Click **Next** to go to the next question.
+   If you change the open build while the site reads the blueprint, the site keeps your change and does not open the
+   blueprint. Text that you type and a window that you open to change the build count as a change. Paste the blueprint
+   again.
+
+   If the browser has no more room to save a build, the blueprint does not open, and the message tells you why.
+
+6. In **Research**, choose the research of your game.
+
+   The site starts with the profile that you chose last. The values of the build follow the profile. To make a profile or
+   change its numbers, use **Research profiles…** in the ⋮ menu.
+
+7. If the site shows **Section to clock**, choose the section to make a clock for.
+
+   The picture shows the entities that are left out in pale colors.
+
+8. If the site shows **Choose what to clock**, choose the product to make a clock for.
+
+   **Generate** stays off while the build has more than one product and you did not choose one.
+
+9. Read the problems and the questions in the panel at the left of the picture. Click a line to go to its entity.
 
    A question is about a fact that the blueprint does not show: what a mining drill mines, what a lane of a belt holds,
-   or if all the copies use one belt. **Import Selected** stays off while a question has no answer.
-   If a lane is empty, choose **Nothing**.
+   or if all the copies use one belt. If a lane is empty, choose **Nothing**. Some questions have a default. They do not
+   stop **Generate**.
 
-8. If the dialog does not show the settings, click **Import settings**.
+   A note tells what the site did not read, or what the blueprint cannot show. The mark **please check** shows a value
+   that the site did not check in the game.
 
-   The settings show at once if there is no section or product to choose and no question.
-
-9. If the settings show **Plan as**, choose to plan the whole build, or some of its groups with their copies.
-
-10. Read the **Setpoint** row. Set the item, the rate and the number of copies if they are not right.
+10. Above the list of entities, set the item, **Items per Second** and **Copies** if they are not right.
 
     The site estimates the maximum output of the machines and rounds it down. The output belt and other limits of the
-    build can lower the estimate. If your build has a setpoint already, the import replaces it. To keep it, untick
-    **Setpoint** if you can. At the maximum rate, the clock has no time for recovery. To give the clock time for
+    build can lower the estimate. At the maximum rate, the clock has no time for recovery. To give the clock time for
     recovery, decrease the rate.
 
-11. Open the notes under the parts and read them.
-
-    A note tells what the site did not read, or what the blueprint cannot show. The mark **please check** shows a value
-    that the site did not check in the game.
-
-12. Make sure that each part you want is selected. Then click **Import Selected**. Over a build of the form, the
-    import replaces the build on the site. To keep a part of it, untick that part. Over a build of the Layout
-    view, the import opens as a new build beside it.
-
-    To edit the entities at their positions, click **Edit in the Layout view** and not **Import Selected**. This
-    button takes the full blueprint. Thus, select all the parts, with **Setpoint**, and plan the whole build. See
-    [Edit a pasted blueprint in the Layout view](edit-in-the-layout-view.md).
+11. Click **Generate**.
 
 ## Result
 
-The build is on the site: its machines, mining drills, inserters, belts and chests. The site keeps the research
-profile with the build.
+The site shows the clocks of the build in **Results**. The build stays in **Your builds** with its positions, its settings
+and its research profile. The site removes circuit wires and combinators from it.
+
+You can move entities, add more, and change their settings. The site reads the build again after each change. See
+[Build and edit in the Layout view](build-in-the-layout-view.md).
 
 ## Related information
 
-- [Edit a pasted blueprint in the Layout view](edit-in-the-layout-view.md)
+- [Build and edit in the Layout view](build-in-the-layout-view.md)
 - [Parts of a clock blueprint](clock-blueprint-parts.md)
