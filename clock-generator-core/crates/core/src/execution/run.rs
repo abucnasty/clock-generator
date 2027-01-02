@@ -561,11 +561,14 @@ fn run_clock(
     let cold_plan_build = cold_build.plan_build();
     let inserter_clocks = cold_inserter_clocks(&cold_plan_build, plan)?;
     // the products that leave on belts, of every copy (`exportedProductsOf`, execution/exports.rs): the output check holds
-    // them to their rates from the final history, the loss trials in bins
+    // them to their rates from the recorded transfers, the loss trials in bins
     let exported = crate::export::exported_items(&cold_plan_build, copies.is_some())?;
     // the inserters that take the setpoint's item back off the belts its output inserters drop it onto: what they take is
     // not output
     let output_taker_keys = crate::export::output_takers(&cold_plan_build, |key| plan.all_output_inserters.iter().any(|id| id == key));
+    // those of every copy's output: a trial of the copies counts each copy's own
+    let copies_taker_keys = copies.map(|_| crate::export::output_takers(&cold_plan_build, |key| plan.all_output_inserters.contains(&crate::copies::twin_of(key))));
+    let counted_taker_keys = copies_taker_keys.as_ref().unwrap_or(&output_taker_keys);
 
     // the config the install of the output section reads: a run of the copies reads the copies record's where given
     let lines_config = copies.map_or(input.config, |c| c.install_config(input.config));
@@ -752,7 +755,7 @@ fn run_clock(
             let target = plan.made_item.as_ref().and_then(|item| world.items.iter().position(|i| i == item));
             for (arm, (id, _)) in world.inserters.iter_mut().zip(&labels.inserters).filter(|(arm, _)| arm.items.len() > 1) {
                 arm.output_item = target.filter(|_| if copies.is_some() { plan.all_output_inserters.contains(&crate::copies::twin_of(id)) } else { plan.all_output_inserters.contains(id) });
-                if arm.output_item.is_some() || matches!(arm.drop, crate::world::Drop::Belt { .. }) || exported.iter().any(|e| e.takers.contains(id)) || output_taker_keys.contains(id) {
+                if arm.output_item.is_some() || matches!(arm.drop, crate::world::Drop::Belt { .. }) || exported.iter().any(|e| e.takers.contains(id)) || counted_taker_keys.contains(id) {
                     arm.dropped_by_item = vec![0.0; world.items.len()];
                 }
             }
@@ -1206,18 +1209,15 @@ fn run_clock(
             }).collect(),
         }))
     };
-    let export_check = |history: Option<&Res<crate::history::FinalHistory>>| -> Res<Vec<crate::export::Shortfall>> {
-        match history {
-            Some(Err(e)) if !exported.is_empty() => Err(format!("the export check's final history: {e}")),
-            Some(Ok(history)) if !exported.is_empty() => {
-                let moved = |id: &str, item: &crate::ItemRef| -> f64 {
-                    history.iter().filter(|(e, _)| e == id).flat_map(|(_, windows)| windows)
-                        .filter(|t| &t.item == item).fold(0.0, |sum, t| sum + t.amount)
-                };
-                Ok(crate::export::shortfalls_of_window_cycle(input.data, &exported, moved, w))
-            }
-            _ => Ok(vec![]),
-        }
+    // what each inserter moved, as it was recorded: the final history looks inserters up in the build of one copy, and where
+    // some run free it gives others the amounts of the plan
+    let export_check = |raw: Option<&TransferHistory>| -> Vec<crate::export::Shortfall> {
+        let Some(raw) = raw.filter(|_| !exported.is_empty()) else { return vec![] };
+        let moved = |id: &str, item: &crate::ItemRef| -> f64 {
+            raw.entities.iter().filter(|(e, _)| e == id).flat_map(|(_, records)| records)
+                .filter(|t| &raw.items[t.item] == item).fold(0.0, |sum, t| sum + t.amount)
+        };
+        crate::export::shortfalls_of_window_cycle(input.data, &exported, moved, w)
     };
     // the ends a run of the copies is asked at (`goOnStopOf`): an end can lie in the repeat this run runs on past its span
     let mut go_on = match &o.go_on_at {
@@ -1277,14 +1277,7 @@ fn run_clock(
             s.judged_record(&world, ticks as f64);
         }
         if first_end == Some(ticks) {
-            let export_shortfalls = if exported.is_empty() {
-                vec![]
-            } else {
-                let history = export_transfer_snapshot(&world)?.map(|raw| {
-                    crate::history::final_history(&raw, &world, &labels, &build.plan_build(), plan, w, o.cold_start != Some(true), one_output_cycle)
-                });
-                export_check(history.as_ref())?
-            };
+            let export_shortfalls = if exported.is_empty() { vec![] } else { export_check(export_transfer_snapshot(&world)?.as_ref()) };
             first_cycle_stability = Some(Stability {
                 holds: false,
                 actual_output_items: dropped(&world) - dropped_before,
@@ -1441,22 +1434,18 @@ fn run_clock(
     });
     // the history as `finalHistoryOf` takes it: before the output check's second span
     let transfer_history = transfer_snapshot(&world)?;
-    let final_history = match (&transfer_history, input.members.final_history || (recording_histories && !exported.is_empty())) {
+    let final_history = match (&transfer_history, input.members.final_history) {
         (Some(raw), true) => Some(crate::history::final_history(raw, &world, &labels, &build.plan_build(), plan, w, o.cold_start != Some(true), one_output_cycle)),
         _ => None,
     };
-    // `exportedLanesShortOfConsumption` over the final history, by inserter and item
+    // `exportedLanesShortOfConsumption` over what was moved, by inserter and item
     let mut export_shortfalls = if exported.is_empty() {
         vec![]
     } else if recording_histories {
-        export_check(final_history.as_ref())?
+        export_check(transfer_history.as_ref())
     } else {
-        let history = export_transfer_snapshot(&world)?.map(|raw| {
-            crate::history::final_history(&raw, &world, &labels, &build.plan_build(), plan, w, o.cold_start != Some(true), one_output_cycle)
-        });
-        export_check(history.as_ref())?
+        export_check(export_transfer_snapshot(&world)?.as_ref())
     };
-    let final_history = final_history.filter(|_| input.members.final_history);
     let transfer_history = transfer_history.filter(|_| input.members.transfers);
 
     // checkOutput; what the output inserters had dropped when the recorded window cycle ended, before anything counts on
@@ -1626,10 +1615,7 @@ fn run_clock(
             // `watched_exports` (unclocked-run.ts 1876-1879): the export belts, but for the target that an output inserter puts there
             args.watched_exports = watched_exports;
             // in a trial of the copies the takers of every copy's target, a copy's by its twins of the output inserters
-            args.output_takers = takers.as_ref().map(|(item, takers)| (*item, if trial.copies.is_none() { takers.clone() } else {
-                let keys = crate::export::output_takers(&cold_plan_build, |key| plan.all_output_inserters.contains(&crate::copies::twin_of(key)));
-                keys.iter().filter_map(|key| labels.inserters.iter().position(|(l, _)| l == key)).collect()
-            }));
+            args.output_takers = if trial.copies.is_none() { takers.clone() } else { output_takers_in(&world, &labels, counted_taker_keys, plan) };
             // a trial of the copies holds the rows' lanes (none in a run of one copy)
             let lanes = match (&trial.copies, copies) {
                 (None, _) => None,

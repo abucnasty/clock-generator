@@ -19,6 +19,7 @@ import { withSettledOutput } from "../trial/trial";
 import { productsOfClock } from "../alternatives/product-rates";
 import { productsAfterLoss, type ProductStatus } from "../alternatives/product-status";
 import { targetItemOf } from "../sequence/cycle/target-ends";
+import { copiesDisturbanceTrial } from "../shared-lanes/shared-lane-trial";
 import { OpenRange } from "../../data-types";
 import type { ItemRef } from "../../data/item-ref";
 import type { SerializableClockWindows } from "../clock/clock";
@@ -118,6 +119,17 @@ describe.each(["iron-stick", "rail"])("a clock of the sticks and rails build wri
         expect([holds(...clockOf(false)), holds(...clockOf(true))]).toEqual([true, false]);
     });
 
+    // inserters 3 to 5 have no window, so they are always on: the rail machine takes more sticks back than planned. What counts
+    // is what inserter 3 took, not what the plan has it take
+    it("the first period finds too few sticks where the inserters of the rail machine are always on", () => {
+        const [clock] = clockOf(false);
+        const free = new Map([...clock.windows].filter(([id]) => id === "inserter:1" || id === "inserter:2"));
+        const check = runClockOnBuild(clock.config, free, 1920, quiet, {}).stability_check;
+        expect(check.holds).toBe(false);
+        const sticks = first === "iron-stick" ? check.actual_output_items * 60 / 1920 : check.export_shortfalls?.find(it => it.item.name === "iron-stick")?.delivered_per_second;
+        expect(sticks).toBeLessThan(1.9);
+    });
+
     // the schema lets a build number its inserters as high as it likes, also as the copies of a run are numbered
     it.each([["the inserter that takes sticks back", 3], ["the output inserter of the sticks", 2], ["the output inserter of the rails", 5]])("every check judges it alike where %s has a number above 100,000", (_name, id) => {
         const renumbered = ([clock, picked]: ReturnType<typeof clockOf>): ReturnType<typeof clockOf> => {
@@ -202,6 +214,46 @@ describe.each([["sticks first", raw], ["rails first", reversed(raw)]])("sticks t
                     ({ item: item.name, expected_per_second, delivered_per_second: near(delivered_per_second), belt_id, inserter_ids, taker_ids }));
             expect(fields(on.stability_check.export_shortfalls)).toEqual(fields(by_engine, value => expect.closeTo(value, 9)));
         }
+    });
+});
+
+describe("two copies of the sticks and rails build that share an input belt", () => {
+    const shared = (id: number, name: string) => ({ id, type: "turbo-transport-belt", flow_direction: 4, lanes: [{ ingredient: item(name), stack_size: 4 }, { ingredient: null, stack_size: 4 }] });
+    const ticks = (...starts: number[]) => starts.map(start => ({ start, end: start }));
+    const windows: SerializableClockWindows = {
+        "inserter:1": ticks(2, 642, 1282), "inserter:2": ticks(0, 320, 640, 960, 1280, 1600), "inserter:3": [{ start: 2, end: 10 }, { start: 962, end: 970 }],
+        "inserter:4": [{ start: 2, end: 10 }, { start: 962, end: 970 }], "inserter:5": ticks(0, 480, 960, 1440),
+    };
+
+    it("get a stable clock for both products, and the trials on the copies tell a clock that leaves too few rails from it", () => {
+        const plates = { ...sticksAndRails(4, 4), copies: 2 };
+        const raw = { ...plates, belts: [...plates.belts, shared(2, "iron-plate")], inserters: plates.inserters.map(it => it.id === 1 ? { ...it, source: at("belt", 2) } : it) };
+        const made = generated(raw);
+        expect({ verdict: made.verdict, products: made.products?.map(it => it.status) }).toEqual({ verdict: "stable", products: ["holds", "holds"] });
+        const { clock_windows, simulation_duration: { ticks: period } } = made.result;
+        const trial = copiesDisturbanceTrial(made.config, clock_windows, period, 2 * period / 60, quiet);
+        expect(trial).toMatchObject({ survives: true });
+        expect(trial).not.toHaveProperty("not_tried");
+        // inserter 5 drops rails in none of its windows but the first: no loss is tried on a clock that is short with nothing cut,
+        // as the checks of one copy refuse it
+        const few_rails = { ...clock_windows, "inserter:5": clock_windows["inserter:5"].slice(0, 1) };
+        expect(copiesDisturbanceTrial(made.config, few_rails, period, 2 * period / 60, quiet)).toMatchObject({ not_tried: expect.stringContaining("not at the expected output") });
+    });
+
+    // inserter 3 takes sticks and stone off belt 1, so it counts each item. Both copies drop 96 sticks a period and take 32 back
+    it("counts of a later copy's taker only the sticks it takes, where it takes stone too", () => {
+        const base = sticksAndRails(4, 4);
+        const [sticks_lane] = base.belts[0].lanes;
+        const config = parseConfigFromObject({
+            ...base, setpoints: [base.setpoints[0]], copies: 2, overrides: { terminal_swing_count: 4 },
+            belts: [{ ...base.belts[0], lanes: [{ ...sticks_lane, lane_end: { kind: "infinite" } }, { ingredient: item("stone"), stack_size: 4 }] }, shared(3, "steel-plate")],
+            chests: [...base.chests, { id: 2, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
+            inserters: [...base.inserters.filter(it => it.id < 3), arm(3, at("belt", 1), at("machine", 2), "iron-stick", "stone"),
+                arm(4, at("belt", 3), at("machine", 2), "steel-plate"), arm(5, at("machine", 2), at("chest", 2), "rail")],
+        });
+        const trial = copiesDisturbanceTrial(config, { ...windows, "inserter:3": [{ start: 0, end: 1919 }] }, 1920, 64, quiet);
+        expect(trial).toMatchObject({ survives: true, recovered_after_window_cycles: 1 });
+        expect(trial).not.toHaveProperty("not_tried");
     });
 });
 
