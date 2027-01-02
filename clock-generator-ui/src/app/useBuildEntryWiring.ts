@@ -28,7 +28,7 @@ export interface BuildEntryWiringOptions {
     emptyLayout: () => ConfigFormData;
     itemLabel: (id: string | ItemRef) => string;
     config_view?: BuildView;
-    buildByHand?: () => void;
+    buildByHand?: (build_id: string) => void;
     closeIntro?: () => void;
     showLayoutView?: () => void;
     cancelRestore?: () => void;
@@ -174,6 +174,7 @@ export function useBuildEntryWiring({
     const retireCurrentConversion = useCallback(() => retire_conversion_ref.current(), []);
     const handle_new_ref = useRef<() => void>(noop);
     const onNewBuild = useCallback(() => handle_new_ref.current(), []);
+    const isLayoutNow = useCallback(() => captureBuildMutation().form._layout !== undefined, [captureBuildMutation]);
     const builds = useBuildLibrary({
         library,
         is_initialized,
@@ -189,6 +190,7 @@ export function useBuildEntryWiring({
         offerUndoOfBuild,
         attachNoticeToUndo: attachNotice,
         clearForBuildChange,
+        isLayoutNow,
         handleBuildReplaced,
         handleBuildSwitched,
     });
@@ -247,17 +249,20 @@ export function useBuildEntryWiring({
     }, [isUntouchedNow, is_layout, openBeside, closeIntro, notify, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced]);
 
     const handleNewBuild = useCallback(() => {
-        if (openIncomingBuild({ kind: 'layout', form: emptyLayout(), name: null, message: UNDO_EMPTY_LAYOUT_MESSAGE, prefer_beside: true })) buildByHand();
-    }, [openIncomingBuild, emptyLayout, buildByHand]);
+        if (openIncomingBuild({ kind: 'layout', form: emptyLayout(), name: null, message: UNDO_EMPTY_LAYOUT_MESSAGE, prefer_beside: true })) {
+            buildByHand(captureBuildMutation().build_id);
+        }
+    }, [openIncomingBuild, emptyLayout, buildByHand, captureBuildMutation]);
     useLayoutEffect(() => {
         handle_new_ref.current = handleNewBuild;
     }, [handleNewBuild]);
 
     const handleBuildByHand = useCallback(() => {
-        if (is_layout && isUntouchedNow() && (library.unsavedReason() !== null || !library.hasOtherTabChange())) {
+        if (config._layout !== undefined && config._layout.build.entities.length === 0
+            && (library.unsavedReason() !== null || !library.hasOtherTabChange())) {
             flushSync(() => {
                 if (config_view !== 'layout') showLayoutView();
-                buildByHand();
+                buildByHand(captureBuildMutation().build_id);
             });
             focusAfterIntro();
             return;
@@ -265,10 +270,10 @@ export function useBuildEntryWiring({
         let opened = false;
         flushSync(() => {
             opened = openIncomingBuild({ kind: 'layout', form: emptyLayout(), name: null, message: UNDO_EMPTY_LAYOUT_MESSAGE });
-            if (opened) buildByHand();
+            if (opened) buildByHand(captureBuildMutation().build_id);
         });
         if (opened) focusAfterIntro();
-    }, [is_layout, isUntouchedNow, library, config_view, showLayoutView, buildByHand, openIncomingBuild, emptyLayout]);
+    }, [config._layout, library, config_view, showLayoutView, buildByHand, captureBuildMutation, openIncomingBuild, emptyLayout]);
 
     return {
         build_entry_ref,

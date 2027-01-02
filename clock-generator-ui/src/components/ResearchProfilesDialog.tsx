@@ -66,6 +66,8 @@ interface ResearchProfilesDialogProps {
     active_profile?: string | null;
     /** Called when a number of the profile in use changes */
     onActiveProfileNumbersChange?: () => void;
+    /** Called when the chosen starting profile or its numbers change */
+    onStartingResearchChange?: () => void;
     /** Where the profiles are kept; this page's localStorage by default */
     storage?: StorageLike;
     /** Makes the id of a new profile */
@@ -73,19 +75,20 @@ interface ResearchProfilesDialogProps {
 }
 
 /** The research profiles: a list to choose from, the actions on it, and the numbers of the one chosen */
-export function ResearchProfilesDialog({ open, onClose, recipe_options, active_profile = null, onActiveProfileNumbersChange, storage, newId }: ResearchProfilesDialogProps) {
+export function ResearchProfilesDialog({ open, onClose, recipe_options, active_profile = null, onActiveProfileNumbersChange, onStartingResearchChange, storage, newId }: ResearchProfilesDialogProps) {
     return <AppDialog open={open} onClose={onClose} title="Research profiles" max_width="md" cancel="Close"
         description="The research numbers of your game, kept in this browser under a name.">
-        <ProfilesPanel recipe_options={recipe_options} active_profile={active_profile} onActiveProfileNumbersChange={onActiveProfileNumbersChange} storage={storage ?? page_local} newId={newId} />
+        <ProfilesPanel recipe_options={recipe_options} active_profile={active_profile} onActiveProfileNumbersChange={onActiveProfileNumbersChange} onStartingResearchChange={onStartingResearchChange} storage={storage ?? page_local} newId={newId} />
     </AppDialog>;
 }
 
 type Action = 'new' | 'rename' | 'remove' | 'revert' | null;
 
-function ProfilesPanel({ recipe_options, active_profile, onActiveProfileNumbersChange, storage, newId }: {
+function ProfilesPanel({ recipe_options, active_profile, onActiveProfileNumbersChange, onStartingResearchChange, storage, newId }: {
     recipe_options: string[];
     active_profile: string | null;
     onActiveProfileNumbersChange?: () => void;
+    onStartingResearchChange?: () => void;
     storage: StorageLike;
     newId?: () => string;
 }) {
@@ -127,6 +130,7 @@ function ProfilesPanel({ recipe_options, active_profile, onActiveProfileNumbersC
         setChosen(id);
         setProblems({});
         setAdding(false);
+        onStartingResearchChange?.();
         refresh();
     };
     const finish = (outcome: Outcome, then?: (id: string) => void): boolean => {
@@ -137,6 +141,7 @@ function ProfilesPanel({ recipe_options, active_profile, onActiveProfileNumbersC
         }
         setRefusal(null);
         then?.(outcome.profile.id);
+        onStartingResearchChange?.();
         return true;
     };
     const closeAction = () => {
@@ -157,7 +162,10 @@ function ProfilesPanel({ recipe_options, active_profile, onActiveProfileNumbersC
             return;
         }
         setProblems(shown => Object.fromEntries(Object.entries(shown).filter(([shown_key]) => shown_key !== key)));
-        if (store.setBonuses(entry.id, next).ok && profile_in_use) onActiveProfileNumbersChange?.();
+        if (store.setBonuses(entry.id, next).ok) {
+            if (profile_in_use) onActiveProfileNumbersChange?.();
+            onStartingResearchChange?.();
+        }
         refresh();
     };
     const setNumber = (field: NumberKey, label: string) => (value: number | null) => {
@@ -175,13 +183,19 @@ function ProfilesPanel({ recipe_options, active_profile, onActiveProfileNumbersC
         if (recipe === null || recipe in entry.bonuses.recipes) return;
         const next = cloneBonuses(entry.bonuses);
         next.recipes[recipe] = { productivity_bonus: 0 };
-        if (store.setBonuses(entry.id, next).ok && profile_in_use) onActiveProfileNumbersChange?.();
+        if (store.setBonuses(entry.id, next).ok) {
+            if (profile_in_use) onActiveProfileNumbersChange?.();
+            onStartingResearchChange?.();
+        }
         refresh();
     };
     const removeRecipe = (recipe: string) => {
         const next = cloneBonuses(entry.bonuses);
         delete next.recipes[recipe];
-        if (store.setBonuses(entry.id, next).ok && profile_in_use) onActiveProfileNumbersChange?.();
+        if (store.setBonuses(entry.id, next).ok) {
+            if (profile_in_use) onActiveProfileNumbersChange?.();
+            onStartingResearchChange?.();
+        }
         refresh();
     };
 

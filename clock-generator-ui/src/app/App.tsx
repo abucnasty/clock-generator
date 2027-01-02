@@ -53,6 +53,7 @@ import { page_builds } from './pageBuilds';
 import { page_results } from './pageResults';
 import { useBuildEntryWiring } from './useBuildEntryWiring';
 import { sameBuildOpening, useBuildViewContext, type BuildContextReady } from './useBuildViewContext';
+import { PROFILES_KEY } from '@/utils/researchProfiles';
 import { startingResearch } from './startingResearch';
 import { useIntroCard } from './useIntroCard';
 import { useStartupTimeout } from './useStartupTimeout';
@@ -141,6 +142,7 @@ function App() {
         exportable_layout,
         layout,
         resetConfig,
+        followResearch,
     } = useConfigForm(page_builds, incoming_load.begin, emptyLayout);
 
     const fixUnavailable = useCallback((fix: InserterFixOption, issue?: InserterCoverageIssue) => inserterFixProblem({ belts: config.belts, inserters: config.inserters }, fix, issue), [config.belts, config.inserters]);
@@ -148,7 +150,15 @@ function App() {
     // nothing entered yet: the intro card shows above the build (its ways in are the app bar's), and the bar says
     // where to start instead of counting problems
     const blank_build = layout === null ? isBlankBuild(config) : isEmptyLayout(config);
-    const { visible: intro_visible, builtByHand, dismiss: dismissIntro, buildByHand, close: closeIntro, show: showIntro, afterReset } = useIntroCard(blank_build);
+    const { visible: intro_visible, builtByHand, dismiss: dismissIntro, buildByHand, close: closeIntro, show: showIntro, afterReset } = useIntroCard(blank_build, library.current_id);
+    const handleStartingResearchChange = useCallback(() => { followResearch(startingResearch()); }, [followResearch]);
+    useEffect(() => {
+        const onStorage = (event: StorageEvent) => {
+            if (event.key === null || event.key === PROFILES_KEY) followResearch(startingResearch());
+        };
+        window.addEventListener('storage', onStorage);
+        return () => window.removeEventListener('storage', onStorage);
+    }, [followResearch]);
     const handleReset = useCallback(() => {
         resetConfig();
         afterReset();
@@ -747,7 +757,7 @@ function App() {
             </Box>
 
             <AppDialogs builds={builds} clock_copy={clock_copy} stale_changes={stale_changes}
-                terms={terms} changelog={changelog} research={research} onActiveProfileNumbersChange={handleActiveProfileNumbersChange} diagram={diagram_dialog} />
+                terms={terms} changelog={changelog} research={research} onActiveProfileNumbersChange={handleActiveProfileNumbersChange} onStartingResearchChange={handleStartingResearchChange} diagram={diagram_dialog} />
         </PageProviders>
         </ConfigurationProvider>
         </EditingDialogContext>

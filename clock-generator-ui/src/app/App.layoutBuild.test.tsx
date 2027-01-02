@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild } from 'clock-generator/browser';
-import { copyEntities, itemRef, moveEntities, placeEntities, removeEntities, setBeltAdditions, setEntityAdditions, setValues, turnEntities, withConfigFormat } from 'clock-generator/light';
+import { copyEntities, itemRef, moveEntities, placeEntities, removeEntities, researchTemplateOf, setBeltAdditions, setEntityAdditions, setValues, turnEntities, withConfigFormat } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
@@ -2586,4 +2586,179 @@ it('moves focus to a usable control when dismissing Getting started in Diagram v
     expect(document.activeElement?.isConnected).toBe(true);
     expect(document.activeElement?.closest('[inert]')).toBeNull();
     expect(document.activeElement?.closest('[data-layout-editor="diagram"]')).not.toBeNull();
+});
+
+it('keeps an entityless Layout build with its settings and name when Build by hand is pressed', async () => {
+    await openPage();
+    const start_id = tabBuild();
+    await act(async () => {
+        page.updateSetpoint!('copies', 4);
+        page.updateSetpoint!('items_per_second', 5);
+        page.layout!.edit(build => ({ kind: 'edited', build: { ...build, advanced: { judged_start: 'cold' } }, placed: [], belt_notices: [] }));
+        page.renameBuild!('My draft');
+    });
+    const no_research = researchTemplateOf('no-research')!;
+    await act(async () => {
+        page.layout!.setResearch({ profile: no_research.name, template: no_research.id, bonuses: no_research.bonuses });
+    });
+    await waitFor(() => expect(page.layout?.build.setpoint.copies).toBe(4), SLOW);
+
+    // Ensure card is shown (Getting started) and press Build by hand
+    if (!document.querySelector('#intro-card')) {
+        await click(header().getByLabelText('More options'));
+        await click(menuItem('Getting started'));
+    }
+    const card = document.querySelector<HTMLElement>('#intro-card')!;
+    await click(within(card).getByRole('button', { name: 'Build by hand' }));
+
+    expect(document.querySelector('#intro-card')).toBeNull();
+    expect(tabBuild()).toBe(start_id);
+    const index = JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: { id: string; name: string | null }[] };
+    expect(index.builds).toHaveLength(1);
+    expect(index.builds[0].name).toBe('My draft');
+    expect(page.layout?.build.setpoint.copies).toBe(4);
+    expect(page.layout?.build.setpoint.items_per_second).toBe(5);
+    expect(page.layout?.build.advanced?.judged_start).toBe('cold');
+    expect(page.layout?.build.research.profile).toBe(no_research.name);
+    expect(document.querySelector('[data-message]')).toBeNull();
+});
+
+it('makes an untouched empty Layout follow Research profiles without Undo or saving, while a touched build never changes by itself', async () => {
+    const manifest = [{
+        id: 'copper-cable', file: 'copper-cable.json', item: itemRef('copper-cable'),
+        items_per_second: 4, copies: 1, machines: 1, inserters: 4, belts: 0, chests: 3,
+    }];
+    vi.stubGlobal('fetch', async (url: string) => ({
+        ok: true,
+        text: async () => url.endsWith('index.json') ? JSON.stringify(manifest) : JSON.stringify(cableBuild()),
+    }));
+
+    // 1. Fresh untouched empty Layout follows choosing another profile and editing a custom profile in use
+    await openPage();
+    const start_id = tabBuild();
+    const saved_before = localStorage.getItem(buildKey(start_id));
+    expect(page.layout?.build.research.profile).toBe('All research');
+
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Research profiles…'));
+    const dialog = await screen.findByRole('dialog', { name: 'Research profiles' }, SLOW);
+    await act(async () => { fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Profile' })); });
+    await click(await screen.findByRole('option', { name: /No research/ }, SLOW));
+    await waitFor(() => expect(page.layout?.build.research.profile).toBe('No research'), SLOW);
+    expect(page.layout?.can_undo).toBe(false);
+    expect(document.querySelector('[data-message]')).toBeNull();
+    expect(localStorage.getItem(buildKey(start_id))).toBe(saved_before);
+
+    // Create a custom profile and edit one of its numbers while the build is still untouched
+    await click(within(dialog).getByRole('button', { name: 'New' }));
+    const create = await screen.findByRole('dialog', { name: 'New research profile' }, SLOW);
+    await act(async () => { fireEvent.change(within(create).getByRole('textbox', { name: 'Name' }), { target: { value: 'My game' } }); });
+    await click(within(create).getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(page.layout?.build.research.profile).toBe('My game'), SLOW);
+    const mining = within(dialog).getByRole<HTMLInputElement>('spinbutton', { name: 'Mining productivity' });
+    await act(async () => {
+        fireEvent.focus(mining);
+        fireEvent.change(mining, { target: { value: '50' } });
+        fireEvent.blur(mining);
+    });
+    await waitFor(() => expect(page.layout?.build.research.bonuses.mining_drill_productivity_bonus).toBe(50), SLOW);
+    expect(page.layout?.can_undo).toBe(false);
+    expect(localStorage.getItem(buildKey(start_id))).toBe(saved_before);
+    await click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Research profiles' })).toBeNull(), SLOW);
+
+    // A later example replaces the untouched empty Layout in place instead of leaving it as a second build
+    await click(within(document.querySelector<HTMLElement>('#intro-card')!).getByRole('button', { name: 'Try an example' }));
+    const examples = within(await screen.findByRole('dialog', { name: 'Try an example' }, SLOW));
+    await click(await examples.findByRole('button', { name: /Copper cable/i }, SLOW));
+    await waitFor(() => expect(page.layout?.build.entities.length).toBeGreaterThan(0), SLOW);
+    expect(tabBuild()).toBe(start_id);
+    expect((JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: unknown[] }).builds).toHaveLength(1);
+    cleanup();
+
+    // 2. A touched empty Layout build never changes its research when Research profiles changes
+    localStorage.clear();
+    sessionStorage.clear();
+    await openPage();
+    expect(page.layout?.build.research.profile).toBe('All research');
+    await act(async () => { page.updateSetpoint!('copies', 4); });
+    await waitFor(() => expect(page.layout?.build.setpoint.copies).toBe(4), SLOW);
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Research profiles…'));
+    const dialog2 = await screen.findByRole('dialog', { name: 'Research profiles' }, SLOW);
+    await act(async () => { fireEvent.mouseDown(within(dialog2).getByRole('combobox', { name: 'Profile' })); });
+    await click(await screen.findByRole('option', { name: /No research/ }, SLOW));
+    await click(within(dialog2).getByRole('button', { name: 'Close' }));
+    expect(page.layout?.build.research.profile).toBe('All research');
+});
+
+it('shows the introduction card again after deleting the last build even if New build hid it earlier in the visit, unless dismissed', async () => {
+    await openCable();
+    const first_id = tabBuild();
+    await openNew('New build');
+    await waitFor(() => expect(tabBuild()).not.toBe(first_id), SLOW);
+    expect(document.querySelector('#intro-card')).toBeNull();
+
+    // Delete the new build (switches back to Cable), then delete Cable (last build deleted!)
+    await openNew('Delete build');
+    await waitFor(() => expect(tabBuild()).toBe(first_id), SLOW);
+    await openNew('Delete build');
+    await waitFor(() => expect(tabBuild()).not.toBe(first_id), SLOW);
+    expect(document.querySelector('#intro-card')).not.toBeNull();
+
+    // Once the user chooses "Hide this introduction", deleting the last build keeps the card hidden
+    await click(within(document.querySelector<HTMLElement>('#intro-card')!).getByRole('button', { name: 'Hide this introduction' }));
+    expect(document.querySelector('#intro-card')).toBeNull();
+    const hidden_id = tabBuild();
+    await openNew('Delete build');
+    await waitFor(() => expect(tabBuild()).not.toBe(hidden_id), SLOW);
+    expect(document.querySelector('#intro-card')).toBeNull();
+});
+
+it('switches to a fitting view when Load other tab version changes between a form build and a Layout build', async () => {
+    const saved_form = withConfigFormat({
+        setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 10, copies: 1 },
+        machines: [{ id: 1, recipe: itemRef('iron-gear-wheel'), productivity: 0, crafting_speed: 1 }],
+        inserters: [], belts: [], chests: [],
+    });
+
+    // 1. Form build in List view -> other tab saves Layout build -> loads in Layout view, Undo returns to Form in List view
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify({
+        version: 1,
+        builds: [{ id: 'swap-1', name: 'Swap', item: itemRef('iron-gear-wheel'), createdAt: 1, openedAt: 1 }],
+    }));
+    localStorage.setItem(buildKey('swap-1'), JSON.stringify(saved_form));
+    sessionStorage.setItem(TAB_BUILD_KEY, 'swap-1');
+    await openPage();
+    expect(editor()).toBeNull();
+
+    const layout_text = JSON.stringify(cableBuild());
+    localStorage.setItem(buildKey('swap-1'), layout_text);
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: buildKey('swap-1'), newValue: layout_text })); });
+    await click(await screen.findByRole('button', { name: LOAD_OTHER_TAB_LABEL }, SLOW));
+    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
+    await click(await offeredUndo());
+    await waitFor(() => expect(editor()).toBeNull(), SLOW);
+    cleanup();
+
+    // 2. Layout build in Layout view -> other tab saves Form build -> loads in List view, Undo returns to Layout in Layout view
+    localStorage.clear();
+    sessionStorage.clear();
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify({
+        version: 1,
+        builds: [{ id: 'swap-2', name: 'Swap', item: itemRef('copper-cable'), createdAt: 1, openedAt: 1 }],
+    }));
+    localStorage.setItem(buildKey('swap-2'), layout_text);
+    sessionStorage.setItem(TAB_BUILD_KEY, 'swap-2');
+    await openPage();
+    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
+
+    const form_text = JSON.stringify(saved_form);
+    localStorage.setItem(buildKey('swap-2'), form_text);
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: buildKey('swap-2'), newValue: form_text })); });
+    await click(await screen.findByRole('button', { name: LOAD_OTHER_TAB_LABEL }, SLOW));
+    await waitFor(() => expect(editor()).toBeNull(), SLOW);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'List view' }).getAttribute('aria-pressed')).toBe('true'), SLOW);
+    await click(await offeredUndo());
+    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
 });
