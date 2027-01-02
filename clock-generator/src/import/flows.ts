@@ -411,19 +411,20 @@ export function flowsOf(
     const fillsChest = (n: number): boolean => world.entity(n)?.kind === "chest" && !requester_stock.has(n) && protoOf(n) !== "infinity-container";
     const taken_from = new Set(inserters.flatMap(ins => ins.source?.target === "belt" ? [ins.source.entity_number] : []));
     const drops_onto = new Map(inserters.map(ins => [ins.n, ins]));
-    const dropPieces = memoByItem((n: number, item) => {
+    const dropPiecesUpTo = (answers: ReadonlyMap<string, ItemRef | null>) => memoByItem((n: number, item) => {
         const { sink, drop, mirror } = drops_onto.get(n)!;
         const piece = sink?.target === "belt" ? world.piece(sink.entity_number) : undefined;
         const reached = new Set<number>();
         if (piece === undefined) return reached;
         const landing = world.laneOfDrop(drop, piece, mirror), seen = new Set<string>();
-        for (const l of landing ? [landing.line] : PHYSICAL_LANES) walkLane(piece, l, seen, (_, { entity_number }) => {
+        for (const l of landing ? [landing.line] : PHYSICAL_LANES) walkLane(piece, l, seen, (_, { entity_number }, lane) => {
+            if (answers.has(`lane-item:${line_of_piece.get(entity_number)}:${lane}`)) return false;
             if (taken_from.has(entity_number)) reached.add(entity_number);
         }, item);
         return reached;
     });
 
-    const solve_ctx: FlowsSolveContext = {
+    const solve_ctx: Omit<FlowsSolveContext, "dropPiecesToAnswers"> = {
         editor_loader_items: editorLoaderItems(world, geometry, reads),
         world, geometry, data, reads, answers, filters, protoOf, isItem, itemsOf, circuit_set,
         whitelist, lets, infinityFilters, slotFilters, hasStatedContents, statedContents, blueprint_recipes, categoriesOf,
@@ -431,10 +432,10 @@ export function flowsOf(
         requester_stock, requesterPickup, line_of_piece, read_lines, outlet_of,
         drop_basis, line_takers, fuel_takers, machineFuels, walkLane, outside_paths, unproven_lanes, may_settle: inputs.settled_lanes,
         silo_takers, wired_reach, wired_reach_other, belt_chests, belt_chest_set,
-        fillsChest, dropPieces, smeltsTo, couldMake, downstream: downstreamOf(world, inserters, recyclers, walkLane),
+        fillsChest, dropPieces: dropPiecesUpTo(new Map()), smeltsTo, couldMake, downstream: downstreamOf(world, inserters, recyclers, walkLane),
     };
     const solve = (applied: ReadonlyMap<string, ItemRef | null>, filled: ReadonlyMap<string, ItemRef>, rejected: ReadonlyMap<string, LaneFeedConflict>) =>
-        solveFlows(solve_ctx, applied, filled, rejected);
+        solveFlows({ ...solve_ctx, dropPiecesToAnswers: dropPiecesUpTo(applied) }, applied, filled, rejected);
 
     // an answer counts only for a key that is asked; one answer can make another key appear, so this repeats until none is added.
     // A fill is read from the last run and put on its lane in the next, as an answer is, until the fills it reads are the fills it was given.

@@ -9,7 +9,7 @@ import { PHYSICAL_LANES, compareText, dropLanesAtOutlets, intersect, laneKey, li
 import type { BuildFlows, ChestFlow, DrillFlow, DropHand, Found, LaneFeed, LeftOutDrill, MachineRecipe, OreStep, PieceLane, SectionSupplies, Solved, Tag } from './flows-helpers';
 import { laneDropsOf } from './shared-lanes';
 import { classifyReadLines, findInternalItems, findSectionSupplies, laneReadPieces, sourceLoopStated, type FlowInserter, type FlowsSolveContext } from './flows-lanes';
-import { countsForFurnace, mayArrive } from './may-arrive';
+import { countsForFurnace, mayArrive, mayArriveBesideAnswers } from './may-arrive';
 
 /**
  * One run of the fixed point. `barred` holds the belt-fed infinity chests whose one item a later feed broke in an
@@ -344,13 +344,17 @@ export function solveFlows(
     }
 
     let asked: { changes: number; may: ReturnType<typeof mayArrive> } | undefined;
+    const lane_answers = [...applied.keys()].some(key => key.startsWith("lane-item:"));
+    let answers_stop = false;
     /** What may still arrive, as long as nothing changed since it was last asked */
     const may = () => {
-        if (asked?.changes !== changes) asked = { changes, may: mayArrive(ctx, {
+        if (asked?.changes === changes) return asked.may;
+        const known = {
             hints, drilled, sourceItems, carried,
             undecided: new Set(world.entities.flatMap(e => e.prototype === "furnace" && !recipe.has(e.entity_number) ? [e.entity_number] : [])),
             unsettled: new Map(belt_chests.filter(n => !latched.has(n) && !itemless.has(n)).map(n => [n, chest.get(n) ?? new ItemSet()])),
-        }) };
+        };
+        asked = { changes, may: lane_answers ? mayArriveBesideAnswers(ctx, known, dropping, answers_stop) : mayArrive(ctx, known) };
         return asked.may;
     };
     const fillChests = () => {
@@ -448,6 +452,12 @@ export function solveFlows(
             && !inserters.some(ins => ins.sink?.target === "chest" && ins.sink.entity_number === n && waitsOnChest(ins)));
         for (const n of ready) { settled_stated.add(n); changes += 1; }
     };
+    /** From here on an answered lane keeps out what only may come to it. All that holds either way is decided by now. */
+    const stopAtAnswers = () => {
+        if (!lane_answers || answers_stop) return;
+        answers_stop = true;
+        changes += 1;
+    };
     /** Breaks loops of stated chests first, so that infinity chests inside or after them can still settle with an item */
     const settleTheRest = () => {
         const loop = sourceLoopStated(stated_chests, settled_stated, stated_reaches);
@@ -456,7 +466,7 @@ export function solveFlows(
         for (const n of belt_chests) if (!latched.has(n) && !itemless.has(n)) { itemless.add(n); changes += 1; }
     };
     // Each step starts only when the ones before it find nothing more, and after any change the first one runs again.
-    const steps = [fillChests, dropOntoBelts, useFilters, decideByInput, settleBeltChests, decideByOutput, settleStatedChests, settleTheRest];
+    const steps = [fillChests, dropOntoBelts, useFilters, decideByInput, settleBeltChests, decideByOutput, settleStatedChests, stopAtAnswers, settleTheRest];
     while (steps.some(step => {
         const before = changes;
         step();
@@ -563,8 +573,8 @@ export function solveFlows(
                 if (!hand?.size) continue;
                 for (const item of hand) walkLane(piece, l, new Set(), key => {
                     possible_drops.set(key, (possible_drops.get(key) ?? new ItemSet()).add(item));
-                    // beside a known drop, a lane that a held-back item may come to is asked
-                    if (held_back.has(ins.n) && dropped.get(key)?.size) grow(dropped.get(key)!, [item]);
+                    // beside a known drop, a lane is asked where a held-back item may come to it, or more than the inserter dropped first
+                    if ((held_back.has(ins.n) || dropping.has(ins.n)) && dropped.get(key)?.size) grow(dropped.get(key)!, [item]);
                 }, item);
             }
         }

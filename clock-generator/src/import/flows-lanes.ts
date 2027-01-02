@@ -121,7 +121,7 @@ export interface FlowsSolveContext {
     fuel_takers: ReadonlyMap<number, { piece: number; fuels: ItemRef[] }[]>;
     machineFuels: (entity_number: number, machine_name: string) => readonly ItemRef[];
     /** Follows a lane downstream: to both outputs of a splitter, or with an item only to those that the splitter's filter lets it to */
-    walkLane: (piece: BeltPiece, lane: number, seen: Set<string>, visit: (key: string, piece: BeltPiece) => void | false, item?: ItemRef) => void;
+    walkLane: (piece: BeltPiece, lane: number, seen: Set<string>, visit: (key: string, piece: BeltPiece, lane: number) => void | false, item?: ItemRef) => void;
     outside_paths: ReadonlySet<string>;
     unproven_lanes: ReadonlySet<string>;
     /** In a section, the only lanes that may be settled without their question */
@@ -135,6 +135,8 @@ export interface FlowsSolveContext {
     fillsChest: (n: number) => boolean;
     /** The belt pieces that an inserter's drop of this item comes to and that another inserter takes from: of both lanes where its lane is not known */
     dropPieces: (inserter: number, item: ItemRef) => ReadonlySet<number>;
+    /** The same, without a lane that has an answer and what follows it */
+    dropPiecesToAnswers: (inserter: number, item: ItemRef) => ReadonlySet<number>;
     /** What a furnace makes of an item, a set for each recipe */
     smeltsTo: (machine: string, item: ItemRef) => readonly ItemSet[];
     /** Whether a recipe of a machine makes an item */
@@ -450,7 +452,7 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
                     items = new ItemSet([loader_item]);
                     source = "takers";
                     fills.set(key, loader_item);
-                } else if (other_answer !== undefined && !waiting && (takers.size !== 1 || filtered_silo || other_wired) && !(other_answer === null && takers.size === 0)) {
+                } else if (other_answer !== undefined && !waiting && possible.size === 0 && (takers.size !== 1 || filtered_silo || other_wired) && !(other_answer === null && takers.size === 0)) {
                     // Nothing drops onto the line and the other lane is answered. One item left fills this lane, none leaves it
                     // empty; with more left it is asked with every item, as both lanes can hold the same one. An empty other
                     // lane of a line with no candidates says nothing of this one: it stays asked.

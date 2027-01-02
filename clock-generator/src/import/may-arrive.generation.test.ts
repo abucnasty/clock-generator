@@ -1,6 +1,6 @@
 /**
  * Two furnaces exchanging plates through unfiltered inserters make no automatic recipe guess;
- * stating both recipes restores the exact clock as before.
+ * stating both recipes restores the exact clock as before. So does an answer for a belt that two ores may come to.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -94,5 +94,39 @@ describe("mutual furnaces with stated recipes keep their clock", () => {
         if (build.kind !== "build") throw new Error(build.problem);
         const config = ConfigSchema.parse(pasteConfigOf(build, setpoint));
         expect(summaryOf(generateClockAlternatives(config, { logger: quiet }))).toMatchObject(expected);
+    });
+});
+
+describe("a belt that two ores may come to, with an answer", () => {
+    it("keeps its clock, whatever the numbers of the inserters", () => {
+        const answers = { "lane-item:50:1": itemRef("iron-ore"), "lane-item:50:2": itemRef("iron-ore") };
+        const setpoint = { item: itemRef("iron-plate"), items_per_second: 0.5, copies: 1 };
+        for (const [iron_in, copper_in, chest_out] of [[12, 14, 16], [16, 14, 12], [14, 12, 16]]) {
+            const text = encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: VERSION, entities: [
+                infChest(1, 1.5, 1.5, ["iron-ore"]),
+                at(iron_in, "stack-inserter", 2.5, 1.5, EAST),
+                infChest(2, 3.5, -0.5, ["copper-ore"]),
+                at(copper_in, "stack-inserter", 3.5, 0.5, SOUTH),
+                at(3, "steel-chest", 3.5, 1.5),
+                at(chest_out, "stack-inserter", 4.5, 1.5, EAST),
+                at(50, "transport-belt", 5.5, 1.5, { direction: 4 }),
+                at(51, "transport-belt", 6.5, 1.5, { direction: 4 }),
+                at(60, "stack-inserter", 6.5, 2.5, SOUTH),
+                at(61, "electric-furnace", 6.5, 4.5),
+                at(62, "stack-inserter", 6.5, 6.5, SOUTH),
+                infChest(63, 6.5, 7.5, [], true),
+            ] } as unknown as FactorioBlueprint });
+            const build = importBlueprint(text, { research: RESEARCH, answers, setpoint }, DATA);
+            if (build.kind !== "build") throw new Error(build.problem);
+            const config = ConfigSchema.parse(pasteConfigOf(build, setpoint));
+            expect(summaryOf(generateClockAlternatives(config, { logger: quiet })), `chest inserter ${chest_out}`).toMatchObject({
+                id: "takt_batches_observed",
+                verdict: "stable",
+                rate: 0.5,
+                window_cycle_ticks: 11520,
+                wake_ups: 0,
+                clock_sha256: "c7b192e1c3b5bfff436ee578c47edb2229690956c225f848e3f6ef0df2ea81fc",
+            });
+        }
     });
 });

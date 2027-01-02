@@ -57,9 +57,10 @@ export function countsForFurnace({ world, furnaceRecipes }: FlowsSolveContext, n
  * What may still arrive while furnaces have no recipe and filters are unused. `inHand` and `atFurnace` only hold a
  * decision back. `hints` gives what a filter says of its source: the solver takes that as what the inserter carries, and
  * it stays. Each question is answered for the state at hand, so the order of the inserters has no part in it.
+ * An answer says what is on its lane: what an inserter that `stops` there only may bring does not come to it.
  */
-export function mayArrive(ctx: FlowsSolveContext, known: Known) {
-    const { world, inserters, smeltsTo, couldMake, whitelist, fillsChest, dropPieces, downstream, outside_paths, unproven_lanes, line_of_piece } = ctx;
+export function mayArrive(ctx: FlowsSolveContext, known: Known, stops: (ins: FlowInserter) => boolean = () => false) {
+    const { world, inserters, smeltsTo, couldMake, whitelist, fillsChest, dropPieces, dropPiecesToAnswers, downstream, outside_paths, unproven_lanes, line_of_piece } = ctx;
     const { undecided, unsettled, hints, drilled, sourceItems, carried } = known;
 
     const sourceOf = (ins: FlowInserter): number => ins.source?.entity_number ?? 0;
@@ -103,7 +104,7 @@ export function mayArrive(ctx: FlowsSolveContext, known: Known) {
             const n = ins.sink.entity_number, names = naming.has(ins.n);
             for (const item of carried(ins, names ? whitelist(ins.n) : given(ins, { at })) ?? []) {
                 const mark = names || first(ins)?.has(item) ? 0n : at.get(sourceOf(ins))?.get(item) ?? 0n;
-                if (ins.sink.target === "belt") for (const piece of dropPieces(ins.n, item)) bring(piece, item, mark);
+                if (ins.sink.target === "belt") for (const piece of (stops(ins) ? dropPiecesToAnswers : dropPieces)(ins.n, item)) bring(piece, item, mark);
                 else if (fillsChest(n) || unsettled.has(n)) bring(n, item, mark);
                 else if (undecided.has(n) && countsForFurnace(ctx, n, item)) offer(n, item, mark);
             }
@@ -152,13 +153,24 @@ export function mayArrive(ctx: FlowsSolveContext, known: Known) {
     /** What may arrive: also what the filters name whose source gets nothing for sure. A mark has the furnaces without which the item does not come. */
     const named = onDemand(() => spread({ naming: naming(), make }));
 
+    /** What an inserter may still carry */
+    const inHand = (ins: FlowInserter): ItemSet => carried(ins, given(ins, named())) ?? new ItemSet();
+    /** What may still be offered to a furnace with no recipe. What only comes through the furnace itself does not count: it needs something else first. */
+    const atFurnace = (n: number): ItemSet => {
+        const items = [...(named().offered.get(n) ?? [])];
+        return new ItemSet((items.length < 2 ? items : items.filter(([, mark]) => (mark & bits.get(n)!) === 0n)).map(([item]) => item));
+    };
+
     return {
-        /** What an inserter may still carry */
-        inHand: (ins: FlowInserter): ItemSet => carried(ins, given(ins, named())) ?? new ItemSet(),
-        /** What may still be offered to a furnace with no recipe. What only comes through the furnace itself does not count: it needs something else first. */
-        atFurnace: (n: number): ItemSet => {
-            const items = [...(named().offered.get(n) ?? [])];
-            return new ItemSet((items.length < 2 ? items : items.filter(([, mark]) => (mark & bits.get(n)!) === 0n)).map(([item]) => item));
+        inHand,
+        atFurnace,
+        /** Whether an inserter brings one item and no other, and surely: from its source, or from furnaces that each surely get one input */
+        bringsOne: (ins: FlowInserter): boolean => {
+            const [item, second] = inHand(ins);
+            if (item === undefined || second !== undefined) return false;
+            if (given(ins, sure())?.has(item)) return true;
+            const mark = named().at.get(sourceOf(ins))?.get(item) ?? 0n;
+            return mark !== 0n && [...bits].every(([n, bit]) => (mark & bit) === 0n || (sure().offered.has(n) && atFurnace(n).size === 1));
         },
         /**
          * What the filters say that can be used as a hint now. A filter speaks only where all that may arrive at its source
@@ -181,4 +193,24 @@ export function mayArrive(ctx: FlowsSolveContext, known: Known) {
             return next;
         },
     };
+}
+
+/**
+ * What may still arrive where lanes have answers. With `stop` an answered lane keeps out what only may come to it. What
+ * surely comes still counts beside the answer: what an inserter in `dropping` has dropped, and what one is sure to bring
+ * and brings alone. Without `stop` the answers keep nothing out, and a filter speaks only if it says the same either way.
+ */
+export function mayArriveBesideAnswers(ctx: FlowsSolveContext, known: Known, dropping: ReadonlySet<number>, stop: boolean): ReturnType<typeof mayArrive> {
+    const surely = mayArrive(ctx, known, ins => !dropping.has(ins.n));
+    const stopped = mayArrive(ctx, known, ins => !dropping.has(ins.n) && !surely.bringsOne(ins));
+    if (stop) return stopped;
+    const all = mayArrive(ctx, known);
+    const hints = () => {
+        const others = stopped.hints();
+        return new Map([...all.hints()].filter(([n, says]) => {
+            const other = others.get(n);
+            return other?.size === says.size && [...says].every(item => other.has(item));
+        }));
+    };
+    return { ...all, hints };
 }

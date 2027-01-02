@@ -690,6 +690,65 @@ function burnerFurnaceOnBelt(furnace: string, ore: boolean, coal: "directly" | "
     ];
 }
 
+/** What a belt is fed from: a steel chest that two ores come to, or a furnace that the two ores come to */
+type OpenFeed = "chest" | "furnace";
+
+/**
+ * An open feed puts something on a belt (piece 50), from there over nothing, a splitter or the side of a second belt
+ * (piece 60, and 70 at the splitter's other output) to a furnace.
+ */
+function openFeedToFurnace(feed: OpenFeed, way: "straight" | "splitter" | "side load", ids: readonly number[]): RawEntity[] {
+    const [iron_in, copper_in, feed_out] = ids;
+    const row = (first: number, xs: readonly number[], y: number): RawEntity[] => xs.map((x, i) => at(first + i, "transport-belt", x, y, { direction: 4 }));
+    const furnaceAt = (x: number, y: number, arm: RawEntity[]): RawEntity[] => [...arm, at(40, "electric-furnace", x, y)];
+    const wide = feed === "furnace" ? 1 : 0;
+    return [
+        infChest(1, 1.5 - wide, 1.5, ["iron-ore"]),
+        at(iron_in, "stack-inserter", 2.5 - wide, 1.5, EAST),
+        infChest(2, 3.5, -0.5 - wide, ["copper-ore"]),
+        at(copper_in, "stack-inserter", 3.5, 0.5 - wide, SOUTH),
+        at(3, feed === "chest" ? "steel-chest" : "electric-furnace", 3.5, 1.5),
+        at(feed_out, "stack-inserter", 4.5 + wide, 1.5, EAST),
+        ...row(50, [5.5 + wide, 6.5 + wide], 1.5),
+        ...(way === "straight" ? [
+            ...furnaceAt(6.5 + wide, 4.5, [at(41, "stack-inserter", 6.5 + wide, 2.5, SOUTH)]),
+            at(42, "stack-inserter", 6.5 + wide, 6.5, SOUTH),
+            infChest(43, 6.5 + wide, 7.5, [], true),
+        ] : way === "splitter" ? [
+            at(55, "splitter", 7.5 + wide, 2, { direction: 4 }),
+            ...row(60, [8.5, 9.5, 10.5].map(x => x + wide), 1.5),
+            ...row(70, [8.5, 9.5, 10.5].map(x => x + wide), 2.5),
+            ...furnaceAt(10.5 + wide, -1.5, [at(41, "stack-inserter", 10.5 + wide, 0.5, NORTH)]),
+            at(42, "stack-inserter", 10.5 + wide, -3.5, NORTH),
+            infChest(43, 10.5 + wide, -4.5, [], true),
+        ] : [
+            ...[0.5, 1.5, 2.5, 3.5].map((y, i) => at(60 + i, "transport-belt", 7.5 + wide, y, { direction: 8 })),
+            ...furnaceAt(10.5 + wide, 3.5, [at(41, "stack-inserter", 8.5 + wide, 3.5, EAST)]),
+            at(42, "stack-inserter", 12.5 + wide, 3.5, EAST),
+            infChest(43, 13.5 + wide, 3.5, [], true),
+        ]),
+    ];
+}
+
+/** Iron ore and copper plates, each from its own chest, on one lane of a belt, and an unfiltered inserter that takes both on to a second belt (piece 60) with a furnace. */
+function twoKnownItemsOnward(ids: readonly number[]): RawEntity[] {
+    const [ore_in, plates_in, onward] = ids;
+    return [
+        at(20, "steel-chest", -0.5, 1.5),
+        ...[0.5, 1.5, 2.5, 3.5, 4.5].map((x, i) => at(50 + i, "transport-belt", x, 1.5, { direction: 4 })),
+        infChest(1, 1.5, -0.5, ["iron-ore"]),
+        at(ore_in, "stack-inserter", 1.5, 0.5, SOUTH),
+        infChest(2, 2.5, -0.5, ["copper-plate"]),
+        at(plates_in, "stack-inserter", 2.5, 0.5, SOUTH),
+        at(onward, "stack-inserter", 4.5, 2.5, SOUTH),
+        ...[4.5, 5.5, 6.5].map((x, i) => at(60 + i, "transport-belt", x, 3.5, { direction: 4 })),
+        at(41, "stack-inserter", 6.5, 4.5, SOUTH),
+        at(40, "electric-furnace", 6.5, 6.5),
+        at(42, "stack-inserter", 6.5, 8.5, SOUTH),
+        infChest(43, 6.5, 9.5, [], true),
+    ];
+}
+
 describe("may-arrive guards on early import decisions", () => {
     interface OrderCase {
         name: string;
@@ -1333,5 +1392,82 @@ describe("may-arrive guards on early import decisions", () => {
         expect(recipesOf(stated)).toEqual([...expected_stated]);
         expect(stated.questions).toEqual([]);
         checkPasses(stated, setpoint_item, rate);
+    });
+});
+
+describe("a lane that has an answer", () => {
+    type LaneAnswers = Readonly<Record<string, string | null>>;
+    const answersOf = (lanes: LaneAnswers): NonNullable<ImportInputs["answers"]> =>
+        Object.fromEntries(Object.entries(lanes).map(([lane, item]) => [`lane-item:${lane}`, item === null ? null : itemRef(item)]));
+    const both = (piece: number, item: string): LaneAnswers => ({ [`${piece}:1`]: item, [`${piece}:2`]: item });
+    const asked = (build: ImportBuild): string[] => build.questions.map(q => q.key.replace("lane-item:", "")).sort();
+
+    describe.each([["chest", "iron-ore", "copper-ore"], ["furnace", "iron-plate", "iron-ore"]] as const)("behind a %s that could give several items", (feed, one, other) => {
+        const product = { "iron-ore": "iron-plate", "copper-ore": "copper-plate", "iron-plate": "steel-plate" } as const;
+        it.each<[string, "straight" | "splitter" | "side load", LaneAnswers, typeof one | typeof other, readonly string[]]>([
+            ["both lanes", "straight", both(50, one), one, []],
+            ["both lanes, the other item", "straight", both(50, other), other, []],
+            ["one lane, the other one empty", "straight", { "50:1": one, "50:2": null }, one, []],
+            ["the other lane, and this one empty", "straight", { "50:1": null, "50:2": one }, one, []],
+            ["the belt before a splitter", "splitter", both(50, one), one, []],
+            ["the belt after a splitter", "splitter", both(60, one), one, ["50:1", "50:2"]],
+            ["the belts on both sides of a splitter", "splitter", { ...both(50, one), ...both(60, one), ...both(70, one) }, one, []],
+            ["the belt before a side load", "side load", both(50, one), one, []],
+        ])("holds only its answer: %s", (_, way, lanes, item, questions) => {
+            for (const ids of permute([12, 14, 16])) {
+                const build = importOf(openFeedToFurnace(feed, way, ids), { answers: answersOf(lanes) });
+                expect(recipesOf(build), ids.join()).toEqual([product[item]]);
+                expect(asked(build), ids.join()).toEqual(questions);
+                checkPasses(build, product[item], 0.05);
+            }
+        });
+    });
+
+    it("leaves the other lane asked while something may still come to it", () => {
+        for (const ids of permute([12, 14, 16])) {
+            const build = importOf(openFeedToFurnace("chest", "straight", ids), { answers: answersOf({ "50:1": "iron-ore" }) });
+            expect(recipesOf(build), ids.join()).toEqual([]);
+            expect(asked(build), ids.join()).toEqual(["50:2"]);
+        }
+    });
+
+    it.each([["copper-ore", "copper-plate"], ["iron-plate", "steel-plate"]])("holds only its answer between two filters in a row: %s", (item, product) => {
+        for (const ids of permute([1, 2, 3, 4, 5])) {
+            const build = importOf(twoFiltersInRow(ids, "furnace"), { answers: answersOf(both(45, item)) });
+            expect(recipesOf(build), ids.join()).toEqual([product]);
+            checkPasses(build, product, 0.05);
+        }
+    });
+
+    it("asks for the next belt where its answer lets a filter further on name more items", () => {
+        // without the answer only iron ore could reach the last chest; with it the middle chest gets nothing, and the filter behind it speaks for that chest
+        for (const ids of permute([21, 22, 23, 24, 25])) {
+            const [onto_first, out_of_first, chest_to_chest, ore_in, onto_second] = ids;
+            const build = importOf([
+                at(20, "steel-chest", -0.5, 1.5),
+                ...[0.5, 1.5, 2.5].map((x, i) => at(1 + i, "transport-belt", x, 1.5, { direction: 4 })),
+                infChest(15, 1.5, -0.5, ["copper-plate", "iron-ore"]),
+                at(onto_first, "stack-inserter", 1.5, 0.5, SOUTH),
+                at(out_of_first, "stack-inserter", 3.5, 1.5, { ...EAST, ...whitelist("stone", "iron-ore") }),
+                at(5, "steel-chest", 4.5, 1.5),
+                at(chest_to_chest, "stack-inserter", 5.5, 1.5, { ...EAST, ...whitelist("stone", "copper-plate") }),
+                at(7, "steel-chest", 6.5, 1.5),
+                infChest(17, 6.5, -0.5, ["iron-ore"]),
+                at(ore_in, "stack-inserter", 6.5, 0.5, SOUTH),
+                at(onto_second, "stack-inserter", 7.5, 1.5, EAST),
+                ...[8.5, 9.5, 10.5].map((x, i) => at(9 + i, "transport-belt", x, 1.5, { direction: 4 })),
+                at(12, "stack-inserter", 10.5, 2.5, { ...SOUTH, ...whitelist("copper-plate") }),
+                infChest(13, 10.5, 3.5, [], true),
+            ], { answers: answersOf({ "1:1": null, "1:2": "copper-plate" }) });
+            expect(asked(build), ids.join()).toContain("9:2");
+        }
+    });
+
+    it.each(["iron-ore", "copper-plate"])("still lets on what surely comes to it beside the answer %s", item => {
+        for (const ids of permute([12, 14, 16])) {
+            const build = importOf(twoKnownItemsOnward(ids), { answers: answersOf({ "50:2": item }) });
+            expect(recipesOf(build), ids.join()).toEqual([]);
+            expect(asked(build), ids.join()).toEqual(["60:1", "60:2"]);
+        }
     });
 });
