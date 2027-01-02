@@ -33,6 +33,7 @@ export function outputCycleIndex(cycles: OutputCycles | null, tick: number): num
 
 type CycleClock = Pick<ClockAlternativeView, 'cycleTicks' | 'simulationDurationTicks' | 'roundedWindowCycleTicks'> & {
     counts?: ClockAlternativeView['counts'];
+    assessment?: Pick<ClockAlternativeView['assessment'], 'product_kind'>;
 };
 
 interface ClockOutputCycleSummary {
@@ -75,7 +76,7 @@ export function outputCycleView(
     const clamped_tick = Math.max(0, Math.min(Math.max(1, Math.ceil(a.period)) - 1, Math.floor(tick)));
     const index = outputCycleIndex(model, clamped_tick);
     const span = outputCycleAt(model, index) ?? { start: 0, end: a.period, partial: false };
-    const start = Math.floor(span.start);
+    const start = Math.ceil(span.start);
     const end = Math.max(start + 1, Math.ceil(span.end));
     const last_tick = end - 1;
     const ticks_label = start === last_tick ? `tick ${start}` : `ticks ${start}–${last_tick}`;
@@ -91,12 +92,15 @@ export function outputCycleView(
         }
     }
 
+    const is_fluid = clock_a.assessment?.product_kind === 'fluid';
     const swings_kind = clock_a.counts === 'destroyed' ? 'input swings' : 'output swings';
     const explanation = a.count === 1
         ? compare_note
             ? 'This clock’s whole period is one output cycle.'
             : 'This clock’s whole period is one output cycle, so this view matches Enable windows.'
-        : `The enable windows from one group of ${swings_kind} to the next. Move the tick to see another output cycle.`;
+        : is_fluid
+            ? 'The enable windows for one output cycle of the period. Move the tick to see another output cycle.'
+            : `The enable windows from one group of ${swings_kind} to the next. Move the tick to see another output cycle.`;
 
     return { index, count: a.count, domain: { start, end }, ticks_label, readout, explanation, compare_note };
 }
