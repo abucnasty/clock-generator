@@ -20,10 +20,10 @@ import { encodeBlueprintFileBrowser } from 'clock-generator/browser';
 import { ORDINARY_MODEL_VERSION } from 'clock-generator/light';
 import { readCommittedJson } from 'clock-generator/committed-data';
 import { atOnce } from './at-once.ts';
+import { FURNACE_CONDITIONAL_LAYOUT_BUILD, FURNACE_LAYOUT_BUILD, SCRAP_LAYOUT_BUILD } from './browser-builds.ts';
 import { BROWSER_STEPS, BUILT, DEV, readPart, stepsOfPart } from './browser-steps.ts';
 
-// one machine and two inserters, so quick, and its generation runs the as-built check that read process.env
-// (automation science's does not reach it)
+// runs the as-built check that read process.env (automation science's does not reach it)
 const EXAMPLE = /^Logistic science pack/;
 const TIMEOUT_MS = 60_000;
 
@@ -71,33 +71,41 @@ const settle = page => page.evaluate(() => new Promise(resolve => requestAnimati
 
 /**
  * Waits until an import has replaced the build: a new message (`[data-message]`, remounted for each message, never the
- * announcer) that starts with `text`, no dialog open, `#target-item` matching `target`, no "Updating production…",
- * then two frames. An example and a file are read and parsed after the click returns, so a click before this lands
- * on the build that was there before. Throws at once on a new error message, or with `noDialog` on any dialog, instead
- * of waiting out the timeout.
+ * announcer) that starts with one of `texts`, no dialog open, `#target-item` matching `target`, no
+ * "Updating production…", then two frames. An example and a file are read and parsed after the click returns, so a
+ * click before this lands on the build that was there before. Throws at once on a new error message, or with
+ * `noDialog` on any dialog, instead of waiting out the timeout.
  */
-async function waitForImport(page, before, text, target, what, noDialog) {
-    const outcome = await page.waitForFunction(({ before, text, source, flags, noDialog }) => {
+async function waitForImport(page, before, texts, target, what, noDialog) {
+    const outcome = await page.waitForFunction(({ before, texts, source, flags, noDialog }) => {
         const message = document.querySelector('[data-message]');
         const fresh = message && message !== before ? message : null;
         if (fresh?.querySelector('.MuiAlert-colorError')) return { error: fresh.textContent };
         const dialog = document.querySelector('[role="dialog"]');
         if (noDialog && dialog) return { error: `a dialog opened: ${dialog.textContent?.slice(0, 160)}` };
-        return !!fresh && fresh.textContent.startsWith(text) && !dialog
+        return !!fresh && texts.some(text => fresh.textContent.startsWith(text)) && !dialog
             && new RegExp(source, flags).test(document.getElementById('target-item')?.value ?? '')
-            && !document.body.textContent.includes('Updating production…') && { error: null };
-    }, { before, text, source: target.source, flags: target.flags, noDialog });
+            && !document.body.textContent.includes('Updating production…')
+            && document.getElementById('workflow-block-reason')?.textContent?.trim() !== 'Updating…' && { error: null };
+    }, { before, texts, source: target.source, flags: target.flags, noDialog });
     const { error } = await outcome.jsonValue();
     if (error !== null) throw new Error(`${what} failed: ${error}`);
     await settle(page);
 }
 
-/** Opens the example named by `example` (a pattern of its button, which also matches its setpoint item) and waits until it is the build */
+/** Opens the example named by `example` in the Layout view (a pattern of its button, which also matches its setpoint item) and waits until it is the build */
 async function pickExample(page, example) {
     const before = await page.$('[data-message]');
     await page.getByRole('button', { name: 'Try an example' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: example }).click();
-    await waitForImport(page, before, 'Example loaded: ', example, `loading the example ${example}`, false);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: example }).waitFor();
+    const layoutRadio = dialog.getByRole('radio', { name: 'Layout view' });
+    if (await layoutRadio.count() > 0) {
+        await layoutRadio.click();
+        await layoutRadio.and(page.locator(':checked')).waitFor();
+    }
+    await dialog.getByRole('button', { name: example }).click();
+    await waitForImport(page, before, ['Example loaded: ', 'Opened as a new build.'], example, `loading the example ${example}`, false);
 }
 
 /** Opens `value` as the build file `name` and waits until it is the build (its setpoint item matches `target`), then shows Configure */
@@ -110,7 +118,7 @@ async function importBuildFile(page, name, value, target) {
         mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify(value)),
     });
-    await waitForImport(page, before, 'Build file opened.', target, `opening ${name}`, true);
+    await waitForImport(page, before, ['Build file opened.', 'Opened as a new build.'], target, `opening ${name}`, true);
     await ensureToggle(page, page.getByRole('button', { name: 'Configure', exact: true }), 'aria-pressed', 'true');
 }
 
@@ -151,6 +159,7 @@ async function pageState(page) {
                     message: document.querySelector('[data-message]')?.textContent?.trim() ?? null,
                     advancedExpanded: advanced?.getAttribute('aria-expanded') ?? null,
                     listPressed: attribute('button[aria-label="List view"]', 'aria-pressed'),
+                    layoutView: [...document.querySelectorAll('[aria-label="How the build is shown"] button')].find(button => button.getAttribute('aria-pressed') === 'true')?.textContent?.trim() ?? null,
                 };
             }),
             new Promise(resolve => { timer = setTimeout(() => resolve('no answer within 2 s'), 2_000); }),
@@ -394,15 +403,6 @@ async function repairOutputFocusAt(browser, url) {
         belts: [],
     };
 
-    const scrapConfig = {
-        format: 2,
-        setpoint: { item: { name: 'scrap', quality: 'normal' }, items_per_second: 0.5, copies: 1, counts: 'destroyed' },
-        machines: [{ id: 1, recipe: { name: 'scrap-recycling', quality: 'normal' }, crafting_speed: 0.5, productivity: 300, prototype: 'recycler', result_target: { type: 'chest', id: 1 } }],
-        chests: [{ id: 1, type: 'infinity-chest', remove_unfiltered_items: true }],
-        inserters: [],
-        belts: [],
-    };
-
     try {
         await page.goto(url);
 
@@ -481,9 +481,30 @@ async function repairOutputFocusAt(browser, url) {
             });
         }
 
-        // Twelve direct outputs exercise the fully visible result card and per-machine output details.
-        await importBuildFile(page, 'scrap-direct-outputs.json', scrapConfig, /^Scrap$/);
-        await ensureToggle(page, page.getByRole('button', { name: 'Diagram view' }), 'aria-pressed', 'true');
+        if (errors.length > 0) throw new Error(errors.join('\n'));
+    } catch (error) {
+        errors.push(await failure(page, error));
+    } finally {
+        await page.close();
+    }
+    return errors;
+}
+
+/** Twelve direct scrap recycling outputs in the Layout view's fullscreen Flow Diagram: fully visible card and per-machine rates. */
+async function scrapDirectOutputsAt(browser, url) {
+    const errors = [];
+    const page = await browser.newPage();
+    page.setDefaultTimeout(TIMEOUT_MS);
+    page.on('pageerror', (error) => errors.push(`page: ${error.message}`));
+    page.on('console', (message) => {
+        if (message.type() === 'error') {
+            errors.push(`${message.worker() ? 'worker' : 'page'} console: ${message.text()}`);
+        }
+    });
+    try {
+        await page.goto(url);
+        await importBuildFile(page, 'scrap-direct-outputs.json', SCRAP_LAYOUT_BUILD, /^Scrap$/);
+        await ensureToggle(page, page.locator('[aria-label="How the build is shown"]').getByRole('button', { name: 'Diagram', exact: true }), 'aria-pressed', 'true');
         await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
         const fullscreen = page.getByRole('dialog', { name: 'Flow Diagram' });
         const showRates = fullscreen.getByRole('button', { name: 'Show rates' });
@@ -695,29 +716,14 @@ async function onDefaultSimulator(browser, url, sample, example, server) {
     return errors.map(error => `${sample}: ${error}`);
 }
 
-/** Use the ordinary Open, Check and Generate actions on a furnace whose third inserter supplies coal. */
+/** Use the ordinary Open, Check and Generate actions on a Layout furnace build whose third inserter supplies coal. */
 async function checkFurnace(browser, url) {
     const page = await browser.newPage();
     page.setDefaultTimeout(TIMEOUT_MS);
-    const config = {
-        format: 2, setpoint: {item: { name: 'iron-plate', quality: 'normal' }, items_per_second: 0.3, copies: 1},
-        machines: [{id: 1, recipe: { name: 'iron-plate', quality: 'normal' }, productivity: 0, crafting_speed: 2, prototype: 'steel-furnace'}],
-        inserters: [
-            {id: 1, source: {type: 'belt', id: 1}, sink: {type: 'machine', id: 1}, stack_size: 1},
-            {id: 2, source: {type: 'machine', id: 1}, sink: {type: 'belt', id: 2}, stack_size: 1},
-            {id: 3, source: {type: 'belt', id: 3}, sink: {type: 'machine', id: 1}, stack_size: 1},
-        ],
-        belts: ['iron-ore', 'iron-plate', 'coal'].map(name => ({ name, quality: 'normal' })).map((ingredient, i) => ({
-            id: i + 1, type: 'transport-belt',
-            // the plate belt is dropped onto, on both lanes; ore and coal are taken from lane 1, beside an empty lane 2
-            lanes: i === 1 ? [{ingredient, stack_size: 1}, {ingredient, stack_size: 1}]
-                : [{ingredient, stack_size: 1, lane_end: {kind: 'infinite'}}, {ingredient: null, stack_size: 1}],
-        })), chests: [],
-    };
     const open = build => importBuildFile(page, 'furnace.json', build, /^Iron plate$/);
     try {
         await page.goto(url);
-        await open(config);
+        await open(FURNACE_LAYOUT_BUILD);
         await page.getByRole('button', {name: 'Check only', exact: true}).click();
         await page.getByText('Check passed', {exact: true}).first().waitFor();
         await page.getByRole('button', {name: 'Generate', exact: true}).click();
@@ -734,11 +740,12 @@ async function checkFurnace(browser, url) {
 
         // A new page cannot show a previously generated clock on a refused build.
         await page.goto(url);
-        await open({...config, inserters: config.inserters.map((hand, i) => i !== 1 ? hand : {...hand,
-            overrides: {enable_control: {mode: 'CONDITIONAL', rule_set: {operator: 'AND',
-                rules: [{left: {type: 'CONSTANT', value: 1}, operator: '>', right: {type: 'CONSTANT', value: 0}}]}}}})});
+        await open(FURNACE_CONDITIONAL_LAYOUT_BUILD);
         await page.getByRole('button', {name: 'Check only', exact: true}).click();
         await page.getByText('Choose another mode for inserter 2: it uses a Conditional rule. The clock generator cannot clock that yet.').first().waitFor();
+        if (await page.getByRole('button', {name: 'Copy blueprint'}).count()) {
+            throw new Error('a refused build still showed Copy blueprint');
+        }
         console.log('  Checked inferred coal, fuel levels, blueprint activity, and conditional refusal');
         return [];
     } catch (error) {
@@ -1131,7 +1138,7 @@ async function phoneResultsAt(browser, url, viewport) {
         await state('build', async () => {
             await check('A9', 'build', async () => {
                 await fingerTap(page, page.locator('[data-build-toggle]'));
-                await page.locator('svg[aria-label="The layout of the build"]').waitFor({ state: 'visible', timeout: 10_000 });
+                await page.locator('[data-build-dock] [role="application"][aria-label="The layout of the build"]').waitFor({ state: 'visible', timeout: 10_000 });
                 await settle(page);
                 const out = await page.evaluate(() => {
                     const problems = [];
@@ -1144,8 +1151,8 @@ async function phoneResultsAt(browser, url, viewport) {
                     if (dock.height < 240) problems.push(`the build is ${dock.height.toFixed(0)} px tall`);
                     if (dock.width < window.innerWidth - 32) problems.push(`the build is ${dock.width.toFixed(0)} px wide`);
                     if (dock.top < rows.bottom - 0.5) problems.push('the build does not stand below the timeline');
-                    const svg = document.querySelector('svg[aria-label="The layout of the build"]').getBoundingClientRect();
-                    if (svg.height < 150) problems.push(`the layout picture is ${svg.height.toFixed(0)} px tall`);
+                    const picture = document.querySelector('[data-build-dock] [role="application"][aria-label="The layout of the build"]').getBoundingClientRect();
+                    if (picture.height < 150) problems.push(`the layout picture is ${picture.height.toFixed(0)} px tall`);
                     return problems;
                 });
                 return out;
@@ -1357,6 +1364,7 @@ const RUNS = new Map([
     ['Check and generate the furnace', checkFurnace],
     ['The result text names the cold start', coldStartTextAt],
     ['Repair the output route with focus preserved', repairOutputFocusAt],
+    ['The Flow Diagram shows all twelve scrap direct outputs without scrolling', scrapDirectOutputsAt],
     ['Turn the cold start switch on and off', coldStartSwitchAt],
     ['A pasted blueprint opens in the Layout view, and its setpoint fits at 900 and 390 px', pasteOpensInLayoutAt],
     ['A missing simulator shows its error and no result', unavailableSimulator],

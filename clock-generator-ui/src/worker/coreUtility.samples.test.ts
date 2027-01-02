@@ -1,11 +1,9 @@
 import { referenceMessage } from '../test/ordinaryReference';
-import utilitySample from 'clock-generator/resources/config-samples/science/utility/utility-120.json?raw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Config } from 'clock-generator/browser';
 import { generationReference, versionFree } from '../test/generationReference';
 import { generate } from '../test/coreGeneration';
 import { core_assets as core } from '../test/coreWasm';
-import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
+import { workerReferenceExample } from '../test/workerReferenceExample';
 import type { CoreTaskCounts } from './coreTally';
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -13,8 +11,8 @@ afterEach(() => { vi.unstubAllGlobals(); });
 const sum = (counts: CoreTaskCounts[], of: (it: CoreTaskCounts) => number) => counts.reduce((total, it) => total + of(it), 0);
 
 describe('generation through the WebAssembly simulator', () => {
-    // the example as the page sends it: read into the form, and the build made from the form
-    const utility = formDataToConfig(configToFormData(JSON.parse(utilitySample) as Config));
+    // the example as the page opens it in the Layout view and sends it to the worker
+    const utility = workerReferenceExample('utility');
 
     it('utility science 120: the preserved worker results, with runs the core answered, and its job opened again after the generation ends', async () => {
         const expected = versionFree(generationReference('utility'));
