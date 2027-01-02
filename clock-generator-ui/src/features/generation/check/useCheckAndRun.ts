@@ -5,7 +5,7 @@ import type { RecipeRef, SetpointOutput } from 'clock-generator/light';
 import { isFluidSetpoint } from '@/utils/fluids';
 import { minedItemNamesOf } from '@/utils/minedItems';
 import { countsOf } from '@/utils/targetCounts';
-import { rateMaxOf, resultComesBack } from '@/utils/targetRateLimit';
+import { rateLimitStatusOf, rateMaxOf, resultComesBack } from '@/utils/targetRateLimit';
 import { buildValidationIssues, isRefused, refusedInserterIdsOf } from '@/utils/buildValidation';
 import { barNoteOf, focusBarNote, focusProblemTarget, PROBLEM_TEXT, problemsOf } from '@/utils/firstProblem';
 import type { FocusTarget, Problem } from '@/utils/firstProblem';
@@ -136,12 +136,47 @@ export function useCheckAndRun({
     const machines_with_return = useMemo(() => config.machines.map(machine => ({ ...machine,
         comes_back: resultComesBack(machine, config.inserters, config.setpoint.item) })), [config.machines, config.inserters, config.setpoint.item]);
     const machines_only_max = useMachinesMax(config.setpoint.item, machines_with_return, target_counts);
+    // Identifies the Layout build on screen apart from items_per_second, so an edit beyond the rate drops any older rate limit before layout-read lands.
+    const layout_build = config._layout?.build;
+    const layout_build_key = useMemo(
+        () => layout_build === undefined ? undefined : JSON.stringify({ ...layout_build, setpoint: { ...layout_build.setpoint, items_per_second: 0 } }),
+        [layout_build],
+    );
+    const [read_layout_key, setReadLayoutKey] = useState<string | null>(null);
+    if (layout_build_key === undefined) {
+        if (read_layout_key !== null) setReadLayoutKey(null);
+    } else if (rows_wait === null && read_layout_key !== layout_build_key) {
+        setReadLayoutKey(layout_build_key);
+    }
     // the engine's own limit, which counts the inserters and belts too, as the check that refuses a target above it does
     const feasible_max = useTargetRateMax(engine_config, is_initialized && rows_wait === null, rate_attempt, config._layout === undefined ? undefined : QUERY_LIMIT_MS, wait_again);
+    const layout_unreadable = config._layout !== undefined && config._layout.read !== null
+        && (config._layout.read.kind !== 'read' || config._layout.read.status !== 'ready');
+    const layout_rows_stale = layout_build_key !== undefined && (
+        layout_unreadable
+        || rows_wait === 'failed'
+        || (rows_wait === 'reading' && read_layout_key !== layout_build_key)
+    );
+    const effective_feasible = useMemo(
+        () => layout_rows_stale ? { max: null, current: false, failed: false } : feasible_max,
+        [layout_rows_stale, feasible_max],
+    );
     // a machine with an unknown recipe might make the target: the most the others make says nothing of the build then
     const has_unknown_recipe = config.machines.some(machine => isUnknownRecipe(machine.recipe, crafting_machines));
-    const machines_max = useMemo(() => has_unknown_recipe ? null : rateMaxOf(machines_only_max, feasible_max, config.setpoint.items_per_second),
-        [has_unknown_recipe, machines_only_max, feasible_max, config.setpoint.items_per_second]);
+    const machines_max = useMemo(() => has_unknown_recipe ? null : rateMaxOf(machines_only_max, effective_feasible, config.setpoint.items_per_second),
+        [has_unknown_recipe, machines_only_max, effective_feasible, config.setpoint.items_per_second]);
+    const rate_limit_status = useMemo(
+        () => rateLimitStatusOf({
+            has_item: Boolean(config.setpoint.item),
+            has_unknown_recipe,
+            items_per_second: config.setpoint.items_per_second,
+            copies: config.setpoint.copies,
+            machines_only_max,
+            feasible: effective_feasible,
+            checking: !layout_unreadable && (rows_wait === 'reading' || (rows_wait === null && (!is_initialized || (!feasible_max.current && !feasible_max.failed)))),
+        }),
+        [config.setpoint.item, config.setpoint.items_per_second, config.setpoint.copies, has_unknown_recipe, machines_only_max, effective_feasible, layout_unreadable, rows_wait, is_initialized, feasible_max],
+    );
     const { destroyedItemNames, eligibleOutputs, configuredOutputs, machineRecipes } = useMemo(() => {
         const inputs = new ItemSet();
         const eligible = new ItemSet();
@@ -450,7 +485,7 @@ export function useCheckAndRun({
         runToResults(withDeeperSearch(config));
     }), [runChecked, offerUndo, updateOverrides, runToResults]);
     return {
-        target_counts, machines_max, destroyedItemNames, eligibleOutputs, fluid_setpoint,
+        target_counts, machines_max, rate_limit_status, destroyedItemNames, eligibleOutputs, fluid_setpoint,
         setpoint_reason, mined_item_names, validation_issues, problems: active_problems, invalid_rate,
         refused_inserter_ids, refused, layout_wait, layout_blocked_reason, layout_read_failed, checking_for, conversion_pending, retireConversion,
         busy, checking, note, primary_action, checked_for_generate,

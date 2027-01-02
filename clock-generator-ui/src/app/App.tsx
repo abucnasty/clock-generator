@@ -540,7 +540,7 @@ function App() {
     ], [developer_tools, toggleDeveloperTools, setTermsAnchor]);
 
     const {
-        target_counts, machines_max, destroyedItemNames, eligibleOutputs, fluid_setpoint,
+        target_counts, machines_max, rate_limit_status, destroyedItemNames, eligibleOutputs, fluid_setpoint,
         setpoint_reason, mined_item_names, validation_issues, problems, invalid_rate,
         refused_inserter_ids, refused, layout_wait, layout_blocked_reason, layout_read_failed, checking_for, conversion_pending, retireConversion,
         busy, checking, note, primary_action, checked_for_generate,
@@ -600,7 +600,7 @@ function App() {
     const configuration_state: ConfigurationState = {
         view, config_view: configView, section, load_notice, config, layout, layout_editor_ref, engine_config, error, generation_recovery, validation,
         check_status, intro_visible, blank_build, build_entry_ref, show_configure_side_layout, show_advanced, advanced_open,
-        library, target_counts, machines_max, item_names_composite, eligible_outputs: eligibleOutputs,
+        library, target_counts, machines_max, rate_limit_status, item_names_composite, eligible_outputs: eligibleOutputs,
         destroyed_item_names: destroyedItemNames, mined_item_names, recipe_names, setpoint_reason,
         checked_coverage, layout_wait, busy, note, input_ends, lane_facts, drill_configs, validation_issues, output_transfers,
         output_generation_issues, output_transfers_loading, conversion_recovery, conversion_pending, refused_inserter_ids,

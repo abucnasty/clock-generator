@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild } from 'clock-generator/browser';
-import { EnableControlMode, itemRef, type SetpointRate } from 'clock-generator/light';
+import { EnableControlMode, itemRef, setValues, type SetpointRate } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
@@ -49,9 +49,14 @@ const gearFast = (items_per_second: SetpointRate): LayoutBuild => {
 
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 let queryGate: ((query: EngineQuery) => Promise<void>) | null = null;
+let queryOverride: ((query: EngineQuery) => Promise<unknown> | undefined) | null = null;
 
 async function queryWorker(query: EngineQuery): Promise<unknown> {
     if (queryGate) await queryGate(query);
+    if (queryOverride) {
+        const overridden = queryOverride(query);
+        if (overridden !== undefined) return overridden;
+    }
     const response = await worker({ type: 'query', requestId: 1, query: structuredClone(query) });
     if (response.type !== 'answer') throw new Error((response as { message: string }).message);
     return structuredClone(response.answer);
@@ -105,6 +110,7 @@ beforeEach(() => {
     sessionStorage.clear();
     window.history.replaceState(null, '', '/');
     queryGate = null;
+    queryOverride = null;
     seen_editor = null;
     blobs.length = 0;
     vi.spyOn(URL, 'createObjectURL').mockImplementation(blob => { blobs.push(blob as Blob); return 'blob:saved'; });
@@ -335,5 +341,115 @@ describe('refused build kept with full storage', () => {
         await click(menu_again.getByLabelText('Remove Old draft'));
         expect(localStorage.getItem(buildKey('draft'))).toBeNull();
         quota.mockRestore();
+    });
+});
+
+describe('highest rate offer waits for the real build limit', () => {
+    /** Machine makes 121.33 gears/s, while its normal bulk inserter brings plates for at most 15 gears/s. */
+    const inserterLimited = (items_per_second: SetpointRate): LayoutBuild => {
+        const fast = withRecord(gear_base, 3, { overrides: { crafting_speed: 60.665 } });
+        return { ...fast, setpoint: { ...fast.setpoint, items_per_second } };
+    };
+    const rateField = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' });
+    const offerButton = () => screen.queryByRole('button', { name: /^Use / });
+
+    it('offers no preliminary machine-only rate while the real limit answer is held, then sets the real limit on click', async () => {
+        let releaseMax!: () => void;
+        let max_held = false;
+        let facts_answered = false;
+        queryGate = async query => {
+            if (query.kind === 'machine-facts') {
+                facts_answered = true;
+            }
+            if (query.kind === 'target-rate-max' && !max_held) {
+                max_held = true;
+                await new Promise<void>(resolve => { releaseMax = resolve; });
+            }
+        };
+        seedLayoutBuild(inserterLimited(300));
+        await openLayoutPage();
+
+        await waitFor(() => {
+            expect(facts_answered).toBe(true);
+            expect(max_held).toBe(true);
+        }, SLOW);
+
+        // Machine facts have already resolved (121.33/s), yet the real limit (15/s) is still held: never offer "Use 121/s".
+        expect(offerButton()).toBeNull();
+        expect(screen.queryByText(/At most 121/)).toBeNull();
+        expect(screen.getByText('Checking rate limit…')).toBeDefined();
+
+        await act(async () => { releaseMax(); });
+        const real_offer = await screen.findByRole('button', { name: 'Use 15/s' }, SLOW);
+        expect(screen.queryByText('Checking rate limit…')).toBeNull();
+        expect(screen.getByText(/At most 15\/s/)).toBeDefined();
+
+        await click(real_offer);
+        expect(rateField().value).toBe('15');
+        expect(savedBuild().setpoint.items_per_second).toBe(15);
+    });
+
+    it('drops the older build limit immediately when the build is edited and offers the newer limit only after it settles', async () => {
+        seedLayoutBuild(inserterLimited(300));
+        const now = await openLayoutPage();
+        expect(await screen.findByRole('button', { name: 'Use 15/s' }, SLOW)).toBeDefined();
+
+        let releaseRead!: () => void;
+        let read_held = false;
+        let releaseNextMax!: () => void;
+        let next_max_held = false;
+        queryGate = async query => {
+            if (query.kind === 'layout-read' && !read_held) {
+                read_held = true;
+                await new Promise<void>(resolve => { releaseRead = resolve; });
+            }
+            if (query.kind === 'target-rate-max' && !next_max_held) {
+                next_max_held = true;
+                await new Promise<void>(resolve => { releaseNextMax = resolve; });
+            }
+        };
+
+        // Halve the input inserter's hand size from 12 to 6 -> new real limit will be 7.5/s.
+        await act(async () => { now().edit(setValues([2], { override_stack_size: 6 })); });
+        await waitFor(() => expect(read_held).toBe(true), SLOW);
+
+        // Older state's 15/s offer must disappear immediately while layout-read is still in flight.
+        expect(offerButton()).toBeNull();
+        expect(screen.queryByText(/At most 15/)).toBeNull();
+        expect(screen.getByText('Checking rate limit…')).toBeDefined();
+
+        await act(async () => { releaseRead(); });
+        await waitFor(() => expect(next_max_held).toBe(true), SLOW);
+        expect(offerButton()).toBeNull();
+        expect(screen.queryByText(/At most 121/)).toBeNull();
+        expect(screen.getByText('Checking rate limit…')).toBeDefined();
+
+        await act(async () => { releaseNextMax(); });
+        const next_offer = await screen.findByRole('button', { name: 'Use 7.5/s' }, SLOW);
+        await click(next_offer);
+        expect(rateField().value).toBe('7.5');
+        expect(savedBuild().setpoint.items_per_second).toBe(7.5);
+    });
+
+    it('says the rate limit could not be checked and offers nothing when target-rate-max fails, and offers nothing when it returns null', async () => {
+        queryOverride = query => query.kind === 'target-rate-max' ? Promise.reject(new Error('rate limit boom')) : undefined;
+        seedLayoutBuild(inserterLimited(300));
+        await openLayoutPage();
+
+        expect(await screen.findByText('The rate limit could not be checked.', {}, SLOW)).toBeDefined();
+        expect(await screen.findByText('The rate limit could not be checked. Press Generate to try again.', {}, SLOW)).toBeDefined();
+        expect(offerButton()).toBeNull();
+        expect(screen.queryByText(/At most 121/)).toBeNull();
+
+        cleanup();
+        queryOverride = query => query.kind === 'target-rate-max' ? Promise.resolve(null) : undefined;
+        seedLayoutBuild(inserterLimited(300));
+        await openLayoutPage();
+
+        // Wait past the 200 ms debounce so target-rate-max has settled with null.
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 350)); });
+        expect(offerButton()).toBeNull();
+        expect(screen.queryByText(/At most 121/)).toBeNull();
+        expect(screen.queryByText('Checking rate limit…')).toBeNull();
     });
 });

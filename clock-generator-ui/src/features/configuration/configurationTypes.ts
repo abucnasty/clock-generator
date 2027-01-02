@@ -20,7 +20,7 @@ import type { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import type { useRegionOrbits } from '@/hooks/useRegionOrbits';
 import type { BuildLibrary } from './library/libraryTypes';
 import type { TargetCounts } from '@/utils/targetCounts';
-import type { rateMaxOf } from '@/utils/targetRateLimit';
+import type { RateLimitStatus, rateMaxOf } from '@/utils/targetRateLimit';
 
 type OutputTransfers = ReturnType<typeof useOutputTransfers>;
 /** The Layout view of an open layout build, as the page moves the user to a place in it */
@@ -57,6 +57,7 @@ export interface ConfigurationState {
     library: BuildLibrary;
     target_counts: TargetCounts;
     machines_max: ReturnType<typeof rateMaxOf>;
+    rate_limit_status?: RateLimitStatus;
     item_names_composite: string[];
     eligible_outputs: ItemRef[];
     destroyed_item_names: ItemRef[];
