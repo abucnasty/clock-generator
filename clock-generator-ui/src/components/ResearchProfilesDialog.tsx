@@ -11,6 +11,7 @@ import { AppDialog } from '@/controls/AppDialog';
 import { FactorioIcon } from '@/controls/FactorioIcon';
 import { ItemPickerField } from '@/controls/ItemPickerField';
 import { NumberField } from '@/controls/NumberField';
+import { NOT_OF_BUILD } from '@/utils/unfinishedText';
 import { ResearchProfileSelect } from './ResearchProfileSelect';
 
 
@@ -61,6 +62,10 @@ interface ResearchProfilesDialogProps {
     onClose: () => void;
     /** The recipe ids the picker offers for a recipe's productivity */
     recipe_options: string[];
+    /** The name of the research profile that the open build uses; its numbers count as edits of the build */
+    active_profile?: string | null;
+    /** Called when a number of the profile in use changes */
+    onActiveProfileNumbersChange?: () => void;
     /** Where the profiles are kept; this page's localStorage by default */
     storage?: StorageLike;
     /** Makes the id of a new profile */
@@ -68,16 +73,22 @@ interface ResearchProfilesDialogProps {
 }
 
 /** The research profiles: a list to choose from, the actions on it, and the numbers of the one chosen */
-export function ResearchProfilesDialog({ open, onClose, recipe_options, storage, newId }: ResearchProfilesDialogProps) {
+export function ResearchProfilesDialog({ open, onClose, recipe_options, active_profile = null, onActiveProfileNumbersChange, storage, newId }: ResearchProfilesDialogProps) {
     return <AppDialog open={open} onClose={onClose} title="Research profiles" max_width="md" cancel="Close"
         description="The research numbers of your game, kept in this browser under a name.">
-        <ProfilesPanel recipe_options={recipe_options} storage={storage ?? page_local} newId={newId} />
+        <ProfilesPanel recipe_options={recipe_options} active_profile={active_profile} onActiveProfileNumbersChange={onActiveProfileNumbersChange} storage={storage ?? page_local} newId={newId} />
     </AppDialog>;
 }
 
 type Action = 'new' | 'rename' | 'remove' | 'revert' | null;
 
-function ProfilesPanel({ recipe_options, storage, newId }: { recipe_options: string[]; storage: StorageLike; newId?: () => string }) {
+function ProfilesPanel({ recipe_options, active_profile, onActiveProfileNumbersChange, storage, newId }: {
+    recipe_options: string[];
+    active_profile: string | null;
+    onActiveProfileNumbersChange?: () => void;
+    storage: StorageLike;
+    newId?: () => string;
+}) {
     const { recipeLabel } = useGameNames();
     const [store] = useState(() => openProfileStore(storage, newId));
     // the store changes in place: a counter makes the panel read it again
@@ -108,6 +119,8 @@ function ProfilesPanel({ recipe_options, storage, newId }: { recipe_options: str
     // the template whose numbers the rows show: the chosen one, or the one the chosen profile was made from
     const shown = entry.is_template ? templateOf(entry.id) : template;
     const read_only = entry.is_template;
+    const profile_in_use = !read_only && active_profile !== null && entry.name === active_profile;
+    const numbers_mark = profile_in_use ? undefined : NOT_OF_BUILD;
 
     const choose = (id: string) => {
         store.select(id);
@@ -144,7 +157,7 @@ function ProfilesPanel({ recipe_options, storage, newId }: { recipe_options: str
             return;
         }
         setProblems(shown => Object.fromEntries(Object.entries(shown).filter(([shown_key]) => shown_key !== key)));
-        store.setBonuses(entry.id, next);
+        if (store.setBonuses(entry.id, next).ok && profile_in_use) onActiveProfileNumbersChange?.();
         refresh();
     };
     const setNumber = (field: NumberKey, label: string) => (value: number | null) => {
@@ -162,13 +175,13 @@ function ProfilesPanel({ recipe_options, storage, newId }: { recipe_options: str
         if (recipe === null || recipe in entry.bonuses.recipes) return;
         const next = cloneBonuses(entry.bonuses);
         next.recipes[recipe] = { productivity_bonus: 0 };
-        store.setBonuses(entry.id, next);
+        if (store.setBonuses(entry.id, next).ok && profile_in_use) onActiveProfileNumbersChange?.();
         refresh();
     };
     const removeRecipe = (recipe: string) => {
         const next = cloneBonuses(entry.bonuses);
         delete next.recipes[recipe];
-        store.setBonuses(entry.id, next);
+        if (store.setBonuses(entry.id, next).ok && profile_in_use) onActiveProfileNumbersChange?.();
         refresh();
     };
 
@@ -184,7 +197,7 @@ function ProfilesPanel({ recipe_options, storage, newId }: { recipe_options: str
     return <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {!store.saved && <Alert severity="warning">These profiles are not saved. The browser blocks the storage of this page, or a newer version of the page wrote it. They last until the page closes.</Alert>}
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
-            <Box sx={{ flex: '1 1 240px', minWidth: 0 }}>
+            <Box {...NOT_OF_BUILD} sx={{ flex: '1 1 240px', minWidth: 0 }}>
                 <ResearchProfileSelect entries={entries} value={entry.id} onChange={choose} />
             </Box>
             <Button onClick={() => start('new')}>New</Button>
@@ -203,7 +216,7 @@ function ProfilesPanel({ recipe_options, storage, newId }: { recipe_options: str
             <Button onClick={() => start('revert')} disabled={read_only || template === undefined || at_template}>Revert to template</Button>
         </Box>
 
-        <Box key={entry.id} sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 18rem) auto', justifyContent: 'start', columnGap: 1.5, rowGap: 1.5, alignItems: 'start' }}>
+        <Box key={entry.id} {...numbers_mark} sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 18rem) auto', justifyContent: 'start', columnGap: 1.5, rowGap: 1.5, alignItems: 'start' }}>
             <ForceRow icon="electric-mining-drill" label={LABELS.mining} note={mark_yours.mining ? yours : null}>
                 <NumberField input_aria_label={LABELS.mining} value={bonuses.mining_drill_productivity_bonus} readOnly={read_only} min={0} step={1} size="small" display_decimals={4}
                     onValueCommitted={setNumber('mining_drill_productivity_bonus', LABELS.mining)} problem={problems.mining_drill_productivity_bonus} sx={{ width: 140 }} />
@@ -224,7 +237,7 @@ function ProfilesPanel({ recipe_options, storage, newId }: { recipe_options: str
             </ForceRow>
         </Box>
 
-        <Box component="section" aria-labelledby="research-profile-recipes" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <Box component="section" aria-labelledby="research-profile-recipes" {...numbers_mark} sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             <Typography id="research-profile-recipes" variant="subtitle2" component="h3">
                 Recipe productivity{mark_yours.recipes && yours}
             </Typography>
@@ -252,7 +265,7 @@ function ProfilesPanel({ recipe_options, storage, newId }: { recipe_options: str
                 else if (finish(store.rename(entry.id, draft_name))) closeAction();
             }}
             actions={<Button type="submit" variant="contained">{action === 'new' ? 'Create' : 'Rename'}</Button>}>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
+            <Box {...NOT_OF_BUILD} sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
                 <TextField label="Name" value={draft_name} onChange={event => { setDraftName(event.target.value); setRefusal(null); }} autoFocus size="small" fullWidth
                     error={refusal !== null} helperText={refusal ?? undefined} />
                 {action === 'new' && <FormControl>
@@ -274,7 +287,7 @@ function ProfilesPanel({ recipe_options, storage, newId }: { recipe_options: str
 
         {action === 'revert' && template && <AppDialog onClose={closeAction} max_width="xs" title={`Revert "${entry.name}" to "${template.name}"?`} focus_cancel cancel="Cancel"
             description="Every number goes back to the template's. A recipe you added is removed."
-            actions={<Button color="error" onClick={() => { finish(store.revert(entry.id)); closeAction(); }}>Revert</Button>} />}
+            actions={<Button color="error" onClick={() => { if (finish(store.revert(entry.id)) && profile_in_use) onActiveProfileNumbersChange?.(); closeAction(); }}>Revert</Button>} />}
     </Box>;
 }
 

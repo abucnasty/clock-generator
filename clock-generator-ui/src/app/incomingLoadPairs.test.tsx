@@ -1,25 +1,20 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
-import { ConfigSchema } from 'clock-generator/browser';
 import { itemRef } from 'clock-generator/light';
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
-import grenadeSample from 'clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
 import logisticScaffold from 'clock-generator/resources/config-samples/science/logistic/logistic-240.scaffold?raw';
 import { MessageProvider, MessageSlot } from '@/components/Messages';
 import { DisplayPreferencesProvider } from '@/hooks/useDisplayPreferences';
 import { useConfigForm } from '@/features/configuration';
-import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { ConfigImportExport, type BuildEntryHandle } from '@/features/import';
 import { page_local } from '@/hooks/browserStorage';
 import { useIncomingBuildLoad } from '@/hooks/useIncomingBuildLoad';
 import { core_assets } from '@/test/coreWasm';
-import { belt, build, infinityChest, inserter, machine } from '@/test/fixtures';
-import { cableLayout } from '@/test/layoutBuild';
-import { backupKey, buildKey, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, TAB_BUILD_KEY } from '@/utils/buildLibrary';
-import { parseFormConfig } from '@/utils/configForm/formConfig';
+import { cableLayout, seedLayoutBuilds } from '@/test/layoutBuild';
+import { backupKey, buildKey, LOAD_OTHER_TAB_LABEL } from '@/utils/buildLibrary';
 import { configToFormData } from '@/utils/configForm/configMapping';
 import { isBlankBuild } from '@/utils/introCard';
 import { emptyLayoutForm, rowsWaitOf } from '@/utils/configForm/layoutForm';
@@ -41,32 +36,34 @@ function deferred<T = void>(): Deferred<T> {
     return { promise, resolve, reject };
 }
 
+// Distinct rates so every Layout build action has an unambiguous identity and cached read.
+const RATE_START = 10;
+const RATE_NEXT = 11;
+const RATE_OTHER_A = 12;
+const RATE_OTHER_B = 13;
+const RATE_OTHER_TAB = 15;
+const RATE_FILE_0 = 20;
+const RATE_FILE_1 = 21;
+const RATE_EXAMPLE_0 = 5;
+const RATE_EXAMPLE_1 = 7;
+const SAVED_RATES = new Set([RATE_NEXT, RATE_OTHER_A, RATE_OTHER_B, RATE_OTHER_TAB]);
+
 let cached_pastes: Map<string, EngineAnswers['layout-paste']>;
 let cached_layout_reads: Map<number, EngineAnswers['layout-read']>;
 let queryGate: ((query: EngineQuery) => Promise<void> | void) | undefined;
-let savedConfigReply: ((query: Extract<EngineQuery, { kind: 'saved-config' }>) => { problem: string | null; form: unknown } | undefined) | undefined;
+let layoutReadReply: ((query: Extract<EngineQuery, { kind: 'layout-read' }>) => EngineAnswers['layout-read'] | undefined) | undefined;
 
 vi.mock('@/worker/engineClient', () => ({
     askEngine: async (query: EngineQuery) => {
         if (queryGate) await queryGate(query);
-        if (query.kind === 'config-file') {
-            const read = parseFormConfig(ConfigSchema, query.config);
-            if (!read.success) throw read.error;
-            return read.data;
-        }
-        if (query.kind === 'saved-config') {
-            const custom = savedConfigReply?.(query);
-            if (custom !== undefined) return custom;
-            const { format: _f, ...form } = query.config as Record<string, unknown>;
-            void _f;
-            return { problem: null, form };
-        }
         if (query.kind === 'layout-paste') {
             const hit = cached_pastes.get(query.text);
             if (!hit) throw new Error(`Unexpected blueprint text in test: ${query.text.slice(0, 20)}`);
             return structuredClone(hit);
         }
         if (query.kind === 'layout-read') {
+            const custom = layoutReadReply?.(query);
+            if (custom !== undefined) return custom;
             const build_obj = query.build as { setpoint?: { items_per_second?: unknown } };
             const rate = build_obj.setpoint?.items_per_second;
             const hit = typeof rate === 'number' ? cached_layout_reads.get(rate) : undefined;
@@ -77,7 +74,7 @@ vi.mock('@/worker/engineClient', () => ({
     },
 }));
 
-const ACTIONS = ['paste', 'file', 'example-form', 'example-layout', 'open-saved', 'delete-build', 'load-other-tab'] as const;
+const ACTIONS = ['paste', 'file', 'example', 'open-saved', 'delete-build', 'load-other-tab'] as const;
 type ActionKind = (typeof ACTIONS)[number];
 const ORDERS = ['first-first', 'second-first'] as const;
 type AnswerOrder = (typeof ORDERS)[number];
@@ -102,24 +99,6 @@ const ALL_PAIRS: readonly PairCase[] = ACTIONS.flatMap(first =>
     ),
 );
 
-function formForItem(name: string) {
-    return build({
-        setpoint: { item: itemRef(name), items_per_second: 10, copies: 1 },
-        machines: [machine(1)],
-        belts: [belt(1)],
-        chests: [infinityChest(1)],
-        inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }), inserter(2)],
-    });
-}
-
-const BASE_JSON_CONFIG = JSON.parse(grenadeSample) as Record<string, unknown> & { setpoint: Record<string, unknown> };
-function jsonConfigForItem(name: string) {
-    return JSON.stringify({
-        ...BASE_JSON_CONFIG,
-        setpoint: { ...BASE_JSON_CONFIG.setpoint, item: itemRef(name) },
-    });
-}
-
 const EXAMPLE_MANIFEST = [
     {
         id: 'grenade',
@@ -131,7 +110,7 @@ const EXAMPLE_MANIFEST = [
         inserters: 2,
         belts: 1,
         chests: 1,
-        layout: { file: 'layout-4.json', copies: 1, machines: 1, inserters: 2, belts: 2, chests: 0 },
+        layout: { file: `layout-${RATE_EXAMPLE_0}.json`, copies: 1, machines: 1, inserters: 2, belts: 2, chests: 0 },
     },
     {
         id: 'plastic-bar',
@@ -143,7 +122,7 @@ const EXAMPLE_MANIFEST = [
         inserters: 2,
         belts: 1,
         chests: 1,
-        layout: { file: 'layout-7.json', copies: 1, machines: 1, inserters: 2, belts: 2, chests: 0 },
+        layout: { file: `layout-${RATE_EXAMPLE_1}.json`, copies: 1, machines: 1, inserters: 2, belts: 2, chests: 0 },
     },
 ];
 
@@ -285,9 +264,10 @@ beforeAll(async () => {
     ]);
     cached_layout_reads = new Map([
         [1, await askWorker({ kind: 'layout-read', build: emptyLayoutForm(startingResearch())._layout!.build })],
-        [4, await askWorker({ kind: 'layout-read', build: cableBuild(4) })],
-        [7, await askWorker({ kind: 'layout-read', build: cableBuild(7) })],
     ]);
+    for (const rate of [4, RATE_EXAMPLE_0, RATE_EXAMPLE_1, RATE_START, RATE_NEXT, RATE_OTHER_A, RATE_OTHER_B, RATE_OTHER_TAB, RATE_FILE_0, RATE_FILE_1]) {
+        cached_layout_reads.set(rate, await askWorker({ kind: 'layout-read', build: cableBuild(rate) }));
+    }
 });
 
 const flush = () => act(async () => {
@@ -300,7 +280,7 @@ beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
     queryGate = undefined;
-    savedConfigReply = undefined;
+    layoutReadReply = undefined;
 });
 
 afterEach(() => {
@@ -310,24 +290,16 @@ afterEach(() => {
 });
 
 function seedLibrary() {
-    localStorage.setItem(buildKey('start'), serializeConfig(formForItem('iron-gear-wheel')));
-    localStorage.setItem(buildKey('next'), serializeConfig(formForItem('advanced-circuit')));
-    localStorage.setItem(buildKey('other-a'), serializeConfig(formForItem('electronic-circuit')));
-    localStorage.setItem(buildKey('other-b'), serializeConfig(formForItem('processing-unit')));
-    localStorage.setItem(LIBRARY_KEY, JSON.stringify({
-        version: 1,
-        builds: [
-            { id: 'start', name: 'Start', item: itemRef('iron-gear-wheel'), createdAt: 40, openedAt: 40 },
-            { id: 'next', name: 'Next', item: itemRef('advanced-circuit'), createdAt: 30, openedAt: 30 },
-            { id: 'other-a', name: 'Other A', item: itemRef('electronic-circuit'), createdAt: 20, openedAt: 20 },
-            { id: 'other-b', name: 'Other B', item: itemRef('processing-unit'), createdAt: 10, openedAt: 10 },
-        ],
-    }));
-    sessionStorage.setItem(TAB_BUILD_KEY, 'start');
+    seedLayoutBuilds([
+        { id: 'start', name: 'Start', build: cableBuild(RATE_START), created_at: 40, opened_at: 40 },
+        { id: 'next', name: 'Next', build: cableBuild(RATE_NEXT), created_at: 30, opened_at: 30 },
+        { id: 'other-a', name: 'Other A', build: cableBuild(RATE_OTHER_A), created_at: 20, opened_at: 20 },
+        { id: 'other-b', name: 'Other B', build: cableBuild(RATE_OTHER_B), created_at: 10, opened_at: 10 },
+    ], 'start');
 }
 
-function raiseOtherTabConflict(item_name = 'steel-plate') {
-    const new_text = serializeConfig(formForItem(item_name));
+function raiseOtherTabConflict(rate = RATE_OTHER_TAB) {
+    const new_text = JSON.stringify(cableBuild(rate));
     localStorage.setItem(buildKey('start'), new_text);
     const event = new StorageEvent('storage', { key: buildKey('start'), newValue: new_text, storageArea: window.localStorage });
     act(() => { window.dispatchEvent(event); });
@@ -367,10 +339,13 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
         let gate_saved = false;
         let gate_blueprint = false;
         queryGate = async (q) => {
-            if (q.kind === 'saved-config' && gate_saved) {
-                const gate = deferred();
-                saved_gates.push(gate);
-                await gate.promise;
+            if (q.kind === 'layout-read' && gate_saved) {
+                const rate = (q.build as { setpoint?: { items_per_second?: unknown } }).setpoint?.items_per_second;
+                if (typeof rate === 'number' && SAVED_RATES.has(rate)) {
+                    const gate = deferred();
+                    saved_gates.push(gate);
+                    await gate.promise;
+                }
             }
             if (q.kind === 'layout-paste' && gate_blueprint) {
                 const gate = deferred();
@@ -380,10 +355,10 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
         };
 
         const { container } = render(<DisplayPreferencesProvider><MessageProvider><OwnersHarness onHandle={(h) => { handle_ref.current = h; }} /></MessageProvider></DisplayPreferencesProvider>);
-        await waitFor(() => expect(handle_ref.current?.currentItem()).toBe('iron-gear-wheel'));
+        await waitFor(() => expect(handle_ref.current?.currentRate()).toBe(RATE_START));
 
-        // Raise a real other-tab conflict without a local edit so all 7 actions are clickable simultaneously.
-        raiseOtherTabConflict('steel-plate');
+        // Raise a real other-tab conflict without a local edit so all 6 actions are clickable simultaneously.
+        raiseOtherTabConflict(RATE_OTHER_TAB);
         await waitFor(() => expect(screen.getByRole('button', { name: LOAD_OTHER_TAB_LABEL })).not.toBeNull());
 
         gate_saved = true;
@@ -395,6 +370,7 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
                 const before_len = clip_gates.length;
                 const bp_text = variant === 0 ? cable_text : logistic_text;
                 const item = variant === 0 ? 'copper-cable' : 'logistic-science-pack';
+                const rate = variant === 0 ? 4 : null;
                 act(() => { h.entry().pasteFromFactorio(); });
                 expect(clip_gates.length).toBe(before_len + 1);
                 const clip_gate = clip_gates[before_len];
@@ -406,7 +382,6 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
                         await act(async () => { clip_gate.resolve(bp_text); });
                         await flush();
                         if (blueprint_gates.length > bp_before) {
-                            // If this paste is still active, Generate must now be OFF while blueprint worker runs.
                             expect(handle_ref.current!.isGenerateDisabled()).toBe(true);
                             expect(handle_ref.current!.tryGenerate()).toBe(false);
                             const bp_gate = blueprint_gates[bp_before];
@@ -414,71 +389,47 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
                             await flush();
                         }
                     },
-                    // another tab saved newer text under the open build, so the paste opens beside it
                     assertWon: async (now) => {
-                        await waitFor(() => expect(now.currentItem()).toBe(item));
+                        await waitFor(() => {
+                            expect(now.currentItem()).toBe(item);
+                            if (rate !== null) expect(now.currentRate()).toBe(rate);
+                        });
                         expect(now.isLayout()).toBe(true);
                         expect(now.currentId()).not.toBe('start');
                         expect(screen.queryByRole('dialog')).toBeNull();
                     },
                     assertDidNotWin: (now) => {
-                        expect(now.currentItem()).not.toBe(item);
+                        if (rate !== null) expect(now.currentItem() === item && now.currentRate() === rate).toBe(false);
+                        else expect(now.currentItem()).not.toBe(item);
                     },
                 };
             }
 
             if (kind === 'file') {
-                const item = variant === 0 ? 'iron-plate' : 'copper-plate';
+                const rate = variant === 0 ? RATE_FILE_0 : RATE_FILE_1;
                 const gate = deferred<string>();
-                const file = { name: `${item}.json`, text: () => gate.promise } as unknown as File;
+                const file = { name: `cable-${rate}.json`, text: () => gate.promise } as unknown as File;
                 const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
                 act(() => { fireEvent.change(input, { target: { files: [file] } }); });
                 return {
                     kind,
                     variant,
                     release: async () => {
-                        await act(async () => { gate.resolve(jsonConfigForItem(item)); });
+                        await act(async () => { gate.resolve(JSON.stringify(cableBuild(rate))); });
                         await flush();
                     },
                     assertWon: async (now) => {
-                        await waitFor(() => expect(now.currentItem()).toBe(item));
-                        expect(now.isLayout()).toBe(false);
+                        await waitFor(() => expect(now.currentRate()).toBe(rate));
+                        expect(now.isLayout()).toBe(true);
                     },
                     assertDidNotWin: (now) => {
-                        expect(now.currentItem()).not.toBe(item);
+                        expect(now.currentRate()).not.toBe(rate);
                     },
                 };
             }
 
-            if (kind === 'example-form') {
-                const item = variant === 0 ? 'grenade' : 'plastic-bar';
-                const label = variant === 0 ? /grenade/i : /plastic bar/i;
-                const url = `/examples/${item}.json`;
-                act(() => { h.entry().openExamples(); });
-                const dlg = await screen.findByRole('dialog', { name: 'Try an example' });
-                const btn = await within(dlg).findByRole('button', { name: label });
-                act(() => { fireEvent.click(btn); });
-                await waitFor(() => expect(fetch_gates[url]).toBeDefined());
-                const gate = fetch_gates[url];
-                return {
-                    kind,
-                    variant,
-                    release: async () => {
-                        await act(async () => { gate.resolve(jsonConfigForItem(item)); });
-                        await flush();
-                    },
-                    assertWon: async (now) => {
-                        await waitFor(() => expect(now.currentItem()).toBe(item));
-                        expect(now.isLayout()).toBe(false);
-                    },
-                    assertDidNotWin: (now) => {
-                        expect(now.currentItem()).not.toBe(item);
-                    },
-                };
-            }
-
-            if (kind === 'example-layout') {
-                const rate = variant === 0 ? 4 : 7;
+            if (kind === 'example') {
+                const rate = variant === 0 ? RATE_EXAMPLE_0 : RATE_EXAMPLE_1;
                 const label = variant === 0 ? /grenade/i : /plastic bar/i;
                 const url = `/examples/layout-${rate}.json`;
                 act(() => { h.entry().openExamples(); });
@@ -497,17 +448,17 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
                     },
                     assertWon: async (now) => {
                         await waitFor(() => expect(now.isLayout()).toBe(true));
-                        expect(now.currentRate()).toBe(rate);
+                        await waitFor(() => expect(now.currentRate()).toBe(rate));
                     },
                     assertDidNotWin: (now) => {
-                        expect(now.isLayout() && now.currentRate() === rate).toBe(false);
+                        expect(now.currentRate()).not.toBe(rate);
                     },
                 };
             }
 
             if (kind === 'open-saved') {
                 const id = variant === 0 ? 'other-a' : 'other-b';
-                const item = variant === 0 ? 'electronic-circuit' : 'processing-unit';
+                const rate = variant === 0 ? RATE_OTHER_A : RATE_OTHER_B;
                 const before_len = saved_gates.length;
                 act(() => { h.openSaved(id); });
                 await waitFor(() => expect(saved_gates.length).toBe(before_len + 1));
@@ -521,7 +472,7 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
                     },
                     assertWon: async (now) => {
                         await waitFor(() => expect(now.currentId()).toBe(id));
-                        expect(now.currentItem()).toBe(item);
+                        expect(now.currentRate()).toBe(rate);
                     },
                     assertDidNotWin: (now) => {
                         expect(now.currentId()).not.toBe(id);
@@ -543,7 +494,7 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
                     },
                     assertWon: async (now) => {
                         await waitFor(() => expect(now.currentId()).toBe('next'));
-                        expect(now.currentItem()).toBe('advanced-circuit');
+                        expect(now.currentRate()).toBe(RATE_NEXT);
                         expect(localStorage.getItem(buildKey('start'))).toBeNull();
                         expect(now.clearCount()).toBe(1);
                     },
@@ -568,18 +519,17 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
                     await flush();
                 },
                 assertWon: async (now) => {
-                    await waitFor(() => expect(now.currentItem()).toBe('steel-plate'));
+                    await waitFor(() => expect(now.currentRate()).toBe(RATE_OTHER_TAB));
                     expect(now.currentId()).toBe('start');
                 },
                 assertDidNotWin: (now) => {
-                    expect(now.currentItem()).not.toBe('steel-plate');
+                    expect(now.currentRate()).not.toBe(RATE_OTHER_TAB);
                 },
             };
         };
 
         const first_action = await startAction(first, 0);
 
-        // Verify the marked-impossible pair truly cannot be pressed a second time.
         if (impossible_reason) {
             expect(screen.queryByRole('button', { name: LOAD_OTHER_TAB_LABEL })).toBeNull();
             await first_action.release();
@@ -590,8 +540,6 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
 
         const second_action = await startAction(second, 1);
 
-        // While the newest action is being read (except paste still awaiting clipboard permission),
-        // Generate must be off and must never run the build before.
         if (second === 'paste') {
             expect(handle_ref.current!.isGenerateDisabled()).toBe(false);
         } else {
@@ -616,7 +564,6 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
             await second_action.assertWon(handle_ref.current!);
         }
 
-        // At the end, buttons are on and Generate never ran the old build while loading.
         expect(handle_ref.current!.isGenerateDisabled()).toBe(false);
         expect(handle_ref.current!.runs).toEqual([]);
     });
@@ -634,10 +581,9 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
             vi.spyOn(navigator.clipboard, 'readText').mockReturnValue(clip.promise);
 
             render(<DisplayPreferencesProvider><MessageProvider><OwnersHarness onHandle={(h) => { handle_ref.current = h; }} /></MessageProvider></DisplayPreferencesProvider>);
-            await waitFor(() => expect(handle_ref.current?.currentItem()).toBe('iron-gear-wheel'));
+            await waitFor(() => expect(handle_ref.current?.currentRate()).toBe(RATE_START));
 
             if (action === 'undo') {
-                // Create an Undo offer first via the real Reset build menu item, then start a pending clipboard paste and press Undo.
                 triggerMenuReset();
                 await waitFor(() => expect(screen.getByRole('button', { name: 'Undo' })).not.toBeNull());
             }
@@ -652,9 +598,9 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
             await flush();
 
             // Late clipboard text arrives after New / Duplicate / Undo / Reset -> must end quietly and open nothing.
-            await act(async () => { clip.resolve(cable_text); });
+            await act(async () => { clip.resolve(logistic_text); });
             await flush();
-            expect(handle_ref.current!.currentItem()).not.toBe('copper-cable');
+            expect(handle_ref.current!.currentItem()).not.toBe('logistic-science-pack');
             expect(screen.queryByRole('dialog')).toBeNull();
             await waitFor(() => expect(handle_ref.current!.isGenerateDisabled()).toBe(false));
 
@@ -671,11 +617,14 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
             const saved = deferred();
             let gate_saved = false;
             queryGate = async (q) => {
-                if (q.kind === 'saved-config' && gate_saved) await saved.promise;
+                if (q.kind === 'layout-read' && gate_saved) {
+                    const rate = (q.build as { setpoint?: { items_per_second?: unknown } }).setpoint?.items_per_second;
+                    if (rate === RATE_OTHER_A) await saved.promise;
+                }
             };
 
             render(<DisplayPreferencesProvider><MessageProvider><OwnersHarness onHandle={(h) => { handle_ref.current = h; }} /></MessageProvider></DisplayPreferencesProvider>);
-            await waitFor(() => expect(handle_ref.current?.currentItem()).toBe('iron-gear-wheel'));
+            await waitFor(() => expect(handle_ref.current?.currentRate()).toBe(RATE_START));
             gate_saved = true;
 
             act(() => { handle_ref.current!.openSaved('other-a'); });
@@ -698,16 +647,16 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
         const saved_gates: Deferred[] = [];
         let call = 0;
         queryGate = async (q) => {
-            if (q.kind === 'saved-config') {
+            if (q.kind === 'layout-read') {
                 const gate = deferred();
                 saved_gates.push(gate);
                 await gate.promise;
             }
         };
-        savedConfigReply = () => {
+        layoutReadReply = () => {
             call++;
-            // First saved-config is startup for `start` (returns invalid so completing it would back up and raise load_notice).
-            return call === 1 ? { problem: 'invalid', form: null } : undefined;
+            // First layout-read is startup for `start` (returns refused so completing it would back up and raise load_notice).
+            return call === 1 ? { kind: 'refused', reason: 'invalid' } : undefined;
         };
 
         render(<DisplayPreferencesProvider><MessageProvider><OwnersHarness onHandle={(h) => { handle_ref.current = h; }} /></MessageProvider></DisplayPreferencesProvider>);
@@ -722,7 +671,6 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
         await flush();
 
         // Delete finishes -> beforeApply calls clearForBuildChange(), then show() opens `next`.
-        // Putting retireLoad() back into clearForBuildChange() would run parked startup and back up the deleted build.
         await act(async () => { saved_gates[1].resolve(); });
         await waitFor(() => expect(handle_ref.current!.currentId()).toBe('next'));
         expect(localStorage.getItem(backupKey('start'))).toBeNull();
@@ -737,11 +685,14 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
         const saved = deferred();
         let gate_saved = false;
         queryGate = async (q) => {
-            if (q.kind === 'saved-config' && gate_saved) await saved.promise;
+            if (q.kind === 'layout-read' && gate_saved) {
+                const rate = (q.build as { setpoint?: { items_per_second?: unknown } }).setpoint?.items_per_second;
+                if (rate === RATE_OTHER_A) await saved.promise;
+            }
         };
 
         render(<DisplayPreferencesProvider><MessageProvider><OwnersHarness onHandle={(h) => { handle_ref.current = h; }} /></MessageProvider></DisplayPreferencesProvider>);
-        await waitFor(() => expect(handle_ref.current?.currentItem()).toBe('iron-gear-wheel'));
+        await waitFor(() => expect(handle_ref.current?.currentRate()).toBe(RATE_START));
         gate_saved = true;
 
         act(() => { handle_ref.current!.entry().pasteFromFactorio(); });

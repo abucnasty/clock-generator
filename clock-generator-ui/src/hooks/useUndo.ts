@@ -87,7 +87,7 @@ export function useUndo(
         is_loaded_ref.current = is_loaded;
     }, [config, is_loaded]);
 
-    const { offerUndo, withdrawUndo, undo, registerEditor, isEditing } = useMemo(() => {
+    const { offerUndo, withdrawUndo, attachNotice, undo, registerEditor, isEditing } = useMemo(() => {
         // Entry and message must retire together even if React batches an offer and its withdrawal.
         const retire = (accepted: boolean) => {
             const previous = entry_ref.current;
@@ -175,7 +175,28 @@ export function useUndo(
             withdrawUndo();
             return () => { editors.current--; };
         };
-        return { offerUndo, withdrawUndo, undo, registerEditor, isEditing: () => editors.current > 0 };
+        /** Appends a one-time notice to an active Undo offer without withdrawing it; false when no Undo is active. */
+        const attachNotice = (notice: string): boolean => {
+            const current = entry_ref.current;
+            if (!current?.snapshot) return false;
+            const next: ActiveEntry = { ...current, id: ++counter_ref.current, message: `${current.message} ${notice}` };
+            if (typing_ref.current?.id === current.id) typing_ref.current = { ...typing_ref.current, id: next.id };
+            entry_ref.current = next;
+            const record = return_ref.current ?? { offered_from: null, next: null, restored_label: null, undone: false };
+            const message_id = notify(undoMessageInput(next, {
+                hint: UNDO_HINT,
+                onUndo: () => undo(next.id),
+                onClose: () => {
+                    if (entry_ref.current?.id !== next.id) return;
+                    message_id_ref.current = null;
+                    withdrawUndo();
+                },
+                returnFocus: () => returnTarget(record),
+            }));
+            message_id_ref.current = message_id;
+            return true;
+        };
+        return { offerUndo, withdrawUndo, attachNotice, undo, registerEditor, isEditing: () => editors.current > 0 };
     }, [notify, dismiss, announceMessage, announce, setConfig]);
 
     // One owner catches every persisted configuration edit, including new inline controls and both diagram views.
@@ -261,5 +282,5 @@ export function useUndo(
         };
     }, [undo]);
 
-    return { offerUndo, withdrawUndo, registerEditor, isEditing };
+    return { offerUndo, withdrawUndo, attachNotice, registerEditor, isEditing };
 }

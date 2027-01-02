@@ -1,6 +1,6 @@
 import type { ItemRef } from 'clock-generator/light';
 import type { Config } from 'clock-generator/browser';
-import { cleanName, itemTitle } from './buildLibrary';
+import { cleanName, itemTitle, type UnsavedReason } from './buildLibrary';
 import { copiesText, formatRateText } from './numberText';
 import { productKindOf } from './fluids';
 import { countOf } from './undoSnapshot';
@@ -154,7 +154,19 @@ export function sharedOpenedMessage(name: string): string {
 }
 
 /** Where the shared build goes, said in the dialog that asks first */
-export function sharedPlaceNote(replaces_blank: boolean, current_title: string, deleted_elsewhere = false): string {
+export function sharedPlaceNote(
+    replaces_blank: boolean,
+    current_title: string,
+    deleted_elsewhere = false,
+    unsaved: UnsavedReason | null = null,
+): string {
+    if (unsaved !== null) {
+        const why = unsaved === 'blocked'
+            ? 'this browser does not let the site save builds'
+            : 'a newer version of the site wrote your saved builds';
+        if (replaces_blank) return `It takes the place of your empty build. Because ${why}, save it to a file to keep it.`;
+        return `It takes the place of the build open now, ${current_title}, because ${why}. Once opened, ${current_title} is only in Undo. Cancel and save it to a file first to keep it.`;
+    }
     if (replaces_blank) return 'It takes the place of your empty build.';
     if (deleted_elsewhere) return `It is added to Your builds. The build open now, ${current_title}, was deleted in another tab.`;
     return `It is added to Your builds. The build open now, ${current_title}, stays as it is.`;

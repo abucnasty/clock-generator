@@ -190,6 +190,9 @@ function App() {
     const itemLabel = useCallback((id: string | ItemRef) => itemName(game_names, id), [game_names]);
     const retire_conversion_ref = useRef<() => void>(() => {});
     const conversion_pending_ref = useRef(false);
+    const active_profile_revision_ref = useRef(0);
+    const getActiveProfileRevision = useCallback(() => active_profile_revision_ref.current, []);
+    const handleActiveProfileNumbersChange = useCallback(() => { active_profile_revision_ref.current++; }, []);
     const config_key_ref = useRef<string>(NO_ROWS_KEY);
     const switch_message_ref = useRef<string | ((restored: boolean) => void) | null>(null);
     const onBuildCleared = useCallback((reason: 'undo' | { form_key?: string }) => {
@@ -243,6 +246,7 @@ function App() {
         onSwitchMessage,
         retireConversion: retireConversionFromRef,
         retirePendingConversion: retirePendingConversionFromRef,
+        getActiveProfileRevision,
     });
     const results_active = view === 'results';
     const advanced_open = build_context.sections.advanced ?? false;
@@ -741,7 +745,7 @@ function App() {
             </Box>
 
             <AppDialogs builds={builds} clock_copy={clock_copy} stale_changes={stale_changes}
-                terms={terms} changelog={changelog} research={research} diagram={diagram_dialog} />
+                terms={terms} changelog={changelog} research={research} onActiveProfileNumbersChange={handleActiveProfileNumbersChange} diagram={diagram_dialog} />
         </PageProviders>
         </ConfigurationProvider>
         </EditingDialogContext>
