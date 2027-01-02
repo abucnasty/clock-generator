@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild } from 'clock-generator/browser';
-import { EnableControlMode, itemRef, setBeltAdditions, setValues, type SetpointRate } from 'clock-generator/light';
+import { EnableControlMode, itemRef, setBeltAdditions, setValues, type LayoutEdit, type SetpointRate } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
@@ -51,6 +51,7 @@ const gearFast = (items_per_second: SetpointRate): LayoutBuild => {
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 let queryGate: ((query: EngineQuery) => Promise<void>) | null = null;
 let queryOverride: ((query: EngineQuery) => Promise<unknown> | undefined) | null = null;
+let afterQuery: ((query: EngineQuery, answer: unknown) => void) | null = null;
 
 async function queryWorker(query: EngineQuery): Promise<unknown> {
     if (queryGate) await queryGate(query);
@@ -60,7 +61,9 @@ async function queryWorker(query: EngineQuery): Promise<unknown> {
     }
     const response = await worker({ type: 'query', requestId: 1, query: structuredClone(query) });
     if (response.type !== 'answer') throw new Error((response as { message: string }).message);
-    return structuredClone(response.answer);
+    const answer = structuredClone(response.answer);
+    afterQuery?.(query, answer);
+    return answer;
 }
 
 const own_parts = EDITOR_PARTS.length;
@@ -112,6 +115,7 @@ beforeEach(() => {
     window.history.replaceState(null, '', '/');
     queryGate = null;
     queryOverride = null;
+    afterQuery = null;
     seen_editor = null;
     blobs.length = 0;
     vi.spyOn(URL, 'createObjectURL').mockImplementation(blob => { blobs.push(blob as Blob); return 'blob:saved'; });
@@ -507,7 +511,7 @@ describe('highest rate offer waits for the real build limit', () => {
 describe('Layout view protections ported from form tests', () => {
     const { edit_data } = cableLayout(engine);
 
-    function applyEdit(build: LayoutBuild, edit: Parameters<typeof setBeltAdditions> extends never ? never : (b: LayoutBuild, d: typeof edit_data) => ReturnType<ReturnType<typeof setValues>>): LayoutBuild {
+    function applyEdit(build: LayoutBuild, edit: LayoutEdit): LayoutBuild {
         const outcome = edit(build, edit_data);
         if (outcome.kind === 'refused') throw new Error(outcome.reason);
         return outcome.build;
@@ -552,7 +556,7 @@ describe('Layout view protections ported from form tests', () => {
         expect((header().getByText('Generate', { selector: 'button' }) as HTMLButtonElement).disabled).toBe(false);
     });
 
-    it('shows the Normal bulk pickup advisory as a non-blocking note in Layout view, permits Check, and clears when the hand override is removed', async () => {
+    it('shows the Normal bulk pickup advisory as a non-blocking note in Layout view, permits Check, and clears after edited coverage settles', async () => {
         seedLayoutBuild(beltGearBuild('bulk-inserter', { stack_size: 11 }));
         await openLayoutPage();
 
@@ -562,13 +566,25 @@ describe('Layout view protections ported from form tests', () => {
 
         await click(header().getByText('Check only', { selector: 'button' }));
         await waitFor(() => expect(header().getByText('Check passed')).toBeTruthy(), SLOW);
+        expect(document.body.textContent).toContain('Belt pickup not tested');
 
+        let edited_coverage_settled = false;
+        afterQuery = query => {
+            if (query.kind === 'inserter-coverage' && query.config.inserters.every(ins => ins.stack_size !== 11)) {
+                edited_coverage_settled = true;
+            }
+        };
         await act(async () => { seen_editor!.edit(setValues([4], { override_stack_size: undefined })); });
-        await waitFor(() => expect(document.body.textContent).not.toContain('Belt pickup not tested'), SLOW);
+        await waitFor(() => {
+            expect(edited_coverage_settled).toBe(true);
+            expect(header().getByText('Ready')).toBeTruthy();
+        }, SLOW);
+        expect(document.body.textContent).not.toContain('Belt pickup not tested');
         expect(screen.queryByRole('button', { name: /Show \d+ note/ })).toBeNull();
     });
 
     it('handles qualified items, fluid setpoint units, no resource choices, and Counts switching in Layout SetpointBar', async () => {
+        const normal_plate = itemRef('iron-plate');
         const uncommon_plate = itemRef('iron-plate', 'uncommon');
         const furnace_build = layoutBuildOfEntities(
             engine,
@@ -592,11 +608,24 @@ describe('Layout view protections ported from form tests', () => {
         expect(itemField().closest('[title]')?.getAttribute('title')).toBe('Uncommon iron plate');
         expect(savedBuild().setpoint.item).toEqual(uncommon_plate);
 
+        const pickFromTab = async (tab: string, name: string) => {
+            await click(itemField());
+            const dialog = screen.getByRole('dialog');
+            await click(within(dialog).getByRole('tab', { name: tab }));
+            expect(within(dialog).getAllByRole('tab')[0].getAttribute('aria-label')).toBe(tab);
+            await click(within(dialog).getByRole('button', { name }));
+            await click(within(dialog).getByRole('button', { name: 'Apply' }));
+        };
         const searchItems = async (query: string) => {
             const dialog = screen.getByRole('dialog');
             await act(async () => { fireEvent.change(within(dialog).getByRole('textbox', { name: 'Search items' }), { target: { value: query } }); });
             return within(within(dialog).getByRole('group', { name: 'Choose an item' })).queryAllByRole('button').map(tile => tile.getAttribute('aria-label'));
         };
+
+        await pickFromTab('Made by this build', 'Iron plate');
+        expect(savedBuild().setpoint.item).toEqual(normal_plate);
+        await pickFromTab('Made by this build', 'Uncommon iron plate');
+        expect(savedBuild().setpoint.item).toEqual(uncommon_plate);
 
         await click(itemField());
         expect(await searchItems('fluorine vent')).not.toContain('Fluorine vent');
@@ -607,7 +636,7 @@ describe('Layout view protections ported from form tests', () => {
         expect(savedBuild().setpoint.item).toEqual(itemRef('molten-iron'));
         expect(screen.getByRole('textbox', { name: 'Fluid per Second' })).toBeDefined();
 
-        // Picking an ingredient-only item (iron ore) reveals Counts, and switching to Items destroyed excludes fluids
+        // Picking an ingredient-only item (iron ore) reveals Counts; switching to Items destroyed excludes fluids and offers qualified inputs
         await click(itemField());
         await searchItems('iron ore');
         await click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Iron ore' }));
@@ -619,5 +648,12 @@ describe('Layout view protections ported from form tests', () => {
         await click(itemField());
         expect(within(screen.getByRole('dialog')).queryByRole('tab', { name: 'Fluids' })).toBeNull();
         expect(await searchItems('molten iron')).not.toContain('Molten iron');
+        await act(async () => { fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Search items' }), { target: { value: '' } }); });
+        const destroyed_dialog = screen.getByRole('dialog');
+        await click(within(destroyed_dialog).getByRole('tab', { name: 'Used by this build' }));
+        expect(within(destroyed_dialog).getAllByRole('tab')[0].getAttribute('aria-label')).toBe('Used by this build');
+        await click(within(destroyed_dialog).getByRole('button', { name: 'Uncommon iron ore' }));
+        await click(within(destroyed_dialog).getByRole('button', { name: 'Apply' }));
+        expect(savedBuild().setpoint.item).toEqual(itemRef('iron-ore', 'uncommon'));
     });
 });

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ChestType, itemRef, sameRecipe, type ItemRef, type RecipeRef } from 'clock-generator/light';
 import { furnaceBuild } from '@/test/furnaceBuild';
 import { withBurnerFuels } from '@/worker/burnerFuels';
-import { type Config, ConfigSchema, importBlueprint, type FactorioData, type ImportBuild, type ImportInputs } from 'clock-generator/browser';
+import { type Config, ConfigSchema, FactorioDataService, importBlueprint, machineFuelOf, type FactorioData, type ImportBuild, type ImportInputs } from 'clock-generator/browser';
 import type { RecipeInfo } from '@/worker/types';
 import { FilterSlotSelector } from '@/components/FilterSlotSelector';
 import { build as formOf, containerChest, infinityChest, show } from '@/test/fixtures';
@@ -225,6 +225,7 @@ describe('a container filled by drills', () => {
 });
 
 const data = JSON.parse(factorioData) as FactorioData;
+FactorioDataService.initialize(data);
 const ALL_RESEARCH = JSON.parse(allResearchJson) as ImportInputs['research'];
 const crafting_machines: CraftingMachineData = {
     machines: withBurnerFuels(Object.values(data.crafting_machine), data.item_prototype ?? {}),
@@ -310,6 +311,26 @@ describe('the inserter that feeds a furnace', () => {
         expect(moved(['iron-ore', 'coal'])).toEqual(['iron-ore', 'coal']);
         expect(moved(['iron-ore', 'coal', 'wood'])).toEqual(['iron-ore', 'wood']);
         expect(moved(['iron-ore', 'coal', 'wood'], undefined, [itemRef('iron-ore'), itemRef('coal')])).toEqual(['iron-ore', 'coal']);
+    });
+
+    it('moves the legendary coal that a car holds, not the uncommon coal that only the filter of its empty slot names', () => {
+        const base = furnaceBuild(['iron-ore']);
+        const build = ConfigSchema.parse({
+            ...base,
+            belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: itemRef('copper-plate'), stack_size: 1 }, { ingredient: null, stack_size: 1 }] }],
+            chests: [
+                ...base.chests!,
+                { id: 3, type: 'car', slot_filters: [{ slot: 1, item: itemRef('coal', 'uncommon') }], contents: [{ slot: 2, item: itemRef('coal', 'legendary'), count: 50 }] },
+            ],
+            inserters: [
+                ...base.inserters,
+                { id: 3, source: { type: 'chest', id: 3 }, sink: { type: 'machine', id: 1 } },
+            ],
+        });
+        const form = configToFormData(build);
+        const inferred = inferInserterItems(form.inserters[2], form.machines, form.belts, form.chests, getRecipeInfo, form.inserters, crafting_machines);
+        expect(inferred).toEqual([machineFuelOf(build.machines[0], build)]);
+        expect(inferred).toEqual([itemRef('coal', 'legendary')]);
     });
 });
 
