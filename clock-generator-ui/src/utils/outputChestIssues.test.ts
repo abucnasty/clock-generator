@@ -3,7 +3,6 @@ import { ChestType, itemRef as fixtureItem } from 'clock-generator/light';
 import { outputChestIssues, coverageHandledByChestIssue } from './outputChestIssues';
 import type { InserterCoverageIssue } from 'clock-generator/browser';
 import { createDefaultConfig, type BeltFormData, type ChestFormData, type InserterFormData } from './configForm/formData';
-import { addChest, switchChestType } from './configForm/edits';
 import { formDataToConfig } from './configForm/configMapping';
 import { buildValidationIssues } from './buildValidation';
 
@@ -32,15 +31,12 @@ it('offers the same warning for a terminal chest reached through other container
     expect(outputChestIssues([chest(1), chest(2)], [route(1, null, 1), route(2, 1, 2)], []).map(({ chest }) => chest.id)).toEqual([2]);
 });
 
-it('the output repair creates a disposal chest while retaining identity, routes and saved buffer settings', () => {
-    const before = { ...createDefaultConfig(), chests: [chest(9)], inserters: [route(1, null, 9)] };
-    const [{ index }] = outputChestIssues(before.chests, before.inserters, []);
-    const after = switchChestType(before, index, ChestType.INFINITY_CHEST, true);
-    expect(outputChestIssues(after.chests, after.inserters, [])).toEqual([]);
-    expect(after.chests[0]).toMatchObject({ id: 9, _uuid: 'chest-9', item_filter: [], remove_unfiltered_items: true, _chest_settings: { storage_size: 48, buffer_filter: { name: "iron-gear-wheel", quality: "normal" } } });
-    expect(switchChestType(after, index, ChestType.BUFFER_CHEST).chests[0]).toMatchObject({ item_filter: { name: "iron-gear-wheel", quality: "normal" }, storage_size: 48 });
-    expect(after.inserters).toBe(before.inserters);
-    expect(before.chests[0].type).toBe(ChestType.BUFFER_CHEST);
+it('clears the finite output warning when the sink is replaced by a disposal infinity chest', () => {
+    const finite = chest(9);
+    const routes = [route(1, null, 9)];
+    expect(outputChestIssues([finite], routes, [])).toEqual([{ kind: 'finite', chest: finite, index: 0 }]);
+    const disposal: ChestFormData = { id: 9, _uuid: 'chest-9', type: ChestType.INFINITY_CHEST, item_filter: [], remove_unfiltered_items: true };
+    expect(outputChestIssues([disposal], routes, [])).toEqual([]);
 });
 
 it('diagnoses an empty infinity destination without flagging valid stock filters or isolated chests', () => {
@@ -113,10 +109,9 @@ describe('an empty infinity chest that a belt pickup fills', () => {
         expect(outputChestIssues([keeps], arms.filter(arm => arm.id !== 7), idle).map(issue => issue.kind)).toEqual(['removal-disabled']);
     });
 
-    it('treats a chest added in the form, with removal off, as such a chest, and drops its blank row', () => {
-        const added = addChest({ ...createDefaultConfig(), chests: [], belts }, ChestType.INFINITY_CHEST);
-        const chest = { ...added.chests[0], remove_unfiltered_items: false } as ChestFormData;
-        const form = { ...added, chests: [chest], inserters: [beltArm(1, 1, chest.id), route(2, chest.id, null)] };
+    it('treats an infinity chest with an unset filter row and removal off as a belt-filled chest, and drops its blank row', () => {
+        const blank_chest: ChestFormData = { id: 1, _uuid: 'chest-1', type: ChestType.INFINITY_CHEST, item_filter: [{ item_name: null, request_count: 1 }], remove_unfiltered_items: false };
+        const form = { ...createDefaultConfig(), chests: [blank_chest], belts, inserters: [beltArm(1, 1, blank_chest.id), route(2, blank_chest.id, null)] };
         expect(outputChestIssues(form.chests, form.inserters, form.belts)).toEqual([]);
         expect(formDataToConfig(form).chests![0]).toMatchObject({ type: ChestType.INFINITY_CHEST, item_filter: [] });
     });

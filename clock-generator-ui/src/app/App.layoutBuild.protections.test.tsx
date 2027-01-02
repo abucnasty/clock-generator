@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild } from 'clock-generator/browser';
-import { EnableControlMode, itemRef, setValues, type SetpointRate } from 'clock-generator/light';
+import { EnableControlMode, itemRef, setBeltAdditions, setValues, type LayoutEdit, type SetpointRate } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
@@ -11,6 +11,7 @@ import { pageWidth } from '@/test/fixtures';
 import { cableLayout, layoutBuildOfEntities, recordIn, seedLayoutBuild, seedLayoutBuilds, withRecord } from '@/test/layoutBuild';
 import { pointerHits } from '@/test/pointerHits';
 import { startWorker } from '@/test/simulationWorker';
+import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
 import { buildKey, LIBRARY_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
@@ -50,6 +51,7 @@ const gearFast = (items_per_second: SetpointRate): LayoutBuild => {
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 let queryGate: ((query: EngineQuery) => Promise<void>) | null = null;
 let queryOverride: ((query: EngineQuery) => Promise<unknown> | undefined) | null = null;
+let afterQuery: ((query: EngineQuery, answer: unknown) => void) | null = null;
 
 async function queryWorker(query: EngineQuery): Promise<unknown> {
     if (queryGate) await queryGate(query);
@@ -59,7 +61,9 @@ async function queryWorker(query: EngineQuery): Promise<unknown> {
     }
     const response = await worker({ type: 'query', requestId: 1, query: structuredClone(query) });
     if (response.type !== 'answer') throw new Error((response as { message: string }).message);
-    return structuredClone(response.answer);
+    const answer = structuredClone(response.answer);
+    afterQuery?.(query, answer);
+    return answer;
 }
 
 const own_parts = EDITOR_PARTS.length;
@@ -111,6 +115,7 @@ beforeEach(() => {
     window.history.replaceState(null, '', '/');
     queryGate = null;
     queryOverride = null;
+    afterQuery = null;
     seen_editor = null;
     blobs.length = 0;
     vi.spyOn(URL, 'createObjectURL').mockImplementation(blob => { blobs.push(blob as Blob); return 'blob:saved'; });
@@ -500,5 +505,155 @@ describe('highest rate offer waits for the real build limit', () => {
         expect(offerButton()).toBeNull();
         expect(screen.queryByText(/At most 121/)).toBeNull();
         expect(screen.queryByText('Checking rate limit…')).toBeNull();
+    });
+});
+
+describe('Layout view protections ported from form tests', () => {
+    const { edit_data } = cableLayout(engine);
+
+    function applyEdit(build: LayoutBuild, edit: LayoutEdit): LayoutBuild {
+        const outcome = edit(build, edit_data);
+        if (outcome.kind === 'refused') throw new Error(outcome.reason);
+        return outcome.build;
+    }
+
+    function beltGearBuild(inserter_name: 'inserter' | 'bulk-inserter', opts?: { mixed_ends?: boolean; stack_size?: number }): LayoutBuild {
+        let base = layoutBuildOfEntities(
+            engine,
+            factorio_data,
+            cable_inputs.research,
+            [
+                at(1, 'turbo-transport-belt', 0.5, 0.5, { direction: 8 }),
+                at(2, 'turbo-transport-belt', 0.5, 1.5, { direction: 8 }),
+                at(3, 'turbo-transport-belt', 0.5, 2.5, { direction: 8 }),
+                at(4, inserter_name, 1.5, 1.5, { direction: 12, quality: 'normal' }),
+                at(5, 'assembling-machine-3', 3.5, 1.5, { recipe: 'iron-gear-wheel' }),
+                at(6, 'bulk-inserter', 5.5, 1.5, { direction: 12 }),
+                at(7, 'infinity-chest', 6.5, 1.5, sink),
+            ],
+            { item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
+        );
+        base = applyEdit(base, setBeltAdditions(1, {
+            lane_1: { item: itemRef('iron-plate'), ...(opts?.mixed_ends ? { lane_end: 'dead_end' } : { lane_end: 'infinite' }) },
+            lane_2: { item: itemRef('iron-plate'), lane_end: 'infinite' },
+        }));
+        if (opts?.stack_size !== undefined) {
+            base = applyEdit(base, setValues([4], { override_stack_size: opts.stack_size }));
+        }
+        return base;
+    }
+
+    it('blocks Generate on a Normal inserter picking up from a mixed-end turbo belt and clears when switched to a stack inserter', async () => {
+        seedLayoutBuild(beltGearBuild('inserter', { mixed_ends: true }));
+        await openLayoutPage();
+
+        await waitFor(() => expect(document.body.textContent).toMatch(/picking up from a belt with a normal inserter/i), SLOW);
+        expect((header().getByText('Generate', { selector: 'button' }) as HTMLButtonElement).disabled).toBe(true);
+
+        await act(async () => { seen_editor!.edit(setValues([4], { name: 'stack-inserter', quality: 'legendary' })); });
+        await waitFor(() => expect(header().getByText('Ready')).toBeTruthy(), SLOW);
+        expect(document.body.textContent).not.toMatch(/picking up from a belt with a normal inserter/i);
+        expect((header().getByText('Generate', { selector: 'button' }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('shows the Normal bulk pickup advisory as a non-blocking note in Layout view, permits Check, and clears after edited coverage settles', async () => {
+        seedLayoutBuild(beltGearBuild('bulk-inserter', { stack_size: 11 }));
+        await openLayoutPage();
+
+        await waitFor(() => expect(header().getByText('Ready')).toBeTruthy(), SLOW);
+        await click(screen.getByRole('button', { name: 'Show 1 note' }));
+        expect(document.body.textContent).toContain('Belt pickup not tested');
+
+        await click(header().getByText('Check only', { selector: 'button' }));
+        await waitFor(() => expect(header().getByText('Check passed')).toBeTruthy(), SLOW);
+        expect(document.body.textContent).toContain('Belt pickup not tested');
+
+        let edited_coverage_settled = false;
+        afterQuery = query => {
+            if (query.kind === 'inserter-coverage' && query.config.inserters.every(ins => ins.stack_size !== 11)) {
+                edited_coverage_settled = true;
+            }
+        };
+        await act(async () => { seen_editor!.edit(setValues([4], { override_stack_size: undefined })); });
+        await waitFor(() => {
+            expect(edited_coverage_settled).toBe(true);
+            expect(header().getByText('Ready')).toBeTruthy();
+        }, SLOW);
+        expect(document.body.textContent).not.toContain('Belt pickup not tested');
+        expect(screen.queryByRole('button', { name: /Show \d+ note/ })).toBeNull();
+    });
+
+    it('handles qualified items, fluid setpoint units, no resource choices, and Counts switching in Layout SetpointBar', async () => {
+        const normal_plate = itemRef('iron-plate');
+        const uncommon_plate = itemRef('iron-plate', 'uncommon');
+        const furnace_build = layoutBuildOfEntities(
+            engine,
+            factorio_data,
+            cable_inputs.research,
+            [
+                at(1, 'infinity-chest', 0.5, 0.5, supply('iron-ore')),
+                at(2, 'bulk-inserter', 1.5, 0.5, { direction: 12 }),
+                at(3, 'electric-furnace', 3.5, 0.5, { recipe: 'iron-plate' }),
+                at(4, 'bulk-inserter', 5.5, 0.5, { direction: 12 }),
+                at(5, 'infinity-chest', 6.5, 0.5, sink),
+                at(6, 'electric-furnace', 3.5, 4.5, { recipe: 'iron-plate', recipe_quality: 'uncommon' }),
+            ],
+            { item: uncommon_plate, items_per_second: 1, copies: 1 },
+        );
+        seedLayoutBuild(furnace_build);
+        await openLayoutPage();
+
+        const itemField = () => screen.getByRole<HTMLInputElement>('button', { name: TARGET_ITEM_NAME });
+        expect(itemField().value).toBe('Iron plate');
+        expect(itemField().closest('[title]')?.getAttribute('title')).toBe('Uncommon iron plate');
+        expect(savedBuild().setpoint.item).toEqual(uncommon_plate);
+
+        const pickFromTab = async (tab: string, name: string) => {
+            await click(itemField());
+            const dialog = screen.getByRole('dialog');
+            await click(within(dialog).getByRole('tab', { name: tab }));
+            expect(within(dialog).getAllByRole('tab')[0].getAttribute('aria-label')).toBe(tab);
+            await click(within(dialog).getByRole('button', { name }));
+            await click(within(dialog).getByRole('button', { name: 'Apply' }));
+        };
+        const searchItems = async (query: string) => {
+            const dialog = screen.getByRole('dialog');
+            await act(async () => { fireEvent.change(within(dialog).getByRole('textbox', { name: 'Search items' }), { target: { value: query } }); });
+            return within(within(dialog).getByRole('group', { name: 'Choose an item' })).queryAllByRole('button').map(tile => tile.getAttribute('aria-label'));
+        };
+
+        await pickFromTab('Made by this build', 'Iron plate');
+        expect(savedBuild().setpoint.item).toEqual(normal_plate);
+        await pickFromTab('Made by this build', 'Uncommon iron plate');
+        expect(savedBuild().setpoint.item).toEqual(uncommon_plate);
+
+        await click(itemField());
+        expect(await searchItems('fluorine vent')).not.toContain('Fluorine vent');
+        expect(await searchItems('sulfuric acid geyser')).not.toContain('Sulfuric acid geyser');
+        expect(await searchItems('molten iron')).toContain('Molten iron');
+        await click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Molten iron' }));
+        await click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Apply' }));
+        expect(savedBuild().setpoint.item).toEqual(itemRef('molten-iron'));
+        expect(screen.getByRole('textbox', { name: 'Fluid per Second' })).toBeDefined();
+
+        // Picking an ingredient-only item (iron ore) reveals Counts; switching to Items destroyed excludes fluids and offers qualified inputs
+        await click(itemField());
+        await searchItems('iron ore');
+        await click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Iron ore' }));
+        await click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Apply' }));
+        const counts = screen.getByRole('combobox', { name: 'Counts' });
+        fireEvent.mouseDown(counts, { button: 0 });
+        await click(screen.getByRole('option', { name: 'Items destroyed' }));
+        expect(savedBuild().setpoint.counts).toBe('destroyed');
+        await click(itemField());
+        expect(within(screen.getByRole('dialog')).queryByRole('tab', { name: 'Fluids' })).toBeNull();
+        expect(await searchItems('molten iron')).not.toContain('Molten iron');
+        await act(async () => { fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Search items' }), { target: { value: '' } }); });
+        const destroyed_dialog = screen.getByRole('dialog');
+        await click(within(destroyed_dialog).getByRole('tab', { name: 'Used by this build' }));
+        expect(within(destroyed_dialog).getAllByRole('tab')[0].getAttribute('aria-label')).toBe('Used by this build');
+        await click(within(destroyed_dialog).getByRole('button', { name: 'Uncommon iron ore' }));
+        await click(within(destroyed_dialog).getByRole('button', { name: 'Apply' }));
+        expect(savedBuild().setpoint.item).toEqual(itemRef('iron-ore', 'uncommon'));
     });
 });

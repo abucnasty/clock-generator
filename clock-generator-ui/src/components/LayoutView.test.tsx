@@ -8,7 +8,6 @@ import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import { config_paths, loadConfigFromFile } from 'clock-generator/testing';
 import { belt, bufferChest, build, containerChest, drill, inserter, machine, show } from '@/test/fixtures';
 import { configToFormData } from '../utils/configForm/configMapping';
-import { duplicateEntity } from '../utils/configForm/edits';
 import type { ConfigFormData } from '../utils/configForm/formData';
 import { selectBuildEntity } from '@/app/buildViewContext';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
@@ -344,9 +343,11 @@ describe('a build with missing positions', () => {
 describe('two entities at one place', () => {
     it('draws both and marks each with the other', () => {
         const index = utility.inserters.findIndex(it => it.id === 4);
-        const doubled = duplicateEntity(utility, 'inserters', index);
-        const copy = doubled.inserters.at(-1)!;
-        expect(copy.position).toEqual(utility.inserters[index].position);
+        const orig = utility.inserters[index];
+        const copy = { ...structuredClone(orig), id: Math.max(...utility.inserters.map(it => it.id)) + 1, _uuid: 'dup-inserter-4' };
+        delete copy.entity_number;
+        const doubled = { ...utility, inserters: [...utility.inserters, copy] };
+        expect(copy.position).toEqual(orig.position);
         const { container } = draw(doubled);
         expect(buttons(container, /^Inserter \d+$/)).toHaveLength(22);
         expect(container.querySelectorAll('[data-same-place]')).toHaveLength(2);
