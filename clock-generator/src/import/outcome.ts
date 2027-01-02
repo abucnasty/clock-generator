@@ -526,10 +526,18 @@ export type SharedSupply =
         line: number;
         /** The line's "Belt N" of the whole paste */
         place: number;
-        /** Whether left-out machines take from, feed, or both on this belt's supply */
-        way: "takes" | "feeds" | "both";
+        /**
+         * How left-out machines touch this belt's supply:
+         * - `takes`: only direct takers on this belt line
+         * - `upstream`: takers on an upstream belt, another branch of an upstream splitter, or an upstream linked chest
+         * - `feeds`: left-out machines feeding this belt
+         * - `both`: a mix of feeding and taking, or both direct and upstream taking
+         */
+        way: "takes" | "upstream" | "feeds" | "both";
         /** Blueprint entity numbers of the left-out machines, sorted; at least one */
         machines: number[];
+        /** Present when the link is only possible (e.g. an open circuit recipe, unknown chest requests, or quality modules) */
+        possible?: true;
     }
     | {
         kind: "chest";
@@ -539,6 +547,8 @@ export type SharedSupply =
         way: "logistic" | "linked";
         /** Blueprint entity numbers of the left-out machines, sorted; at least one */
         machines: number[];
+        /** Present when the link is only possible (e.g. an open circuit recipe, unknown chest requests, or quality modules) */
+        possible?: true;
     };
 
 /** What a selection took, as the engine normalised it */

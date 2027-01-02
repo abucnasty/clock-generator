@@ -267,7 +267,7 @@ export function collectIssues({ entities, entityOf, facts, build_state, validati
         ];
         check_notes.push({
             key: `shared-supply:${shared.kind}:${subject_number}`,
-            text: sharedSupplyText(subject, shared.way, machine_entries.map(entry => entry.label)),
+            text: sharedSupplyText(subject, shared.way, machine_entries.map(entry => entry.label), shared.possible),
             severity: 'warning',
             blocks: false,
             target: subject_entity ? { kind: 'layout-entity', entity_number: subject_number } : null,

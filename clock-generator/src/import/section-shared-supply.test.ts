@@ -112,7 +112,7 @@ describe("section shared supply notes", () => {
         const section = run(entities, { selection: [10] }, [[20, 1, 25, 1]]);
         expect(section.missing_circuit_recipes).toBeUndefined();
         expect(section.shared_supply).toEqual([
-            { kind: "belt", line: 101, place: 1, way: "takes", machines: [20] },
+            { kind: "belt", line: 101, place: 1, way: "takes", machines: [20], possible: true },
         ]);
     });
 
@@ -201,7 +201,7 @@ describe("section shared supply notes", () => {
         // Selecting producer 3 has no logistic supply chest of its own
         expect(run(logistic, { selection: [3] }).shared_supply).toBeUndefined();
 
-        // Wired circuit-recipe machine dropping into passive-provider-chest 5 has an open recipe, so it can supply requester-chest 15
+        // Wired circuit-recipe machine dropping into passive-provider-chest 5 has an open recipe, so it may supply requester-chest 15
         const wired_logistic = [
             ...logistic.map(e => e.entity_number === 3 ? { ...e, control_behavior: { set_recipe: true } } : e),
             at(99, "constant-combinator", 4.5, 0.5),
@@ -209,11 +209,74 @@ describe("section shared supply notes", () => {
         const wired_section = run(wired_logistic, { selection: [20] }, [[3, 1, 99, 1]]);
         expect(wired_section.missing_circuit_recipes).toBeUndefined();
         expect(wired_section.shared_supply).toEqual([
+            { kind: "chest", entity_number: 15, way: "logistic", machines: [3], possible: true },
+        ]);
+
+        // Quality mismatch: uncommon gear machine does not match a normal gear requester
+        const uncommon_iron = itemRef("iron-plate", "uncommon");
+        const uncommon_gear = itemRef("iron-gear-wheel", "uncommon");
+        const quality_mismatch = logistic.map(e =>
+            e.entity_number === 1 ? at(1, "infinity-chest", 0.5, -2.5, stock(uncommon_iron))
+                : e.entity_number === 3 ? at(3, "assembling-machine-3", 0.5, 0.5, { recipe: "iron-gear-wheel", recipe_quality: "uncommon" })
+                    : e,
+        );
+        expect(run(quality_mismatch, { selection: [20] }).shared_supply).toBeUndefined();
+
+        // Matching uncommon quality on both producer and requester matches exactly
+        const quality_match = quality_mismatch.map(e =>
+            e.entity_number === 15 ? at(15, "requester-chest", 20.5, -2.5, requests(uncommon_gear)) : e,
+        );
+        expect(run(quality_match, { selection: [20] }).shared_supply).toEqual([
             { kind: "chest", entity_number: 15, way: "logistic", machines: [3] },
+        ]);
+
+        // Normal gear machine without quality modules does not match an uncommon requester; with a quality module it may supply it
+        const normal_to_uncommon = logistic.map(e =>
+            e.entity_number === 15 ? at(15, "requester-chest", 20.5, -2.5, requests(uncommon_gear)) : e,
+        );
+        expect(run(normal_to_uncommon, { selection: [20] }).shared_supply).toBeUndefined();
+        const with_quality_module = normal_to_uncommon.map(e => e.entity_number === 3 ? {
+            ...e,
+            items: [{ id: { name: "quality-module-3" }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 1 }] } }],
+        } : e);
+        expect(run(with_quality_module, { selection: [20] }).shared_supply).toEqual([
+            { kind: "chest", entity_number: 15, way: "logistic", machines: [3], possible: true },
         ]);
     });
 
-    it("names a left-out fixed-recipe or wired machine sharing linked chests with the section", () => {
+    it("does not warn for an ordinary requester chest with no requests or only inactive requests", () => {
+        const provider_cable = [
+            at(31, "infinity-chest", 10.5, -2.5, stock(copper)),
+            at(32, "bulk-inserter", 10.5, -1.5, { direction: 0 }),
+            at(33, "assembling-machine-3", 10.5, 0.5, { recipe: "copper-cable" }),
+            at(34, "bulk-inserter", 10.5, 2.5, { direction: 0 }),
+            at(35, "passive-provider-chest", 10.5, 3.5),
+        ];
+        const inactive_requests = {
+            request_filters: {
+                sections: [{
+                    index: 1,
+                    active: false,
+                    filters: [{ index: 1, name: "copper-cable", quality: "normal", comparator: "=", count: 50 }],
+                }],
+            },
+        };
+        for (const extra of [{}, inactive_requests]) {
+            const entities = [
+                at(10, "infinity-chest", 0.5, -1.5, stock(iron)),
+                at(11, "bulk-inserter", 0.5, -0.5, { direction: 0 }),
+                at(1, "requester-chest", 0.5, 0.5, extra),
+                at(2, "bulk-inserter", 0.5, 1.5, { direction: 0 }),
+                at(3, "assembling-machine-2", 0.5, 3.5, { recipe: "iron-gear-wheel" }),
+                at(4, "bulk-inserter", 0.5, 5.5, { direction: 0 }),
+                at(5, "steel-chest", 0.5, 6.5),
+                ...provider_cable,
+            ];
+            expect(run(entities, { selection: [3] }).shared_supply).toBeUndefined();
+        }
+    });
+
+    it("names a left-out fixed-recipe or wired machine sharing linked chests only when link_id matches", () => {
         const linked_loader = [
             at(1, "infinity-chest", 0.5, -2.5, stock(iron)),
             at(2, "bulk-inserter", 0.5, -1.5, { direction: 0 }),
@@ -231,7 +294,22 @@ describe("section shared supply notes", () => {
             at(24, "steel-chest", 26.5, 6.5),
         ];
 
+        // Both omit link_id (default 0) -> same group
         expect(run(linked_loader, { selection: [20], answers: { "lane-item:30:1": gear, "lane-item:30:2": gear } }).shared_supply).toEqual([
+            { kind: "belt", line: 30, place: 1, way: "feeds", machines: [3] },
+        ]);
+
+        // Different link IDs on chests 5 and 15 -> separate groups -> no note
+        const different_loader_links = linked_loader.map(e =>
+            e.entity_number === 5 ? { ...e, link_id: 1 } : e.entity_number === 15 ? { ...e, link_id: 2 } : e,
+        );
+        expect(run(different_loader_links, { selection: [20], answers: { "lane-item:30:1": gear, "lane-item:30:2": gear } }).shared_supply).toBeUndefined();
+
+        // Matching non-zero link_id -> same group
+        const matching_loader_links = linked_loader.map(e =>
+            e.entity_number === 5 || e.entity_number === 15 ? { ...e, link_id: 7 } : e,
+        );
+        expect(run(matching_loader_links, { selection: [20], answers: { "lane-item:30:1": gear, "lane-item:30:2": gear } }).shared_supply).toEqual([
             { kind: "belt", line: 30, place: 1, way: "feeds", machines: [3] },
         ]);
 
@@ -243,10 +321,10 @@ describe("section shared supply notes", () => {
         const wired_cut = run(wired_linked, { selection: [20], answers: { "lane-item:30:1": gear, "lane-item:30:2": gear } }, [[3, 1, 99, 1]]);
         expect(wired_cut.missing_circuit_recipes).toBeUndefined();
         expect(wired_cut.shared_supply).toEqual([
-            { kind: "belt", line: 30, place: 1, way: "feeds", machines: [3] },
+            { kind: "belt", line: 30, place: 1, way: "feeds", machines: [3], possible: true },
         ]);
 
-        // Direct linked-chest pickup on the section reports on the section's linked chest
+        // Direct linked-chest pickup on the section reports on the section's linked chest only when link_id matches
         const linked_direct = [
             at(1, "infinity-chest", 0.5, -2.5, stock(iron)),
             at(2, "bulk-inserter", 0.5, -1.5, { direction: 0 }),
@@ -264,9 +342,13 @@ describe("section shared supply notes", () => {
         expect(run(linked_direct, { selection: [20] }).shared_supply).toEqual([
             { kind: "chest", entity_number: 15, way: "linked", machines: [3] },
         ]);
+        const different_direct_links = linked_direct.map(e =>
+            e.entity_number === 5 ? { ...e, link_id: 1 } : e.entity_number === 15 ? { ...e, link_id: 2 } : e,
+        );
+        expect(run(different_direct_links, { selection: [20] }).shared_supply).toBeUndefined();
     });
 
-    it("detects a left-out taker on the other branch of an upstream splitter and reports 'both' when left-out machines both feed and take", () => {
+    it("marks a left-out taker on the other branch of an upstream splitter as 'upstream' and reports 'both' when left-out machines both feed and take", () => {
         // Belt 100..101 -> splitter 105 -> north branch 110..113 (section machine 10) and south branch 120..123 (left-out machine 20)
         const split_build = [
             at(90, "infinity-chest", -1.5, 0.5, stock(iron)),
@@ -287,7 +369,7 @@ describe("section shared supply notes", () => {
             at(24, "steel-chest", 5.5, 7.5),
         ];
         expect(run(split_build, { selection: [10] }).shared_supply).toEqual([
-            { kind: "belt", line: 110, place: 2, way: "takes", machines: [20] },
+            { kind: "belt", line: 110, place: 2, way: "upstream", machines: [20] },
         ]);
 
         // Left-out machine 3 feeds belt 100, left-out machine 30 also takes from belt 100, section machine 20 takes from belt 100

@@ -44,6 +44,7 @@ describe("an entity of the import by its kind", () => {
             at(6, "rocket-silo", 0, 0, { recipe: "rocket-part", recipe_quality: "rare", use_transitional_requests: true }), at(7, "infinity-pipe", 0, 0, { infinity_settings: { name: "water", mode: "exactly", percentage: 1, temperature: 15 } }),
             at(8, "fast-inserter", 0, 0, { spoil_priority: "fresh-first" }), at(9, "a-mod-thing", 0, 0, { mirror: true, direction: 4, quality: "mythic" }), at(10, "turbo-underground-belt", 0, 0, { type: "sideways" }), at(11, "other-infinity-loader", 0, 0, { type: "output" }),
             at(12, "tank", 0, 0, { request_filters: { sections: [{ index: 1, filters: [{ index: 1, name: "coal", count: 5, ...filter }] }] } }),
+            at(13, "linked-chest", 0, 0, { link_id: 7 }),
         ])) expectAllHeld(read);
     });
 

@@ -21,7 +21,8 @@ import { worldOf } from './world';
 import { byNumber, circuitCutSupply, geometryDataOf, labsRefused, unavailableProduct, wholeEdgesOfPaste, worldDataOf } from './assemble-data';
 import { assemble, type Placed } from './assemble-build';
 import { refusedBeltDrills } from './drill-belts';
-import { buildPasteReach, partitionCircuitRecipesForCut, requesterBlockersForCut, sharedSupplyForCut } from './section-questions';
+import { buildPasteReach, partitionCircuitRecipesForCut, requesterBlockersForCut } from './section-questions';
+import { sharedSupplyForCut } from './section-shared-supply';
 import type { AssemblyMarks } from './stated-marks';
 
 // ---------------------------------------------------------------- the import

@@ -20,7 +20,7 @@ export const OF_KIND = {
     inserter: ["use_filters", "filters", "filter_mode", "spoil_priority", "override_stack_size", "requests"],
     drill: ["requests"],
     beacon: ["requests"],
-    chest: ["bar", "infinity", "request_filters", "requests"],
+    chest: ["bar", "link_id", "infinity", "request_filters", "requests"],
     // a tank has logistic requests
     vehicle: ["orientation", "inventory", "request_filters", "requests"],
     "rocket-silo": ["recipe", "recipe_quality", "use_transitional_requests", "requests"],

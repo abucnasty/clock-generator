@@ -193,26 +193,41 @@ function machineNamesText(labels: readonly string[]): string {
 }
 
 /** One warning on a chosen section's supply belt or chest touched by left-out machines. */
-export function sharedSupplyText(subject: string, way: SharedSupply['way'], machine_labels: readonly string[]): string {
+export function sharedSupplyText(subject: string, way: SharedSupply['way'], machine_labels: readonly string[], possible?: boolean): string {
     const who = machineNamesText(machine_labels);
     const plural = machine_labels.length > 1;
     const is_are = plural ? 'are' : 'is';
     let clause: string;
     switch (way) {
         case 'takes':
-            clause = `${who} also ${plural ? 'take' : 'takes'} from this belt and ${is_are} left out.`;
+            clause = possible
+                ? `${who} may also take from this belt and ${is_are} left out.`
+                : `${who} also ${plural ? 'take' : 'takes'} from this belt and ${is_are} left out.`;
+            break;
+        case 'upstream':
+            clause = possible
+                ? `${who} may share upstream supply with this belt and ${is_are} left out.`
+                : `${who} ${plural ? 'share' : 'shares'} upstream supply with this belt and ${is_are} left out.`;
             break;
         case 'feeds':
-            clause = `${who} ${plural ? 'feed' : 'feeds'} this belt and ${is_are} left out.`;
+            clause = possible
+                ? `${who} may feed this belt and ${is_are} left out.`
+                : `${who} ${plural ? 'feed' : 'feeds'} this belt and ${is_are} left out.`;
             break;
         case 'both':
-            clause = `${who} ${plural ? 'share' : 'shares'} this belt and ${is_are} left out.`;
+            clause = possible
+                ? `${who} may share supply with this belt and ${is_are} left out.`
+                : `${who} ${plural ? 'share' : 'shares'} supply with this belt and ${is_are} left out.`;
             break;
         case 'logistic':
-            clause = `${who} ${plural ? 'supply' : 'supplies'} this chest through the logistic network and ${is_are} left out.`;
+            clause = possible
+                ? `${who} may supply this chest through the logistic network and ${is_are} left out.`
+                : `${who} ${plural ? 'supply' : 'supplies'} this chest through the logistic network and ${is_are} left out.`;
             break;
         case 'linked':
-            clause = `${who} ${plural ? 'share' : 'shares'} linked chests with this chest and ${is_are} left out.`;
+            clause = possible
+                ? `${who} may share linked chests with this chest and ${is_are} left out.`
+                : `${who} ${plural ? 'share' : 'shares'} linked chests with this chest and ${is_are} left out.`;
             break;
     }
     return `${subject}: ${clause} The clock assumes this section gets all it needs.`;
