@@ -1,13 +1,23 @@
-import type { ItemRef, SetpointRate } from 'clock-generator/light';
-import type { ImportBuild, SuggestedTarget } from 'clock-generator/browser';
+import { entityLabel, modeledFluidProducts, sameItem, type ItemRef, type SetpointRate } from 'clock-generator/light';
+import type { Config, ImportBuild, SuggestedTarget } from 'clock-generator/browser';
 import { ALL_DECIMALS, copiesText, formatNumberText, formatRateText } from './numberText';
-import { productKindOf } from './fluids';
+import { isFluidSetpoint, productKindOf } from './fluids';
 import { nameInSentence } from './entityLabel';
-import { entityLabel } from 'clock-generator/light';
 import { highestRoundedRate } from './targetRateLimit';
 
 export const FLUID_SETPOINT_CAPTION = 'The clock assumes fluid can always leave the machine.';
 export const MODELED_FLUID_SETPOINT_CAPTION = 'The clock uses fluid made and used over each period.';
+
+/** Caption under the rate field for a fluid setpoint; null when the setpoint is not a fluid. */
+export function fluidSetpointCaption(
+    setpoint: Parameters<typeof isFluidSetpoint>[0],
+    fluid_topology?: Config['fluid_topology'],
+): string | null {
+    if (!isFluidSetpoint(setpoint)) return null;
+    return modeledFluidProducts(fluid_topology).some(entry => sameItem(entry, setpoint.item))
+        ? MODELED_FLUID_SETPOINT_CAPTION
+        : FLUID_SETPOINT_CAPTION;
+}
 
 /** A target output, as the form and the export hold it */
 export interface TargetValues<Rate extends SetpointRate = SetpointRate, Item extends ItemRef | null = ItemRef | null> {
@@ -104,4 +114,4 @@ export function replacesTargetNote(current: TargetValues<SetpointRate, ItemRef>,
     return `${writes ? 'Replaces' : 'Clears'} your current setpoint (${nameInSentence(name(current.item))} at ${rate}).`;
 }
 
-export const NO_TARGET_NOTE = 'Could not tell what the build makes. Set the setpoint after importing.';
+export const NO_TARGET_NOTE = 'Could not tell what the build makes. Choose an item in Setpoint.';

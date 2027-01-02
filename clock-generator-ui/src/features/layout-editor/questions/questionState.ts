@@ -1,16 +1,19 @@
 import { entityLabel, type ItemRef } from 'clock-generator/light';
 import type { ImportNote } from 'clock-generator/browser';
 import {
-    duplicateNoteText, GROUPED_NOTE, noteText, notReadText, otherLanesText, sharedLaneText, singleItemLaneTexts,
+    circuitFilterCheck, circuitsRemovedText, duplicateNoteText, GROUPED_NOTE, noteText, notReadText, otherLanesText,
+    sectionEdgeSupplyText, sharedLaneText, singleItemLaneTexts,
 } from '@/utils/blueprintPaste';
 import type { BuildValidationIssue } from '@/utils/buildValidation';
 import { beltLaneLabel, chestLabel, sentenceStart } from '@/utils/entityLabel';
 import type { NamedEntity } from '@/utils/entityMentions';
 import type { FocusTarget } from '@/utils/firstProblem';
+import { beltOverrideFieldId } from '../belts/beltState';
 import { buildStateFromFacts, type BuildState } from '../model/buildState';
 import type { EditorEntity } from '../model/entities';
 import type { BuildFacts, BuildQuestion } from '../model/facts';
 import { entityOfTarget } from '../model/showTarget';
+import type { BeltLaneFocus } from './EntityLink';
 import { unusedFieldLabel } from './formatConflict';
 
 /** A machine whose recipe a circuit wire sets, asked as an open blocking question beside the picture */
@@ -39,6 +42,8 @@ export interface IssueItem {
     extra_mention?: NamedEntity;
     /** Entity mentions in `text` that become links to select and show the entity (shared across issues) */
     mentions: readonly NamedEntity[];
+    /** When present, clicking a belt mention opens the Lanes tab for this lane and focuses `field_id` */
+    belt_lane?: BeltLaneFocus;
     please_check?: boolean;
 }
 
@@ -46,6 +51,7 @@ export interface GroundPickupItem {
     entity_number: number;
     entity: EditorEntity;
     end: 'pickup' | 'drop' | 'both';
+    chained: boolean;
     code: 'inserter-left-out:ground-pickup' | 'inserter-left-out:ground-drop' | 'inserter-left-out:ground-both';
 }
 
@@ -83,7 +89,11 @@ function orderQuestions(questions: readonly QuestionEntry[]): QuestionEntry[] {
 }
 
 /** Ground-pickup / drop / both inserters still present in the build */
-export function groundPickupNotesOf(notes: readonly ImportNote[], entityOf: (n: number) => EditorEntity | null): GroundPickupItem[] {
+export function groundPickupNotesOf(
+    notes: readonly ImportNote[],
+    entityOf: (n: number) => EditorEntity | null,
+    ground_inserters?: BuildFacts['ground_inserters'],
+): GroundPickupItem[] {
     const seen = new Set<number>();
     const found: GroundPickupItem[] = [];
     for (const note of notes) {
@@ -92,7 +102,13 @@ export function groundPickupNotesOf(notes: readonly ImportNote[], entityOf: (n: 
         const entity = entityOf(note.entity_number);
         if (entity === null) continue;
         seen.add(note.entity_number);
-        found.push({ entity_number: note.entity_number, entity, end, code: note.code as GroundPickupItem['code'] });
+        found.push({
+            entity_number: note.entity_number,
+            entity,
+            end,
+            chained: ground_inserters?.get(note.entity_number)?.chained ?? false,
+            code: note.code as GroundPickupItem['code'],
+        });
     }
     return found;
 }
@@ -138,6 +154,7 @@ interface CollectIssuesInput {
 
 export interface CollectedIssues {
     problems: IssueItem[];
+    check_notes: IssueItem[];
     ground_notes: GroundPickupItem[];
     unused_notes: IssueItem[];
     notes_and_warnings: IssueItem[];
@@ -193,7 +210,51 @@ export function collectIssues({ entities, entityOf, facts, build_state, validati
         });
     }
 
-    const ground_notes = groundPickupNotesOf(facts.notes, entityOf);
+    const ground_notes = groundPickupNotesOf(facts.notes, entityOf, facts.ground_inserters);
+
+    const check_notes: IssueItem[] = [];
+    for (const lane of facts.chosen?.lanes ?? []) {
+        if (lane.role !== 'takes' || lane.supply_key === undefined) continue;
+        const entity = entityOf(lane.line);
+        if (entity === null) continue;
+        const belt = facts.beltOf(entity);
+        if ((belt?.lanes[lane.lane - 1]?.stated.supply_rate?.length ?? 0) > 0) continue;
+        const name = beltLaneLabel(lane.place, lane.lane);
+        check_notes.push({
+            key: `cut-supply:${lane.line}:${lane.lane}`,
+            text: sectionEdgeSupplyText(lane),
+            severity: 'warning',
+            blocks: false,
+            target: { kind: 'layout-entity', entity_number: lane.line },
+            entity_number: lane.line,
+            belt_lane: { lane: lane.lane, field_id: beltOverrideFieldId('supply_rate', lane.lane) },
+            mentions: [{ name, entity: { line: lane.line } }],
+            please_check: true,
+        });
+    }
+
+    const seen_circuit_filters = new Set<number>();
+    for (const note of facts.notes) {
+        if (note.code !== 'circuit:filters' || seen_circuit_filters.has(note.entity_number)) continue;
+        seen_circuit_filters.add(note.entity_number);
+        if (facts.circuit_filters.get(note.entity_number) === true) continue;
+        const entity = entityOf(note.entity_number);
+        if (entity === null) continue;
+        const number = entity.id ?? note.entity_number;
+        const name = entityLabel('inserter', number);
+        const extra_mention = extraMention(entity, name);
+        check_notes.push({
+            key: `circuit-filter:${note.entity_number}`,
+            text: circuitFilterCheck(number),
+            severity: 'warning',
+            blocks: false,
+            target: { kind: 'layout-entity', entity_number: note.entity_number },
+            entity_number: note.entity_number,
+            ...(extra_mention !== undefined && { extra_mention }),
+            mentions: all_mentions,
+            please_check: true,
+        });
+    }
 
     const unused_notes: IssueItem[] = [];
     for (const unused of facts.unused) {
@@ -268,10 +329,23 @@ export function collectIssues({ entities, entityOf, facts, build_state, validati
         });
     }
 
+    const circuits_removed = circuitsRemovedText(facts);
+    if (circuits_removed !== null) {
+        notes_and_warnings.push({
+            key: 'circuit:removed',
+            text: circuits_removed,
+            severity: 'info',
+            blocks: false,
+            target: null,
+            entity_number: null,
+            mentions: [],
+        });
+    }
+
     const row_by_number = new Map((facts.note_context?.entities ?? []).map(entry => [entry.entity_number, entry.row]));
     const lane_ends_shown = new Set<string>();
     for (const [index, note] of facts.notes.entries()) {
-        if (note.code === GROUPED_NOTE || note.code === 'circuit:removed' || NO_RECIPE_CODES.has(note.code) || GROUND_CODES[note.code] !== undefined) continue;
+        if (note.code === GROUPED_NOTE || note.code === 'circuit:removed' || note.code === 'circuit:filters' || NO_RECIPE_CODES.has(note.code) || GROUND_CODES[note.code] !== undefined) continue;
         const entity = note.entity_number === 0 ? null : entityOf(note.entity_number);
         if (note.entity_number !== 0 && entity === null && note.duplicate === undefined) continue;
         if (note.duplicate !== undefined) {
@@ -317,5 +391,5 @@ export function collectIssues({ entities, entityOf, facts, build_state, validati
         });
     }
 
-    return { problems, ground_notes, unused_notes, notes_and_warnings };
+    return { problems, check_notes, ground_notes, unused_notes, notes_and_warnings };
 }

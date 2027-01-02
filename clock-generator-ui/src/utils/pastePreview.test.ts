@@ -524,7 +524,7 @@ describe('the words of the Setpoint row', () => {
     });
 
     it('says what to do when it could not tell', () => {
-        expect(NO_TARGET_NOTE).toBe('Could not tell what the build makes. Set the setpoint after importing.');
+        expect(NO_TARGET_NOTE).toBe('Could not tell what the build makes. Choose an item in Setpoint.');
     });
 });
 
