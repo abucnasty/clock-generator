@@ -549,5 +549,49 @@ describe("an open circuit-recipe question outside the chosen section", () => {
             };
             expect(run(reverse, { selection: [1] }).missing_circuit_recipes).toBeUndefined();
         }
+
+        // A belt merely passing behind an input loader (perpendicular, not feeding it) must not block; an aligned feeder must block
+        for (const [loader, belt_x, arm_x, machine_x] of [
+            [{ entity_number: 24, name: "turbo-loader", position: { x: -1, y: 3.5 }, direction: 4, type: "input" }, -2.5, -3.5, -5.5],
+            [{ entity_number: 24, name: "loader-1x1", position: { x: -0.5, y: 3.5 }, direction: 4, type: "input" }, -1.5, -2.5, -4.5],
+        ] as const) {
+            const passing_belt: Mock = {
+                blueprint: {
+                    entities: [
+                        stock(2, 0.5, -2.5, "copper-plate"),
+                        arm(3, 0.5, -1.5),
+                        { entity_number: 1, name: "assembling-machine-3", position: { x: 0.5, y: 0.5 }, recipe: "copper-cable" },
+                        arm(4, 0.5, 2.5),
+                        { entity_number: 5, name: "steel-chest", position: { x: 0.5, y: 3.5 } },
+                        loader,
+                        // Northbound belt running past the back of the east-facing input loader
+                        { entity_number: 30, name: "transport-belt", position: { x: belt_x, y: 4.5 }, direction: 0 },
+                        { entity_number: 31, name: "transport-belt", position: { x: belt_x, y: 3.5 }, direction: 0 },
+                        { entity_number: 32, name: "transport-belt", position: { x: belt_x, y: 2.5 }, direction: 0 },
+                        arm(22, arm_x, 3.5, 12),
+                        { entity_number: 20, name: "assembling-machine-3", position: { x: machine_x, y: 3.5 }, recipe: "iron-gear-wheel", control_behavior: { set_recipe: true } },
+                        { entity_number: 21, name: "constant-combinator", position: { x: machine_x, y: 7.5 } },
+                        stock(11, 20.5, -2.5, "iron-plate"),
+                        arm(12, 20.5, -1.5),
+                        { entity_number: 10, name: "assembling-machine-3", position: { x: 20.5, y: 0.5 }, recipe: "iron-gear-wheel" },
+                        arm(13, 20.5, 2.5),
+                        { entity_number: 14, name: "steel-chest", position: { x: 20.5, y: 3.5 } },
+                    ] as Entity[],
+                    wires: [[20, 1, 21, 1]],
+                },
+            };
+            expect(run(passing_belt, { selection: [1] }).missing_circuit_recipes).toBeUndefined();
+
+            // Turning the middle belt piece east aligns it into the input loader -> must block Section 1
+            const aligned_feeder: Mock = {
+                blueprint: {
+                    entities: passing_belt.blueprint.entities.map(e =>
+                        e.entity_number === 31 ? { ...e, direction: 4 } : e,
+                    ) as Entity[],
+                    wires: passing_belt.blueprint.wires,
+                },
+            };
+            expect(run(aligned_feeder, { selection: [1] }).missing_circuit_recipes).toEqual([20]);
+        }
     });
 });

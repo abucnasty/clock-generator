@@ -166,18 +166,23 @@ function buildPasteReach({
         } else {
             const back_entity = world.entityAt(advance(ends.back, entity.direction, -1))?.entity_number;
             const front_entity = world.entityAt(advance(ends.front, entity.direction, 1))?.entity_number;
-            if (piece === undefined && back_entity !== undefined) {
+            let feeders: readonly number[] = [];
+            if (piece !== undefined) {
+                feeders = piece.inputs;
+            } else if (back_entity !== undefined) {
                 const back_piece = world.piece(back_entity);
                 if (back_piece !== undefined && back_piece.direction === entity.direction
-                    && !(back_piece.kind === "underground" && back_piece.end === "input")) {
+                    && (back_piece.kind === "belt" || back_piece.kind === "splitter"
+                        || (back_piece.kind === "underground" && back_piece.end === "output"))) {
                     linkFlow(back_piece.entity_number, entity.entity_number);
                     pushTo(belt_next, back_piece.entity_number, entity.entity_number);
+                    feeders = [back_piece.entity_number];
                 }
             }
             if (front_entity !== undefined) {
                 linkFlow(entity.entity_number, front_entity);
-                if (kept_set.has(front_entity) && back_entity !== undefined && world.piece(back_entity) !== undefined) {
-                    input_loader_kept_belts.push(back_entity);
+                if (kept_set.has(front_entity)) {
+                    for (const feeder of feeders) input_loader_kept_belts.push(feeder);
                 }
             }
         }
