@@ -431,6 +431,50 @@ describe('highest rate offer waits for the real build limit', () => {
         expect(savedBuild().setpoint.items_per_second).toBe(7.5);
     });
 
+    it('keeps the offer button anchored above the changing explanation across a 300 to 301 rate edit with a held reply', async () => {
+        seedLayoutBuild(inserterLimited(300));
+        await openLayoutPage();
+        const button = await screen.findByRole('button', { name: 'Use 15/s' }, SLOW);
+        const problem = () => document.getElementById(`${ELEMENT_IDS.targetRate}-problem`)!;
+        await waitFor(() => expect(problem().textContent).toContain('300 crafts a second'), SLOW);
+        expect(button.compareDocumentPosition(problem()) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+
+        let release301!: () => void;
+        let held_301 = false;
+        queryGate = async query => {
+            if (query.kind === 'target-rate-max' && query.config.setpoint.items_per_second === 301 && !held_301) {
+                held_301 = true;
+                await new Promise<void>(resolve => { release301 = resolve; });
+            }
+        };
+
+        await act(async () => { fireEvent.change(rateField(), { target: { value: '301' } }); });
+        await waitFor(() => expect(held_301).toBe(true), SLOW);
+
+        // While 301's explanation is pending, the offer stays the same button above the shorter generic line.
+        expect(screen.getByRole('button', { name: 'Use 15/s' })).toBe(button);
+        expect(problem().textContent).toBe('At most 15/s. Lower the rate or raise Copies. Describe only one copy of the build.');
+        expect(button.compareDocumentPosition(problem()) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+
+        // Pointer held across the returning reply still releases onto the same anchored button and sets 15.
+        act(() => {
+            fireEvent.pointerDown(button);
+            fireEvent.mouseDown(button);
+        });
+        await act(async () => { release301(); });
+        await waitFor(() => expect(problem().textContent).toContain('301 crafts a second'), SLOW);
+        expect(screen.getByRole('button', { name: 'Use 15/s' })).toBe(button);
+        expect(button.compareDocumentPosition(problem()) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+
+        await act(async () => {
+            fireEvent.pointerUp(button);
+            fireEvent.mouseUp(button);
+            fireEvent.click(button);
+        });
+        expect(rateField().value).toBe('15');
+        expect(savedBuild().setpoint.items_per_second).toBe(15);
+    });
+
     it('says the rate limit could not be checked and offers nothing when target-rate-max fails, and offers nothing when it returns null', async () => {
         queryOverride = query => query.kind === 'target-rate-max' ? Promise.reject(new Error('rate limit boom')) : undefined;
         seedLayoutBuild(inserterLimited(300));
@@ -442,12 +486,17 @@ describe('highest rate offer waits for the real build limit', () => {
         expect(screen.queryByText(/At most 121/)).toBeNull();
 
         cleanup();
-        queryOverride = query => query.kind === 'target-rate-max' ? Promise.resolve(null) : undefined;
+        let null_max_answered = false;
+        queryOverride = query => {
+            if (query.kind !== 'target-rate-max') return undefined;
+            null_max_answered = true;
+            return Promise.resolve(null);
+        };
         seedLayoutBuild(inserterLimited(300));
         await openLayoutPage();
 
-        // Wait past the 200 ms debounce so target-rate-max has settled with null.
-        await act(async () => { await new Promise(resolve => setTimeout(resolve, 350)); });
+        await waitFor(() => expect(null_max_answered).toBe(true), SLOW);
+        await waitFor(() => expect(header().getByText('Ready')).toBeTruthy(), SLOW);
         expect(offerButton()).toBeNull();
         expect(screen.queryByText(/At most 121/)).toBeNull();
         expect(screen.queryByText('Checking rate limit…')).toBeNull();

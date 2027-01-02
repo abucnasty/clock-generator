@@ -68,11 +68,11 @@ export function SetpointRateField({ value, copies, onChange, onCommit, capacity_
             onKeyDown={event => {
                 if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); update(text, true); }
             }} />
-        {problem && <Box sx={{ gridColumn: '1 / -1', order: 1, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1 }}>
-            <Typography id={problem_id} variant="caption" color="error">{problem}</Typography>
-            {offered !== null && <Button size="small" sx={{ textTransform: 'none' }} onClick={() => takeHighest(offered)}>
+        {problem && <Box sx={{ gridColumn: '1 / -1', order: 1, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', rowGap: 0.25, mt: 0.25 }}>
+            {offered !== null && <Button size="small" sx={{ textTransform: 'none', px: 0.5, minWidth: 0 }} onClick={() => takeHighest(offered)}>
                 {offeredRateLabel(offered, { product_kind: fluid ? 'fluid' : undefined })}
             </Button>}
+            <Typography id={problem_id} component="p" variant="caption" color="error" sx={{ lineHeight: 1.35 }}>{problem}</Typography>
         </Box>}
         {status_note !== null && <Box sx={{ gridColumn: '1 / -1', order: 1, mt: 0.5 }}>
             <Typography role="status" component="p" variant="caption" color="textSecondary" sx={{ lineHeight: 1.35 }}>{status_note}</Typography>
