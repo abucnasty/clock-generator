@@ -100,12 +100,12 @@ async function pickExample(page, example) {
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: example }).waitFor();
     const layoutRadio = dialog.getByRole('radio', { name: 'Layout view' });
-    if (await layoutRadio.count() > 0) {
-        await layoutRadio.click();
-        await layoutRadio.and(page.locator(':checked')).waitFor();
-    }
+    await layoutRadio.waitFor();
+    await layoutRadio.click();
+    await layoutRadio.and(page.locator(':checked')).waitFor();
     await dialog.getByRole('button', { name: example }).click();
     await waitForImport(page, before, ['Example loaded: ', 'Opened as a new build.'], example, `loading the example ${example}`, false);
+    await page.locator('[aria-label="How the build is shown"]').getByRole('button', { name: 'Layout', exact: true, pressed: true }).waitFor();
 }
 
 /** Opens `value` as the build file `name` and waits until it is the build (its setpoint item matches `target`), then shows Configure */
@@ -370,20 +370,23 @@ async function pasteOpensInLayoutAt(browser, url, serverName) {
     return errors;
 }
 
+/** Logs uncaught worker errors before the pool handles them, so the page's console listener records them. */
+const logWorkerErrors = page => page.addInitScript(() => {
+    const PageWorker = window.Worker;
+    window.Worker = class extends PageWorker {
+        constructor(...args) {
+            super(...args);
+            this.addEventListener('error', (event) => console.error(`Uncaught in a worker: ${event.message}`));
+        }
+    };
+});
+
 /** Reproduces fullscreen output-route repair while a machine draft is dirty. */
 async function repairOutputFocusAt(browser, url) {
     const errors = [];
     const page = await browser.newPage();
     page.setDefaultTimeout(TIMEOUT_MS);
-    await page.addInitScript(() => {
-        const PageWorker = window.Worker;
-        window.Worker = class extends PageWorker {
-            constructor(...args) {
-                super(...args);
-                this.addEventListener('error', (event) => console.error(`Uncaught in a worker: ${event.message}`));
-            }
-        };
-    });
+    await logWorkerErrors(page);
     page.on('pageerror', (error) => errors.push(`page: ${error.message}`));
     page.on('console', (message) => {
         if (message.type() === 'error') {
@@ -495,6 +498,7 @@ async function scrapDirectOutputsAt(browser, url) {
     const errors = [];
     const page = await browser.newPage();
     page.setDefaultTimeout(TIMEOUT_MS);
+    await logWorkerErrors(page);
     page.on('pageerror', (error) => errors.push(`page: ${error.message}`));
     page.on('console', (message) => {
         if (message.type() === 'error') {
