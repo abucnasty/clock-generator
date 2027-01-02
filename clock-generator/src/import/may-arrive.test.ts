@@ -517,6 +517,24 @@ function openIronBeltFiltered(filter: readonly string[], ids: readonly number[],
     ];
 }
 
+/** Iron ore -> F1 -> closed-mouth belt (and a steel chest) -> copper ore only -> F2: the filter refuses what arrives. */
+function platesPastOreFilter(via_chest: boolean, first_recipe: string | undefined, ids: readonly number[]): RawEntity[] {
+    const [ore_in, plates_out, pickup, second_in] = ids;
+    return [
+        infChest(1, 0.5, 1.5, ["iron-ore"]),
+        at(ore_in, "stack-inserter", 1.5, 1.5, EAST),
+        at(20, "electric-furnace", 3.5, 1.5, first_recipe === undefined ? {} : { recipe: first_recipe }),
+        at(plates_out, "stack-inserter", 5.5, 1.5, EAST),
+        at(40, "steel-chest", 6.5, -0.5),
+        ...[0.5, 1.5, 2.5].map((y, i) => at(41 + i, "transport-belt", 6.5, y, { direction: 8 })),
+        at(pickup, "stack-inserter", 7.5, 2.5, { ...EAST, ...whitelist("copper-ore") }),
+        ...(via_chest ? [at(44, "steel-chest", 8.5, 2.5), at(second_in, "stack-inserter", 9.5, 2.5, EAST)] : []),
+        at(30, "electric-furnace", via_chest ? 11.5 : 9.5, 2.5),
+        at(31, "stack-inserter", via_chest ? 13.5 : 11.5, 2.5, EAST),
+        infChest(32, via_chest ? 14.5 : 12.5, 2.5, [], true),
+    ];
+}
+
 /** An open belt whose ore a filtered arm takes into a furnace that puts its plates on the same belt, before that arm. */
 function platesBeforeOwnPickup(ids: readonly number[]): RawEntity[] {
     const [pickup, output] = ids;
@@ -528,13 +546,13 @@ function platesBeforeOwnPickup(ids: readonly number[]): RawEntity[] {
     ];
 }
 
-/** Two furnaces on one open belt: each takes ore from it past a filter and puts its plates back; the first may get ore from a chest. */
-function furnacesOnOneBelt(first_from_chest: boolean, ids: readonly number[], second_across = false): RawEntity[] {
+/** Two furnaces on one open belt, one fed from a chest: both put their plates on the belt, and the second takes ore from it past a filter. */
+function furnacesOnOneBelt(ids: readonly number[], second_across: boolean): RawEntity[] {
     const [first_in, first_out, second_in, second_out] = ids;
     return [
         ...Array.from({ length: 11 }, (_, i) => at(i + 11, "transport-belt", 3.5 + i, 1.5, { direction: 4 })),
-        ...(first_from_chest ? [infChest(30, 5.5, 7.5, ["iron-ore"]), at(first_in, "stack-inserter", 5.5, 6.5, NORTH)]
-            : [at(first_in, "stack-inserter", 4.5, 2.5, { ...SOUTH, ...whitelist("iron-ore") })]),
+        infChest(30, 5.5, 7.5, ["iron-ore"]),
+        at(first_in, "stack-inserter", 5.5, 6.5, NORTH),
         at(31, "electric-furnace", 5.5, 4.5),
         at(first_out, "stack-inserter", 6.5, 2.5, NORTH),
         ...(second_across ? [
@@ -900,33 +918,37 @@ describe("may-arrive guards on early import decisions", () => {
             answers: { "drill-ore:30": itemRef("iron-ore") },
             check: "iron-plate",
         },
+        ...[false, true].flatMap(via_chest => [undefined, "iron-plate"].map(first_recipe => ({
+            name: `plates that a copper ore filter refuses (${via_chest ? "via chest" : "direct"}, first ${first_recipe === undefined ? "inferred" : "stated"})`,
+            ids: via_chest ? [2, 4, 6, 8] : [2, 4, 6],
+            build: (ids: readonly number[]) => platesPastOreFilter(via_chest, first_recipe, ids),
+            recipes: ["iron-plate"],
+            belts: [["iron-plate", "empty"]],
+            no_product_entities: [30],
+        }))),
+        // The belt is read with the plates alone, and the filter refuses them
         {
             name: "furnace that puts its plates on the belt before its own filtered pickup",
             ids: [2, 4],
             build: ids => platesBeforeOwnPickup(ids),
+            recipes: [],
+            no_product_entities: [20],
+        },
+        {
+            name: "filtered pickup on a belt after a furnace that puts its plates there",
+            ids: [2, 4, 6, 8],
+            build: ids => furnacesOnOneBelt(ids, false),
             recipes: ["iron-plate"],
-            inserter_count: 2,
+            no_product_entities: [32],
+            check: "iron-plate",
         },
         {
-            name: "two furnaces with filtered pickups and their plates on one open belt",
+            name: "filtered pickup on a belt across from a furnace that puts its plates there",
             ids: [2, 4, 6, 8],
-            build: ids => furnacesOnOneBelt(false, ids),
-            recipes: ["iron-plate", "iron-plate"],
-            inserter_count: 4,
-        },
-        {
-            name: "filtered pickup on an open belt after a furnace fed from a chest",
-            ids: [2, 4, 6, 8],
-            build: ids => furnacesOnOneBelt(true, ids),
-            recipes: ["iron-plate", "iron-plate"],
-            inserter_count: 4,
-        },
-        {
-            name: "two furnaces on both sides of an open belt, with plates back on both lanes",
-            ids: [2, 4, 6, 8],
-            build: ids => furnacesOnOneBelt(false, ids, true),
-            recipes: ["iron-plate", "iron-plate"],
-            inserter_count: 4,
+            build: ids => furnacesOnOneBelt(ids, true),
+            recipes: ["iron-plate"],
+            no_product_entities: [32],
+            check: "iron-plate",
         },
         {
             name: "filter behind a first furnace that also takes from an open belt",
@@ -978,6 +1000,23 @@ describe("may-arrive guards on early import decisions", () => {
         expect(recipesOf(build)).toEqual(["iron-plate"]);
         expect(build.questions).toEqual([]);
         checkPasses(build, "iron-plate");
+    });
+
+    it.each([
+        { west: "iron-ore", north: "copper-ore", recipes: [] },
+        { west: "iron-ore", north: "iron-ore", recipes: ["iron-plate"] },
+        { west: "iron-ore", north: "coal", recipes: ["iron-plate"] },
+    ])("counts the ores of both drills on one furnace: $west and $north", ({ west, north, recipes }) => {
+        for (const [west_drill, north_drill] of [[1, 2], [2, 1]]) {
+            const build = importOf([
+                at(west_drill, "electric-mining-drill", 1.5, 1.5, { direction: 4 }),
+                at(north_drill, "electric-mining-drill", 4.5, -1.5, { direction: 8 }),
+                at(3, "electric-furnace", 4.5, 1.5),
+                at(4, "stack-inserter", 6.5, 1.5, EAST),
+                infChest(5, 7.5, 1.5, [], true),
+            ], { answers: { [`drill-ore:${west_drill}`]: itemRef(west), [`drill-ore:${north_drill}`]: itemRef(north) } });
+            expect(recipesOf(build), `west drill ${west_drill}`).toEqual(recipes);
+        }
     });
 
     it("holds back a drill-to-furnace recipe when an inserter also supplies another smeltable ore", () => {

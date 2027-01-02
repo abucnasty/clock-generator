@@ -104,13 +104,15 @@ export function solveFlows(
             if (isItemRef(stated) && sameItem(inferred, stated)) used_drill_ores.add(d.entity_number);
         }
     }
-    // the ore that a drill puts straight into a furnace
-    const drilled = new Map<number, ItemRef>();
+    // the ores that drills put straight into a furnace and that it can smelt
+    const drilled = new Map<number, ItemSet>();
     for (const d of drill_rules) {
         const ore = ore_of.get(d.entity_number);
         if (d.target === null || !ore) continue;
         const n = d.target.entity_number;
-        if (protoOf(n) === "furnace") drilled.set(n, ore.item);
+        if (protoOf(n) === "furnace") {
+            if (furnaceRecipes(world.entity(n)!.name, ore.item).length > 0) drilled.set(n, new ItemSet([...(drilled.get(n) ?? []), ore.item]));
+        }
         else if (d.target.kind === "chest" && !requester_stock.has(n)) grow(chestSet(n), [ore.item]);
     }
 
@@ -370,7 +372,7 @@ export function solveFlows(
             const counting = [...items].filter(item => countsForFurnace(ctx, n, item));
             if (counting.length > 0) offered.set(n, new ItemSet([...(offered.get(n) ?? []), ...counting]));
         };
-        for (const [n, ore] of drilled) offer(n, [ore]);
+        for (const [n, ores] of drilled) offer(n, ores);
         for (const ins of inserters) if (ins.sink && protoOf(ins.sink.entity_number) === "furnace") offer(ins.sink.entity_number, handItems(ins) ?? []);
         return offered;
     };
@@ -402,13 +404,13 @@ export function solveFlows(
         const inputs: [number, Found][] = [];
         for (const [n, offered] of offers()) {
             const { name } = world.entity(n)!;
-            const ore = drilled.get(n);
+            const ores = drilled.get(n);
             // the fuel of a furnace that a drill feeds is no second input
-            const inputsOf = (items: ItemSet) => ore === undefined ? [...items] : [...items].filter(x => furnaceRecipes(name, x).length > 0);
+            const inputsOf = (items: ItemSet) => ores === undefined ? [...items] : [...items].filter(x => furnaceRecipes(name, x).length > 0);
             const [item, second] = inputsOf(offered);
             const fits = item === undefined || second !== undefined ? [] : furnaceRecipes(name, item);
             if (fits.length !== 1 || inputsOf(may().atFurnace(n)).length !== 1) continue;
-            inputs.push([n, { how: ore === undefined ? "input" : "ore", recipe: fits[0], via: item, ...(item.quality !== "normal" && { quality: item.quality }) }]);
+            inputs.push([n, { how: ores?.has(item) ? "ore" : "input", recipe: fits[0], via: item, ...(item.quality !== "normal" && { quality: item.quality }) }]);
         }
         for (const [n, found] of inputs) { recipe.set(n, found); changes += 1; }
     };
