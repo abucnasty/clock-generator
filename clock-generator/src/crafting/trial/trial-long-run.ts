@@ -167,13 +167,12 @@ interface LongRunExtraChecks {
     exported: readonly ExportedItem[];
     result_takers?: ReturnType<typeof resultTakersOf>;
     window_cycle_ticks: number;
-    orbit: boolean;
 }
 
 function longRunExtraChecks(recorded: StockRecording, bins: ReturnType<typeof judgeProvenCycle>, proved: boolean,
-    { exported, result_takers, window_cycle_ticks, orbit }: LongRunExtraChecks) {
-    // When an orbit proof starts at tick zero, its closing boundary supplies the hand before the first drop.
-    const wrap = orbit && proved && bins.first_judged_tick === 0;
+    { exported, result_takers, window_cycle_ticks }: LongRunExtraChecks) {
+    // A repeat that starts at tick zero ends in the state it started from: its last tick supplies the hand before a drop on the first.
+    const wrap = proved && bins.first_judged_tick === 0;
     const prefix = wrap ? 1 : 0;
     const export_shortfalls = exportShortfallsOfStock(exported, recorded,
         { first_tick: bins.first_judged_tick + prefix, bin_ticks: bins.bin_ticks, ticks: recorded.ticks + prefix, count: bins.judged.length, proven: proved }, wrap);
@@ -360,7 +359,6 @@ export function longRunOfFreeRunningBuild(
         exported: exportedItemsOf(registry, output_ids, target.item),
         result_takers: target.counts === "destroyed" ? resultTakersOf(registry) : undefined,
         window_cycle_ticks,
-        orbit: orbit !== undefined,
     };
     const { export_shortfalls, results_taken, results_kept_up } = longRunExtraChecks(stock, verdict, proven, extras);
     if (export_shortfalls.length > 0) {

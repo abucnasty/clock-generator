@@ -54,6 +54,7 @@ export function ConfigImportExport({
     layout_build,
     onOpenIncoming,
     watchEdits,
+    isOpenBuildDeleted,
     onApplyPaste,
     onReset,
     onBuildReplaced,
@@ -776,7 +777,7 @@ export function ConfigImportExport({
                     onClose={handleClosePasteDialog}
                 />
             )}
-            {examples_open && <ExamplesDialog onPick={handlePickExample} onClose={handleCloseExamples} allow_layout={onOpenIncoming !== undefined} />}
+            {examples_open && <ExamplesDialog onPick={handlePickExample} onClose={handleCloseExamples} allow_layout={onOpenIncoming !== undefined} open_build_deleted={isOpenBuildDeleted?.() ?? false} />}
             <RefusedConfigDialog refused={refused} onPaste={handlePasteFromFactorio} onClose={closeRefused} />
         </>
     );

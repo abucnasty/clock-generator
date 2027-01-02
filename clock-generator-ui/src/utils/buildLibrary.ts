@@ -476,6 +476,13 @@ export const STORAGE_FULL_MESSAGE = "This browser's storage is full, so your lat
 export const NEW_BUILD_ANNOUNCEMENT = 'New build made.';
 export const NEW_BUILD_NOT_SAVED_MESSAGE = 'This browser could not save a new build, so the open one stays. Delete builds you no longer need, or save this one to a file.';
 export const OPENED_BESIDE_MESSAGE = `Opened as a new build. The one before it stays in ${BUILDS_HEADING}.`;
+export const OPENED_AFTER_DELETE_MESSAGE = 'Opened as a new build. The one before it was deleted in another tab.';
+
+/** Message shown after opening a build beside the open one; never claims a deleted build still stays in Your builds. */
+export function openedBesideMessage(previous_stays: boolean, notice?: string): string {
+    const base = previous_stays ? OPENED_BESIDE_MESSAGE : OPENED_AFTER_DELETE_MESSAGE;
+    return notice ? `${base} ${notice}` : base;
+}
 const OLD_BUILD_CUTOFF = 'before 0.34.0';
 
 /** Why a saved build is not read: its format, or a setting this version removed (`retired`) */

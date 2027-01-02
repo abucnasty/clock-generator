@@ -82,7 +82,7 @@ export function ReplayLegendDialog({ open, onClose, recording }: ReplayLegendDia
                     ['Space', 'Play or pause'],
                     ['← / →', 'Step back or forward 1 tick (Shift for 15)'],
                     ['[ / ]', 'Previous or next transfer'],
-                    ['Esc', 'Close entity panel'],
+                    ['Esc', 'Close dialog, panel, or full screen'],
                     ['Tab', 'Move between filters, legend, picture, panel, and controls'],
                     ['Picture', 'After Tab: arrows and Page Up/Down move between entities, Enter opens the panel, Space still plays'],
                 ].map(([key, desc]) => (
