@@ -18,6 +18,102 @@
         "items_per_count": 16
       },
       {
+        "entity_id": "inserter:6",
+        "entity_type": "inserter",
+        "entity_number": 6,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 3,
+            "denominator": 1
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:9",
+        "entity_type": "inserter",
+        "entity_number": 9,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 3,
+            "denominator": 1
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:12",
+        "entity_type": "inserter",
+        "entity_number": 12,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 3,
+            "denominator": 1
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:15",
+        "entity_type": "inserter",
+        "entity_number": 15,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 3,
+            "denominator": 1
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:18",
+        "entity_type": "inserter",
+        "entity_number": 18,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 3,
+            "denominator": 1
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:21",
+        "entity_type": "inserter",
+        "entity_number": 21,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "utility-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 3,
+            "denominator": 1
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
         "entity_id": "inserter:1",
         "entity_type": "inserter",
         "entity_number": 1,
@@ -45,6 +141,294 @@
         "entity_id": "inserter:2",
         "entity_type": "inserter",
         "entity_number": 2,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
+            "numerator": 3,
+            "denominator": 4
+          },
+          {
+            "item_name": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
+            "numerator": 1,
+            "denominator": 1
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:4",
+        "entity_type": "inserter",
+        "entity_number": 4,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
+            "numerator": 1,
+            "denominator": 2
+          },
+          {
+            "item_name": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
+            "numerator": 3,
+            "denominator": 4
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:5",
+        "entity_type": "inserter",
+        "entity_number": 5,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
+            "numerator": 3,
+            "denominator": 4
+          },
+          {
+            "item_name": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
+            "numerator": 1,
+            "denominator": 1
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:7",
+        "entity_type": "inserter",
+        "entity_number": 7,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
+            "numerator": 1,
+            "denominator": 2
+          },
+          {
+            "item_name": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
+            "numerator": 3,
+            "denominator": 4
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:8",
+        "entity_type": "inserter",
+        "entity_number": 8,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
+            "numerator": 3,
+            "denominator": 4
+          },
+          {
+            "item_name": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
+            "numerator": 1,
+            "denominator": 1
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:10",
+        "entity_type": "inserter",
+        "entity_number": 10,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
+            "numerator": 1,
+            "denominator": 2
+          },
+          {
+            "item_name": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
+            "numerator": 3,
+            "denominator": 4
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:11",
+        "entity_type": "inserter",
+        "entity_number": 11,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
+            "numerator": 3,
+            "denominator": 4
+          },
+          {
+            "item_name": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
+            "numerator": 1,
+            "denominator": 1
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:13",
+        "entity_type": "inserter",
+        "entity_number": 13,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
+            "numerator": 1,
+            "denominator": 2
+          },
+          {
+            "item_name": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
+            "numerator": 3,
+            "denominator": 4
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:14",
+        "entity_type": "inserter",
+        "entity_number": 14,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
+            "numerator": 3,
+            "denominator": 4
+          },
+          {
+            "item_name": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
+            "numerator": 1,
+            "denominator": 1
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:16",
+        "entity_type": "inserter",
+        "entity_number": 16,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
+            "numerator": 1,
+            "denominator": 2
+          },
+          {
+            "item_name": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
+            "numerator": 3,
+            "denominator": 4
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:17",
+        "entity_type": "inserter",
+        "entity_number": 17,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
+            "numerator": 3,
+            "denominator": 4
+          },
+          {
+            "item_name": {
+              "name": "processing-unit",
+              "quality": "normal"
+            },
+            "numerator": 1,
+            "denominator": 1
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:19",
+        "entity_type": "inserter",
+        "entity_number": 19,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "flying-robot-frame",
+              "quality": "normal"
+            },
+            "numerator": 1,
+            "denominator": 2
+          },
+          {
+            "item_name": {
+              "name": "low-density-structure",
+              "quality": "normal"
+            },
+            "numerator": 3,
+            "denominator": 4
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:20",
+        "entity_type": "inserter",
+        "entity_number": 20,
         "item_transfers": [
           {
             "item_name": {

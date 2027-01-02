@@ -205,6 +205,17 @@ describe("one resolved build: ready vs partial and missing list", () => {
         const contradicted = readOf(editBelt(base_gears, 41, { lane_2: { item: PLATE } }));
         expect(contradicted.status).toBe("partial");
         if (contradicted.status === "partial") expect(contradicted.missing.map(m => m.kind)).toEqual(["stated-contradiction"]);
+
+        // 9. unsourced-chest
+        const unsourced = readOf(savedBlueprinted([
+            at(50, "cargo-wagon", 0, 1.5, { orientation: 0 }),
+            at(10, "stack-inserter", 1.5, 1.5, { direction: 12, quality: "legendary" }),
+            at(1, "assembling-machine-3", 3.5, 1.5, { recipe: "iron-gear-wheel" }),
+        ], { setpoint: { item: GEAR, items_per_second: 1, copies: 1 } }));
+        expect(unsourced.status).toBe("partial");
+        if (unsourced.status === "partial") {
+            expect(unsourced.missing).toContainEqual({ kind: "unsourced-chest", chest: { entity_number: 50, kind: "sourced" } });
+        }
     });
 
     it("keeps status: 'ready' when only a non-blocking defaultable output-end question is open", () => {
@@ -816,7 +827,9 @@ describe("named repairs 2 & 3 (sharing gaps), section precedence, combinations a
             at(10, "stack-inserter", 3.5, -1.5, { direction: 12, quality: "legendary" }),
             at(1, "stone-furnace", 5, -2, { recipe: "iron-plate" }),
         ], { setpoint: { item: PLATE, items_per_second: 1, copies: 1 } });
-        const wagon_read = readyOf(editEntity(wagon_build, 50, { contents: [{ slot: 1, item: COAL, count: 5 }] }));
+        const wagon_read = readOf(editEntity(wagon_build, 50, { contents: [{ slot: 1, item: COAL, count: 5 }] }));
+        expect(wagon_read.status).toBe("partial");
+        expect(wagon_read.build.unsourced_chests).toEqual([{ entity_number: 60, kind: "sourced" }]);
         expect(findStated(wagon_read, 50, "contents")).toMatchObject({ state: "unused", calculated: { kind: "none" } });
         expect(unusedOf(wagon_read)).toContainEqual({ entity_number: 50, field: "contents" });
 

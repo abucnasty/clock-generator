@@ -1,4 +1,3 @@
-// The import preview, answers and confirmation belong to the same session. The shell supplies profile storage.
-// questions/ owns the pasted blueprint's questions and answers; preview/ owns what Import would write and why it is off.
+// Entry points into a build: blueprint paste (straight to the Layout view), paste box, build files, examples, and export menu.
 export { ConfigImportExport } from './ConfigImportExport';
 export type { BuildEntryHandle, IncomingBuild, ToolsMenuItem } from './configImportExportHelpers';

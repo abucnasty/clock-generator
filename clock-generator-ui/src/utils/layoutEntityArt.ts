@@ -1,7 +1,5 @@
 import { DRAWING, ENTITY, regionColour } from '@/theme/layoutColors';
 import type { GroundInserter } from 'clock-generator/browser';
-import { entityLabel } from 'clock-generator/light';
-import { NO_ROW_STATUS } from './layoutOf';
 import { dot, INK, MIN_TEXT_PX, OVERRIDE, paintPlate, paintText, paintThing, rateText, RUN, shortNumber, type Painter, type Point } from './layoutPainter';
 import type { SceneBox, SceneInserter, SceneItem, SceneMarks } from './layoutRouteScene';
 import { reachOf } from './layoutSizes';
@@ -27,7 +25,6 @@ export function paintBox(painter: Painter, box: SceneBox, marks: SceneMarks = {}
         ctx.fillRect(left, top, w, h);
         return;
     }
-    if (box.kind === 'not-clocked') { paintNotClocked(painter, box, sides); return; }
     if (box.kind === 'other') { paintOther(painter, box, sides); return; }
     const inset = Math.min(2 * unit, w * 0.05);
     paintPlate(painter, left + inset, top + inset, w - 2 * inset, h - 2 * inset, 3 * unit, PLATE, region ?? EDGE, Math.max(1, 2 * unit));
@@ -110,34 +107,6 @@ function paintOther(painter: Painter, box: SceneBox, { left, top, w, h }: Sides)
         paintThing(painter, { name: box.icon ?? box.name }, x, y, Math.min(w, h, 64 * unit) * 0.7);
         ctx.globalAlpha = 1;
     }
-}
-
-/** A machine that is not clocked or a drill that is left out: a hatched box with a dashed edge, and in detail its number and status */
-function paintNotClocked(painter: Painter, box: SceneBox, { left, top, w, h }: Sides) {
-    const { ctx, scale, lod, sx, sy } = painter;
-    ctx.fillStyle = NOT_CLOCKED.fill;
-    ctx.fillRect(left, top, w, h);
-    ctx.strokeStyle = NOT_CLOCKED.hatch;
-    ctx.lineWidth = Math.max(1, scale * 0.12);
-    ctx.beginPath();
-    // one stroke across each tile, so no line is longer than a tile's diagonal
-    for (let tx = Math.ceil(box.x - box.width / 2); tx < box.x + box.width / 2; tx++) {
-        for (let ty = Math.ceil(box.y - box.height / 2); ty < box.y + box.height / 2; ty++) {
-            ctx.moveTo(sx(tx), sy(ty + 1));
-            ctx.lineTo(sx(tx + 1), sy(ty));
-        }
-    }
-    ctx.stroke();
-    ctx.setLineDash([4, 3]);
-    ctx.strokeStyle = NOT_CLOCKED.edge;
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(left, top, w, h);
-    ctx.setLineDash([]);
-    if (lod !== 'detail') return;
-    const size = Math.min(box.width, box.height) >= 3 ? 11 : 8;
-    const entity = box.no_row ?? 'machine';
-    paintText(painter, entityLabel(entity, box.id), left + w / 2, top + h / 2 - size / 2, size, DRAWING.text);
-    paintText(painter, NO_ROW_STATUS[entity], left + w / 2, top + h / 2 + size / 2 + 2, size, DRAWING.text);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -24,7 +24,7 @@ import { laneRateOf } from "../../../config/setpoint-rate";
 import Fraction, { fraction } from "../../../data-types/fraction";
 import type { DrillNode, FactsRatio, LaneNode, MachineNode, PlannerFacts, PlannerNode } from "../../../data-types/planner-facts";
 import type { GraphEdge, PlannerGraph } from "../../../data-types/planner-graph";
-import { condense } from "../../graph/components";
+import { condense } from "../../../common/strong-components";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Exact arithmetic; null is a bound nobody knows, which never refuses

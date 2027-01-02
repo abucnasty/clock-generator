@@ -1,7 +1,5 @@
-import { entityLabel } from 'clock-generator/light';
-import type { PasteRefusal } from 'clock-generator/browser';
-import { entityLabelIn } from './entityLabel';
-import type { MessageEntity } from './selectionIds';
+/** An entity as the record of a message holds it: by its number in the blueprint (of a belt, a piece), or a belt by its line's first piece */
+export type MessageEntity = { entity_number: number } | { line: number };
 
 /** A name that a message holds, with the entity its record carries */
 export interface NamedEntity {
@@ -77,25 +75,4 @@ export function mentionsIn(text: string, names: readonly NamedEntity[], extra?: 
         end = mention.to;
     }
     return kept;
-}
-
-type End = { type: 'machine' | 'belt' | 'chest'; id: number };
-
-/** What an inserter takes from and drops to, by `entityOf`; an end that is not of the paste is left out */
-export function namesOfEnds(inserter: Record<'source' | 'sink', End>, chests: Parameters<typeof entityLabelIn>[0],
-    entityOf: (slot: 'source' | 'sink', row: { list: 'machines' | 'belts' | 'chests'; id: number }) => MessageEntity | null): NamedEntity[] {
-    return (['source', 'sink'] as const).flatMap(slot => {
-        const { type, id } = inserter[slot];
-        const entity = entityOf(slot, { list: `${type}s`, id });
-        return entity === null ? [] : [{ name: entityLabelIn(chests, type, id), entity }];
-    });
-}
-
-/** The machine or drill and the inserters of a refusal, by `entityOf`; one that is not of the paste is left out */
-export function namesOfRefusal({ entity, inserter_ids }: PasteRefusal, entityOf: (list: 'machines' | 'drills' | 'inserters', id: number) => MessageEntity | null): NamedEntity[] {
-    const named = (kind: 'machine' | 'drill' | 'inserter', id: number): NamedEntity[] => {
-        const found = entityOf(`${kind}s`, id);
-        return found === null ? [] : [{ name: entityLabel(kind, id), entity: found, ...(kind === 'inserter' && { listed: id }) }];
-    };
-    return [...(entity === undefined ? [] : named(entity.kind, entity.id)), ...inserter_ids.flatMap(id => named('inserter', id))];
 }

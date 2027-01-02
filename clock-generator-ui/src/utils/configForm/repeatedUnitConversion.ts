@@ -18,7 +18,7 @@ function sameRecords(a: unknown, b: unknown): boolean {
         && sameRecords((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
 }
 /** Keep notes for the entities retained by the plan, with their resulting row numbers. */
-export function remapGroundInserters<Row extends GroundInserterNote>(rows: readonly Row[] | undefined,
+function remapGroundInserters<Row extends GroundInserterNote>(rows: readonly Row[] | undefined,
     resultId: (list: ConversionEntityKind, id: number) => number | undefined): Row[] | undefined {
     const retained = rows?.flatMap(row => {
         if (row.connected === undefined) return [row];

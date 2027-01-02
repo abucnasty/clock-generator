@@ -85,8 +85,8 @@ export interface BuildFacts {
     read_ready?: boolean;
     /** Plain reason when `read_state` is `failed`, `refused` or `problem`; null otherwise */
     read_error: string | null;
-    /** What no answer to a question settles and what keeps the build from a clock, as `pasteBlockers` words it */
-    blockers: Required<Pick<ImportBuild, 'missing_circuit_recipes' | 'requester_blockers' | 'silo_blockers' | 'paste_causes' | 'stated_contradictions'>>;
+    /** What no answer to a question settles and what keeps the build from a clock */
+    blockers: Required<Pick<ImportBuild, 'missing_circuit_recipes' | 'requester_blockers' | 'silo_blockers' | 'unsourced_chests' | 'paste_causes' | 'stated_contradictions'>>;
     /** The recipes to choose from for each machine whose recipe a circuit sets */
     circuit_recipes: ReadonlyMap<number, readonly string[]>;
     /** Inserters whose filters a circuit sets (from the open build); `true` when a circuit answer is stated, `false` when using the blueprint fallback */
@@ -97,6 +97,8 @@ export interface BuildFacts {
     ground_inserters: ReadonlyMap<number, GroundInserterEnds>;
     /** Chests that inserters take from with no incoming inserter, drill, recycler, active request, or positive infinity stock supplying them */
     unsupplied_chests: ReadonlySet<number>;
+    /** Detailed unsourced-chest entry by entity number across the chosen section and excluded whole-build entities */
+    unsourced_chest_of?: ReadonlyMap<number, NonNullable<ImportBuild['unsourced_chests']>[number]>;
     /** Chests that an input loader fills; loaders are not modelled as a supply in the clock */
     loader_fed_chests: ReadonlySet<number>;
     /** Whole-build rows when a chosen section excludes entities from `entity.row`; null when no section is chosen or before the first read */
@@ -219,6 +221,10 @@ function unsuppliedChestsOf(read: LayoutBuildRead | null): ReadonlySet<number> {
     };
     checkView(read.build, false);
     if (read.build.whole != null) checkView(read.build.whole, true);
+    for (const { entity_number } of read.build.unsourced_chests ?? []) unsupplied.add(entity_number);
+    for (const { entity_number } of read.build.whole?.unsourced_chests ?? []) {
+        if (!active_entities.has(entity_number)) unsupplied.add(entity_number);
+    }
     for (const entity_number of read.unsupplied_requesters ?? []) unsupplied.add(entity_number);
     return unsupplied;
 }
@@ -279,7 +285,7 @@ export function readEntityTypeMapOf(read: LayoutBuildRead | null): ReadonlyMap<n
 function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null = read, is_empty = false): Omit<BuildFacts, 'beltOf' | 'has_section' | 'stored_product' | 'stored_section_entities' | 'product_problem' | 'circuit_filters' | 'circuit_requests'> {
     const {
         notes = [], ignored = [], shared_lanes = [], single_item_lanes = [], research, units = [], parts = [], products = [], speeds = [], selection,
-        circuit_recipe_choices = [], missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], paste_causes = [],
+        circuit_recipe_choices = [], missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], unsourced_chests = [], paste_causes = [],
         stated_contradictions = [], ground_inserters: read_ground_inserters = [], whole, layout,
     }: Partial<ImportBuild> = read?.build ?? {};
     const all_ground_inserters = whole?.ground_inserters ?? read_ground_inserters;
@@ -350,6 +356,14 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
     const beacons = read?.beacons ?? [];
     const reached_by = new Map<number, number[]>();
     for (const { entity_number, reaches } of beacons) for (const reached of reaches) reached_by.set(reached, [...reached_by.get(reached) ?? [], entity_number]);
+    const active_entities = new Set((read?.build.entities ?? []).map(({ entity_number }) => entity_number));
+    const unsourced_chest_of = new Map<number, NonNullable<ImportBuild['unsourced_chests']>[number]>();
+    for (const entry of unsourced_chests) unsourced_chest_of.set(entry.entity_number, entry);
+    for (const entry of whole?.unsourced_chests ?? []) {
+        if (!active_entities.has(entry.entity_number) && !unsourced_chest_of.has(entry.entity_number)) {
+            unsourced_chest_of.set(entry.entity_number, entry);
+        }
+    }
     const { read_state, read_ready, read_error } = readStatusOf(raw_read, is_empty);
     return {
         questions: (read?.questions ?? []).map(questionOf),
@@ -362,13 +376,14 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         read_state,
         read_ready,
         read_error,
-        blockers: { missing_circuit_recipes, requester_blockers, silo_blockers, paste_causes, stated_contradictions },
+        blockers: { missing_circuit_recipes, requester_blockers, silo_blockers, unsourced_chests, paste_causes, stated_contradictions },
         circuit_recipes: new Map(circuit_recipe_choices.map(({ entity_number, options }) => [entity_number, options])),
         ground_inserters: new Map(all_ground_inserters.map(({ entity_number, end, chained, connected }) => [
             entity_number,
             { end, chained, ...(connected !== undefined && { connected: { type: KIND_OF_LIST[connected.list], id: connected.id } }) },
         ])),
         unsupplied_chests: unsuppliedChestsOf(read),
+        unsourced_chest_of,
         loader_fed_chests: new Set(read?.loader_fed_chests ?? []),
         whole_rows,
         whole_row_index,

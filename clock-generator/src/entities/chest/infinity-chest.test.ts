@@ -50,10 +50,14 @@ it("supplies the item with a count and removes the item with a count of 0 in one
     expect(platesIn().dropped).toBeGreaterThan(100);
     expect(gearsOut().dropped).toBeGreaterThan(100);
     expect(held.map(quantity => quantity())).toEqual([100, 0]);
-    // a build that needs the removed item is told what one without the item is told
+    // an infinity chest that removes the item or has nothing filling it is refused clearly by its supply kind
     const refusalOf = (source: object) => { try { validateConfig(gears([source, chest(2, ["iron-gear-wheel", 1])])); return null; } catch (error) { return String(error); } };
-    expect(refusalOf(chest(1, ["iron-plate", 0]))).toContain("missing input inserter for 'iron-plate'");
-    expect(refusalOf(chest(1, ["iron-plate", 0]))).toBe(refusalOf(chest(1)));
+    expect(refusalOf(chest(1, ["iron-plate", 0]))).toContain(
+        "Infinity chest 1 is emptied, but its settings supply nothing. Set a count above 0 for the item it shall supply, or remove the inserter that empties it.",
+    );
+    expect(refusalOf(chest(1))).toContain(
+        "Infinity chest 1 is emptied, and nothing in the build puts items into it. Set an item with a count above 0, or feed it from a belt pickup.",
+    );
 });
 
 it.each([["with", ["iron-gear-wheel", "iron-plate"]], ["without", undefined]] as const)("does not pass a removed item on to the next chest, %s a filter on the inserter", (_name, filters) => {
