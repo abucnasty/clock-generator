@@ -374,6 +374,25 @@ describe('work done while the blueprint is read', () => {
         expect(tabBuild()).toBe(before.id);
     });
 
+    it('lets the focus go on from the link of a question to its answers', async () => {
+        await openPage();
+        copied(with_questions);
+        await pressPaste();
+        await waitFor(() => expect(question('drill-ore')).not.toBeNull(), SLOW);
+        await settled();
+        const card = within(question('drill-ore')!), link = card.getByRole('button', { name: 'Drill 1' });
+        await act(async () => { link.focus(); });
+        const next = card.getByRole('button', { name: /^Calcite/ });
+        // as Tab does: the link loses the focus, the page renders while nothing has it, and only then the next button has it
+        const taken = vi.spyOn(document.getElementById('layout-issues')!, 'focus');
+        const between = vi.spyOn(document, 'activeElement', 'get').mockReturnValue(document.body);
+        await act(async () => { link.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: next })); });
+        between.mockRestore();
+        expect(taken).not.toHaveBeenCalled();
+        await act(async () => { next.focus(); });
+        expect(document.activeElement).toBe(next);
+    });
+
     it('keeps an item picker with a choice that is not applied yet', async () => {
         const { before, held } = await pasteOverQuestions();
         await click(within(question('drill-ore')!).getByRole('button', { name: /Drill 1 mines/i }));
