@@ -85,7 +85,7 @@ function missedOf(clock: ClockAlternativeView | undefined): Map<number, Missed> 
 
 const PANEL = { bgcolor: 'var(--studio-panel)', borderRadius: '6px' } as const;
 const LABEL = { color: 'var(--studio-secondary)', fontSize: 12, fontWeight: 500, lineHeight: 1.2, whiteSpace: 'nowrap' } as const;
-const VALUE = { fontFamily: MONO, fontWeight: 500, fontSize: 14, lineHeight: 1.4, color: 'var(--studio-label)', display: 'inline-flex', alignItems: 'center', gap: 0.5, whiteSpace: 'nowrap' } as const;
+const VALUE = { fontFamily: MONO, fontWeight: 500, fontSize: 14, lineHeight: 1.4, color: 'var(--studio-label)', display: 'flex', alignItems: 'baseline', gap: 0.5, whiteSpace: 'nowrap', '& svg': { alignSelf: 'center' } } as const;
 
 interface Side { clock: ClockAlternativeView; index: number; tag?: string; color?: string }
 
@@ -209,10 +209,11 @@ function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, sh
                 const a_detail = key === 'swings' ? outputSwingDetail(a.clock) : undefined;
                 const b_detail = key === 'swings' && b ? outputSwingDetail(b.clock) : undefined;
                 const primary = <Box data-fact={va[key] !== null ? key : undefined} data-header-swings={a_detail ? '' : undefined}
+                    sx={{ display: 'grid', gridTemplateRows: 'auto minmax(24px, auto)', rowGap: 0.1, alignItems: 'end' }}
                     tabIndex={a_detail ? 0 : undefined}>
                     <Typography component="dt" sx={LABEL}>{key === 'rate' ? `${rateVerbs(a.clock.counts).title}, ${label}` : key === 'swings' && a.clock.counts === 'destroyed' ? HANDS_TEXT.column : label}</Typography>
                     {va[key] !== null && <Typography component="dd" title={key === 'recovery' ? recoveryDetail(a.clock) : undefined}
-                        sx={{ ...VALUE, m: 0, mt: 0.1, ...(key === 'rate' && { fontWeight: 700, fontSize: 20, lineHeight: 1.2, color: 'var(--studio-overlay)' }) }}>{b && tagOf(a)}{va[key]}</Typography>}
+                        sx={{ ...VALUE, m: 0, ...(key === 'rate' && { fontWeight: 700, fontSize: 20, lineHeight: 1.2, color: 'var(--studio-overlay)' }) }}>{b && tagOf(a)}{va[key]}</Typography>}
                 </Box>;
                 const comparison = vb && b && vb[key] !== null && <Typography component="dd" data-fact-b={key}
                     tabIndex={b_detail ? 0 : undefined} title={key === 'recovery' ? recoveryDetail(b.clock) : undefined}
