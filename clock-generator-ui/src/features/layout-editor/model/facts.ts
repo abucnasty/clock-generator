@@ -16,7 +16,7 @@ import { recordsIn, stateEdit } from './statements';
 /** Ground pickup or drop ends of a left-out inserter, with its connected build entity when only one end is on the ground */
 export interface GroundInserterEnds {
     end: 'pickup' | 'drop' | 'both';
-    chained?: boolean;
+    chained: boolean;
     connected?: { type: LabelKind; id: number };
 }
 
