@@ -492,20 +492,49 @@ describe("planning with and without output turns", () => {
         expect(single.clocks.length).toBeLessThanOrEqual(6);
     });
 
-    it("offers no clock from a way where no clock passes its walk, and none cut by the tick limit", async () => {
+    const expectMixedWay = (way: readonly ProposedClock[]) => {
+        expect(way.length).toBeGreaterThan(0);
+        expect(way.length).toBeLessThanOrEqual(6);
+        expect(way.some(it => it.is_proven)).toBe(true);
+        expect(way.some(it => !it.is_proven)).toBe(true);
+        for (const clock of way) {
+            expect(clock.is_proven).toBe(clock.refused_for === null);
+        }
+        const first_failed = way.findIndex(it => !it.is_proven);
+        expect(first_failed).toBeGreaterThan(0);
+        expect(way.slice(0, first_failed).every(it => it.is_proven)).toBe(true);
+        expect(way.slice(first_failed).every(it => !it.is_proven)).toBe(true);
+    };
+
+    it("keeps proven clocks before failed ones in each way, marks failed clocks with their fault, and omits a way with no proven clock", async () => {
+        const iron_bacteria = await loadBuild(config_paths.IRON_BACTERIA_380_CULTIVATION);
+        const both_mixed = proposeClocks(iron_bacteria, always);
+        expect("clocks" in both_mixed).toBe(true);
+        if (!("clocks" in both_mixed)) return;
+        const [with_turns, without_turns] = both_mixed.clocks_by_way;
+        expectMixedWay(with_turns);
+        expectMixedWay(without_turns);
+        expect(with_turns.filter(it => !it.is_proven).map(it => it.refused_for)).toContain("output");
+        expect(without_turns.filter(it => !it.is_proven).map(it => it.refused_for)).toContain("stop");
+        for (const clock of both_mixed.clocks) {
+            expect(clock.is_proven).toBe(clock.refused_for === null);
+        }
+
         const foundry_chain = await loadBuild(config_paths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);
         const partial = proposeClocks(foundry_chain, always);
         expect("clocks" in partial).toBe(true);
         if (!("clocks" in partial)) return;
-        expect(partial.clocks_by_way[0].length).toBeGreaterThan(0);
-        expect(partial.clocks_by_way[0][0].is_proven).toBe(true);
+        expectMixedWay(partial.clocks_by_way[0]);
         expect(partial.clocks_by_way[1]).toEqual([]);
         expect(partial.clocks).toEqual(partial.clocks_by_way[0]);
+    });
 
-        const lds = await loadBuild(config_paths.LDS_240);
-        const whole = proposeClocks(lds, always);
+    it("offers only proven clocks when the tick limit stops a build that otherwise includes failed clocks", async () => {
+        const iron_bacteria = await loadBuild(config_paths.IRON_BACTERIA_380_CULTIVATION);
+        const whole = proposeClocks(iron_bacteria, always);
+        expect("clocks" in whole && whole.clocks.some(it => !it.is_proven)).toBe(true);
         const stopped = Array.from({ length: 6 }, (_, step) =>
-            proposeClocks(lds, always, Math.floor(whole.work.ticks * (step + 1) / 7)));
+            proposeClocks(iron_bacteria, always, Math.floor(whole.work.ticks * (step + 1) / 7)));
         const offered = stopped.flatMap(it => "clocks" in it ? [it] : []);
         expect(offered.length).toBeGreaterThan(0);
         for (const proposal of offered) {
