@@ -753,11 +753,26 @@ it('puts the empty layout in the place of a form as it was made, also after the 
     expect((JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: unknown[] }).builds).toHaveLength(1);
 });
 
-it('offers no new build where a newer version of the site wrote the list', async () => {
-    localStorage.setItem(LIBRARY_KEY, JSON.stringify({ version: 99, builds: [] }));
-    await openTouchedForm();
+it('opens an empty layout in place with Undo where a newer version of the site wrote the list, leaving storage untouched', async () => {
+    const newer_list = JSON.stringify({ version: 99, builds: [] });
+    localStorage.setItem(LIBRARY_KEY, newer_list);
+    const before = await openTouchedForm();
+    // openTouchedForm saves a version-1 index; restore the newer list and remount
+    cleanup();
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify({ version: 99, builds: [{ id: before.id, name: null, item: itemRef('iron-gear-wheel'), createdAt: 1, openedAt: 1 }] }));
+    const expected_list = localStorage.getItem(LIBRARY_KEY);
+    await openPage();
     await getStarted();
-    expect(layoutButton().disabled).toBe(true);
+    expect(layoutButton().disabled).toBe(false);
+    await click(layoutButton());
+    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    expect(tabBuild()).toBe(before.id);
+    expect(localStorage.getItem(LIBRARY_KEY)).toBe(expected_list);
+    expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
+    await click(within(document.querySelector<HTMLElement>('[data-message]')!).getByText('Undo', { selector: 'button' }));
+    await waitFor(() => expect(editor()).toBeNull(), SLOW);
+    expect(localStorage.getItem(LIBRARY_KEY)).toBe(expected_list);
+    expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
 });
 
 it.each([['the build', (key: string) => key !== LIBRARY_KEY], ['the list of builds', (key: string) => key === LIBRARY_KEY]])(
@@ -2158,7 +2173,7 @@ it('keeps an existing form build in the form with unchanged saved text on open, 
     expect(editor()).toBeNull();
 });
 
-it('protects a held-back edit (touched and untouched), refuses New build on full storage leaving page, storage and results unchanged, and disables New build on a newer list', async () => {
+it('protects a held-back edit (touched and untouched), refuses New build on full storage leaving page, storage and results unchanged, and opens New build in place with Undo on a newer list', async () => {
     const buildKeys = () => Object.keys(localStorage).filter(k => k.startsWith('clock-generator-build:')).sort();
 
     // (1) Held-back edit on an untouched form (Reset after another tab saved v2)
@@ -2274,14 +2289,18 @@ it('protects a held-back edit (touched and untouched), refuses New build on full
     expect(buildKeys()).toEqual(results_keys);
     fullResults.mockRestore();
 
-    // (7) Newer version of the build list at startup disables New build
+    // (7) Newer version of the build list at startup keeps New build available (in place with Undo) and leaves storage untouched
     cleanup();
     const parsed_index = JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { version: number; builds: unknown[] };
-    localStorage.setItem(LIBRARY_KEY, JSON.stringify({ ...parsed_index, version: 2 }));
+    const newer_index = JSON.stringify({ ...parsed_index, version: 2 });
+    localStorage.setItem(LIBRARY_KEY, newer_index);
+    const saved_before_newer = localStorage.getItem(buildKey(results_id));
     await openPage();
-    await click(document.querySelector('header h1 ~ [aria-haspopup="menu"], header h1 ~ * [aria-haspopup="menu"]')!);
-    const new_item = menuItem('New build').closest('[role="menuitem"]')!;
-    expect(new_item.getAttribute('aria-disabled')).toBe('true');
+    await openNew('New build');
+    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
+    expect(tabBuild()).toBe(results_id);
+    expect(localStorage.getItem(LIBRARY_KEY)).toBe(newer_index);
+    expect(localStorage.getItem(buildKey(results_id))).toBe(saved_before_newer);
 });
 
 it.each([
