@@ -1,5 +1,5 @@
 import { isItemQuality, itemLabel as defaultItemLabel, type ItemRef, entityLabel, laneStack } from "clock-generator/light";
-import type { ImportBuild, ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, OutputEndAnswer, ResearchBonuses } from 'clock-generator/browser';
+import type { ImportBuild, ImportCutLane, ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, OutputEndAnswer, ResearchBonuses } from 'clock-generator/browser';
 import { beltLaneLabel, chestLabel, entityLabelIn, nameInSentence, sentenceStart } from './entityLabel';
 import { asksCopyOffset, copyOffsetShown } from './copyOffset';
 import { FLOW_DIRECTIONS } from './laneFacts';
@@ -35,10 +35,10 @@ export function groundInserterLine(row: GroundInserterNote, itemLabel: (id: stri
     return `${groundInserterName(row, itemLabel)}${via}: ${action}.`;
 }
 
-export function groundInsertersGuidance(rows: readonly GroundInserterNote[]): string {
+export function groundInsertersGuidance(rows: readonly Pick<GroundInserterNote, 'chained'>[]): string {
     return rows.some(row => row.chained)
-        ? 'Dropping items onto the ground between inserters is not supported. Put a chest, belt or machine between them in Factorio, then paste again. You can import the remaining build.'
-        : 'Dropping onto the ground or picking up from the ground is not supported. Put a chest, belt or machine on that tile in Factorio, then paste again. You can import the remaining build.';
+        ? 'Dropping items onto the ground between inserters is not supported. Place a chest, belt or machine between them, or clock the remaining build without them.'
+        : 'Dropping onto the ground or picking up from the ground is not supported. Place a chest, belt or machine on that tile, or clock the remaining build without these inserters.';
 }
 
 /** A text whose first character that is not a space opens JSON: an export of the Sidecar mod or a build file. Anything else is read as a blueprint. */
@@ -141,7 +141,7 @@ export const laneFeedName = ({ source, entity_number }: LaneFeedConflict) => `${
 export function laneFeedConflictText(conflict: LaneFeedConflict, itemLabel: (item: ItemRef) => string): string {
     if (conflict.both_reach !== undefined) {
         const [one, other] = conflict.both_reach;
-        return `${sentenceStart(itemLabel(one))} and ${nameInSentence(itemLabel(other))} both reach this lane, and the import can read only one item on it. Give each item its own lane, then paste again.`;
+        return `${sentenceStart(itemLabel(one))} and ${nameInSentence(itemLabel(other))} both reach this lane, and the site can read only one item on it. Put each item on its own lane.`;
     }
     return `${laneFeedName(conflict)} brings ${itemLabel(conflict.item)} to this lane. The selected item conflicts with that feed.`;
 }
@@ -259,8 +259,18 @@ export function productivityText(productivity: number, row: ImportSpeed | undefi
 
 export const PLEASE_CHECK = 'please check';
 export const NOTES_HEADING = 'Notes';
-/** The one sentence of the note `circuit:removed`: an alert at the top of the dialog, never a line of the notes */
-export const CIRCUITS_REMOVED = 'Circuit wires and combinators were removed on import.';
+/** The one sentence of the note `circuit:removed`: said once, never repeated per entity */
+const CIRCUITS_REMOVED = 'Circuit wires and combinators were removed. The clock generator builds its own clock circuit.';
+
+/** One sentence when the build had circuit wires or combinators removed; null when none were removed. */
+export function circuitsRemovedText(facts: { readonly notes: readonly Pick<ImportNote, 'code'>[] }): string | null {
+    return facts.notes.some(note => note.code === 'circuit:removed') ? CIRCUITS_REMOVED : null;
+}
+
+/** One line leading to Supply rate in a belt's Lanes tab for a lane entering a chosen section from outside. */
+export function sectionEdgeSupplyText(lane: Pick<ImportCutLane, 'place' | 'lane' | 'capacity'>): string {
+    return `${beltLaneLabel(lane.place, lane.lane)} enters this section from outside, so the clock assumes its full capacity (${formatNumberText(lane.capacity)}/s). Set Supply rate in its Lanes tab if less arrives.`;
+}
 
 type SharedLane = NonNullable<ImportBuild['shared_lanes']>[number];
 
@@ -288,7 +298,7 @@ export const assumedStacksText = (bonuses: ResearchBonuses) => laneStack(bonuses
 
 export const circuitFilterLabel = (number: number) => `${entityLabel('inserter', number)} filters`;
 export const circuitFilterCheck = (number: number) =>
-    `${entityLabel('inserter', number)} gets its filters from the circuit network. Check the filters shown here and change them if needed.`;
+    `${entityLabel('inserter', number)} gets its filters from the circuit network. Check its filters and change them if needed.`;
 
 /** What a value rests on, for notes about a default the blueprint cannot show */
 const FIELD_WORDS: Record<string, string> = {
@@ -464,7 +474,7 @@ export const IMPORT_CAUSE_WORDS = {
         const name = pasteCauseName(cause);
         switch (cause.code) {
             case 'unknown-recipe':
-                return `${name} uses recipe “${cause.recipe}”, which is missing from the recipe catalog. Choose a supported recipe in Factorio and paste again.`;
+                return `${name} uses recipe “${cause.recipe}”, which is not in the recipe catalog. Choose a supported recipe for it.`;
             case 'mixed-quality-lane': {
                 const items = new Intl.ListFormat('en', { type: 'conjunction' }).format(cause.items.map(itemLabel));
                 return `${name} carries ${items}. Put each quality on a separate lane.`;
@@ -492,7 +502,7 @@ export const IMPORT_CAUSE_WORDS = {
     layoutAutomaticSilo: (name: string) =>
         `${name} is set to "Automatic requests from space platforms", so inserters and mining drills cannot load its cargo. Uncheck "Automatic requests from space platforms" in its settings.`,
     missingCircuitRecipe: (number: number) =>
-        `${entityLabel('machine', number)} gets its recipe from the circuit network. Choose a fixed recipe for the model before importing.`,
+        `${entityLabel('machine', number)} gets its recipe from the circuit network. Choose a fixed recipe for the model.`,
     product: 'This blueprint has more than one product. Choose one as the setpoint.',
     sectionProduct: 'This section has more than one product. Choose one as the setpoint.',
     questions: (count: number) => `Answer the ${count} open question${count === 1 ? '' : 's'}.`,
@@ -529,7 +539,7 @@ export function noteText(note: NoteWords, context?: NoteContext): string {
         return note.reason === undefined ? 'its drop is not on the output lines.' : `its drop is not on the output lines. ${note.reason}`;
     }
     if (note.code === 'drop:side-loaded') {
-        return `it drops onto a ${note.value ?? '?'} tile belt buffer that side-loads onto another belt. Imported as an ordinary drop: where the other belt is busy, the game has less room than the clock generator assumes.`;
+        return `it drops onto a ${note.value ?? '?'} tile belt buffer that side-loads onto another belt. Modelled as an ordinary drop: where the other belt is busy, the game has less room than the clock generator assumes.`;
     }
     if (note.code === 'inserter:hand-capped') {
         return `it gets stack size ${note.value ?? '?'}, the most the research profile allows. The blueprint sets a higher one.`;
@@ -537,7 +547,7 @@ export function noteText(note: NoteWords, context?: NoteContext): string {
     if (note.code === 'circuit:removed') return '';
     if (note.code.startsWith('unread:')) return context === undefined ? '' : unreadNoteText(note, context);
     if (note.code === 'default:front-end-supply') {
-        return `the blueprint does not show if its belt stays full. The import chose “Full and kept fed” for ${FIELD_WORDS['front-end-supply']}. Check it in the Layout view.`;
+        return `the blueprint does not show if its belt stays full. The site chose “Full and kept fed” for ${FIELD_WORDS['front-end-supply']}. Check it in the Layout view.`;
     }
     if (note.code.startsWith('default:')) {
         const field = note.code.slice('default:'.length);
