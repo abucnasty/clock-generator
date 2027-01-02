@@ -8,7 +8,7 @@ import Pause from '@mui/icons-material/Pause';
 import PlayArrow from '@mui/icons-material/PlayArrow';
 import SkipNext from '@mui/icons-material/SkipNext';
 import SkipPrevious from '@mui/icons-material/SkipPrevious';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Config, TimelineRecording } from 'clock-generator/browser';
 import { LayoutEntityPicture } from '@/components/LayoutEntityPicture';
 import { MessageSlot } from '@/components/Messages';
@@ -152,6 +152,10 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
     const fullscreen_btn_ref = useRef<HTMLButtonElement | null>(null);
     const opened_by_picture_key_ref = useRef(false);
     const pending_panel_reveal_ref = useRef(false);
+    const click_seq_ref = useRef<{ started_closed: boolean; mouse_down: { target: Element; pointer_id: number } | null }>({
+        started_closed: false,
+        mouse_down: null,
+    });
     const panel_variant = (side_panel || (fullscreen && !narrow)) ? 'side' : narrow ? 'phone' : 'dock';
 
     const selected_key = useMemo(() => {
@@ -353,6 +357,56 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
         playback.seek(Math.max(0, Math.min(end_tick, Math.round(next))));
     };
 
+    const blocksFollowUpClick = (detail: number) =>
+        detail >= 2 && click_seq_ref.current.started_closed && selected_key !== null;
+
+    const onPointerDownCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
+        if (event.pointerType !== 'mouse' || event.button !== 0) return;
+        if (blocksFollowUpClick(event.detail)) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+        }
+        click_seq_ref.current.mouse_down = event.target instanceof Element
+            ? { target: event.target, pointer_id: event.pointerId }
+            : null;
+    };
+
+    const onMouseDownCapture = (event: ReactMouseEvent<HTMLDivElement>) => {
+        if (event.button !== 0) return;
+        if (event.detail <= 1) {
+            click_seq_ref.current.started_closed = selected_key === null;
+            return;
+        }
+        if (!blocksFollowUpClick(event.detail)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const pending = click_seq_ref.current.mouse_down;
+        click_seq_ref.current.mouse_down = null;
+        if (pending && pending.target.isConnected && typeof PointerEvent === 'function') {
+            pending.target.dispatchEvent(new PointerEvent('pointercancel', {
+                pointerId: pending.pointer_id,
+                pointerType: 'mouse',
+                bubbles: true,
+            }));
+        }
+    };
+
+    const onPointerUpCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
+        if (event.pointerType !== 'mouse' || event.button !== 0) return;
+        click_seq_ref.current.mouse_down = null;
+        if (blocksFollowUpClick(event.detail)) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    };
+
+    const onMouseClickCapture = (event: ReactMouseEvent<HTMLDivElement>) => {
+        if (event.button !== 0 || !blocksFollowUpClick(event.detail)) return;
+        event.preventDefault();
+        event.stopPropagation();
+    };
+
     const pct = end_tick > 0 ? `${(playback.tick / end_tick) * 100}%` : '0%';
     const tick_width = `calc(${Math.max(4, String(end_tick).length)}ch + 44px)`;
     const notices = [
@@ -386,6 +440,12 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
                     data-replay-fullscreen={fullscreen ? '' : undefined}
                     tabIndex={-1}
                     onKeyDown={onKeyDown}
+                    onPointerDownCapture={onPointerDownCapture}
+                    onMouseDownCapture={onMouseDownCapture}
+                    onPointerUpCapture={onPointerUpCapture}
+                    onMouseUpCapture={onMouseClickCapture}
+                    onClickCapture={onMouseClickCapture}
+                    onDoubleClickCapture={onMouseClickCapture}
                     sx={{
                         flex: narrow && !fullscreen ? 'none' : 1,
                         minHeight: 0,

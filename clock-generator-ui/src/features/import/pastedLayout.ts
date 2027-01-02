@@ -1,6 +1,6 @@
 import type { LayoutPasteAnswer } from '@/worker/layoutTypes';
 import { countOf } from '@/utils/undoSnapshot';
-import { CIRCUITS_REMOVED } from '@/utils/blueprintPaste';
+import { circuitsRemovedText } from '@/utils/blueprintPaste';
 import { RESEARCH_LINE } from '@/utils/researchLine';
 
 /** Said when a pasted blueprint takes the open build's place, before `pastedDetails` */
@@ -29,11 +29,12 @@ export function pastedDetails(pasted: Pasted): string {
     const read = ([['machine', 'machine'], ['drill', 'mining drill'], ['inserter', 'inserter'], ['chest', 'chest']] as const)
         .map(([kind, name]) => ({ name, count: pasted.build.entities.filter(entity => entity.kind === kind).length }))
         .filter(({ count }) => count > 0).map(({ name, count }) => countOf(count, name, `${name}s`));
+    const circuits_removed = circuitsRemovedText(pasted.read.build);
     return [
         ...(read.length > 0 ? [`It has ${listed(read)}.`] : []),
         setpointText(pasted),
         `${RESEARCH_LINE.label}: ${pasted.build.research.profile}.`,
-        ...(pasted.circuits_removed ? [CIRCUITS_REMOVED] : []),
+        ...(circuits_removed !== null ? [circuits_removed] : []),
     ].join(' ');
 }
 

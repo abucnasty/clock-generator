@@ -14,7 +14,7 @@ import { cableLayout, recordIn } from '@/test/layoutBuild';
 import { pointerHits } from '@/test/pointerHits';
 import { shareLinkData } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
-import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, CIRCUITS_REMOVED } from '@/utils/blueprintPaste';
+import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS } from '@/utils/blueprintPaste';
 import { buildKey, LIBRARY_KEY, NEW_BUILD_NOT_SAVED_MESSAGE, PREVIOUS_DELETED_MESSAGE, PREVIOUS_STAYS_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
 import { PASTE_DIALOG, PASTE_PROMPTS } from '@/utils/wayIn';
@@ -270,7 +270,7 @@ describe('which build a paste replaces', () => {
         // the facts are of the new build, so they stand before the sentence on the old one
         expect(message()).toContain('Opened as a new build. It has 1 machine, 2 inserters, and 2 chests.');
         expect(message().trim().endsWith(PREVIOUS_STAYS_MESSAGE)).toBe(true);
-        expect(message()).toContain(CIRCUITS_REMOVED);
+        expect(message()).toContain('Circuit wires and combinators were removed. The clock generator builds its own clock circuit.');
         expect(offeredUndo()).toBeNull();
         expect(savedText(before.id)).toBe(before.text);
         cleanup();

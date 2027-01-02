@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent } from 'react';
 import { mod } from 'clock-generator/light';
 import { secondsText } from '@/utils/numberText';
 
@@ -72,14 +72,16 @@ export function useReplayHud(end_tick: number, first_transfer: number | null, la
 /** Pointer scrubbing mapped 1-to-1 to the thumb's `tick / end_tick` track coordinates. */
 export function useReplayScrub(end_tick: number, onSeek?: (tick: number) => void) {
     const drag = useRef<number | null>(null);
-    const seekAt = (event: PointerEvent<HTMLElement>) => {
+    const seekAt = (event: MouseEvent<HTMLElement> | PointerEvent<HTMLElement>) => {
         if (!onSeek) return;
         const { left, width } = event.currentTarget.getBoundingClientRect();
         const frac = Math.max(0, Math.min(1, (event.clientX - left) / Math.max(1, width)));
         onSeek(end_tick > 0 ? Math.round(frac * end_tick) : 0);
     };
     const stop = (event: PointerEvent<HTMLElement>) => {
-        if (drag.current === event.pointerId) drag.current = null;
+        if (drag.current !== event.pointerId) return;
+        drag.current = null;
+        try { event.currentTarget.releasePointerCapture?.(event.pointerId); } catch { /* capture already released */ }
     };
     if (!onSeek) return undefined;
     return {
@@ -87,6 +89,11 @@ export function useReplayScrub(end_tick: number, onSeek?: (tick: number) => void
             if (event.button !== 0 || drag.current !== null) return;
             drag.current = event.pointerId;
             event.currentTarget.setPointerCapture?.(event.pointerId);
+            // Mouse clicks follow pointerdown with mousedown (carrying click count detail); wait for mousedown so blocked double clicks do not seek.
+            if (event.pointerType !== 'mouse') seekAt(event);
+        },
+        onMouseDown(event: MouseEvent<HTMLElement>) {
+            if (event.button !== 0 || drag.current === null) return;
             seekAt(event);
         },
         onPointerMove(event: PointerEvent<HTMLElement>) {

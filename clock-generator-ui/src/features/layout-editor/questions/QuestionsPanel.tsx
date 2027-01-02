@@ -5,7 +5,7 @@ import type { ItemRef, LayoutEdit } from 'clock-generator/light';
 import { useConfigurationActions, useConfigurationState } from '@/features/configuration';
 import { useGameNames } from '@/hooks/useGameNames';
 import { useAnnounce } from '@/hooks/useMessages';
-import { NOTES_HEADING, PLEASE_CHECK, questionText } from '@/utils/blueprintPaste';
+import { groundInsertersGuidance, NOTES_HEADING, PLEASE_CHECK, questionText } from '@/utils/blueprintPaste';
 import { mentionsIn } from '@/utils/entityMentions';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { countOf } from '@/utils/undoSnapshot';
@@ -54,7 +54,7 @@ function IssueRow({ item, onGoTarget }: { item: IssueItem; onGoTarget: (target: 
         <Typography variant="body2" component="span" sx={{ flex: '1 1 auto', minWidth: 0 }}>
             {has_target_link && item.target !== null
                 ? <ActionLink variant="inherit" color="inherit" sx={{ textAlign: 'left' }} onClick={() => onGoTarget(item.target!)}>{item.text}</ActionLink>
-                : <LinkedText text={item.text} matches={matches} />}
+                : <LinkedText text={item.text} matches={matches} belt_lane={item.belt_lane} />}
         </Typography>
         {item.please_check && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />}
     </Box>;
@@ -69,7 +69,7 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
     const announce = useAnnounce();
 
     const { open_questions } = editor;
-    const { problems, ground_notes, unused_notes, notes_and_warnings } = useMemo(() => collectIssues({
+    const { problems, check_notes, ground_notes, unused_notes, notes_and_warnings } = useMemo(() => collectIssues({
         entities: editor.entities,
         entityOf: editor.entityOf,
         facts: editor.facts,
@@ -124,7 +124,7 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
 
     const updating = editor.build_state.kind === 'reading' || editor.facts.read_state === 'reading';
     const total_notes = unused_notes.length + notes_and_warnings.length;
-    const has_anything = open_questions.length > 0 || updating || problems.length > 0 || ground_notes.length > 0 || total_notes > 0;
+    const has_anything = open_questions.length > 0 || updating || problems.length > 0 || check_notes.length > 0 || ground_notes.length > 0 || total_notes > 0;
     const focused_in_panel = useRef(false);
     const onPanelFocus = () => { focused_in_panel.current = true; };
     const onPanelBlur = (event: FocusEvent<HTMLElement>) => {
@@ -210,6 +210,12 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
             </Box>}
         </Box>}
 
+        {check_notes.length > 0 && <Box component="section" aria-label="To check" data-check-notes="">
+            <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+                {check_notes.map(item => <IssueRow key={item.key} item={item} onGoTarget={goToTarget} />)}
+            </Box>
+        </Box>}
+
         {ground_notes.length > 0 && <Box component="section" aria-label="Ground inserter notes" data-ground-notes="">
             <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
                 {visible_ground.map(item => {
@@ -227,6 +233,11 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
                     Show {Math.min(GROUND_PAGE, ground_notes.length - visible_ground.length)} more
                 </Button>
             </Box>}
+            <Box sx={{ px: 1.5, py: 0.75, borderBottom: '1px solid var(--studio-frame)', borderLeft: '3px solid', borderLeftColor: 'info.main' }}>
+                <Typography variant="caption" color="textSecondary" data-ground-guidance="">
+                    {groundInsertersGuidance(ground_notes)}
+                </Typography>
+            </Box>
         </Box>}
 
         {unused_notes.length > 0 && <Box component="section" aria-label="Unused statements">

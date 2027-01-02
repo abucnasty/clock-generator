@@ -16,6 +16,7 @@ import { recordsIn, stateEdit } from './statements';
 /** Ground pickup or drop ends of a left-out inserter, with its connected build entity when only one end is on the ground */
 export interface GroundInserterEnds {
     end: 'pickup' | 'drop' | 'both';
+    chained?: boolean;
     connected?: { type: LabelKind; id: number };
 }
 
@@ -149,6 +150,10 @@ export interface BuildFacts {
     setpoint_item?: ItemRef | null;
     /** Non-null when the open build stores a product choice that the current read could not cut out */
     product_problem?: ProductProblem | null;
+    /** Reason the last read could not suggest a setpoint (e.g. unsupported fluid recipe/output); null when none */
+    setpoint_refusal?: ImportBuild['setpoint_refusal'] | null;
+    /** Suggested setpoint returned by the last read; null when it returned none, undefined before the first read */
+    suggested_target?: ImportBuild['suggested_target'];
     /** The entities in the area of each beacon, by its entity number */
     reaches: ReadonlyMap<number, readonly number[]>;
     /** The beacons whose area each entity is in */
@@ -359,9 +364,9 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         read_error,
         blockers: { missing_circuit_recipes, requester_blockers, silo_blockers, paste_causes, stated_contradictions },
         circuit_recipes: new Map(circuit_recipe_choices.map(({ entity_number, options }) => [entity_number, options])),
-        ground_inserters: new Map(all_ground_inserters.map(({ entity_number, end, connected }) => [
+        ground_inserters: new Map(all_ground_inserters.map(({ entity_number, end, chained, connected }) => [
             entity_number,
-            { end, ...(connected !== undefined && { connected: { type: KIND_OF_LIST[connected.list], id: connected.id } }) },
+            { end, chained, ...(connected !== undefined && { connected: { type: KIND_OF_LIST[connected.list], id: connected.id } }) },
         ])),
         unsupplied_chests: unsuppliedChestsOf(read),
         loader_fed_chests: new Set(read?.loader_fed_chests ?? []),
@@ -400,6 +405,8 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         unpaired_output_entrances,
         drop_lanes: (whole?.layout ?? layout)?.drop_lanes ?? [],
         belt_rate_hints: read === null ? undefined : beltRateHintsOf(read.build),
+        setpoint_refusal: read?.build.setpoint_refusal ?? null,
+        suggested_target: read === null ? undefined : read.build.suggested_target,
     };
 }
 

@@ -5,7 +5,8 @@ import { itemRef, Option } from 'clock-generator/light';
 import allResearch from 'clock-generator/test-data/import/parts/all-research.json';
 import { cableLayout } from '@/test/layoutBuild';
 import { startWorker } from '@/test/simulationWorker';
-import { suggestedPasteSetpoint, targetToFill } from '@/utils/pasteTarget';
+import { circuitsRemovedText } from '@/utils/blueprintPaste';
+import { suggestedPasteSetpoint, targetRowCaption, targetToFill } from '@/utils/pasteTarget';
 import { answerLayoutQuery } from './layoutQueries';
 import type { EngineAnswers, EngineQuery, PastedBlueprint, WorkerRequest, WorkerResponse } from './types';
 import type { WorkerClockGenerator } from './workerViews';
@@ -234,6 +235,43 @@ describe('layout-paste query', () => {
         expect(importBlueprint.mock.calls[0][1].setpoint).toEqual({ copies: 1 });
         expect(layoutBuildOfPaste).toHaveBeenCalledTimes(1);
         expect(readLayoutBuild).toHaveBeenCalledTimes(1);
+    });
+
+    it('carries circuit:removed once from the pasted blueprint and omits it when no circuits exist', async () => {
+        const base_entities = [
+            at(1, 'assembling-machine-2', 1.5, 1.5, { recipe: 'iron-gear-wheel' }),
+            at(11, 'infinity-chest', 1.5, -1.5, { infinity_settings: { filters: [{ index: 1, name: 'iron-plate', count: 50, mode: 'at-least' }] } }),
+            at(12, 'fast-inserter', 1.5, -0.5, { direction: 0 }),
+            at(13, 'fast-inserter', 1.5, 3.5, { direction: 0 }),
+            at(14, 'steel-chest', 1.5, 4.5),
+        ];
+        const plain = encode({ blueprint: { item: 'blueprint', version: BP_VERSION, entities: base_entities } });
+        const wired = encode({
+            blueprint: {
+                item: 'blueprint',
+                version: BP_VERSION,
+                entities: [...base_entities, at(20, 'constant-combinator', 5.5, 1.5)],
+                wires: [[12, 1, 20, 1]],
+            },
+        });
+
+        const plain_answer = await ask({ kind: 'layout-paste', text: plain, research: RESEARCH });
+        expect(plain_answer.kind).toBe('pasted');
+        if (plain_answer.kind === 'pasted') {
+            expect(circuitsRemovedText(plain_answer.read.build)).toBeNull();
+            expect(plain_answer.suggestion).not.toBeNull();
+            const caption = targetRowCaption(plain_answer.suggestion!.source, plain_answer.suggestion!.belt_limit, plain_answer.suggestion!.build_limit);
+            expect(caption).toBe('Estimated maximum output of the machines, rounded down. You can lower the rate in Setpoint.');
+        }
+
+        const wired_answer = await ask({ kind: 'layout-paste', text: wired, research: RESEARCH });
+        expect(wired_answer.kind).toBe('pasted');
+        if (wired_answer.kind === 'pasted') {
+            expect(wired_answer.read.build.notes.filter(note => note.code === 'circuit:removed')).toHaveLength(1);
+            expect(circuitsRemovedText(wired_answer.read.build)).toBe(
+                'Circuit wires and combinators were removed. The clock generator builds its own clock circuit.',
+            );
+        }
     });
 });
 

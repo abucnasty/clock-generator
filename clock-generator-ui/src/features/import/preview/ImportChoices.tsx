@@ -5,7 +5,7 @@ import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, 
 import { ALL_DECIMALS, copiesText, formatRateText } from '@/utils/numberText';
 import type { GameNames } from '@/utils/gameNames';
 import { setpointRefusalWords } from '@/utils/setpointRefusalText';
-import { FLUID_SETPOINT_CAPTION, MODELED_FLUID_SETPOINT_CAPTION, maximumTargetNote, NO_TARGET_NOTE, replacesTargetNote, targetRowCaption, targetRowLabel, type TargetValues } from '@/utils/pasteTarget';
+import { maximumTargetNote, NO_TARGET_NOTE, replacesTargetNote, targetRowCaption, targetRowLabel, type TargetValues } from '@/utils/pasteTarget';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import { InserterDetails } from '@/components/InserterDetails';
 import { Disclosure } from '@/controls/Disclosure';
@@ -44,7 +44,7 @@ export function ImportChoices({ state, current_form, current_target, names, item
         pending_import, import_selections, setSetpointDraft, setPlanned, setAcknowledged, toggleSelection, acknowledged_current, product_mode, current_product,
         blueprint_ask_out, section_copies, awaited, selected_plan, kept_of, candidate, selected_incoming, selected_selections, selected_preview,
         requester_notes, crossingNames, left_out, displayed_setpoint, paste_setpoint_refusal, show_paste_setpoint_refusal, paste_setpoint_items, fluid_selected,
-        modeled_fluid, selected_inserters, selected_machines,
+        fluid_setpoint_caption, selected_inserters, selected_machines,
     } = state;
     if (!pending_import || pending_import.reduction) return null;
     const replaces = selected_selections.target && current_target.item !== null
@@ -85,9 +85,9 @@ export function ImportChoices({ state, current_form, current_target, names, item
                         />}
                     {pending_import.fill && <>
                         <Typography id={TARGET_CAPTION_ID} variant="body2" color="textSecondary" sx={{ ml: 4 }}>
-                            {fluid_selected ? (modeled_fluid ? MODELED_FLUID_SETPOINT_CAPTION : FLUID_SETPOINT_CAPTION) : candidate
+                            {fluid_setpoint_caption ?? (candidate
                                 ? `Imports ${copiesText(candidate.setpoint.copies)} at ${formatRateText(candidate.setpoint.items_per_second, { max_decimals: ALL_DECIMALS })} total.`
-                                : targetRowCaption(pending_import.fill.source, pending_import.fill.belt_limit, pending_import.fill.build_limit)}
+                                : targetRowCaption(pending_import.fill.source, pending_import.fill.belt_limit, pending_import.fill.build_limit))}
                         </Typography>
                         {!candidate && maximumTargetNote(pending_import.fill.source) && <Typography id={TARGET_MAXIMUM_ID} variant="body2" color="textSecondary" sx={{ ml: 4 }}>
                             {maximumTargetNote(pending_import.fill.source)}
