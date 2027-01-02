@@ -42,7 +42,8 @@ manual runs and Release calls.
 | Gen 1/2 and Gen 2/2 | The generation tests, in two shards | Pull requests to `master` or `prod`, and runs with `generation` set to `true` |
 | Gen summary | The result of the Gen shards | Pull requests to `master` or `prod`, and runs with `generation` set to `true`. Correct when the changes are only documentation. |
 | Rec 1/2 and Rec 2/2 | The samples and fixtures of the blast, in two shards | Pull requests to `master` or `prod` only |
-| Rec summary | Compares the results with the record in `clock-generator/record/` | Pull requests to `master` or `prod` only. Correct when the changes are only documentation. |
+| Rec summary | Compares the results with the record in `clock-generator/record/` and checks `record-ticks.json` | Pull requests to `master` or `prod` only. Correct when the changes are only documentation. |
+| Changelog entry | Checks the Changelog slot and that only a release or its return edits `CHANGELOG.md` (`changelog.yml`) | Each pull request, and each time its description changes |
 | `UI unit 1/2` and `UI unit 2/2` | Fast tests of the UI (`npm run test:fast`), in two shards. The first shard also runs knip. The second saves the Rust core module when it compiled the module. | Each run |
 | UI build | The result of the `UI unit` shards | Each run |
 | UI samples 1/2 and UI samples 2/2 | The UI tests that make the clock of each sample, in two shards | Each run |
@@ -57,15 +58,40 @@ after its first steps, without tests. The check is then correct. Documentation i
 `clock-generator/docs/`. Docs checks always runs all its steps.
 
 The jobs `Unit`, `Gen`, `Rec` and `UI samples` use the Node add-on of the Rust core. The jobs `UI unit`, `UI samples` and
-`UI browser` use its WebAssembly module. Each job gets them from the cache. If the cache does not have them for the same
-sources, the job compiles them. If the compile fails, the job fails. A pull request to `master` compiles them the quick way: the same
-sources, in less time, but not the files that ship. All other runs compile them the way that ships.
+`UI browser` use its WebAssembly module. Each job gets them from the cache. On a cache miss, the job compiles them
+beside its first steps (`.github/actions/rust-core/action.yml`, `.github/scripts/rust-core.sh`). If the compile fails,
+the job fails. A pull request to `master` compiles them the quick way: the same sources, in less time, but not the files
+that ship. All other runs compile them the way that ships.
+
+`Rust core` saves the add-on in the cache after its tests pass. `UI unit 2/2` saves the WebAssembly module after its
+tests pass. Other jobs do not wait for Rust tests, so `Rust core` stays a required check.
+`.github/scripts/core-cache-key.sh` builds the cache keys with no fallback. Add any new core source folder, build
+setting or build script there, or compiling jobs fail. Each job prints its processor, peak memory and processor time
+(`.github/scripts/runner-usage.sh`).
+
+### Master push follow-up
+
+After a merge to `master`, find the push run with `gh run list --workflow test.yml --event push --branch master --commit <sha>`
+and follow it to completion. If it fails, is cancelled or is missing, tell the other maintainers the commit, run link
+and first failing job. Fix a confirmed failure promptly in a follow-up pull request.
+
+### Shard durations
+
+After changing record jobs, generation tests or UI tests, refresh the shard duration files from `clock-generator/`:
+
+- Record jobs: `node scripts/ci/update-record-durations.js <downloaded record-jobs-* folder>` (`scripts/blast/shard.py plan <_jobs.json> ci/record-durations.json <count>` prints estimated shard seconds at four jobs per runner).
+- Generation tests: `node scripts/ci/update-generation-durations.js <downloaded generation-test-results-* folder>`.
+- UI tests: `node scripts/ci/update-page-durations.js <UI unit and UI samples logs>`.
+
+Old durations can slow one shard, but never omit a test.
 
 ### Drafts
 
 A draft pull request starts the same checks as an open pull request. When you mark a draft as ready, no new run starts.
+GitHub's free plan runs 20 jobs at once. `test.yml` starts 15 jobs for a pull request, then the six summaries.
 
 ## Related information
 
 - [How the site is published](site-and-sidecar-publishing.md)
-- [The CI jobs](../../CONTRIBUTING.md#the-ci-jobs) in CONTRIBUTING.md
+- [Testing](testing.md)
+- [Choose checks for the change](../../CONTRIBUTING.md#choose-checks-for-the-change) in CONTRIBUTING.md

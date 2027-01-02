@@ -74,6 +74,7 @@ bash scripts/blast/blast.sh record check <out>          # the table of differenc
 
 CI runs the jobs in two shards and joins them (`blast.sh run <worktree> <out> --shard i/2`, then `python3 scripts/blast/shard.py merge <whole> <shard folders>`;
 `shard.py plan` prints the split), then runs `record check` on the joined folder. A job that is missing fails the check.
+`Rec summary` also compares simulated ticks against the last release (`clock-generator/ci/record-ticks.json`) and warns above +10 % in total or +25 % in a build that had at least 5 million ticks.
 
 To write the record from the CI run of a pull request, without generating the jobs here, join its two shards. CI keeps the job files for 14 days.
 `<whole>` must be a new folder:
@@ -109,11 +110,16 @@ values. The seven properties:
 | `strategy-and-signals` | the strategy's output swings are the count the clock was made at, counted as output swings or as hands brought in, a construction named for the families made from batched swings only; signals a minute counted where wake-ups are, none from a clock with no window decider |
 | `no-clock-from-empty-planning-run` | no clock is listed that exports no control because its planning run moved no item while its as-built run moved some; such a clock is not made, with its reason |
 
-A property states what a result must satisfy; the record pins the values. A property that fails on a job is a finding about that job's
-result, and is not loosened to pass: a job that cannot satisfy one for a reason of its own goes in `EXCEPTIONS` of the module, with the
-reason, and the pull request says so. A job file made before the module has no `properties` (or
+A property states what a result must satisfy; the record pins the values. To add a property, name it in `PROPERTIES`, write its check in `checkProperties` so it returns any problems and applies only where a clock has what it needs, and run a full blast (`BLAST_GROUPS=config,pickup,overhood,front,blocked,containers,variants,fluid bash scripts/blast/blast.sh run .. <out> --full`, then `bash scripts/blast/blast.sh record check <out>`) so every job file carries the new module hash. A property that fails on a job is a finding about that job's
+result, and is not loosened to pass: a job that cannot satisfy one for a reason of its own goes in `EXCEPTIONS` of the module (job key, property, clock ids and reason with the issue number), file the issue, and say so in the pull request; `record check` lists what each exception found. A job file made before the module has no `properties` (or
 those of another version of the module): `record check` fails on it, and `blast.sh run --full` makes it again (`--allow-unchecked` lists
 such jobs and goes on).
+
+## Per-job checks
+
+A job of the record can carry named checks on its own result in [`tests/game/builds/record-job-checks.ts`](../tests/game/builds/record-job-checks.ts) and [`tests/game/builds/job-checks/`](../tests/game/builds/job-checks/) (`samples.ts`, `variants.ts`, `fixtures.ts`). A check throws (`expect`) when the result does not match. `blast.blastrun.ts` runs each job's checks right after the property module on the already-generated result (a check may run a loss or clock-only simulation from it, never generate again) and writes the names that ran and any failures into the job file as `checks`.
+
+`blast.sh record check` fails on any check failure (naming job, check, expected and actual values) and on any job file missing `checks` or judged by another module version. A check never repeats values the record already pins (selected id, verdict, holds, rate, period, wakeups, windows, clock hash, or non-text insight/assessment hashes); it checks what the record omits, such as expected label/description/insight text, decider descriptions, always-on reasons, fuel view or field relations. To add a check, place it under the job's key in its group file and run `BLAST_ONLY=<name> BLAST_GROUPS=<group> blast.sh run .. <out> --no-store`, then `blast.sh record check <out>`. Never loosen a check because a job fails it.
 
 ## MOVES.md
 
