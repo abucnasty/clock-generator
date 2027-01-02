@@ -1638,3 +1638,75 @@ it('leaves a wired crusher out without a recipe question beside an ordinary mach
         await waitFor(() => expect(issuesBox()?.textContent).toContain('Crusher: not read: a circuit wire sets its recipe, so the site cannot tell what it makes.'), SLOW);
     }
 });
+
+it('lets an independent section generate while another machine has an open circuit-recipe question, and keeps the question listed', async () => {
+    const bp = {
+        blueprint: {
+            item: 'blueprint',
+            version: 562949958139904,
+            entities: [
+                // Section 1: independent copper-cable assembler
+                at(2, 'infinity-chest', 0.5, -2.5, { infinity_settings: { filters: [{ index: 1, name: 'copper-plate', quality: 'normal', count: 100, mode: 'at-least' }] } }),
+                at(3, 'bulk-inserter', 0.5, -1.5, { direction: 0 }),
+                at(1, 'assembling-machine-3', 0.5, 0.5, { recipe: 'copper-cable' }),
+                at(4, 'bulk-inserter', 0.5, 2.5, { direction: 0 }),
+                at(5, 'steel-chest', 0.5, 3.5),
+                // Section 2: iron-gear-wheel assembler connected through chest 14 to wired machine 20
+                at(11, 'infinity-chest', 20.5, -2.5, { infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }] } }),
+                at(12, 'bulk-inserter', 20.5, -1.5, { direction: 0 }),
+                at(10, 'assembling-machine-3', 20.5, 0.5, { recipe: 'iron-gear-wheel' }),
+                at(13, 'bulk-inserter', 20.5, 2.5, { direction: 0 }),
+                at(14, 'steel-chest', 20.5, 3.5),
+                at(22, 'bulk-inserter', 20.5, 4.5, { direction: 0 }),
+                at(20, 'assembling-machine-3', 20.5, 6.5, { recipe: 'transport-belt', control_behavior: { set_recipe: true } }),
+                at(21, 'constant-combinator', 24.5, 6.5),
+            ],
+            wires: [[20, 1, 21, 1]],
+        },
+    };
+    const text = `0${deflateSync(Buffer.from(JSON.stringify(bp))).toString('base64')}`;
+    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(text);
+
+    await openPage();
+    await click(header().getByText('Paste from Factorio'));
+
+    // Whole build stays blocked by machine 20's open circuit-recipe question
+    await waitFor(() => expect(questionEl('circuit-recipe:20')).not.toBeNull(), SLOW);
+    expect(questionEl('circuit-recipe:20')!.dataset.blocking).toBe('true');
+    expect(generateButton().disabled).toBe(true);
+
+    // Choose Section 1 (Copper cable): Generate turns on, question stays listed and marked non-blocking
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Section to clock' })).toBeTruthy(), SLOW);
+    await act(async () => { fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Section to clock' })); });
+    const options = await waitFor(() => screen.getAllByRole('option'), SLOW);
+    await click(options.find(option => /Section 1/i.test(option.textContent ?? ''))!);
+
+    await waitFor(() => expect(questionEl('circuit-recipe:20')?.dataset.blocking).toBe('false'), SLOW);
+    expect(questionEl('circuit-recipe:20')!.textContent).toContain('Outside section');
+    expect(questionEl('circuit-recipe:20')!.textContent).toContain('Outside the chosen section. Does not stop Generate.');
+    if (saved().setpoint.item === null) await pickSetpointFromBuild('Copper cable');
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+
+    // Turning on "Lane rates at target" settles while only an outside-section question is open
+    await click(screen.getByRole('button', { name: 'Layers' }));
+    const rates_switch = await screen.findByRole('checkbox', { name: 'Lane rates at target' });
+    await click(rates_switch);
+    fireEvent.keyDown(rates_switch, { key: 'Escape' });
+    await waitFor(() => expect(document.querySelector('[data-belt-rates-scope]')?.textContent).toBe('Lane rates at target · no belts in build'), SLOW);
+    expect(document.querySelector('[data-belt-rates-error]')).toBeNull();
+
+    await click(generateButton());
+    await waitFor(() => expect(document.querySelector('[data-clock-name]')).not.toBeNull(), SLOW);
+
+    // Return to Configure and choose Section 2 (holds machine 20): question blocks again, Generate turns off, and lane rates notice reports open questions
+    await click(screen.getByRole('button', { name: 'Configure' }));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Section to clock' })).toBeTruthy(), SLOW);
+    await act(async () => { fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Section to clock' })); });
+    const options2 = await waitFor(() => screen.getAllByRole('option'), SLOW);
+    await click(options2.find(option => /Section 2/i.test(option.textContent ?? ''))!);
+
+    await waitFor(() => expect(questionEl('circuit-recipe:20')?.dataset.blocking).toBe('true'), SLOW);
+    expect(questionEl('circuit-recipe:20')!.textContent).toContain('can affect the chosen section');
+    expect(generateButton().disabled).toBe(true);
+    await waitFor(() => expect(document.querySelector('[data-belt-rates-error]')?.textContent).toContain('answer open questions first'), SLOW);
+});

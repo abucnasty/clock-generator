@@ -592,6 +592,8 @@ export interface ImportWhole {
     output_lines_item: ItemRef | null;
     unsourced_chests?: UnsourcedChest[];
     fluid_topology?: ImportBuild["fluid_topology"];
+    /** Blueprint entity numbers of wired recipe-setting machines without a chosen recipe across the whole paste. */
+    missing_circuit_recipes?: number[];
 }
 
 export interface UnsourcedChest {
@@ -631,7 +633,7 @@ export interface ImportBuild {
     paste_causes: PasteCause[];
     /** Stated values that contradict what the blueprint proves; absent when there are none. */
     stated_contradictions?: StatedContradiction[];
-    /** Blueprint entity numbers of wired recipe-setting machines without a chosen recipe, across the whole paste. */
+    /** Blueprint entity numbers of wired recipe-setting machines without a chosen recipe that belong to this view (the chosen section, or the whole paste). */
     missing_circuit_recipes?: number[];
     /** Whole-paste choices stay editable after an answer or a change of section. */
     circuit_recipe_choices?: { entity_number: number; options: string[]; blueprint_recipe?: RecipeRef }[];

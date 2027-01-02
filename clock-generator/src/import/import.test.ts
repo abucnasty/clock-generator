@@ -2547,6 +2547,29 @@ describe("requester feeds", () => {
         expect(cut).not.toHaveProperty("requester_blockers");
     });
 
+    it("does not block an unrelated section when a blocked requester feeds another section's belt", () => {
+        const blocked_requester = { ...request(source, sections[0]), control_behavior: { set_requests: true } };
+        const entities = [
+            blocked_requester,
+            at(10, "constant-combinator", -4.5, -4.5),
+            arm(2, 0.5, 1.5, 0),
+            at(30, "turbo-transport-belt", 0.5, 2.5, { direction: 4 }),
+            at(31, "turbo-transport-belt", 1.5, 2.5, { direction: 4 }),
+            at(32, "turbo-transport-belt", 2.5, 2.5, { direction: 4 }),
+            arm(33, 2.5, 3.5, 0),
+            at(3, "assembling-machine-2", 2.5, 5.5, { recipe: "pipe" }),
+            ...gear,
+        ];
+        const wires = [[1, 1, 10, 1]];
+        expect(run(entities, {}, wires)).toHaveProperty("requester_blockers", [expect.objectContaining({ entity_number: 1, reason: "circuit" })]);
+        const affected = run(entities, { selection: [3] }, wires);
+        expect(affected.selection?.units).toEqual([3]);
+        expect(affected).toHaveProperty("requester_blockers", [expect.objectContaining({ entity_number: 1, reason: "circuit" })]);
+        const unrelated = run(entities, { selection: [22] }, wires);
+        expect(unrelated.selection?.units).toEqual([22]);
+        expect(unrelated).not.toHaveProperty("requester_blockers");
+    });
+
     it.each([
         { name: "no requests", requester: source },
         { name: "only an inactive section", requester: request(source, { index: 1, active: false, filters: [filter("iron-plate", 5)] }) },
