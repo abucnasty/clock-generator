@@ -18,6 +18,8 @@ interface SelectFieldProps<T extends string | number> extends Omit<FormControlPr
     /** The field's value; without it the field is an action that shows `placeholder` and does what is chosen */
     value?: T;
     placeholder?: string;
+    /** Element id on the focusable combobox display node, so focus links can land directly on it */
+    select_id?: string;
     /** The field's name when its label alone does not say whose it is: "Belt type, Belt 2" */
     input_aria_label?: string;
     described_by?: string;
@@ -50,7 +52,7 @@ function keepOnLetter(event: KeyboardEvent) {
 
 /** A small dropdown of a few choices, with a visible label when supplied. */
 export function SelectField<T extends string | number>({ label, options, render = String, renderOption = render, disabled, onChange, onChooseAgain, value, placeholder,
-    input_aria_label, described_by, helper_text, helper_text_sx, field_disabled, onOpen, onClose, read_only = false,
+    select_id, input_aria_label, described_by, helper_text, helper_text_sx, field_disabled, onOpen, onClose, read_only = false,
     shrink = placeholder !== undefined, start_adornment, first = false, input_ref, ...root_props }: SelectFieldProps<T>) {
     const id = useId();
     const label_id = label ? `${id}-label` : undefined;
@@ -64,7 +66,7 @@ export function SelectField<T extends string | number>({ label, options, render 
                 const selected = options.find(option => String(option) === String(event.target.value));
                 if (selected !== undefined) onChange(selected);
             }}
-            SelectDisplayProps={{ ...(input_aria_label && { 'aria-labelledby': undefined, 'aria-label': input_aria_label }), ...(described && { 'aria-describedby': described }), onKeyDownCapture: keepOnLetter }}
+            SelectDisplayProps={{ ...(select_id && { id: select_id }), ...(input_aria_label && { 'aria-labelledby': undefined, 'aria-label': input_aria_label }), ...(described && { 'aria-describedby': described }), onKeyDownCapture: keepOnLetter }}
             inputProps={{ 'aria-describedby': described }} startAdornment={start_adornment}
             displayEmpty={action} renderValue={selected => selected === ''
                 ? action ? <Typography variant="body2" color="textSecondary">{placeholder}</Typography> : null
