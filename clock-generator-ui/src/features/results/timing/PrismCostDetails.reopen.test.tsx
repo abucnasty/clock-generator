@@ -324,7 +324,7 @@ describe('reopened Prism cost comparison through the results page', () => {
         // Select Axiom #1 (Takt Batches): keeps its passed longer check, flips signed difference to +26.15, updates real Copy.
         await user2.click(document.querySelector<HTMLElement>('[data-rail-clock="takt_batches"]')!);
         expect(document.querySelector('[data-clock-header] [data-clock-name]')?.textContent).toBe('Takt Batches');
-        expect(document.querySelector('[data-longer-check-status="passed"]')?.textContent).toContain('Longer check: passed');
+        expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('passed longer stability check');
         expect(cost_details.textContent).toContain('+26.15');
         await user2.click(screen.getByRole('button', { name: /Copy blueprint|Copied/ }));
         expect(writeText).toHaveBeenLastCalledWith('bp-worked-a');

@@ -497,8 +497,10 @@ it('renders a workspace-supplied check action in the selected clock header contr
         const controls = header.querySelector<HTMLElement>('[data-clock-controls]')!;
         expect(within(controls).getByRole('button', { name: 'Run longer check' })).toBeTruthy();
         expect(header.querySelector('details')).toBeNull();
-        expect(screen.getByRole('option').textContent).toContain(entry.rail);
+        const row = screen.getByRole('option');
         if (entry.outcome.answer === 'holds') {
+            expect(row.textContent).not.toContain(entry.rail);
+            expect(row.getAttribute('aria-label')).toContain('passed longer stability check');
             expect(within(header).getByText('Stable')).toBeTruthy();
             expect(header.textContent).not.toContain(entry.header);
             fireEvent.click(within(controls).getByRole('button', { name: 'Diagnostics' }));
@@ -507,6 +509,8 @@ it('renders a workspace-supplied check action in the selected clock header contr
             expect(dialog.textContent).toContain('Recommended');
         } else {
             expect(header.textContent).toContain(entry.header);
+            expect(row.textContent).toContain(entry.rail);
+            expect(screen.queryByText('All checks passed')).toBeNull();
         }
         unmount();
     }

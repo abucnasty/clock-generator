@@ -249,7 +249,8 @@ describe('the shared timing workspace', () => {
         results(views, index, index);
         expect(screen.getByRole('button', { name: 'Enable windows' }).getAttribute('aria-pressed')).toBe('true');
         expect(document.querySelector('[data-diagnostics]')).toBeNull();
-        expect(document.querySelectorAll('[data-test-chip]')).toHaveLength(3);
+        expect(screen.getByText('All checks passed')).toBeTruthy();
+        expect(document.querySelector('[data-test-chip]')).toBeNull();
     });
 
     it('steps to inclusive window starts and the first disabled tick, and back', async () => {
@@ -288,6 +289,7 @@ describe('the shared timing workspace', () => {
         const clocks = viewsOf(result);
         const { user } = results(clocks, result.selected_index, result.selected_index);
         const cause = clocks[result.selected_index].checkedLanes!.cause!.headline.text;
+        expect(screen.queryByText('All checks passed')).toBeNull();
         expect(document.querySelector('[data-failing-test="all-copies"]')!.textContent).toContain(cause);
         expect(document.querySelector('[data-picture]')).toBeNull();
         const dialog = await diagnostics(user);
@@ -504,12 +506,14 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
         expect.soft(row.querySelector('[data-rail-wakeups]')?.textContent).toBe(wakeups ? String(wakeups) : undefined);
     });
 
-    it('shows the stable label alongside its mark and swings', () => {
+    it('announces stability without repeating the group label beside every rate', () => {
         results(military, recommended, 0);
         const row = rowOf(military[0].id);
         expect(row.querySelector('[data-rail-swings]')!.textContent).toMatch(/^2 in a row, every [\d.,]+t$/);
-        expect(row.querySelector('[data-status-mark]')!.getAttribute('data-status-mark')).toBe('stable');
-        expect(row.querySelector('[data-rail-status]')!.textContent).toBe('Stable');
+        expect(row.getAttribute('aria-label')).toContain('Stable');
+        expect(row.querySelector('[data-status-mark]')).toBeNull();
+        expect(row.querySelector('[data-rail-status]')).toBeNull();
+        expect(row.querySelector('[data-rail-rate]')!.textContent).not.toBe('');
     });
 });
 

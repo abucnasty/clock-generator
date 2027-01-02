@@ -5,6 +5,9 @@ const hues = ['blue', 'skyBlue', 'orange', 'yellow', 'green', 'vermillion', 'red
 const series = new Map<string, string>(hues.map(key => [COLOR_BLIND_PALETTE[key], key]));
 series.set(DISABLED_GREY, 'neutral');
 
+/** Inactive clock previews still need 3:1 contrast against the track in either theme. */
+export const PREVIEW_OPACITY = { dark: 0.65, light: 0.8 } as const;
+
 export const UNRECORDED_PAINT = 'repeating-linear-gradient(135deg, var(--studio-stripe) 0 2px, var(--studio-stripe-alt) 2px 10px)';
 
 export function timingColor(color: string) {

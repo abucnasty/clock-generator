@@ -2,7 +2,6 @@ import type { EntitySelection } from '@/utils/entitySelector';
 import { Box, Button, ButtonBase, Chip, IconButton, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { NumberField } from '@/controls/NumberField';
 import Cancel from '@mui/icons-material/Cancel';
-import CheckCircle from '@mui/icons-material/CheckCircle';
 import Close from '@mui/icons-material/Close';
 import ExpandLess from '@mui/icons-material/ExpandLess';
 import ExpandMore from '@mui/icons-material/ExpandMore';
@@ -84,7 +83,7 @@ function missedOf(clock: ClockAlternativeView | undefined): Map<number, Missed> 
     return out;
 }
 
-const PANEL = { bgcolor: 'var(--studio-panel)', border: '1px solid var(--studio-frame)', borderRadius: '6px' } as const;
+const PANEL = { bgcolor: 'var(--studio-panel)', borderRadius: '6px' } as const;
 const LABEL = { color: 'var(--studio-secondary)', fontSize: 12, fontWeight: 500, lineHeight: 1.2, whiteSpace: 'nowrap' } as const;
 const VALUE = { fontFamily: MONO, fontWeight: 500, fontSize: 14, lineHeight: 1.4, color: 'var(--studio-label)', display: 'inline-flex', alignItems: 'center', gap: 0.5, whiteSpace: 'nowrap' } as const;
 
@@ -161,7 +160,7 @@ function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, sh
         return <Box sx={{ minWidth: 0 }} data-clock-heading={slot}>
             <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 1.25, rowGap: 0.25, flexWrap: 'wrap' }}>
                 {side.tag && <Box component="span" sx={{ color: side.color, fontFamily: MONO, fontWeight: 800, fontSize: 14 }}>{side.tag}</Box>}
-                <Typography component={slot === 'A' ? 'h2' : 'span'} sx={{ fontWeight: 700, fontSize: slot === 'A' ? 'clamp(18px, 1.12vw, 24px)' : 16, lineHeight: 1.25, color: 'var(--studio-overlay)' }} data-clock-name="">{strategyNameOf(side.clock)}</Typography>
+                <Typography component={slot === 'A' ? 'h2' : 'span'} sx={{ fontWeight: 700, fontSize: slot === 'A' ? 'clamp(20px, 1.28vw, 24px)' : 16, lineHeight: 1.25, color: 'var(--studio-overlay)' }} data-clock-name="">{strategyNameOf(side.clock)}</Typography>
                 {verdict}
                 {longer?.kind !== 'passed' && check}
             </Box>
@@ -174,7 +173,7 @@ function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, sh
     const down = useTheme().breakpoints.down('md');
     const tagOf = (side: Side) => side.tag && <Box component="span" sx={{ color: side.color, fontFamily: MONO, fontWeight: 800, fontSize: 11.5, mr: 0.25 }}>{side.tag}</Box>;
     return <Box component="header" data-clock-header="" data-facts-line="A" sx={{ ...PANEL, overflow: 'hidden', mb: 0.65, flexShrink: 0 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 1.25, py: 0.8, borderBottom: '1px solid var(--studio-rule)', minWidth: 0, [down]: { flexDirection: 'column', alignItems: 'stretch' } }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 1.25, pt: 1, pb: 0.4, minWidth: 0, [down]: { flexDirection: 'column', alignItems: 'stretch' } }}>
             <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 1.25, rowGap: 0.35, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
                 {name(a, 'A')}
                 {b && vb && <><Typography component="span" sx={{ color: 'var(--studio-muted)', fontSize: 12, fontWeight: 600 }}>vs</Typography>{name(b, 'B')}</>}
@@ -193,8 +192,8 @@ function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, sh
                     sx={{ color: 'var(--studio-label)', textTransform: 'none', py: 0.15, px: 1, fontSize: 13 }}>
                     Read this as text
                 </Button>
-                {onInstall && <Button size="small" variant="outlined" color="inherit" onClick={onInstall}
-                    sx={{ borderColor: 'var(--studio-control)', color: 'var(--studio-text)', textTransform: 'none', py: 0.15, px: 1, fontSize: 13, fontWeight: 600, '&:hover': { borderColor: 'var(--studio-title)', bgcolor: 'color-mix(in srgb, var(--studio-overlay) 6%, transparent)' } }}>
+                {onInstall && <Button size="small" variant="text" color="inherit" onClick={onInstall}
+                    sx={{ color: 'var(--studio-label)', textTransform: 'none', py: 0.15, px: 1, fontSize: 13 }}>
                     Install guide
                 </Button>}
             </Box>
@@ -204,23 +203,21 @@ function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, sh
             [down]: {
                 gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', overflowX: 'visible',
                 '& dd': { whiteSpace: 'normal', flexWrap: 'wrap' },
-                '& > :nth-of-type(2n+1)': { borderLeft: 0 },
-                '& > :nth-of-type(n+3)': { borderTop: '1px solid var(--studio-rule)' },
             },
         }}>
-            {facts.map(([key, label], i) => {
+            {facts.map(([key, label]) => {
                 const a_detail = key === 'swings' ? outputSwingDetail(a.clock) : undefined;
                 const b_detail = key === 'swings' && b ? outputSwingDetail(b.clock) : undefined;
                 const primary = <Box data-fact={va[key] !== null ? key : undefined} data-header-swings={a_detail ? '' : undefined}
                     tabIndex={a_detail ? 0 : undefined}>
                     <Typography component="dt" sx={LABEL}>{key === 'rate' ? `${rateVerbs(a.clock.counts).title}, ${label}` : key === 'swings' && a.clock.counts === 'destroyed' ? HANDS_TEXT.column : label}</Typography>
                     {va[key] !== null && <Typography component="dd" title={key === 'recovery' ? recoveryDetail(a.clock) : undefined}
-                        sx={{ ...VALUE, m: 0, mt: 0.1, ...(key === 'rate' && { fontWeight: 700, fontSize: 17, color: 'var(--studio-overlay)' }) }}>{b && tagOf(a)}{va[key]}</Typography>}
+                        sx={{ ...VALUE, m: 0, mt: 0.1, ...(key === 'rate' && { fontWeight: 700, fontSize: 20, lineHeight: 1.2, color: 'var(--studio-overlay)' }) }}>{b && tagOf(a)}{va[key]}</Typography>}
                 </Box>;
                 const comparison = vb && b && vb[key] !== null && <Typography component="dd" data-fact-b={key}
                     tabIndex={b_detail ? 0 : undefined} title={key === 'recovery' ? recoveryDetail(b.clock) : undefined}
                     sx={{ ...VALUE, m: 0, mt: 0.1, fontSize: 13.5, color: 'var(--studio-other-value)' }}>{tagOf(b)}{vb[key]}</Typography>;
-                return <Box key={key} sx={{ px: 1.15, py: 0.45, borderLeft: i ? '1px solid var(--studio-rule)' : undefined, minWidth: 0 }}>
+                return <Box key={key} sx={{ px: 1.25, pt: 0.5, pb: 0.85, minWidth: 0 }}>
                     {a_detail ? <Tooltip title={a_detail} describeChild>{primary}</Tooltip> : primary}
                     {comparison && (b_detail ? <Tooltip title={b_detail} describeChild>{comparison}</Tooltip> : comparison)}
                 </Box>;
@@ -445,7 +442,13 @@ export function TimingResults(props: TimingResultsProps) {
     const wired_windows = wiredWindowsOf(A, mode);
     const always_on = on_now.filter(id => wired_windows[id] === undefined && !A.inserterClocks?.[id]?.own_clock);
     const on_now_b = currentAt(changes_b, tick)?.on ?? NONE_ON;
-    const failing = tests.filter(box => box.state === 'failed' || box.state === 'error');
+    const exceptions = tests.filter(box => box.state !== 'passed');
+    const longer = longerCheckDisplayOf(A);
+    const all_passed = !B && !exceptions.length && statusOf(A).kind === 'stable' && (!longer || longer.kind === 'passed');
+    const success_summary = all_passed && <Typography variant="caption" color="textSecondary" title={tests.map(box => box.name).join(' · ')}>
+        All checks passed
+    </Typography>;
+    const failing = exceptions.filter(box => box.state === 'failed' || box.state === 'error');
     const failing_b = B ? testPipelineOf(B, itemLabel).filter(box => box.state === 'failed' || box.state === 'error') : [];
     const oscillates = (clock: ClockAlternativeView) => statusOf(clock).kind === 'oscillates';
     // the note's first sentence, the average over a long run, reads as if an oscillating clock held its output
@@ -553,8 +556,8 @@ export function TimingResults(props: TimingResultsProps) {
                 <SkipPrevious sx={{ fontSize: 18 }} />
             </IconButton>
         </Tooltip>
-        <Button size="small" variant="contained" color="success" startIcon={playing ? <Pause sx={{ fontSize: 16 }} /> : <PlayArrow sx={{ fontSize: 16 }} />} onClick={() => setPlaying(!playing)}
-            sx={{ minWidth: 74, py: 0.25, px: 1, fontWeight: 700, fontSize: 12 }} data-play="">
+        <Button size="small" variant="outlined" color="inherit" startIcon={playing ? <Pause sx={{ fontSize: 16 }} /> : <PlayArrow sx={{ fontSize: 16 }} />} onClick={() => setPlaying(!playing)}
+            sx={{ minWidth: 74, textTransform: 'none', py: 0.25, px: 1, fontWeight: 700, fontSize: 12 }} data-play="">
             {playing ? 'Pause' : 'Play'}
         </Button>
         <Tooltip title="Step forward one tick (→)" disableInteractive>
@@ -583,8 +586,8 @@ export function TimingResults(props: TimingResultsProps) {
     const transport = <Box ref={transport_ref} data-transport="" role="toolbar" aria-label="Timeline controls" sx={{
         ...PANEL, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.5, px: 0.85, pt: 1.25, pb: 0.55, mb: 0.65, flexShrink: 0,
     }}>
-        <ToggleButtonGroup size="small" exclusive value={active_view} onChange={(_, value: TimingView | null) => { if (value) { if (value === 'replay') setPlaying(false); setView(value); } }} aria-label="Timeline view"
-            sx={{ [down]: { flexWrap: 'wrap', '& .MuiToggleButtonGroup-grouped': { borderLeft: '1px solid var(--studio-control)', ml: 0 } } }}>
+        <ToggleButtonGroup data-view-tabs="" size="small" exclusive value={active_view} onChange={(_, value: TimingView | null) => { if (value) { if (value === 'replay') setPlaying(false); setView(value); } }} aria-label="Timeline view"
+            sx={{ flexWrap: 'wrap' }}>
             {view_keys.map(key => (
                 <ToggleButton key={key} value={key} sx={{ py: 0.2, px: 0.65, fontSize: wide ? 13 : 11.5, lineHeight: 1.35, whiteSpace: 'nowrap' }}>
                     {VIEW_NAMES[key]}
@@ -596,6 +599,7 @@ export function TimingResults(props: TimingResultsProps) {
         {!is_replay && player_slot && createPortal(player, player_slot)}
 
         <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.55, ml: 'auto', flexWrap: 'wrap' }}>
+            {is_replay && success_summary}
             {!is_replay && <SelectField label="Group by" value={group_by} options={['route', 'item', 'none']} render={value => GROUP_LABELS[value]}
                 onChange={value => { setGroupBy(value); setOpen(new Set()); }}
                 sx={{ width: 124, '& .MuiSelect-select': { py: 0.3, pl: 0.85, fontSize: 11.5 }, '& label': { fontSize: 16, fontWeight: 600 } }} />}
@@ -604,8 +608,8 @@ export function TimingResults(props: TimingResultsProps) {
                 label={wide ? `${tags.b}: ${strategyNameOf(B)}` : `vs ${tags.b}`}
                 onDelete={() => setCompareId(null)} deleteIcon={<Close aria-label="Stop comparing (Esc)" />} />
                 : active && table.rows.length > 1 && <CompareMenu rows={table.rows} selected_index={selected_index} onPick={compareClock} />}
-            {!wide && !is_replay && <Button size="small" variant={build_shown ? 'contained' : 'outlined'} color={build_shown ? 'primary' : 'inherit'} onClick={() => setBuildShown(!build_shown)} aria-pressed={build_shown} data-build-toggle=""
-                sx={{ py: 0.25, px: 0.9, fontSize: 11.5, fontWeight: 600, borderColor: 'var(--studio-control)' }}>
+            {!wide && !is_replay && <Button size="small" variant="outlined" color="inherit" onClick={() => setBuildShown(!build_shown)} aria-pressed={build_shown} data-build-toggle=""
+                sx={{ textTransform: 'none', py: 0.25, px: 0.9, fontSize: 11.5, fontWeight: 600, borderColor: 'var(--studio-control)' }}>
                 {build_shown ? 'Hide build' : 'Show build'}
             </Button>}
         </Box>
@@ -675,26 +679,26 @@ export function TimingResults(props: TimingResultsProps) {
             </AppDialog>}
             {transport}
 
-            <Box data-timing-canvas="" sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', bgcolor: 'var(--studio-canvas)', border: '1px solid var(--studio-edge)', borderRadius: '6px', overflow: 'hidden', [down]: { flex: 'none' } }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 1.15, py: 0.4, bgcolor: 'var(--studio-band)', borderBottom: '1px solid var(--studio-rule)', minWidth: 0, [down]: { flexWrap: 'wrap', rowGap: 0.5 } }}>
-                    <Box sx={{ flex: 1, minWidth: 0, [down]: { flexBasis: '100%' } }}>{!is_replay && now_line}</Box>
-                    <Box component="ul" aria-label="Tests of this clock" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', gap: 0.75, flexShrink: 0, [down]: { flexWrap: 'wrap', flexShrink: 1 } }}>
-                        {tests.map(box => {
-                            const passed = box.state === 'passed';
+            <Box data-timing-canvas="" sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', bgcolor: 'var(--studio-canvas)', borderRadius: '6px', overflow: 'hidden', [down]: { flex: 'none' } }}>
+                {(!is_replay || exceptions.length > 0) && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 1.15, py: 0.4, bgcolor: 'var(--studio-band)', borderBottom: '1px solid var(--studio-rule)', minWidth: 0, [down]: { flexWrap: 'wrap', rowGap: 0.5 } }}>
+                    {!is_replay && <Box sx={{ flex: 1, minWidth: 0, [down]: { flexBasis: '100%' } }}>{now_line}</Box>}
+                    {success_summary}
+                    {exceptions.length > 0 && <Box component="ul" aria-label="Tests of this clock" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', gap: 0.75, flexShrink: 0, [down]: { flexWrap: 'wrap', flexShrink: 1 } }}>
+                        {exceptions.map(box => {
                             const failed = box.state === 'failed' || box.state === 'error';
                             return <Box component="li" key={box.test} data-test-chip={box.state} title={`${box.name}: ${box.result}. ${box.detail}`} sx={{
                                 display: 'inline-flex', alignItems: 'center', gap: 0.35, px: 0.65, py: 0.1, borderRadius: '4px',
                                 color: failed ? 'var(--studio-danger)' : 'var(--studio-secondary)',
                                 '& svg': { fontSize: 14.5 },
                             }}>
-                                {passed ? <CheckCircle aria-hidden /> : failed ? <Cancel aria-hidden /> : <RemoveCircleOutline aria-hidden />}
+                                {failed ? <Cancel aria-hidden /> : <RemoveCircleOutline aria-hidden />}
                                 <Typography variant="caption" sx={{ whiteSpace: 'nowrap', fontSize: 12, fontWeight: 500, color: 'inherit' }}>{box.name}</Typography>
                             </Box>;
                         })}
-                    </Box>
-                </Box>
+                    </Box>}
+                </Box>}
                 {(recording_choice || recording_errors?.a || recording_errors?.b) && <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.15, py: 0.3, borderBottom: '1px solid var(--studio-rule)' }}>
-                    {recording_choice && <><ToggleButtonGroup value={recording_mode} exclusive size="small" aria-label="Simulation shown in the timelines"
+                    {recording_choice && <><ToggleButtonGroup data-view-tabs="" value={recording_mode} exclusive size="small" aria-label="Simulation shown in the timelines"
                         onChange={(_, value: 'clock' | 'plan' | null) => { if (value) { setPlaying(false); setRecordingMode(value); } }}
                         sx={{ '& button': { py: 0, px: 0.65, fontSize: 11.5 } }}>
                         <ToggleButton value="clock">Clock</ToggleButton>
@@ -748,7 +752,7 @@ function CompareMenu({ rows, selected_index, onPick }: { rows: ClockTableRow[]; 
         return () => { window.removeEventListener('keydown', keys, true); window.removeEventListener('pointerdown', away, true); };
     }, [open_menu]);
     return <Box sx={{ position: 'relative' }} data-compare-menu="">
-        <Button ref={button} size="small" variant="outlined" sx={{ color: OTHER, borderColor: OTHER, py: 0.25, px: 1, fontSize: 12, fontWeight: 600, '&:hover': { borderColor: OTHER, bgcolor: 'color-mix(in srgb, var(--studio-other) 10%, transparent)' } }}
+        <Button ref={button} size="small" variant="text" color="inherit" sx={{ textTransform: 'none', py: 0.25, px: 1, fontSize: 12, fontWeight: 600 }}
             onClick={() => setOpenMenu(!open_menu)} aria-expanded={open_menu} data-compare-button="">
             Compare…
         </Button>

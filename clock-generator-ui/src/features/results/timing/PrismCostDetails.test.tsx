@@ -567,7 +567,7 @@ describe('Prism cost details and uncertainty explanation', () => {
 
         // Select Axiom's pick explicitly: comparison flips cleanly to +26.15 and keeps its passed check status.
         await user.click(document.querySelector<HTMLElement>('[data-rail-clock="axiom-first"]')!);
-        expect(document.querySelector('[data-longer-check-status="passed"]')?.textContent).toContain('Longer check: passed');
+        expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('passed longer stability check');
         await user.click(screen.getByRole('button', { name: 'Copy current' }));
         expect(copied.at(-1)).toBe('bp-axiom-first');
         expect(document.querySelector('[data-prism-cost-disclosure]')?.textContent).toContain('+26.15');

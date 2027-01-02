@@ -6,7 +6,7 @@ import { AA, contrastRatio, parseColor } from './contrast';
 import { flowRouteStyle, flowNodeTitleColor, type FlowRouteKind } from './flowDiagram';
 import { createAppTheme } from './theme';
 import { TILE_GRID_SHADE } from './tileGrid';
-import { timingColor, timingPaint, UNRECORDED_PAINT } from './timingPaint';
+import { PREVIEW_OPACITY, timingColor, timingPaint, UNRECORDED_PAINT } from './timingPaint';
 import { CONTROL, ROLE, SURFACE, TEXT, tokensFor, type ResolvedColorScheme } from './tokens';
 
 const modes = ['dark', 'light'] as const;
@@ -309,6 +309,8 @@ describe('timing paint', () => {
             for (const mode of modes) {
                 const { studio } = tokensFor(mode);
                 expect(contrastRatio(studio[variable], studio['--studio-track']), mode).toBeGreaterThanOrEqual(AA.nonText);
+                const inList = (paint: string) => composite(alpha(paint, PREVIEW_OPACITY[mode]), studio['--studio-rail']);
+                expect(contrastRatio(inList(studio[variable]), inList(studio['--studio-track'])), `${mode} preview ${key}`).toBeGreaterThanOrEqual(AA.nonText);
             }
         }
     });

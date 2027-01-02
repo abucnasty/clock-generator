@@ -379,7 +379,7 @@ describe('manual longer stability check on the results page', () => {
         await user.click(within(header()).getByRole('button', { name: 'Run longer check' }));
         expect(pending_manual_checks).toHaveLength(2);
         await act(async () => { pending_manual_checks[1].reply({ answer: 'holds' }); });
-        await waitFor(() => expect(screen.getByRole('option', { selected: true }).textContent).toContain('Longer check: passed'));
+        await waitFor(() => expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('passed longer stability check'));
         expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('Recommended');
 
         // Reload page from IndexedDB (no generation!): passed check persists and we can check another unchecked clock after reload.
@@ -389,7 +389,7 @@ describe('manual longer stability check on the results page', () => {
         await waitFor(() => expect(screen.getByRole('button', { name: /^Copy blueprint$/ })).toBeTruthy());
         await user2.click(screen.getByRole('button', { name: /^Results$/ }));
         await chooseModel(user2, 'Prism 1.0 (experimental)');
-        expect(screen.getByRole('option', { selected: true }).textContent).toContain('Longer check: passed');
+        expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('passed longer stability check');
         expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('Recommended');
         // Zero new generation requests after reload.
         expect(posted_requests.filter(req => req.type === 'plan')).toHaveLength(0);
@@ -642,7 +642,7 @@ describe('manual longer stability check on the results page', () => {
         expect(pending_manual_checks).toHaveLength(2);
         expect(pending_manual_checks[1].request.clock).toEqual(prism_second.finished);
         await act(async () => { pending_manual_checks[1].reply({ answer: 'holds' }); });
-        await waitFor(() => expect(screen.getByRole('option', { selected: true }).textContent).toContain('Longer check: passed'));
+        await waitFor(() => expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('passed longer stability check'));
         expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('Recommended');
 
         // Reload from IndexedDB: explicit selection, Copy bytes, both rankings, both longer-check outcomes, and cost breakdown survive with zero worker work.
@@ -661,7 +661,7 @@ describe('manual longer stability check on the results page', () => {
         // Switch to Prism after reload: Time-Study Windows stays selected and Recommended, open Estimated cost triggers zero worker work.
         await chooseModel(user2, 'Prism 1.0 (experimental)');
         expect(within(header()).getByText('Time-Study Windows')).toBeTruthy();
-        expect(screen.getByRole('option', { selected: true }).textContent).toContain('Longer check: passed');
+        expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('passed longer stability check');
         expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('Recommended');
         expect([...document.querySelectorAll<HTMLElement>('[data-rail-clock]')].map(el => el.dataset.railClock).at(-1)).toBe('euclidean_swings');
         const reload_requests = posted_requests.length;

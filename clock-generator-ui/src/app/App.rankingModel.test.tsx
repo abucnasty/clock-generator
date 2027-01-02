@@ -382,7 +382,7 @@ describe('ranking model selector on the results page', () => {
         await screen.findByRole('button', { name: 'Copy blueprint' });
         await chooseModel(user, 'Prism 1.0 (experimental)');
         expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('Recommended');
-        expect(screen.getByRole('option', { selected: true }).textContent).toContain('Longer check: passed');
+        expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('passed longer stability check');
         expect(withLongerRun).toBeTypeOf('function');
         expect(page_results).toBeTruthy();
     });

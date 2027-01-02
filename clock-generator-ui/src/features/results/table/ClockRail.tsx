@@ -1,7 +1,7 @@
 import { Box, IconButton, Popper, Tooltip, Typography, useTheme } from '@mui/material';
 import CompareArrows from '@mui/icons-material/CompareArrows';
 import { formatNumberText } from '@/utils/numberText';
-import { resolveTimingColor, timingColor } from '@/theme/timingPaint';
+import { PREVIEW_OPACITY, resolveTimingColor, timingColor } from '@/theme/timingPaint';
 import { themeTokens } from '@/theme/runtimeTokens';
 import { useDevicePixelRatio } from '@/hooks/useDevicePixelRatio';
 import { memo, useEffect, useId, useRef, useState, type ReactNode, type KeyboardEvent } from 'react';
@@ -250,6 +250,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
         const signals = perMinute(alternative.assessment.signals_per_minute);
         const estimate = is_prism ? prismEstimateText(alternative) : null;
         const longer = longerCheckDisplayOf(alternative);
+        const show_check = longer && longer.kind !== 'passed';
         const uncertain = is_prism ? prismUncertaintyDisplayOf(uncertainty, index) : null;
         const metric_aria = is_prism
             ? prismEstimateAriaText(alternative)
@@ -289,8 +290,8 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
             sx={{
                 position: 'relative',
                 px: 1,
-                py: compact ? 0.25 : 0.7,
-                borderBottom: '1px solid var(--studio-rule)',
+                py: compact ? 0.45 : 1,
+                '&:hover canvas, &:focus-within canvas': { opacity: 1 },
                 cursor: 'pointer',
                 userSelect: 'none',
                 borderLeft: `3px solid ${selected ? HOVER : other ? OTHER : 'transparent'}`,
@@ -341,9 +342,11 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
             {/* Status and rate on left, wakeups and signals on right */}
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.5, mt: compact ? 0.2 : 0.35, minWidth: 0 }} data-rail-facts="">
                 <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.4, minWidth: 0, '& svg': { fontSize: 13.5 } }}>
-                    <ClockStatusMark kind={status.kind} sampled={status.proof?.status === 'sampled'} />
-                    <Typography component="span" sx={{ fontWeight: 600, fontSize: 11, lineHeight: 1.2, whiteSpace: 'nowrap', color: status.kind === 'stable' ? 'var(--studio-secondary)' : 'var(--studio-text)' }} data-rail-status="">{status.text}</Typography>
-                    <Typography component="span" sx={{ fontFamily: MONO, fontWeight: 600, fontSize: 11.5, lineHeight: 1.2, whiteSpace: 'nowrap', color: 'var(--studio-label)' }} data-rail-rate="">{rate}</Typography>
+                    {status.kind !== 'stable' && <>
+                        <ClockStatusMark kind={status.kind} />
+                        <Typography component="span" sx={{ fontWeight: 600, fontSize: 12, lineHeight: 1.2, whiteSpace: 'nowrap', color: 'var(--studio-text)' }} data-rail-status="">{status.text}</Typography>
+                    </>}
+                    <Typography component="span" sx={{ fontFamily: MONO, fontWeight: 600, fontSize: 12, lineHeight: 1.2, whiteSpace: 'nowrap', color: selected ? 'var(--studio-title)' : 'var(--studio-label)' }} data-rail-rate="">{rate}</Typography>
                 </Box>
                 {is_prism ? (
                     <Typography component="span" sx={{ fontFamily: MONO, fontSize: compact ? 11 : 12, fontWeight: 600, letterSpacing: '-0.02em', color: alternative.prism_estimate == null ? 'var(--studio-quiet)' : 'var(--studio-label)', whiteSpace: 'nowrap', lineHeight: 1.2, flexShrink: 0 }} title={alternative.prism_estimate == null ? 'Missing counts for Prism estimate' : 'Estimated game time per tick (one copy)'} data-rail-estimate={alternative.prism_estimate == null ? 'missing' : 'present'}>
@@ -356,8 +359,8 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
                 )}
             </Box>
 
-            {(longer || uncertain) && <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.4, mt: compact ? 0.25 : 0.4 }}>
-                {longer && <Box component="span" data-rail-longer-check={longer.kind} title={longer.detail} sx={{
+            {(show_check || uncertain) && <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.4, mt: compact ? 0.25 : 0.4 }}>
+                {show_check && <Box component="span" data-rail-longer-check={longer.kind} title={longer.detail} sx={{
                     fontSize: 11.5, lineHeight: 1.35, color: LONGER_CHECK_TONE[longer.kind],
                 }}>
                     {longer.rail_label}
@@ -372,7 +375,9 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
             </Box>}
 
             {/* Full-width timing waveform preview */}
-            <Box sx={{ mt: compact ? 0.3 : 0.45, border: '1px solid var(--studio-rule)', borderRadius: '3px', overflow: 'hidden' }}>
+            <Box sx={{ mt: compact ? 0.4 : 0.65, borderRadius: '2px', overflow: 'hidden',
+                '& canvas': { opacity: selected || other ? 1 : PREVIEW_OPACITY[theme.palette.mode] },
+            }}>
                 <Preview alternative={alternative} config={config} styles={styles} itemLabel={itemLabel} known={known}
                     height={compact ? 11 : 16} dpr={dpr} tokens={tokens} />
             </Box>
@@ -383,8 +388,8 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
     const total = all.length;
 
     // below md the list stands above the selected clock, at most 45% of the screen tall, and scrolls inside
-    return <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%', bgcolor: 'var(--studio-rail)', border: '1px solid var(--studio-edge)', borderRadius: '6px', overflow: 'hidden', [down]: { maxHeight: '45vh' } }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 1.25, py: 0.6, bgcolor: 'var(--studio-bar)', borderBottom: '1px solid var(--studio-edge)' }}>
+    return <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%', bgcolor: 'var(--studio-rail)', borderRadius: '6px', overflow: 'hidden', [down]: { maxHeight: '45vh' } }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 1.25, py: 0.8, bgcolor: 'var(--studio-bar)' }}>
             <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
                 <Typography variant="subtitle2" component="h2" sx={{ fontWeight: 700, color: 'var(--studio-title)', letterSpacing: '0.01em' }}>Clocks</Typography>
                 <Box component="span" sx={{ px: 0.6, py: 0.05, borderRadius: '3px', bgcolor: 'var(--studio-rule)', color: 'var(--studio-secondary)', fontFamily: MONO, fontSize: 11, fontWeight: 700 }}>{total}</Box>
@@ -424,8 +429,8 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
             <Box ref={list_ref} role="listbox" aria-label="Clocks" onKeyDown={onKeys} data-clock-rail="">
                 {groups.map(({ label, clocks }) => <Box key={label} role="group" aria-label={label}>
                     <Box aria-hidden sx={{
-                        px: 1.25, py: 0.45, bgcolor: 'var(--studio-head)', color: 'var(--studio-title)', fontSize: 11, fontWeight: 700,
-                        lineHeight: 1.3, letterSpacing: '0.05em', textTransform: 'uppercase', borderBottom: '1px solid var(--studio-rule)',
+                        px: 1.25, py: 0.65, bgcolor: 'var(--studio-bar)', color: 'var(--studio-secondary)', fontSize: 11, fontWeight: 700,
+                        lineHeight: 1.3, letterSpacing: '0.05em', textTransform: 'uppercase',
                     }}>{label}</Box>
                     {clocks.map(card)}
                 </Box>)}
@@ -441,7 +446,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
             </Typography>}
         </Box>
         {search && <Box component="details" sx={{ borderTop: '1px solid var(--studio-frame)', maxHeight: '42%', overflowY: 'auto', flexShrink: 0 }}>
-            <Box component="summary" sx={{ py: 0.75, px: 1.25, fontWeight: 700, fontSize: 13, color: 'var(--studio-pulse)', cursor: 'pointer' }}>Deeper search</Box>
+            <Box component="summary" sx={{ py: 0.75, px: 1.25, fontWeight: 700, fontSize: 13, color: 'var(--studio-label)', cursor: 'pointer' }}>Deeper search</Box>
             {search}
         </Box>}
         <Popper open={big !== null} anchorEl={big?.anchor} placement="right-start" sx={{ zIndex: 1300, pointerEvents: 'none', [down]: { display: 'none' } }} modifiers={[{ name: 'offset', options: { offset: [0, 10] } }]}>
