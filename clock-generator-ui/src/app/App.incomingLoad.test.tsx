@@ -17,7 +17,7 @@ import { ANNOUNCER_ATTRIBUTE } from '@/utils/announcer';
 import { buildKey, LEGACY_BUILD_KEY, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { CHECK_TEXT } from '@/utils/checkThenGenerate';
 import { parseFormConfig } from '@/utils/configForm/formConfig';
-import { DEEPER_SEARCH_BUTTON } from '@/utils/deeperSearch';
+import { DEEPER_SEARCH_BUTTON, DEEPER_SEARCH_SEARCHING } from '@/utils/deeperSearch';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { LOADING_INDICATOR_DELAY_MS } from '@/utils/incomingBuildLoad';
 import { configKeyOf, STALE_GENERATE_AGAIN } from '@/utils/resultsStaleness';
@@ -1096,6 +1096,58 @@ describe('incoming build loading disables Generate and Check only with a shared 
         expect(document.activeElement).toBe(results_btn);
     });
 
+    it('does not jump focus to Generate or Check only when the user presses elsewhere during a load', async () => {
+        saveGearBuild();
+        await mountApp();
+
+        // 1. After Cancel during a load, a pointer press on non-focusable page text (or a button in Safari) counts as moved on
+        await click(genBtn());
+        const cancel_btn = await header().findByRole('button', { name: CHECK_TEXT.cancel }, SLOW);
+        act(() => { cancel_btn.focus(); });
+        expect(document.activeElement).toBe(cancel_btn);
+
+        const load_one = await startHeldFileLoad();
+        await click(cancel_btn);
+        expect(genBtn().disabled).toBe(true);
+        expect(document.activeElement).toBe(document.body);
+
+        const page_text = document.querySelector('main')!;
+        act(() => {
+            fireEvent.pointerDown(page_text);
+            fireEvent.mouseDown(page_text);
+            fireEvent.click(page_text);
+        });
+        expect(document.activeElement).toBe(document.body);
+
+        await act(async () => { load_one.release(gear_sample); });
+        await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
+        expect(document.activeElement).toBe(document.body);
+
+        // 2. Same when Check only finishes during a load and the user clicks elsewhere before it ends
+        let releaseValidate!: () => void;
+        validateGate = () => new Promise<void>(resolve => { releaseValidate = resolve; });
+        const check_btn = checkBtn();
+        await click(check_btn);
+        await waitFor(() => expect(releaseValidate).toBeTypeOf('function'), SLOW);
+        expect(document.activeElement).toBe(document.body);
+
+        const load_two = await startHeldFileLoad();
+        await act(async () => { releaseValidate(); });
+        await waitFor(() => expect(check_btn.textContent).toBe(CHECK_TEXT.checkOnly), SLOW);
+        expect(check_btn.disabled).toBe(true);
+
+        act(() => {
+            fireEvent.pointerDown(page_text);
+            fireEvent.mouseDown(page_text);
+            fireEvent.click(page_text);
+        });
+        expect(document.activeElement).toBe(document.body);
+
+        await act(async () => { load_two.release(gear_sample); });
+        await waitFor(() => expect(check_btn.disabled).toBe(false), SLOW);
+        expect(document.activeElement).toBe(document.body);
+    });
+
     it('returns focus to Check only when its check finishes during a load once Check only is enabled, unless the user moved focus meanwhile', async () => {
         saveGearBuild();
         await mountApp();
@@ -1302,17 +1354,17 @@ describe('incoming build loading disables Generate and Check only with a shared 
         await mountApp();
         await click(genBtn());
 
-        const hasLoadingTooltip = () => screen.queryAllByRole('tooltip').some(el => el.textContent === CHECK_TEXT.loadingBuildTooltip);
-        const expectTooltip = (button: HTMLButtonElement) => {
+        const hasTooltip = (text: string) => screen.queryAllByRole('tooltip').some(el => el.textContent === text);
+        const expectTooltip = (button: HTMLButtonElement, text: string = CHECK_TEXT.loadingBuildTooltip) => {
             vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
             try {
                 act(() => { fireEvent.mouseOver(button.parentElement!); });
                 act(() => { vi.advanceTimersByTime(300); });
-                expect(hasLoadingTooltip()).toBe(true);
+                expect(hasTooltip(text)).toBe(true);
                 act(() => { fireEvent.mouseLeave(button.parentElement!); });
                 act(() => { vi.advanceTimersByTime(300); });
                 act(() => { vi.advanceTimersByTime(300); });
-                expect(hasLoadingTooltip()).toBe(false);
+                expect(hasTooltip(text)).toBe(false);
             } finally {
                 vi.useRealTimers();
             }
@@ -1354,7 +1406,7 @@ describe('incoming build loading disables Generate and Check only with a shared 
         await waitFor(() => expect(stale_generate.disabled).toBe(false), SLOW);
         expect(describedText(stale_generate)).not.toContain(CHECK_TEXT.loadingBuildTooltip);
 
-        // 3. Active deeper search (kind === 'searching'): Search deeper still explains the incoming load
+        // 3. Active deeper search (kind === 'searching'): the search alone keeps Search deeper off, so it names the search, not the load
         await click(header().getByRole('button', { name: 'Configure' }));
         await act(async () => {
             fireEvent.change(copies, { target: { value: '1' } });
@@ -1362,7 +1414,24 @@ describe('incoming build loading disables Generate and Check only with a shared 
         });
         await click(header().getByRole('button', { name: 'Results' }));
         const search_offer = await screen.findByRole('button', { name: DEEPER_SEARCH_BUTTON }, SLOW) as HTMLButtonElement;
-        planHandler = undefined;
+        let finishDeeperSearch!: () => void;
+        planHandler = (send, message) => {
+            finishDeeperSearch = () => {
+                send({
+                    type: 'planned',
+                    runId: message.runId,
+                    primarySignature: 'primary',
+                    context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 },
+                    assumptions: { startDependenceRequested: false },
+                    tasks: [],
+                });
+                send({
+                    type: 'primary-completed',
+                    runId: message.runId,
+                    primary: { signature: 'primary', alternatives: [stable_zero] },
+                });
+            };
+        };
         await click(search_offer);
         const search_running = await waitFor(() => {
             const btn = screen.getByRole('button', { name: DEEPER_SEARCH_BUTTON }) as HTMLButtonElement;
@@ -1372,10 +1441,29 @@ describe('incoming build loading disables Generate and Check only with a shared 
 
         const load_searching = await startHeldFileLoad('broken.json');
         expect(search_running.disabled).toBe(true);
-        expect(describedText(search_running)).toContain(CHECK_TEXT.loadingBuildTooltip);
-        expectTooltip(search_running);
+        expect(describedText(search_running)).toContain(DEEPER_SEARCH_SEARCHING);
+        expect(describedText(search_running)).not.toContain(CHECK_TEXT.loadingBuildTooltip);
+        expect(search_running.closest('[role="note"]')!.textContent).not.toContain(CHECK_TEXT.loadingBuildTooltip);
+        expectTooltip(search_running, DEEPER_SEARCH_SEARCHING);
 
         await act(async () => { load_searching.reject(new Error('read failed')); });
-        await waitFor(() => expect(describedText(search_running)).not.toContain(CHECK_TEXT.loadingBuildTooltip), SLOW);
+        await waitFor(() => expect(describedText(checkBtn())).not.toContain(CHECK_TEXT.loadingBuildTooltip), SLOW);
+        expect(describedText(search_running)).toContain(DEEPER_SEARCH_SEARCHING);
+
+        // 4. Finished deeper search (kind === 'searched-once'): no button, so no hidden loading reason text in the notice
+        await act(async () => { finishDeeperSearch(); });
+        await waitFor(() => expect(screen.queryByRole('button', { name: DEEPER_SEARCH_BUTTON })).toBeNull(), SLOW);
+        const finished_note = await waitFor(() => {
+            const note = screen.getAllByRole('note').find(el => /Searched deeper/i.test(el.textContent ?? ''));
+            expect(note).toBeDefined();
+            return note!;
+        }, SLOW);
+
+        const load_finished = await startHeldFileLoad('broken.json');
+        expect(within(finished_note).queryByRole('button', { name: DEEPER_SEARCH_BUTTON })).toBeNull();
+        expect(finished_note.textContent).not.toContain(CHECK_TEXT.loadingBuildTooltip);
+
+        await act(async () => { load_finished.reject(new Error('read failed')); });
+        await waitFor(() => expect(describedText(checkBtn())).not.toContain(CHECK_TEXT.loadingBuildTooltip), SLOW);
     });
 });
