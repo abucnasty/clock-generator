@@ -282,6 +282,32 @@ describe('a build file whose inserters omit kind and quality', () => {
     });
 });
 
+describe('a build made in the form whose export belt states a secondary setpoint', () => {
+    it('keeps it after another entity is edited, saved and opened again, and generates with it', async () => {
+        // machine 2 makes iron sticks, which inserter 4 drops onto lane 1 of belt 1: 2 a second leave there
+        const stick = { name: 'iron-stick', quality: 'normal' as const };
+        const file = { ...FILE,
+            machines: [...FILE.machines, { ...FILE.machines[0], id: 2, recipe: stick }],
+            belts: [{ id: 1, type: 'turbo-transport-belt', strategy: 'export', lanes: [{ ingredient: stick, stack_size: 4, consumption_per_second: 2 }, { ingredient: null, stack_size: 4 }] }],
+            inserters: [...FILE.inserters, { id: 3, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 2 } }, { id: 4, source: { type: 'machine', id: 2 }, sink: { type: 'belt', id: 1 } }] };
+        const rates = (config: { belts: readonly { strategy?: string; lanes: readonly object[] }[] }) => config.belts.map(({ strategy, lanes }) =>
+            ({ strategy, rates: lanes.map(lane => (lane as { consumption_per_second?: number }).consumption_per_second) }));
+        const kept = [{ strategy: 'export', rates: [2, undefined] }];
+        await opened(file);
+        fireEvent.click(details(2));
+        fireEvent.click(within(row(2)).getByRole('checkbox', { name: 'Override hand size, Inserter 2' }));
+        await waitFor(() => expect((savedBuild() as typeof FILE & { inserters: SavedInserter[] }).inserters[1].stack_size).toBe(16));
+        expect(rates(savedBuild())).toEqual(kept);
+
+        cleanup();
+        await mountApp();
+        await waitFor(() => expect((header().getByText('Generate', { selector: 'button' }) as HTMLButtonElement).disabled).toBe(false));
+        await generate();
+        await waitFor(() => expect(planBuild).toHaveBeenCalledOnce());
+        expect(rates(planBuild.mock.calls[0][0].config)).toEqual(kept);
+    });
+});
+
 describe('the Build check after an inserter edit', () => {
     beforeEach(() => {
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
