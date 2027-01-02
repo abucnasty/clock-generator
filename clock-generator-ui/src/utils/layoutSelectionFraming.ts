@@ -1,4 +1,4 @@
-import type { ViewSize } from './layoutRouteCamera';
+import { visibleTiles, type RouteCamera, type ViewSize } from './layoutRouteCamera';
 import type { TileRect } from './layoutRouteScene';
 
 export interface FramingTarget {
@@ -21,6 +21,15 @@ export interface FramingState {
     readonly dragged: boolean;
     /** Framing target queued during a press/pinch (or before first measurement). */
     readonly pending: FramingTarget | null;
+    /** Camera of the last commit. */
+    readonly camera: RouteCamera | null;
+    /** Whether full screen was being entered or left at the last commit. */
+    readonly full_screen_changing: boolean;
+    /**
+     * The keys that the user had moved out of view before full screen was last entered or left, and the camera after it. They
+     * stay so while that camera stays, also where the larger stage shows them again: entering and leaving gives back the same view.
+     */
+    readonly moved_away: { readonly keys: readonly string[]; readonly camera: RouteCamera | null };
 }
 
 export type FramingEvent =
@@ -30,6 +39,7 @@ export type FramingEvent =
      * 2. `selected` changed to another entity -> frame it (even if keyboard focus already stood on it).
      * 3. `size` changed -> frame keyboard focus if active, otherwise the selected entity.
      * Events 2 and 3 in one commit produce one move at the new size. Nothing else asks for a move.
+     * A `size` change that comes from entering or leaving full screen does not frame what the user had moved out of view.
      */
     | {
         readonly kind: 'commit_changes';
@@ -37,6 +47,9 @@ export type FramingEvent =
         readonly focus?: FramingTarget | null;
         readonly selected?: FramingTarget | null;
         readonly size?: ViewSize;
+        readonly camera?: RouteCamera;
+        /** Full screen was entered or left, and the browser has not yet laid the stage out for it. */
+        readonly full_screen_changing?: boolean;
     }
     /** Pointer press started (down) or touch pinch started: freezes automatic moves until release. */
     | { readonly kind: 'press_start' }
@@ -59,7 +72,20 @@ export function initialFramingState(): FramingState {
         pressing: false,
         dragged: false,
         pending: null,
+        camera: null,
+        full_screen_changing: false,
+        moved_away: { keys: [], camera: null },
     };
+}
+
+/** The targets whose centre does not show: an edge that is left at the border of the stage does not hold the view. */
+function outOfView(camera: RouteCamera, size: ViewSize, targets: readonly (FramingTarget | null)[]): string[] {
+    const seen = visibleTiles(camera, size);
+    return targets.flatMap(target => {
+        if (target === null) return [];
+        const x = (target.rect.min_x + target.rect.max_x) / 2, y = (target.rect.min_y + target.rect.max_y) / 2;
+        return x >= seen.min_x && x <= seen.max_x && y >= seen.min_y && y <= seen.max_y ? [] : [target.key];
+    });
 }
 
 function requestFrame(next: FramingState, target: FramingTarget | null): FramingStep {
@@ -116,6 +142,20 @@ export function stepFraming(state: FramingState, event: FramingEvent): FramingSt
             if (selection_cleared) pending = dropPendingIfStale(pending, state.selected, next_focus);
             if (focus_cleared) pending = dropPendingIfStale(pending, state.focus, next_selected);
 
+            // Judged once, with the camera and the size from before the change; the commit that brings the new size still belongs to it
+            const full_screen_changing = event.full_screen_changing === true;
+            const by_full_screen = full_screen_changing || state.full_screen_changing;
+            let away = state.moved_away.keys;
+            if (full_screen_changing && !state.full_screen_changing) {
+                away = [
+                    ...(state.camera === state.moved_away.camera ? away : []),
+                    ...(state.measured && state.camera !== null ? outOfView(state.camera, state.size, [next_focus, next_selected]) : []),
+                ];
+            }
+            const framed_key = selection_changed_to_entity ? event.selected!.key : moved_focus?.key;
+            if (framed_key !== undefined) away = away.filter(key => key !== framed_key);
+            const next_camera = event.camera ?? state.camera;
+
             const next: FramingState = {
                 ...state,
                 measured: next_measured,
@@ -123,12 +163,18 @@ export function stepFraming(state: FramingState, event: FramingEvent): FramingSt
                 focus: next_focus,
                 selected: next_selected,
                 pending,
+                camera: next_camera,
+                full_screen_changing,
+                moved_away: { keys: away, camera: by_full_screen ? next_camera : state.moved_away.camera },
             };
 
             let target: FramingTarget | null = null;
             if (selection_changed_to_entity) target = event.selected!;
             else if (moved_focus !== null) target = moved_focus;
-            else if (size_changed) target = next_focus ?? next_selected ?? (state.measured ? null : pending);
+            else if (size_changed) {
+                target = next_focus ?? next_selected ?? (state.measured ? null : pending);
+                if (by_full_screen && target !== null && away.includes(target.key)) target = null;
+            }
 
             return requestFrame(next, target);
         }

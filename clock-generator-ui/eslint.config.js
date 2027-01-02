@@ -478,7 +478,7 @@ const config = defineConfig([
         {
           selector: 'typeProperty',
           filter: {
-            regex: '^(configView|resultDetail|detailsTab|wakeAsTable|diagramDetailed|entityConfigKey|viewMode|sortMode|entityId|showConnections|cycleIndex|replaySpeed|replayCycleOnly|replayFocus|replayTransferScope|replayViewport)$',
+            regex: '^(configView|resultDetail|detailsTab|wakeAsTable|diagramDetailed|entityConfigKey|viewMode|sortMode|entityId|showConnections|cycleIndex)$',
             match: true,
           },
           format: null,

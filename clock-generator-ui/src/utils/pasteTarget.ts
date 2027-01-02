@@ -1,5 +1,5 @@
 import type { ItemRef, SetpointRate } from 'clock-generator/light';
-import type { SuggestedTarget } from 'clock-generator/browser';
+import type { ImportBuild, SuggestedTarget } from 'clock-generator/browser';
 import { ALL_DECIMALS, copiesText, formatNumberText, formatRateText } from './numberText';
 import { productKindOf } from './fluids';
 import { nameInSentence } from './entityLabel';
@@ -29,6 +29,24 @@ export function targetToFill(suggestion: SuggestedTarget): TargetValues<number, 
     const { item, items_per_second, copies, copy_offset } = suggestion.target;
     return { item, items_per_second: highestRoundedRate(items_per_second), copies,
         ...(copy_offset !== undefined && { copy_offset: { x: copy_offset.x, y: copy_offset.y } }) };
+}
+
+/**
+ * The setpoint and suggestion a fresh paste starts with: null item and rate 1 when the paste has several end products
+ * (the user chooses one) or suggests no target; otherwise the suggested item and its highest rounded rate at `copies`.
+ */
+export function suggestedPasteSetpoint(
+    pasted: Pick<ImportBuild, 'suggested_target' | 'products'>,
+    copies = 1,
+): { setpoint: TargetValues<number>; suggestion: SuggestedTarget | null } {
+    if ((pasted.products?.length ?? 0) > 1 || pasted.suggested_target === null) {
+        return { setpoint: { item: null, items_per_second: 1, copies }, suggestion: null };
+    }
+    const filled = targetToFill(pasted.suggested_target);
+    return {
+        setpoint: { item: filled.item, items_per_second: filled.items_per_second, copies },
+        suggestion: pasted.suggested_target,
+    };
 }
 
 /**

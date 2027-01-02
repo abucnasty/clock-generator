@@ -228,7 +228,7 @@ describe('ruleTimingOf', () => {
 
     it('divides the period of a rounded clock, not the length that was planned', () => {
         const rounded = ruleTimingOf({ results: { cycle_ticks: 108.25, window_cycle_ticks: 216, windows }, check: null });
-        expect(windowCycleLineOf(rounded)).toContain('Period: 216 ticks, in 2 parts of 108 ticks.');
+        expect(windowCycleLineOf(rounded)).toContain('Period: 216 ticks, in 2 output cycles of 108 ticks.');
     });
 
     it('takes the check alone, with no windows', () => {

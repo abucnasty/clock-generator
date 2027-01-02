@@ -227,7 +227,7 @@ it('shows exact bar hover texts at start, middle, end, gaps, and overlaps, updat
     expect(hoverAt(55)).toBeNull();
     expect(hoverAt(71.5)).toBe('On (window 70–70), ticks 70–70');
 
-    // Empty Period part retains pointer position: playing back into a populated part shows hover immediately.
+    // Empty output cycle retains pointer position: playing back into a populated cycle shows hover immediately.
     const empty_row: TimingRow = { ...row, bars: [] };
     rerender(renderAt(0, empty_row));
     expect(titleLayer().getAttribute('title')).toBeNull();

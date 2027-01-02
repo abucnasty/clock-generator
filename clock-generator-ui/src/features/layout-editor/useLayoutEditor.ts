@@ -88,7 +88,7 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const entities = useMemo(() => editorEntitiesOf(build, { machines, inserters, belts, chests, drills }, read_entity_type_of), [build, machines, inserters, belts, chests, drills, read_entity_type_of]);
     const by_number = useMemo(() => new Map(entities.map(entity => [entity.entity_number, entity])), [entities]);
     const entityOf = useCallback((entity_number: number) => by_number.get(entity_number) ?? null, [by_number]);
-    const facts = useBuildFacts(build, read, layout.read);
+    const facts = useBuildFacts(build, read, layout.read, can_undo);
 
     // Snapshot of the last finished read's questions and build state — stays in Updating… until read, coverage and rate limit settle
     const open_questions = useMemo(() => allQuestionsOf(facts, entityOf), [facts, entityOf]);
@@ -100,9 +100,9 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
             { build, read: layout.read },
             rows.setpoint,
             validation_issues,
-            { itemLabel, names, entities, all_validation_issues: validation_issues, query_failures: wait.failures, target_refusal },
+            { itemLabel, names, entities, all_validation_issues: validation_issues, query_failures: wait.failures, target_refusal, after_edit: can_undo },
         );
-    }, [build, layout.read, wait, target_refusal, rows.setpoint, validation_issues, itemLabel, names, entities]);
+    }, [build, layout.read, wait, target_refusal, rows.setpoint, validation_issues, itemLabel, names, entities, can_undo]);
     if (isEmptyBuild(build)) {
         if (last_settled_state !== null) setLastSettledState(null);
     } else if (settled_state !== null && settled_state !== last_settled_state) {
@@ -117,9 +117,10 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
         {
             itemLabel, entities, all_validation_issues: validation_issues,
             reading: true,
+            after_edit: can_undo,
             previous: last_settled_state?.kind === 'problems' ? last_settled_state.problems : [],
         },
-    ), [settled_state, build, effective_read, rows.setpoint, validation_issues, itemLabel, entities, last_settled_state]);
+    ), [settled_state, build, effective_read, rows.setpoint, validation_issues, itemLabel, entities, last_settled_state, can_undo]);
     useLayoutEffect(() => {
         publishBuildState({ build, setpoint: rows.setpoint, validation_issues, state: build_state });
     }, [build, rows.setpoint, validation_issues, build_state]);

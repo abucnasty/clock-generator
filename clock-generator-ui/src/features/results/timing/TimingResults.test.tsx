@@ -340,17 +340,17 @@ describe('mining drills in the enabled entities', () => {
 
 describe('a view whose recording does not come', () => {
     const open = async (view: string) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name: view })); }); };
-    it.each(['Item transfers', 'Activity', 'Flow replay'])('says the error of a failed recording once in %s', async view => {
+    it.each(['Item transfers', 'Activity'])('says the error of a failed recording once in %s', async view => {
         vi.spyOn(client, 'requestTimelineRecording').mockRejectedValue(new Error('The replay stopped.'));
         show(page([clockOf()]));
         await open(view);
         expect(screen.getAllByText('The replay stopped.')).toHaveLength(1);
         expect(screen.queryByText(/^Recording(…| this)/)).toBeNull();
-        if (view !== 'Flow replay') expect(text('[data-row="inserter:1"]')).toContain('Not recorded');
+        expect(text('[data-row="inserter:1"]')).toContain('Not recorded');
         await open('Enable windows');
         expect(screen.queryByText('The replay stopped.')).toBeNull();
     });
-    it.each(['Item transfers', 'Activity', 'Flow replay'])('says Not recorded in %s of a clock that cannot be recorded', async view => {
+    it.each(['Item transfers', 'Activity'])('says Not recorded in %s of a clock that cannot be recorded', async view => {
         show(page([clockOf({ fuelView: {} as ClockAlternativeView['fuelView'] })]));
         await open(view);
         expect(screen.getAllByText('Not recorded')).toHaveLength(1);
@@ -716,4 +716,147 @@ it('redraws a card image and its larger preview after contextlost and contextres
         expect(canvasOps(canvas).transforms.length).toBeGreaterThan(before_count);
         expect(barRects(canvas)).toHaveLength(before_bars);
     }
+});
+
+describe('One output cycle view and Flow replay removal', () => {
+    it('omits Flow replay and Period parts, shows cycle readout and explanation, and advances while playing', () => {
+        vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+        try {
+            const multi = clockOf({ id: 'multi', cycleTicks: 64, simulationDurationTicks: 384 });
+            show(page([multi]));
+            expect(screen.queryByRole('button', { name: 'Flow replay' })).toBeNull();
+            expect(screen.queryByRole('button', { name: 'Period parts' })).toBeNull();
+            fireEvent.click(screen.getByRole('button', { name: 'One output cycle' }));
+
+            expect(text('[data-cycle-now]')).toBe('Cycle 1 of 6 · ticks 0–63');
+            expect(text('[data-cycle-explanation]')).toContain('from one group of output swings to the next');
+            expect(document.querySelector('[data-cycle-compare]')).toBeNull();
+            expect(text('[data-on-now]')).not.toContain('Part ');
+            const ruler = () => screen.getByRole('slider', { name: 'Playhead tick scrubber' });
+            expect(ruler().getAttribute('aria-valuemin')).toBe('0');
+            expect(ruler().getAttribute('aria-valuemax')).toBe('63');
+
+            // Play across the boundary at tick 64 (at 1x = 60 ticks/s, 1100 ms -> tick 66)
+            fireEvent.click(document.querySelector('[data-play]')!);
+            act(() => { vi.advanceTimersByTime(1100); });
+            expect(text('[data-cycle-now]')).toBe('Cycle 2 of 6 · ticks 64–127');
+            expect(ruler().getAttribute('aria-valuemin')).toBe('64');
+            expect(ruler().getAttribute('aria-valuemax')).toBe('127');
+            fireEvent.click(document.querySelector('[data-play]')!);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('explains a single-cycle clock so it does not look like a broken copy of Enable windows', () => {
+        show(page([clockOf({ id: 'single', cycleTicks: 120, simulationDurationTicks: 120 })]));
+        fireEvent.click(screen.getByRole('button', { name: 'One output cycle' }));
+        expect(text('[data-cycle-now]')).toBe('Cycle 1 of 1 · ticks 0–119');
+        expect(text('[data-cycle-explanation]')).toBe('This clock’s whole period is one output cycle, so this view matches Enable windows.');
+    });
+
+    it('matches chart ticks on a rounded clock and on fractional output cycles without leaving out a tick', () => {
+        const rounded = clockOf({ id: 'rounded', cycleTicks: 38.3845, simulationDurationTicks: 76.769, roundedWindowCycleTicks: 76 });
+        const { unmount } = show(page([rounded]));
+        fireEvent.click(screen.getByRole('button', { name: 'One output cycle' }));
+        expect(text('[data-cycle-now]')).toBe('Cycle 1 of 2 · ticks 0–37');
+        expect(screen.getByRole('slider', { name: 'Playhead tick scrubber' }).getAttribute('aria-valuemax')).toBe('37');
+        const tickInput = () => document.querySelector<HTMLInputElement>('[data-tick-input]')!;
+        fireEvent.change(tickInput(), { target: { value: '38' } });
+        expect(text('[data-cycle-now]')).toBe('Cycle 2 of 2 · ticks 38–75');
+        expect(screen.getByRole('slider', { name: 'Playhead tick scrubber' }).getAttribute('aria-valuemin')).toBe('38');
+        expect(screen.getByRole('slider', { name: 'Playhead tick scrubber' }).getAttribute('aria-valuemax')).toBe('75');
+        unmount();
+
+        const fractional = clockOf({ id: 'frac', cycleTicks: 33.5, simulationDurationTicks: 100.5 });
+        show(page([fractional]));
+        fireEvent.click(screen.getByRole('button', { name: 'One output cycle' }));
+        const seen: [number, number][] = [];
+        for (const t of [0, 34, 67]) {
+            fireEvent.change(tickInput(), { target: { value: String(t) } });
+            const slider = screen.getByRole('slider', { name: 'Playhead tick scrubber' });
+            const min = Number(slider.getAttribute('aria-valuemin'));
+            const max = Number(slider.getAttribute('aria-valuemax'));
+            seen.push([min, max]);
+            expect(text('[data-cycle-now]')).toContain(`ticks ${min}–${max}`);
+        }
+        expect(seen).toEqual([[0, 33], [34, 66], [67, 100]]);
+        fireEvent.change(tickInput(), { target: { value: '33' } });
+        expect(text('[data-cycle-now]')).toBe('Cycle 1 of 3 · ticks 0–33');
+        fireEvent.change(tickInput(), { target: { value: '34' } });
+        expect(text('[data-cycle-now]')).toBe('Cycle 2 of 3 · ticks 34–66');
+    });
+
+    it('uses clock A for both clocks during comparison and notes only when the two cycles differ', () => {
+        const a = clockOf({ id: 'cmp-a', cycleTicks: 60, simulationDurationTicks: 120 });
+        const equal_b = clockOf({ id: 'cmp-same', cycleTicks: 60, simulationDurationTicks: 120 });
+        const diff_b = clockOf({ id: 'cmp-diff', cycleTicks: 40, simulationDurationTicks: 120 });
+        const longer_b = clockOf({ id: 'cmp-long', cycleTicks: 60, simulationDurationTicks: 240 });
+        show(page([a, equal_b, diff_b, longer_b]));
+        fireEvent.click(screen.getByRole('button', { name: 'One output cycle' }));
+
+        // Equal cycles: no comparison difference note
+        fireEvent.click(screen.getByRole('option', { name: /^Rank 2/ }), { shiftKey: true });
+        expect(text('[data-cycle-now]')).toBe('Cycle 1 of 2 · ticks 0–59');
+        expect(document.querySelector('[data-cycle-compare]')).toBeNull();
+
+        // Different cycle count & length: note names both clocks and A keeps ticks 0..119
+        fireEvent.click(screen.getByRole('option', { name: /^Rank 3/ }), { shiftKey: true });
+        expect(text('[data-cycle-now]')).toBe('Cycle 1 of 2 · ticks 0–59');
+        expect(text('[data-cycle-compare]')).toBe('#1 sets the output cycle and ticks for both (#3 has 3 output cycles of 40 ticks).');
+
+        // Different period (B longer than A): transport still uses A's period (120) and ticks stay within A's cycles
+        fireEvent.click(screen.getByRole('option', { name: /^Rank 4/ }), { shiftKey: true });
+        expect(text('[data-transport]')).toContain('/ 120');
+        expect(text('[data-cycle-compare]')).toBe('#1 sets the output cycle and ticks for both (#4 has 4 output cycles of 60 ticks).');
+    });
+
+    it('keeps the One output cycle tab label and names input swings for a destroyed-item setpoint', () => {
+        const destroyed = clockOf({ id: 'destroyed', counts: 'destroyed', cycleTicks: 1920, simulationDurationTicks: 5760 });
+        show(page([destroyed]));
+        fireEvent.click(screen.getByRole('button', { name: 'One output cycle' }));
+        expect(text('[data-cycle-now]')).toBe('Cycle 1 of 3 · ticks 0–1919');
+        expect(text('[data-cycle-explanation]')).toBe('The enable windows from one group of input swings to the next. Move the tick to see another output cycle.');
+    });
+
+    it('says nothing of output swings in One output cycle for a fluid setpoint', () => {
+        const base_assessment = clockOf({ id: 'base' }).assessment;
+        const fluid = clockOf({
+            id: 'fluid',
+            cycleTicks: 60,
+            simulationDurationTicks: 180,
+            assessment: { ...base_assessment, product_kind: 'fluid' },
+        });
+        show(page([fluid]));
+        fireEvent.click(screen.getByRole('button', { name: 'One output cycle' }));
+        expect(text('[data-cycle-now]')).toBe('Cycle 1 of 3 · ticks 0–59');
+        expect(text('[data-cycle-explanation]')).toBe('The enable windows for one output cycle of the period. Move the tick to see another output cycle.');
+        expect(text('[data-cycle-explanation]')).not.toMatch(/swing/i);
+    });
+
+    it('wraps the shared play loop back to tick 0 at the end of the period without drift', () => {
+        vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+        try {
+            const period = 120;
+            show(page([clockOf({ id: 'wrap', cycleTicks: 60, simulationDurationTicks: period })]));
+            fireEvent.click(screen.getByRole('button', { name: 'One output cycle' }));
+            const tick = () => Number(document.querySelector<HTMLInputElement>('[data-tick-input]')!.value);
+            const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+
+            // At 1x (60 ticks/s), 120 ticks = 2000 ms: tick 119 wraps cleanly to 0 on the next tick
+            fireEvent.click(document.querySelector('[data-play]')!);
+            advance(1984);
+            expect(tick()).toBe(period - 1);
+            expect(text('[data-cycle-now]')).toBe('Cycle 2 of 2 · ticks 60–119');
+            advance(16);
+            expect(tick()).toBe(0);
+            expect(text('[data-cycle-now]')).toBe('Cycle 1 of 2 · ticks 0–59');
+            // A second full period lands on tick 0 again with no 1-tick drift
+            advance(2000);
+            expect(tick()).toBe(0);
+            fireEvent.click(document.querySelector('[data-play]')!);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });

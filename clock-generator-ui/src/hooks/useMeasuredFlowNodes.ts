@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { Node, NodeChangeset } from '@xyflow/react';
 
 export function retainFlowMeasurements<T extends Node>(nodes: T[], measurements: Record<string, { width: number; height: number }>): T[] {
@@ -26,10 +26,4 @@ export function useFlowMeasurements<T extends Node = Node>() {
         });
     }, []);
     return { onNodesChange, measurements };
-}
-
-export function useMeasuredFlowNodes<T extends Node>(nodes: T[]) {
-    const { measurements, onNodesChange } = useFlowMeasurements<T>();
-    const measured_nodes = useMemo(() => retainFlowMeasurements(nodes, measurements), [nodes, measurements]);
-    return { nodes: measured_nodes, onNodesChange, measurements };
 }

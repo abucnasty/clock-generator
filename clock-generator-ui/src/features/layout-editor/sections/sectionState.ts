@@ -20,10 +20,31 @@ function sameNumberSet(a: readonly number[], b: readonly number[]): boolean {
     return b.every(value => set.has(value));
 }
 
+/** Stable option key for one product item + quality. */
+export const productKeyOf = (item: ItemRef): string => `${item.name}:${item.quality}`;
+
 /** The section whose entities equal the chosen ones, or null when the whole build or a partial selection is clocked */
 export function matchingSectionOf(facts: Pick<BuildFacts, 'sections' | 'chosen'>): BuildSection | null {
     if (facts.chosen === null) return null;
     return facts.sections.find(section => sameNumberSet(section.entities, facts.chosen!.entities)) ?? null;
+}
+
+/**
+ * Resolves what "Section to clock" displays: when a product choice is active or stored, uses the stored section entity
+ * scope (so choosing a product inside Section 1 keeps Section 1 selected instead of showing "Part of the build", and
+ * choosing a product on the whole build keeps Whole build selected).
+ */
+export function sectionScopeOf(
+    facts: Pick<BuildFacts, 'sections' | 'chosen' | 'stored_product' | 'stored_section_entities'>,
+): { kind: 'whole' } | { kind: 'section'; section: BuildSection } | { kind: 'partial'; entities: readonly number[] } {
+    if (facts.stored_product != null) {
+        if (facts.stored_section_entities == null) return { kind: 'whole' };
+        const matched = facts.sections.find(section => sameNumberSet(section.entities, facts.stored_section_entities!));
+        return matched !== undefined ? { kind: 'section', section: matched } : { kind: 'partial', entities: facts.stored_section_entities };
+    }
+    if (facts.chosen === null) return { kind: 'whole' };
+    const matched = matchingSectionOf(facts);
+    return matched !== null ? { kind: 'section', section: matched } : { kind: 'partial', entities: facts.chosen.entities };
 }
 
 /** Number of machines in a set of entity numbers, preferring `facts.groups` counts and falling back to entity kinds */
@@ -51,8 +72,8 @@ export function totalMachinesOf(facts: Pick<BuildFacts, 'sections' | 'groups'>):
 }
 
 /** Entities in the same section(s) as the chosen selection that are not yet in `facts.chosen.entities` */
-export function connectedOutsideOf(facts: Pick<BuildFacts, 'chosen' | 'groups'>): number[] {
-    if (facts.chosen === null || facts.chosen.product !== undefined) return [];
+export function connectedOutsideOf(facts: Pick<BuildFacts, 'chosen' | 'groups' | 'stored_product'>): number[] {
+    if (facts.chosen === null || facts.chosen.product !== undefined || facts.stored_product != null) return [];
     const chosen_set = new Set(facts.chosen.entities);
     const section_keys = new Set(facts.chosen.sections);
     const outside = new Set<number>();
@@ -126,7 +147,7 @@ export function sectionIndexOf(entities: readonly EditorEntity[], facts: BuildFa
                 return {
                     section_index: section_of_entity.get(entity.entity_number) ?? null,
                     left_out,
-                    can_add: facts.chosen!.product === undefined && left_out && SECTION_MEMBER_KINDS.has(entity.kind) && unit_members.has(entity.entity_number),
+                    can_add: facts.chosen!.product === undefined && facts.stored_product == null && left_out && SECTION_MEMBER_KINDS.has(entity.kind) && unit_members.has(entity.entity_number),
                 };
             },
         };

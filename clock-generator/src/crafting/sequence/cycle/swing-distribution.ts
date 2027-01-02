@@ -30,7 +30,7 @@ export class FractionalSwingsRefusedError extends Error {
  */
 export function fractionalSwingsWholeAt(refusal: FractionalSwingsRefusedError, count: number): Error {
     return new CodedError(`${refusal.message} At swing count ${count}, the most the insertion limits allow, every inserter makes a whole `
-        + `number of swings in each part of the period: the clock of swing count ${count}.`, refusal.reason ?? reasonOf("other"));
+        + `number of swings in each output cycle: the clock of swing count ${count}.`, refusal.reason ?? reasonOf("other"));
 }
 
 /**
@@ -162,9 +162,9 @@ export function createAlternatingDistribution(
         const distribution = Array(cycle_multiplier).fill(base_swings);
         if (base_swings > max_swings_per_subcycle) {
             throw new FractionalSwingsRefusedError(
-                `Cannot satisfy fractional swing constraint: each part of the period requires ${base_swings} swings, ` +
+                `Cannot satisfy fractional swing constraint: each output cycle requires ${base_swings} swings, ` +
                 `but maximum allowed is ${max_swings_per_subcycle} due to insertion limits. ` +
-                `Total swings: ${total_swings} in ${cycle_multiplier} parts.`,
+                `Total swings: ${total_swings} in ${cycle_multiplier} output cycles.`,
                 undefined,
                 reasonOf("fractional_swings_over_limit", { sub_cycle: null, swings_required: base_swings, swings_max: max_swings_per_subcycle, total_swings, cycle_multiplier }),
             );
@@ -186,9 +186,9 @@ export function createAlternatingDistribution(
         
         if (swings > max_swings_per_subcycle) {
             throw new FractionalSwingsRefusedError(
-                `Cannot satisfy fractional swing constraint: part ${i + 1} of the period requires ${swings} swings, ` +
+                `Cannot satisfy fractional swing constraint: output cycle ${i + 1} requires ${swings} swings, ` +
                 `but maximum allowed is ${max_swings_per_subcycle} due to insertion limits. ` +
-                `Total swings: ${total_swings} in ${cycle_multiplier} parts.`,
+                `Total swings: ${total_swings} in ${cycle_multiplier} output cycles.`,
                 undefined,
                 reasonOf("fractional_swings_over_limit", { sub_cycle: i, swings_required: swings, swings_max: max_swings_per_subcycle, total_swings, cycle_multiplier }),
             );

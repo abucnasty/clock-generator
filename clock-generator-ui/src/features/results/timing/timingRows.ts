@@ -18,11 +18,11 @@ export function inserterRowsOf(inserters: Config['inserters'] | undefined, entit
         ? [`inserter:${inserter.id ?? index + 1}`] : []);
 }
 
-export type TimingView = 'windows' | 'activity' | 'cycles' | 'transfers' | 'flow' | 'replay';
+export type TimingView = 'windows' | 'activity' | 'cycles' | 'transfers' | 'replay';
 export type GroupBy = 'route' | 'item' | 'none';
 
 export const VIEW_NAMES: Record<TimingView, string> = {
-    windows: 'Enable windows', activity: 'Activity', cycles: 'Period parts', transfers: 'Item transfers', flow: 'Flow replay', replay: 'Layout replay',
+    windows: 'Enable windows', activity: 'Activity', cycles: 'One output cycle', transfers: 'Item transfers', replay: 'Layout replay',
 };
 
 /** Ticks [start, end): one drawn mark */

@@ -154,8 +154,8 @@ export function sharedOpenedMessage(name: string): string {
 }
 
 /** Where the shared build goes, said in the dialog that asks first */
-export function sharedPlaceNote(replaces_blank: boolean, current_title: string): string {
-    return replaces_blank
-        ? 'It takes the place of your empty build.'
-        : `It is added to Your builds. The build open now, ${current_title}, stays as it is.`;
+export function sharedPlaceNote(replaces_blank: boolean, current_title: string, deleted_elsewhere = false): string {
+    if (replaces_blank) return 'It takes the place of your empty build.';
+    if (deleted_elsewhere) return `It is added to Your builds. The build open now, ${current_title}, was deleted in another tab.`;
+    return `It is added to Your builds. The build open now, ${current_title}, stays as it is.`;
 }

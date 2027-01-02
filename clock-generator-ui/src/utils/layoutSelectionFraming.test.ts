@@ -11,6 +11,11 @@ const ENTITY_A: FramingTarget = { key: 'top', rect: { min_x: 2, min_y: 2, max_x:
 const ENTITY_B: FramingTarget = { key: 'bottom', rect: { min_x: 20, min_y: 24, max_x: 21, max_y: 25 } };
 const ALL_ENTITIES = [ENTITY_A, ENTITY_B] as const;
 
+const SMALL: ViewSize = { width: 400, height: 300 }, TALL: ViewSize = { width: 400, height: 700 }, LARGE: ViewSize = { width: 900, height: 700 };
+/** `HERE` shows the top entity and not the bottom one; `AWAY` shows neither */
+const HERE: RouteCamera = { x: 0, y: 0, zoom: 1 }, AWAY: RouteCamera = { x: -900, y: -800, zoom: 1 };
+interface FullScreenCommit { changing?: boolean; size?: ViewSize; selected?: FramingTarget; camera?: RouteCamera; focus_moved?: FramingTarget; focus?: FramingTarget }
+
 function coversOf(size: ViewSize): ViewBox[] {
     return [
         { left: 8, top: size.height - 8 - 104, width: 32, height: 104 },
@@ -432,5 +437,29 @@ describe('layoutSelectionFraming', () => {
         expect(((huge.rect.min_x + huge.rect.max_x) / 2) * scale + centered.x).toBeCloseTo(304, 0);
         expect(((huge.rect.min_y + huge.rect.max_y) / 2) * scale + centered.y).toBeCloseTo(180, 0);
         expect(panIntoView(centered, huge.rect, size, PAN_MARGIN, covers)).toBe(centered);
+    });
+
+    it.each<[string, FramingTarget | null, RouteCamera, FullScreenCommit[], (string | null)[]]>([
+        ['out of view: kept through every size of the change', null, AWAY, [{ changing: true }, { changing: true, size: TALL }, { size: LARGE }], [null, null, null]],
+        ['in view: framed', null, HERE, [{ changing: true }, { size: LARGE }], [null, 'top']],
+        ['cut off, its centre in view: framed', null, { ...HERE, x: -55 }, [{ changing: true }, { size: LARGE }], [null, 'top']],
+        ['only its edge in view: kept', null, { ...HERE, x: -65 }, [{ changing: true }, { size: LARGE }], [null, null]],
+        ['the focus goes before the selection', ENTITY_B, HERE, [{ changing: true }, { size: LARGE }], [null, null]],
+        ['the focus in view, the selection not', { key: 'focus', rect: { min_x: 40, min_y: 36, max_x: 41, max_y: 37 } }, AWAY, [{ changing: true }, { size: LARGE }], [null, 'focus']],
+        ['the size stays: a later resize frames', null, AWAY, [{ changing: true }, {}, { size: LARGE }], [null, null, 'top']],
+        ['a resize after the change frames', null, AWAY, [{ changing: true }, { size: LARGE }, { size: TALL }], [null, null, 'top']],
+        ['another entity selected during the change is framed', null, AWAY, [{ changing: true }, { changing: true, selected: ENTITY_B }, { size: LARGE }], [null, 'bottom', 'bottom']],
+        ['a key that moves to the entity during the change frames it', null, AWAY, [{ changing: true }, { changing: true, focus_moved: ENTITY_A, focus: ENTITY_A }, { size: LARGE }], [null, 'top', 'top']],
+        ['shown by the larger stage and not moved since: kept when left again', null, AWAY, [{ changing: true }, { size: LARGE, camera: HERE }, { changing: true }, { size: SMALL }], [null, null, null, null]],
+        ['moved into view by the user in full screen: framed when left', null, AWAY, [{ changing: true }, { size: LARGE }, { camera: HERE }, { changing: true }, { size: SMALL }], [null, null, null, null, 'top']],
+        ['selected again in full screen: framed when left', null, AWAY, [{ changing: true }, { size: LARGE, camera: HERE }, { selected: ENTITY_B }, { selected: ENTITY_A }, { changing: true }, { size: SMALL }], [null, null, 'bottom', 'top', null, 'top']],
+        ['a resize without full screen frames', null, AWAY, [{ size: LARGE }], ['top']],
+    ])('on entering or leaving full screen, %s', (_, focus, camera, commits, framed) => {
+        let state = stepFraming(initialFramingState(), { kind: 'commit_changes', size: SMALL, selected: ENTITY_A, focus, camera }).state;
+        expect(commits.map(({ changing, ...changes }) => {
+            const step = stepFraming(state, { kind: 'commit_changes', full_screen_changing: changing ?? false, ...changes });
+            state = step.state;
+            return step.frame?.key ?? null;
+        })).toEqual(framed);
     });
 });

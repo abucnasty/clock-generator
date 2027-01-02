@@ -108,4 +108,18 @@ describe('askEngine', () => {
         expect('core' in third_query! && third_query.core).toBeFalsy();
         vi.doUnmock('./coreClient');
     });
+
+    it('sends the compiled core on layout-paste so output-line preflight runs on the first paste', async () => {
+        const fake_core = { module: 'fake-wasm' as unknown as WebAssembly.Module };
+        const loadCore = vi.fn(async () => fake_core);
+        vi.doMock('./coreClient', () => ({ generationCore: loadCore }));
+        const { askEngine } = await freshEngineClient();
+
+        void askEngine({ kind: 'layout-paste', text: '0e', research: {} as never });
+        await settle();
+        const query = FakeWorker.last.requests.at(-1);
+        expect(query).toMatchObject({ type: 'query', query: { kind: 'layout-paste' }, core: fake_core });
+        expect(loadCore).toHaveBeenCalledTimes(1);
+        vi.doUnmock('./coreClient');
+    });
 });

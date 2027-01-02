@@ -1,18 +1,23 @@
 import { Box, Button, IconButton, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
+import FocusTrap from '@mui/material/Unstable_TrapFocus';
 import FastForward from '@mui/icons-material/FastForward';
 import FastRewind from '@mui/icons-material/FastRewind';
+import Fullscreen from '@mui/icons-material/Fullscreen';
+import FullscreenExit from '@mui/icons-material/FullscreenExit';
 import Pause from '@mui/icons-material/Pause';
 import PlayArrow from '@mui/icons-material/PlayArrow';
 import SkipNext from '@mui/icons-material/SkipNext';
 import SkipPrevious from '@mui/icons-material/SkipPrevious';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Config, TimelineRecording } from 'clock-generator/browser';
 import { LayoutEntityPicture } from '@/components/LayoutEntityPicture';
+import { MessageSlot } from '@/components/Messages';
 import { NumberField } from '@/controls/NumberField';
 import { SelectField } from '@/controls/SelectField';
 import { useGameNames } from '@/hooks/useGameNames';
+import { ANNOUNCER_ATTRIBUTE } from '@/utils/announcer';
 import { entityLabelIn } from '@/utils/entityLabel';
-import { adjacentTransfer } from '@/utils/flowReplay';
+import { adjacentTransfer } from '@/utils/recordingIndex';
 import type { BuildPicture } from '@/utils/layoutBuildPicture';
 import { pinnedOf } from '@/utils/layoutClockLayers';
 import { DEFAULT_LOOK, type PictureLook } from '@/utils/layoutLook';
@@ -38,8 +43,10 @@ const FILTER_OPTIONS: readonly { value: ReplayFilter; label: string }[] = [
     { value: 'hands', label: 'Hands' },
     { value: 'inventories', label: 'Inventories' },
 ];
-const TARGET_POPUP = '.MuiPopover-root, .MuiMenu-root, .MuiPopper-root, [role="dialog"]:not([data-build-dock]), [role="alertdialog"], [role="menu"]';
-const OPEN_POPUP = '[role="dialog"]:not([data-build-dock]), [role="alertdialog"], [role="menu"], [role="combobox"][aria-expanded="true"], [aria-haspopup][aria-expanded="true"]';
+const TARGET_POPUP = '.MuiPopover-root, .MuiMenu-root, .MuiPopper-root, [role="dialog"]:not([data-build-dock]):not([data-replay-fullscreen]), [role="alertdialog"], [role="menu"]';
+const OPEN_POPUP = '[role="dialog"]:not([data-build-dock]):not([data-replay-fullscreen]), [role="alertdialog"], [role="menu"], [role="combobox"][aria-expanded="true"], [aria-haspopup][aria-expanded="true"]';
+const PORTAL_OVERLAY = `.MuiModal-root, .MuiPopover-root, .MuiMenu-root, .MuiPopper-root, .MuiTooltip-popper, [role="dialog"], [role="alertdialog"], [role="menu"], [role="tooltip"], [${ANNOUNCER_ATTRIBUTE}]`;
+const TRAP_YIELD_OVERLAY = '.MuiModal-root, .MuiPopover-root, .MuiMenu-root, [role="dialog"]:not([data-replay-fullscreen]):not([data-build-dock]), [role="alertdialog"]';
 
 function isVisibleOverlay(el: Element): boolean {
     if (el.getAttribute('aria-hidden') === 'true' || el.closest('[aria-hidden="true"]')) return false;
@@ -59,6 +66,34 @@ function hasPopupAbove(event: globalThis.KeyboardEvent, root: Element | null): b
     return false;
 }
 
+/** Hides the page behind in-place full screen from keyboard and screen readers while leaving external portals reachable. */
+function lockPageBehind(root: HTMLElement): () => void {
+    const prev_overflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    const saved: { el: HTMLElement; aria_hidden: string | null; inert: boolean }[] = [];
+    let node: HTMLElement | null = root;
+    while (node && node !== document.body) {
+        const parent: HTMLElement | null = node.parentElement;
+        if (!parent) break;
+        for (const child of Array.from(parent.children)) {
+            if (child === node || !(child instanceof HTMLElement)) continue;
+            if (child.matches(PORTAL_OVERLAY)) continue;
+            saved.push({ el: child, aria_hidden: child.getAttribute('aria-hidden'), inert: child.inert });
+            child.inert = true;
+            child.setAttribute('aria-hidden', 'true');
+        }
+        node = parent;
+    }
+    return () => {
+        document.documentElement.style.overflow = prev_overflow;
+        for (const { el, aria_hidden, inert } of saved) {
+            el.inert = inert;
+            if (aria_hidden === null) el.removeAttribute('aria-hidden');
+            else el.setAttribute('aria-hidden', aria_hidden);
+        }
+    };
+}
+
 /** Selects one entity at a time (including unrecorded entities and belts) so the entity panel stays focused. */
 function replaySelectTool(): PictureTool {
     const selecting = selectTool();
@@ -76,12 +111,12 @@ function replaySelectTool(): PictureTool {
 }
 
 interface LayoutReplayProps {
-    active: boolean; picture: BuildPicture; config: Config | null; recording: TimelineRecording | null;
+    active: boolean; running?: boolean; picture: BuildPicture; config: Config | null; recording: TimelineRecording | null;
     status: 'idle' | 'loading' | 'ready' | 'error'; error: string | null; identity: string; tick: number; onTick(tick: number): void; clock_label?: string;
 }
 
-/** Replay on the layout picture: turning arms, machine states, progress, inventories, entity panel, filters, legend, and bottom transport bar. */
-export function LayoutReplay({ active, picture, config, recording, status, error, identity, tick, onTick, clock_label }: LayoutReplayProps) {
+/** Replay on the layout picture: turning arms, machine states, progress, inventories, entity panel, filters, legend, full screen, and bottom transport bar. */
+export function LayoutReplay({ active, running = false, picture, config, recording, status, error, identity, tick, onTick, clock_label }: LayoutReplayProps) {
     const { iconLabel, recipeLabel, itemLabel } = useGameNames();
     const reduced_motion = useReducedMotion();
     const theme = useTheme();
@@ -89,20 +124,39 @@ export function LayoutReplay({ active, picture, config, recording, status, error
     const side_panel = useMediaQuery(theme.breakpoints.up('lg'), { noSsr: true });
     const [selection, setSelection] = useState<ReadonlySet<string>>(NOTHING);
     const [view, setView] = useState<RouteCamera | null>(null);
+    const [fullscreen, setFullscreen] = useState(false);
+    const [reserved_height, setReservedHeight] = useState<number | null>(null);
     const [prev_picture, setPrevPicture] = useState(picture);
+    const [prev_active, setPrevActive] = useState(active);
+    const [prev_running, setPrevRunning] = useState(running);
     if (prev_picture !== picture) {
         setPrevPicture(picture);
         if (selection.size > 0) setSelection(NOTHING);
         if (view !== null) setView(null);
+        if (fullscreen) setFullscreen(false);
+    }
+    if (prev_active !== active) {
+        setPrevActive(active);
+        if (!active && fullscreen) setFullscreen(false);
+    }
+    if (prev_running !== running) {
+        setPrevRunning(running);
+        if (running && fullscreen) setFullscreen(false);
     }
     const [filter, setFilter] = useState<ReplayFilter>('everything');
     const [legend_open, setLegendOpen] = useState(false);
     const [play_button, setPlayButton] = useState<HTMLButtonElement | null>(null);
     const [panel_el, setPanelEl] = useState<HTMLElement | null>(null);
+    const trap_host_ref = useRef<HTMLDivElement | null>(null);
     const root_ref = useRef<HTMLDivElement | null>(null);
+    const fullscreen_btn_ref = useRef<HTMLButtonElement | null>(null);
     const opened_by_picture_key_ref = useRef(false);
     const pending_panel_reveal_ref = useRef(false);
-    const panel_variant = side_panel ? 'side' : narrow ? 'phone' : 'dock';
+    const click_seq_ref = useRef<{ started_closed: boolean; mouse_down: { target: Element; pointer_id: number } | null }>({
+        started_closed: false,
+        mouse_down: null,
+    });
+    const panel_variant = (side_panel || (fullscreen && !narrow)) ? 'side' : narrow ? 'phone' : 'dock';
 
     const selected_key = useMemo(() => {
         for (const key of selection) if (picture.scene.by_key.has(key)) return key;
@@ -199,6 +253,34 @@ export function LayoutReplay({ active, picture, config, recording, status, error
         (diagram ?? root_ref.current)?.focus({ preventScroll: true });
     }, []);
 
+    const enterFullscreen = useCallback(() => {
+        const height = root_ref.current?.getBoundingClientRect().height ?? 0;
+        setReservedHeight(height > 0 ? height : null);
+        setFullscreen(true);
+    }, []);
+
+    const exitFullscreen = useCallback((restore_focus = true) => {
+        setFullscreen(false);
+        if (restore_focus) {
+            queueMicrotask(() => { fullscreen_btn_ref.current?.focus({ preventScroll: true }); });
+        }
+    }, []);
+
+    // Lock page scroll and hide background page from keyboard/screen readers while full screen is active.
+    useEffect(() => {
+        if (!fullscreen || !trap_host_ref.current) return;
+        return lockPageBehind(trap_host_ref.current);
+    }, [fullscreen]);
+
+    const isTrapEnabled = useCallback(() => {
+        const root = root_ref.current;
+        for (const el of document.querySelectorAll(TRAP_YIELD_OVERLAY)) {
+            if (root && root.contains(el)) continue;
+            if (isVisibleOverlay(el)) return false;
+        }
+        return true;
+    }, []);
+
     // Reveal the docked panel's head and first rows once on the opening selection event, without moving the outer page.
     useLayoutEffect(() => {
         if (!pending_panel_reveal_ref.current) return;
@@ -223,28 +305,30 @@ export function LayoutReplay({ active, picture, config, recording, status, error
         }
     }, [panel_el, panel_variant, selected_key, reduced_motion]);
 
-    // Escape closes the open entity panel even if focus moved outside the replay canvas (e.g. the clock rail), unless a dialog or popup is above it.
+    // Escape closes one layer at a time: dialog or open menu -> entity panel -> full screen; outside full screen with no panel open, Escape lets the surrounding results view handle it.
     useEffect(() => {
-        if (!active || selected_key === null) return;
+        if (!active || (selected_key === null && !fullscreen)) return;
         const onWindowEscape = (event: globalThis.KeyboardEvent) => {
             if (event.key !== 'Escape' || event.defaultPrevented) return;
             if (hasPopupAbove(event, root_ref.current)) return;
             event.preventDefault();
             event.stopPropagation();
-            closePanel();
+            if (selected_key !== null) closePanel();
+            else exitFullscreen(true);
         };
         window.addEventListener('keydown', onWindowEscape, true);
         return () => window.removeEventListener('keydown', onWindowEscape, true);
-    }, [active, selected_key, closePanel]);
+    }, [active, selected_key, fullscreen, closePanel, exitFullscreen]);
 
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (event.defaultPrevented) return;
         const target = event.target as HTMLElement;
-        if (target.closest('[role="dialog"]')) return;
-        if (event.key === 'Escape' && selected_key !== null && !hasPopupAbove(event.nativeEvent, root_ref.current)) {
+        if (target.closest('[role="dialog"]:not([data-replay-fullscreen])')) return;
+        if (event.key === 'Escape' && (selected_key !== null || fullscreen) && !hasPopupAbove(event.nativeEvent, root_ref.current)) {
             event.preventDefault();
             event.stopPropagation();
-            closePanel();
+            if (selected_key !== null) closePanel();
+            else exitFullscreen(true);
             return;
         }
         if (disabled) return;
@@ -273,6 +357,56 @@ export function LayoutReplay({ active, picture, config, recording, status, error
         playback.seek(Math.max(0, Math.min(end_tick, Math.round(next))));
     };
 
+    const blocksFollowUpClick = (detail: number) =>
+        detail >= 2 && click_seq_ref.current.started_closed && selected_key !== null;
+
+    const onPointerDownCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
+        if (event.pointerType !== 'mouse' || event.button !== 0) return;
+        if (blocksFollowUpClick(event.detail)) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+        }
+        click_seq_ref.current.mouse_down = event.target instanceof Element
+            ? { target: event.target, pointer_id: event.pointerId }
+            : null;
+    };
+
+    const onMouseDownCapture = (event: ReactMouseEvent<HTMLDivElement>) => {
+        if (event.button !== 0) return;
+        if (event.detail <= 1) {
+            click_seq_ref.current.started_closed = selected_key === null;
+            return;
+        }
+        if (!blocksFollowUpClick(event.detail)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const pending = click_seq_ref.current.mouse_down;
+        click_seq_ref.current.mouse_down = null;
+        if (pending && pending.target.isConnected && typeof PointerEvent === 'function') {
+            pending.target.dispatchEvent(new PointerEvent('pointercancel', {
+                pointerId: pending.pointer_id,
+                pointerType: 'mouse',
+                bubbles: true,
+            }));
+        }
+    };
+
+    const onPointerUpCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
+        if (event.pointerType !== 'mouse' || event.button !== 0) return;
+        click_seq_ref.current.mouse_down = null;
+        if (blocksFollowUpClick(event.detail)) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    };
+
+    const onMouseClickCapture = (event: ReactMouseEvent<HTMLDivElement>) => {
+        if (event.button !== 0 || !blocksFollowUpClick(event.detail)) return;
+        event.preventDefault();
+        event.stopPropagation();
+    };
+
     const pct = end_tick > 0 ? `${(playback.tick / end_tick) * 100}%` : '0%';
     const tick_width = `calc(${Math.max(4, String(end_tick).length)}ch + 44px)`;
     const notices = [
@@ -289,56 +423,116 @@ export function LayoutReplay({ active, picture, config, recording, status, error
         <ReplayInspector onPanelRef={setPanelEl} picture={picture} config={config} index={index} status={status} error={error}
             entity_key={selected_key} tick={playback.tick} variant={panel_variant} onClose={closePanel} />
     );
+    const use_side_panel = panel_variant === 'side';
+    const full_phone = fullscreen && narrow;
 
     return (
-        <Box ref={root_ref} component="section" aria-label="Layout replay" data-layout-replay="" tabIndex={-1} onKeyDown={onKeyDown}
-            sx={{ flex: narrow ? 'none' : 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflowY: narrow ? 'visible' : 'auto', outline: 'none' }}>
-            <Box data-replay-top-bar="" sx={{
-                flexShrink: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75, px: 1.15, py: 0.5,
-                bgcolor: 'var(--studio-panel)', borderBottom: '1px solid var(--studio-edge)',
-            }}>
-                <ToggleButtonGroup size="small" exclusive value={filter} aria-label="Replay overlay filter" data-replay-filters=""
-                    onChange={(_, next: ReplayFilter | null) => { if (next) setFilter(next); }}
-                    sx={{ flexWrap: 'wrap', '& .MuiToggleButton-root': { py: 0.15, px: 0.85, fontSize: 11.5, lineHeight: 1.35, textTransform: 'none' } }}>
-                    {FILTER_OPTIONS.map(opt => <ToggleButton key={opt.value} value={opt.value}>{opt.label}</ToggleButton>)}
-                </ToggleButtonGroup>
-                <Button size="small" variant="outlined" color="inherit" onClick={() => setLegendOpen(true)} data-replay-legend-button=""
-                    sx={{ ml: 'auto', py: 0.15, px: 0.9, fontSize: 11.5, fontWeight: 600, borderColor: 'var(--studio-control)', color: 'var(--studio-text)' }}>
-                    Legend
-                </Button>
-            </Box>
-
-            <Box sx={{ display: 'flex', flex: narrow ? 'none' : '1 1 0', minHeight: narrow ? undefined : 180, minWidth: 0, overflow: narrow ? 'visible' : 'hidden' }}>
-                <Box
-                    onMouseDown={event => {
-                        if ((event.target as Element).closest('[data-route-surface]')) {
-                            event.preventDefault();
-                            root_ref.current?.focus({ preventScroll: true });
-                        }
-                    }}
-                    onPointerUp={event => {
-                        if ((event.target as Element).closest('[data-route-surface]')) {
-                            root_ref.current?.focus({ preventScroll: true });
-                        }
-                    }}
-                    sx={{ position: 'relative', flex: 1, height: narrow ? 440 : undefined, minHeight: narrow ? 420 : 180, minWidth: 0 }}>
-                    <LayoutEntityPicture scene={picture.scene} selection={selection} onSelectionChange={handleSelectionChange}
-                        labelOf={labelOf} tool={select_one_tool} layers={layers} look={look} height="100%"
-                        view={view} onViewChange={setView}
-                        show_locator={!narrow} keep_center_on_resize keep_selection_in_view />
-
-                    {notices.length > 0 && (
-                        <Box data-replay-notices="" role="status" sx={{ position: 'absolute', left: 12, top: 10, zIndex: 4, display: 'flex', flexWrap: 'wrap', gap: 0.6, maxWidth: 'calc(100% - 24px)', pointerEvents: 'none' }}>
-                            {notices.map(text => (
-                                <Box key={text} sx={{ ...NOTICE_BOX, px: 1, py: 0.35, pointerEvents: 'auto' }}>
-                                    <Typography variant="caption" sx={{ fontSize: 12, fontWeight: 600, color: text === error ? 'var(--studio-danger)' : 'var(--studio-title)' }}>{text}</Typography>
-                                </Box>
-                            ))}
+        <div
+            ref={trap_host_ref}
+            style={fullscreen && reserved_height !== null ? { display: 'block', height: reserved_height, width: '100%', flexShrink: 0 } : { display: 'contents' }}
+        >
+            <FocusTrap open={fullscreen} disableRestoreFocus isEnabled={isTrapEnabled}>
+                <Box ref={root_ref} component="section"
+                    role={fullscreen ? 'dialog' : undefined}
+                    aria-modal={fullscreen ? true : undefined}
+                    aria-label="Layout replay"
+                    data-layout-replay=""
+                    data-replay-fullscreen={fullscreen ? '' : undefined}
+                    tabIndex={-1}
+                    onKeyDown={onKeyDown}
+                    onPointerDownCapture={onPointerDownCapture}
+                    onMouseDownCapture={onMouseDownCapture}
+                    onPointerUpCapture={onPointerUpCapture}
+                    onMouseUpCapture={onMouseClickCapture}
+                    onClickCapture={onMouseClickCapture}
+                    onDoubleClickCapture={onMouseClickCapture}
+                    sx={{
+                        flex: narrow && !fullscreen ? 'none' : 1,
+                        minHeight: 0,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        overflowY: narrow && !fullscreen ? 'visible' : 'auto',
+                        outline: 'none',
+                        ...(fullscreen && {
+                            position: 'fixed',
+                            inset: 0,
+                            zIndex: theme.zIndex.modal - 1,
+                            height: '100dvh',
+                            maxHeight: '100dvh',
+                            bgcolor: 'var(--studio-canvas)',
+                        }),
+                    }}>
+                    <Box data-replay-top-bar="" sx={{
+                        flexShrink: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75, px: 1.15, py: 0.5,
+                        bgcolor: 'var(--studio-panel)', borderBottom: '1px solid var(--studio-edge)',
+                    }}>
+                        <ToggleButtonGroup size="small" exclusive value={filter} aria-label="Replay overlay filter" data-replay-filters=""
+                            onChange={(_, next: ReplayFilter | null) => { if (next) setFilter(next); }}
+                            sx={{ flexWrap: 'wrap', '& .MuiToggleButton-root': { py: 0.15, px: 0.85, fontSize: 11.5, lineHeight: 1.35, textTransform: 'none' } }}>
+                            {FILTER_OPTIONS.map(opt => <ToggleButton key={opt.value} value={opt.value}>{opt.label}</ToggleButton>)}
+                        </ToggleButtonGroup>
+                        <MessageSlot active={fullscreen} in_bar overlay />
+                        <Box sx={{ ml: 'auto', display: 'inline-flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+                            <Button size="small" variant="outlined" color="inherit" onClick={() => setLegendOpen(true)} data-replay-legend-button=""
+                                sx={{ py: 0.15, px: 0.9, fontSize: 11.5, fontWeight: 600, borderColor: 'var(--studio-control)', color: 'var(--studio-text)' }}>
+                                Legend
+                            </Button>
+                            <Tooltip title={fullscreen ? 'Exit full screen (Esc)' : 'Full screen'} disableInteractive>
+                                <IconButton ref={fullscreen_btn_ref} size="small"
+                                    aria-label={fullscreen ? 'Exit full screen' : 'Full screen'}
+                                    aria-pressed={fullscreen}
+                                    data-replay-fullscreen-button=""
+                                    onClick={() => { if (fullscreen) exitFullscreen(true); else enterFullscreen(); }}
+                                    sx={{ p: 0.35, border: '1px solid var(--studio-control)', borderRadius: '4px', color: 'var(--studio-text)', '& svg': { fontSize: 17 } }}>
+                                    {fullscreen ? <FullscreenExit /> : <Fullscreen />}
+                                </IconButton>
+                            </Tooltip>
                         </Box>
-                    )}
-                </Box>
-                {side_panel && inspector}
-            </Box>
+                    </Box>
+
+                    <Box sx={{
+                        display: 'flex',
+                        flex: narrow && !fullscreen ? 'none' : '1 1 0',
+                        minHeight: full_phone ? 220 : narrow ? undefined : 180,
+                        minWidth: 0,
+                        overflow: narrow && !fullscreen ? 'visible' : 'hidden',
+                    }}>
+                        <Box
+                            onMouseDown={event => {
+                                if ((event.target as Element).closest('[data-route-surface]')) {
+                                    event.preventDefault();
+                                    root_ref.current?.focus({ preventScroll: true });
+                                }
+                            }}
+                            onPointerUp={event => {
+                                if ((event.target as Element).closest('[data-route-surface]')) {
+                                    root_ref.current?.focus({ preventScroll: true });
+                                }
+                            }}
+                            sx={{
+                                position: 'relative',
+                                flex: 1,
+                                height: narrow && !fullscreen ? 440 : undefined,
+                                minHeight: full_phone ? 220 : narrow ? 420 : 180,
+                                minWidth: 0,
+                            }}>
+                            <LayoutEntityPicture scene={picture.scene} selection={selection} onSelectionChange={handleSelectionChange}
+                                labelOf={labelOf} tool={select_one_tool} layers={layers} look={look} height="100%"
+                                view={view} onViewChange={setView}
+                                show_locator={!narrow} keep_center_on_resize keep_selection_in_view full_screen={fullscreen} />
+
+                            {notices.length > 0 && (
+                                <Box data-replay-notices="" role="status" sx={{ position: 'absolute', left: 12, top: 10, zIndex: 4, display: 'flex', flexWrap: 'wrap', gap: 0.6, maxWidth: 'calc(100% - 24px)', pointerEvents: 'none' }}>
+                                    {notices.map(text => (
+                                        <Box key={text} sx={{ ...NOTICE_BOX, px: 1, py: 0.35, pointerEvents: 'auto' }}>
+                                            <Typography variant="caption" sx={{ fontSize: 12, fontWeight: 600, color: text === error ? 'var(--studio-danger)' : 'var(--studio-title)' }}>{text}</Typography>
+                                        </Box>
+                                    ))}
+                                </Box>
+                            )}
+                        </Box>
+                        {use_side_panel && inspector}
+                    </Box>
 
             <Box ref={setBar} data-replay-bar="" sx={{
                 flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 0.5, px: 1.25, py: 0.75,
@@ -404,9 +598,11 @@ export function LayoutReplay({ active, picture, config, recording, status, error
                 </Typography>
             </Box>
 
-            {!side_panel && inspector}
+            {!use_side_panel && inspector}
 
             <ReplayLegendDialog open={legend_open} onClose={() => setLegendOpen(false)} recording={recording} />
-        </Box>
+                </Box>
+            </FocusTrap>
+        </div>
     );
 }

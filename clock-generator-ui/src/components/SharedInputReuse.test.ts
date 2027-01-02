@@ -31,7 +31,7 @@ it.each(['FilterSlotSelector', 'ChestFilterSlotSelector', 'ContainerFilterGrid']
 });
 
 it.each(['LaneFactFields', 'ConditionRow', 'StatusConditionRow', 'PickupTypeSelect', 'NearLaneSelect', 'SetpointForm',
-    'timing/TimingResults', 'FlowReplay'])('%s uses the shared dropdown for its compact choices', async file => {
+    'timing/TimingResults'])('%s uses the shared dropdown for its compact choices', async file => {
     expect(await source(file)).toMatch(/<SelectField\b/);
 });
 
@@ -75,7 +75,7 @@ describe('the lint configuration', () => {
         ...['BlueprintImportPanel', 'ImportPairedEditor', 'ImportPanelParts', 'ImportReviewPanel', 'ImportSettingsPanel', 'PartPicker']
             .map(file => ({ file, forbidden: NO_FIELD_OF_ITS_OWN })),
         ...['LaneFactFields', 'ConditionRow', 'StatusConditionRow', 'PickupTypeSelect', 'NearLaneSelect', 'SetpointForm',
-            'timing/TimingResults', 'FlowReplay'].map(file => ({ file, forbidden: NO_DROPDOWN_OF_ITS_OWN })),
+            'timing/TimingResults'].map(file => ({ file, forbidden: NO_DROPDOWN_OF_ITS_OWN })),
     ])('forbids $file an input of its own', async ({ file, forbidden }) => {
         const path = onlyMatch(file).replace(/^\.\.\//, 'src/').replace(/^\.\//, 'src/components/');
         const names = forbidden.filter(name => name !== '<input>');

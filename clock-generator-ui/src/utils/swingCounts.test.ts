@@ -147,10 +147,23 @@ it('keeps the count of a recording apart from its length', () => {
 
 it('defines the terms of the period and the output swings as the glossary in docs does', () => {
     const glossary = inject('maintainer_glossary').replace(/\s+/g, ' ');
-    const ids = ['output-machine', 'crafting-cycle', 'window-cycle-time', 'repeat-every', 'swings-each-period', 'startup-duration'] as const;
+    const ids = ['output-machine', 'crafting-cycle', 'output-cycle', 'window-cycle-time', 'repeat-every', 'swings-each-period', 'startup-duration'] as const;
     const { related } = glossaryWithFocus(ids);
     expect(related).toHaveLength(ids.length);
     for (const { term, definition } of related) {
         expect(glossary).toContain(`**${term[0].toUpperCase()}${term.slice(1)}**: ${definition}`);
     }
+});
+
+it('describes an output cycle for a fluid setpoint in both glossaries without output swings', () => {
+    const { related } = glossaryWithFocus(['output-cycle', 'window-cycle-time']);
+    const output_cycle = related.find(entry => entry.id === 'output-cycle')!;
+    const period = related.find(entry => entry.id === 'window-cycle-time')!;
+    const fluid_sentence = output_cycle.definition.split(/(?<=\.)\s+/).find(sentence => /fluid/i.test(sentence));
+    expect(fluid_sentence).toBeDefined();
+    expect(fluid_sentence).not.toMatch(/swing/i);
+    expect(period.definition).not.toMatch(/output swings/i);
+    const glossary = inject('maintainer_glossary').replace(/\s+/g, ' ');
+    expect(glossary).toContain(`**Output cycle**: ${output_cycle.definition}`);
+    expect(glossary).toContain(`**Period**: ${period.definition}`);
 });
