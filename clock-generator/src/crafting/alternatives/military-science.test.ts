@@ -69,7 +69,7 @@ describe("the military science sample", () => {
 
     it("keeps the recorded selected clock stable on its lanes", slow, () => {
         const selected = recordedClockOf("config-MILITARY_SCIENCE_240");
-        expect([selected.id, selected.window_cycle_ticks]).toEqual(["backward_scheduling", 160]);
+        expect([selected.id, selected.window_cycle_ticks]).toEqual(["backward_scheduling_7", 160]);
         const judged = judgeSharedLanes(config, selected.windows, selected.window_cycle_ticks, quiet);
         expect(judged.losses).toEqual([]);
         expect(judged.simulated).toBe(true);

@@ -62,10 +62,10 @@ export function laneUsesOf({ takers }: LaneRun): LaneUse[] {
 }
 
 /** The calculated hands with their items, null where there are none or an inserter gets none */
-function calculatedHands(config: Config, plan: PeriodPlan): PlacedHands | null {
+function calculatedHands(config: Config, plan: PeriodPlan, output_turns: boolean): PlacedHands | null {
     let placed: PlacedHands;
     try {
-        placed = placeHandsByItem(handPlanOf(config, plan.model.facts, plan.flows), plan);
+        placed = placeHandsByItem(handPlanOf(config, plan.model.facts, plan.flows), plan, output_turns);
     } catch {
         return null;
     }
@@ -228,7 +228,7 @@ function heldRows(levels: readonly number[]): HeldSteps[] {
  * come evenly, a window at a belt is a whole swing long, and the inputs are moved against the outputs to the middle of the
  * steps that hold. A part of a hand can leave in a spare enable window of the output inserters, of which there are as few as hold.
  */
-export function* pacedClocks(config: Config, plan: PeriodPlan, copies: CopiesModel, walks: LimitedWalks): Generator<PacedClock> {
+export function* pacedClocks(config: Config, plan: PeriodPlan, copies: CopiesModel, walks: LimitedWalks, output_turns = true): Generator<PacedClock> {
     const { model, period_ticks, terminals, hands: planned } = plan;
     // without an output inserter there is no pace to move the inputs against
     if (terminals.length === 0) return;
@@ -240,7 +240,7 @@ export function* pacedClocks(config: Config, plan: PeriodPlan, copies: CopiesMod
         { spares: "none", periods: 1 }, { spares: "few", periods: Math.ceil(FEW_SPARES.of / output_hands) }, { spares: "all", periods: 1 },
     ];
     for (const shorter of [0, 2]) {
-        const hands = calculatedHands(config, plan);
+        const hands = calculatedHands(config, plan, output_turns);
         if (!hands) return;
         const beltWindow: BeltWindow = item => item.cycle - shorter;
         paceHands(hands, uses, period_ticks);
