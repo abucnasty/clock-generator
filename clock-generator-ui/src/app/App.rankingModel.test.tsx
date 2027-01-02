@@ -299,7 +299,7 @@ describe('ranking model selector on the results page', () => {
         await chooseModel(user, 'Prism 1.0 (experimental)');
         expect(posted_requests.length).toBe(requests_before_live_switch);
         expect(screen.getByText(/does not predict your UPS/i)).toBeTruthy();
-        expect(document.querySelector('[data-clock-header]')?.textContent).not.toContain('Recommended');
+        expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).not.toContain('Recommended');
 
         // Deliver secondary task with prism_best: without an explicit choice, live view follows Prism's new first clock.
         const finish_secondary = pending_replies.shift()!;
@@ -308,7 +308,7 @@ describe('ranking model selector on the results page', () => {
 
         // Finished on Prism: prism_best is rank 1 and selected, unchecked -> NOT Recommended.
         expect(document.querySelector('[data-clock-header] [data-clock-name]')?.textContent).toBe('Euclidean Swings');
-        expect(document.querySelector('[data-clock-header]')?.textContent).not.toContain('Recommended');
+        expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).not.toContain('Recommended');
         expect(screen.getAllByRole('option')).toHaveLength(3);
         expect(screen.getByText('No estimate')).toBeTruthy();
 
@@ -381,8 +381,8 @@ describe('ranking model selector on the results page', () => {
         await user.click(screen.getByRole('button', { name: /^Generate$/ }));
         await screen.findByRole('button', { name: 'Copy blueprint' });
         await chooseModel(user, 'Prism 1.0 (experimental)');
-        expect(document.querySelector('[data-clock-header]')?.textContent).toContain('Recommended');
-        expect(document.querySelector('[data-clock-header]')?.textContent).toContain('Longer check: passed');
+        expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('Recommended');
+        expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('passed longer stability check');
         expect(withLongerRun).toBeTypeOf('function');
         expect(page_results).toBeTruthy();
     });

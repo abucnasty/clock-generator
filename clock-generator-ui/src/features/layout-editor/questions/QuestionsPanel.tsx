@@ -126,12 +126,15 @@ function QuestionsBody({ empty_text }: { empty_text: string | null }) {
     const total_notes = unused_notes.length + notes_and_warnings.length;
     const has_anything = open_questions.length > 0 || updating || problems.length > 0 || check_notes.length > 0 || ground_notes.length > 0 || total_notes > 0;
     const focused_in_panel = useRef(false);
-    const onPanelFocus = () => { focused_in_panel.current = true; };
+    // between two parts of the panel nothing has the focus for a moment, which is not lost: taking it here would trap Tab
+    const focus_moves = useRef(false);
+    const onPanelFocus = () => { focused_in_panel.current = true; focus_moves.current = false; };
     const onPanelBlur = (event: FocusEvent<HTMLElement>) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) focused_in_panel.current = false;
+        focus_moves.current = event.currentTarget.contains(event.relatedTarget as Node | null);
+        if (!focus_moves.current) focused_in_panel.current = false;
     };
     useLayoutEffect(() => {
-        if (!focused_in_panel.current) return;
+        if (!focused_in_panel.current || focus_moves.current) return;
         const active = document.activeElement;
         if (active === null || active === document.body || !active.isConnected) {
             if (!has_anything && empty_text === null) {

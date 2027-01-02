@@ -702,12 +702,12 @@ if (part === 'main') it('counts each selected gear quality and writes its game s
         const config = mixedQualityGears(quality);
         const { primary } = await primaryOf(config);
         const clock = primary!.alternatives[0];
-        const output = (id: number) => clock.transferHistory.entities.find(entity => entity.entity_id === `inserter:${id}`)!.transfers;
-        // Each target output swing carries one gear, and the clock requests one gear per second.
+        const output = (id: number) => clock.timing!.transferred.find(entity => entity.entity_id === `inserter:${id}`)!.items;
+        // One gear per second, keeping the two output qualities distinct.
         expect(clock.expectedOutputItems).toBe(1);
         expect(clock.assessment.items_per_second).toBe(1);
-        expect(output(2)).toEqual(expect.arrayContaining([expect.objectContaining({ item_name: { name: "iron-gear-wheel", quality: "normal" }, amount: 1 })]));
-        expect(output(4)).toEqual(expect.arrayContaining([expect.objectContaining({ item_name: { name: "iron-gear-wheel", quality: "uncommon" }, amount: 1 })]));
+        expect(output(2)).toContainEqual({ name: "iron-gear-wheel", quality: "normal" });
+        expect(output(4)).toContainEqual({ name: "iron-gear-wheel", quality: "uncommon" });
 
         const file = decodeBlueprintFileBrowser(clock.blueprintString);
         const blueprints = file.blueprint ? [file.blueprint] : file.blueprint_book!.blueprints.map(entry => entry.blueprint);
@@ -1334,8 +1334,9 @@ if (part === 'generate') describe('a belt pickup into a chest moves one item', (
 
         it('moves only iron into the keeping chest', async () => {
             const clock = await stableClock(keepingChest());
-            const into_chest = clock.transferHistory.entities.filter(row => row.sink?.entity_id === 'chest:1');
-            const moved_items = new ItemSet(into_chest.flatMap(row => row.transfers.map(transfer => transfer.item_name)));
+            const routes = clock.timing!.entities.filter(row => row.sink?.entity_id === 'chest:1');
+            const into_chest = clock.timing!.transferred.filter(row => routes.some(route => route.entity_id === row.entity_id));
+            const moved_items = new ItemSet(into_chest.flatMap(row => row.items));
             expect(moved_items).toEqual(new ItemSet([fixtureItem('iron-plate')]));
             expect(into_chest.find(row => row.entity_id === 'inserter:5')).toBeUndefined();
         }, 60_000);
@@ -1352,11 +1353,9 @@ if (part === 'generate') describe('a belt pickup into a chest moves one item', (
                     ? { ...chest, item_filter: [{ item_name: fixtureItem("copper-plate"), request_count: 192 }] } : chest),
             });
             const clock = await selectedClock(config);
-            const transfers = clock.transferHistory.entities;
-            expect(transfers.find(row => row.entity_id === 'inserter:5')?.transfers ?? []).toEqual([]);
-            expect(transfers.find(row => row.entity_id === 'inserter:3')?.transfers).toContainEqual(
-                expect.objectContaining({ item_name: { name: "copper-plate", quality: "normal" } }),
-            );
+            const transfers = clock.timing!.transferred;
+            expect(transfers.find(row => row.entity_id === 'inserter:5')?.items ?? []).toEqual([]);
+            expect(transfers.find(row => row.entity_id === 'inserter:3')?.items).toContainEqual(fixtureItem('copper-plate'));
             expect(clock.verdict).toBe('stable');
         }, 60_000);
 
@@ -1368,8 +1367,8 @@ if (part === 'generate') describe('a belt pickup into a chest moves one item', (
             ] as const;
             for (const [name, sink, id, filters] of cases) {
                 const clock = await stableClock(withPickup('copper-plate', sink, id, filters && [...filters]));
-                const moved = clock.transferHistory.entities.find(row => row.entity_id === 'inserter:5');
-                expect(moved?.transfers ?? [], name).toEqual([]);
+                const moved = clock.timing!.transferred.find(row => row.entity_id === 'inserter:5');
+                expect(moved?.items ?? [], name).toEqual([]);
             }
         }, 60_000);
     });
@@ -1845,31 +1844,29 @@ if (part === 'main') describe("a clock's replay", () => {
         const generation = await endsOf(mixed);
         expect(generation).toEqual([['infinite', 'infinite'], ['dead_end', 'dead_end'], ['infinite', 'infinite']]);
         for (const made_for of [{ beltLabel: 'moving', backedUpBelts: false }, { beltLabel: 'backed-up', backedUpBelts: true }]) {
-            const request = timelineRequestFor(mixed, { ...clock, ...made_for, replayReadsConfig: true }, 'clock');
+            const request = timelineRequestFor(mixed, { ...clock, ...made_for, replayReadsConfig: true });
             expect(await endsOf(request!.config)).toEqual(generation);
         }
     });
 
     it('gives a clock kept before the belt it was made for on every lane, a lane that states its end too', async () => {
-        const request = timelineRequestFor(mixed, { ...clock, beltLabel: 'backed-up', backedUpBelts: true }, 'clock');
+        const request = timelineRequestFor(mixed, { ...clock, beltLabel: 'backed-up', backedUpBelts: true });
         expect(await endsOf(request!.config)).toEqual([['dead_end', 'dead_end'], ['dead_end', 'dead_end'], ['dead_end', 'dead_end']]);
     });
 });
 
-if (part === 'main') it('posts the state transitions in columns with their own reasons, which a structured clone carries and which read back the same', async () => {
+if (part === 'main') it('posts route and item metadata without the planning histories', async () => {
     const completed = await primaryOf(JSON.parse(grenadeSample) as Config);
     const alternative = completed.primary!.alternatives[0];
-    const history = alternative.stateTransitionHistory;
-    expect(history.entities.length).toBeGreaterThan(0);
-    expect(history.entities[0].columns.tick).toBeInstanceOf(Int32Array);
-    expect(new Set(history.entities.flatMap(entity => Array.from(entity.columns.reason))).size).toBe(history.reasons.length);
-    const { expandStateTransitionHistory } = await import('clock-generator/light');
-    const expanded = expandStateTransitionHistory(history);
-    expect(expanded.entities.some(entity => entity.transitions.length > 0 && entity.transitions.every(it => it.reason.length > 0))).toBe(true);
-    // what the page receives
-    const received = structuredClone(completed);
-    expect(expandStateTransitionHistory(received.primary!.alternatives[0].stateTransitionHistory)).toEqual(expanded);
-    expect(alternative).not.toHaveProperty('clockOnlyStateTransitionHistory');
+    const received = structuredClone(completed).primary!.alternatives[0];
+    expect(received).not.toHaveProperty('transferHistory');
+    expect(received).not.toHaveProperty('stateTransitionHistory');
+    expect(received.timing).toEqual(alternative.timing);
+    expect(received.timing?.entities).toContainEqual(expect.objectContaining({
+        entity_type: 'inserter', source: expect.any(Object), sink: expect.any(Object), items: expect.any(Array),
+    }));
+    expect(received.timing?.transferred.some(row => row.items.length > 0)).toBe(true);
+    for (const entity of received.timing!.entities) expect(entity).not.toHaveProperty('columns');
 }, 30_000);
 
 if (part === 'main') describe('fluid refusal wording', () => {

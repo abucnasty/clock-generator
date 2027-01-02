@@ -293,7 +293,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
             })}>
                 <Box sx={{ gridArea: 'identity', minWidth: 0, flex: { xs: '1 1 0', sm: 'none' }, order: { xs: 1, sm: 0 } }}>{identity}</Box>
                 <Box sx={{ gridArea: 'entry', justifySelf: 'end', order: { xs: 2, sm: 0 } }}>{entry_action}</Box>
-                <ToggleButtonGroup
+                <ToggleButtonGroup data-view-tabs=""
                     value={view}
                     exclusive
                     onChange={(_, value) => { if (value) onViewChange(value); }}

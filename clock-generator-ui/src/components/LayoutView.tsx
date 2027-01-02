@@ -1,3 +1,4 @@
+import { DRAWING, LAYOUT_GROUND, beltColour, regionColour } from '@/theme/layoutColors';
 import type { EntitySelection, SelectorEntityType } from '../utils/entitySelector';
 import { ItemSet, entityLabel, type LabelKind } from "clock-generator/light";
 import { escapeIsAbove } from '../utils/escapeOrder';
@@ -22,7 +23,6 @@ import {
 } from '@/utils/configForm/formData';
 import { chestLabel, nameInSentence } from '../utils/entityLabel';
 import { boundsOf, LAYOUT_TILE_PX } from '../utils/layoutBounds';
-import { beltColour, LAYOUT_GROUND, regionColour } from '../utils/layoutColours';
 import { layoutOf, type EntityRef, type Layout, type NotClockedRow } from '../utils/layoutOf';
 import { layoutMarks } from '../utils/layoutMarks';
 import { regionTintsOf, type UnitOutline } from '../utils/layoutRegions';
@@ -160,7 +160,7 @@ function Legend({ unit_outline, part_tints = null, layout, regions, belts, combi
                 <Typography variant="caption" key={`region-${region}`}>{part_tints === null ? <Swatch colour={regionColour(region)} /> : <OutlineMark />}{unit_outline?.frames.find(frame => frame.unit === region)?.label ?? `Region ${region}`}: machines {machinesIn(region).join(', ')}</Typography>
             ))}
             {regions !== null && !regions.named_belts && part_tints === null && <Typography variant="caption"><Swatch colour={regionColour(0)} />{unit_outline ? 'Outside the groups' : 'Between the regions'}</Typography>}
-            {unit_outline?.belt_label && <Typography variant="caption"><Box component="span" sx={{ display: 'inline-block', width: 14, height: 14, border: '3px solid #ff6b5e', verticalAlign: 'text-bottom', mr: 0.75 }} />{unit_outline.belt_label}</Typography>}
+            {unit_outline?.belt_label && <Typography variant="caption"><Box component="span" sx={{ display: 'inline-block', width: 14, height: 14, border: `3px solid ${DRAWING.warning}`, verticalAlign: 'text-bottom', mr: 0.75 }} />{unit_outline.belt_label}</Typography>}
             {combinators.length === 0 && regions !== null && regions.twins.size > 0 && <Typography variant="caption">=N: the matching inserter of another region</Typography>}
             <CombinatorLegend combinators={combinators} selected={selected_combinator} onSelect={onSelectCombinator} />
             {layout.belts.filter(belt => belt.tiles > 0).map(belt => (
@@ -405,8 +405,8 @@ function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked
                     <g transform={`translate(${transform.x} ${transform.y}) scale(${transform.zoom})`}>
                         <LayoutPicture docked={Boolean(zoom_slot)} layout={layout} marks={marks} names={names} tints={fill} outline={unit_outline} taken={taken} selection={selection} onSelect={onSelect} description={editable ? ENTER_TO_EDIT : undefined} combinators={combinators} playback={playback} />
                     </g>
-                    {drawn && <rect data-layout-box="" x={drawn.x0} y={drawn.y0} width={drawn.x1 - drawn.x0} height={drawn.y1 - drawn.y0} fill="#4fc3f7" fillOpacity={0.15}
-                        stroke="#4fc3f7" strokeWidth={2} strokeDasharray="6 4" pointerEvents="none" />}
+                    {drawn && <rect data-layout-box="" x={drawn.x0} y={drawn.y0} width={drawn.x1 - drawn.x0} height={drawn.y1 - drawn.y0} fill={DRAWING.focus} fillOpacity={0.15}
+                        stroke={DRAWING.focus} strokeWidth={2} strokeDasharray="6 4" pointerEvents="none" />}
                 </svg>
                 {zoom_slot ? createPortal(controls, zoom_slot) : controls}
             </Box>

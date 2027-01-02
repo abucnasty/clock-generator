@@ -1,9 +1,9 @@
+import { LAYOUT_GROUND } from '@/theme/layoutColors';
 import { mod } from 'clock-generator/light';
 import { TILE_GRID_SHADE } from '../theme/tileGrid';
 import { LAYOUT_TILE_PX } from './layoutBounds';
 import { paintLinks, paintPieces } from './layoutBeltArt';
 import { paintBeltLabels, type BeltLabel } from './layoutBeltLabels';
-import { LAYOUT_GROUND } from './layoutColours';
 import { inserterEndsOf, paintBeacon, paintBox, paintGround, paintInserter, paintInserterEnds, paintSign } from './layoutEntityArt';
 import { DEFAULT_LOOK, type PictureLook } from './layoutLook';
 import type { Painter, PicturePictures, Point, RouteAnswer, RouteLod } from './layoutPainter';

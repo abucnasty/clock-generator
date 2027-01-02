@@ -1,3 +1,4 @@
+import { COMBINATOR_COLOURS, LAYOUT_MARKS, beltColour, regionColour } from '@/theme/layoutColors';
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem, recipeRef } from 'clock-generator/light';
 import { act, fireEvent, screen, within } from '@testing-library/react';
@@ -11,12 +12,10 @@ import { configToFormData } from '../utils/configForm/configMapping';
 import { duplicateEntity } from '../utils/configForm/edits';
 import type { ConfigFormData } from '../utils/configForm/formData';
 import { selectBuildEntity } from '@/app/buildViewContext';
-import { beltColour, LAYOUT_MARKS, regionColour } from '../utils/layoutColours';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import { overlap } from '../utils/layoutMarks';
 import { EditableLayout, LayoutView } from './LayoutView';
 import { installOf, UTILITY_320_WIRING } from '../test/utilityWiring';
-import { COMBINATOR_COLOURS } from '../utils/combinatorColours';
 
 let utility_config: Config;
 let utility: ConfigFormData;
@@ -213,7 +212,7 @@ describe('playback and docked layout', () => {
             expect(height).toBeCloseTo(size * LAYOUT_TILE_PX);
             expect(Number(rect.getAttribute('x')) + width / 2).toBeCloseTo(x * LAYOUT_TILE_PX);
             expect(Number(rect.getAttribute('y')) + height / 2).toBeCloseTo(y * LAYOUT_TILE_PX);
-            expect(rect.getAttribute('stroke')).toBe('#FFA600');
+            expect(rect.getAttribute('stroke')?.toLowerCase()).toBe('#ffa600');
             expect(rect.getAttribute('stroke-width')).toBe(strokeWidth);
             expect(rect.getAttribute('rx')).toBe(rx);
         }

@@ -1,3 +1,4 @@
+import { DRAWING, QUALITY_BADGES } from '@/theme/layoutColors';
 import type { LaneItems } from 'clock-generator/browser';
 import { itemRef, type ItemRef } from 'clock-generator/light';
 import type { PictureLook } from './layoutLook';
@@ -56,9 +57,8 @@ export function lanesOf(piece: RoutePiece, answers: ReadonlyMap<number, RouteAns
 export const RUN: Readonly<Record<number, readonly [number, number]>> = { 0: [0, -1], 4: [1, 0], 8: [0, 1], 12: [-1, 0] };
 
 /** A value that the user set over the calculated one */
-export const OVERRIDE = '#73bdff';
-export const INK = '#111820';
-const BADGE_COLOURS: Record<string, string> = { uncommon: '#4ec95a', rare: '#3b8fe8', epic: '#b04de0', legendary: '#e8a33b' };
+export const OVERRIDE = DRAWING.override;
+export const INK = DRAWING.darkInk;
 /** Text smaller than this cannot be read, and is left out */
 export const MIN_TEXT_PX = 7;
 
@@ -85,13 +85,13 @@ export function paintPlate({ ctx }: Pick<Painter, 'ctx'>, x: number, y: number, 
 export function paintThing({ ctx, pictures }: Pick<Painter, 'ctx' | 'pictures'>, thing: { name: string; quality?: string }, x: number, y: number, size: number, recipe = false) {
     const image = pictures.icon?.(thing.name, recipe) ?? null;
     if (image !== null) ctx.drawImage(image, x - size / 2, y - size / 2, size, size);
-    else dot(ctx, x, y, size / 4, '#bfc9d6');
+    else dot(ctx, x, y, size / 4, DRAWING.fallback);
     paintBadge({ ctx, pictures }, thing.quality, x - size / 2, y + size / 2, size * 0.42);
 }
 
 /** The badge of a quality at the lower left corner of what has it; the normal quality has none */
 function paintBadge({ ctx, pictures }: Pick<Painter, 'ctx' | 'pictures'>, quality: string | undefined, left: number, bottom: number, size: number) {
-    const colour = quality === undefined ? undefined : BADGE_COLOURS[quality];
+    const colour = quality === undefined ? undefined : QUALITY_BADGES[quality];
     if (quality === undefined || colour === undefined || size < 3) return;
     const image = pictures.quality?.(quality) ?? null;
     if (image !== null) ctx.drawImage(image, left - size * 0.12, bottom - size * 0.95, size, size);

@@ -311,8 +311,8 @@ async function coldStartTextAt(browser, url) {
     return errors;
 }
 
-/** The setpoint row in the actual Factorio paste dialog fits science pack names and wraps cleanly on a phone. */
-async function pasteSetpointItemFitsAt(browser, url, serverName) {
+/** A blueprint pasted from the intro card opens in the Layout view with no dialog between, and its setpoint fits on a narrow page and a phone. */
+async function pasteOpensInLayoutAt(browser, url, serverName) {
     const errors = [];
     const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
     page.setDefaultTimeout(TIMEOUT_MS);
@@ -330,53 +330,28 @@ async function pasteSetpointItemFitsAt(browser, url, serverName) {
         const pasteDialog = page.getByRole('dialog', { name: 'Paste from Factorio' });
         await pasteDialog.getByRole('textbox', { name: 'Paste the blueprint here' }).fill(blueprint);
         await pasteDialog.getByRole('button', { name: 'Continue' }).click();
-        const dialog = page.getByRole('dialog', { name: 'Confirm Import from Factorio' });
-        await dialog.waitFor();
-        const row = dialog.getByRole('group', { name: 'Setpoint', exact: true });
-        const field = row.getByRole('button', { name: 'Setpoint item' });
-        await field.waitFor({ state: 'visible' });
-        const measure = () => field.evaluate((textarea) => {
-            const style = getComputedStyle(textarea);
-            const canvas = document.createElement('canvas');
-            const context = canvas.getContext('2d');
-            if (!context) throw new Error('Canvas text measurement is unavailable');
-            context.font = style.font;
-            const names = ['Automation science pack', 'Electromagnetic science pack', 'Cryogenic science pack'];
-            const textWidths = names.map(name => context.measureText(name).width);
-            const contentWidth = textarea.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-            const fieldWidth = textarea.closest('.MuiFormControl-root')?.getBoundingClientRect().width ?? null;
-            return { value: textarea.value, title: textarea.closest('.MuiInputBase-root')?.title ?? '', textWidths, contentWidth, fieldWidth };
-        });
-        const control = field.locator('xpath=ancestor::div[contains(@class, "MuiFormControl-root")]');
-        await control.evaluate(element => { element.style.width = '240px'; element.style.minWidth = '200px'; element.style.flex = '0 1 240px'; });
-        const before = await measure();
-        if (before.textWidths[0] <= before.contentWidth) {
-            errors.push(`the 240 px paste item field did not reproduce the wrap: ${JSON.stringify(before)}`);
-        }
-        if (process.env.SETPOINT_WIDTH_SHOTS) {
-            const name = serverName.replaceAll(/[^a-z0-9]+/gi, '-').toLowerCase();
-            await row.screenshot({ path: `${process.env.SETPOINT_WIDTH_SHOTS}/paste-setpoint-before-${name}.png` });
-        }
-        await control.evaluate(element => { element.style.removeProperty('width'); element.style.removeProperty('min-width'); element.style.removeProperty('flex'); });
-        if (process.env.SETPOINT_WIDTH_SHOTS) {
-            const name = serverName.replaceAll(/[^a-z0-9]+/gi, '-').toLowerCase();
-            await row.screenshot({ path: `${process.env.SETPOINT_WIDTH_SHOTS}/paste-setpoint-after-${name}.png` });
-        }
-        const fit = await measure();
-        if (fit.value !== 'Automation science pack' || fit.title !== 'Uncommon automation science pack'
-            || fit.fieldWidth < 300 || fit.textWidths.some(width => width > fit.contentWidth)) {
-            errors.push(`the paste setpoint item wraps at 900 px: ${JSON.stringify(fit)}`);
-        }
-        await page.setViewportSize({ width: 390, height: 900 });
-        const [rateBox, copiesBox, dimensions] = await Promise.all([
-            row.getByRole('textbox', { name: 'Items per Second' }).boundingBox(),
-            row.getByRole('spinbutton', { name: 'Copies' }).boundingBox(),
-            page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth })),
-        ]);
-        const narrow = { ...dimensions, rate: rateBox ? rateBox.x + rateBox.width : null, copies: copiesBox ? copiesBox.x + copiesBox.width : null };
-        if (narrow.document > narrow.viewport || narrow.rate === null || narrow.copies === null
-            || narrow.rate > narrow.viewport || narrow.copies > narrow.viewport) {
-            errors.push(`the setpoint fields overflow at 390 px: ${JSON.stringify(narrow)}`);
+        await page.getByRole('application').first().waitFor();
+        await pasteDialog.waitFor({ state: 'detached' });
+        if (await page.getByRole('dialog').count() > 0) errors.push('a dialog stands over the pasted build');
+        const item = page.locator('#target-item');
+        await item.waitFor();
+        for (const width of [900, 390]) {
+            await page.setViewportSize({ width, height: 900 });
+            // a long name takes a second line of its field, and no part of it is cut off
+            const fit = await item.evaluate(field => ({ value: field.value, title: field.closest('.MuiInputBase-root')?.title ?? '',
+                cut: field.scrollWidth > field.clientWidth || field.scrollHeight > field.clientHeight + 1,
+                viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
+            const boxes = await Promise.all([item, page.locator('#target-items-per-second'), page.locator('#target-copies')].map(field => field.boundingBox()));
+            if (fit.value !== 'Automation science pack' || fit.title !== 'Uncommon automation science pack' || fit.cut) {
+                errors.push(`the pasted item does not fit its field at ${width} px: ${JSON.stringify(fit)}`);
+            }
+            if (fit.document > fit.viewport || boxes.some(box => box === null || box.x < 0 || box.x + box.width > fit.viewport)) {
+                errors.push(`the setpoint overflows at ${width} px: ${JSON.stringify({ ...fit, boxes })}`);
+            }
+            if (process.env.SETPOINT_WIDTH_SHOTS) {
+                const name = serverName.replaceAll(/[^a-z0-9]+/gi, '-').toLowerCase();
+                await page.screenshot({ path: `${process.env.SETPOINT_WIDTH_SHOTS}/paste-${width}-${name}.png` });
+            }
         }
     } catch (error) {
         errors.push(await failure(page, error));
@@ -753,9 +728,9 @@ async function checkFurnace(browser, url) {
         await diagnostics.getByRole('heading', {name: 'Fuel timeline'}).waitFor();
         await diagnostics.getByRole('button', {name: 'Close', exact: true}).click();
         await page.getByRole('button', {name: 'Activity', exact: true}).click();
-        await page.getByText(/One modelled copy · blueprint clock, including circuit latency/).waitFor();
-        await page.getByRole('group', {name: 'Simulation shown in the timelines'}).getByRole('button', {name: 'Plan'}).click();
-        await page.getByText(/One modelled copy · planning controls/).waitFor();
+        await page.getByRole('button', {name: 'Activity', exact: true, pressed: true}).waitFor();
+        await page.locator('[data-row]').first().waitFor();
+        if (await page.getByRole('button', {name: 'Plan', exact: true}).count()) throw new Error('Unexpected planning replay');
 
         // A new page cannot show a previously generated clock on a refused build.
         await page.goto(url);
@@ -764,7 +739,7 @@ async function checkFurnace(browser, url) {
                 rules: [{left: {type: 'CONSTANT', value: 1}, operator: '>', right: {type: 'CONSTANT', value: 0}}]}}}})});
         await page.getByRole('button', {name: 'Check only', exact: true}).click();
         await page.getByText('Choose another mode for inserter 2: it uses a Conditional rule. The clock generator cannot clock that yet.').first().waitFor();
-        console.log('  Checked inferred coal, fuel levels, clock and plan timelines, and conditional refusal');
+        console.log('  Checked inferred coal, fuel levels, blueprint activity, and conditional refusal');
         return [];
     } catch (error) {
         return [`furnace: ${await failure(page, error)}\n${(await page.locator('body').innerText()).slice(-3500)}`];
@@ -1008,7 +983,7 @@ async function phoneResultsAt(browser, url, viewport) {
     });
     const A7 = s => check('A7', s, async () => {
         const out = [];
-        for (const [name, locator] of [['Diagnostics', page.locator('[aria-label="Diagnostics"]')], ['Read this as text', page.locator('[data-read-as-text]')], ['Install guide', page.getByRole('button', { name: 'Install guide' })]]) {
+        for (const [name, locator] of [['Diagnostics', page.locator('[aria-label="Diagnostics"]')], ['Install guide', page.getByRole('button', { name: 'Install guide' })]]) {
             await fingerReach(page, locator).catch(error => out.push(`${name}: ${error.message.split('\n')[0]}`));
         }
         return out;
@@ -1084,7 +1059,7 @@ async function phoneResultsAt(browser, url, viewport) {
     const A23 = s => check('A23', s, () => page.evaluate(canvasSelector => {
         const out = [];
         const now = document.querySelector('[data-on-now]').getBoundingClientRect();
-        if (now.width < window.innerWidth - 64) out.push(`"On at tick" is ${now.width.toFixed(0)} px wide on a ${window.innerWidth} px screen`);
+        if (now.width < window.innerWidth - 64) out.push(`"Enabled summary" is ${now.width.toFixed(0)} px wide on a ${window.innerWidth} px screen`);
         const canvas = document.querySelector(canvasSelector).getBoundingClientRect();
         for (const chip of document.querySelectorAll('[data-test-chip]')) {
             const r = chip.getBoundingClientRect();
@@ -1188,19 +1163,21 @@ async function phoneResultsAt(browser, url, viewport) {
         });
 
         await state('text', async () => {
+            const dialog = page.getByRole('dialog', { name: /^Diagnostics/ });
+            await fingerTap(page, page.getByRole('button', { name: 'Diagnostics', exact: true }));
+            await dialog.waitFor({ state: 'visible', timeout: 5_000 });
             await check('A21', 'text', async () => {
-                const button = page.locator('[data-read-as-text]');
-                await fingerTap(page, button);
                 const out = [];
-                if (await button.getAttribute('aria-expanded') !== 'true') out.push('Read this as text did not open');
-                const panel = await rectOf(page, '[data-text-panel]');
-                if (!panel || panel.height === 0) out.push('the text panel is not visible');
-                else if (panel.clientHeight < Math.min(panel.scrollHeight, 120)) out.push(`the text panel shows ${panel.clientHeight} of ${panel.scrollHeight} px`);
+                for (const name of ['Copy report', 'Download .txt']) {
+                    await fingerReach(page, dialog.getByRole('button', { name, exact: true }))
+                        .catch(error => out.push(`${name}: ${error.message.split('\n')[0]}`));
+                }
                 return out;
             });
             await A1('text');
             await shoot('text');
-            await fingerTap(page, page.locator('[data-read-as-text]'));
+            await fingerTap(page, dialog.getByRole('button', { name: 'Close', exact: true }));
+            await dialog.waitFor({ state: 'hidden', timeout: 5_000 });
         });
 
         await state('install', async () => {
@@ -1381,7 +1358,7 @@ const RUNS = new Map([
     ['The result text names the cold start', coldStartTextAt],
     ['Repair the output route with focus preserved', repairOutputFocusAt],
     ['Turn the cold start switch on and off', coldStartSwitchAt],
-    ['Paste setpoint item names fit at 900 and 390 px', pasteSetpointItemFitsAt],
+    ['A pasted blueprint opens in the Layout view, and its setpoint fits at 900 and 390 px', pasteOpensInLayoutAt],
     ['A missing simulator shows its error and no result', unavailableSimulator],
 ]);
 const listed = new Set(BROWSER_STEPS.map(({ what }) => what));

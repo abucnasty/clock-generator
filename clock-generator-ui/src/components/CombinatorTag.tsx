@@ -1,6 +1,6 @@
+import { COMBINATOR_INK, combinatorColour } from '@/theme/layoutColors';
 import { Box } from '@mui/material';
 import type { CombinatorLetter } from 'clock-generator/browser';
-import { combinatorColour, COMBINATOR_INK } from '../utils/combinatorColours';
 
 /**
  * A combinator's swatch with its letter, as the wiring list and the legend show it: the letter in dark ink on the combinator's

@@ -1,5 +1,12 @@
 import { Box, Typography } from '@mui/material';
-import { FORCED_COLORS, WAKE_BAR_COLOR, WAKE_TRACK_COLOR } from './WakeWindowsChart';
+import { WAKE_BAR_COLOR, WAKE_TRACK_COLOR } from '@/theme/chartColors';
+
+/**
+ * In forced colours the browser would paint over the bars' backgrounds and they would vanish, so the chart keeps its
+ * own painting (`forced-color-adjust: none`) in the system's colours: bars, stripes and tracks in CanvasText, the
+ * selection in Highlight
+ */
+const FORCED_COLORS = '@media (forced-colors: active)';
 
 interface Span {
     start: number;

@@ -14,6 +14,7 @@ import type { ItemQuality, ItemRef } from 'clock-generator/light';
 import { FLUIDS } from '@/utils/fluids';
 import { MACHINE_QUALITIES, qualityLabel } from '@/utils/machinePrototype';
 import { searchIds } from '@/utils/gameNames';
+import { HOLDS_DRAFT } from '@/utils/unfinishedText';
 import recipePickerGroups from '@/data/recipePickerGroups.json';
 import { insetSlotSx } from './insetSlot';
 // Snapshot of the game's category/subgroup order; unfamiliar items are offered under Other, quality variants never.
@@ -144,7 +145,7 @@ export function FilterItemPicker({ anchor, label, title, initial_item, initial_q
     return (
         <Popover open anchorEl={anchor} onClose={close} transitionDuration={{ enter: 120, exit: 80 }}
             anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} transformOrigin={{ vertical: 'top', horizontal: 'left' }}
-            slotProps={{ paper: { role: 'dialog', 'aria-label': label, sx: { width: 420, maxWidth: 'calc(100vw - 24px)', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto' } }, transition: { onEntered: paper => {
+            slotProps={{ paper: { ...HOLDS_DRAFT, role: 'dialog', 'aria-label': label, sx: { width: 420, maxWidth: 'calc(100vw - 24px)', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto' } }, transition: { onEntered: paper => {
                 selected_ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
                 // the user may already be in another field of the picker: their typing stays there
                 const focused = document.activeElement;

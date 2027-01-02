@@ -198,6 +198,8 @@ export function uncheckedFormOf(stored: StoredBuild | null): ConfigFormData | nu
 /** Browser storage port for Your builds; the shell supplies the localStorage/sessionStorage adapter. */
 export interface BuildStorage {
     openLibrary(now: number): { index: LibraryIndex; active_id: string; writable: boolean };
+    /** Whether the browser blocks the storage, so that nothing was or will be saved; a full one can still be read */
+    isBlocked(): boolean;
     readBuild(id: string): string | null;
     saveBuild(id: string, text: string): 'written' | 'unchanged' | 'failed';
     removeBuild(id: string): void;

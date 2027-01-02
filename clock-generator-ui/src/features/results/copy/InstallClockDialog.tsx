@@ -2,6 +2,7 @@ import Check from '@mui/icons-material/Check';
 import ContentCopy from '@mui/icons-material/ContentCopy';
 import { Alert, Box, Button, Tab, Tabs, Tooltip, Typography } from '@mui/material';
 import { useId, useLayoutEffect, useMemo, useState } from 'react';
+import { timingEntitiesOf } from '@/worker/timingMetadata';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { wakeUpsText } from '@/utils/clockSummary';
 import { fullClockName } from '@/utils/strategyNames';
@@ -51,7 +52,7 @@ export function InstallClockDialog({ open, onClose, selected, blueprint_string, 
         for (const { element } of background) element.inert = true;
         return () => { for (const { element, inert } of background) element.inert = inert; };
     }, [open, modal_root]);
-    const movesOf = useMemo(() => wiringMoves(open ? selected.stateTransitionHistory.entities : []), [open, selected]);
+    const movesOf = useMemo(() => wiringMoves(open ? timingEntitiesOf(selected) : []), [open, selected]);
     const warning = cardWarningOf(selected);
     const swings = outputSwingText(selected);
     // the pictures of the rows are of the build as it is, which is the build of the clock while the clock is not stale

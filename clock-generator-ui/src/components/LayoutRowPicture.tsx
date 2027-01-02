@@ -1,8 +1,7 @@
+import { COMBINATOR_INK, DRAWING, LAYOUT_GROUND } from '@/theme/layoutColors';
 import { useMemo } from 'react';
 import type { Layout } from '../utils/layoutOf';
 import { boundsOf } from '../utils/layoutBounds';
-import { LAYOUT_GROUND } from '../utils/layoutColours';
-import { COMBINATOR_INK } from '../utils/combinatorColours';
 
 /** The room available to a diagram in the wiring reference */
 const MAX_WIDTH_PX = 840;
@@ -50,16 +49,16 @@ export function LayoutRowPicture({ layout, kind, ids, colour, label }: LayoutRow
                 const drilled = kind === 'drill' && box.kind === 'drill' && ringed.has(box.id);
                 return (
                     <rect key={`${box.kind}:${box.id}`} x={place.x} y={place.y} width={box.width * tile} height={box.height * tile}
-                        fill={drilled ? colour : '#9a9a9a'} fillOpacity={drilled ? 0.8 : DIM} stroke={drilled ? COMBINATOR_INK : 'none'} strokeWidth={1.5} data-row-box={`${box.kind}:${box.id}`} />
+                        fill={drilled ? colour : DRAWING.rowBox} fillOpacity={drilled ? 0.8 : DIM} stroke={drilled ? COMBINATOR_INK : 'none'} strokeWidth={1.5} data-row-box={`${box.kind}:${box.id}`} />
                 );
             })}
             {layout.belt_tiles.map(belt_tile => {
                 const place = at(belt_tile.x - 0.5, belt_tile.y - 0.5);
-                return <rect key={`${belt_tile.belt_id}|${belt_tile.x}|${belt_tile.y}`} x={place.x} y={place.y} width={tile} height={tile} fill="#c8c8c8" fillOpacity={DIM} />;
+                return <rect key={`${belt_tile.belt_id}|${belt_tile.x}|${belt_tile.y}`} x={place.x} y={place.y} width={tile} height={tile} fill={DRAWING.rowItem} fillOpacity={DIM} />;
             })}
             {layout.inserters.filter(inserter => !(kind === 'inserter' && ringed.has(inserter.number))).map(inserter => {
                 const centre = at(inserter.x, inserter.y);
-                return <circle key={`inserter:${inserter.number}`} cx={centre.x} cy={centre.y} r={Math.max(1.5, tile * 0.3)} fill="#c8c8c8" fillOpacity={DIM} />;
+                return <circle key={`inserter:${inserter.number}`} cx={centre.x} cy={centre.y} r={Math.max(1.5, tile * 0.3)} fill={DRAWING.rowItem} fillOpacity={DIM} />;
             })}
             {kind === 'inserter' && layout.inserters.filter(inserter => ringed.has(inserter.number)).map(inserter => ring(`inserter:${inserter.number}`, inserter.x, inserter.y, tile * 0.45))}
             {kind === 'drill' && layout.boxes.filter(box => box.kind === 'drill' && ringed.has(box.id)).map(box => ring(`drill:${box.id}`, box.x, box.y, Math.max(box.width, box.height) * tile / 2 + tile * 0.2))}

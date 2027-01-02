@@ -1,7 +1,7 @@
 import { sameItem } from 'clock-generator/light';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { askEngine } from '@/worker/engineClient';
-import { buildFileName, buildKey, buildSyncBanner, buildTitles, classifyStorageEvent, copyName, decideBuildSync, INITIAL_BUILD_SYNC, isEditHeldByConflict, LIBRARY_KEY, mostRecent, nextConflict, NO_CONFLICT, otherTabProblemMessage, REFUSED_BUILD_DOWNLOAD, refusedOpenNotice, refusedStartNotice, removeBuild, renameBuild as renameIndexBuild, SAVED_AGAIN_MESSAGE, setBuildItem, storedBuildStatus, touchBuild, upsertBuild, type BuildMeta, type BuildSyncBanner, type BuildSyncDecision, type BuildSyncState, type ConflictState, type LibraryIndex, UNTITLED_BUILD } from '@/utils/buildLibrary';
+import { buildFileName, buildKey, buildSyncBanner, buildTitles, classifyStorageEvent, copyName, decideBuildSync, INITIAL_BUILD_SYNC, isEditHeldByConflict, LIBRARY_KEY, mostRecent, newerTextOf, nextConflict, NO_CONFLICT, otherTabProblemMessage, REFUSED_BUILD_DOWNLOAD, refusedOpenNotice, refusedStartNotice, removeBuild, renameBuild as renameIndexBuild, SAVED_AGAIN_MESSAGE, setBuildItem, storedBuildStatus, touchBuild, upsertBuild, type BuildMeta, type BuildSyncBanner, type BuildSyncDecision, type BuildSyncState, type ConflictState, type LibraryIndex, UNTITLED_BUILD } from '@/utils/buildLibrary';
 import { useNotify } from '@/hooks/useMessages';
 import { useIncomingLoadSlot } from '@/hooks/useIncomingBuildLoad';
 import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
@@ -181,6 +181,8 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         was_deleted: sync_ref.current.deleted_elsewhere,
     }), [storage]);
 
+    // the message of a build that took this one's place has said that the browser keeps nothing: no banner says it again
+    const told_blocked_ref = useRef(false);
     const applySync = useCallback((decision: BuildSyncDecision, failed: boolean) => {
         const next = failed ? decision.on_failure : decision.next;
         sync_ref.current = next;
@@ -188,7 +190,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
             conflict_ref.current = next.conflict;
             setConflictState(next.conflict);
         }
-        const next_banner = buildSyncBanner(next);
+        const next_banner: BuildSyncBanner = next.storage_full && told_blocked_ref.current ? { kind: 'none' } : buildSyncBanner(next);
         if (next_banner.kind !== 'conflict' || next_banner.stored_text !== shown_conflict_ref.current) {
             shown_conflict_ref.current = null;
         }
@@ -434,10 +436,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
     }, []);
 
     const isEditHeld = useCallback(() => isEditHeldByConflict(sync_ref.current), []);
-    const hasOtherTabChange = useCallback((): boolean => {
-        const status = readStoredStatus();
-        return status.kind === 'newer' || (status.kind === 'brought-back' && !status.same);
-    }, [readStoredStatus]);
+    const hasOtherTabChange = useCallback(() => newerTextOf(readStoredStatus()) !== null, [readStoredStatus]);
     const isDeletedElsewhere = useCallback((): boolean => {
         const status = readStoredStatus();
         if (status.kind !== 'gone') return false;
@@ -472,6 +471,32 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         showIndex(listed);
         return { meta, previous_stays };
     }, [writable, storage, show, showIndex]);
+
+    const saveInPlace = useCallback((form: ConfigFormData): ReturnType<BuildLibrary['saveInPlace']> => {
+        // a list of a newer version of the site: nothing is saved on this page, which says so
+        if (!writable) return 'saved';
+        if (storage.isBlocked()) {
+            told_blocked_ref.current = true;
+            return 'blocked';
+        }
+        const id = id_ref.current, item = form.setpoint.item, before = storage.readBuild(id), text = serializeConfig(form);
+        // looked at again right before the write: another tab may have saved since the page last asked
+        const status = readStoredStatus();
+        if (newerTextOf(status) !== null) return 'newer';
+        const decision = decideBuildSync(sync_ref.current, status, { kind: 'edit', text });
+        if (storage.saveBuild(id, text) === 'failed') return 'failed';
+        const own = index_ref.current.builds.find((build) => build.id === id) ?? newBuildMeta(id, form, null, Date.now());
+        if (!commitIndex((saved) => upsertBuild(saved, { ...(saved.builds.find((build) => build.id === id) ?? own), item }))) {
+            // only this text is taken back, never one that another tab saved over it
+            if (storage.readBuild(id) === text) {
+                if (before === null) storage.removeBuild(id);
+                else storage.saveBuild(id, before);
+            }
+            return 'failed';
+        }
+        applySync(decision, false);
+        return 'saved';
+    }, [writable, storage, readStoredStatus, commitIndex, applySync]);
 
     const duplicateBuild = useCallback(() => {
         const source = ownMeta();
@@ -611,6 +636,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         current_meta,
         openBuild,
         addSavedBuild,
+        saveInPlace,
         duplicateBuild,
         renameBuild,
         deleteBuild,
@@ -626,7 +652,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         loadOtherTabVersion,
         retireLoad,
         closeConflict,
-    }), [index.builds, writable, current.id, current_meta, openBuild, addSavedBuild, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, isEditHeld, hasOtherTabChange, isDeletedElsewhere, banner, conflict, loadOtherTabVersion, retireLoad, closeConflict]);
+    }), [index.builds, writable, current.id, current_meta, openBuild, addSavedBuild, saveInPlace, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, isEditHeld, hasOtherTabChange, isDeletedElsewhere, banner, conflict, loadOtherTabVersion, retireLoad, closeConflict]);
 
     return {
         config: current.form, setConfig, resetConfig, readAgain, captureBuildMutation, commitBuildReplacement,

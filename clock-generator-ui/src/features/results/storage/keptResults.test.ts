@@ -127,6 +127,17 @@ describe('estimateKeptBytes and leanResults', () => {
         expect(estimateKeptBytes(fakeResults('k', { clocks: [fakeClock('a', { blueprint: 10_000 })] }))).toBeGreaterThan(small);
     });
 
+    it('counts timing metadata and can omit it for an oversized generation', () => {
+        const clock = { ...fakeClock('a'), timing: { entities: [], transferred: [{ entity_id: 'inserter:1', items: [itemRef('iron-plate')] }] } };
+        delete clock.stateTransitionHistory;
+        delete clock.transferHistory;
+        const full = fakeResults('k', { clocks: [clock] });
+        const lean = leanResults(full);
+        expect(estimateKeptBytes(lean)).toBeLessThan(estimateKeptBytes(full));
+        expect(lean.alternatives[0]).not.toHaveProperty('timing');
+        expect(clock.timing.transferred[0].items).toHaveLength(1);
+    });
+
     it('empties the histories, keeps the enable windows, blueprints and fuel, and fits a big record under the cap', () => {
         // 45 000 entries in each of two histories, 100 bytes each: about 9 MB per clock
         const big = fakeResults('k', { clocks: [fakeClock('a', { entries: 45_000 }), fakeClock('b', { entries: 45_000 })] });
@@ -135,8 +146,8 @@ describe('estimateKeptBytes and leanResults', () => {
         expect(lean.lean).toBe(true);
         expect(estimateKeptBytes(lean)).toBeLessThan(RECORD_BYTES_CAP);
         const [clock] = lean.alternatives;
-        expect(clock.transferHistory).toEqual({ total_duration_ticks: 60, entities: [] });
-        expect(clock.stateTransitionHistory).toEqual({ total_duration_ticks: 60, entities: [], reasons: [] });
+        expect(clock).not.toHaveProperty('transferHistory');
+        expect(clock).not.toHaveProperty('stateTransitionHistory');
         expect(clock.clockWindows).toEqual(big.alternatives[0].clockWindows);
         expect(clock.blueprintString).toBe(big.alternatives[0].blueprintString);
         expect(clock.fuelView).toBe(big.alternatives[0].fuelView);

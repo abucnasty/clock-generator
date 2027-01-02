@@ -3,7 +3,7 @@
  * Uses a colorblind-friendly palette based on Wong (2011).
  */
 
-import type { ResolvedColorScheme } from '../theme/tokens';
+import type { ResolvedColorScheme } from './tokens';
 import { StatusCategory, InserterStatus, MachineStatus, DrillStatus, EntityType } from 'clock-generator/light';
 
 // Colorblind-friendly palette (Wong, 2011)
@@ -26,8 +26,12 @@ export const COLOR_BLIND_PALETTE = {
  */
 export const TIMELINE_TRACK_COLOR = '#1b1b1b';
 
+/** Wake windows and the outline of one cycle. */
+export const WAKE_BAR_COLOR = COLOR_BLIND_PALETTE.skyBlue;
+export const WAKE_TRACK_COLOR = '#8c8c8c';
+
 /** Disabled grey: darkGrey (#585858) was 1.5:1 on the old track; this is 3.48:1 on TIMELINE_TRACK_COLOR */
-const DISABLED_GREY = '#707070';
+export const DISABLED_GREY = '#707070';
 
 /**
  * Item colours of the Transfer chart. Kept apart from the state colours (no green, yellow or grey), each at least 3:1

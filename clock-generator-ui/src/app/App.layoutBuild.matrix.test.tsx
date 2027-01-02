@@ -2,7 +2,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
 import { itemRef, placeEntities, removeEntities, withConfigFormat } from 'clock-generator/light';
-import automationScaffold from 'clock-generator/resources/config-samples/science/automation/automation-240.scaffold?raw';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
@@ -13,7 +12,7 @@ import { planAdmission } from '@/test/planAdmission';
 import { pointerHits } from '@/test/pointerHits';
 import { encodeShareLink } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
-import { buildKey, LOAD_OTHER_TAB_LABEL, OPENED_BESIDE_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { buildKey, LOAD_OTHER_TAB_LABEL, PREVIOUS_STAYS_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -76,7 +75,7 @@ const menuItem = (name: string) => within(document.querySelector<HTMLElement>('[
 const layoutButton = () => screen.getByText('Build in the Layout view', { selector: 'button' });
 
 type OpenKind = 'form blank' | 'form filled' | 'layout empty' | 'layout empty with a past' | 'layout filled';
-type WayKind = 'paste' | 'section' | 'file' | 'example' | 'empty layout' | 'shared link' | 'other tab';
+type WayKind = 'paste' | 'file' | 'example' | 'empty layout' | 'shared link' | 'other tab';
 type Outcome = 'replace' | 'beside' | 'noop';
 
 const openFile = (text: string) => act(async () => {
@@ -129,12 +128,11 @@ let real_form_file: Record<string, unknown>;
 let share_hash: string;
 
 const OPEN_KINDS: OpenKind[] = ['form blank', 'form filled', 'layout empty', 'layout empty with a past', 'layout filled'];
-const WAY_KINDS: WayKind[] = ['paste', 'section', 'file', 'example', 'empty layout', 'shared link', 'other tab'];
+const WAY_KINDS: WayKind[] = ['paste', 'file', 'example', 'empty layout', 'shared link', 'other tab'];
 
 const expectedOutcome = (way: WayKind, open: OpenKind): Outcome => {
     if (way === 'other tab') return 'replace';
     if (way === 'empty layout' && (open === 'layout empty' || open === 'layout empty with a past')) return 'noop';
-    if (way === 'section' && open === 'form filled') return 'replace';
     if (open === 'form filled' || open === 'layout filled') return 'beside';
     return 'replace';
 };
@@ -192,23 +190,10 @@ afterEach(() => {
 
 it.each(CELLS)('incoming %s over %s -> %s', async (way, open, expected) => {
     const before = await prepareOpen(open);
-    const clipboard = vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
+    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
 
     if (way === 'paste') {
         await click(header().getByText('Paste from Factorio'));
-        const edit = () => screen.getByText('Edit in the Layout view', { selector: 'button' }) as HTMLButtonElement;
-        await waitFor(() => expect(edit().disabled).toBe(false), SLOW);
-        await click(edit());
-    } else if (way === 'section') {
-        clipboard.mockResolvedValue(automationScaffold);
-        await click(header().getByText('Paste from Factorio'));
-        const dialog = await screen.findByRole('dialog');
-        await click(within(dialog).getByRole('button', { name: /^Import settings/ }));
-        await click(within(dialog).getByRole('button', { name: 'Change the section to clock' }));
-        await click(await within(dialog).findByRole('radio', { name: /^Section 2: / }, SLOW));
-        const imp = screen.getByText<HTMLButtonElement>('Import Selected', { selector: 'button' });
-        await waitFor(() => expect(imp.disabled).toBe(false), SLOW);
-        await click(imp);
     } else if (way === 'file') {
         // Reopen the exact saved unnamed empty Layout file when testing layout empty with a past
         await openFile(open === 'layout empty with a past' ? before.text : JSON.stringify(layout_file));
@@ -254,7 +239,7 @@ it.each(CELLS)('incoming %s over %s -> %s', async (way, open, expected) => {
             await waitFor(() => expect(tabBuild()).toBe(before.id), SLOW);
             expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
         } else {
-            expect(message()).toContain(OPENED_BESIDE_MESSAGE);
+            expect(message()).toContain(PREVIOUS_STAYS_MESSAGE);
         }
         return;
     }

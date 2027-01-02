@@ -1,3 +1,4 @@
+import { DRAWING, LAYOUT_GROUND } from '@/theme/layoutColors';
 import { createPortal } from 'react-dom';
 import { useId, useLayoutEffect, useRef, type DOMAttributes, type KeyboardEvent, type ReactNode } from 'react';
 import { Box, IconButton } from '@mui/material';
@@ -8,7 +9,6 @@ import Remove from '@mui/icons-material/Remove';
 import { CORNER_INSET_PX, type LayoutCamera } from '../hooks/useLayoutCamera';
 import type { useRouteIcons } from '../hooks/useRouteIcons';
 import { contextOf } from '../utils/layoutCanvas';
-import { LAYOUT_GROUND } from '../utils/layoutColours';
 import type { BeltLabel } from '../utils/layoutBeltLabels';
 import type { PictureLook } from '../utils/layoutLook';
 import { paintRouteScene, type RoutePaintOptions } from '../utils/layoutRouteCanvas';
@@ -16,7 +16,7 @@ import type { RouteScene, SceneItem } from '../utils/layoutRouteScene';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { LayoutLocator } from './LayoutLocator';
 
-const FOCUS_OUTLINE = '#4fc3f7';
+const FOCUS_OUTLINE = DRAWING.focus;
 export const ZOOM_STEP = 1.25;
 
 type SurfaceHandlers = Pick<DOMAttributes<HTMLDivElement>, 'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerLeave' | 'onPointerCancel' | 'onLostPointerCapture'>;

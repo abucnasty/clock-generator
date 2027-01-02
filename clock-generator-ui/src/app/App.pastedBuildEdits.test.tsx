@@ -232,3 +232,15 @@ it.each(['shown', 'opened but not shown yet'])('writes no late research profile 
     expect(stored()).toEqual(other);
     expect(JSON.parse(localStorage.getItem(left_key)!)).toEqual(left);
 });
+
+it('keeps the stored blueprint with its rows over a reload, and takes both back in one Undo of a Reset', async () => {
+    const before = await openCircuits();
+    cleanup();
+    await openPage();
+    await waitFor(() => expect(document.body.textContent).toContain('Inserters (2)'), { timeout: 5000 });
+    expect(stored()).toEqual(before);
+    await choose('More options', 'Reset build');
+    await storedOnce(build => expect(build).not.toHaveProperty('pasted_build'));
+    await undo();
+    await storedOnce(build => expect(build).toEqual(before));
+});

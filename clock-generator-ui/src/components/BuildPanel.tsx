@@ -53,7 +53,7 @@ export function BuildPanel({ view, onViewChange, docked, section, onSectionChang
                 p: 0.5, bgcolor: 'var(--studio-head)', borderBottom: '1px solid var(--studio-frame)',
                 position: 'sticky', top: 'var(--app-header-height)', zIndex: 3,
             }}>
-                <Box component="nav" aria-label="Build sections" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.25 }}>
+                <Box component="nav" data-view-tabs="" aria-label="Build sections" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.25 }}>
                     {sections.map(([key, label]) => (
                         <ToggleButton key={key} value={key} selected={view === 'list' && section === key}
                             aria-label={key === 'advanced' ? 'Show Advanced settings' : undefined}
@@ -71,7 +71,7 @@ export function BuildPanel({ view, onViewChange, docked, section, onSectionChang
                         </ToggleButton>
                     ))}
                 </Box>
-                <ToggleButtonGroup
+                <ToggleButtonGroup data-view-tabs=""
                     sx={{ '& .MuiToggleButton-root': { py: 0.25, px: 1, fontSize: 12.5, minHeight: 28 } }}
                     value={view}
                     exclusive

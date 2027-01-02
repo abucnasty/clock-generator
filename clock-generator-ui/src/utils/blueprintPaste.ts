@@ -5,7 +5,7 @@ import { asksCopyOffset, copyOffsetShown } from './copyOffset';
 import { FLOW_DIRECTIONS } from './laneFacts';
 import { formatNumberText } from './numberText';
 import { inserterHand } from './researchProfiles';
-import type { PastePrompt } from './wayIn';
+import { NOT_A_BLUEPRINT_PROMPT, type PastePrompt } from './wayIn';
 import type { ImportList } from 'clock-generator/light';
 import type { GroundInserterNote } from './configForm/formData';
 import type { PastedBlueprint } from '../worker/types';
@@ -49,10 +49,7 @@ export function isJsonText(text: string): boolean {
 
 /** What the Paste from Factorio dialog says when the text gives no build, one line per reason */
 export const BLUEPRINT_PROMPTS: Record<ImportProblem, PastePrompt> = {
-    'not-a-blueprint': {
-        severity: 'warning',
-        text: 'Your clipboard does not hold a blueprint. Copy a blueprint of your build in Factorio as below, then paste it again.',
-    },
+    'not-a-blueprint': NOT_A_BLUEPRINT_PROMPT,
     book: {
         severity: 'warning',
         text: 'That is a blueprint book. Open it in Factorio, copy one blueprint of it, and paste that one.',

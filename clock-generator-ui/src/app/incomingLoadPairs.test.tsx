@@ -41,7 +41,7 @@ function deferred<T = void>(): Deferred<T> {
     return { promise, resolve, reject };
 }
 
-let cached_blueprints: Map<string, EngineAnswers['pasted-blueprint']>;
+let cached_pastes: Map<string, EngineAnswers['layout-paste']>;
 let cached_layout_reads: Map<number, EngineAnswers['layout-read']>;
 let queryGate: ((query: EngineQuery) => Promise<void> | void) | undefined;
 let savedConfigReply: ((query: Extract<EngineQuery, { kind: 'saved-config' }>) => { problem: string | null; form: unknown } | undefined) | undefined;
@@ -61,8 +61,8 @@ vi.mock('@/worker/engineClient', () => ({
             void _f;
             return { problem: null, form };
         }
-        if (query.kind === 'pasted-blueprint') {
-            const hit = cached_blueprints.get(query.text);
+        if (query.kind === 'layout-paste') {
+            const hit = cached_pastes.get(query.text);
             if (!hit) throw new Error(`Unexpected blueprint text in test: ${query.text.slice(0, 20)}`);
             return structuredClone(hit);
         }
@@ -163,7 +163,6 @@ interface HarnessHandle {
     deleteBuild: () => void;
     newBuild: () => void;
     duplicateBuild: () => void;
-    openConfirmDialogPresent: () => boolean;
 }
 
 /**
@@ -231,7 +230,6 @@ function OwnersHarness({ onHandle }: { onHandle: (handle: HarnessHandle) => void
             deleteBuild: () => { void builds.switcher.onDelete(); },
             newBuild: () => { builds.switcher.onNew(); },
             duplicateBuild: () => { builds.switcher.onDuplicate(); },
-            openConfirmDialogPresent: () => screen.queryByRole('button', { name: 'Import Selected' }) !== null,
         });
     });
 
@@ -284,14 +282,10 @@ beforeAll(async () => {
     };
     await port.onmessage!({ data: { type: 'initialize', factorioData, core: core_assets } });
 
-    const base_inputs: engine.ImportInputs = {
-        research: cable_inputs.research,
-        answers: {},
-        setpoint: { copies: 1 },
-    };
-    cached_blueprints = new Map([
-        [cable_text, await askWorker({ kind: 'pasted-blueprint', text: cable_text, inputs: base_inputs })],
-        [logistic_text, await askWorker({ kind: 'pasted-blueprint', text: logistic_text, inputs: base_inputs })],
+    const { research } = cable_inputs;
+    cached_pastes = new Map([
+        [cable_text, await askWorker({ kind: 'layout-paste', text: cable_text, research })],
+        [logistic_text, await askWorker({ kind: 'layout-paste', text: logistic_text, research })],
     ]);
     cached_layout_reads = new Map([
         [1, await askWorker({ kind: 'layout-read', build: emptyLayoutForm(startingResearch())._layout!.build })],
@@ -382,7 +376,7 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
                 saved_gates.push(gate);
                 await gate.promise;
             }
-            if (q.kind === 'pasted-blueprint' && gate_blueprint) {
+            if (q.kind === 'layout-paste' && gate_blueprint) {
                 const gate = deferred();
                 blueprint_gates.push(gate);
                 await gate.promise;
@@ -404,7 +398,7 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
             if (kind === 'paste') {
                 const before_len = clip_gates.length;
                 const bp_text = variant === 0 ? cable_text : logistic_text;
-                const expected_text = variant === 0 ? /copper-cable|Copper cable/i : /logistic-science-pack|Logistic science pack/i;
+                const item = variant === 0 ? 'copper-cable' : 'logistic-science-pack';
                 act(() => { h.entry().pasteFromFactorio(); });
                 expect(clip_gates.length).toBe(before_len + 1);
                 const clip_gate = clip_gates[before_len];
@@ -422,20 +416,17 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
                             const bp_gate = blueprint_gates[bp_before];
                             await act(async () => { bp_gate.resolve(); });
                             await flush();
-                            // settle() may issue a second ask with the suggested item; drain any follow-up blueprint gate for this paste.
-                            while (blueprint_gates.length > bp_before + 1) {
-                                const extra = blueprint_gates.pop()!;
-                                await act(async () => { extra.resolve(); });
-                                await flush();
-                            }
                         }
                     },
-                    assertWon: async () => {
-                        await waitFor(() => expect(screen.getByRole('button', { name: 'Import Selected' })).not.toBeNull());
-                        expect(within(screen.getByRole('dialog')).getByDisplayValue(expected_text)).not.toBeNull();
+                    // another tab saved newer text under the open build, so the paste opens beside it
+                    assertWon: async (now) => {
+                        await waitFor(() => expect(now.currentItem()).toBe(item));
+                        expect(now.isLayout()).toBe(true);
+                        expect(now.currentId()).not.toBe('start');
+                        expect(screen.queryByRole('dialog')).toBeNull();
                     },
-                    assertDidNotWin: () => {
-                        expect(screen.queryByRole('button', { name: 'Import Selected' })).toBeNull();
+                    assertDidNotWin: (now) => {
+                        expect(now.currentItem()).not.toBe(item);
                     },
                 };
             }
@@ -664,10 +655,11 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
             else triggerMenuReset();
             await flush();
 
-            // Late clipboard text arrives after New / Duplicate / Undo / Reset -> must end quietly with no dialog.
+            // Late clipboard text arrives after New / Duplicate / Undo / Reset -> must end quietly and open nothing.
             await act(async () => { clip.resolve(cable_text); });
             await flush();
-            expect(handle_ref.current!.openConfirmDialogPresent()).toBe(false);
+            expect(handle_ref.current!.currentItem()).not.toBe('copper-cable');
+            expect(screen.queryByRole('dialog')).toBeNull();
             await waitFor(() => expect(handle_ref.current!.isGenerateDisabled()).toBe(false));
 
             cleanup();
@@ -741,73 +733,32 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
         expect(handle_ref.current!.loadNotice()).toBeNull();
     });
 
-    it('drops a late clipboard rejection after a saved-build switch starts, and lets Import Selected supersede a pending switch', async () => {
-        // 1. Clipboard rejects after open-saved starts -> no paste prompt dialog opens; open-saved wins.
-        {
-            seedLibrary();
-            const handle_ref: { current: HarnessHandle | null } = { current: null };
-            const clip = deferred<string>();
-            vi.spyOn(navigator.clipboard, 'readText').mockReturnValue(clip.promise);
-            const saved = deferred();
-            let gate_saved = false;
-            queryGate = async (q) => {
-                if (q.kind === 'saved-config' && gate_saved) await saved.promise;
-            };
+    it('drops a late clipboard rejection after a saved-build switch starts', async () => {
+        seedLibrary();
+        const handle_ref: { current: HarnessHandle | null } = { current: null };
+        const clip = deferred<string>();
+        vi.spyOn(navigator.clipboard, 'readText').mockReturnValue(clip.promise);
+        const saved = deferred();
+        let gate_saved = false;
+        queryGate = async (q) => {
+            if (q.kind === 'saved-config' && gate_saved) await saved.promise;
+        };
 
-            render(<DisplayPreferencesProvider><MessageProvider><OwnersHarness onHandle={(h) => { handle_ref.current = h; }} /></MessageProvider></DisplayPreferencesProvider>);
-            await waitFor(() => expect(handle_ref.current?.currentItem()).toBe('iron-gear-wheel'));
-            gate_saved = true;
+        render(<DisplayPreferencesProvider><MessageProvider><OwnersHarness onHandle={(h) => { handle_ref.current = h; }} /></MessageProvider></DisplayPreferencesProvider>);
+        await waitFor(() => expect(handle_ref.current?.currentItem()).toBe('iron-gear-wheel'));
+        gate_saved = true;
 
-            act(() => { handle_ref.current!.entry().pasteFromFactorio(); });
-            act(() => { handle_ref.current!.openSaved('other-a'); });
-            expect(handle_ref.current!.isGenerateDisabled()).toBe(true);
+        act(() => { handle_ref.current!.entry().pasteFromFactorio(); });
+        act(() => { handle_ref.current!.openSaved('other-a'); });
+        expect(handle_ref.current!.isGenerateDisabled()).toBe(true);
 
-            await act(async () => { clip.reject(new Error('denied')); });
-            await flush();
-            expect(screen.queryByRole('dialog')).toBeNull();
-            expect(handle_ref.current!.isGenerateDisabled()).toBe(true);
+        await act(async () => { clip.reject(new Error('denied')); });
+        await flush();
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(handle_ref.current!.isGenerateDisabled()).toBe(true);
 
-            await act(async () => { saved.resolve(); });
-            await waitFor(() => expect(handle_ref.current!.currentId()).toBe('other-a'));
-            expect(handle_ref.current!.isGenerateDisabled()).toBe(false);
-
-            cleanup();
-            localStorage.clear();
-            sessionStorage.clear();
-            vi.restoreAllMocks();
-        }
-
-        // 2. Confirm dialog already open -> open-saved starts (dialog stays open as on master) -> Import Selected cancels open-saved at the press.
-        {
-            seedLibrary();
-            const handle_ref: { current: HarnessHandle | null } = { current: null };
-            vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
-            const saved = deferred();
-            let gate_saved = false;
-            queryGate = async (q) => {
-                if (q.kind === 'saved-config' && gate_saved) await saved.promise;
-            };
-
-            render(<DisplayPreferencesProvider><MessageProvider><OwnersHarness onHandle={(h) => { handle_ref.current = h; }} /></MessageProvider></DisplayPreferencesProvider>);
-            await waitFor(() => expect(handle_ref.current?.currentItem()).toBe('iron-gear-wheel'));
-
-            act(() => { handle_ref.current!.entry().pasteFromFactorio(); });
-            await waitFor(() => expect(screen.getByRole('button', { name: 'Import Selected' })).not.toBeNull());
-
-            gate_saved = true;
-            act(() => { handle_ref.current!.openSaved('other-a'); });
-            expect(handle_ref.current!.isGenerateDisabled()).toBe(true);
-            // Already-open confirm dialog stays open while open-saved is reading (master behavior).
-            expect(screen.getByRole('button', { name: 'Import Selected' })).not.toBeNull();
-
-            // Pressing Import Selected cancels open-saved at the press.
-            act(() => { fireEvent.click(screen.getByRole('button', { name: 'Import Selected' })); });
-            await waitFor(() => expect(handle_ref.current!.currentItem()).toBe('copper-cable'));
-            await act(async () => { saved.resolve(); });
-            await flush();
-            expect(handle_ref.current!.currentId()).toBe('start');
-            expect(handle_ref.current!.currentItem()).toBe('copper-cable');
-            expect(handle_ref.current!.isGenerateDisabled()).toBe(false);
-        }
+        await act(async () => { saved.resolve(); });
+        await waitFor(() => expect(handle_ref.current!.currentId()).toBe('other-a'));
+        expect(handle_ref.current!.isGenerateDisabled()).toBe(false);
     });
 });

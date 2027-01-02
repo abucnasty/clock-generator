@@ -21,7 +21,7 @@ import { buildFileName, cleanName } from '@/utils/buildLibrary';
 import { downloadText } from '@/utils/downloadText';
 import { formatProblemOf, formatSentence } from '@/utils/formatProblem';
 import { askEngine } from '@/worker/engineClient';
-import { refusedConfigOf } from '@/worker/types';
+import { refusedConfigOf, type EngineAnswers } from '@/worker/types';
 import { RefusedConfigDialog, type RefusedConfig } from '@/components/RefusedConfigDialog';
 import { ConfigImportConfirmDialog } from './ConfigImportConfirmDialog';
 import { PasteFromFactorioDialog } from './PasteFromFactorioDialog';
@@ -31,9 +31,10 @@ import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, isJsonText } from '@/utils/
 import { openProfileStore, STARTING_TEMPLATE_ID } from '@/utils/researchProfiles';
 import { researchChoiceOf } from '@/utils/researchLine';
 import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, SAVED_MESSAGE, configurationFileText, editedMeanwhileMessage, isSidecarExportText, leftOutOverridesNotice, withRouteGeometry,
-    type ConfigImportExportProps } from './configImportExportHelpers';
-import { freshImportSelections, hasCurrentProduct, heldSetpoint, pendingBlueprintImport, withPlanOverrides, type BlueprintChange, type BlueprintSession, type PendingImport } from './preview/pendingImport';
+    type ConfigImportExportProps, type EditWatch } from './configImportExportHelpers';
+import { hasCurrentProduct, heldSetpoint, pendingBlueprintImport, withPlanOverrides, type BlueprintChange, type BlueprintSession, type PendingImport } from './preview/pendingImport';
 import { withoutBoundaryAnswers } from '@/components/questions/answers';
+import { focusPictureIfLost, hasNothingToClock, PASTED_MESSAGE, pastedDetails } from './pastedLayout';
 import { ConfigImportExportMenu } from './ConfigImportExportMenu';
 
 type HeldSetpoint = ReturnType<typeof heldSetpoint>;
@@ -104,8 +105,12 @@ export function ConfigImportExport({
     const waiting_import_ref = useRef<{ state: string } | null>(null);
     const entry_load = useIncomingLoadSlot(onBeginIncomingLoad);
     const waiting_load = useIncomingLoadSlot(onBeginIncomingLoad);
+    // an answer opens in the page as it is when it arrives, not as it was at the press
+    const open_incoming_ref = useRef(onOpenIncoming);
+    useLayoutEffect(() => { open_incoming_ref.current = onOpenIncoming; }, [onOpenIncoming]);
+    // the dialog of a refused file or link, which fades out with the pressed button in it while the paste is read
+    const leaving_dialog_ref = useRef<Element | null>(null);
     useLayoutEffect(() => () => { pending_entry_ref.current = false; entry_request_ref.current++; waiting_import_ref.current = null; }, []);
-    const paste_busy_ref = useRef(false);
     const prompt_count_ref = useRef(0);
     const showPastePrompt = useCallback((prompt: PastePrompt) => {
         const id = ++prompt_count_ref.current;
@@ -122,7 +127,6 @@ export function ConfigImportExport({
             pending_entry_ref.current = false;
             entry_request_ref.current++;
             entry_load.release();
-            paste_busy_ref.current = false;
         }
     }, [entry_load, stopWaitingImport]);
     const retireEntry = useCallback((keep_entry_load = false) => {
@@ -130,7 +134,6 @@ export function ConfigImportExport({
         entry_request_ref.current++;
         if (!keep_entry_load) entry_load.release();
         stopWaitingImport();
-        paste_busy_ref.current = false;
         setPasteDialog(null);
         reset();
     }, [entry_load, reset, stopWaitingImport]);
@@ -168,7 +171,7 @@ export function ConfigImportExport({
     const closeRefused = useCallback(() => setRefused(null), []);
 
     /** Check both success and refusal against the opening that asked for the file. */
-    const importConfigText = useCallback(async (request: number, text: string, undo_message: string, watch: ReturnType<NonNullable<typeof watchEdits>> | undefined, prototype_source?: 'sample') => {
+    const importConfigText = useCallback(async (request: number, text: string, undo_message: string, watch: EditWatch | undefined, prototype_source?: 'sample') => {
         const source = prototype_source === 'sample' ? 'example' : 'file';
         const tellEdited = () => { error_id_ref.current = notify({ severity: 'warning', text: editedMeanwhileMessage(source) }); };
         const value = readConfigFile(text);
@@ -178,7 +181,7 @@ export function ConfigImportExport({
             if (request !== entry_request_ref.current) return;
             if (read.kind === 'refused') throw new Error(read.reason);
             if (watch?.wasEdited()) return tellEdited();
-            onOpenIncoming({ kind: 'layout', form: layoutForm(build, read), name: name === undefined ? null : cleanName(name), message: undo_message });
+            open_incoming_ref.current?.({ kind: 'layout', form: layoutForm(build, read), name: name === undefined ? null : cleanName(name), message: undo_message });
             return;
         }
         // values out of bounds are kept, for the form to show; only a broken file is rejected
@@ -195,7 +198,7 @@ export function ConfigImportExport({
         if (request !== entry_request_ref.current) return;
         if (watch?.is_layout && watch.wasEdited()) return tellEdited();
         if (onOpenIncoming !== undefined) {
-            onOpenIncoming({
+            open_incoming_ref.current?.({
                 kind: 'form',
                 form: configToFormData(parsed_config, prototype_source),
                 name: null,
@@ -291,36 +294,30 @@ export function ConfigImportExport({
         return { session, answer, asked };
     }, [askBlueprint, held]);
 
-    /** Reads a pasted blueprint through the import and opens the confirm dialog for it, or says why it could not */
-    const startBlueprintPaste = useCallback(async (text: string, request: number): Promise<PastePrompt | null> => {
+    /** Reads a pasted blueprint and opens it in the Layout view, or says why it could not */
+    const startBlueprintPaste = useCallback(async (text: string, request: number, watch: EditWatch | undefined): Promise<PastePrompt | null> => {
         // the profiles as the profiles dialog left them
         profile_store.reload();
-        const profile_id = profile_store.startingId();
-        previous_profile_id_ref.current = profile_id;
-        // the import replaces the open build: every row starts ticked, and the setpoint starts from the paste's own
-        // suggestion, or empty where it has none, at one copy
-        const selections = freshImportSelections();
-        const asked = { text, answers: {}, inserter_filters: {}, profile_id, overrides: {}, selection: [], suggested: true, item_edited: false, setpoint: emptyRow(1) };
-        const ask = ++blueprint_ask_ref.current;
-        let settled: Awaited<ReturnType<typeof settle>>;
+        const research = researchChoiceOf(profile_store.find(profile_store.startingId()) ?? profile_store.find(STARTING_TEMPLATE_ID)!);
+        let pasted: EngineAnswers['layout-paste'];
         try {
-            settled = await settle(asked, selections.target);
+            pasted = await askEngine({ kind: 'layout-paste', text, research });
         } catch (error) {
             if (request !== entry_request_ref.current) return null;
             console.error('Blueprint paste error:', error);
             return BLUEPRINT_FAILED_PROMPT;
         }
-        if (request !== entry_request_ref.current || ask !== blueprint_ask_ref.current) return null;
-        const { answer } = settled;
-        if (answer.kind === 'problem') return BLUEPRINT_PROMPTS[answer.problem];
-        pending_entry_ref.current = false;
-        confirm_opener_ref.current = document.activeElement;
-        setBlueprintAskOut(false);
-        const routed = withRouteGeometry(answer, undefined);
-        setPendingImport(pendingBlueprintImport({ ...settled.session, pasted: routed.pasted, route_pieces: routed.route_pieces, failed: false }));
-        setImportSelections(selections);
+        if (request !== entry_request_ref.current) return null;
+        if (pasted.kind === 'problem') return BLUEPRINT_PROMPTS[pasted.problem];
+        if (hasNothingToClock(pasted)) return PASTE_PROMPTS['nothing-known'];
+        if (watch?.wasEdited()) {
+            error_id_ref.current = notify({ severity: 'warning', text: editedMeanwhileMessage('blueprint') });
+            return null;
+        }
+        const form = layoutForm(pasted.build, pasted.read);
+        if (open_incoming_ref.current?.({ kind: 'layout', form, name: null, message: PASTED_MESSAGE, details: pastedDetails(pasted), must_be_saved: true })) focusPictureIfLost(leaving_dialog_ref.current);
         return null;
-    }, [settle, profile_store, setBlueprintAskOut, setImportSelections, setPendingImport]);
+    }, [profile_store, notify]);
 
     /** Asks the import again for a changed session (`ticked`: the setpoint row is ticked), and shows its answer once it is in */
     const askAgain = useCallback((first: BlueprintSession, first_ticked: boolean) => {
@@ -421,14 +418,14 @@ export function ConfigImportExport({
     }, [pending_import, askAgain, import_selections.target]);
 
     /**
-     * Reads a paste and opens the confirm dialog for it: a blueprint goes through the import; JSON is a build file, to open
-     * with Open, or an export of the Sidecar mod, which gets its message. Returns why it could not, for the Paste from
-     * Factorio dialog to say, or null once the confirm dialog or a message is open.
+     * Reads a paste: a blueprint opens in the Layout view; JSON is a build file, to open with Open, or an export of the
+     * Sidecar mod, which gets its message. `watch` is from the press. Returns why it could not, for the Paste from Factorio
+     * dialog to say, or null once the build or a message is there.
      */
-    const startPaste = useCallback(async (text: string, request: number): Promise<PastePrompt | null> => {
+    const startPaste = useCallback(async (text: string, request: number, watch: EditWatch | undefined): Promise<PastePrompt | null> => {
         if (request !== entry_request_ref.current) return null;
         if (text.trim() === '') return PASTE_PROMPTS.empty;
-        if (!isJsonText(text)) return startBlueprintPaste(text.trim(), request);
+        if (!isJsonText(text)) return startBlueprintPaste(text.trim(), request, watch);
         // a build file of another format is refused here as when it is opened; one of this format is opened with Open
         let value: unknown;
         try {
@@ -476,7 +473,7 @@ export function ConfigImportExport({
             try {
                 if (example) await importConfigText(request, content, exampleUndoMessage(example, itemLabel), watch, 'sample');
                 else if (!isJsonText(content)) {
-                    const prompt = await startPaste(content, request);
+                    const prompt = await startPaste(content, request, watch);
                     if (request === entry_request_ref.current && prompt) showPastePrompt(prompt);
                 } else if (isSidecarExportText(content)) setRefused({ kind: 'sidecar' });
                 else await importConfigText(request, content, UNDO_IMPORT_MESSAGE, watch);
@@ -486,6 +483,7 @@ export function ConfigImportExport({
                 error_id_ref.current = notify({ severity: 'error', text: example ? exampleOpenProblem(error) : openFileProblem(error) });
             }
         } finally {
+            watch?.end();
             if (request === entry_request_ref.current) pending_entry_ref.current = false;
             endLoad();
         }
@@ -503,6 +501,8 @@ export function ConfigImportExport({
     // the loading mark starts only once the text has arrived and this press is still the newest
     const handlePasteFromFactorio = useCallback(() => {
         const { request } = beginEntry(false);
+        const watch = watchEdits?.();
+        leaving_dialog_ref.current = document.activeElement?.closest('[role="dialog"]') ?? null;
         let reading: Promise<string>;
         try { reading = navigator.clipboard.readText(); } catch (error) { reading = Promise.reject(error); }
         void reading.then(
@@ -510,8 +510,8 @@ export function ConfigImportExport({
                 if (request !== entry_request_ref.current) return;
                 const endLoad = entry_load.start();
                 try {
-                    const prompt = await startPaste(text, request);
-                    if (request === entry_request_ref.current && prompt) showPastePrompt(prompt);
+                    const prompt = await startPaste(text, request, watch);
+                    if (request === entry_request_ref.current && prompt) showPastePrompt({ ...prompt, text: prompt.clipboard_text ?? prompt.text });
                 } finally {
                     if (request === entry_request_ref.current) pending_entry_ref.current = false;
                     endLoad();
@@ -522,31 +522,27 @@ export function ConfigImportExport({
                 pending_entry_ref.current = false;
                 showPastePrompt(PASTE_PROMPTS.unreadable);
             },
-        );
-    }, [beginEntry, entry_load, startPaste, showPastePrompt]);
+        ).finally(() => watch?.end());
+    }, [beginEntry, watchEdits, entry_load, startPaste, showPastePrompt]);
 
-    // a paste into the dialog's box, or Continue; one at a time
+    // a paste into the dialog's box, or Continue: a press of its own each time, so the newest text wins
     const handlePasteSubmit = useCallback(async (text: string) => {
-        if (paste_busy_ref.current) return;
-        paste_busy_ref.current = true;
         const request = ++entry_request_ref.current;
         pending_entry_ref.current = true;
         const endLoad = entry_load.start();
         onEntryStart?.();
+        const watch = watchEdits?.();
         try {
-            const prompt = await startPaste(text, request);
+            const prompt = await startPaste(text, request, watch);
             if (request !== entry_request_ref.current) return;
-            paste_busy_ref.current = false;
             if (prompt) showPastePrompt(prompt);
             else setPasteDialog(null);
         } finally {
-            if (request === entry_request_ref.current) {
-                paste_busy_ref.current = false;
-                pending_entry_ref.current = false;
-            }
+            watch?.end();
+            if (request === entry_request_ref.current) pending_entry_ref.current = false;
             endLoad();
         }
-    }, [entry_load, onEntryStart, startPaste, showPastePrompt]);
+    }, [entry_load, onEntryStart, watchEdits, startPaste, showPastePrompt]);
 
     const handleClosePasteDialog = useCallback(() => retireEntry(), [retireEntry]);
 

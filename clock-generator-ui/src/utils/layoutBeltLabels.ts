@@ -1,7 +1,7 @@
+import { DRAWING, beltColour } from '@/theme/layoutColors';
 import { preSideFeedPiecesOf } from 'clock-generator/light';
 import { LAYOUT_TILE_PX } from './layoutBounds';
 import { showsItems, UNKNOWN_ITEM } from './layoutBeltArt';
-import { beltColour } from './layoutColours';
 import type { PictureLook } from './layoutLook';
 import { dot, INK, lanesOf, paintPlate, paintText, paintThing, rateText, RUN, type PicturePictures, type Point, type RouteAnswer, type RouteLod } from './layoutPainter';
 import type { RouteCamera, ViewBox, ViewSize } from './layoutRouteCamera';
@@ -20,7 +20,7 @@ export interface BeltLabel extends ViewBox {
     leader: { from: Point; to: Point } | null;
 }
 
-const TEXT = '#f3f6fc', QUIET_TEXT = '#aab6c8', RATE_TEXT = '#93c5fd', EDGE = '#93a2b5';
+const TEXT = DRAWING.label, QUIET_TEXT = DRAWING.quiet, RATE_TEXT = DRAWING.rate, EDGE = DRAWING.edge;
 const ICON = 15, ROW = 18, PAD = 6;
 /** Below this picture width, rate numbers are shown only at detail zoom so labels stay readable on phone screens. */
 const NARROW_RATE_PX = 480;
@@ -323,12 +323,12 @@ export function beltLabelsOf(input: BeltLabelInput): BeltLabel[] {
 }
 
 export function paintBeltLabels(ctx: CanvasRenderingContext2D, labels: readonly BeltLabel[], pictures: PicturePictures) {
-    ctx.strokeStyle = '#bfcadb';
+    ctx.strokeStyle = DRAWING.leader;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     for (const { leader } of labels) if (leader !== null) { ctx.moveTo(leader.from.x, leader.from.y); ctx.lineTo(leader.to.x, leader.to.y); }
     ctx.stroke();
-    for (const { leader } of labels) if (leader !== null) dot(ctx, leader.from.x, leader.from.y, 2.75, '#f3f6fc');
+    for (const { leader } of labels) if (leader !== null) dot(ctx, leader.from.x, leader.from.y, 2.75, DRAWING.label);
     for (const { left, top, width, height, parts, edge } of labels) {
         paintPlate({ ctx }, left, top, width, height, 4, INK, edge, 1.25);
         for (const part of parts) {

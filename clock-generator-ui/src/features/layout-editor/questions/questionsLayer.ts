@@ -1,12 +1,13 @@
+import { DRAWING } from '@/theme/layoutColors';
 import type { PictureLayer, PictureSurface } from '@/utils/layoutTools';
 import type { Editor } from '../editorPart';
 import { blockingCountsText } from '../model/buildState';
 import { piecesOf } from '../model/entities';
 import { groundPickupNotesOf } from './questionState';
 
-const INK = '#090d14';
-const NOTE_BLUE = '#5cb3ff';
-const WARN_AMBER = '#ffd84d';
+const INK = DRAWING.markerInk;
+const NOTE_BLUE = DRAWING.note;
+const WARN_AMBER = DRAWING.caution;
 
 function drawRoundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, radius: number) {
     ctx.beginPath();
@@ -158,7 +159,7 @@ function paintUpdatingPill({ ctx }: PictureSurface) {
     const pill_w = measurePillWidth(ctx, text, font_size, 76);
     const left = 12, top = 12;
     drawRoundedRect(ctx, left, top, pill_w, pill_h, pill_h * 0.5);
-    ctx.fillStyle = 'rgba(220, 224, 232, 0.92)';
+    ctx.fillStyle = DRAWING.markerText;
     ctx.fill();
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.5;

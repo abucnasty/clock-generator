@@ -1,3 +1,4 @@
+import { OVERLAY } from '@/theme/tokens';
 import { Box, type SxProps, type Theme } from '@mui/material';
 import { MACHINE_QUALITIES, qualityLabel } from '@/utils/machinePrototype';
 import { SelectField } from './SelectField';
@@ -23,9 +24,9 @@ function QualityBadge({ quality, size, svg }: { quality: string | undefined; siz
     if (quality === undefined || !QUALITIES.has(quality)) return null;
     const pip_size = Math.round(size * 0.42);
     if (svg) return <image href={pipSrc(quality)} x={-1} y={size - pip_size + 1} width={pip_size} height={pip_size}
-        style={{ imageRendering: 'pixelated', filter: 'drop-shadow(0 1px 1px #000)' }} />;
+        style={{ imageRendering: 'pixelated', filter: OVERLAY.iconShadow }} />;
     return <Box component="img" src={pipSrc(quality)} alt=""
-        sx={{ position: 'absolute', bottom: -1, left: -1, width: pip_size, height: pip_size, imageRendering: 'pixelated', filter: 'drop-shadow(0 1px 1px #000)' }} />;
+        sx={{ position: 'absolute', bottom: -1, left: -1, width: pip_size, height: pip_size, imageRendering: 'pixelated', filter: OVERLAY.iconShadow }} />;
 }
 
 /** A quality dropdown, each quality with the game's pip before its name */

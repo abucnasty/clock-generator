@@ -23,7 +23,7 @@ positions what each inserter takes and where it puts it.
    An empty grid opens. The build that was open stays in **Your builds**.
 
    To start with an example, click **Try an example…** in the ⋮ menu and choose **Layout view**. To start with a blueprint, see
-   [Edit a pasted blueprint in the Layout view](edit-in-the-layout-view.md).
+   [Paste a blueprint of your build](paste-a-blueprint.md).
 
 3. In **Research**, choose the research of your game.
 
@@ -153,5 +153,5 @@ A build of the form still opens in the form. **New build** in **Your builds** op
 
 ## Related information
 
-- [Edit a pasted blueprint in the Layout view](edit-in-the-layout-view.md)
+- [Paste a blueprint of your build](paste-a-blueprint.md)
 - [Parts of a clock blueprint](clock-blueprint-parts.md)

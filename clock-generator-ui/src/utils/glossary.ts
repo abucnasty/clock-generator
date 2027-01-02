@@ -253,8 +253,8 @@ const GLOSSARY: readonly GlossaryEntry[] = [
     {
         id: 'section',
         term: 'section',
-        definition: 'A piece of a build or of a pasted blueprint that you can choose to clock alone. The Layout tints the sections of a paste. '
-            + 'The paste dialog lists the groups or copies of each. The Layout view draws what is left out in pale colors.',
+        definition: 'A piece of a build that you can choose to clock alone, with Section to clock in the Layout view. '
+            + 'The Layout view draws what is left out in pale colors.',
         instead_of: 'part, piece of a paste',
     },
     {

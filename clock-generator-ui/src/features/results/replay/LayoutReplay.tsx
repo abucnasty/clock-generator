@@ -466,15 +466,15 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
                         flexShrink: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75, px: 1.15, py: 0.5,
                         bgcolor: 'var(--studio-panel)', borderBottom: '1px solid var(--studio-edge)',
                     }}>
-                        <ToggleButtonGroup size="small" exclusive value={filter} aria-label="Replay overlay filter" data-replay-filters=""
+                        <ToggleButtonGroup data-view-tabs="" size="small" exclusive value={filter} aria-label="Replay overlay filter" data-replay-filters=""
                             onChange={(_, next: ReplayFilter | null) => { if (next) setFilter(next); }}
                             sx={{ flexWrap: 'wrap', '& .MuiToggleButton-root': { py: 0.15, px: 0.85, fontSize: 11.5, lineHeight: 1.35, textTransform: 'none' } }}>
                             {FILTER_OPTIONS.map(opt => <ToggleButton key={opt.value} value={opt.value}>{opt.label}</ToggleButton>)}
                         </ToggleButtonGroup>
                         <MessageSlot active={fullscreen} in_bar overlay />
                         <Box sx={{ ml: 'auto', display: 'inline-flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
-                            <Button size="small" variant="outlined" color="inherit" onClick={() => setLegendOpen(true)} data-replay-legend-button=""
-                                sx={{ py: 0.15, px: 0.9, fontSize: 11.5, fontWeight: 600, borderColor: 'var(--studio-control)', color: 'var(--studio-text)' }}>
+                            <Button size="small" variant="text" color="inherit" onClick={() => setLegendOpen(true)} data-replay-legend-button=""
+                                sx={{ py: 0.15, px: 0.9, fontSize: 13, textTransform: 'none', fontWeight: 600, color: 'var(--studio-label)' }}>
                                 Legend
                             </Button>
                             <Tooltip title={fullscreen ? 'Exit full screen (Esc)' : 'Full screen'} disableInteractive>
@@ -483,7 +483,7 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
                                     aria-pressed={fullscreen}
                                     data-replay-fullscreen-button=""
                                     onClick={() => { if (fullscreen) exitFullscreen(true); else enterFullscreen(); }}
-                                    sx={{ p: 0.35, border: '1px solid var(--studio-control)', borderRadius: '4px', color: 'var(--studio-text)', '& svg': { fontSize: 17 } }}>
+                                    sx={{ p: 0.5, color: 'var(--studio-label)', '& svg': { fontSize: 17 } }}>
                                     {fullscreen ? <FullscreenExit /> : <Fullscreen />}
                                 </IconButton>
                             </Tooltip>
@@ -543,9 +543,9 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
                         onClick={() => jumpTransfer(-1)} sx={{ p: 0.35, color: 'var(--studio-label)' }}><FastRewind sx={{ fontSize: 18 }} /></IconButton></span></Tooltip>
                     <Tooltip title="Step back one tick (←)" disableInteractive><span><IconButton size="small" aria-label="Step back one tick" disabled={no_playback}
                         onClick={() => playback.step(-1)} sx={{ p: 0.35, color: 'var(--studio-label)' }}><SkipPrevious sx={{ fontSize: 18 }} /></IconButton></span></Tooltip>
-                    <Button ref={setPlayButton} size="small" variant="contained" color="success" disabled={no_playback} data-replay-play=""
+                    <Button ref={setPlayButton} size="small" variant="outlined" color="inherit" disabled={no_playback} data-replay-play=""
                         startIcon={playback.playing ? <Pause sx={{ fontSize: 16 }} /> : <PlayArrow sx={{ fontSize: 16 }} />}
-                        onClick={togglePlayPreservingFocus} sx={{ minWidth: 78, py: 0.25, px: 1, fontWeight: 700, fontSize: 12 }}>
+                        onClick={togglePlayPreservingFocus} sx={{ minWidth: 78, textTransform: 'none', py: 0.25, px: 1, fontWeight: 700, fontSize: 12 }}>
                         {playback.playing ? 'Pause' : 'Play'}
                     </Button>
                     <Tooltip title="Step forward one tick (→)" disableInteractive><span><IconButton size="small" aria-label="Step forward one tick" disabled={no_playback}
