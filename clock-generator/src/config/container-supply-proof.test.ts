@@ -231,7 +231,7 @@ describe("container supply proof: review 4 reproductions and import/Check agreem
 
             return [...first, ...rings].map((id): UnsourcedContainer => {
                 const node = nodes.get(id)!;
-                if (node.kind === "nothing") return { id, kind: "nothing" };
+                if (node.kind !== "sourced") return { id, kind: "nothing" };
                 if (node.accepts.size === 0) return { id, kind: "sourced", reason: "closed-slots" };
                 if (run2.get(id)!.size > 0) {
                     const feeders = edges.filter(e => {
@@ -313,19 +313,19 @@ describe("container supply proof: review 4 reproductions and import/Check agreem
                 // Filter: none (all U), whitelist (subset of A,B,C — never OTHER), or blacklist (all U minus subset of A,B,C — always OTHER).
                 const filter_roll = nextInt(3);
                 let oracle_lets: Set<string>;
-                let fn_lets: ((item: ItemRef) => boolean) | undefined;
+                let fnLets: ((item: ItemRef) => boolean) | undefined;
                 if (filter_roll === 0) {
                     oracle_lets = new Set(UNIVERSE.map(keyOf));
                 } else if (filter_roll === 1) {
                     const wl = randomSubset([A, B, C]);
                     const wl_keys = new Set(wl.map(keyOf));
                     oracle_lets = wl.length === 0 ? new Set(UNIVERSE.map(keyOf)) : wl_keys;
-                    fn_lets = wl.length === 0 ? undefined : item => wl_keys.has(keyOf(item));
+                    fnLets = wl.length === 0 ? undefined : item => wl_keys.has(keyOf(item));
                 } else {
                     const bl = randomSubset([A, B, C]);
                     const bl_keys = new Set(bl.map(keyOf));
                     oracle_lets = new Set(UNIVERSE.map(keyOf).filter(k => !bl_keys.has(k)));
-                    fn_lets = bl.length === 0 ? undefined : item => !bl_keys.has(keyOf(item));
+                    fnLets = bl.length === 0 ? undefined : item => !bl_keys.has(keyOf(item));
                 }
 
                 oracle_edges.push({ from, to, brings: oracle_brings, lets: oracle_lets, simulated, source_entity });
@@ -333,7 +333,7 @@ describe("container supply proof: review 4 reproductions and import/Check agreem
                     from,
                     to,
                     ...(brings_items !== undefined && { brings: brings_items }),
-                    ...(fn_lets !== undefined && { lets: fn_lets }),
+                    ...(fnLets !== undefined && { lets: fnLets }),
                     ...(!simulated && { simulated: false }),
                     ...(source_entity !== undefined && { source_entity }),
                 });
