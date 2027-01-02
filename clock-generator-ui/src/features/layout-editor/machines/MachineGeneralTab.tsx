@@ -10,6 +10,7 @@ import { QualityField } from '@/controls/QualityBadge';
 import { hasAutomaticFuel, useConfigurationState, useMachineRowFuels } from '@/features/configuration';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { useGameNames } from '@/hooks/useGameNames';
+import { FOUND_IN_BLUEPRINT } from '@/utils/blueprintPaste';
 import type { MachineFormData } from '@/utils/configForm/formData';
 import { machineRecipeElementId } from '@/utils/firstProblem';
 import { craftingMachineOf } from '@/utils/machinePrototype';
@@ -19,7 +20,7 @@ import type { EntityOf } from '../model/entities';
 import { shownMachineOf } from '../model/entityShown';
 import { overridesOf } from '../model/overrides';
 import { calculatedValueOf, calculatedValueOr } from '../model/resolved';
-import { recipeEdit, stateEdit } from '../model/statements';
+import { circuitRecipeEdit, recipeEdit, stateEdit } from '../model/statements';
 import { OverrideField, UsedForTheClock } from '../OverrideField';
 import { SetpointWarningSlot } from './SetpointWarningSlot';
 
@@ -44,6 +45,7 @@ export function MachineGeneralTab({ entity }: { entity: EntityOf<'machine'> }) {
 
     const { prototype, quality, stated } = entity;
     const circuit_options = facts.circuit_recipes.get(entity.entity_number);
+    const circuit_blueprint_recipe = facts.circuit_blueprint_recipes?.get(entity.entity_number);
     const is_circuit_recipe = circuit_options !== undefined || facts.blockers.missing_circuit_recipes.includes(entity.entity_number);
     const stated_fuel = stated.fuel;
     const needs_auto_fuel = is_burner && stated_fuel === undefined && row !== null && hasAutomaticFuel(row, crafting_machines);
@@ -62,12 +64,9 @@ export function MachineGeneralTab({ entity }: { entity: EntityOf<'machine'> }) {
     }), [entity.id, entity.key, prototype, quality, recipe, row?.productivity, row?.crafting_speed, stated_fuel]);
 
     const chooseRecipe = (next: MachineFormData['recipe']) => {
-        if (is_circuit_recipe) {
-            edit(stateEdit([entity.entity_number], { recipe: next ?? undefined }));
-            return;
-        }
         const output = next === null ? undefined : getRecipeInfo(next)?.output;
-        edit(recipeEdit(entity.entity_number, next, output?.kind === 'output' ? output.item : null));
+        const makes = output?.kind === 'output' ? output.item : null;
+        edit(is_circuit_recipe ? circuitRecipeEdit(entity.entity_number, next, makes) : recipeEdit(entity.entity_number, next, makes));
     };
 
     const choosePrototype = (next: string) => {
@@ -96,6 +95,7 @@ export function MachineGeneralTab({ entity }: { entity: EntityOf<'machine'> }) {
             <ItemPickerField kind="recipe" label="Recipe" input_aria_label="Recipe"
                 input_id={entity.id === null ? undefined : machineRecipeElementId(entity.id)}
                 options={circuit_options && circuit_options.length > 0 ? [...circuit_options] : recipe_names}
+                priority={circuit_blueprint_recipe !== undefined ? { label: FOUND_IN_BLUEPRINT, items: [circuit_blueprint_recipe] } : undefined}
                 value={recipe} allow_custom onChange={chooseRecipe} />
             <Typography variant="caption" color="textSecondary">A circuit sets this machine&apos;s recipe.</Typography>
         </Box> : <MachineRecipeField machine={machine_for_fields} recipe_names={recipe_names}

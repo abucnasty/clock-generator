@@ -4,7 +4,7 @@
  * is on one tile, and only the placed belts tell for which belt it is.
  */
 import type { FactorioData } from "../data/factorio-data-types";
-import { isRecipeRef } from "../data/item-ref";
+import { isItemQuality, isRecipeRef } from "../data/item-ref";
 import { machineCanMake } from "../entities/machine/machine-rule";
 import { assembleWhole, chosenPartOf, type AssembledWhole, type BuildContext, type BuildSource } from "../import/assemble";
 import { geometryDataOf, Notes, own, worldDataOf } from "../import/assemble-data";
@@ -30,18 +30,25 @@ function withRecipes(admitted: readonly BuildEntity[], circuit_recipes: CircuitR
         const fixed_recipe = machine_entity.recipe ? undefined : own(data.crafting_machine, machine_entity.prototype)?.fixed_recipe;
         const entity = fixed_recipe === undefined ? machine_entity : { ...machine_entity, recipe: fixed_recipe };
         // Model only the explicit choice. Never read a live circuit value as a fixed recipe.
-        if (!entity.circuit_set?.recipe?.wired || entity.recipe) return entity;
-        const machine = data.crafting_machine[entity.prototype];
-        if (machine?.type !== "assembling-machine") return entity;
+        if (!entity.circuit_set?.recipe?.wired) return entity;
+        const machine = own(data.crafting_machine, entity.prototype);
+        if (machine?.type !== "assembling-machine" || machine.fixed_recipe) return entity;
         let options = options_by_machine.get(entity.prototype);
         if (!options) {
             options = Object.values(data.recipe)
-                .filter(recipe => !recipe.hidden && (!machine.fixed_recipe || machine.fixed_recipe === recipe.name)
+                .filter(recipe => !recipe.hidden
                     && Array.isArray(recipe.categories) && machineCanMake(machine, recipe.categories))
                 .map(recipe => recipe.name);
             options_by_machine.set(entity.prototype, options);
         }
-        recipe_choices.push({ entity_number: entity.entity_number, options });
+        const bp_name = machine_entity.recipe;
+        const bp_valid = bp_name !== undefined && options.includes(bp_name);
+        const bp_quality = bp_valid && data.recipe[bp_name].allow_quality !== false && isItemQuality(machine_entity.recipe_quality)
+            ? machine_entity.recipe_quality
+            : "normal";
+        const blueprint_recipe = bp_valid ? { name: bp_name, quality: bp_quality } : undefined;
+        const offered = bp_valid ? [bp_name, ...options.filter(name => name !== bp_name)] : options;
+        recipe_choices.push({ entity_number: entity.entity_number, options: offered, ...(blueprint_recipe && { blueprint_recipe }) });
         const chosen = circuit_recipes?.[entity.entity_number];
         if (!isRecipeRef(chosen) || !options.includes(chosen.name)
             || (chosen.quality !== "normal" && data.recipe[chosen.name].allow_quality === false)) return entity;

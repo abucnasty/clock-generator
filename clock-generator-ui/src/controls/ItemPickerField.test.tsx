@@ -189,6 +189,29 @@ describe('the labelled suggestions', () => {
         await user.click(screen.getByRole('button', { name: 'Ingredient, Belt 1, lane 1' }));
         expect(within(screen.getByRole('dialog')).getByRole('tab', { name: 'Suggested items' })).toBeDefined();
     });
+
+    it('uses recipe labels for recipe suggestions and a recipe picker priority tab', async () => {
+        const recipe_names = names(game_names.item, { 'casting-iron-gear-wheel': 'Casting iron gear wheel' });
+        const offered = [{ name: 'casting-iron-gear-wheel', quality: 'normal' as const }];
+        const onPick = vi.fn();
+        const { container, user } = show(<>
+            <ItemPickerSuggestions labelled recipe options={offered} value={null} onChange={onPick} />
+            <ItemPickerField kind="recipe" label="Machine 1 recipe" input_aria_label="Machine 1 recipe" value={null}
+                options={['casting-iron-gear-wheel', 'iron-gear-wheel']}
+                priority={{ label: 'Found in the blueprint', items: offered }} onChange={onPick} />
+        </>, { names: recipe_names });
+        const suggestion = within(container).getByRole('button', { name: 'Casting iron gear wheel' });
+        expect(suggestion.textContent).toContain('Casting iron gear wheel');
+        await user.click(suggestion);
+        expect(onPick).toHaveBeenCalledWith(offered[0]);
+
+        await user.click(screen.getByRole('button', { name: 'Machine 1 recipe' }));
+        const dialog = screen.getByRole('dialog');
+        const first_tab = within(dialog).getAllByRole('tab')[0];
+        expect(first_tab.getAttribute('aria-label')).toBe('Found in the blueprint');
+        expect(first_tab.getAttribute('aria-selected')).toBe('true');
+        expect(within(dialog).getByRole('button', { name: 'Casting iron gear wheel' })).toBeDefined();
+    });
 });
 
 it('draws no empty group of labelled suggestions', () => {

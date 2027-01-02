@@ -70,14 +70,48 @@ describe("a machine whose recipe a circuit sets, with no wire", () => {
 });
 
 describe("a machine whose recipe a circuit wire sets", () => {
-    it("is left out, noted with the reason, and not counted as a machine read", () => {
+    it("is left out, noted with the reason, asked as missing, and not counted as a machine read", () => {
         const build = run(wired(BOTH));
         expect(build.machines.map(m => m.recipe.name)).toEqual(["engine-unit"]);
         expect([rowOf(build, 1), rowOf(build, 2)]).toEqual([undefined, undefined]);
         expect(notedAs(build, "circuit:wired-recipe")).toEqual([1, 2]);
         expect(notedAs(build, "circuit:recipe")).toEqual([]);
-        expect(build.missing_circuit_recipes).toBeUndefined();
+        expect(build.missing_circuit_recipes).toEqual([1, 2]);
+        expect(build.circuit_recipe_choices?.map(row => row.entity_number)).toEqual([1, 2]);
+        expect(build.circuit_recipe_choices?.[0].options[0]).toBe("casting-iron-gear-wheel");
+        expect(build.circuit_recipe_choices?.[0].blueprint_recipe).toEqual(recipeRef("casting-iron-gear-wheel"));
+        expect(build.circuit_recipe_choices?.[1].options[0]).toBe("casting-steel");
+        expect(build.circuit_recipe_choices?.[1].blueprint_recipe).toEqual(recipeRef("casting-steel"));
         expect(machinesRead(build)).toBe(1);
+    });
+    it("uses an explicit compatible recipe for a wired machine that also has a saved blueprint recipe", () => {
+        const gears = recipeRef("casting-iron-gear-wheel");
+        const steel = recipeRef("casting-steel");
+        const answered = run(wired(BOTH), { circuit_recipes: { 1: gears, 2: steel } });
+        expect(answered.missing_circuit_recipes).toBeUndefined();
+        expect(answered.machines.map(m => m.recipe.name).sort()).toEqual(["casting-iron-gear-wheel", "casting-steel", "engine-unit"]);
+        expect(notedAs(answered, "circuit:wired-recipe")).toEqual([]);
+        const swapped = run(wired(BOTH), { circuit_recipes: { 1: steel, 2: steel } });
+        expect(swapped.missing_circuit_recipes).toBeUndefined();
+        expect(swapped.machines.filter(m => m.recipe.name === "casting-steel")).toHaveLength(2);
+    });
+    it("preserves allowed blueprint recipe quality and omits incompatible blueprint recipes from the offered choice", () => {
+        const base = mock();
+        const entities = base.blueprint.entities as (Entity & { name: string; recipe?: string; recipe_quality?: string; control_behavior?: { set_recipe?: boolean } })[];
+        // foundry 1 is switched to a chemical plant with a no-quality recipe, foundry 2 has an incompatible recipe, assembler 31 is wired with rare engine-unit
+        const chem = entities.find(e => e.entity_number === 1)!;
+        chem.name = "chemical-plant";
+        chem.recipe = "lubricant";
+        chem.recipe_quality = "rare";
+        entities.find(e => e.entity_number === 2)!.recipe = "iron-gear-wheel";
+        const assembler = entities.find(e => e.entity_number === 31)!;
+        assembler.recipe_quality = "rare";
+        assembler.control_behavior = { set_recipe: true };
+        const build = run(wired([...BOTH, [40, 1, 31, 1]], base));
+        expect(build.missing_circuit_recipes).toEqual([1, 2, 31]);
+        expect(build.circuit_recipe_choices?.find(c => c.entity_number === 1)?.blueprint_recipe).toEqual(recipeRef("lubricant", "normal"));
+        expect(build.circuit_recipe_choices?.find(c => c.entity_number === 2)?.blueprint_recipe).toBeUndefined();
+        expect(build.circuit_recipe_choices?.find(c => c.entity_number === 31)?.blueprint_recipe).toEqual(recipeRef("engine-unit", "rare"));
     });
     it("asks no question about the lane only it drops on", () => {
         expect(run(wired(BOTH, without([30, 31]))).questions).toEqual([]);

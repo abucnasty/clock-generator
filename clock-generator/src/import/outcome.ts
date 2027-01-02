@@ -21,7 +21,7 @@ export interface ImportInputs {
     research: ImportResearch;
     /** The answers so far, by question key; an answer to a key that is not asked is ignored */
     answers: Readonly<Record<string, string | ItemRef | null>>;
-    /** Fixed recipes chosen for wired machines without a stored recipe, by blueprint entity number. */
+    /** Fixed recipes chosen for wired recipe-setting machines, by blueprint entity number. */
     circuit_recipes?: Readonly<Record<number, RecipeRef | null>>;
     /** Edits to circuit-set filters by blueprint entity number. An empty list uses automatic filtering. */
     inserterFilters?: Readonly<Record<number, readonly ItemRef[]>>;
@@ -622,10 +622,10 @@ export interface ImportBuild {
     paste_causes: PasteCause[];
     /** Stated values that contradict what the blueprint proves; absent when there are none. */
     stated_contradictions?: StatedContradiction[];
-    /** Blueprint entity numbers of wired recipe-setting machines with no stored recipe, across the whole paste. */
+    /** Blueprint entity numbers of wired recipe-setting machines without a chosen recipe, across the whole paste. */
     missing_circuit_recipes?: number[];
     /** Whole-paste choices stay editable after an answer or a change of section. */
-    circuit_recipe_choices?: { entity_number: number; options: string[] }[];
+    circuit_recipe_choices?: { entity_number: number; options: string[]; blueprint_recipe?: RecipeRef }[];
     /** Requester chests whose affected routes cannot be modelled in this selection. */
     requester_blockers?: RequesterBlocker[];
     /** Rocket silos of this selection whose cargo the build cannot load, by entity number; absent where there is none */

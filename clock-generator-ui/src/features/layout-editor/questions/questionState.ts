@@ -1,4 +1,4 @@
-import { entityLabel, type ItemRef } from 'clock-generator/light';
+import { entityLabel, type ItemRef, type RecipeRef } from 'clock-generator/light';
 import type { ImportNote } from 'clock-generator/browser';
 import {
     circuitFilterCheck, circuitsRemovedText, duplicateNoteText, GROUPED_NOTE, noteText, notReadText, otherLanesText,
@@ -23,6 +23,7 @@ interface CircuitRecipeQuestion {
     entity_number: number;
     label: string;
     options: readonly string[];
+    blueprint_recipe?: RecipeRef;
     blocks: true;
 }
 
@@ -71,12 +72,14 @@ export function allQuestionsOf(facts: BuildFacts, entityOf: (n: number) => Edito
     if (facts.read_state === 'failed' || facts.read_state === 'refused' || facts.read_state === 'problem') return [];
     const circuit: CircuitRecipeQuestion[] = facts.blockers.missing_circuit_recipes.map(entity_number => {
         const entity = entityOf(entity_number);
+        const blueprint_recipe = facts.circuit_blueprint_recipes?.get(entity_number);
         return {
             kind: 'circuit-recipe',
             key: `circuit-recipe:${entity_number}`,
             entity_number,
             label: entity?.label ?? entityLabel('machine', entity_number),
             options: facts.circuit_recipes.get(entity_number) ?? [],
+            ...(blueprint_recipe !== undefined && { blueprint_recipe }),
             blocks: true,
         };
     });

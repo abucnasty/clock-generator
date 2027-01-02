@@ -446,7 +446,7 @@ export function assemble(
     // ------------------------------------------------ the crafting machines that get no row: one note each, with the first reason that holds
     const not_clocked = notClockedOf(world, build_entities, flows, ids);
     const missing_circuit_recipes = cut === undefined
-        ? not_clocked.filter(m => m.code === "circuit:wired-recipe" && !ofKind(entity_of.get(m.entity_number), "machine")?.recipe).map(m => m.entity_number)
+        ? not_clocked.filter(m => m.code === "circuit:wired-recipe" && own(data.crafting_machine, m.name)?.type === "assembling-machine" && !own(data.crafting_machine, m.name)?.fixed_recipe).map(m => m.entity_number)
         : [];
     for (const { entity_number, code } of not_clocked) {
         for (const other of NOT_CLOCKED_CODES) if (other !== code) notes.remove(other, entity_number);

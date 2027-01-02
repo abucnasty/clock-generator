@@ -1355,3 +1355,52 @@ it('re-waits on a late coverage query when Generate is pressed without asking tw
         err.mockRestore();
     }
 });
+
+it('asks the circuit-recipe question with the blueprint recipe offered first when a pasted machine has both a recipe and wired set_recipe', async () => {
+    const bp = {
+        blueprint: {
+            item: 'blueprint',
+            version: 562949958139904,
+            entities: [
+                at(1, 'assembling-machine-3', 1.5, 1.5, { recipe: 'copper-cable', control_behavior: { set_recipe: true } }),
+                at(2, 'bulk-inserter', 1.5, -0.5, { direction: 0 }),
+                at(3, 'infinity-chest', 1.5, -1.5, { infinity_settings: { filters: [{ index: 1, name: 'copper-plate', quality: 'normal', count: 100, mode: 'exactly' }], remove_unfiltered_items: false } }),
+                at(4, 'bulk-inserter', 1.5, 3.5, { direction: 0 }),
+                at(5, 'infinity-chest', 1.5, 4.5, { infinity_settings: { filters: [], remove_unfiltered_items: true } }),
+                at(6, 'constant-combinator', 5.5, 1.5),
+            ],
+            wires: [[1, 1, 6, 1]],
+        },
+    };
+    const blueprint_text = `0${deflateSync(Buffer.from(JSON.stringify(bp))).toString('base64')}`;
+    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(blueprint_text);
+
+    await openPage();
+    await click(header().getByText('Paste from Factorio'));
+
+    // Opens with the existing circuit-recipe question, never "The build is not complete" and never takes the recipe silently
+    await waitFor(() => expect(questionEl('circuit-recipe:')).not.toBeNull(), SLOW);
+    expect(issuesBox()?.textContent).not.toContain('The build is not complete');
+    expect(generateButton().disabled).toBe(true);
+    const card = questionEl('circuit-recipe:')!;
+    expect(within(card).getByRole('button', { name: 'Machine 1' })).toBeDefined();
+    expect(card.textContent).toContain('The circuit sets this machine’s recipe in game. Choose a fixed recipe for the clock.');
+    // The blueprint's recipe is offered first as an immediate suggestion and in the picker's first tab
+    const offered_button = within(card).getByRole('button', { name: 'Copper cable' });
+    await click(within(card).getByRole('button', { name: /Machine 1 recipe/i }));
+    const dialog = await waitFor(() => screen.getByRole('dialog', { name: /Choose a recipe for Machine 1 recipe/i }), SLOW);
+    const tabs = within(dialog).getAllByRole('tab');
+    expect(tabs[0].getAttribute('aria-label')).toBe('Found in the blueprint');
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(within(dialog).getByRole('button', { name: 'Copper cable' })).toBeDefined();
+    await click(within(dialog).getByRole('button', { name: 'Cancel recipe selection' }));
+
+    // Clicking the offered blueprint recipe answers the question and turns Generate on
+    await click(offered_button);
+    await waitFor(() => expect(questionEl('circuit-recipe:')).toBeNull(), SLOW);
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+    expect(saved().entities.find(entity => entity.entity_number === 1)).toMatchObject({
+        recipe: 'copper-cable',
+        circuit_set: { recipe: { name: 'copper-cable', quality: 'normal' } },
+    });
+});

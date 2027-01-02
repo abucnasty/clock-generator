@@ -172,12 +172,12 @@ function withInventory(record: StatedRecord, part: Partial<Inventory>): Change {
 const RULES: { readonly [Name in Field]: FieldRule<Name> } = {
     recipe: {
         read: record => {
-            if (record.recipe === undefined) return beside('recipe').read(record);
+            if (record.circuit_set?.recipe !== undefined) return beside('recipe').read(record);
+            if (record.recipe === undefined) return undefined;
             const quality = record.recipe_quality ?? 'normal';
             return isItemQuality(quality) ? { name: record.recipe, quality } : undefined;
         },
-        // beside a recipe of the blueprint a circuit's cannot be chosen: the edit of the blueprint says so
-        write: (value, { recipe, circuit_set }) => circuit_set?.recipe !== undefined && (recipe === undefined || value === undefined) ? { additions: { recipe: value } }
+        write: (value, { circuit_set }) => circuit_set?.recipe !== undefined ? { additions: { recipe: value } }
             : { values: { recipe: value?.name, recipe_quality: qualityOf(value?.quality) } },
     },
     fuel: besideItem('fuel'),
@@ -336,10 +336,23 @@ export function stateEdit(entity_numbers: readonly number[], patch: StatedPatch)
 
 /**
  * States the recipe of a machine in its blueprint, and in the same step the item of a setpoint that has none yet: `makes` is
- * what the recipe gives. It is refused where a circuit sets the recipe, and `stateEdit` states the choice for that one.
+ * what the recipe gives. It is refused where a circuit sets the recipe, and `circuitRecipeEdit` states the choice for that one.
  */
 export function recipeEdit(entity_number: number, recipe: RecipeRef | null, makes: ItemRef | null): LayoutEdit {
     const set = setValues([entity_number], { recipe: recipe?.name, recipe_quality: qualityOf(recipe?.quality) });
+    return (build, data, placed) => {
+        const outcome = set(build, data, placed);
+        if (outcome.kind !== 'edited' || outcome.build.setpoint.item !== null || makes === null) return outcome;
+        return { ...outcome, build: { ...outcome.build, setpoint: { ...outcome.build.setpoint, item: makes } } };
+    };
+}
+
+/**
+ * States the recipe chosen for a circuit-set machine, and in the same step the item of a setpoint that has none yet: `makes` is
+ * what the recipe gives.
+ */
+export function circuitRecipeEdit(entity_number: number, recipe: RecipeRef | null, makes: ItemRef | null): LayoutEdit {
+    const set = stateEdit([entity_number], { recipe: recipe ?? undefined });
     return (build, data, placed) => {
         const outcome = set(build, data, placed);
         if (outcome.kind !== 'edited' || outcome.build.setpoint.item !== null || makes === null) return outcome;

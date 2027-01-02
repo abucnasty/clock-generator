@@ -47,6 +47,7 @@ describe("a paste with circuits", () => {
         ["a recipe that is not chosen", wiredFoundries(), {}, no_wire],
         ["a recipe that the user chose", wiredFoundries(), { circuit_recipes: { 1: recipeRef("casting-steel") } }, no_wire],
         ["a recipe where the blueprint has one too", changed(wiredFoundries(), { 1: { recipe: "casting-iron" } }), {}, no_wire],
+        ["a recipe that the user chose where the blueprint has one too", changed(wiredFoundries(), { 1: { recipe: "casting-iron" } }), { circuit_recipes: { 1: recipeRef("casting-steel") } }, no_wire],
         ["filters", filtered, {}],
         ["filters that the user cleared", filtered, { inserterFilters: { 12: [] } }],
         ["filters that the user chose", filtered, { inserterFilters: { 12: [itemRef("iron-plate")] } }],
