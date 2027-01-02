@@ -1,4 +1,4 @@
-import { entityLabel, type ItemRef } from 'clock-generator/light';
+import { entityLabel, type ItemRef, type RecipeRef } from 'clock-generator/light';
 import type { ImportNote } from 'clock-generator/browser';
 import {
     circuitFilterCheck, circuitsRemovedText, duplicateNoteText, GROUPED_NOTE, noteText, notReadText, otherLanesText,
@@ -23,6 +23,7 @@ interface CircuitRecipeQuestion {
     entity_number: number;
     label: string;
     options: readonly string[];
+    blueprint_recipe?: RecipeRef;
     blocks: true;
 }
 
@@ -71,12 +72,14 @@ export function allQuestionsOf(facts: BuildFacts, entityOf: (n: number) => Edito
     if (facts.read_state === 'failed' || facts.read_state === 'refused' || facts.read_state === 'problem') return [];
     const circuit: CircuitRecipeQuestion[] = facts.blockers.missing_circuit_recipes.map(entity_number => {
         const entity = entityOf(entity_number);
+        const blueprint_recipe = facts.circuit_blueprint_recipes?.get(entity_number);
         return {
             kind: 'circuit-recipe',
             key: `circuit-recipe:${entity_number}`,
             entity_number,
             label: entity?.label ?? entityLabel('machine', entity_number),
             options: facts.circuit_recipes.get(entity_number) ?? [],
+            ...(blueprint_recipe !== undefined && { blueprint_recipe }),
             blocks: true,
         };
     });
@@ -342,11 +345,12 @@ export function collectIssues({ entities, entityOf, facts, build_state, validati
         });
     }
 
+    const surfaced_problem_keys = new Set(problems.map(problem => problem.key));
     const row_by_number = new Map((facts.note_context?.entities ?? []).map(entry => [entry.entity_number, entry.row]));
     const lane_ends_shown = new Set<string>();
     for (const [index, note] of facts.notes.entries()) {
         const entity = note.entity_number === 0 ? null : entityOf(note.entity_number);
-        if (note.code === GROUPED_NOTE || note.code === 'circuit:removed' || (note.code === 'circuit:filters' && entity?.kind === 'inserter') || NO_RECIPE_CODES.has(note.code) || GROUND_CODES[note.code] !== undefined) continue;
+        if (note.code === GROUPED_NOTE || note.code === 'circuit:removed' || (note.code === 'circuit:filters' && entity?.kind === 'inserter') || NO_RECIPE_CODES.has(note.code) || GROUND_CODES[note.code] !== undefined || surfaced_problem_keys.has(`note:${note.code}:${note.entity_number}`)) continue;
         if (note.entity_number !== 0 && entity === null && note.duplicate === undefined) continue;
         if (note.duplicate !== undefined) {
             const { summary, dropped } = duplicateNoteText(note.entity_number, note.duplicate, id => itemLabel(id));

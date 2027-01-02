@@ -27,8 +27,5 @@ export const MACHINE = recordKind({
         fuel: StatedItemSchema,
         overrides: strictObject({ crafting_speed, productivity, energy_consumption_bonus }).partial(),
     },
-}, ({ entity_number, recipe, circuit_set }) => recipe !== undefined && circuit_set?.recipe != null
-    // no clock is calculated with either of the two, so an answer would do nothing
-    ? { path: ["circuit_set", "recipe"], reason: `A circuit sets the recipe of entity ${entity_number}, and its blueprint has a recipe too. The build cannot state one more recipe for it.` }
-    : undefined);
+});
 export type MachineRecord = RecordOfKind<typeof MACHINE>;

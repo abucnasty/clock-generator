@@ -178,7 +178,7 @@ export function FilterItemPicker({ anchor, label, title, initial_item, initial_q
                 </Typography>
                 <Box role="group" aria-label={words.title} sx={{ mt: 1.5, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(36px, 1fr))', gap: 0.5, maxHeight: 'min(250px, max(72px, calc(100dvh - 310px)))', overflowY: 'auto', p: 0.5, bgcolor: 'action.hover' }}>
                     {shown_entries
-                        ? shown_entries.map((entry, index) => tile(String(index), entry, itemLabel(entry), item === entry.name && quality === entry.quality,
+                        ? shown_entries.map((entry, index) => tile(String(index), entry, labelOf(entry), item === entry.name && quality === entry.quality,
                             () => { setItem(entry.name); setQuality(entry.quality); }))
                         : shown_rows.map((row, index) => <Fragment key={index}>
                             {index > 0 && <Box aria-hidden sx={{ gridColumn: '1 / -1', height: 6 }} />}

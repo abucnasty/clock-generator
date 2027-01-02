@@ -51,9 +51,6 @@ function problemOf(record: EntityRecord, field: Field, value: unknown): EditRefu
     const { entity_number, kind } = record;
     const taker = TAKERS[field][kind];
     if (taker === undefined) return refused("not-a-setting", [entity_number]);
-    if (field === "recipe" && value !== null && "recipe" in record && record.recipe !== undefined) {
-        return refused("not-a-setting", [entity_number], { reason: "A circuit sets the recipe of this machine, and the machine has one of its own too. Clear one of the two in the game and paste the build again." });
-    }
     const taken = taker(value);
     if (taken === undefined) return refused("wrong-value", [entity_number], ADVICE[field] === undefined ? {} : { reason: ADVICE[field] });
     if (field === "enable_control" && kind === "drill" && handValueOf(taken as EnableControlOverrideConfig) !== undefined) {

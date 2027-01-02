@@ -104,9 +104,9 @@ describe("a stored machine", () => {
         expect(refusalOf({ circuit_set: { recipe: { name: "pipe" } } })).toMatchObject({ reason: "The build does not have the field entities.3.circuit_set.recipe.quality." });
     });
 
-    it("refuses a recipe for a circuit where the blueprint saved one", () => {
-        expect(refusalOf({ recipe: "iron-gear-wheel", circuit_set: { recipe: gear } })).toEqual({ kind: "refused", path: "entities.3.circuit_set.recipe",
-            reason: "A circuit sets the recipe of entity 5, and its blueprint has a recipe too. The build cannot state one more recipe for it." });
+    it("accepts a recipe chosen for a circuit alongside a blueprint recipe", () => {
+        const record: MachineRecord = { ...stored, kind: "machine", recipe: "iron-gear-wheel", circuit_set: { recipe: gear } };
+        expect(readRecord(MACHINE, record)).toEqual({ kind: "record", record });
     });
 
     it.each([

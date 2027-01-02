@@ -172,12 +172,12 @@ function withInventory(record: StatedRecord, part: Partial<Inventory>): Change {
 const RULES: { readonly [Name in Field]: FieldRule<Name> } = {
     recipe: {
         read: record => {
-            if (record.recipe === undefined) return beside('recipe').read(record);
+            if (record.circuit_set?.recipe !== undefined) return beside('recipe').read(record);
+            if (record.recipe === undefined) return undefined;
             const quality = record.recipe_quality ?? 'normal';
             return isItemQuality(quality) ? { name: record.recipe, quality } : undefined;
         },
-        // beside a recipe of the blueprint a circuit's cannot be chosen: the edit of the blueprint says so
-        write: (value, { recipe, circuit_set }) => circuit_set?.recipe !== undefined && (recipe === undefined || value === undefined) ? { additions: { recipe: value } }
+        write: (value, { circuit_set }) => circuit_set?.recipe !== undefined ? { additions: { recipe: value } }
             : { values: { recipe: value?.name, recipe_quality: qualityOf(value?.quality) } },
     },
     fuel: besideItem('fuel'),

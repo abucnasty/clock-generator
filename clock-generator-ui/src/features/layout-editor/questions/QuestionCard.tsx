@@ -1,5 +1,5 @@
 import { Box, Button, Typography } from '@mui/material';
-import { isItemRef, OUTPUT_END_ANSWERS, type ItemRef, type LayoutEdit, type OutputEndAnswer } from 'clock-generator/light';
+import { isItemRef, OUTPUT_END_ANSWERS, type ItemRef, type LayoutEdit, type OutputEndAnswer, type RecipeRef } from 'clock-generator/light';
 import { ConfirmationChoiceField, LaneRateField, LaneSharingField } from '@/components/LaneFactFields';
 import { GameName } from '@/controls/GameName';
 import { ItemPickerField, ItemPickerSuggestions } from '@/controls/ItemPickerField';
@@ -112,13 +112,19 @@ function QuestionControls({ question, title, item_names, mined_item_names, onAns
     if (question.kind === 'circuit-recipe') {
         const entity = editor.entityOf(question.entity_number);
         const value = entity?.kind === 'machine' ? entity.stated.recipe ?? null : null;
-        return <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+        const suggested = question.blueprint_recipe !== undefined && question.options.includes(question.blueprint_recipe.name)
+            ? [question.blueprint_recipe]
+            : [];
+        const answerRecipe = (recipe: RecipeRef) => onAnswer(stateEdit([question.entity_number], { recipe }));
+        return <Box sx={{ display: 'flex', flexDirection: 'column', gap: suggested.length > 0 ? 1 : 0.5 }}>
             <Typography variant="caption" color="textSecondary">
                 The circuit sets this machine’s recipe in game. Choose a fixed recipe for the clock.
             </Typography>
+            {suggested.length > 0 && <ItemPickerSuggestions labelled recipe options={suggested} value={value} onChange={answerRecipe} />}
             <ItemPickerField kind="recipe" label={title} input_aria_label={title} options={question.options}
+                priority={suggested.length > 0 ? { label: FOUND_IN_BLUEPRINT, items: suggested } : undefined}
                 value={value} sx={{ width: '100%', maxWidth: 320 }}
-                onChange={recipe => { if (recipe !== null) onAnswer(stateEdit([question.entity_number], { recipe })); }} />
+                onChange={recipe => { if (recipe !== null) answerRecipe(recipe); }} />
         </Box>;
     }
 
