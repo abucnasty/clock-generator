@@ -97,7 +97,7 @@ export function chosenPartOf(assembled: AssembledWhole, inputs: ImportInputs, da
     const assembleCut = (kept: ImportUnit[], product?: ItemRef, discovering_products = false) => {
         const { blocking: missing_circuit_recipes, removed_entities: extra_removed } = partitionCircuitRecipesForCut({
             missing: whole.missing_circuit_recipes ?? [],
-            kept, requested, whole, world, geometry, flows: assembled.flows, data,
+            kept, requested, whole, entities, world, geometry, flows: assembled.flows, data,
         });
         const removed = new Set([...removedEntities(all_units, kept), ...extra_removed]);
         const removed_belt_pieces = new Set<number>();
@@ -126,7 +126,7 @@ export function chosenPartOf(assembled: AssembledWhole, inputs: ImportInputs, da
         if ("kind" in cut_result) return cut_result;
         const requester_blockers = requesterBlockersForCut({
             blockers: cut_result.build.requester_blockers ?? [],
-            kept, requested, whole, world, geometry, flows: assembled.flows, data,
+            kept, requested, whole, entities, world, geometry, flows: assembled.flows, data,
         });
         return { ...cut_result, missing_circuit_recipes, requester_blockers, removed };
     };

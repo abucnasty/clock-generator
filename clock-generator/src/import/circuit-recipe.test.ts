@@ -451,4 +451,103 @@ describe("an open circuit-recipe question outside the chosen section", () => {
         expect(run(shared_car, { selection: [1] }).missing_circuit_recipes).toEqual([20]);
         expect(run(shared_car, { selection: [10] }).missing_circuit_recipes).toBeUndefined();
     });
+
+    it("blocks a section fed by an open machine through a two-tile or one-tile output loader, or an unreadable loader, and lets an input-only loader pass", () => {
+        const loaderFeedingSection = (loader: Record<string, unknown>): Mock => ({
+            blueprint: {
+                entities: [
+                    // Section 1: copper-cable assembler taking from belt 5 -> 6 (east)
+                    { entity_number: 5, name: "transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 6, name: "transport-belt", position: { x: 1.5, y: 0.5 }, direction: 4 },
+                    arm(3, 1.5, 1.5, 0),
+                    { entity_number: 1, name: "assembling-machine-3", position: { x: 1.5, y: 3.5 }, recipe: "copper-cable" },
+                    arm(4, 1.5, 5.5, 0),
+                    { entity_number: 7, name: "steel-chest", position: { x: 1.5, y: 6.5 } },
+                    // Open wired machine 20 -> inserter 22 -> steel chest 23 -> output loader 24 -> belt 5
+                    { entity_number: 20, name: "assembling-machine-3", position: { x: -5.5, y: 0.5 }, recipe: "copper-plate", control_behavior: { set_recipe: true } },
+                    arm(22, -3.5, 0.5, 12),
+                    { entity_number: 23, name: "steel-chest", position: { x: -2.5, y: 0.5 } },
+                    loader,
+                    { entity_number: 21, name: "constant-combinator", position: { x: -5.5, y: 4.5 } },
+                    // Section 2: unrelated iron-gear-wheel assembler so Section 1 is a cut
+                    stock(11, 20.5, -2.5, "iron-plate"),
+                    arm(12, 20.5, -1.5),
+                    { entity_number: 10, name: "assembling-machine-3", position: { x: 20.5, y: 0.5 }, recipe: "iron-gear-wheel" },
+                    arm(13, 20.5, 2.5),
+                    { entity_number: 14, name: "steel-chest", position: { x: 20.5, y: 3.5 } },
+                ] as Entity[],
+                wires: [[20, 1, 21, 1]],
+            },
+        });
+
+        // Two-tile output loader at (-1, 0.5) facing east: back (-2, 0) touches chest (-3, 0), front (-1, 0) feeds belt (0, 0)
+        const two_tile = loaderFeedingSection({ entity_number: 24, name: "turbo-loader", position: { x: -1, y: 0.5 }, direction: 4, type: "output" });
+        expect(run(two_tile, { selection: [1] }).missing_circuit_recipes).toEqual([20]);
+        expect(run(two_tile, { selection: [10] }).missing_circuit_recipes).toBeUndefined();
+
+        // One-tile output loader at (-0.5, 0.5) facing east: chest at (-1.5, 0.5), belt at (0.5, 0.5)
+        const one_tile: Mock = {
+            blueprint: {
+                entities: [
+                    { entity_number: 5, name: "transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
+                    { entity_number: 6, name: "transport-belt", position: { x: 1.5, y: 0.5 }, direction: 4 },
+                    arm(3, 1.5, 1.5, 0),
+                    { entity_number: 1, name: "assembling-machine-3", position: { x: 1.5, y: 3.5 }, recipe: "copper-cable" },
+                    arm(4, 1.5, 5.5, 0),
+                    { entity_number: 7, name: "steel-chest", position: { x: 1.5, y: 6.5 } },
+                    { entity_number: 20, name: "assembling-machine-3", position: { x: -4.5, y: 0.5 }, recipe: "copper-plate", control_behavior: { set_recipe: true } },
+                    arm(22, -2.5, 0.5, 12),
+                    { entity_number: 23, name: "steel-chest", position: { x: -1.5, y: 0.5 } },
+                    { entity_number: 24, name: "loader-1x1", position: { x: -0.5, y: 0.5 }, direction: 4, type: "output" },
+                    { entity_number: 21, name: "constant-combinator", position: { x: -4.5, y: 4.5 } },
+                    stock(11, 20.5, -2.5, "iron-plate"),
+                    arm(12, 20.5, -1.5),
+                    { entity_number: 10, name: "assembling-machine-3", position: { x: 20.5, y: 0.5 }, recipe: "iron-gear-wheel" },
+                    arm(13, 20.5, 2.5),
+                    { entity_number: 14, name: "steel-chest", position: { x: 20.5, y: 3.5 } },
+                ] as Entity[],
+                wires: [[20, 1, 21, 1]],
+            },
+        };
+        expect(run(one_tile, { selection: [1] }).missing_circuit_recipes).toEqual([20]);
+        expect(run(one_tile, { selection: [10] }).missing_circuit_recipes).toBeUndefined();
+
+        // Unreadable loader (non-cardinal direction): ends cannot be told, so the open machine blocks
+        const unreadable_loader = loaderFeedingSection({ entity_number: 24, name: "loader-1x1", position: { x: -0.5, y: 0.5 }, direction: 2, type: "output" });
+        expect(run(unreadable_loader, { selection: [1] }).missing_circuit_recipes).toEqual([20]);
+
+        // Reverse: input loader (both two-tile and one-tile) only takes from Section 1's belt into open machine 20's chest
+        for (const [loader, chest_x, arm_x, machine_x] of [
+            [{ entity_number: 24, name: "turbo-loader", position: { x: 4, y: 0.5 }, direction: 4, type: "input" }, 5.5, 6.5, 8.5],
+            [{ entity_number: 24, name: "loader-1x1", position: { x: 3.5, y: 0.5 }, direction: 4, type: "input" }, 4.5, 5.5, 7.5],
+        ] as const) {
+            const reverse: Mock = {
+                blueprint: {
+                    entities: [
+                        stock(2, -1.5, 0.5, "copper-plate"),
+                        arm(8, -0.5, 0.5, 12),
+                        { entity_number: 5, name: "transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
+                        { entity_number: 6, name: "transport-belt", position: { x: 1.5, y: 0.5 }, direction: 4 },
+                        { entity_number: 9, name: "transport-belt", position: { x: 2.5, y: 0.5 }, direction: 4 },
+                        arm(3, 1.5, 1.5, 0),
+                        { entity_number: 1, name: "assembling-machine-3", position: { x: 1.5, y: 3.5 }, recipe: "copper-cable" },
+                        arm(4, 1.5, 5.5, 0),
+                        { entity_number: 7, name: "steel-chest", position: { x: 1.5, y: 6.5 } },
+                        loader,
+                        { entity_number: 23, name: "steel-chest", position: { x: chest_x, y: 0.5 } },
+                        arm(22, arm_x, 0.5, 12),
+                        { entity_number: 20, name: "assembling-machine-3", position: { x: machine_x, y: 0.5 }, recipe: "copper-cable", control_behavior: { set_recipe: true } },
+                        { entity_number: 21, name: "constant-combinator", position: { x: machine_x, y: 4.5 } },
+                        stock(11, 20.5, -2.5, "iron-plate"),
+                        arm(12, 20.5, -1.5),
+                        { entity_number: 10, name: "assembling-machine-3", position: { x: 20.5, y: 0.5 }, recipe: "iron-gear-wheel" },
+                        arm(13, 20.5, 2.5),
+                        { entity_number: 14, name: "steel-chest", position: { x: 20.5, y: 3.5 } },
+                    ] as Entity[],
+                    wires: [[20, 1, 21, 1]],
+                },
+            };
+            expect(run(reverse, { selection: [1] }).missing_circuit_recipes).toBeUndefined();
+        }
+    });
 });

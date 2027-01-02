@@ -67,6 +67,10 @@ const GROUND_CODES: Readonly<Partial<Record<ImportNote['code'], GroundPickupItem
 export const questionEntityNumber = (question: QuestionEntry): number =>
     question.kind === 'circuit-recipe' ? question.entity_number : question.subject.entity_number;
 
+/** Whether any open question still blocks Generate and target-rate queries for the current view */
+export const hasBlockingQuestions = (questions: readonly QuestionEntry[]): boolean =>
+    questions.some(question => question.blocks);
+
 /** All questions from `facts` (import questions, belt conflicts, and missing circuit recipes), ordered blocking first */
 export function allQuestionsOf(facts: BuildFacts, entityOf: (n: number) => EditorEntity | null): QuestionEntry[] {
     if (facts.read_state === 'failed' || facts.read_state === 'refused' || facts.read_state === 'problem') return [];

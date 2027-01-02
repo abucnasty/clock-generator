@@ -1709,10 +1709,19 @@ it('lets an independent section generate while another machine has an open circu
     expect(questionEl('circuit-recipe:20')!.textContent).toContain('Outside the chosen section. Does not stop Generate.');
     if (saved().setpoint.item === null) await pickSetpointFromBuild('Copper cable');
     await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+
+    // Turning on "Lane rates at target" settles while only an outside-section question is open
+    await click(screen.getByRole('button', { name: 'Layers' }));
+    const rates_switch = await screen.findByRole('checkbox', { name: 'Lane rates at target' });
+    await click(rates_switch);
+    fireEvent.keyDown(rates_switch, { key: 'Escape' });
+    await waitFor(() => expect(document.querySelector('[data-belt-rates-scope]')?.textContent).toBe('Lane rates at target · no belts in build'), SLOW);
+    expect(document.querySelector('[data-belt-rates-error]')).toBeNull();
+
     await click(generateButton());
     await waitFor(() => expect(document.querySelector('[data-clock-name]')).not.toBeNull(), SLOW);
 
-    // Return to Configure and choose Section 2 (holds machine 20): question blocks again and Generate turns off
+    // Return to Configure and choose Section 2 (holds machine 20): question blocks again, Generate turns off, and lane rates notice reports open questions
     await click(screen.getByRole('button', { name: 'Configure' }));
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Section to clock' })).toBeTruthy(), SLOW);
     await act(async () => { fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Section to clock' })); });
@@ -1722,4 +1731,5 @@ it('lets an independent section generate while another machine has an open circu
     await waitFor(() => expect(questionEl('circuit-recipe:20')?.dataset.blocking).toBe('true'), SLOW);
     expect(questionEl('circuit-recipe:20')!.textContent).toContain('can affect the chosen section');
     expect(generateButton().disabled).toBe(true);
+    await waitFor(() => expect(document.querySelector('[data-belt-rates-error]')?.textContent).toContain('answer open questions first'), SLOW);
 });

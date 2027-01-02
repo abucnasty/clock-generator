@@ -11,13 +11,15 @@ import { groupBy, pushTo } from "../common/group-by";
 import { isBeltBuffer } from "../config/belt-buffer";
 import type { FactorioData } from "../data/factorio-data-types";
 import { byNumber, own } from "./assemble-data";
+import { endTypeOf, entitiesByNumber, type BuildEntity } from "./build-entity";
 import { placeFluidPort, type PlacedFluidPort } from "./fluid-topology";
-import type { BuildFlows } from "./flows-helpers";
+import { loaderEndsOf, loaderFeed, type BuildFlows } from "./flows-helpers";
 import type { BuildGeometry } from "./geometry-paths";
 import type { ImportBuild, ImportUnit, RequesterBlocker } from "./outcome";
 import { OFF_GRID_TYPES, prototypeVectorOf, tileOf, turnedVector, type BuildWorld, type PlacedEntity, type Point } from "./world";
 
 const FLUID_STORAGE_TYPES = new Set(["pipe", "pipe-to-ground", "storage-tank", "pump", "infinity-pipe"]);
+const CARDINAL = new Set([0, 4, 8, 12]);
 
 const unitMembers = (unit: ImportUnit): number[] => [...unit.machines, ...unit.drills, ...unit.chests, ...unit.inserters];
 
@@ -43,6 +45,7 @@ interface PasteReach {
 function buildPasteReach({
     kept,
     whole,
+    entities,
     world,
     geometry,
     flows,
@@ -50,6 +53,7 @@ function buildPasteReach({
 }: {
     kept: readonly ImportUnit[];
     whole: ImportBuild;
+    entities: readonly BuildEntity[];
     world: BuildWorld;
     geometry: BuildGeometry;
     flows: BuildFlows;
@@ -116,6 +120,11 @@ function buildPasteReach({
         }
     }
 
+    const uncertain = new Set<number>([
+        ...world.problems.map(p => p.entity_number),
+        ...geometry.problems.map(p => p.entity_number),
+    ]);
+
     const line_of_piece = new Map<number, number>(geometry.lines.flatMap(line => line.pieces.map(piece => [piece, line.first] as const)));
     const belt_next = new Map<number, number[]>();
     for (const piece of world.pieces) {
@@ -127,10 +136,51 @@ function buildPasteReach({
             linkFlow(piece.entity_number, side.receiver);
             pushTo(belt_next, piece.entity_number, side.receiver);
         }
-        const chest = piece.loader?.chest;
-        if (chest == null) continue;
-        if (piece.end === "output") linkFlow(chest, piece.entity_number);
-        else linkFlow(piece.entity_number, chest);
+    }
+
+    // Two-tile and one-tile loaders: output loaders feed behind-back -> loader -> front belt; input loaders feed back belt -> loader -> front entity.
+    const reads = entitiesByNumber(entities);
+    let has_unreadable_loader = false;
+    const output_loader_kept_belts: number[] = [];
+    const input_loader_kept_belts: number[] = [];
+    for (const entity of world.entities) {
+        if (entity.prototype !== "loader" && entity.prototype !== "loader-1x1") continue;
+        const piece = world.piece(entity.entity_number);
+        const raw_type = endTypeOf(reads.get(entity.entity_number));
+        const valid_type = raw_type === undefined || raw_type === "input" || raw_type === "output";
+        const ends = entity.placed && CARDINAL.has(entity.direction) ? loaderEndsOf(world, entity) : null;
+        if (ends === null || !valid_type || uncertain.has(entity.entity_number)) {
+            has_unreadable_loader = true;
+            continue;
+        }
+        const end = piece?.end ?? (raw_type === "output" ? "output" : "input");
+        if (end === "output") {
+            const feed = loaderFeed(world, entity, raw_type);
+            if (feed === null || feed.lanes.length === 0) continue;
+            if (feed.source !== undefined) {
+                linkFlow(feed.source, entity.entity_number);
+                if (kept_set.has(feed.source)) output_loader_kept_belts.push(feed.piece.entity_number);
+            }
+            linkFlow(entity.entity_number, feed.piece.entity_number);
+            pushTo(belt_next, entity.entity_number, feed.piece.entity_number);
+        } else {
+            const back_entity = world.entityAt(advance(ends.back, entity.direction, -1))?.entity_number;
+            const front_entity = world.entityAt(advance(ends.front, entity.direction, 1))?.entity_number;
+            if (piece === undefined && back_entity !== undefined) {
+                const back_piece = world.piece(back_entity);
+                if (back_piece !== undefined && back_piece.direction === entity.direction
+                    && !(back_piece.kind === "underground" && back_piece.end === "input")) {
+                    linkFlow(back_piece.entity_number, entity.entity_number);
+                    pushTo(belt_next, back_piece.entity_number, entity.entity_number);
+                }
+            }
+            if (front_entity !== undefined) {
+                linkFlow(entity.entity_number, front_entity);
+                if (kept_set.has(front_entity) && back_entity !== undefined && world.piece(back_entity) !== undefined) {
+                    input_loader_kept_belts.push(back_entity);
+                }
+            }
+        }
     }
 
     const dropTargetOf = (entity_number: number, target?: { kind: string; entity_number: number } | null): number | null => {
@@ -140,20 +190,23 @@ function buildPasteReach({
         const vector = own(data["mining-drill"], entity.name)?.vector_to_place_result
             ?? own(data.crafting_machine, entity.name)?.vector_to_place_result;
         const v = prototypeVectorOf(vector);
-        if (v === null || ![0, 4, 8, 12].includes(entity.direction)) return null;
+        if (v === null || !CARDINAL.has(entity.direction)) return null;
         const offset = turnedVector({ x: entity.mirror ? -v.x : v.x, y: v.y }, entity.direction);
         return world.entityAt(tileOf({ x: entity.position.x + offset.x, y: entity.position.y + offset.y }))?.entity_number ?? null;
     };
 
     const direct_drops = [...flows.drills, ...flows.left_out_drills, ...flows.recyclers];
     for (const drop of direct_drops) {
+        if ("reason" in drop && (drop.reason === "two-targets" || drop.reason === "no-data")) {
+            uncertain.add(drop.entity_number);
+        }
         const target = dropTargetOf(drop.entity_number, "target" in drop ? drop.target : null);
         if (target === null) continue;
         linkFlow(drop.entity_number, target);
         if (isUnitNode(drop.entity_number) && isUnitNode(target)) joinUnit(drop.entity_number, target);
     }
 
-    // Belt pieces and lines used by the chosen section: pickups, drops, and downstream output belts.
+    // Belt pieces and lines used by the chosen section: pickups, drops, loaders, and downstream output belts.
     const kept_belt_pieces = new Set<number>();
     const kept_belt_lines = new Set<number>();
     const addKeptPiece = (piece: number) => {
@@ -182,14 +235,8 @@ function buildPasteReach({
         const target = dropTargetOf(drop.entity_number, "target" in drop ? drop.target : null);
         if (target !== null && world.piece(target) !== undefined) addKeptDownstream(target);
     }
-
-    const uncertain = new Set<number>([
-        ...world.problems.map(p => p.entity_number),
-        ...geometry.problems.map(p => p.entity_number),
-    ]);
-    for (const entity of world.entities) {
-        if (entity.prototype === "loader-1x1") uncertain.add(entity.entity_number);
-    }
+    for (const piece of input_loader_kept_belts) addKeptPiece(piece);
+    for (const piece of output_loader_kept_belts) addKeptDownstream(piece);
 
     const unit_cache = new Map<number, ReadonlySet<number>>();
     const unitComponentOf = (start: number): ReadonlySet<number> => {
@@ -226,7 +273,7 @@ function buildPasteReach({
         }
         while (stack.length > 0) {
             const n = stack.pop()!;
-            if (kept_set.has(n) || isKeptBelt(n)) return true;
+            if (kept_set.has(n) || isKeptBelt(n) || uncertain.has(n)) return true;
             const entity = world.entity(n);
             // Do not forward through supply-only or voiding infinity chests; plain/buffer chests and belts forward items.
             if (entity?.kind === "chest" && !isPassThroughChest(n)) continue;
@@ -239,7 +286,7 @@ function buildPasteReach({
         return false;
     };
 
-    // Fluid port connectivity between fluid-using machines in the chosen section and machines whose recipe is open.
+    // Fluid port connectivity between fluid-using machines in the chosen section and machines whose recipe is open (built once per section).
     const fluid_prototypes = data.fluid_prototypes;
     const kept_fluid_machines = new Set<number>(
         (whole.fluid_topology?.machines ?? []).filter(m => kept_set.has(m.entity_number)).map(m => m.entity_number),
@@ -247,20 +294,17 @@ function buildPasteReach({
     const bad_fluid_placement = new Set<number>(
         world.problems.filter(p => p.code === "off-grid" || p.code === "bad-direction").map(p => p.entity_number),
     );
-
-    const reachesKeptByFluid = (component: ReadonlySet<number>): boolean => {
-        if (fluid_prototypes === undefined || kept_fluid_machines.size === 0) return false;
-        const candidate_machines: PlacedEntity[] = [];
-        for (const n of component) {
-            const entity = world.entity(n);
-            if (entity === undefined || entity.kind !== "machine") continue;
-            const boxes = own(fluid_prototypes.entities, entity.name);
-            if (boxes !== undefined && boxes.length > 0) candidate_machines.push(entity);
+    type FluidGraph = { connected: ConnectedComponents<number>; kept_roots: ReadonlySet<number>; bad: ReadonlySet<number> };
+    let fluid_graph: FluidGraph | null | undefined;
+    const getFluidGraph = (): FluidGraph | null => {
+        if (fluid_graph !== undefined) return fluid_graph;
+        if (fluid_prototypes === undefined || kept_fluid_machines.size === 0) {
+            fluid_graph = null;
+            return null;
         }
-        if (candidate_machines.length === 0) return false;
-
         const ports: EntityFluidPort[] = [];
         const fluid_entities = new Set<number>();
+        const bad = new Set<number>();
         const addBoxes = (entity: PlacedEntity, box_indexes?: ReadonlySet<number>): boolean => {
             if (!entity.placed || bad_fluid_placement.has(entity.entity_number)) return false;
             const boxes = own(fluid_prototypes.entities, entity.name) ?? [];
@@ -277,18 +321,21 @@ function buildPasteReach({
             return all_placed;
         };
 
-        for (const machine of candidate_machines) {
-            if (!addBoxes(machine)) return true;
-        }
+        const topology_machines = new Set<number>();
         for (const machine of whole.fluid_topology?.machines ?? []) {
+            topology_machines.add(machine.entity_number);
             const entity = world.entity(machine.entity_number);
             if (entity === undefined) continue;
             const active_boxes = new Set(machine.boxes.flatMap(box => box.ports.map(port => port.prototype_box)));
             addBoxes(entity, active_boxes);
         }
         for (const entity of world.entities) {
-            if (!FLUID_STORAGE_TYPES.has(entity.prototype ?? "") && !FLUID_STORAGE_TYPES.has(entity.name)) continue;
-            addBoxes(entity);
+            if (FLUID_STORAGE_TYPES.has(entity.prototype ?? "") || FLUID_STORAGE_TYPES.has(entity.name)) {
+                addBoxes(entity);
+            } else if (entity.kind === "machine" && !topology_machines.has(entity.entity_number)) {
+                const boxes = own(fluid_prototypes.entities, entity.name);
+                if (boxes !== undefined && boxes.length > 0 && !addBoxes(entity)) bad.add(entity.entity_number);
+            }
         }
 
         const by_key = groupBy(ports, port => portKey(port.position, port.direction));
@@ -310,10 +357,31 @@ function buildPasteReach({
         for (const n of kept_fluid_machines) {
             if (connected.has(n)) kept_roots.add(connected.find(n));
         }
-        return candidate_machines.some(m => connected.has(m.entity_number) && kept_roots.has(connected.find(m.entity_number)));
+        fluid_graph = { connected, kept_roots, bad };
+        return fluid_graph;
+    };
+
+    const reachesKeptByFluid = (component: ReadonlySet<number>): boolean => {
+        if (fluid_prototypes === undefined || kept_fluid_machines.size === 0) return false;
+        let has_candidate = false;
+        for (const n of component) {
+            const entity = world.entity(n);
+            if (entity === undefined || entity.kind !== "machine") continue;
+            const boxes = own(fluid_prototypes.entities, entity.name);
+            if (boxes !== undefined && boxes.length > 0) { has_candidate = true; break; }
+        }
+        if (!has_candidate) return false;
+        const graph = getFluidGraph();
+        if (graph === null) return false;
+        for (const n of component) {
+            if (graph.bad.has(n)) return true;
+            if (graph.connected.has(n) && graph.kept_roots.has(graph.connected.find(n))) return true;
+        }
+        return false;
     };
 
     const hasUncertain = (component: ReadonlySet<number>): boolean => {
+        if (has_unreadable_loader) return true;
         for (const n of component) {
             const entity = world.entity(n);
             // Parked vehicles are intentionally unplaced off-grid; geometry reports bad-orientation/no-box separately.
@@ -344,6 +412,7 @@ export function partitionCircuitRecipesForCut({
     kept,
     requested,
     whole,
+    entities,
     world,
     geometry,
     flows,
@@ -353,13 +422,14 @@ export function partitionCircuitRecipesForCut({
     kept: readonly ImportUnit[];
     requested?: ReadonlySet<number>;
     whole: ImportBuild;
+    entities: readonly BuildEntity[];
     world: BuildWorld;
     geometry: BuildGeometry;
     flows: BuildFlows;
     data: FactorioData;
 }): { blocking: number[]; removed_entities: ReadonlySet<number> } {
     if (missing.length === 0) return { blocking: [], removed_entities: new Set() };
-    const reach = buildPasteReach({ kept, whole, world, geometry, flows, data });
+    const reach = buildPasteReach({ kept, whole, entities, world, geometry, flows, data });
     const blocking: number[] = [];
     const removed_entities = new Set<number>();
     const blocking_members = new Set<number>();
@@ -389,6 +459,7 @@ export function requesterBlockersForCut({
     kept,
     requested,
     whole,
+    entities,
     world,
     geometry,
     flows,
@@ -398,13 +469,14 @@ export function requesterBlockersForCut({
     kept: readonly ImportUnit[];
     requested?: ReadonlySet<number>;
     whole: ImportBuild;
+    entities: readonly BuildEntity[];
     world: BuildWorld;
     geometry: BuildGeometry;
     flows: BuildFlows;
     data: FactorioData;
 }): RequesterBlocker[] {
     if (blockers.length === 0) return [];
-    const reach = buildPasteReach({ kept, whole, world, geometry, flows, data });
+    const reach = buildPasteReach({ kept, whole, entities, world, geometry, flows, data });
     return blockers.filter(blocker => {
         const component = reach.unitComponentOf(blocker.entity_number);
         return overlapsRequested(component, requested) || reach.hasUncertain(component) || reach.reachesKeptByFlow([blocker.entity_number]);
