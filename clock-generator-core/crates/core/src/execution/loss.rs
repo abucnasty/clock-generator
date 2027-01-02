@@ -197,6 +197,9 @@ pub struct Args {
     /// `watched_exports`: the export belts held to their consumption in the bins the output is judged on (execution/exports.rs; the
     /// run puts them in, as they need the game data's item names)
     pub watched_exports: Vec<crate::export::Watched>,
+    /// The target's place in the World's items and the places of the inserters that take it back off its output belts, of
+    /// every copy (the run puts them in); none where there are none
+    pub output_takers: Option<(usize, Vec<usize>)>,
 }
 
 /// What a trial's output is judged to have done (`JudgedRecovery`)
@@ -602,7 +605,7 @@ pub fn args_of(
         }
         terminal_branches.sort_by(|x, y| numeric_order(&x.source_id, &y.source_id));
     }
-    Ok(Args { bin_ticks, window_cycles, quiet_ticks, proof_stride, terminal_branches, clock_counts_one_at, start_tick: world.tick, output_ids, output_arms, fluid_output, watched_exports: vec![] })
+    Ok(Args { bin_ticks, window_cycles, quiet_ticks, proof_stride, terminal_branches, clock_counts_one_at, start_tick: world.tick, output_ids, output_arms, fluid_output, watched_exports: vec![], output_takers: None })
 }
 
 /// A branch's rate (`BranchBins` without its bins): its share a bin, the hand it may fall behind by, and whether its sink
@@ -838,6 +841,8 @@ fn part_copy_plan(rates: &[Rate], branch_ids: &[&[String]], arms: &[OutputArm], 
 enum Output {
     Inserter(usize),
     FluidMachine(usize),
+    /// An inserter that takes the target back off its output belts, and the target: what it takes is taken off the output
+    Taker(usize, usize),
 }
 
 impl Output {
@@ -845,6 +850,7 @@ impl Output {
         match self {
             Output::Inserter(k) => world.inserters[k].output_dropped(),
             Output::FluidMachine(m) => world.machines[m].fluid_produced().expect("a fluid target producer"),
+            Output::Taker(k, item) => -world.inserters[k].taken_of(item),
         }
     }
 }
@@ -1174,7 +1180,7 @@ pub(super) fn loss_trials_with_jump(
     // outputsOfCopies: the output inserters as one copy, or in a trial of the copies each copy's twins of them by its number
     // (World order, copies ascending); a copy that holds only some of them is left out and named
     let id_of = |output: Output| match output {
-        Output::Inserter(k) => &labels.inserters[k].0,
+        Output::Inserter(k) | Output::Taker(k, _) => &labels.inserters[k].0,
         Output::FluidMachine(m) => &labels.machines[m],
     };
     let mut groups: Vec<(u64, Vec<Output>)> = Vec::new();
@@ -1212,6 +1218,10 @@ pub(super) fn loss_trials_with_jump(
     let mut members: Vec<Vec<Vec<Output>>> = Vec::new();
     let mut parts: Vec<Option<PartCopy>> = Vec::new();
     let mut judged_groups = Vec::with_capacity(groups.len());
+    // a copy's takers of the target: in the copy's group, and with its branch (there is one, as nothing takes the target back
+    // out of a chest); a copy judged in parts cannot say which part they take from, so it is not judged
+    let takers_of = |copy: u64| -> Vec<Output> { args.output_takers.iter().flat_map(|(item, takers)| takers.iter()
+        .filter(|&&k| labels.inserters[k].1 / crate::copies::COPY_NUMBER_STRIDE == copy).map(|&k| Output::Taker(k, *item))).collect() };
     for (copy, outputs) in std::mem::take(&mut groups) {
         let twins: Vec<String> = outputs.iter().map(|&k| crate::copies::twin_of(id_of(k))).collect();
         if outputs.len() == args.output_ids.len() {
@@ -1231,6 +1241,8 @@ pub(super) fn loss_trials_with_jump(
         };
         match planned {
             Err(reason) => not_judged.push(CopyNotJudged { copy: copy as f64 + 1.0, reason }),
+            Ok(plan) if plan.parts.len() > 1 && !takers_of(copy).is_empty() =>
+                not_judged.push(CopyNotJudged { copy: copy as f64 + 1.0, reason: NotJudgedReason::IndeterminateShare }),
             Ok(plan) => {
                 members.push(part_members(&outputs, &twins, &plan));
                 group_rates.push(plan.parts.iter().map(|part| part.rate).collect());
@@ -1250,6 +1262,12 @@ pub(super) fn loss_trials_with_jump(
         }
     }
     groups = judged_groups;
+    if args.output_takers.is_some() {
+        for ((copy, outputs), members) in groups.iter_mut().zip(&mut members) {
+            outputs.extend(takers_of(*copy));
+            members[0].extend(takers_of(*copy));
+        }
+    }
     // a copy below the highest copy number with no output inserter: its output cannot be judged (where the membership is
     // assumed, the trial keeps the verdict it had)
     if copies.is_some() && !membership_assumed {
@@ -1264,10 +1282,11 @@ pub(super) fn loss_trials_with_jump(
     // a sampled counter judges a copy's whole output at one rate: a full copy where the output is judged exactly, or a
     // partial copy of one part
     let counter_zeros: Vec<Option<i64>> = members.iter().zip(&group_rates).map(|(members, rates)| {
-        let counted = counted_outputs(members).filter(|_| !takes_surplus && !args.fluid_output && opts.loss != Loss::None && rates.len() == 1)?;
+        let counted = counted_outputs(members).filter(|_| !takes_surplus && !args.fluid_output && opts.loss != Loss::None && rates.len() == 1
+            && args.output_takers.is_none())?;
         let controls = counted.iter().filter_map(|output| match output {
             Output::Inserter(k) => Some(&world.inserters[*k].control.kind),
-            Output::FluidMachine(_) => None,
+            Output::FluidMachine(_) | Output::Taker(..) => None,
         });
         output_counter_zero(controls, opts.window_cycle_ticks, bin)
     }).collect();

@@ -16,8 +16,9 @@ interface FirstProduct {
 
 /**
  * The products of a listed clock, where the build states more than one: the first at the rate its assessment has; each other
- * one short where a check found it so, else measured from what its fillers and takers moved over the judged part of the long
- * run, where there was none over the run on the clock's windows alone, else over the clock's own run. Undefined for one product.
+ * one measured from what its fillers and takers moved over the judged part of the long run, where there was none at the rate
+ * of the first period's shortfall, else over the run on the clock's windows alone, else over the clock's own run. It
+ * underproduces where the first period or the long run found it short. Undefined for one product.
  */
 export function productsOfClock(config: Config, result: BlueprintGenerationResult, first: FirstProduct): ProductRate[] | undefined {
     const list = setpointsOf(config);
@@ -26,7 +27,8 @@ export function productsOfClock(config: Config, result: BlueprintGenerationResul
     const registry = createEntityRegistryFromConfig(config);
     const exported = exportedProductsOf(config, registry);
     const { as_built } = result.stability_check;
-    const shortfalls: readonly ExportShortfall[] = as_built?.export_shortfalls ?? result.stability_check.export_shortfalls ?? [];
+    // the final check where there is one: the check of the plan is of another run
+    const shortfalls: readonly ExportShortfall[] = (as_built === undefined ? result.stability_check : as_built).export_shortfalls ?? [];
     const long_run = as_built?.[product_rates];
     const history = result.clock_only_run?.transfer_history ?? result.serializable_transfer_history;
     const moved = (id: string, item: ItemRef) => history.entities.filter(it => it.entity_id === id)
@@ -43,11 +45,11 @@ export function productsOfClock(config: Config, result: BlueprintGenerationResul
             const product = exported.find(it => sameItem(it.item, entry.item));
             const stated_rate = rateDecimal(entry.items_per_second);
             const short = shortfalls.find(it => sameItem(it.item, entry.item));
-            const per_copy = short?.delivered_per_second
-                ?? long_run?.find(it => sameItem(it.item, entry.item))?.delivered_per_second
+            const over_long_run = long_run?.find(it => sameItem(it.item, entry.item));
+            const per_copy = over_long_run?.delivered_per_second ?? short?.delivered_per_second
                 ?? (product === undefined ? 0 : deliveredOf(product, id => moved(id, entry.item)) * 60 / result.simulation_duration.ticks);
             const made_rate = per_copy * copies;
-            return { item: entry.item, items_per_second: stated_rate, made_per_second: made_rate, status: statusOf(made_rate, stated_rate, short !== undefined),
+            return { item: entry.item, items_per_second: stated_rate, made_per_second: made_rate, status: statusOf(made_rate, stated_rate, short !== undefined || over_long_run?.short === true),
                 ...(shared(entry.belts ?? [], entry.item) && { not_checked: "shared_output_belt" as const }) };
         }),
     ];

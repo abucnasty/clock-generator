@@ -98,8 +98,7 @@ pub fn exported_items(b: &PlanBuild, of_copies: bool) -> Result<Vec<Exported>, S
     }
     groups.into_iter().map(|(item, _, per_copy, belts)| {
         let fillers: Vec<&PlanInserter> = b.inserters.iter().filter(|a| belts.contains(&&a.sink) && carries(a, &item)).collect();
-        let takers: Vec<&PlanInserter> = b.inserters.iter().filter(|a| carries(a, &item) && (belts.contains(&&a.source)
-            || a.splitter_feeds.iter().any(|(feeder, i)| *i == item && fillers.iter().any(|f| f.key == *feeder)))).collect();
+        let takers = takers_of(b, &item, &fillers);
         // the copies whose fillers drop onto these belts: more than one where copies share a belt
         let mut copies: Vec<u64> = fillers.iter().map(|a| copy_of(&a.key)).collect();
         copies.sort_unstable();
@@ -116,6 +115,21 @@ pub fn exported_items(b: &PlanBuild, of_copies: bool) -> Result<Vec<Exported>, S
             item,
         })
     }).collect()
+}
+
+/// `takersOf`: the inserters that take `item` off the belts that `fillers` drop it onto, directly or through a splitter
+fn takers_of<'a>(b: &'a PlanBuild, item: &ItemRef, fillers: &[&PlanInserter]) -> Vec<&'a PlanInserter> {
+    b.inserters.iter().filter(|a| a.items.contains(item) && (fillers.iter().any(|f| f.sink == a.source && f.sink.starts_with("belt:"))
+        || a.splitter_feeds.iter().any(|(feeder, i)| i == item && fillers.iter().any(|f| f.key == *feeder)))).collect()
+}
+
+/// The inserters that take the setpoint's item, counted as made, back off the belts that the output inserters (`is_output`)
+/// drop it onto: what they take does not leave the build. None where nothing takes it back, it is counted destroyed or it
+/// is put into chests only.
+pub fn output_takers(b: &PlanBuild, is_output: impl Fn(&str) -> bool) -> Vec<String> {
+    let Some(item) = b.made_target.as_ref() else { return Vec::new() };
+    let fillers: Vec<&PlanInserter> = b.inserters.iter().filter(|a| is_output(&a.key) && a.items.contains(item)).collect();
+    takers_of(b, item, &fillers).into_iter().map(|a| a.key.clone()).collect()
 }
 
 /// What the belts of `e` got from `moved(inserter)`, of its item: the fillers' less the takers'
@@ -174,9 +188,8 @@ impl Watched {
     /// What its belts have got of the item so far: what its fillers dropped, less what its takers took. What a hand has
     /// taken is what it dropped and what it holds.
     pub(crate) fn delivered(&self, world: &World) -> f64 {
-        let held = |k: usize| world.inserters[k].held.filter(|&(item, _)| item == self.item).map_or(0.0, |(_, q)| q);
         self.fillers.iter().fold(0.0, |sum, &k| sum + world.inserters[k].dropped_of(self.item))
-            - self.takers.iter().fold(0.0, |sum, &k| sum + world.inserters[k].dropped_of(self.item) + held(k))
+            - self.takers.iter().fold(0.0, |sum, &k| sum + world.inserters[k].taken_of(self.item))
     }
 
     /// The World's inserters whose records count: the fillers, then the takers

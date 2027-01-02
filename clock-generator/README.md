@@ -244,9 +244,9 @@ parsed configuration has only `setpoint`, and the rest of the engine reads it as
 (`src/config/setpoints-of.ts`) gives the list again from a parsed configuration, with the output belts of each product.
 
 A clock is stable only if each product gets its rate: the sum over its output belts, less what the build takes back off
-them itself ([stability.md](docs/stability.md#export-belts)). Where the build takes the first product back, the first
-product it does not take back sets the clock and the others follow in their order; where it takes every product back, the
-configuration is refused. Each listed clock has `products`: the rate it makes of each, and whether it holds. Copies that
+them itself ([stability.md](docs/stability.md#export-belts)). The first product is counted the same way: what its output
+inserters drop, less what the build takes back. The first product of the list sets the clock, whether the build takes it
+back or not, and a build may take back every product. Each listed clock has `products`: the rate it makes of each, and whether it holds. Copies that
 share an output lane are not checked for a product after the first: the rate on a lane is the rate of one copy.
 
 ### Configuration Example (JSON)

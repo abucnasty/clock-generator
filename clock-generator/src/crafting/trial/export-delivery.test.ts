@@ -11,6 +11,7 @@ import { runBuild } from "../plan/unclocked-run-build";
 import { generateClockForConfig } from "../generate/generate-clock";
 import { type SerializableClockWindows } from "../clock/clock";
 import { quiet } from "../generate-blueprint-test-helpers";
+import { withSecondStickBelt } from "../../../tests/configs/sticks-and-rails";
 
 // Gears are the target; a second machine makes copper cable, which two inserters put on belt 2, an export belt of two
 // lanes of cable that consumers outside the config take 3 a second each from
@@ -151,6 +152,13 @@ describe("what a product that leaves on belts receives", () => {
         expect(products).toMatchObject([{ items_per_second: 3, belt_numbers: [2], filler_numbers: [4] }]);
     });
 
+    it("holds sticks that leave on a belt that the build takes from, where its lane states an infinite end, and on a belt of their own", async () => {
+        const products = await productsOf(JSON.stringify(withSecondStickBelt()));
+        expect(products).toMatchObject([{ item: stick, items_per_second: 2, belt_numbers: [1, 2], filler_numbers: [2, 6], taker_numbers: [3] }]);
+        // over 480 ticks: 24 dropped onto belt 1, of which 8 are taken back, and none onto belt 2, 2 a second
+        expect(exportShortfallsOfWindowCycle(products, id => ({ "inserter:2": 24, "inserter:3": 8 } as Record<string, number>)[id] ?? 0, 480, 1)).toEqual([]);
+    });
+
     describe("over bins from what the hands held", () => {
         // a drop is a fall of what a hand holds, a pickup a rise; 3 bins of 60 ticks from tick 60
         type Move = [tick: number, items: number];
@@ -190,6 +198,13 @@ describe("what a product that leaves on belts receives", () => {
             expect(judged(products, { "inserter:4": dropped, "inserter:6": more }, true)).toMatchObject([{ taker_ids: [6], delivered_per_second: 17 / 3 }]);
             // the drops are exactly 6 a bin, of which the taker takes 4 back
             expect(judged(products, { "inserter:4": filled([[100, 6], [160, 6], [220, 6]], "drop"), "inserter:6": filled([[90, 4], [150, 4], [210, 4]], "pickup") }, true)).toHaveLength(1);
+        });
+
+        it("holds sticks that leave on a belt that the build takes from, where its lane states an infinite end, over a proven repeat", async () => {
+            const products = await productsOf(JSON.stringify(withSecondStickBelt()));
+            // 3 bins of 60 ticks: 3 dropped onto belt 1 and 1 taken back in each, 2 a second; none onto belt 2
+            const dropped = filled([[100, 3], [160, 3], [220, 3]], "drop"), taken = filled([[90, 1], [150, 1], [210, 1]], "pickup");
+            expect(judged(products, { "inserter:2": dropped, "inserter:3": taken, "inserter:6": new Array<number>(240).fill(0) }, true)).toEqual([]);
         });
 
         it("counts a drop and a pickup on tick 0 of a repeat that begins there, from what the hands held on its last tick", async () => {

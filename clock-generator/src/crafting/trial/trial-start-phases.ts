@@ -1,6 +1,6 @@
 import { phaseCrossings } from '../plan/phase-crossings';
 import type { SubtickWindowCycle } from '../../common/subtick-window-cycle';
-import { targetInsertersOf, targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
+import { targetItemOf } from '../sequence/cycle/target-ends';
 import { ownWindowClocks } from '../sequence/unplanned-inserter-clock';
 import type { Config } from '../../config';
 import type { OpenRange } from '../../data-types';
@@ -14,7 +14,7 @@ import { runBuild, type TrialRun } from '../plan/unclocked-run-build';
 import { exportShortfallOfBins, exportedProductsOf } from './export-delivery';
 import { beginTickLoop } from '../run-log/tick-ledger';
 import { buildAsBuiltConfig, clockBuildRun, quietLogger } from './trial-core';
-import { measuredAmountOf } from './trial-long-run';
+import { measuredAmountOf, targetOutputOf } from './trial-long-run';
 
 /** Crossings a phase run of the exhaustive check may take to resolve before it is judged on its last bin instead */
 const PHASE_PROOF_CAP_CROSSINGS = 48;
@@ -92,8 +92,7 @@ export function exhaustiveStartPhases(
     const stride_window_cycles = proof_bin.ticks / window_cycle_ticks;
     // the products that leave on belts are held to what their consumers take, in the bins the output is
     const registry = base.entity_registry, target = targetItemOf(config.setpoint);
-    const output_ids = new Set(targetMachinesOf(target, registry)
-        .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
+    const output = targetOutputOf(target, registry);
     const exported = exportedProductsOf(config, registry);
     // at a crossing of one phase's run a fuel clock of its own modulus stands elsewhere than at another's, so only
     // a build whose clocks all share the window cycle merges phases into one another's orbits
@@ -112,7 +111,7 @@ export function exhaustiveStartPhases(
     for (let offset = 0; offset < counter_ticks && outcome.holds; offset++) {
         const rotated_config = offset === 0 ? as_built : buildAsBuiltConfig(config, decider_windows, window_cycle_ticks, undefined, "built", offset);
         const rows = phaseCrossings(rotated_config, swings, offset, proof_bin.ticks, PHASE_PROOF_CAP_CROSSINGS,
-            output_ids, exported, can_merge ? orbit_of.keys() : []);
+            output, exported, can_merge ? orbit_of.keys() : []);
         let current = rows[0];
         const now = () => current.tick;
         const dropped = () => current.dropped;

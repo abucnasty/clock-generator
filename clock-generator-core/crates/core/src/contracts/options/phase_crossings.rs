@@ -20,5 +20,9 @@ pub struct Request {
     pub circuit_latency: i64,
     pub output_ids: Vec<String>,
     pub exports: Vec<Export>,
+    /// The setpoint's item and the inserters that take it back off the output belts (no fillers: the output inserters are
+    /// `output_ids`), only where there are some
+    #[serde(default)]
+    pub output_takers: Option<Export>,
     pub known: HashSet<String>,
 }

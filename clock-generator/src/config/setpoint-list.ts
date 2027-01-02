@@ -3,8 +3,8 @@ import { BeltStrategy } from "../common/entity-types";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { sameItem, type ItemRef } from "../data/item-ref";
 import Fraction, { fraction } from "../data-types/fraction";
-import { Entity, EntityId, handSizeFor, type ReadableEntityRegistry } from "../entities";
-import { takersOf } from "./splitter-feeds";
+import { Entity, EntityId, handSizeFor } from "../entities";
+import { laneItemsOf, takersOf } from "./splitter-feeds";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { outputPartsOf, outputPathOf } from "../crafting/sequence/cycle/swing-counts";
 import { rateSharesOf, recipeSharesOf } from "../crafting/sequence/cycle/output-shares";
@@ -44,47 +44,30 @@ export function withSetpointList(value: unknown, context: z.RefinementCtx, parse
         for (const issue of list.error.issues) refuse({ code: "custom", path: issue.path as (string | number)[], message: issue.message });
         return value;
     }
-    const { copies, copy_offset } = list.data;
-    let { setpoints } = list.data;
+    const { copies, copy_offset, setpoints } = list.data;
     if (!listIsReadable(setpoints, copies, raw.belts, refuse)) return value;
     const { setpoints: _list, copies: _copies, copy_offset: _offset, ...rest } = raw;
     const setpointOf = (entry: Entry): TargetProductionRateConfig => ({ ...entry, copies, ...(copy_offset !== undefined && { copy_offset }) });
-    let first_form: RawObject = { ...rest, setpoint: setpointOf(setpoints[0]) };
+    const first_form: RawObject = { ...rest, setpoint: setpointOf(setpoints[0]) };
     if (setpoints.length === 1) return first_form;
     if (!FactorioDataService.isAvailable()) {
         refuse({ code: "custom", path: ["setpoints"], message: "The game data is not loaded, so the rates of setpoints cannot be divided over the belts." });
         return value;
     }
-    let parsed = parse(first_form);
+    const parsed = parse(first_form);
     if (!parsed.success) return first_form;
-    // the setpoint is counted whole where its output inserters drop it: the first product that the build does not take back sets
-    // the clock, and the others follow in their order. The order of the list is no promise to the user.
-    const kept = setpoints.findIndex(entry => !isTakenBack(parsed.data as Config, entry.item));
-    if (kept === -1) {
-        refuse({ code: "custom", path: ["setpoints"], message: "The build takes back every product of setpoints off the belts it leaves on. "
-            + "The clock needs one product that leaves the build whole. Let one product leave on a belt that nothing in the build takes from." });
-        return value;
-    }
-    if (kept > 0) {
-        setpoints = [setpoints[kept], ...setpoints.filter((_entry, index) => index !== kept)];
-        first_form = { ...rest, setpoint: setpointOf(setpoints[0]) };
-        parsed = parse(first_form);
-        if (!parsed.success) return first_form;
-    }
     const build = parsed.data as Config;
     const rates = new Map<number, Map<number, number>>();
     let refused = false;
     setpoints.forEach((entry, index) => {
-        // the place of the entry in the list as the user wrote it
-        const at = list.data.setpoints.indexOf(entry);
         const mixed = mixedHandsOf(build, entry.item);
         if (mixed !== null) {
-            refuse({ code: "custom", path: ["setpoints", at, "item"], message: mixed });
+            refuse({ code: "custom", path: ["setpoints", index, "item"], message: mixed });
             refused = true;
         }
         if (index === 0 || mixed !== null) return;
         const config = { ...build, setpoint: setpointOf(entry) };
-        const path = ["setpoints", at, "item"];
+        const path = ["setpoints", index, "item"];
         const refusal = setpointSchemaRefusalOf(config);
         if (refusal !== null) {
             refuse(setpointRefusalIssueOf(refusal, path));
@@ -174,7 +157,8 @@ function mixedHandsOf(config: Config, item: ItemRef): string | null {
  * The rate of one copy divided over the output belts of `item`, as the planner divides the setpoint over its output inserters:
  * a machine's part by its weight among the machines of its recipe (`recipeSharesOf`), over its output inserters
  * (`outputPartsOf`), and a belt's part evenly over its lanes of the item. A belt that the build takes the item from is no output
- * belt where others are. By belt id, the rate of each lane by its index. A text that a user reads where the item cannot have one.
+ * belt where others are, unless a lane of the item on it states an infinite end. By belt id, the rate of each lane by its index.
+ * A text that a user reads where the item cannot have one.
  */
 function laneRatesOf(config: Config, item: ItemRef, rate: Fraction): Map<number, Map<number, number>> | string {
     let registry;
@@ -210,7 +194,8 @@ function laneRatesOf(config: Config, item: ItemRef, rate: Fraction): Map<number,
     const inserters = registry.getAll().filter(Entity.isInserter);
     const fillersOf = (belt: number) => inserters.filter(it => EntityId.isBelt(it.sink.entity_id) && it.sink.entity_id.number === belt);
     const takenFrom = (belt: number) => takersOf(inserters, [belt], item, fillersOf(belt), laneItemsOf(registry)).length > 0;
-    const outputs = [...by_belt.keys()].filter(belt => !takenFrom(belt));
+    const endless = (id: number) => config.belts.find(belt => belt.id === id)?.lanes.some(lane => sameItem(lane.ingredient, item) && lane.lane_end?.kind === "infinite") ?? false;
+    const outputs = [...by_belt.keys()].filter(belt => !takenFrom(belt) || endless(belt));
     const kept = outputs.length > 0 ? outputs : [...by_belt.keys()];
     const total = kept.reduce((sum, belt) => sum.add(by_belt.get(belt)!), fraction(0));
     const result = new Map<number, Map<number, number>>();
@@ -225,25 +210,4 @@ function laneRatesOf(config: Config, item: ItemRef, rate: Fraction): Map<number,
         result.set(id, new Map(lanes.map(({ index }) => [index, part.toDecimal()])));
     }
     return result;
-}
-
-/** The items of the lanes of a belt of the build, by its number */
-const laneItemsOf = (registry: ReadableEntityRegistry) => (belt: number) =>
-    registry.getAll().filter(Entity.isBelt).find(it => it.entity_id.number === belt)?.lanes.map(lane => lane.ingredient_name) ?? [];
-
-/**
- * Whether the build takes `item` back off a belt that the output inserters of its machines drop it onto, directly or through
- * a splitter. A build whose output inserters are not found has a refusal of its own.
- */
-function isTakenBack(config: Config, item: ItemRef): boolean {
-    try {
-        const registry = createEntityRegistryFromConfig(config);
-        const inserters = registry.getAll().filter(Entity.isInserter);
-        const outputs = registry.getAll().filter(Entity.isMachine).filter(machine => sameItem(machine.output.item_name, item))
-            .flatMap(machine => outputPartsOf(outputPathOf(machine, registry))).map(({ inserter }) => inserter);
-        const belts = [...new Set(outputs.flatMap(it => EntityId.isBelt(it.sink.entity_id) ? [it.sink.entity_id.number] : []))];
-        return takersOf(inserters, belts, item, outputs, laneItemsOf(registry)).length > 0;
-    } catch {
-        return false;
-    }
 }

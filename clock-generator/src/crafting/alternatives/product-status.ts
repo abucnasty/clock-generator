@@ -30,12 +30,12 @@ export const statusOf = (made: number, stated: number, short: boolean): ProductS
     short ? "underproduces" : made - stated > MIN_OFF_TARGET ? "overproduces" : "holds";
 
 /**
- * The products of a clock after the last check of the selected clock refused it: the rate and status of the first product, or of
- * those it found short, follow that loss
+ * The products of a clock after the last check of the selected clock refused it: the rate and status of the first product, and of
+ * those it found short, beside it (`products_short`) or alone, follow that loss
  */
-export function productsAfterLoss(products: readonly ProductRate[], loss: { items_per_second: number; export_shortfalls?: readonly ExportShortfall[] }): ProductRate[] {
+export function productsAfterLoss(products: readonly ProductRate[], loss: { items_per_second: number; export_shortfalls?: readonly ExportShortfall[]; products_short?: readonly ExportShortfall[] }): ProductRate[] {
     return products.map((product, index) => {
-        const short = loss.export_shortfalls?.find(it => sameItem(it.item, product.item));
+        const short = [...loss.export_shortfalls ?? [], ...loss.products_short ?? []].find(it => sameItem(it.item, product.item));
         // a shortfall is of one copy: its rate over the stated rate of one copy is the share made of the stated rate of all
         if (short !== undefined) return { ...product, made_per_second: product.items_per_second * short.delivered_per_second / short.expected_per_second, status: "underproduces" };
         if (index > 0) return product;

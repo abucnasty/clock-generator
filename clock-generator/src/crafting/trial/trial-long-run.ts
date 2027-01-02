@@ -1,11 +1,12 @@
-import { itemLabel } from '../../data/item-ref';
+import { itemLabel, sameItem } from '../../data/item-ref';
 import type { InserterTimetableRecord } from '../run-log/timetable';
 import type { Ratio } from '../../entities/traits/ratio';
 import { targetInsertersOf, targetItemOf, targetMachinesOf, type TargetItem } from '../sequence/cycle/target-ends';
 import type { Config, EnableControlOverrideConfig } from '../../config';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { OpenRange } from '../../data-types';
-import { Entity, handSizeFor, type ReadableEntityRegistry } from '../../entities';
+import { Entity, EntityId, handSizeFor, type ReadableEntityRegistry } from '../../entities';
+import { laneItemsOf, takersOf } from '../../config/splitter-feeds';
 import { Logger, default_logger } from '../../common/logger';
 import type { StockDetail, StockRecording } from '../wake-ups/machine-stock';
 import { countedInserters, type CountedInserter, type InserterCounters } from '../wake-ups/inserter-counters';
@@ -154,12 +155,19 @@ export function longRunInputsOf(config: Config, windows: Map<string, OpenRange[]
         first: optionsOf(orbit === undefined ? window_cycles : orbit.end / window_cycle_ticks, orbit?.end, orbit?.seek_repeat) };
 }
 
-function recordedOutputOf(recorded: StockRecording, { output_ids, fluid_machines, target_item }: ReturnType<typeof targetOutputOf>) {
+function recordedOutputOf(recorded: StockRecording, { output_ids, fluid_machines, target_item, taker_ids, item }: ReturnType<typeof targetOutputOf>) {
+    // of a hand that carries other items too, the target alone; "hands" records no items of a hand that carries one kind
+    const of = (it: StockRecording["inserters"][number], target: TargetItem["item"] | undefined) => target === undefined || it.held_item.length === 0 ? it.held : heldOfItem(it, target);
+    // what a taker has taken so far, as a count that falls by each pickup: a rise of what its hand holds of the target
+    const taken = (held: readonly number[]) => {
+        let sum = 0;
+        return held.map((items, t) => sum -= t > 0 && items > held[t - 1] ? items - held[t - 1] : 0);
+    };
     return {
-        // of a hand that carries other items too, the target alone; "hands" records no items of a hand that carries one kind
-        held: recorded.inserters.filter(it => output_ids.has(it.inserter_id)).map(it => target_item === undefined || it.held_item.length === 0 ? it.held : heldOfItem(it, target_item)),
+        held: recorded.inserters.filter(it => output_ids.has(it.inserter_id)).map(it => of(it, target_item)),
         produced: recorded.machines.flatMap(machine =>
-            fluid_machines.has(machine.machine_id) && machine.fluid_produced !== undefined ? [machine.fluid_produced] : []),
+            fluid_machines.has(machine.machine_id) && machine.fluid_produced !== undefined ? [machine.fluid_produced] : [])
+            .concat(taker_ids.size === 0 ? [] : recorded.inserters.filter(it => taker_ids.has(it.inserter_id)).map(it => taken(of(it, item)))),
     };
 }
 
@@ -198,7 +206,12 @@ export function spanProofPasses(inputs: SpanProofInputs, recorded: StockRecordin
     return inputs.fluid_ok && verdict.keeps_up && (amount?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up;
 }
 
-/** What puts out the target, and how many items the output may be off: the largest hand of what is counted in an output inserter, none where machines make a fluid */
+/**
+ * What puts out the target, what takes it back, and how many items the output may be off: the largest hand of what is
+ * counted in an output inserter or a taker, none where machines make a fluid. The takers take the target, counted as made,
+ * back off the belts the output inserters drop it onto, directly or through a splitter (`takersOf`): what they take does not
+ * leave the build.
+ */
 export function targetOutputOf(target: TargetItem, registry: Pick<ReadableEntityRegistry, "getAll">) {
     const output_ids = new Set(targetMachinesOf(target, registry)
         .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
@@ -207,10 +220,14 @@ export function targetOutputOf(target: TargetItem, registry: Pick<ReadableEntity
         .filter(machine => machine.output.output_block === null).map(machine => machine.entity_id.id));
     // the target, where it counts as made and an output inserter carries other items beside it
     const target_item = target.counts !== "destroyed" && output_inserters.some(it => it.filtered_items.size > 1) ? target.item : undefined;
+    const belts = [...new Set(output_inserters.flatMap(it => EntityId.isBelt(it.sink.entity_id) ? [it.sink.entity_id.number] : []))];
+    const takers = target.counts === "destroyed" || belts.length === 0 ? []
+        : takersOf(registry.getAll().filter(Entity.isInserter), belts, target.item, output_inserters, laneItemsOf(registry));
     // without a `target_item` all that an output inserter drops is counted
     const hand = fluid_machines.size > 0 ? 0 : Math.max(1, ...output_inserters.flatMap(inserter =>
-        (target_item === undefined ? [...inserter.filtered_items] : [target_item]).map(item => handSizeFor(inserter, item))));
-    return { output_ids, fluid_machines, hand, target_item };
+        (target_item === undefined ? [...inserter.filtered_items] : [target_item]).map(item => handSizeFor(inserter, item))),
+        ...takers.map(taker => handSizeFor(taker, target.item)));
+    return { output_ids, fluid_machines, hand, target_item, taker_ids: new Set(takers.map(it => it.entity_id.id)), item: target.item };
 }
 
 /**
@@ -415,7 +432,8 @@ export function longRunOfFreeRunningBuild(
             ? build_run.clock_tick_at_start + verdict.first_judged_tick : undefined,
         full_output_chests: run.stability_check.full_output_chests,
         export_shortfalls: export_shortfalls.length > 0 ? export_shortfalls : undefined,
-        product_rates: extras.exported.length > 0 ? product_rates() : [],
+        product_rates: extras.exported.length > 0 ? product_rates().map(rate =>
+            export_shortfalls.some(it => sameItem(it.item, rate.item)) ? { ...rate, short: true as const } : rate) : [],
     };
 }
 

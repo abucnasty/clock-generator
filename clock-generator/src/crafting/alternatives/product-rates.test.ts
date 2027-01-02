@@ -23,9 +23,9 @@ const config = (copies: number, sharing?: "per_copy", sticks = true) => ConfigSc
 
 const shortOf = (delivered_per_second: number): ExportShortfall =>
     ({ belt_id: 1, item: stick, item_label: "iron stick", expected_per_second: 4, delivered_per_second, inserter_ids: [4] });
-/** A result whose long run measured `sticks` a second of one copy, and whose checks found `short` */
-const resultOf = (sticks: number, short?: ExportShortfall) => ({
-    stability_check: { as_built: { [product_rates]: [{ item: stick, delivered_per_second: sticks }], ...(short && { export_shortfalls: [short] }) } },
+/** A result whose long run measured `sticks` a second of one copy, short where `long_run_short`, and whose checks found `short` */
+const resultOf = (sticks: number, short?: ExportShortfall, long_run_short = false) => ({
+    stability_check: { as_built: { [product_rates]: [{ item: stick, delivered_per_second: sticks, ...(long_run_short && { short: true }) }], ...(short && { export_shortfalls: [short] }) } },
     serializable_transfer_history: { entities: [] }, simulation_duration: { ticks: 60 },
 }) as unknown as BlueprintGenerationResult;
 const first = { items_per_second: 2, ranking: { meets_target_rate: true, rate_off_target: 0 } };
@@ -43,7 +43,9 @@ describe("the products of a listed clock", () => {
         ]);
         expect(statusOf(productsOfClock(config(1), resultOf(4.004), first))?.[1].status).toBe("holds");
         expect(statusOf(productsOfClock(config(1), resultOf(4.5), first))?.[1]).toMatchObject({ made_per_second: 4.5, status: "overproduces" });
-        expect(statusOf(productsOfClock(config(1), resultOf(4, shortOf(3)), first))?.[1]).toMatchObject({ made_per_second: 3, status: "underproduces" });
+        // at the rate of the long run, short where the first period or the long run found it so
+        expect(statusOf(productsOfClock(config(1), resultOf(4, shortOf(3)), first))?.[1]).toMatchObject({ made_per_second: 4, status: "underproduces" });
+        expect(statusOf(productsOfClock(config(1), resultOf(3, undefined, true), first))?.[1]).toMatchObject({ made_per_second: 3, status: "underproduces" });
     });
 
     it("are of all copies, and say where the copies share the output belt of a product", () => {

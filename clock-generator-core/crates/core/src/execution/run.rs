@@ -563,6 +563,9 @@ fn run_clock(
     // the products that leave on belts, of every copy (`exportedProductsOf`, execution/exports.rs): the output check holds
     // them to their rates from the final history, the loss trials in bins
     let exported = crate::export::exported_items(&cold_plan_build, copies.is_some())?;
+    // the inserters that take the setpoint's item back off the belts its output inserters drop it onto: what they take is
+    // not output
+    let output_taker_keys = crate::export::output_takers(&cold_plan_build, |key| plan.all_output_inserters.iter().any(|id| id == key));
 
     // the config the install of the output section reads: a run of the copies reads the copies record's where given
     let lines_config = copies.map_or(input.config, |c| c.install_config(input.config));
@@ -749,7 +752,7 @@ fn run_clock(
             let target = plan.made_item.as_ref().and_then(|item| world.items.iter().position(|i| i == item));
             for (arm, (id, _)) in world.inserters.iter_mut().zip(&labels.inserters).filter(|(arm, _)| arm.items.len() > 1) {
                 arm.output_item = target.filter(|_| plan.all_output_inserters.contains(&crate::copies::twin_of(id)));
-                if arm.output_item.is_some() || matches!(arm.drop, crate::world::Drop::Belt { .. }) || exported.iter().any(|e| e.takers.contains(id)) {
+                if arm.output_item.is_some() || matches!(arm.drop, crate::world::Drop::Belt { .. }) || exported.iter().any(|e| e.takers.contains(id)) || output_taker_keys.contains(id) {
                     arm.dropped_by_item = vec![0.0; world.items.len()];
                 }
             }
@@ -935,7 +938,8 @@ fn run_clock(
             let mut next_cycle_end = shadow.as_ref().and_then(|s| s.first_cycle_end(start));
             // `outputDropsOf`, in a planning run with late output hands: what the output inserters had dropped at the warm-up's start and where
             // each of its whole window cycles ends, read where the shadow reads (its watch: a whole-tick window cycle only)
-            let dropped_now = |world: &World| outputs.iter().map(|&k| world.inserters[k].output_dropped()).sum::<f64>();
+            let takers = output_takers_in(&world, &labels, &output_taker_keys, plan);
+            let dropped_now = |world: &World| net_of(outputs.iter().map(|&k| world.inserters[k].output_dropped()).sum::<f64>(), world, takers.as_ref());
             let count_late = fill_late || !late_output_hands.is_empty();
             let mut at_cycle_starts = if count_late { vec![dropped_now(&world)] } else { Vec::new() };
             // a chest that only fills keeps the whole state from repeating: the drops are counted over the repeat of all else
@@ -1009,6 +1013,12 @@ fn run_clock(
         settled, warm_up_ran, drill_warmup_skipped, full, repeat_ticks, late_repeat_ticks, mut shadow, at_cycle_starts, outputs, fluid_outputs,
     } = warmed_up;
     let produced = |world: &World| fluid_outputs.iter().map(|&k| world.machines[k].fluid_produced().expect("a fluid target producer")).sum::<f64>();
+    let takers = output_takers_in(&world, &labels, &output_taker_keys, plan);
+    // what the output is expected to move: what the output inserters are planned to drop, less what the takers are planned to take
+    let expected_output = if takers.is_some() { plan.expected_output() - plan.planned_takings(&output_taker_keys) } else { plan.expected_output() };
+    let total_expected_output = if takers.is_some() { expected_output.round() } else { plan.total_expected_output() };
+    // what the takers have taken, where there are some
+    let taken = |world: &World| net_of(0.0, world, takers.as_ref());
     let mut key = keys::StateKey::default();
     let repeat_window_cycles = repeat_ticks.filter(|_| purely_clocked(input.config, w)).map(|r| r as f64 / w);
     let repeat_cycles = repeat_window_cycles.filter(|&n| n > 1.0 && w * n < SIMULATION_BUDGET_TICKS);
@@ -1058,8 +1068,9 @@ fn run_clock(
     if !(recorded.is_finite() && recorded >= 0.0) {
         return Err(format!("a recorded span of {recorded} ticks"));
     }
-    let dropped = |world: &World| outputs.iter().map(|&k| world.inserters[k].output_dropped()).sum::<f64>() + produced(world);
+    let dropped = |world: &World| net_of(outputs.iter().map(|&k| world.inserters[k].output_dropped()).sum::<f64>() + produced(world), world, takers.as_ref());
     let dropped_before = dropped(&world);
+    let taken_before = taken(&world);
     let mut orbit_output = Vec::new();
     let mut previous_bin_output = dropped_before;
     let mut record_orbit_bin = |world: &World, ticks: i64| {
@@ -1163,7 +1174,7 @@ fn run_clock(
     let mut observe_first_repeat = |world: &World| {
         if first_repeat_end == Some(world.tick - span_start) && orbit_cycles.is_none() {
             let t = world.transfers.as_ref().expect("the run's transfer counter");
-            first_repeat_output = Some(t.output_total(&outputs));
+            first_repeat_output = Some(t.output_total(&outputs) + taken(world) - taken_before);
         }
     };
     let transfer_snapshot = |world: &World| -> Res<Option<TransferHistory>> {
@@ -1277,7 +1288,7 @@ fn run_clock(
             first_cycle_stability = Some(Stability {
                 holds: false,
                 actual_output_items: dropped(&world) - dropped_before,
-                expected_output_items: plan.total_expected_output(),
+                expected_output_items: total_expected_output,
                 used_lcm: plan.recipe_lcm,
                 repeat_window_cycles,
                 repeat_output_items: None,
@@ -1450,9 +1461,9 @@ fn run_clock(
 
     // checkOutput; what the output inserters had dropped when the recorded window cycle ended, before anything counts on
     // from it, gives the late output hands check
-    let late_output_hands_check = (fill_late || !late_output_hands.is_empty()).then(|| late_output_hands_check_of(w, late_repeat_ticks, warm_up_ran, &at_cycle_starts, dropped(&world), plan.expected_output()));
+    let late_output_hands_check = (fill_late || !late_output_hands.is_empty()).then(|| late_output_hands_check_of(w, late_repeat_ticks, warm_up_ran, &at_cycle_starts, dropped(&world), expected_output));
     let actual = dropped(&world) - dropped_before;
-    let expected = plan.total_expected_output();
+    let expected = total_expected_output;
     let full_output_stocks = full_output_chests(&world, &outputs, &labels);
     // Finish the contiguous orbit where the recorded span did not already cover it.
     let (mut extra_span, mut repeat_output_items) = (None, None);
@@ -1471,6 +1482,7 @@ fn run_clock(
         }
         let total: f64 = orbit_output.iter().sum();
         let hand = build.plan_build().inserters.iter().filter(|a| plan.all_output_inserters.contains(&a.key))
+            .chain(build.plan_build().inserters.iter().filter(|a| output_taker_keys.contains(&a.key)))
             .fold(1.0_f64, |size, a| size.max(a.stack_size));
         orbit_at_expected = Some((total - expected * n).abs() <= LCM_STABILITY_TOLERANCE
             && orbit_output.iter().all(|items| (items - expected).abs() <= hand));
@@ -1515,7 +1527,7 @@ fn run_clock(
             return Err("a transfer from a pickup left with an empty hand (handSizeFor of no item)".into());
         }
         repeat_output_items = Some(if fluid_outputs.is_empty() {
-            t.output_total(&outputs)
+            t.output_total(&outputs) + taken(&world) - taken_before
         } else { dropped(&world) - dropped_before });
     }
     // a drill's run closed into a machine with no input of its item: `miningDrillMaxInsertion`'s getOrThrow threw there
@@ -1523,7 +1535,7 @@ fn run_clock(
         return Err("a drill's transfer into a machine with no input of its item (miningDrillMaxInsertion threw)".into());
     }
     let repeats_at_expected = |repeat_output: Option<f64>| orbit_at_expected.unwrap_or_else(|| match (repeat_window_cycles, repeat_output) {
-        (Some(n), Some(items)) => (items - plan.expected_output() * n).abs() <= LCM_STABILITY_TOLERANCE * n,
+        (Some(n), Some(items)) => (items - expected_output * n).abs() <= LCM_STABILITY_TOLERANCE * n,
         _ => true,
     });
     let holds = |actual: f64, no_shortfalls: bool, no_full_chests: bool, repeats: bool| {
@@ -1613,6 +1625,11 @@ fn run_clock(
             let mut args = crate::loss::args_of(&world, input.config, plan, &plan_build, &labels, &trial, loss_period, &inserter_clocks, &in_context_order)?;
             // `watched_exports` (unclocked-run.ts 1876-1879): the export belts, but for the target that an output inserter puts there
             args.watched_exports = watched_exports;
+            // the takers of every copy's target, a copy's by its twins of the output inserters
+            args.output_takers = takers.as_ref().map(|(item, takers)| (*item, if copies.is_none() { takers.clone() } else {
+                let keys = crate::export::output_takers(&cold_plan_build, |key| plan.all_output_inserters.contains(&crate::copies::twin_of(key)));
+                keys.iter().filter_map(|key| labels.inserters.iter().position(|(l, _)| l == key)).collect()
+            }));
             // a trial of the copies holds the rows' lanes (none in a run of one copy)
             let lanes = match (&trial.copies, copies) {
                 (None, _) => None,
@@ -2728,5 +2745,21 @@ mod tests {
         // stop_at is required; a function's marker is not read
         assert!(parse(r#"{"go_on_at":{"window_cycles":[2,4]}}"#).is_err());
         assert!(parse(r#"{"go_on_at":{"window_cycles":[2,4],"stop_at":0,"goOn":{"~fn":"function"}}}"#).is_err());
+    }
+}
+
+/// The World's places of the inserters `keys` that take the target back off its output belts, with the target's; none where
+/// there are none
+fn output_takers_in(world: &World, labels: &crate::config::Labels, keys: &[String], plan: &crate::planning::plan::Plan) -> Option<(usize, Vec<usize>)> {
+    let item = plan.made_item.as_ref().and_then(|item| world.items.iter().position(|i| i == item))?;
+    let takers: Vec<usize> = keys.iter().filter_map(|key| labels.inserters.iter().position(|(l, _)| l == key)).collect();
+    (!takers.is_empty()).then_some((item, takers))
+}
+
+/// `gross` less what `takers` have taken of the target (dropped and held); `gross` itself, with no work, where there are none
+fn net_of(gross: f64, world: &World, takers: Option<&(usize, Vec<usize>)>) -> f64 {
+    match takers {
+        Some((item, takers)) => gross - takers.iter().fold(0.0, |sum, &k| sum + world.inserters[k].taken_of(*item)),
+        None => gross,
     }
 }

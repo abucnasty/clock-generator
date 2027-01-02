@@ -1,7 +1,7 @@
 import { ItemName } from "../../data";
 import type { Config } from "../../config";
 import { setpointsOf } from "../../config/setpoints-of";
-import { takersOf } from "../../config/splitter-feeds";
+import { laneItemsOf, takersOf } from "../../config/splitter-feeds";
 import { Entity, EntityId, handSizeFor, type ReadableEntityRegistry } from "../../entities";
 import { textWords } from "../names/entity-name";
 
@@ -57,7 +57,7 @@ export interface ExportShortfall {
  */
 export function exportedProductsOf(config: Config, registry: ReadableEntityRegistry): ExportedProduct[] {
     const inserters = registry.getAll().filter(Entity.isInserter);
-    const laneItems = (belt: number) => registry.getAll().filter(Entity.isBelt).find(it => it.entity_id.number === belt)?.lanes.map(lane => lane.ingredient_name) ?? [];
+    const laneItems = laneItemsOf(registry);
     return setpointsOf(config, registry).slice(1).map(({ item, per_copy, belts = [] }) => {
         const fillers = inserters.filter(it => EntityId.isBelt(it.sink.entity_id) && belts.includes(it.sink.entity_id.number) && it.filtered_items.has(item));
         const takers = takersOf(inserters, belts, item, fillers, laneItems);
@@ -175,11 +175,12 @@ export function deliveredPerSecondOfRun(exported: ExportedProduct, held_by_inser
 }
 
 /**
- * What a product that leaves on belts measured over the judged part of a long run, of one copy, by item. On an as-built check
- * that had a long run, for the rates a listed clock shows of its products; no assessment or digest reads it.
+ * What a product that leaves on belts measured over the judged part of a long run, of one copy, by item, and `short` where that
+ * run found it short. On an as-built check that had a long run, for the rates a listed clock shows of its products; no
+ * assessment or digest reads it.
  */
 export const product_rates = Symbol("productRates");
-export type ProductRatesOfRun = readonly { item: ItemName; delivered_per_second: number }[];
+export type ProductRatesOfRun = readonly { item: ItemName; delivered_per_second: number; short?: true }[];
 
 function deliveredInBins(it: ExportedProduct, held_by_inserter: ReadonlyMap<string, readonly number[]>, bins: JudgedBins): number[] {
     const bin_ticks = bins.bin_ticks ?? bins.ticks - bins.first_tick;

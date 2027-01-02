@@ -123,6 +123,11 @@ impl Inserter {
         self.dropped_by_item.get(item).copied().unwrap_or(self.items_dropped)
     }
 
+    /// What it has taken of an item: what it dropped of it and what it holds of it
+    pub fn taken_of(&self, item: Item) -> f64 {
+        self.dropped_of(item) + self.held.filter(|&(held, _)| held == item).map_or(0.0, |(_, q)| q)
+    }
+
     #[inline]
     fn index_of(&self, item: Item) -> isize {
         self.items.iter().position(|&i| i == item).map(|p| p as isize).unwrap_or(-1)

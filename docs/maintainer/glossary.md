@@ -68,7 +68,9 @@ _Avoid_: export rate, consumption
 **Output belt**:
 A belt that a product of the build leaves on: a lane of the item states a **Secondary setpoint**, and an inserter of the
 build drops the item onto it. The product gets what those inserters drop, less what inserters of the build take back off
-its output belts, also through a splitter. A belt with a rate that nothing in the build fills is not an output belt.
+its output belts, also through a splitter. The **Setpoint** is counted the same way. A belt with a rate that nothing in the
+build fills is not an output belt. A belt that the build takes the item from gets no part of a rate where the product has
+another belt, unless its lane of the item states an infinite end.
 
 **Copies**:
 How many identical builds the user puts in the game; can be partial (0.5, 2.25). The site's **Copies** field. STE:
