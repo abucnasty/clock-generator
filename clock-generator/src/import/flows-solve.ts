@@ -432,6 +432,7 @@ export function solveFlows(
     /** Before stated chests settle, so that an upstream furnace decided only by its output still feeds them */
     const decideByOutput = () => {
         const offered_to = offers();
+        const outputs: [number, Found][] = [];
         for (const furnace of smelters) {
             const n = furnace.entity_number;
             if (recipe.has(n) || reachedByUnsettledStated(n)) continue;
@@ -441,9 +442,9 @@ export function solveFlows(
             if (inserters.some((ins) => ins.sink?.entity_number === n && waitsOnChest(ins))) continue;
             const fits = outputFits(furnace);
             if (fits === null || fits.length !== 1) continue;
-            recipe.set(n, { ...fits[0], how: "output" });
-            changes += 1;
+            outputs.push([n, { ...fits[0], how: "output" }]);
         }
+        for (const [n, found] of outputs) { recipe.set(n, found); changes += 1; }
     };
     /** A stated chest settles once no belt-fed infinity chest that feeds it is open */
     const settleStatedChests = () => {

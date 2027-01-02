@@ -1099,6 +1099,25 @@ describe("may-arrive guards on early import decisions", () => {
         }
     });
 
+    it("decides furnaces by their output at once, whatever their numbers", () => {
+        // one chest that nothing fills beside both furnaces; the first furnace also feeds the second, which feeds an assembler
+        for (const [first, second] of [[20, 21], [21, 20]]) {
+            const build = importOf([
+                at(first, "electric-furnace", 1.5, 1.5),
+                at(second, "electric-furnace", 7.5, 1.5),
+                at(3, "long-handed-inserter", 4.5, 0.5, EAST),
+                at(1, "steel-chest", 4.5, 1.5),
+                at(4, "stack-inserter", 3.5, 1.5, WEST),
+                at(5, "stack-inserter", 5.5, 1.5, EAST),
+                at(6, "stack-inserter", 9.5, 1.5, EAST),
+                at(7, "assembling-machine-3", 11.5, 1.5, { recipe: "steel-chest" }),
+                at(8, "stack-inserter", 13.5, 1.5, EAST),
+                infChest(9, 14.5, 1.5, [], true),
+            ]);
+            expect(recipesOf(build), `first furnace ${first}`).toEqual(["steel-chest", "steel-plate", "steel-plate"]);
+        }
+    });
+
     it("holds back a drill-to-furnace recipe when an inserter also supplies another smeltable ore", () => {
         const sharedFurnace = (with_copper: boolean) => [
             at(1, "electric-mining-drill", 1.5, 1.5, { direction: 4 }),
