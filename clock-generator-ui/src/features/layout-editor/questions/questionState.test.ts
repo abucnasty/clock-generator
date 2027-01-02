@@ -404,10 +404,10 @@ describe('section shared supply notes', () => {
         expect(collected.check_notes).toHaveLength(5);
         expect(collected.check_notes.every(item => !item.blocks && item.severity === 'warning')).toBe(true);
         expect(collected.check_notes.map(item => item.text)).toEqual([
-            'Belt 1: Machines 2, 4 and 5 also take from this belt and are left out. The clock assumes this section gets all it needs.',
-            'Belt 2: Machine 2 shares upstream supply with this belt and is left out. The clock assumes this section gets all it needs.',
-            'Chest 1: Machine 2 supplies this chest through the logistic network and is left out. The clock assumes this section gets all it needs.',
-            'Chest 3: Machine 2 may supply this chest through the logistic network and is left out. The clock assumes this section gets all it needs.',
+            'Belt 1: Machines 2, 4 and 5 also take from this belt and are left out.',
+            'Belt 2: Machine 2 shares upstream supply with this belt and is left out.',
+            'Chest 1: Machine 2 supplies this chest through the logistic network and is left out.',
+            'Chest 3: Machine 2 may supply this chest through the logistic network and is left out.',
             'Chest 2: Machines 2 and 4 share linked chests with this chest and are left out. The clock assumes this section gets all it needs.',
         ]);
         expect(collected.check_notes[0].mentions).toEqual([

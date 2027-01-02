@@ -3,25 +3,22 @@
  * through logistic or linked chests). Reuses `PasteReach` built once per cut in `section-questions.ts`.
  */
 import { pushTo } from "../common/group-by";
-import { decodedItemRef, isActiveRequestSection, requestRowStanding } from "../config/chest-filters";
-import { higherQualitiesOf, withSpoilResults } from "../config/container-supply";
 import type { FactorioData } from "../data/factorio-data-types";
-import { isItemQuality, isItemRef, ItemSet, itemRef, type ItemQuality } from "../data/item-ref";
-import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
-import { byNumber, own } from "./assemble-data";
-import { endTypeOf, ofKind } from "./build-entity";
-import type { BuildFlows } from "./flows-helpers";
+import { ItemMap, ItemSet, type ItemRef } from "../data/item-ref";
+import { byNumber } from "./assemble-data";
+import type { BuildFlows, InserterFilter } from "./flows-helpers";
 import type { BuildGeometry } from "./geometry-paths";
 import type { ImportBuild, SharedSupply } from "./outcome";
-import { PROVIDER_LOGISTIC_CHESTS, RECEIVER_LOGISTIC_CHESTS, type PasteReach } from "./section-questions";
+import { PROVIDER_LOGISTIC_CHESTS, type PasteReach } from "./section-questions";
+import {
+    bestFlow,
+    buildSupplyContext,
+    combineFlow,
+    sectionUseState,
+    type FlowState,
+    type SectionUses,
+} from "./section-shared-supply-routes";
 import type { BuildWorld } from "./world";
-
-type MachineProducts = {
-    /** Products always produced by the machine's recipe (including same-quality spoilage). */
-    exact: ItemSet;
-    /** Higher-quality products possible only via installed quality modules (including spoilage). */
-    higher: ItemSet;
-} | null;
 
 export function sharedSupplyForCut({
     reach,
@@ -30,6 +27,7 @@ export function sharedSupplyForCut({
     world,
     geometry,
     flows,
+    inserter_filters,
     data,
 }: {
     reach: PasteReach;
@@ -38,6 +36,7 @@ export function sharedSupplyForCut({
     world: BuildWorld;
     geometry: BuildGeometry;
     flows: BuildFlows;
+    inserter_filters: ReadonlyMap<number, InserterFilter>;
     data: FactorioData;
 }): SharedSupply[] {
     if (reach.kept_input_lines.size === 0 && reach.kept_supply_chests.size === 0) return [];
@@ -47,141 +46,13 @@ export function sharedSupplyForCut({
     }
     if (left_out_machines.size === 0) return [];
 
-    // Reverse flow adjacency built once per cut: O(V + E).
-    const flow_prev = new Map<number, number[]>();
-    for (const [from, targets] of reach.flow_next) {
-        for (const to of targets) pushTo(flow_prev, to, from);
-    }
+    const ctx = buildSupplyContext({ reach, removed, left_out_machines, world, flows, inserter_filters, data });
+    const {
+        linkGroupOf, filterState, routeFlowState, backwardBeltStates, collectBeltPieceTakers,
+        forwardLinkedTakers, backwardFeeders, machineProducts, machineIngredients, sectionUsesFrom, receiverRequestedItems,
+    } = ctx;
 
-    const isBeltOrLoader = (n: number): boolean =>
-        world.piece(n) !== undefined || world.entity(n)?.prototype === "loader-1x1";
-
-    // Linked chests share inventory only within the same prototype and link_id (default 0 when omitted in blueprints).
-    const linkGroupOf = (chest_number: number): string | null => {
-        const entity = world.entity(chest_number);
-        if (entity?.prototype !== "linked-container") return null;
-        const id = ofKind(reach.reads.get(chest_number), "chest")?.link_id;
-        const link_id = id === undefined ? 0 : (Number.isInteger(id) && id >= 0 ? id : null);
-        return link_id === null ? null : `${entity.name}:${link_id}`;
-    };
-
-    // Memoized forward walk from non-belt removed nodes (inserters, input loaders, pass-through chests) to left-out machines.
-    const taker_memo = new Map<number, readonly number[]>();
-    const downstreamRemovedMachines = (start: number): readonly number[] => {
-        const cached = taker_memo.get(start);
-        if (cached !== undefined) return cached;
-        const found = new Set<number>();
-        const seen = new Set<number>([start]);
-        const stack = [start];
-        while (stack.length > 0) {
-            const n = stack.pop()!;
-            if (left_out_machines.has(n)) {
-                found.add(n);
-                continue;
-            }
-            const entity = world.entity(n);
-            if (entity?.kind === "machine") continue;
-            if (entity?.kind === "chest" && !reach.isPassThroughChest(n)) continue;
-            for (const next of reach.flow_next.get(n) ?? []) {
-                if (seen.has(next) || reach.kept_set.has(next)) continue;
-                if (isBeltOrLoader(next)) continue;
-                seen.add(next);
-                stack.push(next);
-            }
-        }
-        const list = [...found];
-        taker_memo.set(start, list);
-        return list;
-    };
-
-    const takersOffBeltPiece = (piece: number, out: Set<number>) => {
-        for (const next of reach.flow_next.get(piece) ?? []) {
-            if (reach.kept_set.has(next)) continue;
-            const next_entity = world.entity(next);
-            const is_input_loader = (next_entity?.prototype === "loader" || next_entity?.prototype === "loader-1x1")
-                && (world.piece(next)?.end ?? endTypeOf(reach.reads.get(next)) ?? "input") !== "output";
-            if (!is_input_loader && isBeltOrLoader(next)) continue;
-            if (!is_input_loader && !removed.has(next)) continue;
-            for (const machine of downstreamRemovedMachines(next)) out.add(machine);
-        }
-    };
-
-    // Forward walk from a linked-chest group through inserters, pass-through chests, output loaders, and belts to left-out machines.
-    const forwardLinkedTakers = (chests: readonly number[]): Set<number> => {
-        const takers = new Set<number>();
-        const seen = new Set<number>(chests);
-        const stack: number[] = [];
-        for (const chest of chests) {
-            for (const next of reach.flow_next.get(chest) ?? []) {
-                if (seen.has(next) || reach.kept_set.has(next)) continue;
-                seen.add(next);
-                stack.push(next);
-            }
-        }
-        while (stack.length > 0) {
-            const n = stack.pop()!;
-            if (left_out_machines.has(n)) {
-                takers.add(n);
-                continue;
-            }
-            const entity = world.entity(n);
-            if (entity?.kind === "machine") continue;
-            if (entity?.kind === "chest" && !reach.isPassThroughChest(n)) continue;
-            for (const next of reach.flow_next.get(n) ?? []) {
-                if (seen.has(next) || reach.kept_set.has(next)) continue;
-                seen.add(next);
-                stack.push(next);
-            }
-        }
-        return takers;
-    };
-
-    // Backward walk along flow_prev from any set of starts, stopping at machines and non-buffer infinity chests.
-    const backwardFeeders = (starts: Iterable<number>): {
-        feeders: Set<number>;
-        belt_pieces: Set<number>;
-        receivers: Set<number>;
-        linked_groups: Set<string>;
-    } => {
-        const feeders = new Set<number>();
-        const belt_pieces = new Set<number>();
-        const receivers = new Set<number>();
-        const linked_groups = new Set<string>();
-        const seen = new Set<number>();
-        const stack: number[] = [];
-        for (const start of starts) {
-            if (seen.has(start)) continue;
-            seen.add(start);
-            stack.push(start);
-        }
-        while (stack.length > 0) {
-            const n = stack.pop()!;
-            if (left_out_machines.has(n)) {
-                feeders.add(n);
-                continue;
-            }
-            const entity = world.entity(n);
-            if (entity?.kind === "machine") continue;
-            if (world.piece(n) !== undefined) belt_pieces.add(n);
-            if (entity?.kind === "chest") {
-                if (entity.prototype === "linked-container") {
-                    const group = linkGroupOf(n);
-                    if (group !== null) linked_groups.add(group);
-                } else if (entity.prototype === "logistic-container" && RECEIVER_LOGISTIC_CHESTS.has(entity.name)) {
-                    receivers.add(n);
-                }
-                if (!reach.isPassThroughChest(n)) continue;
-            }
-            for (const prev of flow_prev.get(n) ?? []) {
-                if (seen.has(prev)) continue;
-                seen.add(prev);
-                stack.push(prev);
-            }
-        }
-        return { feeders, belt_pieces, receivers, linked_groups };
-    };
-
-    // Precompute logistic-provider feeders and per-group linked-chest feeders/takers once per cut.
+    // Precompute logistic-provider feeders + upstream subgraph and per-group linked-chest info once per cut.
     const provider_chests: number[] = [];
     const linked_by_group = new Map<string, number[]>();
     for (const entity of world.entities) {
@@ -192,111 +63,49 @@ export function sharedSupplyForCut({
             if (group !== null) pushTo(linked_by_group, group, entity.entity_number);
         }
     }
-    const provider_feeders = provider_chests.length === 0 ? new Set<number>() : backwardFeeders(provider_chests).feeders;
-    const linked_feeders_by_group = new Map<string, Set<number>>();
-    const linked_takers_by_group = new Map<string, Set<number>>();
+    const provider_chest_set = new Set<number>(provider_chests);
+    const provider_back = provider_chests.length === 0 ? null : backwardFeeders(provider_chests);
+    const provider_feeders = provider_back?.feeders ?? new Set<number>();
+    const provider_upstream = provider_back?.visited ?? new Set<number>();
+
+    const reaches_provider_memo = new Map<number, ItemMap<FlowState>>();
+    const itemReachesProvider = (machine: number, item: ItemRef): FlowState => {
+        let map = reaches_provider_memo.get(machine);
+        if (map === undefined) {
+            map = new ItemMap<FlowState>();
+            reaches_provider_memo.set(machine, map);
+        }
+        const cached = map.get(item);
+        if (cached !== undefined) return cached;
+        const state = routeFlowState([machine], provider_chest_set, provider_upstream, item, false);
+        map.set(item, state);
+        return state;
+    };
+
+    const linked_group_info = new Map<string, {
+        chests: Set<number>;
+        raw_feeders: Set<number>;
+        back_visited: Set<number>;
+        raw_takers: Set<number>;
+        fwd_visited: Set<number>;
+    }>();
     for (const [group, chests] of linked_by_group) {
-        linked_feeders_by_group.set(group, backwardFeeders(chests).feeders);
-        linked_takers_by_group.set(group, forwardLinkedTakers(chests));
+        const back = backwardFeeders(chests);
+        const fwd = forwardLinkedTakers(chests);
+        linked_group_info.set(group, {
+            chests: new Set(chests),
+            raw_feeders: back.feeders,
+            back_visited: back.visited,
+            raw_takers: fwd.takers,
+            fwd_visited: fwd.visited,
+        });
     }
 
-    const spoilOf = (name: string): string | undefined => own(data.item_prototype, name)?.spoil_result;
-    const wired_recipes = new Set(flows.circuit_set.filter(c => c.sets === "recipe" && c.wired).map(c => c.entity_number));
-    const furnace_flows = new Map(flows.machines.map(m => [m.entity_number, m] as const));
-    const products_cache = new Map<number, MachineProducts>();
-    const machineProducts = (machine: number): MachineProducts => {
-        const cached = products_cache.get(machine);
-        if (cached !== undefined) return cached;
-        if (wired_recipes.has(machine)) {
-            products_cache.set(machine, null);
-            return null;
-        }
-        const entity = world.entity(machine);
-        const machine_read = ofKind(reach.reads.get(machine), "machine");
-        const furnace_flow = furnace_flows.get(machine);
-        const recipe_name = machine_read?.recipe ?? furnace_flow?.recipe ?? undefined;
-        if (recipe_name === undefined) {
-            const is_furnace = entity !== undefined && own(data.crafting_machine, entity.name)?.type === "furnace";
-            const result: MachineProducts = is_furnace ? null : { exact: new ItemSet(), higher: new ItemSet() };
-            products_cache.set(machine, result);
-            return result;
-        }
-        const recipe = own(data.recipe, recipe_name);
-        if (recipe === undefined) {
-            products_cache.set(machine, null);
-            return null;
-        }
-        const raw_quality = furnace_flow?.quality ?? machine_read?.recipe_quality;
-        if (raw_quality !== undefined && !isItemQuality(raw_quality)) {
-            products_cache.set(machine, null);
-            return null;
-        }
-        const quality: ItemQuality = raw_quality !== undefined && recipe.allow_quality !== false ? raw_quality : "normal";
-        let qualified_results: readonly { type?: string; name: string | ReturnType<typeof itemRef> }[];
-        try {
-            qualified_results = recipeWithItemQuality(recipe, quality).results;
-        } catch {
-            products_cache.set(machine, null);
-            return null;
-        }
-        const base_items = qualified_results
-            .filter(entry => entry.type !== "fluid")
-            .map(entry => isItemRef(entry.name) ? entry.name : itemRef(entry.name, quality));
-        const exact = new ItemSet(withSpoilResults(base_items, spoilOf));
-        const machine_meta = entity === undefined ? undefined : own(data.crafting_machine, entity.name);
-        const allows_quality = recipe.allow_quality !== false
-            && [machine_meta?.allowed_effects ?? []].flat().includes("quality");
-        const has_quality_modules = allows_quality
-            && (machine_read?.requests.some(req => own(data.module, req.item)?.category === "quality") ?? false);
-        const higher = has_quality_modules
-            ? new ItemSet(withSpoilResults(base_items.flatMap(higherQualitiesOf), spoilOf))
-            : new ItemSet();
-        const result: MachineProducts = { exact, higher };
-        products_cache.set(machine, result);
-        return result;
-    };
-
-    const isUncertainMachine = (machine: number): boolean => machineProducts(machine) === null;
-
-    const item_names = new Set(Object.keys(data.item));
-    const receiver_items_cache = new Map<number, ItemSet | null>();
-    const receiverRequestedItems = (chest_number: number): ItemSet | null => {
-        const cached = receiver_items_cache.get(chest_number);
-        if (cached !== undefined) return cached;
-        const entity = world.entity(chest_number);
-        const read = ofKind(reach.reads.get(chest_number), "chest");
-        if (entity === undefined || read === undefined || entity.name === "storage-chest" || read.circuit_set?.requests?.wired) {
-            receiver_items_cache.set(chest_number, null);
-            return null;
-        }
-        const items = new ItemSet();
-        for (const section of read.request_filters?.sections ?? []) {
-            if (!isActiveRequestSection(section)) continue;
-            for (const row of section.filters) {
-                if ((row.count ?? 0) <= 0) continue;
-                const standing = requestRowStanding(row, section, item_names);
-                if (standing.kind === "ignored") continue;
-                if (standing.kind === "counts") {
-                    items.add(standing.item);
-                    continue;
-                }
-                if (standing.reason === "quality") {
-                    const decoded = decodedItemRef(standing.item, standing.quality);
-                    if (decoded !== undefined) {
-                        items.add(decoded);
-                        continue;
-                    }
-                }
-                receiver_items_cache.set(chest_number, null);
-                return null;
-            }
-        }
-        // Preserve an empty ItemSet separately from null (unknown): an ordinary requester with no active requests matches nothing.
-        receiver_items_cache.set(chest_number, items);
-        return items;
-    };
-
-    const matchingLogisticFeeders = (receiver: number): { machines: number[]; possible: boolean } => {
+    // Match left-out logistic provider feeders against a receiver chest, verifying per-route filters on both sides.
+    const matchingLogisticFeeders = (
+        receiver: number,
+        receiverOutState: (item: ItemRef | null) => FlowState,
+    ): { machines: number[]; possible: boolean } => {
         if (provider_feeders.size === 0) return { machines: [], possible: false };
         const wanted = receiverRequestedItems(receiver);
         if (wanted !== null && wanted.size === 0) return { machines: [], possible: false };
@@ -304,18 +113,165 @@ export function sharedSupplyForCut({
         let possible = false;
         for (const machine of provider_feeders) {
             const produces = machineProducts(machine);
-            if (produces !== null && produces.exact.size === 0 && produces.higher.size === 0) continue;
-            if (wanted === null || produces === null) {
+            let best: FlowState = "none";
+            if (produces === null) {
+                if (wanted === null) {
+                    if (combineFlow(routeFlowState([machine], provider_chest_set, provider_upstream, null, false), receiverOutState(null)) !== "none") {
+                        best = "possible";
+                    }
+                } else {
+                    for (const item of wanted) {
+                        if (combineFlow(itemReachesProvider(machine, item), receiverOutState(item)) !== "none") {
+                            best = "possible";
+                            break;
+                        }
+                    }
+                }
+            } else if (produces.exact.size > 0 || produces.higher.size > 0) {
+                if (wanted === null) {
+                    for (const item of [...produces.exact, ...produces.higher]) {
+                        if (combineFlow(itemReachesProvider(machine, item), receiverOutState(item)) !== "none") {
+                            best = "possible";
+                            break;
+                        }
+                    }
+                } else {
+                    for (const item of produces.exact) {
+                        if (!wanted.has(item)) continue;
+                        best = bestFlow(best, combineFlow(itemReachesProvider(machine, item), receiverOutState(item)));
+                        if (best === "certain") break;
+                    }
+                    if (best === "none") {
+                        for (const item of produces.higher) {
+                            if (!wanted.has(item)) continue;
+                            if (combineFlow(itemReachesProvider(machine, item), receiverOutState(item)) !== "none") {
+                                best = "possible";
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if (best !== "none") {
                 matched.push(machine);
-                possible = true;
-            } else if ([...produces.exact].some(item => wanted.has(item))) {
-                matched.push(machine);
-            } else if ([...produces.higher].some(item => wanted.has(item))) {
-                matched.push(machine);
-                possible = true;
+                if (best === "possible") possible = true;
             }
         }
         return { machines: matched, possible };
+    };
+
+    // Match left-out feeders into `targets` against `section_uses` (and optional post-target `tailState`).
+    const matchFeeders = (
+        raw_feeders: ReadonlySet<number>,
+        targets: ReadonlySet<number>,
+        allowed: ReadonlySet<number>,
+        uses: SectionUses,
+        tailState: (item: ItemRef | null) => FlowState = () => "certain",
+    ): { machines: Set<number>; possible: boolean } => {
+        const machines = new Set<number>();
+        let possible = false;
+        const known_uses = new ItemSet([...uses.exact, ...uses.possible]);
+        for (const machine of raw_feeders) {
+            const produces = machineProducts(machine);
+            let best: FlowState = "none";
+            if (produces === null) {
+                if (uses.open) {
+                    if (combineFlow(routeFlowState([machine], targets, allowed, null, false), tailState(null)) !== "none") {
+                        best = "possible";
+                    }
+                } else {
+                    for (const item of known_uses) {
+                        if (combineFlow(routeFlowState([machine], targets, allowed, item, false), tailState(item)) !== "none") {
+                            best = "possible";
+                            break;
+                        }
+                    }
+                }
+            } else if (produces.exact.size > 0 || produces.higher.size > 0) {
+                for (const item of produces.exact) {
+                    const use_st = sectionUseState(uses, item);
+                    if (use_st === "none") continue;
+                    best = bestFlow(best, combineFlow(combineFlow(routeFlowState([machine], targets, allowed, item, false), tailState(item)), use_st));
+                    if (best === "certain") break;
+                }
+                if (best === "none") {
+                    for (const item of produces.higher) {
+                        if (sectionUseState(uses, item) === "none") continue;
+                        if (combineFlow(routeFlowState([machine], targets, allowed, item, false), tailState(item)) !== "none") {
+                            best = "possible";
+                            break;
+                        }
+                    }
+                }
+            }
+            if (best !== "none") {
+                machines.add(machine);
+                if (best === "possible") possible = true;
+            }
+        }
+        return { machines, possible };
+    };
+
+    // Match left-out takers taking from `starts` (belt pieces or linked chests) against items used by the section.
+    const matchTakers = (
+        raw_takers: ReadonlySet<number>,
+        allowed: ReadonlySet<number>,
+        uses: SectionUses,
+        settled_items: ItemSet | null,
+        startsForItem: (item: ItemRef | null) => { certain: number[]; possible: number[] },
+    ): { machines: Set<number>; possible: boolean } => {
+        const machines = new Set<number>();
+        let possible = false;
+        const known_uses = new ItemSet([...uses.exact, ...uses.possible]);
+        const shared_known = settled_items === null
+            ? known_uses
+            : uses.open
+                ? settled_items
+                : new ItemSet([...known_uses].filter(item => settled_items.has(item)));
+        const routeFromStarts = (starts: { certain: number[]; possible: number[] }, target: ReadonlySet<number>, item: ItemRef | null): FlowState => {
+            let best: FlowState = "none";
+            if (starts.certain.length > 0) {
+                best = routeFlowState(starts.certain, target, allowed, item, false);
+                if (best === "certain") return "certain";
+            }
+            if (starts.possible.length > 0 && routeFlowState(starts.possible, target, allowed, item, false) !== "none") {
+                best = "possible";
+            }
+            return best;
+        };
+
+        for (const machine of raw_takers) {
+            const target = new Set<number>([machine]);
+            const taker_needs = machineIngredients(machine);
+            let best: FlowState = "none";
+            if (taker_needs === null) {
+                if (uses.open && settled_items === null) {
+                    if (routeFromStarts(startsForItem(null), target, null) !== "none") best = "possible";
+                } else {
+                    for (const item of shared_known) {
+                        if (routeFromStarts(startsForItem(item), target, item) !== "none") {
+                            best = "possible";
+                            break;
+                        }
+                    }
+                }
+            } else if (taker_needs.size > 0) {
+                const candidates = uses.open && settled_items === null
+                    ? taker_needs
+                    : new ItemSet([...taker_needs].filter(item => shared_known.has(item)));
+                for (const item of candidates) {
+                    const use_st = uses.open ? "certain" : sectionUseState(uses, item);
+                    if (use_st === "none") continue;
+                    best = bestFlow(best, combineFlow(routeFromStarts(startsForItem(item), target, item), use_st));
+                    if (best === "certain") break;
+                }
+            }
+            if (best !== "none") {
+                machines.add(machine);
+                if (best === "possible") possible = true;
+            }
+        }
+        return { machines, possible };
     };
 
     const pieces_of_line = new Map<number, readonly number[]>(geometry.lines.map(line => [line.first, line.pieces]));
@@ -327,12 +283,30 @@ export function sharedSupplyForCut({
         const line_pieces = pieces_of_line.get(line);
         if (place === undefined || line_pieces === undefined) continue;
         const line_piece_set = new Set<number>(line_pieces);
-        const { feeders, belt_pieces, receivers, linked_groups } = backwardFeeders(line_pieces);
-        const direct_takers = new Set<number>();
-        const upstream_takers = new Set<number>();
+        const uses = sectionUsesFrom(line_pieces);
+        const line_flows = flows.lanes.filter(l => l.line === line);
+        const all_lanes_settled = line_flows.length === 2
+            && line_flows.every(l => !l.waiting && !l.unread_drop && !l.unsettled)
+            && !flows.questions.some(q => q.type === "lane-item" && q.subject.entity_number === line);
+        const settled_belt_items = all_lanes_settled ? new ItemSet(line_flows.flatMap(l => l.items)) : null;
 
-        // Include downstream belt branches of any upstream splitter feeding this belt.
-        const taker_pieces = new Set<number>(belt_pieces);
+        const { feeders: raw_feeders, belt_pieces, receivers, linked_groups, visited } = backwardFeeders(line_pieces);
+        const matched_feeders = matchFeeders(raw_feeders, line_piece_set, visited, uses);
+        const feeders = matched_feeders.machines;
+        let possible = matched_feeders.possible;
+
+        // Direct takers off `line_pieces`
+        const raw_direct_takers = new Set<number>();
+        const direct_nodes = new Set<number>(line_pieces);
+        for (const piece of line_pieces) collectBeltPieceTakers(piece, raw_direct_takers, direct_nodes);
+        const line_starts = { certain: [...line_pieces], possible: [] as number[] };
+        const matched_direct = matchTakers(raw_direct_takers, direct_nodes, uses, settled_belt_items, () => line_starts);
+        const direct_takers = matched_direct.machines;
+        if (matched_direct.possible) possible = true;
+
+        // Upstream and sibling splitter-branch takers
+        const upstream_pieces = new Set<number>([...belt_pieces].filter(p => !line_piece_set.has(p)));
+        const branch_pieces = new Set<number>(belt_pieces);
         const splitter_stack: number[] = [];
         for (const piece of belt_pieces) {
             if (world.piece(piece)?.kind === "splitter") splitter_stack.push(piece);
@@ -340,29 +314,70 @@ export function sharedSupplyForCut({
         while (splitter_stack.length > 0) {
             const cur = splitter_stack.pop()!;
             for (const next of reach.belt_next.get(cur) ?? []) {
-                if (taker_pieces.has(next) || reach.kept_set.has(next)) continue;
-                taker_pieces.add(next);
+                if (branch_pieces.has(next) || reach.kept_set.has(next)) continue;
+                branch_pieces.add(next);
                 splitter_stack.push(next);
             }
         }
-        for (const piece of taker_pieces) {
-            takersOffBeltPiece(piece, line_piece_set.has(piece) ? direct_takers : upstream_takers);
+        const raw_upstream_takers = new Set<number>();
+        const upstream_allowed = new Set<number>([...branch_pieces].filter(p => !line_piece_set.has(p)));
+        for (const piece of branch_pieces) {
+            if (!line_piece_set.has(piece)) collectBeltPieceTakers(piece, raw_upstream_takers, upstream_allowed);
         }
+        const back_belt_memo = new ItemMap<{ certain: number[]; possible: number[] }>();
+        let back_belt_any: { certain: number[]; possible: number[] } | undefined;
+        const upstreamStartsFor = (item: ItemRef | null): { certain: number[]; possible: number[] } => {
+            const cached = item === null ? back_belt_any : back_belt_memo.get(item);
+            if (cached !== undefined) return cached;
+            const states = backwardBeltStates(line_piece_set, belt_pieces, item);
+            const certain: number[] = [];
+            const possible_starts: number[] = [];
+            for (const piece of upstream_pieces) {
+                const st = states.get(piece);
+                if (st === "certain") certain.push(piece);
+                else if (st === "possible") possible_starts.push(piece);
+            }
+            const res = { certain, possible: possible_starts };
+            if (item === null) back_belt_any = res;
+            else back_belt_memo.set(item, res);
+            return res;
+        };
+        const matched_upstream = matchTakers(raw_upstream_takers, upstream_allowed, uses, settled_belt_items, upstreamStartsFor);
+        const upstream_takers = matched_upstream.machines;
+        if (matched_upstream.possible) possible = true;
 
-        let possible = false;
+        // Logistic requesters upstream of this belt
         for (const receiver of receivers) {
-            const match = matchingLogisticFeeders(receiver);
+            const match = matchingLogisticFeeders(receiver, item => {
+                const use_st = item === null ? "certain" : sectionUseState(uses, item);
+                if (use_st === "none") return "none";
+                return combineFlow(routeFlowState([receiver], line_piece_set, visited, item, false), use_st);
+            });
             for (const machine of match.machines) feeders.add(machine);
             if (match.possible) possible = true;
         }
+
+        // Linked chests upstream of this belt
         for (const group of linked_groups) {
-            for (const machine of linked_feeders_by_group.get(group) ?? []) feeders.add(machine);
-            for (const machine of linked_takers_by_group.get(group) ?? []) upstream_takers.add(machine);
+            const info = linked_group_info.get(group);
+            if (info === undefined) continue;
+            const tailToLine = (item: ItemRef | null): FlowState => routeFlowState(info.chests, line_piece_set, visited, item, false);
+            const lg_feeders = matchFeeders(info.raw_feeders, info.chests, info.back_visited, uses, tailToLine);
+            for (const machine of lg_feeders.machines) feeders.add(machine);
+            if (lg_feeders.possible) possible = true;
+            const chest_list = [...info.chests];
+            const lg_takers = matchTakers(info.raw_takers, info.fwd_visited, uses, settled_belt_items, item => {
+                const st = tailToLine(item);
+                return st === "certain" ? { certain: chest_list, possible: [] }
+                    : st === "possible" ? { certain: [], possible: chest_list }
+                        : { certain: [], possible: [] };
+            });
+            for (const machine of lg_takers.machines) upstream_takers.add(machine);
+            if (lg_takers.possible) possible = true;
         }
 
         if (feeders.size === 0 && direct_takers.size === 0 && upstream_takers.size === 0) continue;
         const machines = [...new Set([...feeders, ...direct_takers, ...upstream_takers])].sort(byNumber);
-        if (machines.some(isUncertainMachine)) possible = true;
         const has_feeders = feeders.size > 0;
         const has_direct = direct_takers.size > 0;
         const has_upstream = upstream_takers.size > 0;
@@ -380,15 +395,17 @@ export function sharedSupplyForCut({
     for (const chest of [...reach.kept_supply_chests].sort(byNumber)) {
         const entity = world.entity(chest);
         if (entity === undefined) continue;
+        const uses = sectionUsesFrom([chest]);
         if (entity.prototype === "linked-container") {
             const group = linkGroupOf(chest);
-            if (group === null) continue;
-            const machines = [...new Set([
-                ...(linked_feeders_by_group.get(group) ?? []),
-                ...(linked_takers_by_group.get(group) ?? []),
-            ])].sort(byNumber);
+            const info = group === null ? undefined : linked_group_info.get(group);
+            if (info === undefined) continue;
+            const lg_feeders = matchFeeders(info.raw_feeders, info.chests, info.back_visited, uses);
+            const chest_list = [...info.chests];
+            const lg_takers = matchTakers(info.raw_takers, info.fwd_visited, uses, null, () => ({ certain: chest_list, possible: [] }));
+            const machines = [...new Set([...lg_feeders.machines, ...lg_takers.machines])].sort(byNumber);
             if (machines.length > 0) {
-                const possible = machines.some(isUncertainMachine);
+                const possible = lg_feeders.possible || lg_takers.possible;
                 chest_entries.push({
                     kind: "chest",
                     entity_number: chest,
@@ -398,7 +415,18 @@ export function sharedSupplyForCut({
                 });
             }
         } else if (entity.prototype === "logistic-container") {
-            const match = matchingLogisticFeeders(chest);
+            const kept_arms = [...(reach.flow_next.get(chest) ?? [])].filter(n => reach.kept_set.has(n));
+            const receiverOut = (item: ItemRef | null): FlowState => {
+                if (kept_arms.length === 0) return "certain";
+                let best: FlowState = "none";
+                for (const arm of kept_arms) {
+                    const st = filterState(arm, item);
+                    if (st === "certain") return "certain";
+                    if (st === "open") best = "possible";
+                }
+                return best;
+            };
+            const match = matchingLogisticFeeders(chest, receiverOut);
             const machines = match.machines.sort(byNumber);
             if (machines.length > 0) {
                 chest_entries.push({

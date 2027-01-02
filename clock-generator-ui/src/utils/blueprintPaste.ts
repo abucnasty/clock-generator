@@ -193,7 +193,13 @@ function machineNamesText(labels: readonly string[]): string {
 }
 
 /** One warning on a chosen section's supply belt or chest touched by left-out machines. */
-export function sharedSupplyText(subject: string, way: SharedSupply['way'], machine_labels: readonly string[], possible?: boolean): string {
+export function sharedSupplyText(
+    subject: string,
+    way: SharedSupply['way'],
+    machine_labels: readonly string[],
+    possible?: boolean,
+    include_assumption = true,
+): string {
     const who = machineNamesText(machine_labels);
     const plural = machine_labels.length > 1;
     const is_are = plural ? 'are' : 'is';
@@ -230,7 +236,9 @@ export function sharedSupplyText(subject: string, way: SharedSupply['way'], mach
                 : `${who} ${plural ? 'share' : 'shares'} linked chests with this chest and ${is_are} left out.`;
             break;
     }
-    return `${subject}: ${clause} The clock assumes this section gets all it needs.`;
+    return include_assumption
+        ? `${subject}: ${clause} The clock assumes this section gets all it needs.`
+        : `${subject}: ${clause}`;
 }
 
 const listed = (names: readonly string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(names);

@@ -244,7 +244,8 @@ export function collectIssues({ entities, entityOf, facts, build_state, validati
         });
     }
 
-    for (const shared of facts.shared_supply ?? []) {
+    const shared_supplies = facts.shared_supply ?? [];
+    for (const [index, shared] of shared_supplies.entries()) {
         const subject_number = shared.kind === 'belt' ? shared.line : shared.entity_number;
         const subject_entity = entityOf(subject_number);
         const subject = shared.kind === 'belt'
@@ -267,7 +268,13 @@ export function collectIssues({ entities, entityOf, facts, build_state, validati
         ];
         check_notes.push({
             key: `shared-supply:${shared.kind}:${subject_number}`,
-            text: sharedSupplyText(subject, shared.way, machine_entries.map(entry => entry.label), shared.possible),
+            text: sharedSupplyText(
+                subject,
+                shared.way,
+                machine_entries.map(entry => entry.label),
+                shared.possible,
+                index === shared_supplies.length - 1,
+            ),
             severity: 'warning',
             blocks: false,
             target: subject_entity ? { kind: 'layout-entity', entity_number: subject_number } : null,

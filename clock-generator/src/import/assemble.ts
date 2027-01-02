@@ -102,7 +102,7 @@ export function chosenPartOf(assembled: AssembledWhole, inputs: ImportInputs, da
             requested, reach,
         });
         const removed = new Set([...removedEntities(all_units, kept), ...extra_removed]);
-        const shared_supply = sharedSupplyForCut({ reach, removed, whole, world, geometry, flows: assembled.flows, data });
+        const shared_supply = sharedSupplyForCut({ reach, removed, whole, world, geometry, flows: assembled.flows, inserter_filters, data });
         const removed_belt_pieces = new Set<number>();
         for (const { inserter, source, sink } of geometry.ends) {
             if (!removed.has(inserter)) continue;
