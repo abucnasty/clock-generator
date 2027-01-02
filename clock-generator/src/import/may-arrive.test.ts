@@ -68,6 +68,8 @@ function permute(values: readonly number[]): number[][] {
 function importOf(entities: RawEntity[], extra: Partial<ImportInputs> = {}): ImportBuild {
     const outcome = importBlueprint(encode(entities), { research: RESEARCH, answers: {}, ...extra }, DATA);
     if (outcome.kind !== "build") throw new Error(`unexpected problem: ${outcome.problem}`);
+    const ground_arms = outcome.notes.filter(n => n.code.startsWith("inserter-left-out:ground-"));
+    expect(ground_arms, "test build must not have ground-drop or ground-pickup inserters").toEqual([]);
     return outcome;
 }
 
@@ -260,7 +262,7 @@ function mutualClockableBuild(kind: "iron-copper" | "iron-iron", stated: boolean
     ];
 }
 
-/** Furnace loop: iron ore into a furnace whose own output feeds a steel chest that loops back into the same furnace. */
+/** Furnace loop: iron ore into a furnace whose own output feeds an unfiltered car that loops back into the same furnace. */
 function furnaceSelfLoop(ids: readonly number[]): RawEntity[] {
     const [ore_in, out_arm, loop_back] = ids;
     return [
@@ -268,10 +270,82 @@ function furnaceSelfLoop(ids: readonly number[]): RawEntity[] {
         at(ore_in, "stack-inserter", 1.5, 1.5, EAST),
         at(20, "electric-furnace", 3.5, 1.5),
         at(out_arm, "stack-inserter", 5.5, 0.5, EAST),
-        at(30, "steel-chest", 6.5, 1.5),
+        at(30, "car", 7.5, 1.5, { orientation: 0 }),
         at(loop_back, "stack-inserter", 5.5, 2.5, WEST),
-        at(50, "stack-inserter", 7.5, 1.5, EAST),
-        infChest(51, 8.5, 1.5, [], true),
+        at(50, "stack-inserter", 9.5, 1.5, EAST),
+        infChest(51, 10.5, 1.5, [], true),
+    ];
+}
+
+/** Closed-mouth belt -> wl(iron-ore) -> F1 -> F2 <- copper-ore (optionally via an unfiltered arm and chest before wl). */
+function closedMouthWhitelistChain(via_unfiltered_chest: boolean, ids: readonly number[]): RawEntity[] {
+    if (via_unfiltered_chest) {
+        const [unfiltered_arm, iron_wl_arm, bridge_arm, copper_arm] = ids;
+        return [
+            at(1, "steel-chest", 3.5, 1.5),
+            at(2, "turbo-transport-belt", 4.5, 1.5, { direction: 4 }),
+            at(3, "turbo-transport-belt", 5.5, 1.5, { direction: 4 }),
+            at(unfiltered_arm, "stack-inserter", 5.5, 2.5, SOUTH),
+            at(15, "steel-chest", 5.5, 3.5),
+            at(iron_wl_arm, "stack-inserter", 6.5, 3.5, { ...EAST, ...whitelist("iron-ore") }),
+            at(20, "electric-furnace", 8.5, 3.5),
+            at(bridge_arm, "stack-inserter", 10.5, 3.5, EAST),
+            at(30, "electric-furnace", 12.5, 3.5),
+            infChest(40, 12.5, 0.5, ["copper-ore"]),
+            at(copper_arm, "stack-inserter", 12.5, 1.5, SOUTH),
+            at(50, "stack-inserter", 14.5, 3.5, EAST),
+            infChest(51, 15.5, 3.5, [], true),
+        ];
+    }
+    const [iron_wl_arm, bridge_arm, copper_arm] = ids;
+    return [
+        at(1, "steel-chest", 3.5, 1.5),
+        at(2, "turbo-transport-belt", 4.5, 1.5, { direction: 4 }),
+        at(3, "turbo-transport-belt", 5.5, 1.5, { direction: 4 }),
+        at(iron_wl_arm, "stack-inserter", 5.5, 2.5, { ...SOUTH, ...whitelist("iron-ore") }),
+        at(20, "electric-furnace", 5.5, 4.5),
+        at(bridge_arm, "stack-inserter", 7.5, 4.5, EAST),
+        at(30, "electric-furnace", 9.5, 4.5),
+        infChest(40, 9.5, 1.5, ["copper-ore"]),
+        at(copper_arm, "stack-inserter", 9.5, 2.5, SOUTH),
+        at(50, "stack-inserter", 11.5, 4.5, EAST),
+        infChest(51, 12.5, 4.5, [], true),
+    ];
+}
+
+/** Closed-mouth belt -> wl(iron-ore) -> belt 2 -> arm 2 (either wl(copper-ore) or unfiltered beside copper-ore). */
+function closedMouthTwoHopBelt(mode: "conflicting-wl" | "beside-copper", ids: readonly number[]): RawEntity[] {
+    if (mode === "conflicting-wl") {
+        const [first_wl, second_wl] = ids;
+        return [
+            at(1, "steel-chest", 3.5, 1.5),
+            at(2, "turbo-transport-belt", 4.5, 1.5, { direction: 4 }),
+            at(3, "turbo-transport-belt", 5.5, 1.5, { direction: 4 }),
+            at(first_wl, "stack-inserter", 5.5, 2.5, { ...SOUTH, ...whitelist("iron-ore") }),
+            at(10, "steel-chest", 4.5, 3.5),
+            at(11, "turbo-transport-belt", 5.5, 3.5, { direction: 4 }),
+            at(12, "turbo-transport-belt", 6.5, 3.5, { direction: 4 }),
+            at(second_wl, "stack-inserter", 6.5, 4.5, { ...SOUTH, ...whitelist("copper-ore") }),
+            at(20, "electric-furnace", 6.5, 6.5),
+            at(21, "stack-inserter", 8.5, 6.5, EAST),
+            infChest(22, 9.5, 6.5, [], true),
+        ];
+    }
+    const [first_wl, belt_pickup, copper_arm] = ids;
+    return [
+        at(1, "steel-chest", 3.5, 1.5),
+        at(2, "turbo-transport-belt", 4.5, 1.5, { direction: 4 }),
+        at(3, "turbo-transport-belt", 5.5, 1.5, { direction: 4 }),
+        at(first_wl, "stack-inserter", 5.5, 2.5, { ...SOUTH, ...whitelist("iron-ore") }),
+        at(10, "steel-chest", 4.5, 3.5),
+        at(11, "turbo-transport-belt", 5.5, 3.5, { direction: 4 }),
+        at(12, "turbo-transport-belt", 6.5, 3.5, { direction: 4 }),
+        at(belt_pickup, "stack-inserter", 6.5, 4.5, SOUTH),
+        at(20, "electric-furnace", 6.5, 6.5),
+        infChest(40, 3.5, 6.5, ["copper-ore"]),
+        at(copper_arm, "stack-inserter", 4.5, 6.5, EAST),
+        at(21, "stack-inserter", 8.5, 6.5, EAST),
+        infChest(22, 9.5, 6.5, [], true),
     ];
 }
 
@@ -366,6 +440,7 @@ describe("may-arrive guards on early import decisions", () => {
         questions?: readonly string[];
         belts?: readonly (readonly string[])[];
         no_product_entities?: readonly number[];
+        inserter_count?: number;
     }
 
     const cases: OrderCase[] = [
@@ -497,6 +572,77 @@ describe("may-arrive guards on early import decisions", () => {
             build: ids => furnaceSelfLoop(ids),
             recipes: ["iron-plate"],
             questions: [],
+            inserter_count: 4,
+        },
+        {
+            name: "closed-mouth belt whitelist into F1 feeding F2 beside copper ore",
+            ids: [4, 6, 8],
+            build: ids => closedMouthWhitelistChain(false, ids),
+            recipes: ["iron-plate"],
+            no_product_entities: [30],
+        },
+        {
+            name: "closed-mouth belt via unfiltered chest to whitelist F1 feeding F2 beside copper ore",
+            ids: [4, 6, 8, 10],
+            build: ids => closedMouthWhitelistChain(true, ids),
+            recipes: ["iron-plate"],
+            no_product_entities: [30],
+        },
+        {
+            name: "closed-mouth belt whitelist into second belt with conflicting copper whitelist",
+            ids: [4, 14],
+            build: ids => closedMouthTwoHopBelt("conflicting-wl", ids),
+            recipes: [],
+            no_product_entities: [20],
+        },
+        {
+            name: "closed-mouth belt whitelist into belt drop with conflicting copper whitelist onto third belt",
+            ids: [4, 14],
+            build: ([first_wl, second_wl]) => [
+                at(1, "steel-chest", 3.5, 1.5),
+                at(2, "turbo-transport-belt", 4.5, 1.5, { direction: 4 }),
+                at(3, "turbo-transport-belt", 5.5, 1.5, { direction: 4 }),
+                at(first_wl, "stack-inserter", 5.5, 2.5, { ...SOUTH, ...whitelist("iron-ore") }),
+                at(10, "steel-chest", 4.5, 3.5),
+                at(11, "turbo-transport-belt", 5.5, 3.5, { direction: 4 }),
+                at(12, "turbo-transport-belt", 6.5, 3.5, { direction: 4 }),
+                at(second_wl, "stack-inserter", 6.5, 4.5, { ...SOUTH, ...whitelist("copper-ore") }),
+                at(15, "steel-chest", 5.5, 5.5),
+                at(16, "turbo-transport-belt", 6.5, 5.5, { direction: 4 }),
+                at(17, "turbo-transport-belt", 7.5, 5.5, { direction: 4 }),
+                at(18, "stack-inserter", 7.5, 6.5, SOUTH),
+                at(20, "electric-furnace", 7.5, 8.5),
+                at(21, "stack-inserter", 9.5, 8.5, EAST),
+                infChest(22, 10.5, 8.5, [], true),
+            ],
+            recipes: [],
+            no_product_entities: [20],
+        },
+        {
+            name: "closed-mouth belt whitelist into second belt feeding furnace beside copper ore",
+            ids: [4, 14, 16],
+            build: ids => closedMouthTwoHopBelt("beside-copper", ids),
+            recipes: [],
+            no_product_entities: [20],
+        },
+        {
+            name: "closed-mouth belt whitelist into furnace whose output loops back through a car",
+            ids: [4, 6, 8],
+            build: ([ore_in, out_arm, loop_back]) => [
+                at(1, "steel-chest", 3.5, 1.5),
+                at(2, "turbo-transport-belt", 4.5, 1.5, { direction: 4 }),
+                at(3, "turbo-transport-belt", 5.5, 1.5, { direction: 4 }),
+                at(ore_in, "stack-inserter", 5.5, 2.5, { ...SOUTH, ...whitelist("iron-ore") }),
+                at(20, "electric-furnace", 5.5, 4.5),
+                at(out_arm, "stack-inserter", 7.5, 3.5, EAST),
+                at(30, "car", 9.5, 4.5, { orientation: 0 }),
+                at(loop_back, "stack-inserter", 7.5, 5.5, WEST),
+                at(50, "stack-inserter", 11.5, 4.5, EAST),
+                infChest(51, 12.5, 4.5, [], true),
+            ],
+            recipes: ["iron-plate"],
+            questions: [],
+            inserter_count: 4,
         },
         {
             name: "three-container ring fed iron ore onto belt and furnace",
@@ -561,6 +707,9 @@ describe("may-arrive guards on early import decisions", () => {
                 const missing = build.notes.filter(n => n.code === "furnace:no-product").map(n => n.entity_number).sort((a, b) => a - b);
                 expect(missing, `order ${perm.join(",")}`).toEqual([...tc.no_product_entities]);
             }
+            if (tc.inserter_count !== undefined) {
+                expect(build.inserters.length, `order ${perm.join(",")}`).toBe(tc.inserter_count);
+            }
         }
     });
 
@@ -595,6 +744,52 @@ describe("may-arrive guards on early import decisions", () => {
         const conflict = importOf(sharedFurnace(true), { answers });
         expect(recipesOf(conflict)).toEqual([]);
         expect(conflict.notes.filter(n => n.code === "furnace:no-product").map(n => n.entity_number)).toEqual([2]);
+    });
+
+    it("keeps a direct drill recipe on a stone furnace fed unstated coal fuel, and passes Check", () => {
+        const burnerBuild = (with_copper: boolean): RawEntity[] => [
+            at(1, "electric-mining-drill", 1.5, 1.5, { direction: 4 }),
+            at(2, "stone-furnace", 4, 1),
+            infChest(3, 4.5, -1.5, ["coal"]),
+            at(4, "stack-inserter", 4.5, -0.5, SOUTH),
+            ...(with_copper ? [
+                infChest(7, 4.5, 3.5, ["copper-ore"]),
+                at(8, "stack-inserter", 4.5, 2.5, NORTH),
+            ] : []),
+            at(5, "stack-inserter", 5.5, 1.5, EAST),
+            infChest(6, 6.5, 1.5, [], true),
+        ];
+        const answers: Record<string, ItemRef> = { "drill-ore:1": itemRef("iron-ore") };
+        const valid = importOf(burnerBuild(false), { answers });
+        expect(recipesOf(valid)).toEqual(["iron-plate"]);
+        expect(valid.drills.length).toBe(1);
+        checkPasses(valid, "iron-plate", 0.2);
+
+        const conflict = importOf(burnerBuild(true), { answers });
+        expect(recipesOf(conflict)).toEqual([]);
+        expect(conflict.notes.filter(n => n.code === "furnace:no-product").map(n => n.entity_number)).toEqual([2]);
+    });
+
+    it("commits a direct drill recipe after an interfering belt-fed infinity chest settles itemless", () => {
+        const build = importOf([
+            at(1, "electric-mining-drill", 1.5, 1.5, { direction: 4 }),
+            at(2, "electric-furnace", 4.5, 1.5),
+            at(10, "transport-belt", 4.5, -4.5, { direction: 8 }),
+            at(11, "transport-belt", 4.5, -3.5, { direction: 8 }),
+            at(12, "stack-inserter", 4.5, -2.5, SOUTH),
+            at(13, "infinity-chest", 4.5, -1.5, { infinity_settings: { remove_unfiltered_items: false, filters: [] } }),
+            at(14, "stack-inserter", 4.5, -0.5, SOUTH),
+            at(5, "stack-inserter", 6.5, 1.5, EAST),
+            infChest(6, 7.5, 1.5, [], true),
+        ], {
+            answers: {
+                "drill-ore:1": itemRef("iron-ore"),
+                "lane-item:10:1": itemRef("copper-ore"),
+                "lane-item:10:2": itemRef("stone"),
+            },
+        });
+        expect(recipesOf(build)).toEqual(["iron-plate"]);
+        expect(build.questions).toEqual([]);
     });
 
     it("lets a two-hop belt-fed infinity chest or stated wagon settle before the furnace output rule runs", () => {

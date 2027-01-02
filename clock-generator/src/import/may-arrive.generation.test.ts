@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { pasteConfigOf } from "../../tests/import/paste-clock/paste-clock-helpers";
+import { pasteConfigOf, summaryOf } from "../../tests/import/paste-clock/paste-clock-helpers";
 import type { FactorioBlueprint } from "../blueprints/blueprint";
 import { encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
 import { ConfigSchema } from "../config/schema";
@@ -69,9 +69,23 @@ function mutualStatedBuild(kind: "iron-copper" | "iron-iron"): RawEntity[] {
 
 describe("mutual furnaces with stated recipes keep their clock", () => {
     it.each([
-        ["iron-copper", "electronic-circuit", 0.2, 1.125],
-        ["iron-iron", "iron-gear-wheel", 0.5, 0],
-    ] as const)("%s generates the same stable clock when both furnace recipes are stated", (kind, item, items_per_second, expected_wake_ups) => {
+        ["iron-copper", "electronic-circuit", 0.2, {
+            id: "backward_scheduling",
+            verdict: "stable",
+            rate: 0.2,
+            window_cycle_ticks: 9600,
+            wake_ups: 1.125,
+            clock_sha256: "16dbdceb528db1f79fcfe5a44e718d1d8388a692402786148df44185facb4e62",
+        }],
+        ["iron-iron", "iron-gear-wheel", 0.5, {
+            id: "backward_scheduling_2",
+            verdict: "stable",
+            rate: 0.5,
+            window_cycle_ticks: 1920,
+            wake_ups: 0,
+            clock_sha256: "bdc50e0382789fbbee93968588d05cd3e9528f5dacc07fd124d9bd09e843a9bb",
+        }],
+    ] as const)("%s generates the exact base clock when both furnace recipes are stated", (kind, item, items_per_second, expected) => {
         const text = encodeBlueprintFileBrowser({
             blueprint: { item: "blueprint", version: VERSION, entities: mutualStatedBuild(kind) } as unknown as FactorioBlueprint,
         });
@@ -79,9 +93,6 @@ describe("mutual furnaces with stated recipes keep their clock", () => {
         const build = importBlueprint(text, { research: RESEARCH, answers: {}, setpoint }, DATA);
         if (build.kind !== "build") throw new Error(build.problem);
         const config = ConfigSchema.parse(pasteConfigOf(build, setpoint));
-        const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });
-        const selected = alternatives[selected_index];
-        expect(selected?.verdict).toBe("stable");
-        expect(selected?.assessment.wake_ups_per_minute).toBe(expected_wake_ups);
+        expect(summaryOf(generateClockAlternatives(config, { logger: quiet }))).toMatchObject(expected);
     });
 });

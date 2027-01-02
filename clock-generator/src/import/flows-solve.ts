@@ -243,17 +243,6 @@ export function solveFlows(
         recipe, applied, filled, ore_of, products, sinkAccepts,
         requester_stock, belt_chest_set, latched, itemless, statedActive,
     });
-    for (const d of drill_rules) {
-        const ore = ore_of.get(d.entity_number);
-        if (d.target === null || !ore) continue;
-        const target = world.entity(d.target.entity_number)!;
-        if (target.prototype !== "furnace" || recipe.has(target.entity_number)) continue;
-        const found = furnaceRecipes(target.name, ore.item);
-        if (found.length === 1 && may_arrive.canCommitFurnace(target.entity_number, ore.item)) {
-            recipe.set(target.entity_number, { how: "ore", recipe: found[0], via: ore.item });
-            may_arrive.invalidate();
-        }
-    }
     /** What an inserter's hand can hold: its whitelist, its source's items and its sink's ingredients met, past a blacklist too */
     const handItems = (ins: Inserter): ItemSet | null => {
         if (waitsOnChest(ins)) return null;
@@ -341,6 +330,19 @@ export function solveFlows(
 
     for (;;) {
         const before = changes;
+        // direct drill into furnace: runs in the fixed point so a furnace can resolve after an interfering chest settles
+        for (const d of drill_rules) {
+            const ore = ore_of.get(d.entity_number);
+            if (d.target === null || !ore) continue;
+            const target = world.entity(d.target.entity_number)!;
+            if (target.prototype !== "furnace" || recipe.has(target.entity_number)) continue;
+            const found = furnaceRecipes(target.name, ore.item);
+            if (found.length === 1 && may_arrive.canCommitFurnace(target.entity_number, ore.item, true)) {
+                recipe.set(target.entity_number, { how: "ore", recipe: found[0], via: ore.item });
+                changes += 1;
+                may_arrive.invalidate();
+            }
+        }
         // drops onto belts: an inserter puts its hand items on the drop lane only when they are one item
         for (const ins of inserters) {
             if (!ins.sink || ins.sink.target !== "belt") continue;
