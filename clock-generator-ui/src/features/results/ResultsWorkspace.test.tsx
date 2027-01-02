@@ -324,11 +324,29 @@ describe('the shared timing workspace', () => {
         expect(report).toContain(swings.what);
         expect(report).not.toContain('The Timeline tab shows both runs');
         expect(dialog.querySelectorAll('[data-insight="plan-versus-clock"]')).toHaveLength(1);
-        const comparison = dialog.querySelector<HTMLElement>('[data-diagnostics] [data-insight="plan-versus-clock"]')!;
-        expect(comparison.textContent).not.toContain('The Timeline tab shows both runs');
-        expect(comparison.textContent).toContain(swings.what);
-        await user.click(within(comparison).getByRole('button', { name: /Why/ }));
-        expect(comparison.textContent).toContain('The timeline shows how the exported blueprint runs.');
+        const comparison = dialog.querySelector('[data-diagnostics] [data-insight="plan-versus-clock"]')!;
+        expect(comparison.textContent).toBe('Some inserters drop items at different ticks than planned. See the report for details.');
+        expect(dialog.textContent).not.toContain(swings.what);
+    });
+
+    it('keeps exact drop ticks in the report without adding a chart or table to Diagnostics', async () => {
+        const clock = views.find(view => view.id === 'takt_batches_observed')!;
+        const insights = clock.insights.map(note => note.id !== 'plan-versus-clock' ? note : {
+            ...note,
+            swing_comparison: { window_cycle_ticks: 72, inserters: [
+                { label: 'Inserter 1', planned: [7, 18], clocked: [33, 51] },
+                { label: 'Inserter 2', planned: [], clocked: [22] },
+            ] },
+            table: { columns: ['Inserter', 'Plan drops at', 'Blueprint clock drops at'], rows: [['Inserter 1', '7, 18', '33, 51']] },
+        });
+        const { user } = results([{ ...clock, insights }], null, 0);
+        const dialog = await diagnostics(user);
+        expect(dialog.querySelector('[data-insight="plan-versus-clock"]')!.querySelector('svg, table, button')).toBeNull();
+        await user.click(within(dialog).getByRole('button', { name: 'Copy report' }));
+        const report = await navigator.clipboard.readText();
+        expect(report).toContain('Inserter 1 · Planned drops: 7, 18 · Simulated drops: 33, 51');
+        expect(report).toContain('Inserter 2 · Planned drops: none · Simulated drops: 22');
+        expect(report).not.toContain('The Timeline tab shows both runs');
     });
 });
 

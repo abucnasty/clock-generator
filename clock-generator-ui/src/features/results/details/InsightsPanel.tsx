@@ -16,7 +16,6 @@ import { CLOCK_NOTE_COPY, groupClockInsights } from '@/utils/clockNotes';
 import { ClockNoteLine, type NoteInserter } from './ClockNoteLine';
 import { InsightTable } from './InsightTable';
 import { Panel } from '@/components/Panel';
-import { ExactTicks, SwingComparison } from './SwingComparison';
 
 /** Every string of the panel that is not the engine's; the notes on the clock have theirs in clockNotes.ts */
 const INSIGHTS_COPY = {
@@ -89,8 +88,7 @@ export function InsightCard({ insight, level = 4 }: { insight: ClockInsight; lev
                 <Part label={INSIGHTS_COPY.why}><Typography variant="body2">{nameIdsIn(insight.why)}</Typography></Part>
                 {explanation}
             </Collapse> : explanation}
-            {insight.swing_comparison && <SwingComparison data={insight.swing_comparison} />}
-            {insight.table && (insight.swing_comparison ? <ExactTicks><InsightTable table={insight.table} title={insight.title} /></ExactTicks> : <InsightTable table={insight.table} title={insight.title} />)}
+            {insight.table && <InsightTable table={insight.table} title={insight.title} />}
         </Panel>
     );
 }

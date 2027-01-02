@@ -60,6 +60,13 @@ function reportText({ clock, config, tests, recovery_detail, prism }: ReportProp
     for (const insight of clock.insights) {
         if (insight.scope !== 'clock') continue;
         const note = diagnosticsNoteOf(insight, status.kind === 'oscillates');
+        if (note.swing_comparison) {
+            lines.push('', 'Inserter drop ticks', note.explanation);
+            for (const { label, planned, clocked } of note.swing_comparison.inserters) {
+                lines.push(`${label} · Planned drops: ${planned.join(', ') || 'none'} · Simulated drops: ${clocked.join(', ') || 'none'}`);
+            }
+            continue;
+        }
         lines.push('', [`${note.title}.`, note.what, note.why, note.explanation].filter(Boolean).join(' '));
     }
     return lines.map(nameIdsIn).join('\n') + '\n';

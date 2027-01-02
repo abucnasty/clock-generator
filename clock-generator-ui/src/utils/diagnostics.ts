@@ -25,7 +25,7 @@ const UNSTABLE_NOTE = 'unstable';
 
 const SWINGS_OFF_THE_PLAN = 'plan-versus-clock';
 
-/** Diagnostics gives instability and the swing comparison their own cards, outside the list of notes. */
+/** Diagnostics shows instability and a short timing note separately from the other findings. */
 export function notesOf(clock: Pick<ClockAlternativeView, 'insights' | 'checkedLanes'> & Partial<Pick<ClockAlternativeView, 'copies'>>) {
     const shown = insightsShown(clock);
     return {
@@ -45,7 +45,7 @@ export function diagnosticsNoteOf(note: ClockInsight, oscillates: boolean): Cloc
     // The engine and older saved clocks describe a switch between runs that the timeline no longer offers.
     if (note.id === SWINGS_OFF_THE_PLAN) return {
         ...note,
-        explanation: 'The plan is the schedule used to generate the clock. The timeline shows how the exported blueprint runs.',
+        explanation: 'Planned drops follow the schedule used to generate the clock. Simulated drops use the generated on/off signals.',
     };
     if (note.id !== UNSTABLE_NOTE || !oscillates) return note;
     const rest = note.what.split(/(?<=\.)\s+(?=[A-Z])/).slice(1).join(' ');

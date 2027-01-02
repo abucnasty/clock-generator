@@ -1,4 +1,4 @@
-import { Box } from '@mui/material';
+import { Box, Typography } from '@mui/material';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { outputTermOf, SUMMARY_COPY } from '@/utils/clockSummary';
 import { diagnosticsNoteOf, notesOf } from '@/utils/diagnostics';
@@ -22,6 +22,8 @@ export function ClockDiagnostics({ clock, onSelectClock }: { clock: ClockAlterna
         {oscillates && <OutputChart facts={reason.data} copies={clock.copies} />}
         {unstable && <InsightCard insight={diagnosticsNoteOf(unstable, oscillates)} level={3} />}
         <LaneDiagnostics clock={clock} onSelectClock={onSelectClock} />
-        {swings && <InsightCard insight={diagnosticsNoteOf(swings, oscillates)} level={3} />}
+        {swings && <Typography variant="body2" color="textSecondary" data-insight={swings.id}>
+            Some inserters drop items at different ticks than planned. See the report for details.
+        </Typography>}
     </Box>;
 }
