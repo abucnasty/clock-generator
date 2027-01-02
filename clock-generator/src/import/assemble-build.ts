@@ -728,7 +728,7 @@ export function assemble(
         ...(missing_circuit_recipes.length > 0 && { missing_circuit_recipes }),
         ...(flows.requester_blockers.length > 0 && { requester_blockers: flows.requester_blockers }),
         ...siloBlockersOf(listed_rows, kept_chests, entity_of, data, flows_data),
-        ...unsourcedChestsOf({ world, geometry, entity_of, flows, flows_data, inserter_filters, chest_overrides: inputs.chest_overrides, throttle_chests, throttle_inserters, omitted_supplies, omitted_supply_chests, stated_empty_lines, line_of_piece, left_out_inserters: ids.left_out_inserters, held_inserters, pickup_at_no_slots, data }),
+        ...unsourcedChestsOf({ world, geometry, entity_of, flows, flows_data, inserter_filters, chest_overrides: inputs.chest_overrides, throttle_chests, throttle_inserters, omitted_supplies, omitted_supply_chests, stated_empty_lines, line_of_piece, left_out_inserters: ids.left_out_inserters, held_inserters, data }),
         machines: fluid_machine_layout.size > 0 || unsupported_fuels.size > 0
             ? listed.machines.map(machine => ({ ...machine, ...fluid_machine_layout.get(machine.id), ...(unsupported_fuels.has(machine.id) && { fuel: unsupported_fuels.get(machine.id) }) })) : listed.machines,
         drills: listed.drills?.configs ?? [],

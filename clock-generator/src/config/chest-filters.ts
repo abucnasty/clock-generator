@@ -140,7 +140,7 @@ export function containerSupplyMessage(
         return `${name} is emptied, and only a loader fills it. Loaders are not modelled as a supply. Replace the loader with an inserter, or use an infinity chest that supplies its item.`;
     }
     if (reason === "empty-infinity") {
-        return `${name} is emptied, and nothing in the build puts items into it. Set an item with a count above 0, or add an inserter, a drill or a recycler that fills it.`;
+        return `${name} is emptied, and nothing in the build puts items into it. Set an item with a count above 0, or feed it from a belt pickup.`;
     }
     return `${name} is emptied, and nothing in the build puts items into it. Add an inserter, a drill or a recycler that fills it, or use an infinity chest that supplies its item.`;
 }

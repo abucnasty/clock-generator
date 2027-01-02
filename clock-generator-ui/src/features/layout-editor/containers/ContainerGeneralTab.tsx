@@ -502,7 +502,7 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
                             ? unsourced_chest.reason === 'at-most' || has_at_most_rows
                                 ? 'Inserters take from it, but its "at most" filter supplies nothing. Clear the "at most" filter and add the item again with a count above 0, or remove the inserter that empties it. If something fills it, use an ordinary chest in its place.'
                                 : 'Inserters take from it, but its settings supply nothing. Set a count above 0 for the item it shall supply, or remove the inserter that empties it. If something fills it, use an ordinary chest in its place.'
-                            : 'Inserters take from it, and nothing puts items in. Set an item with a count above 0, or add an incoming inserter, drill, or recycler that fills it.'
+                            : 'Inserters take from it, and nothing puts items in. Set an item with a count above 0, or feed it from a belt pickup.'
                         : can_requester && !non_normal_inferred
                             ? 'Inserters take from it, and nothing puts items in. Add an incoming inserter, drill, or recycler, or change Type to a requester chest and add a requested item.'
                             : can_requester && non_normal_inferred

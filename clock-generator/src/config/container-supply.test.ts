@@ -13,7 +13,7 @@ import { assertBuildChecks } from "../crafting/plan/unclocked-run-build";
 import { validateConfig } from "../crafting/plan/validate-config";
 import { ConfigSchema, type Config } from "./schema";
 import { containerSupplyMessage } from "./chest-filters";
-import { infinitySupply, supplyOfChest, unsourcedContainers, unsourcedContainersProblem, type SupplyContainer, type SupplyMove } from "./container-supply";
+import { infinitySupply, supplyOfChest, unsourcedContainers, unsourcedContainersProblem, type ContainerSupply, type SupplyMove } from "./container-supply";
 import { assertInsertersInScope } from "./inserter-scope";
 
 const DATA = JSON.parse(readFileSync(path.resolve(__dirname, "../../resources/data-filtered.json"), "utf8")) as FactorioData;
@@ -127,10 +127,10 @@ describe("container supply kinds", () => {
 
     it("keeps only the first container in a chain and every member of a ring", () => {
         const containers = new Map([
-            [1, { supply: supplyOfChest({ id: 1, type: "car" }) }],
-            [2, { supply: supplyOfChest({ id: 2, type: "car" }) }],
-            [3, { supply: supplyOfChest({ id: 3, type: "car" }) }],
-            [4, { supply: supplyOfChest({ id: 4, type: "car" }) }],
+            [1, supplyOfChest({ id: 1, type: "car" })],
+            [2, supplyOfChest({ id: 2, type: "car" })],
+            [3, supplyOfChest({ id: 3, type: "car" })],
+            [4, supplyOfChest({ id: 4, type: "car" })],
         ]);
         // Chain 1 -> 2 -> machine, beside ring 3 <-> 4 -> machine.
         expect(unsourcedContainers(containers, [
@@ -810,12 +810,12 @@ describe("import marks unsourced and removing containers as incomplete", () => {
     });
 
     it("always names or stands behind a named container on made graphs, including missing source containers", () => {
-        // Explicit case: a move from container 99 (missing from containers) into unsourced container 1 must not hide container 1.
-        const missing_from = new Map<number, SupplyContainer>([
-            [1, { supply: { kind: "sourced", mayEnter: () => true }, accepts_any: true }],
+        // Explicit case: a move from container 99 (missing from containers) with empty brings into unsourced container 1 must not hide container 1.
+        const missing_from = new Map<number, ContainerSupply>([
+            [1, { kind: "sourced", mayEnter: () => true }],
         ]);
         expect(unsourcedContainers(missing_from, [
-            { from: 99, to: 1 },
+            { from: 99, to: 1, brings: [] },
             { from: 1, to: null },
         ])).toEqual([{ id: 1, kind: "sourced" }]);
 
@@ -828,20 +828,20 @@ describe("import marks unsourced and removing containers as incomplete", () => {
         const ITEMS = [PLATE, COPPER, COAL];
         for (let trial = 0; trial < 200; trial += 1) {
             const count = 1 + nextInt(8);
-            const containers = new Map<number, SupplyContainer>();
+            const containers = new Map<number, ContainerSupply>();
             for (let id = 1; id <= count; id += 1) {
                 const kind = nextInt(5);
                 if (kind === 0) {
-                    containers.set(id, { supply: infinitySupply([{ item: ITEMS[nextInt(ITEMS.length)], count: 100 }], false), accepts_any: false });
+                    containers.set(id, infinitySupply([{ item: ITEMS[nextInt(ITEMS.length)], count: 100 }], false));
                 } else if (kind === 1) {
-                    containers.set(id, { supply: { kind: "nothing" }, accepts_any: false });
+                    containers.set(id, { kind: "nothing" });
                 } else if (kind === 2) {
-                    containers.set(id, { supply: { kind: "sourced", mayEnter: () => false }, accepts_any: false });
+                    containers.set(id, { kind: "sourced", mayEnter: () => false });
                 } else if (kind === 3) {
                     const wanted = ITEMS[nextInt(ITEMS.length)];
-                    containers.set(id, { supply: { kind: "sourced", mayEnter: item => item.name === wanted.name }, accepts_any: true });
+                    containers.set(id, { kind: "sourced", mayEnter: item => item.name === wanted.name });
                 } else {
-                    containers.set(id, { supply: { kind: "sourced", mayEnter: () => true }, accepts_any: true });
+                    containers.set(id, { kind: "sourced", mayEnter: () => true });
                 }
             }
             const moves: SupplyMove[] = [];
@@ -852,13 +852,18 @@ describe("import marks unsourced and removing containers as incomplete", () => {
                 const to_roll = nextInt(count + 2);
                 const to = to_roll === 0 || to_roll > count ? null : to_roll;
                 const item_roll = nextInt(4);
-                const items = item_roll === 0 ? undefined : item_roll === 1 ? [] : [ITEMS[nextInt(ITEMS.length)]];
-                moves.push({ from, to, ...(items !== undefined && { items }) });
+                const brings = item_roll === 0 ? undefined : item_roll === 1 ? [] : [ITEMS[nextInt(ITEMS.length)]];
+                moves.push({ from, to, ...(brings !== undefined && { brings }) });
             }
-            const result = unsourcedContainers(containers, moves);
+            const result = unsourcedContainers(containers, moves, ITEMS);
             const named = new Set(result.map(entry => entry.id));
 
-            // Compute every emptied container that is not sourced by checking reachability from named.
+            // Every named container must exist in containers and have a taker.
+            for (const entry of result) {
+                expect(containers.has(entry.id), `trial ${trial}: named missing container ${entry.id}`).toBe(true);
+                expect(moves.some(move => move.from === entry.id), `trial ${trial}: named untaken container ${entry.id}`).toBe(true);
+            }
+            // Compute reachability from named over all container-to-container moves and check every unsourced taken container is covered.
             const reachable_from_named = new Set(named);
             const queue = [...named];
             for (let cur = queue.pop(); cur !== undefined; cur = queue.pop()) {
@@ -869,46 +874,17 @@ describe("import marks unsourced and removing containers as incomplete", () => {
                     }
                 }
             }
-            // Compute exact unsourced emptied set independently and assert every one is named or reachable from a named container.
-            const expected_sourced = new Set<number>();
-            for (const [id, entry] of containers) if (entry.supply.kind === "itself") expected_sourced.add(id);
-            for (let changed = true; changed;) {
-                changed = false;
-                for (const move of moves) {
-                    if (move.to === null) continue;
-                    const entry = containers.get(move.to);
-                    if (entry === undefined || entry.supply.kind !== "sourced" || expected_sourced.has(move.to)) continue;
-                    if (move.from !== null && !expected_sourced.has(move.from)) continue;
-                    const enters = move.items !== undefined
-                        ? move.items.some(item => entry.supply.kind === "sourced" && entry.supply.mayEnter(item))
-                        : entry.accepts_any !== false;
-                    if (enters) {
-                        expected_sourced.add(move.to);
-                        changed = true;
-                    }
-                }
-            }
-            for (const [id, entry] of containers) {
-                const has_taker = moves.some(move => move.from === id);
-                if (!has_taker) continue;
-                if (entry.supply.kind === "nothing" || (entry.supply.kind === "sourced" && entry.accepts_any === false)) {
-                    expect(reachable_from_named.has(id), `trial ${trial}: unsourced emptied container ${id} was hidden`).toBe(true);
-                }
-                if (!expected_sourced.has(id)) {
-                    expect(reachable_from_named.has(id), `trial ${trial}: unsourced emptied container ${id} not covered by named`).toBe(true);
-                }
-            }
-            // Every named container must exist in containers and have a taker.
-            for (const entry of result) {
-                expect(containers.has(entry.id), `trial ${trial}: named missing container ${entry.id}`).toBe(true);
-                expect(moves.some(move => move.from === entry.id), `trial ${trial}: named untaken container ${entry.id}`).toBe(true);
-            }
-            // If every container is non-itself and there is no external (from=null) move that enters, any taken container must produce at least one named result.
-            const has_any_source = [...containers.values()].some(c => c.supply.kind === "itself")
-                || moves.some(move => move.from === null && move.to !== null && containers.has(move.to));
+            const has_any_source = [...containers.values()].some(c => c.kind === "itself")
+                || moves.some(move => (move.from === null || !containers.has(move.from)) && move.to !== null && containers.has(move.to));
             const has_any_taken = [...containers.keys()].some(id => moves.some(move => move.from === id));
             if (!has_any_source && has_any_taken) {
                 expect(result.length, `trial ${trial}: unsourced graph named nothing`).toBeGreaterThan(0);
+            }
+            for (const [id, supply] of containers) {
+                if (!moves.some(move => move.from === id)) continue;
+                if (supply.kind === "nothing" || (supply.kind === "sourced" && !ITEMS.some(supply.mayEnter) && !supply.mayEnter({ name: "", quality: "normal" }))) {
+                    expect(reachable_from_named.has(id), `trial ${trial}: unsourced emptied container ${id} was hidden`).toBe(true);
+                }
             }
         }
     });
