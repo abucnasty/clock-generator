@@ -447,7 +447,7 @@ describe("a molten setpoint through a passive caster pool", () => {
         const constrained = { ...config, chests: config.chests?.map(chest =>
             chest.id === 2 && chest.type === "infinity-chest" ? { ...chest, item_filter: [] } : chest) };
         expect(() => validateConfig(constrained, { logger: quiet })).toThrow(
-            "Infinity chest 2 is emptied, and nothing in the build puts items into it. Set an item with a count above 0, or add an inserter, a drill or a recycler that fills it.",
+            "Infinity chest 2 is emptied, and nothing in the build puts items into it. Set an item with a count above 0, or feed it from a belt pickup.",
         );
     });
 
