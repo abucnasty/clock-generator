@@ -1,5 +1,4 @@
 import { chestName } from "../common/entity-types";
-import { strongComponents } from "../crafting/graph/components";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { ITEM_QUALITIES, ItemSet, itemRef, type ItemRef } from "../data/item-ref";
 import { filterRowsOf } from "./belt-buffer";
@@ -126,6 +125,56 @@ const refKey = (item: ItemRef): string => `${item.name}\0${item.quality}`;
 const originOfMove = (move: SupplyMove): UnsimOrigin => move.source_entity !== undefined
     ? { reason: move.unsimulated_reason ?? "unsimulated-source", source_entity: move.source_entity }
     : { reason: "unknown-source" };
+
+/** Nodes that belong to a directed cycle (SCC of size > 1 or self-loop), via iterative Tarjan. */
+function cycleMembers(nodes: readonly number[], adj: ReadonlyMap<number, readonly number[]>, self_loop: ReadonlySet<number>): Set<number> {
+    const index = new Map<number, number>();
+    const low = new Map<number, number>();
+    const stack: number[] = [];
+    const on_stack = new Set<number>();
+    const in_cycle = new Set<number>(self_loop);
+    for (const root of nodes) {
+        if (index.has(root)) continue;
+        const frames: { node: number; next: number }[] = [{ node: root, next: 0 }];
+        index.set(root, index.size);
+        low.set(root, index.get(root)!);
+        stack.push(root);
+        on_stack.add(root);
+        while (frames.length > 0) {
+            const frame = frames[frames.length - 1];
+            const out = adj.get(frame.node) ?? [];
+            if (frame.next < out.length) {
+                const to = out[frame.next++];
+                if (!index.has(to)) {
+                    index.set(to, index.size);
+                    low.set(to, index.get(to)!);
+                    stack.push(to);
+                    on_stack.add(to);
+                    frames.push({ node: to, next: 0 });
+                } else if (on_stack.has(to)) {
+                    low.set(frame.node, Math.min(low.get(frame.node)!, index.get(to)!));
+                }
+                continue;
+            }
+            frames.pop();
+            if (frames.length > 0) {
+                const parent = frames[frames.length - 1].node;
+                low.set(parent, Math.min(low.get(parent)!, low.get(frame.node)!));
+            }
+            if (low.get(frame.node) === index.get(frame.node)) {
+                const comp: number[] = [];
+                let member: number;
+                do {
+                    member = stack.pop()!;
+                    on_stack.delete(member);
+                    comp.push(member);
+                } while (member !== frame.node);
+                if (comp.length > 1) for (const id of comp) in_cycle.add(id);
+            }
+        }
+    }
+    return in_cycle;
+}
 
 /**
  * Emptied containers without a simulated supply, solved as a least fixed point over a finite item universe U
@@ -273,7 +322,6 @@ export function unsourcedContainers(
     };
 
     const link_out = new Map<number, number[]>();
-    const link_out_str = new Map<string, string[]>();
     const has_in = new Set<number>();
     const self_loop = new Set<number>();
     for (const m of moves) {
@@ -285,10 +333,6 @@ export function unsourcedContainers(
         let out = link_out.get(u);
         if (!out) link_out.set(u, (out = []));
         out.push(v);
-        const u_str = String(u);
-        let out_str = link_out_str.get(u_str);
-        if (!out_str) link_out_str.set(u_str, (out_str = []));
-        out_str.push(String(v));
     }
 
     const first = open.filter(id => containers.get(id)!.kind === "nothing" || !has_in.has(id));
@@ -300,10 +344,7 @@ export function unsourcedContainers(
             if (!behind.has(next)) { behind.add(next); pending.push(next); }
         }
     }
-    const in_cycle = new Set<number>(self_loop);
-    for (const comp of strongComponents(open.map(String), link_out_str)) {
-        if (comp.length > 1) for (const member of comp) in_cycle.add(Number(member));
-    }
+    const in_cycle = cycleMembers(open, link_out, self_loop);
     const rings = open.filter(id => !first_set.has(id) && !behind.has(id) && in_cycle.has(id));
 
     return [...first, ...rings].map((id): UnsourcedContainer => {

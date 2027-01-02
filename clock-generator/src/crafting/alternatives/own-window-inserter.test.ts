@@ -45,14 +45,16 @@ describe("an inserter with enable windows of its own, from a container that noth
     describe("is refused by Check and by the generation where the container never gets its items", () => {
         const unsourced = (name: string) =>
             `${name} is emptied, and nothing in the build puts items into it. Add an inserter, a drill or a recycler that fills it, or use an infinity chest that supplies its item.`;
+        const unsourcedSilo = (name: string) =>
+            `${name} is emptied, and nothing in the build puts items into it. Add an inserter or a drill that fills it, or use an infinity chest that supplies its item.`;
 
         it.each([
             ["Car 1", { type: "car" }, unsourced("Car 1")],
             ["Car 1", { type: "car", contents: stacks(80) }, unsourced("Car 1")],
             ["Tank 1", { type: "tank" }, unsourced("Tank 1")],
             ["Cargo wagon 1", { type: "cargo-wagon", contents: stacks(40) }, unsourced("Cargo wagon 1")],
-            ["Rocket silo 1", { type: "rocket-silo" }, unsourced("Rocket silo 1")],
-            ["Rocket silo 1", { type: "rocket-silo", contents: [{ item: gear, count: 100 }] }, unsourced("Rocket silo 1")],
+            ["Rocket silo 1", { type: "rocket-silo" }, unsourcedSilo("Rocket silo 1")],
+            ["Rocket silo 1", { type: "rocket-silo", contents: [{ item: gear, count: 100 }] }, unsourcedSilo("Rocket silo 1")],
             ["Chest 1", { type: "buffer-chest", storage_size: 48, item_filter: gear }, unsourced("Chest 1")],
             ["chest 1", { type: "infinity-chest", item_filter: [{ item_name: science, request_count: 100 }] },
                 "Inserter 1 has its own enable windows, but nothing puts its items into chest 1: remove the enable windows, or take the items from an infinity chest that supplies them."],

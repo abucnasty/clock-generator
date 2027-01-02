@@ -46,11 +46,12 @@ const configOf = (read: LayoutBuildRead) => {
 };
 
 /** Config assembled from a partial read whose only blocker is an unsourced container. */
-const unsourcedConfigOf = (read: LayoutBuildRead, entity_number: number) => {
+const unsourcedConfigOf = (read: LayoutBuildRead, entity_number: number, reason?: "empty-silo") => {
+    const expected = { entity_number, kind: "sourced" as const, ...(reason !== undefined && { reason }) };
     expect(read.status).toBe("partial");
-    expect(read.build.unsourced_chests).toEqual([{ entity_number, kind: "sourced" }]);
+    expect(read.build.unsourced_chests).toEqual([expected]);
     if (read.status === "partial") {
-        expect(read.missing).toEqual([{ kind: "unsourced-chest", chest: { entity_number, kind: "sourced" } }]);
+        expect(read.missing).toEqual([{ kind: "unsourced-chest", chest: expected }]);
     }
     return ConfigSchema.parse({
         setpoint: { item: PLATE, items_per_second: 1, copies: 1 },
@@ -307,7 +308,7 @@ describe("vehicle and silo contents find starting fuels without acting as a stea
         const coal_read = readOf(edit(stored, 26, { contents: [{ item: COAL, count: 5 }] }));
         expect(unusedOf(coal_read)).toEqual([]);
         expect(coal_read.questions).toEqual([]);
-        const coal_config = unsourcedConfigOf(coal_read, 26);
+        const coal_config = unsourcedConfigOf(coal_read, 26, "empty-silo");
         expect(fuelReachesMachine(coal_config, machineByNumber(coal_read, 1)!.id, COAL)).toBe(true);
         expect(machineFuelOf(machineByNumber(coal_read, 1)!, coal_config)).toEqual(COAL);
 
