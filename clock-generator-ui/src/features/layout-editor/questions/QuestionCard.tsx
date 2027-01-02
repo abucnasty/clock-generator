@@ -13,7 +13,7 @@ import { MINED_NO_QUALITY } from '@/utils/minedItems';
 import { useBuildEditor } from '../editorPart';
 import { LookOnly } from '../LookOnly';
 import { answerEdit } from '../model/facts';
-import { circuitRecipeEdit } from '../model/statements';
+import { circuitRecipeEdit, stateEdit } from '../model/statements';
 import { ProblemLinkedText } from './EntityLink';
 import { beltConflictHeading, conflictValueText } from './formatConflict';
 import { questionEntityNumber, type QuestionEntry } from './questionState';
@@ -118,8 +118,12 @@ function QuestionControls({ question, title, item_names, mined_item_names, onAns
             ? [question.blueprint_recipe]
             : [];
         const answerRecipe = (recipe: RecipeRef) => {
-            const output = getRecipeInfo(recipe)?.output;
-            onAnswer(circuitRecipeEdit(question.entity_number, recipe, output?.kind === 'output' ? output.item : null));
+            if (suggested.length > 0 && editor.entities.filter(entry => entry.kind === 'machine').length === 1) {
+                const output = getRecipeInfo(recipe)?.output;
+                onAnswer(circuitRecipeEdit(question.entity_number, recipe, output?.kind === 'output' ? output.item : null));
+                return;
+            }
+            onAnswer(stateEdit([question.entity_number], { recipe }));
         };
         return <Box sx={{ display: 'flex', flexDirection: 'column', gap: suggested.length > 0 ? 1 : 0.5 }}>
             <Typography variant="caption" color="textSecondary">

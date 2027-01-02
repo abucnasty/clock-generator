@@ -28,7 +28,7 @@ type Quality = MachineFormData['quality'];
 
 /** General settings of a machine: recipe, machine prototype, quality, fuel, and clock overrides. */
 export function MachineGeneralTab({ entity }: { entity: EntityOf<'machine'> }) {
-    const { edit, facts } = useEditor();
+    const { edit, facts, entities } = useEditor();
     const { engine_config, recipe_names, getRecipeInfo } = useConfigurationState();
     const crafting_machines = useCraftingMachines();
     const { recipeLabel } = useGameNames();
@@ -64,9 +64,17 @@ export function MachineGeneralTab({ entity }: { entity: EntityOf<'machine'> }) {
     }), [entity.id, entity.key, prototype, quality, recipe, row?.productivity, row?.crafting_speed, stated_fuel]);
 
     const chooseRecipe = (next: MachineFormData['recipe']) => {
+        if (is_circuit_recipe) {
+            if (next !== null && circuit_blueprint_recipe !== undefined && entities.filter(entry => entry.kind === 'machine').length === 1) {
+                const output = getRecipeInfo(next)?.output;
+                edit(circuitRecipeEdit(entity.entity_number, next, output?.kind === 'output' ? output.item : null));
+                return;
+            }
+            edit(stateEdit([entity.entity_number], { recipe: next ?? undefined }));
+            return;
+        }
         const output = next === null ? undefined : getRecipeInfo(next)?.output;
-        const makes = output?.kind === 'output' ? output.item : null;
-        edit(is_circuit_recipe ? circuitRecipeEdit(entity.entity_number, next, makes) : recipeEdit(entity.entity_number, next, makes));
+        edit(recipeEdit(entity.entity_number, next, output?.kind === 'output' ? output.item : null));
     };
 
     const choosePrototype = (next: string) => {

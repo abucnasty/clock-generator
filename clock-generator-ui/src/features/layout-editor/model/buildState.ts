@@ -5,7 +5,7 @@ import type { BuildValidationIssue } from '@/utils/buildValidation';
 import { chestLabel } from '@/utils/entityLabel';
 import type { FocusTarget, Problem } from '@/utils/firstProblem';
 import { layoutTakesSetpoint } from '@/utils/configForm/layoutForm';
-import { BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS, pasteCauseName, questionText } from '@/utils/blueprintPaste';
+import { BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS, noteText, pasteCauseName, questionText } from '@/utils/blueprintPaste';
 import { isFluidSetpoint } from '@/utils/fluids';
 import { NO_NAMES, type GameNames } from '@/utils/gameNames';
 import { entityKindOf } from '@/utils/layoutSizes';
@@ -146,6 +146,15 @@ function targetRefusalText(
 
 const WHOLE_COPIES = 'Copies must be a whole number. To clock a part of a copy, paste the whole build and set Copies to 1.';
 const NO_RECIPE = new Set(['machine:no-recipe', 'furnace:no-product']);
+const UNCLOCKED_MACHINE_NOTES = new Set<ImportNote['code']>([
+    'recycler:no-target',
+    'recycler:two-targets',
+    'recycler:no-data',
+    'ids:crusher',
+    'circuit:wired-recipe',
+    'ids-problem:no-machine-data',
+    'machine:no-clock',
+]);
 const SECTION_NO_MACHINES = 'The chosen section has no machines. Choose another section in Section to clock, or choose Whole build.';
 const ADD_A_MACHINE = 'Add a machine.';
 
@@ -231,6 +240,7 @@ interface BlockingSource {
     hasEntity: (entity_number: number) => boolean;
     shownNumber: (entity_number: number) => number;
     machineName: (entity_number: number) => string;
+    unclockedName: (entity_number: number) => string;
     entityNumberOf: (issue: BuildStateValidationItem) => number | null;
     setpoint: Parameters<typeof layoutTakesSetpoint>[0] & { item: unknown; counts?: TargetCounts };
     validation_problems: readonly BuildStateValidationItem[];
@@ -469,6 +479,22 @@ function blockingStateFrom(source: BlockingSource): BuildState {
                 target: { kind: 'layout-issues' },
                 entity_number: null,
             });
+        } else {
+            for (const note of source.notes) {
+                if (!UNCLOCKED_MACHINE_NOTES.has(note.code)) continue;
+                const body = noteText(note);
+                if (body === '') continue;
+                const live = source.hasEntity(note.entity_number);
+                const name = source.unclockedName(note.entity_number);
+                add({
+                    key: `note:${note.code}:${note.entity_number}`,
+                    kind: 'problem',
+                    text: `${name}: ${body}`,
+                    target: live ? { kind: 'layout-entity', entity_number: note.entity_number } : null,
+                    entity_number: live ? note.entity_number : null,
+                    ...(live && { mention_name: name }),
+                });
+            }
         }
     }
 
@@ -531,7 +557,7 @@ export function buildStateOf(
             is_empty: false, read_state: 'failed', read_error: `The build could not be read: ${read.message}`, read_ready: false,
             notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
             has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false, product_problem: null, needs_product: false,
-            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', entityNumberOf: () => null,
+            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', unclockedName: () => 'The machine', entityNumberOf: () => null,
             setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel, names: options.names ?? NO_NAMES,
         });
         return options.reading ? { kind: 'reading', previous: failed.kind === 'problems' ? failed.problems : [] } : failed;
@@ -541,7 +567,7 @@ export function buildStateOf(
             is_empty: false, read_state: 'refused', read_error: read.reason, read_ready: false,
             notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
             has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false, product_problem: null, needs_product: false,
-            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', entityNumberOf: () => null,
+            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', unclockedName: () => 'The machine', entityNumberOf: () => null,
             setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel, names: options.names ?? NO_NAMES,
         });
         return options.reading ? { kind: 'reading', previous: refused.kind === 'problems' ? refused.problems : [] } : refused;
@@ -551,7 +577,7 @@ export function buildStateOf(
             is_empty: false, read_state: 'problem', read_error: BLUEPRINT_PROMPTS[read.problem].text, read_ready: false,
             notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], paste_causes: [], stated_contradictions: [] },
             has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false, product_problem: null, needs_product: false,
-            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', entityNumberOf: () => null,
+            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', unclockedName: () => 'The machine', entityNumberOf: () => null,
             setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel, names: options.names ?? NO_NAMES,
         });
         return options.reading ? { kind: 'reading', previous: problem.kind === 'problems' ? problem.problems : [] } : problem;
@@ -593,6 +619,12 @@ export function buildStateOf(
         machineName: entity_number => {
             const id = read.numbers.machines[entity_number];
             return id === undefined ? 'the machine' : entityLabel('machine', id);
+        },
+        unclockedName: entity_number => {
+            const id = read.numbers.machines[entity_number];
+            if (id !== undefined) return entityLabel('machine', id);
+            const prototype = build.entities.find(entity => entity.entity_number === entity_number)?.prototype;
+            return prototype !== undefined ? (options.itemLabel ?? defaultLabel)(prototype) : 'The machine';
         },
         entityNumberOf: issue => entityNumberOfValidation(issue, read, options.entities, options.all_validation_issues),
         setpoint,
@@ -642,6 +674,10 @@ export function buildStateFromFacts({
         hasEntity: entity_number => entityOf(entity_number) !== null,
         shownNumber: entity_number => entityOf(entity_number)?.id ?? entity_number,
         machineName: entity_number => entityOf(entity_number)?.label ?? entityLabel('machine', entity_number),
+        unclockedName: entity_number => {
+            const entity = entityOf(entity_number);
+            return entity?.label ?? (entity ? itemLabel(entity.prototype) : entityLabel('machine', entity_number));
+        },
         entityNumberOf: issue => entityNumberOfValidation(issue, null, entities, validation_issues),
         setpoint: {
             item: setpoint.item ?? null,
