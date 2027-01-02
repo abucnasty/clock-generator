@@ -431,6 +431,74 @@ function undecidedFurnaceToWhitelistBelt(fed_two_ores: boolean, ids: readonly nu
     ];
 }
 
+/** Undecided F1 -> copper-plate-only arm onto open belt -> iron-ore-only arm -> (direct | belt | chest) -> F2 <- copper-ore. */
+function undecidedOntoOpenBeltWhitelist(via: "direct" | "belt" | "chest", ids: readonly number[]): RawEntity[] {
+    const [fe_in, cu_in] = ids;
+    const base: RawEntity[] = [
+        infChest(1, 0.5, 1.5, ["iron-ore"]),
+        at(fe_in, "stack-inserter", 1.5, 1.5, EAST),
+        at(20, "electric-furnace", 3.5, 1.5),
+        at(21, "stack-inserter", 5.5, 1.5, { ...EAST, ...whitelist("copper-plate") }),
+        at(22, "turbo-transport-belt", 6.5, 0.5, { direction: 8 }),
+        at(23, "turbo-transport-belt", 6.5, 1.5, { direction: 8 }),
+        at(24, "turbo-transport-belt", 6.5, 2.5, { direction: 8 }),
+        at(25, "stack-inserter", 7.5, 2.5, { ...EAST, ...whitelist("iron-ore") }),
+    ];
+    if (via === "direct") {
+        return [
+            ...base,
+            at(30, "electric-furnace", 9.5, 2.5),
+            infChest(40, 9.5, -0.5, ["copper-ore"]),
+            at(cu_in, "stack-inserter", 9.5, 0.5, SOUTH),
+            at(50, "stack-inserter", 11.5, 2.5, EAST),
+            infChest(51, 12.5, 2.5, [], true),
+        ];
+    }
+    if (via === "chest") {
+        return [
+            ...base,
+            at(26, "steel-chest", 8.5, 2.5),
+            at(27, "stack-inserter", 9.5, 2.5, EAST),
+            at(30, "electric-furnace", 11.5, 2.5),
+            infChest(40, 11.5, -0.5, ["copper-ore"]),
+            at(cu_in, "stack-inserter", 11.5, 0.5, SOUTH),
+            at(50, "stack-inserter", 13.5, 2.5, EAST),
+            infChest(51, 14.5, 2.5, [], true),
+        ];
+    }
+    return [
+        ...base,
+        at(26, "steel-chest", 8.5, 1.5),
+        at(27, "turbo-transport-belt", 8.5, 2.5, { direction: 8 }),
+        at(28, "turbo-transport-belt", 8.5, 3.5, { direction: 8 }),
+        at(29, "stack-inserter", 9.5, 3.5, EAST),
+        at(30, "electric-furnace", 11.5, 3.5),
+        infChest(40, 11.5, 0.5, ["copper-ore"]),
+        at(cu_in, "stack-inserter", 11.5, 1.5, SOUTH),
+        at(50, "stack-inserter", 13.5, 3.5, EAST),
+        infChest(51, 14.5, 3.5, [], true),
+    ];
+}
+
+/** Two parallel open belts (top westbound, bottom eastbound) with mutually reachable conflicting whitelist arms. */
+function mutuallyReachableOpenBeltHints(ids: readonly number[]): RawEntity[] {
+    const [south_iron, north_copper] = ids;
+    return [
+        at(1, "turbo-transport-belt", 4.5, 0.5, { direction: 12 }),
+        at(2, "turbo-transport-belt", 5.5, 0.5, { direction: 12 }),
+        at(3, "turbo-transport-belt", 6.5, 0.5, { direction: 12 }),
+        at(4, "turbo-transport-belt", 4.5, 2.5, { direction: 4 }),
+        at(5, "turbo-transport-belt", 5.5, 2.5, { direction: 4 }),
+        at(6, "turbo-transport-belt", 6.5, 2.5, { direction: 4 }),
+        at(south_iron, "stack-inserter", 4.5, 1.5, { ...SOUTH, ...whitelist("iron-ore") }),
+        at(north_copper, "stack-inserter", 6.5, 1.5, { ...NORTH, ...whitelist("copper-ore") }),
+        at(9, "stack-inserter", 7.5, 2.5, EAST),
+        at(20, "electric-furnace", 9.5, 2.5),
+        at(21, "stack-inserter", 11.5, 2.5, EAST),
+        infChest(22, 12.5, 2.5, [], true),
+    ];
+}
+
 describe("may-arrive guards on early import decisions", () => {
     interface OrderCase {
         name: string;
@@ -643,6 +711,58 @@ describe("may-arrive guards on early import decisions", () => {
             recipes: ["iron-plate"],
             questions: [],
             inserter_count: 4,
+        },
+        {
+            name: "undecided furnace with non-matching whitelist onto open belt before iron whitelist into F2 (direct)",
+            ids: [4, 8],
+            build: ids => undecidedOntoOpenBeltWhitelist("direct", ids),
+            recipes: ["iron-plate"],
+            no_product_entities: [30],
+        },
+        {
+            name: "undecided furnace with non-matching whitelist onto open belt before iron whitelist into F2 (via chest)",
+            ids: [4, 8],
+            build: ids => undecidedOntoOpenBeltWhitelist("chest", ids),
+            recipes: ["iron-plate"],
+            no_product_entities: [30],
+        },
+        {
+            name: "undecided furnace with non-matching whitelist onto open belt before iron whitelist into F2 (via belt)",
+            ids: [4, 8],
+            build: ids => undecidedOntoOpenBeltWhitelist("belt", ids),
+            recipes: ["iron-plate"],
+            no_product_entities: [30],
+        },
+        {
+            name: "mutually reachable conflicting whitelist arms across two open belts",
+            ids: [7, 8],
+            build: ids => mutuallyReachableOpenBeltHints(ids),
+            recipes: [],
+            no_product_entities: [20],
+        },
+        {
+            name: "known drop onto belt beside two-item open-belt whitelist suppresses conflicting downstream belt drop",
+            ids: [4, 14, 16],
+            build: ([known_drop, wide_wl, copper_drop]) => [
+                at(1, "turbo-transport-belt", 4.5, 0.5, { direction: 4 }),
+                at(2, "turbo-transport-belt", 5.5, 0.5, { direction: 4 }),
+                at(wide_wl, "stack-inserter", 5.5, 1.5, { ...SOUTH, ...whitelist("iron-ore", "copper-ore") }),
+                at(10, "steel-chest", 4.5, 2.5),
+                at(11, "turbo-transport-belt", 5.5, 2.5, { direction: 4 }),
+                at(12, "turbo-transport-belt", 6.5, 2.5, { direction: 4 }),
+                infChest(3, 6.5, 0.5, ["iron-ore"]),
+                at(known_drop, "stack-inserter", 6.5, 1.5, SOUTH),
+                at(copper_drop, "stack-inserter", 6.5, 3.5, { ...SOUTH, ...whitelist("copper-ore") }),
+                at(15, "steel-chest", 5.5, 4.5),
+                at(160, "turbo-transport-belt", 6.5, 4.5, { direction: 4 }),
+                at(161, "turbo-transport-belt", 7.5, 4.5, { direction: 4 }),
+                at(18, "stack-inserter", 7.5, 5.5, SOUTH),
+                at(20, "electric-furnace", 7.5, 7.5),
+                at(21, "stack-inserter", 9.5, 7.5, EAST),
+                infChest(22, 10.5, 7.5, [], true),
+            ],
+            recipes: [],
+            no_product_entities: [20],
         },
         {
             name: "three-container ring fed iron ore onto belt and furnace",

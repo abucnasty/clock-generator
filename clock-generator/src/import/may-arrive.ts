@@ -44,9 +44,9 @@ export interface MayArriveAnalysis {
     canCommitFurnace: (furnace: number, item: ItemRef, ignore_unstated_fuel?: boolean) => boolean;
     /**
      * Narrows a whitelist standing in for an unknown source, or returns `null` to hold back while undecided
-     * upstream furnaces can still change what arrives.
+     * upstream furnaces can still change what arrives. With `empty_only`, speaks only for an empty unknown source.
      */
-    narrowWhitelist: (ins: FlowInserter, wl: ItemSet) => ItemSet | null;
+    narrowWhitelist: (ins: FlowInserter, wl: ItemSet, empty_only?: boolean) => ItemSet | null;
     /** Clears cached reachability snapshots after a solver decision shrinks what may arrive. */
     invalidate: () => void;
 }
@@ -61,7 +61,6 @@ interface ReachSnapshot {
     furnace_in: Map<number, ItemSet>;
     furnace_unstated_fuel: Set<number>;
     furnace_unknown: Set<number>;
-    wl_active: ReadonlySet<number>;
     sourceOf: (ins: FlowInserter) => ReachResult;
     handOf: (ins: FlowInserter) => ReachResult;
 }
@@ -251,90 +250,7 @@ export function createMayArrive(
     const machine_entities = world.entities.filter(e => e.kind === "machine" || e.prototype === "rocket-silo");
     const chest_entities = world.entities.filter(e => e.kind === "chest");
 
-    // Static adjacency for selecting upstream-most whitelist arms when several stand on empty unknown sources.
-    const arms_from_belt = new Map<number, FlowInserter[]>();
-    const arms_from_chest = new Map<number, FlowInserter[]>();
-    const arms_from_machine = new Map<number, FlowInserter[]>();
-    for (const ins of inserters) {
-        const src = ins.source;
-        if (!src) continue;
-        const map = src.target === "belt" ? arms_from_belt : src.target === "chest" ? arms_from_chest : arms_from_machine;
-        const list = map.get(src.entity_number) ?? [];
-        list.push(ins);
-        map.set(src.entity_number, list);
-    }
-    const output_loaders_of = new Map<number, BeltPiece[]>();
-    for (const piece of world.pieces) {
-        if (piece.kind !== "loader" || piece.end !== "output" || piece.loader?.chest == null) continue;
-        const list = output_loaders_of.get(piece.loader.chest) ?? [];
-        list.push(piece);
-        output_loaders_of.set(piece.loader.chest, list);
-    }
-
-    const reachesSource = (start: FlowInserter, targets: readonly FlowInserter[]): Set<number> => {
-        const belts = new Set<number>();
-        const chests = new Set<number>();
-        const machines = new Set<number>();
-        const queue: Array<["belt" | "chest" | "machine", number]> = [];
-        const addBelt = (piece: BeltPiece, lane: number) => {
-            walkLane(piece, lane, new Set(), (_, reached) => {
-                if (!belts.has(reached.entity_number)) {
-                    belts.add(reached.entity_number);
-                    queue.push(["belt", reached.entity_number]);
-                }
-            });
-        };
-        const stepSink = (ins: FlowInserter) => {
-            if (!ins.sink) return;
-            if (ins.sink.target === "belt") {
-                const piece = world.piece(ins.sink.entity_number);
-                if (!piece) return;
-                const landing = world.laneOfDrop(ins.drop, piece, ins.mirror);
-                for (const l of landing ? [landing.line] : PHYSICAL_LANES) addBelt(piece, l);
-            } else if (ins.sink.target === "chest") {
-                if (containers.acceptsUnknown(ins.sink.entity_number) && !chests.has(ins.sink.entity_number)) {
-                    chests.add(ins.sink.entity_number);
-                    queue.push(["chest", ins.sink.entity_number]);
-                }
-            } else if (!machines.has(ins.sink.entity_number)) {
-                machines.add(ins.sink.entity_number);
-                queue.push(["machine", ins.sink.entity_number]);
-            }
-        };
-        stepSink(start);
-        for (let i = 0; i < queue.length; i++) {
-            const [kind, id] = queue[i];
-            if (kind === "belt") {
-                for (const ins of arms_from_belt.get(id) ?? []) stepSink(ins);
-            } else if (kind === "chest") {
-                for (const ins of arms_from_chest.get(id) ?? []) stepSink(ins);
-                for (const loader of output_loaders_of.get(id) ?? []) {
-                    for (const next of world.lineAfter(loader)) for (const l of PHYSICAL_LANES) addBelt(next, l);
-                }
-            } else {
-                for (const ins of arms_from_machine.get(id) ?? []) stepSink(ins);
-                if (containers.propagate_recyclers) {
-                    for (const r of recyclers) {
-                        if (r.entity_number === id && r.target?.kind === "chest" && containers.acceptsUnknown(r.target.entity_number) && !chests.has(r.target.entity_number)) {
-                            chests.add(r.target.entity_number);
-                            queue.push(["chest", r.target.entity_number]);
-                        }
-                    }
-                }
-            }
-        }
-        const hit = new Set<number>();
-        for (const t of targets) {
-            const src = t.source;
-            if (!src) continue;
-            if ((src.target === "belt" && belts.has(src.entity_number))
-                || (src.target === "chest" && chests.has(src.entity_number))
-                || (src.target === "machine" && machines.has(src.entity_number))) hit.add(t.n);
-        }
-        return hit;
-    };
-
-    const computeRaw = (silent: number | "all" | undefined, wl_active: ReadonlySet<number>): ReachSnapshot => {
+    const compute = (silent?: number | "all"): ReachSnapshot => {
         const track_undecided = silent !== "all";
         const lane_items = new Map([...base_lane_items].map(([k, v]) => [k, new ItemSet(v)]));
         const lane_unknown = new Set(base_unknown_lane);
@@ -379,6 +295,9 @@ export function createMayArrive(
             if ((unknown || undecided) && containers.acceptsUnknown(n)) {
                 if (unknown) addFlag(chest_unknown, n);
                 if (undecided) addFlag(chest_undecided, n);
+            }
+            if (state.belt_chest_set.has(n) && !state.latched.has(n) && !state.itemless.has(n) && (chest_items.get(n)?.size ?? 0) >= 2) {
+                addFlag(chest_unknown, n);
             }
         };
 
@@ -437,7 +356,10 @@ export function createMayArrive(
             const wl = from_requester ? null : whitelist(ins.n);
             const accepts = sinkAccepts(ins);
             const items = new ItemSet();
-            if (wl && wl_active.has(ins.n)) {
+            // Monotone whitelist bound: from an unknown source any item in `wl` can arrive, and nothing outside `wl`.
+            const can_hint_sink = !(ins.sink?.target === "chest"
+                && (protoOf(ins.sink.entity_number) === "infinity-container" || state.requester_stock.has(ins.sink.entity_number)));
+            if (wl && src.unknown && can_hint_sink) {
                 for (const x of wl) {
                     if (!lets(ins, x)) continue;
                     if (accepts !== null && !accepts.has(x)) continue;
@@ -494,34 +416,13 @@ export function createMayArrive(
             }
             if (changes === before) break;
         }
-        return { furnace_in, furnace_unstated_fuel, furnace_unknown, wl_active, sourceOf, handOf };
-    };
-
-    const computeUpper = (): ReachSnapshot => {
-        const wl_active = new Set<number>();
-        let snap = computeRaw(undefined, wl_active);
-        for (;;) {
-            const eligible = inserters.filter(ins => {
-                if (wl_active.has(ins.n) || requesterPickup(ins) || whitelist(ins.n) === null) return false;
-                if (ins.sink?.target === "chest" && (protoOf(ins.sink.entity_number) === "infinity-container" || state.requester_stock.has(ins.sink.entity_number))) return false;
-                const src = snap.sourceOf(ins);
-                return src.items.size === 0 && src.unknown && !src.undecided;
-            });
-            if (eligible.length === 0) break;
-            const batch = eligible.length === 1 ? eligible : (() => {
-                const reach = new Map(eligible.map(a => [a.n, reachesSource(a, eligible)] as const));
-                return eligible.filter(b => !eligible.some(a => a.n !== b.n && reach.get(a.n)!.has(b.n) && !reach.get(b.n)!.has(a.n)));
-            })();
-            for (const ins of batch) wl_active.add(ins.n);
-            snap = computeRaw(undefined, wl_active);
-        }
-        return snap;
+        return { furnace_in, furnace_unstated_fuel, furnace_unknown, sourceOf, handOf };
     };
 
     let upper_cached: ReachSnapshot | null = null;
     let lower_cached: ReachSnapshot | null = null;
-    const upper = (): ReachSnapshot => (upper_cached ??= computeUpper());
-    const lower = (): ReachSnapshot => (lower_cached ??= computeRaw("all", upper().wl_active));
+    const upper = (): ReachSnapshot => (upper_cached ??= compute());
+    const lower = (): ReachSnapshot => (lower_cached ??= compute("all"));
 
     const allowsOne = (items: ItemSet, unknown: boolean, item: ItemRef): boolean => {
         if (items.size >= 2) return false;
@@ -540,23 +441,22 @@ export function createMayArrive(
             let items = snap.furnace_in.get(furnace) ?? EMPTY_ITEMS;
             let fuel_blocks = !ignore_unstated_fuel && snap.furnace_unstated_fuel.has(furnace);
             if (items.size >= 2 || fuel_blocks) {
-                snap = computeRaw(furnace, snap.wl_active);
+                snap = compute(furnace);
                 items = snap.furnace_in.get(furnace) ?? EMPTY_ITEMS;
                 fuel_blocks = !ignore_unstated_fuel && snap.furnace_unstated_fuel.has(furnace);
             }
             if (fuel_blocks) return false;
             return allowsOne(items, snap.furnace_unknown.has(furnace), item);
         },
-        narrowWhitelist: (ins, wl) => {
-            const up = upper();
-            if (up.wl_active.has(ins.n)) return wl;
-            const hi = up.sourceOf(ins);
+        narrowWhitelist: (ins, wl, empty_only = false) => {
+            const hi = upper().sourceOf(ins);
             const lo = lower().sourceOf(ins);
             if (hi.items.size !== lo.items.size) return null;
             if (hi.items.size === 0) {
                 if (hi.undecided) return null;
                 return hi.unknown ? wl : EMPTY_ITEMS;
             }
+            if (empty_only) return null;
             return new ItemSet([...hi.items].filter(x => wl.has(x) && lets(ins, x)));
         },
     };

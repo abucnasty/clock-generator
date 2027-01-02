@@ -243,6 +243,10 @@ export function solveFlows(
         recipe, applied, filled, ore_of, products, sinkAccepts,
         requester_stock, belt_chest_set, latched, itemless, statedActive,
     });
+    // Whitelist fallback for null sources advances only on stall: known flows first, then empty unknown sources, then narrowed sets.
+    let wl_mode: "none" | "empty" | "all" = "none";
+    const resolveWhitelist = (ins: Inserter, wl: ItemSet): ItemSet | null =>
+        wl_mode === "none" ? null : may_arrive.narrowWhitelist(ins, wl, wl_mode === "empty");
     /** What an inserter's hand can hold: its whitelist, its source's items and its sink's ingredients met, past a blacklist too */
     const handItems = (ins: Inserter): ItemSet | null => {
         if (waitsOnChest(ins)) return null;
@@ -250,7 +254,7 @@ export function solveFlows(
         const from_requester = requesterPickup(ins);
         const src = sourceItems(ins);
         const raw_wl = from_requester ? null : whitelist(ins.n);
-        const wl = raw_wl && src === null ? may_arrive.narrowWhitelist(ins, raw_wl) : raw_wl;
+        const wl = raw_wl && src === null ? resolveWhitelist(ins, raw_wl) : raw_wl;
         if (raw_wl && src === null && wl === null) return null;
         for (const part of [wl, src, sinkAccepts(ins)]) {
             if (part === null) continue;
@@ -343,7 +347,8 @@ export function solveFlows(
                 may_arrive.invalidate();
             }
         }
-        // drops onto belts: an inserter puts its hand items on the drop lane only when they are one item
+        // drops onto belts: collect all one-item drops against the same lane snapshot before pushing
+        const pending_drops: Array<{ piece: BeltPiece; line: number; hand: ItemSet; mark: Tag | null; n: number; proven: boolean }> = [];
         for (const ins of inserters) {
             if (!ins.sink || ins.sink.target !== "belt") continue;
             const piece = world.piece(ins.sink.entity_number);
@@ -358,8 +363,9 @@ export function solveFlows(
             const proven = source !== null && (source.target === "machine" && products(source.entity_number)?.has(item) === true
                 || source.target === "chest" && (chestOfferOf(source.entity_number).proven.has(item) || requester_stock.get(source.entity_number)?.has(item) === true)
                 || source.target === "belt" && PHYSICAL_LANES.some(lane => proven_feeds.get(laneKey(source.entity_number, lane))?.has(item) === true));
-            push(piece, landing.line, hand, landing.mark !== null && drop_basis.get(ins.n) === "unread" ? "drop-lane-outside-pin" : null, "inserter", ins.n, proven);
+            pending_drops.push({ piece, line: landing.line, hand, mark: landing.mark !== null && drop_basis.get(ins.n) === "unread" ? "drop-lane-outside-pin" : null, n: ins.n, proven });
         }
+        for (const d of pending_drops) push(d.piece, d.line, d.hand, d.mark, "inserter", d.n, d.proven);
         // loaders taking out of an infinity chest onto a belt: the chest's filter items on both lanes of what follows
         for (const piece of world.pieces) {
             if (piece.kind !== "loader" || piece.end !== "output" || !piece.loader || piece.loader.chest === null) continue;
@@ -377,7 +383,7 @@ export function solveFlows(
             if (sink && protoOf(sink.entity_number) === "furnace" && !recipe.has(sink.entity_number) && !waitsOnChest(ins)) {
                 let give = sourceItems(ins);
                 const wl = requesterPickup(ins) ? null : whitelist(ins.n);
-                if (wl) give = give === null ? may_arrive.narrowWhitelist(ins, wl) : intersect(give, wl);
+                if (wl) give = give === null ? resolveWhitelist(ins, wl) : intersect(give, wl);
                 if (give !== null) {
                     const offered = furnace_offers.get(sink.entity_number) ?? new ItemSet();
                     for (const item of give) {
@@ -417,6 +423,8 @@ export function solveFlows(
             changes += 1;
             may_arrive.invalidate();
         }
+        if (changes > before) { wl_mode = "none"; continue; }
+        if (wl_mode !== "all") { wl_mode = wl_mode === "none" ? "empty" : "all"; continue; }
         // once nothing that reaches a furnace gives more, the output rule runs before stated chests settle so an upstream
         // furnace decided only by its output still feeds them
         if (changes === before) {
@@ -454,7 +462,8 @@ export function solveFlows(
                 if (changes > before) may_arrive.invalidate();
             }
         }
-        if (changes === before) break;
+        if (changes > before) { wl_mode = "none"; continue; }
+        break;
     }
     // a feed that the chest's own item reached later may bring it a second item: run again without that chest's item
     const broken = [...latched].filter(([n, item]) => {
