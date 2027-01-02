@@ -14,8 +14,6 @@ export interface RefusedBuild extends RefusedText {
 export interface BuildLibrary {
     /** The index's rows, in the order saved, and the removed builds of this page in their places */
     builds: BuildMeta[];
-    /** False when a newer version of the site wrote the list: it is read, and never written here */
-    writable: boolean;
     /** Current known reason this page cannot save builds at all; null while saving is allowed. */
     unsaved_reason: UnsavedReason | null;
     /** Live check for why this page cannot save builds at all; null when saving is allowed (full storage is still null). */
@@ -37,17 +35,18 @@ export interface BuildLibrary {
     saveInPlace: (form: ConfigFormData) => 'saved' | 'failed' | 'newer';
     /** Opens a copy of the open build; gives its row */
     duplicateBuild: () => BuildMeta;
-    /** Null names it after its target recipe. Returns false when saving the new name failed. */
-    renameBuild: (name: string | null) => boolean;
+    /** Null names it after its target recipe. Returns false when saving the new name failed or was skipped because another tab changed it. */
+    renameBuild: (name: string | null, options?: { expected_name?: string | null }) => boolean;
     /**
      * Removes the open build and opens the most recently opened other one that can be opened, or a new blank one; gives the
-     * removed row, and the id of the blank build made in its place (which an Undo removes again). Null when superseded.
+     * removed row, the id of the blank build made in its place (which an Undo removes again), and the last saved text of the
+     * deleted build. Null when superseded or when saving is unavailable.
      * `beforeApply` runs only once the load is checked and still current, just before the deletion. A text that another tab
      * saved under its id and that is not known to open stays, with its row, which `beforeApply` is told.
      */
-    deleteBuild: (beforeApply?: (other_stays: boolean) => void) => Promise<{ deleted: BuildMeta; made_id: string | null } | null>;
-    /** For an Undo: removes `removeId`, puts `meta` back with `form`, and opens it, with no check (the form was open before) */
-    restore: (args: { meta: BuildMeta; form: ConfigFormData; remove_id?: string }) => void;
+    deleteBuild: (beforeApply?: (other_stays: boolean) => void) => Promise<{ deleted: BuildMeta; made_id: string | null; last_text: string | null } | null>;
+    /** For an Undo: removes `remove_id`, puts `meta` back with `form`, and opens it, with no check (the form was open before) */
+    restore: (args: { meta: BuildMeta; form: ConfigFormData; remove_id?: string; last_text?: string | null }) => void;
     /** The listed builds that are not opened, by id: offered for Download and Remove, or for Undo once removed */
     refused: ReadonlyMap<string, RefusedBuild>;
     /** The text saved for a build right now, or the text of a removed build, which this page has; null when there is none or it cannot be read */

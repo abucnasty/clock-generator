@@ -101,11 +101,28 @@ export function useBuildLibrary({
     }, [library, notify, titleOf]);
     const switcher_ref = useRef<HTMLButtonElement>(null);
     const removal_message_ref = useRef<{ row_id: string; message_id: number } | null>(null);
+    const banner_message_ref = useRef<number | null>(null);
+    const refuseUnsaved = useCallback(() => {
+        const unsaved = library.unsavedReason();
+        if (unsaved === null) return false;
+        library.noteNotSaving(unsaved);
+        banner_message_ref.current = notify({ severity: 'warning', duration_ms: null, text: notSavingBannerMessage(unsaved) });
+        return true;
+    }, [library, notify]);
     const handleUndoRemoved = useCallback((row_id: string, title = titleOf(row_id)) => {
         const back = library.putBackRefused(row_id);
         if (back === 'gone') return;
         if (back === 'failed') {
-            notify({ severity: 'error', text: NOT_PUT_BACK_MESSAGE });
+            const unsaved = library.unsavedReason();
+            if (unsaved !== null) {
+                library.noteNotSaving(unsaved);
+                banner_message_ref.current = notify({
+                    severity: 'error',
+                    text: `${NOT_PUT_BACK_MESSAGE} ${notSavingBannerMessage(unsaved)}`,
+                });
+            } else {
+                notify({ severity: 'error', text: NOT_PUT_BACK_MESSAGE });
+            }
             return;
         }
         // the message after Remove offers the same Undo, which is done
@@ -115,6 +132,7 @@ export function useBuildLibrary({
     }, [library, notify, dismiss, announce, titleOf, itemLabel]);
     // the removed build's row in the list has the way back: the message is at hand, and any other may replace it
     const handleRemoveRefused = useCallback((id: string) => {
+        if (refuseUnsaved()) return;
         const title = titleOf(id);
         const row_id = library.removeRefused(id);
         if (row_id === null) {
@@ -127,7 +145,7 @@ export function useBuildLibrary({
             returnFocus: () => switcher_ref.current,
         });
         removal_message_ref.current = { row_id, message_id };
-    }, [library, notify, titleOf, handleUndoRemoved]);
+    }, [refuseUnsaved, library, notify, titleOf, handleUndoRemoved]);
     const focusSwitcher = useCallback(() => switcher_ref.current?.focus(), []);
 
     // Single effect showing the one status banner derived from the whole sync state (storage full > conflict > deleted).
@@ -136,7 +154,6 @@ export function useBuildLibrary({
     const banner_reason = banner.kind === 'not-saving' ? banner.reason : null;
     const banner_text = banner.kind === 'conflict' ? banner.text : null;
     const banner_stored_text = banner.kind === 'conflict' ? banner.stored_text : null;
-    const banner_message_ref = useRef<number | null>(null);
     const told_not_saving_ref = useRef(false);
     useEffect(() => {
         if (!is_initialized || told_not_saving_ref.current || banner_kind !== 'not-saving' || banner_reason === null) return;
@@ -225,8 +242,6 @@ export function useBuildLibrary({
         let complete: ((suffix?: string) => void) | undefined;
         const opened = await library.openBuild(id, () => {
             if (!library.hasUnsavedBuild()) return;
-            const unsaved = library.unsavedReason();
-            if (unsaved !== null) library.noteNotSaving(unsaved);
             complete = offerUndoOfBuild(`${openedBuildAnnouncement(titleOf(id))} ${ONLY_IN_UNDO_MESSAGE}`, {
                 defer_announcement: true,
                 revert: (before) => restoreBuild({ meta: previous, form: before }),
@@ -259,12 +274,7 @@ export function useBuildLibrary({
         return { previous_stays: added.previous_stays };
     }, [isEditHeld, saveDeparture, library, warnBlockedSwitch, forgetBuild, withdrawUndo, handleBuildSwitched]);
     const handleDuplicateBuild = useCallback(() => {
-        const unsaved = library.unsavedReason();
-        if (unsaved !== null) {
-            library.noteNotSaving(unsaved);
-            notify({ severity: 'warning', text: notSavingBannerMessage(unsaved) });
-            return;
-        }
+        if (refuseUnsaved()) return;
         if (isEditHeld()) {
             warnBlockedSwitch(UNSAVED_BUILD_STAYS_MESSAGE);
             return;
@@ -274,7 +284,7 @@ export function useBuildLibrary({
         forgetBuild(copy.id);
         withdrawUndo();
         handleBuildSwitched(duplicatedAnnouncement(titleOf(copy.id, copy)));
-    }, [isEditHeld, warnBlockedSwitch, saveDeparture, forgetBuild, library, notify, withdrawUndo, handleBuildSwitched, titleOf]);
+    }, [refuseUnsaved, isEditHeld, warnBlockedSwitch, saveDeparture, forgetBuild, library, withdrawUndo, handleBuildSwitched, titleOf]);
     // a new dialog for each opening, so its field starts from the name
     const [renaming, setRenaming] = useState({ key: 0, open: false });
     const handleRenameBuild = useCallback(() => setRenaming((state) => ({ key: state.key + 1, open: true })), []);
@@ -282,11 +292,8 @@ export function useBuildLibrary({
     // the field starts from the name shown; left as the recipe's name, the build stays named after its recipe
     const automatic_name = library.current_meta.item === null ? UNTITLED_BUILD : itemTitle(library.current_meta.item, itemLabel);
     const handleRenameSave = useCallback((text: string) => {
-        const unsaved = library.unsavedReason();
-        if (unsaved !== null) {
-            library.noteNotSaving(unsaved);
+        if (refuseUnsaved()) {
             closeRename();
-            notify({ severity: 'warning', text: notSavingBannerMessage(unsaved) });
             return;
         }
         const typed = cleanName(text);
@@ -297,16 +304,11 @@ export function useBuildLibrary({
         if (!saved) return;
         const renamed = renameBuild({ version: 1, builds: [library.current_meta] }, id, name).builds[0];
         announce(renamedAnnouncement(titleOf(id, renamed)));
-    }, [library, automatic_name, closeRename, notify, announce, titleOf]);
+    }, [refuseUnsaved, library, automatic_name, closeRename, announce, titleOf]);
 
     // Delete offers Undo, which brings the build back and opens it
     const handleDeleteBuild = useCallback(async () => {
-        const unsaved = library.unsavedReason();
-        if (unsaved !== null) {
-            library.noteNotSaving(unsaved);
-            notify({ severity: 'warning', text: notSavingBannerMessage(unsaved) });
-            return;
-        }
+        if (refuseUnsaved()) return;
         retireConversion();
         stopImport();
         saveDeparture();
@@ -318,7 +320,7 @@ export function useBuildLibrary({
             offerUndoOfBuild(other_stays ? deletedHereMessage(current_title) : deletedBuildMessage(current_title), {
                 revert: (form) => {
                     void deleting?.then(result => {
-                        if (result) restoreBuild({ meta: deleted, form, remove_id: result.made_id ?? undefined });
+                        if (result) restoreBuild({ meta: deleted, form, remove_id: result.made_id ?? undefined, last_text: result.last_text });
                     });
                 },
             });
@@ -326,7 +328,7 @@ export function useBuildLibrary({
             clearForBuildChange();
         });
         await deleting;
-    }, [retireConversion, stopImport, saveDeparture, cancelRestore, forgetBuild, library, notify, current_title, offerUndoOfBuild, clearForBuildChange, restoreBuild]);
+    }, [refuseUnsaved, retireConversion, stopImport, saveDeparture, cancelRestore, forgetBuild, library, current_title, offerUndoOfBuild, clearForBuildChange, restoreBuild]);
 
     const link = useShareLink(is_initialized);
 

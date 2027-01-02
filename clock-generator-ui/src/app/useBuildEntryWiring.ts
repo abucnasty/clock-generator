@@ -232,7 +232,7 @@ export function useBuildEntryWiring({
             unsaved !== null && notKeptMessage(unsaved, !untouched || library.hasUnsavedBuild()),
         ].filter(Boolean).join(' '), {
             revert: before => {
-                if (renames) library.renameBuild(name_before);
+                if (renames) library.renameBuild(name_before, { expected_name: incoming.name });
                 replaceConfig(before);
             },
         });
