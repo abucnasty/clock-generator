@@ -8,7 +8,7 @@ import { OpenRange } from "../../data-types";
 import { Belt, Chest, Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
 import { reachesMachine, type ItemStep } from "../../entities/inserter/item-route";
 import type { MachineOutput } from "../../entities/machine/output";
-import { loopMembership } from "../graph/components";
+import { loopMembership } from "../../common/strong-components";
 
 /** Ticks added to the end of a window, so a late pickup from a busy belt or a machine still fills the hand */
 const WINDOW_SLACK_TICKS = 4;

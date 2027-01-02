@@ -140,4 +140,6 @@ on the same files. Check that the job ran in the run: a skipped job there is a f
 ## Related information
 
 - [How the site is published](site-and-sidecar-publishing.md)
-- [Releasing](../../CONTRIBUTING.md#releasing) in CONTRIBUTING.md
+- [Redeploy the site by hand](redeploy-the-site-by-hand.md)
+- [Workflow variables and secrets](workflow-variables-and-secrets.md)
+- [Pull requests](../../CONTRIBUTING.md#pull-requests) in CONTRIBUTING.md

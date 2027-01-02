@@ -11,6 +11,7 @@ import { DEFAULT_INSERTER_QUALITY, InserterType } from "../entities/inserter/met
 import { BeltPickupSinkError, BeltPickupSinkInserter, itemsFixKeepsFilters } from "./errors";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { chestAcceptsItem } from "./chest-acceptance";
+import { unsourcedContainersProblem } from "./container-supply";
 import { recipeForItemTransfers } from "./output-transfer";
 import { filtersExclude } from "./inserter-filters";
 import { beltPickupItemsOf, filterRowsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoItem, namedRows } from "./belt-buffer";
@@ -733,7 +734,8 @@ function siloBeltPickupProblem(config: BeltPickupCellConfig, inserter: ScopedIns
 
 /**
  * What of a build is out of scope, or null when nothing is: what `siloDropRefusals` refuses at a rocket silo,
- * then the refusal of the inserters. The live editor shows it in place of the coverage check, as Check does.
+ * then the refusal of the inserters. The live editor shows it in place of the coverage check; Check also runs
+ * `unsourcedContainersProblem` afterwards in `assertInsertersInScope`.
  */
 export function insertersScopeProblem(config: BeltPickupSinkConfig): string | null {
     const texts = siloDropRefusals(config).map(refusal => refusal.text);
@@ -780,4 +782,6 @@ export function assertInsertersInScope(config: BeltPickupSinkConfig): void {
     if (belt_to_non_machine) throw belt_to_non_machine;
     const problem = insertersScopeProblem(config);
     if (problem) throw new Error(problem);
+    const unsourced = unsourcedContainersProblem(config);
+    if (unsourced) throw new Error(unsourced);
 }

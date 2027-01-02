@@ -1,7 +1,7 @@
 /** The machine rows of the balance (balance.ts), solved in exact fractions */
 import assert from "../../common/assert";
 import Fraction, { fraction } from "../../data-types/fraction";
-import { strongComponents } from "../graph/components";
+import { strongComponents } from "../../common/strong-components";
 
 /** The named check of a singular loop: its machines use up everything they make */
 export const loopUsesAll = (machine: string): string =>
