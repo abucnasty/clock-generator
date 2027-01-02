@@ -1,12 +1,13 @@
 import { expect, it } from 'vitest';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild } from 'clock-generator/browser';
-import { setValues, type LayoutEdit } from 'clock-generator/light';
+import { itemRef, setValues, type LayoutEdit } from 'clock-generator/light';
 import { cableLayout } from '@/test/layoutBuild';
 import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
 import { blockingCountsText, buildStateOf, buildStateText, layoutWaitOf, queryFailureText, wholeCopiesHint } from './buildState';
 import { editorEntitiesOf, firstOfEach, type EditorEntity } from './entities';
-import { factsOf } from './facts';
+import { chooseProductEdit, clearProductChoiceEdit, factsOf, productProbeBuild, productProbeResultOf, productProblemOf } from './facts';
+import { cancelledProductCheckText, clockedItemNote, needsProductChoiceText, productProblemText, productRefusalText } from './productText';
 import { itemWayOf } from './itemWay';
 import { machineGridOf } from './machineGrid';
 import { overridesOf, type OverrideName } from './overrides';
@@ -318,4 +319,93 @@ it('uses active selection for section guidance on both missing-machine and schem
         kind: 'problems',
         problems: [{ key: 'setpoint:reason', text: 'ice-melting has no output a setpoint can count; choose another item, or another section in Section to clock.', target: { kind: 'target-item' } }],
     });
+});
+
+it('probes, commits, and validates product choices including unavailable rate/route and fluid/destroyed exemptions', () => {
+    const base = cableBuild();
+    const form = read(base);
+    const active_read = form._layout!.read as engine.LayoutBuildRead;
+    const cable = itemRef('copper-cable');
+    const gear = itemRef('iron-gear-wheel');
+
+    // Probe build clears setpoint.item and keeps existing section entities if any
+    const with_entities: LayoutBuild = { ...base, section: { entities: [base.entities[0].entity_number] }, setpoint: { ...base.setpoint, copies: 2 } };
+    const probed = productProbeBuild(with_entities, cable);
+    expect(probed.setpoint.item).toBeNull();
+    expect(probed.section).toEqual({ entities: [base.entities[0].entity_number], product: cable });
+
+    // Probe result accepts only when selection.product matches, scaling suggested rate by copies
+    const ok_read: engine.LayoutBuildRead = {
+        ...active_read,
+        build: {
+            ...active_read.build,
+            selection: { parts: [0], units: [0], lanes: [], product: cable },
+            suggested_target: { source: 'inferred', target: { item: cable, items_per_second: 3, copies: 1 } },
+        },
+    };
+    expect(productProbeResultOf(ok_read, cable, with_entities)).toEqual({
+        kind: 'ok',
+        suggested: { items_per_second: 6, copies: 2 },
+    });
+
+    // When engine falls back without selection.product, reports unavailable reason (route, rate, or missing)
+    const rate_refused: engine.LayoutBuildRead = {
+        ...active_read,
+        build: {
+            ...active_read.build,
+            selection: null,
+            products: [{ item: cable, units: [0], unavailable: 'rate' }, { item: gear, units: [1] }],
+        },
+    };
+    expect(productProbeResultOf(rate_refused, cable, base)).toEqual({ kind: 'unavailable', reason: 'rate' });
+    expect(productProbeResultOf({ kind: 'failed', message: 'worker crashed' }, cable, base)).toEqual({
+        kind: 'unavailable', reason: 'error', message: 'worker crashed',
+    });
+
+    // chooseProductEdit preserves section entities, keeps a positive hand-typed rate when item matches, and uses suggested rate when item changes
+    const with_typed_rate: LayoutBuild = {
+        ...with_entities,
+        setpoint: { item: cable, items_per_second: 0.5, copies: 2 },
+    };
+    const kept_rate = edited(with_typed_rate, chooseProductEdit(cable, { items_per_second: 6, copies: 2 }));
+    expect(kept_rate.setpoint).toMatchObject({ item: cable, items_per_second: 0.5, copies: 2 });
+    const with_no_item: LayoutBuild = { ...with_entities, setpoint: { item: null, items_per_second: 1, copies: 2 } };
+    const chosen = edited(with_no_item, chooseProductEdit(cable, { items_per_second: 6, copies: 2 }));
+    expect(chosen.section).toEqual({ entities: [base.entities[0].entity_number], product: cable });
+    expect(chosen.setpoint).toMatchObject({ item: cable, items_per_second: 6, copies: 2 });
+    const cleared = edited(chosen, clearProductChoiceEdit());
+    expect(cleared.section).toEqual({ entities: [base.entities[0].entity_number] });
+
+    // productProblemOf reports route/rate/missing with after_edit, and stays null when narrowed section makes only that product
+    const stored_whole: LayoutBuild = { ...base, section: { product: cable } };
+    expect(productProblemOf(stored_whole, rate_refused)).toEqual({ item: cable, reason: 'rate', in_section: false, after_edit: false });
+    expect(productProblemOf(stored_whole, rate_refused, true)).toEqual({ item: cable, reason: 'rate', in_section: false, after_edit: true });
+    const single_in_section_read: engine.LayoutBuildRead = {
+        ...active_read,
+        build: {
+            ...active_read.build,
+            selection: { parts: [0], units: [0], lanes: [] },
+            products: [{ item: cable, units: [0] }],
+        },
+    };
+    expect(productProblemOf(chosen, single_in_section_read)).toBeNull();
+
+    // Product text helpers distinguish build vs section, initial open vs after edit, intermediate item, and cancelled checks
+    const label = (item: engine.ItemRef | string) => typeof item === 'string' ? item : item.name;
+    expect(productRefusalText({ item: cable, reason: 'route' }, label, false)).toContain('rest of this build');
+    expect(productRefusalText({ item: cable, reason: 'route' }, label, true)).toContain('rest of this section');
+    expect(productProblemText({ item: cable, reason: 'route', in_section: false, after_edit: false }, label)).not.toContain('no longer');
+    expect(productProblemText({ item: cable, reason: 'route', in_section: false, after_edit: true }, label)).toContain('no longer possible');
+    expect(needsProductChoiceText(false, itemRef('iron-plate'), label)).toContain('set Item back to iron-plate');
+    expect(clockedItemNote(cable, gear, label)).toBe('Clocks copper-cable using the machines kept for iron-gear-wheel.');
+    expect(cancelledProductCheckText(cable, label)).toBe('The build changed while checking copper-cable. Choose a product again.');
+
+    // Two-product build blocks solid setpoints, but allows fluid or destroyed setpoints
+    const two_product_layout = { ...form._layout!, read: rate_refused };
+    expect(buildStateOf(two_product_layout, { item: cable, items_per_second: 1, copies: 1 }, [])).toMatchObject({
+        kind: 'problems',
+        problems: [{ key: 'section:choose-product', target: { kind: 'layout-product' } }],
+    });
+    expect(buildStateOf(two_product_layout, { item: itemRef('water'), items_per_second: 1, copies: 1 }, [])).toEqual({ kind: 'ready' });
+    expect(buildStateOf(two_product_layout, { item: cable, items_per_second: 1, copies: 1, counts: 'destroyed' }, [])).toEqual({ kind: 'ready' });
 });

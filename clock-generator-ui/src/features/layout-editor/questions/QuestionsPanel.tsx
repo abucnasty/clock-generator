@@ -45,7 +45,7 @@ function IssueRow({ item, onGoTarget }: { item: IssueItem; onGoTarget: (target: 
     const has_mentions = matches.some(
         ({ entity }) => entityOf('entity_number' in entity ? entity.entity_number : entity.line) !== null,
     );
-    const has_target_link = !has_mentions && item.target !== null && item.target.kind.startsWith('target-');
+    const has_target_link = !has_mentions && item.target !== null && (item.target.kind.startsWith('target-') || item.target.kind === 'layout-product');
     const border_colour = item.severity === 'error' ? 'error.main' : item.severity === 'warning' ? 'var(--studio-warning)' : 'info.main';
     return <Box component="li" data-layout-issue={item.key} sx={{
         display: 'flex', alignItems: 'baseline', gap: 0.75, flexWrap: 'wrap',

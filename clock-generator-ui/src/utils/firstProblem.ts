@@ -55,6 +55,8 @@ export const ELEMENT_IDS = {
     layoutSettings: 'layout-settings',
     /** Open questions, problems and notes in the Layout view */
     layoutIssues: 'layout-issues',
+    /** Product choice beside Section to clock in the Layout view */
+    layoutProduct: 'layout-product',
 } as const;
 
 export function machineRecipeElementId(machine_id: number): string {
@@ -87,7 +89,9 @@ export type FocusTarget =
     | { kind: 'layout-entity'; entity_number: number }
     | { kind: 'layout-row'; type: string; id: number }
     /** In the Layout view: the questions and problems panel, optionally naming its entity */
-    | { kind: 'layout-issues'; entity_number?: number };
+    | { kind: 'layout-issues'; entity_number?: number }
+    /** In the Layout view: Choose what to clock beside Section to clock */
+    | { kind: 'layout-product' };
 
 /** Something that keeps the build from being clocked, or the reason the last check failed; and where to go for it */
 export interface Problem {
@@ -224,6 +228,8 @@ export function focusIdOf(target: FocusTarget): string {
             return ELEMENT_IDS.layoutSettings;
         case 'layout-issues':
             return ELEMENT_IDS.layoutIssues;
+        case 'layout-product':
+            return ELEMENT_IDS.layoutProduct;
     }
 }
 
