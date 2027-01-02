@@ -1,4 +1,4 @@
-import { itemRef as fixtureItem, ChestType, Option } from 'clock-generator/light';
+import { itemRef as fixtureItem, ChestType } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import type { Config, InserterCoverageIssue } from 'clock-generator/browser';
 import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
@@ -9,9 +9,8 @@ import * as edits from './configForm/edits';
 import { updateBelt, updateInserter, updateInserters, updateMachine, updateSetpoint } from '@/features/configuration/editor';
 import { createDefaultConfig, type ConfigFormData, type EntityKind } from './configForm/formData';
 import { applyInserterFix } from './configForm/inserterFix';
-import { applyPaste } from './pastePreview';
 import {
-    countOf, createUndoEntry, describeBulkEdit, describeChestSwitch, describeConfigEdit, describePaste, describeRemoval, describeReorder, exampleUndoMessage,
+    createUndoEntry, describeBulkEdit, describeChestSwitch, describeConfigEdit, describeRemoval, describeReorder, exampleUndoMessage,
     removalMessage, removedDeleteLabel, reorderMessage, undoMessageInput, undoOutcome, UNDO_IMPORT_MESSAGE, UNDO_KEY_HINT,
     UNDO_RESET_MESSAGE,
 } from './undoSnapshot';
@@ -91,18 +90,6 @@ describe('Undo', () => {
         expect(restored.inserters[0].sink).toEqual({ type: 'machine', id: 3 });
         expect(restored.inserters[1].source).toEqual({ type: 'machine', id: 3 });
         expect(restored.drills!.configs[1].target).toEqual({ type: 'machine', id: 3 });
-    });
-
-    it('puts back the form from before an atomic paste, including categories it emptied', () => {
-        const original = form();
-        const incoming = { ...other_config, chests: [], drills: [], guidance: Option.none, suggested_target: Option.none };
-        const selections = { target: true, machines: true, drills: true, inserters: true, belts: true, chests: true };
-        const { after, entry } = act(original, config => applyPaste(config, incoming, selections, other_config.setpoint));
-        expect(after.setpoint).toEqual(other_config.setpoint);
-        expect(after.machines[0].recipe).toEqual({ name: 'iron-gear-wheel', quality: 'normal' });
-        expect(after.inserters).toEqual([]);
-        expect(after.drills).toEqual({ configs: [] });
-        expect(undoOutcome(entry)!.form).toBe(original);
     });
 
     it('brings back a switched chest\'s old type, storage size and filter', () => {
@@ -243,13 +230,6 @@ describe('the messages', () => {
             expect(describeBulkEdit('auto-filters', ids)).toBe(`${rows} now use automatic filters.`);
             expect(describeBulkEdit('rule', ids, 'Clocked 0–7')).toBe(`Set the Enabled override of ${rows} to Clocked 0–7.`);
         }
-    });
-
-    it('list what a paste imported, one or many of each', () => {
-        expect(describePaste(['3 machines', '2 inserters'])).toBe('Imported 3 machines, 2 inserters from Factorio.');
-        expect(describePaste([countOf(1, 'machine', 'machines'), countOf(1, 'belt', 'belts'), countOf(2, 'drill', 'drills')]))
-            .toBe('Imported 1 machine, 1 belt, 2 drills from Factorio.');
-        expect(describePaste(['Target Output', '1 machine'])).toBe('Imported Target Output, 1 machine from Factorio.');
     });
 
     it('name a configuration file, a reset and an example in the words of the menu', () => {

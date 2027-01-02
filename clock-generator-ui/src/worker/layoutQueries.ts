@@ -14,10 +14,6 @@ export function answerLayoutQuery(query: LayoutQuery, engine: WorkerClockGenerat
             const reason = formatSentence(query.build);
             return reason !== null ? { kind: 'refused', reason } : engine.readLayoutBuild(query.build, data);
         }
-        case 'layout-of-paste': {
-            const build = engine.importBlueprint(query.text, query.inputs, data);
-            return build.kind === 'problem' ? build : engine.layoutBuildOfPaste(query.text, query.inputs, build, data, query.choices);
-        }
         case 'layout-paste': {
             const first_inputs: ImportInputs = { research: query.research, answers: {}, setpoint: { copies: 1 } };
             const pasted = engine.importBlueprint(query.text, first_inputs, data);

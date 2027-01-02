@@ -18,8 +18,9 @@ async function ask<K extends EngineQuery['kind']>(query: Extract<EngineQuery, { 
 }
 
 it('makes the build of a paste, edits it with the data for the edits, and reads it', async () => {
-    const build = await ask({ kind: 'layout-of-paste', text: cable.text, inputs: cable.inputs, choices: { items_per_second: 4 } });
-    if ('kind' in build) throw new Error(build.problem);
+    const pasted = await ask({ kind: 'layout-paste', text: cable.text, research: cable.inputs.research });
+    if (pasted.kind !== 'pasted') throw new Error(pasted.problem);
+    const build = { ...pasted.build, setpoint: { ...pasted.build.setpoint, items_per_second: 4 } };
     expect(build).toEqual(cable.build());
 
     const edited = setEntityAdditions([1], { crafting_speed: 12.5 })(build, await ask({ kind: 'layout-edit-data' }));
@@ -28,7 +29,7 @@ it('makes the build of a paste, edits it with the data for the edits, and reads 
 });
 
 it('answers a text that is no blueprint and a value that is no build with the reason', async () => {
-    expect(await ask({ kind: 'layout-of-paste', text: 'no blueprint', inputs: cable.inputs, choices: { items_per_second: 4 } })).toMatchObject({ kind: 'problem' });
+    expect(await ask({ kind: 'layout-paste', text: 'no blueprint', research: cable.inputs.research })).toMatchObject({ kind: 'problem' });
     expect(await ask({ kind: 'layout-read', build: { format: '3.0' } })).toMatchObject({ kind: 'refused' });
 });
 

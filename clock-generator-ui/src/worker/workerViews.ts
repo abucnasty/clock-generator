@@ -1,7 +1,6 @@
 import { proofRequested, sameItem } from 'clock-generator/light';
 import type { SetpointReason } from 'clock-generator/light';
 import type { CheckedLanes, ClockAlternativeRun, ClockInsight, Config, FluidModelError, LocalFeedEntry, MachineToName, SearchRangeEdge } from 'clock-generator/browser';
-import type { z } from 'zod';
 import { laneTakersOf } from '../utils/laneTakers';
 import { isResultInsight } from '../utils/clockNotes';
 import type { GameNames } from '../utils/gameNames';
@@ -316,18 +315,6 @@ export function buildLookups(clock_generator: WorkerClockGenerator, game_names: 
         try { item_stack_sizes[name] = data.findItemOrThrow({ name, quality: 'normal' }).stack_size; } catch { /* skip unknown */ }
     }
     return { recipeNames: recipe_names, noQualityRecipes: no_quality_recipes, itemNames: item_names, resourceNames: data.getAllResourceNames(), recipeVariants: recipe_variants, names: game_names, hiddenRecipes: hidden_recipes, craftingMachines: crafting_machines, itemStackSizes: item_stack_sizes };
-}
-
-/** Validate each entry of a pasted list, throwing on the first one the schema rejects */
-export function validateEntries<T>(schema: z.ZodType<T>, entries: unknown, label: string): T[] {
-    if (!Array.isArray(entries)) return [];
-    return entries.map((entry, i) => {
-        const result = schema.safeParse(entry);
-        if (!result.success) {
-            throw new Error(`Invalid ${label} at index ${i}: ${result.error.issues[0]?.message || 'Unknown error'}`);
-        }
-        return result.data;
-    });
 }
 
 /** The inserters a note on lanes is about, each once, in order; none where the lanes cannot be read, as the note then says nothing */

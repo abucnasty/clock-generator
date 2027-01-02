@@ -6,7 +6,6 @@ import { ROLE, SURFACE, TEXT } from './tokens';
 export const DRAWING = {
     ink: '#1a1a1a', text: '#ffffff', rim: '#e4e4e4',
     focus: '#4fc3f7', outline: '#ffa600', warning: '#ff6b5e',
-    tag: '#1d1d1d', tagEdge: '#bdbdbd', active: '#ffc400', inactive: '#9e9e9e',
     hand: '#f5c400', base: '#6b6b6b', idleHand: '#dedede',
     idleBadge: '#aeaeae', idleEdge: '#454545', twinLabel: '#f4f4f4',
     rowBox: '#9a9a9a', rowItem: '#c8c8c8', clockKey: '#191919', dot: '#111111',
@@ -24,7 +23,7 @@ export const PLACEMENT = {
 export const ENTITY = {
     plate: SURFACE.panel, edge: '#dfe6f1', number: TEXT.secondary,
     slot: '#090d13', slotEdge: '#586574', quiet: '#141920', quietEdge: '#2c3543',
-    overview: { machine: '#cfd8e6', drill: '#bba981', chest: DRAWING.edge, 'not-clocked': '#5c6573', other: '#4a5462' },
+    overview: { machine: '#cfd8e6', drill: '#bba981', chest: DRAWING.edge, other: '#4a5462' },
     notClocked: { fill: '#262c35', hatch: '#3b4452', edge: '#9aa6b5' },
     pipe: '#3f4a5a', linked: '#1e3339', unlinked: '#1c232c', linkedEdge: '#89a5b6', unlinkedEdge: '#647189',
     arm: '#e0c060', drop: '#ffca24', dropEdge: '#141210', pivot: '#252c31', pivotEdge: '#667482',

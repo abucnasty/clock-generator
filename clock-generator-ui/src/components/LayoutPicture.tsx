@@ -4,7 +4,7 @@ import { isItemRef, type ItemRef, entityLabel } from "clock-generator/light";
 import { createPortal } from 'react-dom';
 import { memo, useId, useState, type KeyboardEvent, type ReactNode, type SVGProps } from 'react';
 import type { GroundInserter } from 'clock-generator/browser';
-import { NO_ROW_STATUS, type Layout, type LayoutBeltTile, type LayoutBox, type LayoutInserter, type LayoutNotClocked } from '../utils/layoutOf';
+import type { Layout, LayoutBeltTile, LayoutBox, LayoutInserter } from '../utils/layoutOf';
 import { TILE_GRID_SHADE } from '../theme/tileGrid';
 import { LAYOUT_TILE_PX as PX } from '../utils/layoutBounds';
 import { badgeBox, MARK_HEIGHT, px, type Box, type LayoutMarks } from '../utils/layoutMarks';
@@ -19,8 +19,6 @@ import { WithQuality } from '@/controls/QualityBadge';
 const INK = DRAWING.ink;
 const WARNING = DRAWING.warning;
 const HAND = DRAWING.hand;
-/** The stroke of a unit that the selection takes, the colour of the box that is drawn */
-const TAKEN = DRAWING.focus;
 /** An outline that shows on the dark ground */
 const RIM = DRAWING.rim;
 const DIRECTION_VECTOR: Record<number, [number, number]> = { 0: [0, -1], 4: [1, 0], 8: [0, 1], 12: [-1, 0] };
@@ -32,10 +30,6 @@ interface LayoutPictureProps {
     /** The name of each entity box, by key "machine:3": its label and, under it, what it makes */
     names: ReadonlyMap<string, BoxName>;
     tints: RegionTints | null;
-    /** The unit outlines of a plan, drawn over the tints; they are the tints' own where no part tint is given */
-    outline?: RegionTints | null;
-    /** The entities of the units a selection takes, or a box would take, by picture key "machine:3", each with its unit's key: a stroke is drawn round each unit */
-    taken?: ReadonlyMap<string, number> | null;
     selection: EntitySelection | null;
     onSelect(kind: SelectorEntityType, id: number): void;
     /** What screen readers say after each entity's name: what a pick of it does beyond selecting it. None: it only selects */
@@ -113,59 +107,6 @@ function Pickable({ label, description, selected, place, focus_layer, onPick, on
     );
 }
 
-/** Frames and fading are drawn over the original entities, so the selected units keep their places. */
-function UnitFrames({ layout, tints }: { layout: Layout; tints: RegionTints }) {
-    return <g pointerEvents="none" data-unit-frames>
-        {layout.belt_tiles.filter(tile => tints.named_belts?.has(tile.belt_id)).map(tile =>
-            <Rect key={`named-${tile.belt_id}-${tile.x}-${tile.y}`} data-named-belt={tile.belt_id} x={tile.x} y={tile.y} width={1.1} height={1.1} fill="none" stroke={WARNING} strokeWidth={3} />)}
-        {(tints.frames ?? []).map(frame => {
-            const parts = [
-                ...layout.boxes.filter(box => tints.of.get(`${box.kind}:${box.id}`) === frame.unit).map(box => ({ x: box.x, y: box.y, w: Math.max(box.width, box.height), h: Math.max(box.width, box.height) })),
-                ...layout.inserters.filter(inserter => tints.of.get(`inserter:${inserter.id}`) === frame.unit).map(inserter => ({ x: inserter.x, y: inserter.y, w: 1, h: 1 })),
-            ];
-            if (parts.length === 0) return null;
-            const min_x = Math.min(...parts.map(p => p.x - p.w / 2)) - 0.4, max_x = Math.max(...parts.map(p => p.x + p.w / 2)) + 0.4;
-            const min_y = Math.min(...parts.map(p => p.y - p.h / 2)) - 0.4, max_y = Math.max(...parts.map(p => p.y + p.h / 2)) + 0.4;
-            const bounds = { x: (min_x + max_x) / 2, y: (min_y + max_y) / 2, width: max_x - min_x, height: max_y - min_y };
-            const colour = frame.kept === true ? DRAWING.active : frame.kept === false ? DRAWING.inactive : WARNING;
-            return <g key={frame.unit} data-unit-frame={frame.unit} data-kept={frame.kept === null ? undefined : String(frame.kept)}>
-                {frame.kept === false && <Rect {...bounds} fill={LAYOUT_GROUND} fillOpacity={0.62} rx={6} />}
-                <Rect {...bounds} fill="none" stroke={colour} strokeWidth={frame.kept === true ? 4 : 2} strokeDasharray={frame.kept === false ? '6 4' : undefined} rx={6} />
-                <text x={px(min_x) + 4} y={px(min_y) + 14} fontSize={12} fontWeight={700} fill={colour} stroke={INK} strokeWidth={3} paintOrder="stroke">{frame.label}</text>
-            </g>;
-        })}
-    </g>;
-}
-
-/** A stroke round each unit that a selection takes: the box of everything of it that the picture draws */
-function TakenFrames({ layout, taken }: { layout: Layout; taken: ReadonlyMap<string, number> }) {
-    // one pass over the boxes and inserters: the extent of each unit grows as its entities are met
-    const extents = new Map<number, { min_x: number; min_y: number; max_x: number; max_y: number }>();
-    const grow = (unit: number | undefined, x: number, y: number, w: number, h: number) => {
-        if (unit === undefined) return;
-        const extent = extents.get(unit);
-        if (extent === undefined) { extents.set(unit, { min_x: x - w / 2, min_y: y - h / 2, max_x: x + w / 2, max_y: y + h / 2 }); return; }
-        extent.min_x = Math.min(extent.min_x, x - w / 2);
-        extent.min_y = Math.min(extent.min_y, y - h / 2);
-        extent.max_x = Math.max(extent.max_x, x + w / 2);
-        extent.max_y = Math.max(extent.max_y, y + h / 2);
-    };
-    for (const box of layout.boxes) {
-        const side = Math.max(box.width, box.height);
-        grow(taken.get(`${box.kind}:${box.id}`), box.x, box.y, side, side);
-    }
-    for (const inserter of layout.inserters) grow(taken.get(`inserter:${inserter.id}`), inserter.x, inserter.y, 1, 1);
-    return <g pointerEvents="none" data-taken-frames>
-        {[...extents].sort((a, b) => a[0] - b[0]).map(([unit, extent]) => {
-            const min_x = extent.min_x - 0.7, max_x = extent.max_x + 0.7, min_y = extent.min_y - 0.7, max_y = extent.max_y + 0.7;
-            return <g key={unit} data-taken-unit={unit}>
-                <Rect x={(min_x + max_x) / 2} y={(min_y + max_y) / 2} width={max_x - min_x} height={max_y - min_y} fill="none" stroke={INK} strokeWidth={6} rx={7} />
-                <Rect x={(min_x + max_x) / 2} y={(min_y + max_y) / 2} width={max_x - min_x} height={max_y - min_y} fill="none" stroke={TAKEN} strokeWidth={3} rx={7} />
-            </g>;
-        })}
-    </g>;
-}
-
 function Rect({ x, y, width, height, ...props }: { x: number; y: number; width: number; height: number } & SVGProps<SVGRectElement>) {
     return <rect {...boxAround(x, y, width, height)} {...props} />;
 }
@@ -194,33 +135,6 @@ function Footprint({ box, tint, selected }: { box: LayoutBox; tint: number | und
             <Rect x={box.x} y={box.y} width={box.width} height={box.height} fill={BOX_COLOURS[box.kind]} {...outline} />
             {mark(box.width, box.height)}
         </>
-    );
-}
-
-/**
- * A machine of the paste that is not clocked, or a drill that is left out: a grey hatched box with its number and status.
- * Its accessible name and hover text also give the reason. It is no entity of the lists, so it cannot be picked.
- */
-function NotClockedBox({ box, entity = 'machine' }: { box: LayoutNotClocked; entity?: keyof typeof NO_ROW_STATUS }) {
-    const hatch = useId();
-    const name = entityLabel(entity, box.number);
-    const label = `${name}, ${box.words}`;
-    const font_size = Math.min(box.width, box.height) >= 3 ? 10 : 7;
-    return (
-        <g role="img" aria-label={label} data-not-clocked={entity === 'machine' ? box.entity_number : undefined}>
-            <title>{label}</title>
-            <Rect x={box.x} y={box.y} width={box.width} height={box.height} fill={`url(#${hatch})`} stroke={RIM} strokeWidth={1.5} strokeDasharray="4 3" />
-            <defs>
-                <pattern id={hatch} width={8} height={8} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-                    <path d="M0 0H8V8H0Z" fill={NOT_CLOCKED_COLOURS.grey} />
-                    <path d="M0 0V8" stroke={NOT_CLOCKED_COLOURS.hatch} strokeWidth={3} />
-                </pattern>
-            </defs>
-            <text x={px(box.x)} y={px(box.y) - font_size / 2} textAnchor="middle" dominantBaseline="middle" fontSize={font_size} fontWeight={700} fill={DRAWING.text} stroke={INK} strokeWidth={2} paintOrder="stroke" pointerEvents="none">
-                <tspan>{name}</tspan>
-                <tspan x={px(box.x)} dy={font_size + 2}>{NO_ROW_STATUS[entity]}</tspan>
-            </text>
-        </g>
     );
 }
 
@@ -420,7 +334,7 @@ function JoinLine({ layout, combinator }: { layout: Layout; combinator: LayoutCo
  * with its number. It draws what the config holds and no more. Of a clock that is current for the build it also draws the
  * letter and colour of each combinator on the inserters and drills it switches on.
  */
-function LayoutPictureComponent({ docked, layout, marks, names, tints, outline = null, taken = null, selection, onSelect, description, combinators = null, playback = null }: LayoutPictureProps) {
+function LayoutPictureComponent({ docked, layout, marks, names, tints, selection, onSelect, description, combinators = null, playback = null }: LayoutPictureProps) {
     const point = (kind: SelectorEntityType, id: number) => playback?.onPoint ? (on: boolean) => playback.onPoint?.(on ? { kind, id } : null) : undefined;
     const isSelected = (kind: SelectorEntityType, id: number) => selection?.kind === kind && selection.id === id;
     const tintOf = (kind: string, id: number) => tints?.of.get(`${kind}:${id}`);
@@ -435,8 +349,6 @@ function LayoutPictureComponent({ docked, layout, marks, names, tints, outline =
                 const tint = tintOf('inserter', inserter.id);
                 return tint === undefined ? null : <Rect key={`halo-${index}`} x={inserter.x} y={inserter.y} width={1.5} height={1.5} fill={regionColour(tint)} rx={6} />;
             })}
-            {layout.not_clocked.map(box => <NotClockedBox key={`not-clocked-${box.entity_number}`} box={box} />)}
-            {layout.left_out_drills.map(box => <NotClockedBox key={`left-out-drill-${box.entity_number}`} box={box} entity="drill" />)}
             {layout.boxes.map(box => {
                 const key = `${box.kind}:${box.id}`;
                 const name: BoxName = names.get(key) ?? { title: entityLabel(box.kind, box.id), id: box.id, icon: box.name };
@@ -497,8 +409,6 @@ function LayoutPictureComponent({ docked, layout, marks, names, tints, outline =
                     </text>
                 );
             })}
-            {outline?.frames && <UnitFrames layout={layout} tints={outline} />}
-            {taken !== null && taken.size > 0 && <TakenFrames layout={layout} taken={taken} />}
             {/* the tags last, each after its number, clear of the numbers, the belt labels and the other tags */}
             {combinators !== null && [...marks.tags].map(([key, box]) => {
                 const combinator = combinators.get(key);

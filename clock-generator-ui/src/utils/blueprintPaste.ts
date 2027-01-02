@@ -1,14 +1,11 @@
 import { isItemQuality, itemLabel as defaultItemLabel, type ItemRef, entityLabel, laneStack } from "clock-generator/light";
-import type { ImportBuild, ImportCutLane, ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, OutputEndAnswer, ResearchBonuses } from 'clock-generator/browser';
-import { beltLaneLabel, chestLabel, entityLabelIn, nameInSentence, sentenceStart } from './entityLabel';
+import type { ImportBuild, ImportCutLane, ImportEntity, ImportNote, ImportProblem, ImportQuestion, NoteCode, OutputEndAnswer, ResearchBonuses } from 'clock-generator/browser';
+import { beltLaneLabel, entityLabelIn, nameInSentence, sentenceStart } from './entityLabel';
 import { asksCopyOffset, copyOffsetShown } from './copyOffset';
 import { FLOW_DIRECTIONS } from './laneFacts';
 import { formatNumberText } from './numberText';
-import { inserterHand } from './researchProfiles';
 import { NOT_A_BLUEPRINT_PROMPT, type PastePrompt } from './wayIn';
-import type { ImportList } from 'clock-generator/light';
 import type { GroundInserterNote } from './configForm/formData';
-import type { PastedBlueprint } from '../worker/types';
 
 /**
  * The words of the blueprint paste: its prompts, its questions, the notes on what the import read and what it did not,
@@ -22,8 +19,8 @@ export function groundInsertersHeading(rows: readonly GroundInserterNote[]): str
     return 'Inserters dropping onto and picking up from the ground were left out';
 }
 
-export const groundInserterName = (row: GroundInserterNote, itemLabel: (id: string) => string) => `${itemLabel(row.name)} ${row.entity_number}`;
-export const connectedName = ({ list, id }: NonNullable<GroundInserterNote['connected']>) => entityLabel(LIST_KINDS[list], id);
+const groundInserterName = (row: GroundInserterNote, itemLabel: (id: string) => string) => `${itemLabel(row.name)} ${row.entity_number}`;
+const connectedName = ({ list, id }: NonNullable<GroundInserterNote['connected']>) => entityLabel(LIST_KINDS[list], id);
 
 export function groundInserterLine(row: GroundInserterNote, itemLabel: (id: string) => string): string {
     const action = {
@@ -145,112 +142,19 @@ export function laneFeedConflictText(conflict: LaneFeedConflict, itemLabel: (ite
 
 // ---- what was read
 
-/** "Read: 9 machines, 21 inserters, 5 belts, 50 beacons." The kinds as the import counts them; belts by line */
-const READ_NAMES: Record<string, [string, string]> = {
-    machine: ['machine', 'machines'],
-    'rocket-silo': ['rocket silo', 'rocket silos'],
-    drill: ['mining drill', 'mining drills'],
-    inserter: ['inserter', 'inserters'],
-    belt: ['belt', 'belts'],
-    chest: ['chest', 'chests'],
-    vehicle: ['car or wagon', 'cars and wagons'],
-    beacon: ['beacon', 'beacons'],
-};
-
 const counted = (count: number, [one, many]: [string, string]) => `${count} ${count === 1 ? one : many}`;
 
-export function readText(read: readonly { name: string; count: number }[]): string {
-    return read.length === 0 ? 'Read: nothing.' : `Read: ${read.map(row => counted(row.count, READ_NAMES[row.name] ?? [row.name, row.name])).join(', ')}.`;
-}
-
-/** The notes of an entity the import leaves out that the line of what is not read names, with the reason it gives */
-const NOT_READ_REASONS: Partial<Record<NoteCode, string>> = {
-    'chest:untouched': 'no inserter takes from it or drops into it',
-    'circuit:wired-recipe': 'a circuit wire sets its recipe',
-    // a crafting machine that gets no row: it is not clocked, and its box says why
-    'ids-problem:no-machine-data': 'the site has no data for it',
-    'recycler:no-target': 'its results go into nothing the site reads',
-    'recycler:two-targets': 'its results go where two entities are',
-    'recycler:no-data': 'the site has no data for where its results go',
-    'furnace:no-product': 'what it makes is not known',
-    'machine:no-recipe': 'it has no recipe',
-    'ids:crusher': 'the site makes no clock for it',
-    'machine:no-clock': 'the site makes no clock for it',
-};
-
-/** The entries accepted by the import, indexed by blueprint number. */
-export function entitiesByNumber<T extends Pick<ImportEntity, 'entity_number'>>(entities: readonly T[]): Map<number, T> {
-    return new Map(entities.map(entity => [entity.entity_number, entity]));
-}
-
 /**
- * The entities left out with a reason of `NOT_READ_REASONS`, counted by name and reason, sorted by name. An entity with a row
- * of the lists is read, so a note of it is not a reason here (a recycler with a recipe can have a recycler note)
+ * "Not read: 14 × Constant combinator." With the game's names; null when all was read
  */
-export function leftOutRows(notes: readonly Pick<ImportNote, 'code' | 'entity_number'>[], entities: readonly Pick<ImportEntity, 'entity_number' | 'name' | 'row'>[]): { name: string; count: number; reason: string }[] {
-    const entity_of = entitiesByNumber(entities);
-    const counts = new Map<string, { name: string; count: number; reason: string }>();
-    for (const note of notes) {
-        const reason = NOT_READ_REASONS[note.code];
-        const entity = entity_of.get(note.entity_number);
-        if (reason === undefined || entity === undefined || entity.row !== undefined) continue;
-        const name = entity.name;
-        const row = counts.get(`${name}\n${reason}`) ?? { name, count: 0, reason };
-        counts.set(`${name}\n${reason}`, { ...row, count: row.count + 1 });
-    }
-    return [...counts.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : 0));
-}
-
-/**
- * "Not read: 14 × Constant combinator, 2 × Infinity chest (no inserter takes from it or drops into it)." With the game's
- * names: what the import does not read, then what it leaves out with a reason (`leftOutRows`); null when all was read
- */
-export function notReadText(ignored: readonly { name: string; count: number }[], nameOf: (id: string) => string, left_out: readonly { name: string; count: number; reason: string }[] = []): string | null {
-    const rows = [...ignored.map(row => `${row.count} × ${nameOf(row.name)}`), ...left_out.map(row => `${row.count} × ${nameOf(row.name)} (${row.reason})`)];
+export function notReadText(ignored: readonly { name: string; count: number }[], nameOf: (id: string) => string): string | null {
+    const rows = ignored.map(row => `${row.count} × ${nameOf(row.name)}`);
     return rows.length === 0 ? null : `Not read: ${rows.join(', ')}.`;
-}
-
-// ---- the research numbers
-
-/** "mining +79990 %, stack inserter 16, bulk inserter 12, inserter 4, belt stacks 4" */
-export function numbersUsedText(bonuses: ResearchBonuses): string {
-    const recipes = Object.keys(bonuses.recipes).length;
-    return [
-        `mining +${formatNumberText(bonuses.mining_drill_productivity_bonus)} %`,
-        `stack inserter ${inserterHand('stack-inserter', bonuses)}`,
-        `bulk inserter ${inserterHand('bulk-inserter', bonuses)}`,
-        `inserter ${inserterHand('inserter', bonuses)}`,
-        `belt stacks ${laneStack(bonuses)}`,
-        ...(recipes > 0 ? [`${recipes} ${recipes === 1 ? 'recipe' : 'recipes'} with research productivity`] : []),
-    ].join(', ');
 }
 
 // ---- the entities and their values
 
 const LIST_KINDS = { machines: 'machine', drills: 'drill', inserters: 'inserter', belts: 'belt', chests: 'chest' } as const;
-
-/** What the dialog names an entity by: its row in the build ("Inserter 7", "Rocket silo 1", "Car 1"), else its game name; "The build" for none */
-export function entityName(entity: ImportEntity | undefined, nameOf: (id: string) => string): string {
-    if (entity === undefined) return 'The build';
-    if (entity.row === undefined) return nameOf(entity.name);
-    const { list, id } = entity.row;
-    return list === 'chests' ? chestLabel({ id, type: entity.name }) : entityLabel(LIST_KINDS[list], id);
-}
-
-/** "speed 199.75 (8 beacons, 4 modules)" */
-export function speedText(speed: number, row: ImportSpeed | undefined, field: 'speed' | 'speed bonus' = 'speed'): string {
-    const parts = row ? ` (${counted(row.beacons, ['beacon', 'beacons'])}, ${counted(row.modules, ['module', 'modules'])})` : '';
-    return `${field} ${formatNumberText(speed)}${parts}`;
-}
-
-/** "productivity 300 % = base 50 + modules 0 + research 250, at most 300" */
-export function productivityText(productivity: number, row: ImportSpeed | undefined): string {
-    const total = `productivity ${formatNumberText(productivity)} %`;
-    if (!row) return total;
-    const { base, modules, research, cap } = row.productivity;
-    const parts = `base ${formatNumberText(base)} + modules ${formatNumberText(modules)} + research ${formatNumberText(research)}`;
-    return `${total} = ${parts}${cap === null ? '' : `, at most ${formatNumberText(cap)}`}`;
-}
 
 // ---- the notes
 
@@ -290,10 +194,7 @@ export function singleItemLaneTexts(lanes: NonNullable<ImportBuild['single_item_
     }));
 }
 export const otherLanesText = (bonuses: ResearchBonuses) => `Every other lane gets stack size ${laneStack(bonuses)}, assumed from the research profile.`;
-export const assumedStacksText = (bonuses: ResearchBonuses) => laneStack(bonuses) === 1 ? null
-    : `The import assumes stack size ${laneStack(bonuses)} on belts, except on a lane that only single items reach.`;
 
-export const circuitFilterLabel = (number: number) => `${entityLabel('inserter', number)} filters`;
 export const circuitFilterCheck = (number: number) =>
     `${entityLabel('inserter', number)} gets its filters from the circuit network. Check its filters and change them if needed.`;
 
@@ -405,67 +306,13 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
 export const leftOutReasons = (notes: readonly Pick<ImportNote, 'code' | 'reason'>[]): string[] =>
     [...new Set(notes.flatMap(({ code, reason }) => reason ?? (NOTE_WORDS as Partial<Record<NoteCode, string>>)[code] ?? []))].map(text => text.charAt(0).toUpperCase() + text.slice(1));
 
-/** The category row of the dialog whose read parts a note leaves out of the lists: each read part it leaves out has one such note */
-const LEFT_OUT_CATEGORY: Partial<Record<NoteCode, ImportList>> = {
-    'inserter-left-out:ground-drop': 'inserters', 'inserter-left-out:ground-pickup': 'inserters', 'inserter-left-out:ground-both': 'inserters',
-    'inserter-left-out:pickup': 'inserters', 'inserter-left-out:drop': 'inserters', 'inserter-left-out:throttle': 'inserters',
-    'inserter-left-out:unused-supply': 'inserters', 'inserter-left-out:splitter-supply': 'inserters',
-    // an inserter the geometry cannot place has no ends: its note is why it is left out
-    'geometry:no-vectors': 'inserters', 'geometry:bad-direction': 'inserters',
-    'drill:no-target': 'drills', 'drill:two-targets': 'drills', 'drill:onto-belt': 'drills', 'drill:no-ore-item': 'drills', 'drill:no-data': 'drills',
-    'drill:belt-several-drills': 'drills', 'drill:belt-other-supply': 'drills', 'drill:belt-bonus': 'drills',
-    'drill:belt-stack': 'drills', 'drill:belt-copies': 'drills', 'drill:belt-ore': 'drills',
-    'drill-left-out:no-ore': 'drills', 'drill-left-out:target-has-no-id': 'drills',
-    'belt-left-out:no-value': 'belts', 'belt-left-out:no-item': 'belts',
-    'chest:no-slots': 'chests', 'chest:throttle': 'chests', 'chest:item-unknown': 'chests', 'chest:linked': 'chests', 'chest:line-end': 'chests',
-};
-
-/** The kinds `read` counts for each category row: the chests row lists chests, cars, wagons and rocket silos */
-const READ_KINDS_OF: Record<ImportList, readonly string[]> = {
-    machines: ['machine'], drills: ['drill'], inserters: ['inserter'], belts: ['belt'], chests: ['chest', 'vehicle', 'rocket-silo'],
-};
-
-/**
- * What a category row of a pasted blueprint does not import of what was read, with the reasons, or null where it imports
- * all of it: "2 of the 4 read are not imported: 1 wait for an answer, 1 left out: it drops into nothing the site reads.".
- * Read and the lists are of the import's own answer, so a split or a category left unticked is never counted here.
- */
-export function leftOutLine(category: ImportList, pasted: Pick<PastedBlueprint, 'read' | 'notes' | 'entities' | 'layout' | 'questions' | ImportList>): string | null {
-    const read = pasted.read.filter(row => READ_KINDS_OF[category].includes(row.name)).reduce((sum, row) => sum + row.count, 0);
-    const missing = read - pasted[category].length;
-    if (missing <= 0) return null;
-    const with_row = new Set(pasted.entities.filter(entity => entity.row !== undefined).map(entity => entity.entity_number));
-    const ore_asked = category === 'drills' ? new Set(pasted.questions.flatMap(question =>
-        question.kind === 'drill-ore' && !with_row.has(question.subject.entity_number) ? [question.subject.entity_number] : [])) : null;
-    // a drill onto a belt also waits for the lanes of its belt
-    if (ore_asked !== null) for (const { entity_number, place } of pasted.layout.drills) if (pasted.layout.held_back.drills.some(drill => drill.id === place) && !with_row.has(entity_number)) ore_asked.add(entity_number);
-    const held = ore_asked?.size ?? (category === 'belts' || category === 'inserters' ? pasted.layout.held_back[category].length : 0);
-    // each left-out part once, by the words of its note, in the order of the notes
-    const by_words = new Map<string, Set<number>>();
-    for (const note of pasted.notes) {
-        if (LEFT_OUT_CATEGORY[note.code] !== category || with_row.has(note.entity_number)) continue;
-        if (note.code === 'drill-left-out:no-ore' && ore_asked?.has(note.entity_number)) continue;
-        const words = noteText(note).split('. ')[0].replace(/\.$/, '');
-        by_words.set(words, (by_words.get(words) ?? new Set()).add(note.entity_number));
-    }
-    const parts = [...(held > 0 ? [`${held} ${WAIT_FOR_AN_ANSWER}`] : []), ...[...by_words].map(([words, numbers]) => `${numbers.size} ${words}`)];
-    return `${missing} of the ${read} read are not imported: ${parts.join(', ')}.`;
-}
-
-/** The left-out line's words for the parts an open question holds back */
-const WAIT_FOR_AN_ANSWER = 'wait for an answer';
-
-/** The heading of the causes that keep Import off */
-export const IMPORT_CAUSES_HEADING = 'This paste cannot be imported yet:';
-/** The heading of the clock generator's refusals of the build after import */
-export const CLOCK_CAUSES_HEADING = 'After import, the clock generator refuses this build:';
 /** What the words of a paste's cause call its entity */
 export function pasteCauseName(cause: ImportBuild['paste_causes'][number]): string {
     if (cause.code === 'mixed-quality-lane') return beltLaneLabel(cause.entity_number, cause.lane);
     return entityLabel(cause.code === 'filter-quality' || cause.code === 'filter-comparator' ? 'inserter' : 'machine', cause.entity_number);
 }
 
-/** The words of each cause that keeps Import off, but the failed ask's and the geometry problem's, which have their own */
+/** The words of each cause that blocks a build in the Layout view */
 export const IMPORT_CAUSE_WORDS = {
     paste: (cause: ImportBuild['paste_causes'][number], itemLabel: (item: ItemRef | string) => string): string => {
         const name = pasteCauseName(cause);
@@ -494,35 +341,22 @@ export const IMPORT_CAUSE_WORDS = {
         const reasons = { circuit: 'a circuit sets its requests', inexact: 'a request does not name one item and quality', incoming: 'items also go into this chest' };
         return `${prefix} ${reasons[blocker.reason]}.`;
     },
-    automaticSilo: (name: string) =>
-        `${name} is set to "Automatic requests from space platforms", so inserters and mining drills cannot load its cargo. Switch the setting off in Factorio, then copy the blueprint again.`,
     layoutAutomaticSilo: (name: string) =>
         `${name} is set to "Automatic requests from space platforms", so inserters and mining drills cannot load its cargo. Uncheck "Automatic requests from space platforms" in its settings.`,
     missingCircuitRecipe: (number: number) =>
         `${entityLabel('machine', number)} gets its recipe from the circuit network. Choose a fixed recipe for the model.`,
-    product: 'This blueprint has more than one product. Choose one as the setpoint.',
-    sectionProduct: 'This section has more than one product. Choose one as the setpoint.',
-    questions: (count: number) => `Answer the ${count} open question${count === 1 ? '' : 's'}.`,
-    asking: 'Reading the blueprint again…',
-    crossings: 'Select the box under the entity-number warning.',
-    nothing: 'Nothing is selected to import.',
-} as const;
-
-export const PRODUCT_UNAVAILABLE = {
-    route: 'The section cannot keep the product’s route.',
-    rate: 'The section has no positive rate for this product.',
 } as const;
 
 export interface BlueprintNoteValues {
-    copy_offset: PastedBlueprint['copy_offset'];
-    belts: readonly Pick<PastedBlueprint['belts'][number], 'id' | 'flow_direction' | 'lanes'>[];
+    copy_offset: ImportBuild['copy_offset'];
+    belts: readonly Pick<ImportBuild['belts'][number], 'id' | 'flow_direction' | 'lanes'>[];
     inserters: readonly {
         id?: number;
-        source: Pick<PastedBlueprint['inserters'][number]['source'], 'type' | 'id'>;
-        sink: Pick<PastedBlueprint['inserters'][number]['sink'], 'type' | 'id'>;
+        source: Pick<ImportBuild['inserters'][number]['source'], 'type' | 'id'>;
+        sink: Pick<ImportBuild['inserters'][number]['sink'], 'type' | 'id'>;
     }[];
-    chests: readonly PastedBlueprint['chests'][number][];
-    layout: { lines: readonly PastedBlueprint['layout']['lines'][number][] };
+    chests: readonly ImportBuild['chests'][number][];
+    layout: { lines: readonly ImportBuild['layout']['lines'][number][] };
 }
 
 type NoteContext = { pasted: BlueprintNoteValues; copies: number; row?: ImportEntity['row']; entity_number?: number };
@@ -620,20 +454,5 @@ export function duplicateNoteText(number: number, duplicate: NonNullable<ImportN
     };
 }
 
-/**
- * The words of the box of a machine that is not clocked: "not clocked: " and its note's words, with a "not read: " in front
- * of them taken off
- */
-export function notClockedText(code: NoteCode): string {
-    const words = noteText({ code });
-    return words.startsWith('not clocked') ? words : `not clocked: ${words.replace(/^not read: /, '')}`;
-}
-
-/** The words of a mining drill that the import leaves out: its note's, and for one that drops onto a belt what its lane is taken for */
-export function leftOutDrillText(code: NoteCode, reason?: string): string {
-    const words = noteText({ code, ...(reason !== undefined && { reason }) });
-    return code === 'drill:onto-belt' || code.startsWith('drill:belt-') ? `${words} The site assumes this belt lane is full unless you set its supply rate.` : words;
-}
-
-/** The notes the dialog groups in one line: the entities the site has no data for */
+/** The notes grouped in one line: the entities the site has no data for */
 export const GROUPED_NOTE: NoteCode = 'world:unknown-name';

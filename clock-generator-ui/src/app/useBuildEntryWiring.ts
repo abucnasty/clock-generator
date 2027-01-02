@@ -191,7 +191,7 @@ export function useBuildEntryWiring({
         const openItBeside = () => {
             const opened = openBeside(incoming.form, incoming.name);
             if (opened === null) return false;
-            notify({ severity: incoming.notice ? 'warning' : 'info', text: openedBesideMessage(opened.previous_stays, incoming.details, incoming.notice) });
+            notify({ severity: 'info', text: openedBesideMessage(opened.previous_stays, incoming.details) });
             return true;
         };
         if (library.hasOtherTabChange() || (!isUntouchedNow() && (is_layout || incoming.kind === 'layout'))) return openItBeside();
@@ -204,9 +204,8 @@ export function useBuildEntryWiring({
         const { name: name_before } = library.current_meta;
         const renames = incoming.name !== null && incoming.name !== name_before;
         const next_view: BuildView | undefined = incoming.kind === 'layout' ? 'layout' : is_layout ? 'list' : undefined;
-        offerUndoOfBuild([incoming.message, incoming.details, incoming.notice, kept === 'blocked' && NOT_KEPT_MESSAGE].filter(Boolean).join(' '), {
+        offerUndoOfBuild([incoming.message, incoming.details, kept === 'blocked' && NOT_KEPT_MESSAGE].filter(Boolean).join(' '), {
             revert: before => {
-                incoming.onUndo?.();
                 if (renames) library.renameBuild(name_before);
                 replaceConfig(before);
             },

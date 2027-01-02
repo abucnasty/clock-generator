@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as engine from 'clock-generator/browser';
-import type { ImportInputs, ImportProblem, LayoutBuild, LayoutBuildRead, SuggestedTarget } from 'clock-generator/browser';
-import { itemRef, Option } from 'clock-generator/light';
+import type { ImportInputs, ImportProblem, SuggestedTarget } from 'clock-generator/browser';
+import { itemRef } from 'clock-generator/light';
 import allResearch from 'clock-generator/test-data/import/parts/all-research.json';
 import { cableLayout } from '@/test/layoutBuild';
 import { startWorker } from '@/test/simulationWorker';
 import { circuitsRemovedText } from '@/utils/blueprintPaste';
-import { suggestedPasteSetpoint, targetRowCaption, targetToFill } from '@/utils/pasteTarget';
+import { suggestedPasteSetpoint, targetRowCaption } from '@/utils/pasteTarget';
 import { answerLayoutQuery } from './layoutQueries';
-import type { EngineAnswers, EngineQuery, PastedBlueprint, WorkerRequest, WorkerResponse } from './types';
+import type { EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from './types';
 import type { WorkerClockGenerator } from './workerViews';
 
 declare const process: {
@@ -56,74 +56,41 @@ async function ask<K extends EngineQuery['kind']>(query: Extract<EngineQuery, { 
     return response.answer as EngineAnswers[K];
 }
 
-/** Today's import-window flow (`ConfigImportExport.settle` + `layout-of-paste` + `layout-read`), for one pasted text */
-async function todayWindowPaste(text: string): Promise<
-    | { kind: 'problem'; problem: ImportProblem }
-    | {
-        kind: 'pasted';
-        setpoint: { item: ReturnType<typeof itemRef> | null; items_per_second: number; copies: number };
-        settled: PastedBlueprint;
-        settled_numbered: PastedBlueprint;
-        build: LayoutBuild;
-        read: LayoutBuildRead;
-    }
-> {
-    const base_inputs: ImportInputs = { research: RESEARCH, answers: {}, setpoint: { copies: 1 } };
-    const first = await ask({ kind: 'pasted-blueprint', text, inputs: base_inputs });
-    if (first.kind === 'problem') return first;
-
-    let setpoint: { item: ReturnType<typeof itemRef> | null; items_per_second: number; copies: number } = { item: null, items_per_second: 1, copies: 1 };
-    let settled = first;
-    let final_inputs = base_inputs;
-    if ((first.products?.length ?? 0) <= 1) {
-        const suggestion = Option.toNullable(first.suggested_target);
-        if (suggestion !== null) {
-            const filled = targetToFill(suggestion);
-            setpoint = { item: filled.item, items_per_second: filled.items_per_second, copies: 1 };
-            final_inputs = { research: RESEARCH, answers: {}, setpoint: { item: filled.item, copies: 1 } };
-            const second = await ask({ kind: 'pasted-blueprint', text, inputs: final_inputs });
-            if (second.kind === 'problem') return second;
-            settled = second;
-        }
-    }
-
-    const build = await ask({ kind: 'layout-of-paste', text, inputs: final_inputs, choices: { items_per_second: setpoint.items_per_second } });
-    if ('kind' in build) return build;
-    const read = await ask({ kind: 'layout-read', build });
-    if (read.kind !== 'read') throw new Error(JSON.stringify(read));
-    const settled_numbered = await ask({ kind: 'pasted-blueprint', text, inputs: { ...final_inputs, numbers: read.numbers } });
-    if (settled_numbered.kind !== 'build') throw new Error(JSON.stringify(settled_numbered));
-    return { kind: 'pasted', setpoint, settled, settled_numbered, build, read };
-}
-
 describe('layout-paste query', () => {
-    it('matches today’s import window across every sample blueprint', async () => {
+    it('reads every sample blueprint into a Layout build matching importBlueprint and layout-read', async () => {
         expect(SAMPLE_BLUEPRINTS.length).toBeGreaterThan(0);
         for (const { file, text } of SAMPLE_BLUEPRINTS) {
-            const [direct, today] = [
-                await ask({ kind: 'layout-paste', text, research: RESEARCH }),
-                await todayWindowPaste(text),
-            ];
-            expect(direct.kind, file).toBe(today.kind);
-            if (direct.kind !== 'pasted' || today.kind !== 'pasted') continue;
+            const direct = await ask({ kind: 'layout-paste', text, research: RESEARCH });
+            expect(direct.kind, file).toBe('pasted');
+            if (direct.kind !== 'pasted') continue;
 
-            // Setpoint and LayoutBuild match today's window flow
-            expect(direct.build.setpoint, `${file}: setpoint`).toEqual(today.setpoint);
-            expect(direct.build, `${file}: LayoutBuild`).toEqual(today.build);
-            // Read, rows, questions, and suggestion match today's Layout view read and window (with Layout row numbers)
-            expect(direct.read.status, `${file}: read status`).toBe(today.read.status);
-            expect(direct.read.questions, `${file}: questions vs layout-read`).toEqual(today.read.questions);
-            expect(direct.read.questions, `${file}: questions vs window`).toEqual(today.settled_numbered.questions);
+            const base_inputs: ImportInputs = { research: RESEARCH, answers: {}, setpoint: { copies: 1 } };
+            const first = engine.importBlueprint(text, base_inputs, cable.factorio_data);
+            expect(first.kind, `${file}: importBlueprint kind`).toBe('build');
+            if (first.kind !== 'build') continue;
+            const { setpoint } = suggestedPasteSetpoint(first);
+            expect(direct.build.setpoint, `${file}: setpoint`).toEqual(setpoint);
+
+            const reread = await ask({ kind: 'layout-read', build: direct.build });
+            expect(reread.kind, file).toBe('read');
+            if (reread.kind !== 'read') continue;
+
+            const final_inputs: ImportInputs = setpoint.item !== null
+                ? { research: RESEARCH, answers: {}, setpoint: { item: setpoint.item, copies: 1 } }
+                : base_inputs;
+            const settled_numbered = engine.importBlueprint(text, { ...final_inputs, numbers: reread.numbers }, cable.factorio_data);
+            expect(settled_numbered.kind, `${file}: numbered importBlueprint kind`).toBe('build');
+            if (settled_numbered.kind !== 'build') continue;
+
+            expect(direct.read.status, `${file}: read status`).toBe(reread.status);
+            expect(direct.read.questions, `${file}: questions vs layout-read`).toEqual(reread.questions);
+            expect(direct.read.questions, `${file}: questions vs importBlueprint`).toEqual(settled_numbered.questions);
             for (const list of ['machines', 'drills', 'inserters', 'belts', 'chests'] as const) {
-                expect(direct.read.build[list], `${file}: ${list} vs layout-read`).toEqual(today.read.build[list]);
-                expect(direct.read.build[list], `${file}: ${list} vs window`).toEqual(today.settled_numbered[list]);
+                expect(direct.read.build[list], `${file}: ${list} vs layout-read`).toEqual(reread.build[list]);
+                expect(direct.read.build[list], `${file}: ${list} vs importBlueprint`).toEqual(settled_numbered[list]);
             }
-            expect(direct.suggestion, `${file}: suggestion vs window`).toEqual(Option.toNullable(today.settled_numbered.suggested_target));
-            // Also confirm the unnumbered window had the exact same question keys and row counts
-            expect(direct.read.questions.map(q => q.key), `${file}: question keys vs unnumbered window`).toEqual(today.settled.questions.map(q => q.key));
-            for (const list of ['machines', 'drills', 'inserters', 'belts', 'chests'] as const) {
-                expect(direct.read.build[list].length, `${file}: ${list} count vs unnumbered window`).toBe(today.settled[list].length);
-            }
+            const expected_suggestion = (first.products?.length ?? 0) > 1 ? null : settled_numbered.suggested_target;
+            expect(direct.suggestion, `${file}: suggestion vs importBlueprint`).toEqual(expected_suggestion);
             if (direct.suggestion?.belt_limit !== undefined) {
                 expect(direct.read.build.belts.some(belt => belt.id === direct.suggestion!.belt_limit!.belt_id), `${file}: belt_limit id exists in Layout belts`).toBe(true);
             }

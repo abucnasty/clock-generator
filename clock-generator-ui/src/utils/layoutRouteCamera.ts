@@ -1,8 +1,21 @@
-import { entityLabel } from 'clock-generator/light';
-import { laneSides, referenceOf } from './importSessionModel';
 import { LAYOUT_TILE_PX } from './layoutBounds';
 import { footprintOf, stretchOf, type RoutePiece, type RouteScene, type TileRect } from './layoutRouteScene';
-import type { PicturePlace } from './selectionIds';
+
+/** Where the picture draws an entity: the key of its item in the scene, or a belt's line, with the piece a message names */
+export type PicturePlace = { key: string } | { line: number; piece?: number };
+
+const DIRECTIONS = new Set([0, 4, 8, 12]);
+
+/**
+ * The reference of a belt's stretch: a straight piece (one an inserter reaches first, then by entity number),
+ * else a curve by its outgoing way. A splitter, underground or loader counts as straight. Null where no piece has a direction.
+ */
+export function stretchReferenceOf(pieces: readonly RoutePiece[]): RoutePiece | null {
+    const valid = pieces.filter(piece => DIRECTIONS.has(piece.direction));
+    const curved = (piece: RoutePiece) => piece.shape === 'left' || piece.shape === 'right';
+    const ranked = [...valid].sort((a, b) => Number(curved(a)) - Number(curved(b)) || Number(b.reached === true) - Number(a.reached === true) || a.entity_number - b.entity_number);
+    return ranked[0] ?? null;
+}
 
 /** Where the picture stands: a tile at (tx, ty) is drawn at (tx · zoom · LAYOUT_TILE_PX + x, ty · zoom · LAYOUT_TILE_PX + y) */
 export interface RouteCamera { x: number; y: number; zoom: number }
@@ -15,10 +28,6 @@ const ROUTE_MAX_ZOOM = 4;
 const FIT_MARGIN = 1.5;
 /** The scale a question's stretch is framed at, in CSS pixels a tile */
 const FRAME_MIN_PX = 36, FRAME_MAX_PX = 52;
-/** A lane is a target of its own only where its half of the belt is at least this many CSS pixels across */
-const LANE_TARGET_PX = 24;
-
-const RUN: Record<number, readonly [number, number]> = { 0: [0, -1], 4: [1, 0], 8: [0, 1], 12: [-1, 0] };
 
 /** The tiles a camera shows in a view of `size` */
 export function visibleTiles({ x, y, zoom }: RouteCamera, { width, height }: ViewSize): TileRect {
@@ -172,7 +181,7 @@ export function clearOfCovers(camera: RouteCamera, rect: TileRect, { width, heig
 }
 
 /** The tiles a question about a belt is framed by: two and a half each way round its reference */
-export const aroundPiece = ({ x, y }: { x: number; y: number }): TileRect => footprintOf({ x, y, width: 5, height: 5 });
+const aroundPiece = ({ x, y }: { x: number; y: number }): TileRect => footprintOf({ x, y, width: 5, height: 5 });
 
 /** What a place covers (a belt: each piece of its stretch), what of it must be in view, and what a view that zooms in frames */
 interface PlacedTiles { key: string; rects: TileRect[]; near: TileRect; around: TileRect }
@@ -184,7 +193,7 @@ export function placedIn(scene: RouteScene, place: PicturePlace): PlacedTiles | 
         return rect === undefined ? null : { key: place.key, rects: [rect], near: rect, around: rect };
     }
     const stretch = stretchOf(scene, place.line);
-    const piece = scene.by_entity.get(place.piece ?? referenceOf({ route_pieces: stretch, lines: [] }, place.line)?.entity_number ?? -1);
+    const piece = scene.by_entity.get(place.piece ?? stretchReferenceOf(stretch)?.entity_number ?? -1);
     return piece === undefined ? null : { key: `belt:${place.line}`, rects: stretch.map(footprintOf), near: footprintOf(piece), around: aroundPiece(piece) };
 }
 
@@ -197,95 +206,15 @@ export function cameraTo(view: RouteCamera | null, { near, around }: PlacedTiles
     return panToShow(framed, near, size, 0) === framed ? framed : routeFitOf(near, size)!.camera;
 }
 
-/**
- * The belt of the current question by its line's first piece, the lane its editor has in focus, and the reference tile of
- * the visit (a direct pick, or Next's choice) that the lane order is read from; without one the stretch's own reference
- */
-export interface RouteActive { first: number; lane?: 1 | 2; reference?: { x: number; y: number } }
-
-/** Whether a lane of a belt is a target of its own at this zoom: half a tile at least 24 CSS pixels across */
-export const lanePickable = (zoom: number): boolean => (zoom * LAYOUT_TILE_PX) / 2 >= LANE_TARGET_PX;
-
-/**
- * The lane of a belt piece a point is on: lane 1 is on the left looking the way the piece runs. Null on a splitter and on a
- * curve, where a small click does not say which side was meant: the whole belt is then the target.
- */
-export function laneOfPick(piece: RoutePiece, point: { x: number; y: number }): 1 | 2 | null {
-    const run = RUN[piece.direction];
-    if (run === undefined || piece.kind === 'splitter' || piece.shape === 'left' || piece.shape === 'right') return null;
-    const left = (point.x - piece.x) * run[1] - (point.y - piece.y) * run[0];
-    return left > 0 ? 1 : 2;
-}
-
 // ---------------------------------------------------------------------------------------------------------------------
 // The subjects the keyboard moves between
 
-type SubjectKind = 'belt' | 'drill' | 'entrance' | 'machine' | 'section';
-
-/** A thing of the picture the diagram's focus can rest on and activate */
-export interface RouteSubject {
+/** What the arrow keys need of a thing they can stop at */
+interface Stop {
     key: string;
-    kind: SubjectKind;
-    /** Its anchor, in tiles */
     x: number;
     y: number;
-    /** The whole paste's place or entity number: the tie-break between subjects at the same distance */
     order: number;
-    label: string;
-    /** A belt's first piece, or the line of an entrance */
-    first?: number;
-    /** An entrance's entity number; a machine's, drill's or section's id */
-    id?: number;
-    rect?: TileRect;
-}
-
-/** What the arrow keys need of a thing they can stop at */
-type Stop = Pick<RouteSubject, 'key' | 'x' | 'y' | 'order'>;
-
-const HEADINGS: Record<string, string> = { north: 'north', east: 'east', south: 'south', west: 'west' };
-
-/** The belts of a scene, one subject each, anchored on the piece its stretch is read from */
-function beltSubjects(scene: RouteScene): RouteSubject[] {
-    return [...scene.lines.values()].flatMap(({ first, place }) => {
-        const stretch = stretchOf(scene, first);
-        const reference = referenceOf({ route_pieces: stretch, lines: [] }, first);
-        if (reference === null) return [];
-        const heading = laneSides(reference.direction).heading;
-        return [{ key: `belt:${first}`, kind: 'belt' as const, x: reference.x, y: reference.y, order: place, first,
-            label: heading === null ? `Belt ${place}` : `Belt ${place}, ${HEADINGS[heading]}` }];
-    });
-}
-
-/**
- * What the diagram's focus moves between: in question mode the belts, drills, unpaired output entrances and machines; in
- * scope mode the sections (by the picture's tint), else the machines where nothing is tinted
- */
-export function routeSubjectsOf(scene: RouteScene, mode: 'questions' | 'scope'): RouteSubject[] {
-    const machines = scene.boxes.filter(box => box.kind === 'machine').map((box): RouteSubject =>
-        ({ key: box.key, kind: 'machine', x: box.x, y: box.y, order: box.id, id: box.id, label: entityLabel('machine', box.id), rect: footprintOf(box) }));
-    if (mode === 'scope') {
-        const sections = new Map<number, TileRect>();
-        for (const box of scene.boxes) {
-            if (box.tint === undefined || box.tint === 0) continue;
-            const own = footprintOf(box), rect = sections.get(box.tint);
-            sections.set(box.tint, rect === undefined ? own
-                : { min_x: Math.min(rect.min_x, own.min_x), min_y: Math.min(rect.min_y, own.min_y), max_x: Math.max(rect.max_x, own.max_x), max_y: Math.max(rect.max_y, own.max_y) });
-        }
-        if (sections.size === 0) return machines;
-        return [...sections].sort((a, b) => a[0] - b[0]).map(([section, rect]) => ({
-            key: `section:${section}`, kind: 'section', x: (rect.min_x + rect.max_x) / 2, y: (rect.min_y + rect.max_y) / 2, order: section, id: section, label: `Section ${section}`, rect,
-        }));
-    }
-    const drills = scene.boxes.filter(box => box.kind === 'drill').map((box): RouteSubject => {
-        const place = scene.drill_places.get(box.id);
-        return { key: box.key, kind: 'drill', x: box.x, y: box.y, order: place ?? box.id, id: box.id, label: place === undefined ? entityLabel('drill', box.id) : `Drill ${place}`, rect: footprintOf(box) };
-    });
-    const entrances = scene.entrances.map((it): RouteSubject => {
-        const place = scene.lines.get(it.line)?.place;
-        return { key: `entrance:${it.entity_number}`, kind: 'entrance', x: it.x, y: it.y, order: it.entity_number, id: it.entity_number, first: it.line,
-            label: place === undefined ? `Output end ${it.entity_number}` : `Output end ${it.entity_number}, belt ${place}`, rect: footprintOf(it) };
-    });
-    return [...beltSubjects(scene), ...drills, ...entrances, ...machines];
 }
 
 /** The subject closest to `to`; ties break by `order`, then `key`. Null where there are none. */
@@ -335,36 +264,4 @@ export function nextSubjectOf<S extends Stop>(subjects: readonly S[], from: Pick
         if (better) best = { subject, cone, distance };
     }
     return best?.subject ?? null;
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Callout tags
-
-/** A tag to place at screen text size by its anchor, in view pixels; a higher priority is placed first */
-export interface CalloutTag { key: string; x: number; y: number; width: number; height: number; priority: number }
-interface PlacedCallout extends CalloutTag { left: number; top: number }
-/** At most this many tags are placed: the active belt, its entrances and the sections of a scope, never every tile */
-const MAX_CALLOUTS = 24;
-const GAP = 6;
-
-/**
- * Places the few tags of the view so that none covers another: each tries above its anchor, then below, right, left and
- * further out, and keeps inside the view. Only the handful of tags given are compared with each other, and with the
- * `obstacles`: a tag next to one moves to its left or above it.
- */
-export function placeCallouts(tags: readonly CalloutTag[], { width, height }: ViewSize, obstacles: readonly ViewBox[] = []): PlacedCallout[] {
-    const ordered = tags.map((tag, index) => ({ tag, index })).sort((a, b) => b.tag.priority - a.tag.priority || a.index - b.index).slice(0, MAX_CALLOUTS);
-    const placed: PlacedCallout[] = [];
-    const clear = (left: number, top: number, tag: CalloutTag) => [...placed, ...obstacles].every(other =>
-        left + tag.width <= other.left || other.left + other.width <= left || top + tag.height <= other.top || other.top + other.height <= top);
-    for (const { tag } of ordered) {
-        const candidates = [
-            [tag.x - tag.width / 2, tag.y - tag.height - GAP], [tag.x - tag.width / 2, tag.y + GAP], [tag.x + GAP, tag.y - tag.height / 2], [tag.x - tag.width - GAP, tag.y - tag.height / 2],
-            [tag.x - tag.width / 2, tag.y - 2 * tag.height - 2 * GAP], [tag.x - tag.width / 2, tag.y + tag.height + 2 * GAP],
-            ...obstacles.flatMap(box => [[box.left - tag.width - GAP, tag.y - tag.height / 2], [tag.x - tag.width / 2, box.top - tag.height - GAP]]),
-        ].map(([left, top]) => [Math.min(Math.max(0, left), Math.max(0, width - tag.width)), Math.min(Math.max(0, top), Math.max(0, height - tag.height))]);
-        const free = candidates.find(([left, top]) => clear(left, top, tag)) ?? candidates[0];
-        placed.push({ ...tag, left: free[0], top: free[1] });
-    }
-    return placed;
 }

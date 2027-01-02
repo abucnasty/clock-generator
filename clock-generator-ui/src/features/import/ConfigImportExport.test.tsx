@@ -1,24 +1,22 @@
 // @vitest-environment happy-dom
-import { itemRef as fixtureItem, configFormatProblem, Option } from "clock-generator/light";
+import { itemRef as fixtureItem, configFormatProblem } from "clock-generator/light";
 import { page_local } from '@/hooks/browserStorage';
 import { core_assets } from '@/test/coreWasm';
+import { show } from '@/test/fixtures';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigImportExport } from './ConfigImportExport';
 import type { BuildEntryHandle } from './configImportExportHelpers';
-import { createDefaultConfig } from '@/utils/configForm/formData';
-import { REFUSED_CONFIG_ERRORS, type EngineQuery, type PastedEntities, type WorkerRequest, type WorkerResponse } from '@/worker/types';
+import { PasteFromFactorioDialog } from './PasteFromFactorioDialog';
+import { REFUSED_CONFIG_ERRORS, type EngineQuery, type WorkerRequest, type WorkerResponse } from '@/worker/types';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
-import { encodeBlueprintFileBrowser, parseConfigFromJson, withConfigFormat } from 'clock-generator/browser';
-import { openProfileStore } from '@/utils/researchProfiles';
-import { researchChoiceOf } from '@/utils/researchLine';
+import { parseConfigFromJson, withConfigFormat } from 'clock-generator/browser';
+import { BLUEPRINT_COPY_STEPS } from '@/utils/blueprintPaste';
 import { PASTE_PROMPTS } from '@/utils/wayIn';
 import ironFluidChain from 'clock-generator/test-data/import/fluid-rate/iron.json';
 import copperFluidChain from 'clock-generator/test-data/import/fluid-rate/copper.json';
 import { fluidRateHandConfig } from 'clock-generator/test-data';
-import { selectedPasteCauses } from '@/utils/pasteBlockers';
-import { workerAnswerOf } from '@/test/madeBuild';
 import { MessageActionsContext } from '@/hooks/useMessages';
 
 const validate = vi.hoisted(() => vi.fn());
@@ -26,7 +24,7 @@ vi.mock('@/hooks/useDisplayPreferences', () => ({ useDisplayPreferences: () => (
 vi.mock('@/worker/engineClient', () => ({ askEngine: (request: EngineQuery) => validate(request) }));
 
 type Props = Parameters<typeof ConfigImportExport>[0];
-let props: Props, incoming: PastedEntities, entry: { current: BuildEntryHandle | null };
+let props: Props, entry: { current: BuildEntryHandle | null };
 
 function Render() {
     const view = render(<ConfigImportExport {...props} />);
@@ -38,23 +36,14 @@ async function pasteText(text: string) {
     await navigator.clipboard.writeText(text);
     act(() => entry.current!.pasteFromFactorio());
 }
-/** An entity of a blueprint, at its position */
-const at = (entity_number: number, name: string, x: number, y: number, more: object = {}) => ({ entity_number, name, position: { x, y }, ...more });
-/** The text of a blueprint of the entities, as the game copies it */
-const blueprintOf = (entities: object[], more: object = {}) =>
-    encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities, ...more } } as never);
 function resetBuildEntry() {
     // Happy DOM follows the mocked download links to blob URLs.
     if (window.location.href !== test_page) {
         (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(test_page);
     }
     vi.clearAllMocks(); entry = { current: null };
-    const current_form = createDefaultConfig();
-    current_form.inserters = [{ id: 1, _uuid: 'existing-inserter', source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 0 } }];
-    incoming = { machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0, prototype: 'assembling-machine-1' }],
-        drills: [], inserters: [], belts: [], chests: [], guidance: Option.none, suggested_target: Option.none };
-    validate.mockResolvedValue(incoming);
-    props = { ref: entry, profile_storage: page_local, config: null, current_form, target: current_form.setpoint, onImport: vi.fn(), onApplyPaste: vi.fn(), onReset: vi.fn(), onBuildReplaced: vi.fn(), onUndoable: vi.fn(), onShowIntro: vi.fn(),
+    validate.mockResolvedValue({ setpoint: { item: fixtureItem('iron-gear-wheel'), items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [], chests: [] });
+    props = { ref: entry, profile_storage: page_local, config: null, onImport: vi.fn(), onReset: vi.fn(), onBuildReplaced: vi.fn(), onUndoable: vi.fn(), onShowIntro: vi.fn(),
         paste_is_next_step: false, build_title: 'Test build' };
 }
 beforeEach(resetBuildEntry);
@@ -123,63 +112,31 @@ it('shows a plain error when copying the configuration fails', async () => {
     }
 });
 
+describe('the Paste from Factorio guide', () => {
+    it('says how to copy a blueprint, and leads to no mod', () => {
+        show(<PasteFromFactorioDialog prompt={null} prompt_id={0} onSubmit={vi.fn()} onClose={vi.fn()} />);
+        const dialog = screen.getByRole('dialog');
+        const text = dialog.textContent ?? '';
+        for (const step of BLUEPRINT_COPY_STEPS) expect(text).toContain(step);
+        expect(text).not.toContain('Sidecar');
+        // case-sensitive: the copy step "click Export to string" stays
+        expect(text).not.toContain('export');
+        expect(screen.queryByRole('link')).toBeNull();
+    });
+
+    it('sends a blueprint pasted into its box at once', async () => {
+        const onSubmit = vi.fn();
+        const { user } = show(<PasteFromFactorioDialog prompt={null} prompt_id={0} onSubmit={onSubmit} onClose={vi.fn()} />);
+        await user.click(screen.getByRole('textbox'));
+        await user.paste('0eNqblueprint');
+        expect(onSubmit).toHaveBeenCalledWith('0eNqblueprint');
+    });
+});
+
 // ---------------------------------------------------------------- a pasted blueprint
 
 describe('a pasted blueprint', () => {
-    it('retains an unknown recipe on a dependent cut and clears it for an independent cut', () => {
-        const entities = [
-            { entity_number: 11, name: 'foundry', position: { x: 0.5, y: 0.5 }, recipe: 'molten-copper' },
-            { entity_number: 21, name: 'foundry', position: { x: 7.5, y: 0.5 }, recipe: 'casting-copper' },
-            { entity_number: 31, name: 'assembling-machine-3', position: { x: 20.5, y: 0.5 }, recipe: 'iron-gear-wheel' },
-        ];
-        const text = encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities } } as never);
-        const causes = (unit: number) => selectedPasteCauses(workerAnswerOf(text, { selection: [unit] }), null);
-        expect(causes(21)).toMatchObject([{ code: 'unknown-recipe', entity_number: 11 }]);
-        expect(causes(31)).toEqual([]);
-    });
-
     const pastePrompt = () => screen.findByRole('dialog', { name: 'Paste from Factorio' });
-
-    describe('circuit settings in a paste', () => {
-        function beltBlacklist(filter: { name: string; quality?: string; comparator?: string }, mode = 'blacklist', slot = 1) {
-            const stock = (name: string) => ({ infinity_settings: { filters: [{ index: 1, name, count: 100, mode: 'at-least' }] } });
-            const entities = [
-                at(1, 'infinity-chest', 0.5, -1.5, stock('iron-plate')),
-                at(2, 'stack-inserter', 0.5, -0.5, { quality: 'legendary', direction: 0 }),
-                ...[0, 1, 2].map(x => at(3 + x, 'turbo-transport-belt', x + 0.5, 0.5, { direction: 4 })),
-                at(6, 'stack-inserter', 1.5, 1.5, {
-                    direction: 0, quality: 'legendary', use_filters: true, filter_mode: mode,
-                    filters: [{ index: slot, ...filter }],
-                    control_behavior: { circuit_enabled: true, circuit_condition: { first_signal: { type: 'item', name: 'iron-plate' }, comparator: '>', constant: 0 } },
-                }),
-                at(7, 'assembling-machine-3', 1.5, 3.5, { recipe: 'iron-gear-wheel' }),
-                at(8, 'stack-inserter', 1.5, 5.5, { quality: 'legendary', direction: 0 }),
-                at(9, 'steel-chest', 1.5, 6.5),
-                at(10, 'decider-combinator', 5.5, 1.5),
-            ];
-            return blueprintOf(entities, { wires: [[6, 1, 10, 1]] });
-        }
-
-        it.each(['whitelist', 'blacklist'])('keeps the original unsupported %s rows through worker re-asks', async mode => {
-            const send = await answerWithRealWorker();
-            const research = researchChoiceOf(openProfileStore(null).find('no-research')!);
-            for (const [quality, comparator, code] of [
-                ['uncommon', '≥', 'filter-comparator'],
-                ['uncommon', '??', 'filter-comparator'],
-                ['unknown-quality-in-fixture', '=', 'filter-quality'],
-                ['quality-unknown', '=', 'filter-quality'],
-            ]) {
-                const text = beltBlacklist({ name: 'iron-plate', quality, comparator }, mode, 4);
-                const cause = { code, entity_number: 6, index: 4, item: 'iron-plate', quality, comparator, mode };
-                for (const setpoint of [undefined, { item: fixtureItem('iron-gear-wheel', 'uncommon'), copies: 2 }]) {
-                    const result = await send({ type: 'query', requestId: 57, query: {
-                        kind: 'pasted-blueprint', text, inputs: { research, answers: {}, setpoint },
-                    } });
-                    expect(result).toMatchObject({ type: 'answer', answer: { paste_causes: [cause] } });
-                }
-            }
-        });
-    });
 
     let worker_port: { postMessage: (response: WorkerResponse) => void; onmessage: ((event: { data: WorkerRequest }) => Promise<void>) | null } | undefined;
     let worker_response: WorkerResponse;
@@ -270,7 +227,7 @@ describe('a configuration of another format', () => {
     // the worker refuses it at its door, before any check, with the message its answer carries
     const refusing = (problem: 'old' | 'newer') => validate.mockImplementation(async (request: EngineQuery) => {
         if (request.kind === 'config-file') throw new Error(REFUSED_CONFIG_ERRORS[problem]);
-        return incoming;
+        return old;
     });
 
     it.each(['old', 'newer'] as const)('opened as a file (%s), says so in place of the build, with Paste a blueprint', async problem => {

@@ -41,14 +41,14 @@ export function AdvisoryLine({ advisory, severity, inserters, machines, onReview
     </NoteLine>;
 }
 
-/** The inserters left out at the ground; `line` draws a line's words where the owner links the names in them */
-export function GroundInserterList({ inserters, line }: { inserters: readonly GroundInserterNote[]; line?: (row: GroundInserterNote, text: string) => ReactNode }) {
+/** The inserters left out at the ground */
+function GroundInserterList({ inserters }: { inserters: readonly GroundInserterNote[] }) {
     const { itemLabel } = useGameNames();
     return <Box component="ul" sx={{ my: 0, pl: 2.5 }}>
         {inserters.map(row => <Typography component="li" variant="body2" key={row.entity_number}>
             <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, verticalAlign: 'middle' }}>
                 <WithQuality quality={row.quality} size={18}><FactorioIcon name={row.name} size={18} alt="" /></WithQuality>
-                {line ? <span>{line(row, groundInserterLine(row, itemLabel))}</span> : groundInserterLine(row, itemLabel)}
+                {groundInserterLine(row, itemLabel)}
             </Box>
         </Typography>)}
     </Box>;
