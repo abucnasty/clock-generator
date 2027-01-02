@@ -50,16 +50,44 @@ const samples = Object.entries(config_paths) as [string, string][];
 
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value)) as unknown;
 
+type Entry = Pick<Config['setpoint'], 'item' | 'items_per_second' | 'counts'>;
+type ListFile = Omit<Config, 'setpoint'> & { setpoints: Entry[]; copies?: number; copy_offset?: Config['setpoint']['copy_offset'] };
+const isListFile = (file: Config | ListFile): file is ListFile => 'setpoints' in file;
+const sameItem = (a: Entry['item'] | null, b: Entry['item']) => a !== null && a.name === b.name && a.quality === b.quality;
+
+/**
+ * What a file with `setpoints` means, written with one setpoint: the first product is the setpoint, and the lane of each
+ * other one is taken off at one copy's rate on an export belt. Worked out from the file alone, without the engine's reader,
+ * so each other product may have one lane only.
+ */
+function withOneSetpoint(file: Config | ListFile): Config {
+    if (!isListFile(file)) return file;
+    const { setpoints: [first, ...others], copies = 1, copy_offset, ...rest } = file;
+    const belts = structuredClone(rest.belts);
+    for (const { item, items_per_second } of others) {
+        const found = belts.flatMap(belt => belt.lanes.filter(lane => sameItem(lane.ingredient, item)).map(lane => ({ belt, lane })));
+        if (found.length !== 1 || typeof items_per_second !== 'number') throw new Error(`state by hand how ${item.name} leaves the build`);
+        const [{ belt, lane }] = found;
+        delete lane.lane_end;
+        Object.assign(belt, { strategy: 'export' });
+        Object.assign(lane, { consumption_per_second: items_per_second / copies });
+    }
+    return { ...rest, belts, setpoint: { ...first, copies, ...(copy_offset !== undefined && { copy_offset }) } } as Config;
+}
+
 /** What a config states of the copy spacing and of its belts' lanes, each fact by where it is */
 function statedLaneFacts(config: Pick<Config, 'setpoint' | 'belts'>): Record<string, unknown> {
     const facts: Record<string, unknown> = {};
     if (config.setpoint.copy_offset !== undefined) facts['setpoint copy_offset'] = config.setpoint.copy_offset;
     for (const belt of config.belts) {
         if (belt.flow_direction !== undefined) facts[`belt ${belt.id} flow_direction`] = belt.flow_direction;
+        if (belt.strategy !== undefined) facts[`belt ${belt.id} strategy`] = belt.strategy;
         belt.lanes.forEach((lane, index) => {
             for (const field of ['lane_end', 'stack_size', 'supply_rate', 'sharing'] as const) {
                 if (lane[field] !== undefined) facts[`belt ${belt.id} lane ${index + 1} ${field}`] = lane[field];
             }
+            const { consumption_per_second: rate } = lane as { consumption_per_second?: number };
+            if (rate !== undefined) facts[`belt ${belt.id} lane ${index + 1} consumption_per_second`] = rate;
         });
     }
     return plain(facts) as Record<string, unknown>;
@@ -89,12 +117,35 @@ const PATHS: Record<string, (text: string) => Promise<Config>> = {
     },
 };
 
+/** The rate of each product for all copies together, as the opened build states it: the setpoint, then the lanes with a rate */
+const productsOf = ({ setpoint, belts }: Config) => [
+    { item: setpoint.item, items_per_second: setpoint.items_per_second },
+    ...belts.flatMap(belt => belt.lanes.flatMap(lane => {
+        const { ingredient: item, consumption_per_second: rate } = lane as { ingredient: Entry['item'] | null; consumption_per_second?: number };
+        return rate === undefined ? [] : [{ item, items_per_second: rate * setpoint.copies }];
+    })),
+];
+const list_samples = samples.filter(([, file]) => isListFile(JSON.parse(sampleText(file)) as Config | ListFile));
+
 for (const [name, open] of Object.entries(PATHS)) {
     it(`keeps the copy spacing and every lane fact when ${name}`, async () => {
         for (const [sample, file] of samples) {
             const text = sampleText(file);
-            const stated = statedLaneFacts(JSON.parse(text) as Config);
+            const stated = statedLaneFacts(withOneSetpoint(JSON.parse(text) as Config | ListFile));
             expect(statedLaneFacts(await open(text)), sample).toEqual(stated);
+        }
+    }, 30_000);
+
+    it(`keeps every product of a list with its rate, and the copies, when ${name}`, async () => {
+        expect(list_samples.map(([sample]) => sample).sort()).toEqual(['INSERTER_AND_TRANSPORT_BELT_SIDELOADED', 'IRON_GEAR_WHEEL_AND_IRON_STICK_DIRECT']);
+        for (const [sample, file] of list_samples) {
+            const stated = JSON.parse(sampleText(file)) as ListFile;
+            // the samples have one copy, so each is opened with two as well: a rate of the list counts for both together
+            for (const copies of [stated.copies, 2]) {
+                const config = await open(JSON.stringify({ ...stated, copies }));
+                expect(plain(productsOf(config)), sample).toEqual(stated.setpoints.map(({ item, items_per_second }) => ({ item, items_per_second })));
+                expect(config.setpoint.copies, sample).toBe(copies);
+            }
         }
     }, 30_000);
 }

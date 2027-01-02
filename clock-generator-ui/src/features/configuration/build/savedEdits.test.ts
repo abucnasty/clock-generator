@@ -30,7 +30,7 @@ const openFile = (config: unknown): Promise<WorkerResponse> => send({ type: 'que
 /** What Check says of the fields of a build */
 const checkedWords = (form: ConfigFormData) => ConfigSchema.safeParse(formDataToConfig(form)).error?.issues.map(({ path, message }) => [path.join('.'), message]) ?? [];
 
-const SAMPLES = Object.entries(configSampleFiles()).filter(([, text]) => 'setpoint' in JSON.parse(text))
+const SAMPLES = Object.entries(configSampleFiles()).filter(([, text]) => { const file = JSON.parse(text); return 'setpoint' in file || 'setpoints' in file; })
     .map(([file, text]): [string, string] => [file.split('/').at(-1)!, text]);
 const sampleForm = (file: string) => configToFormData(ConfigSchema.parse(JSON.parse(SAMPLES.find(([name]) => name === file)![1])));
 
@@ -59,7 +59,7 @@ describe('a saved build after one edit', () => {
         expect(lost).toEqual([]);
     });
 
-    it.each(SAMPLES.filter(([file]) => (sampleForm(file).drills?.configs ?? []).length > 0))('opens again with another speed bonus of each drill in %s', async file => {
+    it.each(SAMPLES.filter(([, text]) => (JSON.parse(text).drills?.configs ?? []).length > 0))('opens again with another speed bonus of each drill in %s', async file => {
         const form = sampleForm(file);
         for (const [index, drill] of form.drills!.configs.entries()) {
             const edited = updateDrill(form, index, { speed_bonus: drill.speed_bonus + 0.1 });
