@@ -1,7 +1,7 @@
 import { canonicalRate, ChestType, isItemRef, isRatePair, retiredPeriodSettingsOf, withConfigFormat } from 'clock-generator/light';
 import { hasFormItemRefs, withFormItemQualities } from '@/utils/configForm/formConfig';
 import type { LayoutBuild } from 'clock-generator/browser';
-import type { BuildMeta, classifyStorageEvent, LibraryIndex, SavedBuildProblem } from '@/utils/buildLibrary';
+import type { BuildMeta, classifyStorageEvent, LibraryIndex, SavedBuildProblem, UnsavedReason } from '@/utils/buildLibrary';
 import { layoutBuildOfText, layoutForm } from '@/utils/configForm/layoutForm';
 import { formatProblemOf } from '@/utils/formatProblem';
 import { createDefaultConfig, sanitizePickupPathPositions, type ConfigFormData, type GroundInserterNote } from '@/utils/configForm/formData';
@@ -198,8 +198,8 @@ export function uncheckedFormOf(stored: StoredBuild | null): ConfigFormData | nu
 /** Browser storage port for Your builds; the shell supplies the localStorage/sessionStorage adapter. */
 export interface BuildStorage {
     openLibrary(now: number): { index: LibraryIndex; active_id: string; writable: boolean };
-    /** Whether the browser blocks the storage, so that nothing was or will be saved; a full one can still be read */
-    isBlocked(): boolean;
+    /** Why this page cannot save builds at all (blocked storage or a list written by a newer site); null when saving is allowed. */
+    unsavedReason(): UnsavedReason | null;
     readBuild(id: string): string | null;
     saveBuild(id: string, text: string): 'written' | 'unchanged' | 'failed';
     removeBuild(id: string): void;

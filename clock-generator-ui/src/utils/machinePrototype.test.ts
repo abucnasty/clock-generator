@@ -7,9 +7,9 @@ import type { CraftingMachineData } from '../worker/types';
 import { machine } from '../test/fixtures';
 import { cableLayout } from '../test/layoutBuild';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
-import { createDefaultConfig, type MachineFormData } from './configForm/formData';
-import { layoutForm } from './configForm/layoutForm';
 import { patchMachine } from '@/features/configuration/editor';
+import type { MachineFormData } from './configForm/formData';
+import { layoutForm } from './configForm/layoutForm';
 import machinePickerGroups from '../data/machinePickerGroups.json';
 import itemPickerGroups from '../data/itemPickerGroups.json';
 import { withBurnerFuels } from '../worker/burnerFuels';
@@ -36,11 +36,9 @@ describe('a machine row and its machine', () => {
 
     it('keeps its fuel when it changes to a machine that burns it, and loses it otherwise', () => {
         const coal = row({ prototype: 'stone-furnace', fuel: fixtureItem('coal') });
-        const form = { ...createDefaultConfig(), machines: [coal] };
-        const fuelAs = (prototype: string) => patchMachine(form, 0, machineChoicePatch(prototype, coal, data)).machines[0];
-        expect(fuelAs('steel-furnace').fuel).toEqual(fixtureItem('coal'));
-        expect('fuel' in fuelAs('biochamber')).toBe(false);
-        expect('fuel' in fuelAs('electric-furnace')).toBe(false);
+        expect(machineChoicePatch('steel-furnace', coal, data)).toStrictEqual({ prototype: 'steel-furnace', _prototype_source: 'hand' });
+        expect(machineChoicePatch('biochamber', coal, data)).toStrictEqual({ prototype: 'biochamber', _prototype_source: 'hand', fuel: undefined });
+        expect(machineChoicePatch('electric-furnace', coal, data)).toStrictEqual({ prototype: 'electric-furnace', _prototype_source: 'hand', fuel: undefined });
     });
 
     it('gets a machine that can make its recipe when it has none, picked for it', () => {

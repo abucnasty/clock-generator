@@ -21,7 +21,7 @@ export function watchUnfinishedText() {
     document.addEventListener('input', onTyping, true);
     document.addEventListener('change', onTyping, true);
     return {
-        isThere: () => document.querySelector('[data-holds-draft]') !== null || textFields().some(field =>
+        isThere: () => [...document.querySelectorAll('[data-holds-draft]')].some(el => el.closest('[data-not-of-build]') === null) || textFields().some(field =>
             typed.has(field) && field.value !== (before.get(field) ?? '') && field.type !== 'search' && field.closest('[data-not-of-build]') === null),
         end: () => {
             document.removeEventListener('input', onTyping, true);

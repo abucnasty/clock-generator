@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as engine from 'clock-generator/browser';
-import { ConfigSchema, type ConfigValidation, type TimelineRecording } from 'clock-generator/browser';
+import type { ConfigValidation, TimelineRecording } from 'clock-generator/browser';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import App from './App';
@@ -11,7 +11,6 @@ import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
 import { core_assets } from '@/test/coreWasm';
 import { cableLayout } from '@/test/layoutBuild';
 import { planAdmission } from '@/test/planAdmission';
-import { parseFormConfig } from '@/utils/configForm/formConfig';
 import { createMemoryResultsStore } from '@/utils/resultsStore';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
@@ -52,16 +51,6 @@ vi.mock('@/utils/previewBuild', () => ({ IS_PREVIEW_BUILD: false }));
 vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
 vi.mock('@/worker/engineClient', () => ({
     askEngine: async (query: EngineQuery) => {
-        if (query.kind === 'config-file') {
-            const read = parseFormConfig(ConfigSchema, query.config);
-            if (!read.success) throw read.error;
-            return read.data;
-        }
-        if (query.kind === 'saved-config') {
-            const { format: _f, ...form } = query.config as Record<string, unknown>;
-            void _f;
-            return { problem: null, form };
-        }
         if (query.kind === 'timeline-recording') return RECORDING;
         if (
             query.kind === 'lookups'
