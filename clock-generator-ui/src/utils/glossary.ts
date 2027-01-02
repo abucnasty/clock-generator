@@ -155,6 +155,7 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         term: 'output cycle',
         definition: 'The part of a period from one group of output swings in a row to the next. '
             + 'For an item to destroy, it runs from one group of input swings in a row to the next. '
+            + 'For a fluid setpoint, it is one repeating span of the period for the planned fluid output. '
             + 'A period has one or more equal output cycles. '
             + 'If a machine needs a fraction of a swing in one output cycle, some output cycles have one swing fewer than the others, or no swing.',
         instead_of: 'period part, part of the period, crafting cycle, cycle (bare)',
@@ -163,7 +164,7 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         id: 'window-cycle-time',
         term: 'period',
         definition: 'The time after which a pattern repeats, in ticks. The period of a clock is the time after which the whole clock '
-            + 'starts again. It can include a fraction of a tick. The period has equal output cycles, one for each group of output swings in a row. '
+            + 'starts again. It can include a fraction of a tick. The period has one or more equal output cycles. '
             + 'If a machine needs a fraction of a swing in an output cycle, some output cycles have one swing fewer than the others, or no swing.',
         instead_of: 'window cycle, window cycle time, clock period, LCM, LCM period, cycle (bare)',
     },

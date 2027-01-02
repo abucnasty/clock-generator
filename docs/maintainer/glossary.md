@@ -477,7 +477,7 @@ This is the plan. The page shows the count only where every output inserter take
 _Avoid_: crafting cycle, output cycle (for the count)
 
 **Output cycle**:
-The part of a period from one group of output swings in a row to the next. For an item to destroy, it runs from one group of input swings in a row to the next. A period has one or more equal output cycles. If a machine needs a fraction of a swing in one output cycle, some output cycles have one swing fewer than the others, or no swing. STE: OUTPUT (n), CYCLE (n), approved.
+The part of a period from one group of output swings in a row to the next. For an item to destroy, it runs from one group of input swings in a row to the next. For a fluid setpoint, it is one repeating span of the period for the planned fluid output. A period has one or more equal output cycles. If a machine needs a fraction of a swing in one output cycle, some output cycles have one swing fewer than the others, or no swing. STE: OUTPUT (n), CYCLE (n), approved.
 _Avoid_: period part, part of the period, crafting cycle, cycle (bare)
 
 **Swing count**:
@@ -488,7 +488,7 @@ The number of output swings in a row that the plan of a clock uses. It is one nu
 _Avoid_: terminal swing count
 
 **Period**:
-The time after which a pattern repeats, in ticks. The period of a clock is the time after which the whole clock starts again. It can include a fraction of a tick. The period has equal output cycles, one for each group of output swings in a row. If a machine needs a fraction of a swing in an output cycle, some output cycles have one swing fewer than the others, or no swing.
+The time after which a pattern repeats, in ticks. The period of a clock is the time after which the whole clock starts again. It can include a fraction of a tick. The period has one or more equal output cycles. If a machine needs a fraction of a swing in an output cycle, some output cycles have one swing fewer than the others, or no swing.
 Example: "Period: 128 ticks. Each output machine makes 4 output swings a period, 1 in a row." That period has 4 output cycles of 32
 ticks.
 _Avoid_: window cycle, window cycle time, periodicity, repeat interval, schedule length, LCM period, cycle (bare)
