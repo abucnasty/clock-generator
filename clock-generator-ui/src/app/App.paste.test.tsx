@@ -1016,6 +1016,179 @@ describe('a paste that opens nothing', () => {
                 expect(localStorage.getItem(LIBRARY_KEY)).toBe(newer_index_text);
             }
         });
+
+        it('offers Undo when switching away from an unsaved build on a newer-site list, and leaves untouched switches without Undo', async () => {
+            const two_builds_index = JSON.stringify({
+                version: 2,
+                builds: [
+                    { id: 'open', name: null, item: itemRef('copper-cable'), createdAt: 1, openedAt: 2 },
+                    { id: 'other', name: 'Gear line', item: itemRef('iron-gear-wheel'), createdAt: 2, openedAt: 1 },
+                ],
+            });
+            localStorage.setItem(buildKey('open'), newer_saved_text);
+            localStorage.setItem(buildKey('other'), gear_text);
+            localStorage.setItem(LIBRARY_KEY, two_builds_index);
+            sessionStorage.setItem(TAB_BUILD_KEY, 'open');
+
+            render(<MessageProvider><App /></MessageProvider>);
+            await waitFor(() => header().getByText('Paste from Factorio'), SLOW);
+            await waitFor(() => expect(page.form!.is_loaded).toBe(true), SLOW);
+            await settled();
+
+            // untouched saved A -> switch to C: switch is as today (no Undo)
+            const switcher = () => document.querySelector<HTMLElement>('header h1 ~ [aria-haspopup="menu"], header h1 ~ * [aria-haspopup="menu"]')!;
+            await click(switcher());
+            await click(menuItem('Gear line'));
+            await waitFor(() => expect(openItem()).toBe('iron-gear-wheel'), SLOW);
+            await settled();
+            expect(document.querySelector('[data-message]')?.querySelector('button')?.textContent ?? '').not.toBe('Undo');
+
+            // switch back to A, paste B (two_products -> iron-gear-wheel/copper-cable) over A, then pick C ("Gear line")
+            await click(switcher());
+            await click(menuItem('Copper cable'));
+            await waitFor(() => expect(openItem()).toBe('copper-cable'), SLOW);
+            await settled();
+
+            copied(with_combinator);
+            await pressPaste();
+            await expectOpened('iron-gear-wheel');
+            await settled();
+            const b_entities = page.form!.layout!.build.entities.length;
+            const b_rate = page.form!.config.setpoint.items_per_second;
+
+            await click(switcher());
+            await click(menuItem('Gear line'));
+            await waitFor(() => expect(page.form!.layout).toBeNull(), SLOW);
+            await settled();
+            expect(message()).toContain('Opened build: Gear line.');
+            expect(message()).toContain(ONLY_IN_UNDO_MESSAGE);
+            expect(offeredUndo()).not.toBeNull();
+
+            // Undo brings B back whole without touching storage
+            await click(offeredUndo()!);
+            await waitFor(() => expect(page.form!.layout).not.toBeNull(), SLOW);
+            await settled();
+            expect(page.form!.layout?.build.entities).toHaveLength(b_entities);
+            expect(page.form!.config.setpoint.items_per_second).toBe(b_rate);
+            expect(localStorage.getItem(buildKey('open'))).toBe(newer_saved_text);
+            expect(localStorage.getItem(buildKey('other'))).toBe(gear_text);
+            expect(localStorage.getItem(LIBRARY_KEY)).toBe(two_builds_index);
+        });
+
+        it('keeps the open build and warns when switching to a saved build whose text cannot be read because storage is blocked', async () => {
+            const index = JSON.stringify({
+                version: 1,
+                builds: [
+                    { id: 'open', name: null, item: itemRef('copper-cable'), createdAt: 1, openedAt: 2 },
+                    { id: 'other', name: 'Gear line', item: itemRef('iron-gear-wheel'), createdAt: 2, openedAt: 1 },
+                ],
+            });
+            localStorage.setItem(buildKey('open'), newer_saved_text);
+            localStorage.setItem(buildKey('other'), gear_text);
+            localStorage.setItem(LIBRARY_KEY, index);
+            sessionStorage.setItem(TAB_BUILD_KEY, 'open');
+
+            render(<MessageProvider><App /></MessageProvider>);
+            await waitFor(() => header().getByText('Paste from Factorio'), SLOW);
+            await waitFor(() => expect(page.form!.is_loaded).toBe(true), SLOW);
+            await settled();
+            const before_entities = page.form!.layout!.build.entities.length;
+
+            blockLocalStorage();
+            const switcher = document.querySelector<HTMLElement>('header h1 ~ [aria-haspopup="menu"], header h1 ~ * [aria-haspopup="menu"]')!;
+            await click(switcher);
+            await click(menuItem('Gear line'));
+            await waitFor(() => expect(message()).toContain('This browser does not let the site read saved builds, so the open build stays.'), SLOW);
+            expect(openItem()).toBe('copper-cable');
+            expect(page.form!.layout?.build.entities).toHaveLength(before_entities);
+        });
+
+        it.each(['New build', 'a paste'] as const)('gives a replacement its own name instead of keeping the old name in no-save mode (%s), and Undo restores the old name', async action => {
+            const named_index = JSON.stringify({
+                version: 2,
+                builds: [{ id: 'open', name: 'Main mall', item: itemRef('copper-cable'), createdAt: 1, openedAt: 1 }],
+            });
+            localStorage.setItem(buildKey('open'), newer_saved_text);
+            localStorage.setItem(LIBRARY_KEY, named_index);
+            sessionStorage.setItem(TAB_BUILD_KEY, 'open');
+
+            render(<MessageProvider><App /></MessageProvider>);
+            await waitFor(() => header().getByText('Paste from Factorio'), SLOW);
+            await waitFor(() => expect(page.form!.is_loaded).toBe(true), SLOW);
+            await settled();
+            const switcher = () => document.querySelector<HTMLElement>('header h1 ~ [aria-haspopup="menu"], header h1 ~ * [aria-haspopup="menu"]')!;
+            expect(switcher().textContent).toContain('Main mall');
+
+            if (action === 'New build') {
+                await click(switcher());
+                await click(menuItem('New build'));
+                await waitFor(() => expect(openItem()).toBeNull(), SLOW);
+                await settled();
+                expect(switcher().textContent).toContain('Untitled build');
+                expect(switcher().textContent).not.toContain('Main mall');
+            } else {
+                copied(with_combinator);
+                await pressPaste();
+                await expectOpened('iron-gear-wheel');
+                await settled();
+                expect(switcher().textContent).toContain('Iron gear wheel');
+                expect(switcher().textContent).not.toContain('Main mall');
+            }
+
+            await click(offeredUndo()!);
+            await waitFor(() => expect(openItem()).toBe('copper-cable'), SLOW);
+            await settled();
+            expect(switcher().textContent).toContain('Main mall');
+            expect(localStorage.getItem(LIBRARY_KEY)).toBe(named_index);
+        });
+
+        it.each(['blocked storage', 'newer site'] as const)('keeps Undo for an ordinary form edit when saving ends mid-session (%s) and shows the notice once', async mode => {
+            const before = await openPage('a form with a build');
+            const expected_notice = mode === 'blocked storage' ? BLOCKED_BANNER_MESSAGE : NEWER_SITE_BANNER_MESSAGE;
+            if (mode === 'blocked storage') {
+                blockLocalStorage();
+            } else {
+                localStorage.setItem(LIBRARY_KEY, JSON.stringify({
+                    version: 2,
+                    builds: [{ id: before.id, name: null, item: itemRef('iron-gear-wheel'), createdAt: 1, openedAt: 1 }],
+                }));
+            }
+
+            await act(async () => { page.form!.updateSetpoint('copies', 4); });
+            await waitFor(() => expect(message()).toContain(expected_notice), SLOW);
+            expect(offeredUndo()).not.toBeNull();
+
+            await click(offeredUndo()!);
+            await waitFor(() => expect(page.form!.config.setpoint.copies).toBe(1), SLOW);
+
+            // later edit does not repeat the one-time notice
+            await act(async () => { page.form!.updateSetpoint('copies', 5); });
+            await waitFor(() => expect(page.form!.config.setpoint.copies).toBe(5), SLOW);
+            expect(message()).not.toContain(expected_notice);
+            expect(offeredUndo()).not.toBeNull();
+        });
+
+        it('shows the one-time notice immediately when another tab upgrades the build list to a newer version', async () => {
+            const before = await openPage('a Layout build');
+            const upgraded_index = JSON.stringify({
+                version: 2,
+                builds: [{ id: before.id, name: null, item: itemRef('copper-cable'), createdAt: 1, openedAt: 1 }],
+            });
+            localStorage.setItem(LIBRARY_KEY, upgraded_index);
+            await act(async () => {
+                window.dispatchEvent(new StorageEvent('storage', {
+                    key: LIBRARY_KEY,
+                    newValue: upgraded_index,
+                    storageArea: window.localStorage,
+                }));
+            });
+
+            await waitFor(() => expect(message()).toBe(NEWER_SITE_BANNER_MESSAGE), SLOW);
+            await click(document.querySelector('header h1 ~ [aria-haspopup="menu"], header h1 ~ * [aria-haspopup="menu"]')!);
+            expect(menuItem('Duplicate build').closest('[role="menuitem"]')!.getAttribute('aria-disabled')).toBe('true');
+            expect(menuItem('Rename build…').closest('[role="menuitem"]')!.getAttribute('aria-disabled')).toBe('true');
+            expect(menuItem('Delete build').closest('[role="menuitem"]')!.getAttribute('aria-disabled')).toBe('true');
+        });
     });
 
     it.each([

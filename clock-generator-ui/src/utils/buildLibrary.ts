@@ -493,6 +493,8 @@ export const NOT_KEPT_MESSAGE = 'This browser does not let the site save, so the
 export const NEWER_SITE_NOT_KEPT_MESSAGE = 'This page does not save builds because a newer version of the site wrote your saved builds. Save this build to a file to keep it.';
 /** Said when a build takes the place of a touched build because this page cannot save beside it */
 export const ONLY_IN_UNDO_MESSAGE = 'The build before is only in Undo.';
+/** Said when switching to a saved build whose stored text cannot be read because the browser blocks storage */
+export const CANNOT_READ_BUILD_MESSAGE = 'This browser does not let the site read saved builds, so the open build stays.';
 
 export function notSavingBannerMessage(reason: UnsavedReason): string {
     return reason === 'blocked' ? BLOCKED_BANNER_MESSAGE : NEWER_SITE_BANNER_MESSAGE;

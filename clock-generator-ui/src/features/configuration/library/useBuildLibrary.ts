@@ -23,6 +23,7 @@ import {
     NEW_BUILD_NOT_SAVED_MESSAGE,
     notKeptMessage,
     notSavingBannerMessage,
+    ONLY_IN_UNDO_MESSAGE,
     openedBesideMessage,
     openedBuildAnnouncement,
     renameBuild,
@@ -53,6 +54,7 @@ interface BuildLibraryShell {
     withdrawUndo: () => void;
     onNewBuild: () => void;
     offerUndoOfBuild: (message: string, options?: OfferUndoOptions) => ((suffix?: string) => void) | undefined;
+    attachNoticeToUndo?: (text: string) => boolean;
     clearForBuildChange: () => void;
     handleBuildReplaced: () => void;
     handleBuildSwitched: (message: string | ((restored: boolean) => void)) => void;
@@ -63,7 +65,7 @@ export type BuildLibraryControls = ReturnType<typeof useBuildLibrary>;
 /** Your builds: the switcher, rename, delete with Undo, another tab's save and an opened share link */
 export function useBuildLibrary({
     library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, saveDeparture,
-    cancelRestore, forgetBuild, withdrawUndo, onNewBuild, offerUndoOfBuild,
+    cancelRestore, forgetBuild, withdrawUndo, onNewBuild, offerUndoOfBuild, attachNoticeToUndo,
     clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
 }: BuildLibraryShell) {
     const announce = useAnnounce();
@@ -106,8 +108,10 @@ export function useBuildLibrary({
     useEffect(() => {
         if (!is_initialized || told_not_saving_ref.current || banner_kind !== 'not-saving' || banner_reason === null) return;
         told_not_saving_ref.current = true;
-        banner_message_ref.current = notify({ severity: 'warning', duration_ms: null, text: notSavingBannerMessage(banner_reason) });
-    }, [is_initialized, banner_kind, banner_reason, notify]);
+        const text = notSavingBannerMessage(banner_reason);
+        if (attachNoticeToUndo?.(text)) return;
+        banner_message_ref.current = notify({ severity: 'warning', duration_ms: null, text });
+    }, [is_initialized, banner_kind, banner_reason, attachNoticeToUndo, notify]);
     const showConflictBanner = useCallback((text: string) => {
         const holder: { id: number | null } = { id: null };
         const id = notify({
@@ -156,7 +160,11 @@ export function useBuildLibrary({
         }
     }, [banner_kind, banner_text, banner_stored_text, notify, showConflictBanner, dismiss]);
 
-    // opening another build ends any Undo offer (the form is replaced, as by an edit), and its clocks go
+    const restoreBuild = useCallback((snapshot: Parameters<BuildLibrary['restore']>[0]) => {
+        library.restore(snapshot);
+    }, [library]);
+
+    // opening another build ends any Undo offer (or offers Undo when no-save mode would lose unsaved work), and its clocks go
     const handleOpenBuild = useCallback(async (id: string) => {
         if (isEditHeld()) {
             warnBlockedSwitch(UNSAVED_BUILD_STAYS_MESSAGE);
@@ -166,11 +174,26 @@ export function useBuildLibrary({
         stopImport();
         saveDeparture();
         cancelRestore();
-        if (await library.openBuild(id)) {
-            withdrawUndo();
-            handleBuildSwitched(openedBuildAnnouncement(titleOf(id)));
+        const previous = library.current_meta;
+        let complete: ((suffix?: string) => void) | undefined;
+        const opened = await library.openBuild(id, () => {
+            if (!library.hasUnsavedBuild()) return;
+            const unsaved = library.unsavedReason();
+            if (unsaved !== null) library.noteNotSaving(unsaved);
+            complete = offerUndoOfBuild(`${openedBuildAnnouncement(titleOf(id))} ${ONLY_IN_UNDO_MESSAGE}`, {
+                defer_announcement: true,
+                revert: (before) => restoreBuild({ meta: previous, form: before }),
+            });
+        });
+        if (opened) {
+            if (complete) {
+                handleBuildSwitched((back) => complete?.(back ? ANNOUNCEMENTS.itsClocksBack : undefined));
+            } else {
+                withdrawUndo();
+                handleBuildSwitched(openedBuildAnnouncement(titleOf(id)));
+            }
         }
-    }, [isEditHeld, warnBlockedSwitch, retireConversion, stopImport, saveDeparture, cancelRestore, library, withdrawUndo, handleBuildSwitched, titleOf]);
+    }, [isEditHeld, warnBlockedSwitch, retireConversion, stopImport, saveDeparture, cancelRestore, library, offerUndoOfBuild, titleOf, restoreBuild, withdrawUndo, handleBuildSwitched]);
     /** Opens a build in the Layout view beside the open one; null, and says why, when that one has to stay open */
     const openBeside = useCallback((form: ConfigFormData, name: string | null): { previous_stays: boolean } | null => {
         if (isEditHeld()) {
@@ -228,9 +251,6 @@ export function useBuildLibrary({
         const renamed = renameBuild({ version: 1, builds: [library.current_meta] }, id, name).builds[0];
         announce(renamedAnnouncement(titleOf(id, renamed)));
     }, [library, automatic_name, closeRename, notify, announce, titleOf]);
-    const restoreBuild = useCallback((snapshot: Parameters<BuildLibrary['restore']>[0]) => {
-        library.restore(snapshot);
-    }, [library]);
 
     // Delete offers Undo, which brings the build back and opens it
     const handleDeleteBuild = useCallback(async () => {

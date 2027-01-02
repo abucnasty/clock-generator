@@ -22,10 +22,12 @@ export interface BuildLibrary {
     unsavedReason: () => UnsavedReason | null;
     /** Counts an action's own not-saving message as the one notice and marks the page read-only. */
     noteNotSaving: (reason: UnsavedReason) => void;
+    /** True when this page cannot save and the open build holds work that is not saved in storage. */
+    hasUnsavedBuild: () => boolean;
     current_id: string;
     current_meta: BuildMeta;
-    /** Checks and opens a saved build; false when invalid or superseded by a newer action */
-    openBuild: (id: string) => Promise<boolean>;
+    /** Checks and opens a saved build; calls `beforeApply` just before switching once loaded; false when invalid or superseded */
+    openBuild: (id: string, beforeApply?: () => void) => Promise<boolean>;
     /** Opens `form` as a new build once it is saved and listed; null, with the open build left as it is, when it cannot be. `previous_stays` is false when the build before was already gone from Your builds. */
     addSavedBuild: (form: ConfigFormData, name: string | null) => { meta: BuildMeta; previous_stays: boolean } | null;
     /**

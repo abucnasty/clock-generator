@@ -89,7 +89,7 @@ export function useBuildEntryWiring({
         retireLoad();
         build_entry_ref.current?.retireEntry();
     }, [retireLoad]);
-    const { offerUndo, withdrawUndo, registerEditor, isEditing } = useUndo(
+    const { offerUndo, withdrawUndo, attachNotice, registerEditor, isEditing } = useUndo(
         config,
         replaceConfig,
         is_config_loaded,
@@ -181,6 +181,7 @@ export function useBuildEntryWiring({
         withdrawUndo,
         onNewBuild,
         offerUndoOfBuild,
+        attachNoticeToUndo: attachNotice,
         clearForBuildChange,
         handleBuildReplaced,
         handleBuildSwitched,
@@ -217,7 +218,8 @@ export function useBuildEntryWiring({
             }
         }
         const { name: name_before } = library.current_meta;
-        const renames = incoming.name !== null && incoming.name !== name_before;
+        const sets_name = unsaved !== null || incoming.name !== null;
+        const renames = sets_name && incoming.name !== name_before;
         const next_view: BuildView | undefined = incoming.kind === 'layout' ? 'layout' : is_layout ? 'list' : undefined;
         offerUndoOfBuild([
             incoming.message,
@@ -233,7 +235,7 @@ export function useBuildEntryWiring({
         });
         if (incoming.apply) incoming.apply();
         else replaceConfig(incoming.form);
-        if (incoming.name !== null) library.renameBuild(incoming.name);
+        if (renames) library.renameBuild(incoming.name);
         handleBuildReplaced(next_view);
         return true;
     }, [isUntouchedNow, is_layout, openBeside, notify, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced]);
