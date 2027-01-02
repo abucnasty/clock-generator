@@ -6,8 +6,8 @@ const LINK: RefusedConfig = { kind: 'link' };
 
 /**
  * Whether the page was opened with a share link, or got one in the address bar since (`hashchange`). Every link holds a
- * build from before the Layout view, so none is read: once the page is `ready` it says so, until `close`. The hash is
- * removed at once, so a reload does not say it again.
+ * build of an old version, so none is read: once the page is `ready` it says so, until `close`. The hash is removed at
+ * once, so a reload does not say it again.
  */
 export function useShareLink(ready: boolean): { refused: RefusedConfig | null; close: () => void } {
     // read while rendering, taken out of the address bar once mounted

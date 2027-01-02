@@ -6,8 +6,8 @@ import { productKindOf } from './fluids';
 import { countOf } from './undoSnapshot';
 
 /**
- * Whether a page's hash is a share link, `#build=…`. The page no longer makes or opens them: each holds a build from
- * before the Layout view.
+ * Whether a page's hash is a share link, `#build=…`. The page no longer makes or opens them: each holds a build of an
+ * old version.
  */
 export const isShareHash = (hash: string): boolean => hash.startsWith('#build=');
 

@@ -1,4 +1,4 @@
-import { isItemRef, itemLabel as labelItem, sameItem, type ItemRef } from 'clock-generator/light';
+import { CONFIG_FORMAT, isItemRef, itemLabel as labelItem, sameItem, type ItemRef } from 'clock-generator/light';
 import { sentenceStart } from './entityLabel';
 import { formatProblemOf, formatSentenceOfText, savedTextProblem, type SavedTextProblem } from './formatProblem';
 
@@ -528,12 +528,12 @@ export interface RefusedText {
     reason?: string;
 }
 
-/** What is said of a build before the Layout view, and what the user can do */
-const MADE_BEFORE_LAYOUT = 'was made before the Layout view, and this site no longer opens it. Copy the build as a blueprint in Factorio and paste it here.';
+/** What is said of a build of the retired configuration format, and what the user can do */
+const UNSUPPORTED_CONFIG_VERSION = `uses version ${CONFIG_FORMAT}, which is no longer supported. Copy the build as a blueprint in Factorio and paste it here.`;
 
 /** The general words for a saved build the site does not open */
 const REFUSED_BUILD_LABELS: Readonly<Record<SavedTextProblem, string>> = {
-    form: 'Made before the Layout view. This site no longer opens it.',
+    form: `Version ${CONFIG_FORMAT} is no longer supported.`,
     old: `no longer supported (made ${OLD_BUILD_CUTOFF})`,
     newer: 'made by a newer version of the site',
     draft: 'This site cannot open this build.',
@@ -561,7 +561,7 @@ export const REMOVED_BUILD_NOT_BACK = 'Removed. Undo could not put it back, beca
 
 /** The one notice when the build the page would open first is not opened: a new build is open in its place */
 export function refusedStartNotice({ problem, reason }: RefusedText, text = ''): string {
-    if (problem === 'form') return `A new build is open. Your last build ${MADE_BEFORE_LAYOUT} The old build stays in ${BUILDS_HEADING}, where you can download or remove it.`;
+    if (problem === 'form') return `A new build is open. Your last build ${UNSUPPORTED_CONFIG_VERSION} The old build stays in ${BUILDS_HEADING}, where you can download or remove it.`;
     if (problem === 'damaged') return `A new build is open. Your last build is damaged, so this site cannot open it. ${KEPT_BUILD_ACTIONS}`;
     if (problem === 'unreadable') return `A new build is open. ${unreadableSentence(reason).replace('this build', 'your last build')} ${KEPT_BUILD_ACTIONS}`;
     const sentence = formatSentenceOfText(text);
@@ -577,7 +577,7 @@ export function refusedStartNotice({ problem, reason }: RefusedText, text = ''):
 
 /** The notice when a listed build that is not opened is asked to open */
 export function refusedOpenNotice({ problem, reason }: RefusedText, text = ''): string {
-    if (problem === 'form') return `This build ${MADE_BEFORE_LAYOUT} ${LISTED_BUILD_ACTIONS}`;
+    if (problem === 'form') return `This build ${UNSUPPORTED_CONFIG_VERSION} ${LISTED_BUILD_ACTIONS}`;
     if (problem === 'damaged') return `${REFUSED_BUILD_LABELS.damaged} ${LISTED_BUILD_ACTIONS}`;
     if (problem === 'unreadable') return `${unreadableSentence(reason)} ${LISTED_BUILD_ACTIONS}`;
     const sentence = formatSentenceOfText(text);
@@ -591,7 +591,7 @@ export function refusedOpenNotice({ problem, reason }: RefusedText, text = ''): 
 
 /** Why the other tab's version is not loaded, to follow `otherTabProblemMessage`'s colon */
 export function otherTabRefusal({ problem, reason }: RefusedText, text: string): string {
-    if (problem === 'form') return 'it was made before the Layout view.';
+    if (problem === 'form') return `version ${CONFIG_FORMAT} is no longer supported.`;
     if (problem === 'damaged') return 'it is damaged.';
     return reason ?? formatSentenceOfText(text) ?? 'this site cannot open it.';
 }

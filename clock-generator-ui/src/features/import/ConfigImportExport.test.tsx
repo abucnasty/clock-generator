@@ -270,15 +270,15 @@ describe('a configuration of another format', () => {
     });
 });
 
-describe('a build made before the Layout view', () => {
-    const before_layout = 'It was made before the Layout view. Copy the build as a blueprint in Factorio and paste it here.';
+describe('a build of version 2', () => {
+    const version_2 = 'It uses version 2. Copy the build as a blueprint in Factorio and paste it here.';
     const whole = { format: 2, setpoint: { item: fixtureItem('iron-plate'), items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [], chests: [] };
     const texts = [['whole', whole], ['damaged', { format: 2, machines: 7 }], ['with a setting of its own time', { ...whole, overrides: { lcm: 3 } }]] as const;
 
     it.each(texts)('opened as a file (%s), is refused for its format without asking the engine', async (_name, value) => {
         const { container } = Render();
         fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File([JSON.stringify(value)], 'build.json')] } });
-        expect((await screen.findByRole('dialog', { name: 'This build is no longer supported' })).textContent).toContain(before_layout);
+        expect((await screen.findByRole('dialog', { name: 'This build is no longer supported' })).textContent).toContain(version_2);
         expect(validate).not.toHaveBeenCalled();
         expect(props.onOpenIncoming).not.toHaveBeenCalled();
     });
@@ -286,7 +286,7 @@ describe('a build made before the Layout view', () => {
     it.each(texts)('pasted as text (%s), is refused the same way', async (_name, value) => {
         Render();
         await pasteText(JSON.stringify(value));
-        expect((await screen.findByRole('dialog', { name: 'This build is no longer supported' })).textContent).toContain(before_layout);
+        expect((await screen.findByRole('dialog', { name: 'This build is no longer supported' })).textContent).toContain(version_2);
         expect(screen.queryByText(PASTE_PROMPTS['build-file'].text)).toBeNull();
         expect(validate).not.toHaveBeenCalled();
     });

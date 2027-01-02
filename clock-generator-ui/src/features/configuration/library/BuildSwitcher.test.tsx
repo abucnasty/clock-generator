@@ -8,7 +8,7 @@ import { BuildSwitcher } from './BuildSwitcher';
 const builds = [
     { id: 'z', title: 'Oldest 10', secondary: null, refused: { problem: 'damaged' as const, sentence: 'This build is damaged, so this site cannot open it.' } },
     { id: 'a', title: 'Utility science 320', secondary: null },
-    { id: 'b', title: 'Plastic 90', secondary: null, refused: { problem: 'form' as const, sentence: 'Made before the Layout view. This site no longer opens it.' } },
+    { id: 'b', title: 'Plastic 90', secondary: null, refused: { problem: 'form' as const, sentence: 'Version 2 is no longer supported.' } },
 ];
 
 function open(props: Partial<Parameters<typeof BuildSwitcher>[0]> = {}) {
@@ -24,7 +24,7 @@ describe('Your builds with builds that are not opened', () => {
         await user.click(screen.getByRole('button', { name: 'Build: Utility science 320' }));
         const menu = screen.getByRole('menu');
         expect(menu.textContent).toContain('Plastic 90');
-        expect(menu.textContent).toContain('Made before the Layout view. This site no longer opens it.');
+        expect(menu.textContent).toContain('Version 2 is no longer supported.');
         expect(screen.getAllByRole('menuitemradio').map(item => item.textContent)).toEqual(['Utility science 320']);
         expect(screen.getByRole('menuitem', { name: 'Download Plastic 90' })).toBeDefined();
         expect(screen.getByRole('menuitem', { name: 'Remove Plastic 90' })).toBeDefined();
