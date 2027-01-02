@@ -2690,6 +2690,51 @@ it('makes an untouched empty Layout follow Research profiles without Undo or sav
     await click(await screen.findByRole('option', { name: /No research/ }, SLOW));
     await click(within(dialog2).getByRole('button', { name: 'Close' }));
     expect(page.layout?.build.research.profile).toBe('All research');
+    cleanup();
+
+    // 3. Naming a followed empty draft persists its visible research (and custom bonuses) across reload
+    localStorage.clear();
+    sessionStorage.clear();
+    await openPage();
+    const draft_id = tabBuild();
+    const saved_before_rename = localStorage.getItem(buildKey(draft_id));
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Research profiles…'));
+    const dialog3 = await screen.findByRole('dialog', { name: 'Research profiles' }, SLOW);
+    await click(within(dialog3).getByRole('button', { name: 'New' }));
+    const create3 = await screen.findByRole('dialog', { name: 'New research profile' }, SLOW);
+    await act(async () => { fireEvent.change(within(create3).getByRole('textbox', { name: 'Name' }), { target: { value: 'Custom draft' } }); });
+    await click(within(create3).getByRole('button', { name: 'Create' }));
+    const mining3 = within(dialog3).getByRole<HTMLInputElement>('spinbutton', { name: 'Mining productivity' });
+    await act(async () => {
+        fireEvent.focus(mining3);
+        fireEvent.change(mining3, { target: { value: '25' } });
+        fireEvent.blur(mining3);
+    });
+    await waitFor(() => expect(page.layout?.build.research.bonuses.mining_drill_productivity_bonus).toBe(25), SLOW);
+    expect(localStorage.getItem(buildKey(draft_id))).toBe(saved_before_rename);
+    await click(within(dialog3).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Research profiles' })).toBeNull(), SLOW);
+
+    await openNew('Rename build…');
+    const rename = await screen.findByRole('dialog', { name: 'Rename build' }, SLOW);
+    await act(async () => { fireEvent.change(within(rename).getByRole('textbox'), { target: { value: 'Named draft' } }); });
+    await click(within(rename).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Rename build' })).toBeNull(), SLOW);
+
+    // Reload: the named draft keeps the research it showed when named, and no longer follows later profile changes
+    cleanup();
+    await openPage();
+    expect(tabBuild()).toBe(draft_id);
+    expect(page.layout?.build.research.profile).toBe('Custom draft');
+    expect(page.layout?.build.research.bonuses.mining_drill_productivity_bonus).toBe(25);
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Research profiles…'));
+    const dialog4 = await screen.findByRole('dialog', { name: 'Research profiles' }, SLOW);
+    await act(async () => { fireEvent.mouseDown(within(dialog4).getByRole('combobox', { name: 'Profile' })); });
+    await click(await screen.findByRole('option', { name: /All research/ }, SLOW));
+    await click(within(dialog4).getByRole('button', { name: 'Close' }));
+    expect(page.layout?.build.research.profile).toBe('Custom draft');
 });
 
 it('shows the introduction card again after deleting the last build even if New build hid it earlier in the visit, unless dismissed', async () => {

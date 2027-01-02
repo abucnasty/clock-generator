@@ -614,23 +614,44 @@ export function useOpenBuild(
 
     const renameBuild = useCallback((name: string | null): boolean => {
         const own = ownMeta();
-        if (name !== null) {
-            following_research_ref.current = false;
-            skip_save_ref.current = null;
-        }
+        const had_skipped_follow = skip_save_ref.current?.id === own.id && skip_save_ref.current.revision === revision_ref.current;
         if (checkUnsaved() !== null) {
+            if (name !== null) {
+                following_research_ref.current = false;
+                skip_save_ref.current = null;
+            }
             showIndex(renameIndexBuild(index_ref.current, own.id, name));
             return true;
         }
         const form_text = serializeConfig(form_ref.current);
-        const decision = decideBuildSync(sync_ref.current, readStoredStatus(), { kind: 'rename', form_text });
-        if (decision.write === 'text-then-index') {
+        const status = readStoredStatus();
+        const decision = decideBuildSync(sync_ref.current, status, { kind: 'rename', form_text });
+        // Naming an empty draft whose research followed a profile in memory must persist that visible research too.
+        const persist_followed = had_skipped_follow && name !== null && status.kind === 'same' && decision.write === 'index';
+        if (decision.write === 'text-then-index' || persist_followed) {
+            const write_decision = persist_followed
+                ? {
+                    ...decision,
+                    write: 'text-then-index' as const,
+                    next: { ...decision.next, last_text: form_text },
+                    on_failure: { ...decision.on_failure, unsaved_edit: true },
+                }
+                : decision;
             // the item too: an edit that could not be saved never reached the list
             const { item } = form_ref.current.setpoint;
-            return saveTextAndIndex(own.id, form_text, decision, () => commitIndex((saved) =>
-                upsertBuild(saved, { ...(saved.builds.find((build) => build.id === own.id) ?? own), name, item }), { force: true }));
+            const saved = saveTextAndIndex(own.id, form_text, write_decision, () => commitIndex((saved_index) =>
+                upsertBuild(saved_index, { ...(saved_index.builds.find((build) => build.id === own.id) ?? own), name, item }), { force: true }));
+            if (saved && name !== null) {
+                following_research_ref.current = false;
+                skip_save_ref.current = null;
+            }
+            return saved;
         }
         const ok = commitIndex((saved) => renameIndexBuild(saved, own.id, name));
+        if (ok && name !== null) {
+            following_research_ref.current = false;
+            skip_save_ref.current = null;
+        }
         if (ok && saved_snapshot_ref.current !== null) saved_snapshot_ref.current = { ...saved_snapshot_ref.current, name };
         applySync(decision, !ok);
         return ok;
