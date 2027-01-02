@@ -564,7 +564,7 @@ export function solveFlows(
             const landing = world.laneOfDrop(ins.drop, piece, ins.mirror);
             const drop_lanes = landing ? [landing.line] : PHYSICAL_LANES;
             if (hand?.size === 0) {
-                for (const l of drop_lanes) walkLane(piece, l, empty_drop, () => {});
+                if (ins.source?.target === "chest" && containerSupply(ins.source.entity_number).kind !== "itself") for (const l of drop_lanes) walkLane(piece, l, empty_drop, () => {});
                 if (noFeed(ins)) continue;
             }
             counted.add(ins.n);
