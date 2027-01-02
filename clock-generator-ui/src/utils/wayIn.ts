@@ -26,17 +26,21 @@ export interface PastePrompt {
 /** Why the clipboard gave nothing to read */
 type ClipboardProblem = 'unreadable';
 
-/** Why a paste of JSON is not read: nothing in it, not JSON, or a build file (opened with Open build file) */
-type PasteProblem = 'empty' | 'not-json' | 'build-file';
+/** Why a pasted text is not opened: nothing in it, not JSON, a build file (opened with Open build file), or a blueprint of nothing the site reads */
+type PasteProblem = 'empty' | 'not-json' | 'build-file' | 'nothing-known';
 
-/** What the Paste from Factorio dialog says when the clipboard could not be used, one line per reason */
+/** What the Paste from Factorio dialog says when the clipboard, the box or a text file gave no build, one line per reason */
 export const PASTE_PROMPTS: Record<PasteProblem | ClipboardProblem, PastePrompt> = {
     unreadable: {
         severity: 'info',
         text: 'Your browser did not let this page read the clipboard. Copy a blueprint of your build in Factorio as below, then paste it into the box.',
     },
-    empty: { severity: 'info', text: 'Nothing to paste: your clipboard is empty.' },
-    'not-json': { severity: 'warning', text: 'Your clipboard does not hold a blueprint. Copy a blueprint of your build in Factorio as below, then paste it again.' },
+    empty: { severity: 'info', text: 'There is no text to read. Copy a blueprint of your build in Factorio as below, then paste it.' },
+    'not-json': { severity: 'warning', text: 'That text is not a blueprint. Copy a blueprint of your build in Factorio as below, then paste it again.' },
+    'nothing-known': {
+        severity: 'warning',
+        text: 'That blueprint has no machines, inserters, belts or chests that this site knows. Copy a blueprint of your build in Factorio as below, then paste it again.',
+    },
     'build-file': {
         severity: 'warning',
         text: 'That is a build file, not a blueprint. To open it, use Open build file… in the ⋮ menu.',

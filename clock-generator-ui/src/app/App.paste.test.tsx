@@ -1,0 +1,543 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import * as engine from 'clock-generator/browser';
+import type { LayoutBuild } from 'clock-generator/browser';
+import { itemRef, setEntityAdditions } from 'clock-generator/light';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import automationScaffold from 'clock-generator/resources/config-samples/science/automation/automation-240.scaffold?raw';
+import App from './App';
+import { MessageProvider } from '@/components/Messages';
+import type * as Configuration from '@/features/configuration';
+import { serializeConfig } from '@/features/configuration/build/savedBuild';
+import { belt, build, infinityChest, inserter, machine } from '@/test/fixtures';
+import { cableLayout, recordIn } from '@/test/layoutBuild';
+import { pointerHits } from '@/test/pointerHits';
+import { shareLinkData } from '@/test/shareLink';
+import { startWorker } from '@/test/simulationWorker';
+import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, CIRCUITS_REMOVED } from '@/utils/blueprintPaste';
+import { buildKey, LIBRARY_KEY, NEW_BUILD_NOT_SAVED_MESSAGE, OPENED_AFTER_DELETE_MESSAGE, OPENED_BESIDE_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
+import { PASTE_DIALOG, PASTE_PROMPTS } from '@/utils/wayIn';
+import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
+import { startingResearch } from './startingResearch';
+
+// A pasted blueprint opens straight in the Layout view: the whole page on the real worker, whose answers a test can hold back.
+vi.setConfig({ testTimeout: 30_000 });
+const SLOW = { timeout: 10_000 };
+const { build: cableBuild, text: cable_text, edit_data } = cableLayout(engine);
+const automation_text = automationScaffold.trim();
+
+const encode = (blueprint: object) => engine.encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, ...blueprint } } as Parameters<typeof engine.encodeBlueprintFileBrowser>[0]);
+const at = (entity_number: number, name: string, x: number, y: number, fields: object = {}) => ({ entity_number, name, position: { x, y }, ...fields });
+const supply = (item: string) => ({ infinity_settings: { filters: [{ index: 1, name: item, quality: 'normal', count: 100, mode: 'at-least' }] } });
+const line = (first: number, y: number, item: string, recipe: string) => [
+    at(first, 'infinity-chest', 0.5, y, supply(item)), at(first + 1, 'bulk-inserter', 1.5, y, { direction: 12 }), at(first + 2, 'assembling-machine-3', 3.5, y, { recipe }),
+    at(first + 3, 'bulk-inserter', 5.5, y, { direction: 12 }), at(first + 4, 'infinity-chest', 6.5, y),
+];
+const two_products = encode({ entities: [...line(1, 0.5, 'iron-plate', 'iron-gear-wheel'), ...line(11, 8.5, 'copper-plate', 'copper-cable')] });
+const with_combinator = encode({ entities: [...line(1, 0.5, 'iron-plate', 'iron-gear-wheel'), at(20, 'decider-combinator', 12.5, 1)] });
+const no_machine = encode({ entities: [at(1, 'steel-chest', 0.5, 0.5)] });
+
+let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
+/** What a query waits for before the worker gets it; a rejection is the answer */
+let beforeAnswer: (query: EngineQuery) => Promise<void>;
+/** What the page gives its workers of a run */
+let plans: number;
+
+type Form = ReturnType<typeof Configuration.useConfigForm>;
+const page = vi.hoisted((): { form: Form | null } => ({ form: null }));
+vi.mock('@/features/configuration', async importOriginal => {
+    const original = await importOriginal<typeof Configuration>();
+    return { ...original, useConfigForm: (...args: Parameters<typeof original.useConfigForm>) => (page.form = original.useConfigForm(...args)) };
+});
+vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
+vi.mock('@/worker/engineClient', () => ({
+    askEngine: async (query: EngineQuery) => {
+        await beforeAnswer(query);
+        const response = await worker({ type: 'query', requestId: 1, query: structuredClone(query) });
+        if (response.type !== 'answer') throw new Error((response as { message: string }).message);
+        return structuredClone(response.answer);
+    },
+    createSimulationWorker: () => {
+        const port = {
+            onmessage: null as null | ((event: { data: WorkerResponse }) => void), onerror: null, terminate() {},
+            postMessage(message: WorkerRequest) {
+                if (message.type === 'initialize') queueMicrotask(() => port.onmessage?.({ data: { type: 'initialized' } }));
+                else if (message.type === 'validate') void worker(message).then(data => port.onmessage?.({ data }));
+                // a run never ends by itself here
+                else if (message.type === 'plan') plans++;
+            },
+        };
+        return port;
+    },
+    loadFactorioData: async () => '{}',
+}));
+vi.mock('./pageResults', () => ({ page_results: {
+    open: async () => ({ entries: () => [], put: () => {}, setPick: async () => {} }), readShownMarker: () => null, writeShownMarker: () => {},
+} }));
+
+beforeAll(async () => {
+    const start = await startWorker([]);
+    vi.unstubAllGlobals();
+    // one request at a time, so that each is given its own answer
+    let last: Promise<unknown> = Promise.resolve();
+    worker = request => {
+        const answer = last.then(() => start(request));
+        last = answer.catch(() => {});
+        return answer;
+    };
+});
+beforeEach(() => {
+    pointerHits();
+    vi.stubGlobal('fetch', () => new Promise(() => {}));
+    localStorage.clear();
+    sessionStorage.clear();
+    window.history.replaceState(null, '', '/');
+    beforeAnswer = async () => {};
+    plans = 0;
+});
+afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+});
+
+const header = () => within(document.querySelector('header')!);
+/** A press moves the focus first, as in a browser */
+const click = (element: Element) => act(async () => { if (element instanceof HTMLButtonElement) element.focus(); fireEvent.click(element); });
+const type = (field: HTMLElement, value: string) => act(async () => { field.focus(); fireEvent.change(field, { target: { value } }); });
+const message = () => document.querySelector('[data-message]')?.textContent ?? '';
+const tabBuild = () => sessionStorage.getItem(TAB_BUILD_KEY)!;
+const savedText = (id = tabBuild()) => localStorage.getItem(buildKey(id));
+const saved = () => JSON.parse(savedText() ?? '{}') as LayoutBuild;
+const listed = () => (JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: { id: string }[] }).builds.map(({ id }) => id);
+const editor = () => document.querySelector('[data-layout-editor]');
+const rateField = () => document.getElementById('target-items-per-second') as HTMLInputElement;
+const generate = () => header().getByText<HTMLButtonElement>('Generate', { selector: 'button' });
+const menuItem = (name: string) => within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText(name);
+const offeredUndo = () => within(document.querySelector<HTMLElement>('[data-message]')!).queryByText('Undo', { selector: 'button' });
+const openItem = () => page.form!.config.setpoint.item?.name ?? null;
+const settled = () => waitFor(() => expect(page.form!.layout === null || ['read', 'problem'].includes(page.form!.layout.read?.kind ?? '')).toBe(true), SLOW);
+
+const copied = (text: string) => vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(text);
+const pressPaste = () => click(header().getByText('Paste from Factorio', { selector: 'button' }));
+const noDialog = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
+
+/** Holds the answers to pasted blueprints back, each until its own release */
+function holdPastes() {
+    const held: { text: string; release: (error?: Error) => Promise<void> }[] = [];
+    beforeAnswer = query => query.kind !== 'layout-paste' ? Promise.resolve() : new Promise((resolve, reject) => {
+        held.push({ text: query.text, release: async error => {
+            await act(async () => { if (error) reject(error); else resolve(); });
+            // the worker answers in its own time
+            await act(async () => { await worker({ type: 'query', requestId: 2, query: { kind: 'layout-edit-data' } }); });
+        } });
+    });
+    return held;
+}
+
+const gear_text = serializeConfig(build({
+    setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 10, copies: 1 }, machines: [machine(1)], belts: [belt(1)], chests: [infinityChest(1)],
+    inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }), inserter(2)],
+}));
+const STARTS = {
+    'a blank form': null,
+    'an empty Layout build': () => serializeConfig(emptyLayoutForm(startingResearch())),
+    'a form with a build': () => gear_text,
+    'a Layout build': () => JSON.stringify(cableBuild(2)),
+} as const;
+type Start = keyof typeof STARTS;
+const TOUCHED: readonly Start[] = ['a form with a build', 'a Layout build'];
+const ALL_STARTS = Object.keys(STARTS) as Start[];
+
+async function openPage(start: Start = 'a blank form') {
+    const text = STARTS[start]?.() ?? null;
+    if (text !== null) {
+        localStorage.setItem(buildKey('open'), text);
+        localStorage.setItem(LIBRARY_KEY, JSON.stringify({ version: 1, builds: [{ id: 'open', name: null, item: null, createdAt: 1, openedAt: 1 }] }));
+        sessionStorage.setItem(TAB_BUILD_KEY, 'open');
+    }
+    render(<MessageProvider><App /></MessageProvider>);
+    await waitFor(() => header().getByText('Paste from Factorio'), SLOW);
+    await waitFor(() => expect(page.form!.is_loaded).toBe(true), SLOW);
+    await settled();
+    return { id: tabBuild(), text: savedText() };
+}
+async function openFile(text: string, name = 'build.json') {
+    await act(async () => { fireEvent.change(document.querySelector<HTMLInputElement>('input[type="file"]')!, { target: { files: [new File([text], name)] } }); });
+}
+async function openBox() {
+    vi.spyOn(navigator.clipboard, 'readText').mockRejectedValue(new Error('denied'));
+    await pressPaste();
+    return within(await screen.findByRole('dialog', { name: PASTE_DIALOG.title }, SLOW));
+}
+const pasteInBox = (box: Awaited<ReturnType<typeof openBox>>, text: string) => act(async () => {
+    fireEvent.paste(box.getByLabelText(PASTE_DIALOG.boxLabel), { clipboardData: { getData: () => text } });
+});
+async function expectOpened(item: string | null) {
+    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
+    await waitFor(() => expect(openItem()).toBe(item), SLOW);
+    await noDialog();
+    expect(screen.queryByText('Import Selected')).toBeNull();
+}
+
+describe('every way in opens the blueprint in the Layout view with no window between', () => {
+    const WAYS: Record<string, () => Promise<unknown>> = {
+        'the button in the header': async () => { await openPage(); await pressPaste(); },
+        'the introduction card': async () => { await openPage(); await click(within(document.querySelector('main')!).getByText('Paste from Factorio', { selector: 'button' })); },
+        'the empty register': async () => { await openPage('an empty Layout build'); await click(within(editor() as HTMLElement).getAllByText('Paste from Factorio', { selector: 'button' })[0]); },
+        'a text file': async () => { await openPage(); await openFile(cable_text, 'blueprint.txt'); },
+        'the box, by a paste': async () => { await openPage(); await pasteInBox(await openBox(), cable_text); },
+        'the box, by Continue': async () => {
+            await openPage();
+            const box = await openBox();
+            await type(box.getByLabelText(PASTE_DIALOG.boxLabel), cable_text);
+            await click(box.getByText(PASTE_DIALOG.continue));
+        },
+        'the dialog of a refused file': async () => {
+            await openPage();
+            await openFile('{"machines": []}');
+            await click(await screen.findByText('Paste a blueprint', { selector: 'button' }, SLOW));
+        },
+        'the dialog of a refused link': async () => {
+            await openPage();
+            window.history.replaceState(null, '', `#build=1.${await shareLinkData(JSON.stringify({ name: null, config: { format: '9.0' } }))}`);
+            await act(async () => { window.dispatchEvent(new Event('hashchange')); });
+            await click(await screen.findByText('Paste a blueprint', { selector: 'button' }, SLOW));
+        },
+    };
+    it.each(Object.keys(WAYS))('%s', async way => {
+        copied(cable_text);
+        await WAYS[way]();
+        await expectOpened('copper-cable');
+        expect(saved()).toMatchObject({ format: '3.0', setpoint: { item: itemRef('copper-cable'), copies: 1 } });
+        expect(saved().entities).toHaveLength(cableBuild().entities.length);
+        expect(message()).toContain('Blueprint opened.');
+        // the pressed button can be gone with what it stood on; the focus is never lost to the page
+        await waitFor(() => expect(document.activeElement).not.toBe(document.body), SLOW);
+    });
+
+    it('opens a blueprint with several products or sections, and one without a machine, and says what is missing', async () => {
+        for (const [text, item, said] of [
+            [two_products, null, 'It makes more than one product, so choose what to clock.'],
+            [automation_text, 'automation-science-pack', 'It has '],
+            [no_machine, null, 'It has no setpoint yet.'],
+        ] as const) {
+            await openPage();
+            copied(text);
+            await pressPaste();
+            await expectOpened(item);
+            expect(message()).toContain(said);
+            await waitFor(() => expect(page.form!.layout?.read?.kind).toBe('read'), SLOW);
+            if (item === null) expect(generate().disabled || page.form!.config.setpoint.item === null).toBe(true);
+            cleanup();
+            localStorage.clear();
+            sessionStorage.clear();
+        }
+    });
+});
+
+describe('which build a paste replaces', () => {
+    it.each(['a blank form', 'an empty Layout build'] as const)('takes the place of %s, which one Undo brings back whole, and is there after a reload', async start => {
+        const before = await openPage(start);
+        copied(cable_text);
+        await pressPaste();
+        await expectOpened('copper-cable');
+        expect(tabBuild()).toBe(before.id);
+        expect(message()).toContain(`Research profile: ${saved().research.profile}.`);
+        await click(offeredUndo()!);
+        await waitFor(() => expect(openItem()).toBeNull(), SLOW);
+        expect(editor() === null).toBe(start === 'a blank form');
+        expect(tabBuild()).toBe(before.id);
+        if (before.text !== null) expect(savedText()).toBe(before.text);
+
+        await pressPaste();
+        await expectOpened('copper-cable');
+        const text = savedText();
+        cleanup();
+        await openPageAgain();
+        expect(savedText()).toBe(text);
+        expect(openItem()).toBe('copper-cable');
+    });
+
+    it.each(TOUCHED)('opens beside %s, without an offer of Undo, and both are there after a reload', async start => {
+        const before = await openPage(start);
+        copied(with_combinator);
+        await pressPaste();
+        await waitFor(() => expect(tabBuild()).not.toBe(before.id), SLOW);
+        await expectOpened('iron-gear-wheel');
+        expect(message()).toContain(OPENED_BESIDE_MESSAGE);
+        expect(message()).toContain('It has 1 machine, 2 inserters, and 2 chests.');
+        expect(message()).toContain(CIRCUITS_REMOVED);
+        expect(offeredUndo()).toBeNull();
+        expect(savedText(before.id)).toBe(before.text);
+        cleanup();
+        await openPageAgain();
+        expect(openItem()).toBe('iron-gear-wheel');
+        expect(listed()).toContain(before.id);
+        expect(savedText(before.id)).toBe(before.text);
+    });
+
+    async function openPageAgain() {
+        render(<MessageProvider><App /></MessageProvider>);
+        await waitFor(() => expect(page.form!.is_loaded).toBe(true), SLOW);
+        await waitFor(() => header().getByText('Paste from Factorio'), SLOW);
+    }
+});
+
+describe('work done while the blueprint is read', () => {
+    it.each(ALL_STARTS)('keeps what is still being typed in the setpoint of %s, opens nothing and says so', async start => {
+        const before = await openPage(start);
+        const held = holdPastes();
+        copied(automation_text);
+        await pressPaste();
+        await waitFor(() => expect(held).toHaveLength(1), SLOW);
+        // an empty Layout build asks for its rate once it has a product
+        const copies = start === 'an empty Layout build', text = copies ? '12' : '12.5';
+        const field = () => copies ? document.getElementById('target-copies') as HTMLInputElement : rateField();
+        await type(field(), text);
+        await held[0].release();
+
+        await waitFor(() => expect(message()).toContain('The blueprint was not opened, because you edited the build'), SLOW);
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(tabBuild()).toBe(before.id);
+        expect(field().value).toBe(text);
+        expect(document.activeElement).toBe(field());
+        expect(saved()).toMatchObject({ setpoint: copies ? { copies: 12 } : { items_per_second: 12.5 } });
+        expect(openItem()).not.toBe('automation-science-pack');
+        await waitFor(() => expect(header().queryByText('Loading build…')).toBeNull());
+
+        // the next press opens it
+        beforeAnswer = async () => {};
+        await pressPaste();
+        await expectOpened('automation-science-pack');
+    });
+
+    it('keeps a value that its field writes only when it is left', async () => {
+        const before = await openPage('a Layout build');
+        const held = holdPastes();
+        copied(automation_text);
+        await pressPaste();
+        await waitFor(() => expect(held).toHaveLength(1), SLOW);
+        // a field as those of the lanes: its text is in the field alone until the focus leaves it
+        const field = document.body.appendChild(document.createElement('input'));
+        field.addEventListener('blur', () => { page.form!.layout!.edit(open => setEntityAdditions([1], { crafting_speed: 12.5 })(open, edit_data)); });
+        field.focus();
+        await held[0].release();
+        await waitFor(() => expect(message()).toContain('The blueprint was not opened'), SLOW);
+        expect(tabBuild()).toBe(before.id);
+        expect(recordIn(saved(), 1).overrides).toMatchObject({ crafting_speed: 12.5 });
+        expect(document.activeElement).toBe(field);
+        field.remove();
+    });
+
+    it('does not take a read of the open build for an edit of it', async () => {
+        let answer: (() => void) | undefined;
+        await openPage('an empty Layout build');
+        const held = holdPastes(), hold = beforeAnswer;
+        beforeAnswer = query => query.kind === 'layout-read' ? new Promise(resolve => { answer = resolve; }) : hold(query);
+        await act(async () => { page.form!.updateSetpoint('copies', 3); });
+        await waitFor(() => expect(answer).toBeTypeOf('function'), SLOW);
+        copied(cable_text);
+        await pressPaste();
+        await waitFor(() => expect(held).toHaveLength(1), SLOW);
+        await act(async () => { answer!(); });
+        await settled();
+        await held[0].release();
+        await expectOpened('copper-cable');
+    });
+});
+
+describe('another tab between the press and the answer', () => {
+    /** What the browser tells this tab of a write of another; without it the page finds out by itself */
+    const tell = (key: string, newValue: string | null) => act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key, newValue })); });
+
+    it.each(ALL_STARTS.flatMap(start => [true, false].map(told => ({ start, told }))))('keeps what it saved over $start (told: $told)', async ({ start, told }) => {
+        const before = await openPage(start);
+        const held = holdPastes();
+        copied(cable_text);
+        await pressPaste();
+        await waitFor(() => expect(held).toHaveLength(1), SLOW);
+        const theirs = gear_text.replace('"items_per_second":10', '"items_per_second":15');
+        localStorage.setItem(buildKey(before.id), theirs);
+        if (told) tell(buildKey(before.id), theirs);
+        await held[0].release();
+        await waitFor(() => expect(tabBuild()).not.toBe(before.id), SLOW);
+        await expectOpened('copper-cable');
+        expect(savedText(before.id)).toBe(theirs);
+        expect(message()).toContain(OPENED_BESIDE_MESSAGE);
+    });
+
+    it.each(ALL_STARTS.flatMap(start => [true, false].map(told => ({ start, told }))))('deleted $start (told: $told)', async ({ start, told }) => {
+        const before = await openPage(start);
+        // a blank form is listed once it was saved
+        const held = holdPastes();
+        copied(cable_text);
+        await pressPaste();
+        await waitFor(() => expect(held).toHaveLength(1), SLOW);
+        localStorage.removeItem(buildKey(before.id));
+        localStorage.setItem(LIBRARY_KEY, JSON.stringify({ version: 1, builds: [] }));
+        if (told) { tell(buildKey(before.id), null); tell(LIBRARY_KEY, localStorage.getItem(LIBRARY_KEY)); }
+        await held[0].release();
+        await expectOpened('copper-cable');
+        await waitFor(() => expect(saved()).toMatchObject({ setpoint: { item: itemRef('copper-cable') } }), SLOW);
+        expect(listed()).toEqual([tabBuild()]);
+        if (TOUCHED.includes(start)) expect(message()).toContain(OPENED_AFTER_DELETE_MESSAGE);
+        expect(message()).not.toContain(OPENED_BESIDE_MESSAGE);
+    });
+});
+
+describe('the newest press counts', () => {
+    it.each(['first', 'last'])('takes the second text of the box when its answer comes %s', async order => {
+        await openPage();
+        const held = holdPastes();
+        const box = await openBox();
+        await pasteInBox(box, automation_text);
+        await pasteInBox(box, cable_text);
+        await waitFor(() => expect(held.map(({ text }) => text)).toEqual([automation_text, cable_text]), SLOW);
+        for (const one of order === 'first' ? [held[1], held[0]] : held) await one.release();
+        await expectOpened('copper-cable');
+        expect(listed()).toHaveLength(1);
+    });
+
+    it('says nothing of a first text that failed after the second was pasted, and opens nothing once the box is closed', async () => {
+        const before = await openPage('a form with a build');
+        const held = holdPastes();
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const box = await openBox();
+        await pasteInBox(box, automation_text);
+        await pasteInBox(box, cable_text);
+        await waitFor(() => expect(held).toHaveLength(2), SLOW);
+        await held[0].release(new Error('stopped'));
+        expect(screen.queryByText(BLUEPRINT_FAILED_PROMPT.text)).toBeNull();
+        expect(error).not.toHaveBeenCalled();
+        await click(box.getByText(PASTE_DIALOG.cancel, { selector: 'button' }));
+        await held[1].release();
+        await noDialog();
+        expect(tabBuild()).toBe(before.id);
+        expect(savedText()).toBe(before.text);
+        expect(message()).toBe('');
+    });
+
+    /** What the user does besides the paste, and what the page shows when it was the last */
+    const OTHERS: Record<string, { act: () => Promise<unknown>; won: (before: { id: string; text: string | null }) => Promise<unknown> | void }> = {
+        'a new build': {
+            act: async () => { await click(document.querySelector('header h1 ~ [aria-haspopup="menu"], header h1 ~ * [aria-haspopup="menu"]')!); await click(menuItem('New build')); },
+            won: async before => { expect(tabBuild()).not.toBe(before.id); expect(saved().entities).toEqual([]); expect(savedText(before.id)).toBe(before.text); },
+        },
+        'a file': { act: () => openFile(JSON.stringify(cableBuild(7))), won: () => waitFor(() => expect(saved()).toMatchObject({ setpoint: { items_per_second: 7 } }), SLOW) },
+        'a reset': {
+            act: async () => { await click(header().getByLabelText('More options')); await click(menuItem('Reset build')); },
+            won: async before => { expect(tabBuild()).toBe(before.id); expect(openItem()).toBeNull(); expect(offeredUndo()).not.toBeNull(); },
+        },
+        'a name': {
+            act: () => act(async () => { page.form!.library.renameBuild('Keep me'); }),
+            won: async before => { expect(tabBuild()).toBe(before.id); expect(savedText()).toBe(before.text); expect(header().getByText('Keep me')).toBeTruthy(); },
+        },
+    };
+    it.each(TOUCHED.flatMap(start => Object.keys(OTHERS).map(other => ({ start, other }))))('$other after the press of a paste, over $start', async ({ start, other }) => {
+        const before = await openPage(start);
+        const held = holdPastes();
+        copied(automation_text);
+        await pressPaste();
+        await waitFor(() => expect(held).toHaveLength(1), SLOW);
+        expect(generate().disabled).toBe(true);
+        await OTHERS[other].act();
+        await held[0].release();
+        await OTHERS[other].won(before);
+        expect(openItem()).not.toBe('automation-science-pack');
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    it.each(TOUCHED.flatMap(start => Object.keys(OTHERS).map(other => ({ start, other }))))('a paste after $other, over $start', async ({ start, other }) => {
+        await openPage(start);
+        await OTHERS[other].act();
+        copied(automation_text);
+        await pressPaste();
+        await expectOpened('automation-science-pack');
+    });
+
+    it('lets an Undo stop the paste, and a paste end the offer', async () => {
+        const before = await openPage('a form with a build');
+        await OTHERS['a reset'].act();
+        const held = holdPastes();
+        copied(cable_text);
+        await pressPaste();
+        await waitFor(() => expect(held).toHaveLength(1), SLOW);
+        await click(offeredUndo()!);
+        await held[0].release();
+        expect(openItem()).toBe('iron-gear-wheel');
+        expect(savedText(before.id)).toBe(before.text);
+    });
+
+    it('stops a run that was started while the browser asked for the clipboard, and shows no clock of it', async () => {
+        const before = await openPage('a Layout build');
+        let allow!: (text: string) => void;
+        vi.spyOn(navigator.clipboard, 'readText').mockReturnValue(new Promise(resolve => { allow = resolve; }));
+        await pressPaste();
+        await waitFor(() => expect(generate().disabled).toBe(false), SLOW);
+        await click(generate());
+        await waitFor(() => expect(plans).toBe(1), SLOW);
+        await act(async () => { allow(automation_text); });
+        await waitFor(() => expect(tabBuild()).not.toBe(before.id), SLOW);
+        await expectOpened('automation-science-pack');
+        await waitFor(() => expect(header().queryByText('Cancel', { selector: 'button' })).toBeNull(), SLOW);
+        expect(document.querySelector('[data-clock-name]')).toBeNull();
+        expect(savedText(before.id)).toBe(before.text);
+    });
+});
+
+describe('a paste that opens nothing', () => {
+    it.each(TOUCHED.flatMap(start => ['the button', 'the box'].map(way => ({ start, way }))))('keeps $start when the storage is full, by $way', async ({ start, way }) => {
+        const before = await openPage(start);
+        const setItem = localStorage.setItem.bind(localStorage);
+        let full = true;
+        onTestFinished(() => { full = false; });
+        vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+            if (full && (key.startsWith('clock-generator-build:') || key === LIBRARY_KEY)) throw new DOMException('quota', 'QuotaExceededError');
+            setItem(key, value);
+        });
+        if (way === 'the box') await pasteInBox(await openBox(), cable_text);
+        else { copied(cable_text); await pressPaste(); }
+        await waitFor(() => expect(message()).toContain(NEW_BUILD_NOT_SAVED_MESSAGE), SLOW);
+        await noDialog();
+        expect(tabBuild()).toBe(before.id);
+        expect(savedText()).toBe(before.text);
+        expect(listed()).toEqual([before.id]);
+    });
+
+    it.each([
+        ['words', 'hello', BLUEPRINT_PROMPTS['not-a-blueprint'].text],
+        ['a book', engine.encodeBlueprintFileBrowser({ blueprint_book: { blueprints: [], item: 'blueprint-book', active_index: 0, version: 562949954076673 } } as never), BLUEPRINT_PROMPTS.book.text],
+        ['only what the site does not know', encode({ entities: [at(1, 'modded-thing', 0.5, 0.5)] }), PASTE_PROMPTS['nothing-known'].text],
+        ['an empty blueprint', encode({ entities: [] }), BLUEPRINT_PROMPTS['no-entities'].text],
+        ['a build file', gear_text, PASTE_PROMPTS['build-file'].text],
+        ['nothing', '  ', PASTE_PROMPTS.empty.text],
+    ])('opens the box for %s, leaves the build, and keeps a text typed there', async (_name, text, said) => {
+        const before = await openPage('a form with a build');
+        copied(text);
+        await pressPaste();
+        const box = within(await screen.findByRole('dialog', { name: PASTE_DIALOG.title }, SLOW));
+        expect(box.getByText(said)).toBeTruthy();
+        const field = box.getByLabelText<HTMLTextAreaElement>(PASTE_DIALOG.boxLabel);
+        await type(field, 'my text');
+        await click(box.getByText(PASTE_DIALOG.continue));
+        await waitFor(() => expect(box.getByText(BLUEPRINT_PROMPTS['not-a-blueprint'].text)).toBeTruthy(), SLOW);
+        expect(field.value).toBe('my text');
+        expect(tabBuild()).toBe(before.id);
+        expect(savedText()).toBe(before.text);
+    });
+
+    it('opens the box when the worker gives no answer, and takes the text from there again', async () => {
+        const before = await openPage('a form with a build');
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        beforeAnswer = async query => { if (query.kind === 'layout-paste') throw new Error('The worker stopped.'); };
+        copied(cable_text);
+        await pressPaste();
+        const box = within(await screen.findByRole('dialog', { name: PASTE_DIALOG.title }, SLOW));
+        expect(box.getByText(BLUEPRINT_FAILED_PROMPT.text)).toBeTruthy();
+        expect(savedText(before.id)).toBe(before.text);
+        beforeAnswer = async () => {};
+        await pasteInBox(box, cable_text);
+        await expectOpened('copper-cable');
+    });
+});

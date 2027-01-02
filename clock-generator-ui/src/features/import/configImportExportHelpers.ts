@@ -9,11 +9,37 @@ import type { Config, LayoutBuild, LayoutRoutePiece } from 'clock-generator/brow
 import type { DisplayScheme } from '@/utils/displayPreferences';
 import { isBuildFile } from '@/utils/sidecarExport';
 import type { TargetValues } from '@/utils/pasteTarget';
+import { isInOtherDialog, isTextField } from '@/utils/undoKeys';
 import type { PastedBlueprint } from '@/worker/types';
 
 export const SAVED_MESSAGE = 'Build saved to a file.';
 
-export function editedMeanwhileMessage(source: 'file' | 'example'): string {
+/** The open build as it was at a press, to ask of it once the answer is there */
+export interface EditWatch {
+    /** Whether it is saved as its entities */
+    is_layout: boolean;
+    wasEdited: () => boolean;
+}
+
+/**
+ * Whether the build was edited since the press. A field that writes its text only when it is left is left first, so that
+ * this text counts as the edit it is; the user then goes on in the same field.
+ */
+export function wasEditedSince(watch: EditWatch | undefined): boolean {
+    if (watch === undefined) return false;
+    if (watch.wasEdited()) return true;
+    const field = document.activeElement;
+    if (!(field instanceof HTMLElement) || !isTextField(field) || isInOtherDialog(field)) return false;
+    field.blur();
+    if (!watch.wasEdited()) return false;
+    field.focus({ preventScroll: true });
+    return true;
+}
+
+export function editedMeanwhileMessage(source: 'file' | 'example' | 'blueprint'): string {
+    if (source === 'blueprint') {
+        return 'The blueprint was not opened, because you edited the build while the blueprint was read. Your edit is kept. Paste the blueprint again to open it.';
+    }
     if (source === 'example') {
         return 'The example was not opened, because the build was changed while it was loaded. Open it again.';
     }
@@ -109,7 +135,10 @@ export interface IncomingBuild {
     kind: 'layout' | 'form';
     form: ConfigFormData;
     name: string | null;
+    /** Said when it takes the open build's place */
     message: string;
+    /** What is said of it wherever it opens */
+    details?: string;
     notice?: string;
     /** Runs instead of replacing with `form` when the incoming build takes the open build's place. */
     apply?: () => void;
@@ -135,7 +164,7 @@ export interface ConfigImportExportProps {
     /** Receives an incoming build (layout or form) so the shell can keep a touched build open beside it or replace with Undo. */
     onOpenIncoming?: (incoming: IncomingBuild) => boolean | void;
     /** Watches the open build from the choice of a file on: whether it is saved as its entities, and whether it was edited since */
-    watchEdits?: () => { is_layout: boolean; wasEdited: () => boolean };
+    watchEdits?: () => EditWatch;
     /** Live storage check for whether the open build was deleted in another tab */
     isOpenBuildDeleted?: () => boolean;
     /** Commits a selected paste as one form edit, preserving retained raw fields and row identity. */

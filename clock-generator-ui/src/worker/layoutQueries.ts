@@ -35,7 +35,10 @@ export function answerLayoutQuery(query: LayoutQuery, engine: WorkerClockGenerat
             if (read.kind === 'problem') return read;
             if (read.kind === 'refused') throw new Error(read.reason);
             // Take the read's suggestion so any belt_limit or build_limit names the Layout build's own row numbers.
-            return { kind: 'pasted', build, read, suggestion: suggestion === null ? null : read.build.suggested_target ?? suggestion };
+            return {
+                kind: 'pasted', build, read, suggestion: suggestion === null ? null : read.build.suggested_target ?? suggestion,
+                circuits_removed: pasted.notes.some(note => note.code === 'circuit:removed'),
+            };
         }
         case 'layout-edit-data':
             return engine.editDataOf(data);

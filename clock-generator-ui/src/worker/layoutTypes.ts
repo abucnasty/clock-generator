@@ -21,7 +21,8 @@ export type LayoutQuery =
 
 
 export type LayoutPasteAnswer =
-    | { kind: 'pasted'; build: LayoutBuild; read: LayoutBuildRead; suggestion: SuggestedTarget | null }
+    /** `circuits_removed`: the blueprint had circuit wires or combinators, of which the build keeps none */
+    | { kind: 'pasted'; build: LayoutBuild; read: LayoutBuildRead; suggestion: SuggestedTarget | null; circuits_removed: boolean }
     | { kind: 'problem'; problem: ImportProblem; entity_number?: number };
 
 

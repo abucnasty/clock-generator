@@ -136,11 +136,13 @@ export function useBuildEntryWiring({
         return {
             is_layout: form._layout !== undefined,
             wasEdited: () => {
+                // a dialog that edits an entity has a draft that is in no revision yet
+                if (isEditing()) return true;
                 const now = captureBuildMutation();
                 return now.build_id !== build_id || now.revision !== revision || now.name !== name;
             },
         };
-    }, [captureBuildMutation]);
+    }, [captureBuildMutation, isEditing]);
 
     // the same for a switch to another build, which says `message` once it is known whether its clocks come back
     const handleBuildSwitched = useCallback((message: string | ((restored: boolean) => void)) => {
@@ -178,16 +180,17 @@ export function useBuildEntryWiring({
     // One rule: if another tab saved newer text under this id, or a touched build meets a Layout build (open or incoming),
     // the incoming build opens beside it with its own id; otherwise it takes its place with Undo.
     const openIncomingBuild = useCallback((incoming: IncomingBuild): boolean => {
+        const said = [incoming.details, incoming.notice].filter(Boolean).join(' ');
         if (library.hasOtherTabChange() || (!isUntouchedNow() && (is_layout || incoming.kind === 'layout'))) {
             const opened = openBeside(incoming.form, incoming.name);
             if (opened === null) return false;
-            notify({ severity: incoming.notice ? 'warning' : 'info', text: openedBesideMessage(opened.previous_stays, incoming.notice) });
+            notify({ severity: incoming.notice ? 'warning' : 'info', text: openedBesideMessage(opened.previous_stays, said) });
             return true;
         }
         const { name: name_before } = library.current_meta;
         const renames = incoming.name !== null && incoming.name !== name_before;
         const next_view: BuildView | undefined = incoming.kind === 'layout' ? 'layout' : is_layout ? 'list' : undefined;
-        offerUndoOfBuild(incoming.notice ? `${incoming.message} ${incoming.notice}` : incoming.message, {
+        offerUndoOfBuild(said ? `${incoming.message} ${said}` : incoming.message, {
             revert: before => {
                 incoming.onUndo?.();
                 if (renames) library.renameBuild(name_before);
