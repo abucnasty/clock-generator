@@ -577,26 +577,35 @@ describe('manual longer stability check on the results page', () => {
         await waitFor(() => expect(within(header()).getByRole('button', { name: 'Run longer check' })).toBeTruthy());
         // Explicitly select Euclidean Swings (Prism #1, unchecked) and open Estimated cost + What Prism does not know.
         await user.click(document.querySelector<HTMLElement>('[data-rail-clock="euclidean_swings"]')!);
+        const openCosts = async () => {
+            await user.click(screen.getByRole('button', { name: 'Diagnostics' }));
+            return screen.getByRole('region', { name: 'Estimated cost details' });
+        };
+        const closeCosts = async () => {
+            await user.keyboard('{Escape}');
+            await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        };
         const requests_before_costs = posted_requests.length;
-        await user.click(screen.getByText('Estimated cost'));
+        await openCosts();
         expect(screen.getByRole('region', { name: 'Estimated cost details' })).toBeTruthy();
         expect(screen.getByText('Total of priced costs (ns/tick)')).toBeTruthy();
         expect(screen.getByText('Unpriced work (not in total)')).toBeTruthy();
-        await user.click(screen.getByText('What Prism does not know'));
         expect(screen.getByRole('region', { name: 'What Prism does not know' })).toBeTruthy();
-        // Opening cost disclosures must trigger zero worker work.
+        await closeCosts();
+        // Opening Diagnostics must not start worker requests.
         expect(posted_requests.slice(requests_before_costs)).toEqual([]);
 
         // Shift-click Time-Study Windows to compare A (Euclidean Swings) vs B (Time-Study Windows).
         await user.keyboard('{Shift>}');
         await user.click(document.querySelector<HTMLElement>('[data-rail-clock="time_study_windows"]')!);
         await user.keyboard('{/Shift}');
-        expect(screen.getByRole('region', { name: 'Estimated cost details' }).textContent).toMatch(/Comparing #1 · Euclidean Swings with #2 · Time-Study Windows \(compared clock\)/);
-        // Comparing clocks starts no generation or longer-check work, and toggling cost disclosures starts no worker work at all.
+        expect((await openCosts()).textContent).toMatch(/Comparing #1 · Euclidean Swings with #2 · Time-Study Windows \(compared clock\)/);
+        // Comparing clocks starts no generation or longer-check work, and reopening Diagnostics starts no worker work at all.
         expect(posted_requests.slice(requests_before_costs).filter(req => req.type === 'longer-check' || req.type === 'plan' || req.type === 'validate')).toEqual([]);
         const requests_before_reopen_costs = posted_requests.length;
-        await user.click(screen.getByText('Estimated cost'));
-        await user.click(screen.getByText('Estimated cost'));
+        await closeCosts();
+        await openCosts();
+        await closeCosts();
         expect(posted_requests.slice(requests_before_reopen_costs)).toEqual([]);
 
         // Copy copies selected clock A (NOT compared clock B).
@@ -609,7 +618,7 @@ describe('manual longer stability check on the results page', () => {
         expect(pending_manual_checks).toHaveLength(1);
         expect(pending_manual_checks[0].request.clock).toEqual(prism_best.finished);
 
-        // Fail selected clock A -> moves down under both Prism and Axiom, stays selected, Copy still copies A, cost comparison stays visible.
+        // Fail selected clock A -> moves down under both Prism and Axiom, stays selected, Copy still copies A, cost comparison stays available.
         const loss: RatedClockLoss = {
             start: 'full',
             clock_tick: 12,
@@ -622,7 +631,8 @@ describe('manual longer stability check on the results page', () => {
         await waitFor(() => expect(header().querySelector('[data-clock-heading="A"] [data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('unstable'));
         expect(header().querySelector('[data-clock-heading="A"] [data-clock-name]')?.textContent).toBe('Euclidean Swings');
         expect(header().querySelector('[data-clock-heading="B"] [data-clock-name]')?.textContent).toBe('Time-Study Windows');
-        expect(screen.getByText('Total of priced costs (ns/tick)')).toBeTruthy();
+        expect((await openCosts()).textContent).toContain('Total of priced costs (ns/tick)');
+        await closeCosts();
         expect([...document.querySelectorAll<HTMLElement>('[data-rail-clock]')].map(el => el.dataset.railClock).at(-1)).toBe('euclidean_swings');
         writeText.mockClear();
         await user.click(screen.getByRole('button', { name: /^Copy blueprint$/ }));
@@ -633,7 +643,8 @@ describe('manual longer stability check on the results page', () => {
         await user.keyboard('{Shift>}');
         await user.click(document.querySelector<HTMLElement>('[data-rail-clock="takt_batches"]')!);
         await user.keyboard('{/Shift}');
-        expect(screen.getByRole('region', { name: 'Estimated cost details' }).textContent).toMatch(/Comparing #1 · Time-Study Windows with #2 · Takt Batches \(compared clock\)/);
+        expect((await openCosts()).textContent).toMatch(/Comparing #1 · Time-Study Windows with #2 · Takt Batches \(compared clock\)/);
+        await closeCosts();
         writeText.mockClear();
         await user.click(screen.getByRole('button', { name: /^Copy blueprint$/ }));
         expect(writeText).toHaveBeenCalledWith('bp-windows-combined');
@@ -665,7 +676,7 @@ describe('manual longer stability check on the results page', () => {
         expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('Recommended');
         expect([...document.querySelectorAll<HTMLElement>('[data-rail-clock]')].map(el => el.dataset.railClock).at(-1)).toBe('euclidean_swings');
         const reload_requests = posted_requests.length;
-        await user2.click(screen.getByText('Estimated cost'));
+        await user2.click(screen.getByRole('button', { name: 'Diagnostics' }));
         expect(screen.getByText('Total of priced costs (ns/tick)')).toBeTruthy();
         expect(posted_requests.length).toBe(reload_requests);
     });

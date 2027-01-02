@@ -1048,7 +1048,7 @@ describe('ranking model selector, uncertainty causes and workspace check slot', 
             first_counts: countsFor({ input_wake_ups: 0, deciders: 5, counters: 1 }, { belt_wait_ticks: 60 }),
             second_counts: countsFor({ input_wake_ups: 720, deciders: 4, counters: 1 }),
         },
-    ])('explains $name once under Estimated cost at phone width', async ({ cause, reason, first_counts, second_counts }) => {
+    ])('keeps $name in Diagnostics at phone width', async ({ cause, reason, first_counts, second_counts }) => {
         pageWidth(390, 844);
         const first = pricedClock('prism-first', 200, first_counts, { answer: 'unchecked' });
         const second = pricedClock('axiom-first', 50, second_counts, { answer: 'holds' });
@@ -1061,16 +1061,16 @@ describe('ranking model selector, uncertainty causes and workspace check slot', 
         expect(rowOf('missing-est').textContent).toContain('No estimate');
         expect(rowOf('missing-est').textContent).toContain('Longer check: no answer');
 
-        const costs = document.querySelector<HTMLDetailsElement>('[data-prism-cost-disclosure]')!;
-        expect(costs.open).toBe(false);
-        expect(screen.getAllByText('Top pick uncertain')).toHaveLength(1);
-        expect(costs.querySelector('summary')?.textContent).toContain('Top pick uncertain');
-        expect(screen.queryByRole('note', { name: /Why Prism/ })).toBeNull();
-        await user.click(within(costs).getByText('Estimated cost'));
+        expect(document.querySelector('[data-clock-header] [data-fact="estimate"] dd')?.textContent).toContain('ns/tick');
+        expect(screen.queryByText('Top pick uncertain')).toBeNull();
+        expect(screen.queryByText('Estimated cost')).toBeNull();
+        expect(screen.queryByText('What Prism does not know')).toBeNull();
+        const dialog = await diagnostics(user);
+        const costs = within(dialog).getByRole('region', { name: 'Estimated cost details' });
         const reasons = within(costs).getByRole('note', { name: /Why Prism/ });
         expect(reasons.dataset.prismUncertaintyReasons).toBe(cause);
         expect(reasons.textContent).toContain(reason);
-        expect(document.querySelector('[data-clock-header] [data-fact="estimate"] dd')?.textContent).toContain('ns/tick');
+        expect(within(dialog).getByRole('heading', { name: 'What Prism does not know' })).toBeTruthy();
     });
 
     it.each(['{Enter}', ' '])('activates the focused implicit first clock with %s without moving rows first', async key => {

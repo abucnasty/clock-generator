@@ -377,8 +377,8 @@ export function TimingResults(props: TimingResultsProps) {
             if (event.key === 'Escape' && compare_id !== null && !target.closest('.MuiPopover-root,[role="menu"]')) { setCompareId(null); return; }
             if (is_replay) return;
             if (target.closest('input,textarea,[role="combobox"],[role="listbox"] input')) return;
-            if (event.key === ' ' && !target.closest('button,summary,a[href],[role="option"],[role="button"],[data-prism-table-scroller],[data-prism-scroll-region]')) { event.preventDefault(); setPlaying(value => !value); }
-            if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !target.closest('[role="listbox"],[role="menu"],[role="group"],[data-prism-table-scroller],[data-prism-scroll-region]')) {
+            if (event.key === ' ' && !target.closest('button,summary,a[href],[role="option"],[role="button"]')) { event.preventDefault(); setPlaying(value => !value); }
+            if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !target.closest('[role="listbox"],[role="menu"],[role="group"]')) {
                 event.preventDefault();
                 setPlaying(false);
                 const by = (event.key === 'ArrowLeft' ? -1 : 1) * (event.shiftKey ? 15 : 1);
@@ -647,7 +647,6 @@ export function TimingResults(props: TimingResultsProps) {
 
         <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, [down]: { flex: 'none' } }} component="section" aria-label="Selected clock timing">
             {header}
-            {prism_cost && <PrismCostDetails {...prism_cost} />}
             {diagnostics && <AppDialog title={`Diagnostics · ${strategyNameOf(A)}`} max_width="lg" dividers close_button onClose={() => setDiagnostics(false)}
                 actions={<ClockReportActions key={A.id} clock={A} config={config} tests={tests} recovery_detail={recoveryDetail(A)} />}>
                 <ClockEvidence clock={A} tag={tags?.a} recommended={selected_index === props.recommended_index} running={props.running} />
@@ -656,7 +655,7 @@ export function TimingResults(props: TimingResultsProps) {
                     const index = alternatives.findIndex(clock => clock.id === id);
                     if (index !== -1) { selectClock(index); setDiagnostics(false); }
                 }} />
-                {prism_cost && <Box sx={{ my: 2 }}><PrismCostDetails {...prism_cost} expanded /></Box>}
+                {prism_cost && <Box sx={{ my: 2 }}><PrismCostDetails {...prism_cost} /></Box>}
                 {props.details}
             </AppDialog>}
             {transport}
