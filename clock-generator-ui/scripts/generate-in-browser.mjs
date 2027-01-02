@@ -1016,7 +1016,7 @@ async function phoneResultsAt(browser, url, viewport) {
     });
     const A7 = s => check('A7', s, async () => {
         const out = [];
-        for (const [name, locator] of [['Diagnostics', page.locator('[aria-label="Diagnostics"]')], ['Read this as text', page.locator('[data-read-as-text]')], ['Install guide', page.getByRole('button', { name: 'Install guide' })]]) {
+        for (const [name, locator] of [['Diagnostics', page.locator('[aria-label="Diagnostics"]')], ['Install guide', page.getByRole('button', { name: 'Install guide' })]]) {
             await fingerReach(page, locator).catch(error => out.push(`${name}: ${error.message.split('\n')[0]}`));
         }
         return out;
@@ -1221,19 +1221,21 @@ async function phoneResultsAt(browser, url, viewport) {
         });
 
         await state('text', async () => {
+            const dialog = page.getByRole('dialog', { name: /^Diagnostics/ });
+            await fingerTap(page, page.getByRole('button', { name: 'Diagnostics', exact: true }));
+            await dialog.waitFor({ state: 'visible', timeout: 5_000 });
             await check('A21', 'text', async () => {
-                const button = page.locator('[data-read-as-text]');
-                await fingerTap(page, button);
                 const out = [];
-                if (await button.getAttribute('aria-expanded') !== 'true') out.push('Read this as text did not open');
-                const panel = await rectOf(page, '[data-text-panel]');
-                if (!panel || panel.height === 0) out.push('the text panel is not visible');
-                else if (panel.clientHeight < Math.min(panel.scrollHeight, 120)) out.push(`the text panel shows ${panel.clientHeight} of ${panel.scrollHeight} px`);
+                for (const name of ['Copy report', 'Download .txt']) {
+                    await fingerReach(page, dialog.getByRole('button', { name, exact: true }))
+                        .catch(error => out.push(`${name}: ${error.message.split('\n')[0]}`));
+                }
                 return out;
             });
             await A1('text');
             await shoot('text');
-            await fingerTap(page, page.locator('[data-read-as-text]'));
+            await fingerTap(page, dialog.getByRole('button', { name: 'Close', exact: true }));
+            await dialog.waitFor({ state: 'hidden', timeout: 5_000 });
         });
 
         await state('install', async () => {

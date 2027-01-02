@@ -310,13 +310,15 @@ describe('the shared timing workspace', () => {
         expect(dialog.querySelector('[data-insight="wake-ups"]')).not.toBeNull();
     });
 
-    it('includes the plan difference in the text reading without duplicating it in Notes', async () => {
+    it('copies the plan difference from Diagnostics without duplicating it in Notes or covering the timeline', async () => {
         const at = views.findIndex(view => view.id === 'takt_batches_observed');
         const swings = views[at].insights.find(insight => insight.id === 'plan-versus-clock')!;
         const { user } = results(views, index, at);
-        await user.click(screen.getByRole('button', { name: 'Read this as text' }));
-        expect(document.querySelector('[data-text-panel]')!.textContent).toContain(swings.what);
-        expect((await diagnostics(user)).querySelector('[data-insight="plan-versus-clock"]')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Read this as text' })).toBeNull();
+        const dialog = await diagnostics(user);
+        await user.click(within(dialog).getByRole('button', { name: 'Copy report' }));
+        expect(await navigator.clipboard.readText()).toContain(swings.what);
+        expect(dialog.querySelector('[data-insight="plan-versus-clock"]')).toBeNull();
     });
 });
 
@@ -765,7 +767,7 @@ describe('timing and diagnostics with saved build data', () => {
         expect(within(rows).getByText('Inserter 24')).toBeTruthy();
     });
 
-    it('includes the trial counts when the timing results are read as text', async () => {
+    it('includes the trial counts in the copied clock report', async () => {
         const clock = views.find(view => view.id === 'pitch_pickups')!;
         const trial = clock.assessment.disturbance_trial!;
         const counted = { ...clock, assessment: { ...clock.assessment, disturbance_trial: { ...trial, on_copies: { ...trial.on_copies!, trial_counts: [{
@@ -773,8 +775,8 @@ describe('timing and diagnostics with saved build data', () => {
             first_not_recovered: { cut_at: 0, loss_ticks: 1371, until_stopped: false },
         }] } } } };
         const { user } = results([counted], 0, 0);
-        await user.click(screen.getByRole('button', { name: 'Read this as text' }));
-        expect(document.querySelector('[data-text-panel]')!.textContent).toMatch(/recovers from 14 of 16 copper plate supply stops/i);
+        await user.click(within(await diagnostics(user)).getByRole('button', { name: 'Copy report' }));
+        expect(await navigator.clipboard.readText()).toMatch(/recovers from 14 of 16 copper plate supply stops/i);
     });
 
     it('reveals fuel and the shift range in Diagnostics and marks the Diagnostics button', async () => {
@@ -942,7 +944,7 @@ describe('enable changes and deeper search', () => {
         expect(screen.getByRole('note')).toBeTruthy();
     });
 
-    it('describes unavailable recovery for the unclocked run in the header and the text reading', async () => {
+    it('describes unavailable recovery for the unclocked run in the header and the clock report', async () => {
         const base = viewsOf(AUTOMATION_240)[AUTOMATION_240.selected_index];
         const clock: ClockAlternativeView = {
             ...base, verdict: 'unstable', ranking: { ...base.ranking, no_enable_windows: true },
@@ -950,8 +952,8 @@ describe('enable changes and deeper search', () => {
         };
         const { user } = results([clock], 0, 0);
         expect(screen.getByTitle(UNCLOCKED_RECOVERY_UNAVAILABLE)).toBeTruthy();
-        await user.click(screen.getByRole('button', { name: 'Read this as text' }));
-        expect(document.querySelector('[data-text-panel]')!.textContent).toContain(UNCLOCKED_RECOVERY_UNAVAILABLE);
+        await user.click(within(await diagnostics(user)).getByRole('button', { name: 'Copy report' }));
+        expect(await navigator.clipboard.readText()).toContain(UNCLOCKED_RECOVERY_UNAVAILABLE);
     });
 });
 

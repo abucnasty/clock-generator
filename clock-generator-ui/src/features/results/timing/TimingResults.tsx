@@ -3,8 +3,6 @@ import { Box, Button, ButtonBase, Chip, IconButton, ToggleButton, ToggleButtonGr
 import { NumberField } from '@/controls/NumberField';
 import Cancel from '@mui/icons-material/Cancel';
 import Close from '@mui/icons-material/Close';
-import ExpandLess from '@mui/icons-material/ExpandLess';
-import ExpandMore from '@mui/icons-material/ExpandMore';
 import Pause from '@mui/icons-material/Pause';
 import PlayArrow from '@mui/icons-material/PlayArrow';
 import RemoveCircleOutline from '@mui/icons-material/RemoveCircleOutlineOutlined';
@@ -23,12 +21,11 @@ import { useTimelineRecording } from './useTimelineRecording';
 import { recordedTicksOf, timelineRequestFor } from '@/utils/timelineRequest';
 import { makesText, recoversOf, showsWakeUps, signalsText, statusOf, SUMMARY_COPY, wakeUpsText } from '@/utils/clockSummary';
 import { UNCLOCKED_RECOVERY_UNAVAILABLE } from '@/utils/rateWarning';
-import { nameIdsInText } from '@/utils/gameNames';
 import { strategyNameOf } from '@/utils/strategyNames';
 import type { ClockTableRow } from '../table/clockTable';
 import { testPipelineOf } from '@/utils/testPipeline';
 import { sentenceStart } from '@/utils/entityLabel';
-import { MISSED_SWINGS_COPY, textPartsOf } from '@/utils/missedSwings';
+import { MISSED_SWINGS_COPY } from '@/utils/missedSwings';
 import { formatNumberText, secondsText } from '@/utils/numberText';
 import { timelineStateLabel, timelineStateStyle } from './timelinePresentation';
 import type { ItemChartStyle } from '@/theme/beltCharts';
@@ -37,6 +34,7 @@ import { enableChanges, type EnableChange } from './enableChanges';
 import { ChangeButtons, EnableProfile, NextChanges } from './EnableOverview';
 import { TickScrubberRuler } from './TickScrubberRuler';
 import { AppDialog } from '@/controls/AppDialog';
+import { ClockReportActions } from './ClockReportActions';
 import { ClockDiagnostics } from '../details/ClockDiagnostics';
 import { ClockStatusMark } from '../table/ClockStatusMark';
 import { GameName } from '@/controls/GameName';
@@ -53,7 +51,6 @@ import type { BuildPicture } from '@/utils/layoutBuildPicture';
 import { DEFAULT_INSPECTION, type TimelineInspection } from '@/utils/timelineInspection';
 import { HOVER, MISS, OTHER, TimingChart, type Hover, type LaneChip } from './TimingChart';
 import { ticks as ticksText, tiledRows, type CompareTags, type Missed } from './chartLogic';
-import { diagnosticsNoteOf } from '@/utils/diagnostics';
 import { stateLabelOf, stateTone } from '@/utils/checkedLanes';
 import { outputSwingDetail, outputSwingText, outputSwingTile, windowCycleTicksOf } from '@/utils/swingCounts';
 import { wiredWindowsOf } from '@/utils/wiredWindows';
@@ -132,9 +129,9 @@ function ClockEvidence({ clock, tag, recommended, running }: {
 }
 
 /** The selected clock’s status and facts, with a second value when comparing. */
-function ClockHeader({ a, b, ranking_model, longer_check_action, show_text, onShowText, onInstall, onDiagnostics, diagnostics_attention }: {
+function ClockHeader({ a, b, ranking_model, longer_check_action, onInstall, onDiagnostics, diagnostics_attention }: {
     a: Side; b?: Side; ranking_model: RankingModelId; longer_check_action?: ReactNode;
-    show_text: boolean; onShowText(): void; onDiagnostics(): void; onInstall?: () => void;
+    onDiagnostics(): void; onInstall?: () => void;
     diagnostics_attention?: boolean;
 }) {
     const is_prism = ranking_model === PRISM_RANKING_MODEL.short_name;
@@ -183,10 +180,6 @@ function ClockHeader({ a, b, ranking_model, longer_check_action, show_text, onSh
                     Diagnostics
                     {diagnostics_attention && <Box component="span" aria-hidden="true" data-diagnostics-indicator=""
                         sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'warning.main' }} />}
-                </Button>
-                <Button size="small" variant="text" color="inherit" onClick={onShowText} aria-expanded={show_text} endIcon={show_text ? <ExpandLess /> : <ExpandMore />} data-read-as-text=""
-                    sx={{ color: 'var(--studio-label)', textTransform: 'none', py: 0.15, px: 1, fontSize: 13 }}>
-                    Read this as text
                 </Button>
                 {onInstall && <Button size="small" variant="text" color="inherit" onClick={onInstall}
                     sx={{ color: 'var(--studio-label)', textTransform: 'none', py: 0.15, px: 1, fontSize: 13 }}>
@@ -265,7 +258,7 @@ function currentAt(changes: EnableChange[], tick: number) {
 /** The selected clock’s shared timeline and build layout, with an optional comparison clock. */
 export function TimingResults(props: TimingResultsProps) {
     const { active, alternatives, selected_index, config } = props;
-    const { itemLabel, names } = useGameNames();
+    const { itemLabel } = useGameNames();
     const wide = useWide();
     // below md (phones and tablets in portrait): one column that scrolls with the page, the build under the timeline
     const theme = useTheme();
@@ -288,7 +281,6 @@ export function TimingResults(props: TimingResultsProps) {
     const [playing, setPlaying] = useState(false);
     const [speed, setSpeed] = useState(1);
     const [diagnostics, setDiagnostics] = useState(false);
-    const [show_text, setShowText] = useState(false);
     const [build_shown, setBuildShown] = useState(false);
     const [pinned, setPinned] = useState<EntitySelection | null>(null);
     const [player_slot, setPlayerSlot] = useState<HTMLDivElement | null>(null);
@@ -429,8 +421,8 @@ export function TimingResults(props: TimingResultsProps) {
                 ranking_model={ranking_model} longer_check_action={props.longer_check_action}
                 onDiagnostics={() => { setPlaying(false); setDiagnostics(true); }}
                 diagnostics_attention={props.diagnostics_attention}
-                show_text={show_text} onShowText={() => setShowText(!show_text)} onInstall={props.onInstall} />,
-        [A, B, compare_index, ranking_model, props.longer_check_action, props.onInstall, props.diagnostics_attention, tags, show_text, setPlaying, setDiagnostics, setShowText]);
+                onInstall={props.onInstall} />,
+        [A, B, compare_index, ranking_model, props.longer_check_action, props.onInstall, props.diagnostics_attention, tags, setPlaying, setDiagnostics]);
     if (!A) return null;
     const current = currentAt(changes, tick);
     const drills = rows_a.some(row => row.kind === 'drill');
@@ -454,14 +446,6 @@ export function TimingResults(props: TimingResultsProps) {
         const { detail } = statusOf(clock);
         return detail === undefined ? undefined : sentenceStart(detail);
     };
-    const cause = A.checkedLanes?.cause as SharedLaneCause | undefined | null;
-    const text_parts = show_text ? [
-        ...(cause ? textPartsOf(cause) : []),
-        ...tests.flatMap(box => [ `${box.name}: ${box.result}. ${box.detail}`, ...(box.counts ?? [])]),
-        ...(recoveryDetail(A) === UNCLOCKED_RECOVERY_UNAVAILABLE ? [UNCLOCKED_RECOVERY_UNAVAILABLE] : []),
-        ...A.insights.filter(insight => insight.scope === 'clock').map(insight => insight.id === 'unstable' ? diagnosticsNoteOf(insight, oscillates(A)) : insight)
-            .map(insight => [`${insight.title}.`, insight.what, insight.why].filter(Boolean).join(' ')),
-    ].map(text => nameIdsInText(names, text)) : [];
 
     const all_rows = [...rows_a, ...(rows_b ? [...rows_b.values()] : [])];
     const shown_colors = new Set(all_rows.flatMap(row => active_view === 'activity' ? [] : row.bars).map(bar => bar.styles[0]?.color));
@@ -664,7 +648,8 @@ export function TimingResults(props: TimingResultsProps) {
         <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, [down]: { flex: 'none' } }} component="section" aria-label="Selected clock timing">
             {header}
             {prism_cost && <PrismCostDetails {...prism_cost} />}
-            {diagnostics && <AppDialog title={`Diagnostics · ${strategyNameOf(A)}`} max_width="lg" dividers close_button onClose={() => setDiagnostics(false)}>
+            {diagnostics && <AppDialog title={`Diagnostics · ${strategyNameOf(A)}`} max_width="lg" dividers close_button onClose={() => setDiagnostics(false)}
+                actions={<ClockReportActions key={A.id} clock={A} config={config} tests={tests} recovery_detail={recoveryDetail(A)} />}>
                 <ClockEvidence clock={A} tag={tags?.a} recommended={selected_index === props.recommended_index} running={props.running} />
                 {B && compare_index !== null && <ClockEvidence clock={B} tag={tags?.b} recommended={compare_index === props.recommended_index} running={props.running} />}
                 <ClockDiagnostics clock={A} onSelectClock={id => {
@@ -709,9 +694,6 @@ export function TimingResults(props: TimingResultsProps) {
                 </Box>}
                 {failing.map(box => failLine(box, A, tags?.a, MISS))}
                 {failing_b.map(box => failLine(box, B!, tags?.b, OTHER))}
-                {show_text && <Box data-text-panel="" sx={{ maxHeight: '30%', overflowY: 'auto', borderBottom: '1px solid var(--studio-edge)', px: 1.25, py: 0.85, display: 'grid', gap: 0.6, bgcolor: 'var(--studio-inset)' }}>
-                    {text_parts.map(text => <Typography key={text} variant="body2" sx={{ fontSize: 12.5, color: 'var(--studio-detail)' }}>{text}</Typography>)}
-                </Box>}
                 <Box data-timing-view="" sx={{ flex: dock_under ? '0 1 auto' : 1, maxHeight: dock_under ? '56%' : undefined, minHeight: 0, display: 'flex', flexDirection: 'column', ...(is_flow ? { overflowY: 'auto' } : {}), [down]: { flex: 'none', maxHeight: 'none' } }}>
                     {is_replay && props.build_picture ? (
                         <LayoutReplay active={active} running={props.running} picture={props.build_picture} config={config} recording={rec_a} status={status_a} error={recording_error_a}

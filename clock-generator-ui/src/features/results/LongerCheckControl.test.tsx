@@ -367,10 +367,10 @@ describe('workspace-supplied longer check control', () => {
 
         // 3. Another button holds focus when check answers -> focus stays on that button.
         const view3 = show(<ControlledHarness clocks={[unchecked_a]} run={running_a} />, { names: game_names });
-        const text_btn = within(headerControls()).getByRole('button', { name: 'Read this as text' });
-        text_btn.focus();
+        const diagnostics_btn = within(headerControls()).getByRole('button', { name: 'Diagnostics' });
+        diagnostics_btn.focus();
         view3.rerender(<ControlledHarness clocks={[makeClock(base, 'unchecked-a', { answer: 'holds' })]} run={null} />);
-        expect(document.activeElement).toBe(text_btn);
+        expect(document.activeElement).toBe(diagnostics_btn);
         cleanup();
 
         // 4. Stop while viewing already-checked B after checking A clears 'run' intent so selecting unchecked C does not steal focus.

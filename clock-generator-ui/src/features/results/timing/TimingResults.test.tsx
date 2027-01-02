@@ -383,22 +383,47 @@ describe('a view whose recording does not come', () => {
     });
 });
 
+it('downloads a plain text report of the selected build even if clipboard access is denied', async () => {
+    const { user } = show(page([clockOf({ copies: 1 })]));
+    const copy = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:report');
+    let file_name = '';
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { file_name = this.download; });
+    await user.click(screen.getByRole('button', { name: 'Diagnostics' }));
+    await user.click(screen.getByRole('button', { name: 'Copy report' }));
+    expect(screen.getByText(/Could not copy/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Download .txt' }));
+    expect(file_name).toBe('clock-report.txt');
+    const file = create.mock.calls[0][0] as Blob;
+    expect(file.type).toMatch(/^text\/plain/);
+    const report = await file.text();
+    expect(report).toBe(copy.mock.calls[0][0]);
+    expect(report).toContain('Iron ore at 1/s');
+    expect(report).toContain('1 inserter');
+    expect(report).toContain('120 ticks');
+    expect(report).toContain('Time-Study Windows');
+});
+
 describe('the reason a clock fails', () => {
     const what = 'In a long run the build moved 288 of 288 items a period on average over a long run. It repeats.';
     const failing = (clock: ClockAlternativeView): ClockAlternativeView => ({ ...clock,
-        insights: [{ id: 'unstable', scope: 'clock', title: 'Not stable', what, why: 'The hands are late.' } as ClockAlternativeView['insights'][number]] });
-    it('gives the numbers of the status for a clock that oscillates', () => {
-        show(page([failing({ ...oscillatingOf(clockOf()), copies: 1 })]));
+        insights: [{ id: 'unstable', scope: 'clock', title: 'Not stable', what, why: 'The hands are late.', explanation: '' }] });
+    it('gives the numbers of the status for a clock that oscillates', async () => {
+        const { user } = show(page([failing({ ...oscillatingOf(clockOf()), copies: 1 })]));
         expect(text('[data-failing-test="one-copy"]')).toBe('Clock alone: Oscillates. Makes 432 then 144 items a period, 288 expected · repeats every 26 periods');
-        fireEvent.click(screen.getByRole('button', { name: 'Read this as text' }));
-        expect(text('[data-text-panel]')).toContain('Not stable. It repeats. The hands are late.');
-        expect(text('[data-text-panel]')).not.toContain('288 of 288');
+        await user.click(screen.getByRole('button', { name: 'Diagnostics' }));
+        await user.click(screen.getByRole('button', { name: 'Copy report' }));
+        const report = await navigator.clipboard.readText();
+        expect(report).toContain('Not stable. It repeats. The hands are late.');
+        expect(report).not.toContain('288 of 288');
     });
-    it('keeps the note of a clock that underproduces', () => {
-        show(page([failing(clockOf({}, viewOf(AUTOMATION_240, 'takt_batches_observed_swings_4')))]));
+    it('keeps the note of a clock that underproduces', async () => {
+        const { user } = show(page([failing(clockOf({}, viewOf(AUTOMATION_240, 'takt_batches_observed_swings_4')))]));
         expect(text('[data-failing-test="one-copy"]')).toBe(`One copy alone: Makes 180/s of 240/s. ${what}`);
-        fireEvent.click(screen.getByRole('button', { name: 'Read this as text' }));
-        expect(text('[data-text-panel]')).toContain(`Not stable. ${what} The hands are late.`);
+        await user.click(screen.getByRole('button', { name: 'Diagnostics' }));
+        await user.click(screen.getByRole('button', { name: 'Copy report' }));
+        const report = await navigator.clipboard.readText();
+        expect(report).toContain(`Not stable. ${what} The hands are late.`);
     });
 });
 
