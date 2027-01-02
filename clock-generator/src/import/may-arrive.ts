@@ -151,8 +151,6 @@ export function mayArrive(ctx: FlowsSolveContext, known: Known) {
     });
     /** What may arrive: also what the filters name whose source gets nothing for sure. A mark has the furnaces without which the item does not come. */
     const named = onDemand(() => spread({ naming: naming(), make }));
-    /** The same while no furnace with no recipe makes anything */
-    const unmade = onDemand(() => spread({ naming: naming() }));
 
     return {
         /** What an inserter may still carry */
@@ -163,23 +161,22 @@ export function mayArrive(ctx: FlowsSolveContext, known: Known) {
             return new ItemSet((items.length < 2 ? items : items.filter(([, mark]) => (mark & bits.get(n)!) === 0n)).map(([item]) => item));
         },
         /**
-         * What the filters say that can be used as a hint now. Where nothing arrives, a filter stands in for the source; where
-         * something arrives, it lets through of that, or nothing. It waits for every chest upstream that is not settled and
-         * every furnace upstream that could still bring something, for what it refuses has arrived too, and for other filters
-         * that could name something there. `waiting` gives the filters that only wait for each other.
+         * What the filters say that can be used as a hint now. A filter speaks only where all that may arrive at its source
+         * arrives for sure: of that it lets a part through, or nothing, and where nothing arrives it stands in for the source.
+         * So it never passes on what only may arrive, and filters that wait for each other do not speak. It also waits for
+         * every chest upstream that is not settled.
          */
-        hints: (waiting: boolean): Map<number, ItemSet> => {
+        hints: (): Map<number, ItemSet> => {
             const next = new Map<number, ItemSet>();
-            // the sets of one source only grow from `sure` over `unmade` to `named`, so a count tells them apart
-            const count = (ins: FlowInserter, run: Run) => given(ins, run)?.size ?? 0;
             for (const ins of unused) {
-                const source = sourceOf(ins), may = count(ins, named());
+                const source = sourceOf(ins), arrives = given(ins, sure());
                 const isUpstream = (n: number) => n === source || downstream(n).has(source);
-                if (count(ins, unmade()) !== may || waiting !== (may !== count(ins, sure())) || [...unsettled.keys()].some(isUpstream)) continue;
+                // the items of one source only grow from `sure` to `named`, so a count tells them apart
+                if (given(ins, named())?.size !== arrives?.size || [...unsettled.keys()].some(isUpstream)) continue;
                 // a furnace that nothing is offered to could make anything: its belt says more only where it comes from outside
                 if (!fromOutside(ins) && [...undecided].some(n => !named().offered.has(n)
                     && [...whitelist(ins.n)!].some(item => couldMake(world.entity(n)!.name, item)) && isUpstream(n))) continue;
-                next.set(ins.n, carried(ins, given(ins, named()) ?? whitelist(ins.n)) ?? new ItemSet());
+                next.set(ins.n, carried(ins, arrives ?? whitelist(ins.n)) ?? new ItemSet());
             }
             return next;
         },

@@ -580,6 +580,38 @@ function filterBehindFirstFurnace(second_feed: "open-belt" | "copper-ore", ids: 
 }
 
 /**
+ * Two filters in a row behind a furnace that takes from an open belt. The first lets only iron plates into a chest, whose
+ * arm puts them on an open belt. The second takes iron plates and copper ore from that belt, for a furnace or for one more belt.
+ */
+function twoFiltersInRow(ids: readonly number[], second_to: "furnace" | "belt"): RawEntity[] {
+    const [f1_in, f1_out, first, chest_out, second] = ids;
+    const [x, y] = second_to === "furnace" ? [8.5, 8.5] : [12.5, 10.5];
+    const belt = (first_id: number, x_from: number, count: number, belt_y: number): RawEntity[] =>
+        Array.from({ length: count }, (_, i) => at(first_id + i, "transport-belt", x_from + i, belt_y, { direction: 4 }));
+    return [
+        ...belt(71, 0.5, 4, -1.5),
+        at(f1_in, "stack-inserter", 3.5, -0.5, SOUTH),
+        at(20, "electric-furnace", 3.5, 1.5),
+        at(f1_out, "stack-inserter", 5.5, 1.5, EAST),
+        ...belt(41, 6.5, 2, 1.5),
+        at(first, "stack-inserter", 7.5, 2.5, { ...SOUTH, ...whitelist("iron-plate") }),
+        at(21, "steel-chest", 7.5, 3.5),
+        at(chest_out, "stack-inserter", 7.5, 4.5, SOUTH),
+        ...belt(45, 6.5, 3, 5.5),
+        at(second, "stack-inserter", 8.5, 6.5, { ...SOUTH, ...whitelist("iron-plate", "copper-ore") }),
+        ...(second_to === "furnace" ? [] : [
+            at(22, "steel-chest", 8.5, 7.5),
+            at(12, "stack-inserter", 9.5, 7.5, EAST),
+            ...belt(60, 10.5, 3, 7.5),
+            at(13, "stack-inserter", 12.5, 8.5, SOUTH),
+        ]),
+        at(30, "electric-furnace", x, y),
+        at(14, "stack-inserter", x + 2, y, EAST),
+        at(31, "steel-chest", x + 3, y),
+    ];
+}
+
+/**
  * Ore and iron plates on one belt, then a splitter that may send the plates away, and its other output to two furnaces.
  * The plates are those of the two furnaces, over a belt back to the start, or come over a chest.
  */
@@ -1043,6 +1075,36 @@ describe("may-arrive guards on early import decisions", () => {
             recipes: [],
             no_product_entities: [20, 30],
         },
+        // The belt between the filters may bring copper ore too, so the second filter says nothing of it before the user does
+        {
+            name: "second of two filters in a row, into a furnace",
+            ids: [2, 4, 6, 8, 10],
+            build: ids => twoFiltersInRow(ids, "furnace"),
+            recipes: [],
+            questions: ["lane-item:45:1", "lane-item:45:2", "lane-item:71:1", "lane-item:71:2"],
+            no_product_entities: [20, 30],
+        },
+        {
+            name: "second of two filters in a row, onto a belt",
+            ids: [2, 4, 6, 8, 10],
+            build: ids => twoFiltersInRow(ids, "belt"),
+            recipes: [],
+            questions: ["lane-item:45:1", "lane-item:45:2", "lane-item:60:1", "lane-item:60:2", "lane-item:71:1", "lane-item:71:2"],
+            no_product_entities: [20, 30],
+        },
+        ...(["furnace", "belt"] as const).map(second_to => ({
+            name: `second of two filters in a row, into a ${second_to}, once both open belts are known`,
+            ids: [2, 4, 6, 8, 10],
+            build: (ids: readonly number[]) => twoFiltersInRow(ids, second_to),
+            recipes: ["iron-plate", "steel-plate"],
+            answers: {
+                "lane-item:45:1": itemRef("iron-plate"),
+                "lane-item:45:2": itemRef("iron-plate"),
+                "lane-item:71:1": itemRef("iron-ore"),
+                "lane-item:71:2": itemRef("iron-ore"),
+            },
+            questions: [],
+        })),
     ];
 
     it.each(cases)("$name gives the same result in every inserter order", (tc) => {

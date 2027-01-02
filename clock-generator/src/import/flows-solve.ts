@@ -411,8 +411,8 @@ export function solveFlows(
         }
         for (const [n, found] of inputs) { recipe.set(n, found); changes += 1; }
     };
-    const useFilters = (waiting: boolean) => () => {
-        for (const [n, says] of may().hints(waiting)) { hints.set(n, says); changes += 1; }
+    const useFilters = () => {
+        for (const [n, says] of may().hints()) { hints.set(n, says); changes += 1; }
     };
     /** A belt-fed infinity chest whose belts are all known and bring one item holds it; one that two or more items reach holds none */
     const settleBeltChests = () => {
@@ -456,7 +456,7 @@ export function solveFlows(
         for (const n of belt_chests) if (!latched.has(n) && !itemless.has(n)) { itemless.add(n); changes += 1; }
     };
     // Each step starts only when the ones before it find nothing more, and after any change the first one runs again.
-    const steps = [fillChests, dropOntoBelts, useFilters(false), decideByInput, useFilters(true), settleBeltChests, decideByOutput, settleStatedChests, settleTheRest];
+    const steps = [fillChests, dropOntoBelts, useFilters, decideByInput, settleBeltChests, decideByOutput, settleStatedChests, settleTheRest];
     while (steps.some(step => {
         const before = changes;
         step();
