@@ -1092,7 +1092,7 @@ async function phoneResultsAt(browser, url, viewport) {
     const A23 = s => check('A23', s, () => page.evaluate(canvasSelector => {
         const out = [];
         const now = document.querySelector('[data-on-now]').getBoundingClientRect();
-        if (now.width < window.innerWidth - 64) out.push(`"On at tick" is ${now.width.toFixed(0)} px wide on a ${window.innerWidth} px screen`);
+        if (now.width < window.innerWidth - 64) out.push(`"Enabled summary" is ${now.width.toFixed(0)} px wide on a ${window.innerWidth} px screen`);
         const canvas = document.querySelector(canvasSelector).getBoundingClientRect();
         for (const chip of document.querySelectorAll('[data-test-chip]')) {
             const r = chip.getBoundingClientRect();

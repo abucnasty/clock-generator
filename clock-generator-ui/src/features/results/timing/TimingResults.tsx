@@ -10,7 +10,7 @@ import SkipNext from '@mui/icons-material/SkipNext';
 import SkipPrevious from '@mui/icons-material/SkipPrevious';
 import { HANDS_TEXT, rateVerbs } from '@/utils/targetCounts';
 import { useClockTable } from '../table/useClockTable';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useEventCallback } from '@mui/material/utils';
 import { isItemRef, mod, PRISM_RANKING_MODEL, RANKING_MODEL, type ItemRef, type RankingModelId } from 'clock-generator/light';
@@ -54,7 +54,7 @@ import { ticks as ticksText, tiledRows, type CompareTags, type Missed } from './
 import { stateLabelOf, stateTone } from '@/utils/checkedLanes';
 import { outputSwingDetail, outputSwingText, outputSwingTile, windowCycleTicksOf } from '@/utils/swingCounts';
 import { wiredWindowsOf } from '@/utils/wiredWindows';
-import { enabledNumbers, enabledText, groupRows, inserterRowsOf, itemStylesOf, knownItemsOf, rangesText, rowsOf, spansText, VIEW_NAMES, type GroupBy, type TimingRow, type TimingView } from './timingRows';
+import { enabledText, groupRows, inserterRowsOf, itemStylesOf, knownItemsOf, rangesText, rowsOf, spansText, VIEW_NAMES, type GroupBy, type TimingRow, type TimingView } from './timingRows';
 
 const n = (value: number) => formatNumberText(value, { max_decimals: 2 });
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
@@ -113,18 +113,19 @@ const FACTS: [keyof ReturnType<typeof factValues>, string][] = [
     ['rate', 'all copies'], ['period', 'Period'], ['estimate', 'Estimated cost, one copy'], ['wakeups', 'Wakeups, one copy'], ['signals', 'Signals, one copy'], ['recovery', 'Recovery'], ['swings', 'Output swings'],
 ];
 
-/** Successful checks stay available in Diagnostics without taking space from the timeline. */
+/** Keep routine evidence in Diagnostics and show problems beside the clock. */
 function ClockEvidence({ clock, tag, recommended, running }: {
     clock: ClockAlternativeView; tag?: string; recommended: boolean; running: boolean;
 }) {
     const proof = statusOf(clock).proof;
     const longer = longerCheckDisplayOf(clock);
-    if (!recommended && proof?.status !== 'proved' && longer?.kind !== 'passed') return null;
+    const routine = longer && !longer.attention;
+    if (!recommended && proof?.status !== 'proved' && !routine) return null;
     return <Box sx={{ mb: 1.5, fontSize: 14, color: 'text.secondary', display: 'flex', flexWrap: 'wrap', columnGap: 1.5 }}>
         {tag && <Box component="strong" sx={{ color: 'text.primary' }}>{tag} {strategyNameOf(clock)}</Box>}
         {recommended && <span>{running ? 'Recommended while generating' : 'Recommended'}</span>}
         {proof?.status === 'proved' && <span>{proof.text}</span>}
-        {longer?.kind === 'passed' && <span>{longer.header_label}</span>}
+        {routine && <span data-longer-check-status={longer.kind}>{longer.header_label}</span>}
     </Box>;
 }
 
@@ -149,7 +150,7 @@ function ClockHeader({ a, b, ranking_model, longer_check_action, onInstall, onDi
             <span>{status.text}</span>
             {status.detail && <Box component="span" sx={{ fontWeight: 500 }}>{status.detail}</Box>}
         </Box>;
-        const check = longer && <Box component="span" data-longer-check-status={longer.kind} title={longer.detail}
+        const check = longer?.attention && <Box component="span" data-longer-check-status={longer.kind} title={longer.detail}
             sx={{ color: LONGER_CHECK_TONE[longer.kind], fontSize: 13 }}>
             {longer.header_label}
         </Box>;
@@ -158,7 +159,7 @@ function ClockHeader({ a, b, ranking_model, longer_check_action, onInstall, onDi
                 {side.tag && <Box component="span" sx={{ color: side.color, fontFamily: MONO, fontWeight: 800, fontSize: 14 }}>{side.tag}</Box>}
                 <Typography component={slot === 'A' ? 'h2' : 'span'} sx={{ fontWeight: 700, fontSize: slot === 'A' ? 'clamp(20px, 1.28vw, 24px)' : 16, lineHeight: 1.25, color: 'var(--studio-overlay)' }} data-clock-name="">{strategyNameOf(side.clock)}</Typography>
                 {verdict}
-                {longer?.kind !== 'passed' && check}
+                {check}
             </Box>
             {proof?.status === 'sampled' && <Typography sx={{ fontSize: 13, color: 'var(--studio-warning)' }}>{proof.text}</Typography>}
         </Box>;
@@ -254,6 +255,27 @@ function changesFor(rows: TimingRow[], clock: ClockAlternativeView, range: { sta
 function currentAt(changes: EnableChange[], tick: number) {
     return changes.reduce<EnableChange | undefined>((prev, change) => change.tick <= tick ? change : prev, undefined);
 }
+
+/** The enabled count includes always-on entities. Keep their IDs available without filling the line. */
+const EnabledSummary = memo(function EnabledSummary({ clock, on, tag, color }: {
+    clock: ClockAlternativeView; on: string[]; tag?: string; color?: string;
+}) {
+    const wired = useMemo(() => wiredWindowsOf(clock), [clock]);
+    const always = on.filter(id => wired[id] === undefined && !clock.inserterClocks?.[id]?.own_clock);
+    const ids = on.length ? enabledText(on) : 'None enabled';
+    const detail = always.length ? `${ids} · Always on: ${enabledText(always)}` : ids;
+    // Consume the Escape that dismisses the tooltip before the window shortcut exits comparison.
+    return <Tooltip describeChild title={detail} onClose={event => { if (event.type === 'keydown') event.preventDefault(); }}>
+        <Box component="span" tabIndex={0} data-enabled-summary="" sx={{
+            whiteSpace: 'nowrap', cursor: 'help', borderRadius: '2px',
+            '&:focus-visible': { outline: '2px solid var(--studio-accent)', outlineOffset: 1 },
+        }}>
+            {tag && <Box component="span" sx={{ color, fontWeight: 700 }}>{tag} </Box>}
+            <Box component="b" sx={{ color: 'var(--studio-title)' }}>{on.length} enabled</Box>
+            {always.length > 0 && <Box component="span" sx={{ color: 'var(--studio-muted)' }}> · {always.length} always on</Box>}
+        </Box>
+    </Tooltip>;
+});
 
 /** The selected clock’s shared timeline and build layout, with an optional comparison clock. */
 export function TimingResults(props: TimingResultsProps) {
@@ -369,7 +391,12 @@ export function TimingResults(props: TimingResultsProps) {
         const keys = (event: KeyboardEvent) => {
             const target = event.target as HTMLElement;
             if (event.defaultPrevented || document.querySelector('[role="dialog"]:not([data-build-dock])')) return;
-            if (event.key === 'Escape' && compare_id !== null && !target.closest('.MuiPopover-root,[role="menu"]')) { setCompareId(null); return; }
+            if (event.key === 'Escape' && compare_id !== null && !target.closest('.MuiPopover-root,[role="menu"]')) {
+                // When the comparison count goes away, keep keyboard focus on the remaining count.
+                target.closest('[data-on-now]')?.querySelector<HTMLElement>('[data-enabled-summary]')?.focus();
+                setCompareId(null);
+                return;
+            }
             if (is_replay) return;
             if (target.closest('input,textarea,[role="combobox"],[role="listbox"] input')) return;
             if (event.key === ' ' && !target.closest('button,summary,a[href],[role="option"],[role="button"]')) { event.preventDefault(); setPlaying(value => !value); }
@@ -423,15 +450,8 @@ export function TimingResults(props: TimingResultsProps) {
     const drills = rows_a.some(row => row.kind === 'drill');
     const overview = { changes, current, drills, tag: tags?.a };
     const on_now = current?.on ?? NONE_ON;
-    const wired_windows = wiredWindowsOf(A);
-    const always_on = on_now.filter(id => wired_windows[id] === undefined && !A.inserterClocks?.[id]?.own_clock);
     const on_now_b = currentAt(changes_b, tick)?.on ?? NONE_ON;
     const exceptions = tests.filter(box => box.state !== 'passed');
-    const longer = longerCheckDisplayOf(A);
-    const all_passed = !B && !exceptions.length && statusOf(A).kind === 'stable' && (!longer || longer.kind === 'passed');
-    const success_summary = all_passed && <Typography variant="caption" color="textSecondary" title={tests.map(box => box.name).join(' · ')}>
-        All checks passed
-    </Typography>;
     const failing = exceptions.filter(box => box.state === 'failed' || box.state === 'error');
     const failing_b = B ? testPipelineOf(B, itemLabel).filter(box => box.state === 'failed' || box.state === 'error') : [];
     const oscillates = (clock: ClockAlternativeView) => statusOf(clock).kind === 'oscillates';
@@ -575,7 +595,6 @@ export function TimingResults(props: TimingResultsProps) {
         {!is_replay && player_slot && createPortal(player, player_slot)}
 
         <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.55, ml: 'auto', flexWrap: 'wrap' }}>
-            {is_replay && success_summary}
             {!is_replay && <SelectField label="Group by" value={group_by} options={['route', 'item', 'none']} render={value => GROUP_LABELS[value]}
                 onChange={value => { setGroupBy(value); setOpen(new Set()); }}
                 sx={{ width: 124, '& .MuiSelect-select': { py: 0.3, pl: 0.85, fontSize: 11.5 }, '& label': { fontSize: 16, fontWeight: 600 } }} />}
@@ -591,11 +610,10 @@ export function TimingResults(props: TimingResultsProps) {
         </Box>
     </Box>;
 
-    const now_line = <Typography variant="body2" data-on-now="" sx={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 12.5 }}>
-        <Box component="span" sx={{ color: 'var(--studio-quiet)' }}>On at tick <Box component="span" sx={{ fontFamily: MONO, color: HOVER, fontWeight: 700 }}>{tick}</Box>: </Box>
-        <b style={{ color: 'var(--studio-title)' }}>{on_now.length ? enabledText(on_now) : 'none'}</b>
-        {always_on.length > 0 && <Box component="span" sx={{ color: 'var(--studio-muted)', fontSize: 12 }}> ({enabledNumbers(always_on, drills).toLowerCase()} always on)</Box>}
-        {B && tags && <Box component="span" sx={{ color: OTHER, fontWeight: 600 }}> · {tags.b}: {on_now_b.length ? enabledText(on_now_b) : 'none'}</Box>}
+    const now_line = <Typography component="div" variant="body2" data-on-now="" sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1, fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }}>
+        <Box component="span" sx={{ color: 'var(--studio-quiet)' }}>Tick <Box component="span" sx={{ fontFamily: MONO, color: HOVER, fontWeight: 700 }}>{tick}</Box> · </Box>
+        <EnabledSummary clock={A} on={on_now} tag={tags?.a} color={HOVER} />
+        {B && tags && <EnabledSummary clock={B} on={on_now_b} tag={tags.b} color={OTHER} />}
         {active_view === 'cycles' && <Box component="span" sx={{ color: 'var(--studio-muted)', fontSize: 12 }} data-cycle-now=""> · Part {cycle_index + 1}/{Math.floor((end - 1) / cycle) + 1} ({domain.start}–{domain.end}t)</Box>}
     </Typography>;
 
@@ -658,7 +676,6 @@ export function TimingResults(props: TimingResultsProps) {
             <Box data-timing-canvas="" sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', bgcolor: 'var(--studio-canvas)', borderRadius: '6px', overflow: 'hidden', [down]: { flex: 'none' } }}>
                 {(!is_replay || exceptions.length > 0) && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 1.15, py: 0.4, bgcolor: 'var(--studio-band)', borderBottom: '1px solid var(--studio-rule)', minWidth: 0, [down]: { flexWrap: 'wrap', rowGap: 0.5 } }}>
                     {!is_replay && <Box sx={{ flex: 1, minWidth: 0, [down]: { flexBasis: '100%' } }}>{now_line}</Box>}
-                    {success_summary}
                     {exceptions.length > 0 && <Box component="ul" aria-label="Tests of this clock" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', gap: 0.75, flexShrink: 0, [down]: { flexWrap: 'wrap', flexShrink: 1 } }}>
                         {exceptions.map(box => {
                             const failed = box.state === 'failed' || box.state === 'error';

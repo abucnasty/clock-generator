@@ -249,7 +249,7 @@ describe('the shared timing workspace', () => {
         results(views, index, index);
         expect(screen.getByRole('button', { name: 'Enable windows' }).getAttribute('aria-pressed')).toBe('true');
         expect(document.querySelector('[data-diagnostics]')).toBeNull();
-        expect(screen.getByText('All checks passed')).toBeTruthy();
+        expect(screen.queryByText('All checks passed')).toBeNull();
         expect(document.querySelector('[data-test-chip]')).toBeNull();
     });
 
@@ -261,7 +261,7 @@ describe('the shared timing workspace', () => {
         expect(prev.hasAttribute('disabled')).toBe(true);
         await user.click(next);
         expect(tick()).toBe('2');
-        expect(document.querySelector('[data-on-now]')!.textContent).toContain('Inserters 1');
+        expect(document.querySelector('[data-on-now] [title]')?.getAttribute('title')).toContain('Inserters 1');
         await user.click(next);
         expect(tick()).toBe('5');
         expect(next.hasAttribute('disabled')).toBe(true);
@@ -892,9 +892,10 @@ describe('timing and diagnostics with saved build data', () => {
 });
 
 describe('enable changes and deeper search', () => {
-    it('shows zero enabled and no jumps when there are no changes', () => {
+    it('disables both jumps when there are no changes', () => {
         show(<ChangeButtons overview={{ changes: [], current: undefined }} tick={0} onSeek={() => {}} />);
-        expect(screen.getByText('0 enabled')).toBeTruthy();
+        expect(screen.getByText('Changes')).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Previous enable change' }).hasAttribute('disabled')).toBe(true);
         expect(screen.getByRole('button', { name: 'Next enable change' }).hasAttribute('disabled')).toBe(true);
     });
 

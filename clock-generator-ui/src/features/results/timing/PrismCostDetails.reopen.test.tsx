@@ -296,7 +296,7 @@ describe('reopened Prism cost comparison through the results page', () => {
 
         // No deliberate pick saved -> follows Prism's #1 (Euclidean Swings), unchecked, doubtful for BOTH causes.
         expect(document.querySelector('[data-clock-header] [data-clock-name]')?.textContent).toBe('Euclidean Swings');
-        expect(document.querySelector('[data-longer-check-status="unchecked"]')?.textContent).toContain('Longer check: not checked');
+        expect(document.querySelector('[data-longer-check-status="unchecked"]')).toBeNull();
         // Opening Diagnostics must not run the worker again.
         const openCosts = async () => {
             await user2.click(screen.getByRole('button', { name: 'Diagnostics' }));
@@ -307,6 +307,7 @@ describe('reopened Prism cost comparison through the results page', () => {
             await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         };
         const cost_details = await openCosts();
+        expect(screen.getByRole('dialog').textContent).toContain('Longer check: not checked');
         const reasons = document.querySelector<HTMLElement>('[data-prism-uncertainty-reasons]')!;
         expect(reasons.dataset.prismUncertaintyReasons).toBe('both');
         expect(reasons.textContent).toContain('Takt Batches');

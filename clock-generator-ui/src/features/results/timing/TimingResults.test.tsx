@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { ThemeProvider } from '@mui/material/styles';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Config } from 'clock-generator/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUTOMATION_240, viewOf } from '@/test/checkedLanesFixtures';
@@ -250,7 +250,7 @@ describe('an inserter that the blueprint gives no combinator', () => {
         fireEvent.pointerMove(lane, { clientX: 6 });
         expect(lane.querySelector('[data-bar-title]')?.getAttribute('title')).toBe('Always on, ticks 0–119');
         expect(text('[data-row="inserter:1"]')).toContain('Not on the clock, so not wired.');
-        for (const tick of [5, 30]) expect(lineAt(tick)).toContain('Inserters 1');
+        for (const tick of [5, 30]) expect(lineAt(tick)).toContain('1 enabled · 1 always on');
     });
     it('is in the count of enabled inserters at every tick', () => {
         const two: Config = { ...build, inserters: [build.inserters[0], { ...build.inserters[0], id: 2, ...position(9.5) }] };
@@ -269,7 +269,7 @@ describe('an inserter that the blueprint gives no combinator', () => {
         vi.spyOn(client, 'requestTimelineRecording').mockReturnValue(new Promise(() => {}));
         show(page([clockOf({ install: { book: false, wiring: [], drills: [], lines: {} } })]));
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Activity' })); });
-        expect(lineAt(30)).toContain('Inserters 1');
+        expect(lineAt(30)).toContain('1 enabled · 1 always on');
         expect(screen.queryByRole('button', { name: 'Plan' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Clock' })).toBeNull();
         expect(vi.mocked(client.requestTimelineRecording).mock.calls.map(([request]) => request.mode)).toEqual(['clock']);
@@ -278,6 +278,23 @@ describe('an inserter that the blueprint gives no combinator', () => {
         show(page([clockOf({ id: 'a' }), clockOf({ id: 'b', install: { book: false, wiring: [], drills: [], lines: {} } })]));
         fireEvent.click(document.querySelector('[data-rail-compare]')!);
         expect(text('[data-always-on-reason]')).toBe('#2: Not on the clock, so not wired.');
+    });
+    it('dismisses the focused ID tooltip before exiting comparison', async () => {
+        const { user } = show(page([clockOf({ id: 'a' }), clockOf({ id: 'b', install: { book: false, wiring: [], drills: [], lines: {} } })]));
+        fireEvent.click(document.querySelector('[data-rail-compare]')!);
+        const [first, second] = document.querySelectorAll<HTMLElement>('[data-enabled-summary]');
+        expect(first.textContent).toBe('#1 1 enabled');
+        expect(second.textContent).toBe('#2 1 enabled · 1 always on');
+        act(() => first.focus());
+        await user.tab();
+        expect(document.activeElement).toBe(second);
+        expect((await screen.findByRole('tooltip')).textContent).toContain('Always on: Inserters 1');
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+        expect(document.activeElement).toBe(second);
+        await user.keyboard('{Escape}');
+        expect(document.querySelector('[data-compare-chip]')).toBeNull();
+        expect(document.activeElement).toBe(first);
     });
     it('keeps its own row beside another that is always on for another reason', () => {
         const two: Config = { ...build, inserters: [build.inserters[0], { ...build.inserters[0], id: 2, ...position(9.5) }] };
@@ -290,7 +307,7 @@ describe('an inserter that the blueprint gives no combinator', () => {
         show(page([clockOf({ install: undefined })]));
         expect(bars()).toEqual(['On (window 0–9), ticks 0–9']);
         expect(laneMarks(120)).toEqual([[0, 25, 120]]);
-        expect(lineAt(30)).toBe('On at tick 30: none');
+        expect(lineAt(30)).toBe('Tick 30 · 0 enabled');
         expect(document.body.textContent).not.toContain('Not on the clock');
     });
 });
@@ -301,6 +318,17 @@ describe('mining drills in the enabled entities', () => {
         fireEvent.change(screen.getByLabelText('Tick'), { target: { value: String(tick) } });
         return [text('[data-on-now]'), text('[data-build-dock] div div span'), document.querySelectorAll('[data-build-dock] [data-on]').length];
     };
+    it('reveals inserter and drill IDs on hover without listing them in the summary', async () => {
+        const { user } = show(page([clock], { config: with_drill }));
+        fireEvent.change(screen.getByLabelText('Tick'), { target: { value: '7' } });
+        const summary = screen.getByText('2 enabled').closest<HTMLElement>('[tabindex]')!;
+        expect(summary.tabIndex).toBe(0);
+        expect(summary.textContent).not.toContain('Inserters');
+        await user.hover(summary);
+        expect((await screen.findByRole('tooltip')).textContent).toContain('Inserters 1, drill 1');
+        await user.unhover(summary);
+        await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+    });
     it('counts drill 1 apart from inserter 1 in the profile, the line, the next changes and the build', () => {
         pageWidth(1920);
         vi.stubGlobal('ResizeObserver', class {
@@ -319,10 +347,10 @@ describe('mining drills in the enabled entities', () => {
         expect(titles).toEqual([
             'Tick 0 · Inserters 1', 'Tick 5 · Inserters 1, drill 1', 'Tick 10 · Drill 1', 'Tick 20 · None enabled']);
         for (const change of [/5t.*On · Drill 1$/, /10t.*Off · Inserters 1$/, /20t.*Off · Drill 1$/]) expect(screen.getByRole('button', { name: change })).toBeTruthy();
-        expect(at(7)).toEqual(['On at tick 7: Inserters 1, drill 1', '2 on', 2]);
-        expect(at(15)).toEqual(['On at tick 15: Drill 1', '1 on', 1]);
+        expect(at(7)).toEqual(['Tick 7 · 2 enabled', '2 on', 2]);
+        expect(at(15)).toEqual(['Tick 15 · 1 enabled', '1 on', 1]);
         expect(document.querySelector('[data-build-dock] [data-box-number-bg][data-on]')).not.toBeNull();
-        expect(at(30)).toEqual(['On at tick 30: none', '0 on', 0]);
+        expect(at(30)).toEqual(['Tick 30 · 0 enabled', '0 on', 0]);
     });
     it('keeps the texts of a clock with no drill', () => {
         pageWidth(1920);
@@ -522,9 +550,11 @@ it('renders a workspace-supplied check action in the selected clock header contr
         expect(within(controls).getByRole('button', { name: 'Run longer check' })).toBeTruthy();
         expect(header.querySelector('details')).toBeNull();
         const row = screen.getByRole('option');
-        if (entry.outcome.answer === 'holds') {
+        expect(screen.queryByText('All checks passed')).toBeNull();
+        if (entry.outcome.answer === 'holds' || entry.outcome.answer === 'unchecked') {
             expect(row.textContent).not.toContain(entry.rail);
-            expect(row.getAttribute('aria-label')).toContain('passed longer stability check');
+            if (entry.outcome.answer === 'holds') expect(row.getAttribute('aria-label')).toContain('passed longer stability check');
+            else expect(row.getAttribute('aria-label')).not.toContain('longer stability check not run');
             expect(within(header).getByText('Stable')).toBeTruthy();
             expect(header.textContent).not.toContain(entry.header);
             fireEvent.click(within(controls).getByRole('button', { name: 'Diagnostics' }));
@@ -534,7 +564,6 @@ it('renders a workspace-supplied check action in the selected clock header contr
         } else {
             expect(header.textContent).toContain(entry.header);
             expect(row.textContent).toContain(entry.rail);
-            expect(screen.queryByText('All checks passed')).toBeNull();
         }
         unmount();
     }

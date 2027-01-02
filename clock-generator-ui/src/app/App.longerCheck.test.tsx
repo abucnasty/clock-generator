@@ -373,7 +373,7 @@ describe('manual longer stability check on the results page', () => {
         expect(within(header()).getByRole('status').textContent).toContain('Checking');
         await user.click(within(header()).getByRole('button', { name: /Stop/i }));
         expect(pending_manual_checks[0].terminated()).toBe(true);
-        expect(header().querySelector('[data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('unchecked');
+        expect(header().querySelector('[data-longer-check-status]')).toBeNull();
 
         // Run again and pass -> Euclidean Swings qualifies as Recommended under Prism.
         await user.click(within(header()).getByRole('button', { name: 'Run longer check' }));
@@ -469,7 +469,7 @@ describe('manual longer stability check on the results page', () => {
             cancelled_check.sendRaw({ type: 'longer-check-completed', requestId: cancelled_check.request.requestId, check: { answer: 'holds' } });
         });
         await chooseModel(user, 'Prism 1.0 (experimental)');
-        expect(header().querySelector('[data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('unchecked');
+        expect(within(header()).getByRole('button', { name: 'Run longer check' })).toBeTruthy();
         expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).not.toContain('Recommended');
 
         // Run check and return no answer: shown distinctly and never recommended under Prism.
@@ -532,14 +532,14 @@ describe('manual longer stability check on the results page', () => {
         await act(async () => {
             active_check.sendRaw({ type: 'longer-check-completed', requestId: active_check.request.requestId, check: { answer: 'holds' } });
         });
-        expect(header().querySelector('[data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('unchecked');
+        expect(within(header()).getByRole('button', { name: 'Run longer check' })).toBeTruthy();
 
         // Cancel validation: Checking is not stuck, Run longer check is enabled again, and the clock remains unchecked.
         await user2.click(screen.getByRole('button', { name: /^Cancel$/ }));
         await waitFor(() => expect(screen.getByRole('button', { name: /^Generate$/ })).toBeTruthy());
         expect(within(header()).queryByRole('status')).toBeNull();
         expect(within(header()).getByRole('button', { name: 'Run longer check' }).hasAttribute('disabled')).toBe(false);
-        expect(header().querySelector('[data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('unchecked');
+        expect(within(header()).getByRole('button', { name: 'Run longer check' })).toBeTruthy();
     });
 
     it('keeps cost comparison, explicit selection, Copy bytes, and manual longer checks aligned across reranking and reload with zero worker work from opening costs', async () => {
@@ -725,7 +725,7 @@ describe('manual longer stability check on the results page', () => {
 
         // Switch back to Results while still edited: clock is unchecked and Run longer check is disabled while stale.
         await user.click(screen.getByRole('button', { name: /^Results$/ }));
-        expect(header().querySelector('[data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('unchecked');
+        expect(header().querySelector('[data-longer-check-status]')).toBeNull();
         expect(within(header()).getByRole('button', { name: 'Run longer check' }).hasAttribute('disabled')).toBe(true);
 
         // Undo the edit by restoring target rate to 1: clock stays unchecked and Run longer check becomes enabled again.
@@ -733,7 +733,7 @@ describe('manual longer stability check on the results page', () => {
         await user.clear(rate_input);
         await user.type(rate_input, '1');
         await user.click(screen.getByRole('button', { name: /^Results$/ }));
-        expect(header().querySelector('[data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('unchecked');
+        expect(header().querySelector('[data-longer-check-status]')).toBeNull();
         expect(within(header()).getByRole('button', { name: 'Run longer check' }).hasAttribute('disabled')).toBe(false);
 
         // Reload from IndexedDB: saved clock is still unchecked.
@@ -742,6 +742,7 @@ describe('manual longer stability check on the results page', () => {
         await waitFor(() => expect(screen.getByRole('button', { name: /^Copy blueprint$/ })).toBeTruthy());
         await user2.click(screen.getByRole('button', { name: /^Results$/ }));
         await chooseModel(user2, 'Prism 1.0 (experimental)');
-        expect(header().querySelector('[data-longer-check-status]')?.getAttribute('data-longer-check-status')).toBe('unchecked');
+        await user2.click(within(header()).getByRole('button', { name: 'Diagnostics' }));
+        expect(screen.getByRole('dialog').textContent).toContain('Longer check: not checked');
     });
 });

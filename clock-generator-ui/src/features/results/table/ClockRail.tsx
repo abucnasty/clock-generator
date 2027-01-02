@@ -250,7 +250,6 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
         const signals = perMinute(alternative.assessment.signals_per_minute);
         const estimate = is_prism ? prismEstimateText(alternative) : null;
         const longer = longerCheckDisplayOf(alternative);
-        const show_check = longer && longer.kind !== 'passed';
         const uncertain = is_prism ? prismUncertaintyDisplayOf(uncertainty, index) : null;
         const metric_aria = is_prism
             ? prismEstimateAriaText(alternative)
@@ -265,7 +264,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
                 status.text,
                 `${rateVerbs(alternative.counts).third} ${rate}`,
                 metric_aria,
-                longer?.aria_text,
+                longer?.kind === 'unchecked' ? null : longer?.aria_text,
                 uncertain?.aria_text,
                 other ? 'shown as the other clock' : null,
             ].filter(Boolean).join('; ')}
@@ -359,10 +358,10 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
                 )}
             </Box>
 
-            {show_check && <Box data-rail-longer-check={longer.kind} title={longer.detail} sx={{
+            {longer?.attention && <Box data-rail-longer-check={longer.kind} title={longer.detail} sx={{
                 mt: compact ? 0.25 : 0.4, fontSize: 11.5, lineHeight: 1.35, color: LONGER_CHECK_TONE[longer.kind],
             }}>
-                {longer.rail_label}
+                {longer.header_label}
             </Box>}
 
             {/* Full-width timing waveform preview */}

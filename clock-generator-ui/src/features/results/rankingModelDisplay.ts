@@ -85,7 +85,8 @@ export const LONGER_CHECK_TONE: Record<LongerCheckStatusKind, string> = {
 
 export interface LongerCheckDisplay {
     kind: LongerCheckStatusKind;
-    rail_label: string;
+    /** Keep inconclusive and failed checks visible in the list and header. */
+    attention: boolean;
     header_label: string;
     detail: string;
     aria_text: string;
@@ -101,7 +102,7 @@ export function longerCheckDisplayOf(
         case 'holds':
             return {
                 kind: 'passed',
-                rail_label: 'Longer check: passed',
+                attention: false,
                 header_label: 'Longer check: passed',
                 detail: 'Passed the longer stability check.',
                 aria_text: 'passed longer stability check',
@@ -109,7 +110,7 @@ export function longerCheckDisplayOf(
         case 'falls_short':
             return {
                 kind: 'unstable',
-                rail_label: 'Longer check: unstable',
+                attention: true,
                 header_label: 'Longer check: unstable',
                 detail: 'Fell short in the longer stability check.',
                 aria_text: 'unstable in longer stability check',
@@ -117,7 +118,7 @@ export function longerCheckDisplayOf(
         case 'none':
             return {
                 kind: 'no-answer',
-                rail_label: 'Longer check: no answer',
+                attention: true,
                 header_label: 'Longer check: no answer',
                 detail: 'The longer stability check gave no answer.',
                 aria_text: 'longer stability check gave no answer',
@@ -125,7 +126,7 @@ export function longerCheckDisplayOf(
         case 'unchecked':
             return {
                 kind: 'unchecked',
-                rail_label: 'Not checked',
+                attention: false,
                 header_label: 'Longer check: not checked',
                 detail: 'Longer stability check not run.',
                 aria_text: 'longer stability check not run',

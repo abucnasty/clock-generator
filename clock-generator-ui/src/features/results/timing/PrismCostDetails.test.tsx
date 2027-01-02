@@ -563,10 +563,11 @@ describe('Prism cost details and uncertainty explanation', () => {
         await user.click(screen.getByRole('combobox', { name: 'Ranking model' }));
         await user.click(screen.getByRole('option', { name: /Prism 1\.0 \(experimental\)/ }));
 
-        expect(document.querySelector('[data-longer-check-status="unchecked"]')?.textContent).toContain('Longer check: not checked');
+        expect(document.querySelector('[data-longer-check-status="unchecked"]')).toBeNull();
         await user.click(screen.getByRole('button', { name: 'Copy current' }));
         expect(copied.at(-1)).toBe('bp-prism-first');
         const costs = await openCosts(user);
+        expect(screen.getByRole('dialog').textContent).toContain('Longer check: not checked');
         expect(document.querySelector('[data-prism-uncertainty-reasons]')?.textContent).toContain('Wakeups at a belt');
         expect(costs.textContent).toContain('142.95');
         expect(costs.textContent).toContain('169.1');

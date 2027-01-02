@@ -630,23 +630,23 @@ describe('LayoutReplay in TimingResults', () => {
         fireEvent.click(document.querySelector('[data-play]')!);
         act(() => flushFrames(500, 1));
         expect(document.querySelector('[data-play]')?.textContent).toBe('Pause');
-        expect(document.querySelector('[data-on-now]')?.textContent).toContain('On at tick 30');
+        expect(document.querySelector('[data-on-now]')?.textContent).toContain('Tick 30');
 
         // Switch between non-replay views (Windows -> Activity -> Flow replay) -> stays playing and keeps tick
         fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
         expect(document.querySelector('[data-play]')?.textContent).toBe('Pause');
-        expect(document.querySelector('[data-on-now]')?.textContent).toContain('On at tick 30');
+        expect(document.querySelector('[data-on-now]')?.textContent).toContain('Tick 30');
 
         fireEvent.click(screen.getByRole('button', { name: 'Flow replay' }));
         expect(document.querySelector('[data-play]')?.textContent).toBe('Pause');
-        expect(document.querySelector('[data-on-now]')?.textContent).toContain('On at tick 30');
+        expect(document.querySelector('[data-on-now]')?.textContent).toContain('Tick 30');
 
         // Switch to another clock while playing -> stays playing and keeps tick
         view.rerender(<TimingResults active alternatives={[clock_a, clock_b]} selected_index={1}
             onSelect={i => { selected = i; }} recommended_index={0}
             config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />);
         expect(document.querySelector('[data-play]')?.textContent).toBe('Pause');
-        expect(document.querySelector('[data-on-now]')?.textContent).toContain('On at tick 30');
+        expect(document.querySelector('[data-on-now]')?.textContent).toContain('Tick 30');
     });
 
     it('commits the live tick and pauses when leaving Layout replay by view switch or tab switch, and does not auto-start on return', async () => {
@@ -658,7 +658,7 @@ describe('LayoutReplay in TimingResults', () => {
         act(() => { flushFrames(0, 1); flushFrames(500, 1); });
         expect(document.querySelector('[data-replay-live-tick]')?.textContent).toBe('30');
         fireEvent.click(screen.getByRole('button', { name: 'Enable windows' }));
-        expect(document.querySelector('[data-on-now]')?.textContent).toContain('On at tick 30');
+        expect(document.querySelector('[data-on-now]')?.textContent).toContain('Tick 30');
         expect(document.querySelector('[data-play]')?.textContent).toBe('Play');
 
         // Returning to Layout replay stays paused at tick 30
@@ -787,7 +787,7 @@ describe('LayoutReplay in TimingResults', () => {
         // 10. Switching view to Enable windows commits the shown tick and stays paused on return
         playToShownWithGap();
         fireEvent.click(screen.getByRole('button', { name: 'Enable windows' }));
-        expect(document.querySelector('[data-on-now]')?.textContent).toContain(`On at tick ${expected_shown}`);
+        expect(document.querySelector('[data-on-now]')?.textContent).toContain(`Tick ${expected_shown}`);
         expect(document.querySelector('[data-play]')?.textContent).toBe('Play');
         fireEvent.click(screen.getByRole('button', { name: 'Layout replay' }));
         expect(shownInput()).toBe(expected_shown);

@@ -82,7 +82,7 @@ describe("a run's saved inserters", () => {
             inserterClocks: { 'inserter:2': { kind, modulus: 7, own_clock: true, window: { start: 3, end: 4 } } } });
         const texts: string[] = [];
         for (let tick = 0; tick < 12; tick++) {
-            texts.push(document.querySelector('[data-on-now]')!.textContent!.replace(/^On at tick \d+: /, ''));
+            texts.push(document.querySelector('[data-enabled-summary]')!.getAttribute('title')!);
             await user.keyboard('{ArrowRight}');
         }
         expect(texts.flatMap((text, tick) => text === 'Inserters 2, 9' ? [tick] : [])).toEqual([3, 4, 10, 11]);
@@ -107,7 +107,7 @@ describe("a run's saved inserters", () => {
         for (const tick of checked) {
             moveRight(tick - at);
             at = tick;
-            on.set(tick, document.querySelector('[data-on-now]')!.textContent!.split(' · ')[1]);
+            on.set(tick, document.querySelectorAll('[data-enabled-summary]')[1].getAttribute('title')!);
         }
         const ticksWith = (inserter: string) => checked.filter(tick => new RegExp(`Inserters .*\\b${inserter}\\b`).test(on.get(tick)!));
         expect(ticksWith('2')).toEqual([0, 1, 9, 120, 129]);
