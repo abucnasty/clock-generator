@@ -500,6 +500,47 @@ describe('a good text that another tab saves over the open build', () => {
         expect(copies('mine')).toBe(5);
     });
 
+    it.each([true, false])('is not taken for the text before it when the reader refuses that one (told: %s)', async told => {
+        save({ mine: layoutText() });
+        const page = await open();
+        const answer = await savesUnanswered(KINDS[READER_REFUSES]);
+        await edit(page, 3);
+        await otherTab('mine', theirs, told);
+        await answer();
+        expect(savedText('mine')).toBe(theirs);
+        expect(listedIds()).toEqual(['mine']);
+        expect(library(page).current_id).toBe('mine');
+        expect(library(page).isEditHeld()).toBe(true);
+    });
+
+    it('that was deleted before an edit that did not fit is not brought back once there is room, when the page had not told of it', async () => {
+        save({ mine: layoutText(), kept: form_text });
+        const page = await open();
+        storage_state = 'full';
+        await deletes('mine', false);
+        await edit(page, 3);
+        storage_state = 'with room';
+        act(() => { expect(library(page).removeRefused('kept')).not.toBeNull(); });
+        await settle();
+        expect(savedText('mine')).toBeNull();
+        expect(library(page).banner.kind).toBe('deleted');
+        await edit(page, 5);
+        expect(copies('mine')).toBe(5);
+    });
+
+    it('is not held against an edit that waited in another build on the same text', async () => {
+        save({ mine: layoutText(), other: layoutText(2) });
+        const page = await open();
+        await savesUnanswered(theirs);
+        await edit(page, 3);
+        await act(async () => { await library(page).deleteBuild(); });
+        expect(library(page).current_id).toBe('other');
+        await otherTab('other', theirs);
+        expect(library(page).banner).toMatchObject({ kind: 'conflict', stored_text: theirs });
+        expect(library(page).isEditHeld()).toBe(false);
+        expect(savedText('other')).toBe(theirs);
+    });
+
     it('that was deleted since is not brought back by the answer, and the page says that it is deleted', async () => {
         save({ mine: layoutText() });
         const page = await open();
