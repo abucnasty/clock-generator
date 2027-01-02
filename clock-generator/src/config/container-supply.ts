@@ -161,12 +161,12 @@ export function unsourcedContainers(
     containers: ReadonlyMap<number, SupplyContainer>,
     moves: readonly SupplyMove[],
     spoilOf?: (name: string) => string | undefined,
+    held: Map<number, ItemSet | null> = new Map(),
 ): UnsourcedContainer[] {
     const expand = (items: Iterable<ItemRef>): ItemSet =>
         new ItemSet(spoilOf ? withSpoilResults([...items], spoilOf) : items);
     const sourced = new Set<number>();
     // Known items reaching each sourced container; null means at least one incoming source has unknown items.
-    const held = new Map<number, ItemSet | null>();
     for (const [id, { supply }] of containers) {
         if (supply.kind === "itself") {
             sourced.add(id);

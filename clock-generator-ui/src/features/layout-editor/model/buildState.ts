@@ -2,7 +2,7 @@ import { entityLabel, isBlockingQuestion, isItemRef, itemLabel as defaultItemLab
 import type { ImportNote, LayoutBuildRead, TargetRefusal } from 'clock-generator/browser';
 import type { OpenLayout } from '@/utils/configForm/formData';
 import type { BuildValidationIssue } from '@/utils/buildValidation';
-import { chestLabel } from '@/utils/entityLabel';
+import { chestLabel, nameInSentence } from '@/utils/entityLabel';
 import type { FocusTarget, Problem } from '@/utils/firstProblem';
 import { layoutTakesSetpoint } from '@/utils/configForm/layoutForm';
 import { BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS, pasteCauseName, questionText } from '@/utils/blueprintPaste';
@@ -231,6 +231,7 @@ interface BlockingSource {
     shownNumber: (entity_number: number) => number;
     machineName: (entity_number: number) => string;
     chestName: (entity_number: number) => string;
+    sourceName: (entity_number: number) => string;
     entityNumberOf: (issue: BuildStateValidationItem) => number | null;
     setpoint: Parameters<typeof layoutTakesSetpoint>[0] & { item: unknown; counts?: TargetCounts };
     validation_problems: readonly BuildStateValidationItem[];
@@ -357,13 +358,14 @@ function blockingStateFrom(source: BlockingSource): BuildState {
             ...(live && { mention_name: name }),
         });
     }
-    for (const { entity_number, kind, reason } of source.blockers.unsourced_chests) {
+    for (const { entity_number, kind, reason, source_entity } of source.blockers.unsourced_chests) {
         const live = source.hasEntity(entity_number);
         const name = source.chestName(entity_number);
+        const source_name = source_entity === undefined ? undefined : source.sourceName(source_entity);
         add({
             key: `unsourced:${entity_number}`,
             kind: 'problem',
-            text: IMPORT_CAUSE_WORDS.unsourcedChest(name, kind, reason),
+            text: IMPORT_CAUSE_WORDS.unsourcedChest(name, kind, reason, source_name),
             target: live ? { kind: 'layout-entity', entity_number } : null,
             entity_number: live ? entity_number : null,
             ...(live && { mention_name: name }),
@@ -534,7 +536,7 @@ export function buildStateOf(
             is_empty: false, read_state: 'failed', read_error: `The build could not be read: ${read.message}`, read_ready: false,
             notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], unsourced_chests: [], paste_causes: [], stated_contradictions: [] },
             has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false, product_problem: null, needs_product: false,
-            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', chestName: () => 'the chest', entityNumberOf: () => null,
+            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', chestName: () => 'the chest', sourceName: () => 'its source', entityNumberOf: () => null,
             setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel, names: options.names ?? NO_NAMES,
         });
         return options.reading ? { kind: 'reading', previous: failed.kind === 'problems' ? failed.problems : [] } : failed;
@@ -544,7 +546,7 @@ export function buildStateOf(
             is_empty: false, read_state: 'refused', read_error: read.reason, read_ready: false,
             notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], unsourced_chests: [], paste_causes: [], stated_contradictions: [] },
             has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false, product_problem: null, needs_product: false,
-            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', chestName: () => 'the chest', entityNumberOf: () => null,
+            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', chestName: () => 'the chest', sourceName: () => 'its source', entityNumberOf: () => null,
             setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel, names: options.names ?? NO_NAMES,
         });
         return options.reading ? { kind: 'reading', previous: refused.kind === 'problems' ? refused.problems : [] } : refused;
@@ -554,7 +556,7 @@ export function buildStateOf(
             is_empty: false, read_state: 'problem', read_error: BLUEPRINT_PROMPTS[read.problem].text, read_ready: false,
             notes: [], questions: [], blockers: { missing_circuit_recipes: [], requester_blockers: [], silo_blockers: [], unsourced_chests: [], paste_causes: [], stated_contradictions: [] },
             has_machines_in_read: false, has_machine_entity: false, has_chosen_section: false, product_problem: null, needs_product: false,
-            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', chestName: () => 'the chest', entityNumberOf: () => null,
+            hasEntity: () => false, shownNumber: n => n, machineName: () => 'the machine', chestName: () => 'the chest', sourceName: () => 'its source', entityNumberOf: () => null,
             setpoint, validation_problems: [], itemLabel: options.itemLabel ?? defaultLabel, names: options.names ?? NO_NAMES,
         });
         return options.reading ? { kind: 'reading', previous: problem.kind === 'problems' ? problem.problems : [] } : problem;
@@ -602,6 +604,18 @@ export function buildStateOf(
             const prototype = build.entities.find(entity => entity.entity_number === entity_number)?.prototype
                 ?? read.build.entities.find(entity => entity.entity_number === entity_number)?.name;
             return prototype === 'infinity-chest' ? `Infinity chest ${id}` : chestLabel({ id, type: prototype });
+        },
+        sourceName: entity_number => {
+            const prototype = build.entities.find(entity => entity.entity_number === entity_number)?.prototype
+                ?? read.build.entities.find(entity => entity.entity_number === entity_number)?.name;
+            if (read.numbers.chests[entity_number] !== undefined) {
+                const id = read.numbers.chests[entity_number];
+                return prototype === 'infinity-chest' ? `Infinity chest ${id}` : chestLabel({ id, type: prototype });
+            }
+            if (read.numbers.machines[entity_number] !== undefined) return entityLabel('machine', read.numbers.machines[entity_number]);
+            if (read.numbers.drills[entity_number] !== undefined) return entityLabel('drill', read.numbers.drills[entity_number]);
+            if (read.numbers.belts[entity_number] !== undefined) return entityLabel('belt', read.numbers.belts[entity_number]);
+            return prototype === undefined ? 'its source' : `the ${nameInSentence((options.itemLabel ?? defaultLabel)(prototype))}`;
         },
         entityNumberOf: issue => entityNumberOfValidation(issue, read, options.entities, options.all_validation_issues),
         setpoint,
@@ -655,6 +669,14 @@ export function buildStateFromFacts({
             const entity = entityOf(entity_number);
             const id = entity?.id ?? entity_number;
             return entity?.prototype === 'infinity-chest' ? `Infinity chest ${id}` : chestLabel({ id, type: entity?.prototype });
+        },
+        sourceName: entity_number => {
+            const entity = entityOf(entity_number);
+            if (entity === null) return 'its source';
+            if (entity.kind === 'chest' && entity.id !== null) {
+                return entity.prototype === 'infinity-chest' ? `Infinity chest ${entity.id}` : chestLabel({ id: entity.id, type: entity.prototype });
+            }
+            return entity.label ?? `the ${nameInSentence(itemLabel(entity.prototype))}`;
         },
         entityNumberOf: issue => entityNumberOfValidation(issue, null, entities, validation_issues),
         setpoint: {

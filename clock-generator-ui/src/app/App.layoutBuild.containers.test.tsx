@@ -1910,3 +1910,75 @@ it('shows exact rocket-silo continuous-removal text and closed-slots text in Lay
     await selectEntity(barZeroNow, 1);
     expect(document.querySelector('[data-unsupplied-chest]')?.textContent).toMatch(/all of its slots are closed/i);
 });
+
+it('shows the real reason in Layout view when a chest is filled only by an unsimulated or unknown source', async () => {
+    const only = (name: string) => ({
+        use_filters: true,
+        filter_mode: 'whitelist' as const,
+        filters: [{ index: 1, name, quality: 'normal', comparator: '=' }],
+    });
+    // Two-item steel chest (entity 5, Chest 3) -> filtered inserter -> steel chest (entity 7, Chest 4) -> belt -> machine.
+    const two_item_build = makeBuild([
+        at('infinity-chest', -2.5, -0.5, { infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }] } }), // 1 (Chest 1)
+        at('stack-inserter', -2.5, 0.5, { direction: 0 }), // 2
+        at('infinity-chest', -2.5, 3.5, { infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: 'copper-plate', quality: 'normal', count: 100, mode: 'at-least' }] } }), // 3 (Chest 2)
+        at('stack-inserter', -2.5, 2.5, { direction: 8 }), // 4
+        at('steel-chest', -2.5, 1.5), // 5 (Chest 3, two items -> not simulated)
+        at('stack-inserter', -1.5, 1.5, { direction: 12, ...only('iron-plate') }), // 6
+        at('steel-chest', -0.5, 1.5), // 7 (Chest 4, emptied)
+        at('stack-inserter', 0.5, 1.5, { direction: 12, ...only('iron-plate') }), // 8
+        at('turbo-transport-belt', 1.5, 3.5, { direction: 0 }), // 9
+        at('turbo-transport-belt', 1.5, 2.5, { direction: 0 }), // 10
+        at('turbo-transport-belt', 1.5, 1.5, { direction: 0 }), // 11
+        at('turbo-transport-belt', 1.5, 0.5, { direction: 0 }), // 12
+        at('turbo-transport-belt', 1.5, -0.5, { direction: 0 }), // 13
+        at('stack-inserter', 2.5, 1.5, { direction: 12 }), // 14
+        at('assembling-machine-3', 4.5, 1.5), // 15
+        at('stack-inserter', 6.5, 1.5, { direction: 12 }), // 16
+        at('infinity-chest', 7.5, 1.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }), // 17
+    ], setValues([15], { recipe: 'iron-gear-wheel' }));
+    const twoItemNow = await openBuild({
+        ...two_item_build,
+        setpoint: { ...two_item_build.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
+    });
+    expect(twoItemNow().build_state.kind).toBe('problems');
+    expect(document.body.textContent).toMatch(/Chest 4 is emptied, and Chest 3 is not simulated\. Use an infinity chest that supplies its item\./);
+    await selectEntity(twoItemNow, 7);
+    expect(document.querySelector('[data-unsupplied-chest]')?.textContent).toMatch(/Inserters take from it, and Chest 3 is not simulated\. Use an infinity chest that supplies its item\./);
+
+    cleanup();
+    (EDITOR_PARTS as EditorPart[]).length = own_parts;
+    localStorage.clear();
+    sessionStorage.clear();
+
+    // Unknown source (agricultural tower) -> inserter -> steel chest (entity 2, Chest 1) -> belt -> machine.
+    const tower_placed = makeBuild([
+        at('stack-inserter', -0.5, 1.5, { direction: 12 }), // 1
+        at('steel-chest', 0.5, 1.5), // 2 (Chest 1)
+        at('stack-inserter', 1.5, 1.5, { direction: 12, ...only('iron-plate') }), // 3
+        at('turbo-transport-belt', 2.5, 3.5, { direction: 0 }), // 4
+        at('turbo-transport-belt', 2.5, 2.5, { direction: 0 }), // 5
+        at('turbo-transport-belt', 2.5, 1.5, { direction: 0 }), // 6
+        at('turbo-transport-belt', 2.5, 0.5, { direction: 0 }), // 7
+        at('turbo-transport-belt', 2.5, -0.5, { direction: 0 }), // 8
+        at('stack-inserter', 3.5, 1.5, { direction: 12 }), // 9
+        at('assembling-machine-3', 5.5, 1.5), // 10
+        at('stack-inserter', 7.5, 1.5, { direction: 12 }), // 11
+        at('infinity-chest', 8.5, 1.5, { infinity_settings: { remove_unfiltered_items: true, filters: [] } }), // 12
+    ], setValues([10], { recipe: 'iron-gear-wheel' }));
+    const tower_build: LayoutBuild = {
+        ...tower_placed,
+        entities: [
+            { kind: 'other', entity_number: 99, prototype: 'agricultural-tower', position: { x: -2.5, y: 1.5 }, direction: 0 },
+            ...tower_placed.entities,
+        ],
+    };
+    const towerNow = await openBuild({
+        ...tower_build,
+        setpoint: { ...tower_build.setpoint, item: itemRef('iron-gear-wheel'), items_per_second: 1, copies: 1 },
+    });
+    expect(towerNow().build_state.kind).toBe('problems');
+    expect(document.body.textContent).toMatch(/Chest 1 is emptied, and an inserter fills it from something the clock generator does not know\. Use an infinity chest that supplies its item\./);
+    await selectEntity(towerNow, 2);
+    expect(document.querySelector('[data-unsupplied-chest]')?.textContent).toMatch(/Inserters take from it, and an inserter fills it from something the clock generator does not know\. Use an infinity chest that supplies its item\./);
+});

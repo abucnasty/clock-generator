@@ -598,6 +598,7 @@ export interface UnsourcedChest {
     entity_number: number;
     kind: "sourced" | "nothing";
     reason?: ContainerSupplyReason;
+    source_entity?: number;
 }
 
 export type RequesterBlocker = { entity_number: number } & (

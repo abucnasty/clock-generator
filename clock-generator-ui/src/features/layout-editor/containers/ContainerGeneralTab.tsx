@@ -17,6 +17,7 @@ import {
     isRocketSilo,
     type InfinityChestFormData,
 } from '@/utils/configForm/formData';
+import { chestLabel, nameInSentence } from '@/utils/entityLabel';
 import { shownSlotFilter } from '@/utils/containerSlotFilters';
 import { formatNumberText } from '@/utils/numberText';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
@@ -416,8 +417,18 @@ export function ContainerGeneralTab({ entity }: { entity: EditorEntity }) {
     return entity.kind === 'chest' ? <ChestGeneralBody entity={entity} /> : null;
 }
 
+function sourceNameOf(source_entity: EditorEntity | undefined, itemLabel: (item: string) => string): string {
+    if (source_entity === undefined) return 'its source';
+    if (source_entity.kind === 'chest' && source_entity.id !== null) {
+        return source_entity.prototype === 'infinity-chest'
+            ? `Infinity chest ${source_entity.id}`
+            : chestLabel({ id: source_entity.id, type: source_entity.prototype });
+    }
+    return source_entity.label ?? `the ${nameInSentence(itemLabel(source_entity.prototype))}`;
+}
+
 function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
-    const { build, edit, edit_data, facts, view } = useBuildEditor();
+    const { build, edit, edit_data, entities, facts, view } = useBuildEditor();
     const { item_names_composite } = useConfigurationState();
     const { itemLabel } = useGameNames();
     const stack_sizes = useItemStackSizes();
@@ -469,11 +480,18 @@ function ChestGeneralBody({ entity }: { entity: ChestEntity }) {
     const can_requester = canSwitchToRequester(entity.prototype);
     const can_infinity = canSwitchToInfinity(entity.prototype);
     const has_at_most_rows = infinity_rows?.rows.some(entry => entry.mode === 'at-most') === true;
+    const source_name = unsourced_chest?.source_entity === undefined
+        ? 'its source'
+        : sourceNameOf(entities.find(entry => entry.entity_number === unsourced_chest.source_entity), itemLabel);
     const unsupplied_text = unsourced_chest?.reason === 'closed-slots'
         ? 'Inserters take from it, but all of its slots are closed so nothing can enter it. Open at least one slot, or remove the inserter that empties it.'
         : unsourced_chest?.reason === 'slots-reject'
             ? 'Inserters take from it, and its open slots accept nothing that is brought. Open a slot or change its slot filters, or remove the inserter that empties it.'
-            : is_loader_fed
+            : unsourced_chest?.reason === 'unsimulated-source'
+                ? `Inserters take from it, and ${source_name} is not simulated. Use an infinity chest that supplies its item.`
+                : unsourced_chest?.reason === 'unknown-source'
+                    ? 'Inserters take from it, and an inserter fills it from something the clock generator does not know. Use an infinity chest that supplies its item.'
+                    : is_loader_fed
                 ? (can_infinity
                     ? 'A loader fills this chest, which is not modelled as a supply in the clock. Replace the loader with an incoming inserter, drill, or recycler, or change Type to an infinity chest with stock above 0.'
                     : 'A loader fills this chest, which is not modelled as a supply in the clock. Replace the loader with an incoming inserter, drill, or recycler.')

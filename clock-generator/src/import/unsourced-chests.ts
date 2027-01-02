@@ -35,6 +35,9 @@ interface UnsourcedChestsInput {
     omitted_supply_chests: ReadonlySet<number>;
     stated_empty_lines: ReadonlySet<number>;
     line_of_piece: ReadonlyMap<number, number>;
+    left_out_inserters: readonly { entity_number: number; end: "pickup" | "drop" }[];
+    held_inserters: ReadonlySet<number>;
+    pickup_at_no_slots: ReadonlySet<number>;
     data: FactorioData;
 }
 
@@ -129,7 +132,8 @@ function placedContainerSupply(
 export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_chests?: UnsourcedChest[] } {
     const {
         world, geometry, entity_of, flows, flows_data, inserter_filters,
-        chest_overrides, throttle_chests, throttle_inserters, omitted_supplies, omitted_supply_chests, stated_empty_lines, line_of_piece, data,
+        chest_overrides, throttle_chests, throttle_inserters, omitted_supplies, omitted_supply_chests,
+        stated_empty_lines, line_of_piece, left_out_inserters, held_inserters, pickup_at_no_slots, data,
     } = input;
 
     const containerSlots = containerSlotsOf(data);
@@ -185,8 +189,50 @@ export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_ches
         return machinePossibleItems(results, ingredients, meta, spoilOf);
     };
 
+    const left_out_pickup = new Set(
+        left_out_inserters
+            .filter(entry => entry.end === "pickup" && !held_inserters.has(entry.entity_number) && !pickup_at_no_slots.has(entry.entity_number))
+            .map(entry => entry.entity_number),
+    );
+    const chest_flow_items = new Map(flows.chests.map(chest => [chest.entity_number, chest.items]));
+    const isLeftOutFiller = (end: BuildGeometry["ends"][number]): boolean => {
+        if (end.sink?.target !== "chest" || !left_out_pickup.has(end.inserter) || omitted_supplies.has(end.inserter) || throttle_inserters.has(end.inserter)) return false;
+        if (end.source === null) return true;
+        if (end.source.target === "belt") return !stated_empty_lines.has(line_of_piece.get(end.source.entity_number) ?? -1);
+        if (end.source.target === "chest") {
+            const entry = containers.get(end.source.entity_number);
+            return entry === undefined || (entry.accepts_any !== false && (chest_flow_items.get(end.source.entity_number)?.length ?? 0) >= 2);
+        }
+        return true;
+    };
+
+    const held = new Map<number, ItemSet | null>();
+    const broughtItems = (end: BuildGeometry["ends"][number], lets?: (item: ItemRef) => boolean, include_chest = false): readonly ItemRef[] | undefined => {
+        if (end.source === null) return undefined;
+        let possible: readonly ItemRef[] | undefined;
+        if (end.source.target === "belt") {
+            const line = line_of_piece.get(end.source.entity_number);
+            if (line === undefined) return undefined;
+            if (stated_empty_lines.has(line)) return [];
+            if (open_belt_lines.has(line)) return undefined;
+            const line_items = items_of_line.get(line);
+            if (line_items !== undefined && line_items.size > 0) possible = withSpoilResults([...line_items], spoilOf);
+        } else if (end.source.target === "machine") {
+            possible = machineProducts(end.source.entity_number);
+        } else if (include_chest) {
+            const source_held = held.get(end.source.entity_number);
+            if (source_held !== undefined && source_held !== null) possible = [...source_held];
+        }
+        return possible === undefined ? undefined : lets ? possible.filter(lets) : possible;
+    };
+
+    const left_out_fillers = new Map<number, BuildGeometry["ends"][number][]>();
     const moves: SupplyMove[] = [
         ...geometry.ends.flatMap((end): SupplyMove[] => {
+            if (isLeftOutFiller(end)) {
+                left_out_fillers.set(end.sink!.entity_number, [...(left_out_fillers.get(end.sink!.entity_number) ?? []), end]);
+                return [];
+            }
             if (end.source === null || end.sink === null) return [];
             if (omitted_supplies.has(end.inserter) || throttle_inserters.has(end.inserter)) return [];
 
@@ -194,25 +240,7 @@ export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_ches
             const to = end.sink.target === "chest" ? end.sink.entity_number : null;
             const filter = inserter_filters.get(end.inserter);
             const lets = filter !== undefined ? (item: ItemRef) => filterLetsThrough(filter, item) : undefined;
-            let items: readonly ItemRef[] | undefined;
-
-            if (end.source.target === "belt") {
-                const line = line_of_piece.get(end.source.entity_number);
-                if (line !== undefined) {
-                    if (stated_empty_lines.has(line)) {
-                        items = [];
-                    } else if (!open_belt_lines.has(line)) {
-                        const line_items = items_of_line.get(line);
-                        if (line_items !== undefined && line_items.size > 0) {
-                            const possible = withSpoilResults([...line_items], spoilOf);
-                            items = lets ? possible.filter(lets) : possible;
-                        }
-                    }
-                }
-            } else if (end.source.target === "machine") {
-                const results = machineProducts(end.source.entity_number);
-                if (results !== undefined) items = lets ? results.filter(lets) : results;
-            }
+            const items = broughtItems(end, lets);
             return [{ from, to, ...(items !== undefined && { items }), ...(lets !== undefined && { lets }) }];
         }),
         ...flows.drills.flatMap((drill): SupplyMove[] =>
@@ -227,11 +255,32 @@ export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_ches
         }),
     ];
 
+    const leftOutReasonOf = (id: number): { reason: ContainerSupplyReason; source_entity?: number } | undefined => {
+        const entry = containers.get(id);
+        const fillers = left_out_fillers.get(id);
+        if (entry?.supply.kind !== "sourced" || fillers === undefined) return undefined;
+        let unknown_source = false;
+        let slots_rejected = false;
+        for (const end of [...fillers].sort((a, b) => byNumber(a.inserter, b.inserter))) {
+            const filter = inserter_filters.get(end.inserter);
+            const items = broughtItems(end, filter ? item => filterLetsThrough(filter, item) : undefined, true);
+            if (items !== undefined && items.length === 0) continue;
+            const check = items ?? (filter !== undefined && !filter.blacklist && filter.items.length > 0 ? filter.items : undefined);
+            if (check !== undefined && !check.some(entry.supply.mayEnter)) {
+                slots_rejected = true;
+                continue;
+            }
+            if (end.source !== null) return { reason: "unsimulated-source", source_entity: end.source.entity_number };
+            unknown_source = true;
+        }
+        return unknown_source ? { reason: "unknown-source" } : slots_rejected ? { reason: "slots-reject" } : undefined;
+    };
+
     const loader_fed = loaderFedChests(world);
     const recycler_target_chests = new Set(
         flows.recyclers.flatMap(recycler => recycler.target?.kind === "chest" ? [recycler.target.entity_number] : []),
     );
-    const found = unsourcedContainers(containers, moves, spoilOf)
+    const found = unsourcedContainers(containers, moves, spoilOf, held)
         .filter(({ id, kind }) => {
             const proto = world.entity(id)?.prototype;
             if (kind === "nothing" && proto === "rocket-silo") return false;
@@ -239,14 +288,16 @@ export function unsourcedChestsOf(input: UnsourcedChestsInput): { unsourced_ches
         })
         .map(({ id, kind, reason }): UnsourcedChest => {
             const proto = world.entity(id)?.prototype;
-            const final_reason: ContainerSupplyReason | undefined = kind === "nothing" && at_most_only.has(id)
-                ? "at-most"
-                : reason
-                    ?? (kind === "sourced" && loader_fed.has(id)
-                        ? "loader"
-                        : kind === "sourced" && proto === "infinity-container"
-                            ? "empty-infinity"
-                            : undefined);
+            if (kind === "nothing" && at_most_only.has(id)) return { entity_number: id, kind, reason: "at-most" };
+            if (reason !== undefined) return { entity_number: id, kind, reason };
+            const left_out = kind === "sourced" ? leftOutReasonOf(id) : undefined;
+            if (left_out !== undefined && left_out.reason !== "slots-reject") {
+                return { entity_number: id, kind, ...left_out };
+            }
+            const final_reason: ContainerSupplyReason | undefined = kind === "sourced" && loader_fed.has(id)
+                ? "loader"
+                : left_out?.reason
+                    ?? (kind === "sourced" && proto === "infinity-container" ? "empty-infinity" : undefined);
             return {
                 entity_number: id,
                 kind,

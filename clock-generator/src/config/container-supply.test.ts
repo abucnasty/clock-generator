@@ -1108,4 +1108,151 @@ describe("import marks unsourced and removing containers as incomplete", () => {
         expect(empty_inf_msg).toContain("Set an item with a count above 0");
         expect(empty_inf_msg).not.toContain("use an infinity chest");
     });
+
+    it("refuses chests filled only by unsimulated or unknown sources in both import and Check, with the real reason", () => {
+        const only = (name: string): Raw => ({
+            use_filters: true,
+            filter_mode: "whitelist",
+            filters: [{ index: 1, name, quality: "normal", comparator: "=" }],
+        });
+        const downstreamBelt = (): RawEntity[] => [
+            arm(10, 1.5, 1.5, only("iron-plate")),
+            ...north(100, 2.5),
+            arm(11, 3.5, 1.5),
+            gearsMachine(5.5),
+            arm(12, 7.5, 1.5),
+            voidSink(52, 8.5),
+        ];
+        const downstreamMachine = (): RawEntity[] => [
+            arm(10, 1.5, 1.5, only("iron-plate")),
+            gearsMachine(3.5),
+            arm(12, 5.5, 1.5),
+            voidSink(52, 6.5),
+        ];
+        const checkBuild = (entities: RawEntity[]) => {
+            const { build, read } = readBlueprint(entities);
+            const cfg = ConfigSchema.parse({
+                setpoint: { item: GEAR, items_per_second: 1, copies: 1 },
+                machines: build.machines,
+                belts: build.belts,
+                chests: build.chests,
+                inserters: build.inserters,
+                ...(build.drills?.length ? { drills: { configs: build.drills } } : {}),
+            });
+            return { build, read, check_problem: unsourcedContainersProblem(cfg) };
+        };
+
+        // Agricultural tower, nuclear reactor, and two-item steel chest — each onto a belt and into a machine.
+        const cases: {
+            label: string;
+            source: RawEntity[];
+            expected: { reason: "unknown-source" | "unsimulated-source"; source_entity?: number };
+            message_re: RegExp;
+        }[] = [
+            {
+                label: "agricultural tower",
+                source: [at(60, "agricultural-tower", -2.5, 1.5), arm(9, -0.5, 1.5)],
+                expected: { reason: "unknown-source" },
+                message_re: /an inserter fills it from something the clock generator does not know\. Use an infinity chest that supplies its item\./,
+            },
+            {
+                label: "nuclear reactor",
+                source: [at(60, "nuclear-reactor", -3.5, 1.5), arm(9, -0.5, 1.5)],
+                expected: { reason: "unknown-source" },
+                message_re: /an inserter fills it from something the clock generator does not know\. Use an infinity chest that supplies its item\./,
+            },
+            {
+                label: "two-item steel chest",
+                source: [
+                    stock(61, -1.5, -0.5, "iron-plate"),
+                    at(62, "stack-inserter", -1.5, 0.5, { direction: 0, quality: "legendary" }),
+                    stock(63, -1.5, 3.5, "copper-plate"),
+                    at(64, "stack-inserter", -1.5, 2.5, { direction: 8, quality: "legendary" }),
+                    at(60, "steel-chest", -1.5, 1.5),
+                    arm(9, -0.5, 1.5, only("iron-plate")),
+                ],
+                expected: { reason: "unsimulated-source", source_entity: 60 },
+                message_re: /Chest 1 is not simulated\. Use an infinity chest that supplies its item\./,
+            },
+        ];
+
+        for (const test_case of cases) {
+            for (const [sink_label, downstream] of [["belt", downstreamBelt()], ["machine", downstreamMachine()]] as const) {
+                const { build, read, check_problem } = checkBuild([
+                    ...test_case.source,
+                    at(50, "steel-chest", 0.5, 1.5),
+                    ...downstream,
+                ]);
+                expect(build.unsourced_chests, `${test_case.label} -> ${sink_label}`).toEqual([
+                    { entity_number: 50, kind: "sourced", ...test_case.expected },
+                ]);
+                expect(read.status, `${test_case.label} -> ${sink_label} read`).toBe("partial");
+                expect(check_problem, `${test_case.label} -> ${sink_label} check`).toMatch(/Chest \d+ is emptied, and nothing in the build puts items into it\./);
+                const msg = containerSupplyMessage("Chest 2", "sourced", test_case.expected.reason, "Chest 1");
+                expect(msg, `${test_case.label} -> ${sink_label} msg`).toMatch(test_case.message_re);
+            }
+        }
+
+        // A chest that also has a real simulated source stays accepted in both import and Check.
+        for (const [label, source] of [
+            ["tower + real source", [at(60, "agricultural-tower", -3.5, 1.5), arm(9, -0.5, 1.5)]],
+            ["two-item chest + real source", cases[2].source],
+        ] as const) {
+            const { build, read, check_problem } = checkBuild([
+                ...source,
+                at(50, "steel-chest", 0.5, 1.5),
+                stock(70, 0.5, -0.5, "iron-plate"),
+                at(71, "stack-inserter", 0.5, 0.5, { direction: 0, quality: "legendary" }),
+                ...downstreamBelt(),
+            ]);
+            expect(build.unsourced_chests, label).toBeUndefined();
+            expect(read.status, `${label} read`).toBe("ready");
+            expect(check_problem, `${label} check`).toBeNull();
+        }
+
+        // More exact messages still win: closed slots and slot-filter rejection beat unsimulated/unknown source.
+        const bar_zero_tower = readBlueprint([
+            at(60, "agricultural-tower", -3.5, 1.5),
+            arm(9, -0.5, 1.5),
+            at(50, "steel-chest", 0.5, 1.5, { bar: 0 }),
+            ...downstreamBelt(),
+        ]);
+        expect(bar_zero_tower.build.unsourced_chests).toEqual([
+            { entity_number: 50, kind: "sourced", reason: "closed-slots" },
+        ]);
+
+        const slots_reject_two_item = readBlueprint([
+            ...cases[2].source,
+            at(50, "car", 0.5, 1.5, {
+                orientation: 0,
+                inventory: {
+                    filters: Array.from({ length: 80 }, (_, i) => ({
+                        index: i + 1,
+                        name: i === 0 ? "copper-plate" : "deconstruction-planner",
+                        quality: "normal",
+                        comparator: "=",
+                    })),
+                },
+            }),
+            ...downstreamBelt(),
+        ]);
+        expect(slots_reject_two_item.build.unsourced_chests).toEqual([
+            { entity_number: 50, kind: "sourced", reason: "slots-reject" },
+        ]);
+
+        // An inserter whose filter excludes everything its unsimulated source can hold could not put anything in anyway.
+        const filtered_out_two_item = readBlueprint([
+            stock(61, -1.5, -0.5, "iron-plate"),
+            at(62, "stack-inserter", -1.5, 0.5, { direction: 0, quality: "legendary" }),
+            stock(63, -1.5, 3.5, "copper-plate"),
+            at(64, "stack-inserter", -1.5, 2.5, { direction: 8, quality: "legendary" }),
+            at(60, "steel-chest", -1.5, 1.5),
+            arm(9, -0.5, 1.5, only("coal")),
+            at(50, "steel-chest", 0.5, 1.5),
+            ...downstreamBelt(),
+        ]);
+        expect(filtered_out_two_item.build.unsourced_chests).toEqual([
+            { entity_number: 50, kind: "sourced" },
+        ]);
+    });
 });
