@@ -510,7 +510,7 @@ export function ConfigImportExport({
                 const endLoad = entry_load.start();
                 try {
                     const prompt = await startPaste(text, request, watch);
-                    if (request === entry_request_ref.current && prompt) showPastePrompt(prompt);
+                    if (request === entry_request_ref.current && prompt) showPastePrompt({ ...prompt, text: prompt.clipboard_text ?? prompt.text });
                 } finally {
                     if (request === entry_request_ref.current) pending_entry_ref.current = false;
                     endLoad();

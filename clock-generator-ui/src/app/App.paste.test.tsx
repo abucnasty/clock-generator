@@ -523,13 +523,14 @@ describe('a paste that opens nothing', () => {
     });
 
     it.each([
-        ['words', 'hello', BLUEPRINT_PROMPTS['not-a-blueprint'].text],
+        ['words', 'hello', /^Your clipboard does not hold a blueprint\./],
+        ['JSON that is cut off', '{"blueprint": ', /^Your clipboard does not hold a blueprint\./],
         ['a book', engine.encodeBlueprintFileBrowser({ blueprint_book: { blueprints: [], item: 'blueprint-book', active_index: 0, version: 562949954076673 } } as never), BLUEPRINT_PROMPTS.book.text],
         ['only what the site does not know', encode({ entities: [at(1, 'modded-thing', 0.5, 0.5)] }), PASTE_PROMPTS['nothing-known'].text],
         ['an empty blueprint', encode({ entities: [] }), BLUEPRINT_PROMPTS['no-entities'].text],
         ['a build of labs', encode({ entities: [at(1, 'infinity-chest', 0.5, 0.5, supply('automation-science-pack')), at(2, 'bulk-inserter', 1.5, 0.5, { direction: 12 }), at(3, 'lab', 3.5, 0.5)] }), BLUEPRINT_PROMPTS.labs.text],
         ['a build file', gear_text, PASTE_PROMPTS['build-file'].text],
-        ['nothing', '  ', PASTE_PROMPTS.empty.text],
+        ['nothing', '  ', /^Your clipboard has no text\./],
     ])('opens the box for %s, leaves the build, and keeps a text typed there', async (_name, text, said) => {
         const before = await openPage('a form with a build');
         copied(text);
@@ -539,9 +540,18 @@ describe('a paste that opens nothing', () => {
         const field = box.getByLabelText<HTMLTextAreaElement>(PASTE_DIALOG.boxLabel);
         await type(field, 'my text');
         await click(box.getByText(PASTE_DIALOG.continue));
-        await waitFor(() => expect(box.getByText(BLUEPRINT_PROMPTS['not-a-blueprint'].text)).toBeTruthy(), SLOW);
+        await waitFor(() => expect(box.getByText(/^This text is not a blueprint\./)).toBeTruthy(), SLOW);
         expect(field.value).toBe('my text');
         expect(tabBuild()).toBe(before.id);
+        expect(savedText()).toBe(before.text);
+    });
+
+    it('says of a text file that its text is not a blueprint, and names no clipboard', async () => {
+        const before = await openPage('a form with a build');
+        await openFile('hello', 'notes.txt');
+        const box = within(await screen.findByRole('dialog', { name: PASTE_DIALOG.title }, SLOW));
+        expect(box.getByText(/^This text is not a blueprint\./)).toBeTruthy();
+        expect(box.queryByText(/clipboard/i)).toBeNull();
         expect(savedText()).toBe(before.text);
     });
 

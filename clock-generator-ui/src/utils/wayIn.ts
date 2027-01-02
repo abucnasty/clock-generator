@@ -21,6 +21,8 @@ export const INTRO_BUTTONS = {
 export interface PastePrompt {
     severity: 'info' | 'warning' | 'error';
     text: string;
+    /** Said in place of `text` where the text was read from the clipboard, not typed or from a file */
+    clipboard_text?: string;
 }
 
 /** Why the clipboard gave nothing to read */
@@ -29,14 +31,22 @@ type ClipboardProblem = 'unreadable';
 /** Why a pasted text is not opened: nothing in it, not JSON, a build file (opened with Open build file), or a blueprint of nothing the site reads */
 type PasteProblem = 'empty' | 'not-json' | 'build-file' | 'nothing-known';
 
+/** What the Paste from Factorio dialog says of a text that is neither a blueprint nor a build file */
+export const NOT_A_BLUEPRINT_PROMPT: PastePrompt = {
+    severity: 'warning',
+    text: 'This text is not a blueprint. Copy a blueprint of your build in Factorio as below, then paste it again.',
+    clipboard_text: 'Your clipboard does not hold a blueprint. Copy a blueprint of your build in Factorio as below, then paste it again.',
+};
+
 /** What the Paste from Factorio dialog says when the clipboard, the box or a text file gave no build, one line per reason */
 export const PASTE_PROMPTS: Record<PasteProblem | ClipboardProblem, PastePrompt> = {
     unreadable: {
         severity: 'info',
         text: 'Your browser did not let this page read the clipboard. Copy a blueprint of your build in Factorio as below, then paste it into the box.',
     },
-    empty: { severity: 'info', text: 'There is no text to read. Copy a blueprint of your build in Factorio as below, then paste it.' },
-    'not-json': { severity: 'warning', text: 'That text is not a blueprint. Copy a blueprint of your build in Factorio as below, then paste it again.' },
+    empty: { severity: 'info', text: 'There is no text to read. Copy a blueprint of your build in Factorio as below, then paste it.',
+        clipboard_text: 'Your clipboard has no text. Copy a blueprint of your build in Factorio as below, then paste it.' },
+    'not-json': NOT_A_BLUEPRINT_PROMPT,
     'nothing-known': {
         severity: 'warning',
         text: 'That blueprint has no machines, inserters, belts or chests that this site knows. Copy a blueprint of your build in Factorio as below, then paste it again.',

@@ -243,7 +243,7 @@ describe('a pasted blueprint', () => {
     it('keeps the empty prompt for a blank text and asks nothing', async () => {
         Render();
         await pasteText('  \n ');
-        expect((await pastePrompt()).textContent).toContain(PASTE_PROMPTS.empty.text);
+        expect((await pastePrompt()).textContent).toContain(PASTE_PROMPTS.empty.clipboard_text);
         expect(validate).not.toHaveBeenCalled();
     });
 });
