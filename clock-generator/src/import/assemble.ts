@@ -21,6 +21,7 @@ import { worldOf } from './world';
 import { byNumber, circuitCutSupply, geometryDataOf, labsRefused, unavailableProduct, wholeEdgesOfPaste, worldDataOf } from './assemble-data';
 import { assemble, type Placed } from './assemble-build';
 import { refusedBeltDrills } from './drill-belts';
+import { partitionCircuitRecipesForCut, requesterBlockersForCut } from './section-questions';
 import type { AssemblyMarks } from './stated-marks';
 
 // ---------------------------------------------------------------- the import
@@ -91,7 +92,11 @@ export function chosenPartOf(assembled: AssembledWhole, inputs: ImportInputs, da
         }
     }
     const assembleCut = (kept: ImportUnit[], product?: ItemRef, discovering_products = false) => {
-        const removed = removedEntities(all_units, kept);
+        const { blocking: missing_circuit_recipes, removed_entities: extra_removed } = partitionCircuitRecipesForCut({
+            missing: whole.missing_circuit_recipes ?? [],
+            kept, whole, world, geometry, flows: assembled.flows, data,
+        });
+        const removed = new Set([...removedEntities(all_units, kept), ...extra_removed]);
         const removed_belt_pieces = new Set<number>();
         for (const { inserter, source, sink } of geometry.ends) {
             if (!removed.has(inserter)) continue;
@@ -103,7 +108,7 @@ export function chosenPartOf(assembled: AssembledWhole, inputs: ImportInputs, da
         const cut_world = worldOf(cut_entities, worldDataOf(data));
         // what the cut removed still puts its items on the belts
         const placed = { world: cut_world, geometry: geometryOf(cut_world, cut_entities, geometryDataOf(data), geometry.landings) };
-        return assembleForCheck(cut_entities, {
+        const cut_result = assembleForCheck(cut_entities, {
             ...inputs, answers: { ...answers, ...inputs.answers }, product,
             ...(product !== undefined && { setpoint: { ...inputs.setpoint, item: product } }),
         }, data, placed, paste_notes.filter(note => !removed.has(note.entity_number)), inserter_filters, build_source, {
@@ -115,6 +120,12 @@ export function chosenPartOf(assembled: AssembledWhole, inputs: ImportInputs, da
             drill_places: new Map(whole.layout.drills.map(d => [d.entity_number, d.place])),
             ...wholeEdgesOfPaste(world),
         });
+        if ("kind" in cut_result) return cut_result;
+        const requester_blockers = requesterBlockersForCut({
+            blockers: cut_result.build.requester_blockers ?? [],
+            kept, whole, world, geometry, flows: assembled.flows, data,
+        });
+        return { ...cut_result, missing_circuit_recipes, requester_blockers, removed };
     };
     // The cut is given the whole paste's lane items as answers, so a lane the import filled reads as answered there. It is
     // marked as filled again, or the page would lock an item the user never chose.
@@ -127,32 +138,38 @@ export function chosenPartOf(assembled: AssembledWhole, inputs: ImportInputs, da
             return filled_lanes.length === 0 ? line : { ...line, filled_lanes };
         }),
     });
-    const cutReply = (cut: Exclude<ReturnType<typeof assemble>, { kind: "problem" }>, kept: ImportUnit[], choices: ImportBuild["products"], product?: ItemRef): ChosenPart => ({
-        build: withSharedLanes({
-            ...cut.build,
-            layout: withFilledLanes(cut.build.layout),
-            paste_causes: whole.paste_causes,
-            units: whole.units, parts: whole.parts, products: choices,
-            ...(whole.circuit_recipe_choices && { circuit_recipe_choices: whole.circuit_recipe_choices }),
-            ...(whole.missing_circuit_recipes && { missing_circuit_recipes: whole.missing_circuit_recipes }),
-            selection: {
-                ...(product !== undefined && { product }),
-                units: kept.map(u => u.key), parts: [...new Set(kept.map(u => u.part))].sort(byNumber), lanes: cut.build.selection!.lanes,
-            },
-            removed_entities: [...removedEntities(all_units, kept)].sort(byNumber),
-            whole: {
-                machines: whole.machines, drills: whole.drills, inserters: whole.inserters, belts: whole.belts, chests: whole.chests, layout: whole.layout, entities: whole.entities,
+    const cutReply = (cut: Exclude<ReturnType<typeof assembleCut>, { kind: "problem" }>, kept: ImportUnit[], choices: ImportBuild["products"], product?: ItemRef): ChosenPart => {
+        const { requester_blockers: _cut_req, missing_circuit_recipes: _cut_missing, ...cut_build } = cut.build;
+        void [_cut_req, _cut_missing];
+        return {
+            build: withSharedLanes({
+                ...cut_build,
+                layout: withFilledLanes(cut.build.layout),
                 paste_causes: whole.paste_causes,
-                ...(whole.ground_inserters && { ground_inserters: whole.ground_inserters }),
-                output_lines: whole.output_lines, output_lines_item: whole.output_lines_item,
-                ...(whole.unsourced_chests && { unsourced_chests: whole.unsourced_chests }),
-                ...(whole.fluid_topology && { fluid_topology: whole.fluid_topology }),
-            },
-        }),
-        marks: cut.marks,
-        walked_stacks: cut.walked_stacks,
-        walked_items: cut.walked_items,
-    });
+                units: whole.units, parts: whole.parts, products: choices,
+                ...(whole.circuit_recipe_choices && { circuit_recipe_choices: whole.circuit_recipe_choices }),
+                ...(cut.missing_circuit_recipes.length > 0 && { missing_circuit_recipes: cut.missing_circuit_recipes }),
+                ...(cut.requester_blockers.length > 0 && { requester_blockers: cut.requester_blockers }),
+                selection: {
+                    ...(product !== undefined && { product }),
+                    units: kept.map(u => u.key), parts: [...new Set(kept.map(u => u.part))].sort(byNumber), lanes: cut.build.selection!.lanes,
+                },
+                removed_entities: [...cut.removed].sort(byNumber),
+                whole: {
+                    machines: whole.machines, drills: whole.drills, inserters: whole.inserters, belts: whole.belts, chests: whole.chests, layout: whole.layout, entities: whole.entities,
+                    paste_causes: whole.paste_causes,
+                    ...(whole.ground_inserters && { ground_inserters: whole.ground_inserters }),
+                    output_lines: whole.output_lines, output_lines_item: whole.output_lines_item,
+                    ...(whole.unsourced_chests && { unsourced_chests: whole.unsourced_chests }),
+                    ...(whole.fluid_topology && { fluid_topology: whole.fluid_topology }),
+                    ...(whole.missing_circuit_recipes && { missing_circuit_recipes: whole.missing_circuit_recipes }),
+                },
+            }),
+            marks: cut.marks,
+            walked_stacks: cut.walked_stacks,
+            walked_items: cut.walked_items,
+        };
+    };
 
     const chooseProduct = (item: ItemRef | undefined, candidates: TerminalProduct[], pending: ChosenPart, units: ImportUnit[]): ChosenPart | Extract<ImportOutcome, { kind: "problem" }> => {
         const product = candidates.find(candidate => sameItem(candidate.item, item));

@@ -130,7 +130,7 @@ export function useLayoutEditor(layout: EditedLayout, rows: ConfigFormData, conf
     const { rates, rates_error } = useMachineRates(entities, config, rate_view);
     const setpoint_limits = useSetpointLimits(entities, config);
     const belt_rates_ready = facts.read_ready === true
-        && open_questions.length === 0
+        && !open_questions.some(question => question.blocks)
         && config.setpoint.item !== null
         && isPositiveRate(config.setpoint.items_per_second);
     const { rates: belt_rates, status: belt_rates_status, error: belt_rates_error } = useBeltTargetRates(config, facts.belt_rate_hints, belt_rates_ready, look.belts.rates);

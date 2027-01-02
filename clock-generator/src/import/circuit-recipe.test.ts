@@ -16,6 +16,8 @@ import { describe, expect, it } from "vitest";
 import type { FactorioBlueprintFile } from "../blueprints/blueprint";
 import { encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
 import type { FactorioData } from "../data/factorio-data-types";
+import { storedBuildOfPaste } from "../stored-build/of-paste";
+import { readStoredBuild } from "../stored-build/read";
 import { importBlueprint, type ImportBuild, type ImportInputs } from "./index";
 
 const ENGINE = path.resolve(__dirname, "../..");
@@ -208,4 +210,116 @@ it("asks no circuit-recipe question for a wired machine the import cannot clock 
         expect(notedAs(build, "circuit:wired-recipe")).toEqual([1]);
         expect(build.machines.map(m => m.recipe.name)).toEqual(["copper-cable"]);
     }
+});
+
+describe("an open circuit-recipe question outside the chosen section", () => {
+    const stock = (entity_number: number, x: number, y: number, name: string) => ({
+        entity_number,
+        name: "infinity-chest",
+        position: { x, y },
+        infinity_settings: { filters: [{ index: 1, name, quality: "normal", count: 100, mode: "at-least" }] },
+    });
+    const arm = (entity_number: number, x: number, y: number, direction = 0) => ({
+        entity_number,
+        name: "bulk-inserter",
+        position: { x, y },
+        direction,
+    });
+    const twoSectionsWithWiredMachine = (): Mock => ({
+        blueprint: {
+            entities: [
+                // Section 1: independent copper-cable assembler
+                stock(2, 0.5, -2.5, "copper-plate"),
+                arm(3, 0.5, -1.5),
+                { entity_number: 1, name: "assembling-machine-3", position: { x: 0.5, y: 0.5 }, recipe: "copper-cable" },
+                arm(4, 0.5, 2.5),
+                { entity_number: 5, name: "steel-chest", position: { x: 0.5, y: 3.5 } },
+                // Section 2: iron-gear-wheel assembler sharing a buffer chest with wired machine 20
+                stock(11, 20.5, -2.5, "iron-plate"),
+                arm(12, 20.5, -1.5),
+                { entity_number: 10, name: "assembling-machine-3", position: { x: 20.5, y: 0.5 }, recipe: "iron-gear-wheel" },
+                arm(13, 20.5, 2.5),
+                { entity_number: 14, name: "steel-chest", position: { x: 20.5, y: 3.5 } },
+                arm(22, 20.5, 4.5),
+                { entity_number: 20, name: "assembling-machine-3", position: { x: 20.5, y: 6.5 }, recipe: "transport-belt", control_behavior: { set_recipe: true } },
+                { entity_number: 21, name: "constant-combinator", position: { x: 24.5, y: 6.5 } },
+            ] as Entity[],
+            wires: [[20, 1, 21, 1]],
+        },
+    });
+
+    it("does not block an independent section while whole build and the machine's own section stay blocked", () => {
+        const file = twoSectionsWithWiredMachine();
+        const whole = run(file);
+        expect(whole.missing_circuit_recipes).toEqual([20]);
+        expect(whole.parts).toHaveLength(2);
+
+        const section1 = run(file, { selection: [1] });
+        expect(section1.selection?.units).toEqual([1]);
+        expect(section1.missing_circuit_recipes).toBeUndefined();
+        expect(section1.whole?.missing_circuit_recipes).toEqual([20]);
+        expect(section1.circuit_recipe_choices?.map(row => row.entity_number)).toEqual([20]);
+        expect(notedAs(section1, "circuit:wired-recipe")).toEqual([]);
+
+        const section2 = run(file, { selection: [10] });
+        expect(section2.selection?.units).toEqual([10]);
+        expect(section2.missing_circuit_recipes).toEqual([20]);
+        expect(section2.whole?.missing_circuit_recipes).toEqual([20]);
+    });
+
+    it("lets a saved LayoutBuild for the independent section read as ready with a config", () => {
+        const file = twoSectionsWithWiredMachine();
+        const text = encodeBlueprintFileBrowser(file as unknown as FactorioBlueprintFile);
+        const inputs: ImportInputs = { research: RESEARCH, answers: {}, selection: [1], setpoint: { item: itemRef("copper-cable"), copies: 1 } };
+        const imported = importBlueprint(text, inputs, DATA);
+        if (imported.kind !== "build") throw new Error(imported.problem);
+        const stored = storedBuildOfPaste(text, inputs, imported, DATA, { items_per_second: 1 });
+        if ("kind" in stored) throw new Error(stored.problem);
+        const read = readStoredBuild(stored, DATA);
+        expect(read.kind).toBe("read");
+        if (read.kind !== "read") throw new Error("expected read");
+        expect(read.status).toBe("ready");
+        expect(read.build.missing_circuit_recipes).toBeUndefined();
+        expect(read.build.whole?.missing_circuit_recipes).toEqual([20]);
+    });
+
+    it("blocks every section a wired machine can join or feed via a shared belt or fluid pipe, and leaves an independent section unblocked", () => {
+        // Shared belt (two-foundries): wired foundry 2 drops onto belt 10..22, shared with foundry 1 and feeding assembler 31
+        const shared_belt = wired(BOTH);
+        const steel = recipeRef("casting-steel");
+        expect(run(shared_belt, { selection: [1], circuit_recipes: { 1: steel } }).missing_circuit_recipes).toEqual([2]);
+        expect(run(shared_belt, { selection: [31], circuit_recipes: { 1: steel } }).missing_circuit_recipes).toEqual([2]);
+
+        // Fluid pipe: foundry 1 (casting-steel) piped on its south molten-iron port to wired foundry 20's north port, beside an independent copper-cable section
+        const piped: Mock = {
+            blueprint: {
+                entities: [
+                    // Section 1: foundry 1 at (2.5, 2.5) with input port at (1.5, 4.5) facing south, piped to wired foundry 20 at (2.5, 9.5) with output port at (1.5, 7.5) facing north
+                    { entity_number: 1, name: "foundry", position: { x: 2.5, y: 2.5 }, recipe: "casting-steel", direction: 0 },
+                    arm(2, 2.5, -0.5, 8),
+                    { entity_number: 3, name: "steel-chest", position: { x: 2.5, y: -1.5 } },
+                    { entity_number: 4, name: "pipe", position: { x: 1.5, y: 5.5 } },
+                    { entity_number: 5, name: "pipe", position: { x: 1.5, y: 6.5 } },
+                    { entity_number: 20, name: "foundry", position: { x: 2.5, y: 9.5 }, recipe: "molten-iron", direction: 0, control_behavior: { set_recipe: true } },
+                    { entity_number: 21, name: "constant-combinator", position: { x: 6.5, y: 9.5 } },
+                    // Section 2: completely independent copper-cable assembler
+                    stock(31, 30.5, -2.5, "copper-plate"),
+                    arm(32, 30.5, -1.5),
+                    { entity_number: 30, name: "assembling-machine-3", position: { x: 30.5, y: 0.5 }, recipe: "copper-cable" },
+                    arm(33, 30.5, 2.5),
+                    { entity_number: 34, name: "steel-chest", position: { x: 30.5, y: 3.5 } },
+                ] as Entity[],
+                wires: [[20, 1, 21, 1]],
+            },
+        };
+        const piped_whole = run(piped);
+        expect(piped_whole.missing_circuit_recipes).toEqual([20]);
+        expect(piped_whole.parts).toHaveLength(2);
+        const piped_section1 = run(piped, { selection: [1] });
+        expect(piped_section1.selection?.units).toEqual([1]);
+        expect(piped_section1.missing_circuit_recipes).toEqual([20]);
+        const piped_section2 = run(piped, { selection: [30] });
+        expect(piped_section2.selection?.units).toEqual([30]);
+        expect(piped_section2.missing_circuit_recipes).toBeUndefined();
+    });
 });

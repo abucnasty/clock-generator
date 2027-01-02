@@ -16,7 +16,7 @@ import { entityOfTarget } from '../model/showTarget';
 import type { BeltLaneFocus } from './EntityLink';
 import { unusedFieldLabel } from './formatConflict';
 
-/** A machine whose recipe a circuit wire sets, asked as an open blocking question beside the picture */
+/** A machine whose recipe a circuit wire sets, asked as an open question beside the picture (blocking in its section, non-blocking outside) */
 interface CircuitRecipeQuestion {
     kind: 'circuit-recipe';
     key: string;
@@ -24,7 +24,7 @@ interface CircuitRecipeQuestion {
     label: string;
     options: readonly string[];
     blueprint_recipe?: RecipeRef;
-    blocks: true;
+    blocks: boolean;
 }
 
 /** Any open question shown beside the picture: every import question, belt conflicts, and missing circuit recipes */
@@ -70,7 +70,7 @@ export const questionEntityNumber = (question: QuestionEntry): number =>
 /** All questions from `facts` (import questions, belt conflicts, and missing circuit recipes), ordered blocking first */
 export function allQuestionsOf(facts: BuildFacts, entityOf: (n: number) => EditorEntity | null): QuestionEntry[] {
     if (facts.read_state === 'failed' || facts.read_state === 'refused' || facts.read_state === 'problem') return [];
-    const circuit: CircuitRecipeQuestion[] = facts.blockers.missing_circuit_recipes.map(entity_number => {
+    const circuitEntry = (entity_number: number, blocks: boolean): CircuitRecipeQuestion => {
         const entity = entityOf(entity_number);
         const blueprint_recipe = facts.circuit_blueprint_recipes?.get(entity_number);
         return {
@@ -80,9 +80,13 @@ export function allQuestionsOf(facts: BuildFacts, entityOf: (n: number) => Edito
             label: entity?.label ?? entityLabel('machine', entity_number),
             options: facts.circuit_recipes.get(entity_number) ?? [],
             ...(blueprint_recipe !== undefined && { blueprint_recipe }),
-            blocks: true,
+            blocks,
         };
-    });
+    };
+    const circuit: CircuitRecipeQuestion[] = [
+        ...facts.blockers.missing_circuit_recipes.map(entity_number => circuitEntry(entity_number, true)),
+        ...(facts.outside_circuit_recipes ?? []).map(entity_number => circuitEntry(entity_number, false)),
+    ];
     return orderQuestions([...facts.questions, ...circuit]);
 }
 
