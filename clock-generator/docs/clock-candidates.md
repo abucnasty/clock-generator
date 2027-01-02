@@ -209,7 +209,8 @@ period, each inserter moves whole hands.
    windows at the belts.
 6. Each way gives up to six clocks, the best first, and each distinct clock is offered once (first the clocks with output turns, then any
    further clocks without output turns, up to twelve in all). A way offers clocks only if at least one of its clocks is accepted. If neither
-   way accepts a clock, the strategy gives the reason and no clock.
+   way accepts a clock, the strategy gives the reason and no clock. Planning both ways can make Generate take longer on builds where both
+   ways find clocks.
 
 The other clocks can include some that the strategy did not accept. The simulator tries these too.
 
