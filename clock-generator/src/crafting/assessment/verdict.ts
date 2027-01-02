@@ -2,7 +2,7 @@ import type { LoopStockBound } from "../candidates/loop-stock-bound";
 import type { ConfirmationCut } from "../trial/confirmation-cut";
 import type { CopyAfterLoss, DisturbanceTrialVerdict, LossOutcome, TrialCountAtRate } from "../trial/disturbance-trial";
 import type { CopiesTrialVerdict } from "../shared-lanes/shared-lane-trial";
-import type { ExportShortfall } from "../trial/export-delivery";
+import type { ExportShortfall, ProductRatesOfRun, product_rates } from "../trial/export-delivery";
 import type { FullOutputChest } from "../trial/full-output-chests";
 import type { InserterCounters } from "../wake-ups/inserter-counters";
 import type { SimulationStabilityCheck } from "../plan/unclocked-run-types";
@@ -133,6 +133,7 @@ export function firstSpanCycles(check: Pick<SimulationStabilityCheck, "repeat_ou
 
 export interface AsBuiltStabilityCheck {
     [clock_run_proof]?: ClockRunProof;
+    [product_rates]?: ProductRatesOfRun;
     fluid_balance?: SimulationStabilityCheck["fluid_balance"];
     /** Clock windows alone reach expected output from the sampled clock/lane phases and over the long run. */
     holds: boolean;

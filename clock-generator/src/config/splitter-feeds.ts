@@ -1,4 +1,8 @@
 import { sameItem, type ItemRef } from "../data/item-ref";
+import { EntityType } from "../entities/entity-type";
+import type { Inserter } from "../entities/inserter/inserter";
+import type { ReadableEntityRegistry } from "../entities";
+import type { Belt } from "../entities/belt/belt";
 import type { Config } from "./schema";
 import type { SplitterFeed } from "./schema-entities";
 
@@ -21,6 +25,29 @@ export function remapSplitterFeeds<End extends { type: string; id: number }>(
     });
     return { ...source, ...(feeds.length > 0 && { splitter_feeds: feeds }) } as End;
 }
+
+/**
+ * The inserters that take `item` off one of `belts`: those that pick it up from one of them, and those that get it through a
+ * splitter from one of `fillers` (a feed that counts, `splitterFeedCounts`). An inserter with no filter takes every item.
+ * `laneItems` gives the items of the lanes of a belt by its number.
+ */
+export function takersOf(
+    inserters: readonly Inserter[],
+    belts: readonly number[],
+    item: ItemRef,
+    fillers: readonly Inserter[],
+    laneItems: (belt: number) => readonly (ItemRef | null | undefined)[],
+): Inserter[] {
+    const carries = (inserter: Inserter) => inserter.filtered_items.size === 0 || inserter.filtered_items.has(item);
+    const sinkOf = (feeder: Inserter) => feeder.sink.entity_id.type === EntityType.BELT ? `belt:${feeder.sink.entity_id.number}` : undefined;
+    return inserters.filter(inserter => inserter.source.entity_id.type === EntityType.BELT && carries(inserter) && (belts.includes(inserter.source.entity_id.number)
+        || (inserter.splitter_feeds ?? []).some(feed => sameItem(feed.item, item) && fillers.some(filler => filler.entity_id.number === feed.inserter
+            && splitterFeedCounts(feed, inserter.source.entity_id.number, laneItems(inserter.source.entity_id.number), sinkOf(filler))))));
+}
+
+/** The items of the lanes of a belt of the build, by its number */
+export const laneItemsOf = (registry: Pick<ReadableEntityRegistry, "getAll">) => (belt: number) =>
+    (registry.getAll().find(it => it.entity_id.type === EntityType.BELT && it.entity_id.number === belt) as Belt | undefined)?.lanes.map(lane => lane.ingredient_name) ?? [];
 
 /**
  * Whether a splitter feed counts, as the core reads it (build/mod.rs `splitter_feeds`): the lane it names of the belt that its

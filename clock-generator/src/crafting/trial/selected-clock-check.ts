@@ -18,7 +18,7 @@ import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, targetOutputOf, wi
 import { EVERY_START_LIMIT } from './every-start-limit';
 import type { StockRecording } from '../wake-ups/machine-stock';
 import { withRoomForTheOutput } from './room-for-the-output';
-import { exportedItemsOf, missingExportItems, PROVEN_CYCLE_TOLERANCE, type ExportedItem, type ExportShortfall } from './export-delivery';
+import { exportedProductsOf, missingExportItems, PROVEN_CYCLE_TOLERANCE, type ExportedProduct, type ExportShortfall } from './export-delivery';
 
 /**
  * The last check of the selected clock (docs/stability.md): a longer run from the start every clock is judged from, then runs
@@ -78,6 +78,11 @@ export interface ClockLoss {
     expected_output_items: number;
     /** The export belts that go on getting less than is taken off them; only where the clock makes the items it has to make */
     export_shortfalls?: ExportShortfall[];
+    /**
+     * The other products that fell short as well, where the clock does not make the items it has to make: beside the loss of
+     * the first product, for the products a listed clock shows. No verdict reads it; only where there are some.
+     */
+    products_short?: ExportShortfall[];
 }
 
 /** A loss with its rate: items a second over all copies, and that rate less the setpoint */
@@ -198,17 +203,17 @@ export function lossGoesOn(missing: number, missing_in_twice: number, hand: numb
 }
 
 /**
- * The export belts whose loss goes on, each by the hand of the inserters that fill it: counted over `ticks`, then over twice as
- * many. The recording starts `lead_ticks` before both, because a drop is a fall from one tick to the next: one on the first
- * counted tick shows only against the tick before it, and the run is not known to repeat.
+ * The products whose loss goes on, each by the hand of its fillers and takers: counted over `ticks`, then over twice as
+ * many. The recording starts `lead_ticks` before both, because a drop or a pickup is a change from one tick to the next: one
+ * on the first counted tick shows only against the tick before it, and the run is not known to repeat.
  */
-function exportLossesThatGoOn(exported: readonly ExportedItem[], { ticks, lead_ticks }: { ticks: number; lead_ticks: number }, stock: StockRecording): ExportShortfall[] {
+function exportLossesThatGoOn(exported: readonly ExportedProduct[], { ticks, lead_ticks }: { ticks: number; lead_ticks: number }, stock: StockRecording): ExportShortfall[] {
     const shortIn = (counted_ticks: number) => exportShortfallsOfStock(exported, stock,
         { first_tick: lead_ticks, bin_ticks: null, ticks: lead_ticks + counted_ticks, count: 1, proven: false });
     const once = shortIn(ticks);
     return once.length === 0 ? [] : shortIn(2 * ticks).filter(later => {
-        const before = once.find(it => it.belt_id === later.belt_id && sameItem(it.item, later.item));
-        const { hand } = exported.find(it => it.belt_number === later.belt_id && sameItem(it.item, later.item))!;
+        const before = once.find(it => sameItem(it.item, later.item));
+        const { hand } = exported.find(it => sameItem(it.item, later.item))!;
         return before !== undefined && lossGoesOn(missingExportItems(before, ticks), missingExportItems(later, 2 * ticks), hand);
     });
 }
@@ -238,10 +243,10 @@ export function lossFrom(clock: CheckedClock, start: CheckedStart, logger: Logge
         // that are only uneven lose nothing
         if (run.proven) {
             const loss = { start: start.build, clock_tick, expected_output_items, output_items_per_window_cycle: run.output_items_per_window_cycle };
-            if (run.span_items < -FLOAT_ERROR) return loss;
             // the long run also names a belt for a bin more than a hand short, which the rest of the repeat can make good
             const repeat_ticks = run.cycle_window_cycles! * window_cycle_ticks;
             const export_shortfalls = run.export_shortfalls?.filter(it => missingExportItems(it, repeat_ticks) > PROVEN_CYCLE_TOLERANCE) ?? [];
+            if (run.span_items < -FLOAT_ERROR) return export_shortfalls.length > 0 ? { ...loss, products_short: export_shortfalls } : loss;
             if (export_shortfalls.length > 0) return { ...loss, export_shortfalls };
             logger.log(`Longer run ${at}: nothing is missing over the ${run.cycle_window_cycles} periods that repeat`);
             return null;
@@ -249,8 +254,8 @@ export function lossFrom(clock: CheckedClock, start: CheckedStart, logger: Logge
         // counted again over whole counters, after as many window cycles as the run had
         const cycles = Math.ceil(check_ticks / window_cycle_ticks / counter.scale) * counter.scale;
         const registry = createEntityRegistryFromConfig(config), target = targetItemOf(config.setpoint);
-        const { hand, output_ids } = targetOutputOf(target, registry);
-        const exported = exportedItemsOf(registry, output_ids, target.item);
+        const { hand } = targetOutputOf(target, registry);
+        const exported = exportedProductsOf(config, registry);
         const recount = (warmup_window_cycles: number, simulate_window_cycles: number, recorded: ClockTrialOptions = {}) =>
             runClockOnBuild(config, windows, window_cycle_ticks, quiet, {
                 ...options, warmup_window_cycles, simulate_window_cycles, factorio_states: false, record_histories: false, ...recorded,
@@ -260,20 +265,24 @@ export function lossFrom(clock: CheckedClock, start: CheckedStart, logger: Logge
         // as far as the long run that fell short lets the output be off, and never less than the rounding of a fluid's sum
         const allowed = Math.max(hand, FLOAT_ERROR);
         const missing = missingIn(cycles);
+        // the other products whose loss goes on, over the same run
+        const exportLosses = () => exported.length === 0 ? [] : exportLossesThatGoOn(exported, { ticks: cycles / counter.scale * counter.ticks, lead_ticks: counter.ticks },
+            recount(cycles - counter.scale, 2 * cycles + counter.scale, { machine_stock: true, stock_detail: "hands" }).machine_stock!);
         if (missing <= allowed || !lossGoesOn(missing, missingIn(2 * cycles), allowed)) {
-            const export_shortfalls = exported.length === 0 ? [] : exportLossesThatGoOn(exported, { ticks: cycles / counter.scale * counter.ticks, lead_ticks: counter.ticks },
-                recount(cycles - counter.scale, 2 * cycles + counter.scale, { machine_stock: true, stock_detail: "hands" }).machine_stock!);
+            const export_shortfalls = exportLosses();
             if (export_shortfalls.length > 0) {
                 // a dip that passes, or what a hand on the edge of the count moves, is no other rate; a surplus is
                 const output_items_per_window_cycle = expected_output_items - (missing < -allowed ? missing / cycles : 0);
-                logger.log(`Longer run ${at}: an export belt gets less than is taken off it over ${2 * cycles} periods, and the loss goes on`);
+                logger.log(`Longer run ${at}: a product gets less than is taken off its belts over ${2 * cycles} periods, and the loss goes on`);
                 return { start: start.build, clock_tick, expected_output_items, output_items_per_window_cycle, export_shortfalls };
             }
             logger.log(`Longer run ${at}: it fell short, and the loss does not go on`);
             return null;
         }
         logger.log(`Longer run ${at}: ${missing} of ${expected_output_items * cycles} items missing over ${cycles} periods, and the loss goes on`);
-        return { start: start.build, clock_tick, expected_output_items, output_items_per_window_cycle: expected_output_items - missing / cycles };
+        const products_short = exportLosses();
+        return { start: start.build, clock_tick, expected_output_items, output_items_per_window_cycle: expected_output_items - missing / cycles,
+            ...(products_short.length > 0 && { products_short }) };
     });
 }
 

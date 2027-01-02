@@ -43,7 +43,7 @@ pub use recording::drops as drops_record;
 pub mod export {
     pub(crate) use crate::execution::exports::{item_label_in_error, recipe_label_in_error};
     pub use crate::execution::exports::{
-        Exported, Shortfall, Watched, exported_items, item_label, shortfall_of_bins,
+        Exported, Shortfall, Watched, exported_items, item_label, output_takers, shortfall_of_bins,
         shortfalls_of_window_cycle, watched,
     };
 }

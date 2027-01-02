@@ -1,11 +1,13 @@
 use serde::Deserialize;
 use std::collections::HashSet;
 
-/// The inserters whose drops of an item are counted together
+/// A product's fillers, whose drops of its item are counted together, and its takers, whose pickups of it are taken off
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Export {
     pub filler_ids: Vec<String>,
+    #[serde(default)]
+    pub taker_ids: Vec<String>,
     pub item: crate::ItemRef,
 }
 
@@ -18,5 +20,9 @@ pub struct Request {
     pub circuit_latency: i64,
     pub output_ids: Vec<String>,
     pub exports: Vec<Export>,
+    /// The setpoint's item and the inserters that take it back off the output belts (no fillers: the output inserters are
+    /// `output_ids`), only where there are some
+    #[serde(default)]
+    pub output_takers: Option<Export>,
     pub known: HashSet<String>,
 }

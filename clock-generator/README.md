@@ -241,8 +241,13 @@ and it sets the output cycle. Each other rate becomes `consumption_per_second` o
 belts become export belts. The rate of one copy is divided as the planner divides the setpoint: over the machines that make
 the item, by their rates, then over their output inserters, then evenly over the lanes of a belt that carry the item. So a
 parsed configuration has only `setpoint`, and the rest of the engine reads it as before. `setpointsOf`
-(`src/config/setpoints-of.ts`) gives the list again from a parsed configuration. Copies that share an output lane are not
-checked for the second product yet: the rate on a lane is the rate of one copy.
+(`src/config/setpoints-of.ts`) gives the list again from a parsed configuration, with the output belts of each product.
+
+A clock is stable only if each product gets its rate: the sum over its output belts, less what the build takes back off
+them itself ([stability.md](docs/stability.md#export-belts)). The first product is counted the same way: what its output
+inserters drop, less what the build takes back. The first product of the list sets the clock, whether the build takes it
+back or not, and a build may take back every product. Each listed clock has `products`: the rate it makes of each, and whether it holds. Copies that
+share an output lane are not checked for a product after the first: the rate on a lane is the rate of one copy.
 
 ### Configuration Example (JSON)
 

@@ -284,6 +284,13 @@ impl Plan {
         expected
     }
 
+    /// What the inserters `takers` are planned to take back of the target a window cycle, unrounded: what leaves is what the
+    /// output inserters move (`expected_output`) less this
+    pub fn planned_takings(&self, takers: &[String]) -> f64 {
+        self.transfers.iter().filter(|t| takers.contains(&t.entity))
+            .fold(0.0, |taken, t| taken + self.output_hands(t).to_decimal() * t.items_per_count * self.recipe_lcm)
+    }
+
     /// checkOutput's `total_expected_output`
     pub fn total_expected_output(&self) -> f64 {
         let expected = self.expected_output();

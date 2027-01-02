@@ -3,7 +3,8 @@ import { BeltStrategy } from "../common/entity-types";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { sameItem, type ItemRef } from "../data/item-ref";
 import Fraction, { fraction } from "../data-types/fraction";
-import { Entity, EntityId, handSizeFor, type Inserter } from "../entities";
+import { Entity, EntityId, handSizeFor } from "../entities";
+import { laneItemsOf, takersOf } from "./splitter-feeds";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { outputPartsOf, outputPathOf } from "../crafting/sequence/cycle/swing-counts";
 import { rateSharesOf, recipeSharesOf } from "../crafting/sequence/cycle/output-shares";
@@ -43,7 +44,7 @@ export function withSetpointList(value: unknown, context: z.RefinementCtx, parse
         for (const issue of list.error.issues) refuse({ code: "custom", path: issue.path as (string | number)[], message: issue.message });
         return value;
     }
-    const { setpoints, copies, copy_offset } = list.data;
+    const { copies, copy_offset, setpoints } = list.data;
     if (!listIsReadable(setpoints, copies, raw.belts, refuse)) return value;
     const { setpoints: _list, copies: _copies, copy_offset: _offset, ...rest } = raw;
     const setpointOf = (entry: Entry): TargetProductionRateConfig => ({ ...entry, copies, ...(copy_offset !== undefined && { copy_offset }) });
@@ -156,7 +157,8 @@ function mixedHandsOf(config: Config, item: ItemRef): string | null {
  * The rate of one copy divided over the output belts of `item`, as the planner divides the setpoint over its output inserters:
  * a machine's part by its weight among the machines of its recipe (`recipeSharesOf`), over its output inserters
  * (`outputPartsOf`), and a belt's part evenly over its lanes of the item. A belt that the build takes the item from is no output
- * belt where others are. By belt id, the rate of each lane by its index. A text that a user reads where the item cannot have one.
+ * belt where others are, unless a lane of the item on it states an infinite end. By belt id, the rate of each lane by its index.
+ * A text that a user reads where the item cannot have one.
  */
 function laneRatesOf(config: Config, item: ItemRef, rate: Fraction): Map<number, Map<number, number>> | string {
     let registry;
@@ -190,8 +192,10 @@ function laneRatesOf(config: Config, item: ItemRef, rate: Fraction): Map<number,
         }
     }
     const inserters = registry.getAll().filter(Entity.isInserter);
-    const takenFrom = (belt: number) => takesFrom(inserters, belt, item);
-    const outputs = [...by_belt.keys()].filter(belt => !takenFrom(belt));
+    const fillersOf = (belt: number) => inserters.filter(it => EntityId.isBelt(it.sink.entity_id) && it.sink.entity_id.number === belt);
+    const takenFrom = (belt: number) => takersOf(inserters, [belt], item, fillersOf(belt), laneItemsOf(registry)).length > 0;
+    const endless = (id: number) => config.belts.find(belt => belt.id === id)?.lanes.some(lane => sameItem(lane.ingredient, item) && lane.lane_end?.kind === "infinite") ?? false;
+    const outputs = [...by_belt.keys()].filter(belt => !takenFrom(belt) || endless(belt));
     const kept = outputs.length > 0 ? outputs : [...by_belt.keys()];
     const total = kept.reduce((sum, belt) => sum.add(by_belt.get(belt)!), fraction(0));
     const result = new Map<number, Map<number, number>>();
@@ -206,10 +210,4 @@ function laneRatesOf(config: Config, item: ItemRef, rate: Fraction): Map<number,
         result.set(id, new Map(lanes.map(({ index }) => [index, part.toDecimal()])));
     }
     return result;
-}
-
-/** Whether an inserter of the build takes `item` off belt `belt` */
-function takesFrom(inserters: readonly Inserter[], belt: number, item: ItemRef): boolean {
-    return inserters.some(inserter => EntityId.isBelt(inserter.source.entity_id) && inserter.source.entity_id.number === belt
-        && (inserter.filtered_items.size === 0 || inserter.filtered_items.has(item)));
 }

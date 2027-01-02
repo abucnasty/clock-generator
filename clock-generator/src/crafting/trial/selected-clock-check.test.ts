@@ -21,7 +21,7 @@ import { clocksOfTasks, quiet } from "../generate-blueprint-test-helpers";
 import { markPlannedWithFractionalSwings, plannedTerminalSwingCount, setPlannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
 import { clockVerificationSignature, disturbanceTrialKey } from "./trial";
 import { runClockOnBuild, type ClockTrialOptions } from "./trial-core";
-import { longRunOfFreeRunningBuild } from "./trial-long-run";
+import { disturbanceTrialOf, longRunOfFreeRunningBuild } from "./trial-long-run";
 import { EVERY_START_LIMIT } from "./every-start-limit";
 import { checkFinishedClock, checkSelectedClock, everyStartCheck, everyStartOf, finishedClockOf, lossFrom, lossGoesOn, startPlacesOf, type CheckedClock, type FinishedClock } from "./selected-clock-check";
 
@@ -289,6 +289,75 @@ describe("the check of a clock that makes its target and leaves an export belt s
             .toMatchObject({ keeps_up: false, proven: false, span_items: 0, export_shortfalls: [{ belt_id: 1 }] });
         expect(lossFrom(clock, { build: "judged", place: 0 }, quiet)).toBeNull();
     });
+});
+
+describe("each check of a clock whose build has two products that leave on one belt", () => {
+    const plate = itemRef("iron-plate"), gear = itemRef("iron-gear-wheel"), cable = itemRef("copper-cable"), circuit = itemRef("electronic-circuit"), stick = itemRef("iron-stick");
+    type Product = "electronic-circuit" | "iron-stick";
+    // machine 1 makes a gear a window cycle, the setpoint. Machine 2 fills lane 1 of belt 1 with circuits, machine 3 lane 2 with
+    // sticks. Inserters 5 and 7 drop in a window of 12 ticks once a window cycle of 90 ticks, a swing or two of 1 circuit and of
+    // 2 sticks: at most 4/3 circuits and 8/3 sticks a second. The product that is short asks 3 circuits or 6 sticks a second,
+    // which its machine can make, so that even the first period is more than an item short; the other asks 0.1 a second
+    const pairs = [[12, 17], [1, 8], [57, 82], [69, 84], [77, 89], [57, 82], [77, 89]];
+    async function twoProducts(short: Product | null): Promise<CheckedClock> {
+        const rate = (name: Product) => name !== short ? 0.1 : name === "iron-stick" ? 6 : 3;
+        const arm = (id: number, source: object, sink: object, stack_size: number, filters?: object[]) =>
+            ({ id, source, sink, prototype: "fast-inserter", stack_size, ...(filters && { filters }) });
+        const config = await parseConfig(JSON.stringify({
+            format: 2,
+            setpoint: { item: gear, items_per_second: 60 / 90, copies: 1 },
+            machines: [
+                { id: 1, recipe: gear, prototype: "assembling-machine-3", crafting_speed: 1, productivity: 0 },
+                { id: 2, recipe: circuit, prototype: "assembling-machine-3", crafting_speed: 2, productivity: 0 },
+                { id: 3, recipe: stick, prototype: "assembling-machine-3", crafting_speed: 2, productivity: 0 },
+            ],
+            belts: [{ id: 1, type: "turbo-transport-belt", strategy: "export", lanes: [
+                { ingredient: circuit, stack_size: 4, consumption_per_second: rate("electronic-circuit") },
+                { ingredient: stick, stack_size: 4, consumption_per_second: rate("iron-stick") }] }],
+            chests: [
+                { type: "infinity-chest", id: 1, item_filter: [{ item_name: plate, request_count: 50 }] },
+                { type: "infinity-chest", id: 2, item_filter: [], remove_unfiltered_items: true },
+                { type: "infinity-chest", id: 3, item_filter: [{ item_name: cable, request_count: 50 }] },
+            ],
+            inserters: [
+                arm(1, { type: "chest", id: 1 }, { type: "machine", id: 1 }, 2, [plate]),
+                arm(2, { type: "machine", id: 1 }, { type: "chest", id: 2 }, 1),
+                arm(3, { type: "chest", id: 1 }, { type: "machine", id: 2 }, 1, [plate]),
+                arm(4, { type: "chest", id: 3 }, { type: "machine", id: 2 }, 3, [cable]),
+                arm(5, { type: "machine", id: 2 }, { type: "belt", id: 1 }, 1, [circuit]),
+                arm(6, { type: "chest", id: 1 }, { type: "machine", id: 3 }, 1, [plate]),
+                arm(7, { type: "machine", id: 3 }, { type: "belt", id: 1 }, 2, [stick]),
+            ],
+        }));
+        return {
+            config: { ...config, overrides: { ...config.overrides, terminal_swing_count: 1 } },
+            windows: new Map(pairs.map(([start, end], index) => [`inserter:${index + 1}`, [OpenRange.from(start, end)]])),
+            window_cycle_ticks: 90, expected_output_items: 1, counter: { ticks: 90, scale: 1 }, swings: {},
+        };
+    }
+    const named = (shortfalls: readonly { item: { name: string } }[] | undefined) => [...new Set((shortfalls ?? []).map(it => it.item.name))];
+    const serializable = Object.fromEntries(pairs.map(([start, end], index) => [`inserter:${index + 1}`, [{ start, end }]]));
+    const checks: [string, (clock: CheckedClock) => string[]][] = [
+        ["the first period", clock => named(runClockOnBuild(clock.config, clock.windows, 90, quiet, {}).stability_check.export_shortfalls)],
+        ["the long run", clock => named(longRunOfFreeRunningBuild(clock.config, clock.windows, 90, 1, quiet, 108_000, {}, "hands")!.export_shortfalls)],
+        ["the recovery after a loss", clock => {
+            const report = disturbanceTrialOf(clock.config, serializable, 90, 1, quiet);
+            return [...new Set([report.undisturbed, ...report.losses].flatMap(outcome => outcome.trials.flatMap(trial => named(trial.export_shortfalls))))];
+        }],
+        ["the last check of the selected clock", clock => {
+            const check = checkSelectedClock(clock, quiet);
+            return "loss" in check ? named(check.loss.export_shortfalls) : [];
+        }],
+    ];
+
+    it.each(checks)("%s finds no product short where each gets its rate", async (_check, shortOf) => {
+        expect(shortOf(await twoProducts(null))).toEqual([]);
+    });
+
+    it.each(checks.flatMap(([check, shortOf]) => (["electronic-circuit", "iron-stick"] as const).map(product => [check, product, shortOf] as const)))(
+        "%s finds the %s short, and no other product", async (_check, product, shortOf) => {
+            expect(shortOf(await twoProducts(product))).toEqual([product]);
+        });
 });
 
 describe("the drop on the first tick of a count on an export belt, in a run that does not repeat", () => {

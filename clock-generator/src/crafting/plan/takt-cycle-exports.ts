@@ -1,13 +1,11 @@
 import { itemLabel } from "../../data/item-ref";
 import { ItemMap, sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
-import { targetItemOf } from "../sequence/cycle/target-ends";
 import { alwaysEnabledInserters } from "../sequence/unplanned-inserter-clock";
-import { type ExportShortfall, type ExportedItem, exportedItemsOf, exportShortfallsOfWindowCycle } from "../trial/export-delivery";
+import { type ExportShortfall, type ExportedProduct, exportedProductsOf, exportShortfallsOfWindowCycle } from "../trial/export-delivery";
 import type { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
 import { type BuildRun, LCM_STABILITY_TOLERANCE } from "./unclocked-run-types";
 import { type RawTransferRecord, type UnclockedRun, runBuild } from "./unclocked-run-build";
-import type { ArmSets } from "./takt-window-room";
 
 /**
  * The export amounts of one window cycle k ≥ 1 of a planning run, as the core counts a window cycle's: each filler's final-history
@@ -15,9 +13,9 @@ import type { ArmSets } from "./takt-window-room";
  * runs of exactly k + 1 and k window cycles, used only where that difference is additive (`cycleAmountsOf`).
  */
 
-/** The items the build exports beside its target, with their fillers */
-export function exportsOf(plan: UnclockedRun, arms: Pick<ArmSets, "outputs">): ExportedItem[] {
-    return exportedItemsOf(plan.run.entity_registry, arms.outputs, targetItemOf(plan.config.setpoint).item);
+/** The products the build exports beside its target, with their fillers and takers */
+export function exportsOf(plan: UnclockedRun): ExportedProduct[] {
+    return exportedProductsOf(plan.config, plan.run.entity_registry);
 }
 
 /** Whether the build has an inserter always enabled, whose final-history windows the core rewrites from the plan */
@@ -29,7 +27,7 @@ export function hasAlwaysEnabled(plan: UnclockedRun): boolean {
  * Why no window cycle's export amounts can be measured on a plan, at any window cycle: where the build exports and has an
  * inserter always enabled, the core takes some arms' final-history windows from the plan, not from the run. Undefined where they can be.
  */
-export function exportsUnmeasuredOf(plan: UnclockedRun, exported: readonly ExportedItem[]): string | undefined {
+export function exportsUnmeasuredOf(plan: UnclockedRun, exported: readonly ExportedProduct[]): string | undefined {
     return exported.length > 0 && hasAlwaysEnabled(plan) ? "the build exports and has an inserter always enabled, whose windows the core takes from the plan" : undefined;
 }
 
@@ -87,7 +85,7 @@ export function cycleAmountsOf(shorter: RecordedSpan, longer: RecordedSpan, wind
  * The export shortfalls of window cycle k of a plan, by the core's arithmetic over the cycle's amounts; `through` is the plan's
  * run of exactly k + 1 window cycles made with its raw records. Refused where the amounts cannot be measured.
  */
-export function cycleExportShortfalls(plan: UnclockedRun, exported: readonly ExportedItem[], k: number, through: BuildRun,
+export function cycleExportShortfalls(plan: UnclockedRun, exported: readonly ExportedProduct[], k: number, through: BuildRun,
     sameCyclesBefore: (run: BuildRun) => boolean): { shortfalls: ExportShortfall[]; refused?: string } {
     if (exported.length === 0) return { shortfalls: [] };
     const unmeasured = exportsUnmeasuredOf(plan, exported);
@@ -103,7 +101,7 @@ export function cycleExportShortfalls(plan: UnclockedRun, exported: readonly Exp
     const span = (run: BuildRun, n: number): RecordedSpan | null => run.raw_transfers === undefined ? null : { window_cycles: n, raw: run.raw_transfers, final: run.final_history };
     const shorter = span(before, k), longer = span(through, k + 1);
     if (shorter === null || longer === null) return { shortfalls: [], refused: "the core gave no raw transfer records" };
-    const pairs = exported.flatMap(it => it.filler_ids.map(filler => ({ filler, item: it.item })));
+    const pairs = exported.flatMap(it => [...it.filler_ids, ...it.taker_ids].map(filler => ({ filler, item: it.item })));
     const measured = cycleAmountsOf(shorter, longer, T, pairs);
     if (measured.lost !== undefined) {
         const { filler, item, window_cycles, amount, why } = measured.lost;

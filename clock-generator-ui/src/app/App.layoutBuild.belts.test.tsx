@@ -9,7 +9,7 @@ import App from './App';
 import { MessageProvider } from '@/components/Messages';
 import { EDITOR_PARTS, useEditor, type Editor, type EditorPart } from '@/features/layout-editor';
 import { pageWidth } from '@/test/fixtures';
-import { cableLayout } from '@/test/layoutBuild';
+import { cableLayout, layoutBuildOfEntities, withRecord } from '@/test/layoutBuild';
 import { planAdmission } from '@/test/planAdmission';
 import { pointerHits } from '@/test/pointerHits';
 import { startWorker } from '@/test/simulationWorker';
@@ -23,6 +23,8 @@ const SLOW = { timeout: 10_000 };
 
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 let layout_read_count = 0;
+/** What Generate sent to the worker, in order */
+let planned: Extract<WorkerRequest, { type: 'plan' }>[] = [];
 let beforeRead: () => Promise<void> = async () => {};
 
 vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
@@ -46,6 +48,7 @@ vi.mock('@/worker/engineClient', () => ({
                 };
                 if (message.type === 'initialize') send({ type: 'initialized' });
                 else if (message.type === 'plan') {
+                    planned.push(structuredClone(message));
                     send({ type: 'planned', runId: message.runId, primarySignature: 'primary', admission: planAdmission(message),
                         context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 }, assumptions: { startDependenceRequested: false }, tasks: [] });
                     send({ type: 'primary-completed', runId: message.runId, primary: { signature: 'primary', alternatives: [] } });
@@ -187,6 +190,7 @@ beforeAll(async () => {
 beforeEach(() => {
     pointerHits();
     layout_read_count = 0;
+    planned = [];
     beforeRead = async () => {};
     pageWidth(1280);
     localStorage.clear();
@@ -1636,4 +1640,44 @@ it('settles lane_end and sharing conflicts immediately across Lanes, Details, Ro
         cleanup();
         (EDITOR_PARTS as EditorPart[]).length = own_parts;
     }
+});
+
+it('keeps the secondary setpoint of a lane after another entity is edited and the page is loaded again, and generates with it', async () => {
+    const holds = (item: string) => ({ infinity_settings: { filters: [{ index: 1, name: item, quality: 'normal', count: 100, mode: 'at-least' }] } });
+    const placed = (entity_number: number, name: string, x: number, y: number, more: object = {}) => ({ entity_number, name, position: { x, y }, ...more });
+    // machine 3 drops gears onto the far lane, 2, of belt 5; machine 7 takes some back for the science packs it makes, and 1 a second leaves
+    const build = withRecord(layoutBuildOfEntities(engine, factorio_data, inputs.research, [
+        placed(1, 'infinity-chest', 0.5, -5.5, holds('iron-plate')),
+        placed(2, 'bulk-inserter', 0.5, -4.5, { direction: 0 }),
+        placed(3, 'assembling-machine-3', 0.5, -2.5, { recipe: 'iron-gear-wheel' }),
+        placed(4, 'bulk-inserter', 0.5, -0.5, { direction: 0 }),
+        placed(5, 'turbo-transport-belt', 0.5, 0.5, { direction: 4 }),
+        placed(6, 'bulk-inserter', 0.5, 1.5, { direction: 0 }),
+        placed(7, 'assembling-machine-3', 0.5, 3.5, { recipe: 'automation-science-pack' }),
+        placed(8, 'infinity-chest', -2.5, 3.5, holds('copper-plate')),
+        placed(9, 'bulk-inserter', -1.5, 3.5, { direction: 12 }),
+        placed(10, 'bulk-inserter', 2.5, 3.5, { direction: 12 }),
+        placed(11, 'infinity-chest', 3.5, 3.5, { infinity_settings: { filters: [], remove_unfiltered_items: true } }),
+    ], { item: itemRef('automation-science-pack'), items_per_second: 0.1 }), 5, { lanes: { 2: { secondary_setpoint: 1 } } });
+    const savedRate = () => (savedEntity(5).lanes as Record<string, { secondary_setpoint?: number }>)['2']?.secondary_setpoint;
+
+    const now = await openBuild(build);
+    expect(savedRate()).toBe(1);
+    await act(async () => { now().edit(setValues([6], { override_stack_size: 4 })); });
+    await waitFor(() => expect(savedEntity(6).override_stack_size).toBe(4), SLOW);
+    expect(savedRate()).toBe(1);
+
+    const reloaded = await reloadPage();
+    await selectEntity(reloaded, 5);
+    await openTab('Lanes');
+    const field = within(document.querySelector('[data-belt-lane="2"]') as HTMLElement).getByRole('spinbutton', { name: 'Secondary setpoint /s, Belt 1, lane 2' }) as HTMLInputElement;
+    expect(field.value).toBe('1');
+
+    const generate = () => header().getByRole('button', { name: 'Generate' }) as HTMLButtonElement;
+    await waitFor(() => expect(generate().disabled).toBe(false), SLOW);
+    await click(generate());
+    await waitFor(() => expect(planned).toHaveLength(1), SLOW);
+    const { belts } = planned[0].config;
+    expect(belts.map(({ strategy, lanes }) => ({ strategy, rates: lanes.map(lane => 'consumption_per_second' in lane ? lane.consumption_per_second : undefined) })))
+        .toEqual([{ strategy: 'export', rates: [undefined, 1] }]);
 });

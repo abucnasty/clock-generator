@@ -1210,7 +1210,32 @@ const utility120_one_belt: JobCheck[] = [always_on_reasons, {
     },
 }];
 
+/**
+ * A build of several products: the selected clock is stable, and each product leaves at the rate the sample states, counted from
+ * what the inserters that drop it onto a belt moved over the run on the clock's windows alone (nothing in these builds takes
+ * a product back)
+ */
+const eachProductAtItsRate = (stated: Record<string, number>): JobCheck[] => [{
+    name: 'the selected clock is stable and each product leaves on its belt at its rate',
+    run: ({ config, generated }) => {
+        const selected = selectedOf(generated);
+        const { clock_only_run, serializable_transfer_history, simulation_duration } = selected.result;
+        const onto_belt = new Set(config.inserters.filter(inserter => inserter.sink.type === 'belt').map(inserter => `inserter:${inserter.id}`));
+        const moved: Record<string, number> = Object.fromEntries(Object.keys(stated).map(name => [name, 0]));
+        for (const entity of (clock_only_run?.transfer_history ?? serializable_transfer_history).entities) {
+            if (!onto_belt.has(entity.entity_id)) continue;
+            for (const { item_name, amount } of entity.transfers) {
+                if (item_name.name in moved) moved[item_name.name] += amount;
+            }
+        }
+        const leaving = Object.fromEntries(Object.entries(moved).map(([name, items]) => [name, items * 60 / simulation_duration.ticks]));
+        expect({ verdict: selected.verdict, leaving }).toEqual({ verdict: 'stable', leaving: stated });
+    },
+}];
+
 export const SAMPLE_CHECKS: Record<string, JobCheck[]> = {
+    'config-IRON_GEAR_WHEEL_AND_IRON_STICK_DIRECT': eachProductAtItsRate({ 'iron-gear-wheel': 2, 'iron-stick': 4 }),
+    'config-INSERTER_AND_TRANSPORT_BELT_SIDELOADED': eachProductAtItsRate({ inserter: 1, 'transport-belt': 2 }),
     'config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN': productivity_chain,
     'config-AGRICULTURAL_SCIENCE_250': [...agricultural_science, ...agricultural_backed_up],
     'config-PROCESSING_UNIT_80_CIRCUIT_EXPORT': circuit_export,

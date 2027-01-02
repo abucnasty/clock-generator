@@ -19,6 +19,7 @@ import { runOfOneCopyForLog } from '../run-log/one-copy-log';
 import { withTickPurpose } from '../run-log/tick-ledger';
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockBuildInputs, clockSeamInputs, firstClockSpan, startPhaseProofOn } from './trial-core';
 import { clock_run_proof, firstSpanCycles, type AsBuiltStabilityCheck } from "../assessment";
+import { product_rates } from "./export-delivery";
 import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, measuredAmountOf, withLongRunsEndedWhereTheyFail } from './trial-long-run';
 import { exhaustiveStartPhases, overItsCycle, startShiftsOf } from './trial-start-phases';
 import { rateInterval, sampledOffsetsOf, type StartTrace } from '../search/verification/coverage';
@@ -188,6 +189,7 @@ function executeAsBuiltCheck(
             }
             copyDefined(check, passed.run.check, ["start_up_shortfall"]);
             check[clock_run_proof] = passed.run.check[clock_run_proof] ?? check[clock_run_proof];
+            if (passed.run.check[product_rates] !== undefined) check[product_rates] = passed.run.check[product_rates];
         } else {
             // for the maker log only: the timetable and the ledger of the run whose wakeups are counted, read and never changed
             const for_log = makerLogOn() && stock_detail !== "hands" ? runOfOneCopyForLog(config, decider_windows, window_cycle_ticks) : undefined;
@@ -222,6 +224,7 @@ function executeAsBuiltCheck(
             }
             copyDefined(check, long_run, ["start_up_shortfall"]);
             if (long_run !== null) check[clock_run_proof] = long_run.proof;
+            if (long_run !== null && long_run.product_rates.length > 0) check[product_rates] = long_run.product_rates;
             if (long_run && !long_run.keeps_up) {
                 check.holds = false;
                 check.actual_output_items = long_run.output_items_per_window_cycle;

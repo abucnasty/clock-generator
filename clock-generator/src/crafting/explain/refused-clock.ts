@@ -1,4 +1,5 @@
 import type { ClockVerdict } from "../assessment";
+import { productsAfterLoss, type ProductRate } from "../alternatives/product-status";
 import type { ClockInsight } from "./insights-core";
 import type { ClockRanking, FindQualification } from "../search";
 import type { ExportShortfall } from "../trial/export-delivery";
@@ -52,13 +53,22 @@ export function exportRateTexts({ expected_per_second, delivered_per_second }: E
     return { taken: text(expected_per_second, decimals), got: text(delivered_per_second, decimals) };
 }
 
-/** The clock makes its output, and an export belt gets less than is taken off it: the windows of the user's that hold back the output are no cause */
+const listed = (values: readonly (string | number)[]) => values.length <= 1 ? values.join("") : `${values.slice(0, -1).join(", ")} and ${values[values.length - 1]}`;
+
+/**
+ * The clock makes its output, and a product gets less than is taken off its belts: the windows of the user's that hold back the
+ * output are no cause. A product on several belts names all of them; where the build takes some back, that is said too.
+ */
 function exportShortInsight(start: RatedClockLoss["start"], shortfalls: readonly ExportShortfall[]): ClockInsight {
     const belts = shortfalls.map(it => {
         const { got, taken } = exportRateTexts(it);
-        return `belt ${it.belt_id} got ${got} a second of ${it.item_label} on average over a long run, and ${taken} a second is taken off it`;
+        return it.belt_ids === undefined
+            ? `belt ${it.belt_id} got ${got} a second of ${it.item_label} on average over a long run, and ${taken} a second is taken off it`
+            : `belts ${listed(it.belt_ids)} got ${got} a second of ${it.item_label} together on average over a long run, and ${taken} a second is taken off them`;
     }).join("; ");
-    const what = `Driven only by its enable windows, the build made its output, but ${belts}.`;
+    const takers = shortfalls.flatMap(it => it.taker_ids ?? []);
+    const back = takers.length === 0 ? "" : ` This leaves out what the build takes back itself (inserter${takers.length === 1 ? "" : "s"} ${listed(takers)}).`;
+    const what = `Driven only by its enable windows, the build made its output, but ${belts}.${back}`;
     return { ...unstableClockInsight(start === "full" ? `${what} ${STARTED_FULL}` : what, true), title: "This clock leaves an export belt short" };
 }
 
@@ -71,6 +81,7 @@ interface ListedClock {
     verdict?: ClockVerdict;
     assessment: { holds: boolean; items_per_second?: number; longer_run?: LongerRunResult; product_kind?: "fluid" };
     insights?: readonly ClockInsight[];
+    products?: readonly ProductRate[];
 }
 
 /**
@@ -91,5 +102,6 @@ export function withLongerRun<T extends ListedClock>(clock: T, longer_run: Longe
         ...(clock.qualification && { qualification: { ...clock.qualification, qualifies: false, failed_clause: "stability" as const } }),
         ...(clock.insights && { insights: [loss.export_shortfalls !== undefined ? exportShortInsight(loss.start, loss.export_shortfalls)
             : refusedInsight(loss, clock.assessment.product_kind, own_windows), ...clock.insights.filter(it => !OF_A_CLOCK_THAT_HOLDS.includes(it.id))] }),
+        ...(clock.products && { products: productsAfterLoss(clock.products, loss) }),
     };
 }

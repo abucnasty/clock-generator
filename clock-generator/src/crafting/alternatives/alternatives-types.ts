@@ -30,6 +30,7 @@ import type { NotMadeClock, WhyNotStable } from '../explain/why-not-stable';
 import type { BuildRegions } from '../graph/build-regions';
 import { currentRegionScope } from '../candidates/region-lift';
 import { BuildLane, CheckedLanes, localFeedsOf, type LocalFeedEntry } from '../shared-lanes/checked-lanes-types';
+import type { ProductRate } from './product-status';
 
 export interface ClockAlternative {
     qualification?: FindQualification;
@@ -86,6 +87,8 @@ export interface ClockAlternative {
     prism_counts?: PrismClockCounts | null;
     /** Prism 1.0 cost estimate in ns per tick for one copy; null when counts are missing. */
     prism_estimate?: PrismClockEstimate | null;
+    /** Each product and the rate the clock makes of it, for all copies, only where the build states more than one (product-rates.ts) */
+    products?: ProductRate[];
     result: BlueprintGenerationResult;
 }
 

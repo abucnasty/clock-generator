@@ -159,6 +159,34 @@ describe('a saved build with a problem in it', () => {
     });
 });
 
+describe('a build with a rate on a lane of an export belt', () => {
+    const EXPORT = 'processing-unit-80-circuit-export.json';
+    /** Each belt lane with a rate: its belt, its strategy, the lane, the rate and the end the lane states */
+    const ratedLanes = (config: Pick<Config, 'belts'>) => config.belts.flatMap(({ id, strategy, lanes }) => lanes.flatMap((lane, index) => {
+        const { consumption_per_second: rate, lane_end } = lane as { consumption_per_second?: number; lane_end?: unknown };
+        return rate === undefined ? [] : [{ belt: id, strategy, lane: index + 1, rate, lane_end }];
+    }));
+    // the same build as the Layout view has it: a pasted build, each row with the number of its entity
+    const inLayoutView = (form: ConfigFormData): ConfigFormData => ({ ...form, pasted_build: { blueprint: '0pasted' },
+        machines: form.machines.map((row, index) => ({ ...row, entity_number: 100 + index })),
+        belts: form.belts.map((row, index) => ({ ...row, entity_number: 200 + index })) });
+
+    it.each([['made in the form', (form: ConfigFormData) => form], ['in the Layout view', inLayoutView]])(
+        'keeps its rate %s, after another entity is edited, saved and opened again, and in the config that Generate gets', async (_, as) => {
+            const form = as(sampleForm(EXPORT));
+            const stated = JSON.parse(SAMPLES.find(([name]) => name === EXPORT)![1]) as Config;
+            const rated = ratedLanes(stated);
+            expect(rated.length).toBeGreaterThan(0);
+            expect(ratedLanes(formDataToConfig(form))).toEqual(rated);
+            const edited = duplicateEntity(form, 'machines', 0);
+            const { problem, form: opened } = await openSaved(serializeConfig(edited));
+            expect(problem).toBeNull();
+            expect(ratedLanes(formDataToConfig(opened as ConfigFormData))).toEqual(rated);
+            // what Generate sends is the form as a config, which the engine reads by its schema
+            expect(ratedLanes(ConfigSchema.parse(formDataToConfig(opened as ConfigFormData)))).toEqual(rated);
+        });
+});
+
 it('leaves a file and a share link refused for a rule between fields, with the words of that rule', async () => {
     const config = formDataToConfig(removeEntity(sampleForm(CAR), 'chests', 0));
     const link = await encodeShareLink({ name: 'build', config }, 'https://example.invalid/');
