@@ -22,8 +22,6 @@ export const configurationActions = () => ({
     duplicate: { machines: vi.fn(), inserters: vi.fn(), belts: vi.fn(), chests: vi.fn(), drills: vi.fn() },
 });
 
-export type ConfigurationMocks = ReturnType<typeof configurationActions>;
-
 interface Configured {
     /** The build; default `build()` */
     config?: ConfigFormData;
@@ -34,8 +32,8 @@ interface Configured {
 }
 
 /**
- * `ui` inside the Configuration provider, as the page puts what edits its build: `show(configured(<EntityEditDialog … />,
- * { config, actions }))` or `show(configured(<BeltsForm … />, { actions: { ...configurationActions(), updateBelt } }))`. Render it again with another
+ * `ui` inside the Configuration provider, as the page puts what edits its build:
+ * `show(configured(<BeltsForm … />, { actions: { ...configurationActions(), updateBelt } }))`. Render it again with another
  * build to refresh it, as a change on the page does
  */
 export function configured(ui: ReactElement, { config = build(), state = {}, actions = configurationActions() }: Configured = {}) {
@@ -43,7 +41,7 @@ export function configured(ui: ReactElement, { config = build(), state = {}, act
         config, engine_config: formDataToConfig(config), target_counts: countsOf(config.setpoint),
         machines_max: null, eligible_outputs: [], destroyed_item_names: [], setpoint_reason: null, checked_coverage: null,
         drill_configs: config.drills?.configs ?? [], recipe_names: [], item_names_composite: [], mined_item_names: [],
-        getRecipeInfo: () => null, laneFactsOf: () => null, output_transfers: null, output_generation_issues: [], output_transfers_loading: false,
+        getRecipeInfo: () => null, output_transfers: null, output_generation_issues: [], output_transfers_loading: false,
         library: { current_id: 'open-build' }, replaced_count: 0,
         ...state,
     } as ConfigurationState;

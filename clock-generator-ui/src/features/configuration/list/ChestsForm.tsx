@@ -101,7 +101,7 @@ function ChestsFormComponent({ chests, item_names }: ChestsFormProps) {
                                 </EntityRowTop>
                                 {isContainerChest(chest) && <EntitySettings action_container_id={settingsSlotId('chest', chest.id)} label={label}
                                     summary={<ContainerChestSummary chest={chest} />}>
-                                    <ContainerChestFields chest={chest} item_names={item_names} dialog onChange={updates => onUpdate(index, updates)} />
+                                    <ContainerChestFields chest={chest} item_names={item_names} onChange={updates => onUpdate(index, updates)} />
                                 </EntitySettings>}
                             </>}
                         </EntityRow>;

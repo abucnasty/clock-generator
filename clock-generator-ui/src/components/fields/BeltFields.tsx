@@ -10,33 +10,29 @@ import {
     type BeltLaneFormData,
     type BeltStrategyFormValue,
 } from '@/utils/configForm/formData';
-import { ItemPickerField } from '@/controls/ItemPickerField';
 import { StackSizeField } from '@/components/StackSizeField';
 import { GameName } from '@/controls/GameName';
 import { FlowDirectionField, LaneEndField, LaneRateField, LaneSharingField } from '@/components/LaneFactFields';
-import { OptionWithNote, SelectField } from '@/controls/SelectField';
+import { SelectField } from '@/controls/SelectField';
 import { entityLabel } from 'clock-generator/light';
 import { SELECT_NAMES } from '@/utils/a11yLabels';
 import { useGameNames } from '@/hooks/useGameNames';
 import { LANE_FACT_COPY, isSharingShown, isTakenLane, type FormLaneFacts } from '@/utils/laneFacts';
 
-export function BeltStrategyField({ belt, onChange, dialog = false }: {
-    belt: BeltFormData; onChange: (update: Partial<BeltFormData>) => void; dialog?: boolean;
+export function BeltStrategyField({ belt, onChange }: {
+    belt: BeltFormData; onChange: (update: Partial<BeltFormData>) => void;
 }) {
-    // the field shows the chosen strategy as the list does: with what it does under it in the dialog, on hover in a row
     const shown = (value: BeltStrategyFormValue) => {
         const strategy = BELT_STRATEGIES.find(strategy => strategy.value === value) ?? { label: value, description: '' };
-        return dialog ? <OptionWithNote label={strategy.label} note={strategy.description} />
-            : <Tooltip title={strategy.description} placement="right" describeChild><span>{strategy.label}</span></Tooltip>;
+        return <Tooltip title={strategy.description} placement="right" describeChild><span>{strategy.label}</span></Tooltip>;
     };
     return <SelectField label="Strategy" fullWidth value={belt.strategy ?? 'normal'} options={BELT_STRATEGIES.map(strategy => strategy.value)}
         render={shown} onChange={value => onChange(beltStrategyUpdate(belt, value))}
-        input_aria_label={dialog ? SELECT_NAMES.beltStrategy : `${SELECT_NAMES.beltStrategy}, ${entityLabel('belt', belt.id)}`}
-        sx={dialog ? { '& .MuiSelect-select': { whiteSpace: 'normal', overflowWrap: 'anywhere' } } : undefined} />;
+        input_aria_label={`${SELECT_NAMES.beltStrategy}, ${entityLabel('belt', belt.id)}`} />;
 }
 
-export function BeltLaneFields({ belt, item_names, read_only, onChange, dialog = false, facts = null, copies = 1 }: {
-    belt: BeltFormData; item_names: string[]; read_only: boolean; onChange: (update: Partial<BeltFormData>) => void; dialog?: boolean;
+export function BeltLaneFields({ belt, read_only, onChange, facts = null, copies = 1 }: {
+    belt: BeltFormData; item_names: string[]; read_only: boolean; onChange: (update: Partial<BeltFormData>) => void;
     /** The lanes as the engine reads them: a lane's role says which facts it has, and a fact it does not state shows the engine's in grey */
     facts?: FormLaneFacts | null;
     /** The copies of the build: the sharing of a lane is asked where there is more than one */
@@ -51,7 +47,7 @@ export function BeltLaneFields({ belt, item_names, read_only, onChange, dialog =
     const note_id = useId();
     const fact_sx = { flex: '1 1 140px', minWidth: 'min(140px, 100%)' };
     return <Box sx={{ minWidth: 0 }}>
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', mb: dialog ? 2 : 1.5 }}>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', mb: 1.5 }}>
             <FlowDirectionField value={belt.flow_direction} owner_name={entityLabel('belt', belt.id)} sx={{ flex: '1 1 240px', minWidth: 'min(240px, 100%)' }}
                 onChange={flow_direction => onChange({ flow_direction })} />
         </Box>
@@ -69,17 +65,13 @@ export function BeltLaneFields({ belt, item_names, read_only, onChange, dialog =
                 <LaneRateField label="Consumed /s" value={lane.consumption_per_second} described_by={by_product === null ? undefined : `${note_id}-${index}`}
                     onChange={value => updateLane(index, 'consumption_per_second', value)} sx={{ width: 120 }} />
             </Box>;
-            return <Box key={index} sx={dialog
-                ? { display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center', mb: 2 }
-                : { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1, alignItems: 'start', mb: 1, minWidth: 0 }}>
-                <Box sx={dialog ? { display: 'contents' } : { display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'flex-start', minWidth: 0 }}>
-                <Typography variant="body2" sx={{ width: dialog ? 56 : 60, flexShrink: 0, pt: dialog ? 0 : 1 }}>Lane {index + 1}:</Typography>
-                {read_only ? <Typography variant="body2" sx={{ overflowWrap: 'anywhere', pt: dialog ? 0 : 1, flex: '1 1 100%' }}>{lane.ingredient ? <>Ingredient: <GameName id={lane.ingredient} icon_size={16} /></> : 'No item'}. Stack size: {lane.stack_size} (read-only).</Typography> : <>
-                    {dialog && <ItemPickerField value={lane.ingredient} options={item_names} label="Ingredient" input_aria_label={`Ingredient, ${owner}`}
-                        onChange={value => updateLane(index, 'ingredient', value)} sx={{ flex: '1 1 200px', minWidth: 'min(200px, 100%)' }} />}
+            return <Box key={index} sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1, alignItems: 'start', mb: 1, minWidth: 0 }}>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'flex-start', minWidth: 0 }}>
+                <Typography variant="body2" sx={{ width: 60, flexShrink: 0, pt: 1 }}>Lane {index + 1}:</Typography>
+                {read_only ? <Typography variant="body2" sx={{ overflowWrap: 'anywhere', pt: 1, flex: '1 1 100%' }}>{lane.ingredient ? <>Ingredient: <GameName id={lane.ingredient} icon_size={16} /></> : 'No item'}. Stack size: {lane.stack_size} (read-only).</Typography> : <>
                     <StackSizeField value={lane.stack_size} min={1}
                         onValueChange={value => updateLane(index, 'stack_size', value ?? BELT_FORM_DEFAULT_STACK_SIZE)}
-                        sx={{ width: dialog ? 110 : 100, maxWidth: '100%', flexShrink: 0 }} />
+                        sx={{ width: 100, maxWidth: '100%', flexShrink: 0 }} />
                 </>}
                 {end_shown && <LaneEndField value={lane.lane_end?.kind} engine_end={lane.lane_end === undefined ? engine?.end : undefined} owner_name={owner}
                     onChange={kind => updateLane(index, 'lane_end', kind === undefined ? undefined : { kind })} sx={fact_sx} />}

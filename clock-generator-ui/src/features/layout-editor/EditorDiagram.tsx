@@ -23,7 +23,7 @@ export function EditorDiagram({ shown, onLeave }: { /** Where it was left; null 
                 '& .react-flow__controls-button': { minWidth: TOUCH_TARGET_PX, minHeight: TOUCH_TARGET_PX },
             },
         })}>
-            <ConfigFlowDiagram read_only kept_view={shown} onLeave={onLeave} height="100%" selection={selection} onSelectionChange={next => select(entitiesOf(entities, next))}
+            <ConfigFlowDiagram kept_view={shown} onLeave={onLeave} height="100%" selection={selection} onSelectionChange={next => select(entitiesOf(entities, next))}
                 // the large diagram opens with what is selected here
                 onRequestFullscreen={() => { selectEntity(selection); openDiagramFullscreen(); }} />
         </Box>

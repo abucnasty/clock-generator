@@ -7,7 +7,7 @@ import { IntroCard } from '@/components/IntroCard';
 import { CheckErrorAlert, CheckPlanSection } from '@/features/generation';
 import { ConfigFlowDiagram } from '@/components/ConfigFlowDiagram';
 import { BuildPanel } from '@/components/BuildPanel';
-import { EditableLayout } from '@/components/LayoutView';
+import { LayoutView } from '@/components/LayoutView';
 import { advancedSetCount } from '@/utils/advancedSummary';
 import { PickupGeometrySummary } from '@/components/PickupGeometrySummary';
 import { LayoutEditor } from '@/features/layout-editor';
@@ -149,7 +149,13 @@ export function AppConfigureView() {
                     </Box>
                 </>
             ) : config_view === 'layout' ? (
-                <EditableLayout
+                <LayoutView
+                    machines={config.machines}
+                    inserters={config.inserters}
+                    belts={config.belts}
+                    chests={config.chests}
+                    drills={drill_configs}
+                    ground_inserters={config._ground_inserters}
                     orbits={region_orbits}
                     selection={entity_selection}
                     onSelectionChange={selectEntity}
@@ -204,10 +210,15 @@ export function AppConfigureView() {
             >
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
                     <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'var(--studio-title)' }}>Build layout</Typography>
-                    <Typography variant="caption" color="textSecondary">Click an entity to edit</Typography>
                     <div ref={setLayoutZoomSlot} />
                 </Box>
-                <EditableLayout
+                <LayoutView
+                    machines={config.machines}
+                    inserters={config.inserters}
+                    belts={config.belts}
+                    chests={config.chests}
+                    drills={drill_configs}
+                    ground_inserters={config._ground_inserters}
                     orbits={region_orbits}
                     selection={entity_selection}
                     onSelectionChange={selectEntity}

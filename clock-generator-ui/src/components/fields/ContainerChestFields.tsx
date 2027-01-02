@@ -22,7 +22,6 @@ interface Props {
     chest: ContainerChestFormData;
     item_names: string[];
     onChange: (update: Partial<ChestFormData>) => void;
-    dialog?: boolean;
 }
 
 /** The settings worth keeping visible while the editor is closed. */
@@ -46,9 +45,9 @@ export function ContainerChestSummary({ chest }: { chest: ContainerChestFormData
  * contents of a car, a tank or a wagon, and a silo's recipe quality, crafting speed, productivity and starting contents.
  * What is wrong with a value (a slot past the last, more than a stack) is the generator's to say, on Check.
  */
-export function ContainerChestFields({ chest, item_names, onChange, dialog = false }: Props) {
+export function ContainerChestFields({ chest, item_names, onChange }: Props) {
     const name = chestLabel(chest);
-    const field_sx = dialog ? { flex: '1 1 160px', minWidth: 0 } : { minWidth: 0, flex: '1 1 140px' };
+    const field_sx = { minWidth: 0, flex: '1 1 140px' };
     return <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0, width: '100%', flexBasis: '100%' }}>
         {isRocketSilo(chest) ? <SiloFields chest={chest} item_names={item_names} onChange={onChange} name={name} field_sx={field_sx} />
             : <SlotFields chest={chest} item_names={item_names} onChange={onChange} name={name} field_sx={field_sx} />}

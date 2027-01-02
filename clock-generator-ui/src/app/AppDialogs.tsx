@@ -183,7 +183,6 @@ export function AppDialogs({ builds, clock_copy, stale_changes, diagram,
             <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                 <ConfigFlowDiagram
                     selection={entity_selection}
-                    read_only={layout !== null}
                     onSelectionChange={selection => {
                         selectEntity(selection);
                         layout_editor_ref.current?.select(selection);

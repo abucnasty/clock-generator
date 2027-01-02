@@ -137,22 +137,21 @@ export function MachineFuelField({ machine, onPatch, input_aria_label, sx }: {
         placeholder="Automatic" onChange={fuel => onPatch({ fuel: fuel ?? undefined })} sx={sx} />;
 }
 
-/** A machine's settings: in a List row (names that say whose) and in the dialog (one wrapping line) */
-export function MachineSettingsFields({ machine, onChange, onPatch, dialog = false }: {
+/** A machine's settings in a List row (names that say whose) */
+export function MachineSettingsFields({ machine, onChange, onPatch }: {
     machine: MachineFormData; onChange: (field: 'crafting_speed' | 'productivity' | 'energy_consumption_bonus', value: number) => void;
-    onPatch: Patch; dialog?: boolean;
+    onPatch: Patch;
 }) {
     const data = useCraftingMachines();
-    // a burner's energy consumption and fuel count; the dialog leaves both to the List row
-    const burner = !dialog && burnsFuel(machine, data);
-    const field_sx = dialog ? { flex: 1 } : { minWidth: 0, width: '100%' };
-    const ownerName = (name: string) => dialog ? name : `${name}, ${entityLabel('machine', machine.id)}`;
-    return <Box sx={dialog ? { display: 'flex', flexWrap: 'wrap', gap: 2 } : {
+    const burner = burnsFuel(machine, data);
+    const field_sx = { minWidth: 0, width: '100%' };
+    const ownerName = (name: string) => `${name}, ${entityLabel('machine', machine.id)}`;
+    return <Box sx={{
         display: 'grid', gap: 1, gridTemplateColumns: `repeat(${burner ? 4 : 2}, minmax(0, 1fr))`,
         '@container machine-row (max-width: 520px)': { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
         '@container machine-row (max-width: 360px)': { gridTemplateColumns: 'minmax(0, 1fr)' },
     }}>
-        <Box sx={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', gap: dialog ? 2 : 1, minWidth: 0, width: dialog ? '100%' : undefined }}>
+        <Box sx={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', gap: 1, minWidth: 0 }}>
             <MachinePrototypeField machine={machine} onPatch={onPatch} input_aria_label={ownerName(SELECT_NAMES.machinePrototype)}
                 sx={{ flex: '2 1 220px', minWidth: 0 }} />
             <MachineQualityField machine={machine} onPatch={onPatch} input_aria_label={ownerName(SELECT_NAMES.machineQuality)}
@@ -165,6 +164,6 @@ export function MachineSettingsFields({ machine, onChange, onPatch, dialog = fal
         {burner && <NumberField label="Energy Consumption (%)" value={machine.energy_consumption_bonus ?? 0}
             onValueChange={value => onChange('energy_consumption_bonus', value ?? 0)} min={-80} step={1} defaultValue={0} sx={field_sx} size="small" />}
         {burner && <MachineFuelField machine={machine} onPatch={onPatch} input_aria_label={ownerName(SELECT_NAMES.machineFuel)} sx={field_sx} />}
-        <CraftingSpeedHint machine={machine} sx={{ gridColumn: '1 / -1', width: dialog ? '100%' : undefined, minWidth: 0 }} />
+        <CraftingSpeedHint machine={machine} sx={{ gridColumn: '1 / -1', minWidth: 0 }} />
     </Box>;
 }

@@ -25,12 +25,11 @@ interface MachineFactsAccordionProps {
     machine_id: number;
     facts: SerializableMachineFacts | null;
     error?: string | null;
-    heading_level?: 3 | 4;
     inline?: boolean;
     target_rate?: MachineTargetRate;
 }
 
-export function MachineFactsAccordion({ facts, error, heading_level = 4, machine_id, inline = false, target_rate }: MachineFactsAccordionProps) {
+export function MachineFactsAccordion({ facts, error, machine_id, inline = false, target_rate }: MachineFactsAccordionProps) {
     const [expanded, setExpanded] = useBuildSection(`machine-facts:${machine_id}`);
     if (error) {
         return (
@@ -217,8 +216,8 @@ export function MachineFactsAccordion({ facts, error, heading_level = 4, machine
         <Accordion
             expanded={expanded}
             onChange={(_, open) => setExpanded(open)}
-            // Under the List's section heading, or the Diagram dialog's title.
-            slotProps={{ heading: { component: `h${heading_level}` } }}
+            // Under the List's section heading.
+            slotProps={{ heading: { component: 'h4' } }}
             sx={{
                 mt: 1,
                 bgcolor: 'background.paper',

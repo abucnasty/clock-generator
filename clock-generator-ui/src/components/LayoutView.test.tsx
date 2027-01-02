@@ -7,14 +7,13 @@ import { FactorioDataService, regionOrbitsOfConfig, type Config, type FoundOrbit
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import { config_paths, loadConfigFromFile } from 'clock-generator/testing';
 import { belt, bufferChest, build, containerChest, drill, inserter, machine, show } from '@/test/fixtures';
-import { configured } from '@/test/configured';
 import { configToFormData } from '../utils/configForm/configMapping';
 import { duplicateEntity } from '../utils/configForm/edits';
 import type { ConfigFormData } from '../utils/configForm/formData';
 import { selectBuildEntity } from '@/app/buildViewContext';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import { overlap } from '../utils/layoutMarks';
-import { EditableLayout, LayoutView } from './LayoutView';
+import { LayoutView } from './LayoutView';
 import { installOf, UTILITY_320_WIRING } from '../test/utilityWiring';
 
 let utility_config: Config;
@@ -286,11 +285,6 @@ describe('playback and docked layout', () => {
         expect(view.container.querySelector('[data-layout-legend]')?.textContent).toContain(compact_help);
         expect(view.container.querySelector('[data-layout-legend]')?.textContent).not.toContain('Click or press Enter to edit.');
         view.unmount();
-
-        // the dialog it opens edits the page's build
-        const editable = show(configured(<EditableLayout orbits={null} selection={null} onSelectionChange={() => {}} zoom_slot={zoom_slot} />, { config: form }));
-        expect(editable.container.querySelector('[data-layout-legend]')?.textContent).toContain(`${compact_help} Click or press Enter to edit.`);
-        editable.unmount();
 
         const undocked = draw(form);
         const undocked_canvas = within(undocked.container).getByRole('group', { name: 'The layout of the build' }).parentElement!;
@@ -591,5 +585,19 @@ describe('the combinator of a selection', () => {
         expect(tags(container).map(tag => [tag.getAttribute('data-tag-for'), tag.getAttribute('data-combinator-tag')])).toEqual([['inserter:1', 'A'], ['drill:1', 'B'], ['drill:2', 'B']]);
         expect(container.textContent).toContain('Selected: Drill 2. Combinator B: 2 drills');
         expect(container.querySelectorAll('[data-combinator-join="B"]')).toHaveLength(1);
+    });
+
+    it('selects only, and says nothing of editing', async () => {
+        const onSelectionChange = vi.fn();
+        const form = build({ machines: [machine(1, { prototype: 'assembling-machine-3', position: { x: 3.5, y: 0.5 } })] });
+        const { user, container } = draw(form, { selection: { kind: 'machine', id: 1 }, onSelectionChange });
+        const entity = within(container).getByRole('button', { name: 'Machine 1' });
+        await user.click(entity);
+        expect(onSelectionChange).toHaveBeenCalledExactlyOnceWith({ kind: 'machine', id: 1 });
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(container.textContent).toContain('Selected: Machine 1.');
+        expect(container.textContent).not.toContain('Open it to edit');
+        expect(container.textContent).not.toContain('to edit it');
+        expect(entity.hasAttribute('aria-description')).toBe(false);
     });
 });

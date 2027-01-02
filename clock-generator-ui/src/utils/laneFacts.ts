@@ -73,21 +73,6 @@ export function formLaneFactsOf(config: Pick<Config, 'belts' | 'overrides'>, rol
     return { of: (belt_id, lane) => of.get(`${belt_id}.${lane}`), lanes };
 }
 
-/**
- * The facts of a belt being edited apart from the build (the diagram's dialog): the roles the engine gave the belt as the
- * build has it, while the draft's lanes carry the same items, since the roles come from the items; else none, so that
- * only what the draft states is shown
- */
-export function draftLaneFactsOf(draft: { id: number; type: Config['belts'][number]['type']; flow_direction?: Config['belts'][number]['flow_direction'];
-    lanes: readonly { ingredient: ItemRef | null }[] }, saved: readonly { id: number; lanes: readonly { ingredient: ItemRef | null }[] }[],
-    roles: readonly LaneRoleOfLane[] | null, overrides: Config['overrides']): FormLaneFacts | null {
-    const before = saved.find(belt => belt.id === draft.id);
-    const same_items = before !== undefined && JSON.stringify(before.lanes.map(lane => lane.ingredient)) === JSON.stringify(draft.lanes.map(lane => lane.ingredient));
-    const belt = { id: draft.id, type: draft.type, ...(draft.flow_direction !== undefined && { flow_direction: draft.flow_direction }), lanes: draft.lanes };
-    return formLaneFactsOf({ belts: [belt] as unknown as Config['belts'], overrides },
-        roles !== null && same_items ? roles.filter(lane => lane.belt_id === draft.id) : null);
-}
-
 /** Whether an inserter takes from the lane: an input or a buffer lane */
 export const isTakenLane = (fact: Pick<FormLaneFact, 'role'> | undefined) => fact?.role === 'input' || fact?.role === 'buffer';
 

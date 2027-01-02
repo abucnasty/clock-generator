@@ -15,7 +15,7 @@ export const ConfigurationFocusContext = createContext<{
 
 // Either trap can still be releasing when the user chooses something else.
 // Listen through the final frame, including keyboard and assistive clicks.
-export function afterFocusRelease(released: boolean, run: () => void, clear: () => void) {
+function afterFocusRelease(released: boolean, run: () => void, clear: () => void) {
     const events = ['pointerdown', 'keydown', 'click'];
     const frame = released ? requestAnimationFrame(() => {
         clear();

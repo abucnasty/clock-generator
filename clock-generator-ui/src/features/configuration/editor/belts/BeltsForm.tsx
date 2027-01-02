@@ -1,6 +1,6 @@
 import { BeltLanePreview } from '@/components/BeltLanePreview';
 import { EntitySettings } from '../../list/EntitySettings';
-import { memo, useContext, useId } from 'react';
+import { memo, useContext } from 'react';
 import { ConfigurationFocusContext } from '../../useConfigurationFocus';
 import { useConfigurationActions } from '../../useConfiguration';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
@@ -177,21 +177,3 @@ function BeltsFormComponent({
 }
 
 export const BeltsForm = memo(BeltsFormComponent);
-
-/** The dialog's belt fields: imported drop positions keep the type and lanes read-only */
-export function BeltEditSection({ belt, inserters, item_names, facts, copies, onChange }: {
-    belt: BeltFormData; inserters: readonly InserterFormData[]; item_names: string[]; facts: FormLaneFacts | null; copies: number;
-    onChange: (update: Partial<BeltFormData>) => void;
-}) {
-    const { itemLabel } = useGameNames();
-    const help_id = useId();
-    const read_only = hasImportedBeltDrops(inserters, belt.id);
-    return <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        {read_only && <Typography id={help_id} variant="body2">{DROP_BELT_READ_ONLY}</Typography>}
-        <EntityTypeField label="Belt Type" value={belt.type} options={BELT_TYPES} read_only={read_only} described_by={read_only ? help_id : undefined}
-            input_aria_label={SELECT_NAMES.beltType} nameOf={value => entityTypeLabel(value, itemLabel)}
-            onChange={type => onChange({ type: type as BeltFormData['type'] })} sx={{ width: '100%' }} />
-        <BeltStrategyField belt={belt} dialog onChange={onChange} />
-        <BeltLaneFields belt={belt} item_names={item_names} read_only={read_only} dialog facts={facts} copies={copies} onChange={onChange} />
-    </Box>;
-}
