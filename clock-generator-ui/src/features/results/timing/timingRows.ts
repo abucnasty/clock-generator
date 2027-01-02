@@ -348,6 +348,11 @@ export interface RowGroup {
 const kindOf = (ends: End[]) => [...new Set(ends.map(end => end.type === 'machine' ? end.key : end.type))].sort().join('+');
 const windowsOfGroup = (group: RowGroup) => [...new Set(group.rows.map(row => row.windows_key))].sort().join('|');
 
+function isAlwaysOnSupply(group: RowGroup): boolean {
+    return group.sources.length > 0 && group.rows.every(row => row.kind === 'machine'
+        || (row.kind === 'inserter' && row.source?.chest === 'infinity-chest' && row.windows_key === 'always'));
+}
+
 /**
  * Rows grouped by where they take from and drop to, by item, or one group. By source → sink, groups whose sources are the
  * same kind of entity, whose sinks are the same kind and whose enable windows are the same merge: "Belts 1, 2 → Machines 1–4".
@@ -399,6 +404,8 @@ export function groupRows(rows: TimingRow[], by: GroupBy, itemLabel: (item: Item
         }
         if (rest.length) groups.push({ key: 'machines', title: by === 'none' ? '' : 'Other machines', sources: [], sinks: [], items: [], rows: rest });
     }
+    // Reorder after attaching Activity rows so each machine stays with its original route.
+    if (by === 'route') groups.sort((a, b) => Number(isAlwaysOnSupply(a)) - Number(isAlwaysOnSupply(b)));
     return groups;
 }
 
