@@ -3,7 +3,7 @@ import { countedCore, deliver, emptyDispatchCounts, readReply, requireSynchronou
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import { configForSimulator } from "./core-config";
 import type { Config } from "../../config";
-import { loopMembership } from "../graph/components";
+import { loopMembership } from "../../common/strong-components";
 import type { BuildRun, RunOptions } from "./unclocked-run-types";
 import type { LossOutcome } from "../trial/disturbance-trial";
 import { encodeCorpus } from "./run-corpus";

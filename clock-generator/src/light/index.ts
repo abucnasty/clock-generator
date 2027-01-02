@@ -22,7 +22,7 @@ export { combinatorLetters } from "../crafting/installation/combinator-letters";
 export type { CombinatorGroups, CombinatorLetter } from "../crafting/installation/combinator-letters";
 export { windowsRoundedTo } from "../crafting/installation/rounded-windows";
 export { WIRING_DETAILS_OPEN_LIMIT, wiringGroupCount, wiringGroupSummary } from "../crafting/installation/wiring-summary";
-export { loopMembership } from "../crafting/graph/components";
+export { loopMembership } from "../common/strong-components";
 export { FindPreviewTracker, findPreviewKey } from "../crafting/run-log/find-preview-events";
 
 export {
