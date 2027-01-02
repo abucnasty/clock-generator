@@ -5,6 +5,7 @@ import LightModeOutlined from '@mui/icons-material/LightModeOutlined';
 import BrightnessAutoOutlined from '@mui/icons-material/BrightnessAutoOutlined';
 import { canonicalRate, withConfigFormat } from 'clock-generator/light';
 import type { ReactNode, Ref } from 'react';
+import type { BuildView } from '@/components/BuildPanel';
 import type { Config, LayoutBuild } from 'clock-generator/browser';
 import type { DisplayScheme } from '@/utils/displayPreferences';
 import { isBuildFile } from '@/utils/sidecarExport';
@@ -115,7 +116,7 @@ export interface ConfigImportExportProps {
     isOpenBuildDeleted?: () => boolean;
     onReset: () => void;
     /** Called after Open, Paste, an example or Reset replaced the build, so the clocks and the check of the old one go */
-    onBuildReplaced: () => void;
+    onBuildReplaced: (next_view?: BuildView) => void;
     /** Call just before the build is replaced, so the app can snapshot it for Undo; the message says what happened */
     onUndoable: (message: string, options?: { revert?: (before: ConfigFormData) => void }) => void;
     /** "Getting started": shows the intro card again */

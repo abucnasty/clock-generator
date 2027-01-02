@@ -127,7 +127,7 @@ async function queryWorker<K extends EngineQuery['kind']>(query: Extract<EngineQ
 const MANIFEST = [
     {
         id: 'grenade',
-        file: 'grenade.json',
+        file: 'grenade-layout.json',
         item: itemRef('grenade'),
         items_per_second: 240,
         copies: 1,
@@ -135,7 +135,6 @@ const MANIFEST = [
         inserters: 2,
         belts: 1,
         chests: 1,
-        layout: { file: 'grenade-layout.json', copies: 1, machines: 1, inserters: 2, belts: 1, chests: 1 },
     },
 ];
 
@@ -212,7 +211,6 @@ async function runWayIn(way: WayIn) {
         await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Try an example…'));
         const dialog = await screen.findByRole('dialog', { name: 'Try an example' }, SLOW);
         await within(dialog).findByRole('button', { name: /Grenade/ }, SLOW);
-        await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
         await click(within(dialog).getByRole('button', { name: /Grenade/ }));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
         await waitFor(() => expect((document.getElementById('target-items-per-second') as HTMLInputElement)?.value).toBe('4'), SLOW);
@@ -231,11 +229,11 @@ async function runWayIn(way: WayIn) {
         return;
     }
     // card-layout: open Getting started when the intro card is not already shown
-    if (!screen.queryByRole('button', { name: 'Build in the Layout view' })) {
+    if (!screen.queryByRole('button', { name: 'Build by hand' })) {
         await click(header().getByLabelText('More options'));
         await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Getting started'));
     }
-    await click(screen.getByRole('button', { name: 'Build in the Layout view' }));
+    await click(screen.getByRole('button', { name: 'Build by hand' }));
 }
 
 beforeEach(() => {
@@ -335,7 +333,6 @@ describe('do not overwrite another tab build when an untouched build is replaced
                 await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Try an example…'));
                 const dialog = await screen.findByRole('dialog', { name: 'Try an example' }, SLOW);
                 await within(dialog).findByRole('button', { name: /Grenade/ }, SLOW);
-                await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
                 await click(within(dialog).getByRole('button', { name: /Grenade/ }));
                 await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
                 await waitFor(() => expect((document.getElementById('target-items-per-second') as HTMLInputElement)?.value).toBe('4'), SLOW);
@@ -461,7 +458,6 @@ describe('deleted elsewhere does not falsely say the previous build stays in You
             expect(dialog.textContent).not.toContain('Your current build is not lost');
             expect(dialog.textContent).toContain('was deleted in another tab');
             await within(dialog).findByRole('button', { name: /Grenade/ }, SLOW);
-            await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
             await click(within(dialog).getByRole('button', { name: /Grenade/ }));
             await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
             await waitFor(() => expect((document.getElementById('target-items-per-second') as HTMLInputElement)?.value).toBe('4'), SLOW);
@@ -533,7 +529,6 @@ describe('deleted elsewhere does not falsely say the previous build stays in You
             expect(dialog.textContent).toContain('Your current build is not lost');
         }, SLOW);
 
-        await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
         await click(within(dialog).getByRole('button', { name: /Grenade/ }));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
         await waitFor(() => expect(activeBuildId()).not.toBe(start_id), SLOW);

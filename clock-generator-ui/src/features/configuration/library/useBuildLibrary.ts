@@ -285,7 +285,8 @@ export function useBuildLibrary({
     const shared = useSharedBuildLink(is_initialized);
     const sharedPlacement = useCallback(() => {
         const unsaved = library.unsavedReason();
-        const replaces_blank = is_untouched && library.current_meta.name === null && (unsaved !== null || !library.hasOtherTabChange());
+        const replaces_blank = is_untouched && library.current_meta.name === null
+            && (unsaved !== null ? !library.hasUnsavedBuild() : !library.hasOtherTabChange());
         return { unsaved, replaces_blank };
     }, [library, is_untouched]);
     const shared_place_note = (() => {

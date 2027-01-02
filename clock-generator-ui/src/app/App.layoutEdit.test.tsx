@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { build, infinityChest, machine, pageWidth } from '@/test/fixtures';
 import { LEGACY_BUILD_KEY } from '@/utils/buildLibrary';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
+import { createDefaultConfig } from '@/utils/configForm/formData';
 import { formDataToConfig } from '@/utils/configForm/configMapping';
 import { encodeShareLink } from '@/test/shareLink';
 import { MessageProvider } from '@/components/Messages';
@@ -187,8 +188,9 @@ it('filters the list beside the layout dock and offers Layout view at a narrower
 
 it('keeps the first belt visible when starting a build by hand', async () => {
     localStorage.clear();
+    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(createDefaultConfig()));
     await mountApp();
-    fireEvent.click(screen.getByRole('button', { name: 'Build by hand' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide this introduction' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add Belt' }));
     expect(screen.getByRole('group', { name: 'Belt 1' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'All', pressed: true })).toBeDefined();

@@ -3,7 +3,8 @@ import { useEffect, useRef } from 'react';
 import { AppDialog } from '@/controls/AppDialog';
 import type { BlueprintCopyFailure } from '../hooks/useCopyBlueprint';
 import { useGameNames } from '../hooks/useGameNames';
-import { SETPOINT_HEADING_ID } from '../utils/introCard';
+import { ELEMENT_IDS } from '../utils/firstProblem';
+import { EMPTY_START_ATTRIBUTE, SETPOINT_HEADING_ID } from '../utils/introCard';
 import { generatedForText, madeAtText } from '../utils/resultsStaleness';
 import { sentenceStart } from '../utils/entityLabel';
 
@@ -24,8 +25,12 @@ export function ManualBlueprintDialog({ failure, onClose }: { failure: Blueprint
             const selected = document.querySelector('[data-focus-fallback] [aria-pressed="true"]');
             if (usable(selected) && !selected.matches(':disabled, [aria-disabled="true"]')) selected.focus();
             else {
-                const heading = document.getElementById(SETPOINT_HEADING_ID);
-                if (usable(heading)) heading.focus();
+                const fallback = [
+                    document.getElementById(ELEMENT_IDS.targetItem),
+                    document.querySelector(`[${EMPTY_START_ATTRIBUTE}]`),
+                    document.getElementById(SETPOINT_HEADING_ID),
+                ].find(usable);
+                if (fallback) fallback.focus();
             }
         });
     }, []);

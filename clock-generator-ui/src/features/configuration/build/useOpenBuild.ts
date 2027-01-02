@@ -1,18 +1,23 @@
-import { sameItem } from 'clock-generator/light';
+import { researchTemplateOf, sameItem } from 'clock-generator/light';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { askEngine } from '@/worker/engineClient';
 import { buildFileName, buildKey, buildSyncBanner, buildTitles, CANNOT_READ_BUILD_MESSAGE, classifyStorageEvent, copyName, decideBuildSync, INITIAL_BUILD_SYNC, isEditHeldByConflict, LIBRARY_KEY, mostRecent, newerTextOf, nextConflict, NO_CONFLICT, otherTabProblemMessage, REFUSED_BUILD_DOWNLOAD, refusedOpenNotice, refusedStartNotice, removeBuild, renameBuild as renameIndexBuild, SAVED_AGAIN_MESSAGE, setBuildItem, storedBuildStatus, touchBuild, upsertBuild, type BuildMeta, type BuildSyncBanner, type BuildSyncDecision, type BuildSyncState, type ConflictState, type LibraryIndex, type UnsavedReason, UNTITLED_BUILD } from '@/utils/buildLibrary';
 import { useNotify } from '@/hooks/useMessages';
 import { useIncomingLoadSlot } from '@/hooks/useIncomingBuildLoad';
-import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
+import type { ConfigFormData } from '@/utils/configForm/formData';
 import { emptyLayoutForm, layoutBuildOfText, layoutForm, readLayoutAgain, withLayoutRead } from '@/utils/configForm/layoutForm';
 import { downloadText } from '@/utils/downloadText';
 import { formatSentenceOfText, type FormatProblem } from '@/utils/formatProblem';
+import { STARTING_TEMPLATE_ID } from '@/utils/researchProfiles';
 import type { LayoutBuild } from 'clock-generator/browser';
 import type { LayoutRead } from '@/worker/layoutTypes';
 import type { BuildLibrary, RefusedBuild } from '../library/libraryTypes';
 import { useLayoutReads } from './useLayoutReads';
-import { isPreparedForm, isUntouchedForm, newBuildMeta, prepareSavedConfig, readSavedConfig, readStoredBuild, savedFormatProblem, serializeConfig, uncheckedFormOf, withSavedFormat, type BuildMutationSnapshot, type BuildStorage } from './savedBuild';
+import { isPreparedForm, isUntouchedForm, isUntouchedLayout, newBuildMeta, prepareSavedConfig, readSavedConfig, readStoredBuild, savedFormatProblem, serializeConfig, uncheckedFormOf, withSavedFormat, type BuildMutationSnapshot, type BuildStorage } from './savedBuild';
+
+const DEFAULT_TEMPLATE = researchTemplateOf(STARTING_TEMPLATE_ID)!;
+const defaultEmptyLayout = (): ConfigFormData =>
+    emptyLayoutForm({ profile: DEFAULT_TEMPLATE.name, template: DEFAULT_TEMPLATE.id, bonuses: DEFAULT_TEMPLATE.bonuses });
 
 /** The build open in this tab: its id and its form, which always change together */
 interface OpenBuild {
@@ -68,7 +73,11 @@ async function checkSavedText(text: string, invalid_problem: string, failed_prob
  * Cross-tab events from `storage.subscribeOtherTabs` raise `library.conflict` once per episode on edits, warn on
  * deletion elsewhere, and refresh the build list without a reload.
  */
-export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => () => void) {
+export function useOpenBuild(
+    storage: BuildStorage,
+    onBeginIncomingLoad?: () => () => void,
+    emptyBuild: () => ConfigFormData = defaultEmptyLayout,
+) {
     const notify = useNotify();
     const load_slot = useIncomingLoadSlot(onBeginIncomingLoad);
     const [opened] = useState(() => storage.openLibrary(Date.now()));
@@ -91,7 +100,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         return reason;
     }, [unsavedReason, latchUnsaved]);
     const [stored] = useState(() => readStoredBuild(storage.readBuild(opened.active_id)));
-    const [default_config] = useState(createDefaultConfig);
+    const [default_config] = useState(emptyBuild);
     // the build the page would open first is not read: a new untitled build opens, and the refused one stays listed
     const [start_meta] = useState(() => (stored?.refused ? newBuildMeta(crypto.randomUUID(), default_config, null, Date.now()) : null));
     const [index, setIndex] = useState(() => (start_meta === null ? opened.index : upsertBuild(opened.index, start_meta)));
@@ -438,11 +447,11 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         showRead(withLayoutRead(form_ref.current, build, read));
     }, [showRead]);
     const readAgain = useCallback(() => showRead(readLayoutAgain(form_ref.current)), [showRead]);
-    useLayoutReads(current.form, form_ref, applyRead, readAgain);
+    useLayoutReads(current.form, form_ref, applyRead, readAgain, is_loaded);
 
-    // Reset build keeps the build, now empty, in its place: the save writes the default over it
+    // Reset build keeps the build, now empty, in its place: the save writes the empty Layout over it
     const resetConfig = useCallback(() => setConfig(({ _layout: layout }) =>
-        layout === undefined ? createDefaultConfig() : emptyLayoutForm(layout.build.research)), [setConfig]);
+        layout === undefined ? emptyBuild() : emptyLayoutForm(layout.build.research)), [setConfig, emptyBuild]);
 
     // the saved config while it waits for the check, unless it was replaced in the meantime
     const [stored_form] = useState(() => uncheckedFormOf(stored));
@@ -460,7 +469,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
                 return null;
             }
             // listed but never saved: a new build is saved on its first change
-            return { form: createDefaultConfig(), text: null };
+            return { form: emptyBuild(), text: null };
         }
         // not read for its format or a removed setting: kept as it is, never backed up or saved over
         const format = savedFormatProblem(text);
@@ -484,7 +493,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
             return null;
         }
         return { form: checked.form, text };
-    }, [storage, checkUnsaved, notify]);
+    }, [storage, checkUnsaved, notify, emptyBuild]);
 
     const ownMeta = useCallback((): BuildMeta => {
         const id = id_ref.current;
@@ -497,8 +506,8 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         const name = ownMeta().name;
         const saved = saved_snapshot_ref.current;
         if (saved !== null) return serializeConfig(form) !== saved.serialized || name !== saved.name;
-        return !(form._layout === undefined && isUntouchedForm(form) && name === null);
-    }, [unsavedReason, ownMeta]);
+        return !(name === null && (form._layout === undefined ? isUntouchedForm(form) : isUntouchedLayout(form, emptyBuild())));
+    }, [unsavedReason, ownMeta, emptyBuild]);
 
     const isEditHeld = useCallback(() => isEditHeldByConflict(sync_ref.current), []);
     const hasOtherTabChange = useCallback(() => newerTextOf(readStoredStatus()) !== null, [readStoredStatus]);
@@ -566,12 +575,12 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         const { _layout: layout } = form_ref.current;
         // fresh _uuids, through the saved text, and no steps of the source
         const form = layout !== undefined ? layoutForm(layout.build, layout.read?.kind === 'failed' ? null : layout.read)
-            : readSavedConfig(serializeConfig(form_ref.current)) ?? createDefaultConfig();
+            : readSavedConfig(serializeConfig(form_ref.current)) ?? emptyBuild();
         const meta = newBuildMeta(crypto.randomUUID(), form, source.name === null ? null : copyName(source.name), Date.now());
         show({ id: meta.id, form }, null);
         commitIndex((saved) => upsertBuild(saved, meta));
         return meta;
-    }, [ownMeta, show, commitIndex]);
+    }, [ownMeta, show, commitIndex, emptyBuild]);
 
     const renameBuild = useCallback((name: string | null): boolean => {
         const own = ownMeta();
@@ -608,12 +617,12 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
             commitIndex((saved) => touchBuild(removeBuild(saved, deleted.id), next.id, now));
             return { deleted, made_id: null };
         }
-        const form = createDefaultConfig();
+        const form = emptyBuild();
         const meta = newBuildMeta(crypto.randomUUID(), form, null, now);
         show({ id: meta.id, form }, null);
         commitIndex((saved) => upsertBuild(removeBuild(saved, deleted.id), meta));
         return { deleted, made_id: meta.id };
-    }, [beginLoad, isCurrentLoad, finishLoad, ownMeta, loadBuild, checkUnsaved, storage, show, commitIndex]);
+    }, [beginLoad, isCurrentLoad, finishLoad, ownMeta, loadBuild, checkUnsaved, storage, show, commitIndex, emptyBuild]);
 
     const addBuild = useCallback((form: ConfigFormData, name: string | null, options?: { replace_id?: string }) => {
         const previous = ownMeta();

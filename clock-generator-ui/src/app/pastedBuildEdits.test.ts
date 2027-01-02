@@ -10,7 +10,7 @@ import { formDataToConfig } from '@/utils/configForm/configMapping';
 import { beltStrategyUpdate, type BeltFormData, type BeltLaneFormData, type ConfigFormData, type EnableControlOverride } from '@/utils/configForm/formData';
 
 const { quiet } = vi.hoisted(() => ({ quiet: vi.fn() }));
-vi.mock('@/worker/engineClient', () => ({ askEngine: vi.fn() }));
+vi.mock('@/worker/engineClient', () => ({ askEngine: vi.fn(() => new Promise(() => {})) }));
 vi.mock('@/hooks/useMessages', () => ({ useNotify: () => quiet, useDismissMessage: () => quiet, useAnnounce: () => quiet, useAnnounceMessage: () => quiet }));
 
 beforeEach(() => {

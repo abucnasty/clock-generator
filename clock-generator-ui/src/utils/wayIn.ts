@@ -7,14 +7,11 @@ export const INTRO_HEADING = 'Make a clock for your build';
 export const INTRO_SENTENCE =
     'This tool makes a circuit clock that switches your inserters and mining drills on only when they have work, so your build holds the rate you want with fewer inserter wakeups.';
 export const INTRO_WAYS =
-    'Start with a blueprint of your build or with an example. Or put the build on a grid yourself in the Layout view, or type it into the form with Build by hand.';
-export const INTRO_WAYS_LAYOUT =
-    'Start with a blueprint of your build or with an example. Or put the build on a grid yourself in the Layout view.';
+    'Start with a blueprint of your build or with an example. Or put the build on a grid yourself with Build by hand.';
 export const INTRO_BUTTONS = {
     paste: 'Paste from Factorio',
     example: 'Try an example',
     byHand: 'Build by hand',
-    layout: 'Build in the Layout view',
     hide: 'Hide this introduction',
 } as const;
 

@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild } from 'clock-generator/browser';
-import { itemRef } from 'clock-generator/light';
+import { itemRef, researchTemplateOf } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import automationScaffold from 'clock-generator/resources/config-samples/science/automation/automation-240.scaffold?raw';
 import App from './App';
@@ -17,10 +17,9 @@ import { startWorker } from '@/test/simulationWorker';
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS } from '@/utils/blueprintPaste';
 import { BLOCKED_BANNER_MESSAGE, buildKey, LEGACY_BUILD_KEY, LIBRARY_KEY, NEW_BUILD_NOT_SAVED_MESSAGE, NEWER_SITE_BANNER_MESSAGE, NEWER_SITE_NOT_KEPT_MESSAGE, NOT_KEPT_MESSAGE, ONLY_IN_UNDO_MESSAGE, PREVIOUS_DELETED_MESSAGE, PREVIOUS_STAYS_MESSAGE, STORAGE_FULL_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { openProfileStore, PROFILES_KEY } from '@/utils/researchProfiles';
-import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
+import { createDefaultConfig } from '@/utils/configForm/formData';
 import { PASTE_DIALOG, PASTE_PROMPTS } from '@/utils/wayIn';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
-import { startingResearch } from './startingResearch';
 
 // A pasted blueprint opens straight in the Layout view: the whole page on the real worker, whose answers a test can hold back.
 vi.setConfig({ testTimeout: 30_000 });
@@ -150,8 +149,8 @@ const gear_text = serializeConfig(build({
     inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }), inserter(2)],
 }));
 const STARTS = {
-    'a blank form': null,
-    'an empty Layout build': () => serializeConfig(emptyLayoutForm(startingResearch())),
+    'a blank form': () => serializeConfig(createDefaultConfig()),
+    'an empty Layout build': null,
     'a form with a build': () => gear_text,
     'a Layout build': () => JSON.stringify(cableBuild(2)),
 } as const;
@@ -193,7 +192,7 @@ async function expectOpened(item: string | null) {
 describe('every way in opens the blueprint in the Layout view with no window between', () => {
     const WAYS: Record<string, () => Promise<unknown>> = {
         'the button in the header': async () => { await openPage(); await pressPaste(); },
-        'the introduction card': async () => { await openPage(); await click(within(document.querySelector('main')!).getByText('Paste from Factorio', { selector: 'button' })); },
+        'the introduction card': async () => { await openPage(); await click(within(document.querySelector<HTMLElement>('#intro-card')!).getByText('Paste from Factorio', { selector: 'button' })); },
         'the empty register': async () => { await openPage('an empty Layout build'); await click(within(editor() as HTMLElement).getAllByText('Paste from Factorio', { selector: 'button' })[0]); },
         'a text file': async () => { await openPage(); await openFile(cable_text, 'blueprint.txt'); },
         'the box, by a paste': async () => { await openPage(); await pasteInBox(await openBox(), cable_text); },
@@ -759,7 +758,7 @@ describe('a paste that opens nothing', () => {
     });
 
     // a browser that blocks the storage of the site: each call throws, or already the way to it
-    it.each((['a blank form', 'an empty Layout build'] as const).flatMap(start => ['each call', 'localStorage itself'].map(what => ({ start, what }))))('takes the place of $start where the browser lets the site save nothing ($what throws), and says so', async ({ start, what }) => {
+    it.each(['each call', 'localStorage itself'] as const)('takes the place of the empty Layout start where the browser lets the site save nothing (%s throws), and says so', async what => {
         const blocked = () => { throw new DOMException('denied', 'SecurityError'); };
         let on = true;
         onTestFinished(() => { on = false; });
@@ -773,11 +772,8 @@ describe('a paste that opens nothing', () => {
         render(<MessageProvider><App /></MessageProvider>);
         await waitFor(() => header().getByText('Paste from Factorio'), SLOW);
         await waitFor(() => expect(page.form!.is_loaded).toBe(true), SLOW);
-        if (start === 'an empty Layout build') {
-            await click(within(document.querySelector('main')!).getByText('Build in the Layout view', { selector: 'button' }));
-            await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
-            await settled();
-        }
+        await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+        await settled();
         const id = tabBuild();
         copied(cable_text);
         await pressPaste();
@@ -788,7 +784,7 @@ describe('a paste that opens nothing', () => {
         expect(message()).toContain(NOT_KEPT_MESSAGE);
         await click(offeredUndo()!);
         await waitFor(() => expect(openItem()).toBeNull(), SLOW);
-        expect(editor() === null).toBe(start === 'a blank form');
+        expect(editor()).not.toBeNull();
     });
 
     describe('when this page cannot save at all (blocked storage or a list of builds of a newer site)', () => {
@@ -1262,6 +1258,88 @@ describe('a paste that opens nothing', () => {
             await waitFor(() => expect(page.form!.config.setpoint.copies).toBe(5), SLOW);
             expect(message()).not.toContain(expected_notice);
             expect(offeredUndo()).not.toBeNull();
+        });
+
+        it.each([
+            ['blocked storage', 'copies'],
+            ['blocked storage', 'research'],
+            ['blocked storage', 'advanced'],
+            ['newer site', 'copies'],
+            ['newer site', 'research'],
+            ['newer site', 'advanced'],
+        ] as const)('says the build before is only in Undo when New build or a shared link replaces a configured empty Layout build (%s, %s)', async (mode, setting) => {
+            if (mode === 'blocked storage') {
+                blockLocalStorage();
+                render(<MessageProvider><App /></MessageProvider>);
+                await waitFor(() => header().getByText('Paste from Factorio'), SLOW);
+                await waitFor(() => expect(page.form!.is_loaded).toBe(true), SLOW);
+                await settled();
+            } else {
+                const empty_saved = JSON.stringify({
+                    format: '3.0',
+                    setpoint: { item: null, items_per_second: 1, copies: 1 },
+                    research: cableBuild().research,
+                    entities: [],
+                });
+                localStorage.setItem(buildKey('open'), empty_saved);
+                localStorage.setItem(LIBRARY_KEY, JSON.stringify({
+                    version: 2,
+                    builds: [{ id: 'open', name: null, item: null, createdAt: 1, openedAt: 1 }],
+                }));
+                sessionStorage.setItem(TAB_BUILD_KEY, 'open');
+                render(<MessageProvider><App /></MessageProvider>);
+                await waitFor(() => header().getByText('Paste from Factorio'), SLOW);
+                await waitFor(() => expect(page.form!.is_loaded).toBe(true), SLOW);
+                await settled();
+            }
+            expect(page.form!.layout).not.toBeNull();
+
+            const applySetting = async () => {
+                if (setting === 'copies') {
+                    await act(async () => { page.form!.updateSetpoint('copies', 4); });
+                } else if (setting === 'research') {
+                    const no_research = researchTemplateOf('no-research')!;
+                    await act(async () => {
+                        page.form!.layout!.setResearch({
+                            profile: no_research.name,
+                            template: no_research.id,
+                            bonuses: no_research.bonuses,
+                        });
+                    });
+                } else {
+                    await act(async () => { page.form!.updateOverrides('judged_start', 'cold'); });
+                }
+                await settled();
+            };
+
+            // 1. New build says the configured empty Layout build before is only in Undo, and Undo restores it
+            await applySetting();
+            await click(document.querySelector('header h1 ~ [aria-haspopup="menu"], header h1 ~ * [aria-haspopup="menu"]')!);
+            await click(menuItem('New build'));
+            await settled();
+            expect(message()).toContain(ONLY_IN_UNDO_MESSAGE);
+            expect(offeredUndo()).not.toBeNull();
+            await click(offeredUndo()!);
+            await settled();
+            if (setting === 'copies') expect(page.form!.config.setpoint.copies).toBe(4);
+            else if (setting === 'research') expect(page.form!.layout?.build.research.profile).toBe('No research');
+            else expect(page.form!.config.overrides?.judged_start).toBe('cold');
+
+            // 2. Shared link warns and says only in Undo too
+            const data = await shareLinkData(JSON.stringify({ name: 'Shared gear', config: JSON.parse(gear_text) }));
+            window.history.replaceState(null, '', `#build=1.${data}`);
+            await act(async () => { window.dispatchEvent(new Event('hashchange')); });
+            const dialog = within(await screen.findByRole('dialog', { name: 'Open a shared build?' }, SLOW));
+            expect(dialog.getByText(/only in Undo/i)).toBeTruthy();
+            await click(dialog.getByRole('button', { name: 'Open build' }));
+            await waitFor(() => expect(openItem()).toBe('iron-gear-wheel'), SLOW);
+            await settled();
+            expect(message()).toContain(ONLY_IN_UNDO_MESSAGE);
+            await click(offeredUndo()!);
+            await settled();
+            if (setting === 'copies') expect(page.form!.config.setpoint.copies).toBe(4);
+            else if (setting === 'research') expect(page.form!.layout?.build.research.profile).toBe('No research');
+            else expect(page.form!.config.overrides?.judged_start).toBe('cold');
         });
 
         it('shows the one-time notice immediately when another tab upgrades the build list to a newer version', async () => {

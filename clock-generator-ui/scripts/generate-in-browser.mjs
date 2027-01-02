@@ -96,13 +96,9 @@ async function waitForImport(page, before, texts, target, what, noDialog) {
 /** Opens the example named by `example` in the Layout view (a pattern of its button, which also matches its setpoint item) and waits until it is the build */
 async function pickExample(page, example) {
     const before = await page.$('[data-message]');
-    await page.getByRole('button', { name: 'Try an example' }).click();
+    await page.locator('#intro-card').getByRole('button', { name: 'Try an example' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: example }).waitFor();
-    const layoutRadio = dialog.getByRole('radio', { name: 'Layout view' });
-    await layoutRadio.waitFor();
-    await layoutRadio.click();
-    await layoutRadio.and(page.locator(':checked')).waitFor();
     await dialog.getByRole('button', { name: example }).click();
     await waitForImport(page, before, ['Example loaded: ', 'Opened as a new build.'], example, `loading the example ${example}`, false);
     await page.locator('[aria-label="How the build is shown"]').getByRole('button', { name: 'Layout', exact: true, pressed: true }).waitFor();
@@ -895,10 +891,8 @@ async function openedResults(context, url, errors) {
  */
 async function startsGeneration(page) {
     page.setDefaultTimeout(TIMEOUT_MS);
-    // Configure's card with the examples, which a page without a build shows by itself
-    await ensureToggle(page, page.getByRole('button', { name: 'Configure', exact: true }), 'aria-pressed', 'true');
-    await settle(page);
-    const tryExample = page.getByRole('button', { name: 'Try an example' });
+    // Getting started from Results switches to Configure and shows the introduction card
+    const tryExample = page.locator('#intro-card').getByRole('button', { name: 'Try an example' });
     for (let attempt = 0; attempt < 2; attempt++) {
         await page.getByRole('button', { name: 'More options' }).click();
         await page.getByRole('menuitem', { name: 'Getting started' }).click();

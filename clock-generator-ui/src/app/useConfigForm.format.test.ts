@@ -50,13 +50,14 @@ describe('a saved build made before this format', () => {
             const hook = result.current;
             expect(hook.library.current_id).not.toBe('old');
             expect(hook.config.setpoint.item).toBe(null);
+            expect(hook.config._layout?.build.entities).toEqual([]);
             expect(hook.load_notice).toBe(refusedStartNotice('old'));
             expect(hook.library.builds.map(build => build.id)).toEqual(['old', hook.library.current_id]);
             expect(hook.library.refused.get('old')).toEqual({ problem: 'old', text });
             // not loaded, not overwritten, not backed up
             expect(localStorage.getItem(buildKey('old'))).toBe(text);
             expect(localStorage.getItem(backupKey('old'))).toBeNull();
-            expect(ask).not.toHaveBeenCalled();
+            expect(ask).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'saved-config' }));
         });
 
     it('refuses to open an old build and allows removing it from the list', async () => {
@@ -129,9 +130,10 @@ describe('a saved build of this format that states a retired period setting', ()
         expect(hook.library.refused.get('pinned')).toEqual({ problem: 'retired', text });
         expect(REFUSED_BUILD_LABELS.retired).toBe('uses a setting this version removed');
         // not loaded, not overwritten, not backed up
+        expect(hook.config._layout?.build.entities).toEqual([]);
         expect(localStorage.getItem(buildKey('pinned'))).toBe(text);
         expect(localStorage.getItem(backupKey('pinned'))).toBeNull();
-        expect(ask).not.toHaveBeenCalled();
+        expect(ask).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'saved-config' }));
     });
 
     it('opened from the library, is not opened, names the setting, and can be removed', async () => {

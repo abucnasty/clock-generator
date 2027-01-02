@@ -11,7 +11,7 @@ import { useGameNames } from '@/hooks/useGameNames';
 import { exampleUndoMessage, UNDO_IMPORT_MESSAGE, UNDO_RESET_MESSAGE } from '@/utils/undoSnapshot';
 import { isBuildFile } from '@/utils/sidecarExport';
 import { exampleOpenProblem, INTRO_BUTTONS, openFileProblem, PASTE_PROMPTS, type PastePrompt } from '@/utils/wayIn';
-import { exampleFile, type ExampleBuild, type ExampleMode } from '@/utils/exampleBuilds';
+import type { ExampleBuild } from '@/utils/exampleBuilds';
 import { configToFormData } from '@/utils/configForm/configMapping';
 import { isLayoutBuild, layoutForm } from '@/utils/configForm/layoutForm';
 import { buildFileName, cleanName } from '@/utils/buildLibrary';
@@ -338,11 +338,10 @@ export function ConfigImportExport({
 
     const handleClosePasteDialog = useCallback(() => retireEntry(), [retireEntry]);
 
-    const handlePickExample = (example: ExampleBuild, mode: ExampleMode = 'form') => {
+    const handlePickExample = (example: ExampleBuild) => {
         setExamplesOpen(false);
-        const file = exampleFile(example, mode);
         void openBuild(async () => {
-            const response = await fetch(`/examples/${file}`);
+            const response = await fetch(`/examples/${example.file}`);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             return response.text();
         }, example);
@@ -369,7 +368,7 @@ export function ConfigImportExport({
         onEntryStart?.();
         onUndoable(UNDO_RESET_MESSAGE);
         onReset();
-        onBuildReplaced();
+        onBuildReplaced('layout');
     }, [handleMenuClose, onEntryStart, onReset, onBuildReplaced, onUndoable]);
 
     const paste_button = <>
@@ -436,7 +435,7 @@ export function ConfigImportExport({
                     onClose={handleClosePasteDialog}
                 />
             )}
-            {examples_open && <ExamplesDialog onPick={handlePickExample} onClose={handleCloseExamples} allow_layout={onOpenIncoming !== undefined} open_build_deleted={isOpenBuildDeleted?.() ?? false} />}
+            {examples_open && <ExamplesDialog onPick={handlePickExample} onClose={handleCloseExamples} open_build_deleted={isOpenBuildDeleted?.() ?? false} />}
             <RefusedConfigDialog refused={refused} onPaste={handlePasteFromFactorio} onClose={closeRefused} />
         </>
     );

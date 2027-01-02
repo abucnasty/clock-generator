@@ -333,7 +333,7 @@ describe('authoritative build mutation with whole-build Undo', () => {
         expect(returned.form).toBe(initial.form);
         expect(returned.revision).toBeGreaterThan(initial.revision);
         check.resolve(null); await tick();
-        expect(hook.captureBuildMutation().form).toBe(initial.form);
+        expect(hook.captureBuildMutation().form._layout?.build).toEqual(initial.form._layout?.build);
         expect(latest().is_loaded).toBe(true);
         expect(hook.commitBuildReplacement(initial, saved_form, vi.fn())).toBe(false);
     });

@@ -1,16 +1,42 @@
 import type { ConfigFormData } from './configForm/formData';
+import { ELEMENT_IDS } from './firstProblem';
 
 /**
- * The Target Output heading, where focus goes when what held it leaves the page: the intro card when it is hidden or
- * the build is replaced, or the opener of a dialog that replaced the build. Focusable by script only (tabIndex -1).
+ * The Target Output heading, where focus goes on a form build when what held it leaves the page.
+ * Focusable by script only (tabIndex -1).
  */
 export const SETPOINT_HEADING_ID = 'setpoint-heading';
 
-/** Focuses the Target Output heading; false when it is not on the page */
-export function focusSetpointHeading(): boolean {
-    const heading = document.getElementById(SETPOINT_HEADING_ID);
-    heading?.focus();
-    return heading !== null;
+/** Marks the first useful place on an empty Layout build (first machine button on wide screens, Start with a blueprint on narrow screens). */
+export const EMPTY_START_ATTRIBUTE = 'data-empty-start';
+
+function canFocus(element: Element | null): element is HTMLElement {
+    return element instanceof HTMLElement
+        && element.isConnected
+        && !element.closest('[hidden], [inert], [aria-hidden="true"]')
+        && !element.matches(':disabled, [aria-disabled="true"]');
+}
+
+/**
+ * Moves focus after the introduction card leaves the page: to the setpoint item field when present, else to the empty
+ * Layout start (first machine on wide screens, Start with a blueprint on narrow screens), else to the form heading,
+ * open entity settings, or skip-to-picture link. False when none is on the page.
+ */
+export function focusAfterIntro(): boolean {
+    const candidates: (Element | null)[] = [
+        document.getElementById(ELEMENT_IDS.targetItem),
+        document.querySelector(`[${EMPTY_START_ATTRIBUTE}]`),
+        document.getElementById(SETPOINT_HEADING_ID),
+        document.getElementById(ELEMENT_IDS.layoutSettings),
+        document.querySelector('[data-skip-to-picture]'),
+    ];
+    for (const element of candidates) {
+        if (canFocus(element)) {
+            element.focus();
+            return true;
+        }
+    }
+    return false;
 }
 
 /** Set once the player closes the intro card; read and written in try/catch, since storage can be blocked */

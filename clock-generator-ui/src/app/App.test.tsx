@@ -19,6 +19,7 @@ import { buildKey, LOAD_OTHER_TAB_LABEL, LOADED_OTHER_TAB_MESSAGE, TAB_BUILD_KEY
 import { formDataToConfig } from '@/utils/configForm/configMapping';
 import { emptyLayoutForm, layoutForm } from '@/utils/configForm/layoutForm';
 import { contextKeyOf, readBuildViewContext, writeBuildViewContext } from './buildViewContext';
+import { startingResearch } from './startingResearch';
 import { matchingTargetIndex, type KeptResults, type MatchingResultUpdate, type ResultsStore } from '@/features/results/storage/keptResults';
 import type { KeptPick } from '@/features/results/selection';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
@@ -536,7 +537,7 @@ it('shows no clock of the opened file after Undo, before or after a reload', asy
     cleanup();
     localStorage.clear();
     sessionStorage.clear();
-    seedLayoutBuild(emptyLayoutForm(cable_inputs.research)._layout!.build);
+    seedLayoutBuild(emptyLayoutForm(startingResearch())._layout!.build);
     await mountApp(false);
     await waitFor(() => expect(document.querySelector('[data-layout-editor]')).not.toBeNull(), SLOW);
     expect(markers.readShownMarker()).toBeNull();

@@ -22,7 +22,7 @@ positions what each inserter takes and where it puts it.
 
    An empty grid opens. The build that was open stays in **Your builds**.
 
-   To start with an example, click **Try an example…** in the ⋮ menu and choose **Layout view**. To start with a blueprint, see
+   To start with an example, click **Try an example…** in the ⋮ menu. To start with a blueprint, see
    [Paste a blueprint of your build](paste-a-blueprint.md).
 
 3. In **Research**, choose the research of your game.
@@ -149,7 +149,7 @@ Press **?** in the picture to see this list on the site. A shortcut does not wor
 
 The build is in **Your builds**, in this browser. To keep it in a file, use **Save build file** in the ⋮ menu. **Open build file…** opens it again.
 
-A build of the form still opens in the form. **New build** in **Your builds** opens the Layout view. On a build of the form, **Build by hand** on the introduction card keeps the form open.
+A build of the form still opens in the form. **New build** in **Your builds** and **Build by hand** on the introduction card open the Layout view.
 
 ## Related information
 
