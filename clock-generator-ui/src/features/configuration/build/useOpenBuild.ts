@@ -723,17 +723,19 @@ export function useOpenBuild(
         }
     }, [checkUnsaved, storage, texts, show, commitIndex, applySync, readStoredStatus]);
 
+    const closeConflict = useCallback(() => { if (!sync_ref.current.unsaved_edit) setConflict((state) => nextConflict(state, { kind: 'closed' })); }, [setConflict]);
+
     const loadOtherTabVersion = useCallback(async (beforeApply: () => void) => {
         const episode = conflict_ref.current;
         if (episode.status === 'none') return false;
         const load = beginLoad(true);
         const id = id_ref.current;
         const checked = await texts.check(id, episode.text);
-        // the click that starts this load also closes the notice, which ends the episode: only a newer save raises another
+        // the click that starts this load also closes the notice; only a newer save raises another
         const now = conflict_ref.current;
         if (!isCurrentLoad(load) || (now !== episode && now.status !== 'none')) { finishLoad(load); return false; }
         if (checked.kind !== 'ok') {
-            setConflict((state) => nextConflict(state, { kind: 'closed' }));
+            closeConflict();
             // the build is open here, so the list does not offer the other text until the next edit moves this build to a new id
             const file_name = buildFileName(buildTitles(index_ref.current.builds).get(id) ?? UNTITLED_BUILD);
             notify({ severity: 'error', text: otherTabProblemMessage(checked.kind === 'refused' ? otherTabRefusal(checked.refusal, episode.text) : checked.problem), ...(checked.kind === 'refused' && {
@@ -746,9 +748,7 @@ export function useOpenBuild(
         show({ id, form: checked.form }, episode.text, { serialized: serializeConfig(checked.form), name: ownMeta().name });
         setConflict((state) => nextConflict(state, { kind: 'loaded' }));
         return true;
-    }, [beginLoad, isCurrentLoad, finishLoad, notify, setConflict, show, ownMeta, storage, texts]);
-
-    const closeConflict = useCallback(() => setConflict((state) => nextConflict(state, { kind: 'closed' })), [setConflict]);
+    }, [beginLoad, isCurrentLoad, finishLoad, notify, closeConflict, setConflict, show, ownMeta, storage, texts]);
 
     const canSave = useCallback(() => checkUnsaved() === null, [checkUnsaved]);
     /** What did not fit before is saved now */

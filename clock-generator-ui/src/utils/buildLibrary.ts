@@ -328,8 +328,9 @@ export const NO_CONFLICT: ConflictState = { status: 'none' };
 
 /**
  * One warning per episode: the first save of the other tab raises it, and later ones only keep its text, which Load
- * the other tab's version loads. The episode ends when the warning is closed, its action is used, this tab saves an
- * edit, or this tab opens another build.
+ * the other tab's version loads. The episode ends when its action loads the other version, this tab saves an edit,
+ * this tab opens another build, or the warning closes without an unsaved edit. A message that goes away never changes
+ * what the page knows, so closing or replacing the warning while an edit is not saved keeps the conflict.
  */
 export function nextConflict(
     state: ConflictState,
@@ -459,8 +460,10 @@ export function buildSyncBanner(state: BuildSyncState): BuildSyncBanner {
 }
 
 /**
- * An edit is held back while its conflict stands on the page: the open build stays until the user edits again or loads
- * the other tab's version. Full storage keeps no build open, since deleting another one means opening it first.
+ * An edit is held back while its conflict stands: the open build stays until the user edits again, loads the other
+ * tab's version, or a late answer saves it. A message that goes away never changes what the page knows, so closing or
+ * replacing the warning does not clear the conflict while an edit is not saved. Full storage keeps no build open,
+ * since deleting another one means opening it first.
  */
 export function isEditHeldByConflict(state: BuildSyncState): boolean {
     return state.unsaved_edit && buildSyncBanner(state).kind === 'conflict';
