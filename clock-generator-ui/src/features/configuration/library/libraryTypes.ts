@@ -1,4 +1,4 @@
-import type { BuildMeta, BuildSyncBanner, ConflictState, SavedBuildProblem } from '@/utils/buildLibrary';
+import type { BuildMeta, BuildSyncBanner, ConflictState, SavedBuildProblem, UnsavedReason } from '@/utils/buildLibrary';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 
 
@@ -16,6 +16,8 @@ export interface BuildLibrary {
     builds: BuildMeta[];
     /** False when a newer version of the site wrote the list: it is read, and never written here */
     writable: boolean;
+    /** Why this page cannot save builds at all; null when saving is allowed (full storage is still null). */
+    unsavedReason: () => UnsavedReason | null;
     current_id: string;
     current_meta: BuildMeta;
     /** Checks and opens a saved build; false when invalid or superseded by a newer action */
@@ -24,10 +26,9 @@ export interface BuildLibrary {
     addSavedBuild: (form: ConfigFormData, name: string | null) => { meta: BuildMeta; previous_stays: boolean } | null;
     /**
      * Saves `form` under the open build's id before it takes its place on the page. 'failed' leaves all as it was saved
-     * before; 'newer' too, when another tab saved another text under this id; 'blocked' when the browser lets the site
-     * save nothing at all
+     * before; 'newer' too, when another tab saved another text under this id.
      */
-    saveInPlace: (form: ConfigFormData) => 'saved' | 'failed' | 'newer' | 'blocked';
+    saveInPlace: (form: ConfigFormData) => 'saved' | 'failed' | 'newer';
     /** Opens a copy of the open build; gives its row */
     duplicateBuild: () => BuildMeta;
     /** Null names it after its target recipe. Returns false when saving the new name failed. */

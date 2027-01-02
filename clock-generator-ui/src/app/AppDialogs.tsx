@@ -123,14 +123,16 @@ interface AppDialogsProps {
     terms: DialogState<HTMLElement | null>;
     changelog: DialogState;
     research: DialogState;
+    onActiveProfileNumbersChange?: () => void;
     diagram: DiagramDialogProps;
 }
 
 export function AppDialogs({ builds, clock_copy, stale_changes, diagram,
     terms: [terms_anchor, setTermsAnchor], changelog: [changelog_open, setChangelogOpen],
-    research: [research_profiles_open, setResearchProfilesOpen] }: AppDialogsProps) {
+    research: [research_profiles_open, setResearchProfilesOpen], onActiveProfileNumbersChange }: AppDialogsProps) {
     const { manual_copy, setManualCopy } = clock_copy;
-    const { build_entry_ref, entity_selection, recipe_names, layout, layout_editor_ref } = useConfigurationState();
+    const { build_entry_ref, entity_selection, recipe_names, config, layout, layout_editor_ref } = useConfigurationState();
+    const active_profile = layout?.build.research.profile ?? config.research?.profile ?? null;
     const { selectEntity } = useConfigurationActions();
     return (
         <>
@@ -194,7 +196,8 @@ export function AppDialogs({ builds, clock_copy, stale_changes, diagram,
 
     {manual_copy && <ManualBlueprintDialog failure={manual_copy} onClose={() => setManualCopy(null)} />}
 
-    <ResearchProfilesDialog open={research_profiles_open} onClose={() => setResearchProfilesOpen(false)} recipe_options={recipe_names} />
+    <ResearchProfilesDialog open={research_profiles_open} onClose={() => setResearchProfilesOpen(false)} recipe_options={recipe_names}
+        active_profile={active_profile} onActiveProfileNumbersChange={onActiveProfileNumbersChange} />
 
     <MessageHost />
         </>

@@ -40,12 +40,15 @@ describe('Your builds with a build that is no longer supported', () => {
         expect(onOpen).not.toHaveBeenCalled();
     });
 
-    it('keeps Download but not Remove when the list is read only', async () => {
+    it('keeps Download and New build, and disables Remove, Duplicate, Rename and Delete when the list is read only', async () => {
         const { user } = open({ read_only: true });
         await user.click(screen.getByRole('button', { name: 'Build: Utility science 320' }));
         expect(screen.getByRole('menuitem', { name: 'Download Plastic 90' }).getAttribute('aria-disabled')).not.toBe('true');
         expect(screen.getByRole('menuitem', { name: 'Remove Plastic 90' }).getAttribute('aria-disabled')).toBe('true');
-        expect(screen.getByRole('menuitem', { name: 'New build' }).getAttribute('aria-disabled')).toBe('true');
+        expect(screen.getByRole('menuitem', { name: 'New build' }).getAttribute('aria-disabled')).not.toBe('true');
+        expect(screen.getByRole('menuitem', { name: 'Duplicate build' }).getAttribute('aria-disabled')).toBe('true');
+        expect(screen.getByRole('menuitem', { name: 'Rename build…' }).getAttribute('aria-disabled')).toBe('true');
+        expect(screen.getByRole('menuitem', { name: 'Delete build' }).getAttribute('aria-disabled')).toBe('true');
     });
 
     it('offers one New build entry and calls onNew', async () => {

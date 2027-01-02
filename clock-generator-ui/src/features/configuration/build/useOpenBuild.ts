@@ -1,7 +1,7 @@
 import { sameItem } from 'clock-generator/light';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { askEngine } from '@/worker/engineClient';
-import { buildFileName, buildKey, buildSyncBanner, buildTitles, classifyStorageEvent, copyName, decideBuildSync, INITIAL_BUILD_SYNC, isEditHeldByConflict, LIBRARY_KEY, mostRecent, newerTextOf, nextConflict, NO_CONFLICT, otherTabProblemMessage, REFUSED_BUILD_DOWNLOAD, refusedOpenNotice, refusedStartNotice, removeBuild, renameBuild as renameIndexBuild, SAVED_AGAIN_MESSAGE, setBuildItem, storedBuildStatus, touchBuild, upsertBuild, type BuildMeta, type BuildSyncBanner, type BuildSyncDecision, type BuildSyncState, type ConflictState, type LibraryIndex, UNTITLED_BUILD } from '@/utils/buildLibrary';
+import { buildFileName, buildKey, buildSyncBanner, buildTitles, classifyStorageEvent, copyName, decideBuildSync, INITIAL_BUILD_SYNC, isEditHeldByConflict, LIBRARY_KEY, mostRecent, newerTextOf, nextConflict, NO_CONFLICT, otherTabProblemMessage, REFUSED_BUILD_DOWNLOAD, refusedOpenNotice, refusedStartNotice, removeBuild, renameBuild as renameIndexBuild, SAVED_AGAIN_MESSAGE, setBuildItem, storedBuildStatus, touchBuild, upsertBuild, type BuildMeta, type BuildSyncBanner, type BuildSyncDecision, type BuildSyncState, type ConflictState, type LibraryIndex, type UnsavedReason, UNTITLED_BUILD } from '@/utils/buildLibrary';
 import { useNotify } from '@/hooks/useMessages';
 import { useIncomingLoadSlot } from '@/hooks/useIncomingBuildLoad';
 import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
@@ -73,6 +73,10 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
     const load_slot = useIncomingLoadSlot(onBeginIncomingLoad);
     const [opened] = useState(() => storage.openLibrary(Date.now()));
     const writable = opened.writable;
+    /** Source of truth: whether this page can save builds at all (blocked storage or a list written by a newer site). */
+    const unsavedReason = useCallback((): UnsavedReason | null =>
+        !writable ? 'newer-site' : storage.unsavedReason(), [writable, storage]);
+    const [initial_unsaved] = useState<UnsavedReason | null>(() => !opened.writable ? 'newer-site' : storage.unsavedReason());
     const [stored] = useState(() => readStoredBuild(storage.readBuild(opened.active_id)));
     const [default_config] = useState(createDefaultConfig);
     // the build the page would open first is not read: a new untitled build opens, and the refused one stays listed
@@ -82,15 +86,16 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
     const [is_loaded, setIsLoaded] = useState(stored?.config == null && stored?.layout == null);
     // why the saved config could not be checked, e.g. the engine's worker did not start
     const [load_error, setLoadError] = useState<string | null>(null);
-    // one that cannot be read at all is backed up at once, before the first save (doing it twice does no harm)
+    // one that cannot be read at all is backed up at once, before the first save (never written when a newer site owns storage)
     const [load_notice, setLoadNotice] = useState(() => {
         if (stored?.refused) return refusedStartNotice(stored.refused, stored.text);
         if (stored === null || stored.config !== null || stored.layout !== null) return null;
         console.warn('Saved config in localStorage is not the form state, using defaults');
-        return storage.backUpBuild(opened.active_id, stored.text);
+        return writable ? storage.backUpBuild(opened.active_id, stored.text) : 'Your saved build could not be loaded.';
     });
     const [conflict, setConflictState] = useState<ConflictState>(NO_CONFLICT);
-    const [banner, setBanner] = useState<BuildSyncBanner>({ kind: 'none' });
+    const [banner, setBanner] = useState<BuildSyncBanner>(() =>
+        initial_unsaved === null ? { kind: 'none' } : { kind: 'not-saving', reason: initial_unsaved });
 
     // read by the handlers and the storage listener, which may run after an await; the id is set with the state
     const id_ref = useRef(start_meta?.id ?? opened.active_id);
@@ -181,8 +186,8 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         was_deleted: sync_ref.current.deleted_elsewhere,
     }), [storage]);
 
-    // the message of a build that took this one's place has said that the browser keeps nothing: no banner says it again
-    const told_blocked_ref = useRef(false);
+    // once the page has raised its one-time not-saving banner, later edits never raise it again
+    const told_not_saving_ref = useRef(initial_unsaved !== null);
     const applySync = useCallback((decision: BuildSyncDecision, failed: boolean) => {
         const next = failed ? decision.on_failure : decision.next;
         sync_ref.current = next;
@@ -190,7 +195,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
             conflict_ref.current = next.conflict;
             setConflictState(next.conflict);
         }
-        const next_banner: BuildSyncBanner = next.storage_full && told_blocked_ref.current ? { kind: 'none' } : buildSyncBanner(next);
+        const next_banner = buildSyncBanner(next);
         if (next_banner.kind !== 'conflict' || next_banner.stored_text !== shown_conflict_ref.current) {
             shown_conflict_ref.current = null;
         }
@@ -214,11 +219,11 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
     const commitIndex = useCallback((update: (index: LibraryIndex) => LibraryIndex, { force = false } = {}): boolean => {
         const base = storage.readIndex() ?? index_ref.current;
         const next = update(base);
-        if (!writable) { showIndex(next); return true; }
+        if (unsavedReason() !== null) { showIndex(next); return true; }
         const saved = (next === base && !force) || storage.writeIndex(next);
         if (saved) showIndex(next);
         return saved;
-    }, [storage, writable, showIndex]);
+    }, [storage, unsavedReason, showIndex]);
 
     /** Opens a build in this tab: the form and its id change together, and any warning about the build before goes */
     const show = useCallback((next: Omit<OpenBuild, 'revision'>, text: string | null) => {
@@ -265,7 +270,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
                     if (load.owner.form === default_config && commitBuildReplacement(load.owner, form, () => {})) written_revision_ref.current = revision_ref.current;
                 } else {
                     console.warn('Saved config in localStorage is invalid, using defaults:', 'problem' in answer ? answer.problem : null);
-                    setLoadNotice(storage.backUpBuild(opened.active_id, stored.text));
+                    setLoadNotice(writable ? storage.backUpBuild(opened.active_id, stored.text) : 'Your saved build could not be loaded.');
                 }
                 setIsLoaded(true);
             }),
@@ -278,13 +283,13 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
             alive = false;
             initial_completion_ref.current = null;
         };
-    }, [stored, default_config, opened.active_id, storage, beginLoad, matchesBuildMutation, commitBuildReplacement]);
+    }, [stored, default_config, opened.active_id, writable, storage, beginLoad, matchesBuildMutation, commitBuildReplacement]);
 
     // the empty form build opened in place of a refused one is listed in the index at once (the list shown has it)
     useEffect(() => {
-        if (start_meta === null || !writable) return;
+        if (start_meta === null || unsavedReason() !== null) return;
         storage.writeIndex(upsertBuild(storage.readIndex() ?? opened.index, start_meta));
-    }, [start_meta, writable, opened.index, storage]);
+    }, [start_meta, unsavedReason, opened.index, storage]);
 
     // the tab remembers its build, so a reload stays on it
     useEffect(() => {
@@ -293,6 +298,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
 
     /** Saves `text` for `id`, updates the index if needed, and removes newly written text when listing a gone build fails. */
     const saveTextAndIndex = useCallback((id: string, text: string, decision: BuildSyncDecision, writeIndex: (outcome: 'written' | 'unchanged') => boolean): boolean => {
+        if (unsavedReason() !== null) return false;
         if (decision.write === 'none') {
             applySync(decision, false);
             return true;
@@ -314,12 +320,24 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         }
         applySync(decision, false);
         return true;
-    }, [storage, applySync]);
+    }, [storage, unsavedReason, applySync]);
 
     // Save the build to its own key whenever it changes, once the saved one is loaded; text equal to what is saved is
     // not written again (one less write, and no storage event in the other tabs).
     useEffect(() => {
         if (!is_loaded) return;
+        const unsaved = unsavedReason();
+        if (unsaved !== null) {
+            // keep the title in memory in step with the build on screen (for Save build file), writing nothing to storage
+            const own = index_ref.current.builds.find((build) => build.id === current.id);
+            const item = current.form.setpoint.item;
+            if (own && !sameItem(own.item, item)) showIndex(setBuildItem(index_ref.current, current.id, item));
+            if (!told_not_saving_ref.current) {
+                told_not_saving_ref.current = true;
+                setBanner({ kind: 'not-saving', reason: unsaved });
+            }
+            return;
+        }
         const text = serializeConfig(current.form);
         const status = readStoredStatus();
         // After a load, read or fallback the page writes on its own, and never over what another tab saved or deleted.
@@ -347,7 +365,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
                 ? true
                 : commitIndex((saved) => setBuildItem(saved, current.id, item));
         });
-    }, [current, is_loaded, readStoredStatus, applySync, saveTextAndIndex, commitIndex]);
+    }, [current, is_loaded, unsavedReason, showIndex, readStoredStatus, applySync, saveTextAndIndex, commitIndex]);
 
     // Runs after the save effect so a conflict banner only counts as warned once committed to the page.
     useEffect(() => {
@@ -356,6 +374,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
 
     // the other tabs: the browser tells every tab of this site but the one that wrote
     useEffect(() => storage.subscribeOtherTabs((event) => {
+        if (unsavedReason() !== null) return;
         const saved = event.key === null ? storage.indexNow(index_ref.current) : index_ref.current;
         const change = classifyStorageEvent(event, { active_id: id_ref.current, last_text: sync_ref.current.last_text, index: saved });
         const affects_build = event.key === null || event.key === buildKey(id_ref.current) || event.key === LIBRARY_KEY;
@@ -364,7 +383,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         if (change === 'ignore' && read.kind === 'gone') return;
         applySync(decideBuildSync(sync_ref.current, read, { kind: 'nothing', form_text: serializeConfig(form_ref.current) }), false);
         showIndex(storage.indexNow(index_ref.current));
-    }), [storage, readStoredStatus, applySync, showIndex]);
+    }), [storage, unsavedReason, readStoredStatus, applySync, showIndex]);
 
     /** Keeps the id: every edit, Undo and the form's own helpers go through it */
     const setConfig = useCallback<Dispatch<SetStateAction<ConfigFormData>>>((action) => {
@@ -424,11 +443,11 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         }
         if (checked.kind === 'invalid') {
             console.warn('A saved build cannot be loaded:', checked.problem);
-            setLoadNotice(storage.backUpBuild(id, text));
+            setLoadNotice(writable ? storage.backUpBuild(id, text) : 'Your saved build could not be loaded.');
             return null;
         }
         return { form: checked.form, text };
-    }, [storage]);
+    }, [storage, writable]);
 
     const ownMeta = useCallback((): BuildMeta => {
         const id = id_ref.current;
@@ -454,7 +473,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
 
     const addSavedBuild = useCallback((form: ConfigFormData, name: string | null) => {
         // the last changes of the open build are on the page alone while the storage is full
-        if (!writable || (sync_ref.current.storage_full && sync_ref.current.unsaved_edit)) return null;
+        if (unsavedReason() !== null || (sync_ref.current.storage_full && sync_ref.current.unsaved_edit)) return null;
         const previous_id = id_ref.current;
         const meta = newBuildMeta(crypto.randomUUID(), form, name, Date.now());
         const text = serializeConfig(form);
@@ -470,15 +489,10 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         show({ id: meta.id, form }, text);
         showIndex(listed);
         return { meta, previous_stays };
-    }, [writable, storage, show, showIndex]);
+    }, [unsavedReason, storage, show, showIndex]);
 
     const saveInPlace = useCallback((form: ConfigFormData): ReturnType<BuildLibrary['saveInPlace']> => {
-        // a list of a newer version of the site: nothing is saved on this page, which says so
-        if (!writable) return 'saved';
-        if (storage.isBlocked()) {
-            told_blocked_ref.current = true;
-            return 'blocked';
-        }
+        if (unsavedReason() !== null) return 'saved';
         const id = id_ref.current, item = form.setpoint.item, before = storage.readBuild(id), text = serializeConfig(form);
         // looked at again right before the write: another tab may have saved since the page last asked
         const status = readStoredStatus();
@@ -496,7 +510,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         }
         applySync(decision, false);
         return 'saved';
-    }, [writable, storage, readStoredStatus, commitIndex, applySync]);
+    }, [unsavedReason, storage, readStoredStatus, commitIndex, applySync]);
 
     const duplicateBuild = useCallback(() => {
         const source = ownMeta();
@@ -512,6 +526,10 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
 
     const renameBuild = useCallback((name: string | null): boolean => {
         const own = ownMeta();
+        if (unsavedReason() !== null) {
+            showIndex(renameIndexBuild(index_ref.current, own.id, name));
+            return true;
+        }
         const form_text = serializeConfig(form_ref.current);
         const decision = decideBuildSync(sync_ref.current, readStoredStatus(), { kind: 'rename', form_text });
         if (decision.write === 'text-then-index') {
@@ -523,7 +541,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         const ok = commitIndex((saved) => renameIndexBuild(saved, own.id, name));
         applySync(decision, !ok);
         return ok;
-    }, [ownMeta, readStoredStatus, saveTextAndIndex, commitIndex, applySync]);
+    }, [ownMeta, unsavedReason, showIndex, readStoredStatus, saveTextAndIndex, commitIndex, applySync]);
 
     const deleteBuild = useCallback(async (beforeApply?: () => void) => {
         const load = beginLoad(true);
@@ -533,7 +551,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         const loaded = next ? await loadBuild(next.id, () => isCurrentLoad(load)) : null;
         if (!isCurrentLoad(load)) { finishLoad(load); return null; }
         beforeApply?.();
-        storage.removeBuild(deleted.id);
+        if (unsavedReason() === null) storage.removeBuild(deleted.id);
         const now = Date.now();
         if (next && loaded) {
             show({ id: next.id, form: loaded.form }, loaded.text);
@@ -545,7 +563,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         show({ id: meta.id, form }, null);
         commitIndex((saved) => upsertBuild(removeBuild(saved, deleted.id), meta));
         return { deleted, made_id: meta.id };
-    }, [beginLoad, isCurrentLoad, finishLoad, ownMeta, loadBuild, storage, show, commitIndex]);
+    }, [beginLoad, isCurrentLoad, finishLoad, ownMeta, loadBuild, unsavedReason, storage, show, commitIndex]);
 
     const addBuild = useCallback((form: ConfigFormData, name: string | null, options?: { replace_id?: string }) => {
         const previous = ownMeta();
@@ -559,13 +577,14 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
     }, [ownMeta, show, commitIndex]);
 
     const restore = useCallback(({ meta, form, remove_id, last_text }: { meta: BuildMeta; form: ConfigFormData; remove_id?: string; last_text?: string | null }) => {
-        if (remove_id !== undefined) storage.removeBuild(remove_id);
-        const stored_text = storage.readBuild(meta.id);
+        const unsaved = unsavedReason() !== null;
+        if (!unsaved && remove_id !== undefined) storage.removeBuild(remove_id);
+        const stored_text = unsaved ? null : storage.readBuild(meta.id);
         const form_text = serializeConfig(form);
         // Compare storage against what this tab last read or wrote for `meta.id` (not `form_text`),
         // so an unsaved local edit after full storage is not mistaken for another tab's save.
         const known_text = remove_id === undefined ? sync_ref.current.last_text : (last_text ?? null);
-        const other_tab_saved = stored_text !== null && stored_text !== form_text && stored_text !== known_text;
+        const other_tab_saved = !unsaved && stored_text !== null && stored_text !== form_text && stored_text !== known_text;
         show({ id: meta.id, form }, other_tab_saved ? form_text : stored_text);
         commitIndex((saved) => {
             const without_added = remove_id === undefined ? saved : removeBuild(saved, remove_id);
@@ -578,7 +597,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
                 : { kind: 'nothing' as const, form_text };
             applySync(decideBuildSync(sync_ref.current, readStoredStatus(), action), false);
         }
-    }, [storage, show, commitIndex, applySync, readStoredStatus]);
+    }, [unsavedReason, storage, show, commitIndex, applySync, readStoredStatus]);
 
     const loadOtherTabVersion = useCallback(async (beforeApply: () => void) => {
         const episode = conflict_ref.current;
@@ -620,10 +639,10 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
     }, [index.builds, current.id, storage]);
 
     const removeRefused = useCallback((id: string) => {
-        if (id === id_ref.current) return;
+        if (id === id_ref.current || unsavedReason() !== null) return;
         storage.removeBuild(id);
         commitIndex((saved) => removeBuild(saved, id));
-    }, [storage, commitIndex]);
+    }, [unsavedReason, storage, commitIndex]);
 
     const current_meta = useMemo(
         () => index.builds.find((build) => build.id === current.id) ?? newBuildMeta(current.id, current.form, null, 0),
@@ -632,6 +651,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
     const library = useMemo((): BuildLibrary => ({
         builds: index.builds,
         writable,
+        unsavedReason,
         current_id: current.id,
         current_meta,
         openBuild,
@@ -652,7 +672,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         loadOtherTabVersion,
         retireLoad,
         closeConflict,
-    }), [index.builds, writable, current.id, current_meta, openBuild, addSavedBuild, saveInPlace, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, isEditHeld, hasOtherTabChange, isDeletedElsewhere, banner, conflict, loadOtherTabVersion, retireLoad, closeConflict]);
+    }), [index.builds, writable, unsavedReason, current.id, current_meta, openBuild, addSavedBuild, saveInPlace, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, isEditHeld, hasOtherTabChange, isDeletedElsewhere, banner, conflict, loadOtherTabVersion, retireLoad, closeConflict]);
 
     return {
         config: current.form, setConfig, resetConfig, readAgain, captureBuildMutation, commitBuildReplacement,

@@ -225,7 +225,7 @@ export function BuildSwitcher({ ref, builds, current_id, current_title, onOpen, 
                     </MenuItem>
                 ))}
                 <Divider />
-                <MenuItem onClick={run(onNew)} disabled={read_only}>
+                <MenuItem onClick={run(onNew)}>
                     <ListItemIcon>
                         <Add fontSize="small" />
                     </ListItemIcon>

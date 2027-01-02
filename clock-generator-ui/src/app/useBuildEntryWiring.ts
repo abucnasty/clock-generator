@@ -6,7 +6,7 @@ import { isEmptyLayout, isUntouchedForm } from '@/features/configuration/build/s
 import type { BuildEntryHandle, IncomingBuild } from '@/features/import';
 import { useNotify } from '@/hooks/useMessages';
 import { useUndo } from '@/hooks/useUndo';
-import { NEW_BUILD_NOT_SAVED_MESSAGE, NOT_KEPT_MESSAGE, openedBesideMessage } from '@/utils/buildLibrary';
+import { NEW_BUILD_NOT_SAVED_MESSAGE, notKeptMessage, openedBesideMessage } from '@/utils/buildLibrary';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import { NO_ROWS_KEY } from '@/utils/configForm/layoutForm';
 import { UNDO_EMPTY_LAYOUT_MESSAGE } from '@/utils/undoSnapshot';
@@ -37,7 +37,10 @@ export interface BuildEntryWiringOptions {
     onSwitchMessage?: (message: string | ((restored: boolean) => void)) => void;
     retireConversion?: () => void;
     retirePendingConversion?: () => void;
+    getActiveProfileRevision?: () => number;
 }
+
+type IncomingEntry = IncomingBuild & { prefer_beside?: boolean };
 
 const noop = () => {};
 
@@ -69,6 +72,7 @@ export function useBuildEntryWiring({
     onSwitchMessage,
     retireConversion = noop,
     retirePendingConversion = noop,
+    getActiveProfileRevision,
 }: BuildEntryWiringOptions) {
     const notify = useNotify();
     const { retireLoad } = library;
@@ -139,17 +143,19 @@ export function useBuildEntryWiring({
         unfinished_ref.current?.end();
         const unfinished = unfinished_ref.current = watchUnfinishedText();
         const { build_id, revision, form, name } = captureBuildMutation();
+        const profile_revision = getActiveProfileRevision?.() ?? 0;
         return {
             is_layout: form._layout !== undefined,
             wasEdited: () => {
                 // what an open editor or a field still holds is in no revision yet
                 if (isEditing() || unfinished.isThere()) return true;
+                if ((getActiveProfileRevision?.() ?? 0) !== profile_revision) return true;
                 const now = captureBuildMutation();
                 return now.build_id !== build_id || now.revision !== revision || now.name !== name;
             },
             end: unfinished.end,
         };
-    }, [captureBuildMutation, isEditing]);
+    }, [captureBuildMutation, isEditing, getActiveProfileRevision]);
 
     // the same for a switch to another build, which says `message` once it is known whether its clocks come back
     const handleBuildSwitched = useCallback((message: string | ((restored: boolean) => void)) => {
@@ -160,6 +166,8 @@ export function useBuildEntryWiring({
     /** A build file, example or paste that is still on its way ends, as when a run is started after it */
     const stopImport = useCallback(() => build_entry_ref.current?.stopImport(), []);
     const retireCurrentConversion = useCallback(() => retire_conversion_ref.current(), []);
+    const handle_new_ref = useRef<() => void>(noop);
+    const onNewBuild = useCallback(() => handle_new_ref.current(), []);
     const builds = useBuildLibrary({
         library,
         is_initialized,
@@ -171,8 +179,7 @@ export function useBuildEntryWiring({
         cancelRestore,
         forgetBuild,
         withdrawUndo,
-        emptyLayout,
-        closeIntro,
+        onNewBuild,
         offerUndoOfBuild,
         clearForBuildChange,
         handleBuildReplaced,
@@ -185,26 +192,36 @@ export function useBuildEntryWiring({
         retire_pending_conversion_ref.current();
     }, [retireLoad]);
 
-    // One rule: if another tab saved newer text under this id, or a touched build meets a Layout build (open or incoming),
-    // the incoming build opens beside it with its own id; otherwise it takes its place with Undo.
-    const openIncomingBuild = useCallback((incoming: IncomingBuild): boolean => {
-        const openItBeside = () => {
-            const opened = openBeside(incoming.form, incoming.name);
-            if (opened === null) return false;
-            notify({ severity: incoming.notice ? 'warning' : 'info', text: openedBesideMessage(opened.previous_stays, incoming.details, incoming.notice) });
-            return true;
-        };
-        if (library.hasOtherTabChange() || (!isUntouchedNow() && (is_layout || incoming.kind === 'layout'))) return openItBeside();
-        const kept = incoming.must_be_saved ? library.saveInPlace(incoming.form) : 'saved';
-        if (kept === 'newer') return openItBeside();
-        if (kept === 'failed') {
-            notify({ severity: 'warning', text: NEW_BUILD_NOT_SAVED_MESSAGE });
-            return false;
+    // Source of truth: where this page cannot save at all (blocked storage or a list written by a newer site), there is
+    // no "beside": every incoming build and New build takes the open build's place with Undo. Otherwise, another tab's
+    // newer save, New build, or a touched build meeting a Layout build opens beside; the rest take its place with Undo.
+    const openIncomingBuild = useCallback((incoming: IncomingEntry): boolean => {
+        const unsaved = library.unsavedReason();
+        const untouched = isUntouchedNow();
+        if (unsaved === null) {
+            const openItBeside = () => {
+                const opened = openBeside(incoming.form, incoming.name);
+                if (opened === null) return false;
+                notify({ severity: incoming.notice ? 'warning' : 'info', text: openedBesideMessage(opened.previous_stays, incoming.details, incoming.notice) });
+                return true;
+            };
+            if (incoming.prefer_beside || library.hasOtherTabChange() || (!untouched && (is_layout || incoming.kind === 'layout'))) return openItBeside();
+            const kept = incoming.must_be_saved ? library.saveInPlace(incoming.form) : 'saved';
+            if (kept === 'newer') return openItBeside();
+            if (kept === 'failed') {
+                notify({ severity: 'warning', text: NEW_BUILD_NOT_SAVED_MESSAGE });
+                return false;
+            }
         }
         const { name: name_before } = library.current_meta;
         const renames = incoming.name !== null && incoming.name !== name_before;
         const next_view: BuildView | undefined = incoming.kind === 'layout' ? 'layout' : is_layout ? 'list' : undefined;
-        offerUndoOfBuild([incoming.message, incoming.details, incoming.notice, kept === 'blocked' && NOT_KEPT_MESSAGE].filter(Boolean).join(' '), {
+        offerUndoOfBuild([
+            incoming.message,
+            incoming.details,
+            incoming.notice,
+            unsaved !== null && notKeptMessage(unsaved, !untouched),
+        ].filter(Boolean).join(' '), {
             revert: before => {
                 incoming.onUndo?.();
                 if (renames) library.renameBuild(name_before);
@@ -218,8 +235,15 @@ export function useBuildEntryWiring({
         return true;
     }, [isUntouchedNow, is_layout, openBeside, notify, library, offerUndoOfBuild, replaceConfig, handleBuildReplaced]);
 
+    const handleNewBuild = useCallback(() => {
+        if (openIncomingBuild({ kind: 'layout', form: emptyLayout(), name: null, message: UNDO_EMPTY_LAYOUT_MESSAGE, prefer_beside: true })) closeIntro();
+    }, [openIncomingBuild, emptyLayout, closeIntro]);
+    useLayoutEffect(() => {
+        handle_new_ref.current = handleNewBuild;
+    }, [handleNewBuild]);
+
     const handleBuildInLayout = useCallback(() => {
-        if (is_layout && isUntouchedNow() && !library.hasOtherTabChange()) {
+        if (is_layout && isUntouchedNow() && (library.unsavedReason() !== null || !library.hasOtherTabChange())) {
             closeIntro();
             return;
         }

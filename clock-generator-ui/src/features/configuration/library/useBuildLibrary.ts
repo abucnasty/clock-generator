@@ -21,6 +21,7 @@ import {
     LOADED_OTHER_TAB_MESSAGE,
     NEW_BUILD_ANNOUNCEMENT,
     NEW_BUILD_NOT_SAVED_MESSAGE,
+    notSavingBannerMessage,
     openedBesideMessage,
     openedBuildAnnouncement,
     renameBuild,
@@ -49,8 +50,7 @@ interface BuildLibraryShell {
     cancelRestore: () => void;
     forgetBuild: (id: string) => void;
     withdrawUndo: () => void;
-    emptyLayout: () => ConfigFormData;
-    closeIntro: () => void;
+    onNewBuild: () => void;
     offerUndoOfBuild: (message: string, options?: OfferUndoOptions) => ((suffix?: string) => void) | undefined;
     clearForBuildChange: () => void;
     handleBuildReplaced: () => void;
@@ -62,7 +62,7 @@ export type BuildLibraryControls = ReturnType<typeof useBuildLibrary>;
 /** Your builds: the switcher, rename, delete with Undo, another tab's save and an opened share link */
 export function useBuildLibrary({
     library, is_initialized, is_untouched, itemLabel, retireConversion, stopImport, saveDeparture,
-    cancelRestore, forgetBuild, withdrawUndo, emptyLayout, closeIntro, offerUndoOfBuild,
+    cancelRestore, forgetBuild, withdrawUndo, onNewBuild, offerUndoOfBuild,
     clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
 }: BuildLibraryShell) {
     const announce = useAnnounce();
@@ -97,9 +97,16 @@ export function useBuildLibrary({
     // Single effect showing the one status banner derived from the whole sync state (storage full > conflict > deleted).
     const { banner, loadOtherTabVersion, closeConflict, isEditHeld } = library;
     const banner_kind = banner.kind;
+    const banner_reason = banner.kind === 'not-saving' ? banner.reason : null;
     const banner_text = banner.kind === 'conflict' ? banner.text : null;
     const banner_stored_text = banner.kind === 'conflict' ? banner.stored_text : null;
     const banner_message_ref = useRef<number | null>(null);
+    const told_not_saving_ref = useRef(false);
+    useEffect(() => {
+        if (!is_initialized || told_not_saving_ref.current || banner_kind !== 'not-saving' || banner_reason === null) return;
+        told_not_saving_ref.current = true;
+        banner_message_ref.current = notify({ severity: 'warning', duration_ms: null, text: notSavingBannerMessage(banner_reason) });
+    }, [is_initialized, banner_kind, banner_reason, notify]);
     const showConflictBanner = useCallback((text: string) => {
         const holder: { id: number | null } = { id: null };
         const id = notify({
@@ -134,6 +141,7 @@ export function useBuildLibrary({
         else notify({ severity: 'warning', text });
     }, [library.conflict.status, showConflictBanner, notify]);
     useEffect(() => {
+        if (banner_kind === 'not-saving') return;
         if (banner_kind === 'storage-full') {
             banner_message_ref.current = notify({ severity: 'warning', text: STORAGE_FULL_MESSAGE });
         } else if (banner_kind === 'conflict' && banner_text !== null) {
@@ -179,12 +187,6 @@ export function useBuildLibrary({
         handleBuildSwitched(NEW_BUILD_ANNOUNCEMENT);
         return { previous_stays: added.previous_stays };
     }, [isEditHeld, saveDeparture, library, warnBlockedSwitch, forgetBuild, withdrawUndo, handleBuildSwitched]);
-    const handleNewBuild = useCallback(() => {
-        const opened = openBeside(emptyLayout(), null);
-        if (opened === null) return;
-        notify({ severity: 'info', text: openedBesideMessage(opened.previous_stays) });
-        closeIntro();
-    }, [openBeside, emptyLayout, notify, closeIntro]);
     const handleDuplicateBuild = useCallback(() => {
         if (isEditHeld()) {
             warnBlockedSwitch(UNSAVED_BUILD_STAYS_MESSAGE);
@@ -292,7 +294,7 @@ export function useBuildLibrary({
         current_id: library.current_id,
         current_title,
         onOpen: handleOpenBuild,
-        onNew: handleNewBuild,
+        onNew: onNewBuild,
         onDuplicate: handleDuplicateBuild,
         onRename: handleRenameBuild,
         onDelete: handleDeleteBuild,

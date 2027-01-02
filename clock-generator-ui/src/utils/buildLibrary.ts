@@ -435,12 +435,16 @@ export function decideBuildSync(state: BuildSyncState, stored: StoredBuildStatus
     return make(action.kind === 'rename' ? 'index' : 'none', { last_text: state.last_text, deleted_elsewhere: held && stored_text === null, storage_full, unsaved_edit, conflict });
 }
 
+/** Why this page cannot save builds at all: the browser blocks storage, or a newer version of the site wrote the list. */
+export type UnsavedReason = 'blocked' | 'newer-site';
+
 /**
  * The one status banner that stands for the open build, derived from the whole sync state.
  * Priority: storage full (nothing else helps until there is room), then conflict (with Load), then deleted.
  */
 export type BuildSyncBanner =
     | { kind: 'none' }
+    | { kind: 'not-saving'; reason: UnsavedReason }
     | { kind: 'storage-full' }
     | { kind: 'conflict'; text: string; stored_text: string }
     | { kind: 'deleted' };
@@ -479,8 +483,25 @@ export const SAVED_AGAIN_MESSAGE = 'This build is saved in this browser again.';
 export const STORAGE_FULL_MESSAGE = "This browser's storage is full, so your latest changes are not saved. Delete builds you no longer need, or save this one to a file.";
 export const NEW_BUILD_ANNOUNCEMENT = 'New build made.';
 export const NEW_BUILD_NOT_SAVED_MESSAGE = 'This browser could not save a new build, so the open one stays. Delete builds you no longer need, or save this one to a file.';
+/** Said once on load when the browser blocks saving builds */
+export const BLOCKED_BANNER_MESSAGE = 'This browser does not let the site save builds, so your work is lost when you close the page. Save your build to a file to keep it.';
+/** Said once on load when a newer version of the site wrote the list of builds */
+export const NEWER_SITE_BANNER_MESSAGE = 'A newer version of the site wrote your saved builds, so this page does not save changes. Reload the page, or save your build to a file to keep it.';
 /** Said of a build that opened where the browser blocks the storage of the site */
 export const NOT_KEPT_MESSAGE = 'This browser does not let the site save, so the build is lost when you close the page, unless you save it to a file.';
+/** Said of a build that opened where a newer version of the site wrote the list of builds */
+export const NEWER_SITE_NOT_KEPT_MESSAGE = 'This page does not save builds because a newer version of the site wrote your saved builds. Save this build to a file to keep it.';
+/** Said when a build takes the place of a touched build because this page cannot save beside it */
+export const ONLY_IN_UNDO_MESSAGE = 'The build before is only in Undo.';
+
+export function notSavingBannerMessage(reason: UnsavedReason): string {
+    return reason === 'blocked' ? BLOCKED_BANNER_MESSAGE : NEWER_SITE_BANNER_MESSAGE;
+}
+
+export function notKeptMessage(reason: UnsavedReason, replaced_touched: boolean): string {
+    const why = reason === 'blocked' ? NOT_KEPT_MESSAGE : NEWER_SITE_NOT_KEPT_MESSAGE;
+    return replaced_touched ? `${ONLY_IN_UNDO_MESSAGE} ${why}` : why;
+}
 const OPENED_MESSAGE = 'Opened as a new build.';
 export const PREVIOUS_STAYS_MESSAGE = `The one before it stays in ${BUILDS_HEADING}.`;
 export const PREVIOUS_DELETED_MESSAGE = 'The one before it was deleted in another tab.';
