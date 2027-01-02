@@ -10,13 +10,14 @@ import App from './App';
 import { MessageProvider } from '@/components/Messages';
 import type * as Configuration from '@/features/configuration';
 import { circuitsRemovedText } from '@/utils/blueprintPaste';
-import { FLUID_SETPOINT_CAPTION, MODELED_FLUID_SETPOINT_CAPTION } from '@/utils/pasteTarget';
+import { layoutForm } from '@/utils/configForm/layoutForm';
+import { FLUID_SETPOINT_CAPTION, MODELED_FLUID_SETPOINT_CAPTION, targetRowCaption } from '@/utils/pasteTarget';
 import { EDITOR_PARTS, useEditor, type Editor, type EditorPart } from '@/features/layout-editor';
 import { pageWidth } from '@/test/fixtures';
 import { planAdmission } from '@/test/planAdmission';
 import { pointerHits } from '@/test/pointerHits';
 import { startWorker } from '@/test/simulationWorker';
-import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
+import type { EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
 vi.setConfig({ testTimeout: 30_000 });
 const factorio_data = JSON.parse(dataJson) as FactorioData;
@@ -46,20 +47,57 @@ function buildOfEntities(entities: readonly Record<string, unknown>[], extra: Re
     return saved;
 }
 
-/** Single machine with combinator + circuit wires + circuit-set filter inserter. */
-function circuitAndFilterBuild(): LayoutBuild {
-    return buildOfEntities([
-        at(1, 'assembling-machine-2', 1.5, 1.5, { recipe: 'iron-gear-wheel' }),
-        sourceChest(11, 1.5, -1.5, 'iron-plate'),
-        arm(12, 1.5, -0.5, 0, {
-            use_filters: true,
-            filters: [{ index: 1, name: 'iron-plate' }],
-            control_behavior: { circuit_set_filters: true },
-        }),
-        arm(13, 1.5, 3.5),
-        at(14, 'steel-chest', 1.5, 4.5),
-        at(20, 'constant-combinator', 5.5, 1.5),
-    ], { wires: [[12, 1, 20, 1]] });
+/** Raw blueprint string for a single machine with combinator + circuit wires + circuit-set filter inserter. */
+function circuitAndFilterBlueprint(): string {
+    return engine.encodeBlueprintFileBrowser({
+        blueprint: {
+            item: 'blueprint',
+            version: 562949954076673,
+            entities: [
+                at(1, 'assembling-machine-2', 1.5, 1.5, { recipe: 'iron-gear-wheel' }),
+                sourceChest(11, 1.5, -1.5, 'iron-plate'),
+                arm(12, 1.5, -0.5, 0, {
+                    use_filters: true,
+                    filters: [{ index: 1, name: 'iron-plate' }],
+                    control_behavior: { circuit_set_filters: true },
+                }),
+                arm(13, 1.5, 3.5),
+                at(14, 'steel-chest', 1.5, 4.5),
+                at(20, 'constant-combinator', 5.5, 1.5),
+            ],
+            wires: [[12, 1, 20, 1]],
+        },
+    } as unknown as Parameters<typeof engine.encodeBlueprintFileBrowser>[0]);
+}
+
+/** Raw blueprint string with Inserter 1 (plain) and Belt 1 ending in a wired loader with circuit_set_filters. */
+function wiredLoaderBlueprint(): string {
+    return engine.encodeBlueprintFileBrowser({
+        blueprint: {
+            item: 'blueprint',
+            version: 562949954076673,
+            entities: [
+                at(1, 'assembling-machine-2', 1.5, 1.5, { recipe: 'iron-gear-wheel' }),
+                sourceChest(11, 1.5, -1.5, 'iron-plate'),
+                arm(12, 1.5, -0.5, 0),
+                arm(13, 1.5, 3.5, 0),
+                at(41, 'fast-transport-belt', -0.5, 4.5, { direction: 4 }),
+                at(42, 'fast-transport-belt', 0.5, 4.5, { direction: 4 }),
+                at(43, 'fast-transport-belt', 1.5, 4.5, { direction: 4 }),
+                at(44, 'fast-transport-belt', 2.5, 4.5, { direction: 4 }),
+                at(60, 'fast-loader', 4, 4.5, {
+                    direction: 4,
+                    type: 'input',
+                    use_filters: true,
+                    filters: [{ index: 1, name: 'iron-gear-wheel' }],
+                    control_behavior: { circuit_set_filters: true },
+                }),
+                at(61, 'steel-chest', 5.5, 4.5),
+                at(20, 'constant-combinator', 4.5, 6.5),
+            ],
+            wires: [[60, 1, 20, 1]],
+        },
+    } as unknown as Parameters<typeof engine.encodeBlueprintFileBrowser>[0]);
 }
 
 /** Two sections joined by a belt: Section 1 makes iron-gear-wheel onto belt, Section 2 makes transport-belt taking gears from that belt. */
@@ -117,7 +155,7 @@ let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 type QueryInterceptor = (query: EngineQuery, run: () => Promise<unknown>) => Promise<unknown>;
 let interceptQuery: QueryInterceptor | null = null;
 type Form = ReturnType<typeof Configuration.useConfigForm>;
-const page = vi.hoisted((): { layout: Form['layout']; updateSetpoint: Form['updateSetpoint'] | null } => ({ layout: null, updateSetpoint: null }));
+const page = vi.hoisted((): { layout: Form['layout']; updateSetpoint: Form['updateSetpoint'] | null; replaceConfig: Form['replaceConfig'] | null } => ({ layout: null, updateSetpoint: null, replaceConfig: null }));
 
 vi.mock('@/features/configuration', async importOriginal => {
     const original = await importOriginal<typeof Configuration>();
@@ -125,6 +163,7 @@ vi.mock('@/features/configuration', async importOriginal => {
         const form = original.useConfigForm(...args);
         page.layout = form.layout;
         page.updateSetpoint = form.updateSetpoint;
+        page.replaceConfig = form.replaceConfig;
         return form;
     } };
 });
@@ -183,6 +222,7 @@ beforeEach(() => {
     vi.stubGlobal('fetch', () => new Promise(() => {}));
     page.layout = null;
     page.updateSetpoint = null;
+    page.replaceConfig = null;
     interceptQuery = null;
     localStorage.clear();
     sessionStorage.clear();
@@ -208,6 +248,28 @@ async function openBuild(build: LayoutBuild) {
     return () => now;
 }
 
+async function openPastedBlueprint(text: string) {
+    const response = await worker({ type: 'query', requestId: 1, query: { kind: 'layout-paste', text, research } });
+    if (response.type !== 'answer') {
+        throw new Error(`Unexpected layout-paste response: ${JSON.stringify(response)}`);
+    }
+    const pasted = response.answer as EngineAnswers['layout-paste'];
+    if (pasted.kind !== 'pasted') {
+        throw new Error(`Unexpected layout-paste answer: ${JSON.stringify(pasted)}`);
+    }
+    let now!: Editor;
+    const Spy = () => { now = useEditor(); return null; };
+    withPart({ overlays: [{ key: 'spy', content: Spy }] });
+    render(<MessageProvider><App /></MessageProvider>);
+    await waitFor(() => within(document.querySelector('header')!).getByRole('button', { name: 'Paste from Factorio' }), SLOW);
+    await act(async () => { page.replaceConfig!(layoutForm(pasted.build, pasted.read)); });
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    const layout_tab = await screen.findByRole('button', { name: 'Layout' }, SLOW);
+    if (layout_tab.getAttribute('aria-pressed') !== 'true') await click(layout_tab);
+    await waitFor(() => expect(document.querySelector('[data-layout-editor="layout"]')).not.toBeNull(), SLOW);
+    return { getEditor: () => now, pasted };
+}
+
 async function chooseSection(label: RegExp) {
     const chooser = inEditor().getByRole('region', { name: 'Section to clock' });
     const combobox = within(chooser).getByRole('combobox');
@@ -217,52 +279,25 @@ async function chooseSection(label: RegExp) {
     await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
 }
 
-it('shows removed circuit wires once and surfaces circuit-set filter checks with a link to the inserter', async () => {
-    // Verify the exported circuitsRemovedText helper works directly on a real importBlueprint reply with combinator + wires
-    const raw_bp = engine.encodeBlueprintFileBrowser({
-        blueprint: {
-            item: 'blueprint',
-            version: 562949954076673,
-            entities: [
-                at(1, 'assembling-machine-2', 1.5, 1.5, { recipe: 'iron-gear-wheel' }),
-                sourceChest(11, 1.5, -1.5, 'iron-plate'),
-                arm(12, 1.5, -0.5, 0, {
-                    use_filters: true,
-                    filters: [{ index: 1, name: 'iron-plate' }],
-                    control_behavior: { circuit_set_filters: true },
-                }),
-                arm(13, 1.5, 3.5),
-                at(14, 'steel-chest', 1.5, 4.5),
-                at(20, 'constant-combinator', 5.5, 1.5),
-            ],
-            wires: [[12, 1, 20, 1]],
-        },
-    } as unknown as Parameters<typeof engine.encodeBlueprintFileBrowser>[0]);
-    const pasted = engine.importBlueprint(raw_bp, { research, answers: {}, setpoint: { copies: 1 } }, factorio_data);
-    if (pasted.kind === 'problem') throw new Error(pasted.problem);
-    expect(circuitsRemovedText(pasted)).toBe('Circuit wires and combinators were removed. The clock generator builds its own clock circuit.');
+it('shows removed circuit wires once from a real wired paste and surfaces circuit-set filter checks with a link to the inserter', async () => {
+    const { pasted } = await openPastedBlueprint(circuitAndFilterBlueprint());
 
-    // Deliver circuit:removed notes in the Layout read (twice to prove deduplication)
-    interceptQuery = async (query, run) => {
-        const answer = await run();
-        if (query.kind === 'layout-read' && (answer as LayoutBuildRead).kind === 'read') {
-            const read = answer as LayoutBuildRead;
-            return {
-                ...read,
-                build: {
-                    ...read.build,
-                    notes: [
-                        ...read.build.notes,
-                        { code: 'circuit:removed', entity_number: 0, please_check: false },
-                        { code: 'circuit:removed', entity_number: 0, please_check: false },
-                    ],
-                },
-            };
-        }
-        return answer;
-    };
+    // The real layout-paste answer carries circuit:removed once and neutral estimated-maximum wording
+    expect(circuitsRemovedText(pasted.read.build)).toBe(
+        'Circuit wires and combinators were removed. The clock generator builds its own clock circuit.',
+    );
+    expect(pasted.suggestion).not.toBeNull();
+    const suggestion_text = targetRowCaption(pasted.suggestion!.source, pasted.suggestion!.belt_limit, pasted.suggestion!.build_limit);
+    expect(suggestion_text).toBe('Estimated maximum output of the machines, rounded down. You can lower the rate in Setpoint.');
+    expect(suggestion_text).not.toContain('imported');
+    expect(suggestion_text).not.toContain('after importing');
 
-    await openBuild(circuitAndFilterBuild());
+    // Circuit wires and combinators removed appears once in Notes and warnings from the real paste read without "on import"
+    const show_notes = inEditor().getByRole('button', { name: /^Show \d+ note/ });
+    await click(show_notes);
+    const removed = inEditor().getAllByText('Circuit wires and combinators were removed. The clock generator builds its own clock circuit.');
+    expect(removed).toHaveLength(1);
+    expect(editor()?.textContent).not.toContain('on import');
 
     // Circuit-set filter check is visible immediately with a "please check" chip and links to Inserter 1
     const check_row = await waitFor(() => {
@@ -281,13 +316,30 @@ it('shows removed circuit wires once and surfaces circuit-set filter checks with
     await click(within(document.getElementById('layout-settings')!).getByRole('button', { name: /Remove|Clear/i }));
     await click(inEditor().getByRole('button', { name: 'Back' }));
     await waitFor(() => expect(document.querySelector('[data-layout-issue^="circuit-filter:"]')).toBeNull(), SLOW);
+});
 
-    // Circuit wires and combinators removed appears once in Notes and warnings without "on import"
+it('keeps a wired loader circuit-filter note linked to its belt instead of an unrelated inserter', async () => {
+    await openPastedBlueprint(wiredLoaderBlueprint());
+
+    // Must not generate an inserter circuit-filter check that would wrongly link to Inserter 1
+    expect(document.querySelector('[data-layout-issue^="circuit-filter:"]')).toBeNull();
+
+    // Shows the generic linked note for Belt 1 with please check and clicking Belt 1 selects Belt 1, not Inserter 1
     const show_notes = inEditor().getByRole('button', { name: /^Show \d+ note/ });
     await click(show_notes);
-    const removed = inEditor().getAllByText('Circuit wires and combinators were removed. The clock generator builds its own clock circuit.');
-    expect(removed).toHaveLength(1);
-    expect(editor()?.textContent).not.toContain('on import');
+    const loader_note = await waitFor(() => {
+        const el = Array.from(document.querySelectorAll('[data-layout-issue]'))
+            .find(node => node.textContent?.includes('a circuit sets its filters'));
+        expect(el).toBeDefined();
+        return el as HTMLElement;
+    }, SLOW);
+    expect(loader_note.textContent).toContain('Belt 1: a circuit sets its filters. The site uses the filters the blueprint holds.');
+    expect(within(loader_note).getByText('please check')).toBeTruthy();
+
+    await click(within(loader_note).getByRole('button', { name: 'Belt 1' }));
+    await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
+    expect(document.getElementById('layout-settings')?.textContent).toContain('Belt 1');
+    expect(document.getElementById('layout-settings')?.textContent).not.toContain('Inserter 1');
 });
 
 it('shows why there is no suggested setpoint from setpoint_refusal and NO_TARGET_NOTE without import wording', async () => {

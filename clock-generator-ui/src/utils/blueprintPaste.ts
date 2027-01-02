@@ -260,7 +260,7 @@ export function productivityText(productivity: number, row: ImportSpeed | undefi
 export const PLEASE_CHECK = 'please check';
 export const NOTES_HEADING = 'Notes';
 /** The one sentence of the note `circuit:removed`: said once, never repeated per entity */
-export const CIRCUITS_REMOVED = 'Circuit wires and combinators were removed. The clock generator builds its own clock circuit.';
+const CIRCUITS_REMOVED = 'Circuit wires and combinators were removed. The clock generator builds its own clock circuit.';
 
 /** One sentence when the build had circuit wires or combinators removed; null when none were removed. */
 export function circuitsRemovedText(facts: { readonly notes: readonly Pick<ImportNote, 'code'>[] }): string | null {

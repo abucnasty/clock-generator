@@ -236,10 +236,10 @@ export function collectIssues({ entities, entityOf, facts, build_state, validati
     const seen_circuit_filters = new Set<number>();
     for (const note of facts.notes) {
         if (note.code !== 'circuit:filters' || seen_circuit_filters.has(note.entity_number)) continue;
+        const entity = entityOf(note.entity_number);
+        if (entity === null || entity.kind !== 'inserter') continue;
         seen_circuit_filters.add(note.entity_number);
         if (facts.circuit_filters.get(note.entity_number) === true) continue;
-        const entity = entityOf(note.entity_number);
-        if (entity === null) continue;
         const number = entity.id ?? note.entity_number;
         const name = entityLabel('inserter', number);
         const extra_mention = extraMention(entity, name);
@@ -345,8 +345,8 @@ export function collectIssues({ entities, entityOf, facts, build_state, validati
     const row_by_number = new Map((facts.note_context?.entities ?? []).map(entry => [entry.entity_number, entry.row]));
     const lane_ends_shown = new Set<string>();
     for (const [index, note] of facts.notes.entries()) {
-        if (note.code === GROUPED_NOTE || note.code === 'circuit:removed' || note.code === 'circuit:filters' || NO_RECIPE_CODES.has(note.code) || GROUND_CODES[note.code] !== undefined) continue;
         const entity = note.entity_number === 0 ? null : entityOf(note.entity_number);
+        if (note.code === GROUPED_NOTE || note.code === 'circuit:removed' || (note.code === 'circuit:filters' && entity?.kind === 'inserter') || NO_RECIPE_CODES.has(note.code) || GROUND_CODES[note.code] !== undefined) continue;
         if (note.entity_number !== 0 && entity === null && note.duplicate === undefined) continue;
         if (note.duplicate !== undefined) {
             const { summary, dropped } = duplicateNoteText(note.entity_number, note.duplicate, id => itemLabel(id));

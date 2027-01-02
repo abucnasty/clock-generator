@@ -75,29 +75,26 @@ export function targetRowLabel(target: TargetValues, name: (item: ItemRef) => st
  */
 export function targetRowCaption(source: SuggestedTarget['source'], belt_limit?: SuggestedTarget['belt_limit'],
     build_limit?: SuggestedTarget['build_limit']): string {
-    const from = source === 'mod' ? 'From the Factorio export' : 'Estimated from the imported machines';
-    const after = source === 'mod' ? 'You can lower the rate after importing.' : 'You can lower the rate in the Setpoint panel after importing.';
+    const from = source === 'mod' ? 'From the Factorio export' : 'Estimated from the machines';
+    const lower = 'You can lower the rate in Setpoint.';
     if (build_limit !== undefined) {
         return build_limit.text !== null
             ? `${from}, lowered to the most the build can hold. ${build_limit.text}`
             : `${from}, lowered to the most the build can hold. The machines make up to `
-                + `${formatNumberText(build_limit.machines_per_second, { max_decimals: TARGET_DECIMALS })}/s. ${after}`;
+                + `${formatNumberText(build_limit.machines_per_second, { max_decimals: TARGET_DECIMALS })}/s. ${lower}`;
     }
     if (belt_limit !== undefined) {
         if (belt_limit.lanes?.length) {
             const lanes = belt_limit.lanes.map(lane => `Lane ${lane.lane} of belt ${lane.belt} carries at most ${formatNumberText(lane.capacity)} a second.`).join(' ');
             return `${from}, lowered to what the output lanes carry. ${lanes} The machines make up to `
-                + `${formatNumberText(belt_limit.machines_per_second, { max_decimals: TARGET_DECIMALS })}/s. ${after}`;
+                + `${formatNumberText(belt_limit.machines_per_second, { max_decimals: TARGET_DECIMALS })}/s. ${lower}`;
         }
-        const lowered = `lowered to what ${entityLabel('belt', belt_limit.belt_id)} carries. The machines make up to `
-            + `${formatNumberText(belt_limit.machines_per_second, { max_decimals: TARGET_DECIMALS })}/s.`;
-        return source === 'mod'
-            ? `From the Factorio export, ${lowered} You can lower the rate after importing.`
-            : `Estimated from the imported machines, ${lowered} You can lower the rate in the Setpoint panel after importing.`;
+        return `${from}, lowered to what ${entityLabel('belt', belt_limit.belt_id)} carries. The machines make up to `
+            + `${formatNumberText(belt_limit.machines_per_second, { max_decimals: TARGET_DECIMALS })}/s. ${lower}`;
     }
     return source === 'mod'
-        ? 'From the Factorio export. This is the maximum output; you can lower the rate after importing.'
-        : 'Estimated maximum output of the imported machines, rounded down. You can lower the rate in the Setpoint panel after importing.';
+        ? 'From the Factorio export. This is the maximum output; you can lower the rate in Setpoint.'
+        : `Estimated maximum output of the machines, rounded down. ${lower}`;
 }
 
 /**

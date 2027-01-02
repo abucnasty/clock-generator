@@ -4392,7 +4392,7 @@ describe('a pasted blueprint', () => {
                 expect(rate).not.toBe('2.5');
                 expect(rate).not.toBe('4.5');
                 const caption = dialog.querySelector('#paste-target-caption')?.textContent ?? '';
-                expect(caption).toContain('Estimated from the imported machines, lowered to what Belt 1 carries. The machines make up to 4.5/s.');
+                expect(caption).toContain('Estimated from the machines, lowered to what Belt 1 carries. The machines make up to 4.5/s.');
                 expect(setpoint.getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(true);
                 expect(askedItems()).toEqual([undefined, B]);
                 await user.click(setpoint.getByRole('checkbox', { name: 'Setpoint' }));
