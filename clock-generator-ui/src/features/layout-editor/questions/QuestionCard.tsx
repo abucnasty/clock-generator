@@ -3,7 +3,6 @@ import { isItemRef, OUTPUT_END_ANSWERS, type ItemRef, type LayoutEdit, type Outp
 import { ConfirmationChoiceField, LaneRateField, LaneSharingField } from '@/components/LaneFactFields';
 import { GameName } from '@/controls/GameName';
 import { ItemPickerField, ItemPickerSuggestions } from '@/controls/ItemPickerField';
-import { useConfigurationState } from '@/features/configuration';
 import { useGameNames } from '@/hooks/useGameNames';
 import {
     ANOTHER_ITEM, FOUND_IN_BLUEPRINT, laneFeedConflictText, laneFeedName, NOTHING, OUTPUT_END_ANSWER_TEXT,
@@ -13,7 +12,7 @@ import { MINED_NO_QUALITY } from '@/utils/minedItems';
 import { useBuildEditor } from '../editorPart';
 import { LookOnly } from '../LookOnly';
 import { answerEdit } from '../model/facts';
-import { circuitRecipeAnswerEdit } from '../model/statements';
+import { stateEdit } from '../model/statements';
 import { ProblemLinkedText } from './EntityLink';
 import { beltConflictHeading, conflictValueText } from './formatConflict';
 import { questionEntityNumber, type QuestionEntry } from './questionState';
@@ -108,7 +107,6 @@ function QuestionControls({ question, title, item_names, mined_item_names, onAns
     onAnswer: (edit: LayoutEdit) => void;
 }) {
     const editor = useBuildEditor();
-    const { getRecipeInfo } = useConfigurationState();
     const { itemLabel } = useGameNames();
 
     if (question.kind === 'circuit-recipe') {
@@ -117,14 +115,7 @@ function QuestionControls({ question, title, item_names, mined_item_names, onAns
         const suggested = question.blueprint_recipe !== undefined && question.options.includes(question.blueprint_recipe.name)
             ? [question.blueprint_recipe]
             : [];
-        const answerRecipe = (recipe: RecipeRef) => onAnswer(circuitRecipeAnswerEdit({
-            entity_number: question.entity_number,
-            recipe,
-            has_dual_recipe: (editor.facts.circuit_blueprint_recipes?.size ?? 0) > 0,
-            entities: editor.entities,
-            missing_circuit_recipes: editor.facts.blockers.missing_circuit_recipes,
-            getRecipeInfo,
-        }));
+        const answerRecipe = (recipe: RecipeRef) => onAnswer(stateEdit([question.entity_number], { recipe }));
         return <Box sx={{ display: 'flex', flexDirection: 'column', gap: suggested.length > 0 ? 1 : 0.5 }}>
             <Typography variant="caption" color="textSecondary">
                 The circuit sets this machine’s recipe in game. Choose a fixed recipe for the clock.

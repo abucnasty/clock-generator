@@ -20,7 +20,7 @@ import type { EntityOf } from '../model/entities';
 import { shownMachineOf } from '../model/entityShown';
 import { overridesOf } from '../model/overrides';
 import { calculatedValueOf, calculatedValueOr } from '../model/resolved';
-import { circuitRecipeAnswerEdit, recipeEdit, stateEdit } from '../model/statements';
+import { recipeEdit, stateEdit } from '../model/statements';
 import { OverrideField, UsedForTheClock } from '../OverrideField';
 import { SetpointWarningSlot } from './SetpointWarningSlot';
 
@@ -28,7 +28,7 @@ type Quality = MachineFormData['quality'];
 
 /** General settings of a machine: recipe, machine prototype, quality, fuel, and clock overrides. */
 export function MachineGeneralTab({ entity }: { entity: EntityOf<'machine'> }) {
-    const { edit, facts, entities } = useEditor();
+    const { edit, facts } = useEditor();
     const { engine_config, recipe_names, getRecipeInfo } = useConfigurationState();
     const crafting_machines = useCraftingMachines();
     const { recipeLabel } = useGameNames();
@@ -65,14 +65,7 @@ export function MachineGeneralTab({ entity }: { entity: EntityOf<'machine'> }) {
 
     const chooseRecipe = (next: MachineFormData['recipe']) => {
         if (is_circuit_recipe) {
-            edit(circuitRecipeAnswerEdit({
-                entity_number: entity.entity_number,
-                recipe: next,
-                has_dual_recipe: (facts.circuit_blueprint_recipes?.size ?? 0) > 0,
-                entities,
-                missing_circuit_recipes: facts.blockers.missing_circuit_recipes,
-                getRecipeInfo,
-            }));
+            edit(stateEdit([entity.entity_number], { recipe: next ?? undefined }));
             return;
         }
         const output = next === null ? undefined : getRecipeInfo(next)?.output;

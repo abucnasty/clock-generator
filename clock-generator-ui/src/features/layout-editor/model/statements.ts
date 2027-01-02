@@ -4,7 +4,6 @@ import {
     inserterFilterRowStanding,
     isItemQuality,
     requestRowStanding,
-    sameItem,
     setEntityAdditions,
     setModules,
     setValues,
@@ -337,7 +336,7 @@ export function stateEdit(entity_numbers: readonly number[], patch: StatedPatch)
 
 /**
  * States the recipe of a machine in its blueprint, and in the same step the item of a setpoint that has none yet: `makes` is
- * what the recipe gives. It is refused where a circuit sets the recipe, and `circuitRecipeAnswerEdit` states the choice for that one.
+ * what the recipe gives. It is refused where a circuit sets the recipe, and `stateEdit` states the choice for that one.
  */
 export function recipeEdit(entity_number: number, recipe: RecipeRef | null, makes: ItemRef | null): LayoutEdit {
     const set = setValues([entity_number], { recipe: recipe?.name, recipe_quality: qualityOf(recipe?.quality) });
@@ -345,47 +344,5 @@ export function recipeEdit(entity_number: number, recipe: RecipeRef | null, make
         const outcome = set(build, data, placed);
         if (outcome.kind !== 'edited' || outcome.build.setpoint.item !== null || makes === null) return outcome;
         return { ...outcome, build: { ...outcome.build, setpoint: { ...outcome.build.setpoint, item: makes } } };
-    };
-}
-
-/**
- * States the recipe chosen for a circuit-set machine. When it is the last unanswered recipe in a build with a dual-recipe
- * machine and every machine in the build makes the same single product, also fills an empty setpoint item in the same step.
- */
-export function circuitRecipeAnswerEdit({
-    entity_number,
-    recipe,
-    has_dual_recipe,
-    entities,
-    missing_circuit_recipes,
-    getRecipeInfo,
-}: {
-    entity_number: number;
-    recipe: RecipeRef | null;
-    has_dual_recipe: boolean;
-    entities: readonly (
-        | { kind: 'machine'; entity_number: number; row: { recipe: RecipeRef | null } | null; stated: { recipe?: RecipeRef } }
-        | { kind: Exclude<SettingsKind, 'machine'>; entity_number: number }
-    )[];
-    missing_circuit_recipes: readonly number[];
-    getRecipeInfo: (recipe: RecipeRef) => { output?: { kind: 'output'; item: ItemRef } | { kind: string } } | null | undefined;
-}): LayoutEdit {
-    const set = stateEdit([entity_number], { recipe: recipe ?? undefined });
-    if (recipe === null || !has_dual_recipe) return set;
-    if (missing_circuit_recipes.some(number => number !== entity_number)) return set;
-    const output = getRecipeInfo(recipe)?.output;
-    if (output?.kind !== 'output' || !('item' in output)) return set;
-    const target = output.item;
-    for (const entity of entities) {
-        if (entity.kind !== 'machine' || entity.entity_number === entity_number) continue;
-        const other_recipe = entity.row?.recipe ?? entity.stated.recipe ?? null;
-        if (other_recipe === null) return set;
-        const other_output = getRecipeInfo(other_recipe)?.output;
-        if (other_output?.kind !== 'output' || !('item' in other_output) || !sameItem(other_output.item, target)) return set;
-    }
-    return (build, data, placed) => {
-        const outcome = set(build, data, placed);
-        if (outcome.kind !== 'edited' || outcome.build.setpoint.item !== null) return outcome;
-        return { ...outcome, build: { ...outcome.build, setpoint: { ...outcome.build.setpoint, item: target } } };
     };
 }
