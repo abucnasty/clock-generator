@@ -32,6 +32,34 @@ The [tests of ordered pairs](../../clock-generator-ui/src/app/incomingLoadPairs.
 They press each way after each other way and release the replies in both orders. The last press must win.
 Test persistence across a reload and verify that one **Undo** after a replacement restores the previous build.
 
+## Clean up repeated tests with named rows
+
+When cases run the same steps with different data, put them in `it.each` with named rows.
+Each row holds only what changes between cases: its name, input, answers and row-specific expected results.
+Keep common expected results in the runner instead of repeating them in each row.
+
+For example, the [infinity loader tests](../../clock-generator/src/import/ee-loader.test.ts) pass each loader change in a named row.
+The runner keeps the common expected questions.
+
+```ts
+it.each([
+    ["input", { type: "input" }],
+    ["turned", { direction: 4 }],
+] as const)("keeps both questions for %s", (_, change) => {
+    expect(paste(change).questions.map(q => q.key)).toEqual(["lane-item:86:1", "lane-item:86:2"]);
+});
+```
+
+Use row objects when a case also carries answers or its own expected results.
+Use existing helpers where they fit, such as [layout build helpers](../../clock-generator/tests/import/layout-builds.ts) for blueprints and imports.
+
+Keep distinct checks in separate `it` blocks or separate tables.
+Do not add per-row functions or flag branches to combine different steps or assertions.
+
+When you edit a test file, leave the touched tests cleaner and skip unrelated cleanup.
+Keep every existing case, input, answer and expected result.
+Do not drop cases or weaken assertions during cleanup.
+
 ## Before you remove a case
 
 Compare the input, initial state, backend, order of events, expected result and reason for failure.
