@@ -326,7 +326,7 @@ describe.each(KIND_NAMES)('a saved text %s', kind => {
         expect(library(page).refused.has(id)).toBe(true);
     });
 
-    it.each(['full', 'full for the list alone', 'blocked'] as const)('that no longer fits is not put back, and nothing of it is left (%s)', async state => {
+    it.each(['full', 'full for the list alone', 'blocked'] as const)('that no longer fits is not put back, and this page lists it until it can be (%s)', async state => {
         save({ mine: layoutText(), kept: text });
         const page = await open();
         await act(async () => { await library(page).openBuild('kept'); });
@@ -334,9 +334,24 @@ describe.each(KIND_NAMES)('a saved text %s', kind => {
         act(() => { removed = library(page).removeRefused('kept'); });
         storage_state = state;
         act(() => { expect(library(page).putBackRefused(removed!)).toBeNull(); });
-        expect(removed!.text).toBe(text);
         expect(savedText('kept')).toBeNull();
         expect(listedIds()).toEqual(['mine']);
+        const held = library(page).builds.find(({ name }) => name === 'Build kept')!;
+        expect(library(page).refused.get(held.id)?.problem).toBe(refusalOf(kind).problem);
+        expect(library(page).readSaved(held.id)).toBe(text);
+        // it is no build of this browser: nothing that the page saves has it
+        if (state !== 'blocked') {
+            storage_state = 'with room';
+            await edit(page, 3);
+            expect(listedIds()).toEqual(['mine']);
+        }
+        act(() => { removed = library(page).removeRefused(held.id); });
+        expect(library(page).refused.size).toBe(0);
+        if (state === 'blocked') return;
+        act(() => { expect(library(page).putBackRefused(removed!)).toMatchObject({ meta: { id: 'kept', name: 'Build kept' }, beside: false }); });
+        expect(savedText('kept')).toBe(text);
+        expect(library(page).builds.map(({ id }) => id).sort()).toEqual(['kept', 'mine']);
+        expect(library(page).refused.get('kept')?.problem).toBe(refusalOf(kind).problem);
     });
 });
 

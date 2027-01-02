@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
-import { itemRef } from 'clock-generator/light';
+import { itemRef, setEntityAdditions } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
@@ -22,7 +22,7 @@ const SLOW = { timeout: 10_000 };
 const DRAFT = 'This build is a draft from a preview of the Layout view, and this version does not open drafts. Paste its blueprint again, or place its entities again.';
 const NEWER = 'This build was made by a newer version of the site: it has format 3.10, and this page opens formats up to 3.0.';
 
-const { build: cableBuild, factorio_data } = cableLayout(engine);
+const { build: cableBuild, edit_data, factorio_data } = cableLayout(engine);
 const { research, setpoint } = cableBuild();
 const draft = { format: 3, blueprint: { item: 'blueprint', entities: [{ entity_number: 1, name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 }, recipe: 'copper-cable' }] }, setpoint, research, additions: { entities: { 1: { crafting_speed: 12.5 } } }, numbers: { machines: { 1: 1 } } };
 /** Not as the page writes it, so that a text written again would differ */
@@ -46,9 +46,11 @@ vi.mock('@/features/configuration', async importOriginal => {
     const original = await importOriginal<typeof Configuration>();
     return { ...original, useConfigForm: (...args: Parameters<typeof original.useConfigForm>) => (page.form = original.useConfigForm(...args)) };
 });
+/** When set, the reader gives no answer, and says so once this is done */
+const read_fails = vi.hoisted(() => ({ after: null as Promise<void> | null }));
 vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
 vi.mock('@/worker/engineClient', () => ({
-    askEngine: (query: EngineQuery) => ask(query),
+    askEngine: (query: EngineQuery) => read_fails.after === null || query.kind !== 'layout-read' ? ask(query) : read_fails.after.then(() => { throw new Error('The worker stopped.'); }),
     createSimulationWorker: () => {
         const port = {
             onmessage: null as null | ((event: { data: WorkerResponse }) => void), onerror: null, terminate() {},
@@ -88,6 +90,7 @@ beforeEach(() => {
     window.history.replaceState(null, '', '/');
     Object.assign(clocks, { kept: [], shown: null });
     clocks.get.mockClear();
+    read_fails.after = null;
     clocks.read.mockReset().mockImplementation(() => clocks.shown);
     vi.spyOn(URL, 'createObjectURL').mockImplementation(blob => { blobs.push(blob as Blob); return 'blob:saved'; });
 });
@@ -389,10 +392,54 @@ describe('the Undo of Remove stays with what the page does and says by itself', 
         await click((await buildsMenu('Build cable')).getByLabelText('Remove Build old'));
         await tell(buildKey('cable'), JSON.stringify(cableBuild(2)));
         expect(message()).toContain('Build removed: Build old.');
-        expect(message()).toContain(CHANGED_ELSEWHERE_MESSAGE);
+        await tell(buildKey('cable'), JSON.stringify(cableBuild(3)));
+        expect(message().split(CHANGED_ELSEWHERE_MESSAGE)).toHaveLength(2);
         await click(inMessage('Undo'));
         expect(localStorage.getItem(buildKey('old'))).toBe(form_text);
         await waitFor(() => expect(inMessage(LOAD_OTHER_TAB_LABEL)).toBeTruthy(), SLOW);
+    });
+
+    it.each(['before the Undo', 'after the Undo'])('and so does its download when the Undo has no room, with a save of another tab %s', async when => {
+        saveBuilds(['cable', cable_text], ['old', form_text]);
+        await openPage();
+        await click((await buildsMenu('Build cable')).getByLabelText('Remove Build old'));
+        const setItem = localStorage.setItem.bind(localStorage);
+        const otherTabSaves = async () => {
+            for (const rate of [2, 3, 5]) {
+                setItem(buildKey('cable'), JSON.stringify(cableBuild(rate)));
+                await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: buildKey('cable'), newValue: localStorage.getItem(buildKey('cable')), storageArea: localStorage })); });
+            }
+        };
+        if (when === 'before the Undo') await otherTabSaves();
+        vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new DOMException('no', 'QuotaExceededError'); });
+        await click(inMessage('Undo'));
+        if (when === 'after the Undo') await otherTabSaves();
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+        expect(message()).toContain(NOT_PUT_BACK_MESSAGE);
+        if (when === 'after the Undo') expect(message().split(CHANGED_ELSEWHERE_MESSAGE)).toHaveLength(2);
+        await click(inMessage('Download'));
+        expect(await blobs[0].text()).toBe(form_text);
+        await waitFor(() => expect(inMessage(LOAD_OTHER_TAB_LABEL)).toBeTruthy(), SLOW);
+        // and without the message: in the list
+        await click((await buildsMenu('Build cable')).getByLabelText('Download Build old'));
+        expect(await blobs[1].text()).toBe(form_text);
+        vi.mocked(localStorage.setItem).mockImplementation(setItem);
+        await click((await buildsMenu('Build cable')).getByLabelText('Remove Build old'));
+        await click(inMessage('Undo'));
+        expect(localStorage.getItem(buildKey('old'))).toBe(form_text);
+    });
+
+    it('when the last edit could not be read', async () => {
+        saveBuilds(['cable', cable_text], ['old', form_text]);
+        await openPage();
+        let fail!: () => void;
+        read_fails.after = new Promise(resolve => { fail = resolve; });
+        await act(async () => { page.form!.layout!.edit(build => setEntityAdditions([1], { crafting_speed: 9 })(build, edit_data)); });
+        await click((await buildsMenu('Build cable')).getByLabelText('Remove Build old'));
+        await act(async () => { fail(); });
+        await waitFor(() => expect(message()).toContain('the build could not be read after it'), SLOW);
+        await click(inMessage('Undo'));
+        expect(localStorage.getItem(buildKey('old'))).toBe(form_text);
     });
 
     it('when another tab saves the open build and then deletes it', async () => {

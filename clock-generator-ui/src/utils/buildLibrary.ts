@@ -599,7 +599,7 @@ export function putBackAnnouncement(name: string): string {
 export function putBackBesideMessage(name: string): string {
     return `Another tab saved a build in its place, so the removed build came back beside it: ${name}.`;
 }
-export const NOT_PUT_BACK_MESSAGE = 'The removed build could not be put back, because this browser has no room for it or does not let the site save. Download it to keep it.';
+export const NOT_PUT_BACK_MESSAGE = 'The removed build could not be put back, because this browser has no room for it or does not let the site save. Download it to keep it. Your builds lists it until you close or reload this page.';
 export const NOTHING_TO_DOWNLOAD_MESSAGE = 'This build could not be read from this browser, so nothing was downloaded. Another tab may have removed it.';
 export const NOT_REMOVED_MESSAGE = 'This build was not removed, because another tab changed it or this page cannot save.';
 

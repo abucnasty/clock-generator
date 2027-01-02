@@ -182,6 +182,8 @@ export function useUndo(
         const attachNotice = (notice: string): boolean => {
             const current = entry_ref.current;
             if (!current?.snapshot) return false;
+            // each save of another tab brings the same news again
+            if (current.message.includes(notice)) return true;
             const next: ActiveEntry = { ...current, id: ++counter_ref.current, message: `${current.message} ${notice}` };
             if (typing_ref.current?.id === current.id) typing_ref.current = { ...typing_ref.current, id: next.id };
             entry_ref.current = next;

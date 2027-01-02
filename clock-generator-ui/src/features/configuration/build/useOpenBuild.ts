@@ -741,7 +741,7 @@ export function useOpenBuild(
         written_revision_ref.current = null;
         setCurrent((now) => ({ ...now }));
     }, []);
-    const { refused, readSaved, removeRefused, putBackRefused } = useRefusedBuilds({
+    const { builds, refused, readSaved, removeRefused, putBackRefused } = useRefusedBuilds({
         storage, texts, builds: index.builds, current_id: current.id, found_count: refused_count, canSave, commitIndex, onRoom: saveAgain,
     });
 
@@ -750,7 +750,7 @@ export function useOpenBuild(
         [index.builds, current.id, current.form],
     );
     const library = useMemo((): BuildLibrary => ({
-        builds: index.builds,
+        builds,
         writable,
         unsaved_reason,
         unsavedReason,
@@ -777,7 +777,7 @@ export function useOpenBuild(
         loadOtherTabVersion,
         retireLoad,
         closeConflict,
-    }), [index.builds, writable, unsaved_reason, unsavedReason, noteNotSaving, hasUnsavedBuild, current.id, current_meta, openBuild, addSavedBuild, saveInPlace, duplicateBuild, renameBuild, deleteBuild, restore, refused, readSaved, removeRefused, putBackRefused, isEditHeld, hasOtherTabChange, isDeletedElsewhere, banner, conflict, loadOtherTabVersion, retireLoad, closeConflict]);
+    }), [builds, writable, unsaved_reason, unsavedReason, noteNotSaving, hasUnsavedBuild, current.id, current_meta, openBuild, addSavedBuild, saveInPlace, duplicateBuild, renameBuild, deleteBuild, restore, refused, readSaved, removeRefused, putBackRefused, isEditHeld, hasOtherTabChange, isDeletedElsewhere, banner, conflict, loadOtherTabVersion, retireLoad, closeConflict]);
 
     return {
         config: current.form, setConfig, resetConfig, followResearch, readAgain, captureBuildMutation, commitBuildReplacement,

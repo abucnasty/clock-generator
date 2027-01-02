@@ -55,11 +55,11 @@ export interface BuildLibrary {
     restore: (args: { meta: BuildMeta; form: ConfigFormData; remove_id?: string }) => void;
     /** The listed builds that are not opened, by id: offered for Download and Remove */
     refused: ReadonlyMap<string, RefusedBuild>;
-    /** The text saved for a build right now; null when there is none or it cannot be read */
+    /** The text saved for a build right now, or held here after a failed Undo of Remove; null when there is none or it cannot be read */
     readSaved: (id: string) => string | null;
     /** Removes a listed build that is not opened; null, with nothing removed, when it cannot be or opens by now */
     removeRefused: (id: string) => RemovedBuild | null;
-    /** For Undo of Remove: gives the row it is back under, `beside` when another tab saved under its id since. Null when it could not be saved. */
+    /** For Undo of Remove: gives the row it is back under, `beside` when another tab saved under its id since. Null when it could not be saved: then it is listed from this page's memory. */
     putBackRefused: (removed: RemovedBuild) => { meta: BuildMeta; beside: boolean } | null;
     /** True while a conflict on the page holds back an edit, so the open build has to stay */
     isEditHeld: () => boolean;

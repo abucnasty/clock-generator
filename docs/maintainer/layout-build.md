@@ -281,7 +281,8 @@ Such a text stays in the browser byte for byte until the user clicks **Remove**.
   answered for yet is not known to open.
 - When the key holds another text, the open build is saved under a new key, and both are in the list.
 - **Remove** writes the list first and then removes the text, because a shorter list always fits. Its **Undo** writes only to an empty
-  key. When another tab saved there, the removed build comes back under a new key.
+  key. When another tab saved there, the removed build comes back under a new key. When there is no room, this page
+  keeps the text in its memory and lists the build until the user removes it there or leaves the page.
 
 `clock-generator-ui/src/app/refusedBuilds.test.ts` tests this against full storage, blocked storage, a list that is read only, and other tabs.
 
