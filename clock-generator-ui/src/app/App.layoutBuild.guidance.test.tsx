@@ -386,8 +386,20 @@ it('shows the belt-limited estimated-maximum caption in Layout view with a link 
     await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
     expect(document.getElementById('layout-settings')?.textContent).toContain('Belt 1');
 
-    // Lowering the rate below the estimated maximum clears the estimated-maximum caption
+    // Return to SetpointBar before verifying that Items destroyed and lowering the rate both clear the caption
+    await click(inEditor().getByRole('button', { name: 'Back' }));
+    await waitFor(() => expect(document.querySelector('[data-suggested-target-caption]')).not.toBeNull(), SLOW);
+
+    await act(async () => { page.updateSetpoint!('counts', 'destroyed'); });
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    await waitFor(() => expect(document.querySelector('[data-suggested-target-caption]')).toBeNull(), SLOW);
+
+    await act(async () => { page.updateSetpoint!('counts', 'made'); });
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    await waitFor(() => expect(document.querySelector('[data-suggested-target-caption]')).not.toBeNull(), SLOW);
+
     await act(async () => { page.updateSetpoint!('items_per_second', 1); });
+    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
     await waitFor(() => expect(document.querySelector('[data-suggested-target-caption]')).toBeNull(), SLOW);
 });
 

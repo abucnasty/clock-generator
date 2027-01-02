@@ -59,7 +59,8 @@ export function SetpointBar({ research, rate_draft }: { research: ReactNode; rat
         : null;
     const capacity_problem = targetRateLineOf({ items_per_second, copies, max: machines_max, counts, fluid });
     const suggested = facts.suggested_target;
-    const suggested_caption = fluid_caption === null
+    const suggested_caption = made
+        && fluid_caption === null
         && read_refusal === null
         && capacity_problem === null
         && facts.read_state === 'current'
