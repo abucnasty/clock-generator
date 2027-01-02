@@ -1,3 +1,4 @@
+import { OVERLAY } from '@/theme/tokens';
 import { Box, Tooltip, Typography } from '@mui/material';
 import type { ShiftRangeEdge, ShiftOptionsView } from '@/worker/resultTypes';
 import { useChartColors } from '@/hooks/useChartColors';
@@ -113,7 +114,7 @@ export function ShiftRangePanel({ options }: ShiftRangePanelProps) {
                                             bgcolor: shift.holds ? WORKS_COLOR : FAILS_COLOR,
                                             opacity: 1,
                                             boxSizing: 'border-box',
-                                            border: used ? `2px solid ${USED_COLOR}` : '1px solid rgba(0, 0, 0, 0.35)',
+                                            border: used ? `2px solid ${USED_COLOR}` : OVERLAY.rangeEdge,
                                             zIndex: used ? 1 : 0,
                                         }}
                                     />

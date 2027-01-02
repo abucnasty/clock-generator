@@ -105,11 +105,11 @@ export function BeltRatesScopeNotice() {
                 px: editor.narrow ? 0.75 : 1,
                 py: 0.25,
                 borderRadius: 1,
-                bgcolor: 'rgba(17, 24, 32, 0.86)',
-                border: `1px solid ${unavailable ? 'rgba(245, 158, 11, 0.55)' : 'rgba(147, 162, 181, 0.4)'}`,
+                bgcolor: 'color-mix(in srgb, var(--studio-panel) 92%, transparent)',
+                border: `1px solid ${unavailable ? 'var(--studio-warning)' : 'var(--studio-control)'}`,
             }}
         >
-            <Typography variant="caption" sx={{ color: unavailable ? '#fde68a' : '#e2e8f0', fontSize: editor.narrow ? 11 : 12, lineHeight: 1.3, display: 'block' }}>
+            <Typography variant="caption" sx={{ color: unavailable ? 'var(--studio-warning)' : 'var(--studio-detail)', fontSize: editor.narrow ? 11 : 12, lineHeight: 1.3, display: 'block' }}>
                 {text}
             </Typography>
         </Box>

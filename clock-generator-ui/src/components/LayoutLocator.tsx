@@ -1,9 +1,9 @@
+import { DRAWING, LAYOUT_GROUND, LAYOUT_MARKS } from '@/theme/layoutColors';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Box } from '@mui/material';
 import { CORNER_INSET_PX, LOCATOR_BORDER_PX, type LayoutCamera } from '../hooks/useLayoutCamera';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import { contextOf } from '../utils/layoutCanvas';
-import { LAYOUT_GROUND, LAYOUT_MARKS } from '../utils/layoutColours';
 import { visibleTiles } from '../utils/layoutRouteCamera';
 import type { RouteScene, SceneItem } from '../utils/layoutRouteScene';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
@@ -103,7 +103,7 @@ export function LayoutLocator({ scene, at, moves }: LayoutLocatorProps) {
     return <Box data-route-locator="" role="group" tabIndex={0} aria-label="Build overview" aria-describedby={guide_id} title={GUIDE}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={letGo} onPointerCancel={letGo} onLostPointerCapture={letGo} onKeyDown={onKeyDown}
         onFocus={() => { focused.current = true; }} onBlur={() => { focused.current = false; }}
-        sx={{ ...box, borderColor: 'var(--studio-control)', cursor: dragging ? 'grabbing' : 'pointer', touchAction: 'none', userSelect: 'none', '&:focus-visible': { outline: '3px solid #4fc3f7' } }}>
+        sx={{ ...box, borderColor: 'var(--studio-control)', cursor: dragging ? 'grabbing' : 'pointer', touchAction: 'none', userSelect: 'none', '&:focus-visible': { outline: `3px solid ${DRAWING.focus}` } }}>
         {content}
         <span id={guide_id} style={VISUALLY_HIDDEN}>{GUIDE}</span>
     </Box>;

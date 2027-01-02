@@ -741,8 +741,6 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
         logs,
         // a clock with no enable windows is no clock: no blueprint, so no Install guide, blueprint panel or Copy
         blueprint_string: selected?.ranking.no_enable_windows === true ? null : selected?.blueprintString ?? null,
-        transfer_history: selected?.transferHistory ?? null,
-        state_transition_history: selected?.stateTransitionHistory ?? null,
         fuel_view: selected?.fuelView ?? null,
         clock_windows: selected?.clockWindows ?? null,
         shift_options: selected?.shiftOptions ?? null,

@@ -1,3 +1,4 @@
+import { LAYOUT_GROUND, beltColour, regionColour } from '@/theme/layoutColors';
 import type { EntitySelection, SelectorEntityType } from '../utils/entitySelector';
 import { ItemSet, entityLabel, type LabelKind } from "clock-generator/light";
 import { createPortal } from 'react-dom';
@@ -20,7 +21,6 @@ import {
 } from '@/utils/configForm/formData';
 import { chestLabel, nameInSentence } from '../utils/entityLabel';
 import { boundsOf, LAYOUT_TILE_PX } from '../utils/layoutBounds';
-import { beltColour, LAYOUT_GROUND, regionColour } from '../utils/layoutColours';
 import { layoutOf, type EntityRef, type Layout } from '../utils/layoutOf';
 import { layoutMarks } from '../utils/layoutMarks';
 import { regionTintsOf } from '../utils/layoutRegions';

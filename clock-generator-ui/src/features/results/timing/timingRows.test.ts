@@ -20,6 +20,30 @@ const clock = {
 const itemLabel = (item: ItemRef) => item.name;
 
 describe('timing rows for a saved build', () => {
+    it('puts only always-on routes from infinity chests last in source → sink order', () => {
+        const build: Config = {
+            ...config,
+            chests: [
+                { id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: false },
+                { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: false },
+                { id: 3, type: 'buffer-chest', prototype: 'iron-chest', storage_size: 48, item_filter: fixtureItem('iron-ore') },
+            ],
+            inserters: [
+                { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1 } },
+                { id: 2, source: { type: 'chest', id: 2 }, sink: { type: 'belt', id: 2 } },
+                { id: 3, source: { type: 'chest', id: 3 }, sink: { type: 'chest', id: 1 } },
+                { id: 4, source: { type: 'chest', id: 2 }, sink: { type: 'belt', id: 2 } },
+            ],
+        };
+        const saved = { ...clock, clockWindows: { 'inserter:2': [{ start: 1, end: 5 }] },
+            install: { book: false, wiring: [[2]], drills: [], lines: {} } };
+        const rows = rowsOf('windows', build, saved, new ItemMap(), null, itemLabel);
+        const groups = groupRows(rows, 'route', itemLabel);
+        expect(groups.map(group => group.rows.map(row => row.number))).toEqual([[2, 4], [3], [1]]);
+        expect(groupRows(rows, 'none', itemLabel)[0].rows).toEqual(rows);
+        expect(groupRows(rows, 'item', itemLabel)[0].rows[0].number).toBe(1);
+    });
+
     it('groups a drill by its target and draws its recorded activity', () => {
         const build: Config = {
             ...config, drills: { configs: [{ id: 1, type: 'electric-mining-drill', mined_item_name: { name: "iron-ore", quality: "normal" },
@@ -160,7 +184,7 @@ describe('an inserter that its combinator never switches on, or switches on by a
         const [row] = rowsOf('windows', build, saved, new ItemMap(), null, itemLabel);
         const cycle = saved.roundedWindowCycleTicks ?? saved.simulationDurationTicks;
         const changes = enableChanges(['inserter:1'], wiredWindowsOf(saved), cycle, { start: 0, end: 120 }, saved.inserterClocks);
-        const request = timelineRequestFor(build, saved, 'clock')!;
+        const request = timelineRequestFor(build, saved)!;
         return { note: row.note, reason: row.reason, bars: row.bars.map(bar => [bar.start, bar.end]),
             on_from: changes.filter(change => change.on.length > 0).map(change => change.tick),
             recorded: { windows: request.windows['inserter:1'], clock: request.inserter_clocks?.['inserter:1'] } };

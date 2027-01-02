@@ -1,3 +1,4 @@
+import { OVERLAY } from '@/theme/tokens';
 import type { RefObject } from 'react';
 import { Box, Typography } from '@mui/material';
 import type { ItemRef } from 'clock-generator/light';
@@ -45,7 +46,7 @@ export function FilterSlotSelector({ first_ref, priority, filters, compact,
     const { picker, buttons, open, close, clear } = useFilterSlotPicker();
     const remove = (index: number) => clear(() => onRemoveFilter(index), Math.min(index, Math.max(0, displayed.length - 1)));
     return <Box>
-        <Box role="group" aria-label={group_aria_label} sx={{ display: 'flex', flexWrap: 'wrap', maxWidth: '100%', gap: 0.5, p: 0.5, pb: automatic && displayed.length ? 1.5 : 0.5, width: 'fit-content', bgcolor: 'action.hover', border: 1, borderColor: 'divider', borderRadius: 0.5, boxShadow: 'inset 0 1px 4px rgba(0,0,0,0.25)' }}>
+        <Box role="group" aria-label={group_aria_label} sx={{ display: 'flex', flexWrap: 'wrap', maxWidth: '100%', gap: 0.5, p: 0.5, pb: automatic && displayed.length ? 1.5 : 0.5, width: 'fit-content', bgcolor: 'action.hover', border: 1, borderColor: 'divider', borderRadius: 0.5, boxShadow: OVERLAY.slotShadow }}>
             {Array.from({ length: slot_count }, (_, index) => {
                 const item = displayed[index];
                 const auto = automatic && Boolean(item);

@@ -1,3 +1,4 @@
+import { REPLAY } from '@/theme/replayColors';
 import Close from '@mui/icons-material/Close';
 import { Box, IconButton, Typography } from '@mui/material';
 import type { Config } from 'clock-generator/browser';
@@ -273,7 +274,7 @@ export function ReplayInspector({ onPanelRef, picture, config, index, status, er
                                     </Box>
                                     <Box sx={{ height: 5, borderRadius: '2px', bgcolor: 'var(--studio-rule)', overflow: 'hidden' }}>
                                         <Box data-panel-craft-bar="" role="progressbar" aria-label="Craft progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.max(0, Math.min(100, state.craft)))}
-                                            style={{ width: `${Math.max(0, Math.min(100, state.craft))}%` }} sx={{ height: '100%', bgcolor: '#009E73' }} />
+                                            style={{ width: `${Math.max(0, Math.min(100, state.craft))}%` }} sx={{ height: '100%', bgcolor: REPLAY.craft }} />
                                     </Box>
                                 </Box>
                                 {state.has_bonus && state.bonus !== undefined && (
@@ -284,7 +285,7 @@ export function ReplayInspector({ onPanelRef, picture, config, index, status, er
                                         </Box>
                                         <Box sx={{ height: 4, borderRadius: '2px', bgcolor: 'var(--studio-rule)', overflow: 'hidden' }}>
                                             <Box data-panel-bonus-bar="" role="progressbar" aria-label="Productivity progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.max(0, Math.min(100, state.bonus)))}
-                                                style={{ width: `${Math.max(0, Math.min(100, state.bonus))}%` }} sx={{ height: '100%', bgcolor: '#b678f5' }} />
+                                                style={{ width: `${Math.max(0, Math.min(100, state.bonus))}%` }} sx={{ height: '100%', bgcolor: REPLAY.bonus }} />
                                         </Box>
                                     </Box>
                                 )}

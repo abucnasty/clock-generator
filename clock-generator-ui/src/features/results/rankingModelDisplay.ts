@@ -40,8 +40,7 @@ export type UncertaintyCause = 'prices' | 'unpriced' | 'both';
 
 export interface PrismUncertaintyDisplay {
     cause: UncertaintyCause;
-    rail_label: string;
-    header_text: string;
+    explanation: string;
     aria_text: string;
 }
 
@@ -57,39 +56,37 @@ export function prismUncertaintyDisplayOf(
     if (has_price && has_unpriced) {
         return {
             cause: 'both',
-            rail_label: 'Uncertain · price readings and unpriced work',
-            header_text: 'Uncertain: other price readings could put another clock first, and it differs in unpriced work.',
+            explanation: 'Different price readings and unpriced work could change which clock ranks first.',
             aria_text: 'uncertain because other price readings could put another clock first and it differs in unpriced work',
         };
     }
     if (has_price) {
         return {
             cause: 'prices',
-            rail_label: 'Uncertain · price readings',
-            header_text: 'Uncertain: other price readings could put another clock first.',
+            explanation: 'Different price readings could put another clock first.',
             aria_text: 'uncertain because other price readings could put another clock first',
         };
     }
     return {
         cause: 'unpriced',
-        rail_label: 'Uncertain · unpriced work',
-        header_text: 'Uncertain: differs in unpriced work.',
+        explanation: 'The clocks differ in unpriced work.',
         aria_text: 'uncertain because it differs in unpriced work',
     };
 }
 
 export type LongerCheckStatusKind = 'unchecked' | 'passed' | 'unstable' | 'no-answer';
 
-export const LONGER_CHECK_TONE: Record<LongerCheckStatusKind, { color: string; bg: string; border: string }> = {
-    passed: { color: 'var(--studio-holds)', bg: 'color-mix(in srgb, var(--studio-success) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-success) 45%, transparent)' },
-    unstable: { color: 'var(--studio-danger)', bg: 'color-mix(in srgb, var(--studio-miss) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-miss) 48%, transparent)' },
-    'no-answer': { color: 'var(--studio-warning)', bg: 'color-mix(in srgb, var(--studio-warning) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-warning) 50%, transparent)' },
-    unchecked: { color: 'var(--studio-secondary)', bg: 'color-mix(in srgb, var(--studio-quiet) 10%, transparent)', border: 'color-mix(in srgb, var(--studio-quiet) 38%, transparent)' },
+export const LONGER_CHECK_TONE: Record<LongerCheckStatusKind, string> = {
+    passed: 'var(--studio-secondary)',
+    unstable: 'var(--studio-danger)',
+    'no-answer': 'var(--studio-warning)',
+    unchecked: 'var(--studio-secondary)',
 };
 
 export interface LongerCheckDisplay {
     kind: LongerCheckStatusKind;
-    rail_label: string;
+    /** Keep inconclusive and failed checks visible in the list and header. */
+    attention: boolean;
     header_label: string;
     detail: string;
     aria_text: string;
@@ -105,7 +102,7 @@ export function longerCheckDisplayOf(
         case 'holds':
             return {
                 kind: 'passed',
-                rail_label: 'Longer check: passed',
+                attention: false,
                 header_label: 'Longer check: passed',
                 detail: 'Passed the longer stability check.',
                 aria_text: 'passed longer stability check',
@@ -113,7 +110,7 @@ export function longerCheckDisplayOf(
         case 'falls_short':
             return {
                 kind: 'unstable',
-                rail_label: 'Longer check: unstable',
+                attention: true,
                 header_label: 'Longer check: unstable',
                 detail: 'Fell short in the longer stability check.',
                 aria_text: 'unstable in longer stability check',
@@ -121,7 +118,7 @@ export function longerCheckDisplayOf(
         case 'none':
             return {
                 kind: 'no-answer',
-                rail_label: 'Longer check: no answer',
+                attention: true,
                 header_label: 'Longer check: no answer',
                 detail: 'The longer stability check gave no answer.',
                 aria_text: 'longer stability check gave no answer',
@@ -129,7 +126,7 @@ export function longerCheckDisplayOf(
         case 'unchecked':
             return {
                 kind: 'unchecked',
-                rail_label: 'Not checked',
+                attention: false,
                 header_label: 'Longer check: not checked',
                 detail: 'Longer stability check not run.',
                 aria_text: 'longer stability check not run',

@@ -1,5 +1,5 @@
+import { BELT, beltColour } from '@/theme/layoutColors';
 import type { LaneItems } from 'clock-generator/browser';
-import { beltColour } from './layoutColours';
 import { lanesOf, paintText, paintThing, RUN, type Painter, type Point } from './layoutPainter';
 import type { RoutePiece, RouteScene, UndergroundLink } from './layoutRouteScene';
 
@@ -71,17 +71,17 @@ function sideTracksOf(piece: RoutePiece, offset: number): PieceTrack[] {
 // ---------------------------------------------------------------------------------------------------------------------
 // The picture
 
-const BODY = '#353e47', LANE = '#444e59', RIB = '#303943', TEXTURE = '#17202b', HOUSING = '#232b32', HOOD = '#1b2129', SHADE = '#05090c', ARROW_EDGE = '#192129', WAYS = '#cad3da';
+const BODY = BELT.body, LANE = BELT.lane, RIB = BELT.rib, TEXTURE = BELT.texture, HOUSING = BELT.housing, HOOD = BELT.hood, SHADE = BELT.shade, ARROW_EDGE = BELT.arrowEdge, WAYS = BELT.ways;
 /** The belts of the overview, where a tile is too small for more */
-const FAR = '#8290a5';
-export const UNKNOWN_ITEM = '#ffe162';
+const FAR = BELT.far;
+export const UNKNOWN_ITEM = BELT.unknownItem;
 
 /** The colour of a belt's type and how many ticks mark it, so that it can be told without the colour */
 function tierOf(name = ''): { colour: string; ticks: number } {
-    if (name.startsWith('turbo')) return { colour: '#85cf66', ticks: 4 };
-    if (name.startsWith('express')) return { colour: '#67b3ff', ticks: 3 };
-    if (name.startsWith('fast')) return { colour: '#ed8068', ticks: 2 };
-    return { colour: '#ebbf4b', ticks: 1 };
+    if (name.startsWith('turbo')) return { colour: BELT.turbo, ticks: 4 };
+    if (name.startsWith('express')) return { colour: BELT.express, ticks: 3 };
+    if (name.startsWith('fast')) return { colour: BELT.fast, ticks: 2 };
+    return { colour: BELT.basic, ticks: 1 };
 }
 
 /** The number the picture prints for the belt of a piece */

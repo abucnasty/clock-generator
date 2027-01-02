@@ -15,7 +15,7 @@ export interface Overview {
 }
 
 export function ChangeButtons({ overview, tick, onSeek }: { overview: Overview; tick: number; onSeek(tick: number): void }) {
-    const { changes, current, tag } = overview;
+    const { changes, tag } = overview;
     const jump = (direction: -1 | 1) => {
         const to = adjacentChange(changes, tick, direction);
         const label = direction === 1 ? 'Next enable change' : 'Previous enable change';
@@ -27,7 +27,7 @@ export function ChangeButtons({ overview, tick, onSeek }: { overview: Overview; 
     };
     return <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', justifyContent: 'space-between', color: 'var(--studio-title)', fontSize: 13, fontWeight: 700 }}>
         {jump(-1)}
-        <span>{tag} {current?.on.length ?? 0} enabled</span>
+        <span>{tag} Changes</span>
         {jump(1)}
     </Box>;
 }

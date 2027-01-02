@@ -1,15 +1,15 @@
+import { DRAWING, ENTITY, regionColour } from '@/theme/layoutColors';
 import type { GroundInserter } from 'clock-generator/browser';
-import { regionColour } from './layoutColours';
 import { dot, INK, MIN_TEXT_PX, OVERRIDE, paintPlate, paintText, paintThing, rateText, RUN, shortNumber, type Painter, type Point } from './layoutPainter';
 import type { SceneBox, SceneInserter, SceneItem, SceneMarks } from './layoutRouteScene';
 import { reachOf } from './layoutSizes';
 
-const PLATE = '#161a22', EDGE = '#dfe6f1', TEXT = '#f3f6fc', NUMBER = '#a9b4c7';
-const SLOT = '#090d13', SLOT_EDGE = '#586574';
-const QUIET = '#141920', QUIET_EDGE = '#2c3543';
+const PLATE = ENTITY.plate, EDGE = ENTITY.edge, TEXT = DRAWING.label, NUMBER = ENTITY.number;
+const SLOT = ENTITY.slot, SLOT_EDGE = ENTITY.slotEdge;
+const QUIET = ENTITY.quiet, QUIET_EDGE = ENTITY.quietEdge;
 /** A box of the overview, where only its place can be seen */
-const FAR_FILL: Record<SceneBox['kind'], string> = { machine: '#cfd8e6', drill: '#bba981', chest: '#93a2b5', beacon: QUIET_EDGE, other: '#4a5462' };
-const NOT_CLOCKED = { fill: '#262c35', hatch: '#3b4452', edge: '#9aa6b5' };
+const FAR_FILL: Record<SceneBox['kind'], string> = { ...ENTITY.overview, beacon: ENTITY.quietEdge };
+const NOT_CLOCKED = ENTITY.notClocked;
 
 /** The sides of a box in pixels */
 interface Sides { left: number; top: number; w: number; h: number }
@@ -95,12 +95,12 @@ function paintOther(painter: Painter, box: SceneBox, { left, top, w, h }: Sides)
     const { ctx, unit } = painter;
     const x = left + w / 2, y = top + h / 2;
     if (/pole$|^substation$/.test(box.name)) {
-        ctx.strokeStyle = '#3f4a5a';
+        ctx.strokeStyle = ENTITY.pipe;
         ctx.lineWidth = Math.max(1, 3 * unit);
         ctx.beginPath();
         ctx.arc(x, y, 6 * unit, 0, 2 * Math.PI);
         ctx.stroke();
-    } else if (/(^|-)pipe(-|$)/.test(box.name) || (box.width <= 1 && box.height <= 1)) dot(ctx, x, y, 5 * unit, '#3f4a5a');
+    } else if (/(^|-)pipe(-|$)/.test(box.name) || (box.width <= 1 && box.height <= 1)) dot(ctx, x, y, 5 * unit, ENTITY.pipe);
     else {
         paintPlate(painter, left + unit, top + unit, w - 2 * unit, h - 2 * unit, 3 * unit, QUIET, QUIET_EDGE, Math.max(1, unit));
         ctx.globalAlpha = 0.7;
@@ -117,7 +117,7 @@ export function paintBeacon(painter: Painter, box: SceneBox, state: 'outline' | 
     const { ctx, lod, unit } = painter;
     const { left, top, w, h } = sidesOf(painter, box);
     if (lod === 'overview') {
-        ctx.fillStyle = state === 'linked' ? '#4f9c93' : FAR_FILL.beacon;
+        ctx.fillStyle = state === 'linked' ? DRAWING.beaconReach : FAR_FILL.beacon;
         ctx.fillRect(left + 1, top + 1, w - 2, h - 2);
         return;
     }
@@ -131,7 +131,7 @@ export function paintBeacon(painter: Painter, box: SceneBox, state: 'outline' | 
         return;
     }
     const linked = state === 'linked';
-    paintPlate(painter, left + 3 * unit, top + 3 * unit, w - 6 * unit, h - 6 * unit, 5 * unit, linked ? '#1e3339' : '#1c232c', linked ? '#89a5b6' : '#647189', Math.max(1, 2 * unit));
+    paintPlate(painter, left + 3 * unit, top + 3 * unit, w - 6 * unit, h - 6 * unit, 5 * unit, linked ? ENTITY.linked : ENTITY.unlinked, linked ? ENTITY.linkedEdge : ENTITY.unlinkedEdge, Math.max(1, 2 * unit));
     const part = Math.min(w, h) / 96, x = left + w / 2, y = top + h / 2;
     const modules = box.modules ?? [];
     paintThing(painter, { name: box.icon ?? box.name, quality: box.quality }, x, y - (modules.length > 0 ? 18 : 0) * part, 48 * part);
@@ -145,14 +145,14 @@ export function paintBeacon(painter: Painter, box: SceneBox, state: 'outline' | 
 const ARM_ROWS = ['burner-inserter', 'inserter', 'long-handed-inserter', 'fast-inserter', 'bulk-inserter', 'stack-inserter'];
 /** The side of one arm on the sheet, and how much of a tile it covers in the picture */
 const ARM_CELL_PX = 132, ARM_TILES = 1.8;
-const ARM = '#e0c060', DROP = '#ffca24', DROP_EDGE = '#141210';
+const ARM = ENTITY.arm, DROP = ENTITY.drop, DROP_EDGE = ENTITY.dropEdge;
 
 /** An inserter with its arm; `ends` are its arrow and ring, drawn by themselves over what they point at */
 export function paintInserter(painter: Painter, item: SceneInserter, marks: SceneMarks = {}, hide_arm = false) {
     const { ctx, unit, lod, sx, sy, look, pictures } = painter;
     const x = sx(item.x), y = sy(item.y);
     const set = marks.overridden !== undefined;
-    paintPlate(painter, x - 13 * unit, y - 13 * unit, 26 * unit, 26 * unit, 5 * unit, '#252c31', set ? OVERRIDE : '#667482', Math.max(1, (set ? 3 : 1.3) * unit));
+    paintPlate(painter, x - 13 * unit, y - 13 * unit, 26 * unit, 26 * unit, 5 * unit, ENTITY.pivot, set ? OVERRIDE : ENTITY.pivotEdge, Math.max(1, (set ? 3 : 1.3) * unit));
     if (!hide_arm) {
         const row = ARM_ROWS.indexOf(item.name ?? ''), run = item.direction === null ? undefined : RUN[item.direction];
         const sheet = row < 0 || run === undefined ? null : pictures.arms?.() ?? null;
@@ -178,11 +178,11 @@ function paintInserterLabel(painter: Painter, { number, filters, hand }: SceneIn
         const [first] = filters?.items ?? [];
         if (first === undefined) return;
         const half = 11.5 * unit;
-        paintPlate(painter, x - half, y - half, 2 * half, 2 * half, 4 * unit, INK, '#f5f8ff', Math.max(1, 1.6 * unit));
+        paintPlate(painter, x - half, y - half, 2 * half, 2 * half, 4 * unit, INK, ENTITY.filterEdge, Math.max(1, 1.6 * unit));
         paintThing(painter, first, x, y, 21 * unit);
         if (filters!.excludes === true) {
             // it takes all but these
-            ctx.strokeStyle = '#ff6b5e';
+            ctx.strokeStyle = DRAWING.warning;
             ctx.lineWidth = Math.max(1.5, 3 * unit);
             ctx.beginPath();
             ctx.moveTo(x - half, y - half);
@@ -190,11 +190,11 @@ function paintInserterLabel(painter: Painter, { number, filters, hand }: SceneIn
             ctx.stroke();
         }
         const more = filters!.items.length - 1;
-        if (more > 0) paintTag(painter, `+${more}`, x + half, y + half, 10 * unit, '#ffffff', '#cbd7e5');
+        if (more > 0) paintTag(painter, `+${more}`, x + half, y + half, 10 * unit, DRAWING.text, ENTITY.tagEdge);
         return;
     }
-    if (label === 'hand') { if (hand !== undefined) paintTag(painter, `×${hand}`, x, y, 13 * unit, '#b4dfff', '#93caff'); }
-    else paintTag(painter, String(number), x, y, 15 * unit, '#ffffff', '#cbd7e5');
+    if (label === 'hand') { if (hand !== undefined) paintTag(painter, `×${hand}`, x, y, 13 * unit, ENTITY.handText, ENTITY.handEdge); }
+    else paintTag(painter, String(number), x, y, 15 * unit, DRAWING.text, ENTITY.tagEdge);
 }
 
 /** A few characters on a plate, as wide as they need */
@@ -221,7 +221,7 @@ export function paintInserterEnds({ ctx, unit, sx, sy }: Painter, item: SceneIns
     const at = (along: number, right: number): [number, number] => [x + (-along * run[0] + right * run[1]) * unit, y + (-along * run[1] - right * run[0]) * unit];
     const reach = reachOf(item.name), far = (tiles: number) => (tiles > 1 ? 47 : 16);
     const to = far(reach.drop), from = far(reach.pickup);
-    ctx.strokeStyle = '#f6dbb0';
+    ctx.strokeStyle = DRAWING.endpoint;
     ctx.lineWidth = Math.max(1, 2.5 * unit);
     ctx.setLineDash([5 * unit, 3 * unit]);
     ctx.beginPath();
@@ -247,7 +247,7 @@ export function paintInserterEnds({ ctx, unit, sx, sy }: Painter, item: SceneIns
         ctx.arc(cx, cy, 4.6 * unit, 0, 2 * Math.PI);
         ctx.fillStyle = INK;
         ctx.fill();
-        for (const [colour, width] of [[INK, 5.5], ['#f2f8fa', 2.5]] as const) {
+        for (const [colour, width] of [[INK, 5.5], [DRAWING.highlight, 2.5]] as const) {
             ctx.strokeStyle = colour;
             ctx.lineWidth = Math.max(1, width * unit);
             ctx.stroke();
@@ -277,7 +277,7 @@ export function paintGround(painter: Painter, { position, pickup, drop, entity_n
     ctx.moveTo(sx(position.x + from.x * 0.4), sy(position.y + from.y * 0.4));
     ctx.lineTo(sx(position.x + to.x * 0.4), sy(position.y + to.y * 0.4));
     ctx.stroke();
-    if (lod === 'detail') paintTag(painter, String(entity_number), sx(position.x) + half + 5, sy(position.y) - half - 5, 10, '#ffffff', NOT_CLOCKED.edge);
+    if (lod === 'detail') paintTag(painter, String(entity_number), sx(position.x) + half + 5, sy(position.y) - half - 5, 10, DRAWING.text, NOT_CLOCKED.edge);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -286,7 +286,7 @@ export function paintGround(painter: Painter, { position, pickup, drop, entity_n
 /** What a warning (yellow) or a note (blue) is about has a frame, and a sign at its upper right */
 export function paintSign({ ctx, sx, sy, unit, scale }: Painter, { rect, sign }: SceneItem, part: 'frame' | 'sign') {
     if (sign === undefined) return;
-    const colour = sign === 'warning' ? '#ffd84d' : '#5cb3ff';
+    const colour = sign === 'warning' ? DRAWING.caution : DRAWING.note;
     const left = sx(rect.min_x), top = sy(rect.min_y), w = (rect.max_x - rect.min_x) * scale, h = (rect.max_y - rect.min_y) * scale;
     if (part === 'frame') {
         for (const [stroke, width] of [[INK, 5], [colour, 3]] as const) {

@@ -114,6 +114,17 @@ function grammarComponents(theme: Theme): ThemeOptions['components'] {
                         boxShadow: `inset 0 -2px 0 ${ROLE.orange.main}`,
                     },
                     '&.Mui-selected:hover': { backgroundColor: alpha(ROLE.orange.main, 0.2) },
+                    // View navigation has one underline. Field choices retain their button boundaries.
+                    '[data-view-tabs] > &.MuiToggleButton-root': {
+                        border: 0, borderRadius: 0, margin: 0, minHeight: 28,
+                        '&.Mui-selected': {
+                            backgroundColor: 'transparent',
+                            boxShadow: `inset 0 -2px 0 ${CONTROL.focus}`,
+                            '&:hover': { backgroundColor: HOVER.panel },
+                            '@media (forced-colors: active)': { textDecoration: 'underline' },
+                        },
+                        '&.Mui-focusVisible': { outlineOffset: -2 },
+                    },
                 },
             },
         },

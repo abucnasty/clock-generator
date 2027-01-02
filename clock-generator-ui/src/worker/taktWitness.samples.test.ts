@@ -13,7 +13,7 @@ const { trial, disturbance: { reportOf }, copies } = engineSeams();
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-it('selects the timed-output witness for a supercapacitor paste at 960/11 and records both timelines', async () => {
+it('selects the timed-output witness for a supercapacitor paste at 960/11 and replays its blueprint', async () => {
     const requestWorker = await startWorker(core_assets);
     const send = async (data: WorkerRequest) => {
         const posted = await requestWorker(data);
@@ -79,13 +79,11 @@ it('selects the timed-output witness for a supercapacitor paste at 960/11 and re
         });
         expect(selected.assessment.wake_ups_per_minute).toBeCloseTo(4881.029301277235, 9);
 
-        for (const mode of ['clock', 'plan'] as const) {
-            const request = timelineRequestFor(config, selected, mode);
-            if (!request) throw new Error(`No request for the ${mode} timeline`);
-            const recording = await query<'timeline-recording'>({ kind: 'timeline-recording', request });
-            expect(recording).toMatchObject({ mode, window_cycle_ticks: 10648, end_tick: 10648, truncated: false });
-            expect(recording.events.length).toBeGreaterThan(0);
-        }
+        const request = timelineRequestFor(config, selected);
+        if (!request) throw new Error('No request for the blueprint timeline');
+        const recording = await query<'timeline-recording'>({ kind: 'timeline-recording', request });
+        expect(recording).toMatchObject({ mode: 'clock', window_cycle_ticks: 10648, end_tick: 10648, truncated: false });
+        expect(recording.events.length).toBeGreaterThan(0);
     } finally {
         await send({ type: 'core-end' });
     }

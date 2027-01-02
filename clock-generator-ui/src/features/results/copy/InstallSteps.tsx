@@ -1,3 +1,4 @@
+import { DRAWING, combinatorColour, regionColour } from '@/theme/layoutColors';
 import { Box, Button, Typography } from '@mui/material';
 import { WIRING_DETAILS_OPEN_LIMIT, wiringGroupCount, wiringGroupSummary } from 'clock-generator/light';
 import { Fragment, useId } from 'react';
@@ -12,9 +13,7 @@ import { CombinatorTag } from '@/components/CombinatorTag';
 import { Disclosure } from '@/controls/Disclosure';
 import { LayoutRowPicture } from '@/components/LayoutRowPicture';
 import { BuildRowPicture } from './BuildRowPicture';
-import { combinatorColour } from '@/utils/combinatorColours';
 import { boundsOf } from '@/utils/layoutBounds';
-import { regionColour } from '@/utils/layoutColours';
 import type { BuildPicture } from '@/utils/layoutBuildPicture';
 import type { Layout } from '@/utils/layoutOf';
 import type { RegionTints } from '@/utils/layoutRegions';
@@ -75,7 +74,7 @@ function RegionSquare({ region }: { region: number | undefined }) {
     if (region === undefined || region < 1) return null;
     return (
         <Box component="span" role="img" aria-label={`Region ${region}`} data-region-square={region}
-            sx={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box', width: 16, height: 16, ml: 0.5, bgcolor: regionColour(region), color: '#1a1a1a',
+            sx={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box', width: 16, height: 16, ml: 0.5, bgcolor: regionColour(region), color: DRAWING.ink,
                 border: '1px solid', borderColor: 'text.primary', borderRadius: '2px', font: '700 10px/1 sans-serif', verticalAlign: 'text-bottom' }}>
             <span aria-hidden="true">{region}</span>
         </Box>

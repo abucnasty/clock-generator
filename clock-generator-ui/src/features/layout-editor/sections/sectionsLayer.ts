@@ -1,4 +1,4 @@
-import { LAYOUT_GROUND } from '@/utils/layoutColours';
+import { LAYOUT_GROUND } from '@/theme/layoutColors';
 import { tintItem, type PictureLayer } from '@/utils/layoutTools';
 import type { Editor } from '../editorPart';
 import { sectionIndexOf } from './sectionState';

@@ -1,8 +1,9 @@
+import { DRAWING } from '@/theme/layoutColors';
 import { isBoxDrag, type PixelRect } from './layoutBoxHits';
 import type { SceneItem } from './layoutRouteScene';
 import type { PictureTool } from './layoutTools';
 
-const OUTLINE = '#4fc3f7', HOVER = '#ffffff';
+const OUTLINE = DRAWING.focus, HOVER = DRAWING.text;
 
 /**
  * Selecting, the tool that is in use where the owner gives no other. A click takes one entity, with Shift or Ctrl it adds or

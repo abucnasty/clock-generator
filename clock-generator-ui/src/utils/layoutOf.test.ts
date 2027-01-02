@@ -1,3 +1,4 @@
+import { BADGE_FILL, BOX_COLOURS, COMBINATOR_COLOURS, COMBINATOR_INK, LAYOUT_MARKS, NOT_CLOCKED_COLOURS, REGION_COLOURS, beltColour, combinatorColour } from '@/theme/layoutColors';
 import { describe, expect, it, beforeAll } from 'vitest';
 import ironCar from 'clock-generator/test-data/import/assemble/reads/iron.json?raw';
 import lithiumSilo from 'clock-generator/test-data/import/assemble/reads/lithium.json?raw';
@@ -10,10 +11,8 @@ import { tileSizeOf, INSERTER_REACH, moduleSlotsOf, reachOf } from './layoutSize
 import { AA, contrastRatio, parseColor } from '../theme/contrast';
 import { TILE_GRID_SHADE } from '../theme/tileGrid';
 import { SURFACE, tokensFor } from '../theme/tokens';
-import { COMBINATOR_COLOURS, COMBINATOR_INK, combinatorColour } from './combinatorColours';
 import { boundsOf } from './layoutBounds';
 import { isBoxDrag } from './layoutBoxHits';
-import { BADGE_FILL, beltColour, BOX_COLOURS, LAYOUT_MARKS, NOT_CLOCKED_COLOURS, REGION_COLOURS } from './layoutColours';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import { regionTintsOf } from './layoutRegions';
 import data from 'clock-generator/resources/data-filtered.json';

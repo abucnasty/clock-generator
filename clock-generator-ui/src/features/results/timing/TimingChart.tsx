@@ -1,3 +1,4 @@
+import { OVERLAY } from '@/theme/tokens';
 import { useGameNames } from '@/hooks/useGameNames';
 import { Box, ButtonBase, Tooltip, Typography, useTheme } from '@mui/material';
 import ChevronRight from '@mui/icons-material/ChevronRight';
@@ -572,7 +573,7 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
                                                 scroll_root={stacked ? null : scroll_root} layout_key={open.size} dpr={dpr} tokens={tokens}
                                                 label={item.rows.map(it => it.label).join(', ')} />
                                             {emptyNoteOf(row) && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 3, color: 'var(--studio-quiet)', pointerEvents: 'none', fontFamily: MONO, fontSize: 11 }}>{emptyNoteOf(row)}</Typography>}
-                                            {row.note === 'Always on' && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 3, color: 'var(--studio-track-label)', fontWeight: 700, fontSize: 11, pointerEvents: 'none', bgcolor: '#1a1a1a', px: 0.5, borderRadius: '2px' }}>Always on</Typography>}
+                                            {row.note === 'Always on' && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 3, color: 'var(--studio-track-label)', fontWeight: 700, fontSize: 11, pointerEvents: 'none', bgcolor: OVERLAY.backing, px: 0.5, borderRadius: '2px' }}>Always on</Typography>}
                                             {other_row && <Box sx={{ mt: '2px', position: 'relative' }}><Lane row={other_row} domain={domain} height={Math.round(row_height * 0.6)} mode={props.other_mode} step={step}
                                                 title={other_recording || undefined}
                                                 scroll_root={stacked ? null : scroll_root} layout_key={open.size} dpr={dpr} tokens={tokens}
