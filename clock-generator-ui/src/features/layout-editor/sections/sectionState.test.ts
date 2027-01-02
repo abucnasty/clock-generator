@@ -21,6 +21,7 @@ import {
     sectionAccessibleSuffix,
     sectionIndexOf,
     sectionOptionLabel,
+    sectionScopeOf,
 } from './sectionState';
 
 const factorio_data = JSON.parse(dataJson) as FactorioData;
@@ -468,5 +469,9 @@ describe('copiesCountHint', () => {
         expect(three_after_seen.facts.chosen?.entities).toContain(1);
         expect(three_after_seen.facts.chosen?.entities).not.toContain(4);
         expect(three_after_seen.facts.chosen?.product).toEqual(gear);
+
+        // sectionScopeOf keeps whole-build product choices on 'whole' and section-scoped ones on their stored scope
+        expect(sectionScopeOf(two_seen.facts)).toEqual({ kind: 'whole' });
+        expect(sectionScopeOf(three_seen.facts)).toEqual({ kind: 'partial', entities: [1, 4] });
     });
 });

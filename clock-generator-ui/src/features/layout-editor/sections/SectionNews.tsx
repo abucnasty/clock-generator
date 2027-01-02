@@ -55,7 +55,7 @@ export function SectionNews() {
 
         if (prev !== null && pending !== null && !pending.user_change) {
             if (prev.had_chosen && !had_chosen) {
-                if (!pending.explicit_loss) notify({ severity: 'warning', text: SECTION_GONE_TEXT });
+                if (!pending.explicit_loss && facts.product_problem == null) notify({ severity: 'warning', text: SECTION_GONE_TEXT });
             } else if (!prev.had_chosen && had_chosen) {
                 notify({ severity: 'info', text: SECTION_BACK_TEXT });
             } else if (prev.was_exact && is_exact && prev.chosen_key !== null) {
@@ -86,7 +86,7 @@ export function SectionNews() {
             chosen_entities: new Set(facts.chosen?.entities ?? []),
             section_of_entity,
         };
-    }, [facts.read_state, facts.chosen, facts.sections, matching, notify]);
+    }, [facts.read_state, facts.chosen, facts.sections, facts.product_problem, matching, notify]);
 
     return null;
 }
