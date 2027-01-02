@@ -199,11 +199,6 @@ export function maxRateText(rate: number, locale?: Intl.LocalesArgument, fluid =
     return `${maxRateValue(rate, locale)}${fluid ? ' fluid/s' : '/s'}`;
 }
 
-/** The most a machine can make: "max 22.96/s", rounded down like every upper limit */
-export function maxRateLabel(rate: number, locale?: Intl.LocalesArgument, product_kind?: 'fluid'): string {
-    return `max ${maxRateText(rate, locale, product_kind === 'fluid')}`;
-}
-
 /** The button that sets a rate, which it names with every digit: "Use 121/s" */
 export function offeredRateLabel(rate: number, options: { locale?: Intl.LocalesArgument; product_kind?: 'fluid' } = {}): string {
     return `Use ${formatRateText(rate, { ...options, max_decimals: ALL_DECIMALS })}`;

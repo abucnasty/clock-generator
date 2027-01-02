@@ -156,7 +156,7 @@ export const Panel = () => <><LazySelect />${natives.map(() => '<input />').join
         expect(await problems(file, code)).toMatchObject([expected]);
     });
 
-    it.each([TEXT_OWNER, 'src/components/ConfigFlowDiagram.tsx', IMPORT_EXPORT])('keeps the other limits in %s, which has options of its own', async file => {
+    it.each([TEXT_OWNER, 'src/features/import/ConfigImportExportMenu.tsx', IMPORT_EXPORT])('keeps the other limits in %s, which has options of its own', async file => {
         expect(await problems(file, `export const load = () => import('clock-generator/browser');
 export const Choice = lazy(() => import('@mui/material/Select'));
 export const Field = styled('input')({});

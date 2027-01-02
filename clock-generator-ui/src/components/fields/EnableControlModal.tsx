@@ -122,8 +122,6 @@ export interface EnableControlFormState {
     draft?: EnableControlDraft;
     override: EnableControlOverride | undefined;
     changed: boolean;
-    /** In reading order; a host's Save refuses while there is one and focuses the first one's field */
-    problems: RuleProblem[];
 }
 
 interface EnableControlFormContentProps {
@@ -131,13 +129,10 @@ interface EnableControlFormContentProps {
     /** The entity's id, by which the clock on Results keys its wake windows */
     entity_id: number;
     current_override?: EnableControlOverride;
-    /** Not called when `hideActions` is set, as there is no Save button then */
     onSave?: (override: EnableControlOverride | undefined) => void;
     onCancel?: () => void;
     /** Told what the form would save, as it changes; pass a stable function (a state setter) */
     onDraftChange?: (state: EnableControlFormState) => void;
-    /** Hides Clear rule, Cancel and Save, for a host with a Save of its own */
-    hide_actions?: boolean;
     is_fullscreen?: boolean;
     source_type?: SourceSinkType;
     sink_type?: SourceSinkType;
@@ -147,8 +142,6 @@ interface EnableControlFormContentProps {
     /** The items the inserter moves, which a template's item picker starts on */
     moved_items?: ItemRef[];
     copy_from_options?: CopyFromOption[];
-    /** A host with its own Save raises this when that Save is refused, so that every problem shows */
-    reveal_problems?: number;
 }
 
 export function EnableControlFormContent({
@@ -158,7 +151,6 @@ export function EnableControlFormContent({
     onSave,
     onCancel,
     onDraftChange,
-    hide_actions = false,
     is_fullscreen = false,
     source_type = TargetType.MACHINE,
     sink_type = TargetType.MACHINE,
@@ -166,7 +158,6 @@ export function EnableControlFormContent({
     stack_size,
     moved_items = [],
     copy_from_options: other_rules = [],
-    reveal_problems = 0,
 }: EnableControlFormContentProps) {
     const id_prefix = useId();
     const timing = useRuleTiming();
@@ -211,13 +202,6 @@ export function EnableControlFormContent({
     const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
     const touchAll = (ids: readonly string[]) =>
         setTouched((previous) => (ids.every((id) => previous.has(id)) ? previous : new Set([...previous, ...ids])));
-    // the host's refused Save (the Diagram dialog's) asks for every problem to show: adjusted while rendering, as React
-    // recommends for state that follows a prop
-    const [reveal_seen, setRevealSeen] = useState(reveal_problems);
-    if (reveal_problems !== reveal_seen) {
-        setRevealSeen(reveal_problems);
-        touchAll(problems.map((p) => p.field_id));
-    }
     const mode_id = modeFieldId(id_prefix, EnableControlMode.CONDITIONAL);
     const shown_problems = useMemo(
         // the drill's problem is the stored rule's, not a field's: it always shows
@@ -244,8 +228,8 @@ export function EnableControlFormContent({
 
     // a layout effect, so that the host knows of a change before it handles the next key (an Esc right after a click)
     useLayoutEffect(() => {
-        onDraftChange?.({ draft, override, changed, problems });
-    }, [draft, override, changed, problems, onDraftChange]);
+        onDraftChange?.({ draft, override, changed });
+    }, [draft, override, changed, onDraftChange]);
 
     useEffect(() => {
         const target = focus_after_render.current;
@@ -602,28 +586,26 @@ export function EnableControlFormContent({
                 )}
 
                 {/* Action buttons */}
-                {!hide_actions && (
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, pt: 3, mt: 1 }}>
-                        <Box>
-                            {has_override && (
-                                <Button onClick={handleClear} color="error">
-                                    Clear rule
-                                </Button>
-                            )}
-                        </Box>
-                        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                            {save_refused && problems.length > 0 && (
-                                <Typography variant="body2" color="error" data-rule-blocked="">
-                                    {blockedSummaryOf(problems)}
-                                </Typography>
-                            )}
-                            {onCancel && <Button onClick={onCancel} color="inherit">Cancel</Button>}
-                            <Button onClick={handleSave} variant="contained" color="secondary">
-                                Save
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, pt: 3, mt: 1 }}>
+                    <Box>
+                        {has_override && (
+                            <Button onClick={handleClear} color="error">
+                                Clear rule
                             </Button>
-                        </Box>
+                        )}
                     </Box>
-                )}
+                    <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                        {save_refused && problems.length > 0 && (
+                            <Typography variant="body2" color="error" data-rule-blocked="">
+                                {blockedSummaryOf(problems)}
+                            </Typography>
+                        )}
+                        {onCancel && <Button onClick={onCancel} color="inherit">Cancel</Button>}
+                        <Button onClick={handleSave} variant="contained" color="secondary">
+                            Save
+                        </Button>
+                    </Box>
+                </Box>
             </Box>
         </FullscreenProvider>
     );

@@ -1,12 +1,9 @@
 import type { ItemRef } from "clock-generator/light";
-import ExpandMore from '@mui/icons-material/ExpandMore';
 import Input from '@mui/icons-material/Input';
 import Output from '@mui/icons-material/Output';
 import Schedule from '@mui/icons-material/Schedule';
 import {
-    Accordion,
     AccordionDetails,
-    AccordionSummary,
     Box,
     Chip,
     Divider,
@@ -17,21 +14,16 @@ import type { MachineTargetRate, SerializableMachineFacts } from 'clock-generato
 import type { ReactNode } from 'react';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { GameName } from '@/controls/GameName';
-import { useBuildSection } from '@/hooks/useBuildSection';
 import { productKindOf } from '@/utils/fluids';
-import { TICK_DECIMALS, formatNumberText, formatRateText, maxRateLabel, maxRateText } from '@/utils/numberText';
+import { TICK_DECIMALS, formatNumberText, formatRateText, maxRateText } from '@/utils/numberText';
 
 interface MachineFactsAccordionProps {
-    machine_id: number;
     facts: SerializableMachineFacts | null;
     error?: string | null;
-    heading_level?: 3 | 4;
-    inline?: boolean;
     target_rate?: MachineTargetRate;
 }
 
-export function MachineFactsAccordion({ facts, error, heading_level = 4, machine_id, inline = false, target_rate }: MachineFactsAccordionProps) {
-    const [expanded, setExpanded] = useBuildSection(`machine-facts:${machine_id}`);
+export function MachineFactsAccordion({ facts, error, target_rate }: MachineFactsAccordionProps) {
     if (error) {
         return (
             <Typography variant="caption" sx={{ color: 'error.light' }}>
@@ -50,7 +42,7 @@ export function MachineFactsAccordion({ facts, error, heading_level = 4, machine
     const output_rate = target_rate?.output_rate_per_second ?? facts.output_rate_per_second;
     const output_rate_text = rateTextOf(output_rate, facts.product_kind);
     const rate_context = target_rate ? 'planned at target' : 'at maximum crafting speed';
-    const details = (
+    return (
             <AccordionDetails sx={{ pt: 0 }}>
                 <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mb: 1 }}>
                     {target_rate ? 'Planned rates at target, per machine in one copy of the build.' : 'Maximum rates while crafting continuously.'}
@@ -210,48 +202,6 @@ export function MachineFactsAccordion({ facts, error, heading_level = 4, machine
                     </>
                 )}
             </AccordionDetails>
-    );
-    if (inline) return details;
-
-    return (
-        <Accordion
-            expanded={expanded}
-            onChange={(_, open) => setExpanded(open)}
-            // Under the List's section heading, or the Diagram dialog's title.
-            slotProps={{ heading: { component: `h${heading_level}` } }}
-            sx={{
-                mt: 1,
-                bgcolor: 'background.paper',
-                '&:before': { display: 'none' },
-                boxShadow: 1,
-            }}
-            disableGutters
-        >
-            <AccordionSummary
-                expandIcon={<ExpandMore />}
-                sx={{
-                    minHeight: 40,
-                    '& .MuiAccordionSummary-content': {
-                        my: 0.5,
-                        alignItems: 'center',
-                        gap: 1,
-                    },
-                }}
-            >
-                <Typography variant="body2" component="span" color="textSecondary">
-                    Machine Facts
-                </Typography>
-                <Tooltip title={`${target_rate ? 'Planned output at target' : 'The most this machine can make'}: ${output_rate_text}`} arrow describeChild>
-                    <Chip
-                        size="small"
-                        label={target_rate ? `at target ${output_rate_text}` : maxRateLabel(output_rate, undefined, facts.product_kind)}
-                        variant="outlined"
-                        sx={{ fontSize: '0.7rem' }}
-                    />
-                </Tooltip>
-            </AccordionSummary>
-            {details}
-        </Accordion>
     );
 }
 

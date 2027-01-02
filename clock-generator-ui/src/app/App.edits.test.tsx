@@ -19,7 +19,7 @@ import { createDefaultConfig } from '@/utils/configForm/formData';
 import { parseFormConfig } from '@/utils/configForm/formConfig';
 import type { EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
 
-// Form-only page tests (List view, Diagram edit dialog, Build check, SetpointForm, format-2 files).
+// Form-only page tests (List view, Build check, SetpointForm, format-2 files).
 vi.setConfig({ testTimeout: 20_000 });
 
 const VALIDATION: ConfigValidation = { counts: 'made', output_swings_per_cycle: 2, cycle_ticks: 60, used_lcm: 1, window_cycle_ticks: 60, transfer_plan: { entities: [], computed_lcm: 1 } };
@@ -218,19 +218,6 @@ function pick(editor: HTMLElement, name: string, choice: string) {
     const list = document.getElementById(select.getAttribute('aria-controls')!)!;
     return click(within(list).getByText(choice));
 }
-async function openInserterDialog(id: number) {
-    const diagram = buildPanel().getByLabelText('Diagram view');
-    if (diagram.getAttribute('aria-pressed') !== 'true') fireEvent.click(diagram);
-    const node = document.querySelector(`.react-flow__node[data-id="inserter-${id}"]`);
-    expect(node).not.toBeNull();
-    fireEvent.click(node!);
-    return screen.getByRole('dialog', { name: `Inserter ${id}` });
-}
-async function saveDialog(dialog: HTMLElement, id: number) {
-    await click(within(dialog).getByText('Save', { selector: 'button' }));
-    await advance(200);
-    expect(screen.queryByRole('dialog', { name: `Inserter ${id}` })).toBeNull();
-}
 const iconOf = (icon: Element) => [icon.getAttribute('aria-label'), ...[...icon.querySelectorAll('img')].map(img => img.getAttribute('src')).filter(src => src?.includes('/badge-'))];
 const rowIcon = (id: number) => iconOf(row(id).querySelector('[role="img"]')!);
 const assetOf = (kind: string, grade: string) => [`${kind}, ${grade[0].toUpperCase()}${grade.slice(1)} quality`, `/images/inserter-preview/badge-${grade}.png`];
@@ -248,7 +235,7 @@ describe('a form whose inserters omit kind and quality', () => {
         expect(rows[1].stack_size).toBe(16);
     });
 
-    it('saves a List kind edit and a dialog quality edit while leaving the other field Automatic', async () => {
+    it('saves a List kind edit and a List quality edit while leaving the other field Automatic', async () => {
         await opened();
         fireEvent.click(details(2));
         await pick(row(2), 'Type, Inserter 2', 'Fast inserter');
@@ -258,17 +245,13 @@ describe('a form whose inserters omit kind and quality', () => {
         expect(keysOf(list_rows[1])).toEqual({ prototype: true, quality: false });
         expect(keysOf(list_rows[0])).toEqual({ prototype: false, quality: false });
 
-        const dialog = await openInserterDialog(2);
-        await pick(dialog, 'Type, Inserter 2', 'Automatic');
-        await pick(dialog, 'Quality, Inserter 2', 'Rare');
+        await pick(row(2), 'Type, Inserter 2', 'Automatic');
+        await pick(row(2), 'Quality, Inserter 2', 'Rare');
         const icon = assetOf('Stack inserter', 'rare');
-        expect(iconOf(document.getElementById('entity-edit-bar')!.querySelector('[role="img"]')!)).toEqual(icon);
-        await saveDialog(dialog, 2);
-        showView('List view');
         expect(rowIcon(2)).toEqual(icon);
-        const dialog_rows = await saved();
-        expect(dialog_rows[1].quality).toBe('rare');
-        expect(keysOf(dialog_rows[1])).toEqual({ prototype: false, quality: true });
+        const quality_rows = await saved();
+        expect(quality_rows[1].quality).toBe('rare');
+        expect(keysOf(quality_rows[1])).toEqual({ prototype: false, quality: true });
     });
 
     it('saves an explicit pair, and omits both again after a return to Automatic', async () => {
@@ -326,11 +309,7 @@ describe('the Build check after an inserter edit', () => {
         return panel && within(panel).queryByRole('group', { name });
     };
 
-    async function openEditor(editor: 'list' | 'dialog') {
-        if (editor === 'dialog') {
-            const dialog = await openInserterDialog(1);
-            return { fields: dialog, commit: () => saveDialog(dialog, 1) };
-        }
+    async function openEditor() {
         const fields = row(1);
         if (!within(fields).queryByLabelText(type, { selector: '[role="combobox"]' })) fireEvent.click(details(1));
         return { fields, commit: () => advance(200) };
@@ -356,7 +335,7 @@ describe('the Build check after an inserter edit', () => {
 
     it('shows and clears the refusal of a Normal inserter\'s pickup from lanes of which one is backed up and blocks Generate while it is present', async () => {
         await opened({ format: 2, ...mixedEndsPickup() });
-        const { fields, commit } = await openEditor('list');
+        const { fields, commit } = await openEditor();
         await pick(fields, type, 'Inserter');
         await pick(fields, quality, 'Normal');
         await commit();
@@ -368,7 +347,7 @@ describe('the Build check after an inserter edit', () => {
         expect(validateBuild).not.toHaveBeenCalled();
         expect(planBuild).not.toHaveBeenCalled();
 
-        const reset = await openEditor('list');
+        const reset = await openEditor();
         await pick(reset.fields, type, 'Automatic');
         await pick(reset.fields, quality, 'Automatic');
         await reset.commit();
@@ -391,7 +370,7 @@ describe('the Build check after an inserter edit', () => {
 
     it('shows and clears the Normal bulk pickup advisory and permits Check with it present', async () => {
         await opened({ format: 2, ...straightTurboPickup(2) });
-        const { fields, commit } = await openEditor('dialog');
+        const { fields, commit } = await openEditor();
         await pick(fields, type, 'Bulk inserter');
         await pick(fields, quality, 'Normal');
         fireEvent.click(within(fields).getByRole('checkbox', { name: override }));
@@ -406,7 +385,7 @@ describe('the Build check after an inserter edit', () => {
         expect(validateBuild.mock.lastCall![0].config.inserters[0]).toMatchObject({ prototype: 'bulk-inserter', quality: 'normal', stack_size: 11 });
         expect(issue(advisory)).not.toBeNull();
 
-        const reset = await openEditor('dialog');
+        const reset = await openEditor();
         await click(within(reset.fields).getByRole('checkbox', { name: override }));
         await reset.commit();
         expect(issue(advisory)).toBeNull();
@@ -457,14 +436,6 @@ describe('machines whose recipe the game data does not have', () => {
         expect(validateBuild).not.toHaveBeenCalled();
         expect(planBuild).not.toHaveBeenCalled();
         expect(problems()).toEqual(texts);
-    });
-
-    it('marks it in the edit dialog', async () => {
-        await openRows(buildOf([foobar]));
-        fireEvent.click(buildPanel().getByLabelText('Diagram view'));
-        fireEvent.click(document.querySelector('.react-flow__node[data-id="machine-1"]')!);
-        const dialog = screen.getByRole('dialog', { name: 'Machine 1' });
-        expect(markOf(within(dialog).getByRole('button', { name: 'Recipe' }))).toBe(textOf('foobar-mod'));
     });
 
     it('removes the mark at once for a known recipe, and then generates', async () => {

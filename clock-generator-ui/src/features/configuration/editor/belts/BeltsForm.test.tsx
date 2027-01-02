@@ -15,7 +15,7 @@ import { LANE_CONSUMPTION_TOOLTIP, type BeltFormData, type ConfigFormData, type 
 import { byProductForm } from '@/test/byProductBuild';
 import { configurationActions, configured } from '@/test/configured';
 import { suppliedBeltConfig } from '@/test/suppliedBelt';
-import { draftLaneFactsOf, formLaneFactsOf, type FormLaneFacts } from '@/utils/laneFacts';
+import { formLaneFactsOf, type FormLaneFacts } from '@/utils/laneFacts';
 import { laneRolesAnswer } from '@/worker/laneRoles';
 import { ChestsForm } from '../../list/ChestsForm';
 import { BeltLaneFields } from '@/components/fields/BeltFields';
@@ -338,7 +338,7 @@ describe('lane fields follow the engine across different belt setups', () => {
             const engine = laneFactsOfConfig(config);
             const facts = factsOf(form);
             for (const belt of form.belts) {
-                const { unmount } = show(<BeltLaneFields belt={belt} item_names={[]} read_only={false} facts={facts} copies={form.setpoint.copies} onChange={vi.fn()} />);
+                const { unmount } = show(<BeltLaneFields belt={belt} read_only={false} facts={facts} copies={form.setpoint.copies} onChange={vi.fn()} />);
                 belt.lanes.forEach((lane, index) => {
                     const fact = engine.of(belt.id, index + 1 as 1 | 2);
                     const taken = fact.role === 'input' || fact.role === 'buffer';
@@ -451,19 +451,19 @@ describe('the rate of a by-product on an export belt', () => {
         const config = formDataToConfig(form);
         return laneRolesAnswer(config, laneFactsOfConfig(config), byProductRuleOf(config, config.setpoint.item!));
     };
-    /** Belt 4 of the build, in the row of the list or in the dialog, with the facts the page has there */
-    const showLanes = (form: ConfigFormData, dialog: boolean, roles: ReturnType<typeof rolesOf> | null = rolesOf(form)) => {
+    /** Belt 4 of the build, in the row of the list, with the facts the page has there */
+    const showLanes = (form: ConfigFormData, roles: ReturnType<typeof rolesOf> | null = rolesOf(form)) => {
         const belt = form.belts[3];
-        const facts = dialog ? draftLaneFactsOf(belt, form.belts, roles, undefined) : formLaneFactsOf(formDataToConfig(form), roles);
-        return show(<BeltLaneFields belt={belt} item_names={[]} read_only={false} dialog={dialog} facts={facts} onChange={vi.fn()} />,
+        const facts = formLaneFactsOf(formDataToConfig(form), roles);
+        return show(<BeltLaneFields belt={belt} read_only={false} facts={facts} onChange={vi.fn()} />,
             { names: names({ 'jellynut-seed': 'Jellynut seed', jelly: 'Jelly' }) });
     };
     const rates = () => screen.getAllByRole('spinbutton', { name: 'Consumed /s' });
     /** For each rate field, whether hovering it shows what the rate is for */
     const explained = () => rates().map(field => field.closest(`[title="${LANE_CONSUMPTION_TOOLTIP}"]`) !== null);
 
-    it.each([false, true])('says that it has no effect, on that lane only, and not what a rate is for (dialog: %s)', dialog => {
-        showLanes(byProductForm(), dialog);
+    it('says that it has no effect, on that lane only, and not what a rate is for', () => {
+        showLanes(byProductForm());
         expect(screen.getAllByText(/has no effect here/).map(note => note.textContent)).toEqual([NOTE]);
         // the field and its rate stay, and are read with the sentence
         expect(rates().map(field => (field as HTMLInputElement).value)).toEqual(['7.5', '']);
@@ -474,17 +474,17 @@ describe('the rate of a by-product on an export belt', () => {
     it('says so before a rate is typed in', () => {
         const form = byProductForm();
         delete form.belts[3].lanes[0].consumption_per_second;
-        showLanes(form, false);
+        showLanes(form);
         expect(screen.getByText(NOTE)).toBeDefined();
     });
 
     it.each([
-        ['the setpoint is the item itself', () => showLanes(byProductForm(fixtureItem('jellynut-seed')), false), [true, true]],
-        ['the engine has not told yet', () => showLanes(byProductForm(), false, null), [true, true]],
+        ['the setpoint is the item itself', () => showLanes(byProductForm(fixtureItem('jellynut-seed'))), [true, true]],
+        ['the engine has not told yet', () => showLanes(byProductForm(), null), [true, true]],
         ['the belt is no export belt', () => {
             const form = byProductForm();
             form.belts[3] = { ...form.belts[3], strategy: undefined, lanes: beltLanes('jellynut-seed', '') };
-            showLanes(form, false);
+            showLanes(form);
         }, []],
     ])('says nothing where %s', (_when, showIt, tooltips) => {
         showIt();

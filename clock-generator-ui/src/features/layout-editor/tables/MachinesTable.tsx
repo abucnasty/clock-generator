@@ -86,7 +86,7 @@ function MachineDetails({ entity }: { entity: Machine }) {
         <Box component="section">
             <Typography component="h4" variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>Machine facts</Typography>
             {rate_view === 'target' && figures?.at_target === undefined ? <Typography variant="body2">Rates at the setpoint unavailable for this build.</Typography>
-                : <Box sx={{ '& .MuiAccordionDetails-root': { p: 0 } }}><MachineFactsAccordion inline machine_id={clocked.id} facts={facts} target_rate={figures?.at_target} /></Box>}
+                : <Box sx={{ '& .MuiAccordionDetails-root': { p: 0 } }}><MachineFactsAccordion facts={facts} target_rate={figures?.at_target} /></Box>}
         </Box>
     </Box>;
 }

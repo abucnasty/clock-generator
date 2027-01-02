@@ -242,7 +242,7 @@ function MachineRow({ machine, index, recipe_names, build, row_fuels, getRecipeI
                     ? <Typography variant="body2">Updating production…</Typography>
                     : at_target && !target_rate
                         ? <Typography variant="body2">Rates at the setpoint unavailable for this build.</Typography>
-                : <MachineFactsAccordion inline machine_id={machine.id} facts={facts} error={error} target_rate={at_target ? target_rate : undefined} /> }]} summary={openTab =>
+                : <MachineFactsAccordion facts={facts} error={error} target_rate={at_target ? target_rate : undefined} /> }]} summary={openTab =>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.5, justifyContent: 'space-between' }}>
                     {updating
                         ? <Typography variant="caption">Updating production…</Typography>

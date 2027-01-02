@@ -6,7 +6,7 @@ import {
     formatNumberText,
     itemsPerSecondHelper,
     machineNodeCraftLine,
-    maxRateLabel,
+    maxRateText,
     shownNumberText,
     formatRateText,
     secondsText,
@@ -100,9 +100,9 @@ describe('shownNumberText', () => {
     });
 });
 
-describe('maxRateLabel', () => {
+describe('maxRateText', () => {
     it('rounds the maximum rate down to 2 decimals', () => {
-        expect(maxRateLabel(22.96874920527133, locale)).toBe('max 22.96/s');
+        expect(maxRateText(22.96874920527133, locale)).toBe('22.96/s');
     });
 });
 

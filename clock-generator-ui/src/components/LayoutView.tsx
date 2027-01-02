@@ -30,7 +30,6 @@ import { ItemIcon } from '@/controls/FactorioIcon';
 import { CombinatorLegend } from './CombinatorLegend';
 import type { ClockInstallFacts } from '../worker/installFacts';
 import { combinatorOfEntity, summarisedCombinatorsOf, type LayoutCombinator, type SummarisedCombinator } from '../utils/layoutCombinators';
-import { ENTER_TO_EDIT, OPEN_TO_EDIT, useConfigurationState, useEntityEditDialog } from '@/features/configuration';
 
 /** What a build with no position at all says, in place of a picture */
 const NO_POSITIONS = 'This build has no positions; paste a blueprint of it';
@@ -106,14 +105,12 @@ interface LegendProps {
     combinators: readonly SummarisedCombinator[];
     selected_combinator: SummarisedCombinator | undefined;
     onSelectCombinator(combinator: LayoutCombinator): void;
-    /** A pick opens the edit dialog: the help says how */
-    editable: boolean;
     /** Leave out the paragraph of help */
     brief?: boolean;
     docked?: boolean;
 }
 
-function Legend({ layout, regions, belts, combinators, selected_combinator, onSelectCombinator, editable, docked, brief = false }: LegendProps) {
+function Legend({ layout, regions, belts, combinators, selected_combinator, onSelectCombinator, docked, brief = false }: LegendProps) {
     const region_numbers = regions === null ? [] : Array.from({ length: regions.count }, (_, index) => index + 1);
     const machinesIn = (region: number) => [...(regions?.of ?? [])].flatMap(([key, number]) => number === region && key.startsWith('machine:') ? [Number(key.slice('machine:'.length))] : []).sort((a, b) => a - b);
     return (
@@ -134,32 +131,17 @@ function Legend({ layout, regions, belts, combinators, selected_combinator, onSe
             {!brief && <Typography variant="caption" sx={{ flexBasis: '100%' }}>
                 {docked ? <>
                     Numbers match the List. Inserters pick up at the dot and drop at the arrow. Belt arrows show travel direction.
-                    {editable && ' Click or press Enter to edit.'}
                 </> : <>
                     Number: the inserter's number, as in the List. The number of a machine, drill or chest is in the dark corner of its box. Each inserter is drawn from the side it picks from (dot) to the side it drops on (arrow).
                     A belt tile is one an inserter reaches; the arrow on it is the way the belt runs at a drop.
-                    {editable && ' Click an entity, or press Enter on it, to edit it.'}
                 </>}
             </Typography>}
         </Box>
     );
 }
 
-/** Only the open build can be edited. The picture and the dialog read the same configuration. */
-export function EditableLayout(props: Pick<LayoutViewProps, 'orbits' | 'selection' | 'onSelectionChange' | 'install' | 'height' | 'zoom_slot'>) {
-    const { config, drill_configs } = useConfigurationState();
-    const editing = useEntityEditDialog(props.onSelectionChange);
-    return <LayoutSvgView {...props} machines={config.machines} inserters={config.inserters} belts={config.belts}
-        chests={config.chests} drills={drill_configs} ground_inserters={config._ground_inserters} editing={editing} />;
-}
-
 /** A selection-only SVG picture of a build. */
-export function LayoutView(props: LayoutViewProps) {
-    return <LayoutSvgView {...props} />;
-}
-
-function LayoutSvgView({ machines, inserters, belts, chests, drills, ground_inserters, orbits, selection, onSelectionChange, install = null, height = 640, zoom_slot, editing = null, playback = null }: LayoutViewProps & { editing?: ReturnType<typeof useEntityEditDialog> | null }) {
-    const editable = editing !== null;
+export function LayoutView({ machines, inserters, belts, chests, drills, ground_inserters, orbits, selection, onSelectionChange, install = null, height = 640, zoom_slot, playback = null }: LayoutViewProps) {
     const { recipeLabel } = useGameNames();
     const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests, ground_inserters }, tileSizeOf), [machines, drills, inserters, belts, chests, ground_inserters]);
     const tints = useMemo(() => regionTintsOf(orbits), [orbits]);
@@ -227,8 +209,7 @@ function LayoutSvgView({ machines, inserters, belts, chests, drills, ground_inse
         return () => frame.removeEventListener('wheel', onWheel);
     }, [frame, setTransform]);
 
-    const selectOnly = useCallback((kind: SelectorEntityType, id: number) => onSelectionChange({ kind, id }), [onSelectionChange]);
-    const onSelect = editing?.open ?? selectOnly;
+    const onSelect = useCallback((kind: SelectorEntityType, id: number) => onSelectionChange({ kind, id }), [onSelectionChange]);
     const zoomBy = (factor: number) => setTransform(before => {
         const zoom = clampZoom(before.zoom * factor);
         const centre = { x: (size.width || 800) / 2, y: (size.height || height) / 2 };
@@ -265,7 +246,7 @@ function LayoutSvgView({ machines, inserters, belts, chests, drills, ground_inse
         <Box sx={{ mb: playback || zoom_slot ? 0 : 3 }}>
             {selection && (
                 <Typography variant="body2" sx={{ mb: 0.5 }}>
-                    Selected: {labelOf(chests, selection)}.{editable && ` ${OPEN_TO_EDIT}`}{selected_combinator !== undefined && ` Combinator ${selected_combinator.letter.letter}: ${selected_combinator.summary}.`}
+                    Selected: {labelOf(chests, selection)}.{selected_combinator !== undefined && ` Combinator ${selected_combinator.letter.letter}: ${selected_combinator.summary}.`}
                 </Typography>
             )}
             <Box sx={{ position: 'relative', height, maxHeight: zoom_slot && !playback ? 'clamp(240px, 100dvh - 285px, 500px)' : undefined, border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
@@ -275,15 +256,14 @@ function LayoutSvgView({ machines, inserters, belts, chests, drills, ground_inse
                     onClickCapture={event => { if (drag.current?.moved) event.stopPropagation(); }}>
                     <LayoutGround x={transform.x} y={transform.y} zoom={transform.zoom} />
                     <g transform={`translate(${transform.x} ${transform.y}) scale(${transform.zoom})`}>
-                        <LayoutPicture docked={Boolean(zoom_slot)} layout={layout} marks={marks} names={names} tints={fill} selection={selection} onSelect={onSelect} description={editable ? ENTER_TO_EDIT : undefined} combinators={combinators} playback={playback} />
+                        <LayoutPicture docked={Boolean(zoom_slot)} layout={layout} marks={marks} names={names} tints={fill} selection={selection} onSelect={onSelect} combinators={combinators} playback={playback} />
                     </g>
                 </svg>
                 {zoom_slot ? createPortal(controls, zoom_slot) : controls}
             </Box>
             <Legend layout={layout} regions={tints} belts={belts} combinators={combinator_list} selected_combinator={selected_combinator}
-                onSelectCombinator={combinator => onSelectionChange({ kind: combinator.kind, id: combinator.ids[0] })} editable={editable} docked={Boolean(zoom_slot)} brief={playback !== null} />
+                onSelectCombinator={combinator => onSelectionChange({ kind: combinator.kind, id: combinator.ids[0] })} docked={Boolean(zoom_slot)} brief={playback !== null} />
             <Notes layout={layout} chests={chests} />
-            {editing?.dialog}
         </Box>
     );
 }

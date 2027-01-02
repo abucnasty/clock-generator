@@ -6,7 +6,7 @@ import Code from '@mui/icons-material/Code';
 import type { InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
 import { type ItemRef, rateText, entityLabel } from 'clock-generator/light';
 import { GenerationProvider, useCheckAndRun, useSimulationWorker } from '@/features/generation';
-import type { BeltFormData, ConfigFormData } from '@/utils/configForm/formData';
+import type { ConfigFormData } from '@/utils/configForm/formData';
 import { emptyLayoutForm, NO_ROWS_KEY, rowsWaitOf } from '@/utils/configForm/layoutForm';
 import { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import { useRegionOrbits } from '@/hooks/useRegionOrbits';
@@ -36,7 +36,7 @@ import { familyCopyOf } from '@/utils/strategyNames';
 import { ANNOUNCEMENTS } from '@/utils/workflowAnnouncement';
 import { useLaneFacts } from '@/hooks/useLaneFacts';
 import { QUERY_LIMIT_MS } from '@/hooks/useDelayedEngineQuery';
-import { draftLaneFactsOf, inputLaneEnds } from '@/utils/laneFacts';
+import { inputLaneEnds } from '@/utils/laneFacts';
 import { PROGRESS_NAMES } from '@/utils/a11yLabels';
 import { itemName } from '@/utils/gameNames';
 import type { LiveCoverage } from '@/worker/types';
@@ -427,7 +427,7 @@ function App() {
     const research = useState(false);
     const region_orbits = useRegionOrbits(engine_config, is_initialized && (configView === 'layout' || install_open || show_configure_side_layout));
     // the lanes as the engine reads them: each lane's role, and the end of a lane that states none
-    const { facts: lane_facts, roles: lane_roles } = useLaneFacts(engine_config, is_initialized);
+    const { facts: lane_facts } = useLaneFacts(engine_config, is_initialized);
     const input_ends = inputLaneEnds(lane_facts);
     // the header's height, so that what is focused and scrolled to is not left under it
     const header_ref = useRef<HTMLElement>(null);
@@ -610,8 +610,6 @@ function App() {
         checked_coverage, layout_wait, busy, note, input_ends, lane_facts, drill_configs, validation_issues, output_transfers,
         output_generation_issues, output_transfers_loading, conversion_recovery, conversion_pending, refused_inserter_ids,
         region_orbits, entity_selection: build_context.entity, diagram_detailed: build_context.diagramDetailed, layout_install, replaced_count, getRecipeInfo, fixUnavailable,
-        // the edit dialog's belt shows the Lanes fields of the Belts section, with the engine's facts of the belt it edits
-        laneFactsOf: (draft: BeltFormData) => draftLaneFactsOf(draft, config.belts, lane_roles, config.overrides),
     };
     const configuration_actions: ConfigurationActions = {
         updateSetpoint, updateOverrides, addMachine, updateMachine, patchMachine, addInserter, updateInserter, addBelt,

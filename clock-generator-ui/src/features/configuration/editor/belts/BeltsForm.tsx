@@ -1,6 +1,6 @@
 import { BeltLanePreview } from '@/components/BeltLanePreview';
 import { EntitySettings } from '../../list/EntitySettings';
-import { memo, useContext, useId } from 'react';
+import { memo, useContext } from 'react';
 import { ConfigurationFocusContext } from '../../useConfigurationFocus';
 import { useConfigurationActions } from '../../useConfiguration';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
@@ -31,7 +31,7 @@ import { HelpButton } from '@/controls/HelpButton';
 
 interface BeltsFormProps {
     belts: BeltFormData[];
-    /** The build's inserters: a belt with imported drop positions keeps its type and lanes read-only, as in the dialog */
+    /** The build's inserters: a belt with imported drop positions keeps its type and lanes read-only */
     inserters: readonly InserterFormData[];
     item_names: string[];
     /** The lanes as the engine reads them; null while it cannot tell */
@@ -42,7 +42,7 @@ interface BeltsFormProps {
     output_belt?: Config['output_belt'];
 }
 
-/** The build's belts; their edits come from the nearest Configuration provider, as the entity dialog's do */
+/** The build's belts; their edits come from the nearest Configuration provider */
 function BeltsFormComponent({
     belts,
     inserters,
@@ -138,7 +138,7 @@ function BeltsFormComponent({
                             </Box>
                         </EntityRowTop>
                         <EntitySettings action_container_id={settingsSlotId('belt', belt.id)} label={label} tabs={[{ label: 'Lanes', content:
-                            <BeltLaneFields belt={belt} item_names={item_names} read_only={read_only} facts={lane_facts} copies={copies}
+                            <BeltLaneFields belt={belt} read_only={read_only} facts={lane_facts} copies={copies}
                                 onChange={updates => onUpdate(belt_index, updates)} /> }]}
                             summary={<Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5, fontSize: 12.5,
                                 '& span': { px: 0.75, bgcolor: 'var(--studio-inset)', borderRadius: '3px' } }}>
@@ -177,21 +177,3 @@ function BeltsFormComponent({
 }
 
 export const BeltsForm = memo(BeltsFormComponent);
-
-/** The dialog's belt fields: imported drop positions keep the type and lanes read-only */
-export function BeltEditSection({ belt, inserters, item_names, facts, copies, onChange }: {
-    belt: BeltFormData; inserters: readonly InserterFormData[]; item_names: string[]; facts: FormLaneFacts | null; copies: number;
-    onChange: (update: Partial<BeltFormData>) => void;
-}) {
-    const { itemLabel } = useGameNames();
-    const help_id = useId();
-    const read_only = hasImportedBeltDrops(inserters, belt.id);
-    return <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        {read_only && <Typography id={help_id} variant="body2">{DROP_BELT_READ_ONLY}</Typography>}
-        <EntityTypeField label="Belt Type" value={belt.type} options={BELT_TYPES} read_only={read_only} described_by={read_only ? help_id : undefined}
-            input_aria_label={SELECT_NAMES.beltType} nameOf={value => entityTypeLabel(value, itemLabel)}
-            onChange={type => onChange({ type: type as BeltFormData['type'] })} sx={{ width: '100%' }} />
-        <BeltStrategyField belt={belt} dialog onChange={onChange} />
-        <BeltLaneFields belt={belt} item_names={item_names} read_only={read_only} dialog facts={facts} copies={copies} onChange={onChange} />
-    </Box>;
-}
