@@ -181,6 +181,8 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         was_deleted: sync_ref.current.deleted_elsewhere,
     }), [storage]);
 
+    // the message of a build that took this one's place has said that the browser keeps nothing: no banner says it again
+    const told_blocked_ref = useRef(false);
     const applySync = useCallback((decision: BuildSyncDecision, failed: boolean) => {
         const next = failed ? decision.on_failure : decision.next;
         sync_ref.current = next;
@@ -188,7 +190,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
             conflict_ref.current = next.conflict;
             setConflictState(next.conflict);
         }
-        const next_banner = buildSyncBanner(next);
+        const next_banner: BuildSyncBanner = next.storage_full && told_blocked_ref.current ? { kind: 'none' } : buildSyncBanner(next);
         if (next_banner.kind !== 'conflict' || next_banner.stored_text !== shown_conflict_ref.current) {
             shown_conflict_ref.current = null;
         }
@@ -473,20 +475,24 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         return { meta, previous_stays };
     }, [writable, storage, show, showIndex]);
 
-    const saveInPlace = useCallback((form: ConfigFormData): boolean => {
+    const saveInPlace = useCallback((form: ConfigFormData): 'saved' | 'failed' | 'blocked' => {
         // a list of a newer version of the site: nothing is saved on this page, which says so
-        if (!writable) return true;
+        if (!writable) return 'saved';
+        if (storage.isBlocked()) {
+            told_blocked_ref.current = true;
+            return 'blocked';
+        }
         const id = id_ref.current, item = form.setpoint.item, before = storage.readBuild(id), text = serializeConfig(form);
         const decision = decideBuildSync(sync_ref.current, readStoredStatus(), { kind: 'edit', text });
-        if (storage.saveBuild(id, text) === 'failed') return false;
+        if (storage.saveBuild(id, text) === 'failed') return 'failed';
         const own = index_ref.current.builds.find((build) => build.id === id) ?? newBuildMeta(id, form, null, Date.now());
         if (!commitIndex((saved) => upsertBuild(saved, { ...(saved.builds.find((build) => build.id === id) ?? own), item }))) {
             if (before === null) storage.removeBuild(id);
             else storage.saveBuild(id, before);
-            return false;
+            return 'failed';
         }
         applySync(decision, false);
-        return true;
+        return 'saved';
     }, [writable, storage, readStoredStatus, commitIndex, applySync]);
 
     const duplicateBuild = useCallback(() => {

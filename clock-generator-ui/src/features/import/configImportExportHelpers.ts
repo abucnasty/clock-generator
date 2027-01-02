@@ -125,7 +125,7 @@ export interface IncomingBuild {
     /** What is said of it wherever it opens */
     details?: string;
     notice?: string;
-    /** Refused, with the page as it was, when the browser cannot save it */
+    /** Refused, with the page as it was, when the browser has no room to save it */
     must_be_saved?: boolean;
     /** Runs instead of replacing with `form` when the incoming build takes the open build's place. */
     apply?: () => void;

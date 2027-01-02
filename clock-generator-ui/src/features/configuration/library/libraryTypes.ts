@@ -22,8 +22,11 @@ export interface BuildLibrary {
     openBuild: (id: string) => Promise<boolean>;
     /** Opens `form` as a new build once it is saved and listed; null, with the open build left as it is, when it cannot be. `previous_stays` is false when the build before was already gone from Your builds. */
     addSavedBuild: (form: ConfigFormData, name: string | null) => { meta: BuildMeta; previous_stays: boolean } | null;
-    /** Saves `form` under the open build's id before it takes its place on the page; false, with all as it was saved before, when it cannot be */
-    saveInPlace: (form: ConfigFormData) => boolean;
+    /**
+     * Saves `form` under the open build's id before it takes its place on the page. 'failed' leaves all as it was saved
+     * before; 'blocked' when the browser lets the site save nothing at all
+     */
+    saveInPlace: (form: ConfigFormData) => 'saved' | 'failed' | 'blocked';
     /** Opens a copy of the open build; gives its row */
     duplicateBuild: () => BuildMeta;
     /** Null names it after its target recipe. Returns false when saving the new name failed. */

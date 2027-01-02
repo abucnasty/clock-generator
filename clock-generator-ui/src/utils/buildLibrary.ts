@@ -475,6 +475,8 @@ export const SAVED_AGAIN_MESSAGE = 'This build is saved in this browser again.';
 export const STORAGE_FULL_MESSAGE = "This browser's storage is full, so your latest changes are not saved. Delete builds you no longer need, or save this one to a file.";
 export const NEW_BUILD_ANNOUNCEMENT = 'New build made.';
 export const NEW_BUILD_NOT_SAVED_MESSAGE = 'This browser could not save a new build, so the open one stays. Delete builds you no longer need, or save this one to a file.';
+/** Said of a build that opened where the browser blocks the storage of the site */
+export const NOT_KEPT_MESSAGE = 'This browser does not let the site save, so the build is lost when you close the page, unless you save it to a file.';
 const OPENED_MESSAGE = 'Opened as a new build.';
 export const PREVIOUS_STAYS_MESSAGE = `The one before it stays in ${BUILDS_HEADING}.`;
 export const PREVIOUS_DELETED_MESSAGE = 'The one before it was deleted in another tab.';

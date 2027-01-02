@@ -6,7 +6,7 @@ import { isEmptyLayout, isUntouchedForm } from '@/features/configuration/build/s
 import type { BuildEntryHandle, IncomingBuild } from '@/features/import';
 import { useNotify } from '@/hooks/useMessages';
 import { useUndo } from '@/hooks/useUndo';
-import { NEW_BUILD_NOT_SAVED_MESSAGE, openedBesideMessage } from '@/utils/buildLibrary';
+import { NEW_BUILD_NOT_SAVED_MESSAGE, NOT_KEPT_MESSAGE, openedBesideMessage } from '@/utils/buildLibrary';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import { NO_ROWS_KEY } from '@/utils/configForm/layoutForm';
 import { UNDO_EMPTY_LAYOUT_MESSAGE } from '@/utils/undoSnapshot';
@@ -191,14 +191,15 @@ export function useBuildEntryWiring({
             notify({ severity: incoming.notice ? 'warning' : 'info', text: openedBesideMessage(opened.previous_stays, incoming.details, incoming.notice) });
             return true;
         }
-        if (incoming.must_be_saved && !library.saveInPlace(incoming.form)) {
+        const kept = incoming.must_be_saved ? library.saveInPlace(incoming.form) : 'saved';
+        if (kept === 'failed') {
             notify({ severity: 'warning', text: NEW_BUILD_NOT_SAVED_MESSAGE });
             return false;
         }
         const { name: name_before } = library.current_meta;
         const renames = incoming.name !== null && incoming.name !== name_before;
         const next_view: BuildView | undefined = incoming.kind === 'layout' ? 'layout' : is_layout ? 'list' : undefined;
-        offerUndoOfBuild([incoming.message, incoming.details, incoming.notice].filter(Boolean).join(' '), {
+        offerUndoOfBuild([incoming.message, incoming.details, incoming.notice, kept === 'blocked' && NOT_KEPT_MESSAGE].filter(Boolean).join(' '), {
             revert: before => {
                 incoming.onUndo?.();
                 if (renames) library.renameBuild(name_before);

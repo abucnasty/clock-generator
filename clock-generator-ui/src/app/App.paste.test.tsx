@@ -15,7 +15,7 @@ import { pointerHits } from '@/test/pointerHits';
 import { shareLinkData } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS } from '@/utils/blueprintPaste';
-import { buildKey, LIBRARY_KEY, NEW_BUILD_NOT_SAVED_MESSAGE, PREVIOUS_DELETED_MESSAGE, PREVIOUS_STAYS_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { buildKey, LIBRARY_KEY, NEW_BUILD_NOT_SAVED_MESSAGE, NOT_KEPT_MESSAGE, PREVIOUS_DELETED_MESSAGE, PREVIOUS_STAYS_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
 import { PASTE_DIALOG, PASTE_PROMPTS } from '@/utils/wayIn';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
@@ -618,6 +618,39 @@ describe('a paste that opens nothing', () => {
         await waitFor(() => expect(message()).toContain(NEW_BUILD_NOT_SAVED_MESSAGE), SLOW);
         expect(savedText()).toBe(before.text);
         expect(openItem()).toBeNull();
+    });
+
+    // a browser that blocks the storage of the site: each call throws, or already the way to it
+    it.each((['a blank form', 'an empty Layout build'] as const).flatMap(start => ['each call', 'localStorage itself'].map(what => ({ start, what }))))('takes the place of $start where the browser lets the site save nothing ($what throws), and says so', async ({ start, what }) => {
+        const blocked = () => { throw new DOMException('denied', 'SecurityError'); };
+        let on = true;
+        onTestFinished(() => { on = false; });
+        const storage = window.localStorage;
+        if (what === 'each call') {
+            for (const name of ['getItem', 'setItem', 'removeItem', 'key'] as const) {
+                const call = storage[name].bind(storage) as (...args: unknown[]) => never;
+                vi.spyOn(storage, name).mockImplementation((...args: unknown[]) => on ? blocked() : call(...args));
+            }
+        } else vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => on ? blocked() : storage);
+        render(<MessageProvider><App /></MessageProvider>);
+        await waitFor(() => header().getByText('Paste from Factorio'), SLOW);
+        await waitFor(() => expect(page.form!.is_loaded).toBe(true), SLOW);
+        if (start === 'an empty Layout build') {
+            await click(within(document.querySelector('main')!).getByText('Build in the Layout view', { selector: 'button' }));
+            await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+            await settled();
+        }
+        const id = tabBuild();
+        copied(cable_text);
+        await pressPaste();
+        await expectOpened('copper-cable');
+        await settled();
+        expect(tabBuild()).toBe(id);
+        expect(message()).toContain('Blueprint opened.');
+        expect(message()).toContain(NOT_KEPT_MESSAGE);
+        await click(offeredUndo()!);
+        await waitFor(() => expect(openItem()).toBeNull(), SLOW);
+        expect(editor() === null).toBe(start === 'a blank form');
     });
 
     it.each([

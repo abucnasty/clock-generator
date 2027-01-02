@@ -44,6 +44,14 @@ export function backUpSavedConfig(storage: Pick<Storage, 'setItem'>, text: strin
 /** Browser storage adapter for Your builds: localStorage keys, backups, session tab id and cross-tab storage events. */
 export const page_builds: BuildStorage = {
     openLibrary: (now) => openLibrary(page_local, page_session, now),
+    isBlocked: () => {
+        try {
+            page_local.getItem(LIBRARY_KEY);
+            return false;
+        } catch {
+            return true;
+        }
+    },
     readBuild: (id) => readItem(buildKey(id)),
     saveBuild: (id, text) => {
         const key = buildKey(id);
