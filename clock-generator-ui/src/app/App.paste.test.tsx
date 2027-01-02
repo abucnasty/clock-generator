@@ -278,6 +278,21 @@ describe('which build a paste replaces', () => {
         expect(savedText(before.id)).toBe(before.text);
     });
 
+    it('takes the research chosen last, and no advanced setting of the build that was open', async () => {
+        const text = JSON.stringify({ ...JSON.parse(gear_text), overrides: { search_for_fewer_wake_ups: true } });
+        await openPage('an empty Layout build');
+        await act(async () => { fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Research' }), { button: 0 }); });
+        await click(await screen.findByRole('option', { name: /^No research/ }));
+        await openFile(text);
+        await waitFor(() => expect(saved()).toMatchObject({ overrides: { search_for_fewer_wake_ups: true } }), SLOW);
+        copied(cable_text);
+        await pressPaste();
+        await expectOpened('copper-cable');
+        expect(saved().research.profile).toBe('No research');
+        expect(message()).toContain('Research profile: No research.');
+        expect(saved()).not.toHaveProperty('advanced');
+    });
+
     async function openPageAgain() {
         render(<MessageProvider><App /></MessageProvider>);
         await waitFor(() => expect(page.form!.is_loaded).toBe(true), SLOW);
@@ -510,6 +525,7 @@ describe('a paste that opens nothing', () => {
         ['a book', engine.encodeBlueprintFileBrowser({ blueprint_book: { blueprints: [], item: 'blueprint-book', active_index: 0, version: 562949954076673 } } as never), BLUEPRINT_PROMPTS.book.text],
         ['only what the site does not know', encode({ entities: [at(1, 'modded-thing', 0.5, 0.5)] }), PASTE_PROMPTS['nothing-known'].text],
         ['an empty blueprint', encode({ entities: [] }), BLUEPRINT_PROMPTS['no-entities'].text],
+        ['a build of labs', encode({ entities: [at(1, 'infinity-chest', 0.5, 0.5, supply('automation-science-pack')), at(2, 'bulk-inserter', 1.5, 0.5, { direction: 12 }), at(3, 'lab', 3.5, 0.5)] }), BLUEPRINT_PROMPTS.labs.text],
         ['a build file', gear_text, PASTE_PROMPTS['build-file'].text],
         ['nothing', '  ', PASTE_PROMPTS.empty.text],
     ])('opens the box for %s, leaves the build, and keeps a text typed there', async (_name, text, said) => {

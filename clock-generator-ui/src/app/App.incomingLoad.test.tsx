@@ -64,9 +64,7 @@ vi.mock('@/worker/engineClient', () => ({
         if (
             query.kind === 'lookups'
             || query.kind === 'layout-read'
-            || query.kind === 'pasted-blueprint'
-            || query.kind === 'stored-blueprint'
-            || query.kind === 'layout-of-paste'
+            || query.kind === 'layout-paste'
             || query.kind === 'inserter-coverage'
             || query.kind === 'target-rate-max'
             || query.kind === 'machine-facts'
@@ -359,12 +357,12 @@ describe('incoming build loading disables Generate and Check only with a shared 
         expect(header().queryByRole('status')).toBeNull();
 
         // 2. Paste from Factorio: a pending clipboard permission prompt (readText unresolved) leaves the open build usable with no loading status;
-        //    once the text arrives, Generate and Check only disable while the blueprint is read until the confirm dialog opens.
+        //    once the text arrives, Generate and Check only disable while the blueprint is read until it opens.
         let releaseClip!: (text: string) => void;
         vi.spyOn(navigator.clipboard, 'readText').mockImplementation(() => new Promise<string>(r => { releaseClip = r; }));
         let releasePasteWorker: (() => void) | null = null;
         queryGate = async (q) => {
-            if (q.kind === 'pasted-blueprint') await new Promise<void>(r => { releasePasteWorker = r; });
+            if (q.kind === 'layout-paste') await new Promise<void>(r => { releasePasteWorker = r; });
         };
 
         await click(header().getByText('Paste from Factorio', { selector: 'button' }));
@@ -392,13 +390,13 @@ describe('incoming build loading disables Generate and Check only with a shared 
         expect(header().queryByRole('status')).toBeNull();
         expect(document.querySelector(`[${ANNOUNCER_ATTRIBUTE}]`)?.textContent).toBe(CHECK_TEXT.loadingBuild);
 
-        // Once confirm dialog opens, loading ends; cancelling brings buttons back cleanly
+        // Loading ends with the opened build, and the buttons come back for it
         vi.useRealTimers();
         queryGate = undefined;
         await act(async () => { releasePasteWorker!(); });
-        const confirm_dlg = await screen.findByRole('dialog');
-        await click(within(confirm_dlg).getByRole('button', { name: 'Cancel' }));
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
+        await waitFor(() => expect(document.querySelector('[data-layout-editor]')).not.toBeNull(), SLOW);
+        await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
+        expect(screen.queryByRole('dialog')).toBeNull();
         expect(genBtn().disabled).toBe(false);
         expect(checkBtn().disabled).toBe(false);
     });
@@ -458,28 +456,7 @@ describe('incoming build loading disables Generate and Check only with a shared 
         await click(within(paste_dlg).getByRole('button', { name: 'Cancel' }));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
 
-        // 5. stopImport during stored-blueprint wait restores buttons when dialog input changes
-        vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
-        let releaseStored: (() => void) | null = null;
-        queryGate = async (q) => {
-            if (q.kind === 'stored-blueprint') await new Promise<void>(r => { releaseStored = r; });
-        };
-        await click(header().getByText('Paste from Factorio', { selector: 'button' }));
-        const confirm_dlg = await screen.findByRole('dialog');
-        const import_btn = within(confirm_dlg).getByRole('button', { name: 'Import Selected' }) as HTMLButtonElement;
-        await waitFor(() => expect(import_btn.disabled).toBe(false), SLOW);
-        await click(import_btn);
-        await waitFor(() => expect(releaseStored).toBeTypeOf('function'), SLOW);
-        expect(genBtn().disabled).toBe(true);
-
-        // Editing a field inside the confirm dialog fires onChange -> stopImport() -> buttons come back
-        const rate_input = within(confirm_dlg).getByLabelText(/Items per Second/i);
-        await act(async () => { fireEvent.change(rate_input, { target: { value: '12' } }); });
-        await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
-        await click(within(confirm_dlg).getByRole('button', { name: 'Cancel' }));
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
-
-        // 6. Switching saved builds via BuildSwitcher disables Generate while saved-config is checked, then restores it
+        // 5. Switching saved builds via BuildSwitcher disables Generate while saved-config is checked, then restores it
         queryGate = undefined;
         const active_id = sessionStorage.getItem(TAB_BUILD_KEY)!;
         const other_id = 'other-saved-build';
@@ -865,7 +842,7 @@ describe('incoming build loading disables Generate and Check only with a shared 
             let blueprint_asked = false;
             queryGate = async (q) => {
                 if (q.kind === 'saved-config') await new Promise<void>(r => { releaseSavedCheck = r; });
-                if (q.kind === 'pasted-blueprint') blueprint_asked = true;
+                if (q.kind === 'layout-paste') blueprint_asked = true;
             };
 
             await click(header().getByText('Paste from Factorio', { selector: 'button' }));
@@ -911,7 +888,7 @@ describe('incoming build loading disables Generate and Check only with a shared 
             let blueprint_asked = false;
             queryGate = async (q) => {
                 if (q.kind === 'saved-config') await new Promise<void>(r => { releaseSavedCheck = r; });
-                if (q.kind === 'pasted-blueprint') blueprint_asked = true;
+                if (q.kind === 'layout-paste') blueprint_asked = true;
             };
 
             await click(header().getByText('Paste from Factorio', { selector: 'button' }));
@@ -959,7 +936,7 @@ describe('incoming build loading disables Generate and Check only with a shared 
             let blueprint_asked = false;
             queryGate = async (q) => {
                 if (q.kind === 'saved-config') await new Promise<void>(r => { releaseSavedCheck = r; });
-                if (q.kind === 'pasted-blueprint') blueprint_asked = true;
+                if (q.kind === 'layout-paste') blueprint_asked = true;
             };
 
             await click(header().getByText('Paste from Factorio', { selector: 'button' }));
@@ -981,30 +958,6 @@ describe('incoming build loading disables Generate and Check only with a shared 
             cleanup();
             localStorage.clear();
             sessionStorage.clear();
-        }
-
-        // 4. Already-open confirm dialog stays open while a saved-build switch starts (as on master)
-        {
-            const other_id = await seedTwoBuilds();
-            vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
-            await click(header().getByText('Paste from Factorio', { selector: 'button' }));
-            await screen.findByRole('dialog');
-
-            let releaseSavedCheck: (() => void) | null = null;
-            queryGate = async (q) => {
-                if (q.kind === 'saved-config') await new Promise<void>(r => { releaseSavedCheck = r; });
-            };
-            await click(header().getByRole('button', { name: /Your builds:|Iron gear/i, hidden: true }));
-            await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Other build'));
-            await waitFor(() => expect(releaseSavedCheck).toBeTypeOf('function'), SLOW);
-            expect(screen.getByRole('button', { name: 'Import Selected' })).not.toBeNull();
-            expect(genBtn().disabled).toBe(true);
-
-            queryGate = undefined;
-            await act(async () => { releaseSavedCheck!(); });
-            await waitFor(() => expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe(other_id), SLOW);
-            await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
-            expect(genBtn().disabled).toBe(false);
         }
     });
 

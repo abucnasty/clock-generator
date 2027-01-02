@@ -57,9 +57,7 @@ vi.mock('@/worker/engineClient', () => ({
         if (
             query.kind === 'lookups'
             || query.kind === 'layout-read'
-            || query.kind === 'pasted-blueprint'
-            || query.kind === 'stored-blueprint'
-            || query.kind === 'layout-of-paste'
+            || query.kind === 'layout-paste'
             || query.kind === 'inserter-coverage'
             || query.kind === 'target-rate-max'
             || query.kind === 'machine-facts'
@@ -191,18 +189,13 @@ function saveFromOtherTab(id: string, told: boolean): string {
     return tab_a_text;
 }
 
-type WayIn = 'paste-form' | 'paste-layout' | 'file-form' | 'file-layout' | 'example-form' | 'example-layout' | 'shared' | 'card-layout';
+type WayIn = 'paste' | 'file-form' | 'file-layout' | 'example-form' | 'example-layout' | 'shared' | 'card-layout';
 
 async function runWayIn(way: WayIn) {
-    if (way === 'paste-form' || way === 'paste-layout') {
+    if (way === 'paste') {
         vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
         await click(header().getByText('Paste from Factorio', { selector: 'button' }));
-        const dialog = await screen.findByRole('dialog', {}, SLOW);
-        const btn_name = way === 'paste-form' ? 'Import Selected' : 'Edit in the Layout view';
-        const btn = within(dialog).getByRole('button', { name: btn_name }) as HTMLButtonElement;
-        await waitFor(() => expect(btn.disabled).toBe(false), SLOW);
-        await click(btn);
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
+        await waitFor(() => expect(messageText()).toMatch(/Blueprint opened\.|Opened as a new build\./), SLOW);
         return;
     }
     if (way === 'file-form' || way === 'file-layout') {
@@ -265,7 +258,7 @@ afterEach(() => {
 });
 
 const OTHER_TAB_CASES: readonly { way: WayIn; start: 'form' | 'layout'; told: boolean }[] = [
-    ...(['paste-form', 'paste-layout', 'file-form', 'file-layout', 'example-form', 'example-layout', 'shared', 'card-layout'] as const).flatMap(way =>
+    ...(['paste', 'file-form', 'file-layout', 'example-form', 'example-layout', 'shared', 'card-layout'] as const).flatMap(way =>
         ([true, false] as const).flatMap(told =>
             (['form', 'layout'] as const).map(start => ({ way, start, told })),
         ),
@@ -327,7 +320,7 @@ describe('do not overwrite another tab build when an untouched build is replaced
         expect(index.builds.find(b => b.id === saved_id)?.item?.name).toBe('steel-plate');
     });
 
-    it.each(['paste-form', 'paste-layout', 'file-form', 'file-layout', 'example-form', 'example-layout', 'shared', 'card-layout'] as const)(
+    it.each(['paste', 'file-form', 'file-layout', 'example-form', 'example-layout', 'shared', 'card-layout'] as const)(
         'without another tab save, %s still replaces an untouched form build in place with Undo',
         async (way) => {
             const start_id = await setupUntouchedBuild('form');
@@ -342,7 +335,7 @@ describe('do not overwrite another tab build when an untouched build is replaced
         },
     );
 
-    it.each(['paste-layout', 'file-form', 'example-layout', 'shared'] as const)(
+    it.each(['paste', 'file-form', 'example-layout', 'shared'] as const)(
         'without another tab save, %s still replaces an untouched Layout build in place with Undo',
         async (way) => {
             const start_id = await setupUntouchedBuild('layout');
@@ -482,10 +475,10 @@ describe('do not overwrite another tab build when an untouched build is replaced
 });
 
 describe('deleted elsewhere does not falsely say the previous build stays in Your builds', () => {
-    const BESIDE_WAYS = ['new-build', 'paste-layout', 'file-layout', 'example-layout', 'card-layout', 'shared'] as const;
+    const BESIDE_WAYS = ['new-build', 'paste', 'file-layout', 'example-layout', 'card-layout', 'shared'] as const;
     const DELETE_CASES = BESIDE_WAYS.flatMap(way => ([true, false] as const).map(told => ({ way, told })));
 
-    it.each(DELETE_CASES)('$way after another tab deleted the open build (told=$told) says nothing false in dialog or banner', async ({ way, told }) => {
+    it.each(DELETE_CASES)('$way after another tab deleted the open build (told=$told) says nothing false in the message', async ({ way, told }) => {
         const start_id = 'saved-open';
         const text = otherTabText();
         localStorage.setItem(buildKey(start_id), text);

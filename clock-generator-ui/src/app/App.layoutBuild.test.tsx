@@ -17,14 +17,13 @@ import { encodeShareLink } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { DEFAULT_LOOK } from '@/utils/layoutLook';
-import { PASTE_INTO_LAYOUT } from '@/utils/wayIn';
 import { buildKey, CHANGED_ELSEWHERE_MESSAGE, CHANGED_ELSEWHERE_UNSAVED_MESSAGE, DELETED_ELSEWHERE_MESSAGE, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, NEW_BUILD_NOT_SAVED_MESSAGE, OPENED_BESIDE_MESSAGE, SAVED_AGAIN_MESSAGE, STORAGE_FULL_MESSAGE, TAB_BUILD_KEY, UNSAVED_BUILD_STAYS_MESSAGE } from '@/utils/buildLibrary';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
 // The whole page mounts on the real worker, which reads each build; only the clocks of a run are made up.
 vi.setConfig({ testTimeout: 30_000 });
-const { build: cableBuild, edit_data, text: cable_text, inputs, factorio_data } = cableLayout(engine);
+const { build: cableBuild, edit_data, inputs, factorio_data } = cableLayout(engine);
 const SLOW = { timeout: 10_000 };
 
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
@@ -321,65 +320,6 @@ it('starts a build in the Layout view from the introduction card or Your builds,
     expect(saved()).toMatchObject({ format: '3.0', entities: [], research: cableBuild().research });
     await click(await offeredUndo());
     await waitFor(() => expect(saved()).toEqual(cableBuild()), SLOW);
-});
-
-it('opens a paste in the Layout view, where an edit changes its rows, and Undo of the message goes back to the form', async () => {
-    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
-    await openPage();
-    const before = saved();
-    await click(header().getByText('Paste from Factorio'));
-    const edit = () => screen.getByText('Edit in the Layout view', { selector: 'button' }) as HTMLButtonElement;
-    await waitFor(() => expect(edit().disabled).toBe(false), SLOW);
-    // a part of the paste is no whole blueprint
-    const machines = within(document.querySelector<HTMLElement>('[role="dialog"]')!).getAllByRole('checkbox').find(box => /machines/i.test(box.closest('label')?.textContent ?? ''))!;
-    await click(machines);
-    expect(edit().disabled).toBe(true);
-    // the reason is on the page, not only where a pointer rests
-    expect(screen.getByText(PASTE_INTO_LAYOUT.whole).id).toBe(edit().getAttribute('aria-describedby'));
-    await click(machines);
-    await waitFor(() => expect(edit().disabled).toBe(false), SLOW);
-    expect(screen.queryByText(PASTE_INTO_LAYOUT.whole)).toBeNull();
-    await click(edit());
-    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
-    expect(editor()).not.toBeNull();
-    expect(saved()).toMatchObject({ format: '3.0', entities: cableBuild().entities.map(({ number: _number, ...record }) => { void _number; return record; }), setpoint: { item: cableBuild().setpoint.item } });
-
-    await click(await offeredUndo());
-    await waitFor(() => expect(saved()).toEqual(before), SLOW);
-    expect(editor()).toBeNull();
-    expect(screen.getByText('Build by hand', { selector: 'button' })).toBeTruthy();
-});
-
-it('drops overrides that the Layout format does not hold on Edit in the Layout view, tells the user, and reloads cleanly', async () => {
-    const read_cable = engine.readLayoutBuild(cableBuild(), factorio_data);
-    if (read_cable.kind !== 'read' || read_cable.status !== 'ready') throw new Error('expected cable config');
-    const config_with_override = withConfigFormat({ ...read_cable.config, overrides: { check_start_dependence: true, search_for_fewer_wake_ups: true } });
-    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
-    await openPage();
-    await openFile(JSON.stringify(config_with_override));
-    await waitFor(() => expect(saved()).toMatchObject({ overrides: { check_start_dependence: true, search_for_fewer_wake_ups: true } }), SLOW);
-
-    await click(header().getByText('Paste from Factorio'));
-    const edit = () => screen.getByText('Edit in the Layout view', { selector: 'button' }) as HTMLButtonElement;
-    await waitFor(() => expect(edit().disabled).toBe(false), SLOW);
-    await click(edit());
-
-    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
-    expect(message()).toContain('Other-start checks');
-    const stored = saved();
-    expect(stored).toMatchObject({ format: '3.0', advanced: { search_for_fewer_wake_ups: true } });
-    expect((stored.advanced as Record<string, unknown> | undefined)?.check_start_dependence).toBeUndefined();
-
-    // reload: the saved build opens and reads again
-    cleanup();
-    await openPage();
-    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
-    expect(editor()).not.toBeNull();
-
-    // from a file: the saved build opens and reads again
-    await openFile(JSON.stringify({ ...stored, name: 'Reloaded cable' }));
-    await waitFor(() => expect(header().getByText('Reloaded cable')).toBeTruthy(), SLOW);
-    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
 });
 
 /** Fills the slots of the Layout view for one test, as the file of a later part does */
@@ -839,20 +779,7 @@ it.each([['the build', (key: string) => key !== LIBRARY_KEY], ['the list of buil
         storage.mockImplementation(setItem);
     });
 
-it('opens a paste and a file of a layout beside a form with something in it', async () => {
-    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
-    const before = await openTouchedForm();
-    await click(header().getByText('Paste from Factorio'));
-    const edit = () => screen.getByText('Edit in the Layout view', { selector: 'button' }) as HTMLButtonElement;
-    await waitFor(() => expect(edit().disabled).toBe(false), SLOW);
-    await click(edit());
-    await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
-    expect(message()).toContain('Opened as a new build.');
-    expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
-    cleanup();
-
-    localStorage.clear();
-    sessionStorage.clear();
+it('opens a file of a layout beside a form with something in it', async () => {
     const again = await openTouchedForm();
     await openFile(JSON.stringify({ ...cableBuild(), name: 'Cable line' }));
     await waitFor(() => expect(header().getByText('Cable line')).toBeTruthy(), SLOW);
@@ -1975,24 +1902,6 @@ it('replaces an empty Layout when Research changed inside it and restores it on 
     expect(tabBuild()).toBe(researched_id);
     await click(await offeredUndo());
     await waitFor(() => expect((saved().research as { profile?: string })?.profile).toBe('No research'), SLOW);
-});
-
-it('replaces an empty Layout when Research changed only in the paste chooser', async () => {
-    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
-    await openPage();
-    await click(layoutButton());
-    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
-    const paste_empty_id = tabBuild();
-    await click(header().getByText('Paste from Factorio'));
-    const paste_dialog = await screen.findByRole('dialog');
-    await act(async () => { fireEvent.mouseDown(within(paste_dialog).getByRole('combobox', { name: 'Research profile' }), { button: 0 }); });
-    await click(await screen.findByRole('option', { name: /^No research/ }));
-    const edit_btn = screen.getByText('Edit in the Layout view', { selector: 'button' }) as HTMLButtonElement;
-    await waitFor(() => expect(edit_btn.disabled).toBe(false), SLOW);
-    await click(edit_btn);
-    await waitFor(() => expect(saved()).toMatchObject({ entities: expect.arrayContaining([expect.anything()]) }), SLOW);
-    expect(tabBuild()).toBe(paste_empty_id);
-    await offeredUndo();
 });
 
 it.each([
