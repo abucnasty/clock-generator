@@ -1,6 +1,6 @@
 import Close from '@mui/icons-material/Close';
 import { Alert, Box, Button, IconButton, Snackbar } from '@mui/material';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { MessageActionsContext, MessageStateContext, useDismissMessage, useMessageState } from '../hooks/useMessages';
 import { ANNOUNCER_ATTRIBUTE, announceText } from '../utils/announcer';
 import { canDeliverAnnouncement, isUrgent, messagesReducer, NO_MESSAGE, type Message, type MessageInput, type MessageState } from '../utils/messages';
@@ -8,6 +8,22 @@ import { entersOtherDialog, isEscapeForSomethingElse } from '../utils/undoKeys';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { themeTokens } from '../theme/runtimeTokens';
 import type { Theme } from '@mui/material/styles';
+
+interface MessageSlotControls {
+    overlay_count: number;
+    setOverlayActive: (delta: 1 | -1) => void;
+    pauseAutoHide: (id: number) => void;
+    resumeAutoHide: (id: number, duration_ms: number | null) => void;
+}
+
+const NO_SLOT_CONTROLS: MessageSlotControls = {
+    overlay_count: 0,
+    setOverlayActive: () => {},
+    pauseAutoHide: () => {},
+    resumeAutoHide: () => {},
+};
+
+const MessageSlotContext = createContext<MessageSlotControls>(NO_SLOT_CONTROLS);
 
 /** Holds the one message shown, for any component to raise with `useNotify()`; goes above `App`, which raises some */
 export function MessageProvider({ children }: { children: ReactNode }) {
@@ -37,6 +53,72 @@ export function MessageProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'announce-message', id: ++next_id.current, message_id, suffix }), []);
     const actions = useMemo(() => ({ notify, dismiss, announce, announceMessage }), [notify, dismiss, announce, announceMessage]);
 
+    const [overlay_count, setOverlayCount] = useState(0);
+    const setOverlayActive = useCallback((delta: 1 | -1) => setOverlayCount(count => Math.max(0, count + delta)), []);
+    const auto_hide_timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const element_paused = useRef(false);
+    const window_blurred = useRef(false);
+    const clearAutoHide = useCallback(() => {
+        if (auto_hide_timer.current !== null) {
+            clearTimeout(auto_hide_timer.current);
+            auto_hide_timer.current = null;
+        }
+    }, []);
+    const startAutoHide = useCallback((id: number, duration_ms: number | null) => {
+        clearAutoHide();
+        if (duration_ms === null || element_paused.current || window_blurred.current) return;
+        auto_hide_timer.current = setTimeout(() => {
+            auto_hide_timer.current = null;
+            dismiss(id);
+        }, duration_ms);
+    }, [clearAutoHide, dismiss]);
+    const current_id = state.current?.id ?? null;
+    const current_duration = state.current?.duration_ms ?? null;
+    const current_duration_ref = useRef<number | null>(null);
+    useLayoutEffect(() => {
+        current_duration_ref.current = current_duration;
+    }, [current_duration]);
+    // Run the auto-hide timer once per message at the provider level so moving a message between slots never restarts its clock.
+    useEffect(() => {
+        clearAutoHide();
+        element_paused.current = false;
+        if (current_id === null || current_duration === null) return;
+        startAutoHide(current_id, current_duration);
+        return clearAutoHide;
+    }, [current_id, current_duration, clearAutoHide, startAutoHide]);
+    // Pause while the browser window is unfocused so timed warnings do not expire unseen, and preserve pause across slot changes.
+    useEffect(() => {
+        const onBlur = () => {
+            window_blurred.current = true;
+            clearAutoHide();
+        };
+        const onFocus = () => {
+            if (!window_blurred.current) return;
+            window_blurred.current = false;
+            const id = active.current?.id;
+            if (id !== undefined) startAutoHide(id, current_duration_ref.current);
+        };
+        window.addEventListener('blur', onBlur);
+        window.addEventListener('focus', onFocus);
+        return () => {
+            window.removeEventListener('blur', onBlur);
+            window.removeEventListener('focus', onFocus);
+        };
+    }, [clearAutoHide, startAutoHide]);
+    const pauseAutoHide = useCallback((id: number) => {
+        if (active.current?.id !== id) return;
+        element_paused.current = true;
+        clearAutoHide();
+    }, [clearAutoHide]);
+    const resumeAutoHide = useCallback((id: number, duration_ms: number | null) => {
+        if (active.current?.id !== id || !element_paused.current) return;
+        element_paused.current = false;
+        startAutoHide(id, duration_ms);
+    }, [startAutoHide]);
+    const slot_controls = useMemo<MessageSlotControls>(() => ({
+        overlay_count, setOverlayActive, pauseAutoHide, resumeAutoHide,
+    }), [overlay_count, setOverlayActive, pauseAutoHide, resumeAutoHide]);
+
     // Retire after the edit has committed. Earlier would let the form offer an automatic
     // Undo for the very edit whose explicit message was just replaced.
     useEffect(() => {
@@ -46,7 +128,9 @@ export function MessageProvider({ children }: { children: ReactNode }) {
     return (
         <MessageActionsContext.Provider value={actions}>
             <MessageStateContext.Provider value={state}>
-                {children}
+                <MessageSlotContext.Provider value={slot_controls}>
+                    {children}
+                </MessageSlotContext.Provider>
             </MessageStateContext.Provider>
         </MessageActionsContext.Provider>
     );
@@ -100,13 +184,19 @@ export function MessageHost() {
 }
 
 /**
- * Where the message is drawn, in the page's flow: the header, or the fullscreen diagram's title bar. Exactly one slot
- * is active at a time.
+ * Where the message is drawn, in the page's flow: the header, the fullscreen diagram's title bar, or the fullscreen
+ * replay's top bar. Exactly one slot is active at a time: an active `overlay` slot takes over from non-overlay slots.
  */
-export function MessageSlot({ active, in_bar = false }: { active: boolean; in_bar?: boolean }) {
+export function MessageSlot({ active, in_bar = false, overlay = false }: { active: boolean; in_bar?: boolean; overlay?: boolean }) {
     const { current } = useMessageState();
     const dismiss = useDismissMessage();
-    if (!active || !current) {
+    const { overlay_count, setOverlayActive, pauseAutoHide, resumeAutoHide } = useContext(MessageSlotContext);
+    useLayoutEffect(() => {
+        if (!overlay || !active) return;
+        setOverlayActive(1);
+        return () => setOverlayActive(-1);
+    }, [overlay, active, setOverlayActive]);
+    if (!active || (!overlay && overlay_count > 0) || !current) {
         return null;
     }
     return (
@@ -117,13 +207,19 @@ export function MessageSlot({ active, in_bar = false }: { active: boolean; in_ba
                 // the padding of the workflow bar's own rows
                 : { px: { xs: 2, sm: 3 }, pb: 1 }}
         >
-            <MessageSnackbar key={current.id} message={current} onDismiss={dismiss} />
+            <MessageSnackbar key={current.id} message={current} onDismiss={dismiss} onPause={pauseAutoHide} onResume={resumeAutoHide} />
         </Box>
     );
 }
 
-function MessageSnackbar({ message, onDismiss }: { message: Message; onDismiss: (id: number) => void }) {
+function MessageSnackbar({ message, onDismiss, onPause, onResume }: {
+    message: Message;
+    onDismiss: (id: number) => void;
+    onPause: (id: number) => void;
+    onResume: (id: number, duration_ms: number | null) => void;
+}) {
     const root_ref = useRef<HTMLDivElement>(null);
+    const paused_here_ref = useRef(false);
     const urgent = isUrgent(message.severity);
 
     // A keyboard shortcut can remove the message without clicking its buttons. Check
@@ -134,10 +230,32 @@ function MessageSnackbar({ message, onDismiss }: { message: Message; onDismiss: 
         return () => {
             if (!returnFocus || !root?.contains(document.activeElement)) return;
             setTimeout(() => {
-                if (document.activeElement === document.body) returnFocus()?.focus();
+                if (document.activeElement === document.body) {
+                    const target = returnFocus();
+                    if (target && !target.closest('[inert]')) target.focus();
+                    else document.querySelector<HTMLElement>('[data-replay-fullscreen]')?.focus({ preventScroll: true });
+                }
             }, 0);
         };
     }, [message]);
+
+    useEffect(() => () => {
+        if (paused_here_ref.current) {
+            paused_here_ref.current = false;
+            onResume(message.id, message.duration_ms);
+        }
+    }, [message.id, message.duration_ms, onResume]);
+
+    const pause = () => {
+        if (message.duration_ms === null) return;
+        paused_here_ref.current = true;
+        onPause(message.id);
+    };
+    const resume = () => {
+        if (!paused_here_ref.current) return;
+        paused_here_ref.current = false;
+        onResume(message.id, message.duration_ms);
+    };
 
     const leave = (run?: () => void) => {
         run?.();
@@ -150,9 +268,13 @@ function MessageSnackbar({ message, onDismiss }: { message: Message; onDismiss: 
             // for whoever needs to tell focus in the message from focus on the page
             data-message=""
             open
-            autoHideDuration={message.duration_ms}
-            // hovering or focusing it pauses the timer; leaving gives it its full time again, not MUI's half
-            resumeHideDuration={message.duration_ms ?? undefined}
+            autoHideDuration={null}
+            onMouseEnter={pause}
+            onMouseLeave={resume}
+            onFocus={pause}
+            onBlur={event => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) resume();
+            }}
             onClose={(event, reason) => {
                 // a click elsewhere on the page does not close it, nor an Escape that closes a list, menu or dialog
                 if (reason === 'clickaway') return;

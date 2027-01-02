@@ -394,6 +394,10 @@ export function storedBuildStatus(input: {
     return input.was_deleted ? { kind: 'brought-back', text: input.stored_text, same } : same ? { kind: 'same' } : { kind: 'newer', text: input.stored_text };
 }
 
+/** The text that another tab saved over this tab's, or null */
+export const newerTextOf = (stored: StoredBuildStatus): string | null =>
+    stored.kind === 'newer' || (stored.kind === 'brought-back' && !stored.same) ? stored.text : null;
+
 /**
  * Decides what to write, the next sync flags, and which message stands from what is stored NOW
  * and what this tab is doing (edit, new name, or nothing such as an event from another tab).
@@ -411,7 +415,7 @@ export function decideBuildSync(state: BuildSyncState, stored: StoredBuildStatus
         return make('text-then-index', saved, { ...deleted, unsaved_edit: action.kind === 'edit' || state.unsaved_edit }, state.last_text !== null ? 'saved-again' : 'none');
     }
 
-    const newer_text = stored.kind === 'newer' || (stored.kind === 'brought-back' && !stored.same) ? stored.text : null;
+    const newer_text = newerTextOf(stored);
     const stored_text = newer_text ?? state.last_text;
     const unsaved_edit = action.kind === 'edit' || (state.unsaved_edit && stored_text !== text);
     const banner = buildSyncBanner(state);
@@ -475,7 +479,19 @@ export const SAVED_AGAIN_MESSAGE = 'This build is saved in this browser again.';
 export const STORAGE_FULL_MESSAGE = "This browser's storage is full, so your latest changes are not saved. Delete builds you no longer need, or save this one to a file.";
 export const NEW_BUILD_ANNOUNCEMENT = 'New build made.';
 export const NEW_BUILD_NOT_SAVED_MESSAGE = 'This browser could not save a new build, so the open one stays. Delete builds you no longer need, or save this one to a file.';
-export const OPENED_BESIDE_MESSAGE = `Opened as a new build. The one before it stays in ${BUILDS_HEADING}.`;
+/** Said of a build that opened where the browser blocks the storage of the site */
+export const NOT_KEPT_MESSAGE = 'This browser does not let the site save, so the build is lost when you close the page, unless you save it to a file.';
+const OPENED_MESSAGE = 'Opened as a new build.';
+export const PREVIOUS_STAYS_MESSAGE = `The one before it stays in ${BUILDS_HEADING}.`;
+export const PREVIOUS_DELETED_MESSAGE = 'The one before it was deleted in another tab.';
+
+/**
+ * Message shown after opening a build beside the open one; never claims a deleted build still stays in Your builds.
+ * `details` are of the new build, so they come before what is said of the one before it.
+ */
+export function openedBesideMessage(previous_stays: boolean, details?: string, notice?: string): string {
+    return [OPENED_MESSAGE, details, previous_stays ? PREVIOUS_STAYS_MESSAGE : PREVIOUS_DELETED_MESSAGE, notice].filter(Boolean).join(' ');
+}
 const OLD_BUILD_CUTOFF = 'before 0.34.0';
 
 /** Why a saved build is not read: its format, or a setting this version removed (`retired`) */

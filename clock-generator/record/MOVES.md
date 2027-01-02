@@ -8,6 +8,26 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Rec summary" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: plan Backward Scheduling with and without output turns (#1797)
+
+Backward Scheduling now plans both with output inserters taking turns and without, offering up to six clocks from each way and each distinct clock once. 26 of the 106 record jobs move: 14 select a clock planned without output turns at the same or fewer wakeups a minute and the same period, verdict and rate, and 12 only list further Backward Scheduling clocks with the same selected clock. No selected clock got worse, and no clock of another strategy moved.
+
+Selected clock, wakeups a minute and period, stable before and after:
+
+- config-ADVANCED_CIRCUIT_230: `backward_scheduling` -> `backward_scheduling_7`, 0 -> 0 wakeups a minute, period 6336 ticks (fewer signals and combinators from planning without output turns)
+- config-ADVANCED_CIRCUIT_240, variants-ADVANCED_CIRCUIT_240_BACKED_UP: `backward_scheduling` -> `backward_scheduling_7`, 0 -> 0 wakeups a minute, period 264 ticks (fewer signals and combinators from planning without output turns)
+- config-IRON_ORE_VOIDER_400_EXACT_SPEED: `backward_scheduling_4` -> `backward_scheduling_10`, 0 -> 0 wakeups a minute, period 144 ticks (fewer signals and combinators from planning without output turns)
+- config-IRON_PLATE_80_CAR_CHEST: `backward_scheduling_2` -> `backward_scheduling_7`, 0 -> 0 wakeups a minute, period 72 ticks (fewer signals and combinators from planning without output turns)
+- config-LDS_240: `backward_scheduling` -> `backward_scheduling_7`, 0 -> 0 wakeups a minute, period 384 ticks (fewer signals and combinators from planning without output turns)
+- config-LITHIUM_PLATE_80_SILO_CHEST: `backward_scheduling` -> `backward_scheduling_8`, 0 -> 0 wakeups a minute, period 1080 ticks (fewer signals and combinators from planning without output turns)
+- config-LOGISTIC_SCIENCE_240_DIRECT_INSERT: `backward_scheduling` -> `backward_scheduling_7`, 0 -> 0 wakeups a minute, period 288 ticks (fewer signals and combinators from planning without output turns)
+- config-MILITARY_SCIENCE_240: `backward_scheduling` -> `backward_scheduling_7`, 90 -> 90 wakeups a minute, period 160 ticks (fewer signals and combinators from planning without output turns)
+- config-PROCESSING_UNIT_80_CIRCUIT_EXPORT, variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP: `backward_scheduling_3` -> `backward_scheduling_7`, 13.636 -> 13.636 wakeups a minute, period 528 ticks (fewer signals and combinators from planning without output turns)
+- config-UTILITY_SCIENCE_320_METERED_TAKERS: `backward_scheduling` -> `backward_scheduling_7`, 564.583 -> 400 wakeups a minute, period 5184 ticks (fewer wakeups from planning without output turns)
+- variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN: `backward_scheduling_6` -> `backward_scheduling_7`, 0 -> 0 wakeups a minute, period 1936 ticks (fewer signals and combinators from planning without output turns)
+- variants-SUPERCAPACITOR_960_11_WITNESS: `backward_scheduling` -> `backward_scheduling_7`, 556.07 -> 535.151 wakeups a minute, period 10648 ticks (fewer wakeups from planning without output turns)
+- Only further clocks of Backward Scheduling in the list, the same selected clock: config-ACCUMULATOR_320, config-AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER, config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY, config-GRENADE_240_FILLS_BELT_EXACTLY, config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, config-IRON_BACTERIA_380_CULTIVATION, config-IRON_ORE_VOIDER_400_OVERBEACONED, config-ROCKET_FUEL_60, variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP, variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS, variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP, variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP
+
 ## perf: pre-shorten clocks and skip composition at zero wakeups (#1721)
 
 Before Coordinated Sources runs, the generator now shortens the enable windows of the best stable clock made so far and defers Coordinated Sources when a checked top-tier clock already has 0 wakeups (still available through `overrides.search_for_fewer_wake_ups` and Search deeper). The displaced-clock step now also runs after the neighbour clocks step so it compares against the final winner on every ranking key. Five record files change against `master`: four select a better clock at 0 wakeups and one omits a non-selected Coordinated Sources clock with more wakeups. No selected clock got worse, and no verdict, proof or rate moved.

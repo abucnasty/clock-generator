@@ -1,14 +1,12 @@
 import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, type Edge, type EdgeProps } from '@xyflow/react';
 import { Box, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import type { FlowTransferAmount } from '../utils/flowReplay';
-import { formatNumberText } from '../utils/numberText';
 import { themeTokens } from '../theme/runtimeTokens';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { attachFlowRoute, flowRoutePath, type FlowRoute } from '../utils/flowRouting';
 import { outputLabelLayout, type FlowOutputItem } from '../utils/flowLabelLayout';
 
-type FlowTransferEdgeData = { amounts?: FlowTransferAmount[]; output_items?: FlowOutputItem[]; label_text?: string; description?: string; flow_route?: FlowRoute };
+type FlowTransferEdgeData = { output_items?: FlowOutputItem[]; label_text?: string; description?: string; flow_route?: FlowRoute };
 
 /** Compact item identities keep labels readable without extending over neighbouring nodes. */
 export function FlowTransferEdge(props: EdgeProps<Edge<FlowTransferEdgeData>>) {
@@ -21,7 +19,7 @@ export function FlowTransferEdge(props: EdgeProps<Edge<FlowTransferEdgeData>>) {
     const output_layout = props.data?.output_items?.length ? outputLabelLayout(props.data.output_items) : null;
     return <>
         <BaseEdge id={props.id} path={path} markerEnd={props.markerEnd} markerStart={props.markerStart} style={props.style} interactionWidth={props.interactionWidth} />
-        {props.data && (props.data.amounts?.length || props.data.output_items?.length || props.data.label_text) ? <>
+        {props.data && (props.data.output_items?.length || props.data.label_text) ? <>
         {route?.label_anchor && <path d={`M${route.label_anchor.x} ${route.label_anchor.y}L${x} ${y}`} fill="none" stroke={props.style?.stroke} strokeWidth={1} pointerEvents="none" />}
         <EdgeLabelRenderer>
             <Box className="nodrag nopan" title={props.data.description} role="note" aria-label={props.data.description}
@@ -34,10 +32,6 @@ export function FlowTransferEdge(props: EdgeProps<Edge<FlowTransferEdgeData>>) {
                         gridTemplateRows: output_layout.rowHeights.map(height => `${height}px`).join(' '),
                         width: output_layout.width, height: output_layout.height, p: `${output_layout.padding}px`, gap: `${output_layout.gap}px` } : {}),
                     bgcolor: tokens.surface.panel, color: tokens.text.primary, borderRadius: 0.5 }}>
-                {props.data.amounts?.map((value, index) => <Box key={index} sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
-                    {value.item && <ItemIcon item={value.item} size={14} titled />}
-                    <Typography variant="caption" sx={{ fontSize: 12, lineHeight: 1.2 }}>{formatNumberText(value.amount, { max_decimals: 2 })}{value.item ? '' : ' items'}</Typography>
-                </Box>)}
                 {props.data.output_items?.map((item, index) => <Box key={index} sx={{ display: 'grid', gridTemplateColumns: '18px minmax(0, 1fr)', alignItems: 'center', gap: '6px', minWidth: 0 }}>
                     <ItemIcon item={item.name} size={18} alt="" />
                     <Typography variant="caption" sx={{ fontSize: 12, lineHeight: '16px', minWidth: 0, overflowWrap: 'anywhere' }}>{item.label}</Typography>

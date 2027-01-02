@@ -61,6 +61,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
     const checking_ref = useRef(checking);
     const pending_focus_ref = useRef<{ target: 'check-only' | 'generate'; before: Element | null } | null>(null);
     useEffect(() => {
+        const clearPending = () => { pending_focus_ref.current = null; };
         const onFocusIn = (event: FocusEvent) => {
             if (pending_focus_ref.current === null) return;
             const target = event.target;
@@ -69,7 +70,13 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
             }
         };
         document.addEventListener('focusin', onFocusIn);
-        return () => document.removeEventListener('focusin', onFocusIn);
+        document.addEventListener('pointerdown', clearPending, true);
+        document.addEventListener('mousedown', clearPending, true);
+        return () => {
+            document.removeEventListener('focusin', onFocusIn);
+            document.removeEventListener('pointerdown', clearPending, true);
+            document.removeEventListener('mousedown', clearPending, true);
+        };
     }, []);
     useEffect(() => {
         const was = checking_ref.current;

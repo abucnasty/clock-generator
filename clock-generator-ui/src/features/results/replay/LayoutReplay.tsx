@@ -8,14 +8,16 @@ import Pause from '@mui/icons-material/Pause';
 import PlayArrow from '@mui/icons-material/PlayArrow';
 import SkipNext from '@mui/icons-material/SkipNext';
 import SkipPrevious from '@mui/icons-material/SkipPrevious';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Config, TimelineRecording } from 'clock-generator/browser';
 import { LayoutEntityPicture } from '@/components/LayoutEntityPicture';
+import { MessageSlot } from '@/components/Messages';
 import { NumberField } from '@/controls/NumberField';
 import { SelectField } from '@/controls/SelectField';
 import { useGameNames } from '@/hooks/useGameNames';
+import { ANNOUNCER_ATTRIBUTE } from '@/utils/announcer';
 import { entityLabelIn } from '@/utils/entityLabel';
-import { adjacentTransfer } from '@/utils/flowReplay';
+import { adjacentTransfer } from '@/utils/recordingIndex';
 import type { BuildPicture } from '@/utils/layoutBuildPicture';
 import { pinnedOf } from '@/utils/layoutClockLayers';
 import { DEFAULT_LOOK, type PictureLook } from '@/utils/layoutLook';
@@ -43,7 +45,7 @@ const FILTER_OPTIONS: readonly { value: ReplayFilter; label: string }[] = [
 ];
 const TARGET_POPUP = '.MuiPopover-root, .MuiMenu-root, .MuiPopper-root, [role="dialog"]:not([data-build-dock]):not([data-replay-fullscreen]), [role="alertdialog"], [role="menu"]';
 const OPEN_POPUP = '[role="dialog"]:not([data-build-dock]):not([data-replay-fullscreen]), [role="alertdialog"], [role="menu"], [role="combobox"][aria-expanded="true"], [aria-haspopup][aria-expanded="true"]';
-const PORTAL_OVERLAY = '.MuiModal-root, .MuiPopover-root, .MuiMenu-root, .MuiPopper-root, .MuiTooltip-popper, [role="dialog"], [role="alertdialog"], [role="menu"], [role="tooltip"]';
+const PORTAL_OVERLAY = `.MuiModal-root, .MuiPopover-root, .MuiMenu-root, .MuiPopper-root, .MuiTooltip-popper, [role="dialog"], [role="alertdialog"], [role="menu"], [role="tooltip"], [${ANNOUNCER_ATTRIBUTE}]`;
 const TRAP_YIELD_OVERLAY = '.MuiModal-root, .MuiPopover-root, .MuiMenu-root, [role="dialog"]:not([data-replay-fullscreen]):not([data-build-dock]), [role="alertdialog"]';
 
 function isVisibleOverlay(el: Element): boolean {
@@ -123,6 +125,7 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
     const [selection, setSelection] = useState<ReadonlySet<string>>(NOTHING);
     const [view, setView] = useState<RouteCamera | null>(null);
     const [fullscreen, setFullscreen] = useState(false);
+    const [reserved_height, setReservedHeight] = useState<number | null>(null);
     const [prev_picture, setPrevPicture] = useState(picture);
     const [prev_active, setPrevActive] = useState(active);
     const [prev_running, setPrevRunning] = useState(running);
@@ -149,6 +152,10 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
     const fullscreen_btn_ref = useRef<HTMLButtonElement | null>(null);
     const opened_by_picture_key_ref = useRef(false);
     const pending_panel_reveal_ref = useRef(false);
+    const click_seq_ref = useRef<{ started_closed: boolean; mouse_down: { target: Element; pointer_id: number } | null }>({
+        started_closed: false,
+        mouse_down: null,
+    });
     const panel_variant = (side_panel || (fullscreen && !narrow)) ? 'side' : narrow ? 'phone' : 'dock';
 
     const selected_key = useMemo(() => {
@@ -244,6 +251,12 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
         setSelection(NOTHING);
         const diagram = to_picture ? root_ref.current?.querySelector<HTMLElement>('[data-route-diagram]') : null;
         (diagram ?? root_ref.current)?.focus({ preventScroll: true });
+    }, []);
+
+    const enterFullscreen = useCallback(() => {
+        const height = root_ref.current?.getBoundingClientRect().height ?? 0;
+        setReservedHeight(height > 0 ? height : null);
+        setFullscreen(true);
     }, []);
 
     const exitFullscreen = useCallback((restore_focus = true) => {
@@ -344,6 +357,56 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
         playback.seek(Math.max(0, Math.min(end_tick, Math.round(next))));
     };
 
+    const blocksFollowUpClick = (detail: number) =>
+        detail >= 2 && click_seq_ref.current.started_closed && selected_key !== null;
+
+    const onPointerDownCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
+        if (event.pointerType !== 'mouse' || event.button !== 0) return;
+        if (blocksFollowUpClick(event.detail)) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+        }
+        click_seq_ref.current.mouse_down = event.target instanceof Element
+            ? { target: event.target, pointer_id: event.pointerId }
+            : null;
+    };
+
+    const onMouseDownCapture = (event: ReactMouseEvent<HTMLDivElement>) => {
+        if (event.button !== 0) return;
+        if (event.detail <= 1) {
+            click_seq_ref.current.started_closed = selected_key === null;
+            return;
+        }
+        if (!blocksFollowUpClick(event.detail)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const pending = click_seq_ref.current.mouse_down;
+        click_seq_ref.current.mouse_down = null;
+        if (pending && pending.target.isConnected && typeof PointerEvent === 'function') {
+            pending.target.dispatchEvent(new PointerEvent('pointercancel', {
+                pointerId: pending.pointer_id,
+                pointerType: 'mouse',
+                bubbles: true,
+            }));
+        }
+    };
+
+    const onPointerUpCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
+        if (event.pointerType !== 'mouse' || event.button !== 0) return;
+        click_seq_ref.current.mouse_down = null;
+        if (blocksFollowUpClick(event.detail)) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    };
+
+    const onMouseClickCapture = (event: ReactMouseEvent<HTMLDivElement>) => {
+        if (event.button !== 0 || !blocksFollowUpClick(event.detail)) return;
+        event.preventDefault();
+        event.stopPropagation();
+    };
+
     const pct = end_tick > 0 ? `${(playback.tick / end_tick) * 100}%` : '0%';
     const tick_width = `calc(${Math.max(4, String(end_tick).length)}ch + 44px)`;
     const notices = [
@@ -364,7 +427,10 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
     const full_phone = fullscreen && narrow;
 
     return (
-        <div ref={trap_host_ref} style={{ display: 'contents' }}>
+        <div
+            ref={trap_host_ref}
+            style={fullscreen && reserved_height !== null ? { display: 'block', height: reserved_height, width: '100%', flexShrink: 0 } : { display: 'contents' }}
+        >
             <FocusTrap open={fullscreen} disableRestoreFocus isEnabled={isTrapEnabled}>
                 <Box ref={root_ref} component="section"
                     role={fullscreen ? 'dialog' : undefined}
@@ -374,6 +440,12 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
                     data-replay-fullscreen={fullscreen ? '' : undefined}
                     tabIndex={-1}
                     onKeyDown={onKeyDown}
+                    onPointerDownCapture={onPointerDownCapture}
+                    onMouseDownCapture={onMouseDownCapture}
+                    onPointerUpCapture={onPointerUpCapture}
+                    onMouseUpCapture={onMouseClickCapture}
+                    onClickCapture={onMouseClickCapture}
+                    onDoubleClickCapture={onMouseClickCapture}
                     sx={{
                         flex: narrow && !fullscreen ? 'none' : 1,
                         minHeight: 0,
@@ -399,6 +471,7 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
                             sx={{ flexWrap: 'wrap', '& .MuiToggleButton-root': { py: 0.15, px: 0.85, fontSize: 11.5, lineHeight: 1.35, textTransform: 'none' } }}>
                             {FILTER_OPTIONS.map(opt => <ToggleButton key={opt.value} value={opt.value}>{opt.label}</ToggleButton>)}
                         </ToggleButtonGroup>
+                        <MessageSlot active={fullscreen} in_bar overlay />
                         <Box sx={{ ml: 'auto', display: 'inline-flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
                             <Button size="small" variant="text" color="inherit" onClick={() => setLegendOpen(true)} data-replay-legend-button=""
                                 sx={{ py: 0.15, px: 0.9, fontSize: 13, textTransform: 'none', fontWeight: 600, color: 'var(--studio-label)' }}>
@@ -409,7 +482,7 @@ export function LayoutReplay({ active, running = false, picture, config, recordi
                                     aria-label={fullscreen ? 'Exit full screen' : 'Full screen'}
                                     aria-pressed={fullscreen}
                                     data-replay-fullscreen-button=""
-                                    onClick={() => { if (fullscreen) exitFullscreen(true); else setFullscreen(true); }}
+                                    onClick={() => { if (fullscreen) exitFullscreen(true); else enterFullscreen(); }}
                                     sx={{ p: 0.5, color: 'var(--studio-label)', '& svg': { fontSize: 17 } }}>
                                     {fullscreen ? <FullscreenExit /> : <Fullscreen />}
                                 </IconButton>

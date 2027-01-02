@@ -1,13 +1,23 @@
-import type { ItemRef, SetpointRate } from 'clock-generator/light';
-import type { SuggestedTarget } from 'clock-generator/browser';
+import { entityLabel, modeledFluidProducts, sameItem, type ItemRef, type SetpointRate } from 'clock-generator/light';
+import type { Config, ImportBuild, SuggestedTarget } from 'clock-generator/browser';
 import { ALL_DECIMALS, copiesText, formatNumberText, formatRateText } from './numberText';
-import { productKindOf } from './fluids';
+import { isFluidSetpoint, productKindOf } from './fluids';
 import { nameInSentence } from './entityLabel';
-import { entityLabel } from 'clock-generator/light';
 import { highestRoundedRate } from './targetRateLimit';
 
 export const FLUID_SETPOINT_CAPTION = 'The clock assumes fluid can always leave the machine.';
 export const MODELED_FLUID_SETPOINT_CAPTION = 'The clock uses fluid made and used over each period.';
+
+/** Caption under the rate field for a fluid setpoint; null when the setpoint is not a fluid. */
+export function fluidSetpointCaption(
+    setpoint: Parameters<typeof isFluidSetpoint>[0],
+    fluid_topology?: Config['fluid_topology'],
+): string | null {
+    if (!isFluidSetpoint(setpoint)) return null;
+    return modeledFluidProducts(fluid_topology).some(entry => sameItem(entry, setpoint.item))
+        ? MODELED_FLUID_SETPOINT_CAPTION
+        : FLUID_SETPOINT_CAPTION;
+}
 
 /** A target output, as the form and the export hold it */
 export interface TargetValues<Rate extends SetpointRate = SetpointRate, Item extends ItemRef | null = ItemRef | null> {
@@ -32,6 +42,24 @@ export function targetToFill(suggestion: SuggestedTarget): TargetValues<number, 
 }
 
 /**
+ * The setpoint and suggestion a fresh paste starts with: null item and rate 1 when the paste has several end products
+ * (the user chooses one) or suggests no target; otherwise the suggested item and its highest rounded rate at `copies`.
+ */
+export function suggestedPasteSetpoint(
+    pasted: Pick<ImportBuild, 'suggested_target' | 'products'>,
+    copies = 1,
+): { setpoint: TargetValues<number>; suggestion: SuggestedTarget | null } {
+    if ((pasted.products?.length ?? 0) > 1 || pasted.suggested_target === null) {
+        return { setpoint: { item: null, items_per_second: 1, copies }, suggestion: null };
+    }
+    const filled = targetToFill(pasted.suggested_target);
+    return {
+        setpoint: { item: filled.item, items_per_second: filled.items_per_second, copies },
+        suggestion: pasted.suggested_target,
+    };
+}
+
+/**
  * The Target Output row of the paste's confirm dialog, with the recipe's name given by `name`: "Target Output: Logistic
  * science pack, up to 22/s, 1 copy"
  */
@@ -47,29 +75,26 @@ export function targetRowLabel(target: TargetValues, name: (item: ItemRef) => st
  */
 export function targetRowCaption(source: SuggestedTarget['source'], belt_limit?: SuggestedTarget['belt_limit'],
     build_limit?: SuggestedTarget['build_limit']): string {
-    const from = source === 'mod' ? 'From the Factorio export' : 'Estimated from the imported machines';
-    const after = source === 'mod' ? 'You can lower the rate after importing.' : 'You can lower the rate in the Setpoint panel after importing.';
+    const from = source === 'mod' ? 'From the Factorio export' : 'Estimated from the machines';
+    const lower = 'You can lower the rate in Setpoint.';
     if (build_limit !== undefined) {
         return build_limit.text !== null
             ? `${from}, lowered to the most the build can hold. ${build_limit.text}`
             : `${from}, lowered to the most the build can hold. The machines make up to `
-                + `${formatNumberText(build_limit.machines_per_second, { max_decimals: TARGET_DECIMALS })}/s. ${after}`;
+                + `${formatNumberText(build_limit.machines_per_second, { max_decimals: TARGET_DECIMALS })}/s. ${lower}`;
     }
     if (belt_limit !== undefined) {
         if (belt_limit.lanes?.length) {
             const lanes = belt_limit.lanes.map(lane => `Lane ${lane.lane} of belt ${lane.belt} carries at most ${formatNumberText(lane.capacity)} a second.`).join(' ');
             return `${from}, lowered to what the output lanes carry. ${lanes} The machines make up to `
-                + `${formatNumberText(belt_limit.machines_per_second, { max_decimals: TARGET_DECIMALS })}/s. ${after}`;
+                + `${formatNumberText(belt_limit.machines_per_second, { max_decimals: TARGET_DECIMALS })}/s. ${lower}`;
         }
-        const lowered = `lowered to what ${entityLabel('belt', belt_limit.belt_id)} carries. The machines make up to `
-            + `${formatNumberText(belt_limit.machines_per_second, { max_decimals: TARGET_DECIMALS })}/s.`;
-        return source === 'mod'
-            ? `From the Factorio export, ${lowered} You can lower the rate after importing.`
-            : `Estimated from the imported machines, ${lowered} You can lower the rate in the Setpoint panel after importing.`;
+        return `${from}, lowered to what ${entityLabel('belt', belt_limit.belt_id)} carries. The machines make up to `
+            + `${formatNumberText(belt_limit.machines_per_second, { max_decimals: TARGET_DECIMALS })}/s. ${lower}`;
     }
     return source === 'mod'
-        ? 'From the Factorio export. This is the maximum output; you can lower the rate after importing.'
-        : 'Estimated maximum output of the imported machines, rounded down. You can lower the rate in the Setpoint panel after importing.';
+        ? 'From the Factorio export. This is the maximum output; you can lower the rate in Setpoint.'
+        : `Estimated maximum output of the machines, rounded down. ${lower}`;
 }
 
 /**
@@ -86,4 +111,4 @@ export function replacesTargetNote(current: TargetValues<SetpointRate, ItemRef>,
     return `${writes ? 'Replaces' : 'Clears'} your current setpoint (${nameInSentence(name(current.item))} at ${rate}).`;
 }
 
-export const NO_TARGET_NOTE = 'Could not tell what the build makes. Set the setpoint after importing.';
+export const NO_TARGET_NOTE = 'Could not tell what the build makes. Choose an item in Setpoint.';

@@ -1,14 +1,12 @@
 // @vitest-environment happy-dom
 import { act, screen, within } from '@testing-library/react';
-import type { Config, TimelineRecording } from 'clock-generator/browser';
+import type { Config } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
 import { show } from '@/test/fixtures';
-import { DEFAULT_INSPECTION } from '@/utils/timelineInspection';
 import type { ClockAlternativeView, FuelViewData } from '@/worker/resultTypes';
 import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
 import { TimingResults } from './TimingResults';
 import { DetailsPanel } from '../details/DetailsPanel';
-import { FlowReplay } from './FlowReplay';
 
 /** Presses the right arrow on the page, which moves the timeline one tick (15 with Shift), as a key press does with a user */
 const pressRight = (shift: boolean) => act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: shift, bubbles: true, cancelable: true })); });
@@ -30,11 +28,6 @@ const config: Config = {
     inserters: [{ ...route, id: 9, quality: 'epic' }, { ...route, prototype: 'fast-inserter', quality: 'rare' }],
 };
 
-const recording: TimelineRecording = {
-    version: 1, mode: 'plan', start_tick: 0, end_tick: 120, window_cycle_ticks: 120, requested_ticks: 120,
-    ticks_before_recording: 0, ticks_per_second: 60, copies: 1, truncated: false, events: [],
-    entities: [{ id: 'inserter:2', type: 'inserter', items: [], signals: [] }],
-};
 const fuel: FuelViewData = {
     plan: {
         window_cycle_ticks: 120, merged_clock_ticks: 600,
@@ -60,12 +53,6 @@ function showTimeline(build: Config = config, changes: Partial<ClockAlternativeV
 }
 
 describe("a run's saved inserters", () => {
-    it('draws the replay node from the saved config', async () => {
-        show(<FlowReplay config={config} recording={recording} tick={0} inspection={{ ...DEFAULT_INSPECTION, view: 'flow' }}
-            cycle_ticks={120} onTick={() => {}} onChange={() => {}} />);
-        expect(pictures((await screen.findByText('Inserter 2')).parentElement!)).toEqual(fast_rare);
-    });
-
     it.each([
         { id: 2, shown: fast_rare },
         { id: 9, shown: assetOf('stack-inserter', 'epic') },

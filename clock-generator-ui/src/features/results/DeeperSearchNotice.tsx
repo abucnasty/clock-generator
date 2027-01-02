@@ -32,6 +32,7 @@ export function DeeperSearchNotice({ kind }: { kind: DeeperSearchNoticeKind }) {
     const message_ref = useRef<HTMLParagraphElement>(null);
     const button_ref = useRef<HTMLButtonElement>(null);
     const note_id = useId();
+    const message_id = useId();
     const loading_reason_id = useId();
 
     // "Always search deeper" starts unticked each time the offer comes back
@@ -51,6 +52,7 @@ export function DeeperSearchNotice({ kind }: { kind: DeeperSearchNoticeKind }) {
     if (kind === 'none') {
         return null;
     }
+    const show_loading_reason = kind === 'offer' && incoming_loading;
     const message = kind === 'offer' ? DEEPER_SEARCH_OFFER
         : kind === 'searching' ? DEEPER_SEARCH_SEARCHING
             : kind === 'searched-kept' ? deeperSearchDoneKept(recommended_label) : deeperSearchDoneOnce(recommended_label);
@@ -62,7 +64,13 @@ export function DeeperSearchNotice({ kind }: { kind: DeeperSearchNoticeKind }) {
             sx={{ mt: 1, maxWidth: '72ch', '& .MuiAlert-message': { overflow: 'visible' } }}
             action={kind === 'offer' || kind === 'searching' ? (
                 // the reason is also the text under the workflow bar's buttons, which describes this one for the keyboard
-                <Tooltip title={incoming_loading ? CHECK_TEXT.loadingBuildTooltip : kind === 'offer' ? blocked_by?.text ?? '' : ''} arrow describeChild>
+                <Tooltip
+                    title={kind === 'searching'
+                        ? DEEPER_SEARCH_SEARCHING
+                        : show_loading_reason
+                            ? CHECK_TEXT.loadingBuildTooltip
+                            : kind === 'offer' ? blocked_by?.text ?? '' : ''}
+                    arrow describeChild>
                     {/* a disabled button fires no events, so the tooltip listens on the wrapper */}
                     <span>
                         <Button
@@ -72,7 +80,11 @@ export function DeeperSearchNotice({ kind }: { kind: DeeperSearchNoticeKind }) {
                             color="inherit"
                             disabled={kind === 'searching' || !can_search_deeper || incoming_loading}
                             onClick={() => onSearchDeeper(keep_on)}
-                            aria-describedby={incoming_loading ? loading_reason_id : kind === 'offer' && blocked_by ? ELEMENT_IDS.blockReason : undefined}
+                            aria-describedby={kind === 'searching'
+                                ? message_id
+                                : show_loading_reason
+                                    ? loading_reason_id
+                                    : kind === 'offer' && blocked_by ? ELEMENT_IDS.blockReason : undefined}
                             sx={{ whiteSpace: 'nowrap' }}
                         >
                             {DEEPER_SEARCH_BUTTON}
@@ -83,8 +95,8 @@ export function DeeperSearchNotice({ kind }: { kind: DeeperSearchNoticeKind }) {
         >
             {/* not a live region of its own: Search deeper puts the focus here, which reads it, and the app's one
                 announcements region says when the run starts and ends */}
-            <Typography ref={message_ref} variant="body2" tabIndex={-1}>{message}</Typography>
-            {incoming_loading && <Box component="span" id={loading_reason_id} sx={VISUALLY_HIDDEN}>{CHECK_TEXT.loadingBuildTooltip}</Box>}
+            <Typography ref={message_ref} id={message_id} variant="body2" tabIndex={-1}>{message}</Typography>
+            {show_loading_reason && <Box component="span" id={loading_reason_id} sx={VISUALLY_HIDDEN}>{CHECK_TEXT.loadingBuildTooltip}</Box>}
             {kind === 'offer' && (
                 <>
                     <FormControlLabel

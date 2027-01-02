@@ -98,7 +98,7 @@ export function periodAtLimit(period: Fraction, limit: number, exact: boolean): 
 }
 
 export function exactCycleLcm(a: number, b: number, rate: Ratio): number {
-    const message = `The number of parts of the period at ${rateText(rate)} items/s exceeds exact precision.`;
+    const message = `The number of output cycles at ${rateText(rate)} items/s exceeds exact precision.`;
     if (![a, b].every(value => Number.isSafeInteger(value) && value > 0)) throw new AssertionError(message);
     const x = BigInt(a), y = BigInt(b);
     return checked(x / gcdBigSigned(x, y) * y, 1n, message).get_numerator;

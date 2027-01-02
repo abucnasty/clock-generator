@@ -1579,7 +1579,7 @@ if (part === 'main') describe('the shared hand of a recycler that places its res
                 inserter.id !== 7 ? [inserter] : ["electronic-circuit", "advanced-circuit"].map((name, index) => ({ ...inserter, id: 7 + index, filters: [fixtureItem(name)] }))) })],
         ] as const)('refuses results that come too slowly for whole hands in Check and in Generate, with %s', async (_name, buildOf) => {
             const build = buildOf(destroying('bulk-inserter', 0.1));
-            const too_slow = "Machine 1 makes some of its results too slowly to fill an inserter's hand in each part of the period. The clock generator cannot clock that yet.";
+            const too_slow = "Machine 1 makes some of its results too slowly to fill an inserter's hand in each output cycle. The clock generator cannot clock that yet.";
             const { checked, preview, plan, stream } = await answersOf(build);
             expect.soft(checked).toStrictEqual({ type: 'validation-failed', requestId: 67, message: too_slow, internal: undefined, diagnostics: undefined });
             expect.soft(preview).toStrictEqual({ type: 'answer', requestId: 69, answer: ratesOf(0.1) });

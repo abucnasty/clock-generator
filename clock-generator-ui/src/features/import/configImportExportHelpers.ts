@@ -13,7 +13,20 @@ import type { PastedBlueprint } from '@/worker/types';
 
 export const SAVED_MESSAGE = 'Build saved to a file.';
 
-export function editedMeanwhileMessage(source: 'file' | 'example'): string {
+/** The open build as it was at a press, to ask of it once the answer is there */
+export interface EditWatch {
+    /** Whether it is saved as its entities */
+    is_layout: boolean;
+    /** Also while a field or an open dialog holds something that is not in the build yet */
+    wasEdited: () => boolean;
+    /** The file or paste is done: what is typed from now on is not looked at */
+    end: () => void;
+}
+
+export function editedMeanwhileMessage(source: 'file' | 'example' | 'blueprint'): string {
+    if (source === 'blueprint') {
+        return 'The blueprint was not opened, because you edited the build while the blueprint was read. Your edit is kept. Paste the blueprint again to open it.';
+    }
     if (source === 'example') {
         return 'The example was not opened, because the build was changed while it was loaded. Open it again.';
     }
@@ -109,8 +122,13 @@ export interface IncomingBuild {
     kind: 'layout' | 'form';
     form: ConfigFormData;
     name: string | null;
+    /** Said when it takes the open build's place */
     message: string;
+    /** What is said of it wherever it opens */
+    details?: string;
     notice?: string;
+    /** Refused, with the page as it was, when the browser has no room to save it */
+    must_be_saved?: boolean;
     /** Runs instead of replacing with `form` when the incoming build takes the open build's place. */
     apply?: () => void;
     /** Runs when Undo takes back this replacement (e.g. restoring the previous research profile after a paste). */
@@ -135,7 +153,9 @@ export interface ConfigImportExportProps {
     /** Receives an incoming build (layout or form) so the shell can keep a touched build open beside it or replace with Undo. */
     onOpenIncoming?: (incoming: IncomingBuild) => boolean | void;
     /** Watches the open build from the choice of a file on: whether it is saved as its entities, and whether it was edited since */
-    watchEdits?: () => { is_layout: boolean; wasEdited: () => boolean };
+    watchEdits?: () => EditWatch;
+    /** Live storage check for whether the open build was deleted in another tab */
+    isOpenBuildDeleted?: () => boolean;
     /** Commits a selected paste as one form edit, preserving retained raw fields and row identity. */
     onApplyPaste: (form: ConfigFormData) => void;
     onReset: () => void;

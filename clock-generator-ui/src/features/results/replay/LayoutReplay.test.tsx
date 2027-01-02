@@ -23,10 +23,14 @@ import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { buildPictureOf, keptPictureOf, type BuildPicture } from '@/utils/layoutBuildPicture';
 import { routeLocatorOf } from '@/utils/layoutRouteCanvas';
 import { nextSubjectOf, panIntoView, routeFitOf } from '@/utils/layoutRouteCamera';
+import { queryRouteScene } from '@/utils/layoutRouteScene';
 import * as client from '@/worker/timelineClient';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { buildExampleLayout, type ExampleAnswers } from '../../../../scripts/example-layout';
 import { TimingResults } from '../timing/TimingResults';
+import { MessageHost, MessageProvider, MessageSlot } from '@/components/Messages';
+import { useNotify } from '@/hooks/useMessages';
+import { ANNOUNCER_ATTRIBUTE } from '@/utils/announcer';
 import { timelineStateLabel } from '../timing/timelinePresentation';
 import { dockPanelScrollTop } from './replayPanelSync';
 import { createLayoutReplayIndex, entityStateAt } from './replayState';
@@ -632,12 +636,12 @@ describe('LayoutReplay in TimingResults', () => {
         expect(document.querySelector('[data-play]')?.textContent).toBe('Pause');
         expect(document.querySelector('[data-on-now]')?.textContent).toContain('Tick 30');
 
-        // Switch between non-replay views (Windows -> Activity -> Flow replay) -> stays playing and keeps tick
-        fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
+        // Switch between non-replay views (Windows -> Item transfers -> Activity) -> stays playing and keeps tick
+        fireEvent.click(screen.getByRole('button', { name: 'Item transfers' }));
         expect(document.querySelector('[data-play]')?.textContent).toBe('Pause');
         expect(document.querySelector('[data-on-now]')?.textContent).toContain('Tick 30');
 
-        fireEvent.click(screen.getByRole('button', { name: 'Flow replay' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
         expect(document.querySelector('[data-play]')?.textContent).toBe('Pause');
         expect(document.querySelector('[data-on-now]')?.textContent).toContain('Tick 30');
 
@@ -1930,6 +1934,167 @@ describe('LayoutReplay in TimingResults', () => {
         expect(document.documentElement.style.overflow).toBe('');
     });
 
+    it('keeps the replay room reserved in the page while full screen is active and releases it on every exit', async () => {
+        installRealRecordingSpy();
+        pageWidth(390, 844);
+        const clock_a = clockOf({ id: 'fs-room' });
+        const view = await openLayoutReplay({ alternatives: [clock_a] });
+
+        const root = document.querySelector<HTMLElement>('[data-layout-replay]')!;
+        const host = root.parentElement!;
+        vi.spyOn(root, 'getBoundingClientRect').mockReturnValue(
+            { x: 0, y: 175, width: 374, height: 607, top: 175, right: 374, bottom: 782, left: 0, toJSON: () => ({}) } as DOMRect,
+        );
+
+        expect(host.style.display).toBe('contents');
+        expect(host.style.height).toBe('');
+
+        // Button enter / exit
+        fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+        expect(host.style.display).toBe('block');
+        expect(host.style.height).toBe('607px');
+        fireEvent.click(screen.getByRole('button', { name: 'Exit full screen' }));
+        expect(host.style.display).toBe('contents');
+        expect(host.style.height).toBe('');
+
+        // Escape exit
+        fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+        expect(host.style.height).toBe('607px');
+        fireEvent.keyDown(root, { key: 'Escape' });
+        expect(host.style.display).toBe('contents');
+        expect(host.style.height).toBe('');
+
+        // New run exit
+        fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+        expect(host.style.height).toBe('607px');
+        view.rerender(<TimingResults active alternatives={[clock_a]} selected_index={0} onSelect={() => {}}
+            recommended_index={0} config={cable_config} build_picture={cable_picture} running details={null} search={null} pending={[]} />);
+        expect(host.style.display).toBe('contents');
+        expect(host.style.height).toBe('');
+
+        // Build change exit
+        view.rerender(<TimingResults active alternatives={[clock_a]} selected_index={0} onSelect={() => {}}
+            recommended_index={0} config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+        expect(host.style.height).toBe('607px');
+        const other_picture = { ...cable_picture };
+        view.rerender(<TimingResults active alternatives={[clock_a]} selected_index={0} onSelect={() => {}}
+            recommended_index={0} config={cable_config} build_picture={other_picture} running={false} details={null} search={null} pending={[]} />);
+        expect(host.style.display).toBe('contents');
+        expect(host.style.height).toBe('');
+
+        view.unmount();
+    });
+
+    it('moves an active message into full screen and back to the header without re-announcing or restarting its timer', async () => {
+        installRealRecordingSpy();
+        pageWidth(390, 844);
+        const clock_a = clockOf({ id: 'fs-msg-handoff' });
+        let notifyFn!: ReturnType<typeof useNotify>;
+        function Trigger() {
+            notifyFn = useNotify();
+            return null;
+        }
+        const view = show(
+            <MessageProvider>
+                <Trigger />
+                <div data-test-header=""><MessageSlot active /></div>
+                <TimingResults active alternatives={[clock_a]} selected_index={0} onSelect={() => {}}
+                    recommended_index={0} config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />
+                <MessageHost />
+            </MessageProvider>,
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Layout replay' }));
+        await waitFor(() => expect(document.querySelector('[data-replay-fullscreen-button]')).not.toBeNull());
+
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const header_slot = document.querySelector<HTMLElement>('[data-test-header]')!;
+        const announcer = () => document.querySelector<HTMLElement>(`[${ANNOUNCER_ATTRIBUTE}]`)!;
+
+        act(() => { notifyFn({ text: 'Copied blueprint.', severity: 'info' }); });
+        expect(header_slot.querySelector('[data-message]')?.textContent).toContain('Copied blueprint.');
+        expect(announcer().textContent).toBe('Copied blueprint.');
+        const first_span = announcer().firstElementChild;
+        expect(first_span).not.toBeNull();
+
+        // Advance 4 s of the 6 s duration, then enter full screen: moves in without re-announcing
+        act(() => { vi.advanceTimersByTime(4000); });
+        fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+        const full_root = document.querySelector<HTMLElement>('[data-replay-fullscreen]')!;
+        expect(header_slot.querySelector('[data-message]')).toBeNull();
+        expect(full_root.querySelector('[data-message]')?.textContent).toContain('Copied blueprint.');
+        expect(announcer().firstElementChild).toBe(first_span);
+
+        // Still visible at 5 s, then moves back to header on exit without re-announcing
+        act(() => { vi.advanceTimersByTime(1000); });
+        expect(full_root.querySelector('[data-message]')?.textContent).toContain('Copied blueprint.');
+        fireEvent.click(screen.getByRole('button', { name: 'Exit full screen' }));
+        expect(header_slot.querySelector('[data-message]')?.textContent).toContain('Copied blueprint.');
+        expect(document.querySelector('[data-layout-replay] [data-message]')).toBeNull();
+        expect(announcer().firstElementChild).toBe(first_span);
+
+        // Expires right at 6 s total (1 s later) — timer never started anew
+        act(() => { vi.advanceTimersByTime(1000); });
+        expect(document.querySelector('[data-message]')).toBeNull();
+        view.unmount();
+    });
+
+    it('shows a message raised during full screen inside full screen and keeps Escape order intact', async () => {
+        installRealRecordingSpy();
+        pageWidth(390, 844);
+        const clock_a = clockOf({ id: 'fs-msg-escape' });
+        let notifyFn!: ReturnType<typeof useNotify>;
+        function Trigger() {
+            notifyFn = useNotify();
+            return null;
+        }
+        const view = show(
+            <MessageProvider>
+                <Trigger />
+                <div data-test-header=""><MessageSlot active /></div>
+                <TimingResults active alternatives={[clock_a]} selected_index={0} onSelect={() => {}}
+                    recommended_index={0} config={cable_config} build_picture={cable_picture} running={false} details={null} search={null} pending={[]} />
+                <MessageHost />
+            </MessageProvider>,
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Layout replay' }));
+        await waitFor(() => expect(document.querySelector('[data-replay-fullscreen-button]')).not.toBeNull());
+
+        const header_slot = document.querySelector<HTMLElement>('[data-test-header]')!;
+        const root = document.querySelector<HTMLElement>('[data-layout-replay]')!;
+        fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+
+        const onUndo = vi.fn();
+        act(() => {
+            notifyFn({ text: 'Opened Copper cable.', severity: 'info', duration_ms: null, action: { label: 'Undo', onClick: onUndo } });
+        });
+        expect(header_slot.querySelector('[data-message]')).toBeNull();
+        expect(root.querySelector('[data-message]')?.textContent).toContain('Opened Copper cable.');
+
+        // Escape closes Legend -> entity panel -> full screen, leaving the Undo message intact until back in header
+        const machine_key = cable_picture.keys.get('machine:1')![0];
+        clickEntity(cable_picture, machine_key);
+        fireEvent.click(screen.getByRole('button', { name: 'Legend' }));
+        const legend = screen.getByRole('dialog', { name: 'Layout replay legend' });
+
+        fireEvent.keyDown(legend, { key: 'Escape' });
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Layout replay legend' })).toBeNull());
+        expect(root.hasAttribute('data-replay-fullscreen')).toBe(true);
+        expect(document.querySelector('[data-replay-panel]')).not.toBeNull();
+        expect(root.querySelector('[data-message]')?.textContent).toContain('Opened Copper cable.');
+
+        fireEvent.keyDown(root, { key: 'Escape' });
+        expect(document.querySelector('[data-replay-panel]')).toBeNull();
+        expect(root.hasAttribute('data-replay-fullscreen')).toBe(true);
+        expect(root.querySelector('[data-message]')?.textContent).toContain('Opened Copper cable.');
+
+        fireEvent.keyDown(root, { key: 'Escape' });
+        expect(root.hasAttribute('data-replay-fullscreen')).toBe(false);
+        expect(header_slot.querySelector('[data-message]')?.textContent).toContain('Opened Copper cable.');
+        expect(onUndo).not.toHaveBeenCalled();
+        view.unmount();
+    });
+
     describe('the view in full screen', () => {
         const PAGE = { width: 900, height: 500 }, FULL = { width: 1100, height: 760 };
         const key = cable_picture.keys.get('machine:1')![0];
@@ -2035,6 +2200,210 @@ describe('LayoutReplay in TimingResults', () => {
             expect(look().view[2]).toBe(before.view[2]);
             toggle('Full screen', FULL);
             expect(look().whole).toBe(true);
+        });
+    });
+
+    describe('double click opening the docked panel', () => {
+        const screenPointOf = (picture: BuildPicture, key: string, size: { width: number; height: number }) => {
+            const item = picture.scene.by_key.get(key)!;
+            const fit = routeFitOf(picture.scene.bounds, size)!;
+            const scale = fit.camera.zoom * LAYOUT_TILE_PX;
+            return {
+                x: ((item.rect.min_x + item.rect.max_x) / 2) * scale + fit.camera.x,
+                y: ((item.rect.min_y + item.rect.max_y) / 2) * scale + fit.camera.y,
+            };
+        };
+
+        const entityAtScreenPoint = (picture: BuildPicture, pt: { x: number; y: number }, size: { width: number; height: number }) => {
+            const fit = routeFitOf(picture.scene.bounds, size)!;
+            const scale = fit.camera.zoom * LAYOUT_TILE_PX;
+            const tile = { x: (pt.x - fit.camera.x) / scale, y: (pt.y - fit.camera.y) / scale };
+            return queryRouteScene(picture.scene, {
+                min_x: tile.x - 1e-6, min_y: tile.y - 1e-6, max_x: tile.x + 1e-6, max_y: tile.y + 1e-6,
+            }).items.at(-1)?.key ?? null;
+        };
+
+        /** Fires the browser mouse click sequence: pointerdown -> mousedown -> pointerup -> mouseup -> click. */
+        const mouseClick = (target: Element, at: { x: number; y: number }, detail: number, pointer_detail = 0) => {
+            const point = { clientX: at.x, clientY: at.y };
+            fireEvent.pointerDown(target, { ...point, button: 0, pointerId: 1, pointerType: 'mouse', detail: pointer_detail });
+            fireEvent.mouseDown(target, { ...point, button: 0, detail });
+            fireEvent.pointerUp(target, { ...point, button: 0, pointerId: 1, pointerType: 'mouse', detail: pointer_detail });
+            fireEvent.mouseUp(target, { ...point, button: 0, detail });
+            fireEvent.click(target, { ...point, button: 0, detail });
+        };
+
+        /** Fires a touch tap: pointerdown -> pointerup, then compatibility mousedown -> mouseup -> click. */
+        const touchTap = (down_target: Element, compat_target: Element, at: { x: number; y: number }, detail: number) => {
+            const point = { clientX: at.x, clientY: at.y };
+            fireEvent.pointerDown(down_target, { ...point, button: 0, pointerId: 2, pointerType: 'touch', detail: 0 });
+            fireEvent.pointerUp(down_target, { ...point, button: 0, pointerId: 2, pointerType: 'touch', detail: 0 });
+            fireEvent.mouseDown(compat_target, { ...point, button: 0, detail });
+            fireEvent.mouseUp(compat_target, { ...point, button: 0, detail });
+            fireEvent.click(compat_target, { ...point, button: 0, detail });
+        };
+
+        it('keeps the first-clicked entity when opening the docked panel scrolls another entity under the pointer', async () => {
+            installRealRecordingSpy();
+            const first_key = cable_picture.keys.get('machine:1')![0];
+
+            pageWidth(1024, 800);
+            const scroll_size = { width: 700, height: 500 };
+            stage_initial_size = scroll_size;
+            const first_pt = screenPointOf(cable_picture, first_key, scroll_size);
+            const other_item = cable_picture.scene.items.find(item => {
+                if (item.key === first_key) return false;
+                const pt = screenPointOf(cable_picture, item.key, scroll_size);
+                return Math.abs(pt.x - first_pt.x) < 12 && Math.abs(pt.y - first_pt.y) >= 24;
+            }) ?? cable_picture.scene.items.find(item => item.key !== first_key)!;
+            const other_pt = screenPointOf(cable_picture, other_item.key, scroll_size);
+            const shift_x = other_pt.x - first_pt.x;
+            const shift_y = other_pt.y - first_pt.y;
+            expect(entityAtScreenPoint(cable_picture, { x: first_pt.x + shift_x, y: first_pt.y + shift_y }, scroll_size)).toBe(other_item.key);
+
+            const view = await openLayoutReplay();
+            const root = document.querySelector<HTMLElement>('[data-layout-replay]')!;
+            const surface = document.querySelector<HTMLElement>('[data-layout-replay] [data-route-surface]')!;
+            let scrolled = false;
+            Object.defineProperty(root, 'clientHeight', { get: () => 298, configurable: true });
+            Object.defineProperty(root, 'scrollHeight', { get: () => (document.querySelector('[data-replay-panel]') ? 514 : 298), configurable: true });
+            vi.spyOn(root, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 464, 700, 298));
+            vi.spyOn(root, 'scrollTo').mockImplementation(() => { scrolled = true; });
+            const origGetRect = HTMLElement.prototype.getBoundingClientRect;
+            vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+                if (this.hasAttribute('data-replay-panel')) return new DOMRect(0, scrolled ? 540 : 754, 700, 224);
+                if (this === surface) return new DOMRect(scrolled ? -shift_x : 0, scrolled ? -shift_y : 0, scroll_size.width, scroll_size.height);
+                return origGetRect.call(this);
+            });
+
+            // Click 1 opens the docked panel on first_key and triggers scroll; Click 2 (Chromium detail=2, pointer detail=0) hits other_item's coordinates.
+            mouseClick(surface, first_pt, 1, 0);
+            expect(scrolled).toBe(true);
+            expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(first_key);
+
+            mouseClick(surface, first_pt, 2, 0);
+            expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(first_key);
+            // Triple click and WebKit pointer detail=2 also stay on first_key.
+            mouseClick(surface, first_pt, 3, 0);
+            expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(first_key);
+            mouseClick(surface, first_pt, 2, 2);
+            expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(first_key);
+            view.unmount();
+        });
+
+        it('keeps the first-clicked entity when opening the docked panel shrinks the stage without scrolling', async () => {
+            installRealRecordingSpy();
+            pageWidth(1024, 900);
+            const tall_size = { width: 700, height: 640 };
+            const short_size = { width: 700, height: 380 };
+            const shrink_pair = cable_picture.scene.items.map(item => {
+                const pt = screenPointOf(cable_picture, item.key, tall_size);
+                const after_key = entityAtScreenPoint(cable_picture, pt, short_size);
+                return after_key !== null && after_key !== item.key ? { key: item.key, after_key, pt } : null;
+            }).find((entry): entry is NonNullable<typeof entry> => entry !== null);
+            expect(shrink_pair).toBeDefined();
+
+            stage_initial_size = tall_size;
+            const view = await openLayoutReplay();
+            const surface = document.querySelector<HTMLElement>('[data-layout-replay] [data-route-surface]')!;
+            mouseClick(surface, shrink_pair!.pt, 1, 0);
+            expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(shrink_pair!.key);
+
+            act(() => emitResize(short_size.width, short_size.height));
+            mouseClick(surface, shrink_pair!.pt, 2, 0);
+            expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(shrink_pair!.key);
+            view.unmount();
+        });
+
+        it('keeps the panel open and tick unchanged when opening the docked panel moves the close button or tick slider under the pointer', async () => {
+            installRealRecordingSpy();
+            const first_key = cable_picture.keys.get('machine:1')![0];
+            pageWidth(1024, 800);
+            stage_initial_size = { width: 900, height: 600 };
+            const view = await openLayoutReplay();
+            const surface = document.querySelector<HTMLElement>('[data-layout-replay] [data-route-surface]')!;
+            const pt = screenPointOf(cable_picture, first_key, { width: 900, height: 600 });
+            mouseClick(surface, pt, 1, 0);
+            expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(first_key);
+
+            const close_btn = screen.getByRole('button', { name: 'Close entity panel' });
+            mouseClick(close_btn, pt, 2, 0);
+            expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(first_key);
+
+            const slider = screen.getByRole('slider', { name: 'Replay tick slider' });
+            vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 120, 18));
+            mouseClick(slider, { x: 60, y: 9 }, 2, 0);
+            expect(slider.getAttribute('aria-valuenow')).toBe('0');
+            expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(first_key);
+            view.unmount();
+        });
+
+        it('keeps quick clicks elsewhere, slow clicks, touch, keyboard, and non-opening double clicks working as before', async () => {
+            installRealRecordingSpy();
+            pageWidth(1024, 800);
+            const size = { width: 900, height: 600 };
+            stage_initial_size = size;
+            const first_key = cable_picture.keys.get('machine:1')![0];
+            const second_key = cable_picture.keys.get('inserter:1')![0];
+            const first_pt = screenPointOf(cable_picture, first_key, size);
+            const second_pt = screenPointOf(cable_picture, second_key, size);
+
+            const view = await openLayoutReplay();
+            const surface = document.querySelector<HTMLElement>('[data-layout-replay] [data-route-surface]')!;
+            const diagram = document.querySelector<HTMLElement>('[data-layout-replay] [data-route-diagram]')!;
+            const step_next = screen.getByRole('button', { name: 'Step forward one tick' });
+            const tickInput = () => document.querySelector<HTMLInputElement>('[data-layout-replay] [data-tick-input]')!;
+
+            // 1. Double-clicking a control when the panel stays closed runs both clicks.
+            mouseClick(step_next, { x: 100, y: 100 }, 1, 0);
+            mouseClick(step_next, { x: 100, y: 100 }, 2, 0);
+            expect(tickInput().value).toBe('2');
+
+            // 2. After opening the panel (and even after a blocked double click), a quick click elsewhere (detail=1) works immediately.
+            mouseClick(surface, first_pt, 1, 0);
+            expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(first_key);
+            mouseClick(surface, first_pt, 2, 0);
+            expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(first_key);
+
+            mouseClick(surface, second_pt, 1, 0);
+            expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(second_key);
+
+            // 3. Double-clicking a control while the panel is already open runs both clicks.
+            mouseClick(step_next, { x: 100, y: 100 }, 1, 0);
+            mouseClick(step_next, { x: 100, y: 100 }, 2, 0);
+            expect(tickInput().value).toBe('4');
+
+            // 4. Two slow clicks at one place (both detail=1): second click closes the panel.
+            mouseClick(screen.getByRole('button', { name: 'Close entity panel' }), first_pt, 1, 0);
+            expect(document.querySelector('[data-replay-panel]')).toBeNull();
+            mouseClick(surface, first_pt, 1, 0);
+            expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(first_key);
+            mouseClick(screen.getByRole('button', { name: 'Close entity panel' }), first_pt, 1, 0);
+            expect(document.querySelector('[data-replay-panel]')).toBeNull();
+
+            // 5. Touch: tap 1 opens on pointerup before compatibility mousedown(d=1), so tap 2 acts as in master.
+            touchTap(surface, surface, first_pt, 1);
+            expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(first_key);
+            touchTap(surface, surface, second_pt, 2);
+            expect(document.querySelector('[data-replay-panel]')?.getAttribute('data-replay-panel-entity')).toBe(second_key);
+            const close_touch = screen.getByRole('button', { name: 'Close entity panel' });
+            touchTap(close_touch, close_touch, first_pt, 2);
+            expect(document.querySelector('[data-replay-panel]')).toBeNull();
+
+            // 6. Keyboard: Enter on picture opens panel; Enter/Space on Close button (click detail=0) closes it.
+            act(() => { diagram.focus(); });
+            fireEvent.keyDown(diagram, { key: 'PageDown' });
+            fireEvent.keyDown(diagram, { key: 'Enter' });
+            expect(document.querySelector('[data-replay-panel]')).not.toBeNull();
+            fireEvent.click(screen.getByRole('button', { name: 'Close entity panel' }), { detail: 0 });
+            expect(document.querySelector('[data-replay-panel]')).toBeNull();
+
+            // 7. Single mouse click on the replay tick slider still seeks normally.
+            const slider = screen.getByRole('slider', { name: 'Replay tick slider' });
+            vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 120, 18));
+            mouseClick(slider, { x: 60, y: 9 }, 1, 0);
+            expect(slider.getAttribute('aria-valuenow')).toBe('60');
+            view.unmount();
         });
     });
 });

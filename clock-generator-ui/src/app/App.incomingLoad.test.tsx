@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import grenadeSample from 'clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
 import App from './App';
-import { MessageProvider } from '@/components/Messages';
+import { MessageHost, MessageProvider } from '@/components/Messages';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { core_assets } from '@/test/coreWasm';
 import { belt, build, infinityChest, inserter, machine } from '@/test/fixtures';
@@ -17,13 +17,13 @@ import { ANNOUNCER_ATTRIBUTE } from '@/utils/announcer';
 import { buildKey, LEGACY_BUILD_KEY, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { CHECK_TEXT } from '@/utils/checkThenGenerate';
 import { parseFormConfig } from '@/utils/configForm/formConfig';
-import { DEEPER_SEARCH_BUTTON } from '@/utils/deeperSearch';
+import { DEEPER_SEARCH_BUTTON, DEEPER_SEARCH_SEARCHING } from '@/utils/deeperSearch';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { LOADING_INDICATOR_DELAY_MS } from '@/utils/incomingBuildLoad';
-import { STALE_GENERATE_AGAIN } from '@/utils/resultsStaleness';
+import { configKeyOf, STALE_GENERATE_AGAIN } from '@/utils/resultsStaleness';
 import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
-import type { EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
+import type { EngineAnswers, EngineQuery, RepeatedUnitsRecovery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
 vi.setConfig({ testTimeout: 30_000 });
 const { build: cableBuild, text: cable_text } = cableLayout(engine);
@@ -40,6 +40,7 @@ const VALIDATION: ConfigValidation = {
 
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 let queryGate: ((query: EngineQuery) => Promise<void> | void) | undefined;
+let validateHandler: ((message: Extract<WorkerRequest, { type: 'validate' }>, send: (data: WorkerResponse) => void) => void) | undefined;
 let validateGate: (() => Promise<void> | void) | undefined;
 let planHandler: ((send: (data: WorkerResponse) => void, message: Extract<WorkerRequest, { type: 'plan' }>) => void) | undefined;
 const validate_calls: string[] = [];
@@ -63,12 +64,11 @@ vi.mock('@/worker/engineClient', () => ({
         if (
             query.kind === 'lookups'
             || query.kind === 'layout-read'
-            || query.kind === 'pasted-blueprint'
-            || query.kind === 'stored-blueprint'
-            || query.kind === 'layout-of-paste'
+            || query.kind === 'layout-paste'
             || query.kind === 'inserter-coverage'
             || query.kind === 'target-rate-max'
             || query.kind === 'machine-facts'
+            || query.kind === 'repeated-unit-conversion'
         ) {
             return queryWorker(query);
         }
@@ -88,9 +88,13 @@ vi.mock('@/worker/engineClient', () => ({
                 if (message.type === 'initialize') send({ type: 'initialized' });
                 if (message.type === 'validate') {
                     validate_calls.push(message.config.setpoint.item.name);
-                    void Promise.resolve(validateGate?.()).then(() => {
-                        send({ type: 'validated', requestId: message.requestId, validation: VALIDATION });
-                    });
+                    if (validateHandler) {
+                        validateHandler(message, send);
+                    } else {
+                        void Promise.resolve(validateGate?.()).then(() => {
+                            send({ type: 'validated', requestId: message.requestId, validation: VALIDATION });
+                        });
+                    }
                 }
                 if (message.type === 'plan') {
                     plan_calls.push(message.config.setpoint.item.name);
@@ -353,12 +357,12 @@ describe('incoming build loading disables Generate and Check only with a shared 
         expect(header().queryByRole('status')).toBeNull();
 
         // 2. Paste from Factorio: a pending clipboard permission prompt (readText unresolved) leaves the open build usable with no loading status;
-        //    once the text arrives, Generate and Check only disable while the blueprint is read until the confirm dialog opens.
+        //    once the text arrives, Generate and Check only disable while the blueprint is read until it opens.
         let releaseClip!: (text: string) => void;
         vi.spyOn(navigator.clipboard, 'readText').mockImplementation(() => new Promise<string>(r => { releaseClip = r; }));
         let releasePasteWorker: (() => void) | null = null;
         queryGate = async (q) => {
-            if (q.kind === 'pasted-blueprint') await new Promise<void>(r => { releasePasteWorker = r; });
+            if (q.kind === 'layout-paste') await new Promise<void>(r => { releasePasteWorker = r; });
         };
 
         await click(header().getByText('Paste from Factorio', { selector: 'button' }));
@@ -386,13 +390,13 @@ describe('incoming build loading disables Generate and Check only with a shared 
         expect(header().queryByRole('status')).toBeNull();
         expect(document.querySelector(`[${ANNOUNCER_ATTRIBUTE}]`)?.textContent).toBe(CHECK_TEXT.loadingBuild);
 
-        // Once confirm dialog opens, loading ends; cancelling brings buttons back cleanly
+        // Loading ends with the opened build, and the buttons come back for it
         vi.useRealTimers();
         queryGate = undefined;
         await act(async () => { releasePasteWorker!(); });
-        const confirm_dlg = await screen.findByRole('dialog');
-        await click(within(confirm_dlg).getByRole('button', { name: 'Cancel' }));
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
+        await waitFor(() => expect(document.querySelector('[data-layout-editor]')).not.toBeNull(), SLOW);
+        await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
+        expect(screen.queryByRole('dialog')).toBeNull();
         expect(genBtn().disabled).toBe(false);
         expect(checkBtn().disabled).toBe(false);
     });
@@ -452,28 +456,7 @@ describe('incoming build loading disables Generate and Check only with a shared 
         await click(within(paste_dlg).getByRole('button', { name: 'Cancel' }));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
 
-        // 5. stopImport during stored-blueprint wait restores buttons when dialog input changes
-        vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
-        let releaseStored: (() => void) | null = null;
-        queryGate = async (q) => {
-            if (q.kind === 'stored-blueprint') await new Promise<void>(r => { releaseStored = r; });
-        };
-        await click(header().getByText('Paste from Factorio', { selector: 'button' }));
-        const confirm_dlg = await screen.findByRole('dialog');
-        const import_btn = within(confirm_dlg).getByRole('button', { name: 'Import Selected' }) as HTMLButtonElement;
-        await waitFor(() => expect(import_btn.disabled).toBe(false), SLOW);
-        await click(import_btn);
-        await waitFor(() => expect(releaseStored).toBeTypeOf('function'), SLOW);
-        expect(genBtn().disabled).toBe(true);
-
-        // Editing a field inside the confirm dialog fires onChange -> stopImport() -> buttons come back
-        const rate_input = within(confirm_dlg).getByLabelText(/Items per Second/i);
-        await act(async () => { fireEvent.change(rate_input, { target: { value: '12' } }); });
-        await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
-        await click(within(confirm_dlg).getByRole('button', { name: 'Cancel' }));
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
-
-        // 6. Switching saved builds via BuildSwitcher disables Generate while saved-config is checked, then restores it
+        // 5. Switching saved builds via BuildSwitcher disables Generate while saved-config is checked, then restores it
         queryGate = undefined;
         const active_id = sessionStorage.getItem(TAB_BUILD_KEY)!;
         const other_id = 'other-saved-build';
@@ -859,7 +842,7 @@ describe('incoming build loading disables Generate and Check only with a shared 
             let blueprint_asked = false;
             queryGate = async (q) => {
                 if (q.kind === 'saved-config') await new Promise<void>(r => { releaseSavedCheck = r; });
-                if (q.kind === 'pasted-blueprint') blueprint_asked = true;
+                if (q.kind === 'layout-paste') blueprint_asked = true;
             };
 
             await click(header().getByText('Paste from Factorio', { selector: 'button' }));
@@ -905,7 +888,7 @@ describe('incoming build loading disables Generate and Check only with a shared 
             let blueprint_asked = false;
             queryGate = async (q) => {
                 if (q.kind === 'saved-config') await new Promise<void>(r => { releaseSavedCheck = r; });
-                if (q.kind === 'pasted-blueprint') blueprint_asked = true;
+                if (q.kind === 'layout-paste') blueprint_asked = true;
             };
 
             await click(header().getByText('Paste from Factorio', { selector: 'button' }));
@@ -953,7 +936,7 @@ describe('incoming build loading disables Generate and Check only with a shared 
             let blueprint_asked = false;
             queryGate = async (q) => {
                 if (q.kind === 'saved-config') await new Promise<void>(r => { releaseSavedCheck = r; });
-                if (q.kind === 'pasted-blueprint') blueprint_asked = true;
+                if (q.kind === 'layout-paste') blueprint_asked = true;
             };
 
             await click(header().getByText('Paste from Factorio', { selector: 'button' }));
@@ -976,29 +959,86 @@ describe('incoming build loading disables Generate and Check only with a shared 
             localStorage.clear();
             sessionStorage.clear();
         }
+    });
 
-        // 4. Already-open confirm dialog stays open while a saved-build switch starts (as on master)
-        {
-            const other_id = await seedTwoBuilds();
-            vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(cable_text);
+    it('cancelling Paste while a post-conversion check is running preserves the announcement and jump to a failed check', async () => {
+        // Two identical independent iron-gear-wheel copies on separate belts/chests so repeated-unit-conversion finds 2 copies
+        const two_copies = build({
+            setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 4, copies: 1 },
+            machines: [machine(1), machine(2)],
+            belts: [belt(1), belt(2)],
+            chests: [infinityChest(1), infinityChest(2)],
+            inserters: [
+                inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }),
+                inserter(2, { source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } }),
+                inserter(3, { source: { type: 'belt', id: 2 }, sink: { type: 'machine', id: 2 } }),
+                inserter(4, { source: { type: 'machine', id: 2 }, sink: { type: 'chest', id: 2 } }),
+            ],
+        });
+        const id = 'two-copies';
+        const saved_text = serializeConfig(two_copies);
+        localStorage.setItem(buildKey(id), saved_text);
+        localStorage.setItem(LIBRARY_KEY, JSON.stringify({
+            version: 1,
+            builds: [{ id, name: 'Two copies', item: itemRef('iron-gear-wheel'), createdAt: 1, openedAt: 1 }],
+        }));
+        sessionStorage.setItem(TAB_BUILD_KEY, id);
+
+        let releasePostCheck: (() => void) | null = null;
+        let check_count = 0;
+        validateHandler = (message, send) => {
+            check_count++;
+            if (check_count === 1) {
+                const recovery: RepeatedUnitsRecovery = {
+                    kind: 'repeated-units',
+                    sourceConfigKey: configKeyOf(message.config),
+                    detectedCopies: 2,
+                    configuredCopies: 1,
+                    units: [{ machine_ids: [1] }, { machine_ids: [2] }],
+                    conversion: { kind: 'available', multiplicity: 2, copies: 2 },
+                };
+                send({ type: 'validation-failed', requestId: message.requestId, message: 'Too many entities', recovery });
+                return;
+            }
+            // Hold the post-conversion check until Paste has been opened and cancelled
+            releasePostCheck = () => send({ type: 'validation-failed', requestId: message.requestId, message: 'Post-conversion check failed' });
+        };
+
+        try {
+            render(<MessageProvider><MessageHost /><App /></MessageProvider>);
+            await waitFor(() => expect(header().queryByText('Generate', { selector: 'button' })).not.toBeNull(), SLOW);
+            await waitFor(() => expect((document.getElementById('target-item') as HTMLInputElement)?.value).toMatch(/iron gear/i), SLOW);
+            await waitFor(() => expect(checkBtn().disabled).toBe(false), SLOW);
+
+            await click(checkBtn());
+            const convert_btn = await screen.findByRole('button', { name: /Use 1 machine × 2 copies/i }, SLOW);
+            await click(convert_btn);
+
+            // Wait for the conversion to commit and start its post-conversion check
+            await waitFor(() => expect(releasePostCheck).not.toBeNull(), SLOW);
+
+            // Open Paste from Factorio while the post-conversion check is running, then cancel it
+            vi.spyOn(navigator.clipboard, 'readText').mockRejectedValue(new DOMException('denied', 'NotAllowedError'));
             await click(header().getByText('Paste from Factorio', { selector: 'button' }));
-            await screen.findByRole('dialog');
-
-            let releaseSavedCheck: (() => void) | null = null;
-            queryGate = async (q) => {
-                if (q.kind === 'saved-config') await new Promise<void>(r => { releaseSavedCheck = r; });
-            };
-            await click(header().getByRole('button', { name: /Your builds:|Iron gear/i, hidden: true }));
-            await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Other build'));
-            await waitFor(() => expect(releaseSavedCheck).toBeTypeOf('function'), SLOW);
-            expect(screen.getByRole('button', { name: 'Import Selected' })).not.toBeNull();
-            expect(genBtn().disabled).toBe(true);
-
-            queryGate = undefined;
-            await act(async () => { releaseSavedCheck!(); });
-            await waitFor(() => expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe(other_id), SLOW);
+            const paste_dialog = await screen.findByRole('dialog', {}, SLOW);
+            await click(within(paste_dialog).getByRole('button', { name: 'Cancel' }));
             await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
-            expect(genBtn().disabled).toBe(false);
+
+            // Resolve the post-conversion check as invalid
+            await act(async () => { releasePostCheck!(); });
+
+            // The conversion's completion announcement and jump to the failed check must still fire
+            await waitFor(() => {
+                const announcer = document.querySelector(`[${ANNOUNCER_ATTRIBUTE}]`);
+                expect(announcer?.textContent).toContain('The check failed. Review the reason in Configure.');
+            }, SLOW);
+            await waitFor(() => {
+                const panel = document.getElementById('build-validation');
+                expect(panel).not.toBeNull();
+                expect(document.activeElement).toBe(panel);
+            }, SLOW);
+        } finally {
+            validateHandler = undefined;
         }
     });
 
@@ -1054,6 +1094,58 @@ describe('incoming build loading disables Generate and Check only with a shared 
         await act(async () => { load_two.release(gear_sample); });
         await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
         expect(document.activeElement).toBe(results_btn);
+    });
+
+    it('does not jump focus to Generate or Check only when the user presses elsewhere during a load', async () => {
+        saveGearBuild();
+        await mountApp();
+
+        // 1. After Cancel during a load, a pointer press on non-focusable page text (or a button in Safari) counts as moved on
+        await click(genBtn());
+        const cancel_btn = await header().findByRole('button', { name: CHECK_TEXT.cancel }, SLOW);
+        act(() => { cancel_btn.focus(); });
+        expect(document.activeElement).toBe(cancel_btn);
+
+        const load_one = await startHeldFileLoad();
+        await click(cancel_btn);
+        expect(genBtn().disabled).toBe(true);
+        expect(document.activeElement).toBe(document.body);
+
+        const page_text = document.querySelector('main')!;
+        act(() => {
+            fireEvent.pointerDown(page_text);
+            fireEvent.mouseDown(page_text);
+            fireEvent.click(page_text);
+        });
+        expect(document.activeElement).toBe(document.body);
+
+        await act(async () => { load_one.release(gear_sample); });
+        await waitFor(() => expect(genBtn().disabled).toBe(false), SLOW);
+        expect(document.activeElement).toBe(document.body);
+
+        // 2. Same when Check only finishes during a load and the user clicks elsewhere before it ends
+        let releaseValidate!: () => void;
+        validateGate = () => new Promise<void>(resolve => { releaseValidate = resolve; });
+        const check_btn = checkBtn();
+        await click(check_btn);
+        await waitFor(() => expect(releaseValidate).toBeTypeOf('function'), SLOW);
+        expect(document.activeElement).toBe(document.body);
+
+        const load_two = await startHeldFileLoad();
+        await act(async () => { releaseValidate(); });
+        await waitFor(() => expect(check_btn.textContent).toBe(CHECK_TEXT.checkOnly), SLOW);
+        expect(check_btn.disabled).toBe(true);
+
+        act(() => {
+            fireEvent.pointerDown(page_text);
+            fireEvent.mouseDown(page_text);
+            fireEvent.click(page_text);
+        });
+        expect(document.activeElement).toBe(document.body);
+
+        await act(async () => { load_two.release(gear_sample); });
+        await waitFor(() => expect(check_btn.disabled).toBe(false), SLOW);
+        expect(document.activeElement).toBe(document.body);
     });
 
     it('returns focus to Check only when its check finishes during a load once Check only is enabled, unless the user moved focus meanwhile', async () => {
@@ -1262,17 +1354,17 @@ describe('incoming build loading disables Generate and Check only with a shared 
         await mountApp();
         await click(genBtn());
 
-        const hasLoadingTooltip = () => screen.queryAllByRole('tooltip').some(el => el.textContent === CHECK_TEXT.loadingBuildTooltip);
-        const expectTooltip = (button: HTMLButtonElement) => {
+        const hasTooltip = (text: string) => screen.queryAllByRole('tooltip').some(el => el.textContent === text);
+        const expectTooltip = (button: HTMLButtonElement, text: string = CHECK_TEXT.loadingBuildTooltip) => {
             vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
             try {
                 act(() => { fireEvent.mouseOver(button.parentElement!); });
                 act(() => { vi.advanceTimersByTime(300); });
-                expect(hasLoadingTooltip()).toBe(true);
+                expect(hasTooltip(text)).toBe(true);
                 act(() => { fireEvent.mouseLeave(button.parentElement!); });
                 act(() => { vi.advanceTimersByTime(300); });
                 act(() => { vi.advanceTimersByTime(300); });
-                expect(hasLoadingTooltip()).toBe(false);
+                expect(hasTooltip(text)).toBe(false);
             } finally {
                 vi.useRealTimers();
             }
@@ -1314,7 +1406,7 @@ describe('incoming build loading disables Generate and Check only with a shared 
         await waitFor(() => expect(stale_generate.disabled).toBe(false), SLOW);
         expect(describedText(stale_generate)).not.toContain(CHECK_TEXT.loadingBuildTooltip);
 
-        // 3. Active deeper search (kind === 'searching'): Search deeper still explains the incoming load
+        // 3. Active deeper search (kind === 'searching'): the search alone keeps Search deeper off, so it names the search, not the load
         await click(header().getByRole('button', { name: 'Configure' }));
         await act(async () => {
             fireEvent.change(copies, { target: { value: '1' } });
@@ -1322,7 +1414,24 @@ describe('incoming build loading disables Generate and Check only with a shared 
         });
         await click(header().getByRole('button', { name: 'Results' }));
         const search_offer = await screen.findByRole('button', { name: DEEPER_SEARCH_BUTTON }, SLOW) as HTMLButtonElement;
-        planHandler = undefined;
+        let finishDeeperSearch!: () => void;
+        planHandler = (send, message) => {
+            finishDeeperSearch = () => {
+                send({
+                    type: 'planned',
+                    runId: message.runId,
+                    primarySignature: 'primary',
+                    context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 },
+                    assumptions: { startDependenceRequested: false },
+                    tasks: [],
+                });
+                send({
+                    type: 'primary-completed',
+                    runId: message.runId,
+                    primary: { signature: 'primary', alternatives: [stable_zero] },
+                });
+            };
+        };
         await click(search_offer);
         const search_running = await waitFor(() => {
             const btn = screen.getByRole('button', { name: DEEPER_SEARCH_BUTTON }) as HTMLButtonElement;
@@ -1332,10 +1441,29 @@ describe('incoming build loading disables Generate and Check only with a shared 
 
         const load_searching = await startHeldFileLoad('broken.json');
         expect(search_running.disabled).toBe(true);
-        expect(describedText(search_running)).toContain(CHECK_TEXT.loadingBuildTooltip);
-        expectTooltip(search_running);
+        expect(describedText(search_running)).toContain(DEEPER_SEARCH_SEARCHING);
+        expect(describedText(search_running)).not.toContain(CHECK_TEXT.loadingBuildTooltip);
+        expect(search_running.closest('[role="note"]')!.textContent).not.toContain(CHECK_TEXT.loadingBuildTooltip);
+        expectTooltip(search_running, DEEPER_SEARCH_SEARCHING);
 
         await act(async () => { load_searching.reject(new Error('read failed')); });
-        await waitFor(() => expect(describedText(search_running)).not.toContain(CHECK_TEXT.loadingBuildTooltip), SLOW);
+        await waitFor(() => expect(describedText(checkBtn())).not.toContain(CHECK_TEXT.loadingBuildTooltip), SLOW);
+        expect(describedText(search_running)).toContain(DEEPER_SEARCH_SEARCHING);
+
+        // 4. Finished deeper search (kind === 'searched-once'): no button, so no hidden loading reason text in the notice
+        await act(async () => { finishDeeperSearch(); });
+        await waitFor(() => expect(screen.queryByRole('button', { name: DEEPER_SEARCH_BUTTON })).toBeNull(), SLOW);
+        const finished_note = await waitFor(() => {
+            const note = screen.getAllByRole('note').find(el => /Searched deeper/i.test(el.textContent ?? ''));
+            expect(note).toBeDefined();
+            return note!;
+        }, SLOW);
+
+        const load_finished = await startHeldFileLoad('broken.json');
+        expect(within(finished_note).queryByRole('button', { name: DEEPER_SEARCH_BUTTON })).toBeNull();
+        expect(finished_note.textContent).not.toContain(CHECK_TEXT.loadingBuildTooltip);
+
+        await act(async () => { load_finished.reject(new Error('read failed')); });
+        await waitFor(() => expect(describedText(checkBtn())).not.toContain(CHECK_TEXT.loadingBuildTooltip), SLOW);
     });
 });

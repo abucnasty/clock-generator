@@ -48,12 +48,12 @@ One word per idea in every string a user reads. The terms, what they mean and th
 ## Pasting a blueprint
 
 [ConfigImportExport](src/features/import/ConfigImportExport.tsx) (under [src/features/import](src/features/import/index.ts))
-handles files, examples and clipboard input, while [useImportSession](src/components/questions/useImportSession.ts)
-tracks questions and [useImportPreviewState](src/features/import/preview/useImportPreviewState.ts) owns preview state.
-It sends pasted text that is not JSON to the simulation worker as the query `pasted-blueprint`, which runs the engine's
-[importBlueprint](../clock-generator/src/import/index.ts). The answer is a problem, or the build with its questions. The
-dialog asks again after each answer, each change of the setpoint's item or copies, each pick of a section and each
-change of the research profile. Two more queries serve the research line under the setpoint: `apply-research` puts
+handles files, examples and clipboard input. It sends pasted text that is not JSON to the simulation worker as the query
+`layout-paste`. The worker runs the engine's [importBlueprint](../clock-generator/src/import/index.ts), suggests a setpoint,
+and makes a build of the Layout view from the same text. The answer is a problem, or that build with its rows and questions.
+The newest press counts, and an edit made while the worker reads is kept: then the blueprint does not open.
+[useBuildEntryWiring](src/app/useBuildEntryWiring.ts) decides if the build takes the place of the open one or opens beside it.
+Two more queries serve the research line under the setpoint: `apply-research` puts
 another research profile on a build, from the base that its `research` block holds, and `research-differences` finds
 the values that were changed by hand since. The words of the path are in
 [src/utils/blueprintPaste.ts](src/utils/blueprintPaste.ts) and [src/utils/wayIn.ts](src/utils/wayIn.ts).
@@ -88,10 +88,9 @@ other features may import only those under `direct_import` past the feature's en
   The [table](src/features/results/table/clockTable.ts) groups visible rows and preserves comparison order.
   [Kept results](src/features/results/storage/keptResults.ts) defines the stored format and eviction rules.
 
-Replay ([FlowReplay.tsx](src/features/results/timing/FlowReplay.tsx)) uses the configuration saved with the generated
-results. Node values describe one modeled copy, and transfer quantities belong to their recorded tick. The diagram is
-schematic: it does not simulate physical belt positions or inserter-arm motion. Preserve these distinctions when changing
-labels or animation.
+Layout replay ([LayoutReplay.tsx](src/features/results/replay/LayoutReplay.tsx)) draws recorded activity on the build's
+layout picture. Values describe one modelled copy, and arm turns come from recorded pickups and drops rather than
+simulated belt positions. Preserve these distinctions when changing labels or animation.
 
 ### Keyboard and colour checks
 

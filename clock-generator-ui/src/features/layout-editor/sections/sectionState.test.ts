@@ -21,6 +21,7 @@ import {
     sectionAccessibleSuffix,
     sectionIndexOf,
     sectionOptionLabel,
+    sectionScopeOf,
 } from './sectionState';
 
 const factorio_data = JSON.parse(dataJson) as FactorioData;
@@ -468,5 +469,21 @@ describe('copiesCountHint', () => {
         expect(three_after_seen.facts.chosen?.entities).toContain(1);
         expect(three_after_seen.facts.chosen?.entities).not.toContain(4);
         expect(three_after_seen.facts.chosen?.product).toEqual(gear);
+
+        // sectionScopeOf keeps whole-build product choices on 'whole' and section-scoped ones on their stored scope
+        expect(sectionScopeOf(two_seen.facts)).toEqual({ kind: 'whole' });
+        expect(sectionScopeOf(three_seen.facts)).toEqual({ kind: 'partial', entities: [1, 4] });
+
+        // Even when a read drops chosen.product while stored_product stays (section narrowed to one product), add actions stay off
+        const dropped_product_facts: BuildFacts = {
+            ...three_seen.facts,
+            chosen: three_seen.facts.chosen === null ? null : {
+                sections: three_seen.facts.chosen.sections,
+                entities: three_seen.facts.chosen.entities,
+                lanes: three_seen.facts.chosen.lanes,
+            },
+        };
+        expect(connectedOutsideOf(dropped_product_facts)).toEqual([]);
+        expect(sectionIndexOf(three_seen.entities, dropped_product_facts).infoOf(three_cable).can_add).toBe(false);
     });
 });
