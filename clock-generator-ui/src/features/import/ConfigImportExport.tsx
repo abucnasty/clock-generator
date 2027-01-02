@@ -483,6 +483,7 @@ export function ConfigImportExport({
                 error_id_ref.current = notify({ severity: 'error', text: example ? exampleOpenProblem(error) : openFileProblem(error) });
             }
         } finally {
+            watch?.end();
             if (request === entry_request_ref.current) pending_entry_ref.current = false;
             endLoad();
         }
@@ -521,7 +522,7 @@ export function ConfigImportExport({
                 pending_entry_ref.current = false;
                 showPastePrompt(PASTE_PROMPTS.unreadable);
             },
-        );
+        ).finally(() => watch?.end());
     }, [beginEntry, watchEdits, entry_load, startPaste, showPastePrompt]);
 
     // a paste into the dialog's box, or Continue: a press of its own each time, so the newest text wins
@@ -537,6 +538,7 @@ export function ConfigImportExport({
             if (prompt) showPastePrompt(prompt);
             else setPasteDialog(null);
         } finally {
+            watch?.end();
             if (request === entry_request_ref.current) pending_entry_ref.current = false;
             endLoad();
         }

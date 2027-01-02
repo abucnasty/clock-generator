@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 import type { ItemRef } from 'clock-generator/light';
 import type { BuildView } from '@/components/BuildPanel';
 import { useBuildLibrary } from '@/features/configuration';
@@ -10,7 +10,7 @@ import { NEW_BUILD_NOT_SAVED_MESSAGE, NOT_KEPT_MESSAGE, openedBesideMessage } fr
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import { NO_ROWS_KEY } from '@/utils/configForm/layoutForm';
 import { UNDO_EMPTY_LAYOUT_MESSAGE } from '@/utils/undoSnapshot';
-import { unfinishedText } from '@/utils/unfinishedText';
+import { watchUnfinishedText } from '@/utils/unfinishedText';
 
 type BuildLibrary = Parameters<typeof useBuildLibrary>[0]['library'];
 
@@ -132,10 +132,12 @@ export function useBuildEntryWiring({
     }, [resetForReplacement, clearForBuildChange]);
 
     // whether the build was edited or renamed since; a file that is still being read does not go over such an edit
-    const [unfinished] = useState(unfinishedText);
-    useEffect(() => unfinished.listen(), [unfinished]);
+    // one file, example or paste is on its way at a time: the next one ends the watch before
+    const unfinished_ref = useRef<ReturnType<typeof watchUnfinishedText> | null>(null);
+    useEffect(() => () => unfinished_ref.current?.end(), []);
     const watchEdits = useCallback(() => {
-        unfinished.start();
+        unfinished_ref.current?.end();
+        const unfinished = unfinished_ref.current = watchUnfinishedText();
         const { build_id, revision, form, name } = captureBuildMutation();
         return {
             is_layout: form._layout !== undefined,
@@ -145,8 +147,9 @@ export function useBuildEntryWiring({
                 const now = captureBuildMutation();
                 return now.build_id !== build_id || now.revision !== revision || now.name !== name;
             },
+            end: unfinished.end,
         };
-    }, [captureBuildMutation, isEditing, unfinished]);
+    }, [captureBuildMutation, isEditing]);
 
     // the same for a switch to another build, which says `message` once it is known whether its clocks come back
     const handleBuildSwitched = useCallback((message: string | ((restored: boolean) => void)) => {

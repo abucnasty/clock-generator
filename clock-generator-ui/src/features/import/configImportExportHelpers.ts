@@ -19,6 +19,8 @@ export interface EditWatch {
     is_layout: boolean;
     /** Also while a field or an open dialog holds something that is not in the build yet */
     wasEdited: () => boolean;
+    /** The file or paste is done: what is typed from now on is not looked at */
+    end: () => void;
 }
 
 export function editedMeanwhileMessage(source: 'file' | 'example' | 'blueprint'): string {
