@@ -14,7 +14,7 @@ import { useAnnounce } from '@/hooks/useMessages';
 import { EditingDialogContext } from '@/controls/editingDialogs';
 import { useIncomingBuildLoad } from '@/hooks/useIncomingBuildLoad';
 import { BuildSectionsContext } from '@/hooks/useBuildSection';
-import { serializeConfig } from '@/features/configuration/build/savedBuild';
+import { isEmptyLayout, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { page_local } from '@/hooks/browserStorage';
 import { ConfigImportExport, type ToolsMenuItem } from '@/features/import';
 import { outputChestIssues } from '@/utils/outputChestIssues';
@@ -53,6 +53,7 @@ import { page_builds } from './pageBuilds';
 import { page_results } from './pageResults';
 import { useBuildEntryWiring } from './useBuildEntryWiring';
 import { sameBuildOpening, useBuildViewContext, type BuildContextReady } from './useBuildViewContext';
+import { PROFILES_KEY } from '@/utils/researchProfiles';
 import { startingResearch } from './startingResearch';
 import { useIntroCard } from './useIntroCard';
 import { useStartupTimeout } from './useStartupTimeout';
@@ -103,6 +104,7 @@ function App() {
     } = simulation;
 
     const incoming_load = useIncomingBuildLoad();
+    const emptyLayout = useCallback(() => emptyLayoutForm(startingResearch()), []);
     const {
         config,
         is_loaded: is_config_loaded,
@@ -140,20 +142,23 @@ function App() {
         exportable_layout,
         layout,
         resetConfig,
-    } = useConfigForm(page_builds, incoming_load.begin);
+        followResearch,
+    } = useConfigForm(page_builds, incoming_load.begin, emptyLayout);
 
     const fixUnavailable = useCallback((fix: InserterFixOption, issue?: InserterCoverageIssue) => inserterFixProblem({ belts: config.belts, inserters: config.inserters }, fix, issue), [config.belts, config.inserters]);
 
-    const emptyLayout = useCallback(() => emptyLayoutForm(startingResearch()), []);
-    // nothing entered yet: the intro card shows above Target Output (its ways in are the app bar's), and the bar says
+    // nothing entered yet: the intro card shows above the build (its ways in are the app bar's), and the bar says
     // where to start instead of counting problems
-    const blank_build = layout === null && isBlankBuild(config);
-    const { visible: intro_visible, builtByHand, dismiss: dismissIntro, buildByHand, close: closeIntro, show: showIntro, afterReset } = useIntroCard(blank_build);
-    const handleBuildByHand = useCallback(() => {
-        // the card goes first: focus then moves to the recipe, which takes its place at the top
-        flushSync(() => buildByHand());
-        focusProblemTarget({ kind: 'target-item' });
-    }, [buildByHand]);
+    const blank_build = layout === null ? isBlankBuild(config) : isEmptyLayout(config);
+    const { visible: intro_visible, builtByHand, dismiss: dismissIntro, buildByHand, close: closeIntro, show: showIntro, afterReset } = useIntroCard(blank_build, library.current_id);
+    const handleStartingResearchChange = useCallback(() => { followResearch(startingResearch()); }, [followResearch]);
+    useEffect(() => {
+        const onStorage = (event: StorageEvent) => {
+            if (event.key === null || event.key === PROFILES_KEY) followResearch(startingResearch());
+        };
+        window.addEventListener('storage', onStorage);
+        return () => window.removeEventListener('storage', onStorage);
+    }, [followResearch]);
     const handleReset = useCallback(() => {
         resetConfig();
         afterReset();
@@ -209,6 +214,7 @@ function App() {
         if (conversion_pending_ref.current) retire_conversion_ref.current();
     }, []);
     const resetViewForReplacement = useCallback((next?: BuildView) => resetForReplacement(next === undefined ? undefined : { configView: next }), [resetForReplacement]);
+    const showLayoutView = useCallback(() => patchContext({ view: 'configure', configView: 'layout' }), [patchContext]);
     const {
         build_entry_ref,
         builds,
@@ -222,7 +228,7 @@ function App() {
         stopImport,
         handleEntryStart,
         openIncomingBuild,
-        handleBuildInLayout,
+        handleBuildByHand,
     } = useBuildEntryWiring({
         config,
         is_layout: layout !== null,
@@ -235,7 +241,9 @@ function App() {
         emptyLayout,
         itemLabel,
         config_view: configView,
+        buildByHand,
         closeIntro,
+        showLayoutView,
         cancelRestore,
         saveDeparture,
         forgetBuild,
@@ -276,6 +284,10 @@ function App() {
     }, [selectSection, patchContext]);
     const setConfigView = useCallback((config_view: BuildView) => patchContext({ configView: config_view }), [patchContext]);
     const setView = useCallback((view: WorkflowView) => patchContext({ view }), [patchContext]);
+    const handleShowIntro = useCallback(() => {
+        setView('configure');
+        showIntro();
+    }, [setView, showIntro]);
     const showResults = useCallback(() => patchContext({ view: 'results' }), [patchContext]);
     const setAdvancedOpen = useCallback((open: boolean) => {
         const leave_advanced = !open && section === 'advanced';
@@ -528,7 +540,7 @@ function App() {
     ], [developer_tools, toggleDeveloperTools, setTermsAnchor]);
 
     const {
-        target_counts, machines_max, destroyedItemNames, eligibleOutputs, fluid_setpoint,
+        target_counts, machines_max, rate_limit_status, destroyedItemNames, eligibleOutputs, fluid_setpoint,
         setpoint_reason, mined_item_names, validation_issues, problems, invalid_rate,
         refused_inserter_ids, refused, layout_wait, layout_blocked_reason, layout_read_failed, checking_for, conversion_pending, retireConversion,
         busy, checking, note, primary_action, checked_for_generate,
@@ -588,7 +600,7 @@ function App() {
     const configuration_state: ConfigurationState = {
         view, config_view: configView, section, load_notice, config, layout, layout_editor_ref, engine_config, error, generation_recovery, validation,
         check_status, intro_visible, blank_build, build_entry_ref, show_configure_side_layout, show_advanced, advanced_open,
-        library, target_counts, machines_max, item_names_composite, eligible_outputs: eligibleOutputs,
+        library, target_counts, machines_max, rate_limit_status, item_names_composite, eligible_outputs: eligibleOutputs,
         destroyed_item_names: destroyedItemNames, mined_item_names, recipe_names, setpoint_reason,
         checked_coverage, layout_wait, busy, note, input_ends, lane_facts, drill_configs, validation_issues, output_transfers,
         output_generation_issues, output_transfers_loading, conversion_recovery, conversion_pending, refused_inserter_ids,
@@ -599,7 +611,7 @@ function App() {
     const configuration_actions: ConfigurationActions = {
         updateSetpoint, updateOverrides, addMachine, updateMachine, patchMachine, addInserter, updateInserter, addBelt,
         updateBelt, addChest, updateChest, addDrill, updateDrill, undoable, duplicate, updateInsertersUndoable,
-        dismissLoadNotice, handleBuildByHand, handleBuildInLayout, dismissIntro, reviewPickup, editOutputInserter, applyResearchProfile,
+        dismissLoadNotice, handleBuildByHand, dismissIntro, reviewPickup, editOutputInserter, applyResearchProfile,
         setConfigView, chooseSection, setAdvancedOpen, handleInserterFix, goToTarget, handleConvertRepeatedUnit,
         fixOutputRoute, openDiagramFullscreen, handleCheckOnly, selectEntity, setDiagramDetailed,
     };
@@ -652,7 +664,7 @@ function App() {
                             onReset={handleReset}
                             onBuildReplaced={handleBuildReplaced}
                             onUndoable={offerUndoOfBuild}
-                            onShowIntro={showIntro}
+                            onShowIntro={handleShowIntro}
                             paste_is_next_step={blank_build && !intro_visible}
                             build_title={builds.current_title}
                             tools_menu_items={tools_menu_items}
@@ -745,7 +757,7 @@ function App() {
             </Box>
 
             <AppDialogs builds={builds} clock_copy={clock_copy} stale_changes={stale_changes}
-                terms={terms} changelog={changelog} research={research} onActiveProfileNumbersChange={handleActiveProfileNumbersChange} diagram={diagram_dialog} />
+                terms={terms} changelog={changelog} research={research} onActiveProfileNumbersChange={handleActiveProfileNumbersChange} onStartingResearchChange={handleStartingResearchChange} diagram={diagram_dialog} />
         </PageProviders>
         </ConfigurationProvider>
         </EditingDialogContext>

@@ -24,8 +24,11 @@ export function useBuildViewContext({ build_id, ready, form, form_key, has_resul
 }) {
     const owner_key = `${build_id}:${replacement_revision}`;
     const structure = JSON.stringify([form.machines, form.inserters, form.belts, form.chests, form.drills?.configs ?? []].map(rows => rows.map(row => [row.id, row._uuid])));
-    const [state, setState] = useState<{ owner: string; hydrated: boolean; structure: string; context: BuildViewContext }>(() => ({ owner: owner_key, hydrated: false, structure, context: defaultBuildViewContext() }));
-    let context = state.owner === owner_key ? state.context : defaultBuildViewContext();
+    // a build that is saved as its entities opens first where it is edited
+    const first_view = form._layout === undefined ? 'list' : 'layout';
+    const defaultForForm = (): BuildViewContext => ({ ...defaultBuildViewContext(), configView: first_view });
+    const [state, setState] = useState<{ owner: string; hydrated: boolean; structure: string; context: BuildViewContext }>(() => ({ owner: owner_key, hydrated: false, structure, context: defaultForForm() }));
+    let context = state.owner === owner_key ? state.context : defaultForForm();
     if (state.owner === owner_key && (state.structure !== structure || (context.entity && selectBuildEntity(form, context.entity)?.signature !== context.entity.signature))) {
         context = { ...context, entity: null, position: {}, sections: Object.fromEntries(Object.entries(context.sections).filter(([key]) => !key.startsWith('machine-facts:'))) };
         setState({ ...state, structure, context });
@@ -62,8 +65,6 @@ export function useBuildViewContext({ build_id, ready, form, form_key, has_resul
         latest.current = { ...current, context: next };
         setState({ owner: current.ownerKey, hydrated: hydrated.current === current.ownerKey, structure: current.structure, context: next });
     }, [cancelRestore]);
-    // a build that is saved as its entities opens first where it is edited
-    const first_view = form._layout === undefined ? 'list' : 'layout';
     const readSavedView = useCallback((owner: string, id: string) => replacement.current?.owner === owner
         ? replacement.current.context : readBuildViewContext(storage(), id, first_view), [first_view]);
     const withPendingEdits = useCallback((owner: string, saved: BuildViewContext) => {

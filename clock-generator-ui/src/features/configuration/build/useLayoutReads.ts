@@ -13,7 +13,7 @@ const readFailed = (reason: string) => `The last change is kept, but the build c
  * Reads the open build in the worker after each edit. One read runs at a time, and only the newest build waits behind it.
  * `applyRead` gets every answer with the build it was asked for, and drops one that is not of the build as it is now.
  */
-export function useLayoutReads(form: ConfigFormData, form_ref: RefObject<ConfigFormData>, applyRead: (build: LayoutBuild, read: LayoutRead) => void, readAgain: () => void) {
+export function useLayoutReads(form: ConfigFormData, form_ref: RefObject<ConfigFormData>, applyRead: (build: LayoutBuild, read: LayoutRead) => void, readAgain: () => void, enabled = true) {
     const notify = useNotify();
     const dismiss = useDismissMessage();
     const running_ref = useRef<symbol | null>(null);
@@ -22,7 +22,7 @@ export function useLayoutReads(form: ConfigFormData, form_ref: RefObject<ConfigF
 
     const readNext = useCallback(function readNext() {
         const next = form_ref.current._layout;
-        if (running_ref.current !== null || next === undefined || next.read !== null) return;
+        if (!enabled || running_ref.current !== null || next === undefined || next.read !== null) return;
         const { build } = next;
         const running = Symbol('read');
         running_ref.current = running;
@@ -31,19 +31,19 @@ export function useLayoutReads(form: ConfigFormData, form_ref: RefObject<ConfigF
             const is_running = running_ref.current === running;
             if (is_running) running_ref.current = null;
             // an answer after the limit still counts, a failure after it was told already
-            if (mounted_ref.current && (is_running || read.kind !== 'failed')) applyRead(build, read);
-            if (mounted_ref.current && is_running) readNext();
+            if (mounted_ref.current && (is_running || read?.kind !== 'failed')) applyRead(build, read);
+            if (mounted_ref.current && is_running && form_ref.current._layout?.build !== build) readNext();
         };
         const limit = setTimeout(() => end({ kind: 'failed', message: QUERY_NO_ANSWER }), QUERY_LIMIT_MS);
         askEngine({ kind: 'layout-read', build }).then(end,
             error => end({ kind: 'failed', message: error instanceof Error ? error.message : QUERY_NO_ANSWER }));
-    }, [form_ref, applyRead]);
+    }, [enabled, form_ref, applyRead]);
 
     useEffect(() => {
         mounted_ref.current = true;
         return () => { mounted_ref.current = false; };
     }, []);
-    useEffect(() => { readNext(); }, [layout, readNext]);
+    useEffect(() => { readNext(); }, [enabled, layout, readNext]);
 
     const failure = layout?.read?.kind === 'failed' ? layout.read.message : null;
     useEffect(() => {

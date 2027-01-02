@@ -207,7 +207,7 @@ it('says so when no answer comes, and still takes a late answer for the same bui
 
 it('keeps and backs up a build that the engine refuses', async () => {
     const page = await open({ cable: { ...saved_build, section: { entities: [999] } } });
-    expect(page.result.current.layout).toBeNull();
+    expect(page.result.current.layout?.build.entities).toEqual([]);
     expect(page.result.current.load_notice).not.toBeNull();
     expect(JSON.parse(localStorage.getItem(backupKey('cable'))!)).toEqual({ ...saved_build, section: { entities: [999] } });
 });
@@ -291,7 +291,7 @@ it.each([{}, { setpoint: null }, { setpoint: { item: 5, items_per_second: 'x', c
         const broken = { format: '3.0', entities: [], ...parts };
         const page = await open({ cable: broken });
         expect(page.result.current.is_loaded).toBe(true);
-        expect(page.result.current.layout).toBeNull();
+        expect(page.result.current.layout?.build.entities).toEqual([]);
         expect(JSON.parse(localStorage.getItem(backupKey('cable'))!)).toEqual(broken);
     });
 

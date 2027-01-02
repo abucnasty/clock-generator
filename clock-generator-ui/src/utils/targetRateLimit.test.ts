@@ -4,7 +4,7 @@ import { configSampleFiles } from 'clock-generator/test-data';
 import { itemRef } from 'clock-generator/light';
 import type { TargetCounts } from './targetCounts';
 import { maxRateText } from './numberText';
-import { highestRoundedRate, highestSetpointOf, isTargetAboveMax, machinesMaxOf, rateMaxOf, targetRateLineOf, totalMachineCapacity, type MachinesMax, resultComesBack } from './targetRateLimit';
+import { highestRoundedRate, highestSetpointOf, isTargetAboveMax, machinesMaxOf, rateLimitStatusOf, rateMaxOf, targetRateLineOf, totalMachineCapacity, type MachinesMax, resultComesBack } from './targetRateLimit';
 import { installBrowserSimulatorForTests } from '../test/browserSimulator';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import {
@@ -253,13 +253,14 @@ describe('rateMaxOf', () => {
     });
     const exact: MachinesMax = { machine_ids: [1], per_copy: 30, per_copy_ratio: { numerator: 30, denominator: 1 } };
 
-    it('uses the machine ceiling when the reported engine bound is equal or pending', () => {
+    it('uses the machine ceiling when the reported engine bound matches, and returns null while the engine bound is missing', () => {
         expect(rateMaxOf(exact, feasible(30, null))).toBe(exact);
         expect(rateMaxOf(two, feasible(30, null))).toBe(two);
         // to within the float noise of the facts' yields
         expect(rateMaxOf(exact, feasible(30 * (1 + 1e-12), null))).toBe(exact);
 
-        expect(rateMaxOf(exact, { max: null, current: false })).toBe(exact);
+        expect(rateMaxOf(exact, { max: null, current: false })).toBeNull();
+        expect(rateMaxOf(exact, { max: null, current: true })).toBeNull();
         expect(rateMaxOf(null, { max: null, current: false })).toBeNull();
     });
 
@@ -276,6 +277,30 @@ describe('rateMaxOf', () => {
 
     it('is the engine\'s where the machines\' facts are not known yet', () => {
         expect(totalMachineCapacity(rateMaxOf(null, feasible(20, null))!, 1)).toBe(20);
+    });
+});
+
+describe('rateLimitStatusOf', () => {
+    const machines: MachinesMax = { machine_ids: [1], per_copy: 121.33 };
+    const base = {
+        has_item: true,
+        has_unknown_recipe: false,
+        items_per_second: 300,
+        copies: 1,
+        machines_only_max: machines,
+        feasible: { max: null, failed: false },
+        checking: true,
+    };
+
+    it('reports checking while pending and above machine capacity, quiet when within capacity or settled with null, and unavailable on failure', () => {
+        expect(rateLimitStatusOf(base)).toBe('checking');
+        expect(rateLimitStatusOf({ ...base, items_per_second: 100 })).toBeNull();
+        expect(rateLimitStatusOf({ ...base, checking: false })).toBeNull();
+        expect(rateLimitStatusOf({ ...base, feasible: { max: null, failed: true }, checking: false })).toBe('unavailable');
+        expect(rateLimitStatusOf({ ...base, items_per_second: 10, feasible: { max: null, failed: true }, checking: false })).toBe('unavailable');
+        expect(rateLimitStatusOf({ ...base, feasible: { max: { per_copy: { numerator: 15, denominator: 1 }, per_copy_per_second: 15, limit: null }, failed: false } })).toBeNull();
+        expect(rateLimitStatusOf({ ...base, has_item: false })).toBeNull();
+        expect(rateLimitStatusOf({ ...base, has_unknown_recipe: true })).toBeNull();
     });
 });
 

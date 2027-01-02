@@ -46,7 +46,7 @@ export function AppConfigureView() {
     } = useConfigurationState();
     // the sections' Lists take their edits from the same provider; only the build's rows and facts go to them as props
     const {
-        dismissLoadNotice, handleBuildByHand, handleBuildInLayout, dismissIntro, reviewPickup, applyResearchProfile,
+        dismissLoadNotice, handleBuildByHand, dismissIntro, reviewPickup, applyResearchProfile,
         setConfigView, chooseSection, openDiagramFullscreen, selectEntity,
     } = useConfigurationActions();
     // the docked layout's zoom buttons sit in its header
@@ -74,8 +74,7 @@ export function AppConfigureView() {
             <IntroCard
                 onPaste={() => build_entry_ref.current?.pasteFromFactorio()}
                 onTryExample={() => build_entry_ref.current?.openExamples()}
-                onBuildByHand={layout === null ? handleBuildByHand : undefined}
-                onBuildInLayout={handleBuildInLayout}
+                onBuildByHand={handleBuildByHand}
                 onDismiss={dismissIntro}
             />
         )}

@@ -23,7 +23,7 @@ const readOf = (build: LayoutBuild) => structuredClone(engine.readLayoutBuild(bu
 beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
-    ask.mockReset();
+    ask.mockReset().mockImplementation(() => new Promise(() => {}));
 });
 
 it('moves and deletes the machine named in Undo, even after renumbering', () => {

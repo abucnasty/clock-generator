@@ -102,27 +102,25 @@ const ALL_PAIRS: readonly PairCase[] = ACTIONS.flatMap(first =>
 const EXAMPLE_MANIFEST = [
     {
         id: 'grenade',
-        file: 'grenade.json',
+        file: `layout-${RATE_EXAMPLE_0}.json`,
         item: itemRef('grenade'),
         items_per_second: 10,
         copies: 1,
         machines: 1,
         inserters: 2,
-        belts: 1,
-        chests: 1,
-        layout: { file: `layout-${RATE_EXAMPLE_0}.json`, copies: 1, machines: 1, inserters: 2, belts: 2, chests: 0 },
+        belts: 2,
+        chests: 0,
     },
     {
         id: 'plastic-bar',
-        file: 'plastic-bar.json',
+        file: `layout-${RATE_EXAMPLE_1}.json`,
         item: itemRef('plastic-bar'),
         items_per_second: 10,
         copies: 1,
         machines: 1,
         inserters: 2,
-        belts: 1,
-        chests: 1,
-        layout: { file: `layout-${RATE_EXAMPLE_1}.json`, copies: 1, machines: 1, inserters: 2, belts: 2, chests: 0 },
+        belts: 2,
+        chests: 0,
     },
 ];
 
@@ -151,11 +149,11 @@ interface HarnessHandle {
  */
 function OwnersHarness({ onHandle }: { onHandle: (handle: HarnessHandle) => void }) {
     const incoming_load = useIncomingBuildLoad();
-    const open = useConfigForm(page_builds, incoming_load.begin);
+    const emptyLayout = useCallback(() => emptyLayoutForm(startingResearch()), []);
+    const open = useConfigForm(page_builds, incoming_load.begin, emptyLayout);
     const { config, replaceConfig: setConfig, resetConfig, is_loaded, load_notice, library, layout, captureBuildMutation } = open;
     const runs_ref = useRef<string[]>([]);
     const clear_count_ref = useRef(0);
-    const emptyLayout = useCallback(() => emptyLayoutForm(startingResearch()), []);
     const itemLabel = useCallback((id: string | { name: string }) => (typeof id === 'string' ? id : id.name), []);
     const onBuildCleared = useCallback(() => { clear_count_ref.current++; }, []);
 
@@ -435,7 +433,6 @@ describe('ordered pairs of incoming build actions: newest press wins over both o
                 act(() => { h.entry().openExamples(); });
                 const dlg = await screen.findByRole('dialog', { name: 'Try an example' });
                 await within(dlg).findByRole('button', { name: label });
-                act(() => { fireEvent.click(within(dlg).getByRole('radio', { name: 'Layout view' })); });
                 act(() => { fireEvent.click(within(dlg).getByRole('button', { name: label })); });
                 await waitFor(() => expect(fetch_gates[url]).toBeDefined());
                 const gate = fetch_gates[url];

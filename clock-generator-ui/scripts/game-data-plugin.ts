@@ -20,8 +20,6 @@ const SOURCES = [
     ...EXAMPLES.flatMap(({ path }) => [sample(path), sample(exampleBlueprintPath(path)), sample(exampleAnswersPath(path))]),
 ].map((url) => fileURLToPath(url));
 
-const count = (list: unknown) => (Array.isArray(list) ? list.length : 0);
-
 function readRequiredSample(path: string): string {
     const source = sample(path);
     if (!existsSync(source)) {
@@ -38,11 +36,7 @@ function copyGameData(): void {
     rmSync(examples, { recursive: true, force: true });
     mkdirSync(examples, { recursive: true });
     const manifest = EXAMPLES.map(({ id, path }) => {
-        const text = readRequiredSample(path);
-        const config = JSON.parse(text);
-        const file = `${id}.json`;
-        writeFileSync(new URL(file, examples), text);
-
+        const config = JSON.parse(readRequiredSample(path));
         const blueprint_text = readRequiredSample(exampleBlueprintPath(path));
         const answers = JSON.parse(readRequiredSample(exampleAnswersPath(path))) as ExampleAnswers;
         const layout = buildExampleLayout(id, blueprint_text, answers, data);
@@ -51,24 +45,16 @@ function copyGameData(): void {
         if (setpointKey(config.setpoint) !== setpointKey(layout.build.setpoint)) {
             throw new Error(`game data: example layout ${id} setpoint does not match ${path}`);
         }
-        const layout_file = `${id}-layout.json`;
-        writeFileSync(new URL(layout_file, examples), JSON.stringify(layout.build));
+        const file = `${id}.json`;
+        writeFileSync(new URL(file, examples), JSON.stringify(layout.build));
 
         return {
             id,
             file,
-            item: config.setpoint.item,
-            items_per_second: config.setpoint.items_per_second,
-            ...(config.setpoint.counts === 'destroyed' && { counts: 'destroyed' }),
-            copies: config.setpoint.copies ?? 1,
-            machines: count(config.machines),
-            inserters: count(config.inserters),
-            belts: count(config.belts),
-            chests: count(config.chests),
-            layout: {
-                file: layout_file,
-                ...layout.counts,
-            },
+            item: layout.build.setpoint.item,
+            items_per_second: layout.build.setpoint.items_per_second,
+            ...(layout.build.setpoint.counts === 'destroyed' && { counts: 'destroyed' }),
+            ...layout.counts,
         };
     });
     writeFileSync(new URL('index.json', examples), `${JSON.stringify(manifest, null, 2)}\n`);

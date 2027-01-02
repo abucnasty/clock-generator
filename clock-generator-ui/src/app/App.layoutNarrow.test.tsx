@@ -10,6 +10,9 @@ import { EDITOR_PARTS, useEditor, type Editor, type EditorPart } from '@/feature
 import { pageWidth } from '@/test/fixtures';
 import { cableLayout } from '@/test/layoutBuild';
 import { routeFitOf } from '@/utils/layoutRouteCamera';
+import { serializeConfig } from '@/features/configuration/build/savedBuild';
+import { LEGACY_BUILD_KEY } from '@/utils/buildLibrary';
+import { createDefaultConfig } from '@/utils/configForm/formData';
 import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
 import { pointerHits } from '@/test/pointerHits';
 import { recordingContext } from '@/test/routeScenes';
@@ -319,6 +322,7 @@ it('reopens settings when tapping an already-selected entity after Back at both 
 
 it('keeps the same header DOM nodes when switching between the form and a layout build and undoing back', async () => {
     pageWidth(390);
+    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(createDefaultConfig()));
     render(<MessageProvider><App /></MessageProvider>);
     const paste_before = await waitFor(() => within(document.querySelector('header')!).getByRole('button', { name: 'Paste from Factorio' }), SLOW);
 

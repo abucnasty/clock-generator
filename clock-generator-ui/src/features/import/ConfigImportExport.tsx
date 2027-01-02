@@ -11,7 +11,8 @@ import { useGameNames } from '@/hooks/useGameNames';
 import { exampleUndoMessage, UNDO_IMPORT_MESSAGE, UNDO_RESET_MESSAGE } from '@/utils/undoSnapshot';
 import { isBuildFile } from '@/utils/sidecarExport';
 import { exampleOpenProblem, INTRO_BUTTONS, openFileProblem, PASTE_PROMPTS, type PastePrompt } from '@/utils/wayIn';
-import { exampleFile, type ExampleBuild, type ExampleMode } from '@/utils/exampleBuilds';
+import { focusAfterIntroIfLost } from '@/utils/introCard';
+import type { ExampleBuild } from '@/utils/exampleBuilds';
 import { configToFormData } from '@/utils/configForm/configMapping';
 import { isLayoutBuild, layoutForm } from '@/utils/configForm/layoutForm';
 import { buildFileName, cleanName } from '@/utils/buildLibrary';
@@ -149,7 +150,9 @@ export function ConfigImportExport({
             if (request !== entry_request_ref.current) return;
             if (read.kind === 'refused') throw new Error(read.reason);
             if (watch?.wasEdited()) return tellEdited();
-            open_incoming_ref.current?.({ kind: 'layout', form: layoutForm(build, read), name: name === undefined ? null : cleanName(name), message: undo_message });
+            if (open_incoming_ref.current?.({ kind: 'layout', form: layoutForm(build, read), name: name === undefined ? null : cleanName(name), message: undo_message })) {
+                if (source === 'example') focusAfterIntroIfLost(leaving_dialog_ref.current);
+            }
             return;
         }
         // values out of bounds are kept, for the form to show; only a broken file is rejected
@@ -338,11 +341,11 @@ export function ConfigImportExport({
 
     const handleClosePasteDialog = useCallback(() => retireEntry(), [retireEntry]);
 
-    const handlePickExample = (example: ExampleBuild, mode: ExampleMode = 'form') => {
+    const handlePickExample = (example: ExampleBuild) => {
+        leaving_dialog_ref.current = document.activeElement?.closest('[role="dialog"]') ?? document.querySelector('[role="dialog"]');
         setExamplesOpen(false);
-        const file = exampleFile(example, mode);
         void openBuild(async () => {
-            const response = await fetch(`/examples/${file}`);
+            const response = await fetch(`/examples/${example.file}`);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             return response.text();
         }, example);
@@ -369,7 +372,7 @@ export function ConfigImportExport({
         onEntryStart?.();
         onUndoable(UNDO_RESET_MESSAGE);
         onReset();
-        onBuildReplaced();
+        onBuildReplaced('layout');
     }, [handleMenuClose, onEntryStart, onReset, onBuildReplaced, onUndoable]);
 
     const paste_button = <>
@@ -436,7 +439,7 @@ export function ConfigImportExport({
                     onClose={handleClosePasteDialog}
                 />
             )}
-            {examples_open && <ExamplesDialog onPick={handlePickExample} onClose={handleCloseExamples} allow_layout={onOpenIncoming !== undefined} open_build_deleted={isOpenBuildDeleted?.() ?? false} />}
+            {examples_open && <ExamplesDialog onPick={handlePickExample} onClose={handleCloseExamples} open_build_deleted={isOpenBuildDeleted?.() ?? false} />}
             <RefusedConfigDialog refused={refused} onPaste={handlePasteFromFactorio} onClose={closeRefused} />
         </>
     );

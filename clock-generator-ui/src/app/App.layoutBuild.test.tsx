@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
 import type { LayoutBuild } from 'clock-generator/browser';
-import { copyEntities, itemRef, moveEntities, placeEntities, removeEntities, setBeltAdditions, setEntityAdditions, setValues, turnEntities, withConfigFormat } from 'clock-generator/light';
+import { copyEntities, itemRef, moveEntities, placeEntities, removeEntities, researchTemplateOf, setBeltAdditions, setEntityAdditions, setValues, turnEntities, withConfigFormat } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
@@ -17,7 +17,11 @@ import { encodeShareLink } from '@/test/shareLink';
 import { startWorker } from '@/test/simulationWorker';
 import { LAYOUT_TILE_PX } from '@/utils/layoutBounds';
 import { DEFAULT_LOOK } from '@/utils/layoutLook';
-import { buildKey, CHANGED_ELSEWHERE_MESSAGE, CHANGED_ELSEWHERE_UNSAVED_MESSAGE, DELETED_ELSEWHERE_MESSAGE, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, NEW_BUILD_NOT_SAVED_MESSAGE, PREVIOUS_STAYS_MESSAGE, SAVED_AGAIN_MESSAGE, STORAGE_FULL_MESSAGE, TAB_BUILD_KEY, UNSAVED_BUILD_STAYS_MESSAGE } from '@/utils/buildLibrary';
+import { serializeConfig } from '@/features/configuration/build/savedBuild';
+import { page_local } from '@/hooks/browserStorage';
+import { createDefaultConfig } from '@/utils/configForm/formData';
+import { openProfileStore, PROFILES_KEY, STARTING_TEMPLATE_ID } from '@/utils/researchProfiles';
+import { buildKey, CHANGED_ELSEWHERE_MESSAGE, CHANGED_ELSEWHERE_UNSAVED_MESSAGE, DELETED_ELSEWHERE_MESSAGE, LEGACY_BUILD_KEY, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL, NEW_BUILD_NOT_SAVED_MESSAGE, PREVIOUS_STAYS_MESSAGE, SAVED_AGAIN_MESSAGE, STORAGE_FULL_MESSAGE, TAB_BUILD_KEY, UNSAVED_BUILD_STAYS_MESSAGE } from '@/utils/buildLibrary';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
@@ -300,9 +304,10 @@ const editor = () => document.querySelector('[data-layout-editor]');
 const menuItem = (name: string) => within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText(name);
 
 it('starts a build in the Layout view from the introduction card or Your builds, and Reset keeps the choice', async () => {
+    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(createDefaultConfig()));
     await openPage();
     expect(editor()).toBeNull();
-    await click(screen.getByText('Build in the Layout view', { selector: 'button' }));
+    await click(screen.getByText('Build by hand', { selector: 'button' }));
     await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
     expect(saved()).toMatchObject({ format: '3.0', entities: [], setpoint: { item: null } });
     expect(message()).toContain('Empty layout opened.');
@@ -314,6 +319,7 @@ it('starts a build in the Layout view from the introduction card or Your builds,
     expect(saved()).toMatchObject({ format: '3.0' });
 
     await openFile(JSON.stringify(cableBuild()));
+    await waitFor(() => expect(page.layout?.build.entities.length).toBeGreaterThan(0), SLOW);
     await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
     await click(header().getByLabelText('More options'));
     await click(menuItem('Reset build'));
@@ -335,6 +341,7 @@ async function openCable(part: EditorPart = {}) {
     withPart({ ...part, bar_controls: [...part.bar_controls ?? [], { key: 'spy', content: Spy }] });
     await openPage();
     await openFile(JSON.stringify(cableBuild()));
+    await waitFor(() => expect(page.layout?.build.entities.length).toBeGreaterThan(0), SLOW);
     await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
     return () => now;
 }
@@ -356,7 +363,7 @@ it('goes from an empty grid to a clock: the machine and its chests by the pointe
     const Spy = () => { now = useEditor(); return null; };
     withPart({ bar_controls: [{ key: 'spy', content: Spy }] });
     await openPage();
-    await click(screen.getByText('Build in the Layout view', { selector: 'button' }));
+    await click(screen.getByText('Build by hand', { selector: 'button' }));
     await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
     const place = async (group: string, name: string, x: number, y: number) => {
         await waitFor(async () => {
@@ -617,11 +624,11 @@ it('starts the Layout view beside a build with something in it, and closes the c
     const text = localStorage.getItem(buildKey(kept));
     await click(header().getByLabelText('More options'));
     await click(menuItem('Getting started'));
-    await click(screen.getByText('Build in the Layout view', { selector: 'button' }));
+    await click(screen.getByText('Build by hand', { selector: 'button' }));
     await waitFor(() => expect(page.layout!.build.entities).toEqual([]), SLOW);
     expect(sessionStorage.getItem(TAB_BUILD_KEY)).not.toBe(kept);
     expect(localStorage.getItem(buildKey(kept))).toBe(text);
-    expect(screen.queryByText('Build in the Layout view', { selector: 'button' })).toBeNull();
+    expect(document.querySelector('#intro-card')).toBeNull();
 });
 
 it.each(['Crafting speed', 'Productivity (%)'])('takes the Reset of %s back on its own, also right after typing', async label => {
@@ -717,7 +724,7 @@ it('sends the setpoint, the research and the Advanced settings through the step 
 });
 
 const tabBuild = () => sessionStorage.getItem(TAB_BUILD_KEY)!;
-const layoutButton = () => screen.getByText('Build in the Layout view', { selector: 'button' }) as HTMLButtonElement;
+const layoutButton = () => screen.getByText('Build by hand', { selector: 'button' }) as HTMLButtonElement;
 /** Shows the card also over a build with something in it */
 async function getStarted() {
     await click(header().getByLabelText('More options'));
@@ -725,6 +732,7 @@ async function getStarted() {
 }
 /** A form with no item and no recipe, in which the user typed a rate and Copies */
 async function openTouchedForm() {
+    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(createDefaultConfig()));
     await openPage();
     await act(async () => { page.updateSetpoint!('copies', 4); page.updateSetpoint!('items_per_second', 12); });
     return { id: tabBuild(), text: localStorage.getItem(buildKey(tabBuild()))! };
@@ -743,6 +751,7 @@ it('keeps a form in which only the setpoint was typed, and starts the Layout vie
 });
 
 it('puts the empty layout in the place of a form as it was made, also after the page read it again', async () => {
+    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(createDefaultConfig()));
     await openPage();
     const id = tabBuild();
     cleanup();
@@ -1790,54 +1799,42 @@ it('takes a belt with Q to draw another one like it, turns it both ways, and rev
     await waitFor(() => expect(now().entities).toHaveLength(count), SLOW);
 });
 
-it('opens an example in the Layout view with Undo, beside a touched form, and in the form as before', async () => {
+it('opens an example in the Layout view with Undo, and beside a touched form', async () => {
     const layout_example = cableBuild();
-    const form_example = withConfigFormat({
-        setpoint: { item: itemRef('copper-cable'), items_per_second: 4, copies: 1 },
-        machines: [{ id: 1, recipe: itemRef('copper-cable'), crafting_speed: 1.25, productivity: 0, prototype: 'assembling-machine-3' }],
-        inserters: [], belts: [], chests: [],
-    });
     const manifest = [{
         id: 'copper-cable', file: 'copper-cable.json', item: itemRef('copper-cable'), items_per_second: 4,
-        copies: 1, machines: 1, inserters: 0, belts: 0, chests: 0,
-        layout: { file: 'copper-cable-layout.json', copies: 1, machines: 1, inserters: 2, belts: 2, chests: 0 },
+        copies: 1, machines: 1, inserters: 2, belts: 2, chests: 0,
     }];
     const files: Record<string, string> = {
         '/examples/index.json': JSON.stringify(manifest),
-        '/examples/copper-cable.json': JSON.stringify(form_example),
-        '/examples/copper-cable-layout.json': JSON.stringify(layout_example),
+        '/examples/copper-cable.json': JSON.stringify(layout_example),
     };
     vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: url in files, status: url in files ? 200 : 404, text: async () => files[url] ?? '' })));
 
-    const openExample = async (mode: 'Form' | 'Layout view') => {
+    const openExample = async () => {
         await click(header().getByLabelText('More options'));
         await click(menuItem('Try an example…'));
         const dialog = await screen.findByRole('dialog', { name: 'Try an example' });
         await within(dialog).findByRole('button', { name: /Copper cable/ });
-        if (mode === 'Layout view') await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
         await click(within(dialog).getByRole('button', { name: /Copper cable/ }));
     };
 
     // Untouched build: Layout example replaces it with Undo
     await openPage();
     const blank = saved();
-    await openExample('Layout view');
-    await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
+    await openExample();
+    await waitFor(() => expect(saved()).toEqual(layout_example), SLOW);
+    expect(editor()).not.toBeNull();
     expect(message()).toContain('Example loaded: Copper cable.');
-    expect(saved()).toEqual(layout_example);
     await click(await offeredUndo());
-    await waitFor(() => expect(editor()).toBeNull(), SLOW);
-    expect(saved()).toEqual(blank);
-
-    // Form mode opens the form build as before
-    await openExample('Form');
-    await waitFor(() => expect(message()).toContain('Example loaded: Copper cable.'), SLOW);
-    expect(editor()).toBeNull();
-    expect(saved()).toMatchObject({ setpoint: { item: itemRef('copper-cable'), items_per_second: 4, copies: 1 } });
+    await waitFor(() => expect(saved()).toEqual(blank), SLOW);
 
     // Touched form: Layout example opens beside it and leaves the form untouched
-    const before = { id: tabBuild(), text: localStorage.getItem(buildKey(tabBuild()))! };
-    await openExample('Layout view');
+    cleanup();
+    localStorage.clear();
+    sessionStorage.clear();
+    const before = await openTouchedForm();
+    await openExample();
     await waitFor(() => expect(editor()).not.toBeNull(), SLOW);
     expect(tabBuild()).not.toBe(before.id);
     expect(localStorage.getItem(buildKey(before.id))).toBe(before.text);
@@ -1856,12 +1853,11 @@ it('warns about the example (not a file) when the build is edited while a Layout
         inserters: 2,
         belts: 2,
         chests: 0,
-        layout: { file: 'copper-cable-layout.json', copies: 1, machines: 1, inserters: 2, belts: 2, chests: 0 },
     }];
     let finish!: (text: string) => void;
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
         if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(manifest) };
-        if (url === '/examples/copper-cable-layout.json') {
+        if (url === '/examples/copper-cable.json') {
             return { ok: true, status: 200, text: () => new Promise<string>(resolve => { finish = resolve; }) };
         }
         return { ok: false, status: 404, text: async () => '' };
@@ -1869,13 +1865,13 @@ it('warns about the example (not a file) when the build is edited while a Layout
 
     await openPage();
     await openFile(JSON.stringify(cableBuild()));
+    await waitFor(() => expect(page.layout?.build.entities.length).toBeGreaterThan(0), SLOW);
     await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
 
     await click(header().getByLabelText('More options'));
     await click(menuItem('Try an example…'));
     const dialog = await screen.findByRole('dialog', { name: 'Try an example' });
     await within(dialog).findByRole('button', { name: /Copper cable/ });
-    await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
     await click(within(dialog).getByRole('button', { name: /Copper cable/ }));
     await waitFor(() => expect(finish).toBeTypeOf('function'), SLOW);
 
@@ -1926,7 +1922,7 @@ it.each([
         await click(await screen.findByRole('option', { name: /^No research/ }));
         await waitFor(() => expect((saved().research as { profile?: string })?.profile).toBe('No research'), SLOW);
     }],
-    ['only copies changed', 'replace', async () => {
+    ['only copies changed', 'beside', async () => {
         await act(async () => { page.updateSetpoint!('copies', 3); });
         await waitFor(() => expect(saved()).toMatchObject({ setpoint: { copies: 3 } }), SLOW);
     }],
@@ -1977,12 +1973,11 @@ it('shows the engine refusal when a Layout example is refused, and connection er
         inserters: 2,
         belts: 2,
         chests: 0,
-        layout: { file: 'copper-cable-layout.json', copies: 1, machines: 1, inserters: 2, belts: 2, chests: 0 },
     }];
     let fail_fetch = false;
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
         if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(manifest) };
-        if (url === '/examples/copper-cable-layout.json') {
+        if (url === '/examples/copper-cable.json') {
             if (fail_fetch) return { ok: false, status: 500, text: async () => '' };
             return { ok: true, status: 200, text: async () => JSON.stringify(refused_example) };
         }
@@ -1994,7 +1989,6 @@ it('shows the engine refusal when a Layout example is refused, and connection er
         await click(menuItem('Try an example…'));
         const dialog = await screen.findByRole('dialog', { name: 'Try an example' });
         await within(dialog).findByRole('button', { name: /Copper cable/ });
-        await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
         await click(within(dialog).getByRole('button', { name: /Copper cable/ }));
     };
 
@@ -2159,7 +2153,7 @@ it('keeps an existing form build in the form with unchanged saved text on open, 
     await act(async () => { fireEvent.change(rate_input, { target: { value: '15' } }); fireEvent.blur(rate_input); });
     await waitFor(() => expect(saved()).toMatchObject({ format: 2, setpoint: { copies: 5, items_per_second: 15 } }), SLOW);
 
-    // Duplicate, Rename and Reset keep it in the form
+    // Duplicate and Rename keep it in the form; Reset opens an empty Layout build
     await openNew('Duplicate build');
     await waitFor(() => expect(tabBuild()).not.toBe('default'), SLOW);
     expect(editor()).toBeNull();
@@ -2169,14 +2163,14 @@ it('keeps an existing form build in the form with unchanged saved text on open, 
     expect(header().getByText('Gear form copy')).toBeTruthy();
     await click(header().getByLabelText('More options'));
     await click(menuItem('Reset build'));
-    await waitFor(() => expect(saved()).toMatchObject({ format: 2, setpoint: { item: null }, machines: [{ id: 1, recipe: null }] }), SLOW);
-    expect(editor()).toBeNull();
+    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
+    expect(saved()).toMatchObject({ format: '3.0', entities: [], setpoint: { item: null } });
 });
 
 it('protects a held-back edit (touched and untouched), refuses New build on full storage leaving page, storage and results unchanged, and opens New build in place with Undo on a newer list', async () => {
     const buildKeys = () => Object.keys(localStorage).filter(k => k.startsWith('clock-generator-build:')).sort();
 
-    // (1) Held-back edit on an untouched form (Reset after another tab saved v2)
+    // (1) Held-back edit on an untouched build (Reset after another tab saved v2)
     const touched = await openTouchedForm();
     const key = buildKey(touched.id);
     const v2 = JSON.stringify({ ...JSON.parse(touched.text), setpoint: { ...JSON.parse(touched.text).setpoint, copies: 9 } });
@@ -2188,7 +2182,7 @@ it('protects a held-back edit (touched and untouched), refuses New build on full
     await openNew('New build');
     await waitFor(() => expect(message()).toContain(UNSAVED_BUILD_STAYS_MESSAGE), SLOW);
     expect(tabBuild()).toBe(touched.id);
-    expect(editor()).toBeNull();
+    expect(editor()).not.toBeNull();
     expect(localStorage.getItem(key)).toBe(v2);
     expect(localStorage.getItem(LIBRARY_KEY)).toBe(index_reset);
     expect(screen.getByRole('button', { name: LOAD_OTHER_TAB_LABEL })).toBeTruthy();
@@ -2216,6 +2210,7 @@ it('protects a held-back edit (touched and untouched), refuses New build on full
     cleanup();
     localStorage.clear();
     sessionStorage.clear();
+    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(createDefaultConfig()));
     await openPage();
     const blank_id = tabBuild();
     const blank_text = localStorage.getItem(buildKey(blank_id))!;
@@ -2321,12 +2316,12 @@ it.each([
     const other_layout = JSON.stringify(cableBuild(2));
 
     if (kind === 'untouched form') {
+        localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(createDefaultConfig()));
         await openPage();
     } else if (kind === 'touched form') {
         await openTouchedForm();
     } else if (kind === 'untouched layout') {
         await openPage();
-        await openNew('New build');
         await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
     } else {
         await openCable();
@@ -2352,19 +2347,594 @@ it.each([
     expect(localStorage.getItem(key)).toBe(other_text);
 });
 
-it('omits Build by hand from the introduction card while a Layout build is open, and keeps it on a form build', async () => {
+it('shows one Build by hand button on the introduction card for both Layout and saved form builds', async () => {
     await openPage();
     const card = () => document.querySelector<HTMLElement>('#intro-card')!;
-    expect(within(card()).getByRole('button', { name: 'Build by hand' })).toBeTruthy();
-    expect(card().textContent).toContain('Build by hand');
-
-    await openNew('New build');
-    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
-    await getStarted();
     expect(card()).not.toBeNull();
     expect(within(card()).getByRole('button', { name: 'Paste from Factorio' })).toBeTruthy();
     expect(within(card()).getByRole('button', { name: 'Try an example' })).toBeTruthy();
-    expect(within(card()).getByRole('button', { name: 'Build in the Layout view' })).toBeTruthy();
-    expect(within(card()).queryByRole('button', { name: 'Build by hand' })).toBeNull();
-    expect(card().textContent).not.toContain('Build by hand');
+    expect(within(card()).getByRole('button', { name: 'Build by hand' })).toBeTruthy();
+    expect(within(card()).queryByRole('button', { name: 'Build in the Layout view' })).toBeNull();
+
+    cleanup();
+    localStorage.clear();
+    sessionStorage.clear();
+    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(createDefaultConfig()));
+    await openPage();
+    expect(editor()).toBeNull();
+    expect(within(card()).getByRole('button', { name: 'Build by hand' })).toBeTruthy();
+    expect(within(card()).queryByRole('button', { name: 'Build in the Layout view' })).toBeNull();
+});
+
+function selectOtherStartingResearch(): string {
+    const store = openProfileStore(page_local);
+    const other = store.entries().find(entry => entry.id !== STARTING_TEMPLATE_ID)!;
+    store.select(other.id);
+    return other.name;
+}
+
+it('opens an empty Layout build with the research chosen last on first visit, delete-last, listed-unsaved, Reset and corrupt fallback', async () => {
+    const chosen_research = selectOtherStartingResearch();
+
+    // 1. First visit: empty Layout build with starting research and the intro card with one Build by hand button
+    await openPage();
+    expect(editor()?.getAttribute('data-layout-editor')).toBe('layout');
+    expect(page.layout?.build.entities).toEqual([]);
+    expect(page.layout?.build.research.profile).toBe(chosen_research);
+    const card = document.querySelector<HTMLElement>('#intro-card');
+    expect(card).not.toBeNull();
+    expect(within(card!).getByRole('button', { name: 'Build by hand' })).toBeTruthy();
+    expect(within(card!).queryByRole('button', { name: 'Build in the Layout view' })).toBeNull();
+
+    // Build by hand on wide screen hides the card, keeps the same build, and moves focus off document.body
+    const first_id = tabBuild();
+    await click(within(card!).getByRole('button', { name: 'Build by hand' }));
+    expect(document.querySelector('#intro-card')).toBeNull();
+    expect(tabBuild()).toBe(first_id);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.closest('[data-layout-editor="layout"]')).not.toBeNull();
+
+    // 2. Delete last build -> empty Layout build with the research chosen last
+    await openNew('Delete build');
+    await waitFor(() => expect(tabBuild()).not.toBe(first_id), SLOW);
+    expect(editor()?.getAttribute('data-layout-editor')).toBe('layout');
+    expect(page.layout?.build.entities).toEqual([]);
+    expect(page.layout?.build.research.profile).toBe(chosen_research);
+    cleanup();
+
+    // 3. Listed build that was never saved -> empty Layout build with the research chosen last
+    localStorage.clear();
+    sessionStorage.clear();
+    const other_research = selectOtherStartingResearch();
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify({
+        version: 1,
+        builds: [
+            { id: 'cable', name: 'Cable', item: itemRef('copper-cable'), createdAt: 1, openedAt: 2 },
+            { id: 'unsaved', name: 'Draft', item: null, createdAt: 2, openedAt: 1 },
+        ],
+    }));
+    localStorage.setItem(buildKey('cable'), JSON.stringify(cableBuild()));
+    sessionStorage.setItem(TAB_BUILD_KEY, 'cable');
+    await openPage();
+    await openNew('Draft');
+    await waitFor(() => expect(tabBuild()).toBe('unsaved'), SLOW);
+    expect(editor()?.getAttribute('data-layout-editor')).toBe('layout');
+    expect(page.layout?.build.entities).toEqual([]);
+    expect(page.layout?.build.research.profile).toBe(other_research);
+    cleanup();
+
+    // 4. Reset build on a saved form build -> empty Layout build with starting research in Layout view, card back, Undo restores form
+    localStorage.clear();
+    sessionStorage.clear();
+    const reset_research = selectOtherStartingResearch();
+    const saved_form = withConfigFormat({
+        setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 10, copies: 1 },
+        machines: [{ id: 1, recipe: itemRef('iron-gear-wheel'), productivity: 0, crafting_speed: 1 }],
+        inserters: [], belts: [], chests: [],
+    });
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify({
+        version: 1,
+        builds: [{ id: 'old-form', name: 'Old form', item: itemRef('iron-gear-wheel'), createdAt: 1, openedAt: 1 }],
+    }));
+    localStorage.setItem(buildKey('old-form'), JSON.stringify(saved_form));
+    sessionStorage.setItem(TAB_BUILD_KEY, 'old-form');
+    await openPage();
+    expect(editor()).toBeNull();
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Reset build'));
+    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
+    expect(page.layout?.build.entities).toEqual([]);
+    expect(page.layout?.build.research.profile).toBe(reset_research);
+    expect(document.querySelector('#intro-card')).not.toBeNull();
+    await click(await offeredUndo());
+    await waitFor(() => expect(editor()).toBeNull(), SLOW);
+    cleanup();
+
+    // 5. Fallback on corrupt saved text -> empty Layout build with starting research
+    localStorage.clear();
+    sessionStorage.clear();
+    const fallback_research = selectOtherStartingResearch();
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify({
+        version: 1,
+        builds: [{ id: 'bad', name: null, item: null, createdAt: 1, openedAt: 1 }],
+    }));
+    localStorage.setItem(buildKey('bad'), '{not valid json');
+    sessionStorage.setItem(TAB_BUILD_KEY, 'bad');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await openPage();
+    expect(editor()?.getAttribute('data-layout-editor')).toBe('layout');
+    expect(page.layout?.build.entities).toEqual([]);
+    expect(page.layout?.build.research.profile).toBe(fallback_research);
+});
+
+it('opens Getting started from Results by switching to Configure and moves focus after the card on non-empty and narrow empty builds', async () => {
+    await openCable();
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+    await click(generateButton());
+    await waitFor(() => expect(header().getByRole('button', { name: 'Results' }).getAttribute('aria-pressed')).toBe('true'), SLOW);
+
+    // More options > Getting started from Results switches to Configure and shows the card
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Getting started'));
+    await waitFor(() => expect(header().getByRole('button', { name: 'Configure' }).getAttribute('aria-pressed')).toBe('true'), SLOW);
+    const card = document.querySelector<HTMLElement>('#intro-card');
+    expect(card).not.toBeNull();
+
+    // Dismissing the card on a non-empty Layout build moves focus to the setpoint item field
+    const hide = within(card!).getByRole('button', { name: 'Hide this introduction' });
+    act(() => hide.focus());
+    await click(hide);
+    expect(document.querySelector('#intro-card')).toBeNull();
+    expect(document.activeElement?.id).toBe('target-item');
+    cleanup();
+
+    // On a narrow screen (390 px) where nothing can be placed, Build by hand leaves focus on a useful element
+    localStorage.clear();
+    sessionStorage.clear();
+    pageWidth(390);
+    render(<MessageProvider><App /></MessageProvider>);
+    await waitFor(() => header().getByRole('button', { name: 'Paste from Factorio' }), SLOW);
+    const narrow_card = document.querySelector<HTMLElement>('#intro-card');
+    expect(narrow_card).not.toBeNull();
+    const by_hand = within(narrow_card!).getByRole('button', { name: 'Build by hand' });
+    act(() => by_hand.focus());
+    await click(by_hand);
+    expect(document.querySelector('#intro-card')).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.closest('[data-layout-editor="layout"]')).not.toBeNull();
+});
+
+it('opens an example directly in the Layout view on the first click without a Form/Layout choice', async () => {
+    const manifest = [{
+        id: 'copper-cable', file: 'copper-cable.json', item: itemRef('copper-cable'),
+        items_per_second: 4, copies: 1, machines: 1, inserters: 4, belts: 0, chests: 3,
+    }];
+    vi.stubGlobal('fetch', async (url: string) => ({
+        ok: true,
+        text: async () => url.endsWith('index.json') ? JSON.stringify(manifest) : JSON.stringify(cableBuild()),
+    }));
+    await openPage();
+    await click(within(document.querySelector<HTMLElement>('#intro-card')!).getByRole('button', { name: 'Try an example' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Try an example' }, SLOW));
+    const row = await dialog.findByRole('button', { name: /Copper cable/i }, SLOW);
+    expect(dialog.queryByRole('radiogroup', { name: 'Open in' })).toBeNull();
+    await click(row);
+    await waitFor(() => expect(page.layout?.build.entities.length).toBeGreaterThan(0), SLOW);
+    expect(editor()?.getAttribute('data-layout-editor')).toBe('layout');
+});
+
+it('moves focus to the setpoint item after opening an example from the card with a delayed fetch, without stealing focus if moved elsewhere', async () => {
+    const manifest = [{
+        id: 'copper-cable', file: 'copper-cable.json', item: itemRef('copper-cable'),
+        items_per_second: 4, copies: 1, machines: 1, inserters: 4, belts: 0, chests: 3,
+    }];
+    let deliver!: (text: string) => void;
+    vi.stubGlobal('fetch', async (url: string) => {
+        if (url.endsWith('index.json')) return { ok: true, text: async () => JSON.stringify(manifest) };
+        const text = await new Promise<string>(resolve => { deliver = resolve; });
+        return { ok: true, text: async () => text };
+    });
+
+    // 1. Focus Try an example on the card, pick Copper cable with a delayed fetch, wait for dialog close, then resolve
+    await openPage();
+    const opener = within(document.querySelector<HTMLElement>('#intro-card')!).getByRole('button', { name: 'Try an example' });
+    act(() => opener.focus());
+    await click(opener);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Try an example' }, SLOW));
+    await click(await dialog.findByRole('button', { name: /Copper cable/i }, SLOW));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Try an example' })).toBeNull(), SLOW);
+    // Simulate browser/MUI restoring focus to the opener on the card before the delayed fetch settles
+    act(() => opener.focus());
+    expect(document.activeElement).toBe(opener);
+    await act(async () => { deliver(JSON.stringify(cableBuild())); });
+    await waitFor(() => expect(page.layout?.build.entities.length).toBeGreaterThan(0), SLOW);
+    await waitFor(() => expect(document.activeElement?.id).toBe('target-item'), SLOW);
+    cleanup();
+
+    // 2. If the user moves focus elsewhere during the delayed fetch, opening the example does not steal it
+    localStorage.clear();
+    sessionStorage.clear();
+    await openPage();
+    const opener2 = within(document.querySelector<HTMLElement>('#intro-card')!).getByRole('button', { name: 'Try an example' });
+    act(() => opener2.focus());
+    await click(opener2);
+    const dialog2 = within(await screen.findByRole('dialog', { name: 'Try an example' }, SLOW));
+    await click(await dialog2.findByRole('button', { name: /Copper cable/i }, SLOW));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Try an example' })).toBeNull(), SLOW);
+    const more = header().getByLabelText('More options');
+    act(() => more.focus());
+    expect(document.activeElement).toBe(more);
+    await act(async () => { deliver(JSON.stringify(cableBuild())); });
+    await waitFor(() => expect(page.layout?.build.entities.length).toBeGreaterThan(0), SLOW);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    expect(document.activeElement).toBe(more);
+});
+
+it('moves focus to a usable control when dismissing Getting started in Diagram view with a loaded example and no selection', async () => {
+    await openCable();
+    await click(header().getByRole('button', { name: /^Diagram$/ }));
+    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('diagram'), SLOW);
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Getting started'));
+    const card = document.querySelector<HTMLElement>('#intro-card');
+    expect(card).not.toBeNull();
+    const hide = within(card!).getByRole('button', { name: 'Hide this introduction' });
+    act(() => hide.focus());
+    await click(hide);
+    expect(document.querySelector('#intro-card')).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.isConnected).toBe(true);
+    expect(document.activeElement?.closest('[inert]')).toBeNull();
+    expect(document.activeElement?.closest('[data-layout-editor="diagram"]')).not.toBeNull();
+});
+
+it('keeps an entityless Layout build with its settings and name when Build by hand is pressed', async () => {
+    await openPage();
+    const start_id = tabBuild();
+    await act(async () => {
+        page.updateSetpoint!('copies', 4);
+        page.updateSetpoint!('items_per_second', 5);
+        page.layout!.edit(build => ({ kind: 'edited', build: { ...build, advanced: { judged_start: 'cold' } }, placed: [], belt_notices: [] }));
+        page.renameBuild!('My draft');
+    });
+    const no_research = researchTemplateOf('no-research')!;
+    await act(async () => {
+        page.layout!.setResearch({ profile: no_research.name, template: no_research.id, bonuses: no_research.bonuses });
+    });
+    await waitFor(() => expect(page.layout?.build.setpoint.copies).toBe(4), SLOW);
+
+    // Ensure card is shown (Getting started) and press Build by hand
+    if (!document.querySelector('#intro-card')) {
+        await click(header().getByLabelText('More options'));
+        await click(menuItem('Getting started'));
+    }
+    const card = document.querySelector<HTMLElement>('#intro-card')!;
+    await click(within(card).getByRole('button', { name: 'Build by hand' }));
+
+    expect(document.querySelector('#intro-card')).toBeNull();
+    expect(tabBuild()).toBe(start_id);
+    const index = JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: { id: string; name: string | null }[] };
+    expect(index.builds).toHaveLength(1);
+    expect(index.builds[0].name).toBe('My draft');
+    expect(page.layout?.build.setpoint.copies).toBe(4);
+    expect(page.layout?.build.setpoint.items_per_second).toBe(5);
+    expect(page.layout?.build.advanced?.judged_start).toBe('cold');
+    expect(page.layout?.build.research.profile).toBe(no_research.name);
+    expect(document.querySelector('[data-message]')).toBeNull();
+});
+
+it('makes an untouched empty Layout follow Research profiles without Undo, keeping storage in step, while a touched build never changes by itself', async () => {
+    const manifest = [{
+        id: 'copper-cable', file: 'copper-cable.json', item: itemRef('copper-cable'),
+        items_per_second: 4, copies: 1, machines: 1, inserters: 4, belts: 0, chests: 3,
+    }];
+    vi.stubGlobal('fetch', async (url: string) => ({
+        ok: true,
+        text: async () => url.endsWith('index.json') ? JSON.stringify(manifest) : JSON.stringify(cableBuild()),
+    }));
+
+    // 1. Fresh untouched empty Layout follows choosing another profile and editing a custom profile in use
+    await openPage();
+    const start_id = tabBuild();
+    expect(page.layout?.build.research.profile).toBe('All research');
+
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Research profiles…'));
+    const dialog = await screen.findByRole('dialog', { name: 'Research profiles' }, SLOW);
+    await act(async () => { fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Profile' })); });
+    await click(await screen.findByRole('option', { name: /No research/ }, SLOW));
+    await waitFor(() => expect(page.layout?.build.research.profile).toBe('No research'), SLOW);
+    expect(page.layout?.can_undo).toBe(false);
+    expect(document.querySelector('[data-message]')).toBeNull();
+    expect(JSON.parse(localStorage.getItem(buildKey(start_id))!).research.profile).toBe('No research');
+
+    // Create a custom profile and edit one of its numbers while the build is still untouched
+    await click(within(dialog).getByRole('button', { name: 'New' }));
+    const create = await screen.findByRole('dialog', { name: 'New research profile' }, SLOW);
+    await act(async () => { fireEvent.change(within(create).getByRole('textbox', { name: 'Name' }), { target: { value: 'My game' } }); });
+    await click(within(create).getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(page.layout?.build.research.profile).toBe('My game'), SLOW);
+    const mining = within(dialog).getByRole<HTMLInputElement>('spinbutton', { name: 'Mining productivity' });
+    await act(async () => {
+        fireEvent.focus(mining);
+        fireEvent.change(mining, { target: { value: '50' } });
+        fireEvent.blur(mining);
+    });
+    await waitFor(() => expect(page.layout?.build.research.bonuses.mining_drill_productivity_bonus).toBe(50), SLOW);
+    expect(page.layout?.can_undo).toBe(false);
+    expect(JSON.parse(localStorage.getItem(buildKey(start_id))!).research.bonuses.mining_drill_productivity_bonus).toBe(50);
+    await click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Research profiles' })).toBeNull(), SLOW);
+
+    // A later example replaces the untouched empty Layout in place instead of leaving it as a second build
+    await click(within(document.querySelector<HTMLElement>('#intro-card')!).getByRole('button', { name: 'Try an example' }));
+    const examples = within(await screen.findByRole('dialog', { name: 'Try an example' }, SLOW));
+    await click(await examples.findByRole('button', { name: /Copper cable/i }, SLOW));
+    await waitFor(() => expect(page.layout?.build.entities.length).toBeGreaterThan(0), SLOW);
+    expect(tabBuild()).toBe(start_id);
+    expect((JSON.parse(localStorage.getItem(LIBRARY_KEY)!) as { builds: unknown[] }).builds).toHaveLength(1);
+    cleanup();
+
+    // 2. A touched empty Layout build never changes its research when Research profiles changes
+    localStorage.clear();
+    sessionStorage.clear();
+    await openPage();
+    expect(page.layout?.build.research.profile).toBe('All research');
+    await act(async () => { page.updateSetpoint!('copies', 4); });
+    await waitFor(() => expect(page.layout?.build.setpoint.copies).toBe(4), SLOW);
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Research profiles…'));
+    const dialog2 = await screen.findByRole('dialog', { name: 'Research profiles' }, SLOW);
+    await act(async () => { fireEvent.mouseDown(within(dialog2).getByRole('combobox', { name: 'Profile' })); });
+    await click(await screen.findByRole('option', { name: /No research/ }, SLOW));
+    await click(within(dialog2).getByRole('button', { name: 'Close' }));
+    expect(page.layout?.build.research.profile).toBe('All research');
+    cleanup();
+
+    // 3. Naming a followed empty draft persists its visible research (and custom bonuses) across reload
+    localStorage.clear();
+    sessionStorage.clear();
+    await openPage();
+    const draft_id = tabBuild();
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Research profiles…'));
+    const dialog3 = await screen.findByRole('dialog', { name: 'Research profiles' }, SLOW);
+    await click(within(dialog3).getByRole('button', { name: 'New' }));
+    const create3 = await screen.findByRole('dialog', { name: 'New research profile' }, SLOW);
+    await act(async () => { fireEvent.change(within(create3).getByRole('textbox', { name: 'Name' }), { target: { value: 'Custom draft' } }); });
+    await click(within(create3).getByRole('button', { name: 'Create' }));
+    const mining3 = within(dialog3).getByRole<HTMLInputElement>('spinbutton', { name: 'Mining productivity' });
+    await act(async () => {
+        fireEvent.focus(mining3);
+        fireEvent.change(mining3, { target: { value: '25' } });
+        fireEvent.blur(mining3);
+    });
+    await waitFor(() => expect(page.layout?.build.research.bonuses.mining_drill_productivity_bonus).toBe(25), SLOW);
+    await click(within(dialog3).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Research profiles' })).toBeNull(), SLOW);
+
+    await openNew('Rename build…');
+    const rename = await screen.findByRole('dialog', { name: 'Rename build' }, SLOW);
+    await act(async () => { fireEvent.change(within(rename).getByRole('textbox'), { target: { value: 'Named draft' } }); });
+    await click(within(rename).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Rename build' })).toBeNull(), SLOW);
+
+    // Reload: the named draft keeps the research it showed when named, and no longer follows later profile changes
+    cleanup();
+    await openPage();
+    expect(tabBuild()).toBe(draft_id);
+    expect(page.layout?.build.research.profile).toBe('Custom draft');
+    expect(page.layout?.build.research.bonuses.mining_drill_productivity_bonus).toBe(25);
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Research profiles…'));
+    const dialog4 = await screen.findByRole('dialog', { name: 'Research profiles' }, SLOW);
+    await act(async () => { fireEvent.mouseDown(within(dialog4).getByRole('combobox', { name: 'Profile' })); });
+    await click(await screen.findByRole('option', { name: /All research/ }, SLOW));
+    await click(within(dialog4).getByRole('button', { name: 'Close' }));
+    expect(page.layout?.build.research.profile).toBe('Custom draft');
+});
+
+it('keeps followed research on an unnamed empty draft across reload and continues following', async () => {
+    await openPage();
+    expect(page.layout?.build.research.profile).toBe('All research');
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Research profiles…'));
+    const dialog = await screen.findByRole('dialog', { name: 'Research profiles' }, SLOW);
+    await act(async () => { fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Profile' })); });
+    await click(await screen.findByRole('option', { name: /No research/ }, SLOW));
+    await waitFor(() => expect(page.layout?.build.research.profile).toBe('No research'), SLOW);
+    await click(within(dialog).getByRole('button', { name: 'Close' }));
+
+    // Reload without naming or editing
+    cleanup();
+    await openPage();
+    expect(page.layout?.build.research.profile).toBe('No research');
+
+    // Still untouched, so it continues following
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Research profiles…'));
+    const dialog2 = await screen.findByRole('dialog', { name: 'Research profiles' }, SLOW);
+    await act(async () => { fireEvent.mouseDown(within(dialog2).getByRole('combobox', { name: 'Profile' })); });
+    await click(await screen.findByRole('option', { name: /All research/ }, SLOW));
+    await waitFor(() => expect(page.layout?.build.research.profile).toBe('All research'), SLOW);
+});
+
+it('keeps followed research on an unnamed empty draft across switching away and back and continues following', async () => {
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify({
+        version: 1,
+        builds: [
+            { id: 'draft', name: null, item: null, createdAt: 1, openedAt: 2 },
+            { id: 'other', name: 'Cable', item: itemRef('copper-cable'), createdAt: 2, openedAt: 1 },
+        ],
+    }));
+    localStorage.setItem(buildKey('other'), JSON.stringify(cableBuild()));
+    sessionStorage.setItem(TAB_BUILD_KEY, 'draft');
+    await openPage();
+    expect(tabBuild()).toBe('draft');
+    expect(page.layout?.build.research.profile).toBe('All research');
+
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Research profiles…'));
+    const dialog = await screen.findByRole('dialog', { name: 'Research profiles' }, SLOW);
+    await act(async () => { fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Profile' })); });
+    await click(await screen.findByRole('option', { name: /No research/ }, SLOW));
+    await waitFor(() => expect(page.layout?.build.research.profile).toBe('No research'), SLOW);
+    await click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Research profiles' })).toBeNull(), SLOW);
+
+    // Switch away to Cable and back to the unnamed draft
+    await openNew('Cable');
+    await waitFor(() => expect(tabBuild()).toBe('other'), SLOW);
+    await openNew('Untitled build');
+    await waitFor(() => expect(tabBuild()).toBe('draft'), SLOW);
+    expect(page.layout?.build.research.profile).toBe('No research');
+
+    // Still untouched, so it continues following
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Research profiles…'));
+    const dialog2 = await screen.findByRole('dialog', { name: 'Research profiles' }, SLOW);
+    await act(async () => { fireEvent.mouseDown(within(dialog2).getByRole('combobox', { name: 'Profile' })); });
+    await click(await screen.findByRole('option', { name: /All research/ }, SLOW));
+    await waitFor(() => expect(page.layout?.build.research.profile).toBe('All research'), SLOW);
+});
+
+it('keeps two tabs on the same untouched draft free of conflicts when following research and never overwrites another tab edit or writes in no-save mode', async () => {
+    // 1. Another tab selects No research and saves the followed draft: this tab follows without raising a conflict (both event orders)
+    await openPage();
+    const id = tabBuild();
+    const no_research = researchTemplateOf('no-research')!;
+    const all_research = researchTemplateOf('all-finite-research')!;
+    const followed_no_text = JSON.stringify({
+        format: '3.0',
+        setpoint: { item: null, items_per_second: 1, copies: 1 },
+        research: { profile: no_research.name, template: no_research.id, bonuses: no_research.bonuses },
+        entities: [],
+    });
+    const store = openProfileStore(page_local);
+    store.select('no-research');
+    localStorage.setItem(buildKey(id), followed_no_text);
+    act(() => {
+        window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: PROFILES_KEY }));
+        window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: buildKey(id), newValue: followed_no_text }));
+    });
+    await waitFor(() => expect(page.layout?.build.research.profile).toBe('No research'), SLOW);
+    expect(document.querySelector('[data-message]')).toBeNull();
+
+    // Reverse order: buildKey event arrives before PROFILES_KEY event
+    const followed_all_text = JSON.stringify({
+        format: '3.0',
+        setpoint: { item: null, items_per_second: 1, copies: 1 },
+        research: { profile: all_research.name, template: all_research.id, bonuses: all_research.bonuses },
+        entities: [],
+    });
+    store.select('all-finite-research');
+    localStorage.setItem(buildKey(id), followed_all_text);
+    act(() => {
+        window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: buildKey(id), newValue: followed_all_text }));
+        window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: PROFILES_KEY }));
+    });
+    await waitFor(() => expect(page.layout?.build.research.profile).toBe('All research'), SLOW);
+    expect(document.querySelector('[data-message]')).toBeNull();
+
+    // 2. Another tab saved a real edit to this build before profiles changed: following must NEVER overwrite the other tab's edit
+    const other_tab_edit = JSON.stringify(cableBuild());
+    localStorage.setItem(buildKey(id), other_tab_edit);
+    store.select('no-research');
+    act(() => {
+        window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: PROFILES_KEY }));
+    });
+    await waitFor(() => expect(page.layout?.build.research.profile).toBe('No research'), SLOW);
+    expect(localStorage.getItem(buildKey(id))).toBe(other_tab_edit);
+    cleanup();
+
+    // 3. In no-save mode (newer-site list), following writes nothing to storage
+    localStorage.clear();
+    sessionStorage.clear();
+    const newer_index = JSON.stringify({
+        version: 2,
+        builds: [{ id: 'open', name: null, item: null, createdAt: 1, openedAt: 1 }],
+    });
+    localStorage.setItem(LIBRARY_KEY, newer_index);
+    sessionStorage.setItem(TAB_BUILD_KEY, 'open');
+    await openPage();
+    expect(localStorage.getItem(buildKey('open'))).toBeNull();
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Research profiles…'));
+    const dialog = await screen.findByRole('dialog', { name: 'Research profiles' }, SLOW);
+    await act(async () => { fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Profile' })); });
+    await click(await screen.findByRole('option', { name: /No research/ }, SLOW));
+    await waitFor(() => expect(page.layout?.build.research.profile).toBe('No research'), SLOW);
+    expect(localStorage.getItem(buildKey('open'))).toBeNull();
+    expect(localStorage.getItem(LIBRARY_KEY)).toBe(newer_index);
+});
+
+it('shows the introduction card again after deleting the last build even if New build hid it earlier in the visit, unless dismissed', async () => {
+    await openCable();
+    const first_id = tabBuild();
+    await openNew('New build');
+    await waitFor(() => expect(tabBuild()).not.toBe(first_id), SLOW);
+    expect(document.querySelector('#intro-card')).toBeNull();
+
+    // Delete the new build (switches back to Cable), then delete Cable (last build deleted!)
+    await openNew('Delete build');
+    await waitFor(() => expect(tabBuild()).toBe(first_id), SLOW);
+    await openNew('Delete build');
+    await waitFor(() => expect(tabBuild()).not.toBe(first_id), SLOW);
+    expect(document.querySelector('#intro-card')).not.toBeNull();
+
+    // Once the user chooses "Hide this introduction", deleting the last build keeps the card hidden
+    await click(within(document.querySelector<HTMLElement>('#intro-card')!).getByRole('button', { name: 'Hide this introduction' }));
+    expect(document.querySelector('#intro-card')).toBeNull();
+    const hidden_id = tabBuild();
+    await openNew('Delete build');
+    await waitFor(() => expect(tabBuild()).not.toBe(hidden_id), SLOW);
+    expect(document.querySelector('#intro-card')).toBeNull();
+});
+
+it('switches to a fitting view when Load other tab version changes between a form build and a Layout build', async () => {
+    const saved_form = withConfigFormat({
+        setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 10, copies: 1 },
+        machines: [{ id: 1, recipe: itemRef('iron-gear-wheel'), productivity: 0, crafting_speed: 1 }],
+        inserters: [], belts: [], chests: [],
+    });
+
+    // 1. Form build in List view -> other tab saves Layout build -> loads in Layout view, Undo returns to Form in List view
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify({
+        version: 1,
+        builds: [{ id: 'swap-1', name: 'Swap', item: itemRef('iron-gear-wheel'), createdAt: 1, openedAt: 1 }],
+    }));
+    localStorage.setItem(buildKey('swap-1'), JSON.stringify(saved_form));
+    sessionStorage.setItem(TAB_BUILD_KEY, 'swap-1');
+    await openPage();
+    expect(editor()).toBeNull();
+
+    const layout_text = JSON.stringify(cableBuild());
+    localStorage.setItem(buildKey('swap-1'), layout_text);
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: buildKey('swap-1'), newValue: layout_text })); });
+    await click(await screen.findByRole('button', { name: LOAD_OTHER_TAB_LABEL }, SLOW));
+    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
+    await click(await offeredUndo());
+    await waitFor(() => expect(editor()).toBeNull(), SLOW);
+    cleanup();
+
+    // 2. Layout build in Layout view -> other tab saves Form build -> loads in List view, Undo returns to Layout in Layout view
+    localStorage.clear();
+    sessionStorage.clear();
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify({
+        version: 1,
+        builds: [{ id: 'swap-2', name: 'Swap', item: itemRef('copper-cable'), createdAt: 1, openedAt: 1 }],
+    }));
+    localStorage.setItem(buildKey('swap-2'), layout_text);
+    sessionStorage.setItem(TAB_BUILD_KEY, 'swap-2');
+    await openPage();
+    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
+
+    const form_text = JSON.stringify(saved_form);
+    localStorage.setItem(buildKey('swap-2'), form_text);
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: buildKey('swap-2'), newValue: form_text })); });
+    await click(await screen.findByRole('button', { name: LOAD_OTHER_TAB_LABEL }, SLOW));
+    await waitFor(() => expect(editor()).toBeNull(), SLOW);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'List view' }).getAttribute('aria-pressed')).toBe('true'), SLOW);
+    await click(await offeredUndo());
+    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('layout'), SLOW);
 });

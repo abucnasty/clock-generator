@@ -1,6 +1,7 @@
 import { Box, Button, ToggleButton, Typography } from '@mui/material';
 import { ActionLink } from '@/controls/ActionLink';
 import { FactorioIcon } from '@/controls/FactorioIcon';
+import { EMPTY_START_ATTRIBUTE } from '@/utils/introCard';
 import { entriesOf, useBuildEditor, useEditorParts } from './editorPart';
 import { canUseCommand, WIDER_SCREEN_MESSAGE } from './narrow';
 import { FIRST_MACHINES } from './placing/palette';
@@ -10,7 +11,7 @@ function EmptyRegister({ onPaste, onTryExample }: { onPaste: () => void; onTryEx
     const { tool, takeTool, narrow } = useBuildEditor();
     if (!canUseCommand('add-entity', narrow)) {
         return <Box sx={{ p: 2 }}>
-            <Typography component="h2" variant="h6" sx={{ fontWeight: 700 }}>Start with a blueprint</Typography>
+            <Typography component="h2" variant="h6" tabIndex={-1} {...{ [EMPTY_START_ATTRIBUTE]: '' }} sx={{ fontWeight: 700 }}>Start with a blueprint</Typography>
             <Typography variant="body2" color="textSecondary" data-wider-screen-note="" sx={{ mt: 0.5 }}>{WIDER_SCREEN_MESSAGE}</Typography>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.75, mt: 2 }}>
                 <Button size="small" color="secondary" variant="contained" sx={{ textTransform: 'none' }} onClick={onPaste}>Paste from Factorio</Button>
@@ -22,7 +23,9 @@ function EmptyRegister({ onPaste, onTryExample }: { onPaste: () => void; onTryEx
         <Typography component="h2" variant="h6" sx={{ fontWeight: 700 }}>Place the first machine</Typography>
         <Typography variant="body2" sx={{ mt: 0.5, mb: 1.25 }}>Choose a machine, then click a square on the grid.</Typography>
         <Box sx={{ display: 'grid', gap: 1.25 }}>
-            {FIRST_MACHINES.map(({ key, label, icon }) => <ToggleButton key={key} value={key} selected={tool === key} onClick={() => takeTool(tool === key ? null : key)}
+            {FIRST_MACHINES.map(({ key, label, icon }, index) => <ToggleButton key={key} value={key} selected={tool === key}
+                {...(index === 0 ? { [EMPTY_START_ATTRIBUTE]: '' } : undefined)}
+                onClick={() => takeTool(tool === key ? null : key)}
                 sx={{ justifyContent: 'flex-start', gap: 1, minHeight: 54, color: 'text.primary' }}>
                 <FactorioIcon name={icon!} size={32} alt="" /><Box component="span" sx={{ flex: 1, textAlign: 'left' }}>{label}</Box>{tool === key && <span>In hand</span>}
             </ToggleButton>)}

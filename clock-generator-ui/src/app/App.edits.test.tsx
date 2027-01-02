@@ -11,7 +11,9 @@ import { MessageProvider } from '@/components/Messages';
 import { core_assets } from '@/test/coreWasm';
 import { mixedEndsPickup, straightTurboPickup } from '@/test/straightTurboPickup';
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
+import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { buildKey, LEGACY_BUILD_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { createDefaultConfig } from '@/utils/configForm/formData';
 import { parseFormConfig } from '@/utils/configForm/formConfig';
 import type { EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
 
@@ -146,14 +148,15 @@ async function importFile(config: object, name = 'build.json') {
 }
 
 describe('the blank build introduction', () => {
-    it.each(['Build by hand', 'Hide this introduction'])('reveals Build check when choosing %s', async (action) => {
+    it('reveals Build check on a saved blank form when choosing Hide this introduction', async () => {
+        localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(createDefaultConfig()));
         const { container } = await mountApp();
         const intro = screen.getByRole('region', { name: 'Make a clock for your build' });
         expect({
             buildCheck: container.querySelector('#build-validation') !== null,
             startNote: container.querySelector('#workflow-block-reason') !== null,
         }).toEqual({ buildCheck: false, startNote: false });
-        fireEvent.click(within(intro).getByRole('button', { name: action }));
+        fireEvent.click(within(intro).getByRole('button', { name: 'Hide this introduction' }));
         expect(container.querySelector('#intro-card')).toBeNull();
         expect(container.querySelector('#build-validation')).toBe(screen.getByRole('region', { name: 'Build check' }));
         expect(container.querySelector('#workflow-block-reason')).not.toBeNull();
@@ -628,12 +631,23 @@ describe('qualified items in the form', () => {
 
 describe('Undo of the highest rounded setpoint', () => {
     async function openTooHigh(items_per_second: Config['setpoint']['items_per_second']) {
-        answerQuery = async query => ['lookups', 'config-file', 'machine-facts'].includes(query.kind) ? queryWorker(query) : new Promise(() => {});
+        answerQuery = async query => ['lookups', 'config-file', 'machine-facts', 'target-rate-max'].includes(query.kind) ? queryWorker(query) : new Promise(() => {});
         await mountApp();
         await importFile({
             format: 2, setpoint: { item: fixtureItem('iron-gear-wheel'), items_per_second, copies: 1 },
             machines: [{ id: 1, recipe: recipeRef('iron-gear-wheel'), prototype: 'assembling-machine-3', crafting_speed: 60.665, productivity: 0 }],
-            belts: [], inserters: [], chests: [],
+            chests: [
+                { id: 1, type: 'infinity-chest', item_filter: [{ item_name: fixtureItem('iron-plate'), request_count: 200 }], remove_unfiltered_items: false },
+                { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
+            ],
+            belts: [],
+            inserters: [
+                { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, prototype: 'bulk-inserter', quality: 'legendary', stack_size: 16 },
+                { id: 2, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, prototype: 'bulk-inserter', quality: 'legendary', stack_size: 16 },
+                { id: 3, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, prototype: 'bulk-inserter', quality: 'legendary', stack_size: 16 },
+                { id: 4, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 }, prototype: 'bulk-inserter', quality: 'legendary', stack_size: 16 },
+                { id: 5, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 }, prototype: 'bulk-inserter', quality: 'legendary', stack_size: 16 },
+            ],
         });
         return screen.getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' });
     }
@@ -741,10 +755,18 @@ describe('when a machine has no recipe', () => {
             return result;
         };
         await mountApp();
+        const pipe_chests = [
+            { id: 1, type: 'infinity-chest', item_filter: [{ item_name: fixtureItem('iron-plate'), request_count: 200 }], remove_unfiltered_items: false },
+            { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
+        ];
+        const pipe_inserters = [
+            { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 16 },
+            { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 }, stack_size: 16 },
+        ];
         await importFile({
             format: 2, setpoint: { item: fixtureItem('pipe'), items_per_second: 3, copies: 1 },
             machines: [{ id: 1, recipe: recipeRef('pipe'), crafting_speed: 1, productivity: 0 }],
-            belts: [], inserters: [], chests: [],
+            belts: [], inserters: pipe_inserters, chests: pipe_chests,
         }, 'single-pipe.json');
 
         await waitFor(() => {
@@ -812,10 +834,21 @@ describe('when a machine has no recipe', () => {
         expect(check_only.disabled).toBe(false);
         expect(generate_button.disabled).toBe(false);
 
-        await act(async () => {
-            fireEvent.change(rate_field, { target: { value: '5' } });
-            fireEvent.blur(rate_field);
-        });
+        // With both pipe machines wired, the feasibility limit is 4/s across Machines 1 and 2.
+        await importFile({
+            format: 2, setpoint: { item: fixtureItem('pipe'), items_per_second: 5, copies: 1 },
+            machines: [
+                { id: 1, recipe: recipeRef('pipe'), crafting_speed: 1, productivity: 0 },
+                { id: 2, recipe: recipeRef('pipe'), crafting_speed: 1, productivity: 0 },
+            ],
+            belts: [],
+            chests: pipe_chests,
+            inserters: [
+                ...pipe_inserters,
+                { id: 3, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 2 }, stack_size: 16 },
+                { id: 4, source: { type: 'machine', id: 2 }, sink: { type: 'chest', id: 2 }, stack_size: 16 },
+            ],
+        }, 'two-pipes.json');
         await waitFor(() => {
             expect(document.getElementById('target-items-per-second-problem')?.textContent).toContain('At most 4/s: Machines 1 and 2 make 4/s together.');
         }, { timeout: 5000 });

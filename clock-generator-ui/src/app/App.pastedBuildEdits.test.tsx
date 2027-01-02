@@ -110,7 +110,7 @@ async function openCircuits(build = circuits()) {
     await openPage();
     return importFile(build);
 }
-const undo = async () => click(await screen.findByRole('button', { name: 'Undo' }, { timeout: 5000 }));
+const undo = async () => click(await waitFor(() => within(document.querySelector<HTMLElement>('[data-message]')!).getByRole('button', { name: 'Undo' }), { timeout: 5000 }));
 /** Picks one of the repairs that Build check offers for the missing copper cable */
 async function repair(name: string) {
     await click(await screen.findByRole('button', { name: /^(?:Other options|Add source)…$/ }, { timeout: 10_000 }));
