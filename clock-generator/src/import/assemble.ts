@@ -21,7 +21,7 @@ import { worldOf } from './world';
 import { byNumber, circuitCutSupply, geometryDataOf, labsRefused, unavailableProduct, wholeEdgesOfPaste, worldDataOf } from './assemble-data';
 import { assemble, type Placed } from './assemble-build';
 import { refusedBeltDrills } from './drill-belts';
-import { buildPasteReach, partitionCircuitRecipesForCut, requesterBlockersForCut } from './section-questions';
+import { partitionCircuitRecipesForCut, requesterBlockersForCut } from './section-questions';
 import { sharedSupplyForCut } from './section-shared-supply';
 import type { AssemblyMarks } from './stated-marks';
 
@@ -96,13 +96,12 @@ export function chosenPartOf(assembled: AssembledWhole, inputs: ImportInputs, da
         ? new Set(inputs.selection)
         : undefined;
     const assembleCut = (kept: ImportUnit[], product?: ItemRef, discovering_products = false) => {
-        const reach = buildPasteReach({ kept, whole, entities, world, geometry, flows: assembled.flows, data });
         const { blocking: missing_circuit_recipes, removed_entities: extra_removed } = partitionCircuitRecipesForCut({
             missing: whole.missing_circuit_recipes ?? [],
-            requested, reach,
+            kept, requested, whole, entities, world, geometry, flows: assembled.flows, data,
         });
         const removed = new Set([...removedEntities(all_units, kept), ...extra_removed]);
-        const shared_supply = sharedSupplyForCut({ reach, removed, whole, world, geometry, flows: assembled.flows, inserter_filters, data });
+        const shared_supply = sharedSupplyForCut({ kept, removed, whole, entities, world, geometry, flows: assembled.flows, inserter_filters, data });
         const removed_belt_pieces = new Set<number>();
         for (const { inserter, source, sink } of geometry.ends) {
             if (!removed.has(inserter)) continue;
@@ -129,7 +128,7 @@ export function chosenPartOf(assembled: AssembledWhole, inputs: ImportInputs, da
         if ("kind" in cut_result) return cut_result;
         const requester_blockers = requesterBlockersForCut({
             blockers: cut_result.build.requester_blockers ?? [],
-            requested, reach,
+            kept, requested, whole, entities, world, geometry, flows: assembled.flows, data,
         });
         return { ...cut_result, missing_circuit_recipes, requester_blockers, removed, shared_supply };
     };

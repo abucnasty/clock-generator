@@ -97,8 +97,6 @@ export type BlueprintEntityRead = {
     filter_mode?: string;
     override_stack_size?: number;
     bar?: number;
-    /** A linked container's link group number; omitted when the blueprint leaves it out (the game's default is 0). */
-    link_id?: number;
     /** The chest shape of `infinity_settings`. */
     infinity?: InfinityRead;
     infinity_fluid?: { name: string; mode?: string; percentage?: number; temperature?: number };

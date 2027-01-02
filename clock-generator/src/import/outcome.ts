@@ -518,38 +518,19 @@ export interface SingleItemLane {
     feeders: string[];
 }
 
-/** A supply belt or chest of the chosen section that left-out machines also take from, feed, or reach */
-export type SharedSupply =
-    | {
-        kind: "belt";
-        /** The first piece of the belt line */
-        line: number;
-        /** The line's "Belt N" of the whole paste */
-        place: number;
-        /**
-         * How left-out machines touch this belt's supply:
-         * - `takes`: only direct takers on this belt line
-         * - `upstream`: takers on an upstream belt, another branch of an upstream splitter, or an upstream linked chest
-         * - `feeds`: left-out machines feeding this belt
-         * - `both`: a mix of feeding and taking, or both direct and upstream taking
-         */
-        way: "takes" | "upstream" | "feeds" | "both";
-        /** Blueprint entity numbers of the left-out machines, sorted; at least one */
-        machines: number[];
-        /** Present when the link is only possible (e.g. an open circuit recipe, unknown chest requests, or quality modules) */
-        possible?: true;
-    }
-    | {
-        kind: "chest";
-        /** Blueprint entity number of the section's supply chest */
-        entity_number: number;
-        /** How left-out machines reach this chest */
-        way: "logistic" | "linked";
-        /** Blueprint entity numbers of the left-out machines, sorted; at least one */
-        machines: number[];
-        /** Present when the link is only possible (e.g. an open circuit recipe, unknown chest requests, or quality modules) */
-        possible?: true;
-    };
+/** An input belt of the chosen section that left-out machines directly take from or feed */
+export interface SharedSupply {
+    /** The first piece of the belt line */
+    line: number;
+    /** The line's "Belt N" of the whole paste */
+    place: number;
+    /** Whether left-out machines take from, feed, or both on this belt */
+    way: "takes" | "feeds" | "both";
+    /** Blueprint entity numbers of the left-out machines, sorted; at least one */
+    machines: number[];
+    /** Present only when a taking left-out machine has an open circuit recipe */
+    possible?: true;
+}
 
 /** What a selection took, as the engine normalised it */
 export interface ImportSelection {

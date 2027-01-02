@@ -246,20 +246,15 @@ export function collectIssues({ entities, entityOf, facts, build_state, validati
 
     const shared_supplies = facts.shared_supply ?? [];
     for (const [index, shared] of shared_supplies.entries()) {
-        const subject_number = shared.kind === 'belt' ? shared.line : shared.entity_number;
-        const subject_entity = entityOf(subject_number);
-        const subject = shared.kind === 'belt'
-            ? entityLabel('belt', shared.place)
-            : subject_entity?.kind === 'chest'
-                ? chestLabel({ id: subject_entity.id ?? shared.entity_number, type: subject_entity.prototype })
-                : entityLabel('chest', shared.entity_number);
+        const subject_entity = entityOf(shared.line);
+        const subject = entityLabel('belt', shared.place);
         const machine_entries = shared.machines.map(entity_number => {
             const machine = entityOf(entity_number);
             const id = machine?.id ?? entity_number;
             return { entity_number, id, label: machine?.label ?? entityLabel('machine', entity_number) };
         }).sort((a, b) => a.id - b.id || a.entity_number - b.entity_number);
         const mentions: NamedEntity[] = [
-            ...(subject_entity ? [{ name: subject, entity: { entity_number: subject_number } }] : []),
+            ...(subject_entity ? [{ name: subject, entity: { entity_number: shared.line } }] : []),
             ...machine_entries.map(({ entity_number, id, label }) => ({
                 name: label,
                 entity: { entity_number },
@@ -267,7 +262,7 @@ export function collectIssues({ entities, entityOf, facts, build_state, validati
             })),
         ];
         check_notes.push({
-            key: `shared-supply:${shared.kind}:${subject_number}`,
+            key: `shared-supply:${shared.line}`,
             text: sharedSupplyText(
                 subject,
                 shared.way,
@@ -277,8 +272,8 @@ export function collectIssues({ entities, entityOf, facts, build_state, validati
             ),
             severity: 'warning',
             blocks: false,
-            target: subject_entity ? { kind: 'layout-entity', entity_number: subject_number } : null,
-            entity_number: subject_entity ? subject_number : null,
+            target: subject_entity ? { kind: 'layout-entity', entity_number: shared.line } : null,
+            entity_number: subject_entity ? shared.line : null,
             mentions,
         });
     }

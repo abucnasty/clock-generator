@@ -207,7 +207,6 @@ export function readEntity(raw: unknown): BlueprintEntityRead {
     const filter_mode = optional(entity, "filter_mode", requireString);
     const override_stack_size = optional(entity, "override_stack_size", requireNumber);
     const bar = optional(entity, "bar", requireNumber);
-    const link_id = optional(entity, "link_id", requireNumber);
     const request_filters = optional(entity, "request_filters", readLogisticRequests);
     const settings = optional(entity, "infinity_settings", requireRecord);
     const infinity = settings && !has(settings, "name") ? readInfinity(settings) : undefined;
@@ -253,7 +252,6 @@ export function readEntity(raw: unknown): BlueprintEntityRead {
         ...(filter_mode !== undefined ? { filter_mode } : {}),
         ...(override_stack_size !== undefined ? { override_stack_size } : {}),
         ...(bar !== undefined ? { bar } : {}),
-        ...(link_id !== undefined ? { link_id } : {}),
         ...(infinity !== undefined ? { infinity } : {}),
         ...(inventory !== undefined ? { inventory } : {}),
         ...(orientation !== undefined ? { orientation } : {}),

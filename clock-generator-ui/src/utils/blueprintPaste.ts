@@ -192,7 +192,7 @@ function machineNamesText(labels: readonly string[]): string {
     return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
 }
 
-/** One warning on a chosen section's supply belt or chest touched by left-out machines. */
+/** One warning on a chosen section's input belt touched by left-out machines. */
 export function sharedSupplyText(
     subject: string,
     way: SharedSupply['way'],
@@ -210,30 +210,13 @@ export function sharedSupplyText(
                 ? `${who} may also take from this belt and ${is_are} left out.`
                 : `${who} also ${plural ? 'take' : 'takes'} from this belt and ${is_are} left out.`;
             break;
-        case 'upstream':
-            clause = possible
-                ? `${who} may share upstream supply with this belt and ${is_are} left out.`
-                : `${who} ${plural ? 'share' : 'shares'} upstream supply with this belt and ${is_are} left out.`;
-            break;
         case 'feeds':
-            clause = possible
-                ? `${who} may feed this belt and ${is_are} left out.`
-                : `${who} ${plural ? 'feed' : 'feeds'} this belt and ${is_are} left out.`;
+            clause = `${who} ${plural ? 'feed' : 'feeds'} this belt and ${is_are} left out.`;
             break;
         case 'both':
             clause = possible
-                ? `${who} may share supply with this belt and ${is_are} left out.`
-                : `${who} ${plural ? 'share' : 'shares'} supply with this belt and ${is_are} left out.`;
-            break;
-        case 'logistic':
-            clause = possible
-                ? `${who} may supply this chest through the logistic network and ${is_are} left out.`
-                : `${who} ${plural ? 'supply' : 'supplies'} this chest through the logistic network and ${is_are} left out.`;
-            break;
-        case 'linked':
-            clause = possible
-                ? `${who} may share linked chests with this chest and ${is_are} left out.`
-                : `${who} ${plural ? 'share' : 'shares'} linked chests with this chest and ${is_are} left out.`;
+                ? `${who} may share this belt and ${is_are} left out.`
+                : `${who} ${plural ? 'share' : 'shares'} this belt and ${is_are} left out.`;
             break;
     }
     return include_assumption

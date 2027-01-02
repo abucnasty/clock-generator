@@ -25,14 +25,14 @@ const stock = (...items: ReturnType<typeof itemRef>[]) => ({
         filters: items.map(({ name, quality }, index) => ({ index: index + 1, name, quality, comparator: "=", count: 50, mode: "at-least" })),
     },
 });
-const requests = (...items: ReturnType<typeof itemRef>[]) => ({
-    request_filters: {
-        sections: [{
-            index: 1,
-            active: true,
-            filters: items.map(({ name, quality }, index) => ({ index: index + 1, name, quality, comparator: "=", count: 100 })),
-        }],
-    },
+const inserterFilter = (item: ReturnType<typeof itemRef>, mode: "whitelist" | "blacklist" = "whitelist") => ({
+    use_filters: true,
+    filter_mode: mode,
+    filters: [{ index: 1, name: item.name, quality: item.quality, comparator: "=" }],
+});
+const loaderFilter = (item: ReturnType<typeof itemRef>, mode: "whitelist" | "blacklist" = "whitelist") => ({
+    filter_mode: mode,
+    filters: [{ index: 1, name: item.name, quality: item.quality, comparator: "=" }],
 });
 const extraSection = (base: number): Raw[] => [
     at(base, "infinity-chest", 60.5, -2.5, stock(itemRef("copper-plate"))),
@@ -53,9 +53,110 @@ const run = (entities: Raw[], inputs: Pick<Partial<ImportInputs>, "selection" | 
 const iron = itemRef("iron-plate");
 const copper = itemRef("copper-plate");
 const gear = itemRef("iron-gear-wheel");
+const uncommon_gear = itemRef("iron-gear-wheel", "uncommon");
+const uncommon_iron = itemRef("iron-plate", "uncommon");
 
-describe("section shared supply notes", () => {
-    it("names a left-out fixed-recipe machine taking from the same input belt upstream or downstream, once per belt", () => {
+type Mover = "inserter" | "loader";
+type FilterKind = "none" | "allows" | "blocks";
+
+/** Left-out machine 20 takes iron-plate from belt 101 via inserter or input loader; section machine 10 takes from belt 101. */
+function takesBuild(mover: Mover, filter_extra: Raw = {}): Raw[] {
+    const belt_and_section: Raw[] = [
+        ...beltStrip(101, 0.5, 0.5, 10),
+        at(90, "infinity-chest", 0.5, -1.5, stock(iron)),
+        at(91, "bulk-inserter", 0.5, -0.5, { direction: 0 }),
+        at(11, "bulk-inserter", 7.5, 1.5, { direction: 0 }),
+        at(10, "assembling-machine-3", 7.5, 3.5, { recipe: "iron-gear-wheel" }),
+        at(12, "bulk-inserter", 7.5, 5.5, { direction: 0 }),
+        at(14, "steel-chest", 7.5, 6.5),
+    ];
+    if (mover === "inserter") {
+        return [
+            ...belt_and_section,
+            at(21, "bulk-inserter", 2.5, 1.5, { direction: 0, ...filter_extra }),
+            at(20, "assembling-machine-3", 2.5, 3.5, { recipe: "iron-stick" }),
+            at(22, "bulk-inserter", 2.5, 5.5, { direction: 0 }),
+            at(24, "steel-chest", 2.5, 6.5),
+        ];
+    }
+    // Input loader 121 sits at the east end of belt 101 (x=10.5..11.5) feeding left-out machine 20 at x=13.5
+    return [
+        ...belt_and_section,
+        at(121, "turbo-loader", 11, 0.5, { direction: 4, type: "input", ...filter_extra }),
+        at(20, "assembling-machine-3", 13.5, 0.5, { recipe: "iron-stick" }),
+        at(22, "bulk-inserter", 13.5, 2.5, { direction: 0 }),
+        at(24, "steel-chest", 13.5, 3.5),
+    ];
+}
+
+/** Left-out machine 3 feeds iron-gear-wheel onto belt 10 via inserter or output loader; section machine 20 takes from belt 10. */
+function feedsBuild(mover: Mover, filter_extra: Raw = {}): Raw[] {
+    const consumer: Raw[] = [
+        ...beltStrip(10, 1.5, 0.5, 8),
+        at(21, "bulk-inserter", 4.5, 1.5, { direction: 0 }),
+        at(20, "assembling-machine-3", 4.5, 3.5, { recipe: "transport-belt" }),
+        at(25, "infinity-chest", 7.5, 3.5, stock(iron)),
+        at(26, "bulk-inserter", 6.5, 3.5, { direction: 4 }),
+        at(22, "bulk-inserter", 4.5, 5.5, { direction: 0 }),
+        at(24, "steel-chest", 4.5, 6.5),
+    ];
+    if (mover === "inserter") {
+        return [
+            at(1, "infinity-chest", -1.5, -4.5, stock(iron)),
+            at(2, "bulk-inserter", -1.5, -3.5, { direction: 0 }),
+            at(3, "assembling-machine-3", 2.5, -2.5, { recipe: "iron-gear-wheel" }),
+            at(4, "bulk-inserter", 2.5, -0.5, { direction: 0, ...filter_extra }),
+            at(5, "infinity-chest", 5.5, -2.5, stock(iron)),
+            at(6, "bulk-inserter", 4.5, -2.5, { direction: 4 }),
+            ...consumer,
+        ];
+    }
+    return [
+        at(1, "infinity-chest", -5.5, 0.5, stock(iron)),
+        at(2, "bulk-inserter", -4.5, 0.5, { direction: 12 }),
+        at(3, "assembling-machine-3", -2.5, 0.5, { recipe: "iron-gear-wheel" }),
+        at(6, "turbo-loader", 0, 0.5, { direction: 4, type: "output", ...filter_extra }),
+        ...consumer,
+    ];
+}
+
+describe("section shared supply notes (belts only)", () => {
+    it.each<{ role: "takes" | "feeds"; mover: Mover; filter: FilterKind }>([
+        { role: "takes", mover: "inserter", filter: "none" },
+        { role: "takes", mover: "inserter", filter: "allows" },
+        { role: "takes", mover: "inserter", filter: "blocks" },
+        { role: "takes", mover: "loader", filter: "none" },
+        { role: "takes", mover: "loader", filter: "allows" },
+        { role: "takes", mover: "loader", filter: "blocks" },
+        { role: "feeds", mover: "inserter", filter: "none" },
+        { role: "feeds", mover: "inserter", filter: "allows" },
+        { role: "feeds", mover: "inserter", filter: "blocks" },
+        { role: "feeds", mover: "loader", filter: "none" },
+        { role: "feeds", mover: "loader", filter: "allows" },
+        { role: "feeds", mover: "loader", filter: "blocks" },
+    ])("$role via $mover (filter: $filter)", ({ role, mover, filter }) => {
+        const target_item = role === "takes" ? iron : gear;
+        const filter_extra = filter === "none" ? {}
+            : mover === "inserter"
+                ? inserterFilter(filter === "allows" ? target_item : copper)
+                : loaderFilter(filter === "allows" ? target_item : copper);
+        if (role === "takes") {
+            const build = run(takesBuild(mover, filter_extra), { selection: [10] });
+            expect(build.shared_supply).toEqual(
+                filter === "blocks" ? undefined : [{ line: 101, place: 1, way: "takes", machines: [20] }],
+            );
+            return;
+        }
+        const build = run(feedsBuild(mover, filter_extra), {
+            selection: [20],
+            answers: { "lane-item:10:1": gear, "lane-item:10:2": gear },
+        });
+        expect(build.shared_supply).toEqual(
+            filter === "blocks" ? undefined : [{ line: 10, place: 1, way: "feeds", machines: [3] }],
+        );
+    });
+
+    it("names upstream and downstream takers once per belt, and reports 'both' when left-out machines both feed and take", () => {
         const entities = [
             ...beltStrip(101, 0.5, 0.5, 14),
             at(90, "infinity-chest", 0.5, -1.5, stock(iron)),
@@ -76,379 +177,15 @@ describe("section shared supply notes", () => {
             at(32, "bulk-inserter", 12.5, 5.5, { direction: 0 }),
             at(34, "steel-chest", 12.5, 6.5),
         ];
-
-        // Whole paste has no left-out machines
         expect(run(entities).shared_supply).toBeUndefined();
-
-        // Selecting middle machine 10 sees both upstream 20 and downstream 30 in one note for belt 101
-        const middle = run(entities, { selection: [10] });
-        expect(middle.shared_lanes).toBeUndefined();
-        expect(middle.shared_supply).toEqual([
-            { kind: "belt", line: 101, place: 1, way: "takes", machines: [20, 30] },
+        expect(run(entities, { selection: [10] }).shared_supply).toEqual([
+            { line: 101, place: 1, way: "takes", machines: [20, 30] },
+        ]);
+        expect(run(entities, { selection: [20] }).shared_supply).toEqual([
+            { line: 101, place: 1, way: "takes", machines: [10, 30] },
         ]);
 
-        // Selecting upstream machine 20 sees downstream 10 and 30
-        const upstream = run(entities, { selection: [20] });
-        expect(upstream.shared_supply).toEqual([
-            { kind: "belt", line: 101, place: 1, way: "takes", machines: [10, 30] },
-        ]);
-    });
-
-    it("names a left-out wired circuit-recipe machine taking from the same input belt without blocking the section", () => {
-        const entities = [
-            ...beltStrip(101, 0.5, 0.5, 10),
-            at(90, "infinity-chest", 0.5, -1.5, stock(iron)),
-            at(91, "bulk-inserter", 0.5, -0.5, { direction: 0 }),
-            at(21, "bulk-inserter", 2.5, 1.5, { direction: 0 }),
-            at(20, "assembling-machine-3", 2.5, 3.5, { recipe: "iron-stick", control_behavior: { set_recipe: true } }),
-            at(25, "constant-combinator", 5.5, 3.5),
-            at(11, "bulk-inserter", 7.5, 1.5, { direction: 0 }),
-            at(10, "assembling-machine-3", 7.5, 3.5, { recipe: "iron-gear-wheel" }),
-            at(12, "bulk-inserter", 7.5, 5.5, { direction: 0 }),
-            at(14, "steel-chest", 7.5, 6.5),
-            ...extraSection(200),
-        ];
-
-        const section = run(entities, { selection: [10] }, [[20, 1, 25, 1]]);
-        expect(section.missing_circuit_recipes).toBeUndefined();
-        expect(section.shared_supply).toEqual([
-            { kind: "belt", line: 101, place: 1, way: "takes", machines: [20], possible: true },
-        ]);
-    });
-
-    it("names a left-out fixed-recipe machine feeding the section through an output loader, and leaves output-only belts unnoted", () => {
-        const via_chest = [
-            at(1, "infinity-chest", -5.5, 0.5, stock(iron)),
-            at(2, "bulk-inserter", -4.5, 0.5, { direction: 12 }),
-            at(3, "assembling-machine-3", -2.5, 0.5, { recipe: "iron-gear-wheel" }),
-            at(4, "bulk-inserter", -0.5, 0.5, { direction: 12 }),
-            at(5, "steel-chest", 0.5, 0.5),
-            at(6, "turbo-loader", 2, 0.5, { direction: 4, type: "output" }),
-            ...beltStrip(10, 3.5, 0.5, 6),
-            at(21, "bulk-inserter", 6.5, 1.5, { direction: 0 }),
-            at(20, "assembling-machine-3", 6.5, 3.5, { recipe: "transport-belt" }),
-            at(25, "infinity-chest", 9.5, 3.5, stock(iron)),
-            at(26, "bulk-inserter", 8.5, 3.5, { direction: 4 }),
-            at(22, "bulk-inserter", 6.5, 5.5, { direction: 0 }),
-            at(24, "steel-chest", 6.5, 6.5),
-        ];
-
-        const consumer = run(via_chest, { selection: [20], answers: { "lane-item:10:1": gear, "lane-item:10:2": gear } });
-        expect(consumer.shared_supply).toEqual([
-            { kind: "belt", line: 10, place: 1, way: "feeds", machines: [3] },
-        ]);
-
-        // Selecting producer 3 only puts its product onto belt 10 (via chest + output loader), so no shared supply note
-        const producer = run(via_chest, { selection: [3] });
-        expect(producer.shared_supply).toBeUndefined();
-
-        // Direct machine -> output loader -> belt
-        const direct = [
-            at(1, "infinity-chest", -5.5, 0.5, stock(iron)),
-            at(2, "bulk-inserter", -4.5, 0.5, { direction: 12 }),
-            at(3, "assembling-machine-3", -2.5, 0.5, { recipe: "iron-gear-wheel" }),
-            at(6, "turbo-loader", 0, 0.5, { direction: 4, type: "output" }),
-            ...beltStrip(10, 1.5, 0.5, 6),
-            at(21, "bulk-inserter", 4.5, 1.5, { direction: 0 }),
-            at(20, "assembling-machine-3", 4.5, 3.5, { recipe: "transport-belt" }),
-            at(25, "infinity-chest", 7.5, 3.5, stock(iron)),
-            at(26, "bulk-inserter", 6.5, 3.5, { direction: 4 }),
-            at(22, "bulk-inserter", 4.5, 5.5, { direction: 0 }),
-            at(24, "steel-chest", 4.5, 6.5),
-        ];
-        expect(run(direct, { selection: [20], answers: { "lane-item:10:1": gear, "lane-item:10:2": gear } }).shared_supply).toEqual([
-            { kind: "belt", line: 10, place: 1, way: "feeds", machines: [3] },
-        ]);
-
-        // Wired circuit-recipe machine feeding through an output loader already blocks in missing_circuit_recipes (not left out)
-        const wired_loader = [
-            ...via_chest.map(e => e.entity_number === 3 ? { ...e, control_behavior: { set_recipe: true } } : e),
-            at(99, "constant-combinator", -2.5, -2.5),
-            ...extraSection(200),
-        ];
-        const wired_consumer = run(wired_loader, { selection: [20], answers: { "lane-item:10:1": gear, "lane-item:10:2": gear } }, [[3, 1, 99, 1]]);
-        expect(wired_consumer.missing_circuit_recipes).toEqual([3]);
-        expect(wired_consumer.shared_supply).toBeUndefined();
-    });
-
-    it("names a left-out fixed-recipe or wired machine reaching the section through logistic chests, and ignores unrelated items", () => {
-        const logistic = [
-            at(1, "infinity-chest", 0.5, -2.5, stock(iron)),
-            at(2, "bulk-inserter", 0.5, -1.5, { direction: 0 }),
-            at(3, "assembling-machine-3", 0.5, 0.5, { recipe: "iron-gear-wheel" }),
-            at(4, "bulk-inserter", 0.5, 2.5, { direction: 0 }),
-            at(5, "passive-provider-chest", 0.5, 3.5),
-            // unrelated fixed-recipe provider making copper-cable
-            at(31, "infinity-chest", 10.5, -2.5, stock(copper)),
-            at(32, "bulk-inserter", 10.5, -1.5, { direction: 0 }),
-            at(33, "assembling-machine-3", 10.5, 0.5, { recipe: "copper-cable" }),
-            at(34, "bulk-inserter", 10.5, 2.5, { direction: 0 }),
-            at(35, "passive-provider-chest", 10.5, 3.5),
-            // section machine 20 supplied by requester-chest 15 requesting iron-gear-wheel
-            at(15, "requester-chest", 20.5, -2.5, requests(gear)),
-            at(16, "bulk-inserter", 20.5, -1.5, { direction: 0 }),
-            at(20, "assembling-machine-3", 20.5, 0.5, { recipe: "transport-belt" }),
-            at(25, "infinity-chest", 23.5, 0.5, stock(iron)),
-            at(26, "bulk-inserter", 22.5, 0.5, { direction: 4 }),
-            at(22, "bulk-inserter", 20.5, 2.5, { direction: 0 }),
-            at(24, "steel-chest", 20.5, 3.5),
-        ];
-
-        // Only machine 3 (making iron-gear-wheel) matches requester-chest 15; unrelated copper-cable machine 33 does not
-        expect(run(logistic, { selection: [20] }).shared_supply).toEqual([
-            { kind: "chest", entity_number: 15, way: "logistic", machines: [3] },
-        ]);
-        // Selecting producer 3 has no logistic supply chest of its own
-        expect(run(logistic, { selection: [3] }).shared_supply).toBeUndefined();
-
-        // Wired circuit-recipe machine dropping into passive-provider-chest 5 has an open recipe, so it may supply requester-chest 15
-        const wired_logistic = [
-            ...logistic.map(e => e.entity_number === 3 ? { ...e, control_behavior: { set_recipe: true } } : e),
-            at(99, "constant-combinator", 4.5, 0.5),
-        ];
-        const wired_section = run(wired_logistic, { selection: [20] }, [[3, 1, 99, 1]]);
-        expect(wired_section.missing_circuit_recipes).toBeUndefined();
-        expect(wired_section.shared_supply).toEqual([
-            { kind: "chest", entity_number: 15, way: "logistic", machines: [3], possible: true },
-        ]);
-
-        // Quality mismatch: uncommon gear machine does not match a normal gear requester
-        const uncommon_iron = itemRef("iron-plate", "uncommon");
-        const uncommon_gear = itemRef("iron-gear-wheel", "uncommon");
-        const quality_mismatch = logistic.map(e =>
-            e.entity_number === 1 ? at(1, "infinity-chest", 0.5, -2.5, stock(uncommon_iron))
-                : e.entity_number === 3 ? at(3, "assembling-machine-3", 0.5, 0.5, { recipe: "iron-gear-wheel", recipe_quality: "uncommon" })
-                    : e,
-        );
-        expect(run(quality_mismatch, { selection: [20] }).shared_supply).toBeUndefined();
-
-        // Matching uncommon quality on both producer and requester matches exactly
-        const quality_match = quality_mismatch.map(e =>
-            e.entity_number === 15 ? at(15, "requester-chest", 20.5, -2.5, requests(uncommon_gear)) : e,
-        );
-        expect(run(quality_match, { selection: [20] }).shared_supply).toEqual([
-            { kind: "chest", entity_number: 15, way: "logistic", machines: [3] },
-        ]);
-
-        // Normal gear machine without quality modules does not match an uncommon requester; with a quality module it may supply it
-        const normal_to_uncommon = logistic.map(e =>
-            e.entity_number === 15 ? at(15, "requester-chest", 20.5, -2.5, requests(uncommon_gear)) : e,
-        );
-        expect(run(normal_to_uncommon, { selection: [20] }).shared_supply).toBeUndefined();
-        const with_quality_module = normal_to_uncommon.map(e => e.entity_number === 3 ? {
-            ...e,
-            items: [{ id: { name: "quality-module-3" }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 1 }] } }],
-        } : e);
-        expect(run(with_quality_module, { selection: [20] }).shared_supply).toEqual([
-            { kind: "chest", entity_number: 15, way: "logistic", machines: [3], possible: true },
-        ]);
-
-        // Inserter filters on the route into the provider chest control which qualities can reach the logistic network
-        const gearFilter = (mode: "whitelist" | "blacklist") => ({
-            use_filters: true,
-            filter_mode: mode,
-            filters: [{ index: 1, name: "iron-gear-wheel", quality: "normal", comparator: "=" }],
-        });
-        const splitQualityOutputs = (
-            provider_mode: "whitelist" | "blacklist",
-            requested: ReturnType<typeof itemRef>,
-            extra: Raw[] = [],
-        ) => [
-            ...logistic.map(e =>
-                e.entity_number === 3 ? {
-                    ...e,
-                    items: [{ id: { name: "quality-module-3" }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 1 }] } }],
-                } : e.entity_number === 4 ? { ...e, ...gearFilter(provider_mode) }
-                    : e.entity_number === 15 ? at(15, "requester-chest", 20.5, -2.5, requests(requested))
-                        : e,
-            ),
-            // Opposite-filtered output into a plain steel chest
-            at(6, "bulk-inserter", 2.5, 0.5, { direction: 12, ...gearFilter(provider_mode === "blacklist" ? "whitelist" : "blacklist") }),
-            at(7, "steel-chest", 3.5, 0.5),
-            ...extra,
-        ];
-        // Blacklisting normal gears on the provider inserter keeps normal gears out of provider 5
-        expect(run(splitQualityOutputs("blacklist", gear), { selection: [20] }).shared_supply).toBeUndefined();
-        // Whitelisting normal gears on the provider inserter keeps uncommon gears out of provider 5
-        expect(run(splitQualityOutputs("whitelist", uncommon_gear), { selection: [20] }).shared_supply).toBeUndefined();
-        // Whitelisting normal gears on the provider inserter while requesting normal gears warns
-        expect(run(splitQualityOutputs("whitelist", gear), { selection: [20] }).shared_supply).toEqual([
-            { kind: "chest", entity_number: 15, way: "logistic", machines: [3] },
-        ]);
-        // Preserves alternate valid routes into another provider chest
-        expect(run(splitQualityOutputs("blacklist", gear, [
-            at(8, "bulk-inserter", -1.5, 0.5, { direction: 4, ...gearFilter("whitelist") }),
-            at(9, "passive-provider-chest", -2.5, 0.5),
-        ]), { selection: [20] }).shared_supply).toEqual([
-            { kind: "chest", entity_number: 15, way: "logistic", machines: [3] },
-        ]);
-
-        // Filtered provider route also governs requesters upstream of a section input belt (via output loader)
-        const beltViaRequester = (provider_mode: "whitelist" | "blacklist", requested: ReturnType<typeof itemRef>) => [
-            at(1, "infinity-chest", 0.5, -2.5, stock(iron)),
-            at(2, "bulk-inserter", 0.5, -1.5, { direction: 0 }),
-            at(3, "assembling-machine-3", 0.5, 0.5, {
-                recipe: "iron-gear-wheel",
-                items: [{ id: { name: "quality-module-3" }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 1 }] } }],
-            }),
-            at(4, "bulk-inserter", 0.5, 2.5, { direction: 0, ...gearFilter(provider_mode) }),
-            at(5, "passive-provider-chest", 0.5, 3.5),
-            at(6, "bulk-inserter", 2.5, 0.5, { direction: 12, ...gearFilter(provider_mode === "blacklist" ? "whitelist" : "blacklist") }),
-            at(7, "steel-chest", 3.5, 0.5),
-            at(15, "requester-chest", 20.5, 0.5, requests(requested)),
-            at(16, "turbo-loader", 22, 0.5, { direction: 4, type: "output" }),
-            ...beltStrip(30, 23.5, 0.5, 6),
-            at(21, "bulk-inserter", 26.5, 1.5, { direction: 0 }),
-            at(20, "assembling-machine-3", 26.5, 3.5, { recipe: "transport-belt" }),
-            at(25, "infinity-chest", 29.5, 3.5, stock(iron)),
-            at(26, "bulk-inserter", 28.5, 3.5, { direction: 4 }),
-            at(22, "bulk-inserter", 26.5, 5.5, { direction: 0 }),
-            at(24, "steel-chest", 26.5, 6.5),
-        ];
-        expect(run(beltViaRequester("blacklist", gear), { selection: [20], answers: { "lane-item:30:1": gear, "lane-item:30:2": gear } }).shared_supply).toBeUndefined();
-        expect(run(beltViaRequester("whitelist", gear), { selection: [20], answers: { "lane-item:30:1": gear, "lane-item:30:2": gear } }).shared_supply).toEqual([
-            { kind: "belt", line: 30, place: 1, way: "feeds", machines: [3] },
-        ]);
-
-        // Wired circuit-recipe machine behind an inserter whitelisting an unrelated item cannot supply the requested item
-        const wired_filtered = wired_logistic.map(e => e.entity_number === 4 ? {
-            ...e,
-            use_filters: true,
-            filter_mode: "whitelist",
-            filters: [{ index: 1, name: "copper-cable", quality: "normal", comparator: "=" }],
-        } : e);
-        expect(run(wired_filtered, { selection: [20] }, [[3, 1, 99, 1]]).shared_supply).toBeUndefined();
-    });
-
-    it("does not warn for an ordinary requester chest with no requests or only inactive requests", () => {
-        const provider_cable = [
-            at(31, "infinity-chest", 10.5, -2.5, stock(copper)),
-            at(32, "bulk-inserter", 10.5, -1.5, { direction: 0 }),
-            at(33, "assembling-machine-3", 10.5, 0.5, { recipe: "copper-cable" }),
-            at(34, "bulk-inserter", 10.5, 2.5, { direction: 0 }),
-            at(35, "passive-provider-chest", 10.5, 3.5),
-        ];
-        const inactive_requests = {
-            request_filters: {
-                sections: [{
-                    index: 1,
-                    active: false,
-                    filters: [{ index: 1, name: "copper-cable", quality: "normal", comparator: "=", count: 50 }],
-                }],
-            },
-        };
-        for (const extra of [{}, inactive_requests]) {
-            const entities = [
-                at(10, "infinity-chest", 0.5, -1.5, stock(iron)),
-                at(11, "bulk-inserter", 0.5, -0.5, { direction: 0 }),
-                at(1, "requester-chest", 0.5, 0.5, extra),
-                at(2, "bulk-inserter", 0.5, 1.5, { direction: 0 }),
-                at(3, "assembling-machine-2", 0.5, 3.5, { recipe: "iron-gear-wheel" }),
-                at(4, "bulk-inserter", 0.5, 5.5, { direction: 0 }),
-                at(5, "steel-chest", 0.5, 6.5),
-                ...provider_cable,
-            ];
-            expect(run(entities, { selection: [3] }).shared_supply).toBeUndefined();
-        }
-    });
-
-    it("names a left-out fixed-recipe or wired machine sharing linked chests only when link_id matches", () => {
-        const linked_loader = [
-            at(1, "infinity-chest", 0.5, -2.5, stock(iron)),
-            at(2, "bulk-inserter", 0.5, -1.5, { direction: 0 }),
-            at(3, "assembling-machine-3", 0.5, 0.5, { recipe: "iron-gear-wheel" }),
-            at(4, "bulk-inserter", 0.5, 2.5, { direction: 0 }),
-            at(5, "linked-chest", 0.5, 3.5),
-            at(15, "linked-chest", 20.5, 0.5),
-            at(16, "turbo-loader", 22, 0.5, { direction: 4, type: "output" }),
-            ...beltStrip(30, 23.5, 0.5, 6),
-            at(21, "bulk-inserter", 26.5, 1.5, { direction: 0 }),
-            at(20, "assembling-machine-3", 26.5, 3.5, { recipe: "transport-belt" }),
-            at(25, "infinity-chest", 29.5, 3.5, stock(iron)),
-            at(26, "bulk-inserter", 28.5, 3.5, { direction: 4 }),
-            at(22, "bulk-inserter", 26.5, 5.5, { direction: 0 }),
-            at(24, "steel-chest", 26.5, 6.5),
-        ];
-
-        // Both omit link_id (default 0) -> same group
-        expect(run(linked_loader, { selection: [20], answers: { "lane-item:30:1": gear, "lane-item:30:2": gear } }).shared_supply).toEqual([
-            { kind: "belt", line: 30, place: 1, way: "feeds", machines: [3] },
-        ]);
-
-        // Different link IDs on chests 5 and 15 -> separate groups -> no note
-        const different_loader_links = linked_loader.map(e =>
-            e.entity_number === 5 ? { ...e, link_id: 1 } : e.entity_number === 15 ? { ...e, link_id: 2 } : e,
-        );
-        expect(run(different_loader_links, { selection: [20], answers: { "lane-item:30:1": gear, "lane-item:30:2": gear } }).shared_supply).toBeUndefined();
-
-        // Matching non-zero link_id -> same group
-        const matching_loader_links = linked_loader.map(e =>
-            e.entity_number === 5 || e.entity_number === 15 ? { ...e, link_id: 7 } : e,
-        );
-        expect(run(matching_loader_links, { selection: [20], answers: { "lane-item:30:1": gear, "lane-item:30:2": gear } }).shared_supply).toEqual([
-            { kind: "belt", line: 30, place: 1, way: "feeds", machines: [3] },
-        ]);
-
-        const wired_linked = [
-            ...linked_loader.map(e => e.entity_number === 3 ? { ...e, control_behavior: { set_recipe: true } } : e),
-            at(99, "constant-combinator", 4.5, 0.5),
-            ...extraSection(200),
-        ];
-        const wired_cut = run(wired_linked, { selection: [20], answers: { "lane-item:30:1": gear, "lane-item:30:2": gear } }, [[3, 1, 99, 1]]);
-        expect(wired_cut.missing_circuit_recipes).toBeUndefined();
-        expect(wired_cut.shared_supply).toEqual([
-            { kind: "belt", line: 30, place: 1, way: "feeds", machines: [3], possible: true },
-        ]);
-
-        // Direct linked-chest pickup on the section reports on the section's linked chest only when link_id matches
-        const linked_direct = [
-            at(1, "infinity-chest", 0.5, -2.5, stock(iron)),
-            at(2, "bulk-inserter", 0.5, -1.5, { direction: 0 }),
-            at(3, "assembling-machine-3", 0.5, 0.5, { recipe: "iron-gear-wheel" }),
-            at(4, "bulk-inserter", 0.5, 2.5, { direction: 0 }),
-            at(5, "linked-chest", 0.5, 3.5),
-            at(15, "linked-chest", 20.5, -2.5),
-            at(16, "bulk-inserter", 20.5, -1.5, { direction: 0 }),
-            at(20, "assembling-machine-3", 20.5, 0.5, { recipe: "transport-belt" }),
-            at(25, "infinity-chest", 23.5, 0.5, stock(iron)),
-            at(26, "bulk-inserter", 22.5, 0.5, { direction: 4 }),
-            at(22, "bulk-inserter", 20.5, 2.5, { direction: 0 }),
-            at(24, "steel-chest", 20.5, 3.5),
-        ];
-        expect(run(linked_direct, { selection: [20] }).shared_supply).toEqual([
-            { kind: "chest", entity_number: 15, way: "linked", machines: [3] },
-        ]);
-        const different_direct_links = linked_direct.map(e =>
-            e.entity_number === 5 ? { ...e, link_id: 1 } : e.entity_number === 15 ? { ...e, link_id: 2 } : e,
-        );
-        expect(run(different_direct_links, { selection: [20] }).shared_supply).toBeUndefined();
-    });
-
-    it("marks a left-out taker on the other branch of an upstream splitter as 'upstream' and reports 'both' when left-out machines both feed and take", () => {
-        // Belt 100..101 -> splitter 105 -> north branch 110..113 (section machine 10) and south branch 120..123 (left-out machine 20)
-        const split_build = [
-            at(90, "infinity-chest", -1.5, 0.5, stock(iron)),
-            at(91, "bulk-inserter", -0.5, 0.5, { direction: 12 }),
-            ...beltStrip(100, 0.5, 0.5, 2),
-            at(105, "turbo-splitter", 2.5, 1, { direction: 4 }),
-            ...beltStrip(110, 3.5, 0.5, 4),
-            ...beltStrip(120, 3.5, 1.5, 4),
-            // section machine 10 takes from north branch (y = 0.5)
-            at(11, "bulk-inserter", 5.5, -0.5, { direction: 8 }),
-            at(10, "assembling-machine-3", 5.5, -2.5, { recipe: "iron-gear-wheel" }),
-            at(12, "bulk-inserter", 5.5, -4.5, { direction: 8 }),
-            at(14, "steel-chest", 5.5, -5.5),
-            // left-out machine 20 takes from south branch (y = 1.5)
-            at(21, "bulk-inserter", 5.5, 2.5, { direction: 0 }),
-            at(20, "assembling-machine-3", 5.5, 4.5, { recipe: "iron-stick" }),
-            at(22, "bulk-inserter", 5.5, 6.5, { direction: 0 }),
-            at(24, "steel-chest", 5.5, 7.5),
-        ];
-        expect(run(split_build, { selection: [10] }).shared_supply).toEqual([
-            { kind: "belt", line: 110, place: 2, way: "upstream", machines: [20] },
-        ]);
-
-        // Left-out machine 3 feeds belt 100, left-out machine 30 also takes from belt 100, section machine 20 takes from belt 100
+        // Both feed and take on the same belt
         const feed_and_take = [
             at(1, "infinity-chest", -2.5, -2.5, stock(iron)),
             at(2, "bulk-inserter", -2.5, -1.5, { direction: 0 }),
@@ -469,12 +206,149 @@ describe("section shared supply notes", () => {
             at(34, "steel-chest", 7.5, 9.5),
         ];
         expect(run(feed_and_take, { selection: [20] }).shared_supply).toEqual([
-            { kind: "belt", line: 100, place: 1, way: "both", machines: [3, 30] },
+            { line: 100, place: 1, way: "both", machines: [3, 30] },
         ]);
     });
 
-    it("emits no note when sections are independent or share only an output belt", () => {
-        const independent = [
+    it("does not name a feeder that puts items down only after the section's last pickup", () => {
+        // Eastbound belt 10..21: infinity-chest feeds at x=1.5, section pickup is at x=4.5, left-out feeder drops at x=10.5
+        const after_pickup_inserter = [
+            at(90, "infinity-chest", 1.5, -1.5, stock(gear)),
+            at(91, "bulk-inserter", 1.5, -0.5, { direction: 0 }),
+            ...beltStrip(10, 1.5, 0.5, 11),
+            at(21, "bulk-inserter", 4.5, 1.5, { direction: 0 }),
+            at(20, "assembling-machine-3", 4.5, 3.5, { recipe: "transport-belt" }),
+            at(25, "infinity-chest", 7.5, 3.5, stock(iron)),
+            at(26, "bulk-inserter", 6.5, 3.5, { direction: 4 }),
+            at(22, "bulk-inserter", 4.5, 5.5, { direction: 0 }),
+            at(24, "steel-chest", 4.5, 6.5),
+            // Left-out feeder drops at x=10.5 (strictly downstream of pickup x=4.5)
+            at(1, "infinity-chest", 10.5, -4.5, stock(iron)),
+            at(2, "bulk-inserter", 10.5, -3.5, { direction: 0 }),
+            at(3, "assembling-machine-3", 10.5, -2.5, { recipe: "iron-gear-wheel" }),
+            at(4, "bulk-inserter", 10.5, -0.5, { direction: 0 }),
+        ];
+        expect(run(after_pickup_inserter, { selection: [20] }).shared_supply).toBeUndefined();
+
+        // Side output loader feeding southbound onto belt 10 at x=10.5 (past pickup x=4.5)
+        const after_pickup_loader = [
+            at(90, "infinity-chest", 1.5, -1.5, stock(gear)),
+            at(91, "bulk-inserter", 1.5, -0.5, { direction: 0 }),
+            ...beltStrip(10, 1.5, 0.5, 11),
+            at(21, "bulk-inserter", 4.5, 1.5, { direction: 0 }),
+            at(20, "assembling-machine-3", 4.5, 3.5, { recipe: "transport-belt" }),
+            at(25, "infinity-chest", 7.5, 3.5, stock(iron)),
+            at(26, "bulk-inserter", 6.5, 3.5, { direction: 4 }),
+            at(22, "bulk-inserter", 4.5, 5.5, { direction: 0 }),
+            at(24, "steel-chest", 4.5, 6.5),
+            at(1, "infinity-chest", 10.5, -6.5, stock(iron)),
+            at(2, "bulk-inserter", 10.5, -5.5, { direction: 0 }),
+            at(3, "assembling-machine-3", 10.5, -3.5, { recipe: "iron-gear-wheel" }),
+            at(6, "turbo-loader", 10.5, -1, { direction: 8, type: "output" }),
+        ];
+        expect(run(after_pickup_loader, { selection: [20] }).shared_supply).toBeUndefined();
+    });
+
+    it("marks a taking machine with an open circuit recipe with possible: true (the only 'may') and stays silent when blocked", () => {
+        for (const mover of ["inserter", "loader"] as const) {
+            const open_entities = [
+                ...takesBuild(mover).map(e => e.entity_number === 20 ? { ...e, control_behavior: { set_recipe: true } } : e),
+                at(99, "constant-combinator", 5.5, 3.5),
+                ...extraSection(200),
+            ];
+            const section = run(open_entities, { selection: [10] }, [[20, 1, 99, 1]]);
+            expect(section.missing_circuit_recipes).toBeUndefined();
+            expect(section.shared_supply).toEqual([
+                { line: 101, place: 1, way: "takes", machines: [20], possible: true },
+            ]);
+
+            const blocked_entities = [
+                ...takesBuild(mover, mover === "inserter" ? inserterFilter(copper) : loaderFilter(copper))
+                    .map(e => e.entity_number === 20 ? { ...e, control_behavior: { set_recipe: true } } : e),
+                at(99, "constant-combinator", 5.5, 3.5),
+                ...extraSection(200),
+            ];
+            expect(run(blocked_entities, { selection: [10] }, [[20, 1, 99, 1]]).shared_supply).toBeUndefined();
+        }
+    });
+
+    it("follows an unfiltered splitter for feeders, and stays silent for every uncertain or out-of-scope case", () => {
+        // Unfiltered splitter between feeder and section belt -> warns
+        const throughSplitter = (splitter_extra: Raw = {}): Raw[] => [
+            at(1, "infinity-chest", -5.5, 0.5, stock(iron)),
+            at(2, "bulk-inserter", -4.5, 0.5, { direction: 12 }),
+            at(3, "assembling-machine-3", -2.5, 0.5, { recipe: "iron-gear-wheel" }),
+            at(6, "turbo-loader", 0, 0.5, { direction: 4, type: "output" }),
+            ...beltStrip(10, 1.5, 0.5, 2),
+            at(15, "turbo-splitter", 3.5, 1, { direction: 4, ...splitter_extra }),
+            ...beltStrip(30, 4.5, 0.5, 4),
+            at(21, "bulk-inserter", 6.5, -0.5, { direction: 8 }),
+            at(20, "assembling-machine-3", 6.5, -2.5, { recipe: "transport-belt" }),
+            at(25, "infinity-chest", 9.5, -2.5, stock(iron)),
+            at(26, "bulk-inserter", 8.5, -2.5, { direction: 4 }),
+            at(22, "bulk-inserter", 6.5, -4.5, { direction: 8 }),
+            at(24, "steel-chest", 6.5, -5.5),
+        ];
+        expect(run(throughSplitter(), { selection: [20], answers: { "lane-item:30:1": gear, "lane-item:30:2": gear } }).shared_supply).toEqual([
+            { line: 30, place: 1, way: "feeds", machines: [3] },
+        ]);
+
+        // Silent 1: splitter with a filter
+        expect(run(
+            throughSplitter({ output_priority: "left", filter: { name: "iron-gear-wheel", quality: "normal", comparator: "=" } }),
+            { selection: [20], answers: { "lane-item:30:1": gear, "lane-item:30:2": gear } },
+        ).shared_supply).toBeUndefined();
+
+        // Silent 2: filter set by a circuit (wired inserter & wired loader)
+        const wired_taker = [...takesBuild("inserter", { control_behavior: { circuit_set_filters: true } }), at(99, "constant-combinator", 4.5, 1.5)];
+        expect(run(wired_taker, { selection: [10] }, [[21, 1, 99, 1]]).shared_supply).toBeUndefined();
+        const wired_feeder = [...feedsBuild("loader", { control_behavior: { circuit_set_filters: true } }), at(99, "constant-combinator", 0.5, -1.5)];
+        expect(run(wired_feeder, { selection: [20], answers: { "lane-item:10:1": gear, "lane-item:10:2": gear } }, [[6, 1, 99, 1]]).shared_supply).toBeUndefined();
+
+        // Silent 3: unreadable filter (inexact comparator)
+        const inexact_taker = takesBuild("inserter", {
+            use_filters: true,
+            filter_mode: "whitelist",
+            filters: [{ index: 1, name: "iron-plate", quality: "normal", comparator: ">=" }],
+        });
+        expect(run(inexact_taker, { selection: [10] }).shared_supply).toBeUndefined();
+        const inexact_loader = feedsBuild("loader", {
+            filter_mode: "whitelist",
+            filters: [{ index: 1, name: "iron-gear-wheel", quality: "normal", comparator: ">=" }],
+        });
+        expect(run(inexact_loader, { selection: [20], answers: { "lane-item:10:1": gear, "lane-item:10:2": gear } }).shared_supply).toBeUndefined();
+
+        // Silent 4: way over a chest (machine -> inserter -> steel-chest -> output loader -> belt)
+        const over_chest = [
+            at(1, "infinity-chest", -5.5, 0.5, stock(iron)),
+            at(2, "bulk-inserter", -4.5, 0.5, { direction: 12 }),
+            at(3, "assembling-machine-3", -2.5, 0.5, { recipe: "iron-gear-wheel" }),
+            at(4, "bulk-inserter", -0.5, 0.5, { direction: 12 }),
+            at(5, "steel-chest", 0.5, 0.5),
+            at(6, "turbo-loader", 2, 0.5, { direction: 4, type: "output" }),
+            ...beltStrip(10, 3.5, 0.5, 6),
+            at(21, "bulk-inserter", 6.5, 1.5, { direction: 0 }),
+            at(20, "assembling-machine-3", 6.5, 3.5, { recipe: "transport-belt" }),
+            at(25, "infinity-chest", 9.5, 3.5, stock(iron)),
+            at(26, "bulk-inserter", 8.5, 3.5, { direction: 4 }),
+            at(22, "bulk-inserter", 6.5, 5.5, { direction: 0 }),
+            at(24, "steel-chest", 6.5, 6.5),
+        ];
+        expect(run(over_chest, { selection: [20], answers: { "lane-item:10:1": gear, "lane-item:10:2": gear } }).shared_supply).toBeUndefined();
+
+        // Silent 5: upgrade by quality modules (normal gear assembler with quality module 3 feeding uncommon transport-belt section)
+        const quality_upgrade = feedsBuild("loader").map(e =>
+            e.entity_number === 3 ? { ...e, items: [{ id: { name: "quality-module-3" }, items: { in_inventory: [{ inventory: 4, stack: 0, count: 1 }] } }] }
+                : e.entity_number === 20 ? { ...e, recipe_quality: "uncommon" }
+                    : e.entity_number === 25 ? at(25, "infinity-chest", 7.5, 3.5, stock(uncommon_iron))
+                        : e,
+        );
+        expect(run(quality_upgrade, { selection: [20], answers: { "lane-item:10:1": uncommon_gear, "lane-item:10:2": uncommon_gear } }).shared_supply).toBeUndefined();
+    });
+
+    it("emits no note when sections are independent, share only an output belt, or use different items on one belt", () => {
+        // Shared output belt only
+        const shared_output = [
             at(1, "infinity-chest", 0.5, -2.5, stock(iron)),
             at(2, "bulk-inserter", 0.5, -1.5, { direction: 0 }),
             at(3, "assembling-machine-3", 0.5, 0.5, { recipe: "iron-gear-wheel" }),
@@ -485,226 +359,12 @@ describe("section shared supply notes", () => {
             at(23, "assembling-machine-3", 6.5, 0.5, { recipe: "copper-cable" }),
             at(24, "bulk-inserter", 6.5, 2.5, { direction: 0 }),
         ];
-        // Both drop onto belt 10, neither takes from belt 10; section 3 gets no shared_supply note (shared_lanes handles mixed output drops)
-        expect(run(independent, { selection: [3] }).shared_supply).toBeUndefined();
-    });
+        expect(run(shared_output, { selection: [3] }).shared_supply).toBeUndefined();
 
-    describe("per-route filter acceptance table (belt, provider-to-requester, linked chest)", () => {
-        const filterFor = (item: ReturnType<typeof itemRef>, mode: "whitelist" | "blacklist" = "whitelist") => ({
-            use_filters: true,
-            filter_mode: mode,
-            filters: [{ index: 1, name: item.name, quality: item.quality, comparator: "=" }],
-        });
-        const wiredFilter = () => ({ control_behavior: { circuit_set_filters: true } });
-
-        type FilterCase = "allows" | "blocks" | "second-route" | "circuit-filter";
-        const expectedOf = (
-            filter_case: FilterCase,
-            entry: Record<string, unknown>,
-        ) => filter_case === "blocks"
-            ? undefined
-            : [filter_case === "circuit-filter" ? { ...entry, possible: true } : entry];
-
-        it.each<FilterCase>(["allows", "blocks", "second-route", "circuit-filter"])(
-            "belt feeding (output loader): %s",
-            filter_case => {
-                const arm_filter = filter_case === "allows"
-                    ? filterFor(gear)
-                    : filter_case === "circuit-filter"
-                        ? wiredFilter()
-                        : filterFor(copper);
-                const entities: Raw[] = [
-                    at(1, "infinity-chest", -5.5, 0.5, stock(iron)),
-                    at(2, "bulk-inserter", -4.5, 0.5, { direction: 12 }),
-                    at(3, "assembling-machine-3", -2.5, 0.5, { recipe: "iron-gear-wheel" }),
-                    at(4, "bulk-inserter", -0.5, 0.5, { direction: 12, ...arm_filter }),
-                    at(5, "steel-chest", 0.5, 0.5),
-                    at(6, "turbo-loader", 2, 0.5, { direction: 4, type: "output" }),
-                    ...beltStrip(10, 3.5, 0.5, 6),
-                    at(21, "bulk-inserter", 6.5, 1.5, { direction: 0 }),
-                    at(20, "assembling-machine-3", 6.5, 3.5, { recipe: "transport-belt" }),
-                    at(25, "infinity-chest", 9.5, 3.5, stock(iron)),
-                    at(26, "bulk-inserter", 8.5, 3.5, { direction: 4 }),
-                    at(22, "bulk-inserter", 6.5, 5.5, { direction: 0 }),
-                    at(24, "steel-chest", 6.5, 6.5),
-                ];
-                if (filter_case === "second-route") {
-                    entities.push(
-                        at(40, "bulk-inserter", -2.5, 2.5, { direction: 0, ...filterFor(gear) }),
-                        at(41, "steel-chest", -2.5, 3.5),
-                        at(42, "turbo-loader", -1, 3.5, { direction: 4, type: "output" }),
-                        ...beltStrip(43, 0.5, 3.5, 4),
-                        at(47, "turbo-transport-belt", 4.5, 3.5, { direction: 0 }),
-                        at(48, "turbo-transport-belt", 4.5, 2.5, { direction: 0 }),
-                        at(49, "turbo-transport-belt", 4.5, 1.5, { direction: 0 }),
-                    );
-                }
-                const wires = filter_case === "circuit-filter"
-                    ? (entities.push(at(99, "constant-combinator", -0.5, -1.5)), [[4, 1, 99, 1]])
-                    : undefined;
-                const build = run(entities, { selection: [20], answers: { "lane-item:10:1": gear, "lane-item:10:2": gear } }, wires);
-                expect(build.shared_supply).toEqual(expectedOf(filter_case, { kind: "belt", line: 10, place: 1, way: "feeds", machines: [3] }));
-            },
+        // Two-item belt where section takes iron-plate and left-out machine needs only copper-plate
+        const different_items = takesBuild("inserter").map(e =>
+            e.entity_number === 20 ? { ...e, recipe: "copper-cable" } : e,
         );
-
-        it.each<FilterCase>(["allows", "blocks", "second-route", "circuit-filter"])(
-            "belt taking: %s",
-            filter_case => {
-                const arm_filter = filter_case === "allows"
-                    ? filterFor(iron)
-                    : filter_case === "circuit-filter"
-                        ? wiredFilter()
-                        : filterFor(copper);
-                const entities: Raw[] = [
-                    ...beltStrip(101, 0.5, 0.5, 10),
-                    at(90, "infinity-chest", 0.5, -1.5, stock(iron)),
-                    at(91, "bulk-inserter", 0.5, -0.5, { direction: 0 }),
-                    at(21, "bulk-inserter", 2.5, 1.5, { direction: 0, ...arm_filter }),
-                    at(20, "assembling-machine-3", 2.5, 3.5, { recipe: "iron-stick" }),
-                    at(22, "bulk-inserter", 2.5, 5.5, { direction: 0 }),
-                    at(24, "steel-chest", 2.5, 6.5),
-                    at(11, "bulk-inserter", 7.5, 1.5, { direction: 0 }),
-                    at(10, "assembling-machine-3", 7.5, 3.5, { recipe: "iron-gear-wheel" }),
-                    at(12, "bulk-inserter", 7.5, 5.5, { direction: 0 }),
-                    at(14, "steel-chest", 7.5, 6.5),
-                ];
-                if (filter_case === "second-route") {
-                    entities.push(at(23, "bulk-inserter", 3.5, 1.5, { direction: 0, ...filterFor(iron) }));
-                }
-                const wires = filter_case === "circuit-filter"
-                    ? (entities.push(at(99, "constant-combinator", 4.5, 1.5)), [[21, 1, 99, 1]])
-                    : undefined;
-                const build = run(entities, { selection: [10] }, wires);
-                expect(build.shared_supply).toEqual(expectedOf(filter_case, { kind: "belt", line: 101, place: 1, way: "takes", machines: [20] }));
-            },
-        );
-
-        it("splitter filter routing the section's item away from the other branch suppresses the upstream warning", () => {
-            const entities = [
-                at(90, "infinity-chest", -1.5, 0.5, stock(iron)),
-                at(91, "bulk-inserter", -0.5, 0.5, { direction: 12 }),
-                ...beltStrip(100, 0.5, 0.5, 2),
-                at(105, "turbo-splitter", 2.5, 1, { direction: 4, output_priority: "left", filter: { name: "iron-plate", quality: "normal", comparator: "=" } }),
-                ...beltStrip(110, 3.5, 0.5, 4),
-                ...beltStrip(120, 3.5, 1.5, 4),
-                at(11, "bulk-inserter", 5.5, -0.5, { direction: 8 }),
-                at(10, "assembling-machine-3", 5.5, -2.5, { recipe: "iron-gear-wheel" }),
-                at(12, "bulk-inserter", 5.5, -4.5, { direction: 8 }),
-                at(14, "steel-chest", 5.5, -5.5),
-                at(21, "bulk-inserter", 5.5, 2.5, { direction: 0 }),
-                at(20, "assembling-machine-3", 5.5, 4.5, { recipe: "iron-stick" }),
-                at(22, "bulk-inserter", 5.5, 6.5, { direction: 0 }),
-                at(24, "steel-chest", 5.5, 7.5),
-            ];
-            expect(run(entities, { selection: [10] }).shared_supply).toBeUndefined();
-        });
-
-        it.each<FilterCase>(["allows", "blocks", "second-route", "circuit-filter"])(
-            "provider-to-requester feeding: %s",
-            filter_case => {
-                const arm_filter = filter_case === "allows"
-                    ? filterFor(gear)
-                    : filter_case === "circuit-filter"
-                        ? wiredFilter()
-                        : filterFor(gear, "blacklist");
-                const entities: Raw[] = [
-                    at(1, "infinity-chest", 0.5, -2.5, stock(iron)),
-                    at(2, "bulk-inserter", 0.5, -1.5, { direction: 0 }),
-                    at(3, "assembling-machine-3", 0.5, 0.5, { recipe: "iron-gear-wheel" }),
-                    at(4, "bulk-inserter", 0.5, 2.5, { direction: 0, ...arm_filter }),
-                    at(5, "passive-provider-chest", 0.5, 3.5),
-                    at(15, "requester-chest", 20.5, -2.5, requests(gear)),
-                    at(16, "bulk-inserter", 20.5, -1.5, { direction: 0 }),
-                    at(20, "assembling-machine-3", 20.5, 0.5, { recipe: "transport-belt" }),
-                    at(25, "infinity-chest", 23.5, 0.5, stock(iron)),
-                    at(26, "bulk-inserter", 22.5, 0.5, { direction: 4 }),
-                    at(22, "bulk-inserter", 20.5, 2.5, { direction: 0 }),
-                    at(24, "steel-chest", 20.5, 3.5),
-                ];
-                if (filter_case === "second-route") {
-                    entities.push(
-                        at(8, "bulk-inserter", 2.5, 0.5, { direction: 12, ...filterFor(gear) }),
-                        at(9, "passive-provider-chest", 3.5, 0.5),
-                    );
-                }
-                const wires = filter_case === "circuit-filter"
-                    ? (entities.push(at(99, "constant-combinator", 2.5, 2.5)), [[4, 1, 99, 1]])
-                    : undefined;
-                const build = run(entities, { selection: [20] }, wires);
-                expect(build.shared_supply).toEqual(expectedOf(filter_case, { kind: "chest", entity_number: 15, way: "logistic", machines: [3] }));
-            },
-        );
-
-        it.each<FilterCase>(["allows", "blocks", "second-route", "circuit-filter"])(
-            "linked chest feeding: %s",
-            filter_case => {
-                const arm_filter = filter_case === "allows"
-                    ? filterFor(gear)
-                    : filter_case === "circuit-filter"
-                        ? wiredFilter()
-                        : filterFor(copper);
-                const entities: Raw[] = [
-                    at(1, "infinity-chest", 0.5, -2.5, stock(iron)),
-                    at(2, "bulk-inserter", 0.5, -1.5, { direction: 0 }),
-                    at(3, "assembling-machine-3", 0.5, 0.5, { recipe: "iron-gear-wheel" }),
-                    at(4, "bulk-inserter", 0.5, 2.5, { direction: 0, ...arm_filter }),
-                    at(5, "linked-chest", 0.5, 3.5, { link_id: 4 }),
-                    at(15, "linked-chest", 20.5, -2.5, { link_id: 4 }),
-                    at(16, "bulk-inserter", 20.5, -1.5, { direction: 0 }),
-                    at(20, "assembling-machine-3", 20.5, 0.5, { recipe: "transport-belt" }),
-                    at(25, "infinity-chest", 23.5, 0.5, stock(iron)),
-                    at(26, "bulk-inserter", 22.5, 0.5, { direction: 4 }),
-                    at(22, "bulk-inserter", 20.5, 2.5, { direction: 0 }),
-                    at(24, "steel-chest", 20.5, 3.5),
-                ];
-                if (filter_case === "second-route") {
-                    entities.push(
-                        at(8, "bulk-inserter", 2.5, 0.5, { direction: 12, ...filterFor(gear) }),
-                        at(9, "linked-chest", 3.5, 0.5, { link_id: 4 }),
-                    );
-                }
-                const wires = filter_case === "circuit-filter"
-                    ? (entities.push(at(99, "constant-combinator", 2.5, 2.5)), [[4, 1, 99, 1]])
-                    : undefined;
-                const build = run(entities, { selection: [20] }, wires);
-                expect(build.shared_supply).toEqual(expectedOf(filter_case, { kind: "chest", entity_number: 15, way: "linked", machines: [3] }));
-            },
-        );
-
-        it.each<FilterCase>(["allows", "blocks", "second-route", "circuit-filter"])(
-            "linked chest taking: %s",
-            filter_case => {
-                const arm_filter = filter_case === "allows"
-                    ? filterFor(iron)
-                    : filter_case === "circuit-filter"
-                        ? wiredFilter()
-                        : filterFor(copper);
-                const entities: Raw[] = [
-                    // Left-out machine 3 takes iron-plate from linked-chest 5 (link_id 9)
-                    at(5, "linked-chest", 0.5, -2.5, { link_id: 9 }),
-                    at(4, "bulk-inserter", 0.5, -1.5, { direction: 0, ...arm_filter }),
-                    at(3, "assembling-machine-3", 0.5, 0.5, { recipe: "iron-stick" }),
-                    at(6, "bulk-inserter", 0.5, 2.5, { direction: 0 }),
-                    at(7, "steel-chest", 0.5, 3.5),
-                    // Section machine 20 takes iron-plate from linked-chest 15 (same link_id 9)
-                    at(15, "linked-chest", 20.5, -2.5, { link_id: 9 }),
-                    at(16, "bulk-inserter", 20.5, -1.5, { direction: 0 }),
-                    at(20, "assembling-machine-3", 20.5, 0.5, { recipe: "iron-gear-wheel" }),
-                    at(22, "bulk-inserter", 20.5, 2.5, { direction: 0 }),
-                    at(24, "steel-chest", 20.5, 3.5),
-                ];
-                if (filter_case === "second-route") {
-                    entities.push(
-                        at(8, "linked-chest", 3.5, 0.5, { link_id: 9 }),
-                        at(9, "bulk-inserter", 2.5, 0.5, { direction: 4, ...filterFor(iron) }),
-                    );
-                }
-                const wires = filter_case === "circuit-filter"
-                    ? (entities.push(at(99, "constant-combinator", 2.5, -1.5)), [[4, 1, 99, 1]])
-                    : undefined;
-                const build = run(entities, { selection: [20] }, wires);
-                expect(build.shared_supply).toEqual(expectedOf(filter_case, { kind: "chest", entity_number: 15, way: "linked", machines: [3] }));
-            },
-        );
+        expect(run(different_items, { selection: [10] }).shared_supply).toBeUndefined();
     });
 });

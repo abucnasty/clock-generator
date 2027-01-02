@@ -19,8 +19,6 @@ import type { ImportBuild, ImportUnit, RequesterBlocker } from "./outcome";
 import { OFF_GRID_TYPES, prototypeVectorOf, tileOf, turnedVector, type BuildWorld, type PlacedEntity, type Point } from "./world";
 
 const FLUID_STORAGE_TYPES = new Set(["pipe", "pipe-to-ground", "storage-tank", "pump", "infinity-pipe"]);
-export const PROVIDER_LOGISTIC_CHESTS = new Set(["passive-provider-chest", "active-provider-chest", "storage-chest", "buffer-chest"]);
-export const RECEIVER_LOGISTIC_CHESTS = new Set(["requester-chest", "buffer-chest", "storage-chest"]);
 const CARDINAL = new Set([0, 4, 8, 12]);
 
 const unitMembers = (unit: ImportUnit): number[] => [...unit.machines, ...unit.drills, ...unit.chests, ...unit.inserters];
@@ -35,23 +33,16 @@ const advance = (from: Point, direction: number, distance = 1): Point => {
     return { x: from.x + delta.x, y: from.y + delta.y };
 };
 
-/** Forward belt/loader/chest/inserter reachability on the whole paste, built once per section cut. */
-export interface PasteReach {
+/** Forward belt/loader/chest/inserter reachability on the whole paste. */
+interface PasteReach {
     unitComponentOf: (start: number) => ReadonlySet<number>;
     reachesKeptByFlow: (starts: Iterable<number>) => boolean;
     reachesKeptByFluid: (component: ReadonlySet<number>) => boolean;
     hasUncertain: (component: ReadonlySet<number>) => boolean;
-    isPassThroughChest: (n: number) => boolean;
     kept_set: ReadonlySet<number>;
-    kept_input_lines: ReadonlySet<number>;
-    kept_supply_chests: ReadonlySet<number>;
-    flow_next: ReadonlyMap<number, ReadonlySet<number>>;
-    belt_next: ReadonlyMap<number, readonly number[]>;
-    line_of_piece: ReadonlyMap<number, number>;
-    reads: ReadonlyMap<number, BuildEntity>;
 }
 
-export function buildPasteReach({
+function buildPasteReach({
     kept,
     whole,
     entities,
@@ -221,20 +212,12 @@ export function buildPasteReach({
     }
 
     // Belt pieces and lines used by the chosen section: pickups, drops, loaders, and downstream output belts.
-    // Input lines and direct supply chests are kept apart so output-only belts and chests get no shared-supply note.
     const kept_belt_pieces = new Set<number>();
     const kept_belt_lines = new Set<number>();
-    const kept_input_lines = new Set<number>();
-    const kept_supply_chests = new Set<number>();
     const addKeptPiece = (piece: number) => {
         kept_belt_pieces.add(piece);
         const line = line_of_piece.get(piece);
         if (line !== undefined) kept_belt_lines.add(line);
-    };
-    const addKeptInputPiece = (piece: number) => {
-        addKeptPiece(piece);
-        const line = line_of_piece.get(piece);
-        if (line !== undefined) kept_input_lines.add(line);
     };
     const addKeptDownstream = (start: number) => {
         const stack = [start];
@@ -249,14 +232,7 @@ export function buildPasteReach({
     };
     for (const arm of geometry.ends) {
         if (!kept_set.has(arm.inserter)) continue;
-        if (arm.source?.target === "belt") addKeptInputPiece(arm.source.entity_number);
-        if (arm.source?.target === "chest") {
-            const chest = world.entity(arm.source.entity_number);
-            if (chest?.prototype === "linked-container"
-                || (chest?.prototype === "logistic-container" && RECEIVER_LOGISTIC_CHESTS.has(chest.name))) {
-                kept_supply_chests.add(arm.source.entity_number);
-            }
-        }
+        if (arm.source?.target === "belt") addKeptPiece(arm.source.entity_number);
         if (arm.sink?.target === "belt") addKeptDownstream(arm.sink.entity_number);
     }
     for (const drop of direct_drops) {
@@ -264,7 +240,7 @@ export function buildPasteReach({
         const target = dropTargetOf(drop.entity_number, "target" in drop ? drop.target : null);
         if (target !== null && world.piece(target) !== undefined) addKeptDownstream(target);
     }
-    for (const piece of input_loader_kept_belts) addKeptInputPiece(piece);
+    for (const piece of input_loader_kept_belts) addKeptPiece(piece);
     for (const piece of output_loader_kept_belts) addKeptDownstream(piece);
 
     const unit_cache = new Map<number, ReadonlySet<number>>();
@@ -419,20 +395,7 @@ export function buildPasteReach({
         return false;
     };
 
-    return {
-        unitComponentOf,
-        reachesKeptByFlow,
-        reachesKeptByFluid,
-        hasUncertain,
-        isPassThroughChest,
-        kept_set,
-        kept_input_lines,
-        kept_supply_chests,
-        flow_next,
-        belt_next,
-        line_of_piece,
-        reads,
-    };
+    return { unitComponentOf, reachesKeptByFlow, reachesKeptByFluid, hasUncertain, kept_set };
 }
 
 const overlapsRequested = (component: ReadonlySet<number>, requested?: ReadonlySet<number>): boolean => {
@@ -451,14 +414,27 @@ const overlapsRequested = (component: ReadonlySet<number>, requested?: ReadonlyS
  */
 export function partitionCircuitRecipesForCut({
     missing,
+    kept,
     requested,
-    reach,
+    whole,
+    entities,
+    world,
+    geometry,
+    flows,
+    data,
 }: {
     missing: readonly number[];
+    kept: readonly ImportUnit[];
     requested?: ReadonlySet<number>;
-    reach: PasteReach;
+    whole: ImportBuild;
+    entities: readonly BuildEntity[];
+    world: BuildWorld;
+    geometry: BuildGeometry;
+    flows: BuildFlows;
+    data: FactorioData;
 }): { blocking: number[]; removed_entities: ReadonlySet<number> } {
     if (missing.length === 0) return { blocking: [], removed_entities: new Set() };
+    const reach = buildPasteReach({ kept, whole, entities, world, geometry, flows, data });
     const blocking: number[] = [];
     const removed_entities = new Set<number>();
     const blocking_members = new Set<number>();
@@ -485,14 +461,27 @@ export function partitionCircuitRecipesForCut({
 /** Filters requester blockers of a cut so a belt-feeding requester chest that cannot reach the chosen section does not block it. */
 export function requesterBlockersForCut({
     blockers,
+    kept,
     requested,
-    reach,
+    whole,
+    entities,
+    world,
+    geometry,
+    flows,
+    data,
 }: {
     blockers: readonly RequesterBlocker[];
+    kept: readonly ImportUnit[];
     requested?: ReadonlySet<number>;
-    reach: PasteReach;
+    whole: ImportBuild;
+    entities: readonly BuildEntity[];
+    world: BuildWorld;
+    geometry: BuildGeometry;
+    flows: BuildFlows;
+    data: FactorioData;
 }): RequesterBlocker[] {
     if (blockers.length === 0) return [];
+    const reach = buildPasteReach({ kept, whole, entities, world, geometry, flows, data });
     return blockers.filter(blocker => {
         const component = reach.unitComponentOf(blocker.entity_number);
         return overlapsRequested(component, requested) || reach.hasUncertain(component) || reach.reachesKeptByFlow([blocker.entity_number]);
