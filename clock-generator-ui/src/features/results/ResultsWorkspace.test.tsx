@@ -148,6 +148,9 @@ describe('the shared timing workspace', () => {
         await user.click(within(dialog).getByRole('button', { name: 'Close' }));
         const verdict = () => within(document.querySelector<HTMLElement>('[data-clock-header] [data-fact="verdict"]')!);
         expect(verdict().getByTestId('CheckCircleIcon')).toBeTruthy();
+        expect(rowOf('sampled').textContent).toContain('Sampled');
+        expect(rowOf('sampled').getAttribute('aria-label')).toContain('Held in 40 sampled periods.');
+        expect(rowOf('from-cache').textContent).not.toContain('Sampled');
         await user.click(rowOf('sampled'));
         expect(header().getByText('Stable')).toBeTruthy();
         expect(header().getByText('Held in 40 sampled periods. Not proved for longer.')).toBeTruthy();
@@ -317,8 +320,15 @@ describe('the shared timing workspace', () => {
         expect(screen.queryByRole('button', { name: 'Read this as text' })).toBeNull();
         const dialog = await diagnostics(user);
         await user.click(within(dialog).getByRole('button', { name: 'Copy report' }));
-        expect(await navigator.clipboard.readText()).toContain(swings.what);
-        expect(dialog.querySelector('[data-insight="plan-versus-clock"]')).toBeNull();
+        const report = await navigator.clipboard.readText();
+        expect(report).toContain(swings.what);
+        expect(report).not.toContain('The Timeline tab shows both runs');
+        expect(dialog.querySelectorAll('[data-insight="plan-versus-clock"]')).toHaveLength(1);
+        const comparison = dialog.querySelector<HTMLElement>('[data-diagnostics] [data-insight="plan-versus-clock"]')!;
+        expect(comparison.textContent).not.toContain('The Timeline tab shows both runs');
+        expect(comparison.textContent).toContain(swings.what);
+        await user.click(within(comparison).getByRole('button', { name: /Why/ }));
+        expect(comparison.textContent).toContain('The timeline shows how the exported blueprint runs.');
     });
 });
 
@@ -1072,6 +1082,12 @@ describe('ranking model selector, uncertainty causes and workspace check slot', 
         expect(reasons.dataset.prismUncertaintyReasons).toBe(cause);
         expect(reasons.textContent).toContain(reason);
         expect(within(dialog).getByRole('heading', { name: 'What Prism does not know' })).toBeTruthy();
+        await user.click(within(dialog).getByRole('button', { name: 'Copy report' }));
+        const report = await navigator.clipboard.readText();
+        expect(report).toContain('Wakeups, one copy · 200 a minute');
+        expect(report).toContain('Signals, one copy');
+        expect(report).toContain('Prism estimate, one copy · ' + rowOf('prism-first').querySelector('[data-rail-estimate]')!.textContent);
+        expect(report).toContain(reason);
     });
 
     it.each(['{Enter}', ' '])('activates the focused implicit first clock with %s without moving rows first', async key => {

@@ -1,7 +1,6 @@
 import type { CheckedLanes, ClockInsight, SharedLaneCause } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '../worker/resultTypes';
 import { insightsShown } from './checkedLanes';
-import { shownInOverview } from './clockNotes';
 
 /**
  * What the selected clock's workspace shows on its Diagnostics tab, and the card's way to it: every string of it and every
@@ -24,13 +23,16 @@ export const DIAGNOSTICS_COPY = {
 /** The note that says why a clock is not stable (the engine's insight `unstable`): on Diagnostics, not in Overview's notes */
 const UNSTABLE_NOTE = 'unstable';
 
-/**
- * The notes of a clock, by where they stand: the note on why it is not stable on Diagnostics, every other note in Overview
- * but the one on swings at other ticks than the plan (clockNotes.ts)
- */
-export function notesOf(clock: Pick<ClockAlternativeView, 'insights' | 'checkedLanes'> & Partial<Pick<ClockAlternativeView, 'copies'>>): { diagnostics: ClockInsight | undefined; overview: ClockInsight[] } {
+const SWINGS_OFF_THE_PLAN = 'plan-versus-clock';
+
+/** Diagnostics gives instability and the swing comparison their own cards, outside the list of notes. */
+export function notesOf(clock: Pick<ClockAlternativeView, 'insights' | 'checkedLanes'> & Partial<Pick<ClockAlternativeView, 'copies'>>) {
     const shown = insightsShown(clock);
-    return { diagnostics: shown.find(insight => insight.id === UNSTABLE_NOTE), overview: shown.filter(insight => insight.id !== UNSTABLE_NOTE && shownInOverview(insight)) };
+    return {
+        unstable: shown.find(insight => insight.id === UNSTABLE_NOTE),
+        swings: shown.find(insight => insight.id === SWINGS_OFF_THE_PLAN),
+        overview: shown.filter(insight => insight.id !== UNSTABLE_NOTE && insight.id !== SWINGS_OFF_THE_PLAN),
+    };
 }
 
 /**
@@ -40,7 +42,12 @@ export function notesOf(clock: Pick<ClockAlternativeView, 'insights' | 'checkedL
  * follows that sentence stays, and so does Why.
  */
 export function diagnosticsNoteOf(note: ClockInsight, oscillates: boolean): ClockInsight {
-    if (!oscillates) return note;
+    // The engine and older saved clocks describe a switch between runs that the timeline no longer offers.
+    if (note.id === SWINGS_OFF_THE_PLAN) return {
+        ...note,
+        explanation: 'The plan is the schedule used to generate the clock. The timeline shows how the exported blueprint runs.',
+    };
+    if (note.id !== UNSTABLE_NOTE || !oscillates) return note;
     const rest = note.what.split(/(?<=\.)\s+(?=[A-Z])/).slice(1).join(' ');
     return { ...note, what: rest };
 }

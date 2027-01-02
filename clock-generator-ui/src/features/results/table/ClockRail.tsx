@@ -240,6 +240,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
 
     const card = (clock: ClockTableRow) => {
         const { alternative, index, rank, key, status, distinction, listed_name } = clock;
+        const sampled = status.proof?.status === 'sampled' ? status.proof.text : null;
         const selected = index === selected_index;
         const other = index === compare_index;
         const rate = makesText(alternative, alternative.copies).value.replace(/^Makes /, '');
@@ -262,6 +263,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
                 `Rank ${rank}: ${[listed_name, swing_detail].filter(Boolean).join(', ')}`,
                 is_recommended ? 'Recommended' : null,
                 status.text,
+                sampled,
                 `${rateVerbs(alternative.counts).third} ${rate}`,
                 metric_aria,
                 longer?.kind === 'unchecked' ? null : longer?.aria_text,
@@ -341,6 +343,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
             {/* Status and rate on left, wakeups and signals on right */}
             <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5, mt: compact ? 0.2 : 0.35, minWidth: 0, '& > :last-child': { ml: 'auto' } }} data-rail-facts="">
                 <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.4, minWidth: 0, '& svg': { fontSize: 13.5 } }}>
+                    {sampled && <Typography component="span" title={sampled} sx={{ fontSize: 12, color: 'var(--studio-secondary)' }}>Sampled</Typography>}
                     {status.kind !== 'stable' && <>
                         <ClockStatusMark kind={status.kind} />
                         <Typography component="span" sx={{ fontWeight: 600, fontSize: 12, lineHeight: 1.2, whiteSpace: 'nowrap', color: 'var(--studio-text)' }} data-rail-status="">{status.text}</Typography>

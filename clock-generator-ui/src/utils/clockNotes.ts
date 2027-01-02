@@ -16,16 +16,6 @@ export const CLOCK_NOTE_COPY = {
     labels: { what: 'What', why: 'Why', explanation: 'Explanation' },
 };
 
-/**
- * The note the engine makes for a clock that holds its rate while some swings in the game land at other ticks than in the
- * plan. It is not one of Overview's notes: there is nothing to do about it, and the Timeline's switch between the blueprint
- * clock and the plan shows the difference.
- */
-const SWINGS_OFF_THE_PLAN = 'plan-versus-clock';
-
-/** Whether a note of the clock is one of Overview's notes */
-export const shownInOverview = (insight: Pick<ClockInsight, 'id'>): boolean => insight.id !== SWINGS_OFF_THE_PLAN;
-
 /** Keep saved results readable. Earlier workers gave each wait or missed swing its own numbered insight. */
 function currentClockInsight(insight: ClockInsight): ClockInsight | null {
     if (/^output-line-wait-\d+$/.test(insight.id)) return null;

@@ -13,14 +13,15 @@ import { TestPipeline } from '@/components/TestPipeline';
  * lanes its copies share
  */
 export function ClockDiagnostics({ clock, onSelectClock }: { clock: ClockAlternativeView; onSelectClock?: (id: string) => void }) {
-    const note = notesOf(clock).diagnostics;
+    const { unstable, swings } = notesOf(clock);
     // the numbers of the status Oscillates, as the status reads them (outputTermOf)
     const reason = outputTermOf(clock).term === SUMMARY_COPY.oscillates ? clock.asBuilt?.output_reason : undefined;
     const oscillates = reason?.code === 'oscillation';
     return <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2, minWidth: 0 }} data-diagnostics="">
         <TestPipeline clock={clock} />
         {oscillates && <OutputChart facts={reason.data} copies={clock.copies} />}
-        {note && <InsightCard insight={diagnosticsNoteOf(note, oscillates)} level={3} />}
+        {unstable && <InsightCard insight={diagnosticsNoteOf(unstable, oscillates)} level={3} />}
         <LaneDiagnostics clock={clock} onSelectClock={onSelectClock} />
+        {swings && <InsightCard insight={diagnosticsNoteOf(swings, oscillates)} level={3} />}
     </Box>;
 }

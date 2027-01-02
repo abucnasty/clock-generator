@@ -618,7 +618,7 @@ export function TimingResults(props: TimingResultsProps) {
         <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, [down]: { flex: 'none' } }} component="section" aria-label="Selected clock timing">
             {header}
             {diagnostics && <AppDialog title={`Diagnostics · ${strategyNameOf(A)}`} max_width="lg" dividers close_button onClose={() => setDiagnostics(false)}
-                actions={<ClockReportActions key={A.id} clock={A} config={config} tests={tests} recovery_detail={recoveryDetail(A)} />}>
+                actions={<ClockReportActions key={A.id} clock={A} config={config} tests={tests} recovery_detail={recoveryDetail(A)} prism={prism_cost} />}>
                 <ClockEvidence clock={A} tag={tags?.a} recommended={selected_index === props.recommended_index} running={props.running} />
                 {B && compare_index !== null && <ClockEvidence clock={B} tag={tags?.b} recommended={compare_index === props.recommended_index} running={props.running} />}
                 <ClockDiagnostics clock={A} onSelectClock={id => {

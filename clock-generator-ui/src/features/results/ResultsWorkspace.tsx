@@ -102,7 +102,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace({ longer_check_ac
                     details={notes && <>
                         <ModelChecks selected={selected} generation={props.generation_assumptions} swing_backoff_report={props.swing_backoff_report}
                             assumptions={saved && <InserterAssumptions inserters={saved.inserters} detailed />} />
-                        <DetailsPanel insights={notes.overview} nothing={notes.diagnostics ? DIAGNOSTICS_COPY.overviewNothing : undefined}
+                        <DetailsPanel insights={notes.overview} nothing={notes.unstable ? DIAGNOSTICS_COPY.overviewNothing : undefined}
                             fuel_view={props.fuel_view} shift_options={props.shift_options} swing_backoff_report={props.swing_backoff_report} counts={selected.counts} inserters={saved?.inserters}
                             made_by={selected.madeBy}
                             onReviewInserter={props.stale_for === null ? props.onReviewInserter : undefined} />
