@@ -735,7 +735,7 @@ describe('a pasted blueprint', () => {
     });
 
     if (part === 'stops') describe('circuit settings in a paste', () => {
-        const checkText = (row: number) => `Inserter ${row} gets its filters from the circuit network. Check the filters shown here and change them if needed.`;
+        const checkText = (row: number) => `Inserter ${row} gets its filters from the circuit network. Check its filters and change them if needed.`;
         const filtersOf = (dialog: HTMLElement, row = 2) => inSettings(dialog).getByRole('group', { name: `Inserter ${row} filters` });
         const slotsOf = (dialog: HTMLElement, row = 2) => within(filtersOf(dialog, row));
         const slot = (dialog: HTMLElement, name: RegExp, row = 2) => slotsOf(dialog, row).getByRole('button', { name });
@@ -743,7 +743,7 @@ describe('a pasted blueprint', () => {
         const reading = 'Reading the blueprint again…';
         const settled = () => vi.waitFor(() => expect(screen.queryAllByText(reading)).toHaveLength(0));
         const circuitAnswer = reuseBlueprintAnswers(blueprintAnswer);
-        const missing_recipe = 'Machine 40 gets its recipe from the circuit network. Choose a fixed recipe for the model before importing.';
+        const missing_recipe = 'Machine 40 gets its recipe from the circuit network. Choose a fixed recipe for the model.';
 
         function beltBlacklist(filter: { name: string; quality?: string; comparator?: string }, mode = 'blacklist', slot = 1) {
             const stock = (name: string) => ({ infinity_settings: { filters: [{ index: 1, name, count: 100, mode: 'at-least' }] } });
@@ -1004,7 +1004,7 @@ describe('a pasted blueprint', () => {
     });
 
     if (part === 'products') describe('the sentence on removed circuits', () => {
-        const SENTENCE = 'Circuit wires and combinators were removed on import.';
+        const SENTENCE = 'Circuit wires and combinators were removed. The clock generator builds its own clock circuit.';
         const stock = { infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: 'iron-plate', count: 50, mode: 'at-least' }] } };
         const condition = { control_behavior: { circuit_enabled: true, circuit_condition: { first_signal: { type: 'item', name: 'iron-plate' }, comparator: '>', constant: 0 } } };
         /** A build of one machine with two poles, and what each case adds */
@@ -1324,7 +1324,7 @@ describe('a pasted blueprint', () => {
             const note = dialog.querySelector<HTMLElement>('[data-note="unread:inserter-ends"]')!;
             expect(note.textContent).toBe('Inserter 2: takes from Machine 1 and drops onto Belt 1. Check Source and Destination in the Layout view.');
             const filters = inSettings(dialog).getByRole('group', { name: 'Inserter 1 filters' });
-            expect(within(filters).getByText(saying(/^Inserter 1 gets its filters from the circuit network\. Check the filters shown here/))).toBeDefined();
+            expect(within(filters).getByText(saying(/^Inserter 1 gets its filters from the circuit network\. Check its filters/))).toBeDefined();
             for (const [scope, name, ...places] of [
                 [note, 'Inserter 2', [1.5, -0.5]], [note, 'Machine 1', [1.5, -2.5]], [note, 'Belt 1', [0.5, 0.5], [1.5, 0.5], [2.5, 0.5], [3.5, 0.5]], [filters, 'Inserter 1', [1.5, -4.5]],
             ] as const) {
@@ -1876,7 +1876,7 @@ describe('a pasted blueprint', () => {
                 ...(!options.section_only ? section(91, 20.5, 'iron-plate', 'iron-gear-wheel') : []),
             ]);
         };
-        const message = (number = 1) => `Machine ${number} uses recipe “modded-plate”, which is missing from the recipe catalog. Choose a supported recipe in Factorio and paste again.`;
+        const message = (number = 1) => `Machine ${number} uses recipe “modded-plate”, which is not in the recipe catalog. Choose a supported recipe for it.`;
 
         it('blocks whole Apply by original owner', { timeout: 20_000 }, async () => {
             const { dialog } = await openPreview(textOf({ unknown: true, section_only: true }));
@@ -3291,7 +3291,7 @@ describe('a pasted blueprint', () => {
             inEditor(dialog);
             const lane = within(dialog.querySelector<HTMLElement>('[data-question="lane-item:1:1"]')!);
             await user.click(lane.getAllByRole('button', { name: new RegExp(`^${answer}`, 'i') })[0]);
-            await lane.findByText(`${says} both reach this lane, and the import can read only one item on it. Give each item its own lane, then paste again.`);
+            await lane.findByText(`${says} both reach this lane, and the site can read only one item on it. Put each item on its own lane.`);
             expect(lane.queryByText(/conflicts with that feed/)).toBeNull();
             expectImportBlocked();
         });
@@ -4392,7 +4392,7 @@ describe('a pasted blueprint', () => {
                 expect(rate).not.toBe('2.5');
                 expect(rate).not.toBe('4.5');
                 const caption = dialog.querySelector('#paste-target-caption')?.textContent ?? '';
-                expect(caption).toContain('Estimated from the imported machines, lowered to what Belt 1 carries. The machines make up to 4.5/s.');
+                expect(caption).toContain('Estimated from the machines, lowered to what Belt 1 carries. The machines make up to 4.5/s.');
                 expect(setpoint.getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(true);
                 expect(askedItems()).toEqual([undefined, B]);
                 await user.click(setpoint.getByRole('checkbox', { name: 'Setpoint' }));

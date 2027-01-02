@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { IMPORT_LISTS, isItemRef, modeledFluidProducts, outputLinesAtSetpoint, sameItem, Option, entityLabel,
+import { IMPORT_LISTS, isItemRef, outputLinesAtSetpoint, Option, entityLabel,
     type ImportSelections, type ImportList, type ItemRef } from 'clock-generator/light';
 import type { Config, ImportNote, PasteRefusal, RefusedRows, RepeatedUnitConversionPlan, RepeatedUnitSource } from 'clock-generator/browser';
-import { FLUIDS } from '@/utils/fluids';
+import { isFluidSetpoint } from '@/utils/fluids';
+import { fluidSetpointCaption } from '@/utils/pasteTarget';
 import { ratePrecisionProblem } from '@/utils/ratePrecision';
 import { useConfigSnapshot } from '@/hooks/useConfigSnapshot';
 import type { ConfigFormData, GroundInserterNote } from '@/utils/configForm/formData';
@@ -332,10 +333,11 @@ export function useImportPreviewState({ current_form, current_target, item_names
     const paste_item_names = [...new Set([...item_names, ...file_items.map(item => item.name)])];
     const paste_setpoint_items = [...new Set([...paste_item_names, ...fluid_products.map(item => item.name)])];
     // the unit is the product's own: a fluid's, whether or not a pasted machine makes it
-    const fluid_selected = displayed_setpoint !== undefined && displayed_setpoint.item !== null && FLUIDS.has(displayed_setpoint.item.name);
+    const fluid_selected = displayed_setpoint !== undefined && isFluidSetpoint(displayed_setpoint);
     // a chosen split without connections has none: the paste's do not stand in for them
-    const modeled_fluid = displayed_setpoint !== undefined && modeledFluidProducts((candidate ?? pasted)?.fluid_topology)
-        .some(entry => sameItem(entry, displayed_setpoint.item));
+    const fluid_setpoint_caption = displayed_setpoint === undefined
+        ? null
+        : fluidSetpointCaption(displayed_setpoint, (candidate ?? pasted)?.fluid_topology);
     const selected_inserters = candidate?.inserters ?? prospective_inserters;
     const selected_machines = candidate?.machines ?? prospective_machines;
     const unit_outline = planUnitOutline(plan_as, selected_plan, structure);
@@ -359,7 +361,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
         notes_shown_as_causes, ground_inserters, connectedEntity, crossingNames, requester_notes, clock_causes,
         import_errors, later_progress, left_out, displayed_setpoint, imported_copies, asked_copies,
         pasted, paste_setpoint_refusal, show_paste_setpoint_refusal,
-        paste_item_names, paste_setpoint_items, fluid_selected, modeled_fluid,
+        paste_item_names, paste_setpoint_items, fluid_selected, fluid_setpoint_caption,
         selected_inserters, selected_machines, unit_outline, force_full_import,
     };
 }

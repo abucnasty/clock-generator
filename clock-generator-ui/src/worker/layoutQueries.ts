@@ -34,8 +34,12 @@ export function answerLayoutQuery(query: LayoutQuery, engine: WorkerClockGenerat
             const read = engine.readLayoutBuild(build, data);
             if (read.kind === 'problem') return read;
             if (read.kind === 'refused') throw new Error(read.reason);
+            const removed_circuit = pasted.notes.find(note => note.code === 'circuit:removed');
+            const final_read = removed_circuit !== undefined && !read.build.notes.some(note => note.code === 'circuit:removed')
+                ? { ...read, build: { ...read.build, notes: [removed_circuit, ...read.build.notes] } }
+                : read;
             // Take the read's suggestion so any belt_limit or build_limit names the Layout build's own row numbers.
-            return { kind: 'pasted', build, read, suggestion: suggestion === null ? null : read.build.suggested_target ?? suggestion };
+            return { kind: 'pasted', build, read: final_read, suggestion: suggestion === null ? null : final_read.build.suggested_target ?? suggestion };
         }
         case 'layout-edit-data':
             return engine.editDataOf(data);

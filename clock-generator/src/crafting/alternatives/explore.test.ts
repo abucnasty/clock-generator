@@ -61,7 +61,7 @@ describe("Backward Scheduling", () => {
         expect(generated.alternatives.filter(it => !isIts(it)).map(identityOf)).toEqual(without.alternatives.map(identityOf));
         const ids = generated.alternatives.filter(isIts).map(it => it.id);
         expect(ids.length).toBeGreaterThan(0);
-        expect(ids.length).toBeLessThanOrEqual(6);
+        expect(ids.length).toBeLessThanOrEqual(12);
         expect(new Set(ids).size).toBe(ids.length);
         const selected = generated.alternatives[generated.selected_index];
         expect(isIts(selected)).toBe(true);

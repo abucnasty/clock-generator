@@ -25,14 +25,13 @@ describe("Prism 1.0 on real generated clock lists", () => {
 
         expect(axiom.order).toEqual(generated.order);
         expect(axiom.first_index).toBe(generated.selected_index);
-        expect(generated.alternatives[generated.selected_index].id).toBe("backward_scheduling");
-        expect(prism.first_index).not.toBeNull();
+        expect(generated.alternatives[generated.selected_index].id).toBe("backward_scheduling_7");
+        expect(prism.first_index).toBe(generated.selected_index);
         expect(prism.uncertainty).not.toBeNull();
 
         // Find Coordinated Sources unconditionally and assert its real counts against the worked example.
         const coordinated_index = generated.alternatives.findIndex(a => a.id === "coordinated_sources");
         expect(coordinated_index).toBeGreaterThanOrEqual(0);
-        expect(prism.first_index).toBe(coordinated_index);
         const coordinated = generated.alternatives[coordinated_index];
         expect(coordinated.prism_counts).not.toBeNull();
         expect(coordinated.prism_estimate).not.toBeNull();
@@ -62,12 +61,10 @@ describe("Prism 1.0 on real generated clock lists", () => {
         expect(counts.unpriced.part_hand_wait_ticks).toBeCloseTo(3750 / 11, 4);
         expect(estimate.ns_per_tick).toBeCloseTo(138.782954545, 3);
         expect(prism.uncertainty!.uncertain).toBe(true);
-        expect(prism.uncertainty!.price_uncertain).toBe(true);
-        expect(prism.uncertainty!.disputed_prices).toEqual(["extra_pickups", "deciders"]);
+        expect(prism.uncertainty!.price_uncertain).toBe(false);
+        expect(prism.uncertainty!.disputed_prices).toEqual([]);
         expect(prism.uncertainty!.unpriced_differences.map(d => d.id)).toEqual([
-            "belt_wake_ups",
             "belt_wait_ticks",
-            "part_hand_wait_ticks",
         ]);
 
         // Copying or cloning an estimate must preserve exact Axiom tie-breaks, reasons, and uncertainty on real tied rows.

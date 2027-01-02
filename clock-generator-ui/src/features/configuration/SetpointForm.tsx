@@ -4,7 +4,6 @@ import ExpandMore from '@mui/icons-material/ExpandMore';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import WarningAmber from '@mui/icons-material/WarningAmber';
 import { useId, useMemo, useState, type ReactNode } from 'react';
-import { modeledFluidProducts, sameItem } from 'clock-generator/light';
 import { CopiesField } from '@/controls/CopiesField';
 import { HelpButton } from '@/controls/HelpButton';
 import { ItemPickerField } from '@/controls/ItemPickerField';
@@ -18,7 +17,7 @@ import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { isFluidSetpoint } from '@/utils/fluids';
 import { SETPOINT_HEADING_ID } from '@/utils/introCard';
 import { itemsPerSecondHelper } from '@/utils/numberText';
-import { FLUID_SETPOINT_CAPTION, MODELED_FLUID_SETPOINT_CAPTION } from '@/utils/pasteTarget';
+import { fluidSetpointCaption } from '@/utils/pasteTarget';
 import { setpointRefusalWords } from '@/utils/setpointRefusalText';
 import { COUNTS_CHOICES, COUNTS_TEXT, countsOf } from '@/utils/targetCounts';
 import { highestSetpointOf, targetRateLineOf } from '@/utils/targetRateLimit';
@@ -45,7 +44,7 @@ export function SetpointForm({ research_slot }: SetpointFormProps) {
     const { item, items_per_second, copies, copy_offset } = config.setpoint;
     const counts = countsOf(config.setpoint);
     const fluid = isFluidSetpoint(config.setpoint);
-    const modeled_fluid = modeledFluidProducts(engine_config.fluid_topology).some(entry => sameItem(entry, engine_config.setpoint.item));
+    const fluid_caption = fluidSetpointCaption(engine_config.setpoint, engine_config.fluid_topology);
     const show_copy_offset = asksCopyOffset(config.setpoint);
     const copy_offset_note = checked_coverage?.dropRoom;
     const spacing_note_id = useId();
@@ -145,7 +144,7 @@ export function SetpointForm({ research_slot }: SetpointFormProps) {
                     </Box>
                 )}
                 <Typography variant="caption" color="textSecondary" sx={{ display: 'inline-flex', alignItems: 'center', columnGap: 0.5 }}>
-                    <Box component="span">{fluid ? (modeled_fluid ? MODELED_FLUID_SETPOINT_CAPTION : FLUID_SETPOINT_CAPTION) : itemsPerSecondHelper(items_per_second, copies)}</Box>
+                    <Box component="span">{fluid_caption ?? itemsPerSecondHelper(items_per_second, copies)}</Box>
                     <HelpButton label="About copies">
                         <Typography variant="body2" sx={{ mb: 1 }}>Describe one build in the Build section: its machines, inserters, belts, and chests. Copies is how many identical builds you want to model.</Typography>
                         <Typography variant="body2" sx={{ mb: 1 }}>{fluid

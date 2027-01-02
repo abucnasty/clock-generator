@@ -302,10 +302,10 @@ it.each([
     expect(noteText({ code })).toBe(words);
 });
 
-it('says that the import chose the supply of a pickup in front of a belt that ends', () => {
+it('says that the site chose the supply of a pickup in front of a belt that ends', () => {
     expect(NOTE_CODES).toContain('default:front-end-supply');
     expect(noteText({ code: 'default:front-end-supply' })).toBe(
-        'the blueprint does not show if its belt stays full. The import chose “Full and kept fed” for Front-end supply. Check it in the Layout view.');
+        'the blueprint does not show if its belt stays full. The site chose “Full and kept fed” for Front-end supply. Check it in the Layout view.');
 });
 
 it('says which pickup in line with a belt is refused', () => {
@@ -314,7 +314,7 @@ it('says which pickup in line with a belt is refused', () => {
 
 it('tells the user how to fix an unknown recipe on its original blueprint entity', () => {
     expect(IMPORT_CAUSE_WORDS.paste({ code: 'unknown-recipe', recipe: 'modded-plate', entity_number: 42, dependencies: [], unresolved: [] }, name))
-        .toBe('Machine 42 uses recipe “modded-plate”, which is missing from the recipe catalog. Choose a supported recipe in Factorio and paste again.');
+        .toBe('Machine 42 uses recipe “modded-plate”, which is not in the recipe catalog. Choose a supported recipe for it.');
 });
 
 it('preserves capitals in names of items requested at an unsupported quality', () => {

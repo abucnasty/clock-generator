@@ -112,6 +112,8 @@ interface Period {
     readonly takes_a_hand: ReadonlyMap<string, number>;
     /** Whether a machine that a part of a hand can stop is drained once in the period */
     readonly with_drain: boolean;
+    /** Whether output groups on connected stations take turns and follow craft rhythm */
+    readonly output_turns: boolean;
 }
 
 function machineStation(node: MachineNode): Station {
@@ -221,14 +223,14 @@ function takesAHand(machine: Station, takers: readonly PlacedGroup[], feeders: r
     return takes;
 }
 
-function periodOf({ stations: by_key, groups: planned }: HandPlan, { period_ticks, output_cycles }: WholePeriod, with_drain: boolean): Period {
+function periodOf({ stations: by_key, groups: planned }: HandPlan, { period_ticks, output_cycles }: WholePeriod, with_drain: boolean, output_turns: boolean): Period {
     const stations = [...by_key.values()];
     const groups = planned.map((group): PlacedGroup => ({
         ...group, count: [...group.hands.values()].reduce((sum, hands) => sum + wholeHands(hands, output_cycles), 0), picks: null, brought: null, drain: [],
     }));
     const takes_a_hand = new Map(stations.map(({ key }, index) =>
         [key, takesAHand(stations[index], groups.filter(it => it.from === key), groups.filter(it => it.to === key))]));
-    return { output_cycles, ticks: period_ticks, stations, groups, takes_a_hand, with_drain };
+    return { output_cycles, ticks: period_ticks, stations, groups, takes_a_hand, with_drain, output_turns };
 }
 
 /**
@@ -250,16 +252,16 @@ function takesAsMade({ output_cycles, ticks, groups, takes_a_hand }: Period, mac
     });
 }
 
-/** Places the hands that leave the build, evenly over the period. Groups that take the target from connected stations take turns. */
+/** Places the hands that leave the build, evenly over the period. With `output_turns`, groups that take the target from connected stations take turns. */
 function placeOutputs(period: Period): void {
-    const { ticks, stations, groups, takes_a_hand } = period;
+    const { ticks, stations, groups, takes_a_hand, output_turns } = period;
     const connected = connectedStations(stations, groups);
     const outputs = groups.filter(it => it.to === null && it.from !== null);
     for (const group of outputs) {
         const from = group.from!, peers = outputs.filter(it => it.takes_target && connected.find(it.from!) === connected.find(from));
-        const takes = takes_a_hand.get(from)!, turn = Math.max(0, peers.indexOf(group));
+        const takes = takes_a_hand.get(from)!, turn = output_turns ? Math.max(0, peers.indexOf(group)) : 0;
         const all_takes = group.count * takes, phase = fraction(turn * ticks, Math.max(1, all_takes * peers.length));
-        const as_made = groups.filter(it => it.from === from).length === 1 ? takesAsMade(period, stations.find(it => it.key === from)!, group) : null;
+        const as_made = output_turns && groups.filter(it => it.from === from).length === 1 ? takesAsMade(period, stations.find(it => it.key === from)!, group) : null;
         group.picks = Array.from({ length: group.count }, (_, hand) => Array.from({ length: takes }, (_, take) =>
             mod(phase.add(as_made ? as_made[hand * takes + take] : fraction((hand * takes + take) * ticks, all_takes)).floor(), ticks)));
     }
@@ -391,8 +393,8 @@ function placeAll(period: Period): void {
     }
 }
 
-function placedPeriod(plan: HandPlan, whole: WholePeriod, with_drain: boolean): Period {
-    const period = periodOf(plan, whole, with_drain);
+function placedPeriod(plan: HandPlan, whole: WholePeriod, with_drain: boolean, output_turns: boolean): Period {
+    const period = periodOf(plan, whole, with_drain, output_turns);
     placeOutputs(period);
     placeAll(period);
     return period;
@@ -403,9 +405,9 @@ function placedPeriod(plan: HandPlan, whole: WholePeriod, with_drain: boolean): 
  * the build and goes back to those that come in. A hand can have several takes, and `ends_hand` marks the last one. With
  * `with_drain`, a machine that a part of a hand can stop gets one more start of its taker, which begins the hand after it.
  */
-export function placeHands(plan: HandPlan, period: WholePeriod, with_drain: boolean): Map<string, HandTake[]> {
+export function placeHands(plan: HandPlan, period: WholePeriod, with_drain: boolean, output_turns = true): Map<string, HandTake[]> {
     const starts = new Map<string, HandTake[]>();
-    for (const { ids, picks, drain } of placedPeriod(plan, period, with_drain).groups) {
+    for (const { ids, picks, drain } of placedPeriod(plan, period, with_drain, output_turns).groups) {
         const each = ids.map((): HandTake[] => []);
         picks!.forEach((ticks, hand) => each[hand % ids.length].push(...ticks.map((tick, take) => ({ tick, ends_hand: take === ticks.length - 1 }))));
         drain.forEach((tick, index) => each[index % ids.length].push({ tick, ends_hand: false }));
@@ -415,9 +417,9 @@ export function placeHands(plan: HandPlan, period: WholePeriod, with_drain: bool
 }
 
 /** The same hands without a start to drain a machine, with the item of each hand that is brought to a station */
-export function placeHandsByItem(plan: HandPlan, period: WholePeriod): Map<string, PlacedHand[]> {
+export function placeHandsByItem(plan: HandPlan, period: WholePeriod, output_turns = true): Map<string, PlacedHand[]> {
     const hands = new Map<string, PlacedHand[]>();
-    for (const { ids, picks, brought } of placedPeriod(plan, period, false).groups) {
+    for (const { ids, picks, brought } of placedPeriod(plan, period, false, output_turns).groups) {
         const each = ids.map((): PlacedHand[] => []);
         if (brought) brought.forEach((hand, index) => each[index % ids.length].push(hand));
         else picks!.forEach((ticks, index) => each[index % ids.length].push(...ticks.map(tick => ({ tick, item: null }))));

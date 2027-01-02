@@ -1,5 +1,5 @@
 import { entityLabel, isBlockingQuestion, isItemRef, itemLabel as defaultItemLabel, sameItem, type ItemRef } from 'clock-generator/light';
-import type { ImportNote, LayoutBuildRead, TargetRefusal } from 'clock-generator/browser';
+import type { ImportBuild, ImportNote, LayoutBuildRead, TargetRefusal } from 'clock-generator/browser';
 import type { OpenLayout } from '@/utils/configForm/formData';
 import type { BuildValidationIssue } from '@/utils/buildValidation';
 import { chestLabel, nameInSentence } from '@/utils/entityLabel';
@@ -227,6 +227,7 @@ interface BlockingSource {
     product_problem: ProductProblem | null;
     needs_product: boolean;
     typed_other_product?: ItemRef | null;
+    setpoint_refusal?: ImportBuild['setpoint_refusal'] | null;
     hasEntity: (entity_number: number) => boolean;
     shownNumber: (entity_number: number) => number;
     machineName: (entity_number: number) => string;
@@ -396,6 +397,7 @@ function blockingStateFrom(source: BlockingSource): BuildState {
 
     // 3. Product choice, setpoint and validation problems
     const blocks_on_product = source.product_problem !== null || source.needs_product;
+    const has_read_setpoint_refusal = !blocks_on_product && source.setpoint.item === null && source.setpoint_refusal != null;
     if (source.product_problem !== null) {
         add({
             key: 'section:product-problem',
@@ -410,6 +412,14 @@ function blockingStateFrom(source: BlockingSource): BuildState {
             kind: 'problem',
             text: needsProductChoiceText(source.has_chosen_section, source.typed_other_product, source.itemLabel),
             target: { kind: 'layout-product' },
+            entity_number: null,
+        });
+    } else if (has_read_setpoint_refusal) {
+        add({
+            key: 'setpoint:read-refusal',
+            kind: 'problem',
+            text: setpointRefusalWords(source.setpoint_refusal!, source.names),
+            target: { kind: 'target-item' },
             entity_number: null,
         });
     }
@@ -435,7 +445,7 @@ function blockingStateFrom(source: BlockingSource): BuildState {
         const dest = destOf(issue);
         if (hint !== null && dest?.kind === 'target-copies') continue;
         // Without any clocked machine (no recipe yet or empty section), SetpointBar shows "Choose a recipe to set the item"
-        if (dest?.kind === 'target-item' && (!source.has_machines_in_read || blocks_on_product)) continue;
+        if (dest?.kind === 'target-item' && (!source.has_machines_in_read || blocks_on_product || has_read_setpoint_refusal)) continue;
         // Never repeat "Add a machine" when a machine already exists (e.g. without a recipe) or a section choice left machines out
         if (dest?.kind === 'add-machine') continue;
         const entity_number = source.entityNumberOf(issue);
@@ -593,6 +603,7 @@ export function buildStateOf(
         product_problem: options.reading ? null : productProblemOf(build, read, options.after_edit ?? false),
         needs_product: needsProductChoice(read.build.products?.length ?? 0, read.build.selection?.product !== undefined, setpoint),
         typed_other_product: typedOtherProductOf(read.build.products ?? [], setpoint),
+        setpoint_refusal: read.build.setpoint_refusal ?? null,
         hasEntity: entity_number => live.has(entity_number),
         shownNumber,
         machineName: entity_number => {
@@ -662,6 +673,7 @@ export function buildStateFromFacts({
         product_problem: facts.product_problem ?? null,
         needs_product: needsProductChoice(facts.products.length, facts.chosen?.product !== undefined, { item: setpoint.item ?? null, counts: setpoint.counts }),
         typed_other_product: typedOtherProductOf(facts.products, { item: setpoint.item ?? null, counts: setpoint.counts }),
+        setpoint_refusal: facts.setpoint_refusal ?? null,
         hasEntity: entity_number => entityOf(entity_number) !== null,
         shownNumber: entity_number => entityOf(entity_number)?.id ?? entity_number,
         machineName: entity_number => entityOf(entity_number)?.label ?? entityLabel('machine', entity_number),
