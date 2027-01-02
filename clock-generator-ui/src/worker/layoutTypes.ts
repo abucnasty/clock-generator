@@ -1,4 +1,4 @@
-import type { BeltRateHints, BeltTargetRate, Config, ImportInputs, ImportProblem, LayoutBuild, LayoutBuildOutcome, LayoutBuildRead, PasteChoices, SetpointLimits, SuggestedTarget } from 'clock-generator/browser';
+import type { BeltRateHints, BeltTargetRate, Config, ImportInputs, ImportProblem, LayoutBuild, LayoutBuildOutcome, LayoutBuildRead, SetpointLimits, SuggestedTarget } from 'clock-generator/browser';
 import type { EditData } from 'clock-generator/light';
 
 /**
@@ -8,8 +8,6 @@ import type { EditData } from 'clock-generator/light';
 export type LayoutQuery =
     /** The rows, questions and numbers of a build. It takes any value, so it is also the check of a saved text or a file */
     | { kind: 'layout-read'; build: unknown }
-    /** The build of a pasted text, with the answers in `inputs` */
-    | { kind: 'layout-of-paste'; text: string; inputs: ImportInputs; choices: PasteChoices }
     /** Imports a pasted blueprint once without a setpoint item, takes its suggested setpoint, writes the Layout build and reads it */
     | { kind: 'layout-paste'; text: string; research: ImportInputs['research'] }
     /** What the edits need of the game data: the same for every build */
@@ -27,7 +25,6 @@ export type LayoutPasteAnswer =
 
 export interface LayoutAnswers {
     'layout-read': LayoutBuildOutcome;
-    'layout-of-paste': LayoutBuild | { kind: 'problem'; problem: ImportProblem };
     'layout-paste': LayoutPasteAnswer;
     'layout-edit-data': EditData;
     'layout-setpoint-limits': SetpointLimits;

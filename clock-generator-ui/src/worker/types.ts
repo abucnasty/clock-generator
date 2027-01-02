@@ -2,8 +2,7 @@ import type { OrdinaryTicket, ItemQuality, ItemRef, RecipeRef, OutputLineFallbac
 import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import type { CoreTaskCounts } from './coreTally';
-import type { z } from 'zod';
-import type { CheckedGroupedPart, CoordinatedSourcesInput, RegionLayerInput, BeltConfigSchema, ChestConfigSchema, ConfigValidation, InserterCoverageIssue, MachineConfigurationSchema, MachinePrototypeIssue, MiningDrillConfigSchema, Option, ClockAlternativeContext, SmallerTimeStudyAllowanceState, ClockAlternativeTask, ConfirmationCutEvent, NotMadeClock, StableClockOnOffer, ComputeMachineFactsParams, Config, LogMessage, SerializableMachineFacts, MachineTargetRate, TargetRateMax, TargetRefusal, OutputTransferSummary, FoundOrbit, OutputTransferGenerationIssue, SuggestedTarget, RepeatedUnitConversionPlan, RepeatedUnitConversionReason, RepeatedUnitConversionReasonCode, RepeatedUnitSource, RepeatedUnitStructure, RecordTimelineRequest, TimelineRecording, UncalibratedBeltPickup, ImportBuild, ImportInputs, ImportProblem, ResearchBase, ResearchBlock, ResearchBuild, ResearchChoice, ResearchDifferences, PasteRefusal, RefusedRows } from 'clock-generator/browser';
+import type { CheckedGroupedPart, CoordinatedSourcesInput, RegionLayerInput, ConfigValidation, InserterCoverageIssue, MachinePrototypeIssue, ClockAlternativeContext, SmallerTimeStudyAllowanceState, ClockAlternativeTask, ConfirmationCutEvent, NotMadeClock, StableClockOnOffer, ComputeMachineFactsParams, Config, LogMessage, SerializableMachineFacts, MachineTargetRate, TargetRateMax, TargetRefusal, OutputTransferSummary, FoundOrbit, OutputTransferGenerationIssue, RepeatedUnitConversionPlan, RepeatedUnitConversionReason, RepeatedUnitConversionReasonCode, RecordTimelineRequest, TimelineRecording, UncalibratedBeltPickup, ResearchBase, ResearchBlock, ResearchBuild, ResearchChoice, ResearchDifferences } from 'clock-generator/browser';
 import type { GameNames } from '../utils/gameNames';
 import type { LayoutAnswers, LayoutQuery } from './layoutTypes';
 import type { FormatProblem } from '../utils/formatProblem';
@@ -459,52 +458,6 @@ export interface FactorioLookups {
 }
 
 
-export type MachineConfiguration = z.infer<typeof MachineConfigurationSchema>;
-
-export type MiningDrillConfiguration = z.infer<typeof MiningDrillConfigSchema>;
-
-export type InserterConfiguration = Config['inserters'][number];
-
-export type BeltConfiguration = z.infer<typeof BeltConfigSchema>;
-
-export type ChestConfiguration = z.infer<typeof ChestConfigSchema>;
-
-
-/** The entities of a paste, each list checked against its schema */
-export interface PastedEntities {
-    machines: MachineConfiguration[];
-    drills: MiningDrillConfiguration[];
-    inserters: InserterConfiguration[];
-    belts: BeltConfiguration[];
-    chests: ChestConfiguration[];
-    /** Guidance for the user on the paste; a pasted blueprint gives none */
-    guidance: Option.Option<string>;
-    /** The target output the paste suggests, worked out from the machines */
-    suggested_target: Option.Option<SuggestedTarget>;
-    /**
-     * The output lines a pasted blueprint's import walked (its `output_lines`) and the item it walked them for; absent or null
-     * where the paste has none. Apply attaches them only where it imports the rows they name (pastePreview.ts)
-     */
-    output_lines?: ImportBuild['output_lines'];
-    output_lines_item?: ImportBuild['output_lines_item'];
-    fluid_topology?: ImportBuild['fluid_topology'];
-    ground_inserters?: ImportBuild['ground_inserters'];
-}
-
-
-/**
- * A pasted blueprint as the import reads it: the five lists, each checked against its schema, and what the dialog asks
- * and shows. It gives no guidance and picks no machine: the blueprint names each one.
- */
-export type PastedBlueprint = PastedEntities
-    & Pick<ImportBuild, 'questions' | 'notes' | 'read' | 'ignored' | 'research' | 'copy_offset' | 'layout' | 'shared_lanes' | 'single_item_lanes' | 'entities' | 'speeds' | 'units' | 'parts' | 'products' | 'selection' | 'missing_circuit_recipes' | 'circuit_recipe_choices' | 'requester_blockers' | 'silo_blockers' | 'unsourced_chests' | 'fluid_products' | 'paste_causes' | 'setpoint_refusal' | 'removed_entities'>
-    & { whole: PastedWhole | null };
-
-
-/** The whole paste's lists and layout, each list checked against its schema, kept where a selection is cut: the picture draws these */
-export type PastedWhole = Pick<PastedEntities, 'machines' | 'drills' | 'inserters' | 'belts' | 'chests' | 'output_lines' | 'output_lines_item' | 'ground_inserters'> & Pick<ImportBuild, 'layout' | 'entities' | 'paste_causes'>;
-
-
 /**
  * What the main thread, which loads none of the engine, asks of it. One worker answers these, so they are not held
  * up by a generation running on the others.
@@ -520,10 +473,7 @@ export type EngineQuery =
     /** The copied regions of a build, for the Layout view to tint */
     | { kind: 'region-orbits'; config: Config }
     | { kind: 'inserter-coverage'; config: Config }
-    /** The clock generator's refusals of the inserters of the build an import would make, without the rows the import refuses itself */
-    | { kind: 'paste-refusals'; config: Config; already_refused?: RefusedRows }
     | { kind: 'repeated-unit-conversion'; config: Config }
-    | { kind: 'repeated-unit-structure'; source: RepeatedUnitSource }
     /** The role of each lane the belts of a config state, as the engine reads it from what the inserters carry */
     | { kind: 'lane-roles'; config: Config }
     /** The form state saved in localStorage, migrated but not yet checked against the config schema */
@@ -533,10 +483,6 @@ export type EngineQuery =
      * hold values out of bounds, which the form shows
      */
     | { kind: 'config-file'; config: unknown }
-    /** A pasted text that is not JSON, read by the blueprint import, again after each answer and each change of the inputs */
-    | { kind: 'pasted-blueprint'; text: string; inputs: ImportInputs }
-    /** The blueprint string that a build keeps of a pasted text, without the entities that the import's answer names as removed */
-    | { kind: 'stored-blueprint'; text: string; removed_entities: number[] }
     /** Another research profile put on a build, from the base its research block holds */
     | { kind: 'apply-research'; build: ResearchBuild; base: ResearchBase; choice: ResearchChoice }
     /** The values of a build that were changed by hand since its research was put on, and the rows research leaves alone */
@@ -606,9 +552,7 @@ export interface EngineAnswers extends LayoutAnswers {
      * the warning for belt pickups whose timing is not tested, as generation logs it
      */
     'inserter-coverage': LiveCoverage;
-    'paste-refusals': PasteRefusal[];
     'repeated-unit-conversion': CheckedRepeatedUnitConversion;
-    'repeated-unit-structure': RepeatedUnitStructure | null;
     /** Each lane the belts state, belt by belt and lane 1 first, with its role; null where no inserter takes or drops its item */
     'lane-roles': LaneRoleOfLane[];
     /** Why the saved config cannot be used; null when it can */
@@ -619,8 +563,6 @@ export interface EngineAnswers extends LayoutAnswers {
     'saved-config': { problem: string | null; form: unknown; refused?: FormatProblem };
     /** The checked build of a file or share link; one whose format is not read fails with `REFUSED_CONFIG_ERRORS`' message */
     'config-file': Config;
-    'pasted-blueprint': { kind: 'problem'; problem: ImportProblem } | ({ kind: 'build' } & PastedBlueprint);
-    'stored-blueprint': string;
     'apply-research': { build: ResearchBuild; block: ResearchBlock };
     'research-differences': ResearchDifferences;
 }

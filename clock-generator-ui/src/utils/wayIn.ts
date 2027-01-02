@@ -57,14 +57,6 @@ export const PASTE_PROMPTS: Record<PasteProblem | ClipboardProblem, PastePrompt>
     },
 };
 
-/** The second way to import a blueprint: its entities stay what the build is made of */
-export const PASTE_INTO_LAYOUT = {
-    button: 'Edit in the Layout view',
-    whole: 'The Layout view edits a whole blueprint. Select all of it, all parts and Whole build.',
-    products: 'The Layout view cannot open a blueprint with more than one product yet. Import it into the form.',
-    failed: 'Could not open the blueprint in the Layout view. Try again.',
-} as const;
-
 /** A sentence ends with a full stop, so the next one can follow it */
 const asSentence = (text: string) => {
     const trimmed = text.trim();

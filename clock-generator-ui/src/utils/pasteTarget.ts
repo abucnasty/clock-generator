@@ -1,8 +1,7 @@
 import { entityLabel, modeledFluidProducts, sameItem, type ItemRef, type SetpointRate } from 'clock-generator/light';
 import type { Config, ImportBuild, SuggestedTarget } from 'clock-generator/browser';
-import { ALL_DECIMALS, copiesText, formatNumberText, formatRateText } from './numberText';
-import { isFluidSetpoint, productKindOf } from './fluids';
-import { nameInSentence } from './entityLabel';
+import { formatNumberText } from './numberText';
+import { isFluidSetpoint } from './fluids';
 import { highestRoundedRate } from './targetRateLimit';
 
 export const FLUID_SETPOINT_CAPTION = 'The clock assumes fluid can always leave the machine.';
@@ -20,7 +19,7 @@ export function fluidSetpointCaption(
 }
 
 /** A target output, as the form and the export hold it */
-export interface TargetValues<Rate extends SetpointRate = SetpointRate, Item extends ItemRef | null = ItemRef | null> {
+interface TargetValues<Rate extends SetpointRate = SetpointRate, Item extends ItemRef | null = ItemRef | null> {
     item: Item;
     items_per_second: Rate;
     copies: number;
@@ -60,15 +59,6 @@ export function suggestedPasteSetpoint(
 }
 
 /**
- * The Target Output row of the paste's confirm dialog, with the recipe's name given by `name`: "Target Output: Logistic
- * science pack, up to 22/s, 1 copy"
- */
-export function targetRowLabel(target: TargetValues, name: (item: ItemRef) => string): string {
-    const rate = formatRateText(target.items_per_second, { max_decimals: ALL_DECIMALS, product_kind: productKindOf(target.item) });
-    return `Setpoint: ${target.item === null ? 'No item' : name(target.item)}, up to ${rate}, ${copiesText(target.copies)}`;
-}
-
-/**
  * Where the suggestion came from, and that it is a ceiling. Where it is lowered to what the belt the product is put on
  * carries, it says so, with what the machines make. Where it is lowered to the most the build can hold, it gives the
  * engine's words for the limit that decided it (`targetRateMaxOf`'s `limit`), or what the machines make where it has none.
@@ -95,20 +85,6 @@ export function targetRowCaption(source: SuggestedTarget['source'], belt_limit?:
     return source === 'mod'
         ? 'From the Factorio export. This is the maximum output; you can lower the rate in Setpoint.'
         : `Estimated maximum output of the machines, rounded down. ${lower}`;
-}
-
-/**
- * Said under the row when the target it fills is the export's suggested maximum: a clock at the machines' maximum has no
- * room to go back to its rate after a supply stop or an output blockage. Null for an estimate of the imported machines, which says it is one.
- */
-export function maximumTargetNote(source: SuggestedTarget['source']): string | null {
-    return source === 'mod' ? 'At the maximum the clock has no room to go back to its rate after a supply stop or an output blockage; lower the rate for headroom.' : null;
-}
-
-/** Said under the ticked row over a build with a setpoint: the import writes another (`writes`), or none */
-export function replacesTargetNote(current: TargetValues<SetpointRate, ItemRef>, writes: boolean, name: (item: ItemRef) => string): string {
-    const rate = formatRateText(current.items_per_second, { product_kind: productKindOf(current.item) });
-    return `${writes ? 'Replaces' : 'Clears'} your current setpoint (${nameInSentence(name(current.item))} at ${rate}).`;
 }
 
 export const NO_TARGET_NOTE = 'Could not tell what the build makes. Choose an item in Setpoint.';

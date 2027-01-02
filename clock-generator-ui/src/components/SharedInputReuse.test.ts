@@ -14,12 +14,13 @@ async function source(file: string) {
     return await components[onlyMatch(file)]() as string;
 }
 
-it.each(['ImportPairedEditor'])('%s uses the shared immediate item suggestions', async file => {
+it.each(['QuestionCard'])('%s uses the shared immediate item suggestions', async file => {
     expect(await source(file)).toMatch(/<ItemPickerSuggestions\b/);
 });
 
-it('chooses the research profile in the import dialog with the shared profile select', async () => {
-    expect(await source('BlueprintImportPanel')).toMatch(/<ResearchProfileSelect\b/);
+it('chooses the research profile with the shared profile select', async () => {
+    expect(await source('BuildResearchLine')).toMatch(/<ResearchProfileSelect\b/);
+    expect(await source('ResearchProfilesDialog')).toMatch(/<ResearchProfileSelect\b/);
 });
 
 it('uses the shared quality control for the inserter Automatic choice', async () => {
@@ -72,7 +73,7 @@ describe('the lint configuration', () => {
     const NO_FIELD_OF_ITS_OWN = ['TextField', 'Select', 'NativeSelect', 'Autocomplete', 'MenuItem', '<input>'];
     const NO_DROPDOWN_OF_ITS_OWN = ['Select', 'MenuItem', 'TextField'];
     it.each([
-        ...['BlueprintImportPanel', 'ImportPairedEditor', 'ImportPanelParts', 'ImportReviewPanel', 'ImportSettingsPanel', 'PartPicker']
+        ...['QuestionCard', 'QuestionsPanel']
             .map(file => ({ file, forbidden: NO_FIELD_OF_ITS_OWN })),
         ...['LaneFactFields', 'ConditionRow', 'StatusConditionRow', 'PickupTypeSelect', 'NearLaneSelect', 'SetpointForm',
             'timing/TimingResults'].map(file => ({ file, forbidden: NO_DROPDOWN_OF_ITS_OWN })),

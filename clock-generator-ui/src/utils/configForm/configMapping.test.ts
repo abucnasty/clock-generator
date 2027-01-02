@@ -1,6 +1,6 @@
-import { itemRef as fixtureItem, ChestType, Option } from "clock-generator/light";
+import { itemRef as fixtureItem, ChestType } from "clock-generator/light";
 import { describe, expect, it } from 'vitest';
-import { ConfigSchema, planRepeatedUnitConversion, type Config, BeltConfigSchema, InserterConfigSchema, FactorioDataService } from 'clock-generator/browser';
+import { ConfigSchema, planRepeatedUnitConversion, type Config, FactorioDataService } from 'clock-generator/browser';
 import { build, inserter } from '@/test/fixtures';
 import { parseFormConfig, readConfigFile } from '@/utils/configForm/formConfig';
 import { configToFormData, formDataToConfig } from './configMapping';
@@ -11,8 +11,6 @@ import { encodeShareLink } from '@/test/shareLink';
 import { decodeShareLink, readShareHash } from '@/utils/shareLink';
 import frontEndSample from 'clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-front-straight-end.json';
 import drillBeltSample from 'clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-half-drill-belt.json';
-import type { PastedEntities } from '@/worker/types';
-import { applyPaste } from '@/utils/pastePreview';
 import { checkKeyOf } from '@/utils/checkThenGenerate';
 import { configKeyOf, generatedForOf, isStale } from '@/utils/resultsStaleness';
 import { removeChest, removeMachine, reorderChests, reorderMachines, updateDrill } from './edits';
@@ -507,7 +505,7 @@ describe('lane facts through edits and persistence', () => {
             return form;
         }
 
-        it.each([{ kind: 'dead_end' as const }, { kind: 'infinite' as const }, { kind: 'unknown' as const }, undefined])('lane end %o, a supply rate, a sharing and a flow direction, through a file, a saved build, a share link and a paste', async lane_end => {
+        it.each([{ kind: 'dead_end' as const }, { kind: 'infinite' as const }, { kind: 'unknown' as const }, undefined])('lane end %o, a supply rate, a sharing and a flow direction, through a file, a saved build and a share link', async lane_end => {
             const form = edited(lane_end);
             const config = formDataToConfig(form);
             // the sample's supply length and underground entrances stay as the file states them
@@ -515,10 +513,7 @@ describe('lane facts through edits and persistence', () => {
                 underground_entrances: [-7, 1, 10, 19, 28, 37, 46, 55, 64], supply_rate: 45, sharing: 'per_copy' };
             expect(plain(config.belts[0])).toEqual({ id: 1, type: 'turbo-transport-belt', flow_direction: 12, lanes: [lane, plain(config.belts[0].lanes[1])] });
             const file = formDataToConfig(configToFormData(configFile(JSON.stringify(config))));
-            const pasted = formDataToConfig(applyPaste(configToFormData(configFile(automation)), { machines: [], drills: [], inserters: [], chests: [],
-                belts: config.belts.map(belt => BeltConfigSchema.parse(plain(belt))), guidance: Option.none, suggested_target: Option.none } satisfies PastedEntities,
-                { machines: false, drills: false, inserters: false, belts: true, chests: false, target: false }));
-            for (const after of [file, throughSave(form), await throughShareLink(config), pasted]) {
+            for (const after of [file, throughSave(form), await throughShareLink(config)]) {
                 expect(plain(after.belts)).toEqual(plain(config.belts));
             }
         });
@@ -587,18 +582,6 @@ describe('lane facts through edits and persistence', () => {
             expect(formDataToConfig(stale).inserters[index].source).not.toHaveProperty('path_position');
             expect(JSON.parse(serializeConfig(stale)).inserters[index].source).not.toHaveProperty('path_position');
             expect(restored(stale).setpoint.copies).toBe(2);
-        });
-
-        it('strips positions when only inserters are pasted into a build of several copies', () => {
-            const { form, index } = formWithPath();
-            const current = { ...form, setpoint: { ...form.setpoint, copies: 2 } };
-            const incoming = { machines: [], drills: [], inserters: form.inserters.map(row =>
-                InserterConfigSchema.parse(row)),
-                chests: [], belts: [], guidance: Option.none, suggested_target: Option.none };
-            const pasted = applyPaste(current, incoming, { machines: false, drills: false,
-                inserters: true, belts: false, chests: false, target: false });
-            expect(pickup(pasted, index)).not.toHaveProperty('path_position');
-            expect(restored(pasted).setpoint.copies).toBe(2);
         });
     });
 });

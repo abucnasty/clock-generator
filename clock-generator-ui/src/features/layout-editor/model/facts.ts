@@ -85,7 +85,7 @@ export interface BuildFacts {
     read_ready?: boolean;
     /** Plain reason when `read_state` is `failed`, `refused` or `problem`; null otherwise */
     read_error: string | null;
-    /** What no answer to a question settles and what keeps the build from a clock, as `pasteBlockers` words it */
+    /** What no answer to a question settles and what keeps the build from a clock */
     blockers: Required<Pick<ImportBuild, 'missing_circuit_recipes' | 'requester_blockers' | 'silo_blockers' | 'unsourced_chests' | 'paste_causes' | 'stated_contradictions'>>;
     /** The recipes to choose from for each machine whose recipe a circuit sets */
     circuit_recipes: ReadonlyMap<number, readonly string[]>;
