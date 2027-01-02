@@ -6,8 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { page_builds } from '@/app/pageBuilds';
 import { cableLayout, seedLayoutBuild, seedLayoutBuilds } from '@/test/layoutBuild';
 import { buildKey } from '@/utils/buildLibrary';
-import { createDefaultConfig } from '@/utils/configForm/formData';
-import { useConfigForm, useUndoableActions } from '@/features/configuration';
+import { useConfigForm } from '@/features/configuration';
 
 const { ask, quiet } = vi.hoisted(() => ({ ask: vi.fn(), quiet: vi.fn() }));
 vi.mock('@/worker/engineClient', () => ({ askEngine: ask }));
@@ -24,35 +23,6 @@ beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
     ask.mockReset().mockImplementation(() => new Promise(() => {}));
-});
-
-it('moves and deletes the machine named in Undo, even after renumbering', () => {
-    const form = createDefaultConfig();
-    const first = form.machines[0];
-    const second = { ...first, id: 2, _uuid: 'second' };
-    form.machines.push(second);
-    const notices: string[] = [];
-    const { result } = renderHook(() => {
-        const build = useConfigForm(page_builds);
-        return {
-            ...build,
-            ...useUndoableActions({
-                ...build,
-                offerUndo: (message, options) => {
-                    const current = build.captureBuildMutation().form;
-                    notices.push(String(typeof message === 'function' ? message(current) : message));
-                    if (options?.restoredLabel) notices.push(String(options.restoredLabel(current)));
-                    return undefined;
-                },
-            }),
-        };
-    });
-    act(() => result.current.replaceConfig(form));
-    act(() => result.current.undoable.reorderMachines(1, 0));
-    expect(result.current.config.machines[0]._uuid).toBe(second._uuid);
-    act(() => result.current.undoable.removeMachine(0));
-    expect(result.current.config.machines).toEqual([first]);
-    expect(notices).toEqual(['Moved Machine 2 to 1. Machine 1 is now 2.', 'Deleted Machine 1. Machine 2 is now 1.', 'Delete Machine 1']);
 });
 
 describe('shared engine config', () => {

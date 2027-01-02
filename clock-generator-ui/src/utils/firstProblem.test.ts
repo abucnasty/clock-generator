@@ -2,15 +2,13 @@ import { itemRef as fixtureItem } from 'clock-generator/light';
 import type { InserterCoverageIssue } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
 import { createDefaultConfig, type ConfigFormData } from './configForm/formData';
-import { updateSetpoint } from '@/features/configuration/editor';
+import { updateSetpoint } from './configForm/edits';
 import {
     ELEMENT_IDS,
     PROBLEM_TEXT,
-    barNoteOf,
     coverageIssueElementId,
     focusIdOf,
     machineRecipeElementId,
-    needsListView,
     problemCountLabel,
     problemsOf,
     type FocusTarget,
@@ -128,36 +126,6 @@ describe('a target that counts the item destroyed, more than the machines can de
     });
 });
 
-describe('barNoteOf', () => {
-    type Bar = Parameters<typeof barNoteOf>[0];
-    const bar = (fields: Partial<Bar>): Bar => ({ problems: [], busy: false, check_status: 'none', ...fields });
-    const routes: Problem = { text: PROBLEM_TEXT.routes, target: null };
-    const start: Problem = { text: PROBLEM_TEXT.start, target: { kind: 'target-item' } };
-    const failed: Problem = { text: PROBLEM_TEXT.validationFailed, target: { kind: 'validation-error' } };
-
-    it('decides when to show a problem, an entry route or a failed Check', () => {
-        const cases: [string, Bar, Problem | null][] = [
-            ['nothing while something runs, whatever else is wrong', bar({ problems: [recipe_problem], busy: true, check_status: 'invalid' }), null],
-            ['nothing while something runs, after a failed check', bar({ busy: true, check_status: 'invalid' }), null],
-            ['the first problem with its target', bar({ problems: [recipe_problem, rate_problem] }), recipe_problem],
-            ['the first problem ahead of a failed check', bar({ problems: [rate_problem], check_status: 'invalid' }), rate_problem],
-            // a blank build describes the entry routes until building by hand is chosen, then points to the recipe
-            ['the entry routes on a blank build', bar({ problems: [rate_problem, recipe_problem], blank: true }), routes],
-            ['the start once building by hand is chosen', bar({ problems: [rate_problem, recipe_problem], blank: true, entry_route: 'manual' }), start],
-            ['nothing on a blank build while something runs', bar({ problems: [recipe_problem], busy: true, blank: true }), null],
-            ['nothing on a blank build without a problem', bar({ blank: true }), null],
-            ['the reason for a failed check when the build has no problem', bar({ check_status: 'invalid' }), failed],
-            ['nothing for a check that is none', bar({ check_status: 'none' }), null],
-            ['nothing for a check that is valid', bar({ check_status: 'valid' }), null],
-            ['nothing for a check that is out-of-date', bar({ check_status: 'out-of-date' }), null],
-            ['nothing for a check that is running', bar({ check_status: 'running' }), null],
-        ];
-        for (const [, input, note] of cases) {
-            expect(barNoteOf(input)).toEqual(note);
-        }
-    });
-});
-
 describe('PROBLEM_TEXT', () => {
     it('words each problem and note as the tooltips and the bar say them', () => {
         expect(PROBLEM_TEXT).toMatchObject({
@@ -166,8 +134,6 @@ describe('PROBLEM_TEXT', () => {
             noCopies: 'Set Copies to more than 0.',
             noMachines: 'Add a machine',
             validationFailed: 'The last check failed. Show why',
-            routes: 'Start with Paste from Factorio, try an example, or build by hand.',
-            start: 'Start: pick the item you want to make',
         });
         expect(PROBLEM_TEXT.machineWithoutRecipe(2)).toBe('Set the recipe of Machine 2');
     });
@@ -184,7 +150,6 @@ describe('focus targets', () => {
         [{ kind: 'add-inserter' }, 'add-inserter'],
         [{ kind: 'machine-recipe', machine_id: 3 }, machineRecipeElementId(3)],
         [{ kind: 'machine-result-target', machine_id: 3 }, 'machine-result-target-3'],
-        // the contract with MissingInserterAlert, which sets the row's id from the whole issue
         [{ kind: 'coverage-issue', issue: coverage_key }, coverageIssueElementId(whole_issue)],
         [{ kind: 'validation-error' }, ELEMENT_IDS.validationError],
     ];
@@ -203,10 +168,6 @@ describe('focus targets', () => {
     it('names a machine\'s recipe and a coverage issue by what tells them apart', () => {
         expect(machineRecipeElementId(3)).toBe('machine-recipe-3');
         expect(coverageIssueElementId(coverage_key)).toBe('coverage-issue-missing_output_inserter-4-logistic-science-pack-normal');
-    });
-
-    it('needs the List for machine fields and the Add Inserter action', () => {
-        expect(targets.filter(needsListView).map((t) => t.kind)).toEqual(['add-machine', 'add-inserter', 'machine-recipe', 'machine-result-target']);
     });
 });
 

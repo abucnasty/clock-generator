@@ -3,7 +3,6 @@
     "paths": {
       "@/features/configuration": ["./src/features/configuration/index.ts"],
       "@/features/configuration/build/savedBuild": ["./src/features/configuration/build/savedBuild.ts"],
-      "@/features/configuration/editor": ["./src/features/configuration/editor/index.ts"],
       "@/features/generation": ["./src/features/generation/index.ts"],
       "@/features/import": ["./src/features/import/index.ts"],
       "@/features/layout-editor": ["./src/features/layout-editor/index.ts"],

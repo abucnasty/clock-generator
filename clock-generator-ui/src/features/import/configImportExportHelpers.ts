@@ -5,7 +5,7 @@ import LightModeOutlined from '@mui/icons-material/LightModeOutlined';
 import BrightnessAutoOutlined from '@mui/icons-material/BrightnessAutoOutlined';
 import { canonicalRate, withConfigFormat } from 'clock-generator/light';
 import type { ReactNode, Ref } from 'react';
-import type { BuildView } from '@/components/BuildPanel';
+import type { BuildView } from '@/utils/buildView';
 import type { Config, LayoutBuild } from 'clock-generator/browser';
 import type { DisplayScheme } from '@/utils/displayPreferences';
 import { isBuildFile } from '@/utils/sidecarExport';

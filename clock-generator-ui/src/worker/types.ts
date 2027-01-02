@@ -2,7 +2,7 @@ import type { OrdinaryTicket, ItemQuality, ItemRef, RecipeRef, OutputLineFallbac
 import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import type { CoreTaskCounts } from './coreTally';
-import type { CheckedGroupedPart, CoordinatedSourcesInput, RegionLayerInput, ConfigValidation, InserterCoverageIssue, MachinePrototypeIssue, ClockAlternativeContext, SmallerTimeStudyAllowanceState, ClockAlternativeTask, ConfirmationCutEvent, NotMadeClock, StableClockOnOffer, ComputeMachineFactsParams, Config, LogMessage, SerializableMachineFacts, MachineTargetRate, TargetRateMax, TargetRefusal, OutputTransferSummary, FoundOrbit, OutputTransferGenerationIssue, RepeatedUnitConversionPlan, RepeatedUnitConversionReason, RepeatedUnitConversionReasonCode, RecordTimelineRequest, TimelineRecording, UncalibratedBeltPickup, ResearchBase, ResearchBlock, ResearchBuild, ResearchChoice, ResearchDifferences } from 'clock-generator/browser';
+import type { CheckedGroupedPart, CoordinatedSourcesInput, RegionLayerInput, ConfigValidation, InserterCoverageIssue, MachinePrototypeIssue, ClockAlternativeContext, SmallerTimeStudyAllowanceState, ClockAlternativeTask, ConfirmationCutEvent, NotMadeClock, StableClockOnOffer, ComputeMachineFactsParams, Config, LogMessage, SerializableMachineFacts, MachineTargetRate, TargetRateMax, TargetRefusal, OutputTransferSummary, FoundOrbit, OutputTransferGenerationIssue, RepeatedUnitConversionPlan, RepeatedUnitConversionReason, RepeatedUnitConversionReasonCode, RecordTimelineRequest, TimelineRecording, UncalibratedBeltPickup } from 'clock-generator/browser';
 import type { GameNames } from '../utils/gameNames';
 import type { LayoutAnswers, LayoutQuery } from './layoutTypes';
 import type { FormatProblem } from '../utils/formatProblem';
@@ -473,7 +473,6 @@ export type EngineQuery =
     /** The copied regions of a build, for the Layout view to tint */
     | { kind: 'region-orbits'; config: Config }
     | { kind: 'inserter-coverage'; config: Config }
-    | { kind: 'repeated-unit-conversion'; config: Config }
     /** The role of each lane the belts of a config state, as the engine reads it from what the inserters carry */
     | { kind: 'lane-roles'; config: Config }
     /** The form state saved in localStorage, migrated but not yet checked against the config schema */
@@ -483,10 +482,6 @@ export type EngineQuery =
      * hold values out of bounds, which the form shows
      */
     | { kind: 'config-file'; config: unknown }
-    /** Another research profile put on a build, from the base its research block holds */
-    | { kind: 'apply-research'; build: ResearchBuild; base: ResearchBase; choice: ResearchChoice }
-    /** The values of a build that were changed by hand since its research was put on, and the rows research leaves alone */
-    | { kind: 'research-differences'; build: ResearchBuild & { research?: ResearchBlock } }
     | LayoutQuery;
 
 
@@ -552,7 +547,6 @@ export interface EngineAnswers extends LayoutAnswers {
      * the warning for belt pickups whose timing is not tested, as generation logs it
      */
     'inserter-coverage': LiveCoverage;
-    'repeated-unit-conversion': CheckedRepeatedUnitConversion;
     /** Each lane the belts state, belt by belt and lane 1 first, with its role; null where no inserter takes or drops its item */
     'lane-roles': LaneRoleOfLane[];
     /** Why the saved config cannot be used; null when it can */
@@ -563,8 +557,6 @@ export interface EngineAnswers extends LayoutAnswers {
     'saved-config': { problem: string | null; form: unknown; refused?: FormatProblem };
     /** The checked build of a file or share link; one whose format is not read fails with `REFUSED_CONFIG_ERRORS`' message */
     'config-file': Config;
-    'apply-research': { build: ResearchBuild; block: ResearchBlock };
-    'research-differences': ResearchDifferences;
 }
 
 

@@ -136,16 +136,10 @@ export interface BeltFormData {
     lanes: [BeltLaneFormData, BeltLaneFormData];
 }
 
-export const BELT_FORM_DEFAULT_TYPE = 'turbo-transport-belt';
-export const BELT_FORM_DEFAULT_STACK_SIZE = 4;
-
 export const BELT_STRATEGIES: { value: BeltStrategyFormValue; label: string; description: string }[] = [
     { value: 'normal', label: 'Normal', description: 'Each lane\'s end is the one it states. A lane that states none has the end its role gives: a dead end where an inserter takes from it, an infinite end where the build only drops onto it.' },
     { value: 'export', label: 'Export', description: 'Normal, plus a consumption rate per lane for machines outside this build. Inserters filling the lane are clocked for that rate.' },
 ];
-
-export const LANE_CONSUMPTION_TOOLTIP =
-    'Items per second taken off this lane by machines outside this build. Inserters filling the lane are planned for this rate.';
 
 /**
  * A lane with one field set; undefined takes the field away, so the lane states nothing of it. A consumption rate states
@@ -159,15 +153,6 @@ export function laneFieldUpdate<K extends keyof BeltLaneFormData>(lane: BeltLane
     const { [drop]: _dropped, ...rest } = updated;
     void _dropped;
     return rest as BeltLaneFormData;
-}
-
-/** Switching a belt to normal drops the lane consumption rates only export belts have, and keeps every other lane field */
-export function beltStrategyUpdate(belt: BeltFormData, strategy: BeltStrategyFormValue): Partial<BeltFormData> {
-    if (strategy === 'export') {
-        return { strategy };
-    }
-    const lanes = belt.lanes.map(({ consumption_per_second: _c, ...lane }) => { void _c; return lane; }) as BeltFormData['lanes'];
-    return { strategy: undefined, lanes };
 }
 
 export interface DrillOverrides {
@@ -277,9 +262,6 @@ export const CHEST_TYPE_LABELS: Record<ChestType, string> = {
     [ChestType.CARGO_WAGON]: 'Cargo wagon',
     [ChestType.ROCKET_SILO]: 'Rocket silo',
 };
-export const CHEST_TYPES = Object.keys(CHEST_TYPE_LABELS) as ChestType[];
-/** The types that are not plain chests: a car, a tank, a cargo wagon and a rocket silo */
-export const CONTAINER_CHEST_TYPES = CHEST_TYPES.filter(type => type !== ChestType.BUFFER_CHEST && type !== ChestType.INFINITY_CHEST);
 
 /** The icon of a chest type: a buffer chest is drawn as a steel chest, the others as themselves */
 export function chestTypeIcon(type: ChestType | undefined): string {
@@ -338,9 +320,6 @@ export function chestConfigItems(chest: ChestConfig, config?: BeltBufferBuild): 
     }
     return containerItems(chest);
 }
-
-/** The kinds of entity of the form, which number their entities each on their own */
-export type EntityKind = 'machines' | 'inserters' | 'belts' | 'chests' | 'drills';
 
 type GroundGeometry = Pick<GroundInserter, 'position' | 'pickup' | 'drop'>;
 

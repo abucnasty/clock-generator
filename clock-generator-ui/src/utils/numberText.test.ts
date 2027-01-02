@@ -4,7 +4,6 @@ import {
     TICK_DECIMALS,
     durationText,
     formatNumberText,
-    itemsPerSecondHelper,
     machineNodeCraftLine,
     maxRateText,
     shownNumberText,
@@ -106,18 +105,6 @@ describe('maxRateText', () => {
     });
 });
 
-describe('itemsPerSecondHelper', () => {
-    it('shows a total and a share only when the output is shared', () => {
-        expect(itemsPerSecondHelper(240, 11, locale)).toBe('Total for all 11 copies (21.82/s each)');
-        expect(itemsPerSecondHelper(5, 0.5, locale)).toBe('Total for all 0.5 copies (10/s each)');
-
-        expect(itemsPerSecondHelper(240, 1, locale)).toBe('Total for the build');
-        expect(itemsPerSecondHelper(0, 5, locale)).toBe('Total for the build');
-        expect(itemsPerSecondHelper(NaN, 2, locale)).toBe('Total for the build');
-        expect(itemsPerSecondHelper(10, 0, locale)).toBe('Total for the build');
-    });
-});
-
 describe('durationText', () => {
     it('gives the ticks and the seconds in one form', () => {
         expect(durationText(240, locale)).toBe('240 ticks (4\u00a0s)');
@@ -178,5 +165,4 @@ it('can show a whole exact rate in a caption while keeping the fraction in the e
     const rate = { numerator: 3, denominator: 1 };
     expect(rateText(rate)).toBe('3/1');
     expect(rateText(rate, { whole: true })).toBe('3');
-    expect(itemsPerSecondHelper(rate, 3)).toBe('1 items/s per copy');
 });

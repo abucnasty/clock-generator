@@ -5,10 +5,8 @@ import { configSampleFiles } from 'clock-generator/test-data';
 import { readSavedBuild } from '@/test/savedBuild';
 import { startWorker } from '@/test/simulationWorker';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
-import { duplicateEntity, updateDrill } from '@/utils/configForm/edits';
 import { parseSavedForm } from '@/utils/configForm/formConfig';
-import type { ConfigFormData, EntityKind } from '@/utils/configForm/formData';
-import { removeEntity } from '@/utils/configForm/rowEdits';
+import type { ConfigFormData } from '@/utils/configForm/formData';
 import { withPickupType } from '@/utils/pickupGeometry';
 import type { EngineAnswers, WorkerResponse } from '@/worker/types';
 import { serializeConfig } from './savedBuild';
@@ -32,35 +30,14 @@ const SAMPLES = Object.entries(configSampleFiles()).filter(([, text]) => { const
     .map(([file, text]): [string, string] => [file.split('/').at(-1)!, text]);
 const sampleForm = (file: string) => configToFormData(ConfigSchema.parse(JSON.parse(SAMPLES.find(([name]) => name === file)![1])));
 
-const KINDS: EntityKind[] = ['machines', 'belts', 'chests', 'inserters', 'drills'];
-const EDITS = { remove: removeEntity, duplicate: duplicateEntity };
-
 describe('a saved build after one edit', () => {
-    it.each(SAMPLES)('opens again after each removal and duplication in %s', async file => {
-        const form = sampleForm(file);
-        const lost: string[] = [];
-        for (const kind of KINDS) for (const index of (kind === 'drills' ? form.drills?.configs ?? [] : form[kind]).keys()) {
-            for (const [name, edit] of Object.entries(EDITS)) {
-                const edited = edit(form, kind, index);
-                // the form refuses to copy an inserter with a drop position of its own
-                if (edited === form) {
-                    expect(name === 'duplicate' && kind === 'inserters' && form.inserters[index].sink.drop !== undefined).toBe(true);
-                    continue;
-                }
-                const text = serializeConfig(edited);
-                const { problem, form: opened } = await openSaved(text);
-                if (problem !== null) { lost.push(`${name} ${kind} ${index + 1}`); continue; }
-                expect(serializeConfig(opened as ConfigFormData)).toBe(text);
-                expect(checkedWords(opened as ConfigFormData)).toEqual(checkedWords(edited));
-            }
-        }
-        expect(lost).toEqual([]);
-    });
-
     it.each(SAMPLES.filter(([, text]) => (JSON.parse(text).drills?.configs ?? []).length > 0))('opens again with another speed bonus of each drill in %s', async file => {
         const form = sampleForm(file);
         for (const [index, drill] of form.drills!.configs.entries()) {
-            const edited = updateDrill(form, index, { speed_bonus: drill.speed_bonus + 0.1 });
+            const edited: ConfigFormData = {
+                ...form,
+                drills: { configs: form.drills!.configs.map((row, i) => i === index ? { ...row, speed_bonus: drill.speed_bonus + 0.1 } : row) },
+            };
             const text = serializeConfig(edited);
             const { problem, form: opened } = await openSaved(text);
             expect(problem).toBeNull();
@@ -69,14 +46,20 @@ describe('a saved build after one edit', () => {
     });
 
     it('is refused by Check with the same words as before', () => {
-        const automation = sampleForm('automation-240.json');
-        const words = 'A copy has 2 output inserters, and a list of side loads steps by `setpoint.copy_offset`, one copy a step. '
-            + "State each output inserter's side load at a point of its own, with its `tiles`.";
-        expect(checkedWords(duplicateEntity(automation, 'inserters', 1)))
-            .toEqual([['output_belt.stretches.0.points.0', words], ['output_belt.stretches.1.points.2', words]]);
-        expect(checkedWords(removeEntity(sampleForm('iron-plate-80-car-chest.json'), 'chests', 0))).toContainEqual(
+        const car_form = sampleForm('iron-plate-80-car-chest.json');
+        const missing_chest: ConfigFormData = {
+            ...car_form,
+            chests: car_form.chests.slice(1),
+            drills: { configs: car_form.drills!.configs.map((d, i) => i === 0 ? { ...d, target: { ...d.target, id: 0 } } : d) },
+        };
+        expect(checkedWords(missing_chest)).toContainEqual(
             ['drills.configs.0.target.id', 'Drill 1 drops into chest 0, which is not in the configuration']);
-        expect(checkedWords(updateDrill(sampleForm('stone-brick-half-drill-belt.json'), 0, { speed_bonus: 0.1 }))).toContainEqual(
+        const drill_form = sampleForm('stone-brick-half-drill-belt.json');
+        const faster_drill: ConfigFormData = {
+            ...drill_form,
+            drills: { configs: drill_form.drills!.configs.map((d, i) => i === 0 ? { ...d, speed_bonus: 0.1 } : d) },
+        };
+        expect(checkedWords(faster_drill)).toContainEqual(
             ['drills.configs.0.speed_bonus', 'A drill that feeds a belt needs zero speed bonus.']);
     });
 
@@ -176,7 +159,10 @@ describe('a build with a rate on a lane of an export belt', () => {
             const rated = ratedLanes(stated);
             expect(rated.length).toBeGreaterThan(0);
             expect(ratedLanes(formDataToConfig(form))).toEqual(rated);
-            const edited = duplicateEntity(form, 'machines', 0);
+            const edited: ConfigFormData = {
+                ...form,
+                machines: [...form.machines, { ...form.machines[0], id: form.machines.length + 1, _uuid: 'machine-copy' }],
+            };
             const { problem, form: opened } = await openSaved(serializeConfig(edited));
             expect(problem).toBeNull();
             expect(ratedLanes(formDataToConfig(opened as ConfigFormData))).toEqual(rated);
@@ -186,7 +172,12 @@ describe('a build with a rate on a lane of an export belt', () => {
 });
 
 it('leaves a file refused for a rule between fields, with the words of that rule', async () => {
-    const config = formDataToConfig(removeEntity(sampleForm(CAR), 'chests', 0));
+    const car_form = sampleForm(CAR);
+    const config = formDataToConfig({
+        ...car_form,
+        chests: car_form.chests.slice(1),
+        drills: { configs: car_form.drills!.configs.map((d, i) => i === 0 ? { ...d, target: { ...d.target, id: 0 } } : d) },
+    });
     const answer = await openFile(JSON.parse(serializeConfig(configToFormData(config))) as unknown);
     expect(answer).not.toMatchObject({ type: 'answer' });
     expect(JSON.stringify(answer)).toContain('Drill 1 drops into chest 0, which is not in the configuration');

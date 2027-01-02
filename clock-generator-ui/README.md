@@ -53,9 +53,7 @@ handles files, examples and clipboard input. It sends pasted text that is not JS
 and makes a build of the Layout view from the same text. The answer is a problem, or that build with its rows and questions.
 The newest press counts, and an edit made while the worker reads is kept: then the blueprint does not open.
 [useBuildEntryWiring](src/app/useBuildEntryWiring.ts) decides if the build takes the place of the open one or opens beside it.
-Two more queries serve the research line under the setpoint: `apply-research` puts
-another research profile on a build, from the base that its `research` block holds, and `research-differences` finds
-the values that were changed by hand since. The words of the path are in
+The words of the path are in
 [src/utils/blueprintPaste.ts](src/utils/blueprintPaste.ts) and [src/utils/wayIn.ts](src/utils/wayIn.ts).
 
 ## Research profiles

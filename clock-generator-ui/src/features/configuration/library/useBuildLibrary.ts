@@ -1,4 +1,4 @@
-import type { BuildView } from '@/components/BuildPanel';
+import type { BuildView } from '@/utils/buildView';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import type { ItemRef } from 'clock-generator/light';
@@ -49,7 +49,6 @@ interface BuildLibraryShell {
     library: BuildLibrary;
     is_initialized: boolean;
     itemLabel: (id: string | ItemRef) => string;
-    retireConversion: () => void;
     /** Before a build is checked for opening: an import that still waits would write into the build being left */
     stopImport: () => void;
     saveDeparture: () => void;
@@ -60,7 +59,6 @@ interface BuildLibraryShell {
     offerUndoOfBuild: (message: string, options?: OfferUndoOptions) => ((suffix?: string) => void) | undefined;
     attachNoticeToUndo?: (text: string) => boolean;
     clearForBuildChange: () => void;
-    isLayoutNow: () => boolean;
     handleBuildReplaced: (next_view?: BuildView) => void;
     handleBuildSwitched: (message: string | ((restored: boolean) => void)) => void;
 }
@@ -69,9 +67,9 @@ export type BuildLibraryControls = ReturnType<typeof useBuildLibrary>;
 
 /** Your builds: the switcher, rename, delete with Undo, another tab's save, and what a share link gets */
 export function useBuildLibrary({
-    library, is_initialized, itemLabel, retireConversion, stopImport, saveDeparture,
+    library, is_initialized, itemLabel, stopImport, saveDeparture,
     cancelRestore, forgetBuild, withdrawUndo, onNewBuild, offerUndoOfBuild, attachNoticeToUndo,
-    clearForBuildChange, isLayoutNow, handleBuildReplaced, handleBuildSwitched,
+    clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
 }: BuildLibraryShell) {
     const announce = useAnnounce();
     const notify = useNotify();
@@ -155,14 +153,11 @@ export function useBuildLibrary({
                 label: LOAD_OTHER_TAB_LABEL,
                 onClick: () => {
                     stopImport();
-                    let was_layout = false;
                     loadOtherTabVersion(() => {
-                        was_layout = isLayoutNow();
                         offerUndoOfBuild(LOADED_OTHER_TAB_MESSAGE);
                     }).then((loaded) => {
                         if (loaded) {
-                            const now_layout = isLayoutNow();
-                            handleBuildReplaced(now_layout === was_layout ? undefined : now_layout ? 'layout' : 'list');
+                            handleBuildReplaced();
                             focusSwitcher();
                         }
                     });
@@ -178,7 +173,7 @@ export function useBuildLibrary({
         });
         holder.id = id;
         banner_message_ref.current = id;
-    }, [notify, loadOtherTabVersion, closeConflict, offerUndoOfBuild, isLayoutNow, handleBuildReplaced, focusSwitcher, stopImport]);
+    }, [notify, loadOtherTabVersion, closeConflict, offerUndoOfBuild, handleBuildReplaced, focusSwitcher, stopImport]);
     const warnBlockedSwitch = useCallback((text: string) => {
         if (library.conflict.status !== 'none') showConflictBanner(text);
         else notify({ severity: 'warning', text });
@@ -217,7 +212,6 @@ export function useBuildLibrary({
             warnBlockedSwitch(UNSAVED_BUILD_STAYS_MESSAGE);
             return;
         }
-        retireConversion();
         stopImport();
         saveDeparture();
         cancelRestore();
@@ -240,7 +234,7 @@ export function useBuildLibrary({
                 handleBuildSwitched(openedBuildAnnouncement(titleOf(id)));
             }
         }
-    }, [isEditHeld, warnBlockedSwitch, retireConversion, stopImport, saveDeparture, cancelRestore, library, offerUndoOfBuild, titleOf, restoreBuild, withdrawUndo, handleBuildSwitched]);
+    }, [isEditHeld, warnBlockedSwitch, stopImport, saveDeparture, cancelRestore, library, offerUndoOfBuild, titleOf, restoreBuild, withdrawUndo, handleBuildSwitched]);
     /** Opens a build in the Layout view beside the open one; null, and says why, when that one has to stay open */
     const openBeside = useCallback((form: ConfigFormData, name: string | null): { previous_stays: boolean } | null => {
         if (isEditHeld()) {
@@ -307,7 +301,6 @@ export function useBuildLibrary({
             notify({ severity: 'warning', text: notSavingBannerMessage(unsaved) });
             return;
         }
-        retireConversion();
         stopImport();
         saveDeparture();
         cancelRestore();
@@ -326,7 +319,7 @@ export function useBuildLibrary({
             clearForBuildChange();
         });
         await deleting;
-    }, [retireConversion, stopImport, saveDeparture, cancelRestore, forgetBuild, library, notify, current_title, offerUndoOfBuild, clearForBuildChange, restoreBuild]);
+    }, [stopImport, saveDeparture, cancelRestore, forgetBuild, library, notify, current_title, offerUndoOfBuild, clearForBuildChange, restoreBuild]);
 
     const link = useShareLink(is_initialized);
 

@@ -75,7 +75,7 @@ const REFUSED: [string, object, string, 'draft' | 'refused'][] = [
     // the schema takes any whole number, the engine the stacks of the game
     ['stacks of 5', { stack_size: 5 }, 'Invalid stack size: 5', 'draft'],
 ];
-const LIVE = ['inserter-coverage', 'target-rate-max', 'machine-target-rates', 'output-transfers', 'lane-roles', 'region-orbits', 'repeated-unit-conversion'] as const;
+const LIVE = ['inserter-coverage', 'target-rate-max', 'machine-target-rates', 'output-transfers', 'lane-roles', 'region-orbits'] as const;
 
 it('asks the core for a run with the copies on lanes that inserters fill, where the rate is one', async () => {
     const config = await openFile(withLane(fedLanes(), { supply_rate: 120 }));

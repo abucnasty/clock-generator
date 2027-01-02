@@ -8,11 +8,8 @@ import { beltRoleLine, formLaneFactsOf, inputLaneEnds, inputLanesText, isSharing
 import { rowConfig } from '../test/oneCopyBuild';
 import { suppliedBeltConfig } from '../test/suppliedBelt';
 import { laneTakersOf, takersAlongOf } from './laneTakers';
-import { belt, build, inserter } from '@/test/fixtures';
-import { configToFormData, formDataToConfig } from './configForm/configMapping';
-import type { BeltFormData, InserterFormData } from './configForm/formData';
-import { nearLaneItems, withNearLane } from './nearLane';
-import { endpointUpdate } from './inserterMetadata';
+import type { BeltFormData } from './configForm/formData';
+import { nearLaneItems } from './nearLane';
 
 FactorioDataService.initialize(JSON.parse(data));
 
@@ -233,44 +230,4 @@ describe('nearLaneItems', () => {
         expect(nearLaneItems({ type: 'belt', id: 4 }, belts)).toBeNull();
         expect(nearLaneItems({ type: 'belt', id: 9 }, belts)).toBeNull();
     });
-});
-
-describe('withNearLane', () => {
-    it('sets the lane and keeps the source', () => {
-        expect(withNearLane({ type: 'belt', id: 1 }, 2)).toEqual({ type: 'belt', id: 1, near_lane: 2 });
-        expect(withNearLane({ type: 'belt', id: 1, near_lane: 2 }, 1)).toEqual({ type: 'belt', id: 1, near_lane: 1 });
-    });
-
-    it('removes the key for Not set, and leaves the source it was given alone', () => {
-        const source: InserterFormData['source'] = { type: 'belt', id: 1, near_lane: 2 };
-        const cleared = withNearLane(source, 0);
-        expect('near_lane' in cleared).toBe(false);
-        expect(cleared).toEqual({ type: 'belt', id: 1 });
-        expect(source).toEqual({ type: 'belt', id: 1, near_lane: 2 });
-    });
-
-    it('makes the update a List row and the diagram dialog both make, which survives an export and an import', () => {
-        const initial_belt = belt(1, { lanes: [lane('bioflux'), lane('nutrients')] });
-        const initial_inserter = inserter(1);
-        const with_near_lane = { ...initial_inserter, ...{ source: withNearLane({ type: 'belt', id: initial_belt.id }, 1) } };
-        const config = build({ belts: [initial_belt], inserters: [with_near_lane] });
-        const exported = formDataToConfig(config);
-        expect(exported.inserters[0].source).toEqual({ type: 'belt', id: initial_belt.id, near_lane: 1, pickup_length: 1 });
-        const imported = configToFormData(JSON.parse(JSON.stringify(exported)) as Config);
-        expect(imported.inserters[0].source.near_lane).toBe(1);
-
-        const reselected = { ...with_near_lane, ...endpointUpdate(with_near_lane, 'source', { type: 'belt', id: initial_belt.id }) };
-        expect(reselected.source.near_lane).toBe(1);
-
-        const cleared = formDataToConfig({ ...config, inserters: [{ ...with_near_lane, source: withNearLane(with_near_lane.source, 0) }] });
-        expect(JSON.stringify(cleared.inserters[0])).not.toContain('near_lane');
-    });
-});
-
-
-it('keeps the measured bend lane fixed while allowing an imported mismatch to be corrected', () => {
-    const source: InserterFormData['source'] = {type: 'belt', id: 1, pickup_layout: 'bend-right-upstream', pickup_length: 1, pickup_lane_lines: [1, 2], near_lane: 1};
-    expect(withNearLane(source, 0)).toBe(source);
-    expect(withNearLane(source, 2)).toBe(source);
-    expect(withNearLane({...source, near_lane: 2}, 1)).toEqual(source);
 });

@@ -9,7 +9,7 @@ import { sortedJson } from './sortedJson';
 import { COUNTS_TEXT, countsLabel, countsOf } from './targetCounts';
 
 /** Whether two values are the same JSON, whatever order their keys were written in */
-export const same = (a: unknown, b: unknown) => sortedJson(a) === sortedJson(b);
+const same = (a: unknown, b: unknown) => sortedJson(a) === sortedJson(b);
 
 /** One kind of entity: its name for several, and its list in a config */
 const KINDS: { kind: LabelKind; many: string; of: (config: Config) => { id?: number }[] }[] = [

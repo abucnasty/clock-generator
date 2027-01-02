@@ -30,7 +30,7 @@ export function fuelsOf(row: Pick<MachineFormData, 'prototype'>, data: CraftingM
  * engine's Placement trait for its prototype, which its game data gives by `vector_to_place_result`; no name decides it.
  * Only such a machine has a result target.
  */
-export function placesResults(row: Pick<MachineFormData, 'prototype'>, data: CraftingMachineData): boolean {
+function placesResults(row: Pick<MachineFormData, 'prototype'>, data: CraftingMachineData): boolean {
     const machine = craftingMachineOf(data, row.prototype);
     return machine !== undefined && prototypeTraitsOf(machine).places_results;
 }
@@ -86,19 +86,6 @@ export function qualityLabel(quality: string): string {
     return sentenceStart(quality.replaceAll('-', ' '));
 }
 
-/** What the Quality field's help says: it never changes a typed number, and says which speeds of the game a rounded one can stand for */
-export const MACHINE_QUALITY_HELP = 'Quality draws the mark on the machine\'s icon, as the game does. It does not change the '
-    + 'Crafting Speed or Productivity you typed: set both to the machine\'s values in the game. With the quality, the generator '
-    + 'looks for an exact speed of the game that rounds to the speed you typed.';
-
-/** What a machine's icon stands for: "Cryogenic plant (Legendary), from Sidecar" */
-export function machineIconText(machine: Pick<MachineFormData, 'prototype' | 'quality' | '_prototype_source'>,
-    machineName: (id: string) => string): string {
-    if (machine.prototype === undefined) return 'No machine set: simulated as an assembling machine';
-    const quality = machine.quality ? ` (${qualityLabel(machine.quality)})` : '';
-    return `${machineName(machine.prototype)}${quality}, ${prototypeSourceText(machine._prototype_source)}`;
-}
-
 /** Each quality's level in the game data: a machine's crafting speed rises 30% of its base with each */
 const QUALITY_LEVELS: Record<MachineQuality, number> = { normal: 0, uncommon: 1, rare: 2, epic: 3, legendary: 5 };
 const QUALITY_SPEED_STEP = 0.3;
@@ -117,19 +104,6 @@ export function machineSpeedText(machine: Pick<CraftingMachineInfo, 'crafting_sp
     return speed === shownNumber(machine.crafting_speed)
         ? `Crafting speed ${speed}×`
         : `Crafting speed ${speed}× at ${qualityLabel(quality!)} (${shownNumber(machine.crafting_speed)}× base)`;
-}
-
-/**
- * The hint under the Crafting Speed field: what the machine does at its quality on its own, and that modules and beacons
- * change it. The field is not changed: the clock uses the speed as exported.
- */
-export function craftingSpeedHint(row: Pick<MachineFormData, 'prototype' | 'quality'>, data: CraftingMachineData,
-    machineName: (id: string) => string): string {
-    const machine = craftingMachineOf(data, row.prototype);
-    const end = 'The clock uses the speed in this field.';
-    if (machine === undefined) return `Modules, beacons and the machine's quality change a machine's speed. ${end}`;
-    const quality = row.quality !== undefined && row.quality !== 'normal' ? ` (${qualityLabel(row.quality)})` : '';
-    return `${machineName(machine.name)}${quality}: ${machineSpeedAtQuality(machine, row.quality)}× before modules and beacons, which change it. ${end}`;
 }
 
 /** Whether the game data does not have a recipe (a mod's); never before the lookups arrive */

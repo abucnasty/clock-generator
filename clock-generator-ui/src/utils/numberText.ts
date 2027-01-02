@@ -1,6 +1,5 @@
-import { exactRateUnits, fraction, rateText } from 'clock-generator/light';
+import { fraction, rateText } from 'clock-generator/light';
 import type { SetpointRate } from 'clock-generator/light';
-import { copiesProblem } from './copiesProblem';
 
 /**
  * How a number reads on the page, and the words that go with the numbers of the target output and the clocks table.
@@ -186,7 +185,7 @@ function roundedDown(rate: number): number {
 }
 
 /** The numeric part of an upper limit, rounded down like `maxRateText`. */
-export function maxRateValue(rate: number, locale?: Intl.LocalesArgument): string {
+function maxRateValue(rate: number, locale?: Intl.LocalesArgument): string {
     // every digit left: rounding again would print 0.0099 as 0.01
     return formatNumberText(roundedDown(rate), { locale, max_decimals: ALL_DECIMALS });
 }
@@ -202,24 +201,6 @@ export function maxRateText(rate: number, locale?: Intl.LocalesArgument, fluid =
 /** The button that sets a rate, which it names with every digit: "Use 121/s" */
 export function offeredRateLabel(rate: number, options: { locale?: Intl.LocalesArgument; product_kind?: 'fluid' } = {}): string {
     return `Use ${formatRateText(rate, { ...options, max_decimals: ALL_DECIMALS })}`;
-}
-
-/** Under Items per Second: the target is the total for every copy, and what one copy makes of it */
-export function itemsPerSecondHelper(items_per_second: SetpointRate, copies: number, locale?: Intl.LocalesArgument): string {
-    if (typeof items_per_second !== 'number') {
-        if (copiesProblem(copies)) return '';
-        try {
-            const per_copy = exactRateUnits(items_per_second, copies).copy_second;
-            if (copies === 1) return 'Total for the build';
-            const value = rateText({ numerator: per_copy.get_numerator, denominator: per_copy.get_denominator }, { whole: true });
-            return `${value} items/s per copy`;
-        } catch { return ''; }
-    }
-    const shared = copies !== 1 && !copiesProblem(copies) && items_per_second > 0 && Number.isFinite(items_per_second);
-    if (!shared) {
-        return 'Total for the build';
-    }
-    return `Total for all ${copiesText(copies, locale)} (${formatNumberText(items_per_second / copies, { locale })}/s each)`;
 }
 
 export function secondsText(ticks: number, { locale, space = false, fixed_decimals }: {

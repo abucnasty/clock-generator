@@ -2,7 +2,7 @@ import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNo
 import { flushSync } from 'react-dom';
 import { Box } from '@mui/material';
 import type { Viewport } from '@xyflow/react';
-import type { BuildView } from '@/components/BuildPanel';
+import type { BuildView } from '@/utils/buildView';
 import { useConfigurationState, type LayoutEditorHandle } from '@/features/configuration';
 import type { RateDraft } from '@/controls/SetpointRateField';
 import { TouchTargets } from '@/controls/TouchTargets';

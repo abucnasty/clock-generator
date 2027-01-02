@@ -1,31 +1,26 @@
 import { ChestType, ORDINARY_MODEL_VERSION, ItemSet, itemRef as fixtureItem, researchTemplateOf as templateOf, tightenSelectedTaskOf, type TightenSelectedInput } from 'clock-generator/light';
 import { refusedConfigOf } from '@/test/refusedConfig';
 import { core_assets } from '@/test/coreWasm';
-import { applyRepeatedUnitConversion } from '@/utils/configForm/repeatedUnitConversion';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import automationSample from 'clock-generator/resources/config-samples/science/automation/automation-240.json?raw';
 import grenadeSample from 'clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
 import utilityMeteredSample from 'clock-generator/resources/config-samples/science/utility/utility-320-metered-takers.json?raw';
 import utilityRegionSelection from '@/test/region-layer-tighten-result.json';
 import militarySample from 'clock-generator/resources/config-samples/science/military/military-240.json?raw';
-import ironScaffold from 'clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
 import ironSample from 'clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.json?raw';
 import longHandedSample from 'clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-long-handed.json?raw';
 import steelChestSample from 'clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-belt-chest.json?raw';
 import ironLines from 'clock-generator/test-data/belt-join/converted-output-lines/iron-plate-80-car-chest.json?raw';
 import allResearchJson from 'clock-generator/test-data/import/parts/all-research.json?raw';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyResearch, decodeBlueprintFileBrowser, encodeBlueprintFileBrowser, ConfigSchema, importBlueprint, researchDifferences,
-    type Config, type FactorioData, type ImportInputs, type NotMadeClock } from 'clock-generator/browser';
+import { decodeBlueprintFileBrowser, encodeBlueprintFileBrowser, ConfigSchema, importBlueprint,
+    type Config, type FactorioData, type NotMadeClock } from 'clock-generator/browser';
 import { REFUSED_CONFIG_ERRORS, type EngineAnswers, type EngineQuery, type LiveCoverage, type PrimaryCompletedResponse, type ValidationFailedResponse, type WorkerRequest, type WorkerResponse } from './types';
 import { readConfigFile } from '@/utils/configForm/formConfig';
 import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { readSavedBuild } from '@/test/savedBuild';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { createDefaultConfig, laneFieldUpdate, type ConfigFormData } from '@/utils/configForm/formData';
-import { duplicateEntity, removeInserter } from '@/utils/configForm/edits';
-import { updateInserter } from '@/features/configuration/editor';
-import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
 import { withPickupType } from '@/utils/pickupGeometry';
 import { outputChestIssues } from '@/utils/outputChestIssues';
 import { problemsOf } from '@/utils/firstProblem';
@@ -778,11 +773,6 @@ if (part === 'main') describe('repeated units: Check clocks them as given and of
             { id: 2, type: 'transport-belt', lanes: [{ ingredient: fixtureItem("iron-gear-wheel"), stack_size: 1 }, { ingredient: fixtureItem("iron-gear-wheel"), stack_size: 1 }] },
         ], chests: [],
     } as Config;
-    const excessive: Config = { ...source, setpoint: { ...source.setpoint, items_per_second: 100 } };
-    /** Each output inserter drops at a set place on its lane */
-    const unsupported: Config = { ...source, inserters: source.inserters.map((inserter, i) => i % 2 === 1
-        ? { ...inserter, sink: { type: 'belt', id: 2, drop: { lane: 1, position: 0 } } } : inserter) };
-    const unknown: Config = { ...source, machines: source.machines.map(machine => ({ ...machine, recipe: fixtureItem('not-a-real-recipe') })) };
     const invalid_prototype: Config = { ...source, inserters: source.inserters.map(inserter => ({ ...inserter, prototype: 'not-an-inserter' })) };
     /** One unit, its gears dropped into an infinity chest with no filter */
     const empty_output: Config = { ...source, machines: [source.machines[0]],
@@ -820,64 +810,6 @@ if (part === 'main') describe('repeated units: Check clocks them as given and of
             expect(await validate(6, config), why).toMatchObject({ type: 'validation-failed', requestId: 6, ...failure });
             expect(config).toEqual(before);
         }
-    });
-
-    it('reports conversion plans and failures without mutating the build', async () => {
-        const cases = [
-            { why: 'gives 4 copies of one unit', config: source, response: { type: 'answer', answer: { kind: 'available',
-                plan: { copies: 4, candidate: { machines: [source.machines[0]], setpoint: { ...source.setpoint, copies: 4 } } } } } },
-            { why: 'is refused at Check for a high target', config: excessive, response: { type: 'answer', answer: { kind: 'unavailable',
-                stage: 'check', repeatedGroups: 8, reason: { code: 'candidate-check-failed', message: expect.stringContaining("No clock can hold this build's setpoint") } } } },
-            { why: 'is refused at the proof for lane drops', config: unsupported, response: { type: 'answer',
-                answer: { kind: 'unavailable', stage: 'proof', repeatedGroups: 8, reason: { code: 'unsupported-boundary' } } } },
-            // The engine uses untyped errors for an unknown recipe; the worker must not misdiagnose one as a proved candidate refusal.
-            { why: 'fails as a query for an unknown recipe', config: unknown,
-                response: { type: 'query-failed', message: expect.stringContaining('not-a-real-recipe') } },
-        ];
-        for (const { why, config, response } of cases) {
-            const before = structuredClone(config);
-            expect(await queryWorker(2, { kind: 'repeated-unit-conversion', config }), why).toMatchObject({ requestId: 2, ...response });
-            expect(config).toEqual(before);
-        }
-    });
-
-    it('answers each split of the copies found: every divisor above the whole build, each with its plan and Check', async () => {
-        const answer = await queryWorker(3, { kind: 'repeated-unit-conversion', config: source });
-        expect(answer).toMatchObject({ type: 'answer', answer: { kind: 'available', plan: { split: 8, copies: 4 }, splits: [
-            { split: 2, kind: 'available', plan: { split: 2, copies: 1, candidate: { machines: source.machines.slice(0, 4) } }, validation: expect.anything() },
-            { split: 4, kind: 'available', plan: { split: 4, copies: 2, candidate: { machines: source.machines.slice(0, 2) } }, validation: expect.anything() },
-            { split: 8, kind: 'available', plan: { split: 8, copies: 4 } },
-        ] } });
-    });
-
-    it('keeps two complete units in a composite proof of multiplicity two', async () => {
-        const composite = { ...source, setpoint: { ...source.setpoint, items_per_second: 1, copies: 2 },
-            machines: source.machines.slice(0, 4).map((machine, index) => ({ ...machine, crafting_speed: index < 2 ? 1 : 2 })),
-            inserters: source.inserters.slice(0, 8) };
-        const checked = await ask({ kind: 'repeated-unit-conversion', config: composite });
-        expect(checked.kind).toBe('available');
-        if (checked.kind !== 'available') return;
-        expect(checked.plan.multiplicity).toBe(2);
-        expect(checked.plan.copies).toBe(4);
-        expect(checked.plan.units.filter(unit => unit.kept).map(unit => unit.machines)).toEqual([[1], [3]]);
-        expect(checked.plan.candidate.machines.map(machine => machine.crafting_speed)).toEqual([1, 2]);
-    });
-
-    it('passes the proof unit number and belt ids to a paste refusal, even without a repeated-group gcd', async () => {
-        const near = structuredClone(source);
-        near.belts[0].lanes[1] = { ...near.belts[0].lanes[0] };
-        near.inserters[4].source = { type: 'belt', id: 1, near_lane: 2 };
-        expect(await queryWorker(63, { kind: 'repeated-unit-conversion', config: near })).toMatchObject({
-            type: 'answer', answer: { kind: 'unavailable', stage: 'proof', repeatedGroups: 1,
-                reason: { code: 'near-lane-differs', units: [{ number: 3, machines: [3] }] } },
-        });
-        const fed = structuredClone(source);
-        fed.belts.push({ id: 3, type: 'transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate"), stack_size: 1 }, { ingredient: fixtureItem("iron-plate"), stack_size: 1 }] });
-        fed.chests = [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: fixtureItem("iron-plate"), request_count: 100 }] }];
-        fed.inserters.push({ id: 17, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 3 } });
-        expect(await queryWorker(64, { kind: 'repeated-unit-conversion', config: fed })).toMatchObject({
-            type: 'answer', answer: { kind: 'unavailable', stage: 'proof', reason: { code: 'unassigned-entities', belts: [3] } },
-        });
     });
 
     // a target no clock can hold is a refusal of the build: the engine's opening once and each problem in its own words
@@ -1036,47 +968,6 @@ if (part === 'main') describe('engine verdicts for the editor pickup fixtures', 
         expect((await coverageOf(untested)).pickupsNotTested).toMatchObject([{ inserter_id: 1, hand_size: 11 }]);
         expect(await validate(71, untested)).toMatchObject({ type: 'validated' });
         expect(await lines(straightTurboPickup(2, bulk))).toEqual([]);
-    });
-});
-
-if (part === 'main') describe('inserter kind changes in a build with captured research', () => {
-    // A build with its research: no research, so a stack inserter's own hand is 1 and a hand of 5 was set by hand or by the blueprint
-    const researched = (base: object[], rows: object[]) => configToFormData(ConfigSchema.parse({
-        ...gearAssembler(),
-        inserters: rows.map((row, index) => ({ id: index + 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, ...row })).concat(
-            [{ id: rows.length + 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 } }]),
-        belts: [],
-        chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: fixtureItem("iron-plate"), request_count: 100 }] }, { id: 2, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
-        research: { profile: 'No research', template: 'no-research',
-            bonuses: { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} },
-            base: { machines: [], drills: [], silos: [], inserters: base, belts: [] } },
-    }));
-    const stack5 = { prototype: 'stack-inserter', stack_size: 5 };
-
-    it('preserves hand overrides and research through an inserter kind change', async () => {
-        const cases = [
-            { name: 'an imported Stack hand of 5', form: () => researched([{ id: 1 }], [stack5]) },
-            { name: 'a captured blueprint override of 5', form: () => researched([{ id: 1, stack_size: 5 }], [stack5]) },
-            { name: 'a hand of 5 whose row is missing from the base', form: () => researched([], [stack5]) },
-            // inserter 2's manual hand takes captured inserter 1's number when inserter 1 is deleted
-            { name: 'a manual Stack hand of 5 renumbered onto a captured row', form: () => removeInserter(researched([{ id: 1 }], [{ prototype: 'stack-inserter' }, stack5]), 0) },
-        ];
-        for (const { name, form } of cases) {
-            const before = form();
-            expect(before.inserters[0], name).toMatchObject({ id: 1, prototype: 'stack-inserter', stack_size: 5 });
-            const after = updateInserter(before, 0, { prototype: 'fast-inserter' });
-            expect(after.inserters[0]).toMatchObject({ id: 1, prototype: 'fast-inserter', stack_size: 5 });
-            expect(after.research).toStrictEqual(before.research);
-            const config = formDataToConfig(after);
-            expect(JSON.parse(JSON.stringify(config)).research).toStrictEqual(JSON.parse(JSON.stringify(before.research)));
-            expect((await coverageOf(config)).refusal).toBeNull();
-            expect(await validate(72, config)).toMatchObject({ type: 'validated' });
-        }
-    });
-
-    it('follows the kind with an omitted hand in a build with its research', () => {
-        const after = updateInserter(researched([{ id: 1 }], [{}]), 0, { prototype: 'fast-inserter' });
-        expect([after.inserters[0].stack_size, effectiveInserterStackSize(after.inserters[0])]).toEqual([undefined, 4]);
     });
 });
 
@@ -1504,14 +1395,6 @@ if (part === 'main') describe('the shared hand of a recycler that places its res
     it('sends only the query ID and entire refusal in the at-target preview failure', async () => {
         expect(await queryWorker(58, { kind: 'machine-target-rates', config }))
             .toStrictEqual({ type: 'query-failed', requestId: 58, message });
-    });
-
-    it('refuses repeated-unit conversion at proof before it can check the candidate', async () => {
-        expect(await queryWorker(59, { kind: 'repeated-unit-conversion', config })).toStrictEqual({
-            type: 'answer', requestId: 59, answer: { kind: 'unavailable', stage: 'proof', repeatedGroups: 1, reason: {
-                code: 'unsupported-boundary', message: 'A machine that places its results into a container is not supported in repeated copies.',
-            } },
-        });
     });
 
     describe('of a target that counts the items destroyed', () => {
@@ -1957,7 +1840,7 @@ if (part === 'main') describe('the item in a format-2 setpoint', () => {
         expect(named).toEqual(before);
     });
 
-    it('offers conversion of the same item at decimal and fractional rates', async () => {
+    it('reports repeated-units recovery for the same item at decimal and fractional rates', async () => {
         for (const fractional of [false, true]) {
             const one = jellynut('jelly');
             // two units that share the belts, as 2 units set as one copy
@@ -1973,15 +1856,6 @@ if (part === 'main') describe('the item in a format-2 setpoint', () => {
                 items_per_second: fractional ? { numerator: 16, denominator: 7 } : named.setpoint.items_per_second } };
             const response = await validate(33, named);
             expect(response).toMatchObject({ type: 'validated', recovery: { kind: 'repeated-units', sourceConfigKey: JSON.stringify(canonical), detectedCopies: 2 } });
-            const conversion = await ask({ kind: 'repeated-unit-conversion', config: named });
-            expect(conversion).toMatchObject({ kind: 'available' });
-            if (conversion.kind === 'available') {
-                expect(conversion.plan.sourceConfigKey).toBe(JSON.stringify(canonical));
-                form.setpoint.items_per_second = named.setpoint.items_per_second;
-                const applied = applyRepeatedUnitConversion(form, conversion.plan);
-                expect(applied?.setpoint).toMatchObject({ item: fixtureItem("jelly"), items_per_second: canonical.setpoint.items_per_second, copies: 2 });
-                expect(conversion.plan.candidate.setpoint).toMatchObject({ item: fixtureItem("jelly"), items_per_second: canonical.setpoint.items_per_second });
-            }
         }
     });
 
@@ -2096,10 +1970,6 @@ if (part === 'main') it('checks and plans the exact entered rate after a structu
 });
 
 if (part === 'main') describe('a pasted blueprint', () => {
-    const data = JSON.parse(factorioData) as FactorioData;
-    const iron = ironScaffold.trim();
-    const no_research: ImportInputs['research'] = { profile: 'No research', template: 'no-research',
-        bonuses: { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} } };
     /** A blueprint string of the JSON, as the game writes it */
     const pack = (json: unknown) => encodeBlueprintFileBrowser(json as Parameters<typeof encodeBlueprintFileBrowser>[0]);
 
@@ -2171,22 +2041,6 @@ if (part === 'main') describe('a pasted blueprint', () => {
         expect(engine.outputLinesEligibilityOf(from_form)).toEqual(through_json);
         expect(through_json?.map(row => row.eligible)).toEqual(['graph', 'graph']);
         expect(engine.plannedOutputLinesOf(from_form)?.evidence).toBe('preflight');
-    });
-
-    it('puts another profile on a build from its block, and finds the values changed by hand', async () => {
-        const answers = { 'drill-ore:1': fixtureItem("iron-ore") };
-        const direct = importBlueprint(iron, { research: no_research, answers }, data);
-        if (direct.kind !== 'build') throw new Error('no build');
-        const build = { machines: direct.machines, drills: { configs: direct.drills }, inserters: direct.inserters, belts: direct.belts, chests: direct.chests };
-        const choice = { profile: 'Mine', template: null, bonuses: { ...no_research.bonuses, mining_drill_productivity_bonus: 100, belt_stack_size_bonus: 3 } };
-        const applied = await ask({ kind: 'apply-research', build, base: direct.research.base, choice });
-        expect(applied).toEqual(applyResearch(build, direct.research.base, choice, data));
-        expect(applied.build.drills!.configs.map(drill => drill.productivity)).toEqual(direct.drills.map(drill => drill.productivity + 100));
-        const edited = { ...applied.build, research: applied.block, machines: applied.build.machines.map((machine, i) => i === 0 ? { ...machine, productivity: machine.productivity + 7 } : machine) };
-        const differences = await ask({ kind: 'research-differences', build: edited });
-        expect(differences).toEqual(researchDifferences(edited, data));
-        expect(differences.recorded && differences.edited.map(edit => edit.kind)).toEqual(['machine']);
-        expect(await ask({ kind: 'research-differences', build })).toEqual({ recorded: false });
     });
 });
 
@@ -2408,19 +2262,6 @@ if (part === 'main') describe('the supply length of a lane, which has no field o
     const supplies = (config: Pick<Config, 'belts'>) => config.belts.map(belt => belt.lanes.map(lane => lane.supply_tiles));
     /** All that Check answers to a form, as text */
     const checked = async (form: ConfigFormData) => JSON.stringify(await validate(94, formDataToConfig(form)));
-
-    it('is not copied with a belt, nor are the underground entrances, so Check asks nothing about them', async () => {
-        const before = start();
-        const after = duplicateEntity(before, 'belts', 0);
-        expect(await checked(after)).not.toContain('supply_tiles');
-        const { belts } = formDataToConfig(after);
-        expect(belts[0]).toEqual(sampleConfig(automationSample).belts[0]);
-        for (const lane of belts[2].lanes) {
-            expect(lane).not.toHaveProperty('supply_tiles');
-            expect(lane).not.toHaveProperty('underground_entrances');
-        }
-        expect(belts[2].lanes.map(lane => lane.ingredient)).toEqual(belts[0].lanes.map(lane => lane.ingredient));
-    });
 
     it('is left out for Check while no inserter takes from the lane, and counts again when one does', async () => {
         const initial = start();

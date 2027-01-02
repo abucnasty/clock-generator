@@ -3,8 +3,7 @@ import type { Config } from 'clock-generator/browser';
 import { belt, build, inserter } from '../test/fixtures';
 import type { InserterFormData } from './configForm/formData';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
-import { endpointUpdate } from './inserterMetadata';
-import { pickupGeometryOf, pickupTypeOf, unsupportedPickupOf, withPickupType } from './pickupGeometry';
+import { pickupTypeOf, unsupportedPickupOf, withPickupType } from './pickupGeometry';
 import { configKeyOf, generatedForOf, isStale } from './resultsStaleness';
 
 type Source = InserterFormData['source'];
@@ -50,7 +49,6 @@ describe('pickup type edits and saved assumptions', () => {
         for (const type of ['side-straight', 'side-exit'] as const) {
             expect(withPickupType(restored, type)).toBe(restored);
         }
-        expect(pickupGeometryOf(config)).toMatchObject({ known: 0, unverified: [1], unsupported: [1] });
     });
     it('counts only the reasons the engine refuses as out of scope', () => {
         for (const reason of ['bend', 'inline', 'unsupported', 'merge', 'supply-unknown']) {
@@ -102,12 +100,6 @@ describe('pickup type edits and saved assumptions', () => {
             expect(withPickupType(source, 'side-straight')).toBe(source);
         }
     });
-    it('preserves a no-op route but clears geometry when its source changes', () => {
-        const underground = inserter(1, { source: withPickupType(source, 'side-exit'), sink: { type: 'machine', id: 1 } });
-        expect(endpointUpdate(underground, 'source', { type: 'belt', id: 1 })).toEqual({});
-        expect(endpointUpdate(underground, 'source', { type: 'belt', id: 2 })).toEqual({ source: { type: 'belt', id: 2 } });
-        expect(endpointUpdate(underground, 'source', { type: 'chest', id: 1 })).toEqual({ source: { type: 'chest', id: 1 } });
-    });
     it('preserves manual types through file round trips and makes results stale when geometry or supply changes', () => {
         const form = buildFrom(withPickupType(source, 'side-straight'));
         const config = formDataToConfig(form);
@@ -118,12 +110,5 @@ describe('pickup type edits and saved assumptions', () => {
         expect(isStale(before, configKeyOf(formDataToConfig(restored)))).toBe(true);
         expect(isStale(before, configKeyOf({ ...config, overrides: { ...config.overrides, kick_start_items: 17 } }))).toBe(true);
         expect(isStale(before, configKeyOf(config))).toBe(false);
-    });
-    it('lists only missing belt pickups with stable inserter IDs, independently of movement', () => {
-        const inserters = [
-            { id: 7, source: withPickupType(source, 'side-straight') }, { id: 9, source },
-            { source: { type: 'machine' } }, { source: { type: 'belt' } },
-        ];
-        expect(pickupGeometryOf({ inserters })).toEqual({ total: 3, known: 1, missing: [9, 4], unverified: [], unsupported: [] });
     });
 });

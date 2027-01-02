@@ -134,13 +134,6 @@ export async function planThroughWorker(config: Config, core: CoreAssets, onRequ
     }
 }
 
-/** Reads the core requests the worker makes during its plan, without sending any generation tasks. */
-export async function planCoreRequests(config: Config, core: CoreAssets): Promise<string[]> {
-    const requests: string[] = [];
-    await planThroughWorker(config, core, request => requests.push(request));
-    return requests;
-}
-
 /**
  * A generation of `config` through the worker's own entry, as the page runs it with one worker in its pool
  * (useSimulationWorker.ts): the plan, then each task in the order the page sends it, the searches that wait, the per-branch

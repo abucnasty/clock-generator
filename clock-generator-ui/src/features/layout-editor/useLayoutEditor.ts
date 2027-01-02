@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { BuildView } from '@/components/BuildPanel';
+import type { BuildView } from '@/utils/buildView';
 import { isPositiveRate, removeEntities, turnEntities, type EditData, type EditOutcome, type LayoutEdit } from 'clock-generator/light';
 import type { Config, LayoutBuild, LayoutBuildRead, TargetRefusal } from 'clock-generator/browser';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';

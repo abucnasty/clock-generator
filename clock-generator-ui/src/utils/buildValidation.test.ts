@@ -202,14 +202,6 @@ it('identifies the form field for each schema error', () => {
     }
 });
 
-// a build of several identical copies is clocked as given: Build check notes it, and the note never blocks generation
-it('notes a build of identical copies as an advisory of its own, which does not block generation', () => {
-    const [note] = buildValidationIssues({ ...none, repeated_copies: 'This build holds 9 identical copies.' });
-    expect(note).toMatchObject({ id: 'repeated-copies', source: 'copies', severity: 'info', blocks_generation: false,
-        text: 'This build holds 9 identical copies.' });
-    expect(buildValidationIssues({ ...none, repeated_copies: null })).toEqual([]);
-});
-
 it('words a refused setpoint in the site\'s sentence, at the setpoint\'s recipe field, and keeps the engine\'s technical string out of the text', () => {
     const technical = 'not-counted-yet: item=jellynut-seed choice=jelly';
     const issues = collect([], [], { message: technical, diagnostics: [{ kind: 'field', path: ['setpoint', 'item'], message: technical,

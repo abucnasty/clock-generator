@@ -1,7 +1,7 @@
 import { createContext, useContext, type ComponentType } from 'react';
 import type { EditData, EditOutcome, LayoutEdit } from 'clock-generator/light';
 import type { LayoutBuild } from 'clock-generator/browser';
-import type { BuildView } from '@/components/BuildPanel';
+import type { BuildView } from '@/utils/buildView';
 import type { PictureLook } from '@/utils/layoutLook';
 import type { RouteCamera } from '@/utils/layoutRouteCamera';
 import type { RouteScene, SceneBox } from '@/utils/layoutRouteScene';

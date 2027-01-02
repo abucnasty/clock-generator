@@ -3,7 +3,7 @@ import { act, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { show } from '../test/fixtures';
 import { ELEMENT_IDS } from '../utils/firstProblem';
-import { EMPTY_START_ATTRIBUTE, SETPOINT_HEADING_ID } from '../utils/introCard';
+import { EMPTY_START_ATTRIBUTE } from '../utils/introCard';
 import { INTRO_BUTTONS } from '../utils/wayIn';
 import { IntroCard } from './IntroCard';
 
@@ -41,7 +41,7 @@ describe('the introduction card', () => {
         expect(onDismiss).toHaveBeenCalledTimes(1);
     });
 
-    it('moves focus to the setpoint item field, else empty start, else form heading when the focused card unmounts', () => {
+    it('moves focus to the setpoint item field, else empty start when the focused card unmounts', () => {
         const handlers = { onPaste: vi.fn(), onTryExample: vi.fn(), onBuildByHand: vi.fn(), onDismiss: vi.fn() };
         const item = <input id={ELEMENT_IDS.targetItem} />;
         const first = show(<><IntroCard {...handlers} />{item}</>);
@@ -57,13 +57,5 @@ describe('the introduction card', () => {
         act(() => dismiss2.focus());
         second.rerender(<>{false}{empty_start}</>);
         expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Assembling machine 3' }));
-        second.unmount();
-
-        const target = <h2 id={SETPOINT_HEADING_ID} tabIndex={-1}>Target Output</h2>;
-        const third = show(<><IntroCard {...handlers} />{target}</>);
-        const dismiss3 = screen.getByRole('button', { name: INTRO_BUTTONS.hide });
-        act(() => dismiss3.focus());
-        third.rerender(<>{false}{target}</>);
-        expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Target Output' }));
     });
 });

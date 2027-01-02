@@ -6,7 +6,7 @@ import type { ComponentProps } from 'react';
 import { expect, it, vi } from 'vitest';
 import { belt, drill, inserter, machine, names, show } from '../test/fixtures';
 import type { InserterFormData } from '../utils/configForm/formData';
-import type { ResultTargetBuild } from '../utils/resultTarget';
+import type { ResultTargetBuild } from '../utils/inputRoutes';
 import { InputRoutesPanel } from './InputRoutesPanel';
 
 type Endpoint = InserterFormData['source'];

@@ -25,9 +25,3 @@ export function pastedUnits(chest: 'car' | 'cargo-wagon' | 'buffer-chest' = 'car
         pasted_build: { blueprint: SAMPLE_BLUEPRINT },
     } as Config;
 }
-
-/** The numbers of a build's rows, by list; a row without one is undefined */
-export function entityNumbers(build: Pick<Config, 'machines' | 'inserters' | 'belts' | 'chests' | 'drills'>) {
-    const of = (rows: readonly { entity_number?: number }[] = []) => rows.map(row => row.entity_number);
-    return { machines: of(build.machines), inserters: of(build.inserters), belts: of(build.belts), chests: of(build.chests), drills: of(build.drills?.configs) };
-}

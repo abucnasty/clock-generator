@@ -61,8 +61,6 @@ export function useClockCopy({
     // what the rule editor checks a rule against: the selected clock while it is for this build, else the last check
     const clocks_are_for_this_build = generated_for !== null && !results_are_stale;
     const timing_clock = clocks_are_for_this_build ? selected_clock ?? null : null;
-    // the selected clock's install, drawn on the build's layout while the clocks are not old
-    const layout_install = results_are_stale ? null : selected_clock?.install ?? null;
     const checked_plan = validation.status === 'valid' && check_status === 'valid' ? validation.validation : null;
     const checked_cycle = checked_plan?.cycle_ticks ?? null;
     const checked_window_cycle = checked_plan?.window_cycle_ticks ?? null;
@@ -120,7 +118,7 @@ export function useClockCopy({
     const stale_copy = best_copy.confirming_stale ? best_copy : copy;
 
     return {
-        stale_for, clocks_are_for_this_build, layout_install, selected_clock, selected_name, copy_label, copied: copy.copied || !copy_best_separately && best_copy.copied,
+        stale_for, clocks_are_for_this_build, selected_clock, selected_name, copy_label, copied: copy.copied || !copy_best_separately && best_copy.copied,
         workflow_blueprint, workflow_rate_warning: copy_best_separately ? best_rate_warning : rate_warning,
         workflow_label: copy_best_separately ? copyBlueprintLabelOf(best_clock, results_are_stale, true) : copy_label,
         workflow_copied: workflow_copy.copied || !copy_best_separately && best_copy.copied,

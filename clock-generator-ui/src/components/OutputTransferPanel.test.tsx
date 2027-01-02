@@ -7,9 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { infinityChest, names, show } from '../test/fixtures';
 import { beltBufferForm } from '../test/beltBufferBuild';
 import type { ConfigFormData } from '../utils/configForm/formData';
-import { RESULT_TARGET_TEXT, resultTargetName } from '../utils/resultTarget';
 import { OutputTransferPanel } from './OutputTransferPanel';
-import { ResultTargetField } from './ResultTargetField';
 
 type Result = OutputTransferSummary['results'][number];
 /** A recycler of 3 electronic circuits and an expected 1.5 advanced circuits a craft */
@@ -97,9 +95,8 @@ it('offers removal only for an output infinity chest that needs it', () => {
 it('starts a compact machine row with its physical target visible and route details unmounted until disclosed', async () => {
     const summary = transfer(null, result('electronic-circuit', 'none', 'covered', { inserter_id: 4, target: { type: 'belt', id: 2 } }),
         result('advanced-circuit', 'none', 'covered', { inserter_id: 5, target: { type: 'belt', id: 3 } }));
-    const { user } = showPanel({ collapsible: true, summary, control: <ResultTargetField machine={{ id: 7 }} machine_label="Machine 7"
-        build={{ machines: [], chests: [], belts: [], inserters: [], drills: [] }} onChange={vi.fn()} /> });
-    expect(screen.getByRole<HTMLInputElement>('combobox', { name: resultTargetName('Machine 7') }).value).toBe(RESULT_TARGET_TEXT.none);
+    const { user } = showPanel({ collapsible: true, summary, control: <button type="button">Direct target control</button> });
+    expect(screen.getByRole('button', { name: 'Direct target control' })).toBeDefined();
     const routes = screen.getByRole('button', { name: 'Output routes (2)' });
     const details = document.getElementById(routes.getAttribute('aria-controls')!)!;
     expect(routes.getAttribute('aria-expanded')).toBe('false');

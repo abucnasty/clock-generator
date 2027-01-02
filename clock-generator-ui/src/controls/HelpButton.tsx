@@ -1,10 +1,8 @@
 import Close from '@mui/icons-material/Close';
 import HelpOutline from '@mui/icons-material/HelpOutlineOutlined';
-import { Box, Button, IconButton, Popover, Typography } from '@mui/material';
+import { Box, IconButton, Popover } from '@mui/material';
 import { useState, type ReactNode } from 'react';
 import { POPOVER_MS } from '@/theme/tokens';
-import { themeTokens } from '@/theme/runtimeTokens';
-import type { Theme } from '@mui/material/styles';
 
 /** The name of the button that closes the popover */
 const HELP_CLOSE = 'Close';
@@ -64,40 +62,5 @@ export function HelpButton({ label, children }: HelpButtonProps) {
                 {children}
             </Popover>
         </>
-    );
-}
-
-/**
- * A console command in a help popover, in a code box with its Copy button. The popover's content goes when it closes,
- * so "Copied" is back to "Copy" the next time it opens.
- */
-export function HelpCommand({ command }: { command: string }) {
-    const [copy_state, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
-    return (
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center', gap: 1, bgcolor: (theme: Theme) => themeTokens(theme).surface.inset, p: 1 }}>
-            <Typography component="code" sx={{ userSelect: 'all', wordBreak: 'break-all', fontFamily: 'monospace', fontSize: '0.85rem' }}>
-                {command}
-            </Typography>
-            <Button
-                size="small"
-                variant="outlined"
-                color="inherit"
-                onClick={async () => {
-                    try {
-                        await navigator.clipboard.writeText(command);
-                        setCopyState('copied');
-                    } catch {
-                        setCopyState('failed');
-                    }
-                }}
-            >
-                {copy_state === 'copied' ? 'Copied!' : 'Copy'}
-            </Button>
-            {copy_state === 'failed' && (
-                <Typography role="status" variant="body2" sx={{ gridColumn: '1 / -1' }}>
-                    Could not copy. Select the command and copy it manually.
-                </Typography>
-            )}
-        </Box>
     );
 }

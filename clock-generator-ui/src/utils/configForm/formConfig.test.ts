@@ -5,66 +5,69 @@ import { COPIES_DECIMAL_ERROR, itemRef as fixtureItem } from 'clock-generator/li
 import { copiesProblem } from '@/utils/copiesProblem';
 import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { ConfigSchema, FactorioDataService } from 'clock-generator/browser';
-import { inserter } from '@/test/fixtures';
+import { belt, inserter } from '@/test/fixtures';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
-import * as edits from '@/utils/configForm/edits';
-import { updateBelt, updateInserter, updateMachine, updateSetpoint } from '@/features/configuration/editor';
+import { updateSetpoint } from '@/utils/configForm/edits';
 import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
 import { hasFormItemRefs, parseFormConfig, readConfigFile, withFormItemQualities } from './formConfig';
 
-/** A form whose inserter took from a machine that was then removed, set to make 0 items per second */
-function formWithUnsetEnd() {
-    let form = createDefaultConfig();
-    form = updateMachine(form, 0, 'recipe', { name: 'iron-gear-wheel', quality: 'normal' });
-    form = edits.addMachine(form);
-    form = updateMachine(form, 1, 'recipe', { name: 'iron-gear-wheel', quality: 'normal' });
-    form = edits.addBelt(form);
-    form = edits.addInserter(form);
-    form = updateInserter(form, 0, { source: { type: 'machine', id: 2 } });
-    form = edits.removeMachine(form, 1);
-    return updateSetpoint(form, 'items_per_second', 0);
+/** A form whose inserter took from a missing machine (id 0), set to make 0 items per second */
+function formWithUnsetEnd(): ConfigFormData {
+    const base = createDefaultConfig();
+    return updateSetpoint({
+        ...base,
+        machines: [{ ...base.machines[0], recipe: { name: 'iron-gear-wheel', quality: 'normal' } }],
+        belts: [belt(1)],
+        inserters: [inserter(1, { source: { type: 'machine', id: 0 }, sink: { type: 'belt', id: 1 } })],
+    }, 'items_per_second', 0);
 }
 
 /** The file Export writes, read back the way Import reads it */
 const exportAndImport = (form: ConfigFormData) => parseFormConfig(ConfigSchema, readConfigFile(JSON.stringify(formDataToConfig(form), null, 2)));
 
-const gearForm = () => updateMachine(createDefaultConfig(), 0, 'recipe', fixtureItem('iron-gear-wheel'));
+const gearForm = (): ConfigFormData => {
+    const base = createDefaultConfig();
+    return { ...base, machines: [{ ...base.machines[0], recipe: fixtureItem('iron-gear-wheel') }] };
+};
 
 describe('parseFormConfig', () => {
-    it('preserves imported geometry, fuel and explicit overrides, refuses unsupported geometry edits, and keeps mixed-drop drafts recoverable', () => {
+    it('preserves imported geometry, fuel and explicit overrides, and keeps mixed-drop drafts recoverable', () => {
         let form = updateSetpoint(createDefaultConfig(), 'item', fixtureItem('rocket-fuel'));
         form.machines[0] = { ...form.machines[0], recipe: { name: 'rocket-fuel-from-jelly', quality: 'normal' as const }, prototype: 'biochamber', fuel: { name: "nutrients", quality: "normal" } };
-        form = edits.addBelt(form);
-        form = edits.addBelt(form);
-        form = edits.addInserter(form);
-        form = edits.addInserter(form);
-        form.inserters[0].sink = { type: 'belt', id: 1, drop: { lane: 1, position: 0.125 } };
-        form.inserters[1].sink = { type: 'belt', id: 1, drop: { lane: 2, position: 0.5 } };
-        form.overrides = { check_start_dependence: false, kick_start_items: 0, terminal_swing_count: 3 };
+        form = {
+            ...form,
+            belts: [belt(1), belt(2)],
+            inserters: [
+                inserter(1, { source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1, drop: { lane: 1, position: 0.125 } } }),
+                inserter(2, { source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1, drop: { lane: 2, position: 0.5 } } }),
+            ],
+            overrides: { check_start_dependence: false, kick_start_items: 0, terminal_swing_count: 3 },
+        };
         const original = formDataToConfig(form);
         const imported = exportAndImport(form);
         expect(imported.success).toBe(true);
         form = configToFormData(imported.data!);
-        expect(formDataToConfig(updateInserter(form, 0, { sink: { type: 'belt', id: 1 } }))).toEqual(original);
-        expect(formDataToConfig(updateInserter(form, 0, { sink: { type: 'belt', id: 2 } }))).toEqual(original);
-        expect(edits.duplicateEntity(form, 'inserters', 0)).toBe(form);
-        expect(updateBelt(form, 0, { type: 'fast-transport-belt' })).toBe(form);
-        const edited = updateSetpoint(updateInserter(form, 0, { stack_size: 12 }), 'items_per_second', 2);
+        const edited = updateSetpoint({ ...form, inserters: [{ ...form.inserters[0], stack_size: 12 }, form.inserters[1]] }, 'items_per_second', 2);
         const reopened = configToFormData(exportAndImport(edited).data!);
         expect(reopened.inserters.map(ins => ins.sink)).toEqual(form.inserters.map(ins => ins.sink));
         expect(reopened.machines[0].fuel).toEqual({ name: "nutrients", quality: "normal" });
         expect(reopened.overrides).toEqual(original.overrides);
         expect(readSavedConfig(serializeConfig(reopened))!.inserters.map(ins => ins.sink)).toEqual(form.inserters.map(ins => ins.sink));
-        // An accepted paste/new route can create an incomplete geometry set. It must remain a draft on reload,
-        // with the strict generator schema still rejecting it and a normal destination correction available.
-        const mixed = edits.addInserter(reopened);
+        // An incomplete geometry set stays a recoverable draft on reload while the strict generator schema rejects it.
+        const mixed: ConfigFormData = {
+            ...reopened,
+            inserters: [...reopened.inserters, inserter(3, { source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1 } })],
+        };
         const strict = ConfigSchema.safeParse(formDataToConfig(mixed));
         expect(strict.success).toBe(false);
         expect(strict.error!.issues).toEqual(expect.arrayContaining([expect.objectContaining({ path: ['inserters', 2, 'sink', 'drop'] })]));
         const draft = exportAndImport(mixed);
         expect(draft.success).toBe(true);
         expect(readSavedConfig(serializeConfig(configToFormData(draft.data!)))).not.toBeNull();
-        const corrected = updateInserter(mixed, 2, { sink: { type: 'belt', id: 2 } });
+        const corrected: ConfigFormData = {
+            ...mixed,
+            inserters: [...mixed.inserters.slice(0, 2), { ...mixed.inserters[2], sink: { type: 'belt', id: 2 } }],
+        };
         expect(ConfigSchema.safeParse(formDataToConfig(corrected)).success).toBe(true);
         expect(corrected.inserters.slice(0, 2).map(ins => ins.sink)).toEqual(form.inserters.map(ins => ins.sink));
     });

@@ -117,7 +117,7 @@ Use the shared component for a kind of input everywhere it appears, including di
 - Setpoint rate: [SetpointRateField.tsx](clock-generator-ui/src/controls/SetpointRateField.tsx).
 - Copies and numbers with units: [NumberField.tsx](clock-generator-ui/src/controls/NumberField.tsx), with [copiesProblem.ts](clock-generator-ui/src/utils/copiesProblem.ts) for copy checks.
 - Quality: `QualityField` and quality icons in [QualityBadge.tsx](clock-generator-ui/src/controls/QualityBadge.tsx).
-- Entity labels: [entityLabel.ts](clock-generator-ui/src/utils/entityLabel.ts) for text, [EntityBadge.tsx](clock-generator-ui/src/components/EntityBadge.tsx) for badges and [EntitySelector.tsx](clock-generator-ui/src/components/EntitySelector.tsx) for selection.
+- Entity labels: [entityLabel.ts](clock-generator-ui/src/utils/entityLabel.ts) for text and [EntityBadge.tsx](clock-generator-ui/src/components/EntityBadge.tsx) for badges.
 
 ## Maintainer guides
 
@@ -160,11 +160,11 @@ The [app shell](clock-generator-ui/src/app/App.tsx) connects four UI features. K
 | UI entry | What changes here | What comes from elsewhere |
 | --- | --- | --- |
 | [Import](clock-generator-ui/src/features/import/index.ts) | File and clipboard entry, paste box, examples and export menu | The shell supplies profile storage and opens pasted blueprints in the Layout view |
-| [Configuration](clock-generator-ui/src/features/configuration/index.ts) | List forms, entity drafts and bulk inserter edits | The form applies each patch to current rows |
+| [Configuration](clock-generator-ui/src/features/configuration/index.ts) | Build library, open build state and setpoint/override edits | The shell supplies browser storage and Layout edits |
 | [Generation](clock-generator-ui/src/features/generation/index.ts) | Worker ownership, cancellation, replay and progress | Search issues tickets and the [worker adapter](clock-generator-ui/src/worker/ordinaryTasks.ts) translates replies |
 | [Results](clock-generator-ui/src/features/results/index.ts) | Clock selection, comparison, timing and playback | Search publishes rank and the shell supplies storage |
 
-Keep each feature's components, hooks and tests together. Use `@/` for paths from the UI source root and import named exports from a feature's `index.ts` (such as `@/features/configuration`); use relative imports inside the same feature. `npm run lint:types` checks resolved imports and re-exports; update test mocks when moving an entry point. Generation, Copy and storage use [the selection rules](clock-generator-ui/src/features/results/selection.ts) through `@/features/results/selection` without loading the screen, and [saved editor operations](clock-generator-ui/src/features/configuration/editor/index.ts) have their own entry to apply patches without loading dialogs.
+Keep each feature's components, hooks and tests together. Use `@/` for paths from the UI source root and import named exports from a feature's `index.ts` (such as `@/features/configuration`); use relative imports inside the same feature. `npm run lint:types` checks resolved imports and re-exports; update test mocks when moving an entry point. Generation, Copy and storage use [the selection rules](clock-generator-ui/src/features/results/selection.ts) through `@/features/results/selection` without loading the screen.
 
 Shared entity fields go in [components/fields](clock-generator-ui/src/components/fields) as prop-driven components. Reusable UI primitives such as [SelectField](clock-generator-ui/src/controls/SelectField.tsx) and [AppDialog](clock-generator-ui/src/controls/AppDialog.tsx) go in `src/controls`. The [UI boundary check](clock-generator-ui/scripts/ui-boundaries.ts) checks for cycles: controls cannot reach features, and neither may import the app shell, [browser storage](clock-generator-ui/src/hooks/browserStorage.ts), or saved-build/results adapters.
 
@@ -203,9 +203,8 @@ Search for `Source of truth` at the decision itself. Keep the rule there and poi
 - **Which error wins for a closed job?** [Request::read_for_job](clock-generator-core/crates/core/src/contracts/request.rs) rejects malformed input before looking up the job ([single call test](clock-generator-core/crates/job/tests/single_calls.rs)).
 - **Which clock stays selected?** [selectionAfterRun](clock-generator-ui/src/features/results/selection.ts) matches picks across list updates and restores; [Results](clock-generator-ui/src/features/results/index.ts) displays that selection. Test duplicate clock IDs and reordered lists.
 - **Which ordinary search runs next?** Change admission in [gates.ts](clock-generator/src/crafting/search/ordinary/gates.ts) and order in [planner.ts](clock-generator/src/crafting/search/ordinary/planner.ts). Keep [planner examples](clock-generator/src/crafting/search/ordinary/planner.test.ts) and [worker requests](clock-generator-ui/src/features/generation/useSimulationWorker.test.ts) independent.
-- **What does an inserter edit replace?** [applyInserterEdit](clock-generator-ui/src/features/configuration/editor/inserters/inserterEdits.ts) applies single or bulk edits (omit untouched fields; send explicit `undefined` to clear an optional setting). [useInserterRule](clock-generator-ui/src/components/fields/useInserterRule.ts) keeps pending rules through refreshes.
 - **Which Check reply counts?** [PendingChecks](clock-generator-ui/src/utils/checkThenGenerate.ts) owns request, worker and promise; a replacement worker inherits the request number. Test stale-worker replies and superseded checks.
-- **What will Undo restore?** Use [rowEdits](clock-generator-ui/src/utils/configForm/rowEdits.ts) for row operations and previews. For build switches, test [the app](clock-generator-ui/src/app/App.test.tsx) with two clocks, missing saved records and identical inputs across builds.
+- **What will Undo restore?** For build switches, test [the app](clock-generator-ui/src/app/App.test.tsx) with two clocks, missing saved records and identical inputs across builds.
 - **Does a belt lane line up?** Exercise geometry in a [configuration test](clock-generator/src/config/military-lanes.rule.test.ts) and keep [loaded build and generated clocks](clock-generator/src/crafting/alternatives/military-science.test.ts) inside the group that needs them so lane checks run alone.
 
 ## The record of the blast jobs

@@ -96,18 +96,6 @@ export const CHART_NAMES = {
     fuelClock: (inserter_label: string) => `${inserter_label} fuel clock enable windows and swings`,
 } as const;
 
-/** Names of the row menu and selection checkbox. */
-export const rowActionsName = (label: string) => `More actions for ${label}`;
-export const selectRowName = (label: string) => `Select ${label}`;
-
-/** The name of a recipe field: "Recipe, Machine 2" (`owner` is the row's name, or "Setpoint") */
-export function recipeName(owner: string): string {
-    return `Recipe, ${owner}`;
-}
-
-/** The name of the button on a row's machine icon, which opens the Machine picker: "Change machine, Machine 2" */
-export const changeMachineName = (owner: string) => `Change machine, ${owner}`;
-
 /** The name of the setpoint's item field */
 export const TARGET_ITEM_NAME = 'Item, Setpoint';
 

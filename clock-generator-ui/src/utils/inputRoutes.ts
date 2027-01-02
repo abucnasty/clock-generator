@@ -3,7 +3,16 @@ import type { OutputTransferSummary } from 'clock-generator/browser';
 import type { RecipeLookup } from '../worker/types';
 import { entityLabelIn } from './entityLabel';
 import { sourceItemsOf } from './inferInserterItems';
-import type { ResultTargetBuild } from './resultTarget';
+import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from './configForm/formData';
+
+/** The parts of the build that input routes inspect to infer source items. */
+export interface ResultTargetBuild {
+    machines: MachineFormData[];
+    belts: BeltFormData[];
+    chests: ChestFormData[];
+    inserters: InserterFormData[];
+    drills: readonly DrillFormData[];
+}
 
 export interface CollectedInputRoute {
     item: ItemRef | null;

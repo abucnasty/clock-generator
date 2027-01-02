@@ -1,7 +1,6 @@
 import { isPositiveRate, exceedsRatePrecision, RATE_PRECISION_ERROR, itemLabel as defaultItemLabel, type ItemRef, type RecipeRef, type SetpointRate, entityLabel, unknownRecipeText } from 'clock-generator/light';
 import { COPIES_POSITIVE_PROBLEM, copiesProblem } from './copiesProblem';
 import type { InserterCoverageIssue } from 'clock-generator/browser';
-import type { CheckStatus } from './checkThenGenerate';
 import { nameInSentence } from './entityLabel';
 import { outputChestIssueElementId } from './outputChestIssues';
 import { maxRateText } from './numberText';
@@ -34,10 +33,6 @@ export const PROBLEM_TEXT = {
     missingOutput: (machine_id: number, item: ItemRef, itemLabel: LabelOf = identity) =>
         `${entityLabel('machine', machine_id)} has no inserter taking ${nameInSentence(itemLabel(item))} out`,
     validationFailed: 'The last check failed. Show why',
-    /** On a build with nothing entered yet, before a manual route has been chosen */
-    routes: 'Start with Paste from Factorio, try an example, or build by hand.',
-    /** After choosing to build by hand: its next step, said neutrally rather than as problems */
-    start: 'Start: pick the item you want to make',
 } as const;
 
 /** The ids of the elements a problem moves the keyboard focus to; the forms set them from here */
@@ -162,35 +157,6 @@ export function problemsOf({ setpoint, machines, machines_max = null, fluid = fa
     return problems;
 }
 
-/**
- * The one note in the workflow bar, which says where Generate and Check only go: the first problem, else the reason the
- * last check failed. Null while something runs (the buttons then say what it is) or when there is nothing to say. On a
- * `blank` build (nothing entered yet) the note describes the routes, or where to start after choosing to build by hand.
- */
-export function barNoteOf({ problems, busy, check_status, blank = false, entry_route = 'routes' }: {
-    problems: Problem[];
-    busy: boolean;
-    check_status: CheckStatus;
-    blank?: boolean;
-    entry_route?: 'routes' | 'manual';
-}): Problem | null {
-    if (busy) {
-        return null;
-    }
-    if (blank && problems.length > 0) {
-        return entry_route === 'manual'
-            ? { text: PROBLEM_TEXT.start, target: { kind: 'target-item' } }
-            : { text: PROBLEM_TEXT.routes, target: null };
-    }
-    if (problems.length > 0) {
-        return problems[0];
-    }
-    if (check_status === 'invalid') {
-        return { text: PROBLEM_TEXT.validationFailed, target: { kind: 'validation-error' } };
-    }
-    return null;
-}
-
 /** "1 problem", "3 problems" */
 export function problemCountLabel(count: number): string {
     return count === 1 ? '1 problem' : `${count} problems`;
@@ -233,11 +199,6 @@ export function focusIdOf(target: FocusTarget): string {
     }
 }
 
-/** The machines' fields are edited in the List only; the diagram edits them in a dialog */
-export function needsListView(target: FocusTarget): boolean {
-    return target.kind === 'add-machine' || target.kind === 'add-inserter' || target.kind === 'machine-recipe' || target.kind === 'machine-result-target';
-}
-
 /**
  * Moves the keyboard focus to where a problem is fixed and brings it into view, centred so the sticky header does not
  * cover it at any width. False when the element is not on the page (a machine deleted since, say).
@@ -249,18 +210,5 @@ export function focusProblemTarget(target: FocusTarget): boolean {
     }
     element.focus({ preventScroll: true });
     element.scrollIntoView({ block: 'center' });
-    return true;
-}
-
-/**
- * Moves the keyboard focus to the note in the workflow bar, without scrolling: the bar is sticky, so it is in view
- * already. False when there is no note.
- */
-export function focusBarNote(): boolean {
-    const element = document.getElementById(ELEMENT_IDS.blockReason);
-    if (!element) {
-        return false;
-    }
-    element.focus({ preventScroll: true });
     return true;
 }

@@ -24,8 +24,7 @@ export function useBuildViewContext({ build_id, ready, form, form_key, has_resul
 }) {
     const owner_key = `${build_id}:${replacement_revision}`;
     const structure = JSON.stringify([form.machines, form.inserters, form.belts, form.chests, form.drills?.configs ?? []].map(rows => rows.map(row => [row.id, row._uuid])));
-    // a build that is saved as its entities opens first where it is edited
-    const first_view = form._layout === undefined ? 'list' : 'layout';
+    const first_view = 'layout' as const;
     const defaultForForm = (): BuildViewContext => ({ ...defaultBuildViewContext(), configView: first_view });
     const [state, setState] = useState<{ owner: string; hydrated: boolean; structure: string; context: BuildViewContext }>(() => ({ owner: owner_key, hydrated: false, structure, context: defaultForForm() }));
     let context = state.owner === owner_key ? state.context : defaultForForm();

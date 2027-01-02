@@ -1,4 +1,4 @@
-import { sameItem, outputLineAdvisoryGroups, removedCargoProblem, type OutputLineFallbackFact, type RecipeRef, type SideLoadedDrop, entityLabel } from "clock-generator/light";
+import { outputLineAdvisoryGroups, removedCargoProblem, type OutputLineFallbackFact, type RecipeRef, type SideLoadedDrop, entityLabel } from "clock-generator/light";
 import type { InserterCoverageIssue, MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-generator/browser';
 import type { SetpointReason } from 'clock-generator/light';
 import { setpointRefusalWords } from './setpointRefusalText';
@@ -37,9 +37,8 @@ export interface BuildValidationIssue extends Problem {
      * 'import': an advisory about entities the paste left out.
      * 'drills': the warning that drills with different ores share the free slots of a container.
      * 'items': the warning that different items, which not only drills bring, share them.
-     * 'copies': the note that the build holds several identical copies, which it is clocked as.
      */
-    source: 'field' | 'coverage' | 'chest' | 'engine' | 'calibration' | 'lanes' | 'drop' | 'machine' | 'refusal' | 'copies' | 'import' | 'splitter' | 'drills' | 'items';
+    source: 'field' | 'coverage' | 'chest' | 'engine' | 'calibration' | 'lanes' | 'drop' | 'machine' | 'refusal' | 'import' | 'splitter' | 'drills' | 'items';
     field_target?: FocusTarget;
     /** The sentence that opens the problems of one refusal, shown once above them */
     lead?: string;
@@ -57,37 +56,13 @@ export const refusedInserterIdsOf = (issues: readonly Pick<BuildValidationIssue,
 
 /** Whether the engine refuses the build as it stands: the issues come from the last check only while it is for this build */
 export const isRefused = (issues: readonly Pick<BuildValidationIssue, 'source'>[]) => issues.some(issue => issue.source === 'refusal');
-export const validationIssueElementId = (id: string) => `validation-issue-${id}`;
 export const validationCountLabel = (count: number) => `${count} check ${count === 1 ? 'error' : 'errors'}`;
 
-export function chestValidationIssue(chest: OutputChestIssue): BuildValidationIssue {
+function chestValidationIssue(chest: OutputChestIssue): BuildValidationIssue {
     const id = `chest:${chest.chest.id}:${chest.kind}`;
     const blocking = chest.kind === 'removal-disabled';
     return { id, source: 'chest', text: outputChestIssueTitle(chest), severity: blocking ? 'error' : 'warning',
         blocks_generation: blocking, target: { kind: 'validation-issue', id }, chest };
-}
-
-/** Find the visible validation destination that subsumes a missing output route, if any. */
-export function outputRouteRepairTarget(issue: Pick<InserterCoverageIssue, 'kind' | 'machine_id' | 'item_name'>, visible_issues: BuildValidationIssue[], chest_issues: OutputChestIssue[], inserters: InserterFormData[]): FocusTarget | null {
-    if (issue.kind !== 'missing_output_inserter') return null;
-    const visible_coverage = visible_issues.find(candidate => candidate.coverage?.kind === issue.kind
-        && candidate.coverage.machine_id === issue.machine_id && sameItem(candidate.coverage.item_name, issue.item_name));
-    if (visible_coverage) return { kind: 'validation-issue', id: visible_coverage.id };
-
-    const cause = chest_issues.find(chest => coverageHandledByChestIssue(issue, [chest], inserters));
-    if (!cause) return null;
-    const visible_chest = visible_issues.find(candidate => candidate.chest?.chest.id === cause.chest.id && candidate.chest.kind === cause.kind);
-    return visible_chest ? { kind: 'validation-issue', id: visible_chest.id } : null;
-}
-
-/** Exit diagram fullscreen before focusing the existing rendered repair issue. */
-export function navigateToOutputRouteRepair(issue: Pick<InserterCoverageIssue, 'kind' | 'machine_id' | 'item_name'>, visible_issues: BuildValidationIssue[], chest_issues: OutputChestIssue[],
-    inserters: InserterFormData[], exitFullscreen: (fullscreen: boolean) => void, navigate: (target: FocusTarget) => void): boolean {
-    const target = outputRouteRepairTarget(issue, visible_issues, chest_issues, inserters);
-    if (!target) return false;
-    exitFullscreen(false);
-    navigate(target);
-    return true;
 }
 
 /** The words of a config key as a player reads them: the form's labels where it has one, else the key with spaces */
@@ -174,8 +149,6 @@ interface Input {
     copy_gap_needed?: string | null;
     /** The live warnings for machines whose prototype disagrees with their type or cannot make their recipe: advice, never blocking */
     machine_prototypes?: readonly MachinePrototypeIssue[];
-    /** The live note that the build holds several identical copies, clocked as given: its words. Never blocking */
-    repeated_copies?: string | null;
     failure?: { message: string; diagnostics?: ValidationDiagnostic[] };
 }
 
@@ -308,10 +281,6 @@ export function buildValidationIssues(input: Input): BuildValidationIssue[] {
     if (input.lanes_exactly_full) {
         advise('lanes-exactly-full', 'info', 'lanes',
             { kind: 'lanes-exactly-full', inserters: [...input.lanes_exactly_full_inserters ?? []], text: input.lanes_exactly_full });
-    }
-    if (input.repeated_copies) {
-        add({ id: 'repeated-copies', text: input.repeated_copies, severity: 'info', blocks_generation: false, source: 'copies',
-            target: { kind: 'validation-issue', id: 'repeated-copies' } });
     }
     if (input.copy_gap_needed) {
         advise('copy-gap-needed', 'info', 'drop', { kind: 'copy-gap-needed', text: input.copy_gap_needed });

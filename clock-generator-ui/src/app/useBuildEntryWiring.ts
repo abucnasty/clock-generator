@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 import { flushSync } from 'react-dom';
 import type { ItemRef } from 'clock-generator/light';
-import type { BuildView } from '@/components/BuildPanel';
+import type { BuildView } from '@/utils/buildView';
 import { useBuildLibrary } from '@/features/configuration';
-import { isUntouchedForm, isUntouchedLayout } from '@/features/configuration/build/savedBuild';
+import { isUntouchedLayout } from '@/features/configuration/build/savedBuild';
 import type { BuildEntryHandle, IncomingBuild } from '@/features/import';
 import { useNotify } from '@/hooks/useMessages';
 import { useUndo } from '@/hooks/useUndo';
@@ -18,7 +18,6 @@ type BuildLibrary = Parameters<typeof useBuildLibrary>[0]['library'];
 
 export interface BuildEntryWiringOptions {
     config: ConfigFormData;
-    is_layout: boolean;
     blank_build: boolean;
     is_config_loaded: boolean;
     is_initialized: boolean;
@@ -39,8 +38,6 @@ export interface BuildEntryWiringOptions {
     getSourceKey?: () => string;
     onBuildCleared?: (reason: 'undo' | { form_key?: string }) => void;
     onSwitchMessage?: (message: string | ((restored: boolean) => void)) => void;
-    retireConversion?: () => void;
-    retirePendingConversion?: () => void;
     getActiveProfileRevision?: () => number;
 }
 
@@ -55,7 +52,6 @@ const noop = () => {};
  */
 export function useBuildEntryWiring({
     config,
-    is_layout,
     blank_build,
     is_config_loaded,
     is_initialized,
@@ -76,19 +72,11 @@ export function useBuildEntryWiring({
     getSourceKey,
     onBuildCleared,
     onSwitchMessage,
-    retireConversion = noop,
-    retirePendingConversion = noop,
     getActiveProfileRevision,
 }: BuildEntryWiringOptions) {
     const notify = useNotify();
     const { retireLoad } = library;
     const build_entry_ref = useRef<BuildEntryHandle>(null);
-    const retire_conversion_ref = useRef(retireConversion);
-    const retire_pending_conversion_ref = useRef(retirePendingConversion);
-    useLayoutEffect(() => {
-        retire_conversion_ref.current = retireConversion;
-        retire_pending_conversion_ref.current = retirePendingConversion;
-    }, [retireConversion, retirePendingConversion]);
     const replaced_key_ref = useRef<string | null>(null);
 
     const retirePendingEntry = useCallback(() => {
@@ -105,15 +93,12 @@ export function useBuildEntryWiring({
 
     // a build that is still being read is not known yet, so it is not one to write over; renamed or non-empty builds stay
     const isUntouchedNow = useCallback(
-        () => is_config_loaded && library.current_meta.name === null && blank_build && (!is_layout
-            ? isUntouchedForm(config)
-            : isUntouchedLayout(config, emptyLayout())),
-        [is_config_loaded, library.current_meta.name, blank_build, is_layout, config, emptyLayout],
+        () => is_config_loaded && library.current_meta.name === null && blank_build && isUntouchedLayout(config, emptyLayout()),
+        [is_config_loaded, library.current_meta.name, blank_build, config, emptyLayout],
     );
 
     const clearForBuildChange = useCallback((reason?: 'undo') => {
         cancelRestore();
-        retire_conversion_ref.current();
         build_entry_ref.current?.retireEntry();
         const form_key = replaced_key_ref.current ?? undefined;
         replaced_key_ref.current = null;
@@ -169,15 +154,12 @@ export function useBuildEntryWiring({
 
     /** A build file, example or paste that is still on its way ends, as when a run is started after it */
     const stopImport = useCallback(() => build_entry_ref.current?.stopImport(), []);
-    const retireCurrentConversion = useCallback(() => retire_conversion_ref.current(), []);
     const handle_new_ref = useRef<() => void>(noop);
     const onNewBuild = useCallback(() => handle_new_ref.current(), []);
-    const isLayoutNow = useCallback(() => captureBuildMutation().form._layout !== undefined, [captureBuildMutation]);
     const builds = useBuildLibrary({
         library,
         is_initialized,
         itemLabel,
-        retireConversion: retireCurrentConversion,
         stopImport,
         saveDeparture,
         cancelRestore,
@@ -187,7 +169,6 @@ export function useBuildEntryWiring({
         offerUndoOfBuild,
         attachNoticeToUndo: attachNotice,
         clearForBuildChange,
-        isLayoutNow,
         handleBuildReplaced,
         handleBuildSwitched,
     });
@@ -195,7 +176,6 @@ export function useBuildEntryWiring({
 
     const handleEntryStart = useCallback(() => {
         retireLoad();
-        retire_pending_conversion_ref.current();
     }, [retireLoad]);
 
     // Source of truth: where this page cannot save at all (blocked storage or a list written by a newer site), there is

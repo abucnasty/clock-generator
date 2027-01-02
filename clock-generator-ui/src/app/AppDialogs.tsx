@@ -18,7 +18,6 @@ import type { RuleTiming } from '@/utils/ruleTiming';
 import { ChangelogDialog } from '@/components/ChangelogDialog';
 import { TermsPopover } from '@/components/TermsPopover';
 import { MessageHost, MessageSlot } from '@/components/Messages';
-import { BuildValidationPanel } from '@/features/generation';
 import { ConfigFlowDiagram } from '@/components/ConfigFlowDiagram';
 import { ManualBlueprintDialog } from '@/components/ManualBlueprintDialog';
 import { ResearchProfilesDialog } from '@/components/ResearchProfilesDialog';
@@ -102,17 +101,6 @@ export function AppFooter({ onOpenChangelog }: { onOpenChangelog: () => void }) 
     );
 }
 
-export function AppValidationPanel({ focus_targets }: { focus_targets?: boolean }) {
-    const { fixUnavailable, validation_issues, config, output_transfers, conversion_recovery,
-        conversion_pending, target_counts } = useConfigurationState();
-    const { handleInserterFix, undoable, goToTarget, editOutputInserter, handleConvertRepeatedUnit } = useConfigurationActions();
-    return (
-        <BuildValidationPanel issues={validation_issues} machines={config.machines} belts={config.belts} chests={config.chests} inserters={config.inserters} output_transfers={output_transfers}
-            onApplyFix={handleInserterFix} fixUnavailable={fixUnavailable} onSwitchType={undoable.switchChestType} onEnableRemoval={undoable.enableChestRemoval}
-            onReview={goToTarget} onReviewInserter={editOutputInserter} recovery={conversion_recovery} conversion_pending={conversion_pending} onConvert={handleConvertRepeatedUnit} counts={target_counts} focus_targets={focus_targets} />
-    );
-}
-
 type DialogState<T = boolean> = [T, Dispatch<SetStateAction<T>>];
 
 interface DiagramDialogProps { open: boolean; onClose: () => void; onEnter: () => void; onExited: () => void }
@@ -177,9 +165,6 @@ export function AppDialogs({ builds, clock_copy, stale_changes, diagram,
                     <FullscreenExit />
                 </IconButton>
             </Box>
-            {layout === null && <Box sx={{ px: 2, pt: 1, flexShrink: 0 }}>
-                <AppValidationPanel focus_targets={false} />
-            </Box>}
             <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                 <ConfigFlowDiagram
                     selection={entity_selection}

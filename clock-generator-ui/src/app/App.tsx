@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { AppBar, Box, CircularProgress, Container, CssBaseline, Typography, Alert, useMediaQuery } from '@mui/material';
+import { AppBar, Box, CircularProgress, Container, CssBaseline, Typography, Alert } from '@mui/material';
 import Abc from '@mui/icons-material/Abc';
 import Code from '@mui/icons-material/Code';
-import type { InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
-import { type ItemRef, rateText, entityLabel } from 'clock-generator/light';
+import { type ItemRef, rateText } from 'clock-generator/light';
 import { GenerationProvider, useCheckAndRun, useSimulationWorker } from '@/features/generation';
-import type { ConfigFormData } from '@/utils/configForm/formData';
 import { emptyLayoutForm, NO_ROWS_KEY, rowsWaitOf } from '@/utils/configForm/layoutForm';
 import { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import { useRegionOrbits } from '@/hooks/useRegionOrbits';
@@ -18,7 +16,7 @@ import { isEmptyLayout, serializeConfig } from '@/features/configuration/build/s
 import { page_local } from '@/hooks/browserStorage';
 import { ConfigImportExport, type ToolsMenuItem } from '@/features/import';
 import { outputChestIssues } from '@/utils/outputChestIssues';
-import type { BuildSection, BuildView } from '@/components/BuildPanel';
+import type { BuildView } from '@/utils/buildView';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { TouchTargets } from '@/controls/TouchTargets';
@@ -27,8 +25,8 @@ import { PREVIEW_BAR_LINE, PreviewBanner } from '@/components/PreviewBanner';
 import { MessageSlot } from '@/components/Messages';
 import { ResultsProvider, ResultsWorkspace, useClockCopy } from '@/features/results';
 import { WorkflowBar, type WorkflowView } from '@/components/WorkflowBar';
-import { focusProblemTarget, needsListView, type FocusTarget, type Problem } from '@/utils/firstProblem';
-import { advisoriesOfError, navigateToOutputRouteRepair } from '@/utils/buildValidation';
+import type { FocusTarget, Problem } from '@/utils/firstProblem';
+import { advisoriesOfError } from '@/utils/buildValidation';
 import { checkChipOf, checkKeyOf, checkStatusOf } from '@/utils/checkThenGenerate';
 import { buildChangesText } from '@/utils/buildChanges';
 import { configKeyOf, isStale } from '@/utils/resultsStaleness';
@@ -36,14 +34,11 @@ import { familyCopyOf } from '@/utils/strategyNames';
 import { ANNOUNCEMENTS } from '@/utils/workflowAnnouncement';
 import { useLaneFacts } from '@/hooks/useLaneFacts';
 import { QUERY_LIMIT_MS } from '@/hooks/useDelayedEngineQuery';
-import { inputLaneEnds } from '@/utils/laneFacts';
 import { PROGRESS_NAMES } from '@/utils/a11yLabels';
 import { itemName } from '@/utils/gameNames';
 import type { LiveCoverage } from '@/worker/types';
-import { isBlankBuild } from '@/utils/introCard';
 import { IS_PREVIEW_BUILD } from '@/utils/previewBuild';
-import { inserterFixProblem } from '@/utils/configForm/inserterFix';
-import { BuildSwitcher, ConfigurationFocusContext, ConfigurationProvider, useConfigForm, useUndoableActions, useConfigurationFocus, type ConfigurationActions, type ConfigurationState, type LayoutEditorHandle } from '@/features/configuration';
+import { BuildSwitcher, ConfigurationProvider, useConfigForm, type ConfigurationActions, type ConfigurationState, type LayoutEditorHandle } from '@/features/configuration';
 import { BuildStateButton, LayoutViewSwitch } from '@/features/layout-editor';
 import { AppConfigureView } from './AppConfigureView';
 import { AppDialogs, AppFooter, LiveBuildCoverage, PageProviders } from './AppDialogs';
@@ -88,7 +83,6 @@ function App() {
         validation,
         validate,
         error,
-        error_recovery,
         initialize,
         startup,
         runSimulation,
@@ -115,28 +109,8 @@ function App() {
         library,
         replaceConfig,
         captureBuildMutation,
-        commitBuildReplacement,
         updateSetpoint,
-        removeEntity,
-        reorderEntity,
-        duplicateEntity,
-        updateInserters,
-        addMachine,
-        updateMachine,
-        patchMachine,
-        addInserter,
-        updateInserter,
-        addBelt,
-        updateBelt,
-        addChest,
-        updateChest,
-        enableChestRemoval,
-        switchChestType,
-        addDrill,
-        updateDrill,
         updateOverrides,
-        applyResearch,
-        applyInserterFix,
         engine_config,
         exportable_config,
         exportable_layout,
@@ -145,12 +119,9 @@ function App() {
         followResearch,
     } = useConfigForm(page_builds, incoming_load.begin, emptyLayout);
 
-    const fixUnavailable = useCallback((fix: InserterFixOption, issue?: InserterCoverageIssue) => inserterFixProblem({ belts: config.belts, inserters: config.inserters }, fix, issue), [config.belts, config.inserters]);
-
-    // nothing entered yet: the intro card shows above the build (its ways in are the app bar's), and the bar says
-    // where to start instead of counting problems
-    const blank_build = layout === null ? isBlankBuild(config) : isEmptyLayout(config);
-    const { visible: intro_visible, builtByHand, dismiss: dismissIntro, buildByHand, close: closeIntro, show: showIntro, afterReset } = useIntroCard(blank_build, library.current_id);
+    // nothing entered yet: the intro card shows above the build (its ways in are the app bar's)
+    const blank_build = isEmptyLayout(config);
+    const { visible: intro_visible, dismiss: dismissIntro, buildByHand, close: closeIntro, show: showIntro, afterReset } = useIntroCard(blank_build, library.current_id);
     const handleStartingResearchChange = useCallback(() => { followResearch(startingResearch()); }, [followResearch]);
     useEffect(() => {
         const onStorage = (event: StorageEvent) => {
@@ -193,8 +164,6 @@ function App() {
     });
     const { configView, view } = build_context;
     const itemLabel = useCallback((id: string | ItemRef) => itemName(game_names, id), [game_names]);
-    const retire_conversion_ref = useRef<() => void>(() => {});
-    const conversion_pending_ref = useRef(false);
     const active_profile_revision_ref = useRef(0);
     const getActiveProfileRevision = useCallback(() => active_profile_revision_ref.current, []);
     const handleActiveProfileNumbersChange = useCallback(() => { active_profile_revision_ref.current++; }, []);
@@ -209,10 +178,6 @@ function App() {
         switch_message_ref.current = message;
     }, []);
     const getSourceKey = useCallback(() => config_key_ref.current, []);
-    const retireConversionFromRef = useCallback(() => retire_conversion_ref.current(), []);
-    const retirePendingConversionFromRef = useCallback(() => {
-        if (conversion_pending_ref.current) retire_conversion_ref.current();
-    }, []);
     const resetViewForReplacement = useCallback((next?: BuildView) => resetForReplacement(next === undefined ? undefined : { configView: next }), [resetForReplacement]);
     const showLayoutView = useCallback(() => patchContext({ view: 'configure', configView: 'layout' }), [patchContext]);
     const {
@@ -221,7 +186,6 @@ function App() {
         offerUndo,
         withdrawUndo,
         registerEditor,
-        isEditing,
         offerUndoOfBuild,
         handleBuildReplaced,
         watchEdits,
@@ -231,7 +195,6 @@ function App() {
         handleBuildByHand,
     } = useBuildEntryWiring({
         config,
-        is_layout: layout !== null,
         blank_build,
         is_config_loaded,
         is_initialized,
@@ -252,36 +215,10 @@ function App() {
         getSourceKey,
         onBuildCleared,
         onSwitchMessage,
-        retireConversion: retireConversionFromRef,
-        retirePendingConversion: retirePendingConversionFromRef,
         getActiveProfileRevision,
     });
     const results_active = view === 'results';
     const advanced_open = build_context.sections.advanced ?? false;
-    const configure_wide = useMediaQuery('(min-width: 1280px)', { noSsr: true });
-    const has_layout_positions = useMemo(() => (
-        config.machines.some(machine => machine.position != null)
-        || config.inserters.some(inserter => inserter.position != null)
-        || config.chests.some(chest => chest.position != null)
-        || Boolean(config.drills?.configs.some(drill => drill.position != null))
-    ), [config.machines, config.inserters, config.chests, config.drills]);
-    const show_configure_side_layout = view === 'configure' && configure_wide && configView === 'list' && has_layout_positions && !blank_build;
-    const [filter, setFilter] = useState<{ build: string; revision: number; section: BuildSection } | null>(null);
-    const active_filter = filter?.build === library.current_id && filter.revision === replaced_count ? filter : null;
-    // Keep every section visible as the user fills in a build that started blank.
-    if (is_initialized && blank_build && !active_filter) {
-        setFilter({ build: library.current_id, revision: replaced_count, section: 'all' });
-    }
-    const section = active_filter?.section ?? (blank_build || !has_layout_positions ? 'all' : 'machines');
-    const show_advanced = section === 'advanced' || (!(blank_build && intro_visible)
-        && (configView !== 'list' || section === 'machines' || section === 'all'));
-    const selectSection = useCallback((next: BuildSection) => {
-        setFilter({ build: library.current_id, revision: replaced_count, section: next });
-    }, [library.current_id, replaced_count]);
-    const chooseSection = useCallback((next: BuildSection) => {
-        selectSection(next);
-        patchContext({ configView: 'list', ...(next === 'advanced' && { sections: { advanced: true } }) });
-    }, [selectSection, patchContext]);
     const setConfigView = useCallback((config_view: BuildView) => patchContext({ configView: config_view }), [patchContext]);
     const setView = useCallback((view: WorkflowView) => patchContext({ view }), [patchContext]);
     const handleShowIntro = useCallback(() => {
@@ -290,10 +227,8 @@ function App() {
     }, [setView, showIntro]);
     const showResults = useCallback(() => patchContext({ view: 'results' }), [patchContext]);
     const setAdvancedOpen = useCallback((open: boolean) => {
-        const leave_advanced = !open && section === 'advanced';
-        if (leave_advanced) selectSection('machines');
-        patchContext({ ...(leave_advanced && { configView: 'list' }), sections: { advanced: open } });
-    }, [section, selectSection, patchContext]);
+        patchContext({ sections: { advanced: open } });
+    }, [patchContext]);
     const [diagram_fullscreen, setDiagramFullscreen] = useState(false);
     const openDiagramFullscreen = useCallback(() => setDiagramFullscreen(true), []);
     const closeDiagramFullscreen = useCallback(() => setDiagramFullscreen(false), []);
@@ -302,34 +237,18 @@ function App() {
     useEffect(() => () => {
         if (diagram_target_frame.current !== null) cancelAnimationFrame(diagram_target_frame.current);
     }, []);
-    const { context: configuration_focus, onDiagramEnter, onDiagramExited } = useConfigurationFocus(
-        library.current_id, replaced_count, view === 'configure' && configView === 'list' ? section : null,
-    );
-    const { requestFocus } = configuration_focus;
-    // to where the problem is fixed: the Configure view, the List for the machines' fields, and the field itself
     const layout_editor_ref = useRef<LayoutEditorHandle>(null);
     const validation_issues_ref = useRef<readonly { id: string; field_target?: FocusTarget; blocks_generation: boolean; target: FocusTarget | null }[]>([]);
-    const is_layout_build = layout !== null;
     const focusTargetOnPage = useCallback((target: FocusTarget) => {
-        if (is_layout_build) {
-            const dest = target.kind === 'validation-issue'
-                ? validation_issues_ref.current.find(({ id }) => id === target.id)?.field_target ?? target
-                : target;
-            // the List has no field of the setpoint, the Diagram none of an entity
-            flushSync(() => patchContext({ view: 'configure', ...((configView === 'diagram' || (configView === 'list' && dest.kind.startsWith('target-'))) && { configView: 'layout' }) }));
-            layout_editor_ref.current?.show(target);
-            return;
-        }
-        // shown before the focus moves: a hidden element takes no focus
-        flushSync(() => {
-            selectSection('all');
-            patchContext({ view: 'configure', ...(needsListView(target) && { configView: 'list' }) });
-        });
-        focusProblemTarget(target);
-    }, [is_layout_build, configView, selectSection, patchContext]);
+        const dest = target.kind === 'validation-issue'
+            ? validation_issues_ref.current.find(({ id }) => id === target.id)?.field_target ?? target
+            : target;
+        // the List has no field of the setpoint, the Diagram none of an entity
+        flushSync(() => patchContext({ view: 'configure', ...((configView === 'diagram' || (configView === 'list' && dest.kind.startsWith('target-'))) && { configView: 'layout' }) }));
+        layout_editor_ref.current?.show(target);
+    }, [configView, patchContext]);
     const goToTarget = useCallback((target: FocusTarget) => {
-        // The entity editor may have exited, while its enclosing fullscreen dialog
-        // still owns focus. Wait for that modal to release the page as well.
+        // Wait for the fullscreen diagram modal to release focus before navigating on the page.
         if (diagram_fullscreen) {
             cancelRestore();
             pending_diagram_target.current = target;
@@ -341,51 +260,12 @@ function App() {
     const goToProblem = useCallback((problem: Problem) => {
         if (problem.target) goToTarget(problem.target);
     }, [goToTarget]);
-    // after a check, its alert is focused once it is on the page; each bump moves focus even for a repeated check
-    const [check_error_focus, setCheckErrorFocus] = useState(0);
-    useEffect(() => {
-        if (check_error_focus && !focusProblemTarget({ kind: 'validation-panel' }))
-            focusProblemTarget({ kind: 'validation-error' });
-    }, [check_error_focus]);
     const goToCheckError = useCallback(() => {
-        if (is_layout_build) {
-            const first = validation_issues_ref.current.find(issue => issue.blocks_generation);
-            goToTarget(first?.target ?? { kind: 'layout-issues' });
-            return;
-        }
-        setView('configure');
-        setCheckErrorFocus(count => count + 1);
-    }, [is_layout_build, goToTarget, setView]);
-    const focusInserter = useCallback((id: number, action: 'source' | 'pickup' | 'filters') => {
-        if (is_layout_build) return goToTarget({ kind: 'layout-row', type: 'inserter', id });
-        closeDiagramFullscreen();
-        selectSection('all');
-        patchContext({ view: 'configure', configView: 'list' });
-        requestFocus(config.inserters.find(row => row.id === id)?._uuid, action);
-    }, [is_layout_build, goToTarget, closeDiagramFullscreen, selectSection, patchContext, requestFocus, config.inserters]);
-    const reviewPickup = useCallback((id: number) => focusInserter(id, 'pickup'), [focusInserter]);
-    const editOutputInserter = useCallback((id: number) => focusInserter(id, 'source'), [focusInserter]);
-    const handleInserterFix = useCallback((issue: InserterCoverageIssue, fix: InserterFixOption) => {
-        if (fixUnavailable(fix, issue)) return;
-        if (fix.type === 'review_filters') return focusInserter(fix.inserter_id, 'filters');
-        closeDiagramFullscreen();
-        chooseSection('all');
-        const before = captureBuildMutation().form;
-        applyInserterFix(issue, fix);
-        const next = captureBuildMutation().form;
-        if (next === before) return;
-        offerUndo(fix.type === 'fill_empty_lane' ? `Put the item on the empty lane of ${entityLabel('belt', fix.belt_id)}.` : `Added a connection for ${entityLabel('machine', issue.machine_id)}.`, { snapshot: before });
-        if (fix.type === 'fill_empty_lane') requestFocus(next.belts.find(row => row.id === fix.belt_id)?._uuid, 'belt');
-        else requestFocus(next.inserters.at(-1)?._uuid, 'source');
-    }, [fixUnavailable, closeDiagramFullscreen, chooseSection, captureBuildMutation, offerUndo, applyInserterFix, requestFocus, focusInserter]);
+        const first = validation_issues_ref.current.find(issue => issue.blocks_generation);
+        goToTarget(first?.target ?? { kind: 'layout-issues' });
+    }, [goToTarget]);
+    const reviewOutputInserter = useCallback((id: number) => goToTarget({ kind: 'layout-row', type: 'inserter', id }), [goToTarget]);
 
-    // another research profile on the build, as one step that Undo takes back; not on a form other than the one it was asked
-    // for, also when the page does not show the newer one yet
-    const applyResearchProfile = useCallback((next: ConfigFormData, message: string, asked: ConfigFormData) => {
-        if (captureBuildMutation().form !== asked) return;
-        offerUndo(message, { snapshot: asked });
-        applyResearch(next);
-    }, [captureBuildMutation, offerUndo, applyResearch]);
     const changelog = useState(false);
     const readRowsAgain = useCallback(() => layout?.readAgain(), [layout]);
     const layout_file = useMemo(() => exportable_layout && { build: exportable_layout, name: library.current_meta.name }, [exportable_layout, library.current_meta.name]);
@@ -422,13 +302,12 @@ function App() {
         [coverage_current, live_coverage],
     );
     const { transfers: output_transfers, generationIssues: output_generation_issues, updating: output_transfers_loading } = useOutputTransfers(engine_config, is_initialized);
-    // asked only while the Layout view or the install dialog is open: they are the ones that tint the regions
+    // asked only while the install dialog is open, which tints the regions
     const [install_open, setInstallOpen] = useState(false);
     const research = useState(false);
-    const region_orbits = useRegionOrbits(engine_config, is_initialized && (configView === 'layout' || install_open || show_configure_side_layout));
+    const region_orbits = useRegionOrbits(engine_config, is_initialized && install_open);
     // the lanes as the engine reads them: each lane's role, and the end of a lane that states none
     const { facts: lane_facts } = useLaneFacts(engine_config, is_initialized);
-    const input_ends = inputLaneEnds(lane_facts);
     // the header's height, so that what is focused and scrolled to is not left under it
     const header_ref = useRef<HTMLElement>(null);
     useStickyHeaderHeight(header_ref);
@@ -454,7 +333,7 @@ function App() {
         () => (stale_for?.config ? buildChangesText(stale_for.config, engine_config, 3, itemLabel) : []),
         [stale_for, engine_config, itemLabel],
     );
-    // the key of the form as last rendered: a build replaced as a whole still has it when its replacement is handled
+    // the key of the build as last rendered: a build replaced as a whole still has it when its replacement is handled
     useLayoutEffect(() => {
         config_key_ref.current = config_key;
     }, [config_key]);
@@ -487,8 +366,7 @@ function App() {
         mounted_ref.current = true;
         return () => { mounted_ref.current = false; };
     }, []);
-    // bumped by every replace of the build, which drops a restore still on its way: the one for the build that is now
-    // in the form starts again, even when the form already had it (a switch that set the form before it was handled)
+    // bumped by every replace of the build, which drops a restore still on its way
     useEffect(() => {
         // Generate owns the view until success or cancellation. A failure leaves saved details intact.
         if (!is_initialized || is_running || error !== null) return;
@@ -522,7 +400,7 @@ function App() {
         build_id: library.current_id, input_key: context_form_key, alternatives, selected_alternative_index, recommended_index,
         is_running, blueprint_string, generated_for, stale_for, validation, check_status, selectAlternative,
     });
-    const { clocks_are_for_this_build, layout_install, selected_clock, selected_name, copy_label, copied, workflow_blueprint, workflow_rate_warning,
+    const { clocks_are_for_this_build, selected_clock, selected_name, copy_label, copied, workflow_blueprint, workflow_rate_warning,
         workflow_label, workflow_copied, checked_plan, rule_timing, copy, workflow_copy } = clock_copy;
 
     // ⋮ > Terms and ⋮ > Developer tools; the setting is kept for the next visit, and said, as the section it adds is at
@@ -546,38 +424,21 @@ function App() {
 
     const {
         target_counts, machines_max, rate_limit_status, destroyedItemNames, eligibleOutputs, fluid_setpoint,
-        setpoint_reason, mined_item_names, validation_issues, problems, invalid_rate,
-        refused_inserter_ids, refused, layout_wait, layout_blocked_reason, layout_read_failed, checking_for, conversion_pending, retireConversion,
+        mined_item_names, validation_issues, problems, invalid_rate,
+        refused_inserter_ids, refused, layout_wait, layout_blocked_reason, layout_read_failed, checking_for,
         busy, checking, note, primary_action, checked_for_generate,
         handleCancel, handleCheckOnly, handleGenerate, handleSearchDeeper,
-        generation_recovery, conversion_recovery, conversion_is_next_step, handleConvertRepeatedUnit,
     } = useCheckAndRun({
         config, engine_config, config_key, rows_wait, readRowsAgain, is_initialized, is_running,
-        incoming_loading: incoming_load.loading, incoming_loading_visible: incoming_load.visible, isIncomingLoading: incoming_load.isLoading,
-        run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, coverage_query, coverage_attempt: retry_state.coverage, rate_attempt: retry_state.rate, wait_again: retry_state.wait, retryQueries, checked_plan,
+        incoming_loading: incoming_load.loading, isIncomingLoading: incoming_load.isLoading,
+        run_stream_logs, validation, check_status, checked_coverage, coverage_query, coverage_attempt: retry_state.coverage, rate_attempt: retry_state.rate, wait_again: retry_state.wait, retryQueries, checked_plan,
         chest_issues, output_generation_issues, game_names,
-        resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand: builtByHand, blueprint_string,
-        results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, onRunStart: stopImport, isEditing,
-        validate, cancel, runSimulation, updateOverrides, captureBuildMutation, commitBuildReplacement,
-        offerUndo, offerUndoOfBuild, onBuildReplaced: handleBuildReplaced,
+        resource_names, item_names, getRecipeInfo, crafting_machines, blueprint_string,
+        results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, onRunStart: stopImport,
+        validate, cancel, runSimulation, updateOverrides, offerUndo,
     });
-    useLayoutEffect(() => {
-        retire_conversion_ref.current = retireConversion;
-        conversion_pending_ref.current = conversion_pending;
-    }, [retireConversion, conversion_pending]);
     useLayoutEffect(() => { validation_issues_ref.current = validation_issues; }, [validation_issues]);
-    const fixOutputRoute = useCallback((machine_id: number, item: ItemRef) => {
-        if (!checked_coverage?.refusal
-            && navigateToOutputRouteRepair({ kind: 'missing_output_inserter', machine_id, item_name: item },
-                validation_issues, chest_issues, config.inserters, closeDiagramFullscreen, goToTarget)) return;
-        const connected = config.inserters.find(inserter => inserter.source.type === 'machine' && inserter.source.id === machine_id);
-        if (connected) return editOutputInserter(connected.id);
-        goToTarget({ kind: 'add-inserter' });
-    }, [checked_coverage, validation_issues, chest_issues, config.inserters, closeDiagramFullscreen, editOutputInserter, goToTarget]);
 
-    const { undoable, duplicate, updateInsertersUndoable } = useUndoableActions({
-        offerUndo, removeEntity, reorderEntity, switchChestType, enableChestRemoval, duplicateEntity, updateInserters, updateSetpoint,
-    });
     const error_advisories = useMemo(() => advisoriesOfError(error, validation_issues), [error, validation_issues]);
     const drill_configs = useMemo(() => config.drills?.configs ?? [], [config.drills]);
     // the build as the install dialog draws it, a small picture beside each row of its wiring reference
@@ -603,33 +464,30 @@ function App() {
     </> : null;
 
     const configuration_state: ConfigurationState = {
-        view, config_view: configView, section, load_notice, config, layout, layout_editor_ref, engine_config, error, generation_recovery, validation,
-        check_status, intro_visible, blank_build, build_entry_ref, show_configure_side_layout, show_advanced, advanced_open,
+        view, config_view: configView, load_notice, config, layout, layout_editor_ref, engine_config, error, validation,
+        check_status, intro_visible, build_entry_ref, advanced_open,
         library, target_counts, machines_max, rate_limit_status, item_names_composite, eligible_outputs: eligibleOutputs,
-        destroyed_item_names: destroyedItemNames, mined_item_names, recipe_names, setpoint_reason,
-        checked_coverage, layout_wait, busy, note, input_ends, lane_facts, drill_configs, validation_issues, output_transfers,
-        output_generation_issues, output_transfers_loading, conversion_recovery, conversion_pending, refused_inserter_ids,
-        region_orbits, entity_selection: build_context.entity, diagram_detailed: build_context.diagramDetailed, layout_install, replaced_count, getRecipeInfo, fixUnavailable,
+        destroyed_item_names: destroyedItemNames, mined_item_names, recipe_names,
+        checked_coverage, layout_wait, busy, note, lane_facts, drill_configs, validation_issues, output_transfers,
+        output_generation_issues, output_transfers_loading, refused_inserter_ids,
+        entity_selection: build_context.entity, diagram_detailed: build_context.diagramDetailed, replaced_count, getRecipeInfo,
     };
     const configuration_actions: ConfigurationActions = {
-        updateSetpoint, updateOverrides, addMachine, updateMachine, patchMachine, addInserter, updateInserter, addBelt,
-        updateBelt, addChest, updateChest, addDrill, updateDrill, undoable, duplicate, updateInsertersUndoable,
-        dismissLoadNotice, handleBuildByHand, dismissIntro, reviewPickup, editOutputInserter, applyResearchProfile,
-        setConfigView, chooseSection, setAdvancedOpen, handleInserterFix, goToTarget, handleConvertRepeatedUnit,
-        fixOutputRoute, openDiagramFullscreen, handleCheckOnly, selectEntity, setDiagramDetailed,
+        updateSetpoint, updateOverrides,
+        dismissLoadNotice, handleBuildByHand, dismissIntro,
+        setConfigView, setAdvancedOpen, goToTarget,
+        openDiagramFullscreen, handleCheckOnly, selectEntity, setDiagramDetailed,
     };
 
     const diagram_dialog = {
         open: diagram_fullscreen,
         onClose: closeDiagramFullscreen,
         onEnter: () => {
-            onDiagramEnter();
             pending_diagram_target.current = null;
             if (diagram_target_frame.current !== null) cancelAnimationFrame(diagram_target_frame.current);
             diagram_target_frame.current = null;
         },
         onExited: () => {
-            onDiagramExited();
             const target = pending_diagram_target.current;
             pending_diagram_target.current = null;
             // Transition callbacks run inside React's commit; navigation
@@ -646,13 +504,13 @@ function App() {
         <EditingDialogContext value={registerEditor}>
         <ConfigurationProvider state={configuration_state} actions={configuration_actions}>
         <PageProviders game_names={game_names} search_only_recipes={search_only_recipes} no_quality_recipes={no_quality_recipes} crafting_machines={crafting_machines} item_stack_sizes={item_stack_sizes} rule_timing={rule_timing}>
-            <LiveBuildCoverage key={output_lines_key} config={engine_config} ready={is_initialized && rows_wait === null} attempt={retry_state.coverage} limit_ms={layout === null ? undefined : QUERY_LIMIT_MS} wait_again={retry_state.wait} onCoverage={onCoverage} />
+            <LiveBuildCoverage key={output_lines_key} config={engine_config} ready={is_initialized && rows_wait === null} attempt={retry_state.coverage} limit_ms={QUERY_LIMIT_MS} wait_again={retry_state.wait} onCoverage={onCoverage} />
             <CssBaseline />
             <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', '--footer-height': { xs: '56px', sm: '30px' }, '--preview-bar-height': IS_PREVIEW_BUILD ? `calc(${PREVIEW_BAR_LINE} + env(safe-area-inset-top, 0px))` : '0px' }}>
                 <PreviewBanner />
                 <AppBar position="sticky" ref={header_ref}>
                     {is_initialized ? (
-                        <TouchTargets active={is_layout_build}>
+                        <TouchTargets active>
                         <ConfigImportExport
                             profile_storage={page_local}
                             onEntryStart={handleEntryStart}
@@ -678,14 +536,14 @@ function App() {
                                 <GenerationProvider
                                     state={{
                                         is_loading: is_running, generation_failed: error !== null, progress_store,
-                                        primary_action: conversion_is_next_step ? null : primary_action, invalid_rate, busy, checking, check_status, checked_for_generate,
+                                        primary_action, invalid_rate, busy, checking, check_status, checked_for_generate,
                                         chip: checkChipOf({ check_status, clocks_are_for_this_build }),
                                         blueprint_string: workflow_blueprint, selected_label: selected_name,
                                         selected_line: selected_clock ? familyCopyOf(selected_clock)?.line ?? null : null, selected_id: selected_clock?.id ?? null,
                                         selected_recommended: selected_clock !== undefined && selected_alternative_index === recommended_index,
                                         selection_quiet: false, rate_warning: workflow_rate_warning, copy_label: workflow_label,
                                         stale_for, copied: workflow_copied, problems, refused, layout_blocked_reason, layout_read_failed, incoming_loading: incoming_load.loading, incoming_loading_visible: incoming_load.visible, note,
-                                        start_here: blank_build && problems.length > 0, running: is_running || checking_for !== null || conversion_pending,
+                                        start_here: blank_build && problems.length > 0, running: is_running || checking_for !== null,
                                         last_stop, restored_id, pick_gone: pick_gone?.label ?? null,
                                     }}
                                     actions={{
@@ -707,8 +565,8 @@ function App() {
                                         }
                                         view={view}
                                         onViewChange={setView}
-                                        view_switch={is_layout_build && view === 'configure' ? <LayoutViewSwitch /> : undefined}
-                                        build_state={is_layout_build ? <BuildStateButton /> : undefined}
+                                        view_switch={view === 'configure' ? <LayoutViewSwitch /> : undefined}
+                                        build_state={<BuildStateButton />}
                                     />
                                 </GenerationProvider>
                             )}
@@ -721,9 +579,9 @@ function App() {
                     <MessageSlot active={!diagram_fullscreen} />
                 </AppBar>
 
-                <Container component="main" maxWidth={results_active || show_configure_side_layout || is_layout_build ? false : 'xl'}
+                <Container component="main" maxWidth={false}
                     // the layout goes to the edges of the page
-                    sx={is_layout_build && !results_active ? { '&&': { p: 0 }, flexGrow: 1 } : { py: results_active ? 0.75 : 1, px: { xs: 1, sm: 1.25 }, flexGrow: 1 }}>
+                    sx={!results_active ? { '&&': { p: 0 }, flexGrow: 1 } : { py: 0.75, px: { xs: 1, sm: 1.25 }, flexGrow: 1 }}>
                     {startup_error ? (
                         <Alert severity="error" sx={{ mb: 2 }}>
                             The page could not start: {startup_error}. Reload the page to try again.
@@ -736,9 +594,7 @@ function App() {
                     ) : (
                         <>
                         {/* both views stay mounted so switching keeps what was expanded, filtered or scrolled */}
-                        <ConfigurationFocusContext value={configuration_focus}>
                         <AppConfigureView />
-                        </ConfigurationFocusContext>
 
                         <Box data-build-view="results" data-build-anchor="results" sx={{ display: results_active ? 'block' : 'none' }}>
                             <ResultsProvider key={library.current_id} active={results_active} simulation={simulation} layout={layout} incoming_loading={incoming_load.loading}
@@ -747,7 +603,7 @@ function App() {
                                 search={{ kept_on: config.overrides?.search_for_fewer_wake_ups === true, can_search_deeper: !busy, blocked_by: note, onSearchDeeper: handleSearchDeeper }}
                                 stale={{ stale_for, changes: stale_changes, can_generate: !busy && !invalid_rate, onGenerate: handleGenerate }}
                                 developer={{ tools: developer_tools, stream_logs, onStreamLogsChange: setStreamLogs }}
-                                error_advisories={error_advisories} onReviewInserter={editOutputInserter}>
+                                error_advisories={error_advisories} onReviewInserter={reviewOutputInserter}>
                                 <ResultsWorkspace />
                             </ResultsProvider>
                         </Box>

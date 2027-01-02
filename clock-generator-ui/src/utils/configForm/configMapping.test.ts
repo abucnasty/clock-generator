@@ -1,23 +1,20 @@
 import { itemRef as fixtureItem, ChestType } from "clock-generator/light";
 import { describe, expect, it } from 'vitest';
-import { ConfigSchema, planRepeatedUnitConversion, type Config, FactorioDataService } from 'clock-generator/browser';
+import { ConfigSchema, type Config, FactorioDataService } from 'clock-generator/browser';
 import { build, inserter } from '@/test/fixtures';
 import { parseFormConfig, readConfigFile } from '@/utils/configForm/formConfig';
 import { configToFormData, formDataToConfig } from './configMapping';
 import { createDefaultConfig, laneFieldUpdate, machineIconName, type ConfigFormData } from './formData';
-import { applyRepeatedUnitConversion } from './repeatedUnitConversion';
 import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
 import frontEndSample from 'clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-front-straight-end.json';
 import drillBeltSample from 'clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-half-drill-belt.json';
 import { checkKeyOf } from '@/utils/checkThenGenerate';
 import { configKeyOf, generatedForOf, isStale } from '@/utils/resultsStaleness';
-import { removeChest, removeMachine, reorderChests, reorderMachines, updateDrill } from './edits';
-import { patchMachine, updateMachine, updateSetpoint } from '@/features/configuration/editor';
+import { updateSetpoint } from './edits';
 import automation from 'clock-generator/resources/config-samples/science/automation/automation-240.json?raw';
 import data from 'clock-generator/resources/data-filtered.json?raw';
 import exact from 'clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-exact-speed.json';
 import overbeaconed from 'clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-overbeaconed.json';
-import { describeConfigEdit, removalMessage } from '@/utils/undoSnapshot';
 import { buildChangesOf } from '@/utils/buildChanges';
 
 const imported = {
@@ -77,74 +74,6 @@ it('retains a straight front pickup, its supply and its two dead ends through th
     const exported = ConfigSchema.parse(formDataToConfig(configToFormData(config)));
     expect(exported.inserters[0].source).toEqual(config.inserters[0].source);
     expect(exported.belts[0].lanes.map(lane => lane.lane_end)).toEqual([{ kind: 'dead_end' }, { kind: 'dead_end' }]);
-});
-
-describe('canonical repeated-unit form application', () => {
-    it.each([4, { denominator: 7, numerator: 16 }])('retains the rate, source UUIDs and forced metadata through extraction (%j)', (rate) => {
-        const form = configToFormData({
-            setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: rate, copies: 0.5 },
-            machines: Array.from({ length: 6 }, (_, i) => ({ id: i + 1, recipe: { name: i < 4 ? 'iron-gear-wheel' : 'copper-cable', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 })),
-            belts: [
-                { id: 1, type: 'transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate"), stack_size: 1 }, { ingredient: fixtureItem("copper-plate"), stack_size: 1 }] },
-                { id: 2, type: 'transport-belt', lanes: [{ ingredient: fixtureItem("iron-gear-wheel"), stack_size: 1 }, { ingredient: fixtureItem("copper-cable"), stack_size: 1 }] },
-            ],
-            inserters: Array.from({ length: 6 }, (_, i) => [
-                { id: i * 2 + 1, source: { type: 'belt', id: 1, near_lane: i < 4 ? 1 : 2 }, sink: { type: 'machine', id: i + 1 },
-                    overrides: { enable_control: { mode: 'ALWAYS' } }, filters: [fixtureItem(i < 4 ? 'iron-plate' : 'copper-plate')] },
-                { id: i * 2 + 2, source: { type: 'machine', id: i + 1 }, sink: { type: 'belt', id: 2 }, filters: [fixtureItem(i < 4 ? 'iron-gear-wheel' : 'copper-cable')] },
-            ]).flat(), chests: [], overrides: { kick_start_items: 0 },
-        } as Config);
-        const before = structuredClone(form), plan = planRepeatedUnitConversion(formDataToConfig(form));
-        expect(plan.kind).toBe('available');
-        if (plan.kind !== 'available') return;
-        const next = applyRepeatedUnitConversion(form, plan)!;
-        expect(next.machines.map(it => [it._uuid, it.id])).toEqual([0, 1, 4].map((index, i) => [form.machines[index]._uuid, i + 1]));
-        expect(next.inserters[0].overrides).toEqual({ enable_control: { mode: 'ALWAYS' } });
-        expect(next.inserters[4].source).toEqual({ ...form.inserters[8].source, id: 1 });
-        expect(next.inserters[4].sink.id).toBe(3);
-        expect(next.setpoint).toEqual({ ...form.setpoint, copies: 1 });
-        expect(formDataToConfig(next)).toEqual(plan.candidate);
-        const corrupted = structuredClone(plan);
-        corrupted.candidate.machines[0].recipe = { name: 'electronic-circuit', quality: 'normal' as const };
-        expect(applyRepeatedUnitConversion(form, corrupted)).toBeNull();
-        const incorrect_map = structuredClone(plan);
-        incorrect_map.retained.machines[2].sourceIndex = 5;
-        expect(applyRepeatedUnitConversion(form, incorrect_map)).toBeNull();
-        expect(applyRepeatedUnitConversion({ ...form, setpoint: { ...form.setpoint, items_per_second: 5 } }, plan)).toBeNull();
-        expect(form).toEqual(before);
-    });
-
-    it('leaves out the inserters that fill the input belt from chests, with their chests', () => {
-        const form = configToFormData({
-            setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 2, copies: 1 },
-            machines: Array.from({ length: 4 }, (_, i) => ({ id: i + 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 })),
-            belts: [
-                { id: 1, type: 'transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate"), stack_size: 1, lane_end: { kind: 'dead_end' } }, { ingredient: null, stack_size: 1 }] },
-                { id: 2, type: 'transport-belt', lanes: [{ ingredient: fixtureItem("iron-gear-wheel"), stack_size: 1 }, { ingredient: fixtureItem("iron-gear-wheel"), stack_size: 1 }] },
-            ],
-            chests: [
-                { type: ChestType.INFINITY_CHEST, id: 1, item_filter: [{ item_name: fixtureItem("iron-plate"), request_count: 100 }] },
-                { type: ChestType.INFINITY_CHEST, id: 2, item_filter: [{ item_name: fixtureItem("iron-plate"), request_count: 100 }] },
-            ],
-            inserters: [
-                { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1 }, filters: [fixtureItem("iron-plate")] },
-                { id: 2, source: { type: 'chest', id: 2 }, sink: { type: 'belt', id: 1 }, filters: [fixtureItem("iron-plate")] },
-                ...Array.from({ length: 4 }, (_, i) => [
-                    { id: 2 * i + 3, source: { type: 'belt' as const, id: 1 }, sink: { type: 'machine' as const, id: i + 1 }, filters: [fixtureItem("iron-plate")] },
-                    { id: 2 * i + 4, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 2 }, filters: [fixtureItem("iron-gear-wheel")] },
-                ]).flat(),
-            ],
-        } as Config);
-        const plan = planRepeatedUnitConversion(formDataToConfig(form));
-        expect(plan.kind).toBe('available');
-        if (plan.kind !== 'available') return;
-        const next = applyRepeatedUnitConversion(form, plan)!;
-        expect(next).not.toBeNull();
-        expect(next.chests).toEqual([]);
-        expect(next.inserters.map(it => it._uuid)).toEqual(form.inserters.slice(2, 4).map(it => it._uuid));
-        expect(next.setpoint.copies).toBe(4);
-        expect(formDataToConfig(next)).toEqual(plan.candidate);
-    });
 });
 
 describe('a config that states the output lines the import read', () => {
@@ -419,13 +348,6 @@ describe('the window settings that have no field on the page', () => {
         }
     });
 
-    it('keep the extra ticks of a drill through other edits and a move to a machine and back', () => {
-        const form = configToFormData(fileWith(windows, [{ ...into_chest, overrides: { extra_window_ticks: 3 } }]));
-        const moved = updateDrill(updateDrill(form, 0, { productivity: 20 }), 0, { target: { type: 'machine', id: 1 } });
-        const back = updateDrill(moved, 0, { target: { type: 'chest', id: 1 } });
-        expect(formDataToConfig(back).drills!.configs[0]).toMatchObject({ productivity: 20, target: { type: 'chest', id: 1 }, overrides: { extra_window_ticks: 3 } });
-    });
-
     it('stay on a drill into a belt, which Check refuses', () => {
         const file = structuredClone(drillBeltSample) as unknown as Config;
         expect(ConfigSchema.safeParse(throughForm(file)).success).toBe(true);
@@ -603,47 +525,16 @@ describe('recycler output and destroyed-item targets', () => {
             expect(formDataToConfig(form)).toEqual(plain);
         });
 
-        it('are edited as other fields are: Counts set, and cleared back to the default', () => {
+        it('edits Counts back to default and restores destroyed', () => {
             const form = configToFormData(recycler_config);
             const made = updateSetpoint(form, 'counts', undefined);
             expect('counts' in made.setpoint).toBe(false);
             expect(updateSetpoint(made, 'counts', 'destroyed').setpoint.counts).toBe('destroyed');
-            const own = patchMachine(form, 0, { result_target: undefined });
-            expect('result_target' in own.machines[0]).toBe(false);
-            expect(patchMachine(own, 0, { result_target: { type: 'chest', id: 2 } }).machines[0].result_target).toEqual({ type: 'chest', id: 2 });
-            expect(updateMachine(form, 0, 'crafting_speed', 20).machines[0].result_target).toEqual({ type: 'chest', id: 1 });
         });
     });
 
-    describe('the container a machine puts its results into', () => {
-        it('is unset, as a drill\'s target is, when the container is deleted, and kept when another is', () => {
-            const form = configToFormData(recycler_config);
-            expect(removeChest(form, 0).machines[0].result_target).toEqual({ type: 'chest', id: 0 });
-            expect(removeChest(form, 1).machines[0].result_target).toEqual({ type: 'chest', id: 1 });
-            expect(removeMachine(configToFormData({ ...recycler_config, machines: [...recycler_config.machines, { ...recycler_config.machines[0], id: 2, result_target: undefined }] }), 1)
-                .machines[0].result_target).toEqual({ type: 'chest', id: 1 });
-        });
-
-        it('follows the container when the containers are put in another order', () => {
-            const form = configToFormData(recycler_config);
-            const moved = reorderChests(form, 0, 1);
-            expect(moved.chests.map(chest => chest.type)).toEqual(['infinity-chest', 'car']);
-            expect(moved.machines[0].result_target).toEqual({ type: 'chest', id: 2 });
-        });
-
-        it('is named in the message that says what deleting its container did', () => {
-            const form = configToFormData(recycler_config);
-            expect(removalMessage(form, 'chests', 0)).toBe('Deleted Car 1. Chest 2 is now 1. Inserters 1–2 have no Source now. Machine 1 has no Direct output target now.');
-            expect(removalMessage(form, 'chests', 1)).toBe('Deleted Chest 2. Inserters 3–6 have no Source now.');
-        });
-    });
-
-    describe('Counts in the messages of an edit and of the changes since the clocks were made', () => {
+    describe('Counts in the messages of the changes since the clocks were made', () => {
         const form = configToFormData(recycler_config);
-        it('is named when it is the field that changed', () => {
-            expect(describeConfigEdit(form, updateSetpoint(form, 'counts', undefined)).message).toBe('Updated Counts.');
-            expect(describeConfigEdit(form, updateSetpoint(form, 'counts', undefined)).key).toBe('target:counts');
-        });
 
         it('is listed with the words of its choices', () => {
             const made = formDataToConfig(updateSetpoint(form, 'counts', undefined));
@@ -653,7 +544,7 @@ describe('recycler output and destroyed-item targets', () => {
         });
 
         it('lists a result target that changed as the machine', () => {
-            const other = formDataToConfig(patchMachine(form, 0, { result_target: { type: 'chest', id: 2 } }));
+            const other = formDataToConfig({ ...form, machines: [{ ...form.machines[0], result_target: { type: 'chest', id: 2 } }] });
             expect(buildChangesOf(recycler_config, other)).toEqual(['Machine 1']);
         });
     });
@@ -663,14 +554,11 @@ describe('recycler output and destroyed-item targets', () => {
             {...exact.machines[0], recipe: fixtureItem('processing-unit-recycling'), result_target: {type: 'machine', id: 2}},
             {id: 2, recipe: { name: 'supercapacitor', quality: 'normal' as const }, crafting_speed: 1, productivity: 50, prototype: 'electromagnetic-plant'},
         ]});
-        it('round trips through editing, save, reload and export with the endpoint type intact', () => {
+        it('round trips through save, reload and export with the endpoint type intact', () => {
             const form = configToFormData(direct);
             expect(formDataToConfig(form)).toEqual(direct);
             expect(formDataToConfig(readSavedConfig(serializeConfig(form))!)).toEqual(direct);
             expect(ConfigSchema.parse(formDataToConfig(form))).toEqual(direct);
-            expect(removeChest(form, 0).machines[0].result_target).toEqual({type: 'machine', id: 2});
-            expect(reorderMachines(form, 0, 1).machines[1].result_target).toEqual({type: 'machine', id: 1});
-            expect(removeMachine(form, 1).machines[0].result_target).toEqual({type: 'machine', id: 0});
         });
     });
 });

@@ -611,7 +611,7 @@ export function EnableControlFormContent({
     );
 }
 
-// ---- Modal wrapper (used by InsertersForm, DrillsForm etc.) ----
+// ---- Modal wrapper ----
 
 function EnableControlModalContent({
     onClose,

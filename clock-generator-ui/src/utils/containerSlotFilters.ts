@@ -39,35 +39,6 @@ export function filtersInside(filters: readonly SlotFilterFormData[], count: num
     return filters.filter(filter => Number.isInteger(filter.slot) && filter.slot >= 1 && filter.slot <= count && (filter.blocked || filter.item !== null));
 }
 
-/** The filters without the blocked slots past the last of `count`, which a smaller inventory leaves out. A filter with an item stays, for the user to remove. */
-export function withoutBlockedPast(filters: SlotFilterFormData[], count: number): SlotFilterFormData[] {
-    return filters.filter(filter => !filter.blocked || filter.slot <= count);
-}
-
-/** `filters` with those of `added` whose slot has no filter yet */
-export function withSlotFilters(filters: SlotFilterFormData[] | undefined, added: readonly SlotFilterFormData[]): SlotFilterFormData[] | undefined {
-    const own = new Set(filters?.map(filter => filter.slot));
-    const free = added.filter(filter => !own.has(filter.slot));
-    return free.length > 0 ? [...filters ?? [], ...free].sort((a, b) => a.slot - b.slot) : filters;
-}
-
-/**
- * The slot filters of a wagon that goes from `from` to `to` slots. A wagon whose last slot is blocked ends in blocked slots,
- * as one limited with the red bar does: new slots without a filter of their own are blocked like that slot, and blocked
- * slots past a smaller wagon's last one go, as they come back when it grows again. Any other wagon keeps its filters as they are.
- */
-export function resizedSlotFilters(filters: SlotFilterFormData[], from: number, to: number): SlotFilterFormData[] {
-    const blockAt = (rows: SlotFilterFormData[], slot: number) => rows.find(filter => filter.slot === slot && filter.blocked);
-    const last = blockAt(filters, from);
-    let resized = filters;
-    if (last && to > from) {
-        const own = new Set(filtersInside(filters, to).map(filter => filter.slot));
-        const added = slotRange(from + 1, to).filter(slot => !own.has(slot));
-        resized = [...paintSlotFilters(filters, added, null), ...added.map(slot => ({ ...last, slot }))].sort((a, b) => a.slot - b.slot);
-    }
-    return blockAt(resized, to) ? withoutBlockedPast(resized, to) : resized;
-}
-
 /** The slots of an inventory: filtered to an item, blocked, and free (unfiltered, taking any item); slots past its last are not counted */
 interface SlotCounts { filtered: number; blocked: number; free: number }
 

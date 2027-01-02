@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Box, Button, ButtonBase, Popover, ToggleButton, ToggleButtonGroup, Typography, useMediaQuery, useTheme } from '@mui/material';
-import type { BuildView } from '@/components/BuildPanel';
+import type { BuildView } from '@/utils/buildView';
 import { useConfigurationActions, useConfigurationState } from '@/features/configuration';
 import { useGameNames } from '@/hooks/useGameNames';
 import { POPOVER_MS } from '@/theme/tokens';

@@ -4,7 +4,7 @@ import { AppDialog } from '@/controls/AppDialog';
 import type { BlueprintCopyFailure } from '../hooks/useCopyBlueprint';
 import { useGameNames } from '../hooks/useGameNames';
 import { ELEMENT_IDS } from '../utils/firstProblem';
-import { EMPTY_START_ATTRIBUTE, SETPOINT_HEADING_ID } from '../utils/introCard';
+import { EMPTY_START_ATTRIBUTE } from '../utils/introCard';
 import { generatedForText, madeAtText } from '../utils/resultsStaleness';
 import { sentenceStart } from '../utils/entityLabel';
 
@@ -28,7 +28,6 @@ export function ManualBlueprintDialog({ failure, onClose }: { failure: Blueprint
                 const fallback = [
                     document.getElementById(ELEMENT_IDS.targetItem),
                     document.querySelector(`[${EMPTY_START_ATTRIBUTE}]`),
-                    document.getElementById(SETPOINT_HEADING_ID),
                 ].find(usable);
                 if (fallback) fallback.focus();
             }

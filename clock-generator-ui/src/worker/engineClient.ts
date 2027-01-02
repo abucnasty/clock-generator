@@ -94,7 +94,6 @@ const CORE_QUERIES: ReadonlySet<EngineQuery['kind']> = new Set([
     'layout-paste',
     'layout-setpoint-limits',
     'machine-target-rates',
-    'repeated-unit-conversion',
     'timeline-recording',
 ]);
 

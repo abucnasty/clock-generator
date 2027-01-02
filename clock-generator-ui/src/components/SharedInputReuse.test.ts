@@ -19,7 +19,6 @@ it.each(['QuestionCard'])('%s uses the shared immediate item suggestions', async
 });
 
 it('chooses the research profile with the shared profile select', async () => {
-    expect(await source('BuildResearchLine')).toMatch(/<ResearchProfileSelect\b/);
     expect(await source('ResearchProfilesDialog')).toMatch(/<ResearchProfileSelect\b/);
 });
 
@@ -31,8 +30,7 @@ it.each(['FilterSlotSelector', 'ChestFilterSlotSelector', 'ContainerFilterGrid']
     expect(await source(file)).toMatch(/<FilterSlotTrigger\b/);
 });
 
-it.each(['LaneFactFields', 'ConditionRow', 'StatusConditionRow', 'PickupTypeSelect', 'NearLaneSelect', 'SetpointForm',
-    'timing/TimingResults'])('%s uses the shared dropdown for its compact choices', async file => {
+it.each(['LaneFactFields', 'ConditionRow', 'StatusConditionRow', 'timing/TimingResults'])('%s uses the shared dropdown for its compact choices', async file => {
     expect(await source(file)).toMatch(/<SelectField\b/);
 });
 
@@ -40,8 +38,8 @@ describe('the lint configuration', () => {
     const IMPORTS = '@typescript-eslint/no-restricted-imports';
     const SYNTAX = 'no-restricted-syntax';
     const RAW_INPUT = 'standard/raw-input';
-    const SHARED = 'Use SelectField for a choice, NumberField for a number, ItemPickerField for an item, fluid or recipe, '
-        + 'EntitySelector for an entity and QualityField for a quality.';
+    const SHARED = 'Use SelectField for a choice, NumberField for a number, ItemPickerField for an item, fluid or recipe '
+        + 'and QualityField for a quality.';
     const LISTED = 'raw_input_owners in eslint.config.js';
     const NEW = 'src/components/NewPanel.tsx';
     const TEXT_OWNER = 'src/components/ManualBlueprintDialog.tsx';
@@ -75,8 +73,7 @@ describe('the lint configuration', () => {
     it.each([
         ...['QuestionCard', 'QuestionsPanel']
             .map(file => ({ file, forbidden: NO_FIELD_OF_ITS_OWN })),
-        ...['LaneFactFields', 'ConditionRow', 'StatusConditionRow', 'PickupTypeSelect', 'NearLaneSelect', 'SetpointForm',
-            'timing/TimingResults'].map(file => ({ file, forbidden: NO_DROPDOWN_OF_ITS_OWN })),
+        ...['LaneFactFields', 'ConditionRow', 'StatusConditionRow', 'timing/TimingResults'].map(file => ({ file, forbidden: NO_DROPDOWN_OF_ITS_OWN })),
     ])('forbids $file an input of its own', async ({ file, forbidden }) => {
         const path = onlyMatch(file).replace(/^\.\.\//, 'src/').replace(/^\.\//, 'src/components/');
         const names = forbidden.filter(name => name !== '<input>');

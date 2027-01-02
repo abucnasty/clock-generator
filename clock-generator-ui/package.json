@@ -26,9 +26,6 @@
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@dagrejs/dagre": "^3.1.5",
-    "@dnd-kit/core": "^6.3.1",
-    "@dnd-kit/sortable": "^10.0.0",
-    "@dnd-kit/utilities": "^3.2.2",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@fontsource/titillium-web": "^5.3.1",

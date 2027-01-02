@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SETPOINT_HEADING_ID } from '../utils/introCard';
+import { EMPTY_START_ATTRIBUTE } from '../utils/introCard';
 import { ManualBlueprintDialog } from './ManualBlueprintDialog';
 
-let trigger: HTMLElement, toggle: HTMLElement, heading: HTMLElement;
+let trigger: HTMLElement, toggle: HTMLElement, fallback_start: HTMLElement;
 /** Opens the dialog from what has focus, spoils what it hands focus back to, closes it and lets its recovery run */
 async function close(spoil: () => void = () => {}) {
     const { unmount } = render(<ManualBlueprintDialog failure={{ blueprint_string: '0actual-snapshot', rate_warning: null, stale_for: null, running: false }} onClose={vi.fn()} />);
@@ -16,12 +16,12 @@ async function close(spoil: () => void = () => {}) {
 beforeEach(() => {
     // a browser computes the initial visibility as visible; happy-dom leaves it empty unless it is set
     document.documentElement.style.visibility = 'visible';
-    document.body.innerHTML = `<h2 id="${SETPOINT_HEADING_ID}" tabindex="-1">Target output</h2>
+    document.body.innerHTML = `<button ${EMPTY_START_ATTRIBUTE}>Start with a blueprint</button>
         <div data-focus-fallback><button aria-pressed="true">Generate</button><button aria-pressed="false">Check only</button></div>
         <button>Copy blueprint</button>`;
     trigger = screen.getByRole('button', { name: 'Copy blueprint' });
     toggle = screen.getByRole('button', { name: 'Generate' });
-    heading = screen.getByRole('heading', { name: 'Target output' });
+    fallback_start = screen.getByRole('button', { name: 'Start with a blueprint' });
 });
 
 describe('returning focus after closing the manual blueprint dialog', () => {
@@ -42,7 +42,7 @@ describe('returning focus after closing the manual blueprint dialog', () => {
             when: 'the selected toggle is disabled',
             arrange: () => toggle.setAttribute('disabled', ''),
             spoil: () => {},
-            focused: () => heading,
+            focused: () => fallback_start,
         },
         {
             when: 'another dialog is opening',

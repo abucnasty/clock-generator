@@ -3,7 +3,6 @@ import type { ConfigFormData } from '../utils/configForm/formData';
 import { isInOtherDialog, isTextField, isUndoShortcut } from '../utils/undoKeys';
 import {
     createUndoEntry,
-    describeConfigEdit,
     sameForm,
     undoMessageInput,
     undoOutcome,
@@ -78,7 +77,6 @@ export function useUndo(
     const counter_ref = useRef(0);
     const observed_ref = useRef({ config, isLoaded: is_loaded, buildId: build_id });
     const undone_form_ref = useRef<ConfigFormData | null>(null);
-    const typing_ref = useRef<{ id: number; field: Element; key: string; at: number } | null>(null);
     // the message showing the entry, and where focus goes from it
     const message_id_ref = useRef<number | null>(null);
     const return_ref = useRef<ReturnFocus | null>(null);
@@ -92,7 +90,6 @@ export function useUndo(
         const retire = (accepted: boolean) => {
             const previous = entry_ref.current;
             entry_ref.current = null;
-            typing_ref.current = null;
             if (message_id_ref.current !== null) dismiss(message_id_ref.current);
             message_id_ref.current = null;
             if (!accepted) previous?.onExpire?.();
@@ -180,7 +177,6 @@ export function useUndo(
             const current = entry_ref.current;
             if (!current?.snapshot) return false;
             const next: ActiveEntry = { ...current, id: ++counter_ref.current, message: `${current.message} ${notice}` };
-            if (typing_ref.current?.id === current.id) typing_ref.current = { ...typing_ref.current, id: next.id };
             entry_ref.current = next;
             const record = return_ref.current ?? { offered_from: null, next: null, restored_label: null, undone: false };
             const message_id = notify(undoMessageInput(next, {
@@ -227,7 +223,6 @@ export function useUndo(
                 return;
             }
             settle(current);
-            typing_ref.current = null;
             return;
         }
         if (build_id !== previous.buildId || !previous.isLoaded || !is_loaded) {
@@ -235,27 +230,9 @@ export function useUndo(
             return;
         }
         if (sameForm(config, previous.config)) return;
-        // a build saved as its entities has its own Undo and Redo, a step at a time
-        if (before !== undefined && layout !== undefined) {
-            withdrawUndo();
-            return;
-        }
-
-        const description = describeConfigEdit(previous.config, config);
-        const field = document.activeElement;
-        const at = Date.now();
-        const typing = typing_ref.current;
-        if (current && typing?.id === current.id && typing.field === field && typing.key === description.key && at - typing.at < 900 && isTextField(field)) {
-            typing.at = at;
-            return;
-        }
-        offerUndo(description.message, { snapshot: previous.config });
-        const offered = entry_ref.current;
-        if (offered) {
-            settle(offered);
-            typing_ref.current = field && isTextField(field) ? { id: offered.id, field, key: description.key, at } : null;
-        }
-    }, [config, is_loaded, build_id, offerUndo, withdrawUndo]);
+        // A build saved as its entities has its own step-by-step Undo and Redo, so any direct edit withdraws a whole-build Undo offer.
+        withdrawUndo();
+    }, [config, is_loaded, build_id, withdrawUndo]);
 
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {

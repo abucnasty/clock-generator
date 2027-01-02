@@ -7,13 +7,12 @@ import type { CraftingMachineData } from '../worker/types';
 import { machine } from '../test/fixtures';
 import { cableLayout } from '../test/layoutBuild';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
-import { patchMachine } from '@/features/configuration/editor';
 import type { MachineFormData } from './configForm/formData';
 import { layoutForm } from './configForm/layoutForm';
 import machinePickerGroups from '../data/machinePickerGroups.json';
 import itemPickerGroups from '../data/itemPickerGroups.json';
 import { withBurnerFuels } from '../worker/burnerFuels';
-import { burnsFuel, craftingMachineOf, craftingSpeedHint, fuelsOf, machineChoicePatch, machineForRecipeOf, machineIconText, MACHINE_QUALITIES, MACHINE_QUALITY_HELP, machineSpeedAtQuality, machineSpeedText, recipeNotMadeText, recipePatch, recipesOfMachine } from './machinePrototype';
+import { burnsFuel, craftingMachineOf, fuelsOf, machineChoicePatch, machineForRecipeOf, MACHINE_QUALITIES, machineSpeedAtQuality, machineSpeedText, recipeNotMadeText, recipePatch, recipesOfMachine } from './machinePrototype';
 
 const data: CraftingMachineData = {
     machines: withBurnerFuels(Object.values(factorioData.crafting_machine), factorioData.item_prototype),
@@ -59,20 +58,6 @@ describe('a machine row and its machine', () => {
         expect(recipesOfMachine(plant, ['lithium', 'lithium-plate', 'iron-gear-wheel'], data)).toEqual(['lithium']);
         expect(recipesOfMachine(craftingMachineOf(data, 'recycler')!, ['iron-gear-wheel', recycling], data)).toEqual([recycling]);
     });
-
-    it("names the machine, its quality and its source on the row icon", () => {
-        expect(machineIconText(row({ prototype: 'cryogenic-plant', quality: 'legendary', _prototype_source: 'blueprint' }), name))
-            .toBe('Cryogenic plant (Legendary), from the blueprint');
-        expect(machineIconText(row({ prototype: 'cryogenic-plant', _prototype_source: 'hand' }), name)).toBe('Cryogenic plant, chosen by hand');
-        expect(machineIconText(row({ prototype: 'cryogenic-plant', _prototype_source: 'recipe' }), name)).toBe('Cryogenic plant, picked for its recipe');
-        expect(machineIconText(row({ prototype: 'cryogenic-plant' }), name)).toBe('Cryogenic plant, from the build');
-        expect(machineIconText(row({ prototype: 'cryogenic-plant', _prototype_source: 'blueprint' }), name)).toBe('Cryogenic plant, from the blueprint');
-        expect(machineIconText(row({}), name)).toBe('No machine set: simulated as an assembling machine');
-    });
-
-    it('says that quality changes neither typed number, and what the generator reads it for', () => {
-        expect(MACHINE_QUALITY_HELP).toMatch(/does not change the Crafting Speed or Productivity you typed.*looks for an exact speed/);
-    });
 });
 
 describe('where a machine came from', () => {
@@ -95,15 +80,6 @@ describe('where a machine came from', () => {
         const form = layoutForm(stored, { ...base, status: 'ready', config: imported });
         expect(form.machines.map(machine => machine._prototype_source)).toEqual(['blueprint', undefined]);
     });
-
-    it('is by hand once chosen, and goes with the machine', () => {
-        const form = configToFormData(imported, 'sample');
-        const chosen = patchMachine(form, 1, { prototype: 'cryogenic-plant', _prototype_source: 'hand' });
-        expect(chosen.machines[1]).toMatchObject({ prototype: 'cryogenic-plant', _prototype_source: 'hand' });
-        const cleared = patchMachine(chosen, 1, { prototype: undefined, _prototype_source: undefined });
-        expect(cleared.machines[1]).not.toHaveProperty('prototype');
-        expect(cleared.machines[1]).not.toHaveProperty('_prototype_source');
-    });
 });
 
 describe("a machine's crafting speed", () => {
@@ -121,18 +97,6 @@ describe("a machine's crafting speed", () => {
         expect(machineSpeedText(plant, undefined)).toBe('Crafting speed 2×');
         expect(machineSpeedText(plant, 'normal')).toBe('Crafting speed 2×');
         expect(machineSpeedText(plant, 'legendary')).toBe('Crafting speed 5× at Legendary (2× base)');
-    });
-
-    it('is hinted under the field as the machine alone, with modules and beacons said to change it', () => {
-        const hint = (fields: Partial<MachineFormData>) => craftingSpeedHint(row(fields), data, name);
-        expect(hint({ prototype: 'electric-furnace' })).toBe('Electric furnace: 2× before modules and beacons, which change it. The clock uses the speed in this field.');
-        expect(hint({ prototype: 'electric-furnace', quality: 'legendary' }))
-            .toBe('Electric furnace (Legendary): 5× before modules and beacons, which change it. The clock uses the speed in this field.');
-        expect(hint({ prototype: 'assembling-machine-3', quality: 'rare' })).toMatch(/^Assembling machine 3 \(Rare\): 2× before/);
-        // no machine, or one the data does not hold (a mod's): no number to give
-        for (const prototype of [undefined, 'modded-machine']) {
-            expect(hint({ prototype })).toBe("Modules, beacons and the machine's quality change a machine's speed. The clock uses the speed in this field.");
-        }
     });
 });
 
@@ -182,13 +146,12 @@ describe('the speed hint on the samples', () => {
         return (config.machines ?? []).filter(machine => machine.prototype !== undefined).map(machine => ({ where: `${file} machine ${machine.id}`, ...machine }));
     });
 
-    it('names a machine of the data in every row that has one, and gives its speed alone at the quality', () => {
+    it('names a machine of the data in every row that has one, and its speed alone is at most the sample crafting speed', () => {
         expect(rows.length).toBeGreaterThan(100);
         for (const sample of rows) {
             const machine = craftingMachineOf(data, sample.prototype)!;
             expect(machine, sample.where).toBeDefined();
             const alone = machineSpeedAtQuality(machine, sample.quality);
-            expect(craftingSpeedHint(sample, data, name), sample.where).toContain(`: ${alone}× before modules and beacons`);
             // what Sidecar exports counts modules and beacons on top of the machine: never below it in the samples
             expect(sample.crafting_speed, sample.where).toBeGreaterThanOrEqual(alone);
         }

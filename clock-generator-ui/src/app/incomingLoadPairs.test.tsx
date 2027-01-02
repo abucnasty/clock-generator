@@ -14,8 +14,8 @@ import { page_local } from '@/hooks/browserStorage';
 import { useIncomingBuildLoad } from '@/hooks/useIncomingBuildLoad';
 import { core_assets } from '@/test/coreWasm';
 import { cableLayout, seedLayoutBuilds } from '@/test/layoutBuild';
+import { isEmptyLayout } from '@/features/configuration/build/savedBuild';
 import { buildKey, LIBRARY_KEY, LOAD_OTHER_TAB_LABEL } from '@/utils/buildLibrary';
-import { isBlankBuild } from '@/utils/introCard';
 import { emptyLayoutForm, rowsWaitOf } from '@/utils/configForm/layoutForm';
 import type { EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 import { page_builds } from './pageBuilds';
@@ -150,7 +150,7 @@ function OwnersHarness({ onHandle }: { onHandle: (handle: HarnessHandle) => void
     const incoming_load = useIncomingBuildLoad();
     const emptyLayout = useCallback(() => emptyLayoutForm(startingResearch()), []);
     const open = useConfigForm(page_builds, incoming_load.begin, emptyLayout);
-    const { config, replaceConfig: setConfig, resetConfig, is_loaded, load_notice, library, layout, captureBuildMutation } = open;
+    const { config, replaceConfig: setConfig, resetConfig, is_loaded, load_notice, library, captureBuildMutation } = open;
     const runs_ref = useRef<string[]>([]);
     const clear_count_ref = useRef(0);
     const itemLabel = useCallback((id: string | { name: string }) => (typeof id === 'string' ? id : id.name), []);
@@ -166,8 +166,7 @@ function OwnersHarness({ onHandle }: { onHandle: (handle: HarnessHandle) => void
         openIncomingBuild,
     } = useBuildEntryWiring({
         config,
-        is_layout: layout !== null,
-        blank_build: layout === null && isBlankBuild(config),
+        blank_build: isEmptyLayout(config),
         is_config_loaded: is_loaded,
         is_initialized: is_loaded,
         library,

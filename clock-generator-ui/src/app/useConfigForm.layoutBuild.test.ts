@@ -202,12 +202,8 @@ it('says so when no answer comes, and still takes a late answer for the same bui
     expect(layoutOf(page).read?.kind).toBe('read');
 });
 
-it('changes the build and not its rows alone', async () => {
+it('keeps overrides in the build and its undo history', async () => {
     const page = await open();
-    const { build } = layoutOf(page);
-    act(() => page.result.current.patchMachine(1, { crafting_speed: 3 } as never));
-    expect(layoutOf(page).build).toBe(build);
-    expect(speed(page)).not.toBe(3);
     act(() => page.result.current.updateOverrides('search_for_fewer_wake_ups', true));
     await settle();
     expect(layoutOf(page)).toMatchObject({ can_undo: true, build: { advanced: { search_for_fewer_wake_ups: true } } });

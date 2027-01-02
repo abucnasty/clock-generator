@@ -1,30 +1,9 @@
 import { qualityLabel } from './machinePrototype';
 import type { ItemRef } from 'clock-generator/light';
-import type { CheckedRepeatedUnitConversion } from '../worker/types';
-import type { Config } from 'clock-generator/browser';
 import type { InserterFormData } from './configForm/formData';
 import { effectiveInserterStackSize } from './inserterMetadata';
 import { usesAutomaticFilters, usesBlacklist } from './inserterFilters';
 import { entityListLabel, nameInSentence } from './entityLabel';
-
-/** What a player calls a chest of each type in the paste preview, singular and plural */
-const CHEST_KINDS: Record<string, [string, string]> = {
-    'buffer-chest': ['chest', 'chests'],
-    'infinity-chest': ['infinity chest', 'infinity chests'],
-    car: ['car', 'cars'],
-    tank: ['tank', 'tanks'],
-    'cargo-wagon': ['cargo wagon', 'cargo wagons'],
-    'rocket-silo': ['rocket silo', 'rocket silos'],
-};
-
-const own = (value: object, key: string) => Object.prototype.hasOwnProperty.call(value, key);
-
-/** The name of one chest's type, "car"; a chest without a type (an older export) is a chest */
-function chestKindName(type: string | undefined): string {
-    return type !== undefined && own(CHEST_KINDS, type) ? CHEST_KINDS[type][0] : 'chest';
-}
-
-const withArticle = (name: string) => `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
 
 /** "a", "a and b", "a, b and c" */
 function joinAnd(parts: readonly string[]): string {
@@ -82,36 +61,4 @@ export function inserterDetailLines(inserters: readonly DetailedInserter[], item
     });
     return [...groups.values()].map(({ ids, sample }) =>
         `${entityListLabel('inserter', ids, idsText)}: ${inserterDescription(sample, itemLabel, ids.length > 1)}.`);
-}
-
-/** The refusal the box gives for an export that holds several copies, what the conversion check answered */
-type UnavailableConversion = Pick<Extract<CheckedRepeatedUnitConversion, { kind: 'unavailable' }>, 'stage' | 'reason' | 'repeatedGroups'>;
-
-const withoutWindowCycle = (text: string) => text.trim().replace(/\.$/, '');
-
-/** Why the copies cannot be split, as the end of "They can't be split into copies yet ...": the clause, or null for the groups that only look alike */
-function cannotSplitBecause(checked: UnavailableConversion, config: Config): string | null {
-    const { code, message } = checked.reason;
-    if (checked.stage === 'check') return `because one copy would not pass Check (${withoutWindowCycle(message)})`;
-    if (code === 'nonuniform-units' || code === 'candidate-still-repeated') return null;
-    const into = config.drills?.configs.find(drill => drill.target.type === 'chest');
-    if (code === 'unsupported-boundary' && into) {
-        const chest = config.chests?.find(row => row.id === into.target.id);
-        return `because a drill drops into ${withArticle(chestKindName(chest?.type))}`;
-    }
-    return `because ${nameInSentence(withoutWindowCycle(message))}`;
-}
-
-/** The title of the box, and of the Build check note, for a build of several copies that is clocked as one build */
-export const IMPORTED_AS_ONE_BUILD = 'Imported as one build';
-
-/** The two paragraphs of the "Imported as one unit" box; the box shows only for an export of several copies */
-export function importedAsOneUnitText(checked: UnavailableConversion, config: Config): { what: string; next: string } {
-    const because = cannotSplitBecause(checked, config);
-    return {
-        what: because === null
-            ? `This blueprint holds ${checked.repeatedGroups} groups that look alike. We couldn't prove they are identical, so it comes in as one build.`
-            : `This blueprint holds ${checked.repeatedGroups} identical copies of a build. They can't be split into copies yet ${because}, so it comes in as one build.`,
-        next: `It is clocked as one build. For fewer entities to calculate, select one complete group in Factorio, paste a blueprint of it, and set Copies to ${checked.repeatedGroups}.`,
-    };
 }

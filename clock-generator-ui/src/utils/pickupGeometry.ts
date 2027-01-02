@@ -18,15 +18,10 @@ export function pickupTypeOf(source: Source): PickupType | 'underground' | 'unve
 type OutOfScopePickup = 'splitter' | 'side-loaded';
 
 /** How an out-of-scope pickup is named, and what makes it one */
-export const OUT_OF_SCOPE_PICKUPS: Readonly<Record<OutOfScopePickup, { label: string; detail: string }>> = {
+const OUT_OF_SCOPE_PICKUPS: Readonly<Record<OutOfScopePickup, { label: string; detail: string }>> = {
     'splitter': { label: 'splitter', detail: 'Its pickup tile is a splitter.' },
     'side-loaded': { label: 'side-loaded belt', detail: 'Another belt side-loads onto its pickup tile.' },
 };
-
-/** Why no update of Sidecar or recapture makes an out-of-scope pickup supported, and what to build instead */
-export const OUT_OF_SCOPE_PICKUP_SCOPE = 'Splitters and side-loaded belt tiles are out of scope.'
-    + ' Use a supported straight belt, bend or underground pickup.'
-    + ' Rebuild the pickup as one of these, then paste the blueprint again.';
 
 /**
  * The out-of-scope pickup an imported capture records, or null. Only the reasons that the engine refuses as out of
@@ -54,7 +49,7 @@ export const isFrontPickup = (source: Source) => source.type === 'belt' && picku
 const PICKUP_FIELDS = ['pickup_length', 'pickup_layout', 'near_lane', 'pickup_lane_lines', 'pickup_capture'] as const;
 
 /** The source with its pickup kept beside it, before a front pickup changes more of it than its type */
-export function rememberingPickup(source: Source): Source {
+function rememberingPickup(source: Source): Source {
     if (source._before_front) return source;
     const before = Object.fromEntries(PICKUP_FIELDS.filter(key => source[key] !== undefined).map(key => [key, source[key]]));
     return { ...source, _before_front: before };
@@ -100,20 +95,4 @@ export function withDefaultPickupType(source: Source, belt_listed = false): Sour
         return { ...source, pickup_length: length, near_lane: 1, pickup_lane_lines: [1, 2] };
     }
     return source.pickup_length === undefined ? { ...source, pickup_length: length } : source;
-}
-
-export interface PickupBuild {
-    inserters: readonly { id?: number; source: { type: string; id?: number; pickup_length?: number; pickup_layout?: BeltPickupLayout; pickup_capture?: Source['pickup_capture'] } }[];
-}
-
-export function pickupGeometryOf(build: PickupBuild) {
-    const inputs = build.inserters.map((inserter, index) => ({ id: inserter.id ?? index + 1, source: inserter.source }))
-        .filter(inserter => inserter.source.type === 'belt');
-    const unverified = inputs.filter(inserter => isUnverified(inserter.source.pickup_capture)).map(i => i.id);
-    // Out of scope: a subset of the unverified pickups, which no recapture makes supported
-    const unsupported = inputs.filter(inserter => unsupportedPickupOf(inserter.source) !== null).map(i => i.id);
-    const missing = inputs.filter(({source}) => source.pickup_layout
-        ? source.pickup_length !== pickupLengthForLayout(source.pickup_layout)
-        : source.pickup_length !== 1).map(i => i.id);
-    return { total: inputs.length, known: inputs.filter(i => !missing.includes(i.id) && !unverified.includes(i.id)).length, missing, unverified, unsupported };
 }

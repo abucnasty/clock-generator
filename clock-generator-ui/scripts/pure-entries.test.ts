@@ -27,9 +27,9 @@ async function buildError(graph: Record<string, string[]>) {
   try { end.call(context as unknown as Rollup.PluginContext) } catch (error) { return (error as Error).message }
 }
 
-it('checks and opens the same four files', async () => {
+it('checks and opens the same three files', async () => {
   const actual = await vi.importActual<{ default: typeof pure_entries }>('./pure-entries.json')
-  const files = ['features/configuration/build/savedBuild.ts', 'features/configuration/editor/index.ts', both, 'features/results/storage/keptResults.ts']
+  const files = ['features/configuration/build/savedBuild.ts', both, 'features/results/storage/keptResults.ts']
   expect(actual.default).toEqual({ checked: files, direct_import: files })
 })
 

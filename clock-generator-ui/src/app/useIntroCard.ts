@@ -29,5 +29,5 @@ export function useIntroCard(blank: boolean, build_id: string) {
     const afterReset = useCallback(() => setBuiltByHandId(null), []);
 
     const built_by_hand = built_by_hand_id === build_id;
-    return { visible: shouldShowIntro({ dismissed, built_by_hand, forced, blank }), builtByHand: built_by_hand, dismiss, buildByHand, close, show, afterReset };
+    return { visible: shouldShowIntro({ dismissed, built_by_hand, forced, blank }), dismiss, buildByHand, close, show, afterReset };
 }

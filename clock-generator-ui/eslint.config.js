@@ -101,7 +101,7 @@ const layoutModelRule = {
   },
 }
 
-const use_shared_input = 'Use SelectField for a choice, NumberField for a number, ItemPickerField for an item, fluid or recipe, EntitySelector for an entity and QualityField for a quality.'
+const use_shared_input = 'Use SelectField for a choice, NumberField for a number, ItemPickerField for an item, fluid or recipe and QualityField for a quality.'
 const native_input_message = `Do not build a native input, select or textarea. ${use_shared_input}`
 
 // A file may give a raw input or a helper any name, and a selector cannot follow a name to its import. This rule can, within one file.
@@ -257,7 +257,6 @@ const raw_input_owners = {
   'src/controls/ItemPickerField.tsx': { mui: ['OutlinedInput'] },
   'src/controls/FilterItemPicker.tsx': { mui: ['TextField'] },
   'src/controls/SetpointRateField.tsx': { mui: ['TextField'] },
-  'src/components/EntitySelector.tsx': { mui: ['Autocomplete', 'TextField'] },
   // the hidden file input of the import
   'src/features/import/ConfigImportExport.tsx': { file_input: true },
   // a name or a blueprint string
@@ -268,9 +267,6 @@ const raw_input_owners = {
   'src/features/results/copy/BlueprintOutput.tsx': free_text,
   // menus of actions, not of choices
   'src/features/configuration/library/BuildSwitcher.tsx': action_menu,
-  'src/features/configuration/list/AddRow.tsx': action_menu,
-  'src/features/configuration/list/RowActionsMenu.tsx': action_menu,
-  'src/features/generation/check/MissingInserterAlert.tsx': action_menu,
   'src/features/import/ConfigImportExportMenu.tsx': action_menu,
 }
 
@@ -538,16 +534,6 @@ const config = defineConfig([
         'error',
         ...baseNamingRules(),
         { selector: 'typeProperty', filter: { regex: '^_(uuid|prototype_source|chest_settings|ground_inserters|marker|before_front|layout)$', match: true }, format: null },
-      ],
-    },
-  },
-  {
-    files: ['src/features/configuration/list/EntityRow.tsx', 'src/features/configuration/list/EntityRow.test.tsx'],
-    rules: {
-      '@typescript-eslint/naming-convention': [
-        'error',
-        ...baseNamingRules({ isTsx: true }),
-        { selector: 'typeProperty', filter: { regex: '^_uuid$', match: true }, format: null },
       ],
     },
   },

@@ -11,7 +11,7 @@ export function beltLaneLabel(belt: number, lane: number): string {
 }
 
 /** Consecutive runs, including those inside a split list: "2, 5–7". */
-export function idList(ids: readonly number[]): string {
+function idList(ids: readonly number[]): string {
     const sorted = [...new Set(ids)].sort((a, b) => a - b);
     const parts: string[] = [];
     for (let i = 0; i < sorted.length; i++) {
@@ -22,7 +22,7 @@ export function idList(ids: readonly number[]): string {
     return parts.join(', ');
 }
 
-export const PLURAL_LABELS: Record<LabelKind, string> = {
+const PLURAL_LABELS: Record<LabelKind, string> = {
     machine: 'Machines', inserter: 'Inserters', belt: 'Belts', chest: 'Chests', drill: 'Drills',
 };
 
@@ -63,11 +63,6 @@ export function machineInSentence(id: number | string, machines: readonly Machin
 /** A sentence's first letter upper case: "The biochamber ..." */
 export function sentenceStart(text: string): string {
     return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-/** Where a row's Entity details button goes: `EntitySettings` puts it there, next to the row's other actions */
-export function settingsSlotId(kind: LabelKind, id: number): string {
-    return `settings-actions-${kind}-${id}`;
 }
 
 /**

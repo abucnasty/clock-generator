@@ -342,8 +342,8 @@ function withoutDestroyedFluidSetpoint(config: unknown): unknown {
 
 function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
     if (isLayoutQuery(asked)) return answerLayoutQuery(asked, clock_generator, game_data);
-    // an imported or saved config, and the conversion of repeated units, are of the form's own state, which keeps the name that the setpoint was given
-    const query = 'config' in asked && !['saved-config', 'config-file', 'repeated-unit-conversion'].includes(asked.kind)
+    // an imported or saved config is of the form's own state, which keeps the name that the setpoint was given
+    const query = 'config' in asked && !['saved-config', 'config-file'].includes(asked.kind)
         ? { ...asked, config: engineBuildOf(asked.config as Config) } : asked;
     switch (query.kind) {
         case 'timeline-recording':
@@ -418,8 +418,6 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             };
         case 'region-orbits':
             return clock_generator.regionOrbitsOfConfig(query.config);
-        case 'repeated-unit-conversion':
-            return checkRepeatedUnitConversion(query.config);
         case 'lane-roles':
             return laneRolesAnswer(query.config, clock_generator.laneFactsOfConfig(query.config),
                 query.config.setpoint.item ? clock_generator.byProductRuleOf(query.config, query.config.setpoint.item) : undefined,
@@ -428,10 +426,6 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             return savedConfig(query.config);
         case 'config-file':
             return configFile(query.config);
-        case 'apply-research':
-            return clock_generator.applyResearch(query.build, query.base, query.choice, game_data);
-        case 'research-differences':
-            return clock_generator.researchDifferences(query.build, game_data);
     }
 }
 

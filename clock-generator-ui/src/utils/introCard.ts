@@ -1,11 +1,4 @@
-import type { ConfigFormData } from './configForm/formData';
 import { ELEMENT_IDS } from './firstProblem';
-
-/**
- * The Target Output heading, where focus goes on a form build when what held it leaves the page.
- * Focusable by script only (tabIndex -1).
- */
-export const SETPOINT_HEADING_ID = 'setpoint-heading';
 
 /** Marks the first useful place on an empty Layout build (first machine button on wide screens, Start with a blueprint on narrow screens). */
 export const EMPTY_START_ATTRIBUTE = 'data-empty-start';
@@ -19,15 +12,13 @@ function canFocus(element: Element | null): element is HTMLElement {
 
 /**
  * Moves focus after the introduction card leaves the page: to the setpoint item field when present, else to the empty
- * Layout start (first machine on wide screens, Start with a blueprint on narrow screens), else to the form heading,
- * open entity settings, active editor register/table group, skip-to-picture link, or header fallback. False when none
- * is on the page.
+ * Layout start (first machine on wide screens, Start with a blueprint on narrow screens), else to open entity settings,
+ * active editor register/table group, skip-to-picture link, or header fallback. False when none is on the page.
  */
 export function focusAfterIntro(): boolean {
     const candidates: (Element | null)[] = [
         document.getElementById(ELEMENT_IDS.targetItem),
         document.querySelector(`[${EMPTY_START_ATTRIBUTE}]`),
-        document.getElementById(SETPOINT_HEADING_ID),
         document.getElementById(ELEMENT_IDS.layoutSettings),
         document.querySelector('[data-layout-editor] [role="group"] [aria-pressed="true"]'),
         document.querySelector('[data-skip-to-picture]'),
@@ -59,16 +50,6 @@ export function focusAfterIntroIfLost(leaving: Element | null = null): void {
 
 /** Set once the player closes the intro card; read and written in try/catch, since storage can be blocked */
 export const INTRO_STORAGE_KEY = 'clock-generator-intro-dismissed';
-
-/** Nothing entered yet: no target recipe, no machine with a recipe, and no inserters, belts, chests or drills */
-export function isBlankBuild(config: Pick<ConfigFormData, 'setpoint' | 'machines' | 'inserters' | 'belts' | 'chests' | 'drills'>): boolean {
-    return config.setpoint.item === null
-        && config.machines.every((machine) => machine.recipe === null)
-        && config.inserters.length === 0
-        && config.belts.length === 0
-        && config.chests.length === 0
-        && config.drills === undefined;
-}
 
 /**
  * The card shows on a blank build until it is closed (remembered) or the player chose to build by hand (this visit
