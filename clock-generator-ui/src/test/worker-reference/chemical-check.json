@@ -18,38 +18,6 @@
         "items_per_count": 16
       },
       {
-        "entity_id": "inserter:2",
-        "entity_type": "inserter",
-        "entity_number": 2,
-        "item_transfers": [
-          {
-            "item_name": {
-              "name": "chemical-science-pack",
-              "quality": "normal"
-            },
-            "numerator": 2,
-            "denominator": 1
-          }
-        ],
-        "items_per_count": 16
-      },
-      {
-        "entity_id": "inserter:3",
-        "entity_type": "inserter",
-        "entity_number": 3,
-        "item_transfers": [
-          {
-            "item_name": {
-              "name": "chemical-science-pack",
-              "quality": "normal"
-            },
-            "numerator": 2,
-            "denominator": 1
-          }
-        ],
-        "items_per_count": 16
-      },
-      {
         "entity_id": "inserter:4",
         "entity_type": "inserter",
         "entity_number": 4,
@@ -66,9 +34,41 @@
         "items_per_count": 16
       },
       {
-        "entity_id": "inserter:5",
+        "entity_id": "inserter:13",
         "entity_type": "inserter",
-        "entity_number": 5,
+        "entity_number": 13,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "chemical-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 2,
+            "denominator": 1
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:18",
+        "entity_type": "inserter",
+        "entity_number": 18,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "chemical-science-pack",
+              "quality": "normal"
+            },
+            "numerator": 2,
+            "denominator": 1
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:2",
+        "entity_type": "inserter",
+        "entity_number": 2,
         "item_transfers": [
           {
             "item_name": {
@@ -90,53 +90,13 @@
         "items_per_count": 16
       },
       {
-        "entity_id": "inserter:9",
+        "entity_id": "inserter:5",
         "entity_type": "inserter",
-        "entity_number": 9,
+        "entity_number": 5,
         "item_transfers": [
           {
             "item_name": {
               "name": "engine-unit",
-              "quality": "normal"
-            },
-            "numerator": 1,
-            "denominator": 1
-          }
-        ],
-        "items_per_count": 16
-      },
-      {
-        "entity_id": "inserter:13",
-        "entity_type": "inserter",
-        "entity_number": 13,
-        "item_transfers": [
-          {
-            "item_name": {
-              "name": "steel-plate",
-              "quality": "normal"
-            },
-            "numerator": 1,
-            "denominator": 2
-          },
-          {
-            "item_name": {
-              "name": "iron-gear-wheel",
-              "quality": "normal"
-            },
-            "numerator": 1,
-            "denominator": 2
-          }
-        ],
-        "items_per_count": 16
-      },
-      {
-        "entity_id": "inserter:17",
-        "entity_type": "inserter",
-        "entity_number": 17,
-        "item_transfers": [
-          {
-            "item_name": {
-              "name": "pipe",
               "quality": "normal"
             },
             "numerator": 1,
@@ -152,6 +112,46 @@
         "item_transfers": [
           {
             "item_name": {
+              "name": "steel-plate",
+              "quality": "normal"
+            },
+            "numerator": 1,
+            "denominator": 2
+          },
+          {
+            "item_name": {
+              "name": "iron-gear-wheel",
+              "quality": "normal"
+            },
+            "numerator": 1,
+            "denominator": 2
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:9",
+        "entity_type": "inserter",
+        "entity_number": 9,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "pipe",
+              "quality": "normal"
+            },
+            "numerator": 1,
+            "denominator": 1
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:3",
+        "entity_type": "inserter",
+        "entity_number": 3,
+        "item_transfers": [
+          {
+            "item_name": {
               "name": "advanced-circuit",
               "quality": "normal"
             },
@@ -170,9 +170,9 @@
         "items_per_count": 16
       },
       {
-        "entity_id": "inserter:10",
+        "entity_id": "inserter:8",
         "entity_type": "inserter",
-        "entity_number": 10,
+        "entity_number": 8,
         "item_transfers": [
           {
             "item_name": {
@@ -186,9 +186,9 @@
         "items_per_count": 16
       },
       {
-        "entity_id": "inserter:14",
+        "entity_id": "inserter:7",
         "entity_type": "inserter",
-        "entity_number": 14,
+        "entity_number": 7,
         "item_transfers": [
           {
             "item_name": {
@@ -210,9 +210,9 @@
         "items_per_count": 16
       },
       {
-        "entity_id": "inserter:18",
+        "entity_id": "inserter:10",
         "entity_type": "inserter",
-        "entity_number": 18,
+        "entity_number": 10,
         "item_transfers": [
           {
             "item_name": {
@@ -226,9 +226,25 @@
         "items_per_count": 16
       },
       {
-        "entity_id": "inserter:7",
+        "entity_id": "inserter:14",
         "entity_type": "inserter",
-        "entity_number": 7,
+        "entity_number": 14,
+        "item_transfers": [
+          {
+            "item_name": {
+              "name": "engine-unit",
+              "quality": "normal"
+            },
+            "numerator": 1,
+            "denominator": 1
+          }
+        ],
+        "items_per_count": 16
+      },
+      {
+        "entity_id": "inserter:19",
+        "entity_type": "inserter",
+        "entity_number": 19,
         "item_transfers": [
           {
             "item_name": {
@@ -256,7 +272,7 @@
         "item_transfers": [
           {
             "item_name": {
-              "name": "engine-unit",
+              "name": "pipe",
               "quality": "normal"
             },
             "numerator": 1,
@@ -290,13 +306,13 @@
         "items_per_count": 16
       },
       {
-        "entity_id": "inserter:19",
+        "entity_id": "inserter:17",
         "entity_type": "inserter",
-        "entity_number": 19,
+        "entity_number": 17,
         "item_transfers": [
           {
             "item_name": {
-              "name": "pipe",
+              "name": "engine-unit",
               "quality": "normal"
             },
             "numerator": 1,
@@ -306,9 +322,9 @@
         "items_per_count": 16
       },
       {
-        "entity_id": "inserter:8",
+        "entity_id": "inserter:20",
         "entity_type": "inserter",
-        "entity_number": 8,
+        "entity_number": 20,
         "item_transfers": [
           {
             "item_name": {
@@ -336,7 +352,7 @@
         "item_transfers": [
           {
             "item_name": {
-              "name": "engine-unit",
+              "name": "pipe",
               "quality": "normal"
             },
             "numerator": 1,
@@ -365,22 +381,6 @@
             },
             "numerator": 1,
             "denominator": 2
-          }
-        ],
-        "items_per_count": 16
-      },
-      {
-        "entity_id": "inserter:20",
-        "entity_type": "inserter",
-        "entity_number": 20,
-        "item_transfers": [
-          {
-            "item_name": {
-              "name": "pipe",
-              "quality": "normal"
-            },
-            "numerator": 1,
-            "denominator": 1
           }
         ],
         "items_per_count": 16

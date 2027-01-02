@@ -1,4 +1,4 @@
-import { ChestType, ORDINARY_MODEL_VERSION, ItemSet, itemRef as fixtureItem, researchTemplateOf as templateOf, Option, tightenSelectedTaskOf, type TightenSelectedInput } from 'clock-generator/light';
+import { ChestType, ORDINARY_MODEL_VERSION, ItemSet, itemRef as fixtureItem, researchTemplateOf as templateOf, tightenSelectedTaskOf, type TightenSelectedInput } from 'clock-generator/light';
 import { core_assets } from '@/test/coreWasm';
 import { applyRepeatedUnitConversion } from '@/utils/configForm/repeatedUnitConversion';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
@@ -12,11 +12,9 @@ import ironSample from 'clock-generator/resources/config-samples/smelting/iron-p
 import longHandedSample from 'clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-long-handed.json?raw';
 import steelChestSample from 'clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-belt-chest.json?raw';
 import ironLines from 'clock-generator/test-data/belt-join/converted-output-lines/iron-plate-80-car-chest.json?raw';
-import madeScaffold from 'clock-generator/test-data/import/parts/chemical-blade.scaffold?raw';
 import allResearchJson from 'clock-generator/test-data/import/parts/all-research.json?raw';
-import chestChainScaffold from 'clock-generator/resources/config-samples/intermediates/productivity-module/productivity-module-80-chest-chain.scaffold?raw';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyResearch, BeltConfigSchema, decodeBlueprintFileBrowser, encodeBlueprintFileBrowser, ChestConfigSchema, ConfigSchema, importBlueprint, InserterConfigSchema, MachineConfigurationSchema, MiningDrillConfigSchema, researchDifferences,
+import { applyResearch, decodeBlueprintFileBrowser, encodeBlueprintFileBrowser, ConfigSchema, importBlueprint, researchDifferences,
     type Config, type FactorioData, type ImportInputs, type NotMadeClock } from 'clock-generator/browser';
 import { REFUSED_CONFIG_ERRORS, refusedConfigOf, type EngineAnswers, type EngineQuery, type LiveCoverage, type PrimaryCompletedResponse, type ValidationFailedResponse, type WorkerRequest, type WorkerResponse } from './types';
 import { readConfigFile } from '@/utils/configForm/formConfig';
@@ -25,9 +23,7 @@ import { readSavedBuild } from '@/test/savedBuild';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { createDefaultConfig, laneFieldUpdate, type ConfigFormData } from '@/utils/configForm/formData';
 import { addBelt, duplicateEntity, enableChestRemoval, removeInserter, switchChestType } from '@/utils/configForm/edits';
-import { updateInserter, updateSetpoint } from '@/features/configuration/editor';
-import { applyPaste } from '@/utils/pastePreview';
-import { targetToFill } from '@/utils/pasteTarget';
+import { updateInserter } from '@/features/configuration/editor';
 import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
 import { withPickupType } from '@/utils/pickupGeometry';
 import { encodeShareLink } from '@/test/shareLink';
@@ -45,7 +41,7 @@ import { automationRow, mergeable_automation_period, mergeable_automation_row, m
 import { engineSeams } from 'clock-generator/testing';
 import regionLayerTightenInput from '@/test/region-layer-tighten-input.json?raw';
 import { mixedEndsPickup, straightTurboPickup } from '@/test/straightTurboPickup';
-import type { LaneRoleOfLane, PastedEntities, PlannedResponse, TaskCompletedResponse } from './types';
+import type { LaneRoleOfLane, PlannedResponse, TaskCompletedResponse } from './types';
 import { suppliedBeltConfig } from '../test/suppliedBelt';
 import { byProductForm } from '../test/byProductBuild';
 import type { ClockAlternativeView } from './resultTypes';
@@ -225,12 +221,9 @@ const supercapacitor_paste =
 if (part === 'main') it('records clock and plan timelines for the pasted supercapacitor build at 960/11', async () => {
     const all = templateOf('all-finite-research')!;
     const research = { profile: all.name, template: all.id, bonuses: all.bonuses };
-    const pasted = await ask({ kind: 'pasted-blueprint', text: supercapacitor_paste, inputs: { research, answers: {} } });
-    if (pasted.kind !== 'build' || !Option.isSome(pasted.suggested_target)) throw new Error('The paste did not yield a target build.');
-    const selections = { machines: true, drills: true, inserters: true, belts: true, chests: true, target: true };
-    const form = applyPaste(createDefaultConfig(), pasted, selections, targetToFill(pasted.suggested_target.value),
-        { research: pasted.research, copy_offset: pasted.copy_offset });
-    const config = formDataToConfig(updateSetpoint(form, 'items_per_second', { numerator: 960, denominator: 11 }));
+    const pasted = await ask({ kind: 'layout-paste', text: supercapacitor_paste, research });
+    if (pasted.kind !== 'pasted' || pasted.read.status !== 'ready') throw new Error('The paste did not yield a ready build.');
+    const config = { ...pasted.read.config, setpoint: { ...pasted.read.config.setpoint, items_per_second: { numerator: 960, denominator: 11 } } };
     expect(config.setpoint).toMatchObject({ item: fixtureItem("supercapacitor"), copies: 1, items_per_second: { numerator: 960, denominator: 11 } });
     expect(config.output_lines).toBeDefined();
     expect(config.fluid_topology).toBeDefined();
@@ -341,17 +334,6 @@ if (part === 'main') describe('belt-fed rocket cargo', () => {
     });
     const recipe_message = "This inserter feeds the rocket silo's recipe. Only cargo loading from a belt is clocked.";
 
-    it('names only the matching recipe feed in paste refusals', async () => {
-        const normal = silo('normal');
-        const both = { ...normal,
-            belts: [...normal.belts, { ...normal.belts[0], id: 2, lanes: silo('normal', 'iron-plate').belts[0].lanes }],
-            inserters: [...normal.inserters, { ...normal.inserters[0], id: 8, source: { ...normal.inserters[0].source, id: 2 } }],
-        };
-        expect(await ask({ kind: 'paste-refusals', config: both })).toEqual([
-            { kind: 'scope', inserter_ids: [7], text: expect.stringContaining(recipe_message) },
-        ]);
-    });
-
     it('checks a build whose belt has an empty lane beside the silo', async () => {
         const lane = (name: string) => ({ ingredient: name ? fixtureItem(name) : null, stack_size: 4, lane_end: { kind: 'dead_end' } });
         const config = ConfigSchema.parse({
@@ -405,15 +387,15 @@ if (part === 'main') describe('a machine that drops straight into a rocket silo 
         { entity_number: 30, name: 'electric-mining-drill', position: { x: 6.5, y: 0.5 }, direction: 12 },
     ] } } as unknown as Parameters<typeof encodeBlueprintFileBrowser>[0]);
     const says = 'Machine 1 drops straight into rocket silo 1. The clock generator cannot clock that yet.';
-    const imported = async () => {
-        const build = await ask({ kind: 'pasted-blueprint', text, inputs: { research: JSON.parse(allResearchJson), answers: { 'drill-ore:30': fixtureItem('iron-ore') } } });
+    const imported = () => {
+        const build = importBlueprint(text, { research: JSON.parse(allResearchJson), answers: { 'drill-ore:30': fixtureItem('iron-ore') } }, JSON.parse(factorioData) as FactorioData);
         if (build.kind !== 'build') throw new Error('Expected the imported build');
         const { machines, drills, inserters, belts, chests } = build;
         return ConfigSchema.parse({ setpoint: { item: fixtureItem('iron-plate'), items_per_second: 1, copies: 1 }, machines, drills: { configs: drills }, inserters, belts, chests });
     };
 
     it('is named alone in the live editor, at Build check and at Generate, in one error and with no highest setpoint', async () => {
-        const config = await imported();
+        const config = imported();
         const live = await coverageOf(config);
         expect(live).toMatchObject({ issues: [], refusal: says, refusal_inserters: [] });
         const failure = await refusalOf(336, config);
@@ -424,7 +406,7 @@ if (part === 'main') describe('a machine that drops straight into a rocket silo 
     });
 
     it('names no inserter for a text that begins with it, where the build also has an inserter from a belt onto a belt', async () => {
-        const config = await imported();
+        const config = imported();
         const lanes = [{ ingredient: fixtureItem('scrap'), stack_size: 4 }, { ingredient: null, stack_size: 4 }];
         const both = ConfigSchema.parse({ ...config, belts: [1, 2].map(id => ({ id, type: 'turbo-transport-belt', lanes })),
             inserters: [...config.inserters, { id: 7, source: { type: 'belt', id: 1 }, sink: { type: 'belt', id: 2 }, stack_size: 16 }] });
@@ -693,12 +675,12 @@ if (part === 'main') it('counts each selected gear quality and writes its game s
         const config = mixedQualityGears(quality);
         const { primary } = await primaryOf(config);
         const clock = primary!.alternatives[0];
-        const output = (id: number) => clock.transferHistory.entities.find(entity => entity.entity_id === `inserter:${id}`)!.transfers;
-        // Each target output swing carries one gear, and the clock requests one gear per second.
+        const output = (id: number) => clock.timing!.transferred.find(entity => entity.entity_id === `inserter:${id}`)!.items;
+        // One gear per second, keeping the two output qualities distinct.
         expect(clock.expectedOutputItems).toBe(1);
         expect(clock.assessment.items_per_second).toBe(1);
-        expect(output(2)).toEqual(expect.arrayContaining([expect.objectContaining({ item_name: { name: "iron-gear-wheel", quality: "normal" }, amount: 1 })]));
-        expect(output(4)).toEqual(expect.arrayContaining([expect.objectContaining({ item_name: { name: "iron-gear-wheel", quality: "uncommon" }, amount: 1 })]));
+        expect(output(2)).toContainEqual({ name: "iron-gear-wheel", quality: "normal" });
+        expect(output(4)).toContainEqual({ name: "iron-gear-wheel", quality: "uncommon" });
 
         const file = decodeBlueprintFileBrowser(clock.blueprintString);
         const blueprints = file.blueprint ? [file.blueprint] : file.blueprint_book!.blueprints.map(entry => entry.blueprint);
@@ -1325,8 +1307,9 @@ if (part === 'generate') describe('a belt pickup into a chest moves one item', (
 
         it('moves only iron into the keeping chest', async () => {
             const clock = await stableClock(keepingChest());
-            const into_chest = clock.transferHistory.entities.filter(row => row.sink?.entity_id === 'chest:1');
-            const moved_items = new ItemSet(into_chest.flatMap(row => row.transfers.map(transfer => transfer.item_name)));
+            const routes = clock.timing!.entities.filter(row => row.sink?.entity_id === 'chest:1');
+            const into_chest = clock.timing!.transferred.filter(row => routes.some(route => route.entity_id === row.entity_id));
+            const moved_items = new ItemSet(into_chest.flatMap(row => row.items));
             expect(moved_items).toEqual(new ItemSet([fixtureItem('iron-plate')]));
             expect(into_chest.find(row => row.entity_id === 'inserter:5')).toBeUndefined();
         }, 60_000);
@@ -1343,11 +1326,9 @@ if (part === 'generate') describe('a belt pickup into a chest moves one item', (
                     ? { ...chest, item_filter: [{ item_name: fixtureItem("copper-plate"), request_count: 192 }] } : chest),
             });
             const clock = await selectedClock(config);
-            const transfers = clock.transferHistory.entities;
-            expect(transfers.find(row => row.entity_id === 'inserter:5')?.transfers ?? []).toEqual([]);
-            expect(transfers.find(row => row.entity_id === 'inserter:3')?.transfers).toContainEqual(
-                expect.objectContaining({ item_name: { name: "copper-plate", quality: "normal" } }),
-            );
+            const transfers = clock.timing!.transferred;
+            expect(transfers.find(row => row.entity_id === 'inserter:5')?.items ?? []).toEqual([]);
+            expect(transfers.find(row => row.entity_id === 'inserter:3')?.items).toContainEqual(fixtureItem('copper-plate'));
             expect(clock.verdict).toBe('stable');
         }, 60_000);
 
@@ -1359,8 +1340,8 @@ if (part === 'generate') describe('a belt pickup into a chest moves one item', (
             ] as const;
             for (const [name, sink, id, filters] of cases) {
                 const clock = await stableClock(withPickup('copper-plate', sink, id, filters && [...filters]));
-                const moved = clock.transferHistory.entities.find(row => row.entity_id === 'inserter:5');
-                expect(moved?.transfers ?? [], name).toEqual([]);
+                const moved = clock.timing!.transferred.find(row => row.entity_id === 'inserter:5');
+                expect(moved?.items ?? [], name).toEqual([]);
             }
         }, 60_000);
     });
@@ -1836,31 +1817,29 @@ if (part === 'main') describe("a clock's replay", () => {
         const generation = await endsOf(mixed);
         expect(generation).toEqual([['infinite', 'infinite'], ['dead_end', 'dead_end'], ['infinite', 'infinite']]);
         for (const made_for of [{ beltLabel: 'moving', backedUpBelts: false }, { beltLabel: 'backed-up', backedUpBelts: true }]) {
-            const request = timelineRequestFor(mixed, { ...clock, ...made_for, replayReadsConfig: true }, 'clock');
+            const request = timelineRequestFor(mixed, { ...clock, ...made_for, replayReadsConfig: true });
             expect(await endsOf(request!.config)).toEqual(generation);
         }
     });
 
     it('gives a clock kept before the belt it was made for on every lane, a lane that states its end too', async () => {
-        const request = timelineRequestFor(mixed, { ...clock, beltLabel: 'backed-up', backedUpBelts: true }, 'clock');
+        const request = timelineRequestFor(mixed, { ...clock, beltLabel: 'backed-up', backedUpBelts: true });
         expect(await endsOf(request!.config)).toEqual([['dead_end', 'dead_end'], ['dead_end', 'dead_end'], ['dead_end', 'dead_end']]);
     });
 });
 
-if (part === 'main') it('posts the state transitions in columns with their own reasons, which a structured clone carries and which read back the same', async () => {
+if (part === 'main') it('posts route and item metadata without the planning histories', async () => {
     const completed = await primaryOf(JSON.parse(grenadeSample) as Config);
     const alternative = completed.primary!.alternatives[0];
-    const history = alternative.stateTransitionHistory;
-    expect(history.entities.length).toBeGreaterThan(0);
-    expect(history.entities[0].columns.tick).toBeInstanceOf(Int32Array);
-    expect(new Set(history.entities.flatMap(entity => Array.from(entity.columns.reason))).size).toBe(history.reasons.length);
-    const { expandStateTransitionHistory } = await import('clock-generator/light');
-    const expanded = expandStateTransitionHistory(history);
-    expect(expanded.entities.some(entity => entity.transitions.length > 0 && entity.transitions.every(it => it.reason.length > 0))).toBe(true);
-    // what the page receives
-    const received = structuredClone(completed);
-    expect(expandStateTransitionHistory(received.primary!.alternatives[0].stateTransitionHistory)).toEqual(expanded);
-    expect(alternative).not.toHaveProperty('clockOnlyStateTransitionHistory');
+    const received = structuredClone(completed).primary!.alternatives[0];
+    expect(received).not.toHaveProperty('transferHistory');
+    expect(received).not.toHaveProperty('stateTransitionHistory');
+    expect(received.timing).toEqual(alternative.timing);
+    expect(received.timing?.entities).toContainEqual(expect.objectContaining({
+        entity_type: 'inserter', source: expect.any(Object), sink: expect.any(Object), items: expect.any(Array),
+    }));
+    expect(received.timing?.transferred.some(row => row.items.length > 0)).toBe(true);
+    for (const entity of received.timing!.entities) expect(entity).not.toHaveProperty('columns');
 }, 30_000);
 
 if (part === 'main') describe('fluid refusal wording', () => {
@@ -2113,22 +2092,10 @@ if (part === 'main') describe('a pasted blueprint', () => {
     const iron = ironScaffold.trim();
     const no_research: ImportInputs['research'] = { profile: 'No research', template: 'no-research',
         bonuses: { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} } };
-    const pastedOf = (text: string, answers: ImportInputs['answers'] = {}) => ask({ kind: 'pasted-blueprint', text, inputs: { research: no_research, answers } });
     /** A blueprint string of the JSON, as the game writes it */
     const pack = (json: unknown) => encodeBlueprintFileBrowser(json as Parameters<typeof encodeBlueprintFileBrowser>[0]);
-    const unpack = (text: string) => decodeBlueprintFileBrowser(text.trim()) as unknown as { blueprint: { entities: Record<string, unknown>[] } };
-    type BuildLists = Pick<PastedEntities, 'machines' | 'drills' | 'inserters' | 'belts' | 'chests'>;
-    const listsOf = ({ machines, drills, inserters, belts, chests }: BuildLists) => ({ machines, drills, inserters, belts, chests });
-    const parsed = <T,>(schema: { parse: (row: unknown) => T }, rows: readonly unknown[]) => rows.map(row => schema.parse(row));
-    function expectValidLists(build: BuildLists) {
-        const schemas = [
-            [MachineConfigurationSchema, build.machines], [MiningDrillConfigSchema, build.drills],
-            [InserterConfigSchema, build.inserters], [BeltConfigSchema, build.belts], [ChestConfigSchema, build.chests],
-        ] as const;
-        for (const [schema, list] of schemas) for (const row of list) expect(schema.safeParse(row).success).toBe(true);
-    }
 
-    it('clears only the recorded bend arm from the paste refusals', async () => {
+    it('preserves recorded bend capture through save and drops pickup_lane_lines when switched to side-straight', async () => {
         const bend = (offset: number, belt: string) => {
             const tile = (id: number, name: string, x: number, y: number, direction = 0, fields = {}) => ({
                 entity_number: id + offset, name, position: { x: x + offset + 0.5, y: y + 0.5 }, direction, ...fields,
@@ -2148,134 +2115,27 @@ if (part === 'main') describe('a pasted blueprint', () => {
         const text = pack({ blueprint: { item: 'blueprint', version: 562949954076673,
             entities: [...bend(0, 'turbo-transport-belt'), ...bend(20, 'express-transport-belt')],
         } });
-        const pasted = await ask({ kind: 'pasted-blueprint', text,
-            inputs: { research: JSON.parse(allResearchJson), answers: {} } });
-        if (pasted.kind !== 'build') throw new Error('Expected the imported builds');
-        const supported = pasted.entities.find(entity => entity.entity_number === 6)?.row;
-        const refused = pasted.entities.find(entity => entity.entity_number === 26)?.row;
-        expect(supported?.id).toEqual(expect.any(Number));
-        expect(refused?.id).toEqual(expect.any(Number));
+        const pasted = await ask({ kind: 'layout-paste', text, research: JSON.parse(allResearchJson) });
+        if (pasted.kind !== 'pasted') throw new Error('Expected the imported builds');
+        const supported_id = pasted.read.numbers.inserters[6];
+        const refused_id = pasted.read.numbers.inserters[26];
+        expect(supported_id).toEqual(expect.any(Number));
+        expect(refused_id).toEqual(expect.any(Number));
+        expect(pasted.read.build.notes.filter(note => note.code === 'pickup:bend').map(note => note.entity_number)).toEqual([26]);
         const config = ConfigSchema.parse({
             setpoint: { item: fixtureItem("iron-plate"), items_per_second: 4, copies: 1 },
-            ...listsOf(pasted), drills: undefined,
+            machines: pasted.read.build.machines, inserters: pasted.read.build.inserters,
+            belts: pasted.read.build.belts, chests: pasted.read.build.chests,
         });
-        expect(await ask({ kind: 'paste-refusals', config })).toEqual([
-            { kind: 'capture', inserter_ids: [refused?.id], text: expect.stringContaining('Pickup captured as unsupported (transport-belt: bend)') },
-        ]);
-        expect(pasted.notes.filter(note => note.code === 'pickup:bend').map(note => note.entity_number)).toEqual([26]);
 
         const reopened = readSavedConfig(serializeConfig(configToFormData(config)));
-        const source = reopened?.inserters.find(arm => arm.id === supported?.id)?.source;
+        const source = reopened?.inserters.find(arm => arm.id === supported_id)?.source;
         expect(source).toMatchObject({ pickup_layout: 'bend-left-open-side', pickup_lane_lines: [1, 2], near_lane: 1 });
         if (!source) throw new Error('The saved bend source is missing');
         expect(withPickupType(source, 'side-straight').pickup_lane_lines).toBeUndefined();
-        const stale = reopened?.inserters.find(arm => arm.id === refused?.id)?.source;
+        const stale = reopened?.inserters.find(arm => arm.id === refused_id)?.source;
         if (!stale) throw new Error('The saved refused source is missing');
         expect(withPickupType(stale, 'side-straight')).toBe(stale);
-    });
-
-    it('first asks the drill\'s ore with short lists that each schema takes, then gives the import\'s own lists once it is answered', async () => {
-        const first = await pastedOf(iron);
-        if (first.kind !== 'build') throw new Error('no build');
-        expect(first.questions.map(question => question.kind)).toEqual(['drill-ore']);
-        expectValidLists(first);
-        // a short list: what waits on the answer is not in it yet
-        expect(first.drills).toEqual([]);
-        expect(first.guidance).toEqual(Option.none);
-
-        const answers = { [first.questions[0].key]: fixtureItem('iron-ore') };
-        const second = await pastedOf(iron, answers);
-        if (second.kind !== 'build') throw new Error('no build');
-        expect(second.questions).toEqual([]);
-        const direct = importBlueprint(iron, { research: no_research, answers }, data);
-        if (direct.kind !== 'build') throw new Error('no build');
-        // the import's lists as each schema reads them, with its defaults
-        expect(listsOf(second)).toEqual({ machines: parsed(MachineConfigurationSchema, direct.machines), drills: parsed(MiningDrillConfigSchema, direct.drills),
-            inserters: parsed(InserterConfigSchema, direct.inserters), belts: parsed(BeltConfigSchema, direct.belts), chests: parsed(ChestConfigSchema, direct.chests) });
-        expect(second.drills.map(drill => drill.mined_item_name)).toEqual([{ name: "iron-ore", quality: "normal" }]);
-        expect(second.suggested_target).toEqual(Option.fromNullable(direct.suggested_target));
-        expect({ notes: second.notes, research: second.research, read: second.read, ignored: second.ignored, copy_offset: second.copy_offset, entities: second.entities, speeds: second.speeds })
-            .toEqual({ notes: direct.notes, research: direct.research, read: direct.read, ignored: direct.ignored, copy_offset: direct.copy_offset, entities: direct.entities, speeds: direct.speeds });
-        expect(second.guidance).toEqual(Option.none);
-    });
-
-    it('gives the blueprint to store of a cut, and fails for one that a saved build could not be read back with', async () => {
-        const text = madeScaffold.trim();
-        const cut = await ask({ kind: 'pasted-blueprint', text, inputs: { research: JSON.parse(allResearchJson), answers: {}, selection: [100] } });
-        if (cut.kind !== 'build') throw new Error('no build');
-        const numbersOf = (blueprint: string) => decodeBlueprintFileBrowser(blueprint).blueprint!.entities.map(entity => entity.entity_number);
-        const stored = await ask({ kind: 'stored-blueprint', text, removed_entities: cut.removed_entities });
-        expect(cut.removed_entities.length).toBeGreaterThan(0);
-        expect(numbersOf(stored)).toEqual(numbersOf(text).filter(number => !cut.removed_entities.includes(number)));
-
-        const { blueprint } = decodeBlueprintFileBrowser(text);
-        const huge = pack({ blueprint: { ...blueprint, description: ' '.repeat(4_000_000) } });
-        expect(await queryWorker(91, { kind: 'stored-blueprint', text: huge, removed_entities: [] })).toMatchObject({ type: 'query-failed', message: expect.stringContaining('cannot be read back') });
-    });
-
-    it('carries the output lines of each view, each walked on its own entities: the cut\'s and the whole paste\'s', async () => {
-        // two units of gears, each dropping onto a tile of belt and a curve that side-load onto its own output line into a voiding loader
-        const unit = (dy: number, first: number, recipe = 'iron-gear-wheel', input = 'iron-plate') => [
-            ...[0, 1, 2, 3, 4].map(k => ({ entity_number: first + k, name: 'turbo-transport-belt', position: { x: k + 0.5, y: dy + 0.5 }, direction: 4 })),
-            { entity_number: first + 5, name: 'turbo-loader', position: { x: 6, y: dy + 0.5 }, direction: 4, type: 'input' },
-            { entity_number: first + 6, name: 'infinity-chest', position: { x: 7.5, y: dy + 0.5 }, infinity_settings: { remove_unfiltered_items: true } },
-            { entity_number: first + 7, name: 'turbo-transport-belt', position: { x: 2.5, y: dy + 1.5 }, direction: 0 },
-            { entity_number: first + 8, name: 'stack-inserter', position: { x: 1.5, y: dy + 2.5 }, direction: 8 },
-            { entity_number: first + 9, name: 'assembling-machine-3', position: { x: 1.5, y: dy + 4.5 }, recipe },
-            { entity_number: first + 10, name: 'fast-inserter', position: { x: 1.5, y: dy + 6.5 }, direction: 8 },
-            { entity_number: first + 11, name: 'infinity-chest', position: { x: 1.5, y: dy + 7.5 }, infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: input, count: 50, mode: 'exactly' }] } },
-            { entity_number: first + 12, name: 'turbo-transport-belt', position: { x: 1.5, y: dy + 1.5 }, direction: 4 },
-        ];
-        const text = pack({ blueprint: { item: 'blueprint', entities: [...unit(0, 1), ...unit(10, 14)], version: 562949954076673 } });
-        const research = { ...no_research, bonuses: { ...no_research.bonuses, belt_stack_size_bonus: 3 } };
-        const whole = await ask({ kind: 'pasted-blueprint', text, inputs: { research, answers: {} } });
-        const cut = await ask({ kind: 'pasted-blueprint', text, inputs: { research, answers: {}, selection: [10] } });
-        if (whole.kind !== 'build' || cut.kind !== 'build') throw new Error('no build');
-        const dropsOf = (lines: unknown) => (lines as { drops: { entity: number }[] }).drops.map(drop => drop.entity);
-        expect([dropsOf(whole.output_lines), whole.output_lines_item]).toEqual([[9, 22], fixtureItem('iron-gear-wheel')]);
-        expect([dropsOf(cut.output_lines), cut.output_lines_item]).toEqual([[9], fixtureItem('iron-gear-wheel')]);
-        expect([dropsOf(cut.whole?.output_lines), cut.whole?.output_lines_item]).toEqual([[9, 22], fixtureItem('iron-gear-wheel')]);
-
-        const mixed = pack({ blueprint: { item: 'blueprint', entities: [...unit(0, 1), ...unit(10, 14, 'copper-cable', 'copper-plate')], version: 562949954076673 } });
-        const unpicked = await ask({ kind: 'pasted-blueprint', text: mixed, inputs: { research, answers: {} } });
-        const copper = await ask({ kind: 'pasted-blueprint', text: mixed, inputs: { research, answers: {}, product: fixtureItem("copper-cable") } });
-        expect(unpicked).toMatchObject({ products: [{ item: { name: "copper-cable", quality: "normal" }, units: [23] }, { item: { name: "iron-gear-wheel", quality: "normal" }, units: [10] }],
-            selection: null, suggested_target: Option.none });
-        expect(copper).toMatchObject({ selection: { product: { name: "copper-cable", quality: "normal" }, units: [23] }, output_lines_item: { name: "copper-cable", quality: "normal" },
-            output_lines: { drops: [{ entity: 22 }] } });
-    });
-
-    it('passes through layout.route_pieces, layout.unpaired_output_entrances and omitRouteGeometry on whole and cut imports', async () => {
-        const unit = (dy: number, first: number) => [
-            { entity_number: first, name: 'turbo-transport-belt', position: { x: 0.5, y: dy + 0.5 }, direction: 4 },
-            { entity_number: first + 1, name: 'turbo-transport-belt', position: { x: 1.5, y: dy + 0.5 }, direction: 4 },
-            { entity_number: first + 2, name: 'turbo-transport-belt', position: { x: 2.5, y: dy + 0.5 }, direction: 4 },
-            { entity_number: first + 3, name: 'turbo-underground-belt', position: { x: 3.5, y: dy + 0.5 }, direction: 4, type: 'input' },
-            { entity_number: first + 4, name: 'turbo-transport-belt', position: { x: 1.5, y: dy + 1.5 }, direction: 0 },
-            { entity_number: first + 5, name: 'stack-inserter', position: { x: 0.5, y: dy + 1.5 }, direction: 12 },
-            { entity_number: first + 6, name: 'assembling-machine-3', position: { x: -1.5, y: dy + 1.5 }, recipe: 'iron-gear-wheel' },
-            { entity_number: first + 7, name: 'fast-inserter', position: { x: -3.5, y: dy + 1.5 }, direction: 12 },
-            { entity_number: first + 8, name: 'infinity-chest', position: { x: -4.5, y: dy + 1.5 },
-                infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: 'iron-plate', count: 50, mode: 'exactly' }] } },
-        ];
-        const text = pack({ blueprint: { item: 'blueprint', entities: [...unit(0, 1), ...unit(10, 20)], version: 562949954076673 } });
-        const research = { ...no_research, bonuses: { ...no_research.bonuses, belt_stack_size_bonus: 3 } };
-
-        const whole = await ask({ kind: 'pasted-blueprint', text, inputs: { research, answers: {} } });
-        const recheck = await ask({ kind: 'pasted-blueprint', text, inputs: { research, answers: { 'output-end:4': 'shut' }, omitRouteGeometry: true } });
-        const cut = await ask({ kind: 'pasted-blueprint', text, inputs: { research, answers: {}, selection: [7] } });
-        if (whole.kind !== 'build' || recheck.kind !== 'build' || cut.kind !== 'build') throw new Error('no build');
-
-        expect(whole.layout.route_pieces?.map(piece => piece.entity_number)).toEqual([1, 2, 3, 4, 5, 20, 21, 22, 23, 24]);
-        expect(whole.layout.unpaired_output_entrances).toEqual([4, 23]);
-
-        expect(recheck.layout.route_pieces).toBeUndefined();
-        expect(recheck.layout.unpaired_output_entrances).toEqual([4, 23]);
-
-        expect(cut.layout.route_pieces).toBeUndefined();
-        expect(cut.whole?.layout.route_pieces).toEqual(whole.layout.route_pieces);
-        expect(cut.layout.unpaired_output_entrances).toEqual([4]);
-        expect(cut.whole?.layout.unpaired_output_entrances).toEqual([4, 23]);
     });
 
     it('plans the output lines from the core module it was given: every drop of the iron plate lines eligible', async () => {
@@ -2303,69 +2163,6 @@ if (part === 'main') describe('a pasted blueprint', () => {
         expect(engine.outputLinesEligibilityOf(from_form)).toEqual(through_json);
         expect(through_json?.map(row => row.eligible)).toEqual(['graph', 'graph']);
         expect(engine.plannedOutputLinesOf(from_form)?.evidence).toBe('preflight');
-    });
-
-    it('gives the units, the parts, the selection and the whole paste of a selection, its lists checked as the cut\'s are', async () => {
-        const research = JSON.parse(allResearchJson) as ImportInputs['research'];
-        const answers = {};
-        const whole = await ask({ kind: 'pasted-blueprint', text: madeScaffold.trim(), inputs: { research, answers } });
-        const cut = await ask({ kind: 'pasted-blueprint', text: madeScaffold.trim(), inputs: { research, answers, selection: [100, 105, 110] } });
-        if (whole.kind !== 'build' || cut.kind !== 'build') throw new Error('no build');
-        expect(whole.parts.map(part => part.key)).toEqual([63, 100]);
-        expect(whole.units.map(unit => unit.key)).toEqual([63, 68, 73, 78, 100, 105, 110]);
-        expect(whole.selection).toBeNull();
-        expect(whole.whole).toBeNull();
-        expect(cut.selection?.units).toEqual([100, 105, 110]);
-        expect(cut.selection?.parts).toEqual([100]);
-        expect(cut.units).toEqual(whole.units);
-        expect(cut.machines.length).toBe(3);
-        // the whole paste's lists are the whole's, and each row is read by its schema
-        expect(cut.whole?.machines.length).toBe(whole.machines.length);
-        expect(cut.whole?.layout).toEqual(whole.layout);
-        expect(cut.whole?.entities).toEqual(whole.entities);
-        expectValidLists(cut.whole!);
-        expect(cut.whole!.inserters).toEqual(whole.inserters);
-        // the whole's lists as each schema reads them, with its defaults, as the cut's are
-        const direct = importBlueprint(madeScaffold.trim(), { research, answers, selection: [100, 105, 110] }, data);
-        if (direct.kind !== 'build' || direct.whole === null) throw new Error('no cut');
-        expect(cut.whole!.machines).toEqual(parsed(MachineConfigurationSchema, direct.whole.machines));
-        expect(cut.whole!.inserters).toEqual(parsed(InserterConfigSchema, direct.whole.inserters));
-        expect(cut.whole!.belts).toEqual(parsed(BeltConfigSchema, direct.whole.belts));
-    });
-
-    it('reports a pasted book and malformed input as problems', async () => {
-        const cases = [
-            ['book', pack({ blueprint_book: { blueprints: [{ index: 0, blueprint: { item: 'blueprint', entities: [] } }], item: 'blueprint-book', version: 562949954076673 } })],
-            ['not-a-blueprint', '0notablueprint'],
-        ] as const;
-        for (const [problem, text] of cases) {
-            expect(await pastedOf(text)).toEqual({ kind: 'problem', problem });
-        }
-    });
-
-    it('goes on past a chest whose limit leaves it no slot: the chest and the inserters at it are left out, each with a note', async () => {
-        const json = unpack(chestChainScaffold);
-        const chest = json.blueprint.entities.find(entity => typeof entity.name === 'string' && /-chest$/.test(entity.name) && entity.name !== 'infinity-chest')!;
-        chest.bar = 0;
-        const pasted = await pastedOf(pack(json));
-        if (pasted.kind !== 'build') throw new Error('no build');
-        expect(pasted.notes).toContainEqual(expect.objectContaining({ code: 'chest:no-slots', entity_number: chest.entity_number }));
-        expect(pasted.chests.map(row => row.position)).not.toContainEqual(chest.position);
-    });
-
-    it('imports the iron build with All research: drills at base plus 30000, lists each schema takes, and a build the worker\'s check takes', async () => {
-        const all = templateOf('all-finite-research')!;
-        const research: ImportInputs['research'] = { profile: all.name, template: all.id, bonuses: all.bonuses };
-        const answers = { 'drill-ore:1': fixtureItem("iron-ore") };
-        const none = await pastedOf(iron, answers);
-        const pasted = await ask({ kind: 'pasted-blueprint', text: iron, inputs: { research, answers } });
-        if (none.kind !== 'build' || pasted.kind !== 'build') throw new Error('no build');
-        expect(pasted.drills.length).toBeGreaterThan(0);
-        pasted.drills.forEach((drill, index) => expect(drill.productivity).toBeCloseTo(none.drills[index].productivity + 30000, 6));
-        expectValidLists(pasted);
-        const config = { setpoint: { item: fixtureItem("iron-plate"), items_per_second: 1, copies: 1 }, machines: pasted.machines, drills: { configs: pasted.drills },
-            inserters: pasted.inserters, belts: pasted.belts, chests: pasted.chests } as unknown as Config;
-        expect(await validate(330, config)).toMatchObject({ type: 'validated' });
     });
 
     it('puts another profile on a build from its block, and finds the values changed by hand', async () => {

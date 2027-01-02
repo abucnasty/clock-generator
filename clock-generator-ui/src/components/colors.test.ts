@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     CATEGORY_COLORS, DRILL_STATUS_COLORS, INSERTER_STATUS_COLORS, ITEM_COLOR_COUNT, MACHINE_STATUS_COLORS,
     TIMELINE_TRACK_COLOR, chartColorsFor, getFactorioStateColor, itemColorMap,
-} from './colors';
+} from '../theme/chartColors';
 import { StatusCategory, InserterStatus, DrillStatus } from 'clock-generator/light';
 
 function luminance(hex: string): number {

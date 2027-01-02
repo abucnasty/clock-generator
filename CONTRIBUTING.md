@@ -159,14 +159,14 @@ The [app shell](clock-generator-ui/src/app/App.tsx) connects four UI features. K
 
 | UI entry | What changes here | What comes from elsewhere |
 | --- | --- | --- |
-| [Import](clock-generator-ui/src/features/import/index.ts) | File and clipboard entry, examples, paste questions, preview and confirmation | The shell supplies profile storage and the engine computes conversion options |
+| [Import](clock-generator-ui/src/features/import/index.ts) | File and clipboard entry, paste box, examples and export menu | The shell supplies profile storage and opens pasted blueprints in the Layout view |
 | [Configuration](clock-generator-ui/src/features/configuration/index.ts) | List forms, entity drafts and bulk inserter edits | The form applies each patch to current rows |
 | [Generation](clock-generator-ui/src/features/generation/index.ts) | Worker ownership, cancellation, replay and progress | Search issues tickets and the [worker adapter](clock-generator-ui/src/worker/ordinaryTasks.ts) translates replies |
 | [Results](clock-generator-ui/src/features/results/index.ts) | Clock selection, comparison, timing and playback | Search publishes rank and the shell supplies storage |
 
 Keep each feature's components, hooks and tests together. Use `@/` for paths from the UI source root and import named exports from a feature's `index.ts` (such as `@/features/configuration`); use relative imports inside the same feature. `npm run lint:types` checks resolved imports and re-exports; update test mocks when moving an entry point. Generation, Copy and storage use [the selection rules](clock-generator-ui/src/features/results/selection.ts) through `@/features/results/selection` without loading the screen, and [saved editor operations](clock-generator-ui/src/features/configuration/editor/index.ts) have their own entry to apply patches without loading dialogs.
 
-Shared entity fields and question panels go in [components/fields](clock-generator-ui/src/components/fields) and [components/questions](clock-generator-ui/src/components/questions) as prop-driven components. Reusable UI primitives such as [SelectField](clock-generator-ui/src/controls/SelectField.tsx) and [AppDialog](clock-generator-ui/src/controls/AppDialog.tsx) go in `src/controls`. The [UI boundary check](clock-generator-ui/scripts/ui-boundaries.ts) checks for cycles: controls cannot reach features, and neither may import the app shell, [browser storage](clock-generator-ui/src/hooks/browserStorage.ts), or saved-build/results adapters.
+Shared entity fields go in [components/fields](clock-generator-ui/src/components/fields) as prop-driven components. Reusable UI primitives such as [SelectField](clock-generator-ui/src/controls/SelectField.tsx) and [AppDialog](clock-generator-ui/src/controls/AppDialog.tsx) go in `src/controls`. The [UI boundary check](clock-generator-ui/scripts/ui-boundaries.ts) checks for cycles: controls cannot reach features, and neither may import the app shell, [browser storage](clock-generator-ui/src/hooks/browserStorage.ts), or saved-build/results adapters.
 
 In the engine, start at the operation you need: [Plan](clock-generator/src/crafting/plan/index.ts) (feasibility and balance), [Allocation](clock-generator/src/crafting/plan/allocation/index.ts) (cycle counts), [Installation](clock-generator/src/crafting/installation/index.ts) (window grouping and blueprints), [Assessment](clock-generator/src/crafting/assessment/index.ts) (evidence and verdicts), and [Search](clock-generator/src/crafting/search/index.ts) (attempt scheduling and ranking). Keep the [Node adapter](clock-generator/src/node/index.ts) out of browser, light, worker and coordinator graphs. The [engine build](clock-generator/scripts/engine-boundaries.js) checks source and emitted dependencies for cycles; [The resolved build](docs/maintainer/resolved-build.md) states who may import build-resolution steps; `npm run lint:types` checks resolved engine imports.
 
@@ -201,7 +201,6 @@ Only a context's `index.ts` may forward an imported name; other callers import d
 Search for `Source of truth` at the decision itself. Keep the rule there and point callers to it:
 
 - **Which error wins for a closed job?** [Request::read_for_job](clock-generator-core/crates/core/src/contracts/request.rs) rejects malformed input before looking up the job ([single call test](clock-generator-core/crates/job/tests/single_calls.rs)).
-- **Can this preview show a worker answer?** [usePlanAnswer](clock-generator-ui/src/features/import/preview/planAsState.ts) checks query and revision ([Plan As](clock-generator-ui/src/features/import/preview/PlanAs.test.tsx)).
 - **Which clock stays selected?** [selectionAfterRun](clock-generator-ui/src/features/results/selection.ts) matches picks across list updates and restores; [Results](clock-generator-ui/src/features/results/index.ts) displays that selection. Test duplicate clock IDs and reordered lists.
 - **Which ordinary search runs next?** Change admission in [gates.ts](clock-generator/src/crafting/search/ordinary/gates.ts) and order in [planner.ts](clock-generator/src/crafting/search/ordinary/planner.ts). Keep [planner examples](clock-generator/src/crafting/search/ordinary/planner.test.ts) and [worker requests](clock-generator-ui/src/features/generation/useSimulationWorker.test.ts) independent.
 - **What does an inserter edit replace?** [applyInserterEdit](clock-generator-ui/src/features/configuration/editor/inserters/inserterEdits.ts) applies single or bulk edits (omit untouched fields; send explicit `undefined` to clear an optional setting). [useInserterRule](clock-generator-ui/src/components/fields/useInserterRule.ts) keeps pending rules through refreshes.
@@ -254,20 +253,20 @@ npm run test:generation -- src/crafting/builds/logistic-science.generation.test.
 
 ## The UI's worker references
 
-[`clock-generator-ui/src/test/worker-reference/`](clock-generator-ui/src/test/worker-reference/) holds six files for three site examples (`utility`, `chemical`, `electromagnetic`):
+[`clock-generator-ui/src/test/worker-reference/`](clock-generator-ui/src/test/worker-reference/) holds six files for three site examples opened as Layout builds (`src/test/workerReferenceExample.ts`, built from each sample's blueprint and answers by `scripts/example-layout.ts`): `utility` (utility science 120), `chemical` (chemical science 240, shared foundry) and `electromagnetic` (electromagnetic science 330).
 
-- `<name>.json.zst`: every worker message for one generation (plan, primary run, tasks), then selected clock and clock order, with typed columns and explicit `undefined` values tagged.
-- `<name>-check.json`: the example's Check output from `validateConfig` through the Rust core.
+- `<name>.json.zst`: every worker message for one generation of the example's Layout build (plan, primary run, tasks), then selected clock and clock order, with typed columns and explicit `undefined` values tagged.
+- `<name>-check.json`: the example's Check output from `validateConfig` through the Rust core for that Layout build.
 
 | Reader | What it compares | CI job |
 | --- | --- | --- |
 | `src/worker/core.samples.test.ts` and `src/worker/coreUtility.samples.test.ts` (`npm run test:samples`) | generation files | `UI samples` |
 | `src/worker/coreCheck.test.ts` (`npm run test:fast`) | Check files | `UI unit` |
-| `scripts/generate-in-browser.mjs` (`npm run test:browser`) | generation files without their last entry, in Chromium | `UI browser` |
+| `scripts/generate-in-browser.mjs` (`npm run test:browser`) | generation files without their last entry, in Chromium (each example opened in the Layout view) | `UI browser` |
 
 The browser check is strictest: a missing member versus `undefined` is a difference there. No reader treats a blueprint string as changed when only the generator version differs.
 
-Refresh after changing what the worker posts or what the engine generates or checks for these three examples (they are also blast jobs, so engine changes also update `record/` and `MOVES.md`). From `clock-generator-ui/`:
+Refresh after changing what the worker posts, how the three examples' Layout builds are read, or what the engine generates or checks for them. The three science samples also have format 2 blast jobs in the record, so an engine change that moves them moves the record too, with its entry in `record/MOVES.md` ([the record](#the-record-of-the-blast-jobs)). From `clock-generator-ui/`:
 
 ```bash
 npm ci

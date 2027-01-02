@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { itemRef as fixtureItem, Option } from "clock-generator/light";
+import { itemRef as fixtureItem } from "clock-generator/light";
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
@@ -10,7 +10,6 @@ import { show } from '../test/fixtures';
 import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
-import { applyPaste } from '../utils/pastePreview';
 import { encodeShareLink } from '@/test/shareLink';
 import { decodeShareLink, readShareHash } from '../utils/shareLink';
 import type { EngineQuery } from '../worker/types';
@@ -52,23 +51,27 @@ const saved_all_research = {
 
 /** The iron build pasted as a blueprint with No research, as the paste writes it into a new build */
 function pastedIron(research: Parameters<typeof importBlueprint>[1]['research'] = { profile: 'No research', template: 'no-research', bonuses: none }): ConfigFormData {
-    return pastedBuild(ironScaffold, research, { 'drill-ore:1': fixtureItem("iron-ore") });
+    return pastedBuild(ironScaffold, fixtureItem("iron-plate"), research, { 'drill-ore:1': fixtureItem("iron-ore") });
 }
 
-function pastedBuild(scaffold: string, research: Parameters<typeof importBlueprint>[1]['research'], answers: Parameters<typeof importBlueprint>[1]['answers']): ConfigFormData {
+function pastedBuild(scaffold: string, item: Config['setpoint']['item'], research: Parameters<typeof importBlueprint>[1]['research'], answers: Parameters<typeof importBlueprint>[1]['answers']): ConfigFormData {
     const outcome = importBlueprint(scaffold.trim(), { research, answers }, data);
     if (outcome.kind !== 'build') throw new Error('no build');
-    // with the defaults of the schema, as the worker gives them
-    const incoming = { ...outcome, guidance: Option.none, suggested_target: Option.none,
-        machines: outcome.machines.map(row => MachineConfigurationSchema.parse(row)), drills: outcome.drills.map(row => MiningDrillConfigSchema.parse(row)),
-        inserters: outcome.inserters.map(row => InserterConfigSchema.parse(row)), belts: outcome.belts.map(row => BeltConfigSchema.parse(row)),
-        chests: outcome.chests.map(row => ChestConfigSchema.parse(row)) };
-    const all = { target: false, machines: true, drills: true, inserters: true, belts: true, chests: true };
-    return applyPaste(createDefaultConfig(), incoming, all, undefined, { research: outcome.research, copy_offset: outcome.copy_offset });
+    // with the defaults of the schema, as a saved build holds them
+    const config: Config = {
+        setpoint: { item, items_per_second: 1, copies: 1, ...(outcome.copy_offset && { copy_offset: outcome.copy_offset }) },
+        machines: outcome.machines.map(row => MachineConfigurationSchema.parse(row)),
+        ...(outcome.drills.length > 0 && { drills: { configs: outcome.drills.map(row => MiningDrillConfigSchema.parse(row)) } }),
+        inserters: outcome.inserters.map(row => InserterConfigSchema.parse(row)),
+        belts: outcome.belts.map(row => BeltConfigSchema.parse(row)),
+        chests: outcome.chests.map(row => ChestConfigSchema.parse(row)),
+        research: outcome.research,
+    };
+    return configToFormData(config, 'blueprint');
 }
 
 function pastedStone(research: Parameters<typeof importBlueprint>[1]['research'] = saved_all_research): ConfigFormData {
-    const form = pastedBuild(stoneScaffold, research, { 'drill-ore:3': fixtureItem("stone") });
+    const form = pastedBuild(stoneScaffold, fixtureItem("stone-brick"), research, { 'drill-ore:3': fixtureItem("stone") });
     expect(form.drills?.configs[0].target.type).toBe('machine');
     return { ...form, setpoint: { item: fixtureItem("stone-brick"), items_per_second: 2, copies: 1 } };
 }

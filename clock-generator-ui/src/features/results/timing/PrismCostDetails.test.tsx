@@ -199,8 +199,20 @@ afterEach(() => {
     pageWidth(1024);
 });
 
+const costRegion = () => screen.getByRole('region', { name: 'Estimated cost details' });
+
+async function openCosts(user: ReturnType<typeof show>['user']) {
+    await user.click(screen.getByRole('button', { name: 'Diagnostics' }));
+    return costRegion();
+}
+
+async function closeDiagnostics(user: ReturnType<typeof show>['user']) {
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+}
+
 describe('Prism cost details and uncertainty explanation', () => {
-    it('starts both disclosures collapsed under Prism, hides them under Axiom, and sends no worker request when opened', async () => {
+    it('keeps Prism details out of the timeline and starts no worker when opening Diagnostics', async () => {
         const timelineSpy = vi.spyOn(timelineClient, 'requestTimelineRecording').mockReturnValue(new Promise(() => {}));
         const workerCtorSpy = vi.fn(() => {
             throw new Error('Unexpected Worker construction');
@@ -226,8 +238,8 @@ describe('Prism cost details and uncertainty explanation', () => {
             { names: game_names },
         );
 
-        expect(document.querySelector('[data-prism-cost-disclosure]')).toBeNull();
-        expect(document.querySelector('[data-prism-limits-disclosure]')).toBeNull();
+        expect(screen.queryByText('Estimated cost')).toBeNull();
+        expect(screen.queryByText('What Prism does not know')).toBeNull();
 
         rerender(
             <TimingResults
@@ -245,19 +257,14 @@ describe('Prism cost details and uncertainty explanation', () => {
             />,
         );
 
-        const cost_details = document.querySelector<HTMLDetailsElement>('[data-prism-cost-disclosure]')!;
-        const limits_details = document.querySelector<HTMLDetailsElement>('[data-prism-limits-disclosure]')!;
-        expect(cost_details).not.toBeNull();
-        expect(limits_details).not.toBeNull();
-        expect(cost_details.open).toBe(false);
-        expect(limits_details.open).toBe(false);
+        expect(screen.queryByText('Estimated cost')).toBeNull();
+        expect(screen.queryByText('What Prism does not know')).toBeNull();
+        expect(screen.queryByText('Top pick uncertain')).toBeNull();
 
         timelineSpy.mockClear();
         workerCtorSpy.mockClear();
-        await user.click(within(cost_details).getByText('Estimated cost'));
-        await user.click(within(limits_details).getByText('What Prism does not know'));
-        expect(cost_details.open).toBe(true);
-        expect(limits_details.open).toBe(true);
+        await openCosts(user);
+        expect(screen.getByRole('heading', { name: 'What Prism does not know' })).toBeTruthy();
         expect(timelineSpy).not.toHaveBeenCalled();
         expect(workerCtorSpy).not.toHaveBeenCalled();
     });
@@ -283,8 +290,7 @@ describe('Prism cost details and uncertainty explanation', () => {
             { names: game_names },
         );
 
-        await user.click(screen.getByText('Estimated cost'));
-        const cost_details = document.querySelector<HTMLElement>('[data-prism-cost-disclosure]')!;
+        const cost_details = await openCosts(user);
         const table = within(cost_details).getByRole('table', { name: /estimated cost breakdown/i });
         expect(within(table).getAllByRole('columnheader').map(th => th.textContent)).toEqual(
             expect.arrayContaining(['Part', expect.stringContaining('#1'), expect.stringContaining('#2'), expect.stringContaining('Difference')]),
@@ -325,11 +331,11 @@ describe('Prism cost details and uncertainty explanation', () => {
         expect(total_row.textContent).toContain('−26.15');
     });
 
-    it('shows both combined price-reversal readings and differing unpriced items together', () => {
+    it('shows both combined price-reversal readings and differing unpriced items together', async () => {
         const clock_a = makeClock({ id: 'clock-a', wake_ups: 630, counts: WORKED_A_COUNTS });
         const clock_b = makeClock({ id: 'clock-b', wake_ups: 732, counts: WORKED_B_COUNTS });
 
-        show(
+        const { user } = show(
             <TimingResults
                 active
                 alternatives={[clock_a, clock_b]}
@@ -346,6 +352,7 @@ describe('Prism cost details and uncertainty explanation', () => {
             { names: game_names },
         );
 
+        await openCosts(user);
         const reasons = document.querySelector<HTMLElement>('[data-prism-uncertainty-reasons]')!;
         expect(reasons.dataset.prismUncertaintyReasons).toBe('both');
         expect(reasons.getAttribute('role')).toBe('note');
@@ -358,7 +365,7 @@ describe('Prism cost details and uncertainty explanation', () => {
         expect(reasons.textContent).toContain('180 ticks/min');
     });
 
-    it('labels a single-reading price reversal as turning the pick alone', () => {
+    it('labels a single-reading price reversal as turning the pick alone', async () => {
         const axiom_first = makeClock({
             id: 'axiom-first',
             wake_ups: 50,
@@ -370,7 +377,7 @@ describe('Prism cost details and uncertainty explanation', () => {
             counts: countsOf({ deciders: 5, counters: 1 }),
         });
 
-        show(
+        const { user } = show(
             <TimingResults
                 active
                 alternatives={[axiom_first, prism_first]}
@@ -387,6 +394,7 @@ describe('Prism cost details and uncertainty explanation', () => {
             { names: game_names },
         );
 
+        await openCosts(user);
         const reasons = document.querySelector<HTMLElement>('[data-prism-uncertainty-reasons]')!;
         expect(reasons.dataset.prismUncertaintyReasons).toBe('prices');
         expect(reasons.textContent).toContain('Decider or other combinator (8.4 → 31 ns)');
@@ -438,8 +446,7 @@ describe('Prism cost details and uncertainty explanation', () => {
             { names: game_names },
         );
 
-        await user.click(screen.getByText('Estimated cost'));
-        const cost_details = document.querySelector<HTMLElement>('[data-prism-cost-disclosure]')!;
+        const cost_details = await openCosts(user);
         const borrowed_badges = cost_details.querySelectorAll('[data-cost-badge="borrowed"]');
         expect(borrowed_badges.length).toBe(2);
         expect(cost_details.textContent).toContain('assembling-machine-2');
@@ -481,7 +488,7 @@ describe('Prism cost details and uncertainty explanation', () => {
                 pending={[]}
             />,
         );
-        const missing_panel = document.querySelector<HTMLElement>('[data-prism-cost-disclosure]')!;
+        const missing_panel = costRegion();
         expect(missing_panel.textContent).toContain('Missing estimate');
         expect(missing_panel.textContent).toContain('never treated as zero');
         expect(missing_panel.textContent).toContain('no difference is shown');
@@ -509,9 +516,10 @@ describe('Prism cost details and uncertainty explanation', () => {
                 pending={[]}
             />,
         );
+        await closeDiagnostics(user);
         await user.click(screen.getByRole('button', { name: 'Compare…' }));
         await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /#2/ }));
-        const both_missing_panel = document.querySelector<HTMLElement>('[data-prism-cost-disclosure]')!;
+        const both_missing_panel = await openCosts(user);
         expect(both_missing_panel.textContent).toContain('both #1');
         expect(both_missing_panel.textContent).toContain('#2');
         expect(both_missing_panel.textContent).toContain('(compared clock)');
@@ -555,22 +563,35 @@ describe('Prism cost details and uncertainty explanation', () => {
         await user.click(screen.getByRole('combobox', { name: 'Ranking model' }));
         await user.click(screen.getByRole('option', { name: /Prism 1\.0 \(experimental\)/ }));
 
-        expect(document.querySelector('[data-longer-check-status="unchecked"]')?.textContent).toContain('Longer check: not checked');
+        expect(document.querySelector('[data-longer-check-status="unchecked"]')).toBeNull();
         await user.click(screen.getByRole('button', { name: 'Copy current' }));
         expect(copied.at(-1)).toBe('bp-prism-first');
+        const costs = await openCosts(user);
+        expect(screen.getByRole('dialog').textContent).toContain('Longer check: not checked');
         expect(document.querySelector('[data-prism-uncertainty-reasons]')?.textContent).toContain('Wakeups at a belt');
-
-        await user.click(screen.getByText('Estimated cost'));
-        expect(document.querySelector('[data-prism-cost-disclosure]')?.textContent).toContain('142.95');
-        expect(document.querySelector('[data-prism-cost-disclosure]')?.textContent).toContain('169.1');
-        expect(document.querySelector('[data-prism-cost-disclosure]')?.textContent).toContain('−26.15');
+        expect(costs.textContent).toContain('142.95');
+        expect(costs.textContent).toContain('169.1');
+        expect(costs.textContent).toContain('−26.15');
+        await closeDiagnostics(user);
 
         // Select Axiom's pick explicitly: comparison flips cleanly to +26.15 and keeps its passed check status.
         await user.click(document.querySelector<HTMLElement>('[data-rail-clock="axiom-first"]')!);
-        expect(document.querySelector('[data-longer-check-status="passed"]')?.textContent).toContain('Longer check: passed');
+        expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('passed longer stability check');
         await user.click(screen.getByRole('button', { name: 'Copy current' }));
         expect(copied.at(-1)).toBe('bp-axiom-first');
-        expect(document.querySelector('[data-prism-cost-disclosure]')?.textContent).toContain('+26.15');
+        const other_costs = await openCosts(user);
+        expect(other_costs.textContent).toContain('+26.15');
+
+        expect(screen.queryByRole('note', { name: /Why Prism/ })).toBeNull();
+        await closeDiagnostics(user);
+        const compare_pick = document.querySelector<HTMLElement>('[data-rail-clock="prism-first"] [data-rail-compare]')!;
+        await user.click(compare_pick);
+        await openCosts(user);
+        expect(screen.getByRole('note', { name: /Why Prism/ }).textContent).toContain('#1');
+        await closeDiagnostics(user);
+        await user.click(compare_pick);
+        await openCosts(user);
+        expect(screen.queryByRole('note', { name: /Why Prism/ })).toBeNull();
 
         // Only the explicit ranking-model switch callback fired; no generation/worker calls.
         expect(onWorkerRequest).toHaveBeenCalledTimes(1);
@@ -602,27 +623,30 @@ describe('Prism cost details and uncertainty explanation', () => {
             { names: game_names },
         );
 
-        await user.click(screen.getByText('Estimated cost'));
-        const cost_details = document.querySelector<HTMLElement>('[data-prism-cost-disclosure]')!;
+        const cost_details = await openCosts(user);
         // Default comparison against Axiom #1 (clock_a = 169.1 ns/tick).
         expect(cost_details.textContent).toContain('169.1');
         expect(cost_details.textContent).toContain('−26.15');
 
         // Compare explicitly with clock_c (#3 = 179.8 ns/tick): B - C = 142.95 - 179.8 = -36.85.
+        await closeDiagnostics(user);
         await user.click(screen.getByRole('button', { name: 'Compare…' }));
         const menu = screen.getByRole('menu');
         await user.click(within(menu).getByRole('menuitem', { name: /#3/ }));
-        expect(cost_details.textContent).toContain('179.8');
-        expect(cost_details.textContent).toContain('−36.85');
-        expect(cost_details.textContent).toContain('compared clock');
+        const compared_costs = await openCosts(user);
+        expect(compared_costs.textContent).toContain('179.8');
+        expect(compared_costs.textContent).toContain('−36.85');
+        expect(compared_costs.textContent).toContain('compared clock');
 
         // Clear explicit comparison: reverts cleanly to Axiom #1 (clock_a).
+        await closeDiagnostics(user);
         await user.click(screen.getByLabelText('Stop comparing (Esc)'));
-        expect(cost_details.textContent).toContain('169.1');
-        expect(cost_details.textContent).toContain('−26.15');
+        const default_costs = await openCosts(user);
+        expect(default_costs.textContent).toContain('169.1');
+        expect(default_costs.textContent).toContain('−26.15');
     });
 
-    it('keeps Space on disclosure summaries from starting playback and exposes approved limits', async () => {
+    it('shows the model limits alongside the costs in Diagnostics', async () => {
         const clock_a = makeClock({ id: 'clock-a', wake_ups: 630, counts: WORKED_A_COUNTS });
         const clock_b = makeClock({ id: 'clock-b', wake_ups: 732, counts: WORKED_B_COUNTS });
 
@@ -643,24 +667,8 @@ describe('Prism cost details and uncertainty explanation', () => {
             { names: game_names },
         );
 
-        const cost_summary = screen.getByText('Estimated cost');
-        const limits_summary = screen.getByText('What Prism does not know');
-        const cost_details = cost_summary.closest('details')!;
-        const limits_details = limits_summary.closest('details')!;
-
-        cost_summary.focus();
-        await user.keyboard(' ');
-        // Space on summary must never hijack focus to start timeline playback.
-        expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
-
-        limits_summary.focus();
-        await user.keyboard(' ');
-        expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
-
-        await user.click(cost_summary);
-        await user.click(limits_summary);
-        expect(cost_details.open).toBe(true);
-        expect(limits_details.open).toBe(true);
+        const cost_details = await openCosts(user);
+        const limits_details = screen.getByRole('region', { name: 'What Prism does not know' });
         for (const snippet of [
             'Factorio 2.1.21',
             'does not predict your UPS',
@@ -699,7 +707,8 @@ describe('Prism cost details and uncertainty explanation', () => {
             { names: game_names },
         );
 
-        await user.click(screen.getByText('Estimated cost'));
+        const play = screen.getByRole('button', { name: 'Play' });
+        await openCosts(user);
         const priced_scroller = screen.getByRole('region', { name: 'Estimated cost comparison table' });
         const unpriced_scroller = screen.getByRole('region', { name: 'Unpriced work comparison table' });
         const tickInput = () => Number(document.querySelector<HTMLInputElement>('[data-tick-input]')!.value);
@@ -713,7 +722,7 @@ describe('Prism cost details and uncertainty explanation', () => {
             expect(tickInput()).toBe(0);
             await user.keyboard(' ');
             expect(tickInput()).toBe(0);
-            expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+            expect(play.textContent).toBe('Play');
         }
     });
 
@@ -746,7 +755,7 @@ describe('Prism cost details and uncertainty explanation', () => {
         // readable at once: no disclosure to open, and the reasons and limits stand beside the numbers
         let dialog = await openDiagnostics();
         expect(within(dialog).getByRole('heading', { name: 'Estimated cost' })).toBeTruthy();
-        expect(dialog.querySelector('details[data-prism-cost-disclosure], details[data-prism-limits-disclosure]')).toBeNull();
+        expect(within(dialog).getByRole('heading', { name: 'What Prism does not know' })).toBeTruthy();
         expect(totalOf(dialog)).toContain('142.95169.1−26.15');
         expect(within(dialog).getByRole('note', { name: 'Why Prism marks this pick uncertain' })).toBeTruthy();
         expect(within(dialog).getByRole('table', { name: /Unpriced items/ })).toBeTruthy();
@@ -754,8 +763,7 @@ describe('Prism cost details and uncertainty explanation', () => {
         // a hidden caption as large as the dialog lets its title and a blank page scroll
         for (const caption of dialog.querySelectorAll('caption')) expect(getComputedStyle(caption)).toMatchObject({ width: '1px', height: '1px' });
         expect(within(dialog).getByText('Other diagnostics')).toBeTruthy();
-        // the folded section of Results stays folded
-        expect(document.querySelector<HTMLDetailsElement>('details[data-prism-cost-disclosure]')!.open).toBe(false);
+        expect(document.querySelector('[data-timing-results] [aria-label="Estimated cost details"]')).toBeNull();
 
         await user.keyboard('{Escape}');
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -840,8 +848,7 @@ describe('Prism cost details and uncertainty explanation', () => {
             { names: game_names },
         );
 
-        await user.click(screen.getByText('Estimated cost'));
-        const cost_details = document.querySelector<HTMLElement>('[data-prism-cost-disclosure]')!;
+        const cost_details = await openCosts(user);
         // Must keep comparing Z (61.2) with engine reference #3 X (94.8), diff -33.6,
         // and label #3 X neutrally as (unpriced comparison), never (Prism #2) or (Axiom #1).
         expect(cost_details.textContent).toContain('#3 · Time-Study Windows (unpriced comparison)');
@@ -852,11 +859,13 @@ describe('Prism cost details and uncertainty explanation', () => {
         expect(cost_details.textContent).toContain('−33.6');
 
         // Explicit comparison with #2 Y (78.0) still overrides and keeps the "compared clock" label.
+        await closeDiagnostics(user);
         await user.click(screen.getByRole('button', { name: 'Compare…' }));
         await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /#2/ }));
-        expect(cost_details.textContent).toContain('#2 · Euclidean Swings (compared clock)');
-        expect(cost_details.textContent).toContain('78');
-        expect(cost_details.textContent).toContain('−16.8');
+        const compared_costs = await openCosts(user);
+        expect(compared_costs.textContent).toContain('#2 · Euclidean Swings (compared clock)');
+        expect(compared_costs.textContent).toContain('78');
+        expect(compared_costs.textContent).toContain('−16.8');
     });
 
     it('distinguishes individually sufficient readings from 2-item and 3+-item combined reading sets', () => {
@@ -957,13 +966,11 @@ describe('Prism cost details and uncertainty explanation', () => {
             { names: game_names },
         );
 
-        const reasons = document.querySelector<HTMLElement>('[data-prism-uncertainty-reasons]')!;
+        await openCosts(user);
+        const reasons = screen.getByRole('note', { name: /Why Prism/ });
         expect(reasons.textContent).toContain('10.004 ticks/min vs 10.001 ticks/min');
-        expect(reasons.getAttribute('tabindex')).toBe('0');
-
-        await user.click(screen.getByText('Estimated cost'));
-        await user.click(screen.getByText('What Prism does not know'));
-        const unpriced = within(document.querySelector<HTMLElement>('[data-prism-cost-disclosure]')!)
+        expect(reasons.hasAttribute('tabindex')).toBe(false);
+        const unpriced = within(costRegion())
             .getByRole('table', { name: /unpriced items/i });
         expect(unpriced.textContent).toContain('10.004 ticks/min');
         expect(unpriced.textContent).toContain('10.001 ticks/min');
@@ -973,17 +980,10 @@ describe('Prism cost details and uncertainty explanation', () => {
         const limits_list = within(limits_region).getByRole('list');
         expect(within(limits_list).getAllByRole('listitem')).toHaveLength(6);
         const cost_region = screen.getByRole('region', { name: 'Estimated cost details' });
-        const tickInput = () => Number(document.querySelector<HTMLInputElement>('[data-tick-input]')!.value);
-        for (const region of [reasons, cost_region, limits_region]) {
-            expect(region.getAttribute('tabindex')).toBe('0');
-            region.focus();
-            await user.keyboard('{ArrowRight}');
-            expect(tickInput()).toBe(0);
-            await user.keyboard('{ArrowLeft}');
-            expect(tickInput()).toBe(0);
-            await user.keyboard(' ');
-            expect(tickInput()).toBe(0);
-            expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+        expect(cost_region.contains(reasons)).toBe(true);
+        // The dialog scrolls as a whole. Only the horizontally scrollable tables need separate tab stops.
+        for (const region of [cost_region, limits_region]) {
+            expect(region.hasAttribute('tabindex')).toBe(false);
         }
     });
 });

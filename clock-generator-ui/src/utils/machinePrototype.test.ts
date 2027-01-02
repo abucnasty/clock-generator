@@ -1,14 +1,15 @@
 import { itemRef as fixtureItem } from "clock-generator/light";
 import { describe, expect, it } from 'vitest';
+import * as engine from 'clock-generator/browser';
 import { configSampleFiles, testConfigFiles } from 'clock-generator/test-data';
-import { Option } from 'clock-generator/light';
 import factorioData from 'clock-generator/resources/data-filtered.json';
 import type { CraftingMachineData } from '../worker/types';
 import { machine } from '../test/fixtures';
+import { cableLayout } from '../test/layoutBuild';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
 import { createDefaultConfig, type MachineFormData } from './configForm/formData';
+import { layoutForm } from './configForm/layoutForm';
 import { patchMachine } from '@/features/configuration/editor';
-import { applyPaste } from './pastePreview';
 import machinePickerGroups from '../data/machinePickerGroups.json';
 import itemPickerGroups from '../data/itemPickerGroups.json';
 import { withBurnerFuels } from '../worker/burnerFuels';
@@ -88,14 +89,13 @@ describe('where a machine came from', () => {
         expect(formDataToConfig(sample).machines[0]).not.toHaveProperty('_prototype_source');
     });
 
-    it("is the blueprint's for a pasted blueprint", () => {
-        const selections = { target: false, machines: true, drills: false, inserters: false, belts: false, chests: false };
-        const incoming = { machines: imported.machines, drills: [], inserters: [], belts: [], chests: [], guidance: Option.none, suggested_target: Option.none };
-        const research = { profile: 'No research', template: 'no-research' as const,
-            bonuses: { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} },
-            base: { machines: [], drills: [], silos: [], inserters: [], belts: [] } };
-        expect(applyPaste(createDefaultConfig(), incoming, selections, undefined, { research, copy_offset: null }).machines.map(machine => machine._prototype_source))
-            .toEqual(['blueprint', undefined]);
+    it("is the blueprint's for a Layout read", () => {
+        const cable = cableLayout(engine);
+        const stored = cable.build();
+        const base = engine.readLayoutBuild(stored, cable.factorio_data);
+        if (base.kind !== 'read') throw new Error(`expected read, got ${base.kind}`);
+        const form = layoutForm(stored, { ...base, status: 'ready', config: imported });
+        expect(form.machines.map(machine => machine._prototype_source)).toEqual(['blueprint', undefined]);
     });
 
     it('is by hand once chosen, and goes with the machine', () => {

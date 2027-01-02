@@ -489,8 +489,8 @@ export const PREVIOUS_DELETED_MESSAGE = 'The one before it was deleted in anothe
  * Message shown after opening a build beside the open one; never claims a deleted build still stays in Your builds.
  * `details` are of the new build, so they come before what is said of the one before it.
  */
-export function openedBesideMessage(previous_stays: boolean, details?: string, notice?: string): string {
-    return [OPENED_MESSAGE, details, previous_stays ? PREVIOUS_STAYS_MESSAGE : PREVIOUS_DELETED_MESSAGE, notice].filter(Boolean).join(' ');
+export function openedBesideMessage(previous_stays: boolean, details?: string): string {
+    return [OPENED_MESSAGE, details, previous_stays ? PREVIOUS_STAYS_MESSAGE : PREVIOUS_DELETED_MESSAGE].filter(Boolean).join(' ');
 }
 const OLD_BUILD_CUTOFF = 'before 0.34.0';
 

@@ -125,7 +125,7 @@ describe('the shared timing workspace', () => {
         expect(pick).toHaveBeenCalledTimes(1);
     });
 
-    it('shows the proof line and mark beside Stable', async () => {
+    it('keeps sampled limits beside Stable and puts the proof in Diagnostics', async () => {
         const stable = views[index];
         const evidence = { first_bin: 2, closing_bin: 7, repeat_ticks: 600, observed_repeats: 1,
             epsilon: 1e-10, drift_per_repeat: 0, ulp_per_repeat: 0, margin: null, margin_below: null, margin_above: null,
@@ -142,9 +142,15 @@ describe('the shared timing workspace', () => {
 
         const { user } = results(clocks, null, 0);
         const header = () => within(document.querySelector<HTMLElement>('[data-clock-header]')!);
-        expect(header().getByText('Proved to repeat. Safe for 10 hours and more.')).toBeTruthy();
+        expect(header().queryByText(/Proved to repeat/)).toBeNull();
+        const dialog = await diagnostics(user);
+        expect(within(dialog).getByText('Proved to repeat. Safe for 10 hours and more.')).toBeTruthy();
+        await user.click(within(dialog).getByRole('button', { name: 'Close' }));
         const verdict = () => within(document.querySelector<HTMLElement>('[data-clock-header] [data-fact="verdict"]')!);
         expect(verdict().getByTestId('CheckCircleIcon')).toBeTruthy();
+        expect(rowOf('sampled').textContent).toContain('Sampled');
+        expect(rowOf('sampled').getAttribute('aria-label')).toContain('Held in 40 sampled periods.');
+        expect(rowOf('from-cache').textContent).not.toContain('Sampled');
         await user.click(rowOf('sampled'));
         expect(header().getByText('Stable')).toBeTruthy();
         expect(header().getByText('Held in 40 sampled periods. Not proved for longer.')).toBeTruthy();
@@ -246,7 +252,8 @@ describe('the shared timing workspace', () => {
         results(views, index, index);
         expect(screen.getByRole('button', { name: 'Enable windows' }).getAttribute('aria-pressed')).toBe('true');
         expect(document.querySelector('[data-diagnostics]')).toBeNull();
-        expect(document.querySelectorAll('[data-test-chip]')).toHaveLength(3);
+        expect(screen.queryByText('All checks passed')).toBeNull();
+        expect(document.querySelector('[data-test-chip]')).toBeNull();
     });
 
     it('steps to inclusive window starts and the first disabled tick, and back', async () => {
@@ -257,7 +264,7 @@ describe('the shared timing workspace', () => {
         expect(prev.hasAttribute('disabled')).toBe(true);
         await user.click(next);
         expect(tick()).toBe('2');
-        expect(document.querySelector('[data-on-now]')!.textContent).toContain('Inserters 1');
+        expect(document.querySelector('[data-on-now] [title]')?.getAttribute('title')).toContain('Inserters 1');
         await user.click(next);
         expect(tick()).toBe('5');
         expect(next.hasAttribute('disabled')).toBe(true);
@@ -285,6 +292,7 @@ describe('the shared timing workspace', () => {
         const clocks = viewsOf(result);
         const { user } = results(clocks, result.selected_index, result.selected_index);
         const cause = clocks[result.selected_index].checkedLanes!.cause!.headline.text;
+        expect(screen.queryByText('All checks passed')).toBeNull();
         expect(document.querySelector('[data-failing-test="all-copies"]')!.textContent).toContain(cause);
         expect(document.querySelector('[data-picture]')).toBeNull();
         const dialog = await diagnostics(user);
@@ -305,13 +313,39 @@ describe('the shared timing workspace', () => {
         expect(dialog.querySelector('[data-insight="wake-ups"]')).not.toBeNull();
     });
 
-    it('includes the plan difference in the text reading without duplicating it in Notes', async () => {
+    it('omits the old plan comparison from Diagnostics and the report for a saved clock', async () => {
         const at = views.findIndex(view => view.id === 'takt_batches_observed');
         const swings = views[at].insights.find(insight => insight.id === 'plan-versus-clock')!;
         const { user } = results(views, index, at);
-        await user.click(screen.getByRole('button', { name: 'Read this as text' }));
-        expect(document.querySelector('[data-text-panel]')!.textContent).toContain(swings.what);
-        expect((await diagnostics(user)).querySelector('[data-insight="plan-versus-clock"]')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Read this as text' })).toBeNull();
+        const dialog = await diagnostics(user);
+        await user.click(within(dialog).getByRole('button', { name: 'Copy report' }));
+        const report = await navigator.clipboard.readText();
+        expect(report).not.toContain(swings.what);
+        expect(report).toContain('Checks');
+        expect(report).not.toContain('The Timeline tab shows both runs');
+        expect(dialog.querySelector('[data-insight="plan-versus-clock"]')).toBeNull();
+        expect(dialog.textContent).not.toContain(swings.what);
+    });
+
+    it('also omits saved drop comparisons with a table and per-inserter ticks', async () => {
+        const clock = views.find(view => view.id === 'takt_batches_observed')!;
+        const insights = clock.insights.map(note => note.id !== 'plan-versus-clock' ? note : {
+            ...note,
+            swing_comparison: { window_cycle_ticks: 72, inserters: [
+                { label: 'Inserter 1', planned: [7, 18], clocked: [33, 51] },
+                { label: 'Inserter 2', planned: [], clocked: [22] },
+            ] },
+            table: { columns: ['Inserter', 'Plan drops at', 'Blueprint clock drops at'], rows: [['Inserter 1', '7, 18', '33, 51']] },
+        });
+        const { user } = results([{ ...clock, insights }], null, 0);
+        const dialog = await diagnostics(user);
+        expect(dialog.querySelector('[data-insight="plan-versus-clock"]')).toBeNull();
+        await user.click(within(dialog).getByRole('button', { name: 'Copy report' }));
+        const report = await navigator.clipboard.readText();
+        expect(report).toContain('Checks');
+        expect(report).not.toMatch(/Planned drops|Simulated drops|Inserter drop ticks/);
+        expect(report).not.toContain('The Timeline tab shows both runs');
     });
 });
 
@@ -501,12 +535,14 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
         expect.soft(row.querySelector('[data-rail-wakeups]')?.textContent).toBe(wakeups ? String(wakeups) : undefined);
     });
 
-    it('shows the stable label alongside its mark and swings', () => {
+    it('announces stability without repeating the group label beside every rate', () => {
         results(military, recommended, 0);
         const row = rowOf(military[0].id);
         expect(row.querySelector('[data-rail-swings]')!.textContent).toMatch(/^2 in a row, every [\d.,]+t$/);
-        expect(row.querySelector('[data-status-mark]')!.getAttribute('data-status-mark')).toBe('stable');
-        expect(row.querySelector('[data-rail-status]')!.textContent).toBe('Stable');
+        expect(row.getAttribute('aria-label')).toContain('Stable');
+        expect(row.querySelector('[data-status-mark]')).toBeNull();
+        expect(row.querySelector('[data-rail-status]')).toBeNull();
+        expect(row.querySelector('[data-rail-rate]')!.textContent).not.toBe('');
     });
 });
 
@@ -758,7 +794,7 @@ describe('timing and diagnostics with saved build data', () => {
         expect(within(rows).getByText('Inserter 24')).toBeTruthy();
     });
 
-    it('includes the trial counts when the timing results are read as text', async () => {
+    it('includes the trial counts in the copied clock report', async () => {
         const clock = views.find(view => view.id === 'pitch_pickups')!;
         const trial = clock.assessment.disturbance_trial!;
         const counted = { ...clock, assessment: { ...clock.assessment, disturbance_trial: { ...trial, on_copies: { ...trial.on_copies!, trial_counts: [{
@@ -766,8 +802,8 @@ describe('timing and diagnostics with saved build data', () => {
             first_not_recovered: { cut_at: 0, loss_ticks: 1371, until_stopped: false },
         }] } } } };
         const { user } = results([counted], 0, 0);
-        await user.click(screen.getByRole('button', { name: 'Read this as text' }));
-        expect(document.querySelector('[data-text-panel]')!.textContent).toMatch(/recovers from 14 of 16 copper plate supply stops/i);
+        await user.click(within(await diagnostics(user)).getByRole('button', { name: 'Copy report' }));
+        expect(await navigator.clipboard.readText()).toMatch(/recovers from 14 of 16 copper plate supply stops/i);
     });
 
     it('reveals fuel and the shift range in Diagnostics and marks the Diagnostics button', async () => {
@@ -883,9 +919,10 @@ describe('timing and diagnostics with saved build data', () => {
 });
 
 describe('enable changes and deeper search', () => {
-    it('shows zero enabled and no jumps when there are no changes', () => {
+    it('disables both jumps when there are no changes', () => {
         show(<ChangeButtons overview={{ changes: [], current: undefined }} tick={0} onSeek={() => {}} />);
-        expect(screen.getByText('0 enabled')).toBeTruthy();
+        expect(screen.getByText('Changes')).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Previous enable change' }).hasAttribute('disabled')).toBe(true);
         expect(screen.getByRole('button', { name: 'Next enable change' }).hasAttribute('disabled')).toBe(true);
     });
 
@@ -935,7 +972,7 @@ describe('enable changes and deeper search', () => {
         expect(screen.getByRole('note')).toBeTruthy();
     });
 
-    it('describes unavailable recovery for the unclocked run in the header and the text reading', async () => {
+    it('describes unavailable recovery for the unclocked run in the header and the clock report', async () => {
         const base = viewsOf(AUTOMATION_240)[AUTOMATION_240.selected_index];
         const clock: ClockAlternativeView = {
             ...base, verdict: 'unstable', ranking: { ...base.ranking, no_enable_windows: true },
@@ -943,8 +980,8 @@ describe('enable changes and deeper search', () => {
         };
         const { user } = results([clock], 0, 0);
         expect(screen.getByTitle(UNCLOCKED_RECOVERY_UNAVAILABLE)).toBeTruthy();
-        await user.click(screen.getByRole('button', { name: 'Read this as text' }));
-        expect(document.querySelector('[data-text-panel]')!.textContent).toContain(UNCLOCKED_RECOVERY_UNAVAILABLE);
+        await user.click(within(await diagnostics(user)).getByRole('button', { name: 'Copy report' }));
+        expect(await navigator.clipboard.readText()).toContain(UNCLOCKED_RECOVERY_UNAVAILABLE);
     });
 });
 
@@ -1021,45 +1058,53 @@ describe('ranking model selector, uncertainty causes and workspace check slot', 
         {
             name: 'price readings alone',
             cause: 'prices',
-            rail_text: 'Uncertain · price readings',
-            header_text: 'other price readings could put another clock first',
+            reason: 'price readings',
             first_counts: countsFor({ input_wake_ups: 0, deciders: 5, counters: 1 }),
             second_counts: countsFor({ input_wake_ups: 720, deciders: 4, counters: 1 }),
         },
         {
             name: 'unpriced work alone',
             cause: 'unpriced',
-            rail_text: 'Uncertain · unpriced work',
-            header_text: 'differs in unpriced work',
+            reason: 'unpriced work',
             first_counts: countsFor({ input_wake_ups: 180, deciders: 1, counters: 1 }, { part_hand_wait_ticks: 30 }),
             second_counts: countsFor({ input_wake_ups: 900, deciders: 1, counters: 1 }),
         },
         {
             name: 'both price readings and unpriced work',
             cause: 'both',
-            rail_text: 'Uncertain · price readings and unpriced work',
-            header_text: 'other price readings could put another clock first, and it differs in unpriced work',
+            reason: 'price readings and unpriced work',
             first_counts: countsFor({ input_wake_ups: 0, deciders: 5, counters: 1 }, { belt_wait_ticks: 60 }),
             second_counts: countsFor({ input_wake_ups: 720, deciders: 4, counters: 1 }),
         },
-    ])('distinguishes Prism uncertainty from $name in both list and header, and at phone width', ({ cause, rail_text, header_text, first_counts, second_counts }) => {
+    ])('keeps $name in Diagnostics at phone width', async ({ cause, reason, first_counts, second_counts }) => {
         pageWidth(390, 844);
         const first = pricedClock('prism-first', 200, first_counts, { answer: 'unchecked' });
         const second = pricedClock('axiom-first', 50, second_counts, { answer: 'holds' });
         const missing = pricedClock('missing-est', 150, null, { answer: 'none' });
-        show(<Results alternatives={[second, first, missing]} recommended_index={null} initial_index={1} initial_model={PRISM_RANKING_MODEL.short_name} />, { names: game_names });
+        const { user } = show(<Results alternatives={[second, first, missing]} recommended_index={null} initial_index={1} initial_model={PRISM_RANKING_MODEL.short_name} />, { names: game_names });
 
-        const rail_badge = document.querySelector<HTMLElement>('[data-rail-uncertainty]')!;
-        expect(rail_badge.dataset.railUncertainty).toBe(cause);
-        expect(rail_badge.textContent).toBe(rail_text);
+        expect(rowOf('prism-first').textContent).not.toMatch(/uncertain/i);
+        expect(document.querySelector('[data-clock-header]')?.textContent).not.toMatch(/uncertain/i);
         expect(rowOf('prism-first').getAttribute('aria-label')).toContain('uncertain because');
         expect(rowOf('missing-est').textContent).toContain('No estimate');
         expect(rowOf('missing-est').textContent).toContain('Longer check: no answer');
 
-        const header_note = document.querySelector<HTMLElement>('[data-header-uncertainty]')!;
-        expect(header_note.dataset.headerUncertainty).toBe(cause);
-        expect(header_note.textContent).toContain(header_text);
         expect(document.querySelector('[data-clock-header] [data-fact="estimate"] dd')?.textContent).toContain('ns/tick');
+        expect(screen.queryByText('Top pick uncertain')).toBeNull();
+        expect(screen.queryByText('Estimated cost')).toBeNull();
+        expect(screen.queryByText('What Prism does not know')).toBeNull();
+        const dialog = await diagnostics(user);
+        const costs = within(dialog).getByRole('region', { name: 'Estimated cost details' });
+        const reasons = within(costs).getByRole('note', { name: /Why Prism/ });
+        expect(reasons.dataset.prismUncertaintyReasons).toBe(cause);
+        expect(reasons.textContent).toContain(reason);
+        expect(within(dialog).getByRole('heading', { name: 'What Prism does not know' })).toBeTruthy();
+        await user.click(within(dialog).getByRole('button', { name: 'Copy report' }));
+        const report = await navigator.clipboard.readText();
+        expect(report).toContain('Wakeups, one copy · 200 a minute');
+        expect(report).toContain('Signals, one copy');
+        expect(report).toContain('Prism estimate, one copy · ' + rowOf('prism-first').querySelector('[data-rail-estimate]')!.textContent);
+        expect(report).toContain(reason);
     });
 
     it.each(['{Enter}', ' '])('activates the focused implicit first clock with %s without moving rows first', async key => {

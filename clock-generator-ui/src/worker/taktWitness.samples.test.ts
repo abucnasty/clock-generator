@@ -2,10 +2,6 @@ import scaffold from '../test/supercapacitor-paste.scaffold?raw';
 import { ordinaryDispatchInput, taktWitnessTaskOf, researchTemplateOf as templateOf } from 'clock-generator/light';
 import { afterEach, expect, it, vi } from 'vitest';
 import { core_assets } from '../test/coreWasm';
-import { formDataToConfig } from '../utils/configForm/configMapping';
-import { createDefaultConfig } from '../utils/configForm/formData';
-import { applyPaste } from '../utils/pastePreview';
-import { targetToFill } from '../utils/pasteTarget';
 import { timelineRequestFor } from '../utils/timelineRequest';
 import { settleSlot } from '@/worker/ordinaryTasks';
 import { runPlannedTasks, startWorker } from '../test/coreGeneration';
@@ -17,7 +13,7 @@ const { trial, disturbance: { reportOf }, copies } = engineSeams();
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-it('selects the timed-output witness for a supercapacitor paste at 960/11 and records both timelines', async () => {
+it('selects the timed-output witness for a supercapacitor paste at 960/11 and replays its blueprint', async () => {
     const requestWorker = await startWorker(core_assets);
     const send = async (data: WorkerRequest) => {
         const posted = await requestWorker(data);
@@ -35,17 +31,13 @@ it('selects the timed-output witness for a supercapacitor paste at 960/11 and re
 
     try {
         const template = templateOf('all-finite-research')!;
-        const pasted = await query<'pasted-blueprint'>({ kind: 'pasted-blueprint', text: scaffold.trim(), inputs: {
-            research: { profile: template.name, template: template.id, bonuses: template.bonuses },
-            answers: {}, setpoint: { copies: 1 },
+        const pasted = await query<'layout-paste'>({ kind: 'layout-paste', text: scaffold.trim(), research: {
+            profile: template.name, template: template.id, bonuses: template.bonuses,
         } });
-        if (pasted.kind !== 'build' || pasted.suggested_target._tag !== 'Some') throw new Error('The paste did not suggest a setpoint');
-        expect(pasted.questions).toEqual([]);
-        const target = targetToFill(pasted.suggested_target.value);
-        expect(target).toMatchObject({ item: { name: "supercapacitor", quality: "normal" }, copies: 1 });
-        const form = applyPaste(createDefaultConfig(), pasted,
-            { machines: true, drills: true, inserters: true, belts: true, chests: true, target: true }, target, pasted);
-        const config = formDataToConfig({ ...form, setpoint: { ...form.setpoint, items_per_second: { numerator: 960, denominator: 11 } } });
+        if (pasted.kind !== 'pasted' || pasted.read.status !== 'ready') throw new Error('The paste did not yield a ready build');
+        expect(pasted.read.questions).toEqual([]);
+        expect(pasted.build.setpoint).toMatchObject({ item: { name: "supercapacitor", quality: "normal" }, copies: 1 });
+        const config = { ...pasted.read.config, setpoint: { ...pasted.read.config.setpoint, items_per_second: { numerator: 960, denominator: 11 } } };
         const generation = { runId: 1, config, streamLogs: false };
 
         const planning = await send({ type: 'plan', ...generation });
@@ -87,13 +79,11 @@ it('selects the timed-output witness for a supercapacitor paste at 960/11 and re
         });
         expect(selected.assessment.wake_ups_per_minute).toBeCloseTo(4881.029301277235, 9);
 
-        for (const mode of ['clock', 'plan'] as const) {
-            const request = timelineRequestFor(config, selected, mode);
-            if (!request) throw new Error(`No request for the ${mode} timeline`);
-            const recording = await query<'timeline-recording'>({ kind: 'timeline-recording', request });
-            expect(recording).toMatchObject({ mode, window_cycle_ticks: 10648, end_tick: 10648, truncated: false });
-            expect(recording.events.length).toBeGreaterThan(0);
-        }
+        const request = timelineRequestFor(config, selected);
+        if (!request) throw new Error('No request for the blueprint timeline');
+        const recording = await query<'timeline-recording'>({ kind: 'timeline-recording', request });
+        expect(recording).toMatchObject({ mode: 'clock', window_cycle_ticks: 10648, end_tick: 10648, truncated: false });
+        expect(recording.events.length).toBeGreaterThan(0);
     } finally {
         await send({ type: 'core-end' });
     }

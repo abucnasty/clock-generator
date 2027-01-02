@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { BeltLanes } from 'clock-generator/browser';
 import { itemRef } from 'clock-generator/light';
-import { largeRouteScene, layoutWith, machineBox, piece } from '../test/routeScenes';
+import { largeRouteScene, layoutWith, machineBox, piece, routeSceneOf } from '../test/routeScenes';
 import { LAYOUT_TILE_PX } from './layoutBounds';
 import { beltLabelsOf } from './layoutBeltLabels';
 import { DEFAULT_LOOK } from './layoutLook';
 import { routeLodOf } from './layoutRouteCanvas';
 import { routeFitOf } from './layoutRouteCamera';
-import { routeSceneOf, type RouteScene } from './layoutRouteScene';
+import type { RouteScene } from './layoutRouteScene';
 
 const size = { width: 800, height: 600 };
 const labelsOf = (scene: RouteScene, scale: number, more: Partial<Parameters<typeof beltLabelsOf>[0]> = {}) =>

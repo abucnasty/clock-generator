@@ -22,7 +22,7 @@ export const ORDINARY_FORMAT = 'ordinary/1';
 /** The most generations kept, one per build */
 export const MAX_KEPT = 10;
 
-/** Above this (estimated), a generation is kept without its developer timelines; still above it, it is not kept */
+/** Above this (estimated), a generation is kept without its timing metadata; still above it, it is not kept */
 export const RECORD_BYTES_CAP = 16 * 1024 * 1024;
 
 /** The most kept in all (estimated); the least recently shown go first */
@@ -44,7 +44,7 @@ export interface KeptResults {
     searchedDeeper: boolean;
     /** The player stopped the run before every clock was tried */
     stopped: boolean;
-    /** Kept without the developer timelines, to fit `RECORD_BYTES_CAP` */
+    /** Kept without the timing metadata, to fit `RECORD_BYTES_CAP` */
     lean: boolean;
 }
 
@@ -157,7 +157,7 @@ export interface ResultsStore {
     get(key: string): Promise<KeptResults | null>;
     /**
      * Keeps a generation for the build it was made for, unless a complete one is kept there and this one was stopped.
-     * Over the size cap it is kept without its developer timelines, or not at all; the least recently shown others go
+     * Over the size cap it is kept without its timing metadata, or not at all; the least recently shown others go
      * to make room. Never rejects.
      */
     put(results: KeptResults, pick: KeptPick, shownAt: number): Promise<void>;
@@ -361,7 +361,7 @@ export function pickBytes(pick: KeptPick): number {
 type History = { entities: { transfers?: unknown[]; columns?: { tick: ArrayLike<number>; state_tick: ArrayLike<number> } }[] } | null;
 
 /** The transfers of a history, or its transitions and Factorio states (counted as before they went into columns) */
-function historyEntries(history: History): number {
+function historyEntries(history: History | undefined): number {
     return history?.entities.reduce((sum, entity) =>
         sum + (entity.transfers?.length ?? 0) + (entity.columns?.tick.length ?? 0) + (entity.columns?.state_tick.length ?? 0), 0) ?? 0;
 }
@@ -375,7 +375,7 @@ function rankingDataBytes(clock: ClockAlternativeView): number {
 }
 
 /**
- * The size of a kept generation, estimated from what makes it big: the blueprints and the developer timelines. Cheap
+ * The size of a kept generation, estimated from what makes it big: the blueprints and the timing metadata. Cheap
  * enough to run at every save.
  */
 export function estimateKeptBytes(results: Pick<KeptResults, 'alternatives'> & Partial<Pick<KeptResults, 'generatedFor'>>): number {
@@ -385,6 +385,7 @@ export function estimateKeptBytes(results: Pick<KeptResults, 'alternatives'> & P
         + BYTES_PER_CLOCK
         + (clock.blueprintString.length + (clock.occurrence?.length ?? 0) + (clock.output_binding?.length ?? 0)) * BYTES_PER_CHARACTER
         + rankingDataBytes(clock)
+        + (clock.timing ? JSON.stringify(clock.timing).length * BYTES_PER_CHARACTER : 0)
         + BYTES_PER_HISTORY_ENTRY * (
             historyEntries(clock.transferHistory)
             + historyEntries(clock.stateTransitionHistory)
@@ -399,16 +400,18 @@ export function withoutPicture(results: KeptResults): KeptResults {
     return { ...results, generatedFor: generated_for };
 }
 
-/** The generation without its developer timelines; the blueprints, wake windows and fuel stay */
+/** The generation without its timing metadata; the blueprints, wake windows and fuel stay */
 export function leanResults(results: KeptResults): KeptResults {
     return {
         ...results,
         lean: true,
-        alternatives: results.alternatives.map((clock) => ({
-            ...clock,
-            transferHistory: { total_duration_ticks: clock.transferHistory.total_duration_ticks, entities: [] },
-            stateTransitionHistory: { total_duration_ticks: clock.stateTransitionHistory.total_duration_ticks, entities: [], reasons: [] },
-        })),
+        alternatives: results.alternatives.map(clock => {
+            const lean = { ...clock };
+            delete lean.timing;
+            delete lean.transferHistory;
+            delete lean.stateTransitionHistory;
+            return lean;
+        }),
     };
 }
 

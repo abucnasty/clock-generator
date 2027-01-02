@@ -1,3 +1,4 @@
+import { DRAWING, LAYOUT_MARKS } from '@/theme/layoutColors';
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { useBeltLabels } from '../hooks/useBeltLabels';
@@ -6,7 +7,6 @@ import { useRouteIcons } from '../hooks/useRouteIcons';
 import { escapeIsAbove } from '../utils/escapeOrder';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import { contextOf, makeCanvas } from '../utils/layoutCanvas';
-import { LAYOUT_MARKS } from '../utils/layoutColours';
 import { DEFAULT_LOOK, type PictureLook } from '../utils/layoutLook';
 import type { RouteAnswer } from '../utils/layoutPainter';
 import { paintSceneItems, paintSelectedBeacons, paintSelectedEnds, type RoutePaintOptions } from '../utils/layoutRouteCanvas';
@@ -71,7 +71,7 @@ interface LayoutEntityPictureProps {
 }
 
 const NO_LAYERS: readonly PictureLayer[] = [];
-const FOCUS_RING = '#4fc3f7';
+const FOCUS_RING = DRAWING.focus;
 /** The room between the focused entity and the edge of the view, and what of it has to be in view with its ring */
 const PAN_MARGIN = 24, RING_ROOM = 6;
 /** A press that moves less than this many pixels is a click */
@@ -123,7 +123,7 @@ function outlined({ ctx, boxOf }: PictureSurface, rects: readonly TileRect[], pa
     }
 }
 const SELECTED = [{ colour: LAYOUT_MARKS.selection.dark, width: 7 }, { colour: LAYOUT_MARKS.selection.light, width: 4 }];
-const QUIET_SELECTED = [{ colour: LAYOUT_MARKS.selection.dark, width: 3 }, { colour: '#93a2b5', width: 1.5 }];
+const QUIET_SELECTED = [{ colour: LAYOUT_MARKS.selection.dark, width: 3 }, { colour: DRAWING.edge, width: 1.5 }];
 const RING = [{ colour: FOCUS_RING, width: 3 }];
 
 /**

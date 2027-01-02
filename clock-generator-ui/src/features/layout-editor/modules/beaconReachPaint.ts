@@ -1,7 +1,8 @@
+import { DRAWING } from '@/theme/layoutColors';
 import type { TileRect } from '@/utils/layoutRouteScene';
 import type { PictureSurface } from '@/utils/layoutTools';
 
-const REACH_COLOUR = '#4f9c93';
+const REACH_COLOUR = DRAWING.beaconReach;
 
 /** Draws a beacon's supply area rectangle and outlines the entities it reaches. */
 export function paintBeaconReach(

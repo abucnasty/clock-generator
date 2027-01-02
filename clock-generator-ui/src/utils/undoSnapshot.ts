@@ -208,11 +208,6 @@ export function describeChestSwitch(form: ConfigFormData, index: number, new_typ
     return type === new_type ? null : `${chestLabel(chest)} changed to ${CHEST_TYPE_LABELS[new_type]}.`;
 }
 
-/** "Imported 3 machines, 1 inserter from Factorio." */
-export function describePaste(parts: string[]): string {
-    return `Imported ${parts.join(', ')} from Factorio.`;
-}
-
 /** What a move renumbered, excluding the moved row from the following sentence. */
 export function describeReorder(before: ConfigFormData, after: ConfigFormData, kind: EntityKind, from_index: number, to_index: number): string | null {
     const moved = itemsOf(before, kind)[from_index];

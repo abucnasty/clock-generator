@@ -1,3 +1,4 @@
+import { BADGE_FILL, COMBINATOR_COLOURS } from '@/theme/layoutColors';
 // @vitest-environment happy-dom
 import { act, fireEvent, screen } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
@@ -6,9 +7,7 @@ import { AUTOMATION_240, viewOf } from '@/test/checkedLanesFixtures';
 import { pageWidth, show } from '@/test/fixtures';
 import { cableLayout } from '@/test/layoutBuild';
 import { recordingContext } from '@/test/routeScenes';
-import { COMBINATOR_COLOURS } from '@/utils/combinatorColours';
 import { buildPictureOf, keptPictureOf } from '@/utils/layoutBuildPicture';
-import { BADGE_FILL } from '@/utils/layoutColours';
 import { layoutOf } from '@/utils/layoutOf';
 import { tileSizeOf } from '@/utils/layoutSizes';
 import type { ClockInstallFacts } from '@/worker/installFacts';

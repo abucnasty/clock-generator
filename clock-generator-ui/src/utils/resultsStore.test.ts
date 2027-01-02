@@ -131,8 +131,8 @@ describe('the memory store', () => {
         await store.put(results('big', { clocks: [clock('a', 90_000), clock('b', 90_000)] }), null, 1);
         const kept = await store.get('big');
         expect(kept?.lean).toBe(true);
-        expect(kept?.alternatives[0].transferHistory.entities).toEqual([]);
-        expect(kept?.alternatives[0].stateTransitionHistory.entities).toEqual([]);
+        expect(kept?.alternatives[0]).not.toHaveProperty('transferHistory');
+        expect(kept?.alternatives[0]).not.toHaveProperty('stateTransitionHistory');
         expect(kept?.alternatives[0].blueprintString).toBe('bp');
     });
 

@@ -1,6 +1,7 @@
 import type { RequestStats } from '../utils/nerdStats';
 import type { FinishedClock, ItemRef, PrismClockCounts, PrismClockEstimate, RatedClockLoss, SelectedClockCheck, TightenSelectedInput, WindowMergeCost } from 'clock-generator/light';
 import type { AlwaysOnReasons, AsBuiltStabilityCheck, BuildLane, LocalFeedEntry, CheckedLanes, ClockAssessment, ClockRanking, ClockVerdict, ClockBelt, ClockInsight, FuelLevelSeries, FuelPlan, MachineToName, ClockAlternativeRun, ClockStrategy, Config, SerializableClockWindows, PortableStateTransitionHistory, SerializableTransferHistory, SwingBackoffReport, RecordTimelineRequest } from 'clock-generator/browser';
+import type { TimingMetadata } from './timingMetadata';
 import type { ClockInstallFacts } from './installFacts';
 import type { TargetCounts } from '../utils/targetCounts';
 import type { LaneTakers } from '../utils/laneTakers';
@@ -167,9 +168,10 @@ export interface ClockAlternativeView {
     blueprintString: string;
     /** What installing the blueprint takes: whether it is a book, and which inserters each combinator is wired to */
     install: ClockInstallFacts;
-    transferHistory: SerializableTransferHistory;
-    /** The state transitions in columns, with a table of their reasons; read them with expandStateTransitionHistory */
-    stateTransitionHistory: PortableStateTransitionHistory;
+    timing?: TimingMetadata;
+    /** Only present on clocks saved before the worker began sending timing metadata. */
+    transferHistory?: SerializableTransferHistory;
+    stateTransitionHistory?: PortableStateTransitionHistory;
     /** Fuel use and the exported fuel clocks; null when no inserter only fills a fuel slot */
     fuelView: FuelViewData | null;
     /** Decider windows in the blueprint, per entity id */

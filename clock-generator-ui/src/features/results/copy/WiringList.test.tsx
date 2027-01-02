@@ -1,3 +1,4 @@
+import { COMBINATOR_COLOURS } from '@/theme/layoutColors';
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem, wiringGroupSummary } from 'clock-generator/light';
 import { screen, within } from '@testing-library/react';
@@ -10,7 +11,6 @@ import { FactorioDataService } from 'clock-generator/browser';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import { config_paths, loadConfigFromFile } from 'clock-generator/testing';
 import { installOf, UTILITY_320_WIRING } from '@/test/utilityWiring';
-import { COMBINATOR_COLOURS } from '@/utils/combinatorColours';
 import { configToFormData } from '@/utils/configForm/configMapping';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import { layoutOf, type Layout } from '@/utils/layoutOf';

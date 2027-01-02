@@ -296,7 +296,18 @@ describe('reopened Prism cost comparison through the results page', () => {
 
         // No deliberate pick saved -> follows Prism's #1 (Euclidean Swings), unchecked, doubtful for BOTH causes.
         expect(document.querySelector('[data-clock-header] [data-clock-name]')?.textContent).toBe('Euclidean Swings');
-        expect(document.querySelector('[data-longer-check-status="unchecked"]')?.textContent).toContain('Longer check: not checked');
+        expect(document.querySelector('[data-longer-check-status="unchecked"]')).toBeNull();
+        // Opening Diagnostics must not run the worker again.
+        const openCosts = async () => {
+            await user2.click(screen.getByRole('button', { name: 'Diagnostics' }));
+            return screen.getByRole('region', { name: 'Estimated cost details' });
+        };
+        const closeCosts = async () => {
+            await user2.keyboard('{Escape}');
+            await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        };
+        const cost_details = await openCosts();
+        expect(screen.getByRole('dialog').textContent).toContain('Longer check: not checked');
         const reasons = document.querySelector<HTMLElement>('[data-prism-uncertainty-reasons]')!;
         expect(reasons.dataset.prismUncertaintyReasons).toBe('both');
         expect(reasons.textContent).toContain('Takt Batches');
@@ -308,15 +319,12 @@ describe('reopened Prism cost comparison through the results page', () => {
         expect(reasons.textContent).toContain('Ticks waiting at a belt');
         expect(reasons.textContent).toContain('180 ticks/min');
 
-        // Open collapsed Estimated cost disclosure: zero worker requests, exact totals and signed difference.
-        const cost_details = document.querySelector<HTMLDetailsElement>('[data-prism-cost-disclosure]')!;
-        expect(cost_details.open).toBe(false);
-        await user2.click(within(cost_details).getByText('Estimated cost'));
         expect(posted_requests.filter(request => request.type !== 'initialize').length).toBe(requests_before);
         expect(cost_details.textContent).toContain('142.95');
         expect(cost_details.textContent).toContain('169.1');
         expect(cost_details.textContent).toContain('−26.15');
 
+        await closeCosts();
         // Real Copy button copies Prism #1's blueprint.
         await user2.click(screen.getByRole('button', { name: 'Copy blueprint' }));
         expect(writeText).toHaveBeenLastCalledWith('bp-worked-b');
@@ -324,8 +332,9 @@ describe('reopened Prism cost comparison through the results page', () => {
         // Select Axiom #1 (Takt Batches): keeps its passed longer check, flips signed difference to +26.15, updates real Copy.
         await user2.click(document.querySelector<HTMLElement>('[data-rail-clock="takt_batches"]')!);
         expect(document.querySelector('[data-clock-header] [data-clock-name]')?.textContent).toBe('Takt Batches');
-        expect(document.querySelector('[data-longer-check-status="passed"]')?.textContent).toContain('Longer check: passed');
-        expect(cost_details.textContent).toContain('+26.15');
+        expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toContain('passed longer stability check');
+        expect((await openCosts()).textContent).toContain('+26.15');
+        await closeCosts();
         await user2.click(screen.getByRole('button', { name: /Copy blueprint|Copied/ }));
         expect(writeText).toHaveBeenLastCalledWith('bp-worked-a');
     });

@@ -2,10 +2,7 @@ import type { EntitySelection } from '@/utils/entitySelector';
 import { Box, Button, ButtonBase, Chip, IconButton, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { NumberField } from '@/controls/NumberField';
 import Cancel from '@mui/icons-material/Cancel';
-import CheckCircle from '@mui/icons-material/CheckCircle';
 import Close from '@mui/icons-material/Close';
-import ExpandLess from '@mui/icons-material/ExpandLess';
-import ExpandMore from '@mui/icons-material/ExpandMore';
 import Pause from '@mui/icons-material/Pause';
 import PlayArrow from '@mui/icons-material/PlayArrow';
 import RemoveCircleOutline from '@mui/icons-material/RemoveCircleOutlineOutlined';
@@ -13,23 +10,22 @@ import SkipNext from '@mui/icons-material/SkipNext';
 import SkipPrevious from '@mui/icons-material/SkipPrevious';
 import { HANDS_TEXT, rateVerbs } from '@/utils/targetCounts';
 import { useClockTable } from '../table/useClockTable';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useEventCallback } from '@mui/material/utils';
-import { isItemRef, mod, PRISM_RANKING_MODEL, RANKING_MODEL, type ItemRef, type PrismPickUncertainty, type RankingModelId } from 'clock-generator/light';
+import { isItemRef, mod, PRISM_RANKING_MODEL, RANKING_MODEL, type ItemRef, type RankingModelId } from 'clock-generator/light';
 import type { Config, SharedLaneCause } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { useGameNames } from '@/hooks/useGameNames';
 import { useTimelineRecording } from './useTimelineRecording';
-import { recordedTicksOf, timelineRequestFor } from '@/utils/timelineRequest';
+import { timelineRequestFor } from '@/utils/timelineRequest';
 import { makesText, recoversOf, showsWakeUps, signalsText, statusOf, SUMMARY_COPY, wakeUpsText } from '@/utils/clockSummary';
 import { UNCLOCKED_RECOVERY_UNAVAILABLE } from '@/utils/rateWarning';
-import { nameIdsInText } from '@/utils/gameNames';
 import { strategyNameOf } from '@/utils/strategyNames';
 import type { ClockTableRow } from '../table/clockTable';
 import { testPipelineOf } from '@/utils/testPipeline';
 import { sentenceStart } from '@/utils/entityLabel';
-import { MISSED_SWINGS_COPY, textPartsOf } from '@/utils/missedSwings';
+import { MISSED_SWINGS_COPY } from '@/utils/missedSwings';
 import { formatNumberText, secondsText } from '@/utils/numberText';
 import { timelineStateLabel, timelineStateStyle } from './timelinePresentation';
 import type { ItemChartStyle } from '@/theme/beltCharts';
@@ -37,13 +33,14 @@ import { timingPaint, UNRECORDED_PAINT } from '@/theme/timingPaint';
 import { enableChanges, type EnableChange } from './enableChanges';
 import { NextChanges } from './EnableOverview';
 import { AppDialog } from '@/controls/AppDialog';
+import { ClockReportActions } from './ClockReportActions';
 import { ClockDiagnostics } from '../details/ClockDiagnostics';
 import { ClockStatusMark } from '../table/ClockStatusMark';
 import { GameName } from '@/controls/GameName';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { ClockRail } from '../table/ClockRail';
 import { PrismCostDetails } from './PrismCostDetails';
-import { LONGER_CHECK_TONE, longerCheckDisplayOf, prismEstimateText, prismUncertaintyDisplayOf } from '../rankingModelDisplay';
+import { LONGER_CHECK_TONE, longerCheckDisplayOf, prismEstimateText } from '../rankingModelDisplay';
 import { LayoutDock } from './LayoutDock';
 import { LayoutReplay } from '../replay/LayoutReplay';
 import { timelineRecordingKey } from '@/worker/timelineClient';
@@ -52,11 +49,10 @@ import type { BuildPicture } from '@/utils/layoutBuildPicture';
 import { outputCycleView } from '@/utils/outputCycles';
 import { HOVER, MISS, OTHER, TimingChart, type Hover, type LaneChip } from './TimingChart';
 import { ticks as ticksText, tiledRows, type CompareTags, type Missed } from './chartLogic';
-import { diagnosticsNoteOf } from '@/utils/diagnostics';
 import { stateLabelOf, stateTone } from '@/utils/checkedLanes';
 import { outputSwingDetail, outputSwingText, outputSwingTile, windowCycleTicksOf } from '@/utils/swingCounts';
 import { wiredWindowsOf } from '@/utils/wiredWindows';
-import { enabledNumbers, enabledText, groupRows, inserterRowsOf, itemStylesOf, knownItemsOf, rowsOf, VIEW_NAMES, type GroupBy, type TimingRow, type TimingView } from './timingRows';
+import { enabledText, groupRows, inserterRowsOf, itemStylesOf, knownItemsOf, rowsOf, VIEW_NAMES, type GroupBy, type TimingRow, type TimingView } from './timingRows';
 
 const n = (value: number) => formatNumberText(value, { max_decimals: 2 });
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
@@ -82,17 +78,11 @@ function missedOf(clock: ClockAlternativeView | undefined): Map<number, Missed> 
     return out;
 }
 
-const RECOVERS_ICON = {
-    yes: <CheckCircle fontSize="inherit" aria-hidden sx={{ color: 'secondary.light' }} />,
-    no: <Cancel fontSize="inherit" aria-hidden sx={{ color: 'warning.main' }} />,
-    'not-tested': <RemoveCircleOutline fontSize="inherit" aria-hidden sx={{ color: 'text.secondary' }} />,
-} as const;
+const PANEL = { bgcolor: 'var(--studio-panel)', borderRadius: '6px' } as const;
+const LABEL = { color: 'var(--studio-secondary)', fontSize: 12, fontWeight: 500, lineHeight: 1.2, whiteSpace: 'nowrap' } as const;
+const VALUE = { fontFamily: MONO, fontWeight: 500, fontSize: 14, lineHeight: 1.4, color: 'var(--studio-label)', display: 'flex', alignItems: 'baseline', gap: 0.5, whiteSpace: 'nowrap', '& svg': { alignSelf: 'center' } } as const;
 
-const PANEL = { bgcolor: 'var(--studio-panel)', border: '1px solid var(--studio-frame)', borderRadius: '6px' } as const;
-const LABEL = { color: 'var(--studio-secondary)', fontSize: 11, fontWeight: 700, letterSpacing: '0.03em', textTransform: 'uppercase', lineHeight: 1.2, whiteSpace: 'nowrap' } as const;
-const VALUE = { fontFamily: MONO, fontWeight: 700, fontSize: 'clamp(14px, 0.9vw, 19px)', lineHeight: 1.3, color: 'var(--studio-overlay)', display: 'inline-flex', alignItems: 'center', gap: 0.5, whiteSpace: 'nowrap' } as const;
-
-interface Side { clock: ClockAlternativeView; index: number; tag?: string; color?: string; recommended: boolean }
+interface Side { clock: ClockAlternativeView; tag?: string; color?: string }
 
 function recoveryDetail(clock: ClockAlternativeView) {
     const detail = recoversOf(clock).detail;
@@ -101,12 +91,10 @@ function recoveryDetail(clock: ClockAlternativeView) {
 }
 
 function factValues(clock: ClockAlternativeView, show_estimate: boolean) {
-    const status = statusOf(clock);
     const recovers = recoversOf(clock);
     const W = windowCycleTicksOf(clock);
     const swings = outputSwingTile(clock);
     return {
-        verdict: <><ClockStatusMark kind={status.kind} sampled={status.proof?.status === 'sampled'} /><span>{status.text}</span>{status.detail && <Box component="span" sx={{ fontWeight: 500, fontSize: 12.5, color: 'var(--studio-label)', ml: 0.25 }}>{status.detail}</Box>}</>,
         swings: swings && <>{swings.count}{' '}
             <Box component="span" sx={{ fontFamily: (theme) => theme.typography.fontFamily, fontWeight: 500, fontSize: 12, color: 'var(--studio-quiet)' }}>{swings.span}</Box>
         </>,
@@ -115,7 +103,7 @@ function factValues(clock: ClockAlternativeView, show_estimate: boolean) {
         estimate: show_estimate ? prismEstimateText(clock) : null,
         wakeups: showsWakeUps(clock) ? wakeUpsText(clock).value.replace(' a minute', '/min') : null,
         signals: signalsText(clock).value.replace(' a minute', '/min'),
-        recovery: <>{RECOVERS_ICON[recovers.kind]}<span>{recovers.value}</span></>,
+        recovery: <>{recovers.kind === 'no' && <Cancel fontSize="inherit" aria-hidden sx={{ color: 'warning.main' }} />}{recovers.value}</>,
     };
 }
 
@@ -123,77 +111,77 @@ const FACTS: [keyof ReturnType<typeof factValues>, string][] = [
     ['rate', 'all copies'], ['period', 'Period'], ['estimate', 'Estimated cost, one copy'], ['wakeups', 'Wakeups, one copy'], ['signals', 'Signals, one copy'], ['recovery', 'Recovery'], ['swings', 'Output swings'],
 ];
 
-const STATUS_PILL = {
-    stable: { bg: 'color-mix(in srgb, var(--studio-success) 13%, transparent)', border: 'color-mix(in srgb, var(--studio-success) 42%, transparent)' },
-    'start-dependent': { bg: 'color-mix(in srgb, var(--studio-warning) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-warning) 42%, transparent)' },
-    'no-recovery': { bg: 'color-mix(in srgb, var(--studio-warning) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-warning) 42%, transparent)' },
-    'deadlock-risk': { bg: 'color-mix(in srgb, var(--studio-warning) 12%, transparent)', border: 'color-mix(in srgb, var(--studio-warning) 42%, transparent)' },
-    'no-lane-check': { bg: 'color-mix(in srgb, var(--studio-quiet) 10%, transparent)', border: 'color-mix(in srgb, var(--studio-quiet) 35%, transparent)' },
-} as const;
+/** Keep routine evidence in Diagnostics and show problems beside the clock. */
+function ClockEvidence({ clock, tag, recommended, running }: {
+    clock: ClockAlternativeView; tag?: string; recommended: boolean; running: boolean;
+}) {
+    const proof = statusOf(clock).proof;
+    const longer = longerCheckDisplayOf(clock);
+    const routine = longer && !longer.attention;
+    if (!recommended && proof?.status !== 'proved' && !routine) return null;
+    return <Box sx={{ mb: 1.5, fontSize: 14, color: 'text.secondary', display: 'flex', flexWrap: 'wrap', columnGap: 1.5 }}>
+        {tag && <Box component="strong" sx={{ color: 'text.primary' }}>{tag} {strategyNameOf(clock)}</Box>}
+        {recommended && <span>{running ? 'Recommended while generating' : 'Recommended'}</span>}
+        {proof?.status === 'proved' && <span>{proof.text}</span>}
+        {routine && <span data-longer-check-status={longer.kind}>{longer.header_label}</span>}
+    </Box>;
+}
 
 /** The selected clock’s status and facts, with a second value when comparing. */
-function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, show_text, onShowText, onInstall, onDiagnostics, diagnostics_attention, running }: {
-    a: Side; b?: Side; ranking_model: RankingModelId; uncertainty: PrismPickUncertainty | null; longer_check_action?: ReactNode;
-    show_text: boolean; onShowText(): void; onDiagnostics(): void; onInstall?: () => void;
-    diagnostics_attention?: boolean; running: boolean;
+function ClockHeader({ a, b, ranking_model, longer_check_action, onInstall, onDiagnostics, diagnostics_attention }: {
+    a: Side; b?: Side; ranking_model: RankingModelId; longer_check_action?: ReactNode;
+    onDiagnostics(): void; onInstall?: () => void;
+    diagnostics_attention?: boolean;
 }) {
     const is_prism = ranking_model === PRISM_RANKING_MODEL.short_name;
     const va = factValues(a.clock, is_prism), vb = b ? factValues(b.clock, is_prism) : null;
     const facts = FACTS.filter(([key]) => va[key] !== null || (vb && vb[key] !== null));
-    const name = (side: Side, slot: 'A' | 'B', values: ReturnType<typeof factValues>) => {
+    const name = (side: Side, slot: 'A' | 'B') => {
         const status = statusOf(side.clock);
         const longer = longerCheckDisplayOf(side.clock);
-        const uncertain = is_prism ? prismUncertaintyDisplayOf(uncertainty, side.index) : null;
-        const pill = STATUS_PILL[status.kind as keyof typeof STATUS_PILL] ?? { bg: 'color-mix(in srgb, var(--studio-miss) 13%, transparent)', border: 'color-mix(in srgb, var(--studio-miss) 45%, transparent)' };
-        return <Box sx={{ minWidth: 0 }}>
-            <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, minWidth: 0, flexWrap: 'wrap' }} data-clock-heading={slot}>
-                {side.tag && <Box component="span" sx={{ px: 0.65, py: 0.1, borderRadius: '3px', bgcolor: side.color, color: 'var(--studio-on-accent)', fontFamily: MONO, fontWeight: 800, fontSize: 12, lineHeight: 1.2 }}>{side.tag}</Box>}
-                <Typography component={slot === 'A' ? 'h2' : 'span'} sx={{ fontWeight: 700, fontSize: slot === 'A' ? 'clamp(18px, 1.12vw, 24px)' : 16, lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--studio-overlay)' }} data-clock-name="">{strategyNameOf(side.clock)}</Typography>
-                <Box component="span" data-fact={slot === 'A' ? 'verdict' : undefined} data-fact-b={slot === 'B' ? 'verdict' : undefined}
-                    sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.45, px: 0.75, py: 0.15, borderRadius: '4px', bgcolor: pill.bg, border: `1px solid ${pill.border}`, fontWeight: 700, fontSize: 13.5, lineHeight: 1.2, color: 'var(--studio-overlay)', '& svg': { fontSize: 16 } }}>
-                    {values.verdict}
-                </Box>
-                {side.recommended && <Chip size="small" label={running ? '★ Recommended while generating' : '★ Recommended'} variant="outlined" sx={{ color: HOVER, borderColor: 'color-mix(in srgb, var(--studio-accent) 55%, transparent)', bgcolor: 'color-mix(in srgb, var(--studio-accent) 10%, transparent)', height: 22, fontWeight: 700, fontSize: 11.5 }} />}
-                {longer && <Box component="span" data-longer-check-status={longer.kind} title={longer.detail} sx={{
-                    display: 'inline-flex', alignItems: 'center', px: 0.65, py: 0.1, borderRadius: '4px',
-                    fontSize: 11.5, fontWeight: 600, lineHeight: 1.3,
-                    color: LONGER_CHECK_TONE[longer.kind].color, bgcolor: LONGER_CHECK_TONE[longer.kind].bg, border: `1px solid ${LONGER_CHECK_TONE[longer.kind].border}`,
-                }}>
-                    {longer.header_label}
-                </Box>}
+        const proof = status.proof;
+        const verdict = <Box component="span" data-fact={slot === 'A' ? 'verdict' : undefined} data-fact-b={slot === 'B' ? 'verdict' : undefined}
+            sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontSize: 13, fontWeight: 600, lineHeight: 1.3,
+                color: status.kind === 'stable' ? 'var(--studio-secondary)' : 'var(--studio-text)',
+                '& svg': { fontSize: 15 } }}>
+            <ClockStatusMark kind={status.kind} sampled={proof?.status === 'sampled'} />
+            <span>{status.text}</span>
+            {status.detail && <Box component="span" sx={{ fontWeight: 500 }}>{status.detail}</Box>}
+        </Box>;
+        const check = longer?.attention && <Box component="span" data-longer-check-status={longer.kind} title={longer.detail}
+            sx={{ color: LONGER_CHECK_TONE[longer.kind], fontSize: 13 }}>
+            {longer.header_label}
+        </Box>;
+        return <Box sx={{ minWidth: 0 }} data-clock-heading={slot}>
+            <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 1.25, rowGap: 0.25, flexWrap: 'wrap' }}>
+                {side.tag && <Box component="span" sx={{ color: side.color, fontFamily: MONO, fontWeight: 800, fontSize: 14 }}>{side.tag}</Box>}
+                <Typography component={slot === 'A' ? 'h2' : 'span'} sx={{ fontWeight: 700, fontSize: slot === 'A' ? 'clamp(20px, 1.28vw, 24px)' : 16, lineHeight: 1.25, color: 'var(--studio-overlay)' }} data-clock-name="">{strategyNameOf(side.clock)}</Typography>
+                {verdict}
+                {check}
             </Box>
-            {status.proof && <Typography sx={{ fontSize: 12, color: status.proof.status === 'sampled' ? 'var(--studio-warning)' : 'var(--studio-label)' }}>
-                {status.proof.text}
-            </Typography>}
-            {uncertain && <Typography data-header-uncertainty={uncertain.cause} sx={{ fontSize: 12, fontWeight: 600, color: 'var(--studio-warning)' }}>
-                {uncertain.header_text}
-            </Typography>}
+            {proof?.status === 'sampled' && <Typography sx={{ fontSize: 13, color: 'var(--studio-warning)' }}>{proof.text}</Typography>}
         </Box>;
     };
     const down = useTheme().breakpoints.down('md');
     const tagOf = (side: Side) => side.tag && <Box component="span" sx={{ color: side.color, fontFamily: MONO, fontWeight: 800, fontSize: 11.5, mr: 0.25 }}>{side.tag}</Box>;
-    return <Box component="header" data-clock-header="" data-facts-line="A" sx={{ ...PANEL, borderTop: '3px solid var(--studio-pulse)', overflow: 'hidden', mb: 0.65, flexShrink: 0 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 1.25, py: 0.55, bgcolor: 'var(--studio-head)', borderBottom: '1px solid var(--studio-edge)', minWidth: 0, [down]: { flexDirection: 'column', alignItems: 'stretch' } }}>
+    return <Box component="header" data-clock-header="" data-facts-line="A" sx={{ ...PANEL, overflow: 'hidden', mb: 0.65, flexShrink: 0 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 1.25, pt: 1, pb: 0.4, minWidth: 0, [down]: { flexDirection: 'column', alignItems: 'stretch' } }}>
             <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 1.25, rowGap: 0.35, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
-                {name(a, 'A', va)}
-                {b && vb && <><Typography component="span" sx={{ color: 'var(--studio-muted)', fontSize: 12, fontWeight: 600 }}>vs</Typography>{name(b, 'B', vb)}</>}
+                {name(a, 'A')}
+                {b && vb && <><Typography component="span" sx={{ color: 'var(--studio-muted)', fontSize: 12, fontWeight: 600 }}>vs</Typography>{name(b, 'B')}</>}
             </Box>
             <Box data-clock-controls="" sx={{ display: 'flex', gap: 0.65, flexShrink: 0, alignItems: 'center', flexWrap: 'wrap' }}>
                 {longer_check_action != null && <Box data-longer-check-slot="" sx={{ display: 'contents' }}>{longer_check_action}</Box>}
-                <Button size="small" variant="outlined" color="inherit" onClick={onDiagnostics} aria-label="Diagnostics"
+                <Button size="small" variant="text" color="inherit" onClick={onDiagnostics} aria-label="Diagnostics"
                     aria-description={diagnostics_attention ? 'Additional findings' : undefined}
                     title={diagnostics_attention ? 'Diagnostics — includes fuel or swing-backoff findings' : undefined}
-                    sx={{ borderColor: 'var(--studio-control)', py: 0.15, px: 1, gap: 0.6, fontSize: 12 }}>
+                    sx={{ color: 'var(--studio-label)', textTransform: 'none', py: 0.15, px: 1, gap: 0.6, fontSize: 13 }}>
                     Diagnostics
                     {diagnostics_attention && <Box component="span" aria-hidden="true" data-diagnostics-indicator=""
                         sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'warning.main' }} />}
                 </Button>
-                <Button size="small" variant="outlined" color="inherit" onClick={onShowText} aria-expanded={show_text} endIcon={show_text ? <ExpandLess /> : <ExpandMore />} data-read-as-text=""
-                    sx={{ borderColor: 'var(--studio-control)', color: 'var(--studio-text)', py: 0.15, px: 1, fontSize: 12, fontWeight: 600, '&:hover': { borderColor: 'var(--studio-title)', bgcolor: 'color-mix(in srgb, var(--studio-overlay) 6%, transparent)' } }}>
-                    Read this as text
-                </Button>
-                {onInstall && <Button size="small" variant="outlined" color="inherit" onClick={onInstall}
-                    sx={{ borderColor: 'var(--studio-control)', color: 'var(--studio-text)', py: 0.15, px: 1, fontSize: 12, fontWeight: 600, '&:hover': { borderColor: 'var(--studio-title)', bgcolor: 'color-mix(in srgb, var(--studio-overlay) 6%, transparent)' } }}>
+                {onInstall && <Button size="small" variant="text" color="inherit" onClick={onInstall}
+                    sx={{ color: 'var(--studio-label)', textTransform: 'none', py: 0.15, px: 1, fontSize: 13 }}>
                     Install guide
                 </Button>}
             </Box>
@@ -203,23 +191,22 @@ function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, sh
             [down]: {
                 gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', overflowX: 'visible',
                 '& dd': { whiteSpace: 'normal', flexWrap: 'wrap' },
-                '& > :nth-of-type(2n+1)': { borderLeft: 0 },
-                '& > :nth-of-type(n+3)': { borderTop: '1px solid var(--studio-rule)' },
             },
         }}>
-            {facts.map(([key, label], i) => {
+            {facts.map(([key, label]) => {
                 const a_detail = key === 'swings' ? outputSwingDetail(a.clock) : undefined;
                 const b_detail = key === 'swings' && b ? outputSwingDetail(b.clock) : undefined;
                 const primary = <Box data-fact={va[key] !== null ? key : undefined} data-header-swings={a_detail ? '' : undefined}
+                    sx={{ display: 'grid', gridTemplateRows: 'auto minmax(24px, auto)', rowGap: 0.1, alignItems: 'end' }}
                     tabIndex={a_detail ? 0 : undefined}>
                     <Typography component="dt" sx={LABEL}>{key === 'rate' ? `${rateVerbs(a.clock.counts).title}, ${label}` : key === 'swings' && a.clock.counts === 'destroyed' ? HANDS_TEXT.column : label}</Typography>
                     {va[key] !== null && <Typography component="dd" title={key === 'recovery' ? recoveryDetail(a.clock) : undefined}
-                        sx={{ ...VALUE, m: 0, mt: 0.1 }}>{b && tagOf(a)}{va[key]}</Typography>}
+                        sx={{ ...VALUE, m: 0, ...(key === 'rate' && { fontWeight: 700, fontSize: 20, lineHeight: 1.2, color: 'var(--studio-overlay)' }) }}>{b && tagOf(a)}{va[key]}</Typography>}
                 </Box>;
                 const comparison = vb && b && vb[key] !== null && <Typography component="dd" data-fact-b={key}
                     tabIndex={b_detail ? 0 : undefined} title={key === 'recovery' ? recoveryDetail(b.clock) : undefined}
                     sx={{ ...VALUE, m: 0, mt: 0.1, fontSize: 13.5, color: 'var(--studio-other-value)' }}>{tagOf(b)}{vb[key]}</Typography>;
-                return <Box key={key} sx={{ px: 1.15, py: 0.45, borderLeft: i ? '1px solid var(--studio-rule)' : undefined, minWidth: 0 }}>
+                return <Box key={key} sx={{ px: 1.25, pt: 0.5, pb: 0.85, minWidth: 0 }}>
                     {a_detail ? <Tooltip title={a_detail} describeChild>{primary}</Tooltip> : primary}
                     {comparison && (b_detail ? <Tooltip title={b_detail} describeChild>{comparison}</Tooltip> : comparison)}
                 </Box>;
@@ -258,19 +245,40 @@ interface TimingResultsProps {
 
 const swatch = (background: string, extra: object = {}) => <Box sx={{ width: 18, height: 10, borderRadius: '2px', background, flexShrink: 0, ...extra }} />;
 
-function changesFor(rows: TimingRow[], clock: ClockAlternativeView, range: { start: number; end: number }, mode: 'clock' | 'plan') {
+function changesFor(rows: TimingRow[], clock: ClockAlternativeView, range: { start: number; end: number }) {
     const ids = rows.filter(row => row.kind !== 'machine').map(row => row.id);
-    return enableChanges(ids, wiredWindowsOf(clock, mode), windowCycleTicksOf(clock), range, clock.inserterClocks);
+    return enableChanges(ids, wiredWindowsOf(clock), windowCycleTicksOf(clock), range, clock.inserterClocks);
 }
 
 function currentAt(changes: EnableChange[], tick: number) {
     return changes.reduce<EnableChange | undefined>((prev, change) => change.tick <= tick ? change : prev, undefined);
 }
 
+/** The enabled count includes always-on entities. Keep their IDs available without filling the line. */
+const EnabledSummary = memo(function EnabledSummary({ clock, on, tag, color }: {
+    clock: ClockAlternativeView; on: string[]; tag?: string; color?: string;
+}) {
+    const wired = useMemo(() => wiredWindowsOf(clock), [clock]);
+    const always = on.filter(id => wired[id] === undefined && !clock.inserterClocks?.[id]?.own_clock);
+    const ids = on.length ? enabledText(on) : 'None enabled';
+    const detail = always.length ? `${ids} · Always on: ${enabledText(always)}` : ids;
+    // Consume the Escape that dismisses the tooltip before the window shortcut exits comparison.
+    return <Tooltip describeChild title={detail} onClose={event => { if (event.type === 'keydown') event.preventDefault(); }}>
+        <Box component="span" tabIndex={0} data-enabled-summary="" sx={{
+            whiteSpace: 'nowrap', cursor: 'help', borderRadius: '2px',
+            '&:focus-visible': { outline: '2px solid var(--studio-accent)', outlineOffset: 1 },
+        }}>
+            {tag && <Box component="span" sx={{ color, fontWeight: 700 }}>{tag} </Box>}
+            <Box component="b" sx={{ color: 'var(--studio-title)' }}>{on.length} enabled</Box>
+            {always.length > 0 && <Box component="span" sx={{ color: 'var(--studio-muted)' }}> · {always.length} always on</Box>}
+        </Box>
+    </Tooltip>;
+});
+
 /** The selected clock’s shared timeline and build layout, with an optional comparison clock. */
 export function TimingResults(props: TimingResultsProps) {
     const { active, alternatives, selected_index, config } = props;
-    const { itemLabel, names } = useGameNames();
+    const { itemLabel } = useGameNames();
     const wide = useWide();
     // below md (phones and tablets in portrait): one column that scrolls with the page, the build under the timeline
     const theme = useTheme();
@@ -285,7 +293,6 @@ export function TimingResults(props: TimingResultsProps) {
     const compare_index = compare_id === null ? null : table.rows.find(row => row.key === compare_id)?.index ?? null;
     const B = compare_index !== null && compare_index !== selected_index ? alternatives[compare_index] : undefined;
     const [view, setView] = useState<TimingView>('windows');
-    const [recording_mode, setRecordingMode] = useState<'clock' | 'plan'>('clock');
     const [group_by, setGroupBy] = useState<GroupBy>('route');
     const [open, setOpen] = useState<Set<string>>(new Set());
     const [hover, setHover] = useState<Hover | null>(null);
@@ -293,7 +300,6 @@ export function TimingResults(props: TimingResultsProps) {
     const [playing, setPlaying] = useState(false);
     const [speed, setSpeed] = useState(1);
     const [diagnostics, setDiagnostics] = useState(false);
-    const [show_text, setShowText] = useState(false);
     const [build_shown, setBuildShown] = useState(false);
     const [pinned, setPinned] = useState<EntitySelection | null>(null);
     const [player_slot, setPlayerSlot] = useState<HTMLDivElement | null>(null);
@@ -314,23 +320,19 @@ export function TimingResults(props: TimingResultsProps) {
     const has_build_picture = props.build_picture != null;
     const active_view: TimingView = view === 'replay' && !has_build_picture ? 'windows' : view;
     const is_replay = active_view === 'replay';
-    const recording_choice = active_view === 'activity' || is_replay;
-    const needs_recording = recording_choice || active_view === 'transfers';
-    const mode = recording_choice ? recording_mode : 'clock';
-    const request_a = useMemo(() => A ? timelineRequestFor(config, A, mode) : null, [config, A, mode]);
+    const request_a = useMemo(() => A ? timelineRequestFor(config, A) : null, [config, A]);
     const request_a_key = useMemo(() => request_a ? timelineRecordingKey(request_a) : '', [request_a]);
     const { data: rec_a, error: recording_error_a, status: status_a } = useTimelineRecording(request_a);
-    const request_b = useMemo(() => B ? timelineRequestFor(config, B, mode) : null, [config, B, mode]);
+    const request_b = useMemo(() => B ? timelineRequestFor(config, B) : null, [config, B]);
     const { data: rec_b, error: recording_error_b, status: status_b } = useTimelineRecording(request_b);
     const no_rec_a = !rec_a && status_a !== 'loading', no_rec_b = !rec_b && status_b !== 'loading';
-    const recording_errors = needs_recording && !is_replay ? { a: recording_error_a, b: recording_error_b } : null;
+    const recording_errors = active_view === 'activity' || active_view === 'transfers'
+        ? { a: recording_error_a, b: recording_error_b } : null;
 
     const WA = Math.max(1, Math.ceil(A ? windowCycleTicksOf(A) : 1));
     const WB = Math.max(1, Math.ceil(B ? windowCycleTicksOf(B) : WA));
-    // a view of a recording runs to the end of the recording: in planning mode that is the end of the exact ticks
-    const endOf = (clock: ClockAlternativeView, ticks: number, recording: typeof rec_a) => is_replay && recording ? recording.end_tick + 1
-        : needs_recording ? Math.max(1, Math.ceil(recordedTicksOf(clock, mode))) : ticks;
-    const end = active_view === 'cycles' ? WA : Math.max(A ? endOf(A, WA, rec_a) : WA, B ? endOf(B, WB, rec_b) : 0);
+    const endOf = (ticks: number, recording: typeof rec_a) => is_replay && recording ? recording.end_tick + 1 : ticks;
+    const end = active_view === 'cycles' ? WA : Math.max(A ? endOf(WA, rec_a) : WA, B ? endOf(WB, rec_b) : 0);
     const longest_tick_time = useMemo(() => secondsText(end - 1, { fixed_decimals: true }), [end]);
     const cycle_view = useMemo(() => active_view === 'cycles' && A
         ? outputCycleView(A, tick, B && tags ? { clock: B, tag_a: tags.a, tag_b: tags.b } : null)
@@ -342,12 +344,12 @@ export function TimingResults(props: TimingResultsProps) {
     const data_view = active_view === 'cycles' || is_replay ? 'windows' : active_view;
     const rows_a = useMemo(() => {
         if (!A) return [];
-        return tiledRows(rowsOf(data_view, config, A, styles, rec_a, itemLabel, known, no_rec_a, mode), windowCycleTicksOf(A), domain);
-    }, [A, data_view, config, styles, rec_a, itemLabel, known, no_rec_a, mode, domain]);
+        return tiledRows(rowsOf(data_view, config, A, styles, rec_a, itemLabel, known, no_rec_a), windowCycleTicksOf(A), domain);
+    }, [A, data_view, config, styles, rec_a, itemLabel, known, no_rec_a, domain]);
     const rows_b = useMemo(() => {
         if (!B) return null;
-        return new Map(tiledRows(rowsOf(data_view, config, B, styles, rec_b, itemLabel, known, no_rec_b, mode), windowCycleTicksOf(B), domain).map(row => [row.id, row]));
-    }, [B, data_view, config, styles, rec_b, itemLabel, known, no_rec_b, mode, domain]);
+        return new Map(tiledRows(rowsOf(data_view, config, B, styles, rec_b, itemLabel, known, no_rec_b), windowCycleTicksOf(B), domain).map(row => [row.id, row]));
+    }, [B, data_view, config, styles, rec_b, itemLabel, known, no_rec_b, domain]);
     const groups = useMemo(() => groupRows(rows_a, group_by, itemLabel), [rows_a, group_by, itemLabel]);
     const missed = useMemo(() => missedOf(A), [A]);
     const missed_b = useMemo(() => missedOf(B), [B]);
@@ -381,11 +383,16 @@ export function TimingResults(props: TimingResultsProps) {
         const keys = (event: KeyboardEvent) => {
             const target = event.target as HTMLElement;
             if (event.defaultPrevented || document.querySelector('[role="dialog"]:not([data-build-dock])')) return;
-            if (event.key === 'Escape' && compare_id !== null && !target.closest('.MuiPopover-root,[role="menu"]')) { setCompareId(null); return; }
+            if (event.key === 'Escape' && compare_id !== null && !target.closest('.MuiPopover-root,[role="menu"]')) {
+                // When the comparison count goes away, keep keyboard focus on the remaining count.
+                target.closest('[data-on-now]')?.querySelector<HTMLElement>('[data-enabled-summary]')?.focus();
+                setCompareId(null);
+                return;
+            }
             if (is_replay) return;
             if (target.closest('input,textarea,[role="combobox"],[role="listbox"] input')) return;
-            if (event.key === ' ' && !target.closest('button,summary,a[href],[role="option"],[role="button"],[data-prism-table-scroller],[data-prism-scroll-region]')) { event.preventDefault(); setPlaying(value => !value); }
-            if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !target.closest('[role="listbox"],[role="menu"],[role="group"],[data-prism-table-scroller],[data-prism-scroll-region]')) {
+            if (event.key === ' ' && !target.closest('button,summary,a[href],[role="option"],[role="button"]')) { event.preventDefault(); setPlaying(value => !value); }
+            if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !target.closest('[role="listbox"],[role="menu"],[role="group"]')) {
                 event.preventDefault();
                 setPlaying(false);
                 const by = (event.key === 'ArrowLeft' ? -1 : 1) * (event.shiftKey ? 15 : 1);
@@ -396,8 +403,8 @@ export function TimingResults(props: TimingResultsProps) {
         return () => window.removeEventListener('keydown', keys);
     }, [active, compare_id, end, is_replay]);
 
-    const changes = useMemo(() => A ? changesFor(rows_a, A, domain, mode) : [], [A, domain, rows_a, mode]);
-    const changes_b = useMemo(() => B && rows_b ? changesFor([...rows_b.values()], B, domain, mode) : [], [B, domain, rows_b, mode]);
+    const changes = useMemo(() => A ? changesFor(rows_a, A, domain) : [], [A, domain, rows_a]);
+    const changes_b = useMemo(() => B && rows_b ? changesFor([...rows_b.values()], B, domain) : [], [B, domain, rows_b]);
     const pin = useCallback((entity: typeof pinned) => { setPinned(entity); setHover(null); }, [setPinned, setHover]);
     // stable across renders, so the memoized rail keeps its cards while the playhead moves
     const selectClock = useEventCallback((index: number) => {
@@ -421,22 +428,21 @@ export function TimingResults(props: TimingResultsProps) {
     // the pinned entity keeps its rows marked; one object per pin, so the chart rows stay memoized during playback
     const pinned_hover = useMemo<Hover | null>(() => pinned
         ? { rows: inserterRowsOf(config?.inserters, pinned), ends: [`${pinned.kind}:${pinned.id}`], from: 'build' } : null, [pinned, config]);
-    const header = useMemo(() => A && <ClockHeader a={{ clock: A, index: selected_index, tag: tags?.a, color: HOVER, recommended: selected_index === props.recommended_index }}
-                b={B && compare_index !== null ? { clock: B, index: compare_index, tag: tags?.b, color: OTHER, recommended: compare_index === props.recommended_index } : undefined}
-                ranking_model={ranking_model} uncertainty={table.uncertainty} longer_check_action={props.longer_check_action}
+    const header = useMemo(() => A && <ClockHeader a={{ clock: A, tag: tags?.a, color: HOVER }}
+                b={B && compare_index !== null ? { clock: B, tag: tags?.b, color: OTHER } : undefined}
+                ranking_model={ranking_model} longer_check_action={props.longer_check_action}
                 onDiagnostics={() => { setPlaying(false); setDiagnostics(true); }}
-                diagnostics_attention={props.diagnostics_attention} running={props.running}
-                show_text={show_text} onShowText={() => setShowText(!show_text)} onInstall={props.onInstall} />,
-        [A, B, compare_index, selected_index, props.recommended_index, ranking_model, table.uncertainty, props.longer_check_action, props.onInstall, props.diagnostics_attention, props.running, tags, show_text, setPlaying, setDiagnostics, setShowText]);
+                diagnostics_attention={props.diagnostics_attention}
+                onInstall={props.onInstall} />,
+        [A, B, compare_index, ranking_model, props.longer_check_action, props.onInstall, props.diagnostics_attention, tags, setPlaying, setDiagnostics]);
     if (!A) return null;
     const current = currentAt(changes, tick);
     const drills = rows_a.some(row => row.kind === 'drill');
     const overview = { changes, current, drills, tag: tags?.a };
     const on_now = current?.on ?? NONE_ON;
-    const wired_windows = wiredWindowsOf(A, mode);
-    const always_on = on_now.filter(id => wired_windows[id] === undefined && !A.inserterClocks?.[id]?.own_clock);
     const on_now_b = currentAt(changes_b, tick)?.on ?? NONE_ON;
-    const failing = tests.filter(box => box.state === 'failed' || box.state === 'error');
+    const exceptions = tests.filter(box => box.state !== 'passed');
+    const failing = exceptions.filter(box => box.state === 'failed' || box.state === 'error');
     const failing_b = B ? testPipelineOf(B, itemLabel).filter(box => box.state === 'failed' || box.state === 'error') : [];
     const oscillates = (clock: ClockAlternativeView) => statusOf(clock).kind === 'oscillates';
     // the note's first sentence, the average over a long run, reads as if an oscillating clock held its output
@@ -445,14 +451,6 @@ export function TimingResults(props: TimingResultsProps) {
         const { detail } = statusOf(clock);
         return detail === undefined ? undefined : sentenceStart(detail);
     };
-    const cause = A.checkedLanes?.cause as SharedLaneCause | undefined | null;
-    const text_parts = show_text ? [
-        ...(cause ? textPartsOf(cause) : []),
-        ...tests.flatMap(box => [ `${box.name}: ${box.result}. ${box.detail}`, ...(box.counts ?? [])]),
-        ...(recoveryDetail(A) === UNCLOCKED_RECOVERY_UNAVAILABLE ? [UNCLOCKED_RECOVERY_UNAVAILABLE] : []),
-        ...A.insights.filter(insight => insight.scope === 'clock').map(insight => insight.id === 'unstable' ? diagnosticsNoteOf(insight, oscillates(A)) : insight)
-            .map(insight => [`${insight.title}.`, insight.what, insight.why].filter(Boolean).join(' ')),
-    ].map(text => nameIdsInText(names, text)) : [];
 
     const all_rows = [...rows_a, ...(rows_b ? [...rows_b.values()] : [])];
     const shown_colors = new Set(all_rows.flatMap(row => active_view === 'activity' ? [] : row.bars).map(bar => bar.styles[0]?.color));
@@ -512,8 +510,8 @@ export function TimingResults(props: TimingResultsProps) {
                 <SkipPrevious sx={{ fontSize: 18 }} />
             </IconButton>
         </Tooltip>
-        <Button size="small" variant="contained" color="success" startIcon={playing ? <Pause sx={{ fontSize: 16 }} /> : <PlayArrow sx={{ fontSize: 16 }} />} onClick={() => setPlaying(!playing)}
-            sx={{ minWidth: 74, py: 0.25, px: 1, fontWeight: 700, fontSize: 12 }} data-play="">
+        <Button size="small" variant="outlined" color="inherit" startIcon={playing ? <Pause sx={{ fontSize: 16 }} /> : <PlayArrow sx={{ fontSize: 16 }} />} onClick={() => setPlaying(!playing)}
+            sx={{ minWidth: 74, textTransform: 'none', py: 0.25, px: 1, fontWeight: 700, fontSize: 12 }} data-play="">
             {playing ? 'Pause' : 'Play'}
         </Button>
         <Tooltip title="Step forward one tick (→)" disableInteractive>
@@ -542,8 +540,8 @@ export function TimingResults(props: TimingResultsProps) {
     const transport = <Box ref={transport_ref} data-transport="" role="toolbar" aria-label="Timeline controls" sx={{
         ...PANEL, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.5, px: 0.85, pt: 1.25, pb: 0.55, mb: 0.65, flexShrink: 0,
     }}>
-        <ToggleButtonGroup size="small" exclusive value={active_view} onChange={(_, value: TimingView | null) => { if (value) { if (value === 'replay') setPlaying(false); setView(value); } }} aria-label="Timeline view"
-            sx={{ [down]: { flexWrap: 'wrap', '& .MuiToggleButtonGroup-grouped': { borderLeft: '1px solid var(--studio-control)', ml: 0 } } }}>
+        <ToggleButtonGroup data-view-tabs="" size="small" exclusive value={active_view} onChange={(_, value: TimingView | null) => { if (value) { if (value === 'replay') setPlaying(false); setView(value); } }} aria-label="Timeline view"
+            sx={{ flexWrap: 'wrap' }}>
             {view_keys.map(key => (
                 <ToggleButton key={key} value={key} sx={{ py: 0.2, px: 0.65, fontSize: wide ? 13 : 11.5, lineHeight: 1.35, whiteSpace: 'nowrap' }}>
                     {VIEW_NAMES[key]}
@@ -563,18 +561,17 @@ export function TimingResults(props: TimingResultsProps) {
                 label={wide ? `${tags.b}: ${strategyNameOf(B)}` : `vs ${tags.b}`}
                 onDelete={() => setCompareId(null)} deleteIcon={<Close aria-label="Stop comparing (Esc)" />} />
                 : active && table.rows.length > 1 && <CompareMenu rows={table.rows} selected_index={selected_index} onPick={compareClock} />}
-            {!wide && !is_replay && <Button size="small" variant={build_shown ? 'contained' : 'outlined'} color={build_shown ? 'primary' : 'inherit'} onClick={() => setBuildShown(!build_shown)} aria-pressed={build_shown} data-build-toggle=""
-                sx={{ py: 0.25, px: 0.9, fontSize: 11.5, fontWeight: 600, borderColor: 'var(--studio-control)' }}>
+            {!wide && !is_replay && <Button size="small" variant="outlined" color="inherit" onClick={() => setBuildShown(!build_shown)} aria-pressed={build_shown} data-build-toggle=""
+                sx={{ textTransform: 'none', py: 0.25, px: 0.9, fontSize: 11.5, fontWeight: 600, borderColor: 'var(--studio-control)' }}>
                 {build_shown ? 'Hide build' : 'Show build'}
             </Button>}
         </Box>
     </Box>;
 
-    const now_line = <Typography variant="body2" data-on-now="" sx={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 12.5 }}>
-        <Box component="span" sx={{ color: 'var(--studio-quiet)' }}>On at tick <Box component="span" sx={{ fontFamily: MONO, color: HOVER, fontWeight: 700 }}>{tick}</Box>: </Box>
-        <b style={{ color: 'var(--studio-title)' }}>{on_now.length ? enabledText(on_now) : 'none'}</b>
-        {always_on.length > 0 && <Box component="span" sx={{ color: 'var(--studio-muted)', fontSize: 12 }}> ({enabledNumbers(always_on, drills).toLowerCase()} always on)</Box>}
-        {B && tags && <Box component="span" sx={{ color: OTHER, fontWeight: 600 }}> · {tags.b}: {on_now_b.length ? enabledText(on_now_b) : 'none'}</Box>}
+    const now_line = <Typography component="div" variant="body2" data-on-now="" sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1, fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }}>
+        <Box component="span" sx={{ color: 'var(--studio-quiet)' }}>Tick <Box component="span" sx={{ fontFamily: MONO, color: HOVER, fontWeight: 700 }}>{tick}</Box> · </Box>
+        <EnabledSummary clock={A} on={on_now} tag={tags?.a} color={HOVER} />
+        {B && tags && <EnabledSummary clock={B} on={on_now_b} tag={tags.b} color={OTHER} />}
     </Typography>;
 
     const chart = <TimingChart overview={overview} inserters={config?.inserters} view={active_view} groups={groups} other={rows_b} other_mode={ghost ? 'ghost' : 'outline'} tags={tags}
@@ -620,54 +617,42 @@ export function TimingResults(props: TimingResultsProps) {
 
         <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, [down]: { flex: 'none' } }} component="section" aria-label="Selected clock timing">
             {header}
-            {prism_cost && <PrismCostDetails {...prism_cost} />}
-            {diagnostics && <AppDialog title={`Diagnostics · ${strategyNameOf(A)}`} max_width="lg" dividers close_button onClose={() => setDiagnostics(false)}>
+            {diagnostics && <AppDialog title={`Diagnostics · ${strategyNameOf(A)}`} max_width="lg" dividers close_button onClose={() => setDiagnostics(false)}
+                actions={<ClockReportActions key={A.id} clock={A} config={config} tests={tests} recovery_detail={recoveryDetail(A)} prism={prism_cost} />}>
+                <ClockEvidence clock={A} tag={tags?.a} recommended={selected_index === props.recommended_index} running={props.running} />
+                {B && compare_index !== null && <ClockEvidence clock={B} tag={tags?.b} recommended={compare_index === props.recommended_index} running={props.running} />}
                 <ClockDiagnostics clock={A} onSelectClock={id => {
                     const index = alternatives.findIndex(clock => clock.id === id);
                     if (index !== -1) { selectClock(index); setDiagnostics(false); }
                 }} />
-                {prism_cost && <Box sx={{ my: 2 }}><PrismCostDetails {...prism_cost} expanded /></Box>}
+                {prism_cost && <Box sx={{ my: 2 }}><PrismCostDetails {...prism_cost} /></Box>}
                 {props.details}
             </AppDialog>}
             {transport}
 
-            <Box data-timing-canvas="" sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', bgcolor: 'var(--studio-canvas)', border: '1px solid var(--studio-edge)', borderRadius: '6px', overflow: 'hidden', [down]: { flex: 'none' } }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 1.15, py: 0.4, bgcolor: 'var(--studio-band)', borderBottom: '1px solid var(--studio-rule)', minWidth: 0, [down]: { flexWrap: 'wrap', rowGap: 0.5 } }}>
-                    <Box sx={{ flex: 1, minWidth: 0, [down]: { flexBasis: '100%' } }}>{!is_replay && now_line}</Box>
-                    <Box component="ul" aria-label="Tests of this clock" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', gap: 0.75, flexShrink: 0, [down]: { flexWrap: 'wrap', flexShrink: 1 } }}>
-                        {tests.map(box => {
-                            const passed = box.state === 'passed';
+            <Box data-timing-canvas="" sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', bgcolor: 'var(--studio-canvas)', borderRadius: '6px', overflow: 'hidden', [down]: { flex: 'none' } }}>
+                {(!is_replay || exceptions.length > 0) && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 1.15, py: 0.4, bgcolor: 'var(--studio-band)', borderBottom: '1px solid var(--studio-rule)', minWidth: 0, [down]: { flexWrap: 'wrap', rowGap: 0.5 } }}>
+                    {!is_replay && <Box sx={{ flex: 1, minWidth: 0, [down]: { flexBasis: '100%' } }}>{now_line}</Box>}
+                    {exceptions.length > 0 && <Box component="ul" aria-label="Tests of this clock" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', gap: 0.75, flexShrink: 0, [down]: { flexWrap: 'wrap', flexShrink: 1 } }}>
+                        {exceptions.map(box => {
                             const failed = box.state === 'failed' || box.state === 'error';
                             return <Box component="li" key={box.test} data-test-chip={box.state} title={`${box.name}: ${box.result}. ${box.detail}`} sx={{
                                 display: 'inline-flex', alignItems: 'center', gap: 0.35, px: 0.65, py: 0.1, borderRadius: '4px',
-                                bgcolor: passed ? 'color-mix(in srgb, var(--studio-success) 10%, transparent)' : failed ? 'color-mix(in srgb, var(--studio-miss) 14%, transparent)' : 'color-mix(in srgb, var(--studio-quiet) 8%, transparent)',
-                                border: `1px solid ${passed ? 'color-mix(in srgb, var(--studio-success) 35%, transparent)' : failed ? 'color-mix(in srgb, var(--studio-miss) 45%, transparent)' : 'color-mix(in srgb, var(--studio-quiet) 28%, transparent)'}`,
+                                color: failed ? 'var(--studio-danger)' : 'var(--studio-secondary)',
                                 '& svg': { fontSize: 14.5 },
                             }}>
-                                {passed ? <CheckCircle sx={{ color: 'secondary.light' }} aria-hidden /> : failed ? <Cancel sx={{ color: MISS }} aria-hidden /> : <RemoveCircleOutline sx={{ color: 'text.secondary' }} aria-hidden />}
-                                <Typography variant="caption" sx={{ whiteSpace: 'nowrap', fontSize: 11.5, fontWeight: 600, color: 'var(--studio-text)' }}>{box.name}</Typography>
+                                {failed ? <Cancel aria-hidden /> : <RemoveCircleOutline aria-hidden />}
+                                <Typography variant="caption" sx={{ whiteSpace: 'nowrap', fontSize: 12, fontWeight: 500, color: 'inherit' }}>{box.name}</Typography>
                             </Box>;
                         })}
-                    </Box>
-                </Box>
-                {(recording_choice || recording_errors?.a || recording_errors?.b) && <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.15, py: 0.3, borderBottom: '1px solid var(--studio-rule)' }}>
-                    {recording_choice && <><ToggleButtonGroup value={recording_mode} exclusive size="small" aria-label="Simulation shown in the timelines"
-                        onChange={(_, value: 'clock' | 'plan' | null) => { if (value) { setPlaying(false); setRecordingMode(value); } }}
-                        sx={{ '& button': { py: 0, px: 0.65, fontSize: 11.5 } }}>
-                        <ToggleButton value="clock">Clock</ToggleButton>
-                        <ToggleButton value="plan">Plan</ToggleButton>
-                    </ToggleButtonGroup>
-                    <Typography variant="caption" sx={{ color: 'var(--studio-muted)', fontSize: 11.5 }}>
-                        One modelled copy · {recording_mode === 'clock' ? 'blueprint clock, including circuit latency' : 'planning controls'}
-                    </Typography></>}
+                    </Box>}
+                </Box>}
+                {(recording_errors?.a || recording_errors?.b) && <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.15, py: 0.3, borderBottom: '1px solid var(--studio-rule)' }}>
                     {recording_errors?.a && <Typography variant="caption" role="status" color="error">{tags && `${tags.a}${recording_errors.b === recording_errors.a ? `, ${tags.b}` : ''}: `}{recording_errors.a}</Typography>}
                     {recording_errors?.b && recording_errors.b !== recording_errors.a && <Typography variant="caption" role="status" color="error">{tags && `${tags.b}: `}{recording_errors.b}</Typography>}
                 </Box>}
                 {failing.map(box => failLine(box, A, tags?.a, MISS))}
                 {failing_b.map(box => failLine(box, B!, tags?.b, OTHER))}
-                {show_text && <Box data-text-panel="" sx={{ maxHeight: '30%', overflowY: 'auto', borderBottom: '1px solid var(--studio-edge)', px: 1.25, py: 0.85, display: 'grid', gap: 0.6, bgcolor: 'var(--studio-inset)' }}>
-                    {text_parts.map(text => <Typography key={text} variant="body2" sx={{ fontSize: 12.5, color: 'var(--studio-detail)' }}>{text}</Typography>)}
-                </Box>}
                 {cycle_view && <Box data-output-cycle-bar="" sx={{
                     display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 1, rowGap: 0.25,
                     px: 1.15, py: 0.45, bgcolor: 'var(--studio-head)', borderBottom: '1px solid var(--studio-rule)',
@@ -713,7 +698,7 @@ function CompareMenu({ rows, selected_index, onPick }: { rows: ClockTableRow[]; 
         return () => { window.removeEventListener('keydown', keys, true); window.removeEventListener('pointerdown', away, true); };
     }, [open_menu]);
     return <Box sx={{ position: 'relative' }} data-compare-menu="">
-        <Button ref={button} size="small" variant="outlined" sx={{ color: OTHER, borderColor: OTHER, py: 0.25, px: 1, fontSize: 12, fontWeight: 600, '&:hover': { borderColor: OTHER, bgcolor: 'color-mix(in srgb, var(--studio-other) 10%, transparent)' } }}
+        <Button ref={button} size="small" variant="text" color="inherit" sx={{ textTransform: 'none', py: 0.25, px: 1, fontSize: 12, fontWeight: 600 }}
             onClick={() => setOpenMenu(!open_menu)} aria-expanded={open_menu} data-compare-button="">
             Compare…
         </Button>
