@@ -1,9 +1,9 @@
-import { updateMachine, updateInserter, updateSetpoint } from '@/features/configuration/editor';
 import { itemRef, type ItemRef } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
+import { build, inserter, machine } from '@/test/fixtures';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
-import * as edits from './configForm/edits';
-import { createDefaultConfig, type ConfigFormData } from './configForm/formData';
+import { updateOverrides } from './configForm/edits';
+import type { ConfigFormData } from './configForm/formData';
 import {
     configKeyOf,
     generatedForOf,
@@ -17,13 +17,17 @@ import {
 
 /** A build as the page holds it: a target, a machine, and two inserters that differ */
 function form(): ConfigFormData {
-    let config = createDefaultConfig();
-    config = updateSetpoint(config, 'item', itemRef('logistic-science-pack'));
-    config = updateSetpoint(config, 'items_per_second', 240);
-    config = updateMachine(config, 0, 'recipe', { name: 'logistic-science-pack', quality: 'normal' });
-    config = edits.addInserter(edits.addInserter(config));
-    return updateInserter(config, 1, { stack_size: 12 });
+    return build({
+        setpoint: { item: itemRef('logistic-science-pack'), items_per_second: 240, copies: 1 },
+        machines: [machine(1, { recipe: { name: 'logistic-science-pack', quality: 'normal' } })],
+        inserters: [inserter(1), inserter(2, { stack_size: 12 })],
+    });
 }
+
+const withSetpoint = <K extends keyof ConfigFormData['setpoint']>(config: ConfigFormData, field: K, value: ConfigFormData['setpoint'][K]): ConfigFormData =>
+    ({ ...config, setpoint: { ...config.setpoint, [field]: value } });
+const withInserter = (config: ConfigFormData, index: number, patch: Partial<ConfigFormData['inserters'][number]>): ConfigFormData =>
+    ({ ...config, inserters: config.inserters.map((row, i) => i === index ? { ...row, ...patch } : row) });
 
 const keyOf = (config: ConfigFormData) => configKeyOf(formDataToConfig(config));
 /** What a Generate of the form keeps */
@@ -44,11 +48,11 @@ describe('isStale', () => {
 
     it('marks results stale after edits to the generated build', () => {
         const cases: [string, Edit][] = [
-            ['the target rate goes from 240 to 200', (config) => updateSetpoint(config, 'items_per_second', 200)],
-            ['the recipe changes', (config) => updateSetpoint(config, 'item', itemRef('automation-science-pack'))],
-            ['a machine is added', (config) => edits.addMachine(config)],
-            ['the inserters are reordered', (config) => edits.reorderInserters(config, 0, 1)],
-            ['an override changes', (config) => edits.updateOverrides(config, 'terminal_swing_count', 3)],
+            ['the target rate goes from 240 to 200', (config) => withSetpoint(config, 'items_per_second', 200)],
+            ['the recipe changes', (config) => withSetpoint(config, 'item', itemRef('automation-science-pack'))],
+            ['a machine is added', (config) => ({ ...config, machines: [...config.machines, machine(2)] })],
+            ['the inserters are reordered', (config) => ({ ...config, inserters: [config.inserters[1], config.inserters[0]] })],
+            ['an override changes', (config) => updateOverrides(config, 'terminal_swing_count', 3)],
         ];
         for (const [, edit] of cases) {
             expect(isStale(generatedOf(form()), keyOf(edit(form())))).toBe(true);
@@ -57,10 +61,10 @@ describe('isStale', () => {
 
     it('recognizes a return to the generated build', () => {
         const cases: [string, Edit][] = [
-            ['an edit is put back', (config) => updateSetpoint(updateSetpoint(config, 'items_per_second', 200), 'items_per_second', 240)],
+            ['an edit is put back', (config) => withSetpoint(withSetpoint(config, 'items_per_second', 200), 'items_per_second', 240)],
             ['a machine is added and removed again, since the form\'s own ids are not in the key', (config) => {
-                const added = edits.addMachine(config);
-                return edits.removeMachine(added, added.machines.length - 1);
+                const added = { ...config, machines: [...config.machines, machine(2, { _uuid: 'added-machine' })] };
+                return { ...added, machines: added.machines.slice(0, -1) };
             }],
         ];
         for (const [, edit] of cases) {
@@ -75,8 +79,8 @@ describe('generatedForOf', () => {
         const snapshot = formDataToConfig(config);
         const generated_for = generatedForOf(snapshot, 1_000);
         const key = keyOf(config);
-        config = updateSetpoint(config, 'items_per_second', 200);
-        config = updateSetpoint(config, 'item', itemRef('automation-science-pack'));
+        config = withSetpoint(config, 'items_per_second', 200);
+        config = withSetpoint(config, 'item', itemRef('automation-science-pack'));
         expect(generated_for).toEqual({
             key,
             config: snapshot,
@@ -178,14 +182,14 @@ describe('configKeyOf', () => {
 
 describe('fractional and metadata identity', () => {
     it('keeps omitted and explicit stack, type, quality and Copies distinct', () => {
-        let original = updateSetpoint(form(), 'copies', 0.0625);
-        original = updateInserter(original, 0, { prototype: 'stack-inserter', quality: 'normal', stack_size: undefined });
+        let original = withSetpoint(form(), 'copies', 0.0625);
+        original = withInserter(original, 0, { prototype: 'stack-inserter', quality: 'normal', stack_size: undefined });
         const generated = generatedOf(original);
         const variants = [
-            updateSetpoint(original, 'copies', 0.5),
-            updateInserter(original, 0, { prototype: 'fast-inserter' }),
-            updateInserter(original, 0, { quality: 'legendary' }),
-            updateInserter(original, 0, { stack_size: 16 }),
+            withSetpoint(original, 'copies', 0.5),
+            withInserter(original, 0, { prototype: 'fast-inserter' }),
+            withInserter(original, 0, { quality: 'legendary' }),
+            withInserter(original, 0, { stack_size: 16 }),
         ];
         expect(new Set([keyOf(original), ...variants.map(keyOf)]).size).toBe(5);
         for (const variant of variants) expect(isStale(generated, keyOf(variant))).toBe(true);

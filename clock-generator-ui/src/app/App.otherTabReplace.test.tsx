@@ -1,17 +1,16 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as engine from 'clock-generator/browser';
-import { ConfigSchema } from 'clock-generator/browser';
+import { ConfigSchema, type LayoutBuild } from 'clock-generator/browser';
 import { itemRef } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import grenadeSample from 'clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
-import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { core_assets } from '@/test/coreWasm';
-import { belt, build, infinityChest, inserter, machine } from '@/test/fixtures';
-import { cableLayout } from '@/test/layoutBuild';
+import { cableLayout, layoutBuildOfEntities, seedLayoutBuild } from '@/test/layoutBuild';
+import { pointerHits } from '@/test/pointerHits';
 import { encodeShareLink } from '@/test/shareLink';
 import {
     buildKey,
@@ -28,44 +27,48 @@ import {
     TAB_BUILD_KEY,
     type LibraryIndex,
 } from '@/utils/buildLibrary';
-import { parseFormConfig } from '@/utils/configForm/formConfig';
 import { emptyLayoutForm } from '@/utils/configForm/layoutForm';
 import type { EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 import { startingResearch } from './startingResearch';
 
 vi.setConfig({ testTimeout: 30_000 });
 
-const { build: cableBuild, text: cable_text } = cableLayout(engine);
+const { build: cableBuild, text: cable_text, factorio_data, inputs: cable_inputs } = cableLayout(engine);
 const SLOW = { timeout: 10_000 };
+
+const steel_build: LayoutBuild = layoutBuildOfEntities(
+    engine,
+    factorio_data,
+    cable_inputs.research,
+    [
+        { entity_number: 1, name: 'infinity-chest', position: { x: 0.5, y: 0.5 }, infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }] } },
+        { entity_number: 2, name: 'bulk-inserter', position: { x: 1.5, y: 0.5 }, direction: 12 },
+        { entity_number: 3, name: 'electric-furnace', position: { x: 3.5, y: 0.5 }, recipe: 'steel-plate' },
+        { entity_number: 4, name: 'bulk-inserter', position: { x: 5.5, y: 0.5 }, direction: 12 },
+        { entity_number: 5, name: 'infinity-chest', position: { x: 6.5, y: 0.5 }, infinity_settings: { filters: [], remove_unfiltered_items: true } },
+    ],
+    { item: itemRef('steel-plate'), items_per_second: 15, copies: 1 },
+);
+const gear_build: LayoutBuild = layoutBuildOfEntities(
+    engine,
+    factorio_data,
+    cable_inputs.research,
+    [
+        { entity_number: 1, name: 'infinity-chest', position: { x: 0.5, y: 0.5 }, infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }] } },
+        { entity_number: 2, name: 'bulk-inserter', position: { x: 1.5, y: 0.5 }, direction: 12 },
+        { entity_number: 3, name: 'assembling-machine-3', position: { x: 3.5, y: 0.5 }, recipe: 'iron-gear-wheel' },
+        { entity_number: 4, name: 'bulk-inserter', position: { x: 5.5, y: 0.5 }, direction: 12 },
+        { entity_number: 5, name: 'infinity-chest', position: { x: 6.5, y: 0.5 }, infinity_settings: { filters: [], remove_unfiltered_items: true } },
+    ],
+    { item: itemRef('iron-gear-wheel'), items_per_second: 10, copies: 1 },
+);
 
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 
 vi.mock('@/utils/previewBuild', () => ({ IS_PREVIEW_BUILD: false }));
 vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
 vi.mock('@/worker/engineClient', () => ({
-    askEngine: async (query: EngineQuery) => {
-        if (query.kind === 'config-file') {
-            const read = parseFormConfig(ConfigSchema, query.config);
-            if (!read.success) throw read.error;
-            return read.data;
-        }
-        if (query.kind === 'saved-config') {
-            const { format: _f, ...form } = query.config as Record<string, unknown>;
-            void _f;
-            return { problem: null, form };
-        }
-        if (
-            query.kind === 'lookups'
-            || query.kind === 'layout-read'
-            || query.kind === 'layout-paste'
-            || query.kind === 'inserter-coverage'
-            || query.kind === 'target-rate-max'
-            || query.kind === 'machine-facts'
-        ) {
-            return queryWorker(query);
-        }
-        return new Promise(() => {});
-    },
+    askEngine: async (query: EngineQuery) => queryWorker(query),
     createSimulationWorker: () => {
         const port = {
             onmessage: null as null | ((event: { data: WorkerResponse }) => void),
@@ -98,13 +101,18 @@ beforeAll(async () => {
     } finally {
         vi.unstubAllGlobals();
     }
-    worker = async data => {
-        const key = 'requestId' in data ? data.requestId : undefined;
-        await port.onmessage!({ data });
-        const response = responses.get(key);
-        if (!response) throw new Error(`No worker response for ${data.type}`);
-        responses.delete(key);
-        return response;
+    let last: Promise<unknown> = Promise.resolve();
+    worker = data => {
+        const answer = last.then(async () => {
+            const key = 'requestId' in data ? data.requestId : undefined;
+            await port.onmessage!({ data });
+            const response = responses.get(key);
+            if (!response) throw new Error(`No worker response for ${data.type}`);
+            responses.delete(key);
+            return response;
+        });
+        last = answer.catch(() => {});
+        return answer;
     };
     expect(await worker({ type: 'initialize', factorioData, core: core_assets })).toEqual({ type: 'initialized' });
 });
@@ -113,7 +121,7 @@ let next_query_id = 0;
 async function queryWorker<K extends EngineQuery['kind']>(query: Extract<EngineQuery, { kind: K }>): Promise<EngineAnswers[K]> {
     const response = await worker({ type: 'query', requestId: --next_query_id, query });
     if (response.type !== 'answer') throw new Error(JSON.stringify(response));
-    return response.answer as EngineAnswers[K];
+    return structuredClone(response.answer) as EngineAnswers[K];
 }
 
 const MANIFEST = [
@@ -142,26 +150,14 @@ async function mountApp() {
 }
 
 function otherTabText() {
-    return serializeConfig(build({
-        setpoint: { item: itemRef('steel-plate'), items_per_second: 15, copies: 1 },
-        machines: [machine(1)], belts: [belt(1)], chests: [infinityChest(1)],
-        inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }), inserter(2)],
-    }));
+    return JSON.stringify(steel_build);
 }
 
-async function setupUntouchedBuild(kind: 'form' | 'layout') {
-    if (kind === 'layout') {
-        const id = 'untouched-layout';
-        const empty_layout = emptyLayoutForm(startingResearch());
-        const text = serializeConfig(empty_layout);
-        localStorage.setItem(buildKey(id), text);
-        localStorage.setItem(LIBRARY_KEY, JSON.stringify({
-            version: 1,
-            builds: [{ id, name: null, item: null, createdAt: 1, openedAt: 1 }],
-        }));
-        sessionStorage.setItem(TAB_BUILD_KEY, id);
-    }
+async function setupUntouchedLayout() {
+    const id = 'untouched-layout';
+    seedLayoutBuild(emptyLayoutForm(startingResearch())._layout!.build, { id, name: null });
     await mountApp();
+    await waitFor(() => expect(document.querySelector('[data-layout-editor]')).not.toBeNull(), SLOW);
     return activeBuildId();
 }
 
@@ -189,7 +185,7 @@ function saveFromOtherTab(id: string, told: boolean): string {
     return tab_a_text;
 }
 
-type WayIn = 'paste' | 'file-form' | 'file-layout' | 'example-form' | 'example-layout' | 'shared' | 'card-layout';
+type WayIn = 'paste' | 'file-layout' | 'example-layout' | 'shared' | 'card-layout';
 
 async function runWayIn(way: WayIn) {
     if (way === 'paste') {
@@ -198,31 +194,28 @@ async function runWayIn(way: WayIn) {
         await waitFor(() => expect(messageText()).toMatch(/Blueprint opened\.|Opened as a new build\./), SLOW);
         return;
     }
-    if (way === 'file-form' || way === 'file-layout') {
-        const text = way === 'file-form' ? grenadeSample : JSON.stringify(cableBuild());
-        const file = { name: `${way}.json`, text: async () => text } as unknown as File;
+    if (way === 'file-layout') {
+        const text = JSON.stringify(cableBuild());
+        const file = { name: 'file-layout.json', text: async () => text } as unknown as File;
         const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
         await act(async () => { fireEvent.change(input, { target: { files: [file] } }); });
-        if (way === 'file-form') await waitFor(() => expect((document.getElementById('target-item') as HTMLInputElement)?.value).toContain('Grenade'), SLOW);
-        else await waitFor(() => expect((document.getElementById('target-items-per-second') as HTMLInputElement)?.value).toBe('4'), SLOW);
+        await waitFor(() => expect((document.getElementById('target-items-per-second') as HTMLInputElement)?.value).toBe('4'), SLOW);
         return;
     }
-    if (way === 'example-form' || way === 'example-layout') {
+    if (way === 'example-layout') {
         const layout_json = JSON.stringify(cableBuild());
         vi.stubGlobal('fetch', vi.fn(async (url: string) => {
             if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(MANIFEST) };
-            if (url.includes('layout')) return { ok: true, status: 200, text: async () => layout_json };
-            return { ok: true, status: 200, text: async () => grenadeSample };
+            return { ok: true, status: 200, text: async () => layout_json };
         }));
         await click(header().getByLabelText('More options'));
         await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Try an example…'));
         const dialog = await screen.findByRole('dialog', { name: 'Try an example' }, SLOW);
         await within(dialog).findByRole('button', { name: /Grenade/ }, SLOW);
-        if (way === 'example-layout') await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
+        await click(within(dialog).getByRole('radio', { name: 'Layout view' }));
         await click(within(dialog).getByRole('button', { name: /Grenade/ }));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
-        if (way === 'example-form') await waitFor(() => expect((document.getElementById('target-item') as HTMLInputElement)?.value).toContain('Grenade'), SLOW);
-        else await waitFor(() => expect((document.getElementById('target-items-per-second') as HTMLInputElement)?.value).toBe('4'), SLOW);
+        await waitFor(() => expect((document.getElementById('target-items-per-second') as HTMLInputElement)?.value).toBe('4'), SLOW);
         return;
     }
     if (way === 'shared') {
@@ -237,7 +230,7 @@ async function runWayIn(way: WayIn) {
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);
         return;
     }
-    // card-layout: open Getting started when the intro card is not already shown (e.g. Layout or filled build)
+    // card-layout: open Getting started when the intro card is not already shown
     if (!screen.queryByRole('button', { name: 'Build in the Layout view' })) {
         await click(header().getByLabelText('More options'));
         await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Getting started'));
@@ -246,6 +239,7 @@ async function runWayIn(way: WayIn) {
 }
 
 beforeEach(() => {
+    pointerHits();
     localStorage.clear();
     sessionStorage.clear();
     window.history.replaceState(null, '', '/');
@@ -257,17 +251,14 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-const OTHER_TAB_CASES: readonly { way: WayIn; start: 'form' | 'layout'; told: boolean }[] = [
-    ...(['paste', 'file-form', 'file-layout', 'example-form', 'example-layout', 'shared', 'card-layout'] as const).flatMap(way =>
-        ([true, false] as const).flatMap(told =>
-            (['form', 'layout'] as const).map(start => ({ way, start, told })),
-        ),
-    ),
-];
+const OTHER_TAB_CASES: readonly { way: WayIn; told: boolean }[] =
+    (['paste', 'file-layout', 'example-layout', 'shared', 'card-layout'] as const).flatMap(way =>
+        ([true, false] as const).map(told => ({ way, told })),
+    );
 
 describe('do not overwrite another tab build when an untouched build is replaced', () => {
-    it.each(OTHER_TAB_CASES)('$way on untouched $start (told=$told) keeps other tab build byte-for-byte and opens beside', async ({ way, start, told }) => {
-        const start_id = await setupUntouchedBuild(start);
+    it.each(OTHER_TAB_CASES)('$way on untouched layout (told=$told) keeps other tab build byte-for-byte and opens beside', async ({ way, told }) => {
+        const start_id = await setupUntouchedLayout();
         const tab_a_text = saveFromOtherTab(start_id, told);
         if (told) await waitFor(() => expect(messageText()).toContain(CHANGED_ELSEWHERE_MESSAGE), SLOW);
 
@@ -282,26 +273,10 @@ describe('do not overwrite another tab build when an untouched build is replaced
     });
 
     it('keeps another tab save intact even when pressing Undo after opening a shared link', async () => {
-        const start_id = await setupUntouchedBuild('form');
-        // No other tab save yet -> shared link replaces in place or adds with Undo. Seed a saved build first so shared adds beside with Undo.
-        cleanup();
-        localStorage.clear();
-        sessionStorage.clear();
         const saved_id = 'shared-undo-base';
-        const initial_text = serializeConfig(build({
-            setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 10, copies: 1 },
-            machines: [machine(1)], belts: [belt(1)], chests: [infinityChest(1)],
-            inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }), inserter(2)],
-        }));
-        localStorage.setItem(buildKey(saved_id), initial_text);
-        localStorage.setItem(LIBRARY_KEY, JSON.stringify({
-            version: 1,
-            builds: [{ id: saved_id, name: 'Original', item: itemRef('iron-gear-wheel'), createdAt: 1, openedAt: 1 }],
-        }));
-        sessionStorage.setItem(TAB_BUILD_KEY, saved_id);
+        seedLayoutBuild(gear_build, { id: saved_id, name: 'Original' });
         await mountApp();
         expect(activeBuildId()).toBe(saved_id);
-        expect(start_id).toBeTruthy();
 
         await runWayIn('shared');
         await waitFor(() => expect(activeBuildId()).not.toBe(saved_id), SLOW);
@@ -320,25 +295,10 @@ describe('do not overwrite another tab build when an untouched build is replaced
         expect(index.builds.find(b => b.id === saved_id)?.item?.name).toBe('steel-plate');
     });
 
-    it.each(['paste', 'file-form', 'file-layout', 'example-form', 'example-layout', 'shared', 'card-layout'] as const)(
-        'without another tab save, %s still replaces an untouched form build in place with Undo',
-        async (way) => {
-            const start_id = await setupUntouchedBuild('form');
-
-            await runWayIn(way);
-            await act(async () => { await Promise.resolve(); await Promise.resolve(); });
-
-            expect(activeBuildId()).toBe(start_id);
-            const msg_el = document.querySelector<HTMLElement>('[data-message]');
-            expect(msg_el).not.toBeNull();
-            expect(within(msg_el!).getByRole('button', { name: 'Undo' })).not.toBeNull();
-        },
-    );
-
-    it.each(['paste', 'file-form', 'example-layout', 'shared'] as const)(
+    it.each(['paste', 'file-layout', 'example-layout', 'shared'] as const)(
         'without another tab save, %s still replaces an untouched Layout build in place with Undo',
         async (way) => {
-            const start_id = await setupUntouchedBuild('layout');
+            const start_id = await setupUntouchedLayout();
 
             await runWayIn(way);
             await act(async () => { await Promise.resolve(); await Promise.resolve(); });
@@ -357,9 +317,8 @@ describe('do not overwrite another tab build when an untouched build is replaced
     it.each(NAMED_UNDO_CASES)(
         'Undo after named $way replaced an untouched build in place keeps another tab save intact (told=$told)',
         async ({ way, told }) => {
-            const start_id = await setupUntouchedBuild('form');
+            const start_id = await setupUntouchedLayout();
 
-            // Replace the untouched build in place with a named build
             if (way === 'file-layout') {
                 const named_json = JSON.stringify({ ...cableBuild(), name: 'Named cable file' });
                 const file = { name: 'named-cable.json', text: async () => named_json } as unknown as File;
@@ -370,8 +329,7 @@ describe('do not overwrite another tab build when an untouched build is replaced
                 const named_json = JSON.stringify({ ...cableBuild(), name: 'Named cable example' });
                 vi.stubGlobal('fetch', vi.fn(async (url: string) => {
                     if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(MANIFEST) };
-                    if (url.includes('layout')) return { ok: true, status: 200, text: async () => named_json };
-                    return { ok: true, status: 200, text: async () => grenadeSample };
+                    return { ok: true, status: 200, text: async () => named_json };
                 }));
                 await click(header().getByLabelText('More options'));
                 await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Try an example…'));
@@ -394,7 +352,6 @@ describe('do not overwrite another tab build when an untouched build is replaced
             const tab_a_text = saveFromOtherTab(start_id, told);
 
             if (told) {
-                // Conflict banner replaces the Undo offer; keyboard Undo cannot overwrite Tab A
                 await waitFor(() => expect(messageText()).toContain(CHANGED_ELSEWHERE_MESSAGE), SLOW);
                 await act(async () => {
                     fireEvent.keyDown(document, { key: 'z', ctrlKey: true });
@@ -402,7 +359,6 @@ describe('do not overwrite another tab build when an untouched build is replaced
                 await act(async () => { await Promise.resolve(); await Promise.resolve(); });
                 expect(localStorage.getItem(buildKey(start_id))).toBe(tab_a_text);
             } else {
-                // User clicks Undo before any storage notice arrived: must NOT overwrite Tab A
                 await click(within(document.querySelector<HTMLElement>('[data-message]')!).getByRole('button', { name: 'Undo' }));
                 await act(async () => { await Promise.resolve(); await Promise.resolve(); });
                 expect(localStorage.getItem(buildKey(start_id))).toBe(tab_a_text);
@@ -420,14 +376,10 @@ describe('do not overwrite another tab build when an untouched build is replaced
         'single-tab full storage: Undo of a shared link over a touched build with an unsaved edit never falsely blames another tab (still_full=%s)',
         async (still_full) => {
             const start_id = 'saved-open';
-            const v1 = otherTabText();
-            localStorage.setItem(buildKey(start_id), v1);
-            localStorage.setItem(LIBRARY_KEY, JSON.stringify({
-                version: 1,
-                builds: [{ id: start_id, name: 'My build', item: itemRef('steel-plate'), createdAt: 1, openedAt: 1 }],
-            }));
-            sessionStorage.setItem(TAB_BUILD_KEY, start_id);
+            seedLayoutBuild(steel_build, { id: start_id, name: 'My build' });
+            const v1 = localStorage.getItem(buildKey(start_id))!;
             await mountApp();
+            await waitFor(() => expect((document.getElementById('target-items-per-second') as HTMLInputElement)?.value).toBe('15'), SLOW);
 
             const setItem = localStorage.setItem.bind(localStorage);
             let block_storage = true;
@@ -480,13 +432,8 @@ describe('deleted elsewhere does not falsely say the previous build stays in You
 
     it.each(DELETE_CASES)('$way after another tab deleted the open build (told=$told) says nothing false in the message', async ({ way, told }) => {
         const start_id = 'saved-open';
-        const text = otherTabText();
-        localStorage.setItem(buildKey(start_id), text);
-        localStorage.setItem(LIBRARY_KEY, JSON.stringify({
-            version: 1,
-            builds: [{ id: start_id, name: 'My build', item: itemRef('steel-plate'), createdAt: 1, openedAt: 1 }],
-        }));
-        sessionStorage.setItem(TAB_BUILD_KEY, start_id);
+        seedLayoutBuild(steel_build, { id: start_id, name: 'My build' });
+        const text = localStorage.getItem(buildKey(start_id))!;
         await mountApp();
 
         // Another tab deletes the open build
@@ -506,13 +453,11 @@ describe('deleted elsewhere does not falsely say the previous build stays in You
             const layout_json = JSON.stringify(cableBuild());
             vi.stubGlobal('fetch', vi.fn(async (url: string) => {
                 if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(MANIFEST) };
-                if (url.includes('layout')) return { ok: true, status: 200, text: async () => layout_json };
-                return { ok: true, status: 200, text: async () => grenadeSample };
+                return { ok: true, status: 200, text: async () => layout_json };
             }));
             await click(header().getByLabelText('More options'));
             await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Try an example…'));
             const dialog = await screen.findByRole('dialog', { name: 'Try an example' }, SLOW);
-            // Dialog itself must not falsely promise the deleted build is not lost
             expect(dialog.textContent).not.toContain('Your current build is not lost');
             expect(dialog.textContent).toContain('was deleted in another tab');
             await within(dialog).findByRole('button', { name: /Grenade/ }, SLOW);
@@ -528,7 +473,6 @@ describe('deleted elsewhere does not falsely say the previous build stays in You
                 window.dispatchEvent(new HashChangeEvent('hashchange'));
             });
             const dialog = await screen.findByRole('dialog', {}, SLOW);
-            // Shared-link dialog must not falsely promise the deleted build stays as it is
             expect(dialog.textContent).not.toContain('stays as it is');
             expect(dialog.textContent).toContain('was deleted in another tab');
             await click(within(dialog).getByRole('button', { name: 'Open build' }));
@@ -549,14 +493,9 @@ describe('deleted elsewhere does not falsely say the previous build stays in You
 
     it.each([true, false] as const)('Try an example updates when another tab restores a deleted build while the dialog is open (told=%s)', async (told) => {
         const start_id = 'saved-open';
-        const text = otherTabText();
-        const index_with = JSON.stringify({
-            version: 1,
-            builds: [{ id: start_id, name: 'My build', item: itemRef('steel-plate'), createdAt: 1, openedAt: 1 }],
-        });
-        localStorage.setItem(buildKey(start_id), text);
-        localStorage.setItem(LIBRARY_KEY, index_with);
-        sessionStorage.setItem(TAB_BUILD_KEY, start_id);
+        seedLayoutBuild(steel_build, { id: start_id, name: 'My build' });
+        const text = localStorage.getItem(buildKey(start_id))!;
+        const index_with = localStorage.getItem(LIBRARY_KEY)!;
         await mountApp();
 
         // Another tab deletes the open build
@@ -572,8 +511,7 @@ describe('deleted elsewhere does not falsely say the previous build stays in You
         const layout_json = JSON.stringify(cableBuild());
         vi.stubGlobal('fetch', vi.fn(async (url: string) => {
             if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(MANIFEST) };
-            if (url.includes('layout')) return { ok: true, status: 200, text: async () => layout_json };
-            return { ok: true, status: 200, text: async () => grenadeSample };
+            return { ok: true, status: 200, text: async () => layout_json };
         }));
         await click(header().getByLabelText('More options'));
         await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Try an example…'));
@@ -606,14 +544,9 @@ describe('deleted elsewhere does not falsely say the previous build stays in You
 
     it.each([true, false] as const)('shared link dialog updates when another tab restores a deleted build while the dialog is open (told=%s)', async (told) => {
         const start_id = 'saved-open';
-        const text = otherTabText();
-        const index_with = JSON.stringify({
-            version: 1,
-            builds: [{ id: start_id, name: 'My build', item: itemRef('steel-plate'), createdAt: 1, openedAt: 1 }],
-        });
-        localStorage.setItem(buildKey(start_id), text);
-        localStorage.setItem(LIBRARY_KEY, index_with);
-        sessionStorage.setItem(TAB_BUILD_KEY, start_id);
+        seedLayoutBuild(steel_build, { id: start_id, name: 'My build' });
+        const text = localStorage.getItem(buildKey(start_id))!;
+        const index_with = localStorage.getItem(LIBRARY_KEY)!;
         await mountApp();
 
         // Another tab deletes the open build
@@ -656,19 +589,13 @@ describe('deleted elsewhere does not falsely say the previous build stays in You
 
     it('Try an example updates when another tab deletes the open build while the dialog is open', async () => {
         const start_id = 'saved-open';
-        const text = otherTabText();
-        const index_with = JSON.stringify({
-            version: 1,
-            builds: [{ id: start_id, name: 'My build', item: itemRef('steel-plate'), createdAt: 1, openedAt: 1 }],
-        });
-        localStorage.setItem(buildKey(start_id), text);
-        localStorage.setItem(LIBRARY_KEY, index_with);
-        sessionStorage.setItem(TAB_BUILD_KEY, start_id);
+        seedLayoutBuild(steel_build, { id: start_id, name: 'My build' });
+        const text = localStorage.getItem(buildKey(start_id))!;
         await mountApp();
 
         vi.stubGlobal('fetch', vi.fn(async (url: string) => {
             if (url === '/examples/index.json') return { ok: true, status: 200, text: async () => JSON.stringify(MANIFEST) };
-            return { ok: true, status: 200, text: async () => grenadeSample };
+            return { ok: true, status: 200, text: async () => JSON.stringify(cableBuild()) };
         }));
         await click(header().getByLabelText('More options'));
         await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText('Try an example…'));
@@ -689,7 +616,7 @@ describe('deleted elsewhere does not falsely say the previous build stays in You
     });
 
     it.each(['card-layout', 'shared'] as const)('refuses cleanly on full storage when %s opens beside another tab build', async (way) => {
-        const start_id = await setupUntouchedBuild('form');
+        const start_id = await setupUntouchedLayout();
         const tab_a_text = saveFromOtherTab(start_id, false);
         const setItem = localStorage.setItem.bind(localStorage);
         const spy = vi.spyOn(localStorage, 'setItem').mockImplementation((k, v) => {

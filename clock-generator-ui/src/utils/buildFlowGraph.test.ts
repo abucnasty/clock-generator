@@ -2,12 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { MarkerType, Position, type Node } from '@xyflow/react';
 import type { OutputTransferResult as Result, OutputTransferSummary as Summary, OutputTransferSummary } from 'clock-generator/browser';
 import { belt as beltRow, build, drill as drillRow, infinityChest, machine as machineRow } from '../test/fixtures';
-import { type ConfigFormData, type DrillFormData, type EnableControlOverride, type InserterFormData, type MachineFormData, createDefaultConfig } from './configForm/formData';
+import type { ConfigFormData, DrillFormData, EnableControlOverride, InserterFormData, MachineFormData } from './configForm/formData';
 import { buildFlowGraph, flowNodeEntity, type InserterNodeData } from './buildFlowGraph';
 import { flowNodeRect, routeFlowEdges, type FlowPort } from './flowRouting';
 import { describeEnableRule } from './enableRuleLabel';
-import { ChestType, itemRef as fixtureItem, type ItemRef } from 'clock-generator/light';
-import * as edits from './configForm/edits';
+import { itemRef as fixtureItem, type ItemRef } from 'clock-generator/light';
 import { tokensFor } from '../theme/tokens';
 import { decorateFlowEdge } from './decorateFlowEdge';
 import { flowFocus } from './flowFocus';
@@ -365,8 +364,7 @@ describe('buildFlowGraph', () => {
 
 const spacedName = (name: string) => name.replaceAll('-', ' ');
 const getEdge = (summary: OutputTransferSummary) => {
-    let config = createDefaultConfig();
-    config = edits.addChest(config, ChestType.INFINITY_CHEST);
+    const config = build({ chests: [infinityChest(1)] });
     const machine = { ...config.machines[0], recipe: fixtureItem('iron-gear-wheel'), prototype: 'recycler', result_target: { type: 'chest' as const, id: 1 } };
     const graph = buildFlowGraph([machine], [] as InserterFormData[], config.belts, config.chests, [], undefined, false,
         { itemLabel: item => spacedName(typeof item === 'string' ? item : item.name), recipeLabel: recipe => spacedName(recipe.name) }, 0, [summary]);

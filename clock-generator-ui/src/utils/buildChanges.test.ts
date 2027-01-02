@@ -2,31 +2,38 @@ import { itemRef as fixtureItem, type ItemRef } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import type { Config } from 'clock-generator/browser';
 import { formDataToConfig } from './configForm/configMapping';
-import * as edits from './configForm/edits';
-import { updateBelt, updateInserter, updateMachine, updateSetpoint } from '@/features/configuration/editor';
-import { createDefaultConfig, type ConfigFormData } from './configForm/formData';
+import { updateOverrides } from './configForm/edits';
+import { belt, build, drill, inserter, machine } from '@/test/fixtures';
+import type { ConfigFormData } from './configForm/formData';
 import { buildChangesOf, buildChangesText } from './buildChanges';
 import { itemName, type GameNames } from './gameNames';
 
 /** A build as the page holds it: a target, a machine, three inserters and a belt */
 function form(): ConfigFormData {
-    let config = createDefaultConfig();
-    config = updateSetpoint(config, 'item', fixtureItem('logistic-science-pack'));
-    config = updateSetpoint(config, 'items_per_second', 240);
-    config = updateMachine(config, 0, 'recipe', { name: 'logistic-science-pack', quality: 'normal' });
-    config = edits.addInserter(edits.addInserter(edits.addInserter(config)));
-    return edits.addBelt(config);
+    return build({
+        setpoint: { item: fixtureItem('logistic-science-pack'), items_per_second: 240, copies: 1 },
+        machines: [machine(1, { recipe: { name: 'logistic-science-pack', quality: 'normal' } })],
+        inserters: [inserter(1), inserter(2), inserter(3)],
+        belts: [belt(1)],
+    });
 }
 
 type Edit = (config: ConfigFormData) => ConfigFormData;
 
 type Lanes = ConfigFormData['belts'][number]['lanes'];
+const withSetpoint = <K extends keyof ConfigFormData['setpoint']>(field: K, value: ConfigFormData['setpoint'][K]): Edit =>
+    (config) => ({ ...config, setpoint: { ...config.setpoint, [field]: value } });
+const withBelt = (index: number, patch: Partial<ConfigFormData['belts'][number]>): Edit =>
+    (config) => ({ ...config, belts: config.belts.map((row, i) => i === index ? { ...row, ...patch } : row) });
+const withInserter = (index: number, patch: Partial<ConfigFormData['inserters'][number]>): Edit =>
+    (config) => ({ ...config, inserters: config.inserters.map((row, i) => i === index ? { ...row, ...patch } : row) });
+
 /** A build of `form()` whose belt carries iron gear wheels on one lane and iron plates on the other */
-const twoLanes: Edit = (config) => updateBelt(config, 0, { lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }] as Lanes });
+const twoLanes: Edit = withBelt(0, { lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }] as Lanes });
 /** The edit that states `kind` as the end of lane `lane` of belt `belt` (undefined: states none) */
-const endOf = (belt: number, lane: number, kind?: 'dead_end' | 'infinite'): Edit => (config) => updateBelt(config, belt, {
-    lanes: config.belts[belt].lanes.map((it, index) => index !== lane ? it
-        : kind === undefined ? { ingredient: it.ingredient, stack_size: it.stack_size } : { ...it, lane_end: { kind } }) as Lanes });
+const endOf = (belt_index: number, lane: number, kind?: 'dead_end' | 'infinite'): Edit => (config) => withBelt(belt_index, {
+    lanes: config.belts[belt_index].lanes.map((it, index) => index !== lane ? it
+        : kind === undefined ? { ingredient: it.ingredient, stack_size: it.stack_size } : { ...it, lane_end: { kind } }) as Lanes })(config);
 const gameItems = (item: ItemRef) => ({ 'iron-gear-wheel': 'Iron gear wheel', 'iron-plate': 'Iron plate' }[item.name] ?? item.name);
 
 /** The changes from the build `base` (by default `form()`) to the build `edit` makes of it */
@@ -51,9 +58,9 @@ describe('buildChangesOf', () => {
             .toEqual(['Lane end of the iron plate lane (not set → Dead end)']);
     });
 
-    const toAutomation: Edit = (config) => updateSetpoint(config, 'item', fixtureItem('automation-science-pack'));
+    const toAutomation: Edit = withSetpoint('item', fixtureItem('automation-science-pack'));
 
-    const nextCopyAt = (copy_offset: { x: number; y: number }): Edit => (config) => updateSetpoint(config, 'copy_offset', copy_offset);
+    const nextCopyAt = (copy_offset: { x: number; y: number }): Edit => withSetpoint('copy_offset', copy_offset);
 
     it('calls a part of the setpoint with no words of its own "other settings", once', () => {
         const generated = formDataToConfig(form());
@@ -64,20 +71,21 @@ describe('buildChangesOf', () => {
 
     // what it lists, the edit made to the build (`form()`, or the build given last), and the changes listed
     it('reports changes to settings that affect the clock', () => {
+        const with_drill: ConfigFormData = { ...form(), drills: { configs: [drill(1)] } };
         const cases: [string, Edit, string[], ConfigFormData?][] = [
             ['is nothing for the same build', (config) => config, []],
-            ['names the rate with its values', (config) => updateSetpoint(config, 'items_per_second', 200), ['Items per second (240 → 200)']],
+            ['names the rate with its values', withSetpoint('items_per_second', 200), ['Items per second (240 → 200)']],
             ['names the item', toAutomation, ['Item (logistic-science-pack → automation-science-pack)']],
-            ['names the copies', (config) => updateSetpoint(config, 'copies', 2), ['Copies (1 → 2)']],
+            ['names the copies', withSetpoint('copies', 2), ['Copies (1 → 2)']],
             ['names the distance of the next copy', nextCopyAt({ x: 0, y: 4 }), ['Next copy stands (3 tiles south → 4 tiles south)'], nextCopyAt({ x: 0, y: 3 })(form())],
             ['says that no distance was stated', nextCopyAt({ x: -3, y: 4 }), ['Next copy stands (not set → 3 tiles west and 4 tiles south)']],
-            ['counts the inserters when one was added', (config) => edits.addInserter(config), ['Inserters (3 → 4)']],
-            ['names one edited inserter by its label', (config) => updateInserter(config, 2, { stack_size: 12 }), ['Inserter 3']],
+            ['counts the inserters when one was added', (config) => ({ ...config, inserters: [...config.inserters, inserter(4)] }), ['Inserters (3 → 4)']],
+            ['names one edited inserter by its label', withInserter(2, { stack_size: 12 }), ['Inserter 3']],
             ['names two edited inserters together',
-                (config) => updateInserter(updateInserter(config, 0, { stack_size: 7 }), 2, { stack_size: 12 }), ['Inserters 1, 3']],
-            ['names the deeper-search switch', (config) => edits.updateOverrides(config, 'search_for_fewer_wake_ups', true), ['Search for fewer wakeups (off → on)']],
-            ['calls any other override "Advanced Overrides"', (config) => edits.updateOverrides(config, 'terminal_swing_count', 3), ['Advanced Overrides']],
-            ['names the drill whose productivity changed', (config) => edits.updateDrill(config, 0, { productivity: 30 }), ['Drill 1'], edits.addDrill(form())],
+                (config) => withInserter(2, { stack_size: 12 })(withInserter(0, { stack_size: 7 })(config)), ['Inserters 1, 3']],
+            ['names the deeper-search switch', (config) => updateOverrides(config, 'search_for_fewer_wake_ups', true), ['Search for fewer wakeups (off → on)']],
+            ['calls any other override "Advanced Overrides"', (config) => updateOverrides(config, 'terminal_swing_count', 3), ['Advanced Overrides']],
+            ['names the drill whose productivity changed', (config) => ({ ...config, drills: { configs: [{ ...config.drills!.configs[0], productivity: 30 }] } }), ['Drill 1'], with_drill],
         ];
         for (const [, edit, expected, base] of cases) {
             expect(changes(edit, base)).toEqual(expected);
@@ -92,10 +100,10 @@ describe('buildChangesOf', () => {
                 ['Lane end of the iron plate lane (Dead end → Infinite)']],
             ['names a lane end taken back', endOf(0, 1), endOf(0, 1, 'dead_end')(twoLanes(form())),
                 ['Lane end of the iron plate lane (Dead end → not set)']],
-            ['names the belt as well where something else of it changed', (config) => endOf(0, 0, 'dead_end')(updateBelt(config, 0, { type: 'fast-transport-belt' })),
+            ['names the belt as well where something else of it changed', (config) => endOf(0, 0, 'dead_end')(withBelt(0, { type: 'fast-transport-belt' })(config)),
                 twoLanes(form()), ['Belt 1', 'Lane end of the iron gear wheel lane (not set → Dead end)']],
             ['names the belt of a lane whose item is on another lane too', endOf(1, 0, 'dead_end'),
-                updateBelt(edits.addBelt(twoLanes(form())), 1, { lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] as Lanes }),
+                { ...twoLanes(form()), belts: [...twoLanes(form()).belts, belt(2, { lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] as Lanes })] },
                 ['Lane end of the iron plate lane of Belt 2 (not set → Dead end)']],
         ];
         for (const [, edit, base, expected] of cases) {
@@ -109,7 +117,7 @@ describe('buildChangesOf', () => {
     });
 
     const names: GameNames = { item: { 'logistic-science-pack': 'Logistic science pack' }, recipe: {} };
-    const cleared: Edit = (config) => updateSetpoint(config, 'item', null);
+    const cleared: Edit = withSetpoint('item', null);
     describe.each([
         { by: 'the default names', itemLabel: undefined, name: 'logistic-science-pack' },
         { by: 'the names as App.tsx passes them', itemLabel: (item: ItemRef) => itemName(names, item), name: 'logistic science pack' },
@@ -119,14 +127,14 @@ describe('buildChangesOf', () => {
         });
 
         it('names the item set again', () => {
-            const set: Edit = (config) => updateSetpoint(config, 'item', fixtureItem('logistic-science-pack'));
+            const set: Edit = withSetpoint('item', fixtureItem('logistic-science-pack'));
             expect(changes(set, cleared(form()), itemLabel)).toEqual([`Item (none → ${name})`]);
         });
     });
 
     it('lists the changes in the form\'s order, the same each time', () => {
-        const edit = (config: ConfigFormData) => edits.updateOverrides(
-            updateInserter(updateSetpoint(edits.addBelt(config), 'items_per_second', 200), 1, { stack_size: 3 }),
+        const edit = (config: ConfigFormData) => updateOverrides(
+            withInserter(1, { stack_size: 3 })(withSetpoint('items_per_second', 200)({ ...config, belts: [...config.belts, belt(2)] })),
             'terminal_swing_count',
             3,
         );
@@ -137,9 +145,9 @@ describe('buildChangesOf', () => {
 });
 
 describe('buildChangesText', () => {
-    const five: Edit = (config) => edits.updateOverrides(
-        edits.updateOverrides(
-            updateSetpoint(updateSetpoint(edits.addInserter(config), 'items_per_second', 200), 'copies', 2),
+    const five: Edit = (config) => updateOverrides(
+        updateOverrides(
+            withSetpoint('copies', 2)(withSetpoint('items_per_second', 200)({ ...config, inserters: [...config.inserters, inserter(4)] })),
             'terminal_swing_count',
             3,
         ),
@@ -151,7 +159,7 @@ describe('buildChangesText', () => {
     it('formats change lists and truncates beyond three changes', () => {
         const cases: [string, Edit, string[]][] = [
             ['lists five changes as three, the last with "and 2 more"', five, ['Items per second (240 → 200)', 'Copies (1 → 2)', 'Inserters (3 → 4) and 2 more changes']],
-            ['lists one change as it is', (config) => updateSetpoint(config, 'copies', 2), ['Copies (1 → 2)']],
+            ['lists one change as it is', withSetpoint('copies', 2), ['Copies (1 → 2)']],
             ['lists nothing for the same build', (config) => config, []],
         ];
         for (const [, edit, expected] of cases) {
@@ -161,11 +169,11 @@ describe('buildChangesText', () => {
 });
 
 it('keeps small positive setpoint rates visible in build changes', () => {
-    expect(changes(config => updateSetpoint(config, 'items_per_second', 0.00012)))
+    expect(changes(withSetpoint('items_per_second', 0.00012)))
         .toContain('Items per second (240 → 0.00012)');
 });
 
 it('shows both units when a setpoint changes from an item to a fluid', () => {
-    expect(changes(config => updateSetpoint(updateSetpoint(config, 'item', fixtureItem('steam')), 'items_per_second', 25)))
+    expect(changes(config => withSetpoint('items_per_second', 25)(withSetpoint('item', fixtureItem('steam'))(config))))
         .toContain('Rate (240/s → 25 fluid/s)');
 });
