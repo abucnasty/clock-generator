@@ -1,4 +1,4 @@
-import { entityLabel, isBlockingQuestion, isItemRef, itemLabel as defaultItemLabel, type ItemRef } from 'clock-generator/light';
+import { entityLabel, isBlockingQuestion, isItemRef, itemLabel as defaultItemLabel, sameItem, type ItemRef } from 'clock-generator/light';
 import type { ImportNote, LayoutBuildRead, TargetRefusal } from 'clock-generator/browser';
 import type { OpenLayout } from '@/utils/configForm/formData';
 import type { BuildValidationIssue } from '@/utils/buildValidation';
@@ -121,6 +121,8 @@ export interface BuildStateOptions {
     target_refusal?: TargetRefusal;
     /** Snapshot of problems from the last finished read, kept pale in the panel while reading without mixing with the live build. */
     previous?: readonly LayoutProblem[];
+    /** True when the open build has been edited in this page (used to word stored product problems). */
+    after_edit?: boolean;
 }
 
 const SECTION_HINT = 'or another section in Section to clock';
@@ -224,6 +226,7 @@ interface BlockingSource {
     has_chosen_section: boolean;
     product_problem: ProductProblem | null;
     needs_product: boolean;
+    typed_other_product?: ItemRef | null;
     hasEntity: (entity_number: number) => boolean;
     shownNumber: (entity_number: number) => number;
     machineName: (entity_number: number) => string;
@@ -242,6 +245,16 @@ function needsProductChoice(
     if (countsOf(setpoint) === 'destroyed') return false;
     if (isItemRef(setpoint.item) && isFluidSetpoint({ item: setpoint.item, counts: setpoint.counts })) return false;
     return true;
+}
+
+function typedOtherProductOf(
+    products: readonly { item: ItemRef }[],
+    setpoint: { item: unknown; counts?: TargetCounts },
+): ItemRef | null {
+    const item = setpoint.item;
+    if (!isItemRef(item) || item.name === '') return null;
+    if (isFluidSetpoint({ item, counts: setpoint.counts })) return null;
+    return products.some(product => sameItem(product.item, item)) ? null : item;
 }
 
 /** Strips links for any entity no longer present in the live build so deleted entities render as plain text while reading. */
@@ -380,7 +393,7 @@ function blockingStateFrom(source: BlockingSource): BuildState {
         add({
             key: 'section:choose-product',
             kind: 'problem',
-            text: needsProductChoiceText(source.has_chosen_section),
+            text: needsProductChoiceText(source.has_chosen_section, source.typed_other_product, source.itemLabel),
             target: { kind: 'layout-product' },
             entity_number: null,
         });
@@ -561,8 +574,9 @@ export function buildStateOf(
         has_machines_in_read: read.build.machines.length > 0,
         has_machine_entity: build.entities.some(entity => entityKindOf(entity.prototype) === 'machine'),
         has_chosen_section: read.build.selection != null,
-        product_problem: options.reading ? null : productProblemOf(build, read),
+        product_problem: options.reading ? null : productProblemOf(build, read, options.after_edit ?? false),
         needs_product: needsProductChoice(read.build.products?.length ?? 0, read.build.selection?.product !== undefined, setpoint),
+        typed_other_product: typedOtherProductOf(read.build.products ?? [], setpoint),
         hasEntity: entity_number => live.has(entity_number),
         shownNumber,
         machineName: entity_number => {
@@ -612,6 +626,7 @@ export function buildStateFromFacts({
         has_chosen_section: facts.chosen !== null,
         product_problem: facts.product_problem ?? null,
         needs_product: needsProductChoice(facts.products.length, facts.chosen?.product !== undefined, { item: setpoint.item ?? null, counts: setpoint.counts }),
+        typed_other_product: typedOtherProductOf(facts.products, { item: setpoint.item ?? null, counts: setpoint.counts }),
         hasEntity: entity_number => entityOf(entity_number) !== null,
         shownNumber: entity_number => entityOf(entity_number)?.id ?? entity_number,
         machineName: entity_number => entityOf(entity_number)?.label ?? entityLabel('machine', entity_number),

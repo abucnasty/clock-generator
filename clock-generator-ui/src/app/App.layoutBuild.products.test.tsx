@@ -81,6 +81,20 @@ function sectionWithTwoProductsBuild(): LayoutBuild {
     ]);
 }
 
+/** Two sections: Section 1 makes electronic-circuit via copper-cable (2 machines); Section 2 makes iron-gear-wheel (1 machine). */
+function intermediateAndGearProductsBuild(): LayoutBuild {
+    return buildOfEntities([
+        at(1, 'assembling-machine-2', 1.5, 1.5, { recipe: 'copper-cable' }),
+        sourceChest(11, 1.5, -1.5, 'copper-plate'), arm(12, 1.5, -0.5),
+        arm(13, 1.5, 3.5),
+        at(2, 'assembling-machine-2', 1.5, 5.5, { recipe: 'electronic-circuit' }),
+        sourceChest(14, -1.5, 5.5, 'iron-plate'), arm(15, -0.5, 5.5, 12),
+        arm(16, 1.5, 7.5), at(17, 'steel-chest', 1.5, 8.5),
+        at(3, 'assembling-machine-2', 9.5, 1.5, { recipe: 'iron-gear-wheel' }),
+        sourceChest(21, 9.5, -1.5, 'iron-plate'), arm(22, 9.5, -0.5), arm(23, 9.5, 3.5), at(24, 'steel-chest', 9.5, 4.5),
+    ]);
+}
+
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 type QueryInterceptor = (query: EngineQuery, run: () => Promise<unknown>) => Promise<unknown>;
 let interceptQuery: QueryInterceptor | null = null;
@@ -230,9 +244,12 @@ it('shows Choose what to clock for two products (including a single section), ga
     expect(document.activeElement).toBe(within(product_region).getByRole('combobox'));
 
     // Choosing Iron gear wheel sets section.product, setpoint item, and suggested rate (1.5/s) in one Undo step
+    // Point 3: after choosing, Section to clock says "Whole build" and Choose what to clock carries the clocked machine count
     await chooseProduct(/Iron gear wheel/i);
     await waitFor(() => expect(page.layout?.build.section?.product).toEqual(itemRef('iron-gear-wheel')), SLOW);
     await waitFor(() => expect(getEditor().build_state.kind).toBe('ready'), SLOW);
+    expect(inEditor().getByRole('combobox', { name: 'Section to clock' }).textContent?.trim()).toBe('Whole build');
+    expect(inEditor().getByRole('combobox', { name: 'Choose what to clock' }).textContent).toContain('Iron gear wheel (1 machine)');
     expect(page.layout?.build.setpoint.item).toEqual(itemRef('iron-gear-wheel'));
     expect(page.layout?.build.setpoint.items_per_second).toBe(1.5);
     expect(generateButton().disabled).toBe(false);
@@ -283,7 +300,7 @@ it('shows Choose what to clock for two products (including a single section), ga
     expect(inEditor().getByRole('region', { name: 'Choose what to clock' })).toBeTruthy();
     await waitFor(() => expect(singleEditor().build_state.kind).toBe('problems'), SLOW);
     expect(generateButton().disabled).toBe(true);
-    await chooseProduct(/^Pipe$/i);
+    await chooseProduct(/^Pipe\b/i);
     await waitFor(() => expect(singleEditor().build_state.kind).toBe('ready'), SLOW);
     expect(page.layout?.build.section?.product).toEqual(itemRef('pipe'));
     expect(page.layout?.build.setpoint.item).toEqual(itemRef('pipe'));
@@ -317,7 +334,8 @@ it('never commits or enables Generate when a product cannot be cut out, and igno
 
     const build_before = page.layout!.build;
     await chooseProduct(/Iron gear wheel/i);
-    await waitFor(() => expect(inEditor().getByText(/The section cannot keep the product’s route\./)).toBeTruthy(), SLOW);
+    await waitFor(() => expect(inEditor().getByText(/its route cannot be separated from the rest of this build\. Separate its belts or machines, or choose another product\./)).toBeTruthy(), SLOW);
+    expect(document.querySelector('[data-product-refusal]')?.textContent).not.toContain('the section');
 
     // Probe sent section.product with setpoint.item: null; refusal left the build untouched and Generate OFF
     expect(probed_queries).toHaveLength(1);
@@ -354,13 +372,17 @@ it('never commits or enables Generate when a product cannot be cut out, and igno
         await waitFor(() => expect(page.layout?.build.setpoint.copies).toBe(value), SLOW);
     };
 
-    // Timing 1: change Copies 1 -> 2, Undo (back to identical build object), THEN release delayed reply
+    // Timing 1: change Copies 1 -> 2 (shows cancelled notice in place of Checking…), Undo (back to identical build object), THEN release delayed reply
     const first_hold = holdCopperCableProbe();
     await chooseProduct(/Copper cable/i);
     await first_hold.started;
     expect(document.querySelector('[data-product-checking]')?.textContent).toContain('Checking Copper cable');
     await setCopies(2);
     await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
+    expect(document.querySelector('[data-product-checking]')).toBeNull();
+    expect(document.querySelector('[data-product-cancelled]')?.textContent).toBe(
+        'The build changed while checking Copper cable. Choose a product again.',
+    );
     await act(async () => { getEditor().undo(); });
     await waitFor(() => expect(page.layout?.build).toBe(build_before), SLOW);
     await waitFor(() => expect(page.layout?.read?.kind).toBe('read'), SLOW);
@@ -430,13 +452,13 @@ it('keeps Generate off with a link to Choose what to clock when a later edit mak
     // Click the build-state button in the header and follow the link from entity settings straight to Choose what to clock
     const state_btn = within(document.querySelector('header')!).getByRole('button', { name: /problem/i });
     await click(state_btn);
-    const link = await screen.findByRole('button', { name: /Chosen product Iron gear wheel is no longer in this build\. Choose what to clock\./ }, SLOW);
+    const link = await screen.findByRole('button', { name: /Chosen product Iron gear wheel is no longer in this build\. Choose another product or clear the choice\./ }, SLOW);
     await click(link);
     const product_region = inEditor().getByRole('region', { name: 'Choose what to clock' });
     expect(document.activeElement).toBe(within(product_region).getByRole('combobox'));
 
     // Switching to Pipe resolves the problem and re-enables Generate
-    await chooseProduct(/^Pipe$/i);
+    await chooseProduct(/^Pipe\b/i);
     await waitFor(() => expect(getEditor().build_state.kind).toBe('ready'), SLOW);
     expect(page.layout?.build.section?.product).toEqual(itemRef('pipe'));
     expect(generateButton().disabled).toBe(false);
@@ -449,6 +471,19 @@ it('keeps Generate off with a link to Choose what to clock when a later edit mak
     const clear_btn = inEditor().getByRole('button', { name: 'Clear product choice' });
     await click(clear_btn);
     await waitFor(() => expect(page.layout?.build.section).toBeUndefined(), SLOW);
+
+    // Opening a saved build whose stored product is already absent must NOT say "no longer" (can_undo is false)
+    cleanup();
+    const broken_saved: LayoutBuild = {
+        ...twoSectionProductsBuild(),
+        section: { product: itemRef('pipe') },
+    };
+    const openedBroken = await openBuild(broken_saved);
+    await waitFor(() => expect(openedBroken().build_state.kind).toBe('problems'), SLOW);
+    expect(generateButton().disabled).toBe(true);
+    const opened_text = document.querySelector('[data-product-problem]')?.textContent ?? '';
+    expect(opened_text).toBe('Chosen product Pipe is not in this build. Choose another product or clear the choice.');
+    expect(opened_text).not.toContain('no longer');
 });
 
 it('chooses a product inside a chosen section without marking Section to clock as partial, and works with keyboard and at 390 px', async () => {
@@ -471,7 +506,7 @@ it('chooses a product inside a chosen section without marking Section to clock a
     });
     const listbox = await screen.findByRole('listbox', {}, SLOW);
     const options = within(listbox).getAllByRole('option');
-    const pipe_index = options.findIndex(option => /^Pipe$/i.test(option.textContent?.trim() ?? ''));
+    const pipe_index = options.findIndex(option => /^Pipe\b/i.test(option.textContent?.trim() ?? ''));
     expect(pipe_index).toBeGreaterThanOrEqual(0);
     await act(async () => {
         for (let step = 0; step < pipe_index; step++) {
@@ -506,4 +541,44 @@ it('chooses a product inside a chosen section without marking Section to clock a
     expect(inEditor().getByRole('region', { name: 'Choose what to clock' })).toBeTruthy();
     await clickView('Diagram');
     expect(inEditor().getByRole('region', { name: 'Choose what to clock' }).querySelector('[data-look-only]')).not.toBeNull();
+});
+
+it('shows what is really clocked when setpoint names an intermediate item in a chosen product cut', async () => {
+    // Point 1: saved two-product build with typed intermediate Copper cable explains how to clock it,
+    // and after choosing Electronic circuit and setting Item to Copper cable, Generate stays on and the chooser names Copper cable
+    const intermediate_saved: LayoutBuild = {
+        ...intermediateAndGearProductsBuild(),
+        setpoint: { item: itemRef('copper-cable'), items_per_second: 1, copies: 1 },
+    };
+    const getEditor = await openBuild(intermediate_saved);
+    await waitFor(() => expect(getEditor().build_state.kind).toBe('problems'), SLOW);
+    expect(generateButton().disabled).toBe(true);
+    expect(inEditor().getByText('This build has more than one product. Choose a product to keep its machines, then set Item back to Copper cable if you want to clock it.')).toBeTruthy();
+
+    await chooseProduct(/Electronic circuit/i);
+    await waitFor(() => expect(getEditor().build_state.kind).toBe('ready'), SLOW);
+    expect(inEditor().getByRole('combobox', { name: 'Section to clock' }).textContent?.trim()).toBe('Whole build');
+    expect(inEditor().getByRole('combobox', { name: 'Choose what to clock' }).textContent).toContain('Electronic circuit (2 machines)');
+
+    await act(async () => { page.updateSetpoint!('item', itemRef('copper-cable')); });
+    await waitFor(() => expect(page.layout?.build.setpoint.item).toEqual(itemRef('copper-cable')), SLOW);
+    await waitFor(() => expect(getEditor().build_state.kind).toBe('ready'), SLOW);
+    expect(generateButton().disabled).toBe(false);
+    expect(document.querySelector('[data-product-clocked-item]')?.textContent).toBe(
+        'Clocks Copper cable using the machines kept for Electronic circuit.',
+    );
+});
+
+it('keeps a hand-typed rate when confirming the same product on a saved two-product build', async () => {
+    // Point 2: saved two-product build with Iron gear wheel at 0.5/s keeps 0.5/s when Iron gear wheel is chosen
+    const typed_rate_saved: LayoutBuild = {
+        ...twoSectionProductsBuild(),
+        setpoint: { item: itemRef('iron-gear-wheel'), items_per_second: 0.5, copies: 1 },
+    };
+    const rateEditor = await openBuild(typed_rate_saved);
+    await waitFor(() => expect(rateEditor().build_state.kind).toBe('problems'), SLOW);
+    await chooseProduct(/Iron gear wheel/i);
+    await waitFor(() => expect(rateEditor().build_state.kind).toBe('ready'), SLOW);
+    expect(page.layout?.build.setpoint.item).toEqual(itemRef('iron-gear-wheel'));
+    expect(page.layout?.build.setpoint.items_per_second).toBe(0.5);
 });

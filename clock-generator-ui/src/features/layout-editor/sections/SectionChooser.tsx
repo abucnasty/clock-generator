@@ -20,6 +20,8 @@ import {
     productProbeResultOf,
 } from '../model/facts';
 import {
+    cancelledProductCheckText,
+    clockedItemNote,
     productProblemText,
     productRefusalText,
     productUnavailableNote,
@@ -49,11 +51,12 @@ const SELECT_SX = {
     '& .MuiSelect-select': { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
 } as const;
 
-function ProductLabel({ item }: { item: ItemRef }) {
+function ProductLabel({ item, machines }: { item: ItemRef; machines?: number }) {
     return <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, minWidth: 0, maxWidth: '100%' }}>
         <ItemIcon item={item} size={18} alt="" />
         <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
             <GameName id={item} with_quality_pip />
+            {machines !== undefined && ` (${countOf(machines, 'machine', 'machines')})`}
         </Box>
     </Box>;
 }
@@ -63,6 +66,7 @@ interface ProbeState {
     checking: ItemRef | null;
     refusals: ReadonlyMap<string, ProductRefusal>;
     last_refusal: ProductRefusal | null;
+    cancelled: ItemRef | null;
 }
 
 const EMPTY_REFUSALS: ReadonlyMap<string, ProductRefusal> = new Map();
@@ -70,7 +74,7 @@ const EMPTY_REFUSALS: ReadonlyMap<string, ProductRefusal> = new Map();
 /** Compact "Section to clock" and "Choose what to clock" selectors shown at the top of the register and above List tabs */
 export function SectionChooser() {
     const editor = useBuildEditor();
-    const { build, facts, entityOf, view } = editor;
+    const { build, facts, build_state, entityOf, view } = editor;
     const { itemLabel, recipeLabel } = useGameNames();
 
     const scope = useMemo(() => sectionScopeOf(facts), [facts]);
@@ -79,9 +83,6 @@ export function SectionChooser() {
     // Every build transition gets a new monotonic epoch (even when Undo restores an identical build object reference).
     const [build_epoch, setBuildEpoch] = useState<{ build: object; epoch: number }>(() => ({ build, epoch: 0 }));
     const current_epoch = build_epoch.build === build ? build_epoch.epoch : build_epoch.epoch + 1;
-    if (build_epoch.build !== build) {
-        setBuildEpoch({ build, epoch: current_epoch });
-    }
 
     // Local probe state is keyed by the monotonic build epoch so edits, Undo, Redo, or build switches invalidate it permanently.
     const [probe_state, setProbeState] = useState<ProbeState>(() => ({
@@ -89,10 +90,27 @@ export function SectionChooser() {
         checking: null,
         refusals: EMPTY_REFUSALS,
         last_refusal: null,
+        cancelled: null,
     }));
-    const active_probe = probe_state.epoch === current_epoch
+    const was_checking = build_epoch.build !== build
+        && probe_state.epoch === build_epoch.epoch
+        && probe_state.checking !== null
+        && !sameItem(facts.stored_product, probe_state.checking)
+        ? probe_state.checking
+        : null;
+    if (build_epoch.build !== build) {
+        setBuildEpoch({ build, epoch: current_epoch });
+        setProbeState({
+            epoch: current_epoch,
+            checking: null,
+            refusals: EMPTY_REFUSALS,
+            last_refusal: null,
+            cancelled: was_checking,
+        });
+    }
+    const active_probe: ProbeState = probe_state.epoch === current_epoch
         ? probe_state
-        : { epoch: current_epoch, checking: null, refusals: EMPTY_REFUSALS, last_refusal: null };
+        : { epoch: current_epoch, checking: null, refusals: EMPTY_REFUSALS, last_refusal: null, cancelled: was_checking };
 
     const current_build_ref = useRef(build);
     const current_epoch_ref = useRef(current_epoch);
@@ -115,6 +133,7 @@ export function SectionChooser() {
     const stored_product = facts.stored_product ?? null;
     const stored_section_entities = facts.stored_section_entities ?? null;
     const product_problem = facts.product_problem ?? null;
+    const chosen_product = facts.chosen?.product;
 
     const show_section = facts.sections.length >= 2
         || (facts.chosen !== null && stored_product === null)
@@ -139,7 +158,11 @@ export function SectionChooser() {
 
     const renderSectionOption = (choice: Choice): string => {
         if (choice === 'partial') return `Part of the build (${countOf(chosen_machines, 'machine', 'machines')})`;
-        if (choice === 'whole') return total_machines > 0 ? `Whole build (${countOf(total_machines, 'machine', 'machines')})` : 'Whole build';
+        if (choice === 'whole') {
+            return chosen_product !== undefined || total_machines <= 0
+                ? 'Whole build'
+                : `Whole build (${countOf(total_machines, 'machine', 'machines')})`;
+        }
         const index = facts.sections.findIndex(section => section.key === choice);
         const section = facts.sections[index];
         return section === undefined ? '' : sectionOptionLabel(section, index, entityOf, recipeLabel);
@@ -158,7 +181,6 @@ export function SectionChooser() {
     const in_section = stored_section_entities !== null;
     const product_by_key = new Map(facts.products.map(product => [productKeyOf(product.item), product]));
     const product_keys = facts.products.map(product => productKeyOf(product.item));
-    const chosen_product = facts.chosen?.product;
     const chosen_product_key = chosen_product !== undefined && product_by_key.has(productKeyOf(chosen_product))
         ? productKeyOf(chosen_product)
         : undefined;
@@ -172,6 +194,27 @@ export function SectionChooser() {
         return productUnavailableNote(refusal.reason, in_section);
     };
 
+    const productMachinesOf = (key: string): number | undefined => {
+        if (unavailableNoteOf(key) !== null) return undefined;
+        const product = product_by_key.get(key);
+        if (product === undefined) return undefined;
+        const entity_numbers = chosen_product !== undefined && sameItem(product.item, chosen_product) && facts.chosen !== null
+            ? facts.chosen.entities
+            : product.entities;
+        const count = entity_numbers.length > 0 ? machineCountOf(facts, entity_numbers, entityOf) : 0;
+        return count > 0 ? count : undefined;
+    };
+
+    const target_missing = build_state.kind === 'problems'
+        && build_state.problems.some(problem => problem.key === 'setpoint:no-target-machine');
+    const clocked_other_item = chosen_product !== undefined
+        && product_problem === null
+        && facts.setpoint_item != null
+        && !sameItem(facts.setpoint_item, chosen_product)
+        && !target_missing
+        ? facts.setpoint_item
+        : null;
+
     const handleChooseProduct = (item: ItemRef) => {
         if (view === 'diagram' || sameItem(facts.chosen?.product, item)) return;
         const asked_build = build;
@@ -182,6 +225,7 @@ export function SectionChooser() {
             checking: item,
             refusals: prev.epoch === asked_epoch ? prev.refusals : EMPTY_REFUSALS,
             last_refusal: null,
+            cancelled: null,
         }));
         const isCurrent = () =>
             mounted_ref.current
@@ -193,7 +237,7 @@ export function SectionChooser() {
                 if (!isCurrent()) return;
                 const result = productProbeResultOf(outcome, item, asked_build);
                 if (result.kind === 'ok') {
-                    setProbeState({ epoch: asked_epoch, checking: null, refusals: EMPTY_REFUSALS, last_refusal: null });
+                    setProbeState({ epoch: asked_epoch, checking: null, refusals: EMPTY_REFUSALS, last_refusal: null, cancelled: null });
                     editor_ref.current.edit(asUserSectionEdit(chooseProductEdit(item, result.suggested)));
                     return;
                 }
@@ -205,7 +249,7 @@ export function SectionChooser() {
                 setProbeState(prev => {
                     const next_refusals = new Map(prev.epoch === asked_epoch ? prev.refusals : EMPTY_REFUSALS);
                     next_refusals.set(productKeyOf(item), refusal);
-                    return { epoch: asked_epoch, checking: null, refusals: next_refusals, last_refusal: refusal };
+                    return { epoch: asked_epoch, checking: null, refusals: next_refusals, last_refusal: refusal, cancelled: null };
                 });
             },
             error => {
@@ -219,6 +263,7 @@ export function SectionChooser() {
                     checking: null,
                     refusals: prev.epoch === asked_epoch ? prev.refusals : EMPTY_REFUSALS,
                     last_refusal: refusal,
+                    cancelled: null,
                 }));
             },
         );
@@ -258,13 +303,14 @@ export function SectionChooser() {
             options={product_keys}
             render={key => {
                 const product = product_by_key.get(key);
-                return product === undefined ? '' : <ProductLabel item={product.item} />;
+                return product === undefined ? '' : <ProductLabel item={product.item} machines={productMachinesOf(key)} />;
             }}
             renderOption={key => {
                 const product = product_by_key.get(key);
                 if (product === undefined) return '';
                 const note = unavailableNoteOf(key);
-                return note !== null ? <OptionWithNote label={<ProductLabel item={product.item} />} note={note} /> : <ProductLabel item={product.item} />;
+                const label = <ProductLabel item={product.item} machines={productMachinesOf(key)} />;
+                return note !== null ? <OptionWithNote label={label} note={note} /> : label;
             }}
             disabled={key => unavailableNoteOf(key) !== null}
             onChange={key => {
@@ -279,13 +325,19 @@ export function SectionChooser() {
                         checking: null,
                         refusals: prev.epoch === current_epoch ? prev.refusals : EMPTY_REFUSALS,
                         last_refusal: null,
+                        cancelled: null,
                     }));
                 }
             }}
             sx={SELECT_SX}
         />}
-        {active_probe.checking !== null && <Typography variant="caption" color="textSecondary" role="status" data-product-checking="">
+        {active_probe.checking !== null ? <Typography variant="caption" color="textSecondary" role="status" data-product-checking="">
             Checking {itemLabel(active_probe.checking)}…
+        </Typography> : active_probe.cancelled !== null && <Typography variant="caption" color="textSecondary" role="status" data-product-cancelled="">
+            {cancelledProductCheckText(active_probe.cancelled, itemLabel)}
+        </Typography>}
+        {clocked_other_item !== null && chosen_product !== undefined && <Typography variant="caption" color="textSecondary" data-product-clocked-item="">
+            {clockedItemNote(clocked_other_item, chosen_product, itemLabel)}
         </Typography>}
         {active_probe.last_refusal !== null && <Typography variant="caption" role="alert" data-product-refusal="" sx={{ color: 'error.light' }}>
             {productRefusalText(active_probe.last_refusal, itemLabel, in_section)}

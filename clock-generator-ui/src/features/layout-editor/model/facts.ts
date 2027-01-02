@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { beltRateHintsOf, isBlockingQuestion, sameItem, type BeltRateHints, type ImportList, type ItemRef, type LabelKind, type LayoutEdit, type RecipeRef } from 'clock-generator/light';
+import { beltRateHintsOf, isBlockingQuestion, isPositiveRate, sameItem, type BeltRateHints, type ImportList, type ItemRef, type LabelKind, type LayoutEdit, type RecipeRef } from 'clock-generator/light';
 import type { Config, DropLane, ImportBuild, ImportCutLane, ImportEntity, ImportNote, ImportQuestion, ImportSpeed, LayoutBuild, LayoutBuildRead, ResearchBonuses, StatedValue } from 'clock-generator/browser';
 import { BLUEPRINT_PROMPTS, type BlueprintNoteValues } from '@/utils/blueprintPaste';
 import { configToFormData } from '@/utils/configForm/configMapping';
@@ -145,6 +145,8 @@ export interface BuildFacts {
     stored_product?: ItemRef | null;
     /** The entity numbers stored in the open build's section choice when non-empty; null otherwise */
     stored_section_entities?: readonly number[] | null;
+    /** The item currently set in the open build's setpoint, if any */
+    setpoint_item?: ItemRef | null;
     /** Non-null when the open build stores a product choice that the current read could not cut out */
     product_problem?: ProductProblem | null;
     /** The entities in the area of each beacon, by its entity number */
@@ -405,9 +407,10 @@ const hasSectionIn = (build: LayoutBuild): boolean => (build.section?.entities?.
 const storedProductIn = (build: LayoutBuild): ItemRef | null => build.section?.product ?? null;
 const storedSectionEntitiesIn = (build: LayoutBuild): readonly number[] | null =>
     build.section?.entities !== undefined && build.section.entities.length > 0 ? build.section.entities : null;
+const setpointItemIn = (build: LayoutBuild): ItemRef | null => build.setpoint.item ?? null;
 
 /** Non-null when a stored product choice in `build.section.product` was not cut out by `read`. */
-export function productProblemOf(build: LayoutBuild, read: LayoutBuildRead | null): ProductProblem | null {
+export function productProblemOf(build: LayoutBuild, read: LayoutBuildRead | null, after_edit = false): ProductProblem | null {
     const stored = build.section?.product;
     if (stored === undefined || read === null) return null;
     if (sameItem(read.build.selection?.product, stored)) return null;
@@ -423,7 +426,7 @@ export function productProblemOf(build: LayoutBuild, read: LayoutBuildRead | nul
         return null;
     }
     const matched = read.build.products?.find(product => sameItem(product.item, stored));
-    return { item: stored, reason: matched?.unavailable ?? 'missing', in_section };
+    return { item: stored, reason: matched?.unavailable ?? 'missing', in_section, after_edit };
 }
 
 /** Suggested setpoint values returned by a successful product probe. */
@@ -486,17 +489,20 @@ export function productProbeResultOf(outcome: LayoutRead, product: ItemRef, buil
     return { kind: 'unavailable', reason: matched?.unavailable ?? 'missing' };
 }
 
-/** Commits a verified product choice with its section scope, setpoint item, and suggested rate as one step of Undo. */
+/** Commits a verified product choice with its section scope, setpoint item, and rate (keeping a positive typed rate when the item stays the same) as one step of Undo. */
 export function chooseProductEdit(product: ItemRef, suggested: ProductSuggestion): LayoutEdit {
     return (build) => {
         const present = new Set(build.entities.map(({ entity_number }) => entity_number));
         const entities = [...new Set(build.section?.entities ?? [])].filter(number => present.has(number)).sort((a, b) => a - b);
+        const keep_rate = build.setpoint.item !== null
+            && sameItem(build.setpoint.item, product)
+            && isPositiveRate(build.setpoint.items_per_second);
         return editedTo({
             ...build,
             section: { ...(entities.length > 0 && { entities }), product },
             setpoint: {
                 item: product,
-                items_per_second: suggested.items_per_second,
+                items_per_second: keep_rate ? build.setpoint.items_per_second : suggested.items_per_second,
                 copies: suggested.copies,
                 ...(suggested.copy_offset !== undefined && { copy_offset: suggested.copy_offset }),
             },
@@ -526,7 +532,7 @@ const circuitRequestNumbersIn = (build: LayoutBuild): number[] =>
 export const isEmptyBuild = (build: LayoutBuild): boolean => build.entities.length === 0;
 
 /** The facts of a build by its last read, which can be of the build before the last edit; what the belts state is of the build itself */
-export function factsOf(build: LayoutBuild, read: LayoutBuildRead | null): BuildFacts {
+export function factsOf(build: LayoutBuild, read: LayoutBuildRead | null, after_edit = false): BuildFacts {
     const is_empty = build.entities.length === 0;
     const effective = is_empty ? null : read;
     return {
@@ -536,14 +542,15 @@ export function factsOf(build: LayoutBuild, read: LayoutBuildRead | null): Build
         has_section: hasSectionIn(build),
         stored_product: storedProductIn(build),
         stored_section_entities: storedSectionEntitiesIn(build),
-        product_problem: productProblemOf(build, effective),
+        setpoint_item: setpointItemIn(build),
+        product_problem: productProblemOf(build, effective, after_edit),
         beltOf: beltFinderOf(statedBeltsOf(beltStatementsIn(build), effective)),
     };
 }
 const beltFinderOf = (belts: ReadonlyMap<number, StatedBelt>): BuildFacts['beltOf'] => ({ entity_number }) => belts.get(entity_number) ?? null;
 
 /** `factsOf`, with the same object until something in it is new */
-export function useBuildFacts(build: LayoutBuild, read: LayoutBuildRead | null, raw_read: LayoutRead | null = read): BuildFacts {
+export function useBuildFacts(build: LayoutBuild, read: LayoutBuildRead | null, raw_read: LayoutRead | null = read, after_edit = false): BuildFacts {
     const is_empty = build.entities.length === 0;
     const effective_read = is_empty ? null : read;
     const of_read = useMemo(() => readFactsOf(effective_read, effective_read, is_empty), [effective_read, is_empty]);
@@ -551,8 +558,9 @@ export function useBuildFacts(build: LayoutBuild, read: LayoutBuildRead | null, 
     const has_section = hasSectionIn(build);
     const stored_product = storedProductIn(build);
     const stored_section_entities = storedSectionEntitiesIn(build);
+    const setpoint_item = setpointItemIn(build);
     const current_read = !is_empty && raw_read?.kind === 'read' ? raw_read : null;
-    const product_problem = useMemo(() => productProblemOf(build, current_read), [build, current_read]);
+    const product_problem = useMemo(() => productProblemOf(build, current_read, after_edit), [build, current_read, after_edit]);
     const circuit_entries = useMemo(() => JSON.stringify(circuitFilterEntriesIn(build)), [build]);
     const circuit_filters = useMemo(
         () => new Map(JSON.parse(circuit_entries) as [number, boolean][]),
@@ -567,8 +575,8 @@ export function useBuildFacts(build: LayoutBuild, read: LayoutBuildRead | null, 
     const statements = useMemo(() => JSON.stringify(beltStatementsIn(build)), [build]);
     const beltOf = useMemo(() => beltFinderOf(statedBeltsOf(JSON.parse(statements) as ReturnType<typeof beltStatementsIn>, effective_read)), [statements, effective_read]);
     return useMemo(
-        () => ({ ...of_read, ...status, circuit_filters, circuit_requests, has_section, stored_product, stored_section_entities, product_problem, beltOf }),
-        [of_read, status, circuit_filters, circuit_requests, has_section, stored_product, stored_section_entities, product_problem, beltOf],
+        () => ({ ...of_read, ...status, circuit_filters, circuit_requests, has_section, stored_product, stored_section_entities, setpoint_item, product_problem, beltOf }),
+        [of_read, status, circuit_filters, circuit_requests, has_section, stored_product, stored_section_entities, setpoint_item, product_problem, beltOf],
     );
 }
 

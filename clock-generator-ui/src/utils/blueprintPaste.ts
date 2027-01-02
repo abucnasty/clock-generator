@@ -502,8 +502,8 @@ export const IMPORT_CAUSE_WORDS = {
 } as const;
 
 export const PRODUCT_UNAVAILABLE = {
-    route: 'The section cannot keep the product’s route.',
-    rate: 'The section has no positive rate for this product.',
+    route: 'Its route cannot be separated from the other products. Separate its belts or machines, or choose another product.',
+    rate: 'This product has no positive output rate here. Check its machines, or choose another product.',
 } as const;
 
 export interface BlueprintNoteValues {
