@@ -199,10 +199,10 @@ export class CopiesChecks {
      * none of them does without wasted looks, clocks at the pace of the lanes are tried too, and where still none holds, longer
      * windows at the belts. At the limit it gives what it has found.
      */
-    choose(found: readonly Candidate[]): Candidate[] {
+    choose(found: readonly Candidate[], output_turns = true): Candidate[] {
         const tried: Tried[] = [];
         try {
-            this.tryAll(found, tried);
+            this.tryAll(found, tried, output_turns);
         } catch (error) {
             if (!(error instanceof TickLimitError)) throw error;
         }
@@ -229,7 +229,7 @@ export class CopiesChecks {
     }
 
     /** Walks clocks on all copies and adds them to `tried`, more of them as long as none is good */
-    private tryAll(found: readonly Candidate[], tried: Tried[]): void {
+    private tryAll(found: readonly Candidate[], tried: Tried[], output_turns: boolean): void {
         const seen = new Set<string>();
         const add = (candidate: Candidate, origin: string, held_ticks: number): Tried | null => {
             const key = JSON.stringify([candidate.window_cycle_ticks, candidate.windows]);
@@ -246,8 +246,8 @@ export class CopiesChecks {
             if (!places.includes(place)) places.push(place);
             add(candidate, `place ${places.indexOf(place)} ${spare.kind === "after_every_hand"}`, 0);
         }
-        if (!this.holdingOf(tried).some(it => it.candidate.on_copies.misses < FEW_MISSES && this.isGood(it.candidate))) {
-            for (const { candidate, origin, held_ticks } of pacedClocks(this.config, this.plan, this.copies, this.walks)) add(candidate, origin, held_ticks);
+        if (!this.holdingOf(tried).some(it => it.candidate.on_copies.misses < FEW_MISSES && this.isGood(it.candidate)) && !this.walks.is_at_limit) {
+            for (const { candidate, origin, held_ticks } of pacedClocks(this.config, this.plan, this.copies, this.walks, output_turns)) add(candidate, origin, held_ticks);
         }
         if (this.holdingOf(tried).some(it => this.isGood(it.candidate))) return;
 

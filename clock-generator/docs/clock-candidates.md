@@ -190,30 +190,34 @@ An item transfer is one time that items go from one place to the next. An insert
 transfer are its hand. A mining drill drops its items, and a recycler puts its results into the next place. They have no hand and no
 swing. The strategy plans the transfers of the inserters.
 
-The strategy starts at the output. The transfers of the output go at an even pace. From each of them the strategy goes back to the input.
-It calculates when the inserters before it must start their transfers. In one period, each inserter moves whole hands.
+The strategy starts at the output. It plans in two ways, first with output inserters that share a source or a belt lane taking turns and
+following the craft rhythm, and then without output turns, where they start together at an even pace and symmetric inserters settle together.
+From each output transfer the strategy goes back to the input. It calculates when the inserters before it must start their transfers. In one
+period, each inserter moves whole hands.
 
 1. It finds the shortest period in whole ticks in which each inserter moves whole hands. The rest of this section calls it the
    whole-hand period.
-2. It finds start ticks for the transfers. It calculates them first. If these do not give enough good clocks, it also
+2. For each way of planning, it finds start ticks for the transfers. It calculates them first. If these do not give enough good clocks, it also
    calculates the build without a clock. There, each inserter starts when its machine needs items. It then uses those start ticks.
 3. It makes the enable windows for these transfers. At a belt, the window of a transfer is 2 ticks shorter than the swing. At other sources
    it is 6 ticks or 1 tick. Windows that touch or overlap become one, so one enable window can be for several transfers.
-4. It calculates the build with these windows, tick by tick, before the simulator runs. An accepted clock keeps the output from several
-   start ticks. It also keeps it after stops of each supply and of the output. And it passes the check of the
-   [transfer groups](stability.md#transfer-groups-in-backward-scheduling).
-5. If the copies share a lane, it does the calculation again with all the copies. If no clock holds without a wasted look, it also tries
-   clocks at the pace of the lanes: the transfers from a full lane come evenly. If still no clock holds, it tries longer windows at the belts.
-6. It gives up to six clocks, the best first. At least one of them must be an accepted clock. If there is none, the strategy gives the reason
-   and no clock.
+4. It calculates the build with these windows, tick by tick, before the simulator runs. Both ways share the tick limit and reuse the result
+   when they reach the same windows. An accepted clock keeps the output from several start ticks. It also keeps it after stops of each supply
+   and of the output. And it passes the check of the [transfer groups](stability.md#transfer-groups-in-backward-scheduling).
+5. If the copies share a lane, it does the calculation again with all the copies for each way. If no clock of that way holds without a wasted
+   look, it also tries clocks at the pace of the lanes: the transfers from a full lane come evenly. If still no clock holds, it tries longer
+   windows at the belts.
+6. Each way gives up to six clocks, the best first, and each distinct clock is offered once (first the clocks with output turns, then any
+   further clocks without output turns, up to twelve in all). A way offers clocks only if at least one of its clocks is accepted. If neither
+   way accepts a clock, the strategy gives the reason and no clock.
 
 The other clocks can include some that the strategy did not accept. The simulator tries these too.
 
 A look is wasted when an enabled inserter finds no hand. The strategy also moves each group of equal windows by one tick, earlier and
 later. If a clock that holds with these moves is found, it comes first. The other clocks can be without this margin.
 
-If the setpoint is an item to destroy, the first three clocks also get a version with room for results that come by chance. These
-versions come first.
+If the setpoint is an item to destroy, the first three clocks of each way also get a version with room for results that come by chance. These
+versions come first in their way, up to six clocks per way before duplicates are removed.
 
 The strategy does not plan the fuel. As in every other clock, the fuel inserters follow the measured burn ([burner fuel](burner-fuel.md)).
 
@@ -275,7 +279,7 @@ These values are chosen, not derived. The code marks each of them with "Chosen".
 
 | Value | Constant | What it sets |
 | --- | --- | --- |
-| 6 clocks | `MAX_CLOCKS` | The most clocks that the strategy gives |
+| 6 clocks | `MAX_CLOCKS` | The most clocks that each way of planning gives |
 | 6 and 1 ticks | `WINDOW_LENGTHS` | The enable windows at sources that are not belts |
 | 8 periods | `SPARE_PERIODS` | The periods with one spare enable window |
 | 32 periods | `RARE_SPARE_PERIODS` | The same for the clock that is tried in front |

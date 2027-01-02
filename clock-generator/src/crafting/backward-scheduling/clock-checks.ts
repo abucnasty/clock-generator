@@ -208,7 +208,7 @@ export interface WalkStart {
 /** Checks clocks by walking through the build with their windows */
 export class ClockChecks {
     readonly candidates: Candidate[] = [];
-    private readonly seen = new Set<string>();
+    private readonly seen = new Map<string, Candidate>();
     private readonly plan: PeriodPlan;
     private readonly walks: LimitedWalks;
     private readonly size: WorkSize;
@@ -254,18 +254,32 @@ export class ClockChecks {
 
     /**
      * Checks the clock of a place from several starts, and then after each stop. Null for a clock with windows that were checked
-     * before.
+     * before in this way of planning.
      */
-    check(place: Place, window_length: number, spare: SpareWindows = { kind: "none" }): Candidate | null {
+    check(
+        place: Place,
+        window_length: number,
+        spare: SpareWindows = { kind: "none" },
+        way_seen?: Set<Candidate>,
+        onDiscovery?: (candidate: Candidate, place: Place, window_length: number, spare: SpareWindows) => void,
+    ): Candidate | null {
         const { model, period_ticks, own_windows } = this.plan;
         const exact = { ...windowsOf(place.starts, model, period_ticks, window_length), ...own_windows };
         const { windows, window_cycle_ticks } = withSpareWindows(this.plan, exact, spare), key = JSON.stringify([window_cycle_ticks, windows]);
-        if (this.seen.has(key)) return null;
-        this.seen.add(key);
+        const existing = this.seen.get(key);
+        if (existing) {
+            if (!way_seen || way_seen.has(existing)) return null;
+            way_seen.add(existing);
+            onDiscovery?.(existing, place, window_length, spare);
+            return existing;
+        }
         const cycles = Math.max(6, Math.round(this.size.check_cycles * period_ticks / window_cycle_ticks) + 4);
         const candidate: Candidate = { order: this.candidates.length, place, window_length, spare, windows, window_cycle_ticks, cycles,
             starts_held: 0, holds: false, recovers: false, completes_transfer_groups: null, misses: 0, wakeups: 0, is_proven: false, has_margin: null, on_copies: null };
+        this.seen.set(key, candidate);
         this.candidates.push(candidate);
+        way_seen?.add(candidate);
+        onDiscovery?.(candidate, place, window_length, spare);
         for (let start = 0; start < this.size.starts; start++) {
             const { holds, misses, wakeups } = this.run(candidate, cycles, { start: Math.floor(start * window_cycle_ticks / this.size.starts), counts_wakeups: this.counts_wakeups && start === 0 });
             if (!holds) return candidate;

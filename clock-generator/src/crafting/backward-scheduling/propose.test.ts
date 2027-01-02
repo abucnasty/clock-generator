@@ -107,7 +107,7 @@ describe("the clocks of a build", () => {
         for (const config of [from_chest, from_belt, two_steps]) {
             const clocks = clocksOf(config);
             expect(clocks.length).toBeGreaterThan(0);
-            expect(clocks.length).toBeLessThanOrEqual(6);
+            expect(clocks.length).toBeLessThanOrEqual(12);
             expect(clocks[0].is_proven).toBe(true);
             for (const clock of clocks.filter(it => it.is_proven)) {
                 const { model, planned, starts, repeat } = startsWith(config, clock);
@@ -133,15 +133,21 @@ describe("the clocks of a build", () => {
 
     it("start with a spare enable window in one of 32 periods where that saves wakeups and can be planned, with the one in eight periods next", async () => {
         const grenades = await loadBuild(config_paths.GRENADE_240_FILLS_BELT_EXACTLY), period_ticks = 112, asked: WindowCycle[] = [];
-        const [rarer, next, ...others] = clocksOf(grenades, ticks => {
+        const proposal = proposeClocks(grenades, ticks => {
             asked.push(ticks);
             return true;
         });
+        expect("clocks" in proposal).toBe(true);
+        if (!("clocks" in proposal)) return;
+        const [rarer, next, ...others] = proposal.clocks_by_way[0];
         expect([rarer.window_cycle_ticks, rarer.is_proven, next.window_cycle_ticks]).toEqual([32 * period_ticks, true, 8 * period_ticks]);
         expect(others).toHaveLength(4);
-        expect(asked).toEqual([period_ticks, 32 * period_ticks]);
+        expect([...new Set(asked)]).toEqual([period_ticks, 32 * period_ticks]);
         // the whole build is refused when one of its clocks cannot be planned
-        const without = clocksOf(grenades, ticks => ticks !== 32 * period_ticks);
+        const without_proposal = proposeClocks(grenades, ticks => ticks !== 32 * period_ticks);
+        expect("clocks" in without_proposal).toBe(true);
+        if (!("clocks" in without_proposal)) return;
+        const without = without_proposal.clocks_by_way[0];
         expect(without.slice(0, 5)).toEqual([next, ...others]);
         expect(without).toHaveLength(6);
     });
@@ -156,13 +162,17 @@ describe("the clocks of a build", () => {
         // without the last question the fourth clock counts as one that leaves a part of a transfer group
         const lds = await loadBuild(config_paths.LDS_240);
         const clocks = clocksOf({ ...lds, setpoint: { ...lds.setpoint, items_per_second: 160 } }), distinct = new DistinctClocks();
-        expect(clocks).toHaveLength(6);
+        expect(clocks.length).toBeGreaterThanOrEqual(6);
+        expect(clocks.length).toBeLessThanOrEqual(12);
         expect(clocks.map(it => distinct.add(it))).toEqual(clocks.map(() => true));
         expect(clocks.map(it => it.is_proven)).toEqual(clocks.map(() => true));
     });
 
     it("come with the fewest openings first, where a window that goes on over the end of the window cycle opens once", async () => {
-        const clocks = clocksOf(await loadBuild(config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK));
+        const proposal = proposeClocks(await loadBuild(config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK), always);
+        expect("clocks" in proposal).toBe(true);
+        if (!("clocks" in proposal)) return;
+        const clocks = proposal.clocks_by_way[0];
         const openings = clocks.map(({ windows, window_cycle_ticks }) => {
             const signals = new Set(Object.values(windows).map(ranges => {
                 const open = new Array<boolean>(window_cycle_ticks).fill(false);
@@ -442,5 +452,68 @@ describe("a build is refused", () => {
         const [{ window_cycle_ticks }] = clocksOf(from_chest);
         // one hand in the period is less than the inserter has to bring
         expect(refusalOf(withOwnWindow(from_chest, window_cycle_ticks))).toMatchObject({ code: "no_clock_proven", clocks_tried: expect.any(Number) });
+    });
+});
+
+describe("planning with and without output turns", () => {
+    const keyOf = ({ window_cycle_ticks, windows }: ProposedClock) => JSON.stringify([window_cycle_ticks, windows]);
+
+    it("tries both ways, keeps at most six clocks from each, counts duplicates once, and keeps each way's order", async () => {
+        const lds = await loadBuild(config_paths.LDS_240);
+        const proposal = proposeClocks(lds, always);
+        expect("clocks" in proposal).toBe(true);
+        if (!("clocks" in proposal)) return;
+
+        const [with_turns, without_turns] = proposal.clocks_by_way;
+        expect(with_turns.length).toBeGreaterThan(0);
+        expect(with_turns.length).toBeLessThanOrEqual(6);
+        expect(without_turns.length).toBeGreaterThan(0);
+        expect(without_turns.length).toBeLessThanOrEqual(6);
+
+        const with_keys = new Set(with_turns.map(keyOf));
+        const unique_without = without_turns.filter(it => !with_keys.has(keyOf(it)));
+        expect(unique_without.length).toBeGreaterThan(0);
+        expect(proposal.clocks.length).toBeGreaterThan(with_turns.length);
+        expect(proposal.clocks.length).toBeLessThanOrEqual(12);
+
+        const distinct = new DistinctClocks();
+        expect(proposal.clocks.map(it => distinct.add(it))).toEqual(proposal.clocks.map(() => true));
+        expect(proposal.clocks.map(keyOf)).toEqual([...with_turns, ...unique_without].map(keyOf));
+        expect(proposal.clocks[0]).toEqual(with_turns[0]);
+        expect(proposal.clocks[with_turns.length]).toEqual(unique_without[0]);
+
+        // When both ways produce the same clocks, duplicates are counted once.
+        const single = proposeClocks(from_belt, always);
+        expect("clocks" in single).toBe(true);
+        if (!("clocks" in single)) return;
+        expect(single.clocks_by_way[0].length).toBeLessThanOrEqual(6);
+        expect(single.clocks_by_way[1].length).toBeLessThanOrEqual(6);
+        expect(single.clocks.length).toBeLessThan(single.clocks_by_way[0].length + single.clocks_by_way[1].length);
+        expect(single.clocks.length).toBeLessThanOrEqual(6);
+    });
+
+    it("offers no clock from a way where no clock passes its walk, and none cut by the tick limit", async () => {
+        const foundry_chain = await loadBuild(config_paths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);
+        const partial = proposeClocks(foundry_chain, always);
+        expect("clocks" in partial).toBe(true);
+        if (!("clocks" in partial)) return;
+        expect(partial.clocks_by_way[0].length).toBeGreaterThan(0);
+        expect(partial.clocks_by_way[0][0].is_proven).toBe(true);
+        expect(partial.clocks_by_way[1]).toEqual([]);
+        expect(partial.clocks).toEqual(partial.clocks_by_way[0]);
+
+        const lds = await loadBuild(config_paths.LDS_240);
+        const whole = proposeClocks(lds, always);
+        const stopped = Array.from({ length: 6 }, (_, step) =>
+            proposeClocks(lds, always, Math.floor(whole.work.ticks * (step + 1) / 7)));
+        const offered = stopped.flatMap(it => "clocks" in it ? [it] : []);
+        expect(offered.length).toBeGreaterThan(0);
+        for (const proposal of offered) {
+            expect(proposal.clocks.every(it => it.is_proven && it.refused_for === null)).toBe(true);
+            for (const way of proposal.clocks_by_way) {
+                expect(way.length).toBeLessThanOrEqual(6);
+                expect(way.every(it => it.is_proven && it.refused_for === null)).toBe(true);
+            }
+        }
     });
 });
