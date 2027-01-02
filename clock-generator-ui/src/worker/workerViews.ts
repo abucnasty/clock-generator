@@ -3,6 +3,7 @@ import type { SetpointReason } from 'clock-generator/light';
 import type { CheckedLanes, ClockAlternativeRun, ClockInsight, Config, FluidModelError, LocalFeedEntry, MachineToName, SearchRangeEdge } from 'clock-generator/browser';
 import type { z } from 'zod';
 import { laneTakersOf } from '../utils/laneTakers';
+import { isResultInsight } from '../utils/clockNotes';
 import type { GameNames } from '../utils/gameNames';
 import { withBurnerFuels } from './burnerFuels';
 import { timingMetadata } from './timingMetadata';
@@ -217,7 +218,7 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
             fuelView: fuelViewOf(clock_generator, result, config),
             clockWindows: result.clock_windows,
             alwaysOnReasons: result.always_on_reasons ?? {},
-            insights: alternative.insights.map(insightView),
+            insights: alternative.insights.filter(isResultInsight).map(insightView),
             shiftOptions: shiftOptionsOf(clock_generator, result),
             simulationDurationTicks: result.simulation_duration.ticks,
             ...(alternative.rounded && { roundedWindowCycleTicks: alternative.rounded.window_cycle_ticks, roundedRunsFast: alternative.rounded.runs_fast }),

@@ -16,6 +16,9 @@ export const CLOCK_NOTE_COPY = {
     labels: { what: 'What', why: 'Why', explanation: 'Explanation' },
 };
 
+/** Keep the internal schedule comparison out of both worker messages and older saved results. */
+export const isResultInsight = (insight: Pick<ClockInsight, 'id'>): boolean => insight.id !== 'plan-versus-clock';
+
 /** Keep saved results readable. Earlier workers gave each wait or missed swing its own numbered insight. */
 function currentClockInsight(insight: ClockInsight): ClockInsight | null {
     if (/^output-line-wait-\d+$/.test(insight.id)) return null;

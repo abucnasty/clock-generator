@@ -57,14 +57,14 @@ describe('the Diagnostics tab holds exactly what each clock has', () => {
     it('a clock with a cause and a cause part: the headline, both pictures, the other clock, "Read this as text", the table', () => {
         const view = viewOf(AUTOMATION_240, 'euclidean_swings');
         const { container } = show(<ClockDiagnostics clock={view} />, { names: game_names });
-        expect(partsOf(container)).toEqual(['test-pipeline', 'cause-headline', 'picture copies', 'picture window-cycles', 'other-clock', 'read-as-text', 'table', 'note plan-versus-clock']);
+        expect(partsOf(container)).toEqual(['test-pipeline', 'cause-headline', 'picture copies', 'picture window-cycles', 'other-clock', 'read-as-text', 'table']);
         expect(afterTests(container).startsWith(view.checkedLanes!.cause!.headline.text)).toBe(true);
         expect(container.textContent).not.toContain('Made for');
     });
 
     it('a clock with a cause and no cause part: the headline, the copy-by-copy picture, the other clock, "Read this as text", the table', () => {
         const { container } = show(<ClockDiagnostics clock={withoutCausePart(viewOf(AUTOMATION_240, 'euclidean_swings'))} />, { names: game_names });
-        expect(partsOf(container)).toEqual(['test-pipeline', 'cause-headline', 'picture copies', 'other-clock', 'read-as-text', 'table', 'note plan-versus-clock']);
+        expect(partsOf(container)).toEqual(['test-pipeline', 'cause-headline', 'picture copies', 'other-clock', 'read-as-text', 'table']);
         expect(container.textContent).toContain(MISSED_SWINGS_COPY.pictureOne);
     });
 
@@ -77,7 +77,7 @@ describe('the Diagnostics tab holds exactly what each clock has', () => {
 
     it('a clock with no cause that drops into chests: the sentence of the chests, then the table', () => {
         const { container } = show(<ClockDiagnostics clock={viewOf(ELECTROMAGNETIC_330, 'takt_batches_observed')} />, { names: game_names });
-        expect(partsOf(container)).toEqual(['test-pipeline', 'checked-line', 'table', 'note plan-versus-clock']);
+        expect(partsOf(container)).toEqual(['test-pipeline', 'checked-line', 'table']);
         expect(afterTests(container).startsWith(checkedOf(ELECTROMAGNETIC_330, 'takt_batches_observed').line.output_chests_text!)).toBe(true);
     });
 

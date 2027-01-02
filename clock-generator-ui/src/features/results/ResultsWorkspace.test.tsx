@@ -313,7 +313,7 @@ describe('the shared timing workspace', () => {
         expect(dialog.querySelector('[data-insight="wake-ups"]')).not.toBeNull();
     });
 
-    it('copies the plan difference from Diagnostics without duplicating it in Notes or covering the timeline', async () => {
+    it('omits the old plan comparison from Diagnostics and the report for a saved clock', async () => {
         const at = views.findIndex(view => view.id === 'takt_batches_observed');
         const swings = views[at].insights.find(insight => insight.id === 'plan-versus-clock')!;
         const { user } = results(views, index, at);
@@ -321,15 +321,14 @@ describe('the shared timing workspace', () => {
         const dialog = await diagnostics(user);
         await user.click(within(dialog).getByRole('button', { name: 'Copy report' }));
         const report = await navigator.clipboard.readText();
-        expect(report).toContain(swings.what);
+        expect(report).not.toContain(swings.what);
+        expect(report).toContain('Checks');
         expect(report).not.toContain('The Timeline tab shows both runs');
-        expect(dialog.querySelectorAll('[data-insight="plan-versus-clock"]')).toHaveLength(1);
-        const comparison = dialog.querySelector('[data-diagnostics] [data-insight="plan-versus-clock"]')!;
-        expect(comparison.textContent).toBe('Some inserters drop items at different ticks than planned. See the report for details.');
+        expect(dialog.querySelector('[data-insight="plan-versus-clock"]')).toBeNull();
         expect(dialog.textContent).not.toContain(swings.what);
     });
 
-    it('keeps exact drop ticks in the report without adding a chart or table to Diagnostics', async () => {
+    it('also omits saved drop comparisons with a table and per-inserter ticks', async () => {
         const clock = views.find(view => view.id === 'takt_batches_observed')!;
         const insights = clock.insights.map(note => note.id !== 'plan-versus-clock' ? note : {
             ...note,
@@ -341,11 +340,11 @@ describe('the shared timing workspace', () => {
         });
         const { user } = results([{ ...clock, insights }], null, 0);
         const dialog = await diagnostics(user);
-        expect(dialog.querySelector('[data-insight="plan-versus-clock"]')!.querySelector('svg, table, button')).toBeNull();
+        expect(dialog.querySelector('[data-insight="plan-versus-clock"]')).toBeNull();
         await user.click(within(dialog).getByRole('button', { name: 'Copy report' }));
         const report = await navigator.clipboard.readText();
-        expect(report).toContain('Inserter 1 · Planned drops: 7, 18 · Simulated drops: 33, 51');
-        expect(report).toContain('Inserter 2 · Planned drops: none · Simulated drops: 22');
+        expect(report).toContain('Checks');
+        expect(report).not.toMatch(/Planned drops|Simulated drops|Inserter drop ticks/);
         expect(report).not.toContain('The Timeline tab shows both runs');
     });
 });

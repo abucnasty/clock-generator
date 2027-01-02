@@ -2,6 +2,7 @@ import { Box, Button, Typography } from '@mui/material';
 import { useState } from 'react';
 import type { Config } from 'clock-generator/browser';
 import { useGameNames } from '@/hooks/useGameNames';
+import { isResultInsight } from '@/utils/clockNotes';
 import { makesText, showsWakeUps, signalsText, statusOf, wakeUpsText } from '@/utils/clockSummary';
 import { diagnosticsNoteOf } from '@/utils/diagnostics';
 import { downloadText } from '@/utils/downloadText';
@@ -58,15 +59,8 @@ function reportText({ clock, config, tests, recovery_detail, prism }: ReportProp
     if (recovery_detail === UNCLOCKED_RECOVERY_UNAVAILABLE) lines.push(recovery_detail);
     if (cause) lines.push('', 'Shared lanes', ...textPartsOf(cause));
     for (const insight of clock.insights) {
-        if (insight.scope !== 'clock') continue;
+        if (insight.scope !== 'clock' || !isResultInsight(insight)) continue;
         const note = diagnosticsNoteOf(insight, status.kind === 'oscillates');
-        if (note.swing_comparison) {
-            lines.push('', 'Inserter drop ticks', note.explanation);
-            for (const { label, planned, clocked } of note.swing_comparison.inserters) {
-                lines.push(`${label} · Planned drops: ${planned.join(', ') || 'none'} · Simulated drops: ${clocked.join(', ') || 'none'}`);
-            }
-            continue;
-        }
         lines.push('', [`${note.title}.`, note.what, note.why, note.explanation].filter(Boolean).join(' '));
     }
     return lines.map(nameIdsIn).join('\n') + '\n';
