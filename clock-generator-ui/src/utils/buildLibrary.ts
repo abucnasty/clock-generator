@@ -394,6 +394,10 @@ export function storedBuildStatus(input: {
     return input.was_deleted ? { kind: 'brought-back', text: input.stored_text, same } : same ? { kind: 'same' } : { kind: 'newer', text: input.stored_text };
 }
 
+/** The text that another tab saved over this tab's, or null */
+export const newerTextOf = (stored: StoredBuildStatus): string | null =>
+    stored.kind === 'newer' || (stored.kind === 'brought-back' && !stored.same) ? stored.text : null;
+
 /**
  * Decides what to write, the next sync flags, and which message stands from what is stored NOW
  * and what this tab is doing (edit, new name, or nothing such as an event from another tab).
@@ -411,7 +415,7 @@ export function decideBuildSync(state: BuildSyncState, stored: StoredBuildStatus
         return make('text-then-index', saved, { ...deleted, unsaved_edit: action.kind === 'edit' || state.unsaved_edit }, state.last_text !== null ? 'saved-again' : 'none');
     }
 
-    const newer_text = stored.kind === 'newer' || (stored.kind === 'brought-back' && !stored.same) ? stored.text : null;
+    const newer_text = newerTextOf(stored);
     const stored_text = newer_text ?? state.last_text;
     const unsaved_edit = action.kind === 'edit' || (state.unsaved_edit && stored_text !== text);
     const banner = buildSyncBanner(state);

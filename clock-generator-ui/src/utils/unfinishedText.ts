@@ -13,8 +13,8 @@ const textFields = () => [...document.querySelectorAll<TextField>('input, textar
  * whose text was changed by typing since `start` ("12/" of a fraction). It only looks: no field is left for it.
  */
 export function unfinishedText() {
-    let before = new Map<Element, string>();
-    const typed = new Set<TextField>();
+    let before = new WeakMap<TextField, string>();
+    let typed = new WeakSet<TextField>();
     const onTyping = ({ target }: Event) => {
         if (target instanceof Element && isTextField(target)) typed.add(target as TextField);
     };
@@ -28,10 +28,10 @@ export function unfinishedText() {
             };
         },
         start: () => {
-            before = new Map(textFields().map(field => [field, field.value]));
-            typed.clear();
+            before = new WeakMap(textFields().map(field => [field, field.value]));
+            typed = new WeakSet();
         },
-        isThere: () => document.querySelector('[data-holds-draft]') !== null || [...typed].some(field =>
-            field.isConnected && field.value !== (before.get(field) ?? '') && field.type !== 'search' && field.closest('[data-not-of-build]') === null),
+        isThere: () => document.querySelector('[data-holds-draft]') !== null || textFields().some(field =>
+            typed.has(field) && field.value !== (before.get(field) ?? '') && field.type !== 'search' && field.closest('[data-not-of-build]') === null),
     };
 }

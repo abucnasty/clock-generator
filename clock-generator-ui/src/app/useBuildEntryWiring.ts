@@ -185,13 +185,15 @@ export function useBuildEntryWiring({
     // One rule: if another tab saved newer text under this id, or a touched build meets a Layout build (open or incoming),
     // the incoming build opens beside it with its own id; otherwise it takes its place with Undo.
     const openIncomingBuild = useCallback((incoming: IncomingBuild): boolean => {
-        if (library.hasOtherTabChange() || (!isUntouchedNow() && (is_layout || incoming.kind === 'layout'))) {
+        const openItBeside = () => {
             const opened = openBeside(incoming.form, incoming.name);
             if (opened === null) return false;
             notify({ severity: incoming.notice ? 'warning' : 'info', text: openedBesideMessage(opened.previous_stays, incoming.details, incoming.notice) });
             return true;
-        }
+        };
+        if (library.hasOtherTabChange() || (!isUntouchedNow() && (is_layout || incoming.kind === 'layout'))) return openItBeside();
         const kept = incoming.must_be_saved ? library.saveInPlace(incoming.form) : 'saved';
+        if (kept === 'newer') return openItBeside();
         if (kept === 'failed') {
             notify({ severity: 'warning', text: NEW_BUILD_NOT_SAVED_MESSAGE });
             return false;

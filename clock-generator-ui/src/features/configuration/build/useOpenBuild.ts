@@ -1,7 +1,7 @@
 import { sameItem } from 'clock-generator/light';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { askEngine } from '@/worker/engineClient';
-import { buildFileName, buildKey, buildSyncBanner, buildTitles, classifyStorageEvent, copyName, decideBuildSync, INITIAL_BUILD_SYNC, isEditHeldByConflict, LIBRARY_KEY, mostRecent, nextConflict, NO_CONFLICT, otherTabProblemMessage, REFUSED_BUILD_DOWNLOAD, refusedOpenNotice, refusedStartNotice, removeBuild, renameBuild as renameIndexBuild, SAVED_AGAIN_MESSAGE, setBuildItem, storedBuildStatus, touchBuild, upsertBuild, type BuildMeta, type BuildSyncBanner, type BuildSyncDecision, type BuildSyncState, type ConflictState, type LibraryIndex, UNTITLED_BUILD } from '@/utils/buildLibrary';
+import { buildFileName, buildKey, buildSyncBanner, buildTitles, classifyStorageEvent, copyName, decideBuildSync, INITIAL_BUILD_SYNC, isEditHeldByConflict, LIBRARY_KEY, mostRecent, newerTextOf, nextConflict, NO_CONFLICT, otherTabProblemMessage, REFUSED_BUILD_DOWNLOAD, refusedOpenNotice, refusedStartNotice, removeBuild, renameBuild as renameIndexBuild, SAVED_AGAIN_MESSAGE, setBuildItem, storedBuildStatus, touchBuild, upsertBuild, type BuildMeta, type BuildSyncBanner, type BuildSyncDecision, type BuildSyncState, type ConflictState, type LibraryIndex, UNTITLED_BUILD } from '@/utils/buildLibrary';
 import { useNotify } from '@/hooks/useMessages';
 import { useIncomingLoadSlot } from '@/hooks/useIncomingBuildLoad';
 import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
@@ -436,10 +436,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
     }, []);
 
     const isEditHeld = useCallback(() => isEditHeldByConflict(sync_ref.current), []);
-    const hasOtherTabChange = useCallback((): boolean => {
-        const status = readStoredStatus();
-        return status.kind === 'newer' || (status.kind === 'brought-back' && !status.same);
-    }, [readStoredStatus]);
+    const hasOtherTabChange = useCallback(() => newerTextOf(readStoredStatus()) !== null, [readStoredStatus]);
     const isDeletedElsewhere = useCallback((): boolean => {
         const status = readStoredStatus();
         if (status.kind !== 'gone') return false;
@@ -475,7 +472,7 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
         return { meta, previous_stays };
     }, [writable, storage, show, showIndex]);
 
-    const saveInPlace = useCallback((form: ConfigFormData): 'saved' | 'failed' | 'blocked' => {
+    const saveInPlace = useCallback((form: ConfigFormData): ReturnType<BuildLibrary['saveInPlace']> => {
         // a list of a newer version of the site: nothing is saved on this page, which says so
         if (!writable) return 'saved';
         if (storage.isBlocked()) {
@@ -483,12 +480,18 @@ export function useOpenBuild(storage: BuildStorage, onBeginIncomingLoad?: () => 
             return 'blocked';
         }
         const id = id_ref.current, item = form.setpoint.item, before = storage.readBuild(id), text = serializeConfig(form);
-        const decision = decideBuildSync(sync_ref.current, readStoredStatus(), { kind: 'edit', text });
+        // looked at again right before the write: another tab may have saved since the page last asked
+        const status = readStoredStatus();
+        if (newerTextOf(status) !== null) return 'newer';
+        const decision = decideBuildSync(sync_ref.current, status, { kind: 'edit', text });
         if (storage.saveBuild(id, text) === 'failed') return 'failed';
         const own = index_ref.current.builds.find((build) => build.id === id) ?? newBuildMeta(id, form, null, Date.now());
         if (!commitIndex((saved) => upsertBuild(saved, { ...(saved.builds.find((build) => build.id === id) ?? own), item }))) {
-            if (before === null) storage.removeBuild(id);
-            else storage.saveBuild(id, before);
+            // only this text is taken back, never one that another tab saved over it
+            if (storage.readBuild(id) === text) {
+                if (before === null) storage.removeBuild(id);
+                else storage.saveBuild(id, before);
+            }
             return 'failed';
         }
         applySync(decision, false);

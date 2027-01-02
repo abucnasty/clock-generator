@@ -475,6 +475,49 @@ describe('another tab between the press and the answer', () => {
         expect(message()).toContain(PREVIOUS_STAYS_MESSAGE);
     });
 
+    describe.each(['a blank form', 'an empty Layout build'] as const)('and %s, while the paste is being saved', start => {
+        it('opens beside what the other tab saved after the page looked for it', async () => {
+            const before = await openPage(start), key = buildKey(before.id);
+            const held = holdPastes();
+            copied(cable_text);
+            await pressPaste();
+            await waitFor(() => expect(held).toHaveLength(1), SLOW);
+            // the page looks once whether to replace; the other tab saves right after that look
+            const getItem = localStorage.getItem.bind(localStorage), setItem = localStorage.setItem.bind(localStorage);
+            let looks = 0;
+            vi.spyOn(localStorage, 'getItem').mockImplementation(asked => {
+                if (asked === key && ++looks === 2) setItem(key, gear_text);
+                return getItem(asked);
+            });
+            await held[0].release();
+            await expectOpened('copper-cable');
+            expect(looks).toBeGreaterThan(1);
+            expect(tabBuild()).not.toBe(before.id);
+            expect(getItem(key)).toBe(gear_text);
+            expect(message()).toContain(PREVIOUS_STAYS_MESSAGE);
+        });
+
+        it('takes back only its own text when the list of builds cannot be written', async () => {
+            const before = await openPage(start), key = buildKey(before.id);
+            const setItem = localStorage.setItem.bind(localStorage);
+            let full = true, theirs = false;
+            onTestFinished(() => { full = false; });
+            vi.spyOn(localStorage, 'setItem').mockImplementation((written, value) => {
+                if (full && written === LIBRARY_KEY) {
+                    if (!theirs) { theirs = true; setItem(key, gear_text); }
+                    throw new DOMException('quota', 'QuotaExceededError');
+                }
+                setItem(written, value);
+            });
+            copied(cable_text);
+            await pressPaste();
+            await waitFor(() => expect(message()).toContain(NEW_BUILD_NOT_SAVED_MESSAGE), SLOW);
+            expect(theirs).toBe(true);
+            expect(savedText(before.id)).toBe(gear_text);
+            expect(openItem()).toBeNull();
+        });
+    });
+
     it.each(ALL_STARTS.flatMap(start => [true, false].map(told => ({ start, told }))))('deleted $start (told: $told)', async ({ start, told }) => {
         const before = await openPage(start);
         // a blank form is listed once it was saved

@@ -24,9 +24,10 @@ export interface BuildLibrary {
     addSavedBuild: (form: ConfigFormData, name: string | null) => { meta: BuildMeta; previous_stays: boolean } | null;
     /**
      * Saves `form` under the open build's id before it takes its place on the page. 'failed' leaves all as it was saved
-     * before; 'blocked' when the browser lets the site save nothing at all
+     * before; 'newer' too, when another tab saved another text under this id; 'blocked' when the browser lets the site
+     * save nothing at all
      */
-    saveInPlace: (form: ConfigFormData) => 'saved' | 'failed' | 'blocked';
+    saveInPlace: (form: ConfigFormData) => 'saved' | 'failed' | 'newer' | 'blocked';
     /** Opens a copy of the open build; gives its row */
     duplicateBuild: () => BuildMeta;
     /** Null names it after its target recipe. Returns false when saving the new name failed. */
