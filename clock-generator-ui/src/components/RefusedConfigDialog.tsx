@@ -1,5 +1,5 @@
 import { Button } from '@mui/material';
-import { configFormatMessage } from 'clock-generator/light';
+import { CONFIG_FORMAT, configFormatMessage } from 'clock-generator/light';
 import { AppDialog } from '@/controls/AppDialog';
 import type { BuildProblem } from '@/utils/formatProblem';
 
@@ -21,11 +21,11 @@ const MESSAGES: Record<RefusedKind, { title: string; lines: string[] }> = {
     },
     form: {
         title: NOT_SUPPORTED,
-        lines: ['It was made before the Layout view. Copy the build as a blueprint in Factorio and paste it here.'],
+        lines: [`It uses version ${CONFIG_FORMAT}. Copy the build as a blueprint in Factorio and paste it here.`],
     },
     link: {
         title: NOT_SUPPORTED,
-        lines: ['This link holds a build that was made before the Layout view. Ask for its blueprint, or copy the build as a blueprint in Factorio, and paste it here.'],
+        lines: ['This link holds a build of an old version. Ask for its blueprint, or copy the build as a blueprint in Factorio, and paste it here.'],
     },
     sidecar: {
         title: 'Sidecar exports are no longer supported',

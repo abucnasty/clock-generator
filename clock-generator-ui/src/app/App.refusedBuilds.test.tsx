@@ -183,7 +183,7 @@ it('says in the list why a draft and a newer build that were not open last are r
 it.each([
     ['a draft', draft_text, 'Drafts from a preview of the Layout view are not opened', DRAFT],
     ['a newer build', newer_text, 'This build was made by a newer version of the site', NEWER],
-    ['a build made before the Layout view', form_text, 'This build is no longer supported', 'It was made before the Layout view. Copy the build as a blueprint in Factorio and paste it here.'],
+    ['a build of version 2', form_text, 'This build is no longer supported', 'It uses version 2. Copy the build as a blueprint in Factorio and paste it here.'],
 ])('says the same of %s from a file, and leaves the open build', async (_name, text, title, sentence) => {
     saveBuilds(['cable', cable_text]);
     await openPage();
@@ -197,7 +197,7 @@ it.each([
 });
 
 it.each([
-    ['a draft', draft_text, DRAFT], ['a newer build', newer_text, NEWER], ['a build made before the Layout view', form_text, 'it was made before the Layout view.'],
+    ['a draft', draft_text, DRAFT], ['a newer build', newer_text, NEWER], ['a build of version 2', form_text, 'version 2 is no longer supported.'],
     ['a damaged build', form_text.slice(0, 80), 'it is damaged.'], ['a build that the reader refuses', unreadable_text, unreadable_reason],
 ])('does not load %s that another tab saved over the open build, and offers its text', async (_name, text, sentence) => {
     saveBuilds(['cable', cable_text]);
@@ -222,25 +222,27 @@ it('refuses a draft in the worker with the same sentence', async () => {
     expect(refusedConfigOf(error)).toBe('draft');
 });
 
-const MADE_BEFORE = 'was made before the Layout view, and this site no longer opens it. Copy the build as a blueprint in Factorio and paste it here.';
+const UNSUPPORTED_V2 = 'uses version 2, which is no longer supported. Copy the build as a blueprint in Factorio and paste it here.';
 const message = () => document.querySelector('[data-message]')?.textContent ?? '';
 const inMessage = (name: string) => within(document.querySelector<HTMLElement>('[data-message]')!).getByText(name, { selector: 'button' });
 const keysNow = () => Object.fromEntries(Object.keys(localStorage).map(key => [key, localStorage.getItem(key)]));
 
 it.each([
-    ['made before the Layout view', form_text, `A new build is open. Your last build ${MADE_BEFORE} The old build stays in Your builds, where you can download or remove it.`, 'Made before the Layout view. This site no longer opens it.'],
-    ['that is damaged', form_text.slice(0, 80), 'A new build is open. Your last build is damaged, so this site cannot open it. It stays in Your builds, where you can download or remove it.', 'This build is damaged, so this site cannot open it.'],
-    ['that the reader refuses', unreadable_text, `A new build is open. This site cannot open your last build: ${unreadable_reason} It stays in Your builds, where you can download or remove it.`, `This site cannot open this build: ${unreadable_reason}`],
-])('says at the start why the last build, %s, did not open, and lists it with the reason', async (_name, text, notice, sentence) => {
+    ['of version 2', form_text, `A new build is open. Your last build ${UNSUPPORTED_V2} The old build stays in Your builds, where you can download or remove it.`, 'Version 2 is no longer supported.', `This build ${UNSUPPORTED_V2} Your builds lets you download or remove it.`],
+    ['that is damaged', form_text.slice(0, 80), 'A new build is open. Your last build is damaged, so this site cannot open it. It stays in Your builds, where you can download or remove it.', 'This build is damaged, so this site cannot open it.', 'This build is damaged, so this site cannot open it. Your builds lets you download or remove it.'],
+    ['that the reader refuses', unreadable_text, `A new build is open. This site cannot open your last build: ${unreadable_reason} It stays in Your builds, where you can download or remove it.`, `This site cannot open this build: ${unreadable_reason}`, `This site cannot open this build: ${unreadable_reason} Your builds lets you download or remove it.`],
+])('says at the start why the last build, %s, did not open, and lists it with the reason', async (_name, text, notice, sentence, open_notice) => {
     saveBuilds(['old', text], ['cable', cable_text]);
     await openPage();
     await waitFor(() => expect(screen.getByText(notice)).toBeTruthy(), SLOW);
     expect(openId()).not.toBe('old');
     expect((await buildsMenu('Untitled build')).getByText(sentence)).toBeTruthy();
+    await act(async () => { expect(await page.form!.library.openBuild('old')).toBe(false); });
+    await waitFor(() => expect(screen.getByText(open_notice)).toBeTruthy(), SLOW);
     expect(localStorage.getItem(buildKey('old'))).toBe(text);
 });
 
-it.each([['made before the Layout view', form_text], ['that the reader refuses', unreadable_text]])(
+it.each([['of version 2', form_text], ['that the reader refuses', unreadable_text]])(
     'does not show the clocks of the last build, %s, beside the new one, also after reloads', async (_name, text) => {
         saveBuilds(['old', text], ['cable', cable_text]);
         Object.assign(clocks, { kept: ['of-the-last-build'], shown: 'of-the-last-build' });
@@ -347,7 +349,7 @@ it.each(['in the address at the start', 'put in the address later'])('says what 
         await act(async () => { window.dispatchEvent(new Event('hashchange')); });
     }
     const dialog = within(await screen.findByRole('dialog', { name: 'This build is no longer supported' }, SLOW));
-    expect(dialog.getByText('This link holds a build that was made before the Layout view. Ask for its blueprint, or copy the build as a blueprint in Factorio, and paste it here.')).toBeTruthy();
+    expect(dialog.getByText('This link holds a build of an old version. Ask for its blueprint, or copy the build as a blueprint in Factorio, and paste it here.')).toBeTruthy();
     expect(window.location.hash).toBe('');
     await click(dialog.getByText('Close', { selector: 'button' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW);

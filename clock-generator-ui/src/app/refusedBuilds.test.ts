@@ -28,9 +28,9 @@ const form_text = spaced(JSON.parse(serializeConfig(gears)) as object);
 const layoutText = (items_per_second = 4) => JSON.stringify(cableBuild(items_per_second));
 
 const KINDS = {
-    'made before the Layout view': form_text,
-    'made before the Layout view, with a setting of its own time': spaced({ ...JSON.parse(form_text) as object, overrides: { lcm: 3 } }),
-    'made before the Layout view, damaged': '{ "format": 2, "setpoint": 7 }',
+    'of version 2': form_text,
+    'of version 2, with a setting of its own time': spaced({ ...JSON.parse(form_text) as object, overrides: { lcm: 3 } }),
+    'of version 2, damaged': '{ "format": 2, "setpoint": 7 }',
     'cut off': form_text.slice(0, 90),
     'empty': '',
     'of a Layout build that the reader refuses': spaced({ ...cableBuild(), section: { entities: [999] } }),
@@ -286,7 +286,7 @@ describe.each(KIND_NAMES)('a saved text %s', kind => {
         expect(savedText('kept')).toBe(text);
         expect(listedIds()).toContain('kept');
         const item = library(page).builds.find(({ id }) => id === 'kept')!.item;
-        const named = ['made before the Layout view', 'made before the Layout view, with a setting of its own time'].includes(kind);
+        const named = ['of version 2', 'of version 2, with a setting of its own time'].includes(kind);
         if (named) expect(item).toEqual(itemRef('iron-gear-wheel'));
         else if (kind !== READER_REFUSES) expect(item).toBeNull();
     });
@@ -379,7 +379,7 @@ it('keeps each removed build in its place', async () => {
 });
 
 it('asks the worker nothing of a text that its format alone refuses', async () => {
-    save({ kept: KINDS['made before the Layout view, damaged'], older: form_text });
+    save({ kept: KINDS['of version 2, damaged'], older: form_text });
     const page = await open();
     await act(async () => { await library(page).openBuild('older'); });
     // only the empty build that is open is read
