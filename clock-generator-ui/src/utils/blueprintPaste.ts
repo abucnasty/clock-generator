@@ -174,11 +174,48 @@ export function sectionEdgeSupplyText(lane: Pick<ImportCutLane, 'place' | 'lane'
 }
 
 type SharedLane = NonNullable<ImportBuild['shared_lanes']>[number];
+type SharedSupply = NonNullable<ImportBuild['shared_supply']>[number];
 
 /** The warning at the top of the dialog on a lane that carries more than the item it is imported with */
 export function sharedLaneText({ place, lane, item, others }: SharedLane, itemLabel: (item: ItemRef) => string): string {
     const nameOf = (it: ItemRef) => nameInSentence(itemLabel(it));
     return `${beltLaneLabel(place, lane)} also carries ${listed(others.map(nameOf))}. The clock counts only ${nameOf(item)}, so the lane has less room than it assumes.`;
+}
+
+/** "Machine 1", "Machines 1 and 2", "Machines 1, 2 and 3" — matches `entityMentions` plural list links. */
+function machineNamesText(labels: readonly string[]): string {
+    if (labels.length === 1) return labels[0];
+    const numbers = labels.map(label => /^Machine (\d+)$/.exec(label)?.[1]);
+    if (numbers.every((value): value is string => value !== undefined)) {
+        return `Machines ${numbers.slice(0, -1).join(', ')} and ${numbers[numbers.length - 1]}`;
+    }
+    return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+}
+
+/** One warning on a chosen section's supply belt or chest touched by left-out machines. */
+export function sharedSupplyText(subject: string, way: SharedSupply['way'], machine_labels: readonly string[]): string {
+    const who = machineNamesText(machine_labels);
+    const plural = machine_labels.length > 1;
+    const is_are = plural ? 'are' : 'is';
+    let clause: string;
+    switch (way) {
+        case 'takes':
+            clause = `${who} also ${plural ? 'take' : 'takes'} from this belt and ${is_are} left out.`;
+            break;
+        case 'feeds':
+            clause = `${who} ${plural ? 'feed' : 'feeds'} this belt and ${is_are} left out.`;
+            break;
+        case 'both':
+            clause = `${who} ${plural ? 'share' : 'shares'} this belt and ${is_are} left out.`;
+            break;
+        case 'logistic':
+            clause = `${who} ${plural ? 'supply' : 'supplies'} this chest through the logistic network and ${is_are} left out.`;
+            break;
+        case 'linked':
+            clause = `${who} ${plural ? 'share' : 'shares'} linked chests with this chest and ${is_are} left out.`;
+            break;
+    }
+    return `${subject}: ${clause} The clock assumes this section gets all it needs.`;
 }
 
 const listed = (names: readonly string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(names);

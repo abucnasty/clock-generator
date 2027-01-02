@@ -2,7 +2,7 @@ import { entityLabel, type ItemRef, type RecipeRef } from 'clock-generator/light
 import type { ImportNote } from 'clock-generator/browser';
 import {
     circuitFilterCheck, circuitsRemovedText, duplicateNoteText, GROUPED_NOTE, noteText, notReadText, otherLanesText,
-    sectionEdgeSupplyText, sharedLaneText, singleItemLaneTexts,
+    sectionEdgeSupplyText, sharedLaneText, sharedSupplyText, singleItemLaneTexts,
 } from '@/utils/blueprintPaste';
 import type { BuildValidationIssue } from '@/utils/buildValidation';
 import { beltLaneLabel, chestLabel, sentenceStart } from '@/utils/entityLabel';
@@ -241,6 +241,38 @@ export function collectIssues({ entities, entityOf, facts, build_state, validati
             belt_lane: { lane: lane.lane, field_id: beltOverrideFieldId('supply_rate', lane.lane) },
             mentions: [{ name, entity: { line: lane.line } }],
             please_check: true,
+        });
+    }
+
+    for (const shared of facts.shared_supply ?? []) {
+        const subject_number = shared.kind === 'belt' ? shared.line : shared.entity_number;
+        const subject_entity = entityOf(subject_number);
+        const subject = shared.kind === 'belt'
+            ? entityLabel('belt', shared.place)
+            : subject_entity?.kind === 'chest'
+                ? chestLabel({ id: subject_entity.id ?? shared.entity_number, type: subject_entity.prototype })
+                : entityLabel('chest', shared.entity_number);
+        const machine_entries = shared.machines.map(entity_number => {
+            const machine = entityOf(entity_number);
+            const id = machine?.id ?? entity_number;
+            return { entity_number, id, label: machine?.label ?? entityLabel('machine', entity_number) };
+        }).sort((a, b) => a.id - b.id || a.entity_number - b.entity_number);
+        const mentions: NamedEntity[] = [
+            ...(subject_entity ? [{ name: subject, entity: { entity_number: subject_number } }] : []),
+            ...machine_entries.map(({ entity_number, id, label }) => ({
+                name: label,
+                entity: { entity_number },
+                listed: id,
+            })),
+        ];
+        check_notes.push({
+            key: `shared-supply:${shared.kind}:${subject_number}`,
+            text: sharedSupplyText(subject, shared.way, machine_entries.map(entry => entry.label)),
+            severity: 'warning',
+            blocks: false,
+            target: subject_entity ? { kind: 'layout-entity', entity_number: subject_number } : null,
+            entity_number: subject_entity ? subject_number : null,
+            mentions,
         });
     }
 

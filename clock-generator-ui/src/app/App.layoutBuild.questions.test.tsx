@@ -1733,3 +1733,74 @@ it('lets an independent section generate while another machine has an open circu
     expect(generateButton().disabled).toBe(true);
     await waitFor(() => expect(document.querySelector('[data-belt-rates-error]')?.textContent).toContain('answer open questions first'), SLOW);
 });
+
+it('shows a non-blocking shared-supply note naming left-out machines on a shared input belt and none on an independent section', async () => {
+    const bp = {
+        blueprint: {
+            item: 'blueprint',
+            version: 562949958139904,
+            entities: [
+                // Shared input belt 101..110 fed with iron-plate
+                ...Array.from({ length: 10 }, (_, i) => at(101 + i, 'turbo-transport-belt', 0.5 + i, 0.5, { direction: 4 })),
+                at(90, 'infinity-chest', 0.5, -1.5, { infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 100, mode: 'at-least' }] } }),
+                at(91, 'bulk-inserter', 0.5, -0.5, { direction: 0 }),
+                // Section 1: iron-gear-wheel machine taking from belt 101
+                at(11, 'bulk-inserter', 2.5, 1.5, { direction: 0 }),
+                at(10, 'assembling-machine-3', 2.5, 3.5, { recipe: 'iron-gear-wheel' }),
+                at(12, 'bulk-inserter', 2.5, 5.5, { direction: 0 }),
+                at(14, 'steel-chest', 2.5, 6.5),
+                // Section 2: iron-stick machine taking downstream from the same belt 101
+                at(21, 'bulk-inserter', 7.5, 1.5, { direction: 0 }),
+                at(20, 'assembling-machine-3', 7.5, 3.5, { recipe: 'iron-stick' }),
+                at(22, 'bulk-inserter', 7.5, 5.5, { direction: 0 }),
+                at(24, 'steel-chest', 7.5, 6.5),
+                // Section 3: independent copper-cable machine on its own chest supply
+                at(30, 'infinity-chest', 20.5, -2.5, { infinity_settings: { filters: [{ index: 1, name: 'copper-plate', quality: 'normal', count: 100, mode: 'at-least' }] } }),
+                at(31, 'bulk-inserter', 20.5, -1.5, { direction: 0 }),
+                at(32, 'assembling-machine-3', 20.5, 0.5, { recipe: 'copper-cable' }),
+                at(33, 'bulk-inserter', 20.5, 2.5, { direction: 0 }),
+                at(34, 'steel-chest', 20.5, 3.5),
+            ],
+        },
+    };
+    const text = `0${deflateSync(Buffer.from(JSON.stringify(bp))).toString('base64')}`;
+    vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(text);
+
+    await openPage();
+    await click(header().getByText('Paste from Factorio'));
+
+    // Whole build has no shared-supply note
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Section to clock' })).toBeTruthy(), SLOW);
+    expect(document.querySelector('[data-layout-issue^="shared-supply:"]')).toBeNull();
+
+    // Choose Section 1 (Iron gear wheel): shows shared-supply note naming the left-out machine, Generate stays on
+    await act(async () => { fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Section to clock' })); });
+    const options1 = await waitFor(() => screen.getAllByRole('option'), SLOW);
+    await click(options1.find(option => /Iron gear wheel/i.test(option.textContent ?? ''))!);
+
+    const note = await waitFor(() => {
+        const el = document.querySelector('[data-layout-issue^="shared-supply:"]');
+        expect(el).not.toBeNull();
+        return el as HTMLElement;
+    }, SLOW);
+    expect(note.textContent).toBe('Belt 1: Machine 2 also takes from this belt and is left out. The clock assumes this section gets all it needs.');
+    expect(within(note).getByRole('button', { name: 'Belt 1' })).toBeDefined();
+    expect(within(note).getByRole('button', { name: 'Machine 2' })).toBeDefined();
+    if (saved().setpoint.item === null) await pickSetpointFromBuild('Iron gear wheel');
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+
+    // Choose Section 3 (Copper cable, independent): shared-supply note disappears
+    await act(async () => { fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Section to clock' })); });
+    const options2 = await waitFor(() => screen.getAllByRole('option'), SLOW);
+    await click(options2.find(option => /Copper cable/i.test(option.textContent ?? ''))!);
+
+    await waitFor(() => expect(document.querySelector('[data-layout-issue^="shared-supply:"]')).toBeNull(), SLOW);
+    if (saved().setpoint.item?.name !== 'copper-cable') {
+        await click(await waitFor(() => screen.getByRole('button', { name: TARGET_ITEM_NAME }), SLOW));
+        const picker = await waitFor(() => screen.getByRole('dialog'), SLOW);
+        await click(within(picker).getByRole('tab', { name: 'Made by this build' }));
+        await click(within(picker).getByRole('button', { name: 'Copper cable' }));
+        await click(within(picker).getByRole('button', { name: 'Apply' }));
+    }
+    await waitFor(() => expect(generateButton().disabled).toBe(false), SLOW);
+});

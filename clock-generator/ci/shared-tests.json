@@ -324,6 +324,7 @@
  "src/import/paste-clock/configurations.test.ts",
  "src/import/question-layout.test.ts",
  "src/import/row61-silo-cargo.test.ts",
+ "src/import/section-shared-supply.test.ts",
  "src/import/settled-feeds.test.ts",
  "src/import/shared-lane-tiles.test.ts",
  "src/import/side-load-lanes.test.ts",

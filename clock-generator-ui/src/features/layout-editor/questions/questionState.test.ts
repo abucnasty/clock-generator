@@ -369,3 +369,46 @@ describe('formatConflict', () => {
         expect(unusedFieldLabel('front_end_supply')).toBe('front-end supply');
     });
 });
+
+describe('section shared supply notes', () => {
+    it('surfaces non-blocking check notes naming the belt or chest and left-out machines with clickable mentions', () => {
+        const entities = [
+            makeEntity({ entity_number: 101, kind: 'belt', id: 1, label: 'Belt 1' }),
+            makeEntity({ entity_number: 15, kind: 'chest', id: 1, label: 'Chest 1', prototype: 'requester-chest' }),
+            makeEntity({ entity_number: 16, kind: 'chest', id: 2, label: 'Chest 2', prototype: 'linked-chest' }),
+            makeEntity({ entity_number: 20, kind: 'machine', id: 2, label: 'Machine 2' }),
+            makeEntity({ entity_number: 30, kind: 'machine', id: 4, label: 'Machine 4' }),
+            makeEntity({ entity_number: 40, kind: 'machine', id: 5, label: 'Machine 5' }),
+        ];
+        const by_number = new Map(entities.map(entity => [entity.entity_number, entity]));
+        const collected = collectIssues({
+            entities,
+            entityOf: n => by_number.get(n) ?? null,
+            facts: makeFacts({
+                shared_supply: [
+                    { kind: 'belt', line: 101, place: 1, way: 'takes', machines: [30, 20, 40] },
+                    { kind: 'chest', entity_number: 15, way: 'logistic', machines: [20] },
+                    { kind: 'chest', entity_number: 16, way: 'linked', machines: [20, 30] },
+                ],
+            }),
+            validation_issues: [],
+            setpoint: { copies: 1 },
+            itemLabel,
+        });
+
+        expect(collected.problems).toEqual([]);
+        expect(collected.check_notes).toHaveLength(3);
+        expect(collected.check_notes.every(item => !item.blocks && item.severity === 'warning')).toBe(true);
+        expect(collected.check_notes.map(item => item.text)).toEqual([
+            'Belt 1: Machines 2, 4 and 5 also take from this belt and are left out. The clock assumes this section gets all it needs.',
+            'Chest 1: Machine 2 supplies this chest through the logistic network and is left out. The clock assumes this section gets all it needs.',
+            'Chest 2: Machines 2 and 4 share linked chests with this chest and are left out. The clock assumes this section gets all it needs.',
+        ]);
+        expect(collected.check_notes[0].mentions).toEqual([
+            { name: 'Belt 1', entity: { entity_number: 101 } },
+            { name: 'Machine 2', entity: { entity_number: 20 }, listed: 2 },
+            { name: 'Machine 4', entity: { entity_number: 30 }, listed: 4 },
+            { name: 'Machine 5', entity: { entity_number: 40 }, listed: 5 },
+        ]);
+    });
+});

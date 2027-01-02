@@ -21,7 +21,7 @@ import { worldOf } from './world';
 import { byNumber, circuitCutSupply, geometryDataOf, labsRefused, unavailableProduct, wholeEdgesOfPaste, worldDataOf } from './assemble-data';
 import { assemble, type Placed } from './assemble-build';
 import { refusedBeltDrills } from './drill-belts';
-import { partitionCircuitRecipesForCut, requesterBlockersForCut } from './section-questions';
+import { buildPasteReach, partitionCircuitRecipesForCut, requesterBlockersForCut, sharedSupplyForCut } from './section-questions';
 import type { AssemblyMarks } from './stated-marks';
 
 // ---------------------------------------------------------------- the import
@@ -95,11 +95,13 @@ export function chosenPartOf(assembled: AssembledWhole, inputs: ImportInputs, da
         ? new Set(inputs.selection)
         : undefined;
     const assembleCut = (kept: ImportUnit[], product?: ItemRef, discovering_products = false) => {
+        const reach = buildPasteReach({ kept, whole, entities, world, geometry, flows: assembled.flows, data });
         const { blocking: missing_circuit_recipes, removed_entities: extra_removed } = partitionCircuitRecipesForCut({
             missing: whole.missing_circuit_recipes ?? [],
-            kept, requested, whole, entities, world, geometry, flows: assembled.flows, data,
+            requested, reach,
         });
         const removed = new Set([...removedEntities(all_units, kept), ...extra_removed]);
+        const shared_supply = sharedSupplyForCut({ reach, removed, whole, world, geometry, flows: assembled.flows, data });
         const removed_belt_pieces = new Set<number>();
         for (const { inserter, source, sink } of geometry.ends) {
             if (!removed.has(inserter)) continue;
@@ -126,9 +128,9 @@ export function chosenPartOf(assembled: AssembledWhole, inputs: ImportInputs, da
         if ("kind" in cut_result) return cut_result;
         const requester_blockers = requesterBlockersForCut({
             blockers: cut_result.build.requester_blockers ?? [],
-            kept, requested, whole, entities, world, geometry, flows: assembled.flows, data,
+            requested, reach,
         });
-        return { ...cut_result, missing_circuit_recipes, requester_blockers, removed };
+        return { ...cut_result, missing_circuit_recipes, requester_blockers, removed, shared_supply };
     };
     // The cut is given the whole paste's lane items as answers, so a lane the import filled reads as answered there. It is
     // marked as filled again, or the page would lock an item the user never chose.
@@ -153,6 +155,7 @@ export function chosenPartOf(assembled: AssembledWhole, inputs: ImportInputs, da
                 ...(whole.circuit_recipe_choices && { circuit_recipe_choices: whole.circuit_recipe_choices }),
                 ...(cut.missing_circuit_recipes.length > 0 && { missing_circuit_recipes: cut.missing_circuit_recipes }),
                 ...(cut.requester_blockers.length > 0 && { requester_blockers: cut.requester_blockers }),
+                ...(cut.shared_supply.length > 0 && { shared_supply: cut.shared_supply }),
                 selection: {
                     ...(product !== undefined && { product }),
                     units: kept.map(u => u.key), parts: [...new Set(kept.map(u => u.part))].sort(byNumber), lanes: cut.build.selection!.lanes,

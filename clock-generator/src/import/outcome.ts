@@ -518,6 +518,29 @@ export interface SingleItemLane {
     feeders: string[];
 }
 
+/** A supply belt or chest of the chosen section that left-out machines also take from, feed, or reach */
+export type SharedSupply =
+    | {
+        kind: "belt";
+        /** The first piece of the belt line */
+        line: number;
+        /** The line's "Belt N" of the whole paste */
+        place: number;
+        /** Whether left-out machines take from, feed, or both on this belt's supply */
+        way: "takes" | "feeds" | "both";
+        /** Blueprint entity numbers of the left-out machines, sorted; at least one */
+        machines: number[];
+    }
+    | {
+        kind: "chest";
+        /** Blueprint entity number of the section's supply chest */
+        entity_number: number;
+        /** How left-out machines reach this chest */
+        way: "logistic" | "linked";
+        /** Blueprint entity numbers of the left-out machines, sorted; at least one */
+        machines: number[];
+    };
+
 /** What a selection took, as the engine normalised it */
 export interface ImportSelection {
     /** The selected terminal item, even where it takes all the units of the paste. */
@@ -679,6 +702,8 @@ export interface ImportBuild {
     shared_lanes?: SharedLane[];
     /** By line, then lane, of this view of the paste; absent where there is none */
     single_item_lanes?: SingleItemLane[];
+    /** Supply belts and chests of the chosen section touched by left-out machines; absent for the whole paste or where none is shared */
+    shared_supply?: SharedSupply[];
     /** The accepted entries of the blueprint, by entity number: what the notes and questions name them by */
     entities: ImportEntity[];
     /** By list (machines, drills, chests), then id */

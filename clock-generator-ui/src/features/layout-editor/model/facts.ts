@@ -75,6 +75,8 @@ export interface BuildFacts {
     note_context: (BlueprintNoteValues & { entities: readonly Pick<ImportEntity, 'entity_number' | 'row'>[] }) | null;
     /** Lanes that carry more than the item they are read with */
     shared_lanes: NonNullable<ImportBuild['shared_lanes']>;
+    /** Supply belts and chests of the chosen section touched by left-out machines */
+    shared_supply?: NonNullable<ImportBuild['shared_supply']>;
     /** Lanes read with stack size 1 under research that gives larger stacks */
     single_item_lanes: NonNullable<ImportBuild['single_item_lanes']>;
     /** The research bonuses used for the last read; null before the first read */
@@ -288,7 +290,7 @@ export function readEntityTypeMapOf(read: LayoutBuildRead | null): ReadonlyMap<n
 
 function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null = read, is_empty = false): Omit<BuildFacts, 'beltOf' | 'has_section' | 'stored_product' | 'stored_section_entities' | 'product_problem' | 'circuit_filters' | 'circuit_requests'> {
     const {
-        notes = [], ignored = [], shared_lanes = [], single_item_lanes = [], research, units = [], parts = [], products = [], speeds = [], selection,
+        notes = [], ignored = [], shared_lanes = [], shared_supply = [], single_item_lanes = [], research, units = [], parts = [], products = [], speeds = [], selection,
         circuit_recipe_choices = [], missing_circuit_recipes = [], requester_blockers = [], silo_blockers = [], unsourced_chests = [], paste_causes = [],
         stated_contradictions = [], ground_inserters: read_ground_inserters = [], whole, layout,
     }: Partial<ImportBuild> = read?.build ?? {};
@@ -377,6 +379,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         ignored,
         note_context,
         shared_lanes,
+        ...(shared_supply.length > 0 && { shared_supply }),
         single_item_lanes,
         research_bonuses: research?.bonuses ?? null,
         read_state,
