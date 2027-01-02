@@ -1,8 +1,9 @@
-import { canonicalRate, ChestType, isItemRef, isRatePair, withConfigFormat } from 'clock-generator/light';
+import { canonicalRate, ChestType, isItemRef, isRatePair, researchTemplateOf, withConfigFormat } from 'clock-generator/light';
 import { hasFormItemRefs, withFormItemQualities } from '@/utils/configForm/formConfig';
 import type { LayoutBuild } from 'clock-generator/browser';
 import type { BuildMeta, classifyStorageEvent, LibraryIndex, RefusedText, UnsavedReason } from '@/utils/buildLibrary';
-import { layoutBuildOfText, layoutForm } from '@/utils/configForm/layoutForm';
+import { emptyLayoutForm, layoutBuildOfText, layoutForm } from '@/utils/configForm/layoutForm';
+import { STARTING_TEMPLATE_ID } from '@/utils/researchProfiles';
 import { savedTextProblem } from '@/utils/formatProblem';
 import { createDefaultConfig, sanitizePickupPathPositions, type ConfigFormData, type GroundInserterNote } from '@/utils/configForm/formData';
 import { sortedJson } from '@/utils/sortedJson';
@@ -183,10 +184,34 @@ export interface BuildStorage {
     subscribeOtherTabs(listener: (event: Parameters<typeof classifyStorageEvent>[0]) => void): () => void;
 }
 
+const DEFAULT_TEMPLATE = researchTemplateOf(STARTING_TEMPLATE_ID)!;
+/** The empty build of a page that gives none of its own */
+export const defaultEmptyLayout = (): ConfigFormData =>
+    emptyLayoutForm({ profile: DEFAULT_TEMPLATE.name, template: DEFAULT_TEMPLATE.id, bonuses: DEFAULT_TEMPLATE.bonuses });
+
+/** The build open in this tab: its id and its form, which always change together */
+export interface OpenBuild {
+    id: string;
+    form: ConfigFormData;
+    /** Counts the changes of the build in this tab; a read of its rows is none */
+    revision: number;
+}
+
+/** What a saved build gave when it was asked for */
+export type LoadedBuild =
+    | { kind: 'ok'; form: ConfigFormData; text: string | null }
+    | { kind: 'refused'; refusal: RefusedText; text: string }
+    | { kind: 'failed'; problem: string }
+    /** Superseded, or deleted meanwhile */
+    | { kind: 'gone' }
+    | { kind: 'blocked' };
+
 export interface BuildMutationSnapshot {
     build_id: string;
     revision: number;
     form: ConfigFormData;
+    /** What the browser held for the build then, as `storedNow` gives it */
+    stored: string;
     /** Its name in the list, which is no part of the revision */
     name: string | null;
 }

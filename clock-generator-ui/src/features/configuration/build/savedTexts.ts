@@ -22,6 +22,8 @@ export interface SavedTexts {
     noteOpen: (id: string, text: string) => void;
     /** Whether the key of the build holds a text that is known not to open */
     isRefused: (id: string) => boolean;
+    /** Whether the key holds nothing but what this page opened or wrote there last */
+    isOwn: (id: string) => boolean;
     /** Whether the key of the build is this page's to write to or to remove right now */
     isOurs: (id: string) => boolean;
     /** Nothing is written for `kept`, where the key holds a text that does not open, and `unknown`, where the reader has not answered for it */
@@ -67,6 +69,10 @@ export function savedTexts(storage: Pick<BuildStorage, 'readBuild' | 'saveBuild'
         refusalOf,
         isRefused,
         isOurs,
+        isOwn: (id) => {
+            const there = storage.readBuild(id);
+            return there === null || there === open.get(id);
+        },
         noteOpen: (id, text) => { open.set(id, text); },
         check: async (id, text) => {
             const build = layoutBuildOfText(text);

@@ -107,6 +107,15 @@ async function otherTab(id: string, text: string | null, told = true) {
     await settle();
 }
 
+/** Another tab deletes a build: its text, then its row */
+async function deletes(id: string, told = true) {
+    await otherTab(id, null, told);
+    const list = JSON.parse(raw.getItem(LIBRARY_KEY)!) as LibraryIndex;
+    raw.setItem(LIBRARY_KEY, JSON.stringify({ ...list, builds: list.builds.filter(build => build.id !== id) }));
+    if (told) act(() => { window.dispatchEvent(new StorageEvent('storage', { key: LIBRARY_KEY, newValue: raw.getItem(LIBRARY_KEY), storageArea: localStorage })); });
+    await settle();
+}
+
 describe.each(KIND_NAMES)('a saved text %s', kind => {
     const text = KINDS[kind];
 
@@ -475,6 +484,81 @@ describe('a good text that another tab saves over the open build', () => {
         expect(Object.keys(localStorage).sort()).toEqual(before);
     });
 
+    it.each([['in their order', [0, 1]], ['swapped', [1, 0]]] as const)('is not saved over by an edit that waited on the text before it, with the answers %s', async (_how, order) => {
+        save({ mine: layoutText() });
+        const page = await open();
+        const first = await savesUnanswered(theirs);
+        await edit(page, 3);
+        const answers = [first, await savesUnanswered(layoutText(12))];
+        for (const n of order) await answers[n]();
+        expect(savedText('mine')).toBe(layoutText(12));
+        expect(listedIds()).toEqual(['mine']);
+        expect(library(page).banner).toMatchObject({ kind: 'conflict', text: CHANGED_ELSEWHERE_UNSAVED_MESSAGE, stored_text: layoutText(12) });
+        expect(library(page).isEditHeld()).toBe(true);
+        await edit(page, 5);
+        expect(copies('mine')).toBe(5);
+    });
+
+    it('that was deleted since is not brought back by the answer, and the page says that it is deleted', async () => {
+        save({ mine: layoutText() });
+        const page = await open();
+        const answer = await savesUnanswered(theirs);
+        await edit(page, 3);
+        await deletes('mine');
+        await answer();
+        expect(savedText('mine')).toBeNull();
+        expect(listedIds()).toEqual([]);
+        expect(library(page).banner.kind).toBe('deleted');
+        await edit(page, 5);
+        expect(copies('mine')).toBe(5);
+    });
+
+    it.each([['saves it', theirs, 'conflict'], ['deletes it', null, 'deleted']] as const)('stays as it is when there is room again for an edit from before the other tab %s', async (_what, text, banner) => {
+        save({ mine: layoutText(), kept: form_text });
+        const page = await open();
+        storage_state = 'full';
+        await edit(page, 3);
+        if (text === null) await deletes('mine');
+        else await otherTab('mine', text);
+        storage_state = 'with room';
+        act(() => { expect(library(page).removeRefused('kept')).not.toBeNull(); });
+        await settle();
+        expect(savedText('mine')).toBe(text);
+        expect(listedIds()).toEqual(text === null ? [] : ['mine']);
+        expect(library(page).banner.kind).toBe(banner);
+        await edit(page, 5);
+        expect(copies('mine')).toBe(5);
+    });
+
+    it.each([['saves it', theirs, 'conflict'], ['deletes it', null, 'deleted']] as const)('stays as it is when a conversion that was asked for before ends after the other tab %s', async (_what, text, banner) => {
+        save({ mine: layoutText() });
+        const page = await open();
+        const asked = page.result.current.captureBuildMutation();
+        if (text === null) await deletes('mine');
+        else await otherTab('mine', text);
+        act(() => { page.result.current.commitBuildReplacement(asked, { ...page.result.current.config, _layout: undefined }, () => {}); });
+        await settle();
+        expect(savedText('mine')).toBe(text);
+        expect(library(page).banner.kind).toBe(banner);
+    });
+
+    it('stays when the other tab saves it after the press on Delete build', async () => {
+        save({ mine: layoutText(), other: layoutText(2) });
+        const page = await open();
+        let answer!: () => void;
+        hold = new Promise(resolve => { answer = resolve; });
+        const told = vi.fn();
+        let deleting: Promise<unknown> | undefined;
+        act(() => { deleting = library(page).deleteBuild(told); });
+        hold = null;
+        await otherTab('mine', theirs);
+        answer();
+        await act(async () => { await deleting; });
+        expect(told).toHaveBeenCalledWith(true);
+        expect(savedText('mine')).toBe(theirs);
+        expect(listedIds()).toEqual(['mine', 'other']);
+    });
+
     it.each([['the only build', {}, 9], ['beside another one', { other: layoutText(2) }, 9], ['with the text of the other one', { other: layoutText(2) }, 2]] as const)(
         'after Delete build stays when that is undone, and the page says that the build is not saved (%s)', async (_what, others, rate) => {
             save({ mine: layoutText(), ...others });
@@ -581,6 +665,33 @@ describe('in any order of what the user, the storage and the other tabs do', () 
                 expect(library(page).isEditHeld() || banner.kind === 'storage-full' || unsaved_reason !== null, `held after ${log.join(', ')}`).toBe(true);
             }
         };
+        /**
+         * What another tab did last with a build. `pressed`: the user made an edit here since, when the page showed exactly that
+         * text or told of it, so a save may replace it. A build that was deleted comes back by an edit, which the page says.
+         */
+        const theirs = new Map<string, { text: string | null; pressed: boolean }>();
+        /** The text under the key of a build at the press on Delete build, which is what the user deletes */
+        let delete_pressed: { key: string; text: string | null } | null = null;
+        const noteEdit = () => {
+            const { current_id: id, banner } = library(page), last = theirs.get(buildKey(id));
+            if (last && (last.text === null || last.text === serializeConfig(page.result.current.config) || (banner.kind === 'conflict' && banner.stored_text === last.text))) last.pressed = true;
+        };
+        const noteDelete = () => { const key = buildKey(library(page).current_id); delete_pressed = { key, text: raw.getItem(key) }; };
+        /** Nothing here replaces what another tab saved, or brings back what it deleted, but an edit or a press that knew of it */
+        const expectTheirs = (name: string) => {
+            for (const [key, { text, pressed }] of theirs) {
+                const now = raw.getItem(key);
+                if (now === text) continue;
+                const is_allowed = pressed
+                    || (now === null && (name === 'remove' || (delete_pressed?.key === key && delete_pressed.text === text)))
+                    || (text === null && (name === 'undoRemove' || name === 'undoDelete'))
+                    // a row that is still shown here opens as an empty build
+                    || (text === null && ['open', 'delete', 'deleteLate', 'answer'].includes(name) && (JSON.parse(now!) as LayoutBuild).entities.length === 0);
+                expect(is_allowed, `${key} of another tab ${text === null ? 'deleted' : 'saved'}, after ${log.join(', ')}`).toBe(true);
+                theirs.delete(key);
+            }
+        };
+        const theyDid = (id: string, text: string | null) => { theirs.set(buildKey(id), { text, pressed: false }); };
         for (let step = 0; step < 30; step++) {
             const before = refusedNow();
             let back: string | null = null;
@@ -594,8 +705,9 @@ describe('in any order of what the user, the storage and the other tabs do', () 
                 },
                 rename: () => act(() => { library(page).renameBuild(pick(2) ? `Name ${pick(9)}` : null); }),
                 reset: () => act(() => page.result.current.resetConfig()),
-                open: async () => { const id = anyId(); await act(async () => { await library(page).openBuild(id); }); },
+                open: async () => { const id = anyId(); if (id !== library(page).current_id) await act(async () => { await library(page).openBuild(id); }); },
                 delete: () => act(async () => {
+                    noteDelete();
                     const { current_meta: meta } = library(page), { config: form } = page.result.current;
                     const done = await library(page).deleteBuild();
                     if (done) deleted = { meta, form, remove_id: done.made_id ?? undefined };
@@ -623,7 +735,10 @@ describe('in any order of what the user, the storage and the other tabs do', () 
                     if (!listedIds().includes(id)) return;
                     before.delete(buildKey(id));
                     hold = new Promise(resolve => { unanswered.push(resolve); });
-                    await otherTab(id, one(texts));
+                    const text = one(texts);
+                    told = true;
+                    theyDid(id, text);
+                    await otherTab(id, text);
                     hold = null;
                 },
                 otherTabCheckFails: async () => {
@@ -632,30 +747,59 @@ describe('in any order of what the user, the storage and the other tabs do', () 
                     before.delete(buildKey(id));
                     const answers = ask.getMockImplementation()!;
                     ask.mockImplementation(async () => { throw new Error('The worker stopped.'); });
-                    await otherTab(id, one(texts));
+                    const text = one(texts);
+                    told = true;
+                    theyDid(id, text);
+                    await otherTab(id, text);
                     ask.mockImplementation(answers);
                 },
                 otherTabOverDeleted: () => {
                     if (deleted === null || listedIds().includes(deleted.meta.id)) return;
                     before.delete(buildKey(deleted.meta.id));
-                    return otherTab(deleted.meta.id, one([layoutText(), layoutText(3), layoutText(5)]));
+                    const text = one([layoutText(), layoutText(3), layoutText(5)]);
+                    theyDid(deleted.meta.id, text);
+                    return otherTab(deleted.meta.id, text);
                 },
-                answer: () => { unanswered.shift()?.(); },
+                // late, and in any order; one can also never come
+                answer: () => { if (unanswered.length > 0) unanswered.splice(pick(unanswered.length), 1)[0](); },
+                // the press comes now, and the answer that it waits for comes later
+                deleteLate: () => {
+                    const { current_meta: meta } = library(page), { config: form } = page.result.current;
+                    noteDelete();
+                    hold = new Promise(resolve => { unanswered.push(resolve); });
+                    act(() => { void library(page).deleteBuild().then(done => { if (done) deleted = { meta, form, remove_id: done.made_id ?? undefined }; }); });
+                    hold = null;
+                },
+                theyDelete: () => {
+                    const { current_id: id } = library(page);
+                    if (!listedIds().includes(id)) return;
+                    before.delete(buildKey(id));
+                    theyDid(id, null);
+                    return deletes(id);
+                },
                 otherTab: () => {
-                    const id = listedIds().length > 0 ? one(listedIds()) : 'a';
+                    if (listedIds().length === 0) return;
+                    const id = one(listedIds());
                     const is_told = pick(3) > 0;
                     if (!is_told && id === library(page).current_id) told = false;
-                    before.delete(buildKey(id)); return otherTab(id, pick(4) ? one(texts) : null, is_told);
+                    before.delete(buildKey(id));
+                    const text = pick(4) ? one(texts) : null;
+                    theyDid(id, text);
+                    return text === null && listedIds().includes(id) ? deletes(id, is_told) : otherTab(id, text, is_told);
                 },
                 storage: () => { storage_state = one(['with room', 'with room', 'full', 'full for the list alone', 'at its limit', 'blocked'] as const); },
-                reload: async () => { page.unmount(); removed.clear(); page = await open(); },
+                reload: async () => { page.unmount(); for (const last of theirs.values()) last.pressed = false; removed.clear(); page = await open(); },
                 loseList: async () => { page.unmount(); removed.clear(); raw.removeItem(LIBRARY_KEY); page = await open(); },
             };
             const name = one(Object.keys(steps).flatMap(key => key === 'edit' ? [key, key, key] : key === 'loseList' ? [] : [key]).concat(pick(8) ? [] : ['loseList']));
             log.push(name);
-            if (['edit', 'reload', 'loseList', 'otherTabUnanswered', 'otherTabCheckFails'].includes(name)) told = true;
+            if (['edit', 'reload', 'loseList'].includes(name)) told = true;
+            // its Undo is no longer offered
+            if (['open', 'loadOther', 'reload'].includes(name)) deleted = null;
+            if (['edit', 'rename', 'reset', 'inPlace'].includes(name)) noteEdit();
             await steps[name]();
             await settle();
+            expectTheirs(name);
             expectSavedOrSaid();
             for (const [key, text] of before) expect(raw.getItem(key), `${key} after ${log.join(', ')}`).toBe(text);
             // one that was removed is in its row with exactly these bytes, or in the storage again

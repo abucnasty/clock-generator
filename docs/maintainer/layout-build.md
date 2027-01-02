@@ -283,7 +283,10 @@ Such a text stays in the browser byte for byte until the user clicks **Remove**.
 - When the reader has not answered yet for what another tab saved over the open build, the edit waits and the page says that it is not
   saved (`useOtherTabText.ts`). It is saved over the text once the reader answers that it opens. After a failed check, the next edit asks
   again.
-- **Delete build** does not remove a text that is not known to open. The message says that the version of the other tab stays.
+- A save that comes later than its edit writes only while the browser holds exactly what it held at the edit. This applies to an edit
+  that waited for the reader, to an edit that did not fit until **Remove** made room, and to a conversion. When another tab saved or
+  deleted the build since, nothing is written, and the edit stays on the page under the warning about that change.
+- **Delete build** does not remove a text that is not known to open, or one that another tab saved after the click. The message says that the version of the other tab stays.
 - **Remove** writes the list first and then removes the text, because a shorter list always fits. From then on the memory of this page
   has the text (`useRefusedBuilds.ts`), and **Your builds** still shows the build in its place, with **Undo** and **Download**. Only an
   **Undo** that saved the build again, or leaving the page, ends that row. The saved list does not have it, and no other tab shows it.

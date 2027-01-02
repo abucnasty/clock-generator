@@ -22,14 +22,14 @@ interface OtherTabTextOptions {
  */
 export function useOtherTabText({ texts, id, conflict, is_loaded, onAnswer }: OtherTabTextOptions): (other: OtherTabText) => void {
     const asked_ref = useRef<OtherTabText | null>(null);
-    const waits_ref = useRef<string | null>(null);
+    const waits_ref = useRef<OtherTabText | null>(null);
     const ask = useCallback((asked: OtherTabText) => {
         if (asked_ref.current?.id === asked.id && asked_ref.current.text === asked.text) return;
         asked_ref.current = asked;
         const answer = texts.refusalOf(asked.id, asked.text) ? Promise.resolve({ kind: 'refused' as const }) : texts.check(asked.id, asked.text);
         void answer.then(({ kind }) => {
             if (asked_ref.current === asked) asked_ref.current = null;
-            const edit_waits = waits_ref.current === asked.text;
+            const edit_waits = waits_ref.current?.id === asked.id && waits_ref.current.text === asked.text;
             if (edit_waits) waits_ref.current = null;
             onAnswer(asked, kind, edit_waits);
         });
@@ -43,7 +43,7 @@ export function useOtherTabText({ texts, id, conflict, is_loaded, onAnswer }: Ot
     }, [id, other_text, is_loaded, texts, ask]);
 
     return useCallback((other: OtherTabText) => {
-        waits_ref.current = other.text;
+        waits_ref.current = other;
         ask(other);
     }, [ask]);
 }
