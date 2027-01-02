@@ -60,8 +60,9 @@ after its first steps, without tests. The check is then correct. Documentation i
 The jobs `Unit`, `Gen`, `Rec` and `UI samples` use the Node add-on of the Rust core. The jobs `UI unit`, `UI samples` and
 `UI browser` use its WebAssembly module. Each job gets them from the cache. On a cache miss, the job compiles them
 beside its first steps (`.github/actions/rust-core/action.yml`, `.github/scripts/rust-core.sh`). If the compile fails,
-the job fails. A pull request to `master` compiles them the quick way: the same sources, in less time, but not the files
-that ship. All other runs compile them the way that ships.
+the job fails. A pull request to `master` compiles them the quick way: the same sources, in less time, but not the files that ship.
+A run by hand on another branch than `master` and `prod` with `-f quick_core=true` does the same. All other runs
+compile them the way that ships.
 
 `Rust core` saves the add-on in the cache after its tests pass. `UI unit 2/2` saves the WebAssembly module after its
 tests pass. Other jobs do not wait for Rust tests, so `Rust core` stays a required check.
