@@ -325,11 +325,11 @@ describe('Prism cost details and uncertainty explanation', () => {
         expect(total_row.textContent).toContain('−26.15');
     });
 
-    it('shows both combined price-reversal readings and differing unpriced items together', () => {
+    it('shows both combined price-reversal readings and differing unpriced items together', async () => {
         const clock_a = makeClock({ id: 'clock-a', wake_ups: 630, counts: WORKED_A_COUNTS });
         const clock_b = makeClock({ id: 'clock-b', wake_ups: 732, counts: WORKED_B_COUNTS });
 
-        show(
+        const { user } = show(
             <TimingResults
                 active
                 alternatives={[clock_a, clock_b]}
@@ -346,6 +346,7 @@ describe('Prism cost details and uncertainty explanation', () => {
             { names: game_names },
         );
 
+        await user.click(screen.getByText('Estimated cost'));
         const reasons = document.querySelector<HTMLElement>('[data-prism-uncertainty-reasons]')!;
         expect(reasons.dataset.prismUncertaintyReasons).toBe('both');
         expect(reasons.getAttribute('role')).toBe('note');
@@ -358,7 +359,7 @@ describe('Prism cost details and uncertainty explanation', () => {
         expect(reasons.textContent).toContain('180 ticks/min');
     });
 
-    it('labels a single-reading price reversal as turning the pick alone', () => {
+    it('labels a single-reading price reversal as turning the pick alone', async () => {
         const axiom_first = makeClock({
             id: 'axiom-first',
             wake_ups: 50,
@@ -370,7 +371,7 @@ describe('Prism cost details and uncertainty explanation', () => {
             counts: countsOf({ deciders: 5, counters: 1 }),
         });
 
-        show(
+        const { user } = show(
             <TimingResults
                 active
                 alternatives={[axiom_first, prism_first]}
@@ -387,6 +388,7 @@ describe('Prism cost details and uncertainty explanation', () => {
             { names: game_names },
         );
 
+        await user.click(screen.getByText('Estimated cost'));
         const reasons = document.querySelector<HTMLElement>('[data-prism-uncertainty-reasons]')!;
         expect(reasons.dataset.prismUncertaintyReasons).toBe('prices');
         expect(reasons.textContent).toContain('Decider or other combinator (8.4 → 31 ns)');
@@ -558,9 +560,8 @@ describe('Prism cost details and uncertainty explanation', () => {
         expect(document.querySelector('[data-longer-check-status="unchecked"]')?.textContent).toContain('Longer check: not checked');
         await user.click(screen.getByRole('button', { name: 'Copy current' }));
         expect(copied.at(-1)).toBe('bp-prism-first');
-        expect(document.querySelector('[data-prism-uncertainty-reasons]')?.textContent).toContain('Wakeups at a belt');
-
         await user.click(screen.getByText('Estimated cost'));
+        expect(document.querySelector('[data-prism-uncertainty-reasons]')?.textContent).toContain('Wakeups at a belt');
         expect(document.querySelector('[data-prism-cost-disclosure]')?.textContent).toContain('142.95');
         expect(document.querySelector('[data-prism-cost-disclosure]')?.textContent).toContain('169.1');
         expect(document.querySelector('[data-prism-cost-disclosure]')?.textContent).toContain('−26.15');
@@ -571,6 +572,15 @@ describe('Prism cost details and uncertainty explanation', () => {
         await user.click(screen.getByRole('button', { name: 'Copy current' }));
         expect(copied.at(-1)).toBe('bp-axiom-first');
         expect(document.querySelector('[data-prism-cost-disclosure]')?.textContent).toContain('+26.15');
+
+        expect(screen.queryByText('Top pick uncertain')).toBeNull();
+        expect(screen.queryByRole('note', { name: /Why Prism/ })).toBeNull();
+        const compare_pick = document.querySelector<HTMLElement>('[data-rail-clock="prism-first"] [data-rail-compare]')!;
+        await user.click(compare_pick);
+        expect(screen.getAllByText('Top pick uncertain')).toHaveLength(1);
+        expect(screen.getByRole('note', { name: /Why Prism/ }).textContent).toContain('#1');
+        await user.click(compare_pick);
+        expect(screen.queryByText('Top pick uncertain')).toBeNull();
 
         // Only the explicit ranking-model switch callback fired; no generation/worker calls.
         expect(onWorkerRequest).toHaveBeenCalledTimes(1);
@@ -859,7 +869,7 @@ describe('Prism cost details and uncertainty explanation', () => {
         expect(cost_details.textContent).toContain('−16.8');
     });
 
-    it('distinguishes individually sufficient readings from 2-item and 3+-item combined reading sets', () => {
+    it('distinguishes individually sufficient readings from 2-item and 3+-item combined reading sets', async () => {
         const pick = makeClock({ id: 'pick', wake_ups: 200, counts: WORKED_B_COUNTS });
         const rival = makeClock({ id: 'rival', wake_ups: 100, counts: WORKED_A_COUNTS });
         const table_rows = [
@@ -868,7 +878,7 @@ describe('Prism cost details and uncertainty explanation', () => {
         ] as unknown as Parameters<typeof PrismCostDetails>[0]['table_rows'];
 
         // Mixed: 1 alone_enough + 2 combined_only — must not imply the pair needs the first reading.
-        const { rerender } = show(
+        const { user, rerender } = show(
             <PrismCostDetails
                 selected={pick}
                 selected_index={0}
@@ -893,6 +903,7 @@ describe('Prism cost details and uncertainty explanation', () => {
             />,
             { names: game_names },
         );
+        await user.click(screen.getByText('Estimated cost'));
         const mixed_text = document.querySelector('[data-prism-uncertainty-reasons]')!.textContent!;
         expect(mixed_text).toContain('Counter of the clock (10.8 → 31 ns) changes alone, or if these two readings change together:');
         expect(mixed_text).toContain('Extra pickup at a machine or chest (68 → 155 ns)');
@@ -957,11 +968,10 @@ describe('Prism cost details and uncertainty explanation', () => {
             { names: game_names },
         );
 
-        const reasons = document.querySelector<HTMLElement>('[data-prism-uncertainty-reasons]')!;
-        expect(reasons.textContent).toContain('10.004 ticks/min vs 10.001 ticks/min');
-        expect(reasons.getAttribute('tabindex')).toBe('0');
-
         await user.click(screen.getByText('Estimated cost'));
+        const reasons = screen.getByRole('note', { name: /Why Prism/ });
+        expect(reasons.textContent).toContain('10.004 ticks/min vs 10.001 ticks/min');
+        expect(reasons.hasAttribute('tabindex')).toBe(false);
         await user.click(screen.getByText('What Prism does not know'));
         const unpriced = within(document.querySelector<HTMLElement>('[data-prism-cost-disclosure]')!)
             .getByRole('table', { name: /unpriced items/i });
@@ -974,7 +984,8 @@ describe('Prism cost details and uncertainty explanation', () => {
         expect(within(limits_list).getAllByRole('listitem')).toHaveLength(6);
         const cost_region = screen.getByRole('region', { name: 'Estimated cost details' });
         const tickInput = () => Number(document.querySelector<HTMLInputElement>('[data-tick-input]')!.value);
-        for (const region of [reasons, cost_region, limits_region]) {
+        expect(cost_region.contains(reasons)).toBe(true);
+        for (const region of [cost_region, limits_region]) {
             expect(region.getAttribute('tabindex')).toBe('0');
             region.focus();
             await user.keyboard('{ArrowRight}');

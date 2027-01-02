@@ -297,6 +297,10 @@ describe('reopened Prism cost comparison through the results page', () => {
         // No deliberate pick saved -> follows Prism's #1 (Euclidean Swings), unchecked, doubtful for BOTH causes.
         expect(document.querySelector('[data-clock-header] [data-clock-name]')?.textContent).toBe('Euclidean Swings');
         expect(document.querySelector('[data-longer-check-status="unchecked"]')?.textContent).toContain('Longer check: not checked');
+        // Open collapsed Estimated cost disclosure: zero worker requests, exact totals and signed difference.
+        const cost_details = document.querySelector<HTMLDetailsElement>('[data-prism-cost-disclosure]')!;
+        expect(cost_details.open).toBe(false);
+        await user2.click(within(cost_details).getByText('Estimated cost'));
         const reasons = document.querySelector<HTMLElement>('[data-prism-uncertainty-reasons]')!;
         expect(reasons.dataset.prismUncertaintyReasons).toBe('both');
         expect(reasons.textContent).toContain('Takt Batches');
@@ -308,10 +312,6 @@ describe('reopened Prism cost comparison through the results page', () => {
         expect(reasons.textContent).toContain('Ticks waiting at a belt');
         expect(reasons.textContent).toContain('180 ticks/min');
 
-        // Open collapsed Estimated cost disclosure: zero worker requests, exact totals and signed difference.
-        const cost_details = document.querySelector<HTMLDetailsElement>('[data-prism-cost-disclosure]')!;
-        expect(cost_details.open).toBe(false);
-        await user2.click(within(cost_details).getByText('Estimated cost'));
         expect(posted_requests.filter(request => request.type !== 'initialize').length).toBe(requests_before);
         expect(cost_details.textContent).toContain('142.95');
         expect(cost_details.textContent).toContain('169.1');

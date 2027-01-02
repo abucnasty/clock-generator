@@ -1028,44 +1028,46 @@ describe('ranking model selector, uncertainty causes and workspace check slot', 
         {
             name: 'price readings alone',
             cause: 'prices',
-            rail_text: 'Uncertain · price readings',
-            header_text: 'other price readings could put another clock first',
+            reason: 'price readings',
             first_counts: countsFor({ input_wake_ups: 0, deciders: 5, counters: 1 }),
             second_counts: countsFor({ input_wake_ups: 720, deciders: 4, counters: 1 }),
         },
         {
             name: 'unpriced work alone',
             cause: 'unpriced',
-            rail_text: 'Uncertain · unpriced work',
-            header_text: 'differs in unpriced work',
+            reason: 'unpriced work',
             first_counts: countsFor({ input_wake_ups: 180, deciders: 1, counters: 1 }, { part_hand_wait_ticks: 30 }),
             second_counts: countsFor({ input_wake_ups: 900, deciders: 1, counters: 1 }),
         },
         {
             name: 'both price readings and unpriced work',
             cause: 'both',
-            rail_text: 'Uncertain · price readings and unpriced work',
-            header_text: 'other price readings could put another clock first, and it differs in unpriced work',
+            reason: 'price readings and unpriced work',
             first_counts: countsFor({ input_wake_ups: 0, deciders: 5, counters: 1 }, { belt_wait_ticks: 60 }),
             second_counts: countsFor({ input_wake_ups: 720, deciders: 4, counters: 1 }),
         },
-    ])('distinguishes Prism uncertainty from $name in both list and header, and at phone width', ({ cause, rail_text, header_text, first_counts, second_counts }) => {
+    ])('explains $name once under Estimated cost at phone width', async ({ cause, reason, first_counts, second_counts }) => {
         pageWidth(390, 844);
         const first = pricedClock('prism-first', 200, first_counts, { answer: 'unchecked' });
         const second = pricedClock('axiom-first', 50, second_counts, { answer: 'holds' });
         const missing = pricedClock('missing-est', 150, null, { answer: 'none' });
-        show(<Results alternatives={[second, first, missing]} recommended_index={null} initial_index={1} initial_model={PRISM_RANKING_MODEL.short_name} />, { names: game_names });
+        const { user } = show(<Results alternatives={[second, first, missing]} recommended_index={null} initial_index={1} initial_model={PRISM_RANKING_MODEL.short_name} />, { names: game_names });
 
-        const rail_badge = document.querySelector<HTMLElement>('[data-rail-uncertainty]')!;
-        expect(rail_badge.dataset.railUncertainty).toBe(cause);
-        expect(rail_badge.textContent).toBe(rail_text);
+        expect(rowOf('prism-first').textContent).not.toMatch(/uncertain/i);
+        expect(document.querySelector('[data-clock-header]')?.textContent).not.toMatch(/uncertain/i);
         expect(rowOf('prism-first').getAttribute('aria-label')).toContain('uncertain because');
         expect(rowOf('missing-est').textContent).toContain('No estimate');
         expect(rowOf('missing-est').textContent).toContain('Longer check: no answer');
 
-        const header_note = document.querySelector<HTMLElement>('[data-header-uncertainty]')!;
-        expect(header_note.dataset.headerUncertainty).toBe(cause);
-        expect(header_note.textContent).toContain(header_text);
+        const costs = document.querySelector<HTMLDetailsElement>('[data-prism-cost-disclosure]')!;
+        expect(costs.open).toBe(false);
+        expect(screen.getAllByText('Top pick uncertain')).toHaveLength(1);
+        expect(costs.querySelector('summary')?.textContent).toContain('Top pick uncertain');
+        expect(screen.queryByRole('note', { name: /Why Prism/ })).toBeNull();
+        await user.click(within(costs).getByText('Estimated cost'));
+        const reasons = within(costs).getByRole('note', { name: /Why Prism/ });
+        expect(reasons.dataset.prismUncertaintyReasons).toBe(cause);
+        expect(reasons.textContent).toContain(reason);
         expect(document.querySelector('[data-clock-header] [data-fact="estimate"] dd')?.textContent).toContain('ns/tick');
     });
 

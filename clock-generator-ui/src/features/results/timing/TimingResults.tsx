@@ -15,7 +15,7 @@ import { useClockTable } from '../table/useClockTable';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useEventCallback } from '@mui/material/utils';
-import { isItemRef, mod, PRISM_RANKING_MODEL, RANKING_MODEL, type ItemRef, type PrismPickUncertainty, type RankingModelId } from 'clock-generator/light';
+import { isItemRef, mod, PRISM_RANKING_MODEL, RANKING_MODEL, type ItemRef, type RankingModelId } from 'clock-generator/light';
 import type { Config, SharedLaneCause } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { useGameNames } from '@/hooks/useGameNames';
@@ -43,7 +43,7 @@ import { GameName } from '@/controls/GameName';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { ClockRail } from '../table/ClockRail';
 import { PrismCostDetails } from './PrismCostDetails';
-import { LONGER_CHECK_TONE, longerCheckDisplayOf, prismEstimateText, prismUncertaintyDisplayOf } from '../rankingModelDisplay';
+import { LONGER_CHECK_TONE, longerCheckDisplayOf, prismEstimateText } from '../rankingModelDisplay';
 import { LayoutDock } from './LayoutDock';
 import { FlowReplay } from './FlowReplay';
 import { LayoutReplay } from '../replay/LayoutReplay';
@@ -87,7 +87,7 @@ const PANEL = { bgcolor: 'var(--studio-panel)', borderRadius: '6px' } as const;
 const LABEL = { color: 'var(--studio-secondary)', fontSize: 12, fontWeight: 500, lineHeight: 1.2, whiteSpace: 'nowrap' } as const;
 const VALUE = { fontFamily: MONO, fontWeight: 500, fontSize: 14, lineHeight: 1.4, color: 'var(--studio-label)', display: 'flex', alignItems: 'baseline', gap: 0.5, whiteSpace: 'nowrap', '& svg': { alignSelf: 'center' } } as const;
 
-interface Side { clock: ClockAlternativeView; index: number; tag?: string; color?: string }
+interface Side { clock: ClockAlternativeView; tag?: string; color?: string }
 
 function recoveryDetail(clock: ClockAlternativeView) {
     const detail = recoversOf(clock).detail;
@@ -132,8 +132,8 @@ function ClockEvidence({ clock, tag, recommended, running }: {
 }
 
 /** The selected clock’s status and facts, with a second value when comparing. */
-function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, show_text, onShowText, onInstall, onDiagnostics, diagnostics_attention }: {
-    a: Side; b?: Side; ranking_model: RankingModelId; uncertainty: PrismPickUncertainty | null; longer_check_action?: ReactNode;
+function ClockHeader({ a, b, ranking_model, longer_check_action, show_text, onShowText, onInstall, onDiagnostics, diagnostics_attention }: {
+    a: Side; b?: Side; ranking_model: RankingModelId; longer_check_action?: ReactNode;
     show_text: boolean; onShowText(): void; onDiagnostics(): void; onInstall?: () => void;
     diagnostics_attention?: boolean;
 }) {
@@ -143,7 +143,6 @@ function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, sh
     const name = (side: Side, slot: 'A' | 'B') => {
         const status = statusOf(side.clock);
         const longer = longerCheckDisplayOf(side.clock);
-        const uncertain = is_prism ? prismUncertaintyDisplayOf(uncertainty, side.index) : null;
         const proof = status.proof;
         const verdict = <Box component="span" data-fact={slot === 'A' ? 'verdict' : undefined} data-fact-b={slot === 'B' ? 'verdict' : undefined}
             sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontSize: 13, fontWeight: 600, lineHeight: 1.3,
@@ -165,9 +164,6 @@ function ClockHeader({ a, b, ranking_model, uncertainty, longer_check_action, sh
                 {longer?.kind !== 'passed' && check}
             </Box>
             {proof?.status === 'sampled' && <Typography sx={{ fontSize: 13, color: 'var(--studio-warning)' }}>{proof.text}</Typography>}
-            {uncertain && <Typography data-header-uncertainty={uncertain.cause} sx={{ fontSize: 12, fontWeight: 600, color: 'var(--studio-warning)' }}>
-                {uncertain.header_text}
-            </Typography>}
         </Box>;
     };
     const down = useTheme().breakpoints.down('md');
@@ -428,13 +424,13 @@ export function TimingResults(props: TimingResultsProps) {
     // the pinned entity keeps its rows marked; one object per pin, so the chart rows stay memoized during playback
     const pinned_hover = useMemo<Hover | null>(() => pinned
         ? { rows: inserterRowsOf(config?.inserters, pinned), ends: [`${pinned.kind}:${pinned.id}`], from: 'build' } : null, [pinned, config]);
-    const header = useMemo(() => A && <ClockHeader a={{ clock: A, index: selected_index, tag: tags?.a, color: HOVER }}
-                b={B && compare_index !== null ? { clock: B, index: compare_index, tag: tags?.b, color: OTHER } : undefined}
-                ranking_model={ranking_model} uncertainty={table.uncertainty} longer_check_action={props.longer_check_action}
+    const header = useMemo(() => A && <ClockHeader a={{ clock: A, tag: tags?.a, color: HOVER }}
+                b={B && compare_index !== null ? { clock: B, tag: tags?.b, color: OTHER } : undefined}
+                ranking_model={ranking_model} longer_check_action={props.longer_check_action}
                 onDiagnostics={() => { setPlaying(false); setDiagnostics(true); }}
                 diagnostics_attention={props.diagnostics_attention}
                 show_text={show_text} onShowText={() => setShowText(!show_text)} onInstall={props.onInstall} />,
-        [A, B, compare_index, selected_index, ranking_model, table.uncertainty, props.longer_check_action, props.onInstall, props.diagnostics_attention, tags, show_text, setPlaying, setDiagnostics, setShowText]);
+        [A, B, compare_index, ranking_model, props.longer_check_action, props.onInstall, props.diagnostics_attention, tags, show_text, setPlaying, setDiagnostics, setShowText]);
     if (!A) return null;
     const current = currentAt(changes, tick);
     const drills = rows_a.some(row => row.kind === 'drill');

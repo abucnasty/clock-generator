@@ -359,19 +359,10 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
                 )}
             </Box>
 
-            {(show_check || uncertain) && <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.4, mt: compact ? 0.25 : 0.4 }}>
-                {show_check && <Box component="span" data-rail-longer-check={longer.kind} title={longer.detail} sx={{
-                    fontSize: 11.5, lineHeight: 1.35, color: LONGER_CHECK_TONE[longer.kind],
-                }}>
-                    {longer.rail_label}
-                </Box>}
-                {uncertain && <Box component="span" data-rail-uncertainty={uncertain.cause} title={uncertain.header_text} sx={{
-                    display: 'inline-flex', alignItems: 'center', px: 0.55, py: 0.05, borderRadius: '3px',
-                    fontSize: 10.5, fontWeight: 600, lineHeight: 1.35,
-                    color: 'var(--studio-warning)', bgcolor: 'color-mix(in srgb, var(--studio-warning) 12%, transparent)', border: '1px solid color-mix(in srgb, var(--studio-warning) 50%, transparent)',
-                }}>
-                    {uncertain.rail_label}
-                </Box>}
+            {show_check && <Box data-rail-longer-check={longer.kind} title={longer.detail} sx={{
+                mt: compact ? 0.25 : 0.4, fontSize: 11.5, lineHeight: 1.35, color: LONGER_CHECK_TONE[longer.kind],
+            }}>
+                {longer.rail_label}
             </Box>}
 
             {/* Full-width timing waveform preview */}

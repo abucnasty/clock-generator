@@ -40,8 +40,7 @@ export type UncertaintyCause = 'prices' | 'unpriced' | 'both';
 
 export interface PrismUncertaintyDisplay {
     cause: UncertaintyCause;
-    rail_label: string;
-    header_text: string;
+    explanation: string;
     aria_text: string;
 }
 
@@ -57,23 +56,20 @@ export function prismUncertaintyDisplayOf(
     if (has_price && has_unpriced) {
         return {
             cause: 'both',
-            rail_label: 'Uncertain · price readings and unpriced work',
-            header_text: 'Uncertain: other price readings could put another clock first, and it differs in unpriced work.',
+            explanation: 'Different price readings and unpriced work could change which clock ranks first.',
             aria_text: 'uncertain because other price readings could put another clock first and it differs in unpriced work',
         };
     }
     if (has_price) {
         return {
             cause: 'prices',
-            rail_label: 'Uncertain · price readings',
-            header_text: 'Uncertain: other price readings could put another clock first.',
+            explanation: 'Different price readings could put another clock first.',
             aria_text: 'uncertain because other price readings could put another clock first',
         };
     }
     return {
         cause: 'unpriced',
-        rail_label: 'Uncertain · unpriced work',
-        header_text: 'Uncertain: differs in unpriced work.',
+        explanation: 'The clocks differ in unpriced work.',
         aria_text: 'uncertain because it differs in unpriced work',
     };
 }

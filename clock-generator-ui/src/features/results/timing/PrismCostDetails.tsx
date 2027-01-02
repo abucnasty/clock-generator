@@ -16,6 +16,7 @@ import { Disclosure } from '@/controls/Disclosure';
 import { formatNumberText } from '@/utils/numberText';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
+import { prismUncertaintyDisplayOf, type PrismUncertaintyDisplay } from '../rankingModelDisplay';
 import { rankOrderOf } from '../recommendedClock';
 import type { ClockTableRow } from '../table/clockTable';
 
@@ -282,10 +283,50 @@ export interface PrismCostDetailsProps {
     expanded?: boolean;
 }
 
+function PrismReasons({ uncertainty, doubt, table_rows }: {
+    uncertainty: PrismPickUncertainty;
+    doubt: PrismUncertaintyDisplay;
+    table_rows: readonly ClockTableRow[];
+}) {
+    return <Box role="note" aria-label="Why Prism marks this pick uncertain" data-prism-uncertainty-reasons={doubt.cause}>
+        <Typography variant="body2" sx={{ fontSize: 12.5, color: 'var(--studio-text)' }}>
+            <strong>{clockLabelOf(uncertainty.pick_index, table_rows).full}.</strong> {doubt.explanation}
+        </Typography>
+        <Box component="ul" sx={{ m: 0, mt: 0.45, pl: 2.25, display: 'grid', gap: 0.25, fontSize: 12, color: 'var(--studio-detail)' }}>
+            {uncertainty.price_uncertain && uncertainty.turning_rivals.map(reversal => {
+                const rival = clockLabelOf(reversal.rival_index, table_rows);
+                return (
+                    <Box component="li" key={reversal.rival_index} data-uncertainty-reason="price">
+                        {formatReversalSentence(reversal, rival.full)}
+                    </Box>
+                );
+            })}
+            {uncertainty.unpriced_differences.length > 0 && (
+                <Box component="li" data-uncertainty-reason="unpriced">
+                    Unpriced differences against {uncertainty.unpriced_comparison_index !== null ? clockLabelOf(uncertainty.unpriced_comparison_index, table_rows).full : 'the compared clock'}:{' '}
+                    {uncertainty.unpriced_differences.map((item, idx) => {
+                        const decimals = unpricedDecimalsFor(item.pick_count, item.compared_count);
+                        const diff = formatUnpricedDiff(item.pick_count - item.compared_count, item.id, item.unit, decimals);
+                        const same_text = formatCount(item.pick_count, item.id, item.unit, decimals) === formatCount(item.compared_count, item.id, item.unit, decimals);
+                        return (
+                            <span key={item.id}>
+                                {idx > 0 ? ', ' : ''}
+                                <strong>{item.label}</strong> ({formatCount(item.pick_count, item.id, item.unit, decimals)} vs {formatCount(item.compared_count, item.id, item.unit, decimals)}
+                                {same_text && diff.text !== 'same' ? `, diff ${diff.text}` : ''})
+                            </span>
+                        );
+                    })}
+                    .
+                </Box>
+            )}
+        </Box>
+    </Box>;
+}
+
 interface CostSectionProps {
     /** No line to unfold: the children stand there as they are */
     expanded: boolean;
-    summary: string;
+    summary: ReactNode;
     open: boolean;
     onToggle(open: boolean): void;
     divided?: boolean;
@@ -330,10 +371,8 @@ export function PrismCostDetails({
     const ref_estimate = ref?.clock.prism_estimate ?? null;
     const source_estimate = a_estimate ?? ref_estimate;
     const both_estimated = a_estimate !== null && ref_estimate !== null;
-    const show_doubt = uncertainty !== null && uncertainty.uncertain && uncertainty.pick_index === selected_index;
-    const has_price = show_doubt && uncertainty.price_uncertain;
-    const has_unpriced = show_doubt && uncertainty.unpriced_differences.length > 0;
-    const doubt_cause = has_price && has_unpriced ? 'both' : has_price ? 'prices' : 'unpriced';
+    const doubt = prismUncertaintyDisplayOf(uncertainty, selected_index)
+        ?? (compared && compared_index != null ? prismUncertaintyDisplayOf(uncertainty, compared_index) : null);
     const max_part_ns = source_estimate ? Math.max(0, ...source_estimate.parts.map(part => part.ns_per_tick)) : 0;
 
     // only a part with a scroll area of its own needs a stop of the Tab key
@@ -342,64 +381,6 @@ export function PrismCostDetails({
     return (
         <Box data-prism-details={expanded ? 'expanded' : ''} sx={{ display: 'grid', gridTemplateColumns: expanded ? 'minmax(0, 1fr)' : undefined, gap: expanded ? 1 : 0.5, mb: expanded ? 0 : 0.65, flexShrink: 0 }}>
             {expanded && <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 700, color: 'var(--studio-title)' }}>Estimated cost</Typography>}
-            {show_doubt && (
-                <Box
-                    role="note"
-                    aria-label="Why Prism marks this pick uncertain"
-                    data-prism-uncertainty-reasons={doubt_cause}
-                    data-prism-scroll-region=""
-                    tabIndex={scroll_tab_stop}
-                    sx={theme => ({
-                        px: 1.25,
-                        py: 0.65,
-                        borderRadius: '6px',
-                        border: '1px solid color-mix(in srgb, var(--studio-warning) 42%, transparent)',
-                        borderLeft: '3px solid var(--studio-warning)',
-                        bgcolor: 'color-mix(in srgb, var(--studio-warning) 9%, transparent)',
-                        ...(!expanded && { maxHeight: 'min(18vh, 130px)', overflowY: 'auto', overscrollBehavior: 'contain' }),
-                        ...SCROLL_REGION_FOCUS_SX,
-                        [theme.breakpoints.down('md')]: { maxHeight: 'none', overflowY: 'visible' },
-                    })}
-                >
-                    <Typography variant="body2" sx={{ fontSize: 12.5, color: 'var(--studio-text)' }}>
-                        <Box component="strong" sx={{ color: 'var(--studio-warning)' }}>Uncertain pick.</Box>{' '}
-                        {has_price && has_unpriced
-                            ? 'Both alternative price readings and differing unpriced work could change the order.'
-                            : has_price
-                                ? 'Alternative price readings could put another clock first.'
-                                : 'This pick differs in work that Prism does not price.'}
-                    </Typography>
-                    <Box component="ul" sx={{ m: 0, mt: 0.45, pl: 2.25, display: 'grid', gap: 0.25, fontSize: 12, color: 'var(--studio-detail)' }}>
-                        {has_price && uncertainty.turning_rivals.map(reversal => {
-                            const rival = clockLabelOf(reversal.rival_index, table_rows);
-                            return (
-                                <Box component="li" key={reversal.rival_index} data-uncertainty-reason="price">
-                                    {formatReversalSentence(reversal, rival.full)}
-                                </Box>
-                            );
-                        })}
-                        {has_unpriced && (
-                            <Box component="li" data-uncertainty-reason="unpriced">
-                                Unpriced differences against {uncertainty.unpriced_comparison_index !== null ? clockLabelOf(uncertainty.unpriced_comparison_index, table_rows).full : 'the compared clock'}:{' '}
-                                {uncertainty.unpriced_differences.map((item, idx) => {
-                                    const decimals = unpricedDecimalsFor(item.pick_count, item.compared_count);
-                                    const diff = formatUnpricedDiff(item.pick_count - item.compared_count, item.id, item.unit, decimals);
-                                    const same_text = formatCount(item.pick_count, item.id, item.unit, decimals) === formatCount(item.compared_count, item.id, item.unit, decimals);
-                                    return (
-                                        <span key={item.id}>
-                                            {idx > 0 ? ', ' : ''}
-                                            <strong>{item.label}</strong> ({formatCount(item.pick_count, item.id, item.unit, decimals)} vs {formatCount(item.compared_count, item.id, item.unit, decimals)}
-                                            {same_text && diff.text !== 'same' ? `, diff ${diff.text}` : ''})
-                                        </span>
-                                    );
-                                })}
-                                .
-                            </Box>
-                        )}
-                    </Box>
-                </Box>
-            )}
-
             <Box
                 data-prism-disclosures=""
                 sx={theme => ({
@@ -416,7 +397,12 @@ export function PrismCostDetails({
             >
                 <CostSection
                     expanded={expanded}
-                    summary="Estimated cost"
+                    summary={<>
+                        Estimated cost
+                        {doubt && <Box component="span" sx={{ ml: 0.75, fontSize: 12, fontWeight: 500, color: 'var(--studio-secondary)' }}>
+                            {' '}Top pick uncertain
+                        </Box>}
+                    </>}
                     open={cost_open}
                     onToggle={setCostOpen}
                     data-prism-cost-disclosure=""
@@ -434,6 +420,7 @@ export function PrismCostDetails({
                             ...SCROLL_REGION_FOCUS_SX,
                         }}
                     >
+                        {doubt && uncertainty && <PrismReasons uncertainty={uncertainty} doubt={doubt} table_rows={table_rows} />}
                         {source_estimate === null ? (
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
                                 <Box component="span" data-cost-badge="missing" sx={BADGE_TONE.missing}>Missing estimate</Box>
