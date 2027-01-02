@@ -35,6 +35,7 @@ import { speedsOf, type BeaconReach, type SpeedData, type SpeedResult } from './
 import type { LaneDrops } from './shared-lanes';
 import { splitterFeedsOf } from './splitter-feeds';
 import { throttlesOf } from './throttles';
+import { unsourcedChestsOf } from './unsourced-chests';
 import { withSlotsBehindRedBarBlocked } from './wagon-red-bar';
 import { tileOf, type BuildWorld, type Point } from './world';
 import { walkOutputLines } from './output-walk';
@@ -384,7 +385,7 @@ export function assemble(
             const infinity = ofKind(e, "chest")?.infinity;
             const filters = (infinity?.filters ?? []).flatMap(f => {
                 const key = decodedItemRef(f.item, f.quality);
-                return key === undefined ? [] : [{ item_name: key, request_count: f.count ?? 0 }];
+                return key === undefined ? [] : [{ item_name: key, request_count: f.mode === "at-most" ? 0 : (f.count ?? 0) }];
             }).sort((a, b) => compareItems(a.item_name, b.item_name));
             return { type: "infinity-chest", id: c.id, item_filter: filters, remove_unfiltered_items: infinity?.remove_unfiltered_items === true, position: position(e) } as ChestConfig;
         }
@@ -727,6 +728,7 @@ export function assemble(
         ...(missing_circuit_recipes.length > 0 && { missing_circuit_recipes }),
         ...(flows.requester_blockers.length > 0 && { requester_blockers: flows.requester_blockers }),
         ...siloBlockersOf(listed_rows, kept_chests, entity_of, data, flows_data),
+        ...unsourcedChestsOf({ world, geometry, entity_of, flows, flows_data, inserter_filters, chest_overrides: inputs.chest_overrides, omitted_supplies, omitted_supply_chests, stated_empty_lines, line_of_piece, left_out_inserters: ids.left_out_inserters, held_inserters, not_clocked, quality_module_owners: speeds.quality_module_owners, data }),
         machines: fluid_machine_layout.size > 0 || unsupported_fuels.size > 0
             ? listed.machines.map(machine => ({ ...machine, ...fluid_machine_layout.get(machine.id), ...(unsupported_fuels.has(machine.id) && { fuel: unsupported_fuels.get(machine.id) }) })) : listed.machines,
         drills: listed.drills?.configs ?? [],

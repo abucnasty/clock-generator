@@ -1115,9 +1115,26 @@ describe("a belt pickup into a chest", () => {
                 { name: "the chest's item is permitted", lanes: [lane, lane], filters: [itemRef("copper-plate")] },
                 { name: "only the other lane is excluded", lanes: [lane, copper], filters: [itemRef("copper-plate")] },
                 { name: "the blacklist is empty", lanes: [lane, lane], filters: [] },
-                { name: "both lanes are blank", lanes: [empty_lane, empty_lane], filters: [itemRef("iron-plate")] },
+                { name: "both lanes are blank", lanes: [empty_lane, empty_lane], filters: [itemRef("copper-plate")] },
             ])("admits the pickup when $name", ({ lanes, filters }) => {
                 expect(() => assertInsertersInScope(offFilterMode(throughChest(steel48, { lanes, filters }), "blacklist"))).not.toThrow();
+            });
+
+            it("refuses a blank-lane feeder whose blacklist excludes the chest's item by the container rule, not as BeltPickupSinkError", () => {
+                const config = offFilterMode(throughChest(steel48, { lanes: [empty_lane, empty_lane], filters: [itemRef("iron-plate")] }), "blacklist");
+                const thrown = throwsOf(() => assertInsertersInScope(config));
+                expect(thrown).not.toBeInstanceOf(BeltPickupSinkError);
+                expect(thrown).toBeInstanceOf(Error);
+                if (thrown instanceof Error) {
+                    expect(thrown.message).toBe(
+                        "Chest 1 is emptied, and its item setting accepts nothing that is brought. Change its item or what fills it, or remove the inserter that empties it.",
+                    );
+                }
+            });
+
+            it("keeps BeltPickupSinkError ahead of the unsimulated belt item message when a whitelist misses every lane", () => {
+                const config = throughChest(steel48, { lanes: [lane, lane], filters: [itemRef("copper-plate")] });
+                expect(throwsOf(() => assertInsertersInScope(config))).toBeInstanceOf(BeltPickupSinkError);
             });
 
             it("admits a blacklisted pickup into an unused chest", () => {

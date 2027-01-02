@@ -51,6 +51,7 @@ export interface InfinityStockRow {
     row: number;
     item: ItemRef;
     count: number;
+    mode?: string;
 }
 
 /** One infinity filter row whose stored name or quality is not recognized by the engine and is ignored. */
@@ -260,7 +261,7 @@ export function chestInfinityRowsOf(build: LayoutBuild, entity_number: number): 
             });
             return;
         }
-        rows.push({ row, item: decoded, count: entry.count ?? 0 });
+        rows.push({ row, item: decoded, count: entry.count ?? 0, ...(typeof entry.mode === 'string' && { mode: entry.mode }) });
     });
     return { rows, ignored, remove_unfiltered_items: held?.remove_unfiltered_items === true };
 }
