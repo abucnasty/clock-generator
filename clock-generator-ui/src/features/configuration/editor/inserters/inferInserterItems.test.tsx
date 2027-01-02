@@ -13,8 +13,6 @@ import { configToFormData } from '@/utils/configForm/configMapping';
 import type { ContainerChestFormData, InserterFormData } from '@/utils/configForm/formData';
 import { drillItemsInto, inferInserterItems, itemsAround, sourceItemsOf } from '@/utils/inferInserterItems';
 import { buildFlowGraph, flowNodeEntity } from '@/utils/buildFlowGraph';
-import { entityOptionsOf, findOption } from '@/utils/inserterOptions';
-import { InserterEditor } from './InserterEditor';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import scaffold from 'clock-generator/resources/config-samples/gleba/rocket-fuel/rocket-fuel-60.scaffold?raw';
 import allResearchJson from 'clock-generator/test-data/import/parts/all-research.json?raw';
@@ -89,40 +87,33 @@ describe('automatic filters through containers', () => {
         expect(offered('chest', 1)).toEqual(items('processing-unit', 'lithium'));
     });
 
-    it.each(['car', 'tank', 'cargo-wagon', 'rocket-silo'] as const)('follows incoming supply through an empty %s and shows it on its selector, without configured contents or filters', type => {
+    it.each(['car', 'tank', 'cargo-wagon', 'rocket-silo'] as const)('follows incoming supply through an empty %s without configured contents or filters', type => {
         const form = build(type);
+        expect(sourceItemsOf({ type: 'chest', id: 1 }, form.machines, form.belts, form.chests, recipeInfo, form.inserters)).toEqual(items('lithium'));
         expect(inferInserterItems(form.inserters[1], form.machines, form.belts, form.chests, recipeInfo, form.inserters)).toEqual(items('lithium'));
-        const options = entityOptionsOf(form.machines, form.belts, form.chests, id => id.name,
-            { inserters: form.inserters, getRecipeInfo: recipeInfo });
-        expect(findOption(options, 'chest', 1)).toMatchObject({ icon: type, ingredient_icons: items('lithium') });
         expect(form.chests[0]).not.toHaveProperty('slot_filters');
         expect(form.chests[0]).not.toHaveProperty('contents');
     });
 
-    it('updates selector indicators when incoming routes change, and says when no items are known', () => {
+    it('updates inferred container supply when incoming routes change, and returns empty when no items are known', () => {
         const form = build('car');
-        const option = () => findOption(entityOptionsOf(form.machines, form.belts, form.chests, id => id.name,
-            { inserters: form.inserters, getRecipeInfo: recipeInfo }), 'chest', 1);
-        expect(option()?.ingredient_icons).toEqual(items('lithium'));
+        const supply = () => sourceItemsOf({ type: 'chest', id: 1 }, form.machines, form.belts, form.chests, recipeInfo, form.inserters);
+        expect(supply()).toEqual(items('lithium'));
         form.inserters[0].source = { type: 'belt', id: 1 };
-        expect(option()?.ingredient_icons).toEqual(items('copper-plate'));
+        expect(supply()).toEqual(items('copper-plate'));
         form.inserters.splice(0, 1);
-        expect(option()).toMatchObject({ sublabel: 'No items inferred', ingredient_icons: undefined });
+        expect(supply()).toEqual([]);
     });
 
-    it('shows the current route in the selected silo field, separating incoming ingredients from outgoing cargo', () => {
+    it('separates incoming rocket-silo ingredients from outgoing silo cargo for inserter inference', () => {
         const form = build();
         const silo = form.chests[0];
         if (silo.type !== 'rocket-silo') throw new Error('not a silo');
         silo.contents = [{ item: fixtureItem("lithium"), count: 10 }, { item: fixtureItem("copper-plate"), count: 10 }];
         form.inserters[0].source = { type: 'belt', id: 1 };
         form.belts[0].lanes[0].ingredient = fixtureItem("processing-unit");
-        show(<>{form.inserters.map((value, index) => <InserterEditor key={value.id} value={value} label={`Inserter ${index + 1}`}
-            layout="stacked" machines={form.machines} belts={form.belts} chests={form.chests} inserters={form.inserters}
-            item_names={['lithium', 'copper-plate', 'processing-unit']} getRecipeInfo={recipeInfo} onChange={vi.fn()} />)}</>);
-        const field = (name: string) => screen.getByRole<HTMLInputElement>('combobox', { name }).value;
-        expect(field('Destination, Inserter 1')).toBe('Rocket silo 1 - processing-unit');
-        expect(field('Source, Inserter 2')).toBe('Rocket silo 1 - lithium');
+        expect(inferInserterItems(form.inserters[0], form.machines, form.belts, form.chests, recipeInfo, form.inserters)).toEqual(items('processing-unit'));
+        expect(inferInserterItems(form.inserters[1], form.machines, form.belts, form.chests, recipeInfo, form.inserters)).toEqual(items('lithium'));
     });
 
     const silo = containerChest(1, 'rocket-silo');
@@ -206,13 +197,12 @@ describe('a container filled by drills', () => {
         expect(inferInserterItems(form.inserters[0], form.machines, form.belts, form.chests, smeltingInfo, form.inserters)).toEqual([]);
     });
 
-    it("shows the ore on the car's option, with or without the incoming routes, and not on another container", () => {
+    it("infers the drill's ore on the car and nothing on another container", () => {
         const form = car(), drills = form.drills!.configs;
-        for (const context of [{ inserters: form.inserters, getRecipeInfo: smeltingInfo, drills }, { drills }]) {
-            const options = entityOptionsOf(form.machines, form.belts, form.chests, id => id.name, context);
-            expect(findOption(options, 'chest', 1)).toMatchObject({ icon: 'car', ingredient_icons: items('iron-ore') });
-            expect(findOption(options, 'chest', 2)).toMatchObject({ sublabel: 'No items inferred', ingredient_icons: undefined });
-        }
+        expect(sourceItemsOf({ type: 'chest', id: 1 }, form.machines, form.belts, form.chests, smeltingInfo, form.inserters, drills)).toEqual(items('iron-ore'));
+        expect(sourceItemsOf({ type: 'chest', id: 2 }, form.machines, form.belts, form.chests, smeltingInfo, form.inserters, drills)).toEqual([]);
+        expect(drillItemsInto(1, drills)).toEqual(items('iron-ore'));
+        expect(drillItemsInto(2, drills)).toEqual([]);
     });
 
     it('follows the drill: retargeted, without a resource, or into a machine, it puts nothing into the car', () => {

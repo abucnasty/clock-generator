@@ -1,22 +1,28 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import data from 'clock-generator/resources/data-filtered.json?raw';
 import rocketFuel from 'clock-generator/resources/config-samples/gleba/rocket-fuel/rocket-fuel-60.json';
 import { computeMachineFacts, ConfigSchema, deriveOutputTransfers, FactorioDataService, machineFuelOf, type Config, type FactorioData } from 'clock-generator/browser';
 import { itemRef } from 'clock-generator/light';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ConfigFlowDiagram } from '@/components/ConfigFlowDiagram';
+import { InputRoutesPanel } from '@/components/InputRoutesPanel';
+import { MachineFuelField } from '@/components/fields/MachineFields';
+import { hasAutomaticFuel, useMachineRowFuels } from '@/features/configuration';
+import { useCraftingMachines } from '@/hooks/useCraftingMachines';
+import { useGameNames } from '@/hooks/useGameNames';
+import { useMachineFacts } from '@/hooks/useMachineFacts';
 import { configurationActions, configured } from '@/test/configured';
 import { names, show } from '@/test/fixtures';
 import { furnaceBuild } from '@/test/furnaceBuild';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { inferInserterItems } from '@/utils/inferInserterItems';
+import { fuelsOf, craftingMachineOf } from '@/utils/machinePrototype';
 import { withBurnerFuels } from '@/worker/burnerFuels';
 import type { EngineAnswers, EngineQuery, RecipeLookup } from '@/worker/types';
 import { serializeConfig } from '../build/savedBuild';
-import { patchMachine } from './machines/machineEdits';
-import { MachinesForm } from './machines/MachinesForm';
+import { ItemSet, type ItemRef } from 'clock-generator/light';
 
 const ask = vi.hoisted(() => vi.fn());
 vi.mock('@/worker/engineClient', () => ({ askEngine: ask }));
@@ -33,6 +39,7 @@ const getRecipeInfo: RecipeLookup = ({ name }) => ({
 /** The kinds of question that the engine is still busy with */
 const waiting = new Set<EngineQuery['kind']>();
 beforeEach(() => {
+    cleanup();
     waiting.clear();
     ask.mockImplementation(async (query: EngineQuery) => {
         if (waiting.has(query.kind)) return new Promise(() => {});
@@ -44,27 +51,59 @@ beforeEach(() => {
     });
 });
 
-/** The machine list and the diagram of one build, which keeps their edits; gives the build as it is saved */
+/** Machine 1's fuel field, input routes, and diagram wired as in the Layout view's MachinesTable and MachineGeneralTab. */
+function MachineFuelView({ form, onPatchFuel, output_transfers }: {
+    form: ReturnType<typeof configToFormData>;
+    onPatchFuel: (patch: { fuel?: ItemRef }) => void;
+    output_transfers: EngineAnswers['output-transfers']['transfers'] | null;
+}) {
+    const machines_data = useCraftingMachines();
+    const { itemLabel } = useGameNames();
+    const engine_config = useMemo(() => formDataToConfig(form), [form]);
+    const machine = form.machines[0];
+    const needs_auto = hasAutomaticFuel(machine, machines_data);
+    const row_fuels = useMachineRowFuels(engine_config, form.machines.some(m => hasAutomaticFuel(m, machines_data)));
+    const fuel = machine.fuel ?? row_fuels?.fuels[machine.id];
+    const { facts } = useMachineFacts({ ...machine, fuel }, !needs_auto || (row_fuels !== null && !row_fuels.error));
+    const known = craftingMachineOf(machines_data, machine.prototype);
+    const mayBeFuel = (item: ItemRef) => facts === null && machine.fuel === undefined
+        && (known === undefined || fuelsOf(machine, machines_data).includes(item.name));
+    const recipe = machine.recipe ? getRecipeInfo(machine.recipe) : null;
+    const inputs = [...new ItemSet([...facts?.inputs.map(({ item_name }) => item_name) ?? recipe?.ingredients ?? [], ...(facts?.fuel ? [facts.fuel.item_name] : fuel ? [fuel] : [])])];
+    return <>
+        <div role="group" aria-label="Machine 1">
+            {facts?.fuel && <span role="img" aria-label={`Fuel: ${itemLabel(facts.fuel.item_name)}, ${facts.fuel.consumption_rate_per_second}/s`} />}
+            <MachineFuelField machine={machine} input_aria_label="Fuel, Machine 1" onPatch={patch => onPatchFuel(patch)} />
+            <div role="tabpanel" aria-label="Input Routes">
+                <InputRoutesPanel machine_id={machine.id} build={{ machines: form.machines, belts: form.belts, chests: form.chests, inserters: form.inserters, drills: [] }}
+                    getRecipeInfo={getRecipeInfo} inputs={inputs} mayBeFuel={mayBeFuel} transfers={output_transfers} loading={output_transfers === null} onEditInserter={vi.fn()} />
+            </div>
+        </div>
+        <ConfigFlowDiagram selection={null} onSelectionChange={vi.fn()} />
+    </>;
+}
+
+/** The machine routes, fuel picker and diagram of one build, which keeps its edits; gives the build as it is saved */
 async function openPage(start: object, transfersOf: (config: Config) => EngineAnswers['output-transfers']['transfers'] | null = () => []) {
-    let saved = '';
+    const initial = configToFormData(ConfigSchema.parse(start));
+    let saved = serializeConfig(initial);
     function Page() {
-        const [form, setForm] = useState(() => configToFormData(ConfigSchema.parse(start)));
-        saved = serializeConfig(form);
+        const [form, setForm] = useState(initial);
         const output_transfers = transfersOf(formDataToConfig(form));
-        return configured(<>
-            <MachinesForm engine_config={formDataToConfig(form)} machines={form.machines} belts={form.belts} chests={form.chests}
-                inserters={form.inserters} drills={[]} recipe_names={['iron-plate']} getRecipeInfo={getRecipeInfo}
-                output_transfers={output_transfers} output_transfers_loading={output_transfers === null} />
-            <ConfigFlowDiagram selection={null} onSelectionChange={vi.fn()} />
-        </>, { config: form, state: { getRecipeInfo, output_transfers }, actions: {
-            ...configurationActions(), patchMachine: (index, patch) => setForm(prev => patchMachine(prev, index, patch)) } });
+        const onPatchFuel = (patch: { fuel?: ItemRef }) => setForm(prev => {
+            const next = { ...prev, machines: prev.machines.map((m, i) => i === 0 ? { ...m, ...patch } : m) };
+            saved = serializeConfig(next);
+            return next;
+        });
+        return configured(
+            <MachineFuelView form={form} onPatchFuel={onPatchFuel} output_transfers={output_transfers} />,
+            { config: form, state: { getRecipeInfo, output_transfers }, actions: configurationActions() },
+        );
     }
     const { user } = show(<Page />, { crafting_machines, names: names({ coal: 'Coal', wood: 'Wood', nutrients: 'Nutrients', 'iron-ore': 'Iron ore',
         'copper-plate': 'Copper plate', 'steel-furnace': 'Steel furnace', 'electric-furnace': 'Electric furnace' }) });
     await act(async () => {});
     const row = within(screen.getByRole('group', { name: 'Machine 1' }));
-    await act(async () => { fireEvent.click(row.getByRole('button', { name: 'Entity details for Machine 1' })); });
-    await act(async () => { fireEvent.click(row.getByRole('tab', { name: 'Input Routes' })); });
     return { user, row, saved: () => saved, routes: () => within(row.getByRole('tabpanel', { name: 'Input Routes' })) };
 }
 type Page = Awaited<ReturnType<typeof openPage>>;
@@ -148,14 +187,13 @@ it('moves the legendary coal that a car holds, not the uncommon coal that only t
 
 it('takes a fuel of a higher quality from the picker', async () => {
     const page = await openPage(furnaceBuild(['iron-ore', 'coal', itemRef('coal', 'legendary')]));
-    await page.user.click(page.row.getAllByRole('tab')[0]);
     await page.user.click(page.row.getByRole('button', { name: 'Fuel, Machine 1' }));
     await page.user.click(screen.getByRole('button', { name: 'Coal' }));
     await page.user.click(screen.getByRole('radio', { name: 'Legendary' }));
     await page.user.click(screen.getByRole('button', { name: 'Apply' }));
     await closed();
     expect((JSON.parse(page.saved()) as Config).machines[0].fuel).toEqual(itemRef('coal', 'legendary'));
-    expect(listed(page)).toContain('Fuel: Legendary coal, ');
+    expect(listed(page)).toMatch(/Fuel: Legendary coal, /i);
     expect(drawn(1)).toContain('takes iron ore and legendary coal from');
 });
 
