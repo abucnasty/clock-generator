@@ -339,7 +339,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
             </Typography>}
 
             {/* Status and rate on left, wakeups and signals on right */}
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.5, mt: compact ? 0.2 : 0.35, minWidth: 0 }} data-rail-facts="">
+            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5, mt: compact ? 0.2 : 0.35, minWidth: 0, '& > :last-child': { ml: 'auto' } }} data-rail-facts="">
                 <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.4, minWidth: 0, '& svg': { fontSize: 13.5 } }}>
                     {status.kind !== 'stable' && <>
                         <ClockStatusMark kind={status.kind} />
