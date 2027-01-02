@@ -351,7 +351,6 @@ export function flowsOf(
     const outlet_of = new Map(read_lines.map(line => [line.first, inputs.settled_outlets?.get(line.first) ?? mergedOutlet(world, line)]));
     const machineFuels = (entity_number: number, machine_name: string): readonly ItemRef[] =>
         effectiveBurnerFuels(listOf(own(data.crafting_machines, machine_name)?.burner_fuels), inputs.machine_fuels?.[entity_number]);
-    const hasStatedFuel = (entity_number: number): boolean => inputs.machine_fuels?.[entity_number] !== undefined;
 
     const line_takers = new Map<number, Inserter[]>();
     const fuel_takers = new Map<number, { piece: number; fuels: ItemRef[] }[]>();
@@ -430,7 +429,7 @@ export function flowsOf(
         whitelist, lets, infinityFilters, slotFilters, hasStatedContents, statedContents, blueprint_recipes, categoriesOf,
         furnaceRecipes, smelters, inserters, wired_arms, incoming, drill_rules, recyclers,
         requester_stock, requesterPickup, line_of_piece, read_lines, outlet_of,
-        drop_basis, line_takers, fuel_takers, machineFuels, hasStatedFuel, walkLane, outside_paths, unproven_lanes, may_settle: inputs.settled_lanes,
+        drop_basis, line_takers, fuel_takers, machineFuels, walkLane, outside_paths, unproven_lanes, may_settle: inputs.settled_lanes,
         silo_takers, wired_reach, wired_reach_other, belt_chests, belt_chest_set,
         fillsChest, dropPieces, smeltsTo, couldMake, downstream: downstreamOf(world, inserters, recyclers, walkLane),
     };

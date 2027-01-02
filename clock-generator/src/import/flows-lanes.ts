@@ -120,7 +120,6 @@ export interface FlowsSolveContext {
     line_takers: ReadonlyMap<number, FlowInserter[]>;
     fuel_takers: ReadonlyMap<number, { piece: number; fuels: ItemRef[] }[]>;
     machineFuels: (entity_number: number, machine_name: string) => readonly ItemRef[];
-    hasStatedFuel: (entity_number: number) => boolean;
     /** Follows a lane downstream: to both outputs of a splitter, or with an item only to those that the splitter's filter lets it to */
     walkLane: (piece: BeltPiece, lane: number, seen: Set<string>, visit: (key: string, piece: BeltPiece) => void | false, item?: ItemRef) => void;
     outside_paths: ReadonlySet<string>;

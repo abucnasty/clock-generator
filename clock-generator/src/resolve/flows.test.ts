@@ -442,8 +442,8 @@ describe("stated burner fuels count in the flows without proving supply", () => 
         expect(with_coal_lane1.build.belts.find(b => b.id === with_coal_lane1.numbers.belts[30])?.lanes[1].ingredient).toEqual(IRON);
         expect(validateInserterCoverage(configOf(with_coal_lane1)).filter(issue => issue.is_fuel)).toEqual([]);
 
-        // Without any fuel statement, a furnace fed both iron-ore and coal by chests stays unresolved (unchanged unstated behavior),
-        // resolves when fuel: coal is stated, and returns to unresolved when fuel is cleared.
+        // A furnace that chests feed iron ore and coal takes its recipe from the ore alone: the coal is no second input,
+        // before the fuel is stated, while it is stated and after it is cleared.
         const unstated_chests = storedOf([
             at(1, "stone-furnace", 5, 3),
             at(2, "infinity-chest", 1.5, -1.5, { infinity_settings: { filters: [{ index: 1, name: "iron-ore", quality: "normal", count: 50, mode: "exactly" }] } }),
@@ -456,14 +456,16 @@ describe("stated burner fuels count in the flows without proving supply", () => 
             ...belts(30, 3, 4.5, 5.5),
         ], { setpoint: { item: IRON, copies: 1 } });
         const unstated_read = readOf(unstated_chests);
-        expect(unstated_read.build.machines).toEqual([]);
-        expect(unstated_read.questions.map(q => q.key)).toEqual(["lane-item:30:1", "lane-item:30:2"]);
+        expect(unstated_read.build.machines[0].recipe).toEqual(recipeRef("iron-plate"));
+        expect(unstated_read.questions).toEqual([]);
         const stated_chests = edit(unstated_chests, setEntityAdditions([1], { fuel: COAL }));
         const stated_chests_read = readOf(stated_chests);
         expect(stated_chests_read.build.machines[0].recipe).toEqual(recipeRef("iron-plate"));
         expect(stated_chests_read.questions).toEqual([]);
         expect(stated_chests_read.status).toBe("ready");
-        expect(readOf(edit(stated_chests, setEntityAdditions([1], { fuel: undefined }))).build.machines).toEqual([]);
+        const cleared_read = readOf(edit(stated_chests, setEntityAdditions([1], { fuel: undefined })));
+        expect(cleared_read.build.machines[0].recipe).toEqual(recipeRef("iron-plate"));
+        expect(cleared_read.questions).toEqual([]);
     });
 });
 

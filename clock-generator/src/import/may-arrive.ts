@@ -1,7 +1,6 @@
 import { ItemMap, ItemSet, type ItemRef } from '../data/item-ref';
-import { canBurnFuel } from './burner-fuels';
 import { pushTo } from '../common/group-by';
-import { PHYSICAL_LANES, laneKey, listOf, own } from './flows-helpers';
+import { PHYSICAL_LANES, laneKey } from './flows-helpers';
 import type { FlowInserter, FlowsSolveContext } from './flows-lanes';
 
 /** What one run of the fixed point knows when it asks. */
@@ -49,11 +48,9 @@ function onDemand<T extends object>(make: () => T): () => T {
     return () => (made ??= make());
 }
 
-/** Whether an item offered to a furnace counts as its input: it can smelt it, or may burn it as no fuel is stated */
-export function countsForFurnace({ world, data, furnaceRecipes, hasStatedFuel }: FlowsSolveContext, n: number, item: ItemRef): boolean {
-    const { name } = world.entity(n)!;
-    return furnaceRecipes(name, item).length > 0
-        || (!hasStatedFuel(n) && canBurnFuel(listOf(own(data.crafting_machines, name)?.burner_fuels), item));
+/** Whether an item offered to a furnace counts as its input: a recipe of the furnace takes it. One that it could only burn does not count. */
+export function countsForFurnace({ world, furnaceRecipes }: FlowsSolveContext, n: number, item: ItemRef): boolean {
+    return furnaceRecipes(world.entity(n)!.name, item).length > 0;
 }
 
 /**

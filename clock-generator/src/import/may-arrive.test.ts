@@ -638,6 +638,26 @@ function heldBackBesideKnownDrop(second_ore: string, ids: readonly number[]): Ra
     ];
 }
 
+/** A burner furnace on a belt with iron ore on one lane and coal on the other, put there directly or over a steel chest. */
+function burnerFurnaceOnBelt(furnace: string, ore: boolean, coal: "directly" | "over a chest" | "none", ids: readonly number[]): RawEntity[] {
+    const [takes, ore_in, coal_in, chest_in] = ids;
+    return [
+        ...[0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5].map((x, i) => at(20 + i, "turbo-transport-belt", x, 1.5, { direction: 4 })),
+        ...(ore ? [infChest(1, 1.5, -0.5, ["iron-ore"]), at(ore_in, "stack-inserter", 1.5, 0.5, SOUTH)] : []),
+        ...(coal === "none" ? [] : [at(coal_in, "stack-inserter", 3.5, 2.5, NORTH)]),
+        ...(coal === "directly" ? [infChest(3, 3.5, 3.5, ["coal"])] : []),
+        ...(coal === "over a chest" ? [
+            at(3, "steel-chest", 3.5, 3.5),
+            at(chest_in, "stack-inserter", 3.5, 4.5, NORTH),
+            infChest(5, 3.5, 5.5, ["coal"]),
+        ] : []),
+        at(takes, "stack-inserter", 6.5, 2.5, SOUTH),
+        at(40, furnace, 7, 4),
+        at(41, "stack-inserter", 6.5, 5.5, SOUTH),
+        infChest(42, 6.5, 6.5, [], true),
+    ];
+}
+
 describe("may-arrive guards on early import decisions", () => {
     interface OrderCase {
         name: string;
@@ -1097,6 +1117,29 @@ describe("may-arrive guards on early import decisions", () => {
             const lanes = importOf(heldBackBesideKnownDrop(second_ore, ids)).questions.filter(q => q.key === "lane-item:21:2");
             expect(lanes.map(q => q.candidates), ids.join()).toEqual([["copper-plate", "iron-ore", "iron-plate"].map(name => itemRef(name))]);
         }
+    });
+
+    describe.each(["stone-furnace", "steel-furnace"])("fuel that is not stated, for a %s", furnace => {
+        it.each(["directly", "over a chest"] as const)("takes the recipe from the ore beside coal that comes to the belt %s", coal => {
+            for (const ids of permute([2, 4, 6, 8])) {
+                const build = importOf(burnerFurnaceOnBelt(furnace, true, coal, ids));
+                expect(recipesOf(build), ids.join()).toEqual(["iron-plate"]);
+                expect(build.questions, ids.join()).toEqual([]);
+                checkPasses(build, "iron-plate", 0.1);
+            }
+        });
+
+        it.each(["directly", "over a chest"] as const)("gives no recipe where only coal comes to the belt %s", coal => {
+            for (const ids of permute([2, 4, 6, 8])) expect(recipesOf(importOf(burnerFurnaceOnBelt(furnace, false, coal, ids))), ids.join()).toEqual([]);
+        });
+
+        it("leaves it to Check to say that no fuel comes", () => {
+            for (const ids of permute([2, 4])) {
+                const build = importOf(burnerFurnaceOnBelt(furnace, true, "none", ids));
+                expect(recipesOf(build), ids.join()).toEqual(["iron-plate"]);
+                expect(() => checkPasses(build, "iron-plate", 0.1), ids.join()).toThrow(/missing input inserter for 'wood'/);
+            }
+        });
     });
 
     it("decides furnaces by their output at once, whatever their numbers", () => {

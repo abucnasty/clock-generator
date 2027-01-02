@@ -111,7 +111,7 @@ export function solveFlows(
         if (d.target === null || !ore) continue;
         const n = d.target.entity_number;
         if (protoOf(n) === "furnace") {
-            if (furnaceRecipes(world.entity(n)!.name, ore.item).length > 0) drilled.set(n, new ItemSet([...(drilled.get(n) ?? []), ore.item]));
+            if (countsForFurnace(ctx, n, ore.item)) drilled.set(n, new ItemSet([...(drilled.get(n) ?? []), ore.item]));
         }
         else if (d.target.kind === "chest" && !requester_stock.has(n)) grow(chestSet(n), [ore.item]);
     }
@@ -404,14 +404,10 @@ export function solveFlows(
     const decideByInput = () => {
         const inputs: [number, Found][] = [];
         for (const [n, offered] of offers()) {
-            const { name } = world.entity(n)!;
-            const ores = drilled.get(n);
-            // the fuel of a furnace that a drill feeds is no second input
-            const inputsOf = (items: ItemSet) => ores === undefined ? [...items] : [...items].filter(x => furnaceRecipes(name, x).length > 0);
-            const [item, second] = inputsOf(offered);
-            const fits = item === undefined || second !== undefined ? [] : furnaceRecipes(name, item);
-            if (fits.length !== 1 || inputsOf(may().atFurnace(n)).length !== 1) continue;
-            inputs.push([n, { how: ores?.has(item) ? "ore" : "input", recipe: fits[0], via: item, ...(item.quality !== "normal" && { quality: item.quality }) }]);
+            const [item, second] = offered;
+            const fits = second !== undefined ? [] : furnaceRecipes(world.entity(n)!.name, item);
+            if (fits.length !== 1 || may().atFurnace(n).size !== 1) continue;
+            inputs.push([n, { how: drilled.get(n)?.has(item) ? "ore" : "input", recipe: fits[0], via: item, ...(item.quality !== "normal" && { quality: item.quality }) }]);
         }
         for (const [n, found] of inputs) { recipe.set(n, found); changes += 1; }
     };
