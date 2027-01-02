@@ -11,7 +11,7 @@ import { MessageProvider } from '@/components/Messages';
 import type * as Configuration from '@/features/configuration';
 import { circuitsRemovedText } from '@/utils/blueprintPaste';
 import { layoutForm } from '@/utils/configForm/layoutForm';
-import { FLUID_SETPOINT_CAPTION, MODELED_FLUID_SETPOINT_CAPTION, targetRowCaption } from '@/utils/pasteTarget';
+import { FLUID_SETPOINT_CAPTION, MODELED_FLUID_SETPOINT_CAPTION } from '@/utils/pasteTarget';
 import { EDITOR_PARTS, useEditor, type Editor, type EditorPart } from '@/features/layout-editor';
 import { pageWidth } from '@/test/fixtures';
 import { planAdmission } from '@/test/planAdmission';
@@ -96,6 +96,28 @@ function wiredLoaderBlueprint(): string {
                 at(20, 'constant-combinator', 4.5, 6.5),
             ],
             wires: [[60, 1, 20, 1]],
+        },
+    } as unknown as Parameters<typeof engine.encodeBlueprintFileBrowser>[0]);
+}
+
+/** Raw blueprint string where four legendary copper-cable machines exceed a single yellow output belt (belt-limited suggestion). */
+function beltLimitedBlueprint(): string {
+    const machines = [0, 1, 2, 3].flatMap(index => {
+        const x = 1.5 + index * 4;
+        const base = 100 + index * 10;
+        return [
+            at(base + 1, 'assembling-machine-3', x, 1.5, { recipe: 'copper-cable', quality: 'legendary' }),
+            sourceChest(base + 2, x, -1.5, 'copper-plate'),
+            at(base + 3, 'stack-inserter', x, -0.5, { direction: 0, quality: 'legendary' }),
+            at(base + 4, 'stack-inserter', x, 3.5, { direction: 0, quality: 'legendary' }),
+        ];
+    });
+    const belt = Array.from({ length: 18 }, (_, i) => at(30 + i, 'transport-belt', i + 0.5, 4.5, { direction: 4 }));
+    return engine.encodeBlueprintFileBrowser({
+        blueprint: {
+            item: 'blueprint',
+            version: 562949954076673,
+            entities: [...machines, ...belt],
         },
     } as unknown as Parameters<typeof engine.encodeBlueprintFileBrowser>[0]);
 }
@@ -282,15 +304,18 @@ async function chooseSection(label: RegExp) {
 it('shows removed circuit wires once from a real wired paste and surfaces circuit-set filter checks with a link to the inserter', async () => {
     const { pasted } = await openPastedBlueprint(circuitAndFilterBlueprint());
 
-    // The real layout-paste answer carries circuit:removed once and neutral estimated-maximum wording
+    // The real layout-paste answer carries circuit:removed once and SetpointBar displays the estimated-maximum caption
     expect(circuitsRemovedText(pasted.read.build)).toBe(
         'Circuit wires and combinators were removed. The clock generator builds its own clock circuit.',
     );
-    expect(pasted.suggestion).not.toBeNull();
-    const suggestion_text = targetRowCaption(pasted.suggestion!.source, pasted.suggestion!.belt_limit, pasted.suggestion!.build_limit);
-    expect(suggestion_text).toBe('Estimated maximum output of the machines, rounded down. You can lower the rate in Setpoint.');
-    expect(suggestion_text).not.toContain('imported');
-    expect(suggestion_text).not.toContain('after importing');
+    const caption = await waitFor(() => {
+        const el = document.querySelector('[data-suggested-target-caption]');
+        expect(el).not.toBeNull();
+        return el as HTMLElement;
+    }, SLOW);
+    expect(caption.textContent).toBe('Estimated maximum output of the machines, rounded down. You can lower the rate in Setpoint.');
+    expect(caption.textContent).not.toContain('imported');
+    expect(caption.textContent).not.toContain('after importing');
 
     // Circuit wires and combinators removed appears once in Notes and warnings from the real paste read without "on import"
     const show_notes = inEditor().getByRole('button', { name: /^Show \d+ note/ });
@@ -340,6 +365,30 @@ it('keeps a wired loader circuit-filter note linked to its belt instead of an un
     await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
     expect(document.getElementById('layout-settings')?.textContent).toContain('Belt 1');
     expect(document.getElementById('layout-settings')?.textContent).not.toContain('Inserter 1');
+});
+
+it('shows the belt-limited estimated-maximum caption in Layout view with a link to the limiting belt and hides it after lowering the rate', async () => {
+    const { pasted } = await openPastedBlueprint(beltLimitedBlueprint());
+    expect(pasted.suggestion?.belt_limit).toBeDefined();
+
+    const caption = await waitFor(() => {
+        const el = document.querySelector('[data-suggested-target-caption]');
+        expect(el).not.toBeNull();
+        return el as HTMLElement;
+    }, SLOW);
+    expect(caption.textContent).toContain('Estimated from the machines, lowered to what');
+    expect(caption.textContent).toContain('You can lower the rate in Setpoint.');
+    expect(caption.textContent).not.toContain('imported');
+    expect(caption.textContent).not.toContain('after importing');
+
+    const belt_link = within(caption).getByRole('button', { name: 'Belt 1' });
+    await click(belt_link);
+    await waitFor(() => expect(document.getElementById('layout-settings')).not.toBeNull(), SLOW);
+    expect(document.getElementById('layout-settings')?.textContent).toContain('Belt 1');
+
+    // Lowering the rate below the estimated maximum clears the estimated-maximum caption
+    await act(async () => { page.updateSetpoint!('items_per_second', 1); });
+    await waitFor(() => expect(document.querySelector('[data-suggested-target-caption]')).toBeNull(), SLOW);
 });
 
 it('shows why there is no suggested setpoint from setpoint_refusal and NO_TARGET_NOTE without import wording', async () => {

@@ -114,7 +114,7 @@ export function groundPickupNotesOf(
 }
 
 /** Builds a shared mention table of every entity currently in the build that has a display name */
-function entityMentionsOf(entities: readonly EditorEntity[]): { all: NamedEntity[]; keys: ReadonlySet<string> } {
+export function entityMentionsOf(entities: readonly EditorEntity[]): { all: NamedEntity[]; keys: ReadonlySet<string> } {
     const seen = new Set<string>();
     const names: NamedEntity[] = [];
     for (const entity of entities) {

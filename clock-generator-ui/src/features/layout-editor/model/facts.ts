@@ -152,8 +152,8 @@ export interface BuildFacts {
     product_problem?: ProductProblem | null;
     /** Reason the last read could not suggest a setpoint (e.g. unsupported fluid recipe/output); null when none */
     setpoint_refusal?: ImportBuild['setpoint_refusal'] | null;
-    /** True when the last read returned a suggested setpoint; false when it returned none */
-    has_suggested_target?: boolean;
+    /** Suggested setpoint returned by the last read; null when it returned none, undefined before the first read */
+    suggested_target?: ImportBuild['suggested_target'];
     /** The entities in the area of each beacon, by its entity number */
     reaches: ReadonlyMap<number, readonly number[]>;
     /** The beacons whose area each entity is in */
@@ -406,7 +406,7 @@ function readFactsOf(read: LayoutBuildRead | null, raw_read: LayoutRead | null =
         drop_lanes: (whole?.layout ?? layout)?.drop_lanes ?? [],
         belt_rate_hints: read === null ? undefined : beltRateHintsOf(read.build),
         setpoint_refusal: read?.build.setpoint_refusal ?? null,
-        has_suggested_target: read === null ? undefined : read.build.suggested_target !== null,
+        suggested_target: read === null ? undefined : read.build.suggested_target,
     };
 }
 

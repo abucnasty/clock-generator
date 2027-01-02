@@ -12,12 +12,14 @@ import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
 import { copiesProblem } from '@/utils/copiesProblem';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { isFluidSetpoint } from '@/utils/fluids';
-import { fluidSetpointCaption, NO_TARGET_NOTE } from '@/utils/pasteTarget';
+import { fluidSetpointCaption, NO_TARGET_NOTE, targetRowCaption } from '@/utils/pasteTarget';
 import { setpointRefusalWords } from '@/utils/setpointRefusalText';
 import { COUNTS_CHOICES, COUNTS_TEXT, countsOf } from '@/utils/targetCounts';
-import { highestSetpointOf, targetRateLineOf } from '@/utils/targetRateLimit';
+import { highestRoundedRate, highestSetpointOf, targetRateLineOf } from '@/utils/targetRateLimit';
 import { useBuildEditor } from './editorPart';
 import { wholeCopiesHint } from './model/buildState';
+import { ProblemLinkedText } from './questions/EntityLink';
+import { entityMentionsOf } from './questions/questionState';
 import { copiesCountHint } from './sections/sectionState';
 import { useTypedStep } from './useTypedStep';
 
@@ -51,10 +53,28 @@ export function SetpointBar({ research, rate_draft }: { research: ReactNode; rat
     const read_refusal = item === null && !nothing_made && facts.read_state === 'current' && facts.products.length <= 1 && facts.product_problem == null
         ? (facts.setpoint_refusal != null
             ? { text: setpointRefusalWords(facts.setpoint_refusal, names), is_refusal: true }
-            : facts.has_suggested_target === false
+            : facts.suggested_target === null
                 ? { text: NO_TARGET_NOTE, is_refusal: false }
                 : null)
         : null;
+    const capacity_problem = targetRateLineOf({ items_per_second, copies, max: machines_max, counts, fluid });
+    const suggested = facts.suggested_target;
+    const suggested_caption = fluid_caption === null
+        && read_refusal === null
+        && capacity_problem === null
+        && facts.read_state === 'current'
+        && suggested != null
+        && item !== null
+        && sameItem(item, suggested.target.item)
+        && typeof items_per_second === 'number'
+        && (copies === suggested.target.copies || (suggested.belt_limit === undefined && suggested.build_limit === undefined))
+        && items_per_second === highestRoundedRate(suggested.target.items_per_second * copies / suggested.target.copies)
+        ? targetRowCaption(suggested.source, suggested.belt_limit, suggested.build_limit)
+        : null;
+    const suggested_mentions = useMemo(
+        () => (suggested_caption === null ? [] : entityMentionsOf(entities).all),
+        [suggested_caption, entities],
+    );
     return <Box component="section" aria-label="Setpoint" sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 1.25, alignItems: 'start', p: 1.5, bgcolor: 'var(--studio-ruler)', borderBottom: '1px solid var(--studio-frame)' }}>
         {nothing_made ? <Typography variant="body2" sx={{ gridColumn: '1 / -1' }}>Choose a recipe to set the item</Typography> : <>
             <ItemPickerField input_id={ELEMENT_IDS.targetItem} sx={{ minWidth: 0, gridColumn: 'span 3' }} options={item_names_composite} allow_fluids={made} priority={priority}
@@ -62,11 +82,14 @@ export function SetpointBar({ research, rate_draft }: { research: ReactNode; rat
                 label="Item" required input_aria_label={TARGET_ITEM_NAME} />
             <Box onBlur={rate_step.endStep} sx={{ display: 'grid', gridColumn: 'span 2', minWidth: 0 }}>
                 <SetpointRateField value={items_per_second} copies={copies} fluid={fluid} draft_state={rate_draft} onChange={value => updateSetpoint('items_per_second', value, rate_step.joins)}
-                    capacity_problem={targetRateLineOf({ items_per_second, copies, max: machines_max, counts, fluid })}
+                    capacity_problem={capacity_problem}
                     highest={highestSetpointOf(machines_max, copies)} onUseHighest={value => updateSetpoint('items_per_second', value)} />
             </Box>
             {fluid_caption !== null && <Typography variant="caption" color="textSecondary" data-fluid-setpoint-caption="" sx={{ gridColumn: '1 / -1' }}>
                 {fluid_caption}
+            </Typography>}
+            {suggested_caption !== null && <Typography variant="caption" color="textSecondary" data-suggested-target-caption="" sx={{ gridColumn: '1 / -1' }}>
+                <ProblemLinkedText text={suggested_caption} names={suggested_mentions} />
             </Typography>}
             {read_refusal !== null && <Typography variant="caption" data-setpoint-refusal=""
                 color={read_refusal.is_refusal ? undefined : 'textSecondary'}
