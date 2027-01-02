@@ -780,7 +780,11 @@ describe('One output cycle view and Flow replay removal', () => {
             seen.push([min, max]);
             expect(text('[data-cycle-now]')).toContain(`ticks ${min}–${max}`);
         }
-        expect(seen).toEqual([[0, 33], [33, 66], [67, 100]]);
+        expect(seen).toEqual([[0, 33], [34, 66], [67, 100]]);
+        fireEvent.change(tickInput(), { target: { value: '33' } });
+        expect(text('[data-cycle-now]')).toBe('Cycle 1 of 3 · ticks 0–33');
+        fireEvent.change(tickInput(), { target: { value: '34' } });
+        expect(text('[data-cycle-now]')).toBe('Cycle 2 of 3 · ticks 34–66');
     });
 
     it('uses clock A for both clocks during comparison and notes only when the two cycles differ', () => {
@@ -813,5 +817,46 @@ describe('One output cycle view and Flow replay removal', () => {
         fireEvent.click(screen.getByRole('button', { name: 'One output cycle' }));
         expect(text('[data-cycle-now]')).toBe('Cycle 1 of 3 · ticks 0–1919');
         expect(text('[data-cycle-explanation]')).toBe('The enable windows from one group of input swings to the next. Move the tick to see another output cycle.');
+    });
+
+    it('says nothing of output swings in One output cycle for a fluid setpoint', () => {
+        const base_assessment = clockOf({ id: 'base' }).assessment;
+        const fluid = clockOf({
+            id: 'fluid',
+            cycleTicks: 60,
+            simulationDurationTicks: 180,
+            assessment: { ...base_assessment, product_kind: 'fluid' },
+        });
+        show(page([fluid]));
+        fireEvent.click(screen.getByRole('button', { name: 'One output cycle' }));
+        expect(text('[data-cycle-now]')).toBe('Cycle 1 of 3 · ticks 0–59');
+        expect(text('[data-cycle-explanation]')).toBe('The enable windows for one output cycle of the period. Move the tick to see another output cycle.');
+        expect(text('[data-cycle-explanation]')).not.toMatch(/swing/i);
+    });
+
+    it('wraps the shared play loop back to tick 0 at the end of the period without drift', () => {
+        vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+        try {
+            const period = 120;
+            show(page([clockOf({ id: 'wrap', cycleTicks: 60, simulationDurationTicks: period })]));
+            fireEvent.click(screen.getByRole('button', { name: 'One output cycle' }));
+            const tick = () => Number(document.querySelector<HTMLInputElement>('[data-tick-input]')!.value);
+            const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+
+            // At 1x (60 ticks/s), 120 ticks = 2000 ms: tick 119 wraps cleanly to 0 on the next tick
+            fireEvent.click(document.querySelector('[data-play]')!);
+            advance(1984);
+            expect(tick()).toBe(period - 1);
+            expect(text('[data-cycle-now]')).toBe('Cycle 2 of 2 · ticks 60–119');
+            advance(16);
+            expect(tick()).toBe(0);
+            expect(text('[data-cycle-now]')).toBe('Cycle 1 of 2 · ticks 0–59');
+            // A second full period lands on tick 0 again with no 1-tick drift
+            advance(2000);
+            expect(tick()).toBe(0);
+            fireEvent.click(document.querySelector('[data-play]')!);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

@@ -70,18 +70,35 @@ describe('outputCycleView', () => {
         const spans = [0, 34, 67].map(t => outputCycleView(fractional, t));
         expect(spans.map(s => s.readout)).toEqual([
             'Cycle 1 of 3 · ticks 0–33',
-            'Cycle 2 of 3 · ticks 33–66',
+            'Cycle 2 of 3 · ticks 34–66',
             'Cycle 3 of 3 · ticks 67–100',
         ]);
-        // Every integer tick 0..100 lies inside the domain returned for that tick
+        // Every integer tick 0..100 stands in the range of one cycle only, matching the cycle named for it
         for (let t = 0; t <= 100; t++) {
             const view = outputCycleView(fractional, t);
-            expect(t).toBeGreaterThanOrEqual(view.domain.start);
-            expect(t).toBeLessThan(view.domain.end);
+            const containing = spans.filter(span => t >= span.domain.start && t < span.domain.end);
+            expect(containing).toHaveLength(1);
+            expect(containing[0].index).toBe(view.index);
+            expect(view.domain).toEqual(containing[0].domain);
         }
-        // Adjacent cycles leave no tick out
+        // Adjacent cycles partition the integer ticks without overlap or gaps
         for (let i = 0; i < spans.length - 1; i++) {
-            expect(spans[i + 1].domain.start).toBeLessThanOrEqual(spans[i].domain.end);
+            expect(spans[i + 1].domain.start).toBe(spans[i].domain.end);
+        }
+
+        // Another fractional cycle length: 3 cycles of 10.3 ticks over 30.9 ticks (ticks 0..30)
+        const tenths = { cycleTicks: 10.3, simulationDurationTicks: 30.9 };
+        const tenth_spans = [0, 11, 21].map(t => outputCycleView(tenths, t));
+        expect(tenth_spans.map(s => s.readout)).toEqual([
+            'Cycle 1 of 3 · ticks 0–10',
+            'Cycle 2 of 3 · ticks 11–20',
+            'Cycle 3 of 3 · ticks 21–30',
+        ]);
+        for (let t = 0; t <= 30; t++) {
+            const view = outputCycleView(tenths, t);
+            const containing = tenth_spans.filter(span => t >= span.domain.start && t < span.domain.end);
+            expect(containing).toHaveLength(1);
+            expect(containing[0].index).toBe(view.index);
         }
     });
 
@@ -107,5 +124,12 @@ describe('outputCycleView', () => {
         const destroyed = outputCycleView({ cycleTicks: 1920, simulationDurationTicks: 5760, counts: 'destroyed' }, 0);
         expect(destroyed.readout).toBe('Cycle 1 of 3 · ticks 0–1919');
         expect(destroyed.explanation).toBe('The enable windows from one group of input swings to the next. Move the tick to see another output cycle.');
+    });
+
+    it('says nothing of output swings in the explanation for a fluid setpoint', () => {
+        const fluid = outputCycleView({ cycleTicks: 60, simulationDurationTicks: 180, assessment: { product_kind: 'fluid' } }, 0);
+        expect(fluid.readout).toBe('Cycle 1 of 3 · ticks 0–59');
+        expect(fluid.explanation).toBe('The enable windows for one output cycle of the period. Move the tick to see another output cycle.');
+        expect(fluid.explanation).not.toMatch(/swing/i);
     });
 });
