@@ -206,7 +206,7 @@ describe('the edits of a pasted build', () => {
 
     it('has a case for every edit of the form', () => {
         const form = openForm(pasted()).current;
-        const not_edits = ['replaceConfig', 'importConfig', 'resetConfig', 'captureBuildMutation', 'commitBuildReplacement', 'dismissLoadNotice'];
+        const not_edits = ['replaceConfig', 'importConfig', 'resetConfig', 'followResearch', 'captureBuildMutation', 'commitBuildReplacement', 'dismissLoadNotice'];
         const functions = Object.entries(form).filter(([, value]) => typeof value === 'function').map(([name]) => name);
         expect(functions.filter(name => !not_edits.includes(name)).sort()).toEqual(Object.keys(EDITS).sort());
     });
