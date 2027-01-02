@@ -105,10 +105,10 @@ export function useBuildEntryWiring({
 
     // a build that is still being read is not known yet, so it is not one to write over; renamed or non-empty builds stay
     const isUntouchedNow = useCallback(
-        () => is_config_loaded && library.current_meta.name === null && (!is_layout
-            ? blank_build && isUntouchedForm(config)
+        () => is_config_loaded && library.current_meta.name === null && blank_build && (!is_layout
+            ? isUntouchedForm(config)
             : isUntouchedLayout(config, emptyLayout())),
-        [is_config_loaded, library.current_meta.name, is_layout, blank_build, config, emptyLayout],
+        [is_config_loaded, library.current_meta.name, blank_build, is_layout, config, emptyLayout],
     );
     const is_untouched = isUntouchedNow();
 

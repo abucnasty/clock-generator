@@ -2522,3 +2522,68 @@ it('opens an example directly in the Layout view on the first click without a Fo
     await waitFor(() => expect(page.layout?.build.entities.length).toBeGreaterThan(0), SLOW);
     expect(editor()?.getAttribute('data-layout-editor')).toBe('layout');
 });
+
+it('moves focus to the setpoint item after opening an example from the card with a delayed fetch, without stealing focus if moved elsewhere', async () => {
+    const manifest = [{
+        id: 'copper-cable', file: 'copper-cable.json', item: itemRef('copper-cable'),
+        items_per_second: 4, copies: 1, machines: 1, inserters: 4, belts: 0, chests: 3,
+    }];
+    let deliver!: (text: string) => void;
+    vi.stubGlobal('fetch', async (url: string) => {
+        if (url.endsWith('index.json')) return { ok: true, text: async () => JSON.stringify(manifest) };
+        const text = await new Promise<string>(resolve => { deliver = resolve; });
+        return { ok: true, text: async () => text };
+    });
+
+    // 1. Focus Try an example on the card, pick Copper cable with a delayed fetch, wait for dialog close, then resolve
+    await openPage();
+    const opener = within(document.querySelector<HTMLElement>('#intro-card')!).getByRole('button', { name: 'Try an example' });
+    act(() => opener.focus());
+    await click(opener);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Try an example' }, SLOW));
+    await click(await dialog.findByRole('button', { name: /Copper cable/i }, SLOW));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Try an example' })).toBeNull(), SLOW);
+    // Simulate browser/MUI restoring focus to the opener on the card before the delayed fetch settles
+    act(() => opener.focus());
+    expect(document.activeElement).toBe(opener);
+    await act(async () => { deliver(JSON.stringify(cableBuild())); });
+    await waitFor(() => expect(page.layout?.build.entities.length).toBeGreaterThan(0), SLOW);
+    await waitFor(() => expect(document.activeElement?.id).toBe('target-item'), SLOW);
+    cleanup();
+
+    // 2. If the user moves focus elsewhere during the delayed fetch, opening the example does not steal it
+    localStorage.clear();
+    sessionStorage.clear();
+    await openPage();
+    const opener2 = within(document.querySelector<HTMLElement>('#intro-card')!).getByRole('button', { name: 'Try an example' });
+    act(() => opener2.focus());
+    await click(opener2);
+    const dialog2 = within(await screen.findByRole('dialog', { name: 'Try an example' }, SLOW));
+    await click(await dialog2.findByRole('button', { name: /Copper cable/i }, SLOW));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Try an example' })).toBeNull(), SLOW);
+    const more = header().getByLabelText('More options');
+    act(() => more.focus());
+    expect(document.activeElement).toBe(more);
+    await act(async () => { deliver(JSON.stringify(cableBuild())); });
+    await waitFor(() => expect(page.layout?.build.entities.length).toBeGreaterThan(0), SLOW);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    expect(document.activeElement).toBe(more);
+});
+
+it('moves focus to a usable control when dismissing Getting started in Diagram view with a loaded example and no selection', async () => {
+    await openCable();
+    await click(header().getByRole('button', { name: /^Diagram$/ }));
+    await waitFor(() => expect(editor()?.getAttribute('data-layout-editor')).toBe('diagram'), SLOW);
+    await click(header().getByLabelText('More options'));
+    await click(menuItem('Getting started'));
+    const card = document.querySelector<HTMLElement>('#intro-card');
+    expect(card).not.toBeNull();
+    const hide = within(card!).getByRole('button', { name: 'Hide this introduction' });
+    act(() => hide.focus());
+    await click(hide);
+    expect(document.querySelector('#intro-card')).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.isConnected).toBe(true);
+    expect(document.activeElement?.closest('[inert]')).toBeNull();
+    expect(document.activeElement?.closest('[data-layout-editor="diagram"]')).not.toBeNull();
+});

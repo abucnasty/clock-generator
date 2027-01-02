@@ -4,7 +4,7 @@ import ContentPaste from '@mui/icons-material/ContentPaste';
 import Science from '@mui/icons-material/Science';
 import { Box, Button, IconButton, Paper, Typography } from '@mui/material';
 import { useLayoutEffect, useRef } from 'react';
-import { focusAfterIntro } from '../utils/introCard';
+import { focusAfterIntro, focusAfterIntroIfLost } from '../utils/introCard';
 import {
     INTRO_BUTTONS,
     INTRO_HEADING,
@@ -28,6 +28,7 @@ export function IntroCard({ onPaste, onTryExample, onBuildByHand, onDismiss }: I
         return () => {
             if (root?.contains(document.activeElement)) {
                 focusAfterIntro();
+                focusAfterIntroIfLost();
             }
         };
     }, []);

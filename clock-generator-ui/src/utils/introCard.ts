@@ -20,7 +20,8 @@ function canFocus(element: Element | null): element is HTMLElement {
 /**
  * Moves focus after the introduction card leaves the page: to the setpoint item field when present, else to the empty
  * Layout start (first machine on wide screens, Start with a blueprint on narrow screens), else to the form heading,
- * open entity settings, or skip-to-picture link. False when none is on the page.
+ * open entity settings, active editor register/table group, skip-to-picture link, or header fallback. False when none
+ * is on the page.
  */
 export function focusAfterIntro(): boolean {
     const candidates: (Element | null)[] = [
@@ -28,7 +29,9 @@ export function focusAfterIntro(): boolean {
         document.querySelector(`[${EMPTY_START_ATTRIBUTE}]`),
         document.getElementById(SETPOINT_HEADING_ID),
         document.getElementById(ELEMENT_IDS.layoutSettings),
+        document.querySelector('[data-layout-editor] [role="group"] [aria-pressed="true"]'),
         document.querySelector('[data-skip-to-picture]'),
+        document.querySelector('[data-focus-fallback] [aria-pressed="true"]'),
     ];
     for (const element of candidates) {
         if (canFocus(element)) {
@@ -37,6 +40,21 @@ export function focusAfterIntro(): boolean {
         }
     }
     return false;
+}
+
+/**
+ * Recovers focus after the introduction card or a closing dialog leaves the page, once the replacement view has
+ * mounted. Never steals focus if the user or another dialog already holds a connected control.
+ */
+export function focusAfterIntroIfLost(leaving: Element | null = null): void {
+    const recover = () => {
+        const active = document.activeElement;
+        if (active === null || active === document.body || active === document.documentElement || !active.isConnected || leaving?.contains(active)) {
+            focusAfterIntro();
+        }
+    };
+    queueMicrotask(recover);
+    if (leaving !== null) requestAnimationFrame(recover);
 }
 
 /** Set once the player closes the intro card; read and written in try/catch, since storage can be blocked */
